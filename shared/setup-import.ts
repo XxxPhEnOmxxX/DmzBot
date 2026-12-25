@@ -17,7 +17,7 @@ export interface SetupImportRequest {
 
 export type SkillSkip = "conflict" | "conflict-stale" | "failed";
 /** "conflict": a different server already has that name here; "failed": it could not be saved. */
-export type ToolSkip = "limit" | "policy" | "busy" | "conflict" | "failed";
+export type ToolSkip = "limit" | "busy" | "conflict" | "failed";
 
 /** What an uploaded archive holds (server mode): names only, and of the bots, the person's own. */
 export interface SetupUploadPreview {
@@ -27,7 +27,7 @@ export interface SetupUploadPreview {
   filesLeftOut: number;
   /** `values`: the names of the env or header values the person fills in again. */
   tools: Array<{
-    name: string; source: SetupSource; kind: "command" | "remote"; status: "new" | "present" | "conflict" | "policy" | "secret";
+    name: string; source: SetupSource; kind: "command" | "remote"; status: "new" | "present" | "conflict" | "secret";
     values: string[]; blocked?: "connectors" | "trust";
   }>;
   bots: Array<{ id: string; name: string }>;

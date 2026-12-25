@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const fixture = vi.hoisted(() => ({ api: vi.fn(), dispatch: vi.fn(), opened: [] as string[], advanced: false, admin: true as boolean | null, config: null as { cloudHome?: boolean; team?: { id: string; name: string } } | null }));
+const fixture = vi.hoisted(() => ({ api: vi.fn(), dispatch: vi.fn(), opened: [] as string[], advanced: false, admin: true as boolean | null, config: null as { team?: { id: string; name: string } } | null }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: fixture.api,
@@ -609,18 +609,11 @@ describe("Bot settings → Vault", () => {
 describe("Settings → Vault with My Cloud", () => {
   const where = (site: string) => host.querySelector(`[data-login-row="${site}"] [data-login-where]`)?.textContent;
 
-  it("without My Cloud says nothing of sides; on My Cloud itself says its logins are its own and sends nothing", async () => {
+  it("says nothing of sides", async () => {
     fixture.api.mockResolvedValueOnce({ logins: [SHARED_LOGIN], onePassword: OFF });
     await render();
     expect(host.querySelector("[data-logins-sides]")).toBeNull();
     expect(host.querySelector("[data-also-cloud]")).toBeNull();
     expect(where("example.org")).toBeUndefined();
-    act(() => root.unmount());
-    root = createRoot(host);
-    fixture.config = { cloudHome: true };
-    fixture.api.mockResolvedValueOnce({ logins: [SHARED_LOGIN], onePassword: OFF });
-    await render();
-    expect(host.querySelector("[data-logins-cloud-own]")!.textContent).toContain("come here by themselves");
-    expect(host.querySelector("[data-also-cloud]")).toBeNull();
   });
 });

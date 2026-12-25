@@ -117,7 +117,6 @@ async function fixture(over: Partial<Record<keyof BotMessageRouteDeps, unknown>>
     cloudThreadRefusal: () => null,
     turnSelection: () => undefined,
     registry: { get: () => ({ instanceId: "claude", driverKind: "claudeAgent" }) },
-    policyModelRefusal: () => undefined,
     pressRecords: () => state.records,
     serverPress: (_bot: unknown, thread: string, messageId: string, action: { type: string }) => {
       state.serverPresses.push({ threadId: thread, messageId, type: action.type });

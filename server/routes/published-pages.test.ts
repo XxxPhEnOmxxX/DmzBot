@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { PagePublisher } from "../pages/publisher.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
@@ -25,11 +24,11 @@ function sink() {
 
 const ANA = "p_anaanaanaanaanaanaanaa";
 
-async function internal(handler: ReturnType<typeof createPagesInternalRoutes>, input: { path?: string; method?: string; body?: unknown; vmWorkspace?: string | null; actor?: string | null } = {}) {
+async function internal(handler: ReturnType<typeof createPagesInternalRoutes>, input: { path?: string; method?: string; body?: unknown; actor?: string | null } = {}) {
   const { sent, json, res } = sink();
   const post = vi.fn(() => "message-1");
   const out = await handler({ method: input.method ?? "POST", path: input.path ?? "/api/internal/pages/publish", res, json, botId: "bot-1", threadId: "thread-1", ...(input.actor === null ? {} : { actor: input.actor ?? ANA }),
-    readBody: async () => input.body ?? {}, folders: async () => ({ roots: ["/work/bot-1"], vmWorkspace: input.vmWorkspace ?? null }), post,
+    readBody: async () => input.body ?? {}, folders: async () => ({ roots: ["/work/bot-1"] }), post,
     requireActive: () => {}, signal: new AbortController().signal });
   return { out, post, ...sent };
 }
@@ -72,13 +71,6 @@ describe("the page tools' internal routes", () => {
     await internal(handler, { body: { path: "site", title: "Sales" } });
     expect(publisher.publish).toHaveBeenLastCalledWith(expect.not.objectContaining({ live: expect.anything() }));
     expect(await internal(handler, { body: { path: "site", title: "Sales", live: "yes" } })).toMatchObject({ status: 400 });
-  });
-
-  it("reads a path inside the bot's private desktop as the same file on this computer", async () => {
-    const publisher = fakePublisher(), handler = createPagesInternalRoutes(publisher);
-    await internal(handler, { body: { path: "/home/cua/workspace/site", title: "Site" }, vmWorkspace: "/vm/bot-1" });
-    // The guest path becomes this computer's own path under the private desktop's folder (Windows joins with "\\").
-    expect(publisher.publish).toHaveBeenCalledWith(expect.objectContaining({ path: join("/vm/bot-1", "site"), roots: ["/vm/bot-1", "/work/bot-1"] }));
   });
 
   it("refuses a body that isn't the tool's, and passes on a publisher's refusal as an error", async () => {

@@ -179,17 +179,6 @@ describe("how often the Apps panel renders its tiles", () => {
     expect(await tileRenders(storeChange)).toBe(0);
   });
 
-  it("renders no tile again for a config frame that brings the same policy, and every tile for one that changes it", async () => {
-    const policy = () => ({ organizationName: "Acme", apps: { allowAll: false, allowlist: ["app0"] } });
-    const withConfig = (managedPolicy: unknown) => () => {
-      fixture.state = { ...fixture.state, config: { managedPolicy } };
-      for (const watch of Array.from(fixture.watchers)) watch();
-    };
-    await tileRenders(withConfig(policy()));
-    expect(await tileRenders(withConfig(policy()))).toBe(0);
-    expect(await tileRenders(withConfig({ ...policy(), organizationName: "Other" }))).toBe(tiles());
-  });
-
   it("renders only the tiles a search brings in, and none of those it keeps as the search narrows", async () => {
     const all = APPS / KINDS.length;
     const m = await rendersAndAdded(() => type("m"));

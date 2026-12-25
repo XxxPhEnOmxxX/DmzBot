@@ -72,8 +72,8 @@ async function locate(ctx: Context, deps: WhatChangedDeps, file: string, origina
   }
   try {
     const target = await botFileSource(file, ctx.folders);
-    const { roots, vmWorkspace } = await ctx.folders();
-    const root = (await canonicalRoots(vmWorkspace ? [vmWorkspace, ...roots] : roots)).find((each) => containedBy(each, target));
+    const { roots } = await ctx.folders();
+    const root = (await canonicalRoots(roots)).find((each) => containedBy(each, target));
     return root ? { target, root } : { error: WHAT_CHANGED_MESSAGES.outside, status: 403 };
   } catch (error) {
     if (!(error instanceof PageBundleError)) throw error;

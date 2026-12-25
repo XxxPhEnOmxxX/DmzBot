@@ -182,7 +182,7 @@ describe("the Apps card", () => {
     return createPostiz({
       cfg: () => cfg, mcpOAuth: oauth,
       persistMcpServers: (next) => { cfg = { ...cfg, mcpServers: next as AppConfig["mcpServers"] }; },
-      mcpConfigBusy: { get: () => false, set: () => {} }, mcpPolicyRefusal: () => undefined,
+      mcpConfigBusy: { get: () => false, set: () => {} },
       team: { team: null, scopes: { scope: () => "team", recorded: () => true, set: () => {} }, forgetServer: () => {} },
       loopback: true,
     });

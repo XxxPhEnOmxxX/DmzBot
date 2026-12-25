@@ -42,7 +42,7 @@ export function AppPage() {
         {/* Simple keeps the Help card short: feedback and shortcuts are in the outer menu's Help too. */}
         {ctx.advanced && <SettingsLinkRow title={t("sidebar.menu.feedback")} external onClick={() => void openExternalLink(FEEDBACK_URL)} />}
         {ctx.advanced && <SettingsLinkRow title={t("sidebar.menu.shortcuts")} onClick={() => { dispatch({ type: "toggleAppSettings", open: false }); dispatch({ type: "toggleShortcuts", open: true }); }} />}
-        {ctx.advanced && !ctx.client && <ReplayTourRow />}
+        {ctx.advanced && <ReplayTourRow />}
         <div data-settings-block="about" className="contents">
           <SettingsLinkRow title={t("settings.app.about", { app: productName() })} onClick={() => setAbout(true)} />
         </div>
@@ -53,7 +53,7 @@ export function AppPage() {
 }
 
 export function GeneralPage() {
-  const { ctx, place, go } = useSettingsShell();
+  const { place, go } = useSettingsShell();
   return <>
     <AdvancedPagePart anchor="typing"><SettingsGroup label={t("settings.simple.group.typing")} block="typing">
       <SettingsRows selectWidth={208}>
@@ -63,7 +63,7 @@ export function GeneralPage() {
       </SettingsRows>
     </SettingsGroup></AdvancedPagePart>
     <AdvancedPagePart anchor="notifications"><SettingsGroup label={t("notifications.title")} block="notifications"
-      footnote={!ctx.client && <>{t("settings.general.awayEmails")}{" "}<button type="button" className="cursor-pointer text-accent-text hover:underline" onClick={() => go("bots", "about-you")}>{`${place.name} › ${t("settings.page.bots")}`}</button></>}>
+      footnote={<>{t("settings.general.awayEmails")}{" "}<button type="button" className="cursor-pointer text-accent-text hover:underline" onClick={() => go("bots", "about-you")}>{`${place.name} › ${t("settings.page.bots")}`}</button></>}>
       <SettingsRows><NotificationRows simple advanced /></SettingsRows>
     </SettingsGroup></AdvancedPagePart>
   </>;
@@ -108,7 +108,7 @@ export function AppearancePage() {
     <CustomThemesSettings />
     <SettingsGroup label={t("settings.appearance.chat")} block="chat">
       <SettingsRows>
-        {!ctx.client && <ToolCallsRow />}
+        <ToolCallsRow />
         {ctx.advanced && <ChatWidthRow />}
         {ctx.advanced && <FontRow />}
         <ChatTextSizeRow />

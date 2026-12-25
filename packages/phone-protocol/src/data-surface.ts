@@ -247,7 +247,13 @@ export interface DataExportRequest {
 const dataRoute = (botId: string, threadId: string, rest = "") => `/api/bots/${encodeURIComponent(botId)}/data${rest}?thread=${encodeURIComponent(threadId)}`;
 
 /** Every route names the conversation asked from: it decides whose tables answer (server/data/layer.ts). */
+/** A room's members with data in the room, by bot id. */
+export interface RoomDataResponse {
+  bots: string[];
+}
+
 export const DATA_ROUTES = {
+  room: (groupId: string) => `/api/groups/${encodeURIComponent(groupId)}/data`,
   sheet: (botId: string, threadId: string) => dataRoute(botId, threadId),
   page: (botId: string, threadId: string) => dataRoute(botId, threadId, "/page"),
   run: (botId: string, threadId: string) => dataRoute(botId, threadId, "/run"),

@@ -81,10 +81,10 @@ export function SettingsWindow() {
   // An edit of a profile is kept while this window is open, and no longer.
   useEffect(() => clearProfileDrafts, []);
 
-  const hits = useMemo(() => searchSettings(query, ctx, (entry) => hitLabel({ entry, score: 0 }, place, ctx.desktop),
-    (candidate) => pageLabel(candidate, place, ctx.desktop)), [query, ctx, place]);
+  const hits = useMemo(() => searchSettings(query, ctx, (entry) => hitLabel({ entry, score: 0 }, place),
+    (candidate) => pageLabel(candidate, place)), [query, ctx, place]);
 
-  const keyHits = useMemo(() => (ctx.client || !query.trim() ? [] : KEY_CATALOG.filter((entry) => !keyHidden(entry.id, config) && keyMatches(entry, query.trim().toLowerCase(), config)).slice(0, 8)), [ctx.client, query, config]);
+  const keyHits = useMemo(() => (!query.trim() ? [] : KEY_CATALOG.filter((entry) => !keyHidden(entry.id, config) && keyMatches(entry, query.trim().toLowerCase(), config)).slice(0, 8)), [query, config]);
   const openKey = (entry: KeyEntry) => { setQuery(""); setNarrowPage(true); dispatch(entry.uses ? openKeySettings(entry.uses, entry.id) : openKeySettings(entry.id)); };
   const close = () => dispatch({ type: "toggleAppSettings", open: false });
   const go = (next: SettingsPageId, nextAnchor?: string) => {
@@ -144,12 +144,12 @@ export function SettingsWindow() {
   }, [dispatch, isTop]);
 
   const shell: SettingsShell = { ctx, place, page: target.page, anchor, go, narrow, setSub, setHeaderAction };
-  const missing = target.missing ? pageLabel(pageById(target.missing), place, ctx.desktop) : undefined;
+  const missing = target.missing ? pageLabel(pageById(target.missing), place) : undefined;
   const showList = narrow && !narrowPage;
   // Narrow header: the back label and the centred page title share 48 px of height; when the title would be cut beside
   // the label, the back button says only "Back", and keeps only its chevron when even that can't.
   const backFull = sub ? sub.back : t("settings.title");
-  const headTitle = sub ? sub.short ?? sub.title : pageLabel(page, place, ctx.desktop);
+  const headTitle = sub ? sub.short ?? sub.title : pageLabel(page, place);
   const backLabel = !narrow || typeof window === "undefined" ? backFull : narrowBackLabel({ width: window.innerWidth, full: backFull, short: t("rail.back"), title: headTitle });
   const closeButton = (
     <button type="button" onClick={close} aria-label={t("settings.close")} title={`${t("settings.close")} (${shortcutLabel("close-panel")})`}

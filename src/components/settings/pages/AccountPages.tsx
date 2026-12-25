@@ -3,32 +3,17 @@ import { useIdentity } from "@/identity/use-identity";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
 import { useState } from "react";
-import { PlaceBadge } from "../SettingsNav";
 import { SignOutConfirm } from "../SignOutConfirm";
-import { SettingRow, SettingsGroup, SettingsLinkRow, SettingsRows } from "../../SettingsPrimitives";
+import { SettingRow, SettingsGroup, SettingsRows } from "../../SettingsPrimitives";
 import { useYou } from "../account-summary";
 import { useSettingsShell } from "../settings-shell";
-import { SpentRow } from "../plan-parts";
 
 export function AccountPage() {
   const identity = useIdentity();
-  const { ctx, place, go } = useSettingsShell();
+  const { ctx } = useSettingsShell();
   if (identity.status !== "server") return <UnreadAccountPage />;
   return <>
     <IdentityAccount me={identity.me} advanced={ctx.advanced} />
-    {ctx.desktop && <>
-      <SettingsGroup block="about-you">
-        <SettingsRows>
-          <SettingsLinkRow title={t("settings.bots.aboutYou")} badge={<PlaceBadge place={place} size={14} />} value={identity.me.person.name} onClick={() => go("bots", "about-you")} data={{ "data-account-name-row": "" }} />
-        </SettingsRows>
-      </SettingsGroup>
-      {/* The week's spend is read with usage.manage, and counts only the conversations this person may see. */}
-      {!ctx.advanced && !ctx.client && (place.kind === "computer" || place.kind === "server") && ctx.can("usage.manage") && (
-        <SettingsGroup block="spent">
-          <SettingsRows><SpentRow place={place.name} /></SettingsRows>
-        </SettingsGroup>
-      )}
-    </>}
   </>;
 }
 

@@ -97,13 +97,6 @@ it("reads the engines and their models when the sign-in finishes by itself", asy
 // that this page won't load and that its address goes in the box, which it names for that.
 const cloudHint = "After you sign in, Google opens a page that won’t load. Copy its address and paste it below.";
 
-it("tells a Cloud's person, before they sign in, that Google's last page won't load and its address goes below", async () => {
-  await startSignIn({ phase: "waiting", flowId: "flow-1" }, { cloudHome: true });
-  expect(host.querySelector("[data-redirect-paste] p")?.textContent).toBe("Google’s page didn’t load? Paste its address here");
-  const hint = [...host.querySelectorAll("p")].find((p) => p.textContent === cloudHint)!;
-  expect(hint.nextElementSibling?.textContent).toContain("Open Google sign-in again");
-});
-
 it("keeps the other-computer wording off a Cloud", async () => {
   await startSignIn({ phase: "waiting", flowId: "flow-1" });
   expect(host.querySelector("[data-redirect-paste] p")?.textContent).toBe("Signing in from another computer?");
@@ -145,7 +138,7 @@ describe("a sign-in whose page ends on a code", () => {
   const native = { kind: "pasted-code", authorizationUrl: "https://accounts.google.com/o/oauth2/auth?state=s" };
 
   it("asks for the code or the page's address, and never for a redirect that cannot load or a finished button", async () => {
-    await startSignIn({ phase: "waiting", flowId: "flow-1" }, { cloudHome: true }, native);
+    await startSignIn({ phase: "waiting", flowId: "flow-1" }, {}, native);
     expect(host.querySelector("[data-redirect-paste]")).toBeNull();
     expect(host.textContent).not.toContain("I finished signing in");
     expect(host.textContent).not.toContain("won’t load");

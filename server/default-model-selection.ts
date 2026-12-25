@@ -13,8 +13,6 @@ export interface SelectableInstance {
 }
 
 export interface DefaultSelectionContext {
-  company?: (instanceId: string) => boolean;
-  refusal?: (instance: SelectableInstance) => string | undefined;
   /** What this AI's test message showed: true it answered, false it didn't, undefined not tested (server/tested-ai.ts). */
   answered?: (instance: SelectableInstance) => boolean | undefined;
 }
@@ -49,16 +47,15 @@ export function signedOut(instance: SelectableInstance): boolean {
   return instance.snapshot.state === "available" && instance.access !== "custom" && instance.snapshot.authenticated === false;
 }
 
-export function readyToRun(instance: SelectableInstance, context: DefaultSelectionContext = {}): boolean {
-  return instance.enabled !== false && confirmedAvailable(instance) && context.refusal?.(instance) === undefined && !signedOut(instance);
+export function readyToRun(instance: SelectableInstance): boolean {
+  return instance.enabled !== false && confirmedAvailable(instance) && !signedOut(instance);
 }
 
 const defaultModel = (instance: SelectableInstance) => instance.models.default.trim()
   ? instance.models.default
   : instance.models.options.find((model) => model.id.trim())?.id ?? "";
 
-/** A saved choice is intentional: an unavailable provider sends new bots to setup, never silently to another provider. On
- * an enrolled desktop a working personal engine beats a Company one, so billing stays the person's choice. */
+/** A saved choice is intentional: an unavailable provider sends new bots to setup, never silently to another provider. */
 export function selectDefaultModelSelection(
   instances: readonly SelectableInstance[],
   preferred?: ModelSelection,
@@ -71,8 +68,6 @@ export function selectDefaultModelSelection(
       instance.enabled === false ||
       signedOut(instance) ||
       !preferred.model.trim() ||
-      // A disallowed saved engine is unusable like an unavailable one: setup, never another provider.
-      context.refusal?.(instance) !== undefined ||
       (preferred.variant !== undefined && !instance.capabilities?.modelVariants) ||
       !(instance.models.default === preferred.model || instance.models.options.some((model) => model.id === preferred.model))
     ) {
@@ -83,13 +78,9 @@ export function selectDefaultModelSelection(
     if (selection.effort && !offeredEffortLevels(instance, selection.model).includes(selection.effort)) delete selection.effort;
     return selection;
   }
-  const available = instances.filter((instance) => instance.enabled !== false && confirmedAvailable(instance) && context.refusal?.(instance) === undefined && defaultModel(instance));
-  const ready = available.filter((instance) => readyToRun(instance, context));
-  const company = context.company;
-  const personal = company && instances.some((instance) => company(instance.instanceId))
-    ? best(ready.filter((instance) => !company(instance.instanceId)), context)
-    : undefined;
-  const pick = personal ?? best(ready, context) ?? best(available, context);
+  const available = instances.filter((instance) => instance.enabled !== false && confirmedAvailable(instance) && defaultModel(instance));
+  const ready = available.filter(readyToRun);
+  const pick = best(ready, context) ?? best(available, context);
   return { instanceId: pick?.instanceId ?? "", model: pick ? defaultModel(pick) : "" };
 }
 

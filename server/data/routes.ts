@@ -1,6 +1,7 @@
 // Every error is `{ error: DataError }`.
 // `export` answers the file itself: it is written in a temporary folder that goes with the response, and no server path
 // reaches the browser.
+// `GET /api/groups/:id/data` names a room's bots that have data there, and opens nothing.
 // Security: a person reaches a bot's data only through a conversation of that bot they can see, named in `?thread=`; its
 // layer (layer.ts) is what answers, and nothing is opened before that check.
 import { createReadStream } from "node:fs";
@@ -11,7 +12,7 @@ import { basename, join, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 
-import { DATA_LIMITS, type DataError, type DataErrorCode, type DataExportFormat } from "../../shared/data-surface.ts";
+import { DATA_LIMITS, type DataError, type DataErrorCode, type DataExportFormat, type RoomDataResponse } from "../../shared/data-surface.ts";
 import { PASS, type RouteContext, type RouteHandler } from "../routes/table.ts";
 import type { DataLayer } from "./layer.ts";
 import type { DataSheetRegistry } from "./sheet.ts";
@@ -24,12 +25,17 @@ export interface DataRouteDeps {
   sheets: Pick<DataSheetRegistry, "for">;
   /** The layer of a conversation the caller may see and the bot is in; null for every other, whatever the reason. */
   conversation(auth: RouteContext["auth"], botId: string, threadId: string): DataLayer | null;
+  /** A room the caller may see; null for every other, whatever the reason. */
+  room(auth: RouteContext["auth"], groupId: string): { threadId: string; memberIds: readonly string[] } | null;
+  /** Whether a layer has used Data, asked without opening anything. */
+  hasData(layerId: string): boolean;
   compileChart: ChartCompiler;
   validateVegaLite: VegaLiteValidator;
   renderer: ChartRenderer;
 }
 
 const ROUTE = /^\/api\/bots\/([\w-]+)\/data(?:\/(.+))?$/;
+const ROOM_ROUTE = /^\/api\/groups\/([\w-]+)\/data$/;
 const CARD_ID = /^c_\d+$/;
 const TABLE_NAME_UNREADABLE = "That table name is not valid percent-encoding.";
 /** A path segment's own value, or null when it is not valid percent-encoding: url.pathname keeps the escapes. */
@@ -140,7 +146,22 @@ export function createDataRoutes(deps: DataRouteDeps): RouteHandler {
     }
   }
 
+  /** Which of a room's bots have data there, for the members the caller reaches in it. */
+  function roomData(ctx: RouteContext, groupId: string): void {
+    ctx.res.setHeader("cache-control", "no-store");
+    const room = deps.room(ctx.auth, groupId);
+    // The visibility gate answers a room the person does not see this way; one that is not there answers the same.
+    if (!room) return ctx.json(ctx.res, 404, { error: "no such channel" });
+    const bots = room.memberIds.filter((id) => {
+      const layer = deps.bot(id) ? deps.conversation(ctx.auth, id, room.threadId) : null;
+      return layer !== null && deps.hasData(layer.id);
+    });
+    return ctx.json(ctx.res, 200, { bots } satisfies RoomDataResponse);
+  }
+
   return async (ctx) => {
+    const roomId = ctx.method === "GET" ? ROOM_ROUTE.exec(ctx.path)?.[1] : undefined;
+    if (roomId) return roomData(ctx, roomId);
     const match = ROUTE.exec(ctx.path);
     if (!match) return PASS;
     const { res, method } = ctx;

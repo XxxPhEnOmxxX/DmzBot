@@ -48,7 +48,6 @@ async function setup(over: Partial<LoginMailCodesDeps> = {}) {
     personApps: () => [],
     turnPerson: () => null,
     appsAccess: () => null,
-    appAllowed: () => true,
     imapAccounts: () => [],
     imapGuard: async ({ host }) => ({ host }),
     unattended: () => false,

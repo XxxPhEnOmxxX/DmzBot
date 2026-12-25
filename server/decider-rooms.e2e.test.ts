@@ -313,15 +313,12 @@ describe("Auto rooms ask the decision model who answers", { timeout: 90_000 }, (
     const rejected = await api("PUT", "/api/config", { decider: { key: "tsk_bad" } });
     expect(rejected.status).toBe(400);
     expect((await api("GET", "/api/config")).body.decider).toMatchObject({ enabled: false });
-    // the desktop's path: the key goes to its encrypted store, config.json keeps an empty placeholder
-    const saved = await api("PUT", "/api/config?secretStorage=external", { decider: { key: "tsk_new_valid_key" } });
+    const saved = await api("PUT", "/api/config", { decider: { key: "tsk_new_valid_key" } });
     expect(saved.status).toBe(200);
     expect(saved.body.decider).toEqual({ provider: "jev", configured: true, enabled: true, jobs: { roomRouting: true }, timeouts: { roomRoutingMs: 1_500, turnEffortMs: 1_500 } });
     expect(keyChecks().at(-1)?.auth).toBe("Bearer tsk_new_valid_key");
     expect(saved.text).not.toContain("tsk_new_valid_key");
-    const disk = readFileSync(join(data, "config.json"), "utf8");
-    expect(JSON.parse(disk).decider).toMatchObject({ key: "", enabled: true, jobs: { roomRouting: true } });
-    expect(disk).not.toContain("tsk_new_valid_key");
+    expect(JSON.parse(readFileSync(join(data, "config.json"), "utf8")).decider).toMatchObject({ enabled: true, jobs: { roomRouting: true } });
     expect((await api("PUT", "/api/config", { decider: { key: "" } })).body.decider).toMatchObject({ configured: false, enabled: false });
   });
 
@@ -390,7 +387,7 @@ describe("Auto rooms ask the decision model who answers", { timeout: 90_000 }, (
       expect(rejected.text).not.toContain("sk-or-bad");
       expect((await api("GET", "/api/config")).body.decider).toMatchObject({ provider: "jev", enabled: false });
 
-      const saved = await api("PUT", "/api/config?secretStorage=external", { decider: { provider: "openrouter", openrouterModel: MODEL, openrouterKey: OR_KEY } });
+      const saved = await api("PUT", "/api/config", { decider: { provider: "openrouter", openrouterModel: MODEL, openrouterKey: OR_KEY } });
       expect(saved.status).toBe(200);
       expect(saved.body.decider).toEqual({ provider: "openrouter", model: MODEL, api: "chat", configured: true, keySource: "own", enabled: true, jobs: { roomRouting: true }, timeouts: { roomRoutingMs: 1_500, turnEffortMs: 1_500 } });
       expect(saved.text).not.toContain(OR_KEY);
@@ -398,8 +395,7 @@ describe("Auto rooms ask the decision model who answers", { timeout: 90_000 }, (
       expect(check.auth).toBe(`Bearer ${OR_KEY}`);
       expect(check.body.model).toBe(MODEL);
       const disk = JSON.parse(readFileSync(join(data, "config.json"), "utf8"));
-      expect(disk.decider).toMatchObject({ provider: "openrouter", openrouterModel: MODEL, openrouterKey: "", enabled: true });
-      expect(JSON.stringify(disk)).not.toContain(OR_KEY);
+      expect(disk.decider).toMatchObject({ provider: "openrouter", openrouterModel: MODEL, enabled: true });
       expect(await api("POST", "/api/decider/test", {})).toMatchObject({ body: { ok: true } });
       expect((await api("POST", "/api/decider/test", { key: "sk-or-bad" })).body).toEqual({ ok: false, reason: "rejected", status: 401 });
     });

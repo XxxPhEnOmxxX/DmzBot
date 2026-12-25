@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CALL_MODE_KEY, CALL_MODES, callModeHint, effectiveCallMode, liveDisclosure, liveKeyFormKey, parseCallMode } from "./call-mode";
+import { CALL_MODE_KEY, CALL_MODES, callModeHint, effectiveCallMode, liveKeyFormKey, parseCallMode } from "./call-mode";
 import { t } from "./i18n";
-import { localeChoices, locales } from "@/locales";
 import type { ConfigStatus } from "@/state/store";
 
 describe("call mode", () => {
@@ -34,21 +33,6 @@ describe("call mode", () => {
     expect(callModeHint("turns", { config: { tts: {} } as unknown as ConfigStatus })).toBe(t("call.mode.turnsHintFish"));
     vi.stubGlobal("window", {});
     expect(callModeHint("turns", { config: chosen })).toBe(t("call.mode.turnsHintFish"));
-  });
-
-  it("says the OpenAI key stays on the Cloud when the chat is on the person's Cloud", () => {
-    const live = callModeHint("live", { cloudHome: true });
-    expect(live).toContain("A Live call sends your voice to OpenAI, along with the chat's recent messages, the bot's answers and the details of any approval it asks for. The OpenAI key stays in the Cloud.");
-    expect(live).not.toContain("your computer");
-    expect(liveDisclosure({ cloudHome: true })).toBe(t("call.live.disclosureCloud"));
-    expect(liveDisclosure({ cloudHome: false })).toBe(t("call.live.disclosure"));
-  });
-
-  it("writes both disclosures in the same language in every pack", () => {
-    for (const { code } of localeChoices) {
-      const pack = locales[code];
-      expect(Object.hasOwn(pack, "call.live.disclosureCloud"), code).toBe(Object.hasOwn(pack, "call.live.disclosure"));
-    }
   });
 
   it("keeps the person's pick everywhere, and takes turns by default wherever this computer can listen", () => {
