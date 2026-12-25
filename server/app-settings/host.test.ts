@@ -1,3 +1,4 @@
+import { readUnitReachWith } from "../unit-reach.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,7 +19,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
-function fixture(options: { profileOff?: string[]; owner?: boolean; ownerRefusal?: TurnOwnerRefusal; group?: boolean; window?: boolean; pictureRefusal?: string; patchRefusal?: string; patchRefusalFor?: (botId: string) => string | null; emptyRegistryBots?: boolean; tts?: AppConfig["tts"]; server?: { refusal: string | null; asker: string | null } } = {}) {
+function fixture(options: { profileOff?: string[]; owner?: boolean; ownerRefusal?: TurnOwnerRefusal; group?: boolean; window?: boolean; pictureRefusal?: string; patchRefusal?: string; patchRefusalFor?: (botId: string) => string | null; emptyRegistryBots?: boolean; tts?: AppConfig["tts"]; server?: { refusal: string | null; asker: string | null }; readOutside?: boolean } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "app-settings-"));
   dirs.push(dataDir);
   const bots: BotRecord[] = [
@@ -93,6 +94,7 @@ function fixture(options: { profileOff?: string[]; owner?: boolean; ownerRefusal
     requestCredential: async (_bot, _threadId, body) => { credentialCards.push(body); return { status: 201, body: { messageId: "secret-1", label: "OpenAI API key" } }; },
     connectorThread: () => ({ group: options.group ? { id: "g", name: "Room" } as never : undefined }),
     language: () => undefined,
+    readOutside: () => options.readOutside === true,
     pictures: {
       take: async (_turn, path) => {
         pictureFiles.taken.push(path);
@@ -1165,5 +1167,50 @@ describe("what a call takes on a server", () => {
     expect(some).toContain("bots.model");
     expect(some).not.toContain("providers.openaiCompat.model");
     expect(await ids(() => false)).toContain("No setting you can change matches");
+  });
+});
+
+describe("what bots of different groups may do, asked through a bot", () => {
+  const ASKED = "p_aaaaaaaaaaaaaaaaaaaaaa";
+  const wired = () => {
+    let reach: "open" | "coordinators" | "closed" = "coordinators";
+    const writes: unknown[] = [];
+    readUnitReachWith({ read: () => reach, write: (person, next) => { writes.push([person, next]); reach = next; } });
+    return { writes, reach: () => reach };
+  };
+
+  it("takes org.manage, not the server's", () => {
+    wired();
+    const { host, turn } = fixture({ server: { refusal: "server-permission", asker: ASKED } });
+    expect(host.needs({ action: "set", id: "org.botReach", value: "open" }, turn)).toEqual(["org.manage"]);
+  });
+
+  it("is changed by the person who asked in their own conversation, with a card and Undo", async () => {
+    const world = wired();
+    const { set, cards, host, turn } = fixture({ server: { refusal: "server-permission", asker: ASKED } });
+    const answered = await set("org.botReach", "open");
+    expect(answered.status, JSON.stringify(answered.body)).toBe(200);
+    expect(world.reach()).toBe("open");
+    expect(cards()).toHaveLength(1);
+    const undo = (may: (permission: string) => boolean) => host.undo({ threadId: turn.threadId, requestId: String(cards().at(-1)!.card.requestId), may, person: ASKED });
+    expect(await undo(() => false)).toMatchObject({ state: "invalid", status: 403 });
+    expect(await undo((permission) => permission === "org.manage")).toMatchObject({ state: "undone" });
+    expect(world.reach()).toBe("coordinators");
+  });
+
+  it.each([["a routine, a webhook or another person's line", { refusal: "server-request", asker: null }], ["a room or a conversation others read", { refusal: "server-conversation", asker: null }]])("is refused in %s", async (_name, server) => {
+    const world = wired();
+    const { set } = fixture({ server });
+    expect((await set("org.botReach", "closed")).status).toBe(403);
+    expect(world.writes).toEqual([]);
+  });
+
+  it("is never widened in a conversation that read outside content, though it may be narrowed", async () => {
+    const world = wired();
+    const { set } = fixture({ server: { refusal: null, asker: ASKED }, readOutside: true });
+    expect((await set("org.botReach", "open")).status).toBe(403);
+    expect(world.reach()).toBe("coordinators");
+    expect((await set("org.botReach", "closed", "gen-2")).status).toBe(200);
+    expect(world.reach()).toBe("closed");
   });
 });

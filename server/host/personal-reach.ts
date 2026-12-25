@@ -12,7 +12,7 @@ import { atLeast, type BotAccessLevel } from "../../shared/bot-access.ts";
 import { defaultBotPerson } from "../../shared/default-bot.ts";
 import type { HandoffView } from "../coordinator.ts";
 import type { WorkOrigin } from "../peer-provenance.ts";
-import { canReach, peerName, reachablePeers, type RosterMember } from "../peer-roster.ts";
+import { canReach, peerName, reachablePeers, unitAllows, type RosterMember } from "../peer-roster.ts";
 
 export interface PersonalReachDeps {
   /** The person key a conversation is private to; null for a shared chat, a room and anywhere off a team. */
@@ -55,7 +55,7 @@ export function createPersonalReach(deps: PersonalReachDeps) {
     from.id !== target.id && !target.hidden && !target.defaultBot && atLeast(deps.level(target, email), "chat");
 
   const crossDepartment = (from: RosterMember, target: RosterMember): boolean =>
-    Boolean(deps.crossDepartment?.(from, target));
+    Boolean(deps.crossDepartment?.(from, target)) && unitAllows(from, target);
   /** Reached across audiences by the department bridge alone. */
   const bridgeOnly = (from: RosterMember, target: RosterMember): boolean => crossDepartment(from, target) && !canReach(from, target);
 
