@@ -1,0 +1,14 @@
+# Ledger — 2026-12-13-11 (grupos)
+
+Fatias entregues na `main`:
+
+| Fatia | PR | Data |
+| --- | --- | --- |
+| F1 núcleo no `identity.db` | #353 | 2026-12-24 |
+| F2 etapa 1, servidor e ferramenta | #360 | 2026-12-24 |
+| F2 etapa 2, tela e cartão | #364 | 2026-12-24 |
+| F3 poder do responsável | #370 | 2026-12-24 |
+| F4a e F4b, bot no grupo (servidor e agente) | #379 | 2026-12-24 |
+| F4c, bot no grupo na tela | #398 | 2026-12-24 |
+
+F6a1 (contexto escrito por pessoa): pronta na branch `dev/2026-12-13-11-f6a`, fora da `main`.
