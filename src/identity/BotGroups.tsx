@@ -8,7 +8,7 @@ import { DataList } from "@/components/DataList";
 import { Select } from "@/components/Select";
 import { SettingsGroup, SettingsRows } from "@/components/SettingsPrimitives";
 import { t } from "@/lib/i18n";
-import { loadOrg, orgErrorText, setBotUnit } from "@/lib/org-api";
+import { loadOrg, orgErrorText, setBotUnit, setCoordinator } from "@/lib/org-api";
 import { useCan } from "@/lib/use-permission";
 import type { OrgBot, OrgUnitView, OrgView } from "../../shared/org";
 
@@ -38,6 +38,35 @@ function useBotMoves(onMoved: () => Promise<void>): { move(bot: OrgBot, unit: Or
       body={t("org.bots.readBody")} confirmLabel={t("org.bots.confirm")}
       onCancel={() => setAsking(null)} onConfirm={() => { setAsking(null); void send(asking!.bot, asking!.unit.id, asking!.subgroups); }} />,
   };
+}
+
+/** The bot of the group that reaches it and the groups below; only its own bots can be it. */
+export function GroupCoordinator({ view, unit, onChanged }: { view: OrgView; unit: OrgUnitView; onChanged: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const here = view.movable?.filter((bot) => bot.unitId === unit.id) ?? [];
+  if (!(unit.manages || view.structure) || !here.length) return null;
+  const choose = async (botId: string) => {
+    setBusy(true);
+    setError(null);
+    const result = await setCoordinator(unit.id, botId || null);
+    if (result.ok) await onChanged(); else setError(orgErrorText(result.refusal));
+    setBusy(false);
+  };
+  return (
+    <SettingsGroup block="group-coordinator" footnote={t("org.coordinatorHint")}>
+      {error && <p role="alert" className="px-4 text-[13px] text-danger">{error}</p>}
+      <SettingsRows>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+          <span className="text-[13px] text-ink">{t("org.coordinator")}</span>
+          <Select aria-label={t("org.coordinator")} value={unit.coordinatorId ?? ""} disabled={busy} onChange={(event) => void choose(event.target.value)}>
+            <option value="">{t("org.coordinatorNone")}</option>
+            {here.map((bot) => <option key={bot.id} value={bot.id}>{bot.name}</option>)}
+          </Select>
+        </div>
+      </SettingsRows>
+    </SettingsGroup>
+  );
 }
 
 /** The bots of a group whoever reads manages; taking one out of every group is `bots.manage`'s alone. */
