@@ -55,6 +55,8 @@ interface Options {
   testElsewhere?: McpConfigDeps["testElsewhere"];
   lender?: string | null;
   place?: InternalMcpDeps["place"];
+  /** An automation's turn: nobody is watching. */
+  unattended?: boolean;
 }
 
 function fixture(options: Options = {}) {
@@ -108,6 +110,7 @@ function fixture(options: Options = {}) {
     authState: (name, url) => mcpOAuth.authState(name, url),
     signOut: (name, url) => mcpOAuth.signOut(name, url),
     testAs: () => null,
+    unattended: () => options.unattended ?? false,
     redeem: (raw) => vault.redeem(raw, owner, (path) => path.length === 2 && (path[0] === "env" || path[0] === "headers" || (path[0] === "oauth" && path[1] === "clientSecret")), "mcp_server's env, headers and oauth.clientSecret"),
     addToBotList: (name) => { listedOn.push({ bot: sender.id, name }); },
     botAdd: (current, raw) => addBotMcpServer(current, raw, BOT, dataDir, options.boxed ?? false),
@@ -160,9 +163,10 @@ function fixture(options: Options = {}) {
   const card = () => chat.at(-1)?.card;
   const respond = (behavior: "allow" | "deny") => cards.respond({ botId: BOT, threadId: THREAD, requestId: card()!.requestId!, behavior });
   const later = (ms: number) => { clock += ms; };
+  const answer = (who: { manages?: boolean; browser?: boolean }) => cards.respond({ botId: BOT, threadId: THREAD, requestId: card()!.requestId!, behavior: "allow", ...who });
   /** A fresh request service over the same chat, as after DmzBot restarts. */
   const restart = () => { cards = service(); };
-  return { cfg, config, mcpOAuth, deps, sender, call, post, stored, ref, listedOn, decided, lines, dataDir, setBusy, chat, card, respond, answers, decisions, later, signIns, restart };
+  return { cfg, config, mcpOAuth, deps, sender, call, post, stored, ref, listedOn, decided, lines, dataDir, setBusy, chat, card, respond, answer, answers, decisions, later, signIns, restart };
 }
 
 async function createInternalMcpRoutesCall(deps: InternalMcpDeps, payload: Record<string, unknown>) {
@@ -1213,5 +1217,93 @@ describe("who may use a server", () => {
   it("applies an allowed release card through the release actions", async () => {
     await expect(applyMcpChange({ language: () => undefined, share } as unknown as InternalMcpDeps, { action: "release", name: "linear", targetHash: "h" }, undefined, "person-bo"))
       .resolves.toMatchObject({ state: "applied" });
+  });
+});
+
+describe("internal mcp_server and how a tool counts", () => {
+  const tools = [
+    { name: "search_notes" },
+    { name: "create_note" },
+    { name: "delete_note" },
+    { name: "peek", readOnlyHint: true },
+  ];
+  const classes = (stored: StoredMcpServer | undefined) => stored?.toolClasses;
+  const rows = (text: string) => JSON.parse(text.slice(text.indexOf("\n") + 1)) as Array<Record<string, unknown>>;
+
+  it("lists each tool with how it counts now and whether a person decided it", async () => {
+    probeWith({ ok: true, tools });
+    const f = fixture({ servers: { notes: { ...notes, toolClasses: { create_note: "send-pay" } } } });
+    const { status, body } = await f.post({ action: "tools", name: "notes" });
+    expect(status).toBe(200);
+    expect(rows(body.text!)).toEqual([
+      { tool: "search_notes", counts: "read" },
+      { tool: "create_note", counts: "send-pay", decided: true },
+      { tool: "delete_note", counts: "delete" },
+      { tool: "peek", counts: "read" },
+    ]);
+  });
+
+  it("raises a tool at once, at any level", async () => {
+    const f = fixture({ full: false, servers: { notes } });
+    const { status } = await f.post({ action: "classify", name: "notes", tool: "create_note", class: "send-pay" });
+    expect([status, classes(f.stored("notes")), f.chat.length]).toEqual([200, { create_note: "send-pay" }, 0]);
+  });
+
+  it("lowers only on the person's card, at Full access too", async () => {
+    const f = fixture({ full: true, servers: { notes: { ...notes, toolClasses: { wipe: "delete" } } } });
+    for (const [tool, to] of [["create_note", "read"], ["wipe", "write"]] as const) {
+      const before = f.chat.length;
+      const { status } = await f.post({ action: "classify", name: "notes", tool, class: to });
+      expect([status, f.chat.length]).toEqual([202, before + 1]);
+      expect(classes(f.stored("notes"))?.[tool]).not.toBe(to);
+      expect(f.card()!.subtitle).toContain(tool);
+      // Widening is a person's own act in the app, by whoever manages connections.
+      expect((await f.answer({ manages: true }))?.status).toBe(403);
+      expect((await f.answer({ browser: true }))?.status).toBe(403);
+      await f.answer({ manages: true, browser: true });
+      expect(classes(f.stored("notes"))?.[tool]).toBe(to);
+    }
+    expect(f.answers.at(-1)).toContain("approved");
+  });
+
+  it("leaves the class alone after a no", async () => {
+    const f = fixture({ servers: { notes } });
+    await f.post({ action: "classify", name: "notes", tool: "create_note", class: "read" });
+    await f.respond("deny");
+    expect(classes(f.stored("notes"))).toBeUndefined();
+  });
+
+  it("changes nothing in an automation, with no card", async () => {
+    const f = fixture({ unattended: true, servers: { notes } });
+    for (const to of ["read", "delete"]) {
+      const { status, body } = await f.post({ action: "classify", name: "notes", tool: "create_note", class: to });
+      expect([status, body.error]).toEqual([403, expect.stringContaining("Nobody is watching")]);
+    }
+    expect([f.chat.length, classes(f.stored("notes"))]).toEqual([0, undefined]);
+  });
+
+  it("is for whoever may manage the server", async () => {
+    const lowered = { action: "classify", name: "notes", tool: "create_note", class: "delete" };
+    const member = fixture({ admin: false, servers: { notes } });
+    expect((await member.post(lowered)).status).toBe(403);
+    const theirs = fixture({ servers: { notes: { ...notes, bot: "someone-else" } } });
+    expect((await theirs.post(lowered)).status).toBe(403);
+    const own = fixture({ admin: false, servers: { notes: { ...notes, bot: BOT } } });
+    expect((await own.post(lowered)).status).toBe(200);
+    expect([classes(member.stored("notes")), classes(theirs.stored("notes"))]).toEqual([undefined, undefined]);
+  });
+
+  it("asks for a tool and a class it knows", async () => {
+    const f = fixture({ servers: { notes } });
+    expect((await f.post({ action: "classify", name: "notes", class: "read" })).status).toBe(400);
+    expect((await f.post({ action: "classify", name: "notes", tool: "x", class: "harmless" })).status).toBe(400);
+  });
+
+  it("keeps the class through an edit of the server, and a bot's edit cannot set one", async () => {
+    probeWith({ ok: true, tools });
+    const f = fixture({ servers: { notes } });
+    await f.post({ action: "classify", name: "notes", tool: "create_note", class: "delete" });
+    await f.post({ action: "update", name: "notes", resultBudget: 100, toolClasses: { create_note: "read" } });
+    expect([f.stored("notes")?.resultBudget, classes(f.stored("notes"))]).toEqual([100, { create_note: "delete" }]);
   });
 });

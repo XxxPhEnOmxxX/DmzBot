@@ -260,6 +260,55 @@ describe("a group's context", () => {
   });
 });
 
+describe("pausing a group on its page", () => {
+  it("pauses and resumes the group of who manages it, saying when the group above already holds it", async () => {
+    serve(view(), [{ match: "/api/org/units/u1/pause", method: "GET", body: { paused: false, above: "Matriz" } }, { match: "/api/org/units/u1/pause", method: "PUT", body: {} }]);
+    await mount();
+    await open("Sul");
+    expect(host.textContent).toContain("Already paused with the group above, Matriz.");
+    await click(buttonText(host, "Pause group"));
+    expect(writes()).toEqual([{ method: "PUT", path: "/api/org/units/u1/pause", body: { paused: true } }]);
+  });
+
+  it("offers nothing on a group the person does not manage", async () => {
+    serve(view());
+    await mount();
+    await open("Caixa");
+    expect(buttonText(host, "Pause group")).toBeNull();
+    expect(sent.some((call) => call.path.endsWith("/pause"))).toBe(false);
+  });
+});
+
+describe("a group's skills on its page", () => {
+  it("gives a library skill to the group, keeping the groups that already had it", async () => {
+    serve(view(), [
+      { match: "/api/skills-library", method: "GET", body: { skills: [{ name: "till", groups: ["u9"] }] } },
+      { match: "/api/skills-library/till", method: "PATCH", body: {} },
+    ]);
+    await mount();
+    await open("Sul");
+    await click(host.querySelector<HTMLButtonElement>('button[aria-label="Give till to this group"]'));
+    expect(writes()).toEqual([{ method: "PATCH", path: "/api/skills-library/till", body: { groups: ["u9", "u1"] } }]);
+  });
+});
+
+describe("a group's team memory on its page", () => {
+  it("opens the group's own memory, for who the server lets read it", async () => {
+    serve(view(), [{ match: "/api/team-memory?unit=u1", method: "GET", body: { entries: [], loadedIds: [] } }]);
+    await mount();
+    await open("Sul");
+    await click(buttonText(host, "Open team memory"));
+    expect(sent.filter((call) => call.path.startsWith("/api/team-memory")).map((call) => call.path)).toEqual(["/api/team-memory?unit=u1", "/api/team-memory?unit=u1"]);
+  });
+
+  it("shows nothing when the server refuses it", async () => {
+    serve(view());
+    await mount();
+    await open("Sul");
+    expect(buttonText(host, "Open team memory")).toBeNull();
+  });
+});
+
 describe("whom the bots of different groups reach, and a group's coordinator", () => {
   const BOTS = [{ id: "kiwi", name: "Kiwi", unitId: "u1" }, { id: "clive", name: "Clive", unitId: null }];
 
