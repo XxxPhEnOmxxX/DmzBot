@@ -15,11 +15,11 @@ export const GROUP_SETUP_TOOL = {
 
 /** Answered, not listed: what a call without operations hands over. */
 export const GROUP_OPERATIONS_SCHEMA = { type: "array", minItems: 1, maxItems: 40, items: { type: "object", additionalProperties: false, properties: {
-  op: { type: "string", enum: ["create_group", "change_group", "archive_group", "add_person", "remove_person", "move_bot", "get_group_context", "set_group_context", "undo_group_context", "get_group_defaults", "set_group_defaults", "create_bot"] },
+  op: { type: "string", enum: ["create_group", "change_group", "archive_group", "add_person", "remove_person", "move_bot", "set_coordinator", "get_group_context", "set_group_context", "undo_group_context", "get_group_defaults", "set_group_defaults", "create_bot"] },
   group: { type: "string", description: "Group id or name; none takes a bot out." }, name: { type: "string" },
   parent: { type: "string", description: "Group to sit inside, or top." }, label: { type: "string" }, level: { type: "string", enum: ["view", "chat"] },
   person: { type: "string", description: "Email or id." }, role: { type: "string", enum: ["member", "responsible"] },
-  bot: { type: "string" }, subgroups: { type: "boolean" },
+  bot: { type: "string", description: "Name or id; set_coordinator takes a bot of the group, or none." }, subgroups: { type: "boolean" },
   text: { type: "string", description: "set_group_context: the whole new context of the group; empty clears it." },
   defaults: { type: "object", description: "set_group_defaults: all of what new bots of the group start with; {} clears it.", additionalProperties: false, properties: {
     modelSelection: { type: "object", additionalProperties: false, properties: { instanceId: { type: "string" }, model: { type: "string" }, effort: { type: "string" } }, required: ["instanceId", "model"] },
