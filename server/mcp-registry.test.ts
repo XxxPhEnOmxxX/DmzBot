@@ -507,3 +507,30 @@ describe("a web connection that is one bot's own", () => {
     expect(parseStoredMcpServer("s", { type: "sse", url: "https://s.example/sse", bot: BOT })).toMatchObject({ ok: true, server: { type: "sse", bot: BOT } });
   });
 });
+
+describe("the class saved for a server's tools", () => {
+  const stored = { command: "notes-mcp", args: ["serve"], env: { NOTES_TOKEN: "saved" }, toolClasses: { search: "read", publish: "send-pay" } };
+  const classes = (parsed: ReturnType<typeof parseMcpServerMutation>) => (parsed.ok ? parsed.server.toolClasses : parsed.error);
+  const existing = () => (parseStoredMcpServer("notes", stored) as { ok: true; server: Parameters<typeof parseMcpServerMutation>[2] }).server;
+
+  it("is read back and listed", () => {
+    expect(existing()!.toolClasses).toEqual(stored.toolClasses);
+    expect(listMcpServers({ notes: stored })[0]!.toolClasses).toEqual(stored.toolClasses);
+    expect(parseStoredMcpServer("web", { url: "https://a.example/mcp", toolClasses: { get: "write" } })).toMatchObject({ ok: true, server: { toolClasses: { get: "write" } } });
+    expect(parseStoredMcpServer("notes", { ...stored, toolClasses: { search: "anything" } }).ok).toBe(false);
+  });
+
+  it("survives an edit that keeps what the server runs, and is never set by one", () => {
+    const same = { command: "notes-mcp", args: ["serve"], env: { NOTES_TOKEN: true }, resultBudget: 100 };
+    expect(classes(parseMcpServerMutation("notes", same, existing()))).toEqual(stored.toolClasses);
+    // Only the classify path writes classes: an edit or a new entry cannot lower a tool.
+    expect(classes(parseMcpServerMutation("notes", { ...same, toolClasses: { publish: "read" } }, existing()))).toEqual(stored.toolClasses);
+    expect(classes(parseMcpServerMutation("notes", { command: "notes-mcp", toolClasses: { publish: "read" } }))).toBeUndefined();
+  });
+
+  it("forgets what was lowered to reading when the server points somewhere else", () => {
+    for (const changed of [{ command: "other-mcp", args: ["serve"], env: { NOTES_TOKEN: true } }, { command: "notes-mcp", args: ["serve"], env: { NOTES_TOKEN: "new" } }, { url: "https://b.example/mcp" }]) {
+      expect(classes(parseMcpServerMutation("notes", changed, existing())), JSON.stringify(changed)).toEqual({ publish: "send-pay" });
+    }
+  });
+});
