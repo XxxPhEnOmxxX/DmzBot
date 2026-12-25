@@ -76,6 +76,8 @@ describe("new-bot templates", () => {
   it("rejects malformed routines before saving a reusable template", () => {
     const routine = { name: "Check", prompt: "Review status", schedule: { type: "daily", time: "09:00", weekdays: [1, 2, 3] }, enabled: false };
     expect(newBotDefaultsSchema.parse({ routines: [routine] }).routines).toEqual([routine]);
+    // A forged template file can't bring a mandate along: whoever imports chooses it.
+    expect(newBotDefaultsSchema.safeParse({ routines: [{ ...routine, mandate: { classes: ["delete"], native: "free", outside: "refuse" } }] }).success).toBe(false);
     for (const change of [
       { botId: "some-existing-bot" }, { prompt: "" }, { schedule: { type: "daily", time: "25:99", weekdays: [1] } },
       { schedule: { type: "cron", expression: "not cron", timeZone: "UTC" } },
