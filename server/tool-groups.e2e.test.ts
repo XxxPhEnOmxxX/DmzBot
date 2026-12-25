@@ -18,7 +18,7 @@ const request = async (path: string, options: RequestInit, auth: { cookie: strin
   return body;
 };
 
-const PAGES = ["show_html", "publish_page", "unpublish_page", "share"];
+const PAGES = ["show_html", "publish_page", "unpublish_page", "page_links", "share"];
 
 it("lists a bot none of the groups its person turned off, from its next conversation, and leaves other bots alone", async () => {
   const stub = createServer((_req, res) => { res.writeHead(404, { "content-type": "application/json" }); res.end("{}"); });

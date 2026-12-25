@@ -32,7 +32,8 @@ export async function readPublicLink(pageId: string): Promise<void> {
   for (const listener of entry.listeners) listener();
 }
 
-export function usePublicLink(pageId: string | null): PublicLinkStatus | null {
+/** `request` is the one a card was posted for: a bot asked, so the link is read again. */
+export function usePublicLink(pageId: string | null, request?: string): PublicLinkStatus | null {
   const [, draw] = useState(0);
   useEffect(() => {
     if (!pageId) return;
@@ -41,7 +42,7 @@ export function usePublicLink(pageId: string | null): PublicLinkStatus | null {
     watched.set(pageId, entry);
     const listener = () => draw((n) => n + 1);
     entry.listeners.add(listener);
-    if (!existing) void readPublicLink(pageId);
+    if (!existing || request) void readPublicLink(pageId);
     // The switch, the validity rules and a bot's request change elsewhere: coming back to the window reads again.
     const focused = () => void readPublicLink(pageId);
     window.addEventListener("focus", focused);
@@ -50,6 +51,6 @@ export function usePublicLink(pageId: string | null): PublicLinkStatus | null {
       entry.listeners.delete(listener);
       if (!entry.listeners.size) watched.delete(pageId);
     };
-  }, [pageId]);
+  }, [pageId, request]);
   return (pageId && watched.get(pageId)?.status) || null;
 }

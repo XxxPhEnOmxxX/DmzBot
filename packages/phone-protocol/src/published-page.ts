@@ -13,6 +13,8 @@ export interface PublishedPageCard {
   url?: string;
   /** Absent means public. `owner`: the page is kept on this server and only the owner's signed-in devices can open it. */
   visibility?: PublishedPageVisibility;
+  /** The request for a public link this card was posted for; confirming it takes the person's own session. */
+  linkRequest?: string;
 }
 
 /** A page's public link on this server (ADR 0026): asked for and waiting for a person's confirmation, open to anyone who
