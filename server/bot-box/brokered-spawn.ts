@@ -17,6 +17,9 @@ export const PROTECTED_SERVER_FILES = ["identity.db", "sessions.json", "config.j
   "webhook-key", "event-channels-key", "event-channels.db"] as const;
 /** Folders of the data folder that no box may show: copies of the files above (the doctor's backups and the company
  * backups) and each person's own connections (team-connections.ts). */
+/** The server's records of its providers, their keys among them: no box shows it, from above or from inside. The
+ * engines' own folders are apart from it (engine-accounts.ts). */
+export const SERVER_RECORDS_FOLDER = "providers";
 export const PROTECTED_SERVER_FOLDERS = ["doctor-backups", ".backups", "people-connections"] as const;
 /** A protected file, or a copy beside it: a dated backup (config.json.bak.<time>), a journal (-wal, -shm), a temporary. */
 const PROTECTED_ENTRY = new RegExp(`^(?:${PROTECTED_SERVER_FILES.map((name) => name.replaceAll(".", "\\.")).join("|")})(?:[.-].*)?$`);
@@ -130,8 +133,8 @@ export function assertProcessPlanIsBrokered(spawn: { plan: BoxPlan; env: Record<
   for (const path of candidates.folders) {
     if (fs.isDirectory(path) && shown(spawn.plan, path)) throw new CredentialRefusedError("sign-in-file", relative(home, path));
   }
-  const vault = join(dataDir, CREDENTIAL_VAULT_FOLDER);
-  for (const name of [...PROTECTED_SERVER_FILES, ...PROTECTED_SERVER_FOLDERS, CREDENTIAL_VAULT_FOLDER]) {
+  const vault = join(dataDir, CREDENTIAL_VAULT_FOLDER), providers = join(dataDir, SERVER_RECORDS_FOLDER);
+  for (const name of [...PROTECTED_SERVER_FILES, ...PROTECTED_SERVER_FOLDERS, CREDENTIAL_VAULT_FOLDER, SERVER_RECORDS_FOLDER]) {
     if (shown(spawn.plan, join(dataDir, name))) throw new CredentialRefusedError("server-file", name);
   }
   // A copy mounted on its own: a dated backup, a journal, a file in a backups folder.
@@ -139,7 +142,8 @@ export function assertProcessPlanIsBrokered(spawn: { plan: BoxPlan; env: Record<
     if ((mount.kind !== "bind" && mount.kind !== "ro") || !under(resolve(mount.source), dataDir)) continue;
     const entry = relative(dataDir, resolve(mount.source)).split(sep)[0]!;
     const inVault = under(resolve(mount.source), vault);
-    if ((inVault || PROTECTED_ENTRY.test(entry) || (PROTECTED_SERVER_FOLDERS as readonly string[]).includes(entry)) && visibleInBox(spawn.plan, mount.target) !== "none") {
+    const inRecords = under(resolve(mount.source), providers);
+    if ((inRecords || PROTECTED_ENTRY.test(entry) || (PROTECTED_SERVER_FOLDERS as readonly string[]).includes(entry)) && visibleInBox(spawn.plan, mount.target) !== "none") {
       throw new CredentialRefusedError("server-file", inVault ? CREDENTIAL_VAULT_FOLDER : entry);
     }
   }

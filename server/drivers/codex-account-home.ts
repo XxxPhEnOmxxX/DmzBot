@@ -11,15 +11,18 @@ import { join } from "node:path";
 import { DATA_DIR } from "../config.ts";
 import type { ServerInstall } from "../../packages/phone-protocol/src/environment.ts";
 import { serverInstall } from "../environment.ts";
+import { engineAccountDir } from "../engine-accounts.ts";
 
-/** One folder per added account, named by a hash of its instance id. */
+const accountName = (instanceId: string) => createHash("sha256").update(instanceId).digest("hex");
+
+/** One folder per added account, named by a hash of its instance id: its sign-in record. */
 export function chatgptAccountDirectory(instanceId: string, dataDir: string = DATA_DIR): string {
-  return join(dataDir, "providers", "chatgpt-plan", createHash("sha256").update(instanceId).digest("hex"));
+  return join(dataDir, "providers", "chatgpt-plan", accountName(instanceId));
 }
 
 /** The account's own Codex home: its login (auth.json), model list and chats. */
 export function chatgptAccountHome(instanceId: string, dataDir: string = DATA_DIR): string {
-  return join(chatgptAccountDirectory(instanceId, dataDir), "codex");
+  return engineAccountDir(dataDir, "chatgpt-plan", accountName(instanceId), "codex");
 }
 
 /** Running from the TypeScript sources (a checkout, its tests), not a built server. */

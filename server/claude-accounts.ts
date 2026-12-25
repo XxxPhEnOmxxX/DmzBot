@@ -2,7 +2,7 @@
 // removing a DmzBot entry never removes its directory or signs it out.
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { join } from "node:path";
+
 import { z } from "zod";
 import { DATA_DIR, persistableInstanceConfigs, type AppConfig } from "./config.ts";
 import type { InstanceConfig, InstanceConfigMap } from "./contracts.ts";
@@ -10,6 +10,7 @@ import { addEndpointSchema } from "./openai-compat-endpoints.ts";
 import { customHeadersPatchSchema } from "./drivers/openai-compat-headers.ts";
 import { CLAUDE_ACCOUNT_ENV_KEYS, resolveClaudeConfigDir } from "./drivers/claude.ts";
 import { resolveCli } from "./procs.ts";
+import { engineAccountDir } from "./engine-accounts.ts";
 
 const displayName = z.string().trim().min(1).max(80).refine((value) => !/\p{Cc}/u.test(value), "Name cannot contain control characters");
 const configDir = z.string().trim().max(4096).refine((value) => !/\p{Cc}/u.test(value), "Directory cannot contain control characters");
@@ -84,7 +85,7 @@ export function newClaudeAccount(cfg: AppConfig, body: z.infer<typeof createClau
     displayName: body.displayName,
     config: {
       ...(typeof cli === "string" && cli ? { cli } : {}),
-      configDir: body.configDir || join(DATA_DIR, "providers", instanceId),
+      configDir: body.configDir || engineAccountDir(DATA_DIR, instanceId),
     },
   };
   entry.config = { ...entry.config as Record<string, unknown>, configDir: accountDirectory(entry) };
