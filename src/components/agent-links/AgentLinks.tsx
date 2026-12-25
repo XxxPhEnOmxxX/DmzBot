@@ -1,5 +1,5 @@
 // Where the list of links is shown: a bot panel's popup and the team map's dialog (2026-12-13-14, L5a).
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
@@ -7,8 +7,10 @@ import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { linksOfBot, useAgentLinks, type AgentLinksState } from "@/lib/agent-links";
 import { useViewerEmail, someoneElsesDefaultBot } from "@/lib/default-bot";
 import { t } from "@/lib/i18n";
+import { api } from "@/state/api";
 import { useStoreDispatch } from "@/state/store-select";
 import type { Bot } from "@/state/store";
+import type { LinkWebAction } from "../../../shared/agent-link-view";
 import { AgentLinksList, type LinkConversation } from "./AgentLinksList";
 
 /** The links of this bot's panel; none until read, so the row that opens them only appears when there are some. */
@@ -21,6 +23,11 @@ export function useBotLinks(bot: Bot): AgentLinksState {
 
 function LinksBody({ state, onOpened }: { state: AgentLinksState; onOpened?: () => void }) {
   const dispatch = useStoreDispatch();
+  const [failed, setFailed] = useState(false);
+  const act = (linkId: string, action: LinkWebAction) => {
+    setFailed(false);
+    void api(`/api/agent-links/${linkId}/${action}`, { method: "POST" }).catch(() => setFailed(true)).finally(() => void state.refresh());
+  };
   const open = ({ botId, threadId }: LinkConversation) => {
     dispatch({ type: "select", id: botId });
     dispatch({ type: "switchTask", botId, threadId });
@@ -36,7 +43,12 @@ function LinksBody({ state, onOpened }: { state: AgentLinksState; onOpened?: () 
       </div>
     );
   }
-  return <AgentLinksList links={state.links} onOpen={open} />;
+  return (
+    <>
+      {failed && <p role="alert" className="px-4 py-2 text-[12px] text-danger">{t("agentLinks.actionFailed")}</p>}
+      <AgentLinksList links={state.links} onOpen={open} onAct={act} />
+    </>
+  );
 }
 
 export function BotLinksPage({ bot }: { bot: Bot }) {

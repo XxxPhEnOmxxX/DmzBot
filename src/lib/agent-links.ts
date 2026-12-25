@@ -10,25 +10,28 @@ import { relativeTime } from "./memory";
 
 export interface AgentLinksState {
   links: LinkView[];
+  settings?: LinkViews["settings"];
   status: "off" | "loading" | "ready" | "failed";
   reload(): void;
+  /** Reads again without emptying what is on screen, after a change. */
+  refresh(): Promise<void>;
 }
 
 /** Only a server with accounts has links; `wanted` false asks nothing. */
 export function useAgentLinks(wanted = true): AgentLinksState {
   const on = useIdentity().status === "server" && wanted;
-  const [state, setState] = useState<Pick<AgentLinksState, "links" | "status">>({ links: [], status: "loading" });
+  const [state, setState] = useState<Pick<AgentLinksState, "links" | "status" | "settings">>({ links: [], status: "loading" });
   const load = useCallback(async () => {
     try {
-      const { links } = await api<LinkViews>("/api/agent-links");
-      setState({ links, status: "ready" });
+      const { links, settings } = await api<LinkViews>("/api/agent-links");
+      setState({ links, settings, status: "ready" });
     } catch {
       setState({ links: [], status: "failed" });
     }
   }, []);
   useEffect(() => { if (on) void load(); }, [on, load]);
   const reload = useCallback(() => { setState({ links: [], status: "loading" }); void load(); }, [load]);
-  return on ? { ...state, reload } : { links: [], status: "off", reload };
+  return on ? { ...state, reload, refresh: load } : { links: [], status: "off", reload, refresh: load };
 }
 
 /** The links one bot's panel shows: the person's own, on their own agent; on a shared bot, those it is an end of. */

@@ -79,6 +79,11 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // ── People, profiles, security and audit ─────────────────────────────────────────────────────────────────────────────
   // The links between agents, read only: each person's own, the whole structure for who administers (the route judges it).
   base(["GET"], "/api/agent-links"),
+  // Pausing and undoing reach only a link that asks a shared bot, by who manages it (the route judges it).
+  base(["POST"], "/api/agent-links/:id/pause"),
+  base(["POST"], "/api/agent-links/:id/resume"),
+  base(["POST"], "/api/agent-links/:id/end"),
+  need("bots.manage", "/api/agent-links/settings", ["PUT"]),
   // The groups: every active person reads them; who changes a group's people is the structure's own answer.
   base(["GET"], "/api/org"),
   need("org.manage", "/api/org/units", ["POST"]),
