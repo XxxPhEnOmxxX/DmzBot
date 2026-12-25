@@ -1,4 +1,3 @@
-import type { Editor } from "./host/automation-authority.ts";
 import { resolveAvatarId } from "../shared/ipe-avatar.ts";
 import { newId, type ModelSelection } from "./contracts.ts";
 import { botBodyId } from "../shared/bot-body.ts";
@@ -7,6 +6,7 @@ import { MAX_TEAM_BACKUP_BYTES, parseTeamBackup, type BackupTask, type TeamBacku
 import { helperModelAllowed, type BotVisibility } from "../shared/wire.ts";
 import type { BotRecord, GroupRecord, Message, Store, TaskRecord } from "./store.ts";
 import type { Routine, RoutineManager } from "./routines.ts";
+import { savedAuthor, type Editor } from "./host/automation-authority.ts";
 import { redactSecretsInText } from "./redact.ts";
 import { exportedGoalWords, restoredGoalWords } from "./team-backup-words.ts";
 import {
@@ -105,12 +105,16 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
       ),
     };
   });
+  // Of a bot or room that is here and not in this file, only how many: whoever exports may not see their names.
+  let elsewhere = 0;
   const validRoutines = routines.filter((routine) => {
     const room = groups.find((group) => group.key === routine.groupId);
     const valid = botIds.has(routine.botId) && (routine.target !== "room-goal" || !routine.groupId || (room && !room.dm && room.memberIds.includes(routine.botId)));
-    if (!valid) warnings.push(`Routine “${routine.name}” is not included because its bot, room or coordinator was deleted.`);
+    if (!valid && store.bot(routine.botId) && (!routine.groupId || store.groups.some((one) => one.id === routine.groupId))) elsewhere++;
+    else if (!valid) warnings.push(`Routine “${routine.name}” is not included because its bot, room or coordinator was deleted.`);
     return valid;
   });
+  if (elsewhere) warnings.push(`${elsewhere} routine(s) are not included because their bot or room is not in this backup: its conversations are not yours to read.`);
   const document = parseTeamBackup({
     format: "dmzbot.backup", version: 1, name, exportedAt: Date.now(),
     warnings,
@@ -142,6 +146,7 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
       ...(routine.checks ? { checks: routine.checks } : {}), ...(routine.access ? { access: routine.access } : {}), ...(routine.deliver ? { deliver: routine.deliver } : {}),
       // Without its script a script routine would start the AI on every tick.
       ...(routine.script ? { script: { code: routine.script.code, ...(routine.script.args === undefined ? {} : { args: routine.script.args }) } } : {}),
+      ...(routine.createdBy ? { createdBy: routine.createdBy } : {}),
     })),
   });
   if (Buffer.byteLength(JSON.stringify(document)) > MAX_TEAM_BACKUP_BYTES) {
@@ -151,7 +156,7 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
 }
 
 /** Always additive: rollback owns only the fresh records and cannot touch an existing bot or chat. */
-export function importTeamBackup(store: Store, routines: RoutineManager, input: unknown, selection: ModelSelection, options: { visibility?: BotVisibility; createdBy?: string; author?: Editor } = {}) {
+export function importTeamBackup(store: Store, routines: RoutineManager, input: unknown, selection: ModelSelection, options: { visibility?: BotVisibility; createdBy?: string; author?: Editor; awaiting?(routines: readonly Routine[]): void } = {}) {
   const backup = parseTeamBackup(input);
   const bots: BotRecord[] = [];
   const groups: GroupRecord[] = [];
@@ -265,10 +270,21 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
         store.switchGroupTask(group.id, threads[source.tasks.findIndex((task) => task.key === source.activeTask)]);
       }
     }
-    for (const source of backup.routines) {
-      createdRoutines.push(routines.create({ ...source, botId: botIds.get(source.botId)!, botIds: source.botIds?.map((botId) => botIds.get(botId)!),
-        groupId: source.target === "room-goal" && source.groupId ? groupIds.get(source.groupId) : undefined, enabled: false }, undefined, options.author));
+    const held: string[] = [];
+    for (const { createdBy, ...source } of backup.routines) {
+      // Security: the file can name anyone, so another person's comes back off, and only they turn it on or run it.
+      const theirs = options.author && createdBy !== options.author.person ? savedAuthor(createdBy) : undefined;
+      const routine = routines.create({ ...source, botId: botIds.get(source.botId)!, botIds: source.botIds?.map((botId) => botIds.get(botId)!),
+        groupId: source.target === "room-goal" && source.groupId ? groupIds.get(source.groupId) : undefined, enabled: false }, undefined, theirs ? { person: theirs } : options.author);
+      createdRoutines.push(routine);
+      if (theirs) {
+        routines.pauseForAuthority(routine.id, "awaiting-author");
+        held.push(routine.id);
+      }
     }
+    const restored = new Map(routines.listRoutines().map((routine) => [routine.id, routine]));
+    createdRoutines.splice(0, createdRoutines.length, ...createdRoutines.map((routine) => restored.get(routine.id) ?? routine));
+    if (held.length) options.awaiting?.(createdRoutines.filter((routine) => held.includes(routine.id)));
     return { name: backup.name, bots, groups, routines: createdRoutines };
   } catch (error) {
     for (const routine of createdRoutines) routines.remove(routine.id);

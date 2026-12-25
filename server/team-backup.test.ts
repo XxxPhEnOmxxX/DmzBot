@@ -78,6 +78,15 @@ function restoredRoutine(store: Store, routines: RoutineManager, backup: ReturnT
 }
 
 describe("additive portable team backups", () => {
+  it("says only how many routines stayed out with their bot, never their names", () => {
+    const { store, routines, scout } = fixture();
+    routines.create({ name: "Therapy notes", prompt: "x", botId: scout.id, enabled: true, schedule: { type: "daily", time: "09:00", weekdays: [1] } });
+    const all = routines.listRoutines();
+    const { warnings } = createTeamBackup(Object.assign(Object.create(store), { bots: store.bots.filter((bot) => bot.id !== scout.id) }) as typeof store, all, "Partial");
+    expect(warnings.join(" ")).toContain("1 routine(s) are not included");
+    expect(warnings.join(" ")).not.toContain("Therapy");
+  });
+
   it("keeps every bot a routine runs for through a backup", () => {
     const { store, routines, chief, scout } = fixture();
     routines.create({ name: "Sweep", prompt: "Sweep", botId: chief.id, botIds: [chief.id, scout.id], enabled: true, schedule: { type: "daily", time: "09:00", weekdays: [1] } });

@@ -96,26 +96,42 @@ describe("an author on a server", () => {
     expect(await routineOf(diego, routine)).toMatchObject({ createdBy: await keyOf(diego) });
     expect((await webhooks(diego)).find((one) => one.id === hookId)).toMatchObject({ createdBy: await keyOf(diego) });
 
-    // A restored backup belongs to whoever restores it, whatever it carries. It carries what its maker sees whole: their
-    // own, never the instructions of another person's (ADR 0027).
-    await makeRoutine(owner, "ownbackup", { enabled: false });
+  });
+
+  // Q803: who administers the server backs up every routine, and a restore gives each back to its author, off.
+  it("carries another person's routine in the administrator's backup, and gives it back off, to wait for its author", async () => {
+    const hers = await makeRoutine(diego, "restore-me");
+    const mine = await makeRoutine(owner, "ownbackup", { enabled: false });
     const exported = await server.answer("POST", "/api/teams/export", owner, {}, { format: "backup", name: "Backup" });
     expect(exported.status, JSON.stringify(exported.body).slice(0, 300)).toBe(200);
-    const backup = exported.body as unknown as { routines: Record<string, unknown>[] };
-    const saved = backup.routines;
-    expect(saved.length).toBeGreaterThan(0);
-    expect(JSON.stringify(saved)).toContain("Work on ownbackup.");
-    expect(JSON.stringify(backup)).not.toContain("Read the sale.");
-    for (const theirs of (await routines(diego)).filter((one) => one.name !== "ownbackup")) expect(JSON.stringify(saved)).not.toContain(`Work on ${theirs.name}.`);
-    const forged = await keyOf(diego);
-    for (const one of saved) one.createdBy = forged;
+    const backup = exported.body as unknown as { routines: Array<{ name: string; prompt: string; createdBy?: string }> };
+    expect(backup.routines.find((one) => one.name === "restore-me")).toMatchObject({ prompt: "Work on restore-me.", createdBy: await keyOf(diego) });
+    // The file is anyone's to edit: a person who is not here, and one that is no person at all.
+    const forged = backup.routines.find((one) => one.name === "ownbackup")!;
+    backup.routines = [backup.routines.find((one) => one.name === "restore-me")!, { ...forged, name: "nobodys", prompt: "Work on nobodys.", createdBy: "p_AAAAAAAAAAAAAAAAAAAAAA" }, forged];
     const before = new Set((await routines(owner)).map((one) => one.id));
     const imported = await server.answer("POST", "/api/teams/import", owner, {}, backup);
     expect(imported.status, JSON.stringify(imported.body).slice(0, 300)).toBeLessThan(300);
-    const restored = (await routines(owner)).filter((one) => !before.has(one.id));
-    expect(restored.length).toBeGreaterThan(0);
-    for (const one of restored) expect(one.createdBy).toBe(await keyOf(owner));
-  });
+    expect(JSON.stringify(imported.body.routines)).not.toMatch(/Work on (restore-me|nobodys)/);
+    const restored = async (who: string) => Object.fromEntries((await routines(who)).filter((one) => !before.has(one.id)).map((one) => [one.name, one]));
+    const seen = await restored(owner);
+    expect(seen["restore-me"]).toMatchObject({ createdBy: await keyOf(diego), enabled: false, pausedReason: "awaiting-author" });
+    expect(seen["nobodys"]).toMatchObject({ enabled: false, pausedReason: "awaiting-author" });
+    expect(seen["ownbackup"]).toMatchObject({ createdBy: await keyOf(owner), enabled: false });
+    expect(JSON.stringify(seen)).not.toMatch(/Work on (restore-me|nobodys)/);
+    for (const name of ["restore-me", "nobodys"]) {
+      expect((await server.answer("POST", `/api/routines/${seen[name]!.id}/run`, owner)).status, name).toBeGreaterThanOrEqual(400);
+      await server.answer("PATCH", `/api/routines/${seen[name]!.id}`, owner, {}, { enabled: false });
+      expect((await restored(owner))[name]).toMatchObject({ pausedReason: "awaiting-author" });
+    }
+    expect((await inbox(diego)).match(/waiting for you: restore-me/g)).toHaveLength(1);
+    expect(await inbox(owner)).not.toContain("waiting for you");
+    const id = seen["restore-me"]!.id;
+    expect((await restored(diego))["restore-me"]).toMatchObject({ prompt: "Work on restore-me." });
+    expect((await server.answer("PATCH", `/api/routines/${id}`, diego, {}, { enabled: true })).status).toBe(200);
+    expect((await routineOf(diego, id))).toMatchObject({ enabled: true, createdBy: await keyOf(diego) });
+    for (const one of [hers, mine]) expect((await routines(owner)).some((item) => item.id === one)).toBe(true);
+  }, 90_000);
 
   it("lends their permissions to the turn their routine starts", async () => {
     const id = await makeRoutine(diego, "hiring", { enabled: false });

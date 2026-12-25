@@ -9261,6 +9261,7 @@
   "server.routines.cron.monthlyLastDay": "Monthly on the last day at {time}",
   "server.automations.pausedTitle": "Automations paused",
   "server.automations.pausedNotice": "Paused: {name}. The author may no longer run it. Someone with permission can turn it back on from the screen, and becomes its author.",
+  "server.automations.awaitingNotice": "Restored from a backup and waiting for you: {name}. Nothing runs until you turn it on from the screen.",
   "server.automations.noAuthorNotice": "Paused: {name}. It has no author. Someone with permission can turn it on from the screen, and becomes its author.",
   "server.automations.privatePausedNotice": "A private routine of {person} is paused. Only {person} can turn it back on.",
   "server.automations.refusedTitle": "Action refused",
