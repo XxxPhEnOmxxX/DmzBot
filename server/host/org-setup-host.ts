@@ -2,12 +2,13 @@
 // Undo of their cards, what the groups give each person, and the notice for a group left with no responsible.
 
 import { botOwner } from "../../shared/bot-owner.ts";
+import { takeImportName } from "../../shared/import-name.ts";
 import { isPersonKey } from "../../shared/bot-access.ts";
 import { chiefLevel, readPersonOrgWith } from "../chief-level.ts";
 import { appendAdminAction } from "../admin-activity.ts";
 import { appendDecision } from "../decision-log.ts";
 import type { createManages } from "../identity/manages.ts";
-import type { Org } from "../identity/org.ts";
+import { ORG_LIMITS, type Org } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { createOrgSetupRequests } from "../org-setup-requests.ts";
 import { personKey } from "../person-key.ts";
@@ -49,6 +50,8 @@ export interface OrgSetupHostDeps {
   unattended(threadId: string, generation: string): boolean;
   inbox(): { deliver(to: string, delivery: { kind: "message"; from: { name: string }; text: string; title: string; notify: "incident" }): unknown };
   language(person: string): string | undefined;
+  /** Refuses moving a bot to a group while that would change the computer of work under way. */
+  assertIdle(before: BotRecord, after: BotRecord): void;
   /** Who reads which bot changed: views are forgotten and members' streams start again. */
   accessChanged(): void;
   announce(frame: { kind: "org"; version: number; unitId?: string }): void;
@@ -72,6 +75,10 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   const staged = new Map<string, string | null>();
   const place = (botId: string, at: { unitId: string | null; subgroups: boolean }) =>
     deps.store().patchBot(botId, { unitId: at.unitId ?? undefined, unitSubgroups: at.subgroups || undefined });
+  const guardMove = (botId: string, unitId: string | null) => {
+    const bot = deps.store().bot(botId);
+    if (bot) deps.assertIdle(bot, { ...bot, unitId: unitId ?? undefined });
+  };
   const holdsEveryBot = (person: string) => deps.identity.people.permissionsOf(person)?.has("bots.manage") === true;
   const contexts = createUnitContexts();
   const defaults = createUnitDefaults();
@@ -134,7 +141,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
         const managesUnit = (unit: string) => deps.identity.manages.managesUnit(person, unit);
         return mayMoveBot({ everyBot, managesBot: everyBot || respondsForBot(person, botId), managesUnit }, from, to);
       },
-      stage: (botId, unitId) => void staged.set(botId, unitId),
+      stage: (botId, unitId) => void (guardMove(botId, unitId), staged.set(botId, unitId)),
       unstage: () => staged.clear(),
       place: (_person, botId, at) => void place(botId, at),
     },
@@ -214,7 +221,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   const orgRoutes = createOrgRoutes({ org: host, changed });
   const unitRoutes = createBotUnitRoutes({
     bot: (id) => deps.store().bot(id),
-    patch: (id, patch) => deps.store().patchBot(id, patch),
+    patch: (id, patch) => (guardMove(id, patch.unitId ?? null), deps.store().patchBot(id, patch)),
     answered: (unitId) => (deps.identity.org.read().people.get(unitId)?.size ?? 0) > 0,
     living: (unitId) => host.units().some((unit) => unit.id === unitId),
     managesUnit: (person, unitId) => deps.identity.manages.managesUnit(person, unitId),
@@ -224,7 +231,37 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     changed: told,
   });
 
+  /** Where an imported team template lands for who may change the structure (2026-12-13-11 F6b): a new group at the
+   * root, under a name no group there has, with the importer as its only responsible. Nothing of the file but the name
+   * chooses anything. Null for anyone else, whose import stays a department. */
+  const templateGroup = (person: string) => {
+    if (deps.identity.people.permissionsOf(person)?.has("org.manage") !== true) return null;
+    return (wanted: string) => {
+      const taken = new Set(host.units().filter((unit) => unit.parentId === null).map((unit) => unit.name.toLocaleLowerCase()));
+      const unit = host.createUnit(person, { name: takeImportName(wanted, taken, ORG_LIMITS.name) });
+      return {
+        id: unit.id,
+        name: unit.name,
+        /** Moves the imported bots in, once they are all here. */
+        take(botIds: readonly string[]): void {
+          host.setPerson(person, unit.id, deps.identity.people.byKey(person)!.id, "responsible");
+          for (const botId of botIds) {
+            host.moveBot(person, deps.store().bot(botId)!, unit.id);
+            place(botId, { unitId: unit.id, subgroups: false });
+          }
+          changed();
+        },
+        /** The import failed: the group leaves as it was born, nobody having reached it meanwhile. */
+        drop(): void {
+          host.archiveUnit(person, unit.id);
+          changed();
+        },
+      };
+    };
+  };
+
   return {
+    templateGroup,
     newBot,
     /** Once, when everything that listens to the releases is up: from here on, a change of group is news. */
     settleReleases,
