@@ -41,6 +41,13 @@
 - `server/agent-links/view.ts`, `server/routes/agent-links.ts`, `server/host/agent-link-view.ts`, `src/components/agent-links/`. Vermelho antes: `view.test.ts`, `routes/agent-links.test.ts` e `AgentLinks.dom.test.ts` com módulo ausente.
 - Telas conferidas em servidor isolado com motor falso, 1440 e 390 px nas duas aparências.
 
-## L5b (configurar pela web)
+## L5b (configurar pela web) (2026-12-25, #438)
 
 - `webActions` em `server/agent-links/view.ts`, rotas `PUT …/settings` e `POST …/:id/{pause,resume,end}`, `AgentLinkSettings.tsx` em Segurança. Vermelho antes: 5 casos de view e rota, e os dom com componente ausente.
+
+## L9 — Grupo como ponta (pessoas) (2026-12-25)
+
+- `groupsOf`/`groupLives`/`leadsGroup` em `server/host/agent-link-facts.ts`; pontas de grupo em `server/agent-links/reach.ts`; recusa de grupo como destino, `isGoverned` e `no-group` em `policy.ts`/`links.ts`; `from_group` em `tool.ts` e `agents-link-tool.ts`; conversa por agente que pede em `turn.ts`; web em `view.ts`, `src/lib/agent-links.ts`.
+- Teste vermelho antes: 15 casos de unidade; 1 de dom; e2e em `agent-links.e2e.test.ts` que parava em “No bot with id” depois de a ferramenta dizer “It holds now” (a porta sem `manages`).
+- Fora da L9: bots do grupo como ponta, grupo→grupo e sala (L10); criar pela tela (L6h); painel do grupo.
+

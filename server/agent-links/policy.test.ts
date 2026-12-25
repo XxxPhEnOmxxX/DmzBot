@@ -7,7 +7,6 @@ import { controls, coveringLink, grants, isGoverned, linkStatus, onlyNarrows } f
 const person = (id: string): LinkEnd => ({ kind: "person", id });
 const bot = (id: string): LinkEnd => ({ kind: "bot", id });
 const group = (id: string, scope: "people" | "bots-coordinator" | "bots-all" = "people"): LinkEnd => ({ kind: "group", id, scope });
-const external: LinkEnd = { kind: "external", id: "erp" };
 const facts = factsOf(world());
 
 describe("who grants: the owner of who answers", () => {
@@ -20,11 +19,8 @@ describe("who grants: the owner of who answers", () => {
     ["not who only asks", "ana", person("ana"), bot("billing"), false],
     ["a group at either scope, who leads it", "sam", group("finance", "bots-all"), group("sales", "bots-coordinator"), true],
     ["not the lead of the asking group", "gina", group("finance"), group("sales"), false],
-    ["an outside agent: who manages the asking bot", "gina", bot("billing"), external, true],
-    ["an outside agent is never granted to a person's agents", "gina", person("ana"), external, false],
-    ["an outside agent asking: the owner of who answers", "bruno", external, person("bruno"), true],
-  ])("%s", (_name, actor, from, to, expected) => {
-    expect(grants(facts, actor, from, to)).toBe(expected);
+  ])("%s", (_name, actor, _from, to, expected) => {
+    expect(grants(facts, actor, to)).toBe(expected);
   });
 
   it("lets each side speak for its own end", () => {
@@ -32,7 +28,6 @@ describe("who grants: the owner of who answers", () => {
     expect(controls(facts, "ana", bot("ana-bot"))).toBe(true);
     expect(controls(facts, "ana", person("bruno"))).toBe(false);
     expect(controls(facts, "sam", group("sales"))).toBe(true);
-    expect(controls(facts, "gina", external)).toBe(true);
   });
 });
 
@@ -132,5 +127,25 @@ describe("the link that covers a request", () => {
 
   it("is not passed on: a turn answering a link reaches nobody through one", () => {
     expect(covering(ask, { servingLink: true })).toBeNull();
+  });
+});
+
+describe("a group's people as an end", () => {
+  const facts = factsOf(world());
+  const salesPeople: LinkEnd = { kind: "group", id: "sales", scope: "people" };
+
+  it("is under the installation's setting when it asks a person's own agent, not when it asks a shared bot", () => {
+    expect(isGoverned(facts, salesPeople, { kind: "person", id: "bruno" })).toBe(true);
+    expect(isGoverned(facts, salesPeople, { kind: "bot", id: "bruno-bot" })).toBe(true);
+    expect(isGoverned(facts, salesPeople, { kind: "bot", id: "billing" })).toBe(false);
+    expect(isGoverned(facts, { kind: "group", id: "sales", scope: "bots-all" }, { kind: "person", id: "bruno" })).toBe(false);
+  });
+
+  it("stops while the group is archived", () => {
+    const at = world();
+    const link = linkRecord({ from: salesPeople, to: { kind: "bot", id: "billing" }, grantedBy: "gina" });
+    expect(linkStatus(link, factsOf(at), "owners", 100)).toEqual({ status: "active" });
+    at.archived.add("sales");
+    expect(linkStatus(link, factsOf(at), "owners", 100)).toEqual({ status: "paused", reason: "no-group" });
   });
 });
