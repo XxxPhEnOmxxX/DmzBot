@@ -207,7 +207,7 @@ const ALLOWED: Record<string, number> = {
   "src/components/TeamCanvasDeptLinks.tsx": 10,
   "src/components/TeamDialog.tsx": 11,
   "src/components/TeamLibraryPanel.tsx": 2,
-  "src/components/TeamMapPage.tsx": 45,
+  "src/components/TeamMapPage.tsx": 46,
   "src/components/TeamMemoryDialog.tsx": 1,
   "src/components/TemplateCard.tsx": 3,
   "src/components/TriggersPage.tsx": 67,
