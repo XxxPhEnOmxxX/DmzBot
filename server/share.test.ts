@@ -9,6 +9,7 @@ import { redactSecretsInText } from "../shared/redact.ts";
 import type { TemplateCard } from "../shared/share-card.ts";
 import { readShareFolder } from "../shared/share-folder.ts";
 import { createShareToolRoute, importSource, type ShareToolContext, readImport } from "./routes/share.ts";
+import { configureUnitAccess } from "./unit-access.ts";
 import { GithubTemplateError } from "./share-github.ts";
 import { createCommunityPublisher, type CommunityResult } from "./share-publish.ts";
 import type { ExportablePackageSkill } from "./package-export.ts";
@@ -529,11 +530,11 @@ describe("a server that reads no folder from disk", () => {
 });
 
 describe("the share tool", () => {
-  function call(body: Record<string, unknown>, personMessage: string | null, roots: string[] = []) {
-    const { share } = host();
+  function call(body: Record<string, unknown>, personMessage: string | null, roots: string[] = [], who: BotRecord = bot()) {
+    const { share } = host({ bots: [who] });
     let reached = 0;
     const route = createShareToolRoute({
-      host: share, localFolders: false, bots: () => [bot()], routines: () => [], publicBot: (each) => each as never, publicGroup: (each) => each as never, broadcast: () => {},
+      host: share, localFolders: false, bots: () => [who], routines: () => [], publicBot: (each) => each as never, publicGroup: (each) => each as never, broadcast: () => {},
       importDeps: async () => { throw new Error("not reached"); },
       fetchTemplate: async () => { reached += 1; throw new GithubTemplateError("Nothing was found at that GitHub link.", 404); },
     });
@@ -541,7 +542,7 @@ describe("the share tool", () => {
     const ctx: ShareToolContext = {
       method: "POST", path: "/api/internal/share", res: {} as ServerResponse,
       json: ((_res: unknown, status: number, value: Record<string, unknown>) => { answer = { status, body: value }; }) as never,
-      readBody: async () => body, bot: bot(), threadId: "thread-1", personMessage, roots, post: () => "message-1",
+      readBody: async () => body, bot: who, threadId: "thread-1", personMessage, roots, post: () => "message-1",
     };
     return route(ctx).then(() => ({ ...answer!, reached }));
   }
@@ -563,6 +564,21 @@ describe("the share tool", () => {
     expect(await call({ action: "export" }, null)).toMatchObject({ status: 200, body: { text: expect.stringContaining("take out anything personal") } });
     expect(await call({ action: "export", department: true }, null)).toMatchObject({ status: 403 });
     expect(await call({ action: "publish" }, null)).toMatchObject({ status: 404 });
+  });
+
+  it("shares a group for its coordinator, and for no other bot of it", async () => {
+    configureUnitAccess({
+      read: () => ({ units: new Map([["sales", { parentId: null, defaultLevel: "chat" as const, archived: false, name: "Sales" }]]), people: new Map(), coordinators: new Map([["sales", "bot-1"]]) }),
+      active: () => new Set(),
+    });
+    try {
+      expect(await call({ action: "export", department: true }, null, [], bot({ unitId: "sales" }))).toMatchObject({ status: 200 });
+      expect(await call({ action: "export", department: true }, null, [], bot({ id: "bot-2", unitId: "sales" }))).toMatchObject({ status: 403 });
+      // A coordinator that left its group shares nothing but itself.
+      expect(await call({ action: "export", department: true }, null, [], bot())).toMatchObject({ status: 403 });
+    } finally {
+      configureUnitAccess(null);
+    }
   });
 
   it("takes exactly one import source of the right shape", () => {
