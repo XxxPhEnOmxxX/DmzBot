@@ -79,7 +79,7 @@ export async function operatorTeamVerb(ctx: VerbContext, open: (credential: stri
         const held = (person?.profileId ? getProfile(db, person.profileId)?.permissions : undefined) ?? new Set();
         const missing = [...needs].filter((permission) => !held.has(permission));
         if (missing.length) throw new HeadlessError(`${email} does not hold ${missing.join(", ")}, which this file's plan needs`, EXIT.notAllowed, "nothing was changed");
-      }) : await teamExportVerb(operatorCtx);
+      }, issued.personId) : await teamExportVerb(operatorCtx);
     } catch (error) {
       if (error instanceof Error && error.message.includes(issued.credential)) error.message = error.message.split(issued.credential).join("«credential»");
       throw error;

@@ -191,6 +191,8 @@ export function gateServer(input: {
   schemaProfile?: ToolSchemaProfileId;
   /** The engine's provider limits how many tools a request carries: the gate lists at most DMZ_TOOL_LIMIT of them. */
   limitsTools?: boolean;
+  /** A person's own server whose calls ask the door (mcp-door-wrap.ts): it is gated even with nothing to trim. */
+  door?: boolean;
 }): { command: string; args: string[]; env: Record<string, string> } | null {
   const { name, server, budget, apps, schemaProfile, limitsTools } = input;
   const parsed = parseToolScope(input.toolScope);
@@ -200,7 +202,7 @@ export function gateServer(input: {
   const search = input.directory === true ? {} : input.directory || undefined;
   const directory = search !== undefined && remote;
   const ownSearch = search !== undefined && !remote;
-  if (budget <= 0 && !scoped && !apps && !schemaProfile && !limitsTools && !ownSearch) return null;
+  if (budget <= 0 && !scoped && !apps && !schemaProfile && !limitsTools && !ownSearch && !input.door) return null;
   const proxyOptions = {
     nodeEnv: input.nodeEnv,
     execPath: input.execPath,

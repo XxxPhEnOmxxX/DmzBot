@@ -22,9 +22,11 @@ const NO_BOTS: Bot[] = [];
 
 /** The schedules (and scheduled calls) on a week or day grid. An automation opens the same panel as the list; a call
  * keeps its own details. */
-export function AutomationsCalendar({ botFilter, department = "all", selectedAutomationId, onOpenAutomation, onOpenRoom }: {
+export function AutomationsCalendar({ botFilter, department = "all", within, selectedAutomationId, onOpenAutomation, onOpenRoom }: {
   botFilter: string;
   department?: string;
+  /** The bots of the chosen group; absent for all. */
+  within?: (botId: string) => boolean;
   selectedAutomationId?: string | null;
   onOpenAutomation: (id: string) => void;
   onOpenRoom: (id: string) => void;
@@ -63,11 +65,11 @@ export function AutomationsCalendar({ botFilter, department = "all", selectedAut
     const botOf = (id: string | undefined) => bots.find((bot) => bot.id === id);
     return [...routineItems, ...callItems]
       .filter((item) => item.kind === "call"
-        ? (item.call.timeOnly && department === "all") || item.call.botIds.some((id) => botInDepartment(botOf(id), department))
-        : botInDepartment(botOf(item.routine?.botId ?? item.run?.botId), department))
+        ? (item.call.timeOnly && department === "all" && !within) || (item.call.botIds.some((id) => botInDepartment(botOf(id), department)) && (!within || item.call.botIds.some(within)))
+        : botInDepartment(botOf(item.routine?.botId ?? item.run?.botId), department) && (!within || within(item.routine?.botId ?? item.run?.botId ?? "")))
       .filter((item) => botFilter === "all" || (item.kind === "call" ? item.call.botIds.includes(botFilter) : (item.routine?.botId ?? item.run?.botId) === botFilter))
       .sort((left, right) => left.at - right.at);
-  }, [routines, routineRuns, bots, calls, rangeStart, rangeEnd, botFilter, department]);
+  }, [routines, routineRuns, bots, calls, rangeStart, rangeEnd, botFilter, department, within]);
 
   const liveSelected = selected?.kind === "call"
     ? (() => { const call = calls.find((candidate) => candidate.id === selected.call.id); return call ? { ...selected, call } : null; })()
