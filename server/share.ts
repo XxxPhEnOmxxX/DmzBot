@@ -56,7 +56,7 @@ export type TemplateExport = { scope: "bot"; bot: BotRecord } | { scope: "depart
 const teamBots = (target: Extract<TemplateExport, { scope: "department" }>): BotRecord[] => target.unit === undefined
   ? target.bots.filter((bot) => !bot.hidden && (bot.section?.trim() ?? "") === target.section)
   // The template knows teams by name alone: the group's bots travel as one team of its name.
-  : target.bots.filter((bot) => !bot.hidden && bot.unitId === target.unit).map((bot) => ({ ...bot, section: target.section }));
+  : target.bots.filter((bot) => !bot.hidden && bot.unitId === target.unit).map((bot) => ({ ...bot, section: target.section, chiefOfStaff: false }));
 
 export interface ShareHostDeps {
   dataDir: string;

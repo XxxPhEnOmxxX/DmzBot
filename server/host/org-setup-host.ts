@@ -2,12 +2,13 @@
 // Undo of their cards, what the groups give each person, and the notice for a group left with no responsible.
 
 import { botOwner } from "../../shared/bot-owner.ts";
+import { takeImportName } from "../../shared/import-name.ts";
 import { isPersonKey } from "../../shared/bot-access.ts";
 import { chiefLevel, readPersonOrgWith } from "../chief-level.ts";
 import { appendAdminAction } from "../admin-activity.ts";
 import { appendDecision } from "../decision-log.ts";
 import type { createManages } from "../identity/manages.ts";
-import type { Org } from "../identity/org.ts";
+import { ORG_LIMITS, type Org } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { createOrgSetupRequests } from "../org-setup-requests.ts";
 import { personKey } from "../person-key.ts";
@@ -175,7 +176,37 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     },
   });
 
+  /** Where an imported team template lands for who may change the structure (2026-12-13-11 F6b): a new group at the
+   * root, under a name no group there has, with the importer as its only responsible. Nothing of the file but the name
+   * chooses anything. Null for anyone else, whose import stays a department. */
+  const templateGroup = (person: string) => {
+    if (deps.identity.people.permissionsOf(person)?.has("org.manage") !== true) return null;
+    return (wanted: string) => {
+      const taken = new Set(host.units().filter((unit) => unit.parentId === null).map((unit) => unit.name.toLocaleLowerCase()));
+      const unit = host.createUnit(person, { name: takeImportName(wanted, taken, ORG_LIMITS.name) });
+      return {
+        id: unit.id,
+        name: unit.name,
+        /** Moves the imported bots in, once they are all here. */
+        take(botIds: readonly string[]): void {
+          host.setPerson(person, unit.id, deps.identity.people.byKey(person)!.id, "responsible");
+          for (const botId of botIds) {
+            host.moveBot(person, deps.store().bot(botId)!, unit.id);
+            place(botId, { unitId: unit.id, subgroups: false });
+          }
+          changed();
+        },
+        /** The import failed: the group leaves as it was born, nobody having reached it meanwhile. */
+        drop(): void {
+          host.archiveUnit(person, unit.id);
+          changed();
+        },
+      };
+    };
+  };
+
   return {
+    templateGroup,
     routes: async (ctx: RouteContext) => {
       const answered = await unitRoutes(ctx);
       return answered === PASS ? orgRoutes(ctx) : answered;

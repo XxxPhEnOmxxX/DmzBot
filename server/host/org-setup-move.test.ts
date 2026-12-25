@@ -9,6 +9,7 @@ import { createManages } from "../identity/manages.ts";
 import { createOrg } from "../identity/org.ts";
 import { createPeopleDirectory } from "../identity/people-directory.ts";
 import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
+import { personKey } from "../person-key.ts";
 import { PASS } from "../routes/pass.ts";
 import { createOrgSetupHost } from "./org-setup-host.ts";
 
@@ -30,7 +31,7 @@ it("asks whether the move may happen before the bot changes group", async () => 
       asked.push([before.unitId, after.unitId]);
       if (busy) throw Object.assign(new Error("Stop the affected team's work"), { status: 409 });
     },
-    accessChanged: () => {},
+    accessChanged: () => {}, announce: () => {},
   } as unknown as Parameters<typeof createOrgSetupHost>[0]);
   const unit = org.createUnit(boss, { name: "Sul" });
   org.setPerson(boss, unit.id, gina, "responsible");
@@ -49,4 +50,24 @@ it("asks whether the move may happen before the bot changes group", async () => 
   expect(await move()).toBe(200);
   expect(bot.unitId).toBe(unit.id);
   expect(asked).toEqual([[undefined, unit.id], [undefined, unit.id]]);
+});
+
+it("makes a template's group for who may change the structure, tells the screens, and drops it as it was born", () => {
+  const boss = activePerson(identity.db, "admin@x.test", "admin").id, gina = activePerson(identity.db, "gina@x.test", "member").id;
+  const org = createOrg(identity.db), frames: unknown[] = [];
+  org.createUnit(boss, { name: "Sul" });
+  const host = createOrgSetupHost({
+    dataDir: dir,
+    identity: { org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), onPersonChanged: () => {} },
+    store: () => ({ bots: [], bot: () => undefined, patchBot: () => {} }),
+    assertIdle: () => {}, accessChanged: () => {}, announce: (frame: unknown) => frames.push(frame),
+  } as unknown as Parameters<typeof createOrgSetupHost>[0]);
+
+  expect(host.templateGroup(personKey({ id: "", userId: gina, identityPerson: true }))).toBeNull();
+  const made = host.templateGroup(personKey({ id: "", userId: boss, identityPerson: true }))!("Sul");
+  expect(made.name).toBe("Sul 2");
+  made.drop();
+  expect([...org.read().units.values()].filter((unit) => !unit.archived).map((unit) => unit.name)).toEqual(["Sul"]);
+  expect(org.read().units.get(made.id)?.archived).toBe(true);
+  expect(frames).toMatchObject([{ kind: "org" }]);
 });

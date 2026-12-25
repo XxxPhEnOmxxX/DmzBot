@@ -69,6 +69,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/org-access.e2e.test.ts",
   "server/identity/group-memory.e2e.test.ts",
   "server/identity/group-pause.e2e.test.ts",
+  "server/identity/group-template.e2e.test.ts",
   "server/identity/group-skills.e2e.test.ts",
   "server/identity/own-language.e2e.test.ts",
   "server/identity/approval-floor.e2e.test.ts",

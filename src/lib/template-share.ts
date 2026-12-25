@@ -20,6 +20,8 @@ function skillFileOf(file: File): boolean {
 export interface ImportedTemplate {
   name: string;
   section: string;
+  /** The group it landed in, in place of a department. */
+  group?: string;
   bots: Bot[];
   groups?: Group[];
   routines?: Routine[];

@@ -58,3 +58,54 @@ describe("a group saved as a template", () => {
     expect((await call(owner, "POST", "/api/share/export", { group: empty })).status).toBe(400);
   }, 60_000);
 });
+
+describe("a team template imported", () => {
+  let folder: Record<string, string>;
+  const org = async () => (await ok(owner, "GET", "/api/org")) as { units: Json[] };
+  const names = async () => (await org()).units.map((unit) => unit.name as string).sort();
+  const importing = async (who: string, files_: Record<string, string>) => ok(who, "POST", "/api/share/import", { files: files_ });
+
+  beforeAll(async () => {
+    const card = await ok(owner, "POST", "/api/share/export", { group: south });
+    let dataDir = "";
+    await server.restart((dir) => { dataDir = dir; });
+    const all = files(join(dataDir, "share", card.id as string));
+    const manifest = all.find((path) => path.endsWith("team.md"))!;
+    const root = manifest.slice(0, -"team.md".length);
+    folder = Object.fromEntries(all.map((path) => [path.slice(root.length), readFileSync(path, "utf8")]));
+  }, 180_000);
+
+  it("becomes a new group at the root, the importer its only responsible, under a name no group has", async () => {
+    const before = await names();
+    const added = await importing(owner, folder);
+    expect((await names()).length).toBe(before.length + 1);
+    const made = (await org()).units.find((unit) => unit.name === "Sul 2")!;
+    expect(made).toMatchObject({ parentId: null, defaultLevel: "chat", label: "" });
+    const me = (await ok(owner, "GET", "/api/identity/me")).person as { id: string };
+    expect((made.people as Json[]).map((one) => [one.id ?? one.personId, one.role])).toEqual([[me.id, "responsible"]]);
+    expect((added.bots as Json[]).map((bot) => [bot.section ?? "", bot.chiefOfStaff ?? false])).toEqual([["", false], ["", false]]);
+    const placed = ((await ok(owner, "GET", "/api/org")) as { movable: Json[] }).movable.filter((bot) => bot.unitId === made.id).map((bot) => bot.id);
+    expect(placed.sort()).toEqual((added.bots as Json[]).map((bot) => bot.id).sort());
+    expect((await ok(owner, "GET", `/api/org/units/${made.id}/context`)).text).toBe("");
+  }, 60_000);
+
+  it("lets nothing in the file choose the responsible, the parent, the reach or a coordinator", async () => {
+    const reach = (await ok(owner, "GET", "/api/org")).reach;
+    const forged = { ...folder, "team.md": folder["team.md"]!.replace(/^---\n/, `---\nresponsible: intruder@example.test\nparent: ${south}\nunit: ${south}\nreach: open\ncoordinator: Caixa\n`) };
+    const answer = await call(owner, "POST", "/api/share/import", { files: forged });
+    expect((await ok(owner, "GET", "/api/org")).reach).toEqual(reach);
+    const made = (await org()).units.find((unit) => unit.name === "Sul 3");
+    if (answer.status >= 300) return void expect(made).toBeUndefined();
+    expect(made).toMatchObject({ parentId: null });
+    expect((made!.people as Json[]).length).toBe(1);
+  }, 60_000);
+
+  it("stays a department for who may not change the structure", async () => {
+    const before = await names();
+    const added = await importing(server.cookieFor(["bots.manage", "bots.create"]), folder);
+    expect(await names()).toEqual(before);
+    expect(added.section).toBeTruthy();
+    const grouped = ((await ok(owner, "GET", "/api/org")) as { movable: Json[] }).movable.filter((bot) => bot.unitId).map((bot) => bot.id);
+    expect((added.bots as Json[]).some((bot) => grouped.includes(bot.id as string))).toBe(false);
+  }, 60_000);
+});
