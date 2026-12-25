@@ -5,10 +5,10 @@ import type { DecisionRow } from "./decision-log.ts";
 import { UNDO_STALE, type DirectApply } from "./direct-apply.ts";
 import { redactSecretsInText } from "./redact.ts";
 import { serverLine } from "./server-lines.ts";
-import { TeamMemoryConflict, type TeamMemory, type TeamMemoryEntry, type TeamMemoryInput } from "./team-memory.ts";
+import { TeamMemoryConflict, teamScopeOf, type TeamMemory, type TeamMemoryEntry, type TeamMemoryInput, type TeamScope } from "./team-memory.ts";
 import type { OptionCardData } from "../shared/wire.ts";
 
-type Speaker = { id: string; name: string; color: string; section?: string };
+type Speaker = { id: string; name: string; color: string; section?: string; unitId?: string };
 type Card = OptionCardData;
 
 export interface TeamMemoryRequestDeps {
@@ -35,6 +35,9 @@ const FORGET_EXAMPLE = '{"action":"forget","kind":"term","name":"OKR","detail":"
 const entrySummary = (entry: Pick<TeamMemoryEntry, "kind" | "name" | "aliases" | "detail">) =>
   `${entry.kind[0].toUpperCase()}${entry.kind.slice(1)}: ${entry.name}${entry.aliases.length ? ` (also ${entry.aliases.join(", ")})` : ""} — ${entry.detail}`;
 
+/** The memory a card was about. */
+const cardScope = (request: { section: string; unit?: string }): TeamScope => (request.unit ? { unit: request.unit, name: "" } : request.section);
+
 export function createTeamMemoryRequests(deps: TeamMemoryRequestDeps) {
   const { teamMemory, store } = deps;
   const find = (threadId: string, requestId: string) =>
@@ -47,7 +50,7 @@ export function createTeamMemoryRequests(deps: TeamMemoryRequestDeps) {
     const allowed = behavior === "allow";
     let removed = false;
     if (allowed) {
-      try { removed = teamMemory.remove(request.section, request.entryId, request.revision); }
+      try { removed = teamMemory.remove(cardScope(request), request.entryId, request.revision); }
       catch (error) { if (!(error instanceof TeamMemoryConflict)) throw error; }
       if (!removed) {
         store.patchMessage(threadId, messageId, { card: { ...card, answered: "unavailable", dismissed: true } });
@@ -63,17 +66,18 @@ export function createTeamMemoryRequests(deps: TeamMemoryRequestDeps) {
   return {
     /** Throws on invalid input; a conflict with an accepted fact comes back as `error` and saves nothing. */
     submit(from: Speaker, threadId: string, inRoom: boolean, input: TeamMemoryInput, direct: DirectApply | null) {
-      const proposed = teamMemory.propose(from.section, input, { botId: from.id, botName: from.name, threadId, at: Date.now() });
+      const scope = teamScopeOf(from);
+      const proposed = teamMemory.propose(scope, input, { botId: from.id, botName: from.name, threadId, at: Date.now() });
       const entry = proposed.entry;
       let revision: string | undefined;
       if (direct) {
-        try { teamMemory.resolve(from.section, entry.id, "accept"); }
+        try { teamMemory.resolve(scope, entry.id, "accept"); }
         catch (error) {
-          teamMemory.resolve(from.section, entry.id, "reject");
+          teamMemory.resolve(scope, entry.id, "reject");
           if (error instanceof TeamMemoryConflict) return { status: 409, body: { error: error.message } };
           throw error;
         }
-        revision = teamMemory.list(from.section).find((candidate) => candidate.id === entry.id)?.revision;
+        revision = teamMemory.list(scope).find((candidate) => candidate.id === entry.id)?.revision;
       }
       const summary = entrySummary(entry);
       const message = store.appendMessage(threadId, {
@@ -87,7 +91,7 @@ export function createTeamMemoryRequests(deps: TeamMemoryRequestDeps) {
           ...(direct ? { answered: "allow", autoApplied: true } : {}),
           requestId: entry.id,
           tool: TOOL,
-          teamMemoryRequest: { section: deps.sectionKey(from.section), entryId: entry.id, kind: entry.kind, ...(revision ? { revision } : {}) },
+          teamMemoryRequest: { section: deps.sectionKey(from.section), ...(from.unitId ? { unit: from.unitId } : {}), entryId: entry.id, kind: entry.kind, ...(revision ? { revision } : {}) },
         },
       });
       deps.decide({ threadId, requestId: entry.id, botId: from.id, botName: from.name, tool: TOOL, summary,
@@ -97,19 +101,20 @@ export function createTeamMemoryRequests(deps: TeamMemoryRequestDeps) {
 
     /** Removes an accepted entry of the bot's own team. Nothing is removed when no accepted entry matches. */
     forget(from: Speaker, threadId: string, inRoom: boolean, ref: { key?: string; kind?: string; name?: string }, reason: string, direct: DirectApply | null) {
-      const entry = teamMemory.findAccepted(from.section, ref);
+      const scope = teamScopeOf(from);
+      const entry = teamMemory.findAccepted(scope, ref);
       if (!entry) {
         const named = ref.key ? `key ${JSON.stringify(ref.key)}` : `${ref.kind ?? "kind"} ${JSON.stringify(ref.name ?? "")}`;
         return { status: 404, body: { error: `No accepted team memory entry has the ${named}, so nothing was removed. Find it with session_search scope=team, then send its kind, name and key, for example ${FORGET_EXAMPLE}.` } };
       }
       let revision = entry.revision;
       if (direct) {
-        try { teamMemory.remove(from.section, entry.id, entry.revision); }
+        try { teamMemory.remove(scope, entry.id, entry.revision); }
         catch (error) {
           if (error instanceof TeamMemoryConflict) return { status: 409, body: { error: error.message } };
           throw error;
         }
-        revision = teamMemory.list(from.section, true).find((candidate) => candidate.id === entry.id)?.revision;
+        revision = teamMemory.list(scope, true).find((candidate) => candidate.id === entry.id)?.revision;
       }
       const why = redactSecretsInText(reason).replace(/\s+/g, " ").trim().slice(0, REASON_MAX);
       const language = deps.language(threadId);
@@ -128,7 +133,7 @@ export function createTeamMemoryRequests(deps: TeamMemoryRequestDeps) {
             ...(direct ? { answered: "allow", autoApplied: true } : {}),
             requestId,
             tool: TOOL,
-            teamMemoryRequest: { section: deps.sectionKey(from.section), entryId: entry.id, kind: entry.kind, forget: true, ...(revision ? { revision } : {}) },
+            teamMemoryRequest: { section: deps.sectionKey(from.section), ...(from.unitId ? { unit: from.unitId } : {}), entryId: entry.id, kind: entry.kind, forget: true, ...(revision ? { revision } : {}) },
           },
         });
       } catch (error) {
@@ -136,7 +141,7 @@ export function createTeamMemoryRequests(deps: TeamMemoryRequestDeps) {
         // A failed put-back must not hide the append error, so it is only logged, with the id to restore by hand.
         if (direct && revision) {
           const lost = `team memory: forgotten entry ${entry.id} could not be put back after its card failed`;
-          try { if (!teamMemory.undoRemove(from.section, entry.id, revision)) console.error(lost); }
+          try { if (!teamMemory.undoRemove(scope, entry.id, revision)) console.error(lost); }
           catch (undoError) { console.error(lost, undoError); }
         }
         throw error;
@@ -174,8 +179,8 @@ export function createTeamMemoryRequests(deps: TeamMemoryRequestDeps) {
       if (!card.autoApplied || card.answered !== "allow" || !request.revision) {
         return { claimed: true, state: "invalid", error: "Only a change that applied on its own can be undone here.", status: 409 };
       }
-      const undone = request.forget ? teamMemory.undoRemove(request.section, request.entryId, request.revision)
-        : teamMemory.undoAccept(request.section, request.entryId, request.revision);
+      const undone = request.forget ? teamMemory.undoRemove(cardScope(request), request.entryId, request.revision)
+        : teamMemory.undoAccept(cardScope(request), request.entryId, request.revision);
       if (!undone) {
         return { claimed: true, state: "invalid", error: UNDO_STALE, status: 409, stale: true };
       }

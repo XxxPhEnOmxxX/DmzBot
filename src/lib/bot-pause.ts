@@ -8,12 +8,20 @@ export type PauseKind = "bot" | "department";
 export interface PausedByPerson {
   bots: string[];
   departments: string[];
+  /** Paused groups, by id; a group is paused and resumed on the Groups page. */
+  units?: string[];
   all?: true;
 }
 
 const NONE: PausedByPerson = { bots: [], departments: [] };
 
 export const pausedByPerson = (config: Pick<ConfigStatus, "pausedByPerson"> | null | undefined): PausedByPerson => config?.pausedByPerson ?? NONE;
+
+/** Whether a bot held but not paused by name is held by a group rather than by its department. */
+export function isHeldByGroup(config: Pick<ConfigStatus, "pausedByPerson"> | null | undefined, section: string | undefined): boolean {
+  const state = pausedByPerson(config);
+  return Boolean(state.units?.length) && !state.departments.includes(section?.trim() ?? "");
+}
 
 /** Paused by itself (a bot) or by name (a department); a bot paused only with its department is resumed from there. */
 export function isPausedHere(config: Pick<ConfigStatus, "pausedByPerson"> | null | undefined, kind: PauseKind, id: string): boolean {
