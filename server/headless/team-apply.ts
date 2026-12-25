@@ -182,13 +182,8 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
         if (options.apply) await write("/api/sidebar-sections", { method: "POST", body: JSON.stringify({ name, botIds: [] }) });
         sections.push(name);
       }
-      if (brief !== undefined) {
-        const current = existing ? String((await client.json<Rec>(`/api/section-context?section=${enc(existing)}`)).text ?? "") : "";
-        if (current.trimEnd() !== brief.trimEnd()) {
-          parts.push(briefWords(current));
-          if (options.apply) await write(`/api/section-context?section=${enc(existing ?? name)}`, { method: "PUT", body: JSON.stringify({ text: brief.trimEnd() }) });
-        }
-      }
+      // A department has no brief of its own: it goes to the group below, which takes someone with org.manage.
+      if (brief !== undefined && !groups.structure) note(`team "${name}": brief not written (a brief is a group's context, which takes org.manage)`, "kept");
       note(`team "${name}": ${parts.join(" · ")}`, !parts.length ? "unchanged" : existing ? "changed" : "created");
     }
     if (!groups.structure) continue;
@@ -200,8 +195,7 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
     if (options.apply && !found?.people.length) {
       await write(`/api/org/units/${enc(id!)}/people/${enc(options.person!)}`, { method: "PUT", body: JSON.stringify({ role: "responsible" }) });
     }
-    // The brief goes to one place: the section's where there is one, whose bots read it, else the group's.
-    if (brief !== undefined && !kept.has(key(name))) {
+    if (brief !== undefined) {
       const current = found ? String((await client.json<Rec>(`/api/org/units/${enc(found.id)}/context`)).text ?? "") : "";
       if (current.trimEnd() !== brief.trimEnd()) {
         parts.push(briefWords(current));
@@ -511,9 +505,8 @@ export async function teamExportVerb(ctx: VerbContext): Promise<VerbOutcome> {
     if (inScope(name) && !teams.some((team) => key(team) === key(name))) teams.push(name);
   }
   const teamEntries = await Promise.all(teams.map(async (name) => {
-    const own = sections.find((section) => key(section) === key(name));
-    const group = own ? undefined : groups.units.find((unit) => bots.some((bot) => groups.botUnit.get(bot.id) === unit.id) && key(unit.name) === key(name));
-    const brief = String((await client.json<Rec>(own ? `/api/section-context?section=${enc(own)}` : `/api/org/units/${enc(group!.id)}/context`)).text ?? "");
+    const group = groups.units.find((unit) => key(unit.name) === key(name) && bots.some((bot) => groups.botUnit.get(bot.id) === unit.id));
+    const brief = group ? String((await client.json<Rec>(`/api/org/units/${enc(group.id)}/context`)).text ?? "") : "";
     return { name, ...(brief.trim() ? { brief: clean(brief, `team "${name}" brief`) } : {}) };
   }));
   const skipped: string[] = [];
