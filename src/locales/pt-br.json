@@ -11182,7 +11182,7 @@
   "org.botSettingsTitle": "Bots que já estão no grupo",
   "org.botSettingsHint": "Muda o nível de aprovação ou o modelo dos bots do próprio grupo. Bots novos recebem os padrões do grupo.",
   "org.templateTitle": "Modelo",
-  "org.templateHint": "O modelo leva os bots do próprio grupo, não os dos grupos abaixo, e nunca o contexto nem as pessoas.",
+  "org.templateHint": "O modelo leva os bots do próprio grupo, o contexto dele e o coordenador como líder. Nunca leva os bots dos grupos abaixo nem as pessoas.",
   "org.templateSave": "Salvar o grupo como modelo",
   "org.contextHint": "Todos os bots deste grupo e dos grupos abaixo leem isto. Guarde o que continua válido com o tempo; você e os outros responsáveis podem editar.",
   "org.contextInherited": "Os grupos acima somam {bytes} bytes",
