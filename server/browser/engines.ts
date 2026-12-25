@@ -1,6 +1,7 @@
 // The bots' browser runs on agent-browser or, with browserEngine.engine set to "chrome", on DmzBot's own Chrome
 // driver. A session's spec says which: the new engine's names the profile it drives. Everything that reaches a browser
 // goes through the two routers here, which keep the agent-browser engine's API.
+import { openedAddress } from "../host/work-events.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -264,6 +265,8 @@ export interface RuntimeRouterOptions {
   annotate?(spec: BrowserSpawnSpec, result: unknown): unknown;
   /** The annotated answer, last, for what only the session's host knows about it. */
   afterCall?(session: string, spec: BrowserSpawnSpec, result: unknown, params: unknown): unknown;
+  /** Told of the address a tool call that reached an engine opened (host/work-events.ts keeps only host and port). */
+  opened?(tool: string, url: string, ctx: StepContext | undefined): void;
   /** Where a page action that failed is counted; the server's own log when unset. */
   inputLog?: BrowserInputLog;
 }
@@ -283,6 +286,7 @@ export class RuntimeRouter {
   readonly #refusal: RuntimeRouterOptions["refusal"];
   readonly #room: RuntimeRouterOptions["room"];
   readonly #afterClaim: RuntimeRouterOptions["afterClaim"];
+  readonly #opened: RuntimeRouterOptions["opened"];
   readonly #annotate: RuntimeRouterOptions["annotate"];
   readonly #afterCall: RuntimeRouterOptions["afterCall"];
   readonly #log: BrowserInputLog;
@@ -294,6 +298,7 @@ export class RuntimeRouter {
     this.#refusal = options.refusal;
     this.#room = options.room;
     this.#afterClaim = options.afterClaim;
+    this.#opened = options.opened;
     this.#annotate = options.annotate;
     this.#afterCall = options.afterCall;
   }
@@ -325,10 +330,16 @@ export class RuntimeRouter {
       if (text) throw new ClaimRefused(text);
     } : beforeDispatch;
     let result: unknown;
+    const address = method === "tools/call" ? openedAddress(params) : null;
+    const told = () => {
+      try { if (address) this.#opened?.(address.tool, address.url, ctx); } catch (error) { console.error("browser: could not tell of an address", error); }
+    };
     try {
       result = await (target ? this.#chrome.service.agentRpc(target, method, params, dispatch, ctx?.botId, ctx) : this.#old.agentRpc(session, spec, method, params, dispatch, ctx));
+      told();
     } catch (error) {
       if (error instanceof ClaimRefused) return refuse(error.message);
+      told();
       const reason = botReason(error instanceof Error ? error.message : "");
       failed(reason === "engine_error" ? "threw" : reason);
       throw error;
