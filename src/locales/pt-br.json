@@ -8844,6 +8844,7 @@
   "server.routines.cron.monthlyLastDay": "Todo mês no último dia às {time}",
   "server.automations.pausedTitle": "Automações pausadas",
   "server.automations.pausedNotice": "Em pausa: {name}. Quem criou não pode mais executar. Alguém com permissão pode reativar pela tela e passa a ser o autor.",
+  "server.automations.awaitingNotice": "Restaurado de um backup e esperando por você: {name}. Nada roda até você ligar pela tela.",
   "server.automations.noAuthorNotice": "Em pausa: {name}. Não há autor. Alguém com permissão pode ativar pela tela e passa a ser o autor.",
   "server.automations.privatePausedNotice": "Uma rotina privada de {person} está em pausa. Só {person} pode reativar.",
   "server.automations.refusedTitle": "Ação recusada",

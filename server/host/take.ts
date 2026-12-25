@@ -18,7 +18,7 @@ type Asked =
   | { kind: "app"; operation: { action: string; triggerId?: string } };
 
 export interface TakeDeps {
-  authority: Pick<AutomationAuthority, "item" | "subjectOf" | "mayFire">;
+  authority: Pick<AutomationAuthority, "item" | "subjectOf" | "mustTake">;
   /** Whether this person sees the automation at least in summary. */
   seen(auth: RequestAuth, id: string): boolean;
   change(kind: Exclude<AutomationKind, "channel">, id: string, patch: { enabled?: true }, by: Editor): unknown;
@@ -46,15 +46,16 @@ export function createTake(deps: TakeDeps) {
   function takeable(person: string, id: string) {
     const subject = deps.authority.subjectOf(id), item = deps.authority.item(id);
     if (!subject || !item || subject.kind === "channel") throw Object.assign(new Error("no such automation"), { status: 404 });
-    if (item.createdBy !== person) deps.authority.mayFire(subject.kind, item, { person });
+    if (item.createdBy !== person) deps.authority.mustTake(subject.kind, item, person);
     return { kind: subject.kind, item };
   }
 
   async function perform(person: string, id: string): Promise<void> {
     const { kind, item } = takeable(person, id);
     if (item.createdBy === person) return;
-    // One paused for want of authority runs again in its new author's name; one a person turned off stays off.
-    await deps.change(kind, id, item.pausedReason ? { enabled: true } : {}, { person, take: true });
+    // One paused for want of authority runs again in its new author's name; one a person turned off stays off, and so
+    // does one a backup brought: whoever takes it reads it before it runs.
+    await deps.change(kind, id, item.pausedReason && item.pausedReason !== "awaiting-author" ? { enabled: true } : {}, { person, take: true });
   }
 
   function close(threadId: string, requestId: string, more: Partial<OptionCardData>): void {
