@@ -4,12 +4,15 @@ import type { OrgBot, OrgRole, OrgUnitView, OrgView } from "../../shared/org.ts"
 import type { createManages } from "../identity/manages.ts";
 import { OrgError, type Org, type Unit, type UnitInput } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
+import { UNIT_CONTEXT_MAX_BYTES, type UnitContexts } from "../unit-context.ts";
 import type { AutomationLog } from "./automation-log.ts";
 
 export interface OrgHostDeps {
   org: Org;
   manages: ReturnType<typeof createManages>;
   people: PeopleDirectory;
+  /** Each group's text (unit-context.ts), outside identity.db too. */
+  contexts: UnitContexts;
   /** Bots live in the bot registry, outside identity.db. */
   botsIn(unitId: string): number;
   /** The bots this person may move between groups. */
@@ -81,6 +84,22 @@ export function createOrgHost(deps: OrgHostDeps) {
     changeUnit: (key: string, id: string, patch: Partial<UnitInput>): Unit => org.changeUnit(idOf(key), id, patch, deps.now?.()),
     archiveUnit(key: string, id: string): void {
       org.archiveUnit(idOf(key), id, { bots: deps.botsIn(id) }, deps.now?.());
+      deps.contexts.forget(id);
+    },
+    /** One group's text, to who manages it; of the groups above, only how much room they take. */
+    context(key: string, id: string) {
+      idOf(key);
+      const unit = org.read().units.get(id);
+      if (!unit || unit.archived) throw new OrgError("missing");
+      if (!manages.managesUnit(key, id)) throw new OrgError("denied");
+      const own = deps.contexts.read(id);
+      return { text: own?.text ?? "", updatedAt: own?.updatedAt ?? null, inheritedBytes: deps.contexts.inheritedBytes(org.read().units, id), maxBytes: UNIT_CONTEXT_MAX_BYTES };
+    },
+    setContext(key: string, id: string, text: string): void {
+      org.contextChange(idOf(key), id, () => {
+        deps.contexts.write(id, text, deps.now?.());
+        return { bytes: Buffer.byteLength(deps.contexts.read(id)?.text ?? "", "utf8") };
+      }, deps.now?.());
     },
     setPerson(key: string, unitId: string, personId: string, role: OrgRole): void {
       org.transaction(() => {
