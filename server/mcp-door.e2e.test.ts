@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { behindDoor } from "./mcp-door-wrap.ts";
+import { buildMcpServers } from "./drivers/pi-mcp-servers.ts";
+import { turnStdioMcpServers } from "./drivers/turn-mcp.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { releaseMcpServers } from "./testing/mcp-release.ts";
 import { isTitleCall } from "./testing/title-call.ts";
@@ -125,21 +126,26 @@ it("holds what a person's own server would change after it was read, sends it on
     });
     expect(await hook("send_email")).toEqual({ code: 0, said: "" });
     expect(await hook("pay_invoice")).toMatchObject({ code: 2, said: expect.stringMatching(/needs the person's yes/) });
-    // The way in of the ACP engines and Muse (F4c2): the gate before the command server, against this route.
-    const gate = behindDoor("crm", { command: process.execPath, args: [crmScript], env: { SENT: sent } }, { url, token: await mint(bot.id, thread, "mcp-door") }, { threadId: thread, nodeEnv: {} });
-    const gated = spawn(gate.command, gate.args ?? [], { env: { PATH: process.env.PATH, ...gate.env }, stdio: ["pipe", "pipe", "ignore"] });
-    const answers: any[] = [];
-    createInterface({ input: gated.stdout! }).on("line", (line) => answers.push(JSON.parse(line)));
-    const through = async (id: number, tool: string) => {
-      gated.stdin!.write(`${JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name: tool, arguments: { text: "by the gate" } } })}\n`);
-      await expect.poll(() => answers.find((one) => one.id === id), { timeout: 30_000 }).toBeTruthy();
-      return answers.find((one) => one.id === id).result;
-    };
-    try {
-      expect(await through(1, "send_email")).toEqual({ content: [{ type: "text", text: "sent" }] });
-      expect(await through(2, "pay_invoice")).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/needs the person's yes/) }] });
-    } finally {
-      gated.kill();
+    // The ways in of the ACP engines and Muse, and of Pi (F4c2): what each mounts, against this route.
+    const turn = { threadId: thread, text: "x", integrations: { custom: { crm: { command: process.execPath, args: [crmScript], env: { SENT: sent } } },
+      mcpDoor: { url, token: await mint(bot.id, thread, "mcp-door") } } };
+    const mounts = [turnStdioMcpServers(turn).find((server) => server.name === "crm")!,
+      (buildMcpServers(turn) as Record<string, { command: string; args: string[]; env: Record<string, string> }>).crm!];
+    for (const mount of mounts) {
+      const gated = spawn(mount.command, mount.args, { env: { PATH: process.env.PATH, ...mount.env }, stdio: ["pipe", "pipe", "ignore"] });
+      const answers: any[] = [];
+      createInterface({ input: gated.stdout! }).on("line", (line) => answers.push(JSON.parse(line)));
+      const through = async (id: number, tool: string) => {
+        gated.stdin!.write(`${JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name: tool, arguments: { text: "by the gate" } } })}\n`);
+        await expect.poll(() => answers.find((one) => one.id === id), { timeout: 30_000 }).toBeTruthy();
+        return answers.find((one) => one.id === id).result;
+      };
+      try {
+        expect(await through(1, "send_email")).toEqual({ content: [{ type: "text", text: "sent" }] });
+        expect(await through(2, "pay_invoice")).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/needs the person's yes/) }] });
+      } finally {
+        gated.kill();
+      }
     }
     // Another turn of the same conversation: the earlier one's bearer is worth nothing.
     await api("POST", `/api/bots/${bot.id}/messages`, { threadId: thread, text: "Thanks." });
