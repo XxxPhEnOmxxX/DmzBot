@@ -6,7 +6,7 @@ import { createHeldActions, describesCall, HELD_ROUTES } from "./held-actions.ts
 
 type Row = { id: string; card?: Record<string, any> };
 
-function setup({ holds = true, outbound, unattended = false, room = "room-own" }: { room?: string | null; holds?: boolean; outbound?: { policy: "ask" | "allow" }; unattended?: boolean } = {}) {
+function setup({ holds = true, ownLook = false, outbound, unattended = false, room = "room-own" }: { room?: string | null; holds?: boolean; ownLook?: boolean; outbound?: { policy: "ask" | "allow" }; unattended?: boolean } = {}) {
   const rows: Row[] = [];
   const told: Array<{ threadId: string; messageId: string; text: string }> = [];
   let actor: string | null = "ana";
@@ -17,6 +17,7 @@ function setup({ holds = true, outbound, unattended = false, room = "room-own" }
       patchMessage: (_threadId, id, patch) => { Object.assign(rows.find((row) => row.id === id)!, patch); return null as never; },
     },
     holds: () => holds,
+    ownLook: () => ownLook,
     actorOf: () => actor,
     triggerKind: () => "schedule",
     roomOf: (threadId) => (threadId === "t" && room ? room : undefined),
@@ -96,6 +97,11 @@ describe("held actions", () => {
       ["/api/internal/trigger-requests", { fromBotId: "b", fromThreadId: "t", action: "create", kind: "schedule", routine: { name: "n", instructions: "i", schedule: { type: "daily", time: "09:00" } } }],
     ] as const) expect(f.held.check({ botId: "b", threadId: "t", generation: "g" }, path, body), path).toBeNull();
     expect(setup({ holds: false }).call()).toBeNull();
+  });
+
+  it("asks nothing of a change to the person's own look", () => {
+    expect(setup({ ownLook: true }).call({ action: "set_theme" }, "/api/internal/app-settings")).toBeNull();
+    expect(setup().call({ action: "set_theme" }, "/api/internal/app-settings")).toMatch(/needs the person's yes/);
   });
 
   it("holds webhook and app triggers, other rooms, and anything it can't classify on a held route", () => {

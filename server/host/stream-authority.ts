@@ -12,3 +12,9 @@ export interface StreamAuthority {
 export function takesWholeFrame(client: StreamAuthority, kind: string, permission: Permission | undefined): boolean {
   return permission !== undefined || (kind === "bot" ? client.may("bots.manage") : client.admin);
 }
+
+/** The groups are read by a signed-in person only (GET /api/org), so their changes are told to nobody else: a script's
+ * stream gets not even the version. */
+export function receivesFrame(client: { person?: { token?: true } }, kind: string): boolean {
+  return kind !== "org" || (client.person !== undefined && !client.person.token);
+}
