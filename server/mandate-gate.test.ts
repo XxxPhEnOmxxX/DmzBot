@@ -174,3 +174,34 @@ describe("what the door tells of its own refusals (2026-12-13-13)", () => {
     expect(refused.mock.calls).toEqual([[turn, "vm_exec", undefined, "unchecked"]]);
   });
 });
+
+describe("a call of a person's own MCP server with nobody watching (2026-12-13-13, F4c1)", () => {
+  const call = (f: ReturnType<typeof gate>, tool: string) => f.gate.route(turn, "/api/internal/mcp-call", { server: "crm", tool, arguments: { to: "x" } });
+  function own(options: { saved?: "read" | "delete"; automation?: "read" | "grant-access" } = {}) {
+    const ask = vi.fn((_action: ActionAsk): MandateAnswer => refused);
+    const unattended = () => ({ override: () => options.automation });
+    return { ask, gate: createMandateGate({ mandates: { unattended, ask }, generationOf: () => "g", roomOf: () => "room", triggerKind: () => "webhook", savedToolClass: () => options.saved }) };
+  }
+
+  it("lets a read go and asks for what changes something, naming the server and the tool", () => {
+    const f = own();
+    expect(call(f, "get_contacts")).toBeNull();
+    expect(f.ask).not.toHaveBeenCalled();
+    expect(call(f, "send_email")).toBe("Not allowed.");
+    expect(f.ask).toHaveBeenCalledWith({ ...turn, cls: "send-pay", tool: "send_email", server: "crm", args: { to: "x" } });
+  });
+
+  it("goes by the automation's class, then the saved one", () => {
+    expect(call(own({ saved: "read" }), "send_email")).toBeNull();
+    const saved = own({ saved: "delete" });
+    call(saved, "get_contacts");
+    expect(saved.ask.mock.calls[0]![0].cls).toBe("delete");
+    const automation = own({ saved: "delete", automation: "grant-access" });
+    call(automation, "get_contacts");
+    expect(automation.ask.mock.calls[0]![0].cls).toBe("grant-access");
+  });
+
+  it("takes no tool's name for a connected app's", () => {
+    expect(call(own(), "COMPOSIO_SEARCH_TOOLS")).toBe("Not allowed.");
+  });
+});
