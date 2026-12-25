@@ -195,6 +195,21 @@ describe("changing an automation that is someone else's", () => {
     expect(routines.listRoutines().find((one) => one.id === theirs.id)).toMatchObject({ createdBy: DIEGO });
   });
 
+  // Undo of a change that had taken it over gives it back, whether or not its former author may still run it.
+  it("goes back to its former author on Undo, paused if they may no longer run it, and no one is told it was taken", async () => {
+    const { held, authority, routines, mine } = team();
+    authority.register({ kind: "routine", list: () => routines.listRoutines(), pause: (id, reason) => routines.pauseForAuthority(id, reason),
+      resume: (id) => routines.pauseForAuthority(id, undefined), cancelQueued: () => {} });
+    const routine = mine(), back = { person: DIEGO, givesBack: true as const };
+    routines.update(routine.id, { prompt: "Mine now." }, undefined, ana);
+    expect(routines.update(routine.id, { prompt: routine.prompt }, undefined, back)).toMatchObject({ createdBy: DIEGO, enabled: true });
+    routines.update(routine.id, { prompt: "Mine again." }, undefined, ana);
+    held.set(DIEGO, new Set());
+    routines.update(routine.id, { prompt: routine.prompt }, undefined, back);
+    await Promise.resolve();
+    expect(routines.listRoutines().find((one) => one.id === routine.id)).toMatchObject({ createdBy: DIEGO, enabled: false, pausedReason: "author-lacks-permission" });
+  });
+
   // Whoever takes over one that waits reads it first: the file it came from may have been edited.
   it("passes one that waits for its author to whoever takes it, still off, and no one else turns it on", () => {
     const { routines, mine } = team();

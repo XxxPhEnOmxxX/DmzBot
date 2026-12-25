@@ -29,6 +29,8 @@ export interface WebhookRequestUndo {
   name: string;
   /** The webhook's revision right after the change; Undo refuses once it moved. */
   appliedUpdatedAt?: number;
+  /** The server keeps what Undo needs, out of the card (server/kept-changes.ts). */
+  kept?: true;
   before?: WebhookRequestSnapshot;
 }
 
