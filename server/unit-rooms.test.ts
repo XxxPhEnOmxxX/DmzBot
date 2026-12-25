@@ -22,7 +22,7 @@ const store = {
   get bots() { return bots; },
   get groups() { return groups; },
   createGroup(name: string, memberIds: string[], _dm?: boolean, section?: string, setup: Partial<GroupRecord> = {}) {
-    const group = { id: `g${groups.length + 1}`, threadId: `t${groups.length + 1}`, name, memberIds, section, defaultKind: setup.defaultKind, unitId: setup.unitId } as GroupRecord;
+    const group = { id: `g${groups.length + 1}`, threadId: `t${groups.length + 1}`, name, memberIds, section, defaultKind: setup.defaultKind, unitId: setup.unitId, defaultResponder: setup.defaultResponder } as GroupRecord;
     groups.push(group);
     return group;
   },
@@ -58,6 +58,12 @@ beforeEach(() => {
 afterAll(() => configureUnitAccess(null));
 
 describe("a group's room", () => {
+  it("is led from its birth by the group's coordinator", () => {
+    configureUnitAccess({ read: () => ({ units, people, coordinators: new Map([["store", "stock"]]) }), active: () => new Set() });
+    expect(rooms().open("store")).toMatchObject({ created: true });
+    expect(groups[0]!.defaultResponder).toEqual({ kind: "member", botId: "stock" });
+  });
+
   it("is born when opened, with the group's own bots only, and is the same one after", () => {
     const first = rooms().open("store");
     expect(first).toMatchObject({ created: true, group: { name: "Store", defaultKind: "unit", unitId: "store", memberIds: ["desk", "stock"] } });
