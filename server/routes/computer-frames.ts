@@ -36,9 +36,9 @@ export function mapComputers(input: {
   working(owner: string): boolean;
 }): Omit<MapComputer, "frame">[] {
   const bots = input.bots.filter((bot) => !bot.hidden);
-  const teams = input.teamComputers.filter((computer) => computer.section !== null);
+  const teams = input.teamComputers.filter((computer) => computer.section !== null || computer.unit !== undefined);
   const sharedBy = (computer: (typeof teams)[number]) => bots.filter((bot) =>
-    bot.computer === undefined && bot.cloudBackend !== "vps" && sectionKey(bot.section) === computer.section);
+    bot.computer === undefined && bot.cloudBackend !== "vps" && belongsToComputer(bot, computer));
   const usesTeam = new Set(teams.flatMap((computer) => sharedBy(computer).map((bot) => bot.id)));
   const own = bots.filter((bot) => bot.cloudBackend !== "vps" && (bot.computer === "cloud" || (!usesTeam.has(bot.id) && input.machine(bot.id) !== undefined)));
   return [
@@ -49,7 +49,7 @@ export function mapComputers(input: {
     ...teams.map((computer) => {
       const owner = teamComputerOwner(computer.id);
       return {
-        id: owner, kind: "team" as const, name: computer.name, section: computer.section!, botIds: sharedBy(computer).map((bot) => bot.id),
+        id: owner, kind: "team" as const, name: computer.name, ...(computer.section === null ? {} : { section: computer.section }), botIds: sharedBy(computer).map((bot) => bot.id),
         state: mapComputerState(input.machine(owner), input.working(owner)),
       };
     }),

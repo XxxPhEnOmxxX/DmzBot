@@ -43,6 +43,8 @@ export interface OrgSetupHostDeps {
   unattended(threadId: string, generation: string): boolean;
   inbox(): { deliver(to: string, delivery: { kind: "message"; from: { name: string }; text: string; title: string; notify: "incident" }): unknown };
   language(person: string): string | undefined;
+  /** Refuses moving a bot to a group while that would change the computer of work under way. */
+  assertIdle(before: BotRecord, after: BotRecord): void;
   /** Who reads which bot changed: views are forgotten and members' streams start again. */
   accessChanged(): void;
 }
@@ -63,6 +65,10 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   const staged = new Map<string, string | null>();
   const place = (botId: string, at: { unitId: string | null; subgroups: boolean }) =>
     deps.store().patchBot(botId, { unitId: at.unitId ?? undefined, unitSubgroups: at.subgroups || undefined });
+  const guardMove = (botId: string, unitId: string | null) => {
+    const bot = deps.store().bot(botId);
+    if (bot) deps.assertIdle(bot, { ...bot, unitId: unitId ?? undefined });
+  };
   const holdsEveryBot = (person: string) => deps.identity.people.permissionsOf(person)?.has("bots.manage") === true;
   const contexts = createUnitContexts();
   configureUnitContext({ contexts, units: () => deps.identity.org.read().units });
@@ -101,7 +107,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
         const managesUnit = (unit: string) => deps.identity.manages.managesUnit(person, unit);
         return mayMoveBot({ everyBot, managesBot: everyBot || respondsForBot(person, botId), managesUnit }, from, to);
       },
-      stage: (botId, unitId) => void staged.set(botId, unitId),
+      stage: (botId, unitId) => void (guardMove(botId, unitId), staged.set(botId, unitId)),
       unstage: () => staged.clear(),
       place: (_person, botId, at) => void place(botId, at),
     },
@@ -146,7 +152,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   const orgRoutes = createOrgRoutes({ org: host, changed });
   const unitRoutes = createBotUnitRoutes({
     bot: (id) => deps.store().bot(id),
-    patch: (id, patch) => deps.store().patchBot(id, patch),
+    patch: (id, patch) => (guardMove(id, patch.unitId ?? null), deps.store().patchBot(id, patch)),
     answered: (unitId) => (deps.identity.org.read().people.get(unitId)?.size ?? 0) > 0,
     living: (unitId) => host.units().some((unit) => unit.id === unitId),
     managesUnit: (person, unitId) => deps.identity.manages.managesUnit(person, unitId),
