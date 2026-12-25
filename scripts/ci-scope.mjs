@@ -168,6 +168,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/thread-page-frames.e2e.test.ts",
   "server/email-card.e2e.test.ts",
   "server/event-channel-cycle.e2e.test.ts",
+  "server/event-channel-group-owner.e2e.test.ts",
   "server/event-channel-group.e2e.test.ts",
   "server/event-channel-routes.e2e.test.ts",
   "server/event-channel-tool.e2e.test.ts",

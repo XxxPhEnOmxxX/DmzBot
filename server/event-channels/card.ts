@@ -19,7 +19,7 @@ export type CardText = ChannelPhrase;
 
 export interface ChannelCard { title: CardText; says: CardText[]; asks: CardText[] }
 
-type Content = Pick<ChannelRevision, "flow" | "slots" | "log">;
+type Content = Pick<ChannelRevision, "flow" | "slots" | "log" | "unit">;
 type Filling = ChannelRevision["slots"][string];
 
 export interface CardNames {
@@ -35,7 +35,7 @@ export const CARD_KEYS: readonly string[] = [
   ...["on", "watch", "collect", "change", "delete.channel", "delete.history"].map((name) => `${PREFIX}.title.${name}`),
   ...["wakes", "wakesBy", "later", "tells", "limits", "limitsSubject", "limitsInside", "inside", "insideQuestion", "group", "readers", "readersAll", "watches", "collects", "address", "asksSystem", "takesTurns"].map((name) => `${PREFIX}.${name}`),
   ...channelLists.calls.filter(({ card }) => card).map(({ name }) => `${PREFIX}.calls.${name}`),
-  ...APPROVAL_CASES.map((name) => `${PREFIX}.case.${name}`), ...["destination.slot", "destination.way", "loosen.way"].map((name) => `${PREFIX}.case.${name}`), ...["changed", "changed.name", "changed.only"].map((name) => `${PREFIX}.case.${name}`), `${PREFIX}.case.perDay`, `${PREFIX}.case.log`, `${PREFIX}.case.delete.history`,
+  ...APPROVAL_CASES.map((name) => `${PREFIX}.case.${name}`), ...["destination.slot", "destination.way", "destination.owner", "loosen.way"].map((name) => `${PREFIX}.case.${name}`), ...["changed", "changed.name", "changed.only"].map((name) => `${PREFIX}.case.${name}`), `${PREFIX}.case.perDay`, `${PREFIX}.case.log`, `${PREFIX}.case.delete.history`,
 ];
 const text = (name: string, values?: CardText["values"], labels?: CardText["labels"]): CardText => ({ key: `${PREFIX}.${name}`, ...(values ? { values } : {}), ...(labels ? { labels } : {}) });
 
@@ -61,8 +61,8 @@ function insideSays({ flow, slots }: Content, names: CardNames): CardText[] {
   const types = botSignals(flow).map(({ type }) => type), quiet = serverSignal(flow, "unanswered"), graph = graphOf(flow, channelLists);
   const steps = new Set([...graph.nodes.values()].filter(({ node }) => node.type === "subject").flatMap(({ node }) => [...wakesFrom(graph, node.id)]));
   const reached = [...steps].flatMap((id) => (graph.nodes.get(id)!.node.to as { slot: string }[]).flatMap(({ slot }) => slots[slot] ?? []));
-  const bots = [...new Set(reached.flatMap((one) => ("bots" in one ? one.bots : [])))], teams = [...new Set(reached.flatMap((one) => ("team" in one ? [one.team] : [])))];
-  const who = [...(bots.length ? [names.who({ bots })] : []), ...teams.map((team) => names.who({ team }))].join(", ") || names.who(undefined);
+  const bots = [...new Set(reached.flatMap((one) => ("bots" in one ? one.bots : [])))], teams = reached.filter((one) => !("bots" in one));
+  const who = [...(bots.length ? [names.who({ bots })] : []), ...new Set(teams.map((one) => names.who(one)))].join(", ") || names.who(undefined);
   return [...(types.length ? [text("inside", { types: types.join(", "), who })] : []), ...(quiet ? [text("insideQuestion", { minutes: quiet.options.afterMinutes as number })] : [])];
 }
 
@@ -73,6 +73,11 @@ export function approvalTexts(lines: readonly ApprovalLine[], before: Content, a
     if (which === "connect" && !node) return text("case.connect");
     if (which === "delete") return text(name === "history" ? "case.delete.history" : "case.delete");
     if (which === "personal" && name) return text("case.personal", { name });
+    if (!node && option === "unit") {
+      const owner = (side: "before" | "after", unit?: string): Pick<CardText, "values" | "labels"> => (unit === undefined ? { labels: { [side]: "eventChannels.owner.organization" } } : { values: { [side]: names.who({ unit }) } });
+      const was = owner("before", before.unit), is = owner("after", after.unit);
+      return text("case.destination.owner", { ...was.values, ...is.values }, { ...was.labels, ...is.labels });
+    }
     if (!node && option === "perDay") return text("case.perDay", { before: before.flow.perDay ?? DEFAULT_PER_DAY, after: after.flow.perDay ?? DEFAULT_PER_DAY });
     if (!node && option === "log") return text("case.log");
     if (!node && name && which === "destination") {
@@ -125,7 +130,7 @@ export function channelCard({ asks, lines }: Pick<ChannelRequest, "asks" | "line
       says.push(value === undefined ? text("wakes", { who: now }) : text("wakesBy", { who: now, field: node.by as string, value }), ...(out.length ? [text("later", { who: names.who({ bots: out }) })] : []), names.openToAll(filling) ? text("readersAll", { who }) : text("readers", { who }));
     }
     says.push(text("tells", { fields: (node.fields as string[]).join(", ") }), text("limits", { perMinute: (node.perMinute as number | undefined) ?? DEFAULT_PER_MINUTE, perDay: channel.flow.perDay ?? DEFAULT_PER_DAY }));
-    const shared = (node.to as { slot: string }[]).some(({ slot }) => { const filling = channel.slots[slot]; return filling && ("team" in filling || filling.bots.length > 1); });
+    const shared = (node.to as { slot: string }[]).some(({ slot }) => { const filling = channel.slots[slot]; return filling && (!("bots" in filling) || filling.bots.length > 1); });
     if (shared) says.push(text("group", { maxWaiting: (node.maxWaiting as number | undefined) ?? DEFAULT_MAX_WAITING, minutes: (node.tellAfterMinutes as number | undefined) ?? DEFAULT_TELL_AFTER_MINUTES }));
   }
   return { title: text(`title.${asks.turnOn}`, { name }), says: [...says, ...insideSays(channel, names), ...limits], asks: approvalTexts(lines, channel, channel, names) };

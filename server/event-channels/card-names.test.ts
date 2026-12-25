@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import { createCardNames } from "./card-names.ts";
 
-const names = createCardNames({
+const names = createCardNames({ unit: () => null,
   bot: (id) => ({ ana: { name: "Ana", open: false }, bia: { name: "Bia", open: true } } as Record<string, { name: string; open: boolean }>)[id] ?? null,
   team: (key) => (key === "sales" ? { name: "Sales", open: false } : null),
 });

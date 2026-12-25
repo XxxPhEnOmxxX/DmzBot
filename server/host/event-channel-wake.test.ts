@@ -54,7 +54,7 @@ function world({ started = true, of = flow } = {}) {
       batchPrompt: (run) => wake.prompt(run), onRunChanged: (run) => { if (live) wake.runChanged(run); },
       startTurn: async (bot, thread, prompt) => { turns.push({ bot, thread, prompt }); talk.set(thread, [...talk.get(thread) ?? [], { role: "user", kind: "text", text: prompt }]); },
     });
-    const wake = createEventChannelWake({
+    const wake = createEventChannelWake({ ownerLacks: () => [],
       channels, threads, check: () => { if (at.refuses) wake.source.pause(at.channel, at.refuses); return at.refuses; }, tell: (one) => { news.push(one); },
       runs: {
         enqueueWebhook: (input) => { if (at.full) throw Object.assign(new Error("full"), { status: 429 }); return routines.enqueueWebhook(input); },
