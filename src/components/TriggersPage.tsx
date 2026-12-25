@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pause, Play, Plus, Search, Zap } from "lucide-react";
 
-import { automationsFrom, automationSentence, automationStatus, orderAutomations, runAwaitingAnswer, runLine, statusLine, type Automation } from "@/lib/automations";
+import { automationsFrom, automationSentence, automationStatus, orderAutomations, runAwaitingAnswer, runLine, statusLine, waitsForAuthor, type Automation } from "@/lib/automations";
 import { useWaiting } from "@/lib/automation-activity";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -226,7 +226,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
                           {!!automation.noStartStreak && <div className="mt-1 text-[13px] text-warning" data-automation-no-start="">{t("routines.noStartStreak", { count: automation.noStartStreak })}</div>}
                           {!open && actions.error && actions.errorFor?.endsWith(`:${automation.id}`) && <p role="alert" className="mt-1 text-[12px] text-danger">{actions.error}</p>}
                         </div>
-                        {status.state !== "done" && <Switch checked={automation.enabled} disabled={actions.busy === `toggle:${automation.id}` || actions.busy === SET_ALL_BUSY} aria-label={t("automations.toggle", { name: automation.name })} onClick={() => { setAll.forget(automation.id); void actions.toggle(automation); }} className="relative z-10 mt-0.5 shrink-0" />}
+                        {status.state !== "done" && !(waitsForAuthor(automation) && automation.contentHidden) && <Switch checked={automation.enabled} disabled={actions.busy === `toggle:${automation.id}` || actions.busy === SET_ALL_BUSY} aria-label={t("automations.toggle", { name: automation.name })} onClick={() => { setAll.forget(automation.id); void actions.toggle(automation); }} className="relative z-10 mt-0.5 shrink-0" />}
                       </li>
                     );
                   })}

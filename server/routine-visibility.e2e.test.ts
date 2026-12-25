@@ -452,6 +452,8 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
   let manager: FixturePerson;
   /** Manages bots and may make automations, and is not given this bot's conversations. */
   let blind: FixturePerson;
+  /** Has no access to the bot at all. */
+  let outsider: FixturePerson;
 
   const later = () => ({ type: "once", at: Date.now() + 30 * 86_400_000 });
   const get = async (who: FixturePerson, path: string) => (await who.api("GET", path)).body as any;
@@ -468,6 +470,7 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
     author = person("ana", ["routines.create", "bots.manage", "webhooks.create", "bots.create", "bots.trust"]);
     manager = person("marta", ["bots.manage"]);
     blind = person("bia", ["bots.manage", "routines.create", "webhooks.create"]);
+    outsider = person("caio", ["routines.create"]);
     botId = ((await fixture.api("POST", "/api/bots", { name: "Helper", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).body as any).bot.id;
     expect((await fixture.api("PUT", `/api/bots/${botId}/access`, { everyone: "none", people: { [personKeyOf(author.person.id)]: "edit" } })).status).toBe(200);
     ownBotId = (await get(author, "/api/bots?messages=0")).bots.find((bot: any) => bot.defaultBot).id;
@@ -502,6 +505,26 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
     expect((await handed(author)).webhooks.find((one: any) => one.botId === botId)).toMatchObject({ prompt: "PROMPT-SHARED-HOOK", endpointId: expect.any(String) });
   });
 
+  it("a summary names its author and keeps content, conversation and address out, on the list and in what a change answers", async () => {
+    const { routines, webhooks, apps } = await handed(manager);
+    const items = [["routines", routines[0].id, "routine"], ["webhooks", webhooks[0].id, "webhook"], ["app-triggers", apps[0].id, "trigger"]] as const;
+    const answered: any[] = [];
+    for (const [path, id, key] of items) {
+      // Pausing is open to who manages the bot, and answers with the item as they see it; its author turns it on again.
+      const paused = await blind.api("PATCH", `/api/${path}/${id}`, { enabled: false });
+      expect(paused.status, JSON.stringify(paused.body)).toBe(200);
+      answered.push((paused.body as any)[key]);
+      expect((await author.api("PATCH", `/api/${path}/${id}`, { enabled: true })).status).toBe(200);
+    }
+    for (const summary of [routines[0], webhooks[0], apps[0], ...answered]) {
+      expect(summary).toMatchObject({ contentHidden: true, authorName: "ana" });
+      expect(Object.keys(summary).filter((key) => /prompt|thread|script|config|account|sample|endpoint/i.test(key))).toEqual([]);
+      expect(JSON.stringify(summary)).not.toContain("acme.test");
+    }
+    expect((await get(author, "/api/routines")).routines.find((mine: any) => mine.botId === botId).authorName).toBeUndefined();
+    expect(JSON.stringify(await handed(outsider))).not.toContain('"ana"');
+  });
+
   it("nothing of an automation on another person's own DmzBot arrives", async () => {
     const all = JSON.stringify(await handed(manager));
     expect(all).not.toContain("NAME-OWN");
@@ -522,7 +545,8 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
         expect(JSON.stringify(await own.until(about))).toContain(edited);
         const sent = JSON.stringify(await events.until(about));
         expect(sent).toContain('"contentHidden":true');
-        expect(sent).not.toContain("PROMPT-");
+        expect(sent).toContain('"authorName":"ana"');
+        for (const hidden of ["PROMPT-", "acme.test", "ThreadId", "endpointId"]) expect(sent).not.toContain(hidden);
       }
     } finally {
       events.close();
