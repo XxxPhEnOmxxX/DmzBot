@@ -1,4 +1,4 @@
-// Auto-managed default groups (per-department and all-team/cross-department) plus cross-department sync room helper.
+// Auto-managed default groups: one per department and the all-team "Everyone".
 import { canCoordinateAcrossDepartments, departmentSectionKey } from "../shared/departments.ts";
 import { narrowestAudience, sameAudience } from "./bot-visibility.ts";
 import { audienceOf } from "./department-access.ts";
@@ -197,50 +197,4 @@ export function syncExistingDefaultGroups(deps: DefaultGroupsDeps, section?: str
   }
   const existingTeam = deps.store.groups.find((g) => !g.dm && g.defaultKind === "team");
   if (existingTeam) ensureTeamDefaultGroup(deps);
-}
-
-/** Creates an explicit cross-department sync group spanning 2+ departments. */
-export function createCrossDepartmentGroup(
-  deps: DefaultGroupsDeps,
-  input: { sections: string[]; botIds?: string[]; name?: string; bulletin?: string },
-  admits: RoomAdmission = () => true,
-): { group: GroupRecord } | { error: string; status: number } {
-  const sections = [...new Set(input.sections.map(departmentSectionKey).filter(Boolean))];
-  if (sections.length < 2) return { error: "Pick at least two departments to coordinate", status: 400 };
-
-  const allBots = eligibleTeamBots(deps.store);
-  const requested = input.botIds?.length
-    ? allBots.filter((b) => input.botIds!.includes(b.id))
-    : allBots.filter((b) => sections.includes(departmentSectionKey(b.section)));
-
-  if (requested.length < 2) {
-    return { error: "Select at least two bots across the chosen departments", status: 400 };
-  }
-
-  const memberIds = requested.map((b) => b.id);
-  if (!admits(memberIds)) return { error: "no such conversation", status: 404 };
-  const conflict = deps.roomAudienceConflict(memberIds);
-  if (conflict) return { error: conflict, status: 409 };
-
-  const hasMixedAudience = requested.some((a) => requested.some((b) => a.id !== b.id && !sameAudience(audienceOf(a), audienceOf(b))));
-  const preferredName = input.name?.trim() || sections.join(" ↔ ");
-  const group = deps.store.createGroup(
-    uniqueRoomName(deps.store, preferredName),
-    memberIds,
-    false,
-    undefined,
-    {
-      completed: true,
-      crossDepartment: hasMixedAudience || sections.length >= 2,
-      defaultResponder: defaultResponderFor(requested),
-      bulletin: input.bulletin?.trim() || `Inter-department coordination between ${sections.join(", ")}.`,
-    },
-  );
-  if (!hasMixedAudience) {
-    const floor = narrowestAudience(requested.map((b) => audienceOf(b)));
-    if (floor !== "everyone") deps.store.patchGroup(group.id, { audienceFloor: floor });
-  }
-  const fresh = deps.store.group(group.id) ?? group;
-  deps.afterChange?.(fresh, true);
-  return { group: fresh };
 }

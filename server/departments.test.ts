@@ -9,9 +9,8 @@ import {
   normalizeDepartmentCoordination,
   type DepartmentMetaSnapshot,
 } from "../shared/departments.ts";
-import { frameForMember, sameAudience, VisibleSet } from "./bot-visibility.ts";
+import { frameForMember, VisibleSet } from "./bot-visibility.ts";
 import {
-  createCrossDepartmentGroup,
   ensureDepartmentDefaultGroup,
   ensureTeamDefaultGroup,
   syncExistingDefaultGroups,
@@ -288,7 +287,7 @@ describe("per-department coordination helpers", () => {
   });
 });
 
-describe("default groups & cross-department sync groups", () => {
+describe("default groups", () => {
   it("materializes department & team default groups idempotently and syncs members on changes", () => {
     const engChief = fakeBot({ id: "eng-chief", name: "Eng Chief", section: "Engineering", chiefOfStaff: true });
     const engDev = fakeBot({ id: "eng-dev", name: "Eng Dev", section: "Engineering" });
@@ -383,37 +382,7 @@ describe("default groups & cross-department sync groups", () => {
     expect(store.groups.filter((group) => group.defaultKind === "team").map((group) => [group.name, group.memberIds])).toEqual([["Everyone", []]]);
   });
 
-  it("creates cross-department sync groups with mixed audiences only when coordination is enabled", () => {
-    const engBot = fakeBot({ id: "eng-1", name: "Eng Bot", section: "Engineering", visibility: { people: ["eng@acme.com"] } });
-    const desBot = fakeBot({ id: "des-1", name: "Design Bot", section: "Design", visibility: { people: ["des@acme.com"] } });
-    const { store } = makeFakeStore([engBot, desBot], ["Engineering", "Design"]);
 
-    const roomAudienceConflict = (memberIds: string[]) => {
-      const coordination = readDepartmentCoordination();
-      const members = memberIds.map((id) => store.bot(id)).filter((b): b is BotRecord => Boolean(b));
-      for (const a of members) {
-        const bad = members.find((b) => b.id !== a.id && !sameAudience(a.visibility, b.visibility) && !canCoordinateAcrossDepartments(a, b, coordination));
-        if (bad) return "Bots in one room must be visible to the same people.";
-      }
-      return null;
-    };
-
-    const deps: DefaultGroupsDeps = { store, roomAudienceConflict };
-
-    // Blocked while coordination is off
-    const blocked = createCrossDepartmentGroup(deps, { sections: ["Engineering", "Design"] });
-    expect("error" in blocked).toBe(true);
-
-    // Allowed once inter-department coordination is enabled
-    writeDepartmentCoordination({ enabled: true, mode: "all" });
-    const created = createCrossDepartmentGroup(deps, { sections: ["Engineering", "Design"] });
-    expect("group" in created).toBe(true);
-    if ("group" in created) {
-      expect(created.group.crossDepartment).toBe(true);
-      expect(created.group.name).toBe("Engineering ↔ Design");
-      expect(created.group.memberIds).toEqual(["eng-1", "des-1"]);
-    }
-  });
 });
 
 describe("cross-department visibility & SSE frame filtering", () => {

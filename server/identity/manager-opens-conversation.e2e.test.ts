@@ -93,22 +93,13 @@ describe("who manages bots and does not read them", () => {
     expect(after.lines + after.events).not.toContain(text);
   }, 60_000);
 
-  it("makes no room with them, across departments included", async () => {
+  it("makes no room with them", async () => {
     const attempts: [string, Record<string, unknown>][] = [
       ["/api/groups", { name: "Refused one", memberIds: [first.id] }],
-      ["/api/groups/cross-department", { name: "Refused two", sections: ["Ops", "Sales"], botIds: [first.id, second.id] }],
-      ["/api/groups/cross-department", { name: "Refused three", sections: ["Ops", "Sales"] }],
+      ["/api/groups", { name: "Refused two", memberIds: [first.id, second.id] }],
     ];
     for (const [path, body] of attempts) for (const cookie of [personB, owner]) expect([body.name, await send(cookie, "POST", path, body)]).toEqual([body.name, NO_CONVERSATION]);
     expect((await stored()).rooms).not.toContain("Refused");
-  }, 60_000);
-
-  it("seats none of them by naming only departments, where bots of different people may share a room", async () => {
-    expect((await send(owner, "PUT", "/api/sidebar-sections/coordination", { enabled: true, mode: "all" })).status).toBe(200);
-    try {
-      for (const more of [{}, { botIds: [] }]) expect(await send(personB, "POST", "/api/groups/cross-department", { name: "Half read", sections: ["Design", "Ops"], ...more })).toEqual(NO_CONVERSATION);
-      expect((await stored()).rooms).not.toContain("Half read");
-    } finally { await send(owner, "PUT", "/api/sidebar-sections/coordination", { enabled: false }); }
   }, 60_000);
 
   it("keeps a department's room from who no longer reads a bot it held, and who reads them all still opens it without the one that left", async () => {
@@ -146,7 +137,7 @@ describe("who manages bots and does not read them", () => {
     const membersOf = async (cookie: string, id: string) => (await listed(cookie)).groups.find((room) => room.id === id)?.memberIds;
     const adding = (cookie: string, id: string, memberIds: string[]) => send(cookie, "PATCH", `/api/groups/${id}`, { memberIds });
     const mine = (await send(personB, "POST", "/api/groups", { name: "B's own", memberIds: [third.id] })).body.group as Room;
-    const bridge = (await send(personB, "POST", "/api/groups/cross-department", { name: "B's bridge", sections: ["Design", "Research"], botIds: [third.id, fourth.id] })).body.group as Room;
+    const bridge = (await send(personB, "POST", "/api/groups", { name: "B's bridge", memberIds: [third.id, fourth.id] })).body.group as Room;
     const theirs = (await send(personA, "POST", "/api/groups", { name: "A's own", memberIds: [first.id] })).body.group as Room;
     // With and without the departments' link, which lets bots of different people share a room.
     for (const enabled of [true, false]) {
@@ -178,11 +169,9 @@ describe("who manages bots and does not read them", () => {
       const room = await send(personB, "POST", "/api/groups", { name: `With ${bot.name}`, memberIds: [bot.id] });
       expect([bot.name, room.status]).toEqual([bot.name, 201]);
     }
-    for (const body of [{ name: "Bridge one", botIds: [third.id, fourth.id] }, { name: "Bridge two" }]) {
-      expect([body.name, (await send(personB, "POST", "/api/groups/cross-department", { ...body, sections: ["Design", "Research"] })).status]).toEqual([body.name, 201]);
-    }
+    expect((await send(personB, "POST", "/api/groups", { name: "Bridge one", memberIds: [third.id, fourth.id] })).status).toBe(201);
     for (const section of ["Design", "Support"]) for (const status of [201, 200]) expect([section, (await openDepartment(personB, section)).status]).toEqual([section, status]);
-    expect((await listed(personB)).groups.map((room) => room.name)).toEqual(expect.arrayContaining(["With Third", "With Shared", "Bridge one", "Bridge two", "Design", "Support"]));
+    expect((await listed(personB)).groups.map((room) => room.name)).toEqual(expect.arrayContaining(["With Third", "With Shared", "Bridge one", "Design", "Support"]));
   }, 60_000);
 
   it("and the Owner does too with a bot everyone reads", async () => {

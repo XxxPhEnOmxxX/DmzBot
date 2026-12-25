@@ -21,7 +21,6 @@ export interface GroupRouteDeps {
   /** Whether this person is of the group, or answers for it from above: who may open its room. */
   mayOpenUnit?(auth: RequestAuth, unitId: string): boolean;
   ensureDefaultGroup?(target: { kind: "team" } | { kind: "department"; section: string } | { kind: "unit"; unitId: string }, admits: RoomAdmission): { group: GroupRecord; created: boolean } | { error: string; status: number };
-  createCrossDepartmentGroup?(input: { sections: string[]; botIds?: string[]; name?: string; bulletin?: string }, admits: RoomAdmission): { group: GroupRecord } | { error: string; status: number };
 }
 
 /** A room's default responder from a request body; null when it is not one, or names a bot outside the room. */
@@ -103,30 +102,6 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
         group: { ...own(publicGroupState(result.group)), messages: store.messagesFor(result.group.threadId) },
         created: result.created,
       });
-    }
-    if (method === "POST" && path === "/api/groups/cross-department" && deps.createCrossDepartmentGroup) {
-      const body = await readBody(req);
-      const sections = Array.isArray(body?.sections) ? body.sections.filter((s: unknown): s is string => typeof s === "string") : [];
-      const botIds = Array.isArray(body?.botIds) ? body.botIds.filter((id: unknown): id is string => typeof id === "string") : undefined;
-      if (botIds) {
-        const hiddenMember = botIds.find((id: string) => store.bot(id) && !visible.bot(id));
-        if (hiddenMember) return json(res, 400, { error: `unknown channel member: ${hiddenMember}` });
-        if (unread(botIds)) return json(res, 404, { error: NO_SUCH_CONVERSATION });
-      }
-      if (!visible.everything) {
-        const visibleSectionSet = new Set(visible.sections(store.sections));
-        if (sections.some((section: string) => !visibleSectionSet.has(section.trim()))) {
-          return json(res, 403, { error: "You can only coordinate departments you have access to" });
-        }
-      }
-      const result = deps.createCrossDepartmentGroup({
-        sections,
-        botIds,
-        name: typeof body?.name === "string" ? body.name : undefined,
-        bulletin: typeof body?.bulletin === "string" ? body.bulletin : undefined,
-      }, (memberIds) => !unread(memberIds));
-      if ("error" in result) return json(res, result.status, { error: result.error });
-      return json(res, 201, { group: { ...own(publicGroupState(created(result.group))), messages: [] } } satisfies RoomCreateResponse);
     }
     m = path.match(/^\/api\/groups\/([\w-]+)\/setup$/);
     if (m && method === "PATCH") {

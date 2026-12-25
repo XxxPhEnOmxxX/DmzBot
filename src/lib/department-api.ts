@@ -38,15 +38,3 @@ export async function ensureDefaultGroup(
     body: JSON.stringify(target),
   });
 }
-
-export async function createCrossDepartmentRoom(input: {
-  sections: string[];
-  botIds?: string[];
-  name?: string;
-  bulletin?: string;
-}): Promise<{ group: Group }> {
-  return api("/api/groups/cross-department", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
-}

@@ -340,7 +340,7 @@ import {
   journalTurnWrite,
   type MemoryJournalEntry,
 } from "./memory-journal.ts";
-import { canCoordinateAcrossDepartments } from "../shared/departments.ts"; import { createCrossDepartmentGroup, ensureDepartmentDefaultGroup, ensureTeamDefaultGroup, syncExistingDefaultGroups, type DefaultGroupsDeps } from "./default-groups.ts"; import { audienceOf, mayManageDepartment } from "./department-access.ts";
+import { canCoordinateAcrossDepartments } from "../shared/departments.ts"; import { ensureDepartmentDefaultGroup, ensureTeamDefaultGroup, syncExistingDefaultGroups, type DefaultGroupsDeps } from "./default-groups.ts"; import { audienceOf, mayManageDepartment } from "./department-access.ts";
 import { startDepartmentWall } from "./department-wall.ts"; import { NETWORK_CONNECTORS_FILE, NetworkConnectorStore, NetworkLinks, networkSitesPrompt } from "./network-connectors.ts"; import { networkConnectorScript } from "./network-connector-script.ts"; import { createNetworkConnectorRoutes } from "./routes/network-connectors.ts"; import { departmentDirectoryPrompt, departmentRulePrompt, readDepartmentCoordination, writeDepartmentCoordination, readDepartmentMeta, readSections,
   sectionContextKey,
   readSectionContext, writeSectionContext,
@@ -10159,7 +10159,7 @@ ROUTES.push(createGroupRoutes({
   visibleFor: (auth) => visibleTo(viewerFor(auth)),
   createChannel,
   publicGroupState,
-  groupFor: personRooms.groupForAuth, mayOpenUnit: (auth, unitId) => orgSetup.mayOpenRoom(auth, unitId), ensureDefaultGroup: (target, admits) => target.kind === "unit" ? orgSetup.openRoom(target.unitId, admits) : target.kind === "team" ? ensureTeamDefaultGroup(defaultGroupsDeps) : ensureDepartmentDefaultGroup(defaultGroupsDeps, target.section, admits), createCrossDepartmentGroup: (input, admits) => createCrossDepartmentGroup(defaultGroupsDeps, input, admits),
+  groupFor: personRooms.groupForAuth, mayOpenUnit: (auth, unitId) => orgSetup.mayOpenRoom(auth, unitId), ensureDefaultGroup: (target, admits) => target.kind === "unit" ? orgSetup.openRoom(target.unitId, admits) : target.kind === "team" ? ensureTeamDefaultGroup(defaultGroupsDeps) : ensureDepartmentDefaultGroup(defaultGroupsDeps, target.section, admits),
 }));
 ROUTES.push(createChannelRoutes({
   store, threadRead: teamMessages.seen, runOwners, runActor, roomViewing: (auth, room, threadId, value) => roomViewing(dataAccess, auth, room, threadId, value),
