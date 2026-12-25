@@ -2,6 +2,8 @@ import { useState } from "react";
 import { ArrowDown, ArrowUp, CheckCheck, LayoutTemplate, Loader2, SlidersHorizontal, SquarePen, Trash2, Users } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { departmentUnread, markDepartmentRead } from "@/lib/folder-read";
+import { inFolders } from "@/lib/my-folders";
+import { useMyFolders } from "@/lib/use-my-folders";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -11,12 +13,14 @@ function Label({ children }: { children: string }) {
   return <span className="min-w-0 truncate">{children}</span>;
 }
 
-/** Reads every conversation of the department's bots and its group chats; shown only while something there is unread. */
-function MarkDepartmentRead({ name, className, onDone }: { name: string; className: string; onDone: () => void }) {
+/** Reads every conversation of the department's bots and its group chats, or of what the person filed in their folder;
+ * shown only while something there is unread. */
+function MarkDepartmentRead({ name, folder, className, onDone }: { name: string; folder: boolean; className: string; onDone: () => void }) {
   const { bots, groups } = useStoreSelector((state) => ({ bots: state.bots, groups: state.groups }), sameFields);
+  const folders = useMyFolders();
   const dispatch = useStoreDispatch();
   const [reading, setReading] = useState(false);
-  const unread = departmentUnread(name, bots, groups);
+  const unread = departmentUnread(name, folder ? inFolders(folders, bots, "bots") : bots, folder ? inFolders(folders, groups, "rooms") : groups);
   if (!reading && unread.bots.length === 0 && unread.groups.length === 0) return null;
   const read = async () => {
     setReading(true);
@@ -38,7 +42,7 @@ function MarkDepartmentRead({ name, className, onDone }: { name: string; classNa
 export function TeamMenuItems({ onAddBots, onRename, onShare, onDelete, onSetForAll, onMoveUp, onMoveDown, department, onRead, folder = false }: {
   /** The menu is for one of the person's own folders: it is renamed and deleted by that name. */
   folder?: boolean;
-  /** The department this menu is for: with it, the menu offers Mark all as read. */
+  /** The department or folder this menu is for, as the sidebar names it: with it, the menu offers Mark all as read. */
   department?: string;
   onRead?: () => void;
   /** Absent, for someone who may not look after the department: only its owner, an admin or a Lead. */
@@ -60,7 +64,7 @@ export function TeamMenuItems({ onAddBots, onRename, onShare, onDelete, onSetFor
       {onAddBots && <button type="button" role="menuitem" autoFocus data-team-bots className={item} onClick={onAddBots}><Users size={16} /><Label>{t("team.addBots")}</Label></button>}
       {onRename && <button type="button" role="menuitem" data-team-rename className={item} onClick={onRename}><SquarePen size={16} /><Label>{t(folder ? "sidebar.folders.rename" : "team.rename")}</Label></button>}
       {onSetForAll && <button type="button" role="menuitem" data-team-settings className={item} onClick={onSetForAll}><SlidersHorizontal size={16} /><Label>{t("teamSettings.menu")}</Label></button>}
-      {department !== undefined && <MarkDepartmentRead name={department} className={cn(item, "disabled:opacity-60")} onDone={onRead ?? (() => {})} />}
+      {department !== undefined && <MarkDepartmentRead name={department} folder={folder} className={cn(item, "disabled:opacity-60")} onDone={onRead ?? (() => {})} />}
       {onShare && <button type="button" role="menuitem" data-team-save-template className={item} onClick={onShare}><LayoutTemplate size={16} /><Label>{t("team.saveAsTemplate")}</Label></button>}
       {onMoveUp && <button type="button" role="menuitem" data-team-move-up className={item} onClick={onMoveUp}><ArrowUp size={16} /><Label>{t("team.moveUp")}</Label></button>}
       {onMoveDown && <button type="button" role="menuitem" data-team-move-down className={item} onClick={onMoveDown}><ArrowDown size={16} /><Label>{t("team.moveDown")}</Label></button>}
