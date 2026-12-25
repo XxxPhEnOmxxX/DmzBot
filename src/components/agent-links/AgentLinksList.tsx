@@ -1,20 +1,32 @@
-// The links between agents (2026-12-13-14, L5). A row offers only what the server says this person may do: between
-// people's agents nothing, that is said to one's own agent; on a link that asks a shared bot, who manages it pauses,
-// resumes and undoes.
+// The links between agents (2026-12-13-14, L5 and L10b). A row offers only what the server says this person may do:
+// between people's agents nothing, that is said to one's own agent; on a link that asks a shared bot, who manages it
+// pauses, resumes and undoes; between two groups' bots, also accepts, approves, limits and reads what was exchanged.
 import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DataList } from "@/components/DataList";
 import { endName, linkFactsLine, standingWords } from "@/lib/agent-links";
 import { t } from "@/lib/i18n";
-import type { LinkView, LinkWebAction } from "../../../shared/agent-link-view";
+import type { LinkLimit, LinkView, LinkWebAction } from "../../../shared/agent-link-view";
+import { ExchangeDialog, LimitDialog } from "./LinkDialogs";
 
 export type LinkConversation = NonNullable<LinkView["conversation"]>;
 
-type Act = (linkId: string, action: LinkWebAction) => void;
-const ACTION = { pause: "agentLinks.pause", resume: "agentLinks.resume", end: "agentLinks.undo" } as const;
+type Act = (linkId: string, action: LinkWebAction, change?: LinkLimit) => void;
+const ACTION = {
+  accept: "agentLinks.accept", approve: "agentLinks.approve", limit: "agentLinks.limit",
+  pause: "agentLinks.pause", resume: "agentLinks.resume", end: "agentLinks.undo",
+} as const;
 
-function Rows({ label, links, onOpen, onAct }: { label: string; links: LinkView[]; onOpen: (at: LinkConversation) => void; onAct: Act }) {
+interface RowsProps {
+  label: string;
+  links: LinkView[];
+  onOpen: (at: LinkConversation) => void;
+  onRead: (link: LinkView) => void;
+  onAct: Act;
+}
+
+function Rows({ label, links, onOpen, onRead, onAct }: RowsProps) {
   return (
     <DataList label={label} flush rows={links.map((link) => {
       const at = link.conversation, actions = link.actions ?? [];
@@ -23,10 +35,11 @@ function Rows({ label, links, onOpen, onAct }: { label: string; links: LinkView[
         title: `${endName(link.from)} → ${endName(link.to)}`,
         meta: linkFactsLine(link),
         badge: <span data-link-standing={link.standing.status} className="ui-chip">{standingWords(link)}</span>,
-        ...(at || actions.length ? {
+        ...(at || actions.length || link.exchange ? {
           actions: (
             <>
               {at && <button type="button" className="ui-button ui-button-sm" onClick={() => onOpen(at)}>{t("agentLinks.open")}</button>}
+              {link.exchange && <button type="button" className="ui-button ui-button-sm" onClick={() => onRead(link)}>{t("agentLinks.exchange")}</button>}
               {actions.map((action) => (
                 <button key={action} type="button" className="ui-button ui-button-sm" onClick={() => onAct(link.id, action)}>{t(ACTION[action])}</button>
               ))}
@@ -38,22 +51,42 @@ function Rows({ label, links, onOpen, onAct }: { label: string; links: LinkView[
   );
 }
 
-export function AgentLinksList({ links, onOpen, onAct }: { links: readonly LinkView[]; onOpen: (at: LinkConversation) => void; onAct: Act }) {
+/** A link between two groups' bots, as the web names its ends. */
+const betweenGroups = ({ from, to }: LinkView) => from.kind === "group" && from.scope !== "people" && to.kind === "group" && to.scope !== "people";
+
+export function AgentLinksList({ links, onOpen, onAct, empty, noted }: {
+  links: readonly LinkView[];
+  onOpen: (at: LinkConversation) => void;
+  onAct: Act;
+  empty?: string;
+  noted?: boolean;
+}) {
   const [ending, setEnding] = useState<LinkView | null>(null);
-  if (links.length === 0) return <p data-links-empty className="px-4 py-3 text-[13px] text-ink-secondary">{t("agentLinks.empty")}</p>;
-  // Undoing cannot be taken back, so it alone asks first.
-  const act: Act = (linkId, action) => (action === "end" ? setEnding(links.find((link) => link.id === linkId) ?? null) : onAct(linkId, action));
+  const [limiting, setLimiting] = useState<LinkView | null>(null);
+  const [reading, setReading] = useState<LinkView | null>(null);
+  if (links.length === 0) return <p data-links-empty className="px-4 py-3 text-[13px] text-ink-secondary">{empty ?? t("agentLinks.empty")}</p>;
+  // Undoing cannot be taken back, so it asks first; limiting asks for the new numbers.
+  const act: Act = (linkId, action) => {
+    const link = links.find((one) => one.id === linkId) ?? null;
+    if (action === "end") setEnding(link);
+    else if (action === "limit") setLimiting(link);
+    else onAct(linkId, action);
+  };
+  const rows = { onOpen, onRead: setReading, onAct: act };
   const mine = links.filter((link) => link.side === "mine"), others = links.filter((link) => link.side === "network");
   return (
     <div className="flex flex-col gap-4">
-      {others.length === 0 ? <Rows label={t("agentLinks.title")} links={mine} onOpen={onOpen} onAct={act} /> : (
+      {others.length === 0 ? <Rows label={t("agentLinks.title")} links={mine} {...rows} /> : (
         ([["agentLinks.yours", mine], ["agentLinks.others", others]] as const).map(([label, shown]) => shown.length > 0 && (
           <section key={label}>
             <h3 className="px-4 pb-1 text-[12px] text-ink-tertiary">{t(label)}</h3>
-            <Rows label={t(label)} links={shown} onOpen={onOpen} onAct={act} />
+            <Rows label={t(label)} links={shown} {...rows} />
           </section>
         ))
       )}
+      {!noted && links.some(betweenGroups) && <p data-links-group-note className="px-4 text-[12px] text-ink-secondary">{`${t("agentLinks.groupReaders")} ${t("agentLinks.groupNeedsPerson")}`}</p>}
+      {limiting && <LimitDialog link={limiting} onClose={() => setLimiting(null)} onSave={(change) => { setLimiting(null); onAct(limiting.id, "limit", change); }} />}
+      {reading && <ExchangeDialog link={reading} onClose={() => setReading(null)} />}
       <ConfirmDialog open={ending !== null} layer="z-[70]" title={t("agentLinks.undoTitle")}
         body={ending ? t("agentLinks.undoBody", { from: endName(ending.from), to: endName(ending.to) }) : ""}
         confirmLabel={t("agentLinks.undoConfirm")} onCancel={() => setEnding(null)}

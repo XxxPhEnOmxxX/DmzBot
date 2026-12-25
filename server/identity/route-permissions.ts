@@ -77,9 +77,15 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("tokens.create", "/api/identity/me/tokens", ["POST"], "a script token is made by a person who may, and never by another token"),
 
   // ── People, profiles, security and audit ─────────────────────────────────────────────────────────────────────────────
-  // The links between agents, read only: each person's own, the whole structure for who administers (the route judges it).
+  // The links between agents, read: each person's own, the whole structure for who administers (the route judges it).
   base(["GET"], "/api/agent-links"),
-  // Pausing and undoing reach only a link that asks a shared bot, by who manages it (the route judges it).
+  // What each action may touch, and who reads what was asked and answered between two groups' bots, is the route's
+  // to judge: by responsibility, not by a permission.
+  base(["POST"], "/api/agent-links"),
+  base(["GET"], "/api/agent-links/:id/exchange"),
+  base(["POST"], "/api/agent-links/:id/accept"),
+  base(["POST"], "/api/agent-links/:id/approve"),
+  base(["POST"], "/api/agent-links/:id/limit"),
   base(["POST"], "/api/agent-links/:id/pause"),
   base(["POST"], "/api/agent-links/:id/resume"),
   base(["POST"], "/api/agent-links/:id/end"),

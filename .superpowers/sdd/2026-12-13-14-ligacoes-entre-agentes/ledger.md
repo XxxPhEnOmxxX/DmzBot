@@ -68,3 +68,10 @@
 
 - `server/index.ts` passa `topics: false` a todo turno cercado (`apiFenced`); `memoryNotesOptions` da L6e saiu.
 - Teste vermelho antes: `bot-api.e2e.test.ts` (o prompt mandava usar `session_search`) e `agent-links.e2e.test.ts` (nome de tópico no prompt).
+
+## L10b — leitura dos responsáveis e ligação grupo→grupo na web (2026-12-25)
+
+- `server/agent-links/{exchange,view,policy}.ts`, `server/routes/agent-links.ts`, `server/host/agent-link-view.ts`, `server/identity/route-permissions.ts`; `src/components/agent-links/{GroupLinks,LinkDialogs,AgentLinksList}.tsx` e uma linha em `src/identity/GroupsPage.tsx`.
+- Teste vermelho antes: `view.test.ts`, `exchange.test.ts`, `routes/agent-links.test.ts`, `agent-link-facts.test.ts`, `AgentLinks.dom.test.ts` e `GroupLinks.dom.test.ts`. O e2e em `agent-links.e2e.test.ts` foi escrito antes do host e só rodou depois dele.
+- Testes existentes mudados: a rota que recusava aceitar, aprovar e limitar agora os encaminha (quem recusa é o host); nomes de grupo na tela; `webActions` passa a receber o ajuste.
+- ADR 0032 como proposta.

@@ -1,12 +1,15 @@
 // The links between agents, as the web shows and configures them (2026-12-13-14, L5a and L5b), to a signed-in person:
 //   GET  /api/agent-links                             → { links, settings? }: what of the network they may see
 //   PUT  /api/agent-links/settings   { policy?, rounds? }   the installation's two settings, for who administers
-//   POST /api/agent-links/:id/{pause,resume,end}      only a link that asks a shared bot, for who manages it
-// A link is combined by conversation with one's own agent (ADR 0023): no route creates, invites, accepts, approves or
-// changes its terms, and none touches a link between people's agents (Q793).
+//   POST /api/agent-links            { fromGroup, toGroup, allBots?, can?, rounds?, days? }   a link between two groups
+//   POST /api/agent-links/:id/{accept,approve,pause,resume,end}
+//   POST /api/agent-links/:id/limit  { can?, rounds?, days? }
+//   GET  /api/agent-links/:id/exchange                what was asked and answered, to the two groups' responsibles
+// A link between people's agents is combined only by conversation with one's own agent (ADR 0023, Q793): what each
+// action may touch is the host's to say (server/agent-links/view.ts), and here every refusal reads the same.
 import { z } from "zod";
 
-import type { LinkViews, LinkWebAction } from "../../shared/agent-link-view.ts";
+import type { GroupLinkInput, LinkExchange, LinkLimit, LinkViews, LinkWebAction } from "../../shared/agent-link-view.ts";
 import type { LinkPolicy } from "../../shared/agent-link.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "./pass.ts";
@@ -17,7 +20,11 @@ export interface AgentLinkRouteDeps {
   /** Null when this request speaks for no person of this installation. */
   views(auth: RequestAuth): Promise<LinkViews | null>;
   /** False when the web may not do this to this link for this person. */
-  act(auth: RequestAuth, linkId: string, action: LinkWebAction): boolean;
+  act(auth: RequestAuth, linkId: string, action: Exclude<LinkWebAction, "limit">): boolean;
+  limit(auth: RequestAuth, linkId: string, change: LinkLimit): boolean;
+  create(auth: RequestAuth, input: GroupLinkInput): "ok" | "exists" | "forbidden";
+  /** Null alike for a link that is not there and for one this person may not read. */
+  exchange(auth: RequestAuth, linkId: string): LinkExchange[] | null;
   /** False when this person does not administer. */
   settings(auth: RequestAuth, change: LinkSettingsChange): boolean;
 }
@@ -27,22 +34,46 @@ const settingsSchema = z
   .strict()
   .refine((change) => change.policy !== undefined || change.rounds !== undefined);
 
+const terms = {
+  can: z.array(z.enum(["ask", "work", "notify"])).min(1).max(3).optional(),
+  rounds: z.number().int().min(1).max(100).optional(),
+  days: z.number().int().min(1).max(3650).optional(),
+};
+const limitSchema = z.object(terms).strict().refine((change) => Object.values(change).some((value) => value !== undefined));
+const groupId = z.string().min(1).max(64);
+const createSchema = z.object({ fromGroup: groupId, toGroup: groupId, allBots: z.boolean().optional(), ...terms }).strict();
+
 export function createAgentLinkRoutes(deps: AgentLinkRouteDeps): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
-    const acted = /^\/api\/agent-links\/([\w-]+)\/(pause|resume|end)$/.exec(path);
-    const settings = path === "/api/agent-links/settings";
-    if (path !== "/api/agent-links" && !settings && !acted) return PASS;
-    if (method !== (settings ? "PUT" : acted ? "POST" : "GET")) return json(res, 405, { error: "method not allowed" });
+    const one = /^\/api\/agent-links\/([\w-]+)\/(accept|approve|limit|pause|resume|end|exchange)$/.exec(path);
+    const all = path === "/api/agent-links", settings = path === "/api/agent-links/settings";
+    if (!all && !settings && !one) return PASS;
+    const id = one?.[1] ?? "", action = one?.[2] as LinkWebAction | "exchange" | undefined;
+    const creating = all && method === "POST";
+    if (!creating && method !== (settings ? "PUT" : one && action !== "exchange" ? "POST" : "GET")) return json(res, 405, { error: "method not allowed" });
     if (auth.kind !== "session" || auth.session.token) return json(res, 403, { error: "forbidden" });
     res.setHeader("Cache-Control", "no-store");
-    if (acted) return deps.act(auth, acted[1]!, acted[2] as LinkWebAction) ? json(res, 200, { ok: true }) : json(res, 403, { error: "forbidden" });
-    if (settings) {
+    const forbidden = () => json(res, 403, { error: "forbidden" });
+    const done = (yes: boolean) => (yes ? json(res, 200, { ok: true }) : forbidden());
+    const sent = async <T,>(schema: z.ZodType<T>, asks: string, then: (body: T) => void) => {
       if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return json(res, 415, { error: "content-type must be application/json" });
-      const change = settingsSchema.safeParse(await readBody(req, 1_000));
-      if (!change.success) return json(res, 400, { error: "send { policy?, rounds? }" });
-      return deps.settings(auth, change.data) ? json(res, 200, { ok: true }) : json(res, 403, { error: "forbidden" });
+      const body = schema.safeParse(await readBody(req, 1_000));
+      return body.success ? then(body.data) : json(res, 400, { error: asks });
+    };
+    if (action === "exchange") {
+      const entries = deps.exchange(auth, id);
+      return entries ? json(res, 200, { entries }) : forbidden();
+    }
+    if (action === "limit") return sent(limitSchema, "send { can?, rounds?, days? }", (change) => done(deps.limit(auth, id, change)));
+    if (action) return done(deps.act(auth, id, action));
+    if (settings) return sent(settingsSchema, "send { policy?, rounds? }", (change) => done(deps.settings(auth, change)));
+    if (creating) {
+      return sent(createSchema, "send { fromGroup, toGroup, allBots?, can?, rounds?, days? }", (input) => {
+        const made = deps.create(auth, input);
+        return made === "exists" ? json(res, 409, { error: "there is already a link in that direction" }) : done(made === "ok");
+      });
     }
     const views = await deps.views(auth);
-    return views ? json(res, 200, views) : json(res, 403, { error: "forbidden" });
+    return views ? json(res, 200, views) : forbidden();
   };
 }

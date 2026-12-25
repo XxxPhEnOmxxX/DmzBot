@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, Plus } from "lucide-react";
 
+import { GroupLinks } from "@/components/agent-links/GroupLinks";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DataList, type DataListRow } from "@/components/DataList";
 import { Select } from "@/components/Select";
@@ -243,6 +244,7 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
     {unit && <GroupBots view={view} unit={unit} onChanged={onChanged} />}
 
     {unit && <GroupCoordinator view={view} unit={unit} onChanged={onChanged} />}
+    {unit?.manages && <GroupLinks key={`links-${unit.id}`} unitId={unit.id} units={view.units} />}
 
     {unit?.manages && <GroupContext key={unit.id} unitId={unit.id} />}
     {unit?.manages && <GroupPause key={`pause-${unit.id}`} unitId={unit.id} />}
