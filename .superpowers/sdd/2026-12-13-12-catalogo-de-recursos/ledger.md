@@ -14,7 +14,7 @@
 | F7, login em endereço liberado e frase de onde liberar | entregue | #416 | 2026-12-24 |
 | F2, F3 e F4 (corte no MCP, corte nos apps, rotas e telas) | entregue | #420 | 2026-12-25 |
 | F5 Ferramenta do agente | em entrega | | |
-| F7b Login em outra origem interna (Q804) | em entrega | | |
+| F7b Login em outra origem interna (Q804) | entregue | #452 | 2026-12-25 |
 | F6 Canal e Automações | por fazer | | |
 | F8 Grupo | por fazer; parte do pronto (Q838); depende da 2026-12-13-11 | | |
 
