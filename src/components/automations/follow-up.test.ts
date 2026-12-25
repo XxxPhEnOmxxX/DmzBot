@@ -202,6 +202,15 @@ describe("an automation seen only in summary", () => {
     expect(container.textContent).not.toContain("does the work");
   });
 
+  it("does not say it never ran: another's runs are only kept from them", async () => {
+    await list();
+    expect(container.textContent).not.toContain("hasn't run yet");
+    root!.unmount(); document.body.innerHTML = "";
+    await summaryPanel();
+    expect(container.textContent).not.toContain("It hasn't run yet.");
+    expect(container.textContent).not.toContain("Recent runs");
+  });
+
   it("names no one when the author has no name", async () => {
     await list({ authorName: undefined });
     expect(container.textContent).toContain("The instructions are another person's.");

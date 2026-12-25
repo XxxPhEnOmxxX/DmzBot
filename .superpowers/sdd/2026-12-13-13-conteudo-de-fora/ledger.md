@@ -16,7 +16,7 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-conteudo-de-fora.
 | F4a2, mensagens seguem a regra de enviar sem perguntar | pronta em branch `dev/2026-12-13-13-f4a2` | | 2026-12-25 |
 | F4c1, porta do MCP próprio no runtime de API | pronta em branch `dev/2026-12-13-13-f4c1` | | 2026-12-25 |
 | F4c2, porta nos motores de CLI | pendente (mede antes) | | |
-| F6, eventos | pendente | | |
+| F6, eventos | na `main` | #498 | 2026-12-25 |
 | F7a, portas de apps, e-mail e rotas internas | pronta em branch; entra com a 14-28 F3 ponta 2 | | |
 | F7b, F7c | pendentes | | |
 | F8, tema da própria pessoa (Q877) | pendente, exec-c2 | | |

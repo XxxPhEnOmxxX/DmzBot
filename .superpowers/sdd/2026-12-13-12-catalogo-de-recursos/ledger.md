@@ -16,8 +16,11 @@
 | F5 Ferramenta do agente | entregue | #435 | 2026-12-25 |
 | F7b Login em outra origem interna (Q804) | entregue | #452 | 2026-12-25 |
 | F6 Canal e Automações | entregue; o filtro “precisa de mim” espera a Q886 | #458 | 2026-12-25 |
-| F8a Grupo, servidor | em entrega; desenho aprovado pelo Chefe em 2026-12-25 | | |
-| F8b Grupo, agente | em entrega | | |
-| F8c Grupo, tela | em entrega | | |
+| F8a Grupo, servidor | entregue | #478 | 2026-12-25 |
+| F8b Grupo, agente | entregue | #480 | 2026-12-25 |
+| F8c Grupo, tela | entregue | #489 | 2026-12-25 |
+| Fechamento (provas que faltavam, mover um grupo inteiro, relatório) | em entrega; “entregue” na mudança só quando o Chefe disser (Q886 aberta) | | |
 
 As datas são as do commit de junção na `main`.
+
+[Relatório](report.md)

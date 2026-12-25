@@ -30,9 +30,20 @@ it("refuses what a routine has no mandate for, without a card, and lets it throu
       return messages.flat().filter((message) => message.card?.requestId);
     };
 
-    // Reading and summarizing needs no mandate and records nothing.
+    // Reading and summarizing needs no mandate; the Automations screen only says outside content was read (2026-12-13-13).
     await run([READ], 1);
-    expect(await events()).toEqual([]);
+    expect(await events()).toEqual([expect.objectContaining({ type: "outside-content-read", source: "data", needsAttention: false })]);
+    expect(JSON.stringify(await events())).not.toContain("SELECT");
+
+    // A person's own turn reads the same and leaves nothing on the screen's log.
+    const logged = () => (JSON.parse(readFileSync(join(session.info.dataDir, "automation-log.json"), "utf8")) as { events: Array<{ type: string }> }).events.filter((event) => event.type === "outside-content-read").length;
+    expect(logged()).toBe(1);
+    writeFileSync(join(session.info.dataDir, "room-plan.json"), JSON.stringify({ [bot.id]: { steps: [READ], reply: "Read it" } }));
+    const chat = (await api("GET", "/api/bots?messages=0")).bots.find((one: any) => one.id === bot.id).mainThreadId as string;
+    expect(chat).toBeTruthy();
+    await runControlDmz(["send", "--bot", bot.id, "--task", chat, "--text", "What is there?"], { env: session.auth!.env });
+    await expect.poll(async () => JSON.stringify((await api("GET", `/api/threads/${chat}/messages`)).messages), { timeout: 60_000 }).toContain("Read it");
+    expect(logged()).toBe(1);
 
     await run([{ ...NOTE, expectError: true }, { ...PROFILE, expectError: true }], 2);
     expect(notes()).not.toContain("The queue is empty.");
@@ -43,5 +54,12 @@ it("refuses what a routine has no mandate for, without a card, and lets it throu
     await run([NOTE, PROFILE], 3);
     expect(notes()).toContain("The queue is empty.");
     expect((await api("GET", "/api/bots")).bots.find((one: any) => one.id === bot.id).description).toBe("Files the sheets.");
+
+    // What the mandate would allow and the door still does not: a bot's removal always waits for a person.
+    const spare = (await runControlDmz(["new-bot", "--name", "Spare"], { env: session.auth!.env }) as any).bot;
+    await api("PATCH", `/api/bots/${bot.id}`, { chiefOfStaff: true });
+    await api("PUT", `/api/automations/${routine.id}/mandate`, { classes: ["write", "delete"], native: "refused", outside: "refuse" });
+    await run([{ tool: "propose_bot_deletion", arguments: { bot_id: spare.id, reason: "Unused." }, expectError: true }], 4);
+    expect((await events()).filter((event) => event.type === "gate-refused")).toEqual([expect.objectContaining({ tool: "propose_bot_deletion", cls: "delete", reason: "needs-person", needsAttention: true })]);
   } finally { await session.close(); }
 }, 240_000);

@@ -10,6 +10,7 @@ import type { Permission } from "../../shared/identity/permissions.ts";
 import type { AutomationItem } from "../host/automation-authority.ts";
 import { createAutomationLog } from "../host/automation-log.ts";
 import { createMandate } from "../host/mandate.ts";
+import { createMandateGate } from "../mandate-gate.ts";
 import { createPublishedPages } from "./service.ts";
 
 const MARCOS = `p_${"m".repeat(22)}`, BIA = `p_${"b".repeat(22)}`;
@@ -45,7 +46,7 @@ function setup() {
       turns: { automationOf: (_t, g) => (g === "chat" ? undefined : "r1"), byAutomation: (t, g) => t !== "api" && g !== "chat", askersOf: (_t, g) => (g === "chat" ? [item.createdBy!] : []) },
       runOf: (_t, g) => (g === "chat" ? undefined : g),
       waitSetByPerson: () => false, botApiThread: (threadId) => threadId === "api", permissionsOf: (key) => permissions.get(key) ?? null, ownerOf: () => null, ownAgent: () => false,
-      botAsksBeforeSending: () => state.botAsks, confined: () => false, refused: () => {}, waiting: () => {}, personId: (key) => key, audit: () => {},
+      botAsksBeforeSending: () => state.botAsks, confined: () => false, resumable: () => true, refused: () => {}, waiting: () => {}, personId: (key) => key, audit: () => {},
       now: () => state.now,
     });
     before?.(mandates);
@@ -134,7 +135,7 @@ describe("a routine with the folder in its mandate", () => {
 
   it("waits for the person with the files as they were, survives a restart, and their yes publishes that copy", async () => {
     const f = setup();
-    f.give({ ...NONE, outside: "wait" });
+    f.give({ ...NONE, classes: ["write"], outside: "wait" });
     expect((await f.call()).status).toBe(200);
     expect(f.shown()).toBeNull();
     expect(f.events("mandate-waiting")).toHaveLength(1);
@@ -150,7 +151,7 @@ describe("a routine with the folder in its mandate", () => {
   it("drops the frozen copy on a no and when nobody answers in time", async () => {
     for (const settle of ["no", "late"] as const) {
       const f = setup();
-      f.give({ ...NONE, outside: "wait", waitMinutes: 1 });
+      f.give({ ...NONE, classes: ["write"], outside: "wait", waitMinutes: 1 });
       await f.call();
       const [pending] = f.mandates().pendings();
       if (settle === "no") f.mandates().answer(pending!.id, false, MARCOS);
@@ -165,7 +166,7 @@ describe("a routine with the folder in its mandate", () => {
 
   it("drops the frozen copy of a wait settled before the pages were up", async () => {
     const f = setup();
-    f.give({ ...NONE, outside: "wait" });
+    f.give({ ...NONE, classes: ["write"], outside: "wait" });
     await f.call();
     const [pending] = f.mandates().pendings();
     f.restart((mandates) => { mandates.answer(pending!.id, false, MARCOS); });
@@ -321,10 +322,38 @@ describe("the mandate names one page: this bot, this source", () => {
     const pageId = f.pages().store.list()[0]!.pageId;
     const asked = f.pages().publicLinks.request(pageId, MARCOS, { days: 7 });
     if (!asked.ok) throw new Error(asked.reason);
-    f.give({ ...NONE, outside: "wait" });
+    f.give({ ...NONE, classes: ["write"], outside: "wait" });
     await f.call({ folder: "other" });
     expect(f.pages().publicLinks.status(pageId)!.pending!.requestId).toBe(asked.requestId);
     expect(f.mandates().pendings()).toEqual([]);
+  });
+});
+
+describe("a turn with nobody there and no \"write\" in its mandate", () => {
+  /** The server's two steps: the mandate's door, then the route. */
+  const behindTheDoor = async (f: ReturnType<typeof setup>, options: { folder: string; public: boolean }) => {
+    const gate = createMandateGate({ mandates: f.mandates(), generationOf: () => "door", roomOf: () => null, triggerKind: () => null } as never);
+    const refused = gate.route({ botId: "bot", threadId: "t1", generation: "door" }, "/api/internal/pages/publish",
+      { path: join(work, options.folder), title: "Status", ...(options.public ? { visibility: "public" } : {}) });
+    return refused ? { status: 403 } : f.call({ ...options, generation: "door" });
+  };
+
+  it.each([["a plain publish", false], ["a public link asked for", true]] as const)("saves no folder and asks for no link: %s", async (_name, isPublic) => {
+    for (const outside of ["refuse", "wait"] as const) {
+      const f = setup();
+      f.give({ ...NONE, outside });
+      await behindTheDoor(f, { folder: "other", public: isPublic });
+      expect({ outside, pages: f.pages().store.list(), links: f.links() }).toEqual({ outside, pages: [], links: [] });
+      rmSync(dir, { recursive: true, force: true });
+      mkdirSync(work, { recursive: true });
+    }
+  });
+
+  it("still publishes the page its mandate names for a public link", async () => {
+    const f = setup();
+    f.give(granting());
+    expect((await behindTheDoor(f, { folder: "status", public: true })).status).toBe(200);
+    expect(f.shown()).toBe("<p>v1</p>");
   });
 });
 

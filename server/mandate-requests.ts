@@ -6,6 +6,7 @@ import type { ApprovalMode } from "../shared/approval-mode.ts";
 import { autoVerdict } from "./auto-approve.ts";
 import type { ToolClass } from "../shared/action-class.ts";
 import type { ProviderAdapter, RuntimeEvent } from "./contracts.ts";
+import type { ActionAsk, SettledAnswer } from "../shared/mandate.ts";
 import type { MandateHost } from "./host/mandate.ts";
 import { mcpCallClass } from "./mcp-door.ts";
 import { providerRequestTool } from "./provider-tool-allow.ts";
@@ -18,7 +19,6 @@ type Say = (message: { role: "bot"; kind: "activity"; tool: { name: string; ok: 
 type Bot = { id: string; name: string; modelSelection: { instanceId: string } };
 
 const UNSURE = "Not done: DmzBot could not check what this automation may do by itself.";
-const WAITING = "Not done: this is waiting for the person responsible for the automation. Do not try it again in this run.";
 const LEVEL = "Not done: at this bot's approval level this needs a person's yes, and nobody is watching this run.";
 
 /** DmzBot's bridges whose calls the server sees again, at their route or relay. */
@@ -37,6 +37,10 @@ export interface MandateRequestsDeps {
   adapter(instanceId: string): Adapter | undefined;
   stale(event: RequestOpened): boolean;
   release(threadId: string): void;
+  /** The responsible's answer to a wait, and word that the bot heard it (host/mandate.ts, host/mandate-wait.ts). */
+  settled(pendingId: string): Promise<SettledAnswer>;
+  told(pendingId: string): void;
+  claim(pendingId: string): () => void;
   decide(row: { threadId: string; requestId?: string; botId: string; botName: string; tool: string; summary: string; decision: "auto-approved" | "auto-denied"; source: "routine" }): void;
 }
 
@@ -52,8 +56,8 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
     }
   }
 
-  /** Null lets the request through; else what the engine is told. */
-  function refusal(event: RequestOpened, asker: Bot): string | null {
+  /** Null lets the request through; else what the engine is told, or the wait it is parked on. */
+  function refusal(event: RequestOpened, asker: Bot): string | null | { pendingId: string; action: ActionAsk } {
     const turn = { botId: asker.id, threadId: event.threadId, generation: deps.generationOf(event.threadId) ?? "" };
     const unattended = deps.mandates.unattended(turn)!;
     const named = providerRequestTool(event.tool, event.summary, deps.ownServers(asker.id));
@@ -63,9 +67,11 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
     const own = named && !computer;
     const cls = own ? mcpCallClass(named.server, named.tool, undefined, unattended.override(named.tool, named.server) ?? deps.savedToolClass([named.server], named.tool)) : "native";
     if (cls === null) return null;
-    const answer = deps.mandates.ask({ ...turn, cls, tool: named?.tool ?? event.tool, ...(named ? { server: named.server } : {}) });
+    // The command or call as the engine describes it tells one request from another.
+    const action: ActionAsk = { ...turn, cls, tool: named?.tool ?? event.tool, args: { command: event.summary }, ...(named ? { server: named.server } : {}) };
+    const answer = deps.mandates.ask(action);
     if (answer.kind === "refuse") return answer.message;
-    if (answer.kind === "wait") return WAITING;
+    if (answer.kind === "wait") return { pendingId: answer.pendingId, action };
     if (cls !== "native") return null;
     // "Free" is the bot's level: what it would approve without a card goes on.
     const verdict = autoVerdict(deps.level(asker.id, event.threadId), event.tool, { requiresExplicitApproval: event.requiresExplicitApproval, summary: event.summary });
@@ -78,7 +84,7 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
     answers(event: RequestOpened, asker: Bot, say: Say): boolean {
       // A question keeps its own card: its answer is words for the bot, and whatever it does next meets the doors.
       if (event.requestType === "question" || event.questions?.length) return false;
-      let message: string | null;
+      let message: string | null | { pendingId: string; action: ActionAsk };
       try {
         const generation = deps.generationOf(event.threadId) ?? "";
         if (!deps.mandates.unattended({ botId: asker.id, threadId: event.threadId, generation })) return false;
@@ -86,22 +92,43 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
       } catch {
         message = UNSURE;
       }
-      if (message) say({ role: "bot", kind: "activity", tool: { name: serverLine(conversationLanguage(event.threadId), "server.automations.mandate.refusedRow", { what: event.summary.slice(0, 120) }), ok: false } });
-      deps.decide({ threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name, tool: event.tool, summary: event.summary, decision: message ? "auto-denied" : "auto-approved", source: "routine" });
-      const decision = message ? { behavior: "deny" as const, message } : { behavior: "allow" as const };
-      const adapter = deps.adapter(event.providerInstanceId ?? asker.modelSelection.instanceId);
-      // A never-list command is denied in place of any allow.
-      if (!message && event.requestId && denyAtSafetyFloor({ event, requestId: event.requestId, bot: asker, adapter, isCurrent: () => !deps.stale(event), say, release: () => deps.release(event.threadId) })) return true;
-      void (async () => {
-        try {
-          if (event.requestId === undefined || !adapter) throw new Error("no request to answer");
-          if (await adapter.respondToRequest(event.threadId, event.requestId, decision) === "unavailable") throw new Error("nobody took the answer");
-        } catch {
-          if (event.turnId && !deps.stale(event)) await adapter?.interruptTurn(event.threadId, event.turnId).catch(() => {});
-        }
-        if (!deps.stale(event)) deps.release(event.threadId);
-      })().catch(() => console.error("[mandate] Could not answer a request."));
+      if (message && typeof message !== "string") {
+        const { pendingId, action } = message, release = deps.claim(pendingId);
+        void deps.settled(pendingId).then(async () => {
+          // A turn gone meanwhile hears it in the run's next turn.
+          if (deps.stale(event)) return;
+          const after = deps.mandates.ask({ ...action, pendingId });
+          if (await respond(event, asker, say, after.kind === "refuse" ? after.message : null)) deps.told(pendingId);
+        }).catch((error: unknown) => console.error("[mandate] Could not answer a waiting request.", error)).finally(release);
+        return true;
+      }
+      reply(event, asker, say, message);
       return true;
     },
   };
+
+  /** Tells the engine, and records it. */
+  function reply(event: RequestOpened, asker: Bot, say: Say, message: string | null): void {
+    void respond(event, asker, say, message).catch(() => console.error("[mandate] Could not answer a request."));
+  }
+
+  /** False when the engine did not take the answer. */
+  async function respond(event: RequestOpened, asker: Bot, say: Say, message: string | null): Promise<boolean> {
+    if (message) say({ role: "bot", kind: "activity", tool: { name: serverLine(conversationLanguage(event.threadId), "server.automations.mandate.refusedRow", { what: event.summary.slice(0, 120) }), ok: false } });
+    deps.decide({ threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name, tool: event.tool, summary: event.summary, decision: message ? "auto-denied" : "auto-approved", source: "routine" });
+    const decision = message ? { behavior: "deny" as const, message } : { behavior: "allow" as const };
+    const adapter = deps.adapter(event.providerInstanceId ?? asker.modelSelection.instanceId);
+    // A never-list command is denied in place of any allow.
+    if (!message && event.requestId && denyAtSafetyFloor({ event, requestId: event.requestId, bot: asker, adapter, isCurrent: () => !deps.stale(event), say, release: () => deps.release(event.threadId) })) return true;
+    let taken = true;
+    try {
+      if (event.requestId === undefined || !adapter) throw new Error("no request to answer");
+      if (await adapter.respondToRequest(event.threadId, event.requestId, decision) === "unavailable") throw new Error("nobody took the answer");
+    } catch {
+      taken = false;
+      if (event.turnId && !deps.stale(event)) await adapter?.interruptTurn(event.threadId, event.turnId).catch(() => {});
+    }
+    if (!deps.stale(event)) deps.release(event.threadId);
+    return taken;
+  }
 }

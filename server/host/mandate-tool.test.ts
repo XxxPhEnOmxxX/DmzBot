@@ -35,7 +35,7 @@ function setup(over: Partial<MandateToolDeps> = {}) {
     turns: { automationOf: () => undefined, byAutomation: () => false, askersOf: () => [] },
     runOf: () => undefined, waitSetByPerson: () => false, botApiThread: () => false,
     permissionsOf: (key) => permissions.get(key) ?? null, ownerOf: () => null, ownAgent: () => false,
-    botAsksBeforeSending: () => false, confined: () => false, refused: () => {}, waiting: () => {}, personId: (key) => key, audit: () => {},
+    botAsksBeforeSending: () => false, confined: () => false, resumable: () => true, refused: () => {}, waiting: () => {}, personId: (key) => key, audit: () => {},
   });
   const messages: Array<{ id: string; card?: OptionCardData }> = [];
   const tool = createMandateTool({

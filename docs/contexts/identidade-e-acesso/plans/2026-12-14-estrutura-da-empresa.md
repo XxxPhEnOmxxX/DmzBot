@@ -157,7 +157,7 @@ Cada item troca a chave “nome do departamento” pelo id do grupo, sem convert
 
 - **O que muda:** `src/components/{TeamMapPage,TeamCanvas*,Sidebar*}`, `src/locales/*`.
 - **Testes vermelhos:** (1) a árvore mostra os grupos e só os bots visíveis; (2) navegação completa por teclado; (3) instalação sem grupo continua como hoje sem departamento.
-- **Aceite:** 1440 e 390 px, dois temas. **Não muda:** nada no servidor. Sem ferramenta (só visualiza).
+- **Aceite:** 1440 e 390 px, dois temas. **Não muda:** no servidor, só o id do grupo do bot na cópia entregue à pessoa que lê os grupos (detalhe decidido em 2026-12-25). Sem ferramenta (só visualiza).
 
 ### F9 — Retirar os departamentos (separável)
 
