@@ -3,11 +3,15 @@ import { lookup } from "node:dns/promises";
 
 import type { AuditEntry } from "../identity/audit.ts";
 import { createProviderCredentialStore } from "../provider-credential-store.ts";
+import type { ProviderRefusals } from "./provider-refusals.ts";
 import type { ProviderCredentialDeps } from "../routes/provider-credentials.ts";
 
-export function createProviderCredentialDeps(input: { dataDir: string; port: number; record(entry: AuditEntry): void }): ProviderCredentialDeps {
+export function createProviderCredentialDeps(input: { dataDir: string; port: number; record(entry: AuditEntry): void; refusals?: ProviderRefusals }): ProviderCredentialDeps {
+  const store = createProviderCredentialStore(input.dataDir), { refusals } = input;
   return {
-    store: createProviderCredentialStore(input.dataDir),
+    // A saved key the provider answers 401 to reads "refused" (provider-refusals.ts).
+    store: refusals ? { ...store, state: (id, declaration) => (refusals.of(id)?.reason === "key-refused" ? "refused" : store.state(id, declaration)) } : store,
+    ...(refusals ? { refusals } : {}),
     port: input.port,
     record: input.record,
     resolve: (host) => lookup(host, { all: true, verbatim: true }),

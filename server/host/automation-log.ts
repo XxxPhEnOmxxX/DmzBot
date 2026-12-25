@@ -9,7 +9,7 @@ import { writeFileAtomic } from "../atomic.ts";
 
 const eventSchema = z.object({
   at: z.number(),
-  type: z.enum(["mandate-refused", "mandate-waiting", "mandate-answered", "gate-refused", "outside-content-read", "data-egress", "group-without-responsible", "resource-revoked"]),
+  type: z.enum(["mandate-refused", "mandate-waiting", "mandate-answered", "gate-refused", "outside-content-read", "data-egress", "group-without-responsible", "resource-revoked", "provider-refused"]),
   subject: z.object({ kind: z.enum(["routine", "webhook", "app", "channel", "external-agent", "group", "link"]), id: z.string() }),
   responsible: z.string().optional(),
   runId: z.string().optional(),
