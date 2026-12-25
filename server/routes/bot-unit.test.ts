@@ -34,6 +34,7 @@ async function put(auth: RequestAuth, botId: string, body: unknown) {
     record: (_auth, row) => rows.push(row),
     changed: () => changes++,
     gains: () => [],
+    gainsUnder: () => [],
   });
   const result = await route({ req: {} as never, res: {} as never, method: "PUT", path: `/api/bots/${botId}/unit`, auth, readBody: async () => body, json: (_res: unknown, status: number, sent: Record<string, unknown>) => { answer = { status, body: sent }; } } as never);
   return result === PASS ? undefined : answer;
@@ -44,9 +45,9 @@ async function preview(auth: RequestAuth, unit: string, bot?: string) {
   const route = createBotUnitRoutes({
     bot: (id) => bots[id], patch: () => {}, living: (id) => ["south", "north"].includes(id), answered: () => true,
     managesUnit: (who, id) => who === key("gina") && hers(id), moved: () => {}, record: () => {}, changed: () => {},
-    gains: (botId, from, to) => [`${botId}:${from}>${to}`],
+    gains: (botId, from, to) => [`${botId}:${from}>${to}`], gainsUnder: (moved, parent) => [`${moved} under ${parent}`],
   });
-  const url = new URL(`http://x/api/org/units/${unit}/gains${bot ? `?bot=${bot}` : ""}`);
+  const url = new URL(`http://x/api/org/units/${unit}/gains${bot?.startsWith("?") ? bot : bot ? `?bot=${bot}` : ""}`);
   await route({ req: {} as never, res: {} as never, method: "GET", path: url.pathname, url, auth, readBody: async () => null, json: (_res: unknown, status: number, sent: Record<string, unknown>) => { answer = { status, body: sent }; } } as never);
   return answer;
 }
@@ -61,6 +62,14 @@ describe("what entering a group brings", () => {
     }
     expect(await preview(admin, "nowhere", "free")).toMatchObject({ status: 404 });
     expect(await preview(admin, "south", "nobody")).toMatchObject({ status: 404 });
+  });
+});
+
+describe("what moving a whole group brings", () => {
+  it("is named to whoever may change the structure, and to nobody else", async () => {
+    expect(await preview(person("boss", ["org.manage"]), "south", "?parent=north")).toEqual({ status: 200, body: { gains: ["south under north"] } });
+    for (const auth of [admin, gina]) expect(await preview(auth, "south", "?parent=north")).toMatchObject({ status: 403 });
+    expect(await preview(person("boss", ["org.manage"]), "south", "?parent=nowhere")).toMatchObject({ status: 404 });
   });
 });
 

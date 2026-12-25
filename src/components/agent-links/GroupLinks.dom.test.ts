@@ -63,7 +63,7 @@ describe("a group's links", () => {
     flushSync(() => named("Requests and answers").click());
     await vi.waitFor(() => expect(document.body.textContent).toContain("Seven."));
     expect(document.body.textContent).toContain("@Keeper how many?");
-    expect(document.body.textContent).toContain("No answer yet");
+    expect(document.body.textContent).toContain("No answer reached who asked");
     expect(api).toHaveBeenCalledWith("/api/agent-links/g1/exchange");
   });
 });
