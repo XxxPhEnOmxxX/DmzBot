@@ -496,6 +496,14 @@ describe("internal mcp_server route, Full access", () => {
     expect(testElsewhere).toHaveBeenCalledWith("local", expect.objectContaining({ runsOn: MAC }), "cloud-home", expect.any(AbortSignal));
   });
 
+  it("with no place to choose a lent computer, the unadvertised computer argument does nothing", async () => {
+    const plain = fixture(), named = fixture();
+    const add = { action: "add", name: "local", command: "/Users/ada/bin/notes-mcp" };
+    expect(await named.post({ ...add, computer: "Studio" })).toEqual(await plain.post(add));
+    expect(named.cfg.mcpServers).toEqual(plain.cfg.mcpServers);
+    expect(JSON.stringify(named.cfg.mcpServers)).not.toContain("Studio");
+  });
+
   it("an add that can't tell which lent computer runs it saves nothing and says what to ask; a named one is passed on", async () => {
     const place = vi.fn<NonNullable<InternalMcpDeps["place"]>>(async () => ({ ok: false, error: "This server runs on the person's own computer, and several are lent to My Cloud: Ada's Mac, Studio. Ask the person which one in one short question, then add it again with computer set to its name." }));
     const { post, cfg } = fixture({ place });
