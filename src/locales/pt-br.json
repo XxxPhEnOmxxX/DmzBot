@@ -7706,6 +7706,7 @@
   "chat.notice.linkPaused": "Ligação pausada: de {from} para {to}. Para retomar, é só me pedir.",
   "chat.notice.linkResumed": "Ligação retomada: {from} pode {why} para {to}. Para desfazer, é só me pedir.",
   "chat.notice.linkReads": "Agora {from} também pode LER, pelas minhas respostas: {why}. Nada é gravado nem enviado. Para parar, é só me pedir.",
+  "chat.notice.linkFiles": "{from} agora pode receber cópias destes arquivos seus: {why}. Para parar, é só me pedir.",
   "chat.notice.linkMemory": "{from} agora também pode receber respostas que usam o que você me contou. O que eu já respondi fica naquela conversa, mesmo depois de você parar. Para parar, é só me pedir.",
   "chat.notice.linkReadsToo": "Agora {from} também pode LER, pelas minhas respostas: {why}. Para parar, é só me pedir.",
   "chat.notice.linkWritesEvents": "Pelas minhas respostas, {from} agora também pode me fazer criar eventos na sua agenda principal, sem convidados. Para parar, é só me pedir.",

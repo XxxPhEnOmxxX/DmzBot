@@ -97,7 +97,7 @@ describe("Claude Code section", () => {
       config: { configDir: string; endpointModels: string[] };
       environment: Record<string, string>;
     };
-    expect(entry.config.configDir).toBe(join(DATA_DIR, "providers", created.instanceId));
+    expect(entry.config.configDir).toBe(join(DATA_DIR, "engine-accounts", created.instanceId));
     expect(entry.environment.ANTHROPIC_MODEL).toBe("deepseek-chat");
     expect(entry.config.endpointModels).toEqual(["deepseek-chat"]);
 

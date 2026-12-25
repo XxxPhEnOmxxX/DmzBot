@@ -1,6 +1,7 @@
 // The server's side of the agent_link tool: who is behind the turn, the words each side reads and the internal route.
 import type { LinkAbility, LinkPolicy } from "../../shared/agent-link.ts";
 import { defaultBotPerson } from "../../shared/default-bot.ts";
+import { pointFile } from "../agent-links/files.ts";
 import { createLinkTool, type LinkNews, type LinkSaid, type LinkToolDeps, type LinkTurn } from "../agent-links/tool.ts";
 import { noticeTool, type ChatNoticeKey } from "../chat-notices.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
@@ -31,6 +32,8 @@ export interface AgentLinkToolHostDeps {
   answersLink(threadId: string): boolean;
   readOutside?(threadId: string): boolean;
   sees(personKey: string, bot: BotRecord): boolean;
+  /** The folders, and attached files, a file may be released from in this conversation. */
+  fileRoots?(botId: string, threadId: string): string[];
   /** A line in the person's Inbox. */
   deliver(personKey: string, news: { title: string; text: string; botId: string }): void;
   language(personKey: string): string | undefined;
@@ -84,6 +87,7 @@ export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
     privateTo: (threadId) => idOf(deps.privateTo(threadId)),
     inRoom: deps.inRoom,
     answersLink: deps.answersLink,
+    pointFile: ({ botId, threadId }, path) => pointFile(path, deps.fileRoots?.(botId, threadId) ?? []),
     readOutside: deps.readOutside,
     people: () => deps.people.active(),
     bot,
@@ -95,7 +99,8 @@ export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
     say: (threadId, said, { from, to, can }) => {
       deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool(SAID[said], { from, to, why: part(can) }, { ok: true }) });
     },
-    sayReads: (threadId, { from, apps, memory, writes }) => {
+    sayReads: (threadId, { from, apps, memory, writes, files }) => {
+      if (files) deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkFiles", { from, why: files.join(", ") }, { ok: true }) });
       if (apps.length) deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool(writes ? "chat.notice.linkReadsToo" : "chat.notice.linkReads", { from, why: READS[apps.join()]! }, { ok: true }) });
       if (memory) deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkMemory", { from }, { ok: true }) });
       if (!writes) return;
