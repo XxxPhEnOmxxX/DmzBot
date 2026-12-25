@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ActionAsk, MandateAnswer } from "../shared/mandate.ts";
 import { HOLD_READ_TOOLS } from "./browser/dispatch.ts";
+import { HELD_ROUTES } from "./host/held-actions.ts";
 import { createMandateGate, describesDoor } from "./mandate-gate.ts";
 
 const turn = { botId: "b", threadId: "t", generation: "g" };
@@ -62,6 +63,16 @@ describe("the door of a turn nobody watches", () => {
     expect(f.ask).not.toHaveBeenCalled();
     expect(f.gate.route(turn, "/api/internal/pages/publish", { path: "site" })).toBe("Not allowed.");
     expect(f.gate.route(turn, "/api/internal/pages/publish", { path: "site", visibility: "owner" })).toBe("Not allowed.");
+  });
+
+  it("gives way on that one route only: visibility public opens no other", () => {
+    const f = gate({ answer: refused });
+    const others = Object.keys(HELD_ROUTES).filter((path) => path !== "/api/internal/pages/publish");
+    for (const path of others) {
+      expect([path, f.gate.route(turn, path, { action: "publish", visibility: "public" })]).toEqual([path, f.gate.route(turn, path, { action: "publish" })]);
+    }
+    for (const path of ["apps/publish", "share", "pages/unpublish"]) expect(f.gate.route(turn, `/api/internal/${path}`, { action: "publish", visibility: "public" })).toBe("Not allowed.");
+    expect(f.gate.route(turn, "/api/internal/page-links", { action: "new_address", visibility: "public" })).toBe("Not allowed.");
   });
 
   it("refuses what could only go on with a card, whatever the mandate says", () => {
