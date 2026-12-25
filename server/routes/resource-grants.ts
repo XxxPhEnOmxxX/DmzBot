@@ -3,58 +3,28 @@
 // GET  /api/resource-grants                     every release, by resource
 // PUT  /api/resource-grants/:kind/:name         { scope: "all" | "bots" | "none", bots? }
 // GET  /api/bots/:id/resources                  what this bot could use and whether it is released to it
-import { canonicalToolkitSlug } from "../composio-project.ts";
-import type { ResourceGrants } from "../identity/resource-grants.ts";
-import { mcpServerServes, parseStoredMcpServer } from "../mcp-registry.ts";
+import { mcpServerServes } from "../mcp-registry.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { createResourceRelease, releaseStateOf, type ResourceReleaseDeps } from "../resource-release.ts";
 import { userError } from "../user-errors.ts";
-import { appResource, botTarget, mcpResource, type GrantTarget, type ResourceGrant, type ResourceKey } from "../../shared/resource-grants.ts";
+import { mcpResource, type ResourceGrant, type ResourceKey } from "../../shared/resource-grants.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
-export interface ResourceGrantRouteDeps {
-  grants: Pick<ResourceGrants, "list" | "setTargets" | "granted">;
-  /** config.json's `mcpServers`, as stored. */
-  mcpServers(): Record<string, unknown>;
-  /** The apps the company connected, one connection for everyone's bots; `[]` when apps aren't set up. */
-  connectedApps(): Promise<readonly string[]>;
+export interface ResourceGrantRouteDeps extends ResourceReleaseDeps {
   /** The answer every path to an app asks (company-apps.ts). */
   appReleased(botId: string, slug: string): boolean;
-  /** The apps each person connects for themselves: theirs, never released by the company. */
-  personApps(): readonly string[];
   bot(id: string): { id: string; name?: string; mcpServers?: readonly string[] | null } | null;
-  /** When taking a server back stops the bot's calls. */
-  cutTakesEffect(name: string): "now" | "next-turn";
-}
-
-export interface ReleaseState {
-  all: boolean;
-  bots: string[];
 }
 
 const MAX_BOTS = 500;
 
 const actorOf = (auth: RequestAuth): string => (auth.kind === "session" ? auth.session.userId : undefined) ?? "cli";
 
-const stateOf = (rows: readonly ResourceGrant[]): ReleaseState => ({
-  all: rows.some((row) => row.target === "all"),
-  bots: rows.flatMap((row) => (row.target === "all" ? [] : [row.target.slice("bot:".length)])),
-});
+export type { ReleaseState } from "../resource-release.ts";
 
 export function createResourceGrantRoutes(deps: ResourceGrantRouteDeps): RouteHandler {
-  const servers = () => Object.entries(deps.mcpServers()).flatMap(([name, raw]) => {
-    const parsed = parseStoredMcpServer(name, raw);
-    return parsed.ok ? [{ name, server: parsed.server }] : [];
-  });
-  const companyApps = async () => {
-    const personal = new Set(deps.personApps().map(canonicalToolkitSlug));
-    return [...new Set((await deps.connectedApps()).map(canonicalToolkitSlug))].filter((slug) => !personal.has(slug));
-  };
-
-  /** The resource the company may release, or null: a server a bot keeps for itself is that bot's alone. */
-  async function resourceOf(kind: string, name: string): Promise<ResourceKey | null> {
-    if (kind === "mcp") return servers().some((each) => each.name === name && !each.server.bot) ? mcpResource(name) : null;
-    return (await companyApps()).includes(canonicalToolkitSlug(name)) ? appResource(canonicalToolkitSlug(name)) : null;
-  }
+  const release = createResourceRelease(deps);
+  const { servers, companyApps, resourceOf } = release;
 
   async function set({ auth, req, res, json, readBody }: RouteContext, kind: string, name: string) {
     if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
@@ -75,16 +45,7 @@ export function createResourceGrantRoutes(deps: ResourceGrantRouteDeps): RouteHa
     }
     if (!resource) return json(res, 404, { error: `${name} is not a resource of the company` });
 
-    const targets: GrantTarget[] = scope === "all" ? ["all"] : [...new Set(ids)].map(botTarget);
-    const before = stateOf(deps.grants.list(resource));
-    deps.grants.setTargets(resource, targets, actorOf(auth), { botName: (id) => deps.bot(id)?.name });
-    const after = stateOf(deps.grants.list(resource));
-    const withdrew = !after.all && (before.all || before.bots.some((id) => !after.bots.includes(id)));
-    return json(res, 200, {
-      resource, ...after,
-      // An app's calls are checked one by one on their way out, so the withdrawal is at once.
-      ...(withdrew ? { takesEffect: kind === "mcp" ? deps.cutTakesEffect(name) : "now" } : {}),
-    });
+    return json(res, 200, { resource, ...release.set(resource, scope === "all" ? "all" : ids, actorOf(auth)) });
   }
 
   return async (context) => {
@@ -92,7 +53,7 @@ export function createResourceGrantRoutes(deps: ResourceGrantRouteDeps): RouteHa
     if (method === "GET" && path === "/api/resource-grants") {
       const byResource: Record<string, ResourceGrant[]> = {};
       for (const row of deps.grants.list()) (byResource[row.resource] ??= []).push(row);
-      return json(res, 200, { grants: Object.fromEntries(Object.entries(byResource).map(([resource, rows]) => [resource, stateOf(rows)])) });
+      return json(res, 200, { grants: Object.fromEntries(Object.entries(byResource).map(([resource, rows]) => [resource, releaseStateOf(rows)])) });
     }
 
     const change = /^\/api\/resource-grants\/(mcp|app)\/([\w-]{1,128})$/.exec(path);

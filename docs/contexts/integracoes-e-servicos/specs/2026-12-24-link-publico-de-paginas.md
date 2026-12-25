@@ -52,6 +52,8 @@ Um agente produz uma página (relatório, status, proposta, catálogo, instruç�
 | Tirar o link público | O endereço morre; a página da pessoa fica | Não |
 | Despublicar a página ou apagar o bot | O endereço morre | Não |
 
+**"Ao vivo" e automação (Q837, 2026-12-25).** A versão pública só é renovada por publicação feita num turno com pessoa, pela própria pessoa na tela, ou por automação cujo mandato inclua publicar aquela página. Rotina sem isso atualiza só a página interna, e o link fica na última cópia autorizada. A regravação da pasta "ao vivo", sem turno identificável, não renova o link, mesmo quando a mudança vem de conversa da própria pessoa (Q852). Em conversa marcada por conteúdo de fora, vale a [ADR 0022](../../../architecture/decisions/0022-conteudo-de-fora.md).
+
 A validade conta da autorização: atualização automática não a renova. Vencido, o endereço responde “não encontrado” e a automação não recria o link sozinha.
 
 ### Lista central

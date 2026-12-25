@@ -8,6 +8,7 @@ import { appLabel } from "./app-event-catalog.ts";
 import { AppTriggerError, type AppTriggerManager } from "./app-triggers.ts";
 import { instructionsUpdateRefusal } from "./automation-instructions.ts";
 import { summaryReceipt } from "./automation-summary.ts";
+import { givingBack, NOT_ASKER, takenFrom, type KeptChanges } from "./kept-changes.ts";
 import { conversationLanguage } from "./server-lines.ts";
 import { newId } from "./contracts.ts";
 import { UNDO_STALE } from "./direct-apply.ts";
@@ -107,6 +108,7 @@ interface AppTriggerRequestServiceOptions {
   now?: () => number;
   /** Whether the person of this conversation sees it whole (ADR 0027); absent, everyone does. */
   whole?: (item: AppTrigger, threadId: string) => boolean;
+  kept?: KeptChanges;
 }
 
 export class AppTriggerRequestService {
@@ -163,8 +165,11 @@ export class AppTriggerRequestService {
         break;
     }
     const subject = after ?? before!;
-    const summary = whole ? appTriggerSentence(subject, this.options.botName(owner)) : summaryReceipt(subject.name, this.options.botName(owner), operation.action, conversationLanguage(args.threadId));
+    const summary = whole ? appTriggerSentence(subject, this.options.botName(owner)) : summaryReceipt(subject.name, this.options.botName(owner), conversationLanguage(args.threadId));
     const requestId = newId();
+    const author = operation.action === "update" ? takenFrom(before, args.by) : undefined;
+    if (author) this.options.kept?.keep(requestId, { botId: owner, asker: args.by!.person, author, before: {
+      name: before!.name, prompt: before!.prompt, runOn: before!.runOn, enabled: before!.enabled, config: before!.config, ...(before!.filter ? { filter: before!.filter } : {}), ...(before!.sameConversation ? { sameConversation: true } : {}) } });
     const payload: AppTriggerRequestCardData = {
       version: 1,
       requestId,
@@ -183,6 +188,7 @@ export class AppTriggerRequestService {
           : {}),
       },
     };
+    if (author && !whole && this.options.kept) payload.undo!.kept = true;
     const message = this.options.store.appendMessage(args.threadId, {
       role: "bot",
       kind: "options",
@@ -227,13 +233,15 @@ export class AppTriggerRequestService {
         case "update":
         case "pause":
         case "resume": {
-          const before = payload.undo?.before;
+          const kept = this.options.kept?.get(args.requestId);
+          if (kept && args.by?.person !== kept.asker) return cannot(NOT_ASKER, 403);
+          const before = payload.undo?.before ?? (kept?.before as NonNullable<AppTriggerRequestCardData["undo"]>["before"]);
           if (!mine || mine.updatedAt !== payload.undo?.appliedUpdatedAt) return stale;
           const patch = operation.action === "update"
             ? before ? { name: before.name, prompt: before.prompt, runOn: before.runOn, enabled: before.enabled, filter: before.filter ?? null, restoreConfig: before.config,
               sameConversation: before.sameConversation === true } : undefined
             : { enabled: before?.enabled ?? (operation.action === "pause") };
-          if (!patch || !await triggers.update(triggerId, patch, {}, args.by)) return stale;
+          if (!patch || !await triggers.update(triggerId, patch, {}, kept ? givingBack(kept.author) : args.by)) return stale;
           break;
         }
         case "delete":

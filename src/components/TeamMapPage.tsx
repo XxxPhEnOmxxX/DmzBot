@@ -1,7 +1,7 @@
 import { isPlaceId } from "../../shared/place-ids";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowRight, BookOpen, Box, Loader2, Monitor, Network, Plus, Save, Users, UsersRound, X } from "lucide-react";
+import { Link2, ArrowRight, BookOpen, Box, Loader2, Monitor, Network, Plus, Save, Users, UsersRound, X } from "lucide-react";
 
 import { api, formatTime, openBot, openThread, type Bot } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
@@ -18,6 +18,8 @@ import { canChat } from "@/lib/can-chat";
 import { cn } from "@/lib/cn";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { TeamCanvas } from "./TeamCanvas";
+import { AgentLinksDialog } from "./agent-links/AgentLinks";
+import { useIdentity } from "@/identity/use-identity";
 import { useDepartmentManageCheck } from "@/lib/use-department-lead";
 import { DepartmentDefaultsDialog } from "./DepartmentDefaultsDialog";
 import { DepartmentPeopleDialog } from "./DepartmentPeopleDialog";
@@ -295,6 +297,8 @@ export function TeamMapPage() {
   const [peopleEditor, setPeopleEditor] = useState<string | null>(null);
   const [defaultsEditor, setDefaultsEditor] = useState<string | null>(null);
   const [coordinationOpen, setCoordinationOpen] = useState(false);
+  const [linksOpen, setLinksOpen] = useState(false);
+  const shared = useIdentity().status === "server";
   const reach = stricterReach(state.departmentMeta.coordination.reach, state.departmentMeta.ruleFloor), coordinationSet = reach !== "open" || state.departmentMeta.coordination.enabled;
   const mapCoordination = useMemo(() => ({ ...state.departmentMeta.coordination, reach }), [state.departmentMeta.coordination, reach]);
   const [deletingTeam, setDeletingTeam] = useState<string | null>(null);
@@ -390,6 +394,9 @@ export function TeamMapPage() {
             <Network size={14} />
             {coordinationSet ? t("team.coordination.buttonChoice", { choice: t(REACH_LABEL[reach]) }) : t("team.coordination.button")}
           </button>
+          {shared && <button data-links-open onClick={() => setLinksOpen(true)} className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-hairline/60 bg-panel px-3 py-2 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-control hover:text-ink">
+            <Link2 size={14} />{t("agentLinks.title")}
+          </button>}
           <button onClick={() => setShowComputers(!showComputers)} aria-pressed={showComputers} title={t("canvas.showComputersHint")}
             className={cn("flex items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2 text-[12px] font-medium transition-colors", showComputers ? "border-accent/40 bg-accent/10 text-ink" : "border-hairline/60 bg-panel text-ink-secondary hover:bg-control hover:text-ink")}>
             <span aria-hidden className={cn("relative h-4 w-7 shrink-0 rounded-full transition-colors", showComputers ? "bg-accent" : "bg-control")}>
@@ -454,6 +461,7 @@ export function TeamMapPage() {
       {peopleEditor && <DepartmentPeopleDialog section={peopleEditor} onClose={() => setPeopleEditor(null)} />}
       {defaultsEditor && <DepartmentDefaultsDialog key={defaultsEditor} section={defaultsEditor} onClose={() => setDefaultsEditor((current) => (current === defaultsEditor ? null : current))} />}
       {coordinationOpen && <InterDepartmentDialog onClose={() => setCoordinationOpen(false)} />}
+      {linksOpen && <AgentLinksDialog onClose={() => setLinksOpen(false)} />}
       {memoryEditor && <TeamMemoryDialog key={memoryEditor.section} {...memoryEditor} onClose={() => setMemoryEditor(null)} />}
       <ConfirmDialog open={pendingMove !== null} tone="neutral" title={t("canvas.moveConfirmTitle", { name: pendingMove?.bot.name ?? t("canvas.bot"), team: pendingMove?.destination || t("settings.section.general") })}
         body={t("canvas.moveConfirmBody")}

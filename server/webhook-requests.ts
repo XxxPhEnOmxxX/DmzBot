@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { WebhookRequestCardData, WebhookRequestDefinition, WebhookRequestOperation, WebhookRequestSnapshot } from "../shared/webhook-request.ts";
 import { instructionsUpdateRefusal } from "./automation-instructions.ts";
 import { summaryReceipt } from "./automation-summary.ts";
+import { givingBack, NOT_ASKER, takenFrom, type KeptChanges } from "./kept-changes.ts";
 import { conversationLanguage } from "./server-lines.ts";
 import { newId } from "./contracts.ts";
 import { UNDO_STALE } from "./direct-apply.ts";
@@ -131,6 +132,7 @@ interface WebhookRequestServiceOptions {
   now?: () => number;
   /** Whether the person of this conversation sees it whole (ADR 0027); absent, everyone does. */
   whole?: (item: WebhookTrigger, threadId: string) => boolean;
+  kept?: KeptChanges;
 }
 
 export class WebhookRequestService {
@@ -202,9 +204,10 @@ export class WebhookRequestService {
         break;
     }
     const subject = after ?? before!;
+    const author = operation.action === "update" ? takenFrom(before, args.by) : undefined;
     const resultId = subject.id;
     const botName = this.options.botName(owner);
-    const summary = whole ? webhookTriggerSentence(subject, botName) : summaryReceipt(subject.name, botName, operation.action, conversationLanguage(args.threadId));
+    const summary = whole ? webhookTriggerSentence(subject, botName) : summaryReceipt(subject.name, botName, conversationLanguage(args.threadId));
     const requestId = newId();
     const payload: WebhookRequestCardData = {
       version: 1,
@@ -220,6 +223,8 @@ export class WebhookRequestService {
         ...(whole && before && operation.action !== "run_now" ? { before: snapshot(before, operation.action === "pause" || operation.action === "resume") } : {}),
       },
     };
+    if (author) this.options.kept?.keep(requestId, { botId: owner, asker: args.by!.person, author, before: snapshot(before!) });
+    if (author && !whole && this.options.kept) payload.undo!.kept = true;
     const message = this.options.store.appendMessage(args.threadId, {
       role: "bot",
       kind: "options",
@@ -264,12 +269,14 @@ export class WebhookRequestService {
         case "update":
         case "pause":
         case "resume": {
-          const before = payload.undo?.before;
+          const kept = this.options.kept?.get(args.requestId);
+          if (kept && args.by?.person !== kept.asker) return cannot(NOT_ASKER, 403);
+          const before = payload.undo?.before ?? (kept?.before as WebhookRequestSnapshot | undefined);
           if (!current || current.updatedAt !== payload.undo?.appliedUpdatedAt) return stale;
           const patch = operation.action === "update"
             ? before ? { ...managerInput(before), eventTypes: before.eventTypes ?? [], payloadFilter: before.payloadFilter ?? null, sameConversation: before.sameConversation === true, enabled: before.enabled } : undefined
             : { enabled: before?.enabled ?? (operation.action === "pause") };
-          if (!patch || !webhooks.update(webhookId, patch, args.by)) return stale;
+          if (!patch || !webhooks.update(webhookId, patch, kept ? givingBack(kept.author) : args.by)) return stale;
           break;
         }
         case "delete":

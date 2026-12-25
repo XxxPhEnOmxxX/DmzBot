@@ -79,3 +79,98 @@ Disco: uma cópia por link, até 5 MB. Sem rede para fora, sem serviço externo,
 ## Verificação e entrega
 
 Focados por fatia, `pnpm typecheck`, `pnpm lint`; gate completo só com o sim do usuário. Commits `tipo(contexto): resumo (2026-12-21-03)`. PR e merge são do Chefe. A saída é o teste funcional do usuário.
+
+## Emenda de 25/12 — o que falta
+
+Detalha a spec aprovada; não decide nada novo. O que depende de decisão está marcado como **pendente**. Entregue: F1 a F5 e a remoção do publicador externo ([ledger](../../../../.superpowers/sdd/2026-12-21-03-link-publico/ledger.md)). Falta: F6a (decisão da Q837), F6, F8 (correção, nova) e F7, que fecha.
+
+### F6 — Automação e mandato
+
+**Ponto de partida (25/12).** `askPage(turn, page)` em `server/host/mandate.ts` recusa e não tem chamador além do teste; `shared/mandate.ts` não tem o campo, só o comentário do ponto de extensão. Com a F5, `publish_page` com `visibility: "public"` em turno sem pessoa é recusado inteiro, antes de publicar (`server/routes/published-pages.ts`).
+
+**Depende de:** F5 na `main`; 2026-12-14-28 F3 (ponta 2) e F4; 2026-12-13-13 F7. Quem pegar a fatia confere o estado das três antes de começar.
+
+**O que muda**
+
+- `shared/mandate.ts`: `publicPages`, lista de `{ bot, origem (pasta ou arquivo), validade ou sem prazo }`. Mandato sem o campo não autoriza página nenhuma.
+- `server/host/mandate.ts` (`askPage`), `mandate-store.ts`, `mandate-surface.ts`, `mandate-tool.ts`, `server/routes/automation-mandate.ts`, `server/host/automation-log.ts`.
+- `server/routes/published-pages.ts`: a recusa fixa do turno sem pessoa passa a perguntar a `askPage`, com a pasta ou o arquivo resolvidos pelo servidor (nunca o texto que o agente mandou).
+- `server/pages/public-links.ts`: entrada própria para o link autorizado por mandato. `request` e `approve` das pessoas não mudam.
+- `server/pages/publisher.ts`: a atualização de um link de mandato passa pela mesma pergunta, também na republicação automática da pasta.
+- `src/components/automations/`, `server/drivers/agents-catalog.ts` (campo `mandate`), `src/locales`.
+
+**Testes vermelhos primeiro**
+
+1. Rotina com a pasta no mandato publica o link sem cartão; a segunda execução atualiza o mesmo endereço.
+2. Outra pasta, outro bot, um arquivo fora da pasta, ou só a classe "Enviar e pagar": recusa, evento `mandate-refused`, nenhum link, e o resto da execução segue.
+3. Com "esperar aprovação": pedido em Automações com os arquivos congelados da versão, que sobrevive a reinício; a resposta é da pessoa, pela sessão do navegador.
+4. Repasse para outro bot e a própria automação não ampliam o mandato; pela conversa, o agente propõe e a pessoa confirma.
+5. Quem deu a permissão perde `publish.create`: o link para de atualizar e fica na última versão. Pasta ou validade fora do mandato: idem. Vale para o link "atualizar sozinho" confirmado por pessoa: a rotina só o renova com a página no mandato.
+6. Vencido ou tirado: a automação não recria o link sozinha.
+7. Outra pessoa assume a automação: mandato e página novos; o link antigo fica congelado na lista.
+8. A chave desligada e o teto de validade da instalação valem também para o link de mandato.
+9. A resposta da ferramenta à rotina continua sem o endereço; `data-egress` é registrado sem ele.
+
+**Critério de aceite:** o exemplo do Marcos, da spec, em servidor isolado com motor falso: publica na primeira execução, atualiza na segunda, e a tentativa de outra pasta aparece recusada na tela de Automações.
+
+**O que não muda:** o caminho com pessoa (pedido, prévia, confirmação); `page_links` em turno sem pessoa (só listar, tirar, desligar); Auditoria sem token nem endereço; a leitura anônima.
+
+**Q837 (respondida em 25/12, opção b): quando a cópia pública é renovada.** A rotina só atualiza o link se o mandato dela incluir publicar aquela página; sem isso o link fica na última cópia autorizada. Vale também para o link "atualizar sozinho".
+
+O ponto de decisão é a publicação, e o padrão é **não renovar**:
+
+| Quem publicou | Renova o link "atualizar sozinho"? |
+| --- | --- |
+| `publish_page` em turno com pessoa | Sim. Em conversa marcada, só depois do cartão da ADR 0022, que já segura a chamada |
+| A própria pessoa, pela tela | Sim |
+| Turno sem pessoa (rotina, evento, pedido por ligação) com a página no mandato (`askPage`) | Sim (F6) |
+| Turno sem pessoa sem a página no mandato | Não; a página interna atualiza |
+| Republicação por relógio da pasta "ao vivo" | Não: não há turno identificável |
+
+"Atualizar versão pública", confirmado por pessoa, continua valendo em todos os casos.
+
+### F6a — Só turno com pessoa renova o link
+
+**Q852 (25/12):** o link público deixa de acompanhar a pasta "ao vivo", mesmo quando a mudança vem de conversa da própria pessoa; o usuário respondeu “A recomendação” (transmitida pelo Chefe).
+
+Primeira parte da F6, sem depender da 2026-12-14-28 nem da 13-13: entra logo depois da F5.
+
+**O que muda:** `server/pages/publisher.ts` (a publicação diz se renova o link; quem não diz, não renova), `server/routes/published-pages.ts` (a ferramenta renova só fora de `unattended`; a rota da tela renova), e a frase de "atualizar sozinho" no diálogo (`src/components/public-links/`, `src/locales`): o link passa a acompanhar quando a página é publicada numa conversa com a pessoa ou pela tela, não a cada mudança da pasta.
+
+**Testes vermelhos primeiro:** rotina republica e o link fica na cópia anterior; pedido por ligação, idem; a pasta "ao vivo" muda, a página interna atualiza e o link não; turno com pessoa e a tela renovam; em conversa marcada, renova só depois do cartão.
+
+**Critério de aceite:** em servidor isolado, a rotina regrava a página e o endereço público continua mostrando a versão anterior; a pessoa pede a publicação e ele passa a mostrar a nova.
+
+**O que não muda:** a página só da pessoa (inclusive a pasta "ao vivo"); pedido, prévia e confirmação; validade, troca e retirada.
+
+A F6 acrescenta a esta porta o caso do mandato (testes 1 e 5 acima).
+
+### F8 — Log da borda sem o endereço (correção)
+
+**Problema.** `deploy/caddy/Caddyfile.template` aplica `import waf On` a `/p/`. Quando uma regra casa, o WAF pode escrever a URI, com o token, no log do Caddy. Não conferido: o `caddy` desta VM (2.6.2) não tem o módulo do WAF.
+
+**Depende de:** nada no código. Construir a imagem de `deploy/caddy/Dockerfile` baixa pacotes e **não está autorizado**: a fatia prova o que dá sem o módulo do WAF.
+
+**O que muda:** `deploy/caddy/Caddyfile.template` (formato do log e filtro que troca `/p/<token>/` por `/p/<redigido>/`) e `scripts/testing/deploy-caddyfile.test.ts`.
+
+**Teste vermelho primeiro:** o filtro do modelo, aplicado a uma entrada de log de mentira com o token na mensagem e na URI, deixa o token passar (hoje não há filtro).
+
+**Critério de aceite:** nenhuma das entradas de mentira sai com o token, o resto da entrada fica, e o Caddyfile gerado mantém as regras e o modo do WAF. **Não provado, pede ambiente com a imagem de deploy:** o que o WAF escreve de fato, em que campo, se o filtro o alcança, e se o pedido continua bloqueado (403). A pendência do registro fica aberta até essa prova.
+
+**O que não muda:** as regras e o modo do WAF em `/p/` e nas outras rotas; o limite por IP; o servidor. Se o filtro não alcançar a mensagem do WAF, afrouxar o WAF em `/p/` é decisão nova: perguntar, não fazer.
+
+### F7 — Fechamento
+
+**Depende de:** F6a, F6 e F8.
+
+**O que muda:** `context.md` de Integrações e de Identidade, registro `entregue`, `report.md` e o ledger. A ADR 0026 já está aceita.
+
+**Critério de aceite:** os seis critérios da spec, cada um com o teste que o prova citado no relatório, e os dois exemplos da spec em servidor isolado. Teste vermelho só para o critério que não tiver prova. **O que não muda:** código de produto.
+
+### Testes que chamam as rotas ou a ferramenta sem importar o módulo
+
+Rodar junto em qualquer fatia que toque publicação ou link:
+
+- Ponta a ponta: `server/public-links.e2e.test.ts`, `server/published-pages.e2e.test.ts`, `server/folder-pages.e2e.test.ts`, `server/identity/published-page-link.e2e.test.ts`, `server/identity/internal-routes.e2e.test.ts`, `server/identity/agent-denials.e2e.test.ts`, `server/tool-groups.e2e.test.ts`, `server/conversation-capabilities.e2e.test.ts`.
+- Por fora do módulo: `server/index-10.test.ts`, `server/agents-turn.test.ts`, `server/chat-apps.test.ts`, `server/secret-folder.test.ts`, `server/system-prompt.test.ts`, `server/bot-capabilities.test.ts`, `server/turn-prompt-budget.test.ts`, `server/drivers/agents-*.test.ts`, `server/identity/internal-route-permissions.test.ts`, `server/host/{internal-turn-gate,conversation-capabilities,agent-denials,automation-log}.test.ts`, `server/routes/app-hosting.test.ts`, `server/perf/{process-health,perf-privacy,disk-categories}.test.ts`, `scripts/dev-proxy.test.ts`, `scripts/testing/deploy-caddyfile.test.ts`.
+- Para atualizar a lista: `git grep -lE "publish_page|pages/publish|api/public-links|page_links|/p/" -- '*.test.ts'`.

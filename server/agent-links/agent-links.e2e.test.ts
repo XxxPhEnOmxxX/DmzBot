@@ -161,6 +161,18 @@ describe("one person's agent asking another's through a link", () => {
       const { events } = JSON.parse(readFileSync(join(dataDir, "automation-log.json"), "utf8")) as { events: unknown[] };
       expect(events).toContainEqual(expect.objectContaining({ type: "gate-refused", subject: { kind: "link", id: "l1" }, reason: "outside-link", tool: "Bash" }));
     });
+    // The web's reading (L5a): each side sees the link, only who granted gets the way in, who administers the structure.
+    const links = async (cookie: string) => (await ok(cookie, "GET", "/api/agent-links")).links as Record<string, unknown>[];
+    const [granted] = await links(bruno);
+    expect(granted).toMatchObject({ id: "l1", side: "mine", standing: { status: "active" }, conversation: { botId: brunos.id, threadId: thread!.threadId }, refusals: { count: 1, tool: "Bash" } });
+    expect(granted!.lastUsedAt).toEqual(expect.any(Number));
+    for (const [cookie, side] of [[ana, "mine"], [owner, "network"]] as const) {
+      const seen = await links(cookie);
+      expect(seen).toEqual([expect.objectContaining({ id: "l1", side, refusals: expect.objectContaining({ count: 1 }) })]);
+      expect(JSON.stringify(seen)).not.toMatch(new RegExp(`${thread!.threadId}|Bash|LINK-REQUEST|${thread!.title}`));
+    }
+    expect(await links(server.cookieFor(["bots.create"]))).toEqual([]);
+    expect((await server.answer("POST", "/api/agent-links", bruno, {}, {})).status).toBeGreaterThanOrEqual(400);
   }, 120_000);
 
   it("reuses the link's conversation, and gives back nothing once the link is undone", async () => {

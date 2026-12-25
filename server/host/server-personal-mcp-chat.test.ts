@@ -74,6 +74,7 @@ async function setup(options: { preRegistered?: boolean } = {}) {
     secretCards: () => ({}) as never, mcpConfig: () => ({}) as never, threadLanguage: () => undefined,
     answerCardNode: () => true, followCard: () => {}, fullAccessForSource: () => false,
     liveTurnByThread: new Map(), broadcast: () => {}, publicOrigins: () => [PUBLIC], threadVisible: () => true,
+    identity: {} as never, mandates: () => ({}) as never, readOutside: () => false,
   });
   const tool = (threadId: string) => chat.mcpServerDeps(bot as never, threadId, "gen");
   const askToSignIn = (threadId: string) => tool(threadId).requestSignIn("notes", cfg.mcpServers!.notes as never);
