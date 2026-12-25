@@ -8,7 +8,7 @@ import { DataList } from "@/components/DataList";
 import { endName, linkFactsLine, standingWords } from "@/lib/agent-links";
 import { t } from "@/lib/i18n";
 import type { LinkLimit, LinkView, LinkWebAction, OutsideEntry } from "../../../shared/agent-link-view";
-import { ExchangeDialog, HistoryDialog, LimitDialog } from "./LinkDialogs";
+import { ExchangeDialog, FilesDialog, HistoryDialog, LimitDialog } from "./LinkDialogs";
 
 export type LinkConversation = NonNullable<LinkView["conversation"]>;
 
@@ -23,11 +23,12 @@ interface RowsProps {
   links: LinkView[];
   onOpen: (at: LinkConversation) => void;
   onRead: (link: LinkView) => void;
+  onFiles: (link: LinkView) => void;
   onHistory: (link: LinkView) => void;
   onAct: Act;
 }
 
-function Rows({ label, links, onOpen, onRead, onHistory, onAct }: RowsProps) {
+function Rows({ label, links, onOpen, onRead, onFiles, onHistory, onAct }: RowsProps) {
   return (
     <DataList label={label} flush rows={links.map((link) => {
       const at = link.conversation, actions = link.actions ?? [];
@@ -36,11 +37,12 @@ function Rows({ label, links, onOpen, onRead, onHistory, onAct }: RowsProps) {
         title: `${endName(link.from)} → ${endName(link.to)}`,
         meta: linkFactsLine(link),
         badge: <span data-link-standing={link.standing.status} className="ui-chip">{standingWords(link)}</span>,
-        stacked: actions.length + (at ? 1 : 0) + (link.exchange ? 1 : 0) + (link.history ? 1 : 0) > 2,
+        stacked: actions.length + (at ? 1 : 0) + (link.exchange ? 1 : 0) + (link.files ? 1 : 0) + (link.history ? 1 : 0) > 2,
         ...(at || actions.length || link.exchange || link.history ? {
           actions: (
             <>
               {at && <button type="button" className="ui-button ui-button-sm" onClick={() => onOpen(at)}>{t("agentLinks.open")}</button>}
+              {link.files && <button type="button" className="ui-button ui-button-sm" onClick={() => onFiles(link)}>{t("agentLinks.files")}</button>}
               {link.exchange && <button type="button" className="ui-button ui-button-sm" onClick={() => onRead(link)}>{t("agentLinks.exchange")}</button>}
               {link.history && <button type="button" className="ui-button ui-button-sm" onClick={() => onHistory(link)}>{t("agentLinks.history")}</button>}
               {/* One button for pause and resume, so the keyboard stays on it when one turns into the other. */}
@@ -68,6 +70,7 @@ export function AgentLinksList({ links, onOpen, onAct, empty, noted }: {
   const [ending, setEnding] = useState<LinkView | null>(null);
   const [limiting, setLimiting] = useState<LinkView | null>(null);
   const [reading, setReading] = useState<LinkView | null>(null);
+  const [filing, setFiling] = useState<LinkView | null>(null);
   const [following, setFollowing] = useState<LinkView | null>(null);
   if (links.length === 0) return <p data-links-empty className="px-4 py-3 text-[13px] text-ink-secondary">{empty ?? t("agentLinks.empty")}</p>;
   // Undoing cannot be taken back, so it asks first; limiting asks for the new numbers.
@@ -77,7 +80,7 @@ export function AgentLinksList({ links, onOpen, onAct, empty, noted }: {
     else if (action === "limit") setLimiting(link);
     else onAct(linkId, action);
   };
-  const rows = { onOpen, onRead: setReading, onHistory: setFollowing, onAct: act };
+  const rows = { onOpen, onRead: setReading, onFiles: setFiling, onHistory: setFollowing, onAct: act };
   const mine = links.filter((link) => link.side === "mine"), others = links.filter((link) => link.side === "network");
   return (
     <div className="flex flex-col gap-4">
@@ -91,6 +94,7 @@ export function AgentLinksList({ links, onOpen, onAct, empty, noted }: {
       )}
       {!noted && links.some(betweenGroups) && <p data-links-group-note className="px-4 text-[12px] text-ink-secondary">{`${t("agentLinks.groupReaders")} ${t("agentLinks.groupNeedsPerson")}`}</p>}
       {limiting && <LimitDialog link={limiting} onClose={() => setLimiting(null)} onSave={(change) => { setLimiting(null); onAct(limiting.id, "limit", change); }} />}
+      {filing && <FilesDialog link={filing} onClose={() => setFiling(null)} onDrop={(dropFile) => { setFiling(null); onAct(filing.id, "limit", { dropFile }); }} />}
       {reading && <ExchangeDialog link={reading} onClose={() => setReading(null)} />}
       {following && <HistoryDialog link={following} onClose={() => setFollowing(null)} />}
       <ConfirmDialog open={ending !== null} layer="z-[70]" title={t("agentLinks.undoTitle")}

@@ -172,6 +172,24 @@ describe("a refusal in a shared bot's link", () => {
   });
 });
 
+describe("the files of a shared bot's link", () => {
+  const files = [{ name: "terms.txt", path: "/billing/terms.txt" }];
+  const record = () => link({ to: { kind: "bot", id: "billing" }, grantedBy: "gina", mode: "granted", released: { files } });
+  const opened = (standing = () => true) => {
+    const at = world({ linkOf: record, standing });
+    return { ...at, thread: at.turns.open(record(), { ...ask, target: { id: "billing", name: "Billing" } }).threadId };
+  };
+
+  it("go to the turn that answers, with no apps and no memory, only while the link stands", () => {
+    let standing = true;
+    const at = opened(() => standing);
+    expect(at.turns.releasedFiles(at.thread)).toEqual(files);
+    expect(at.turns.releases(at.thread)).toBeNull();
+    standing = false;
+    expect(at.turns.releasedFiles(at.thread)).toEqual([]);
+  });
+});
+
 describe("what goes back", () => {
   it("is only the final text, marked as outside content in the asking conversation", () => {
     const at = world();

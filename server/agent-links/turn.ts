@@ -122,7 +122,12 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
     return { person: from.person, apps, ...(classes.length ? { writes: { classes, recipients: from.released.recipients ?? [] } } : {}) };
   }
 
-  const releasedFiles = (threadId: string): PointedFile[] => granting(threadId)?.released.files ?? [];
+  /** The copies a turn gets: of the granting person's own agent, or of the shared bot the link asks (Q863). */
+  function releasedFiles(threadId: string): PointedFile[] {
+    const id = linkIdOf(threadId), link = id === null ? null : deps.linkOf(id);
+    if (link?.to.kind !== "bot") return granting(threadId)?.released.files ?? [];
+    return link.grantedBy && link.mode === "granted" && deps.standing?.(link) ? link.released.files ?? [] : [];
+  }
 
   const releasesMemory = (threadId: string): string | null => {
     const from = granting(threadId);
