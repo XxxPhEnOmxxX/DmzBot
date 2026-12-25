@@ -13,6 +13,9 @@ vi.mock("@/state/store", async (original) => ({
 
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.admin }));
 
+vi.mock("@/lib/use-my-folders", () => ({ useMyFolders: () => [{ name: "Today", bots: ["ada"], rooms: ["standup"] }] }));
+
+const { folderMarker } = await import("@/lib/my-folders");
 const { TeamMenuItems } = await import("./SidebarTeamMenu");
 
 let root: Root;
@@ -82,7 +85,7 @@ describe("a department's menu", () => {
     fixture.admin = true;
     fixture.state = { bots: [opsBot("ada", true)], groups: [] };
     full();
-    expect(rows()).toEqual(["Add bots", "Rename department", "Settings for all bots…", "Pause department", "Mark all as read", "Save as template…", "—", "Delete department"]);
+    expect(rows()).toEqual(["Add bots", "Rename department", "Settings for all bots…", "Mark all as read", "Save as template…", "—", "Delete department"]);
   });
 
   it("offers Move up and Move down only when the caller passes them", () => {
@@ -99,12 +102,24 @@ describe("a department's menu", () => {
     fixture.state = { bots: [opsBot("ada", true)], groups: [] };
     full();
     const items = [...host.querySelectorAll<HTMLButtonElement>("[role=menuitem]")];
-    expect(items.length).toBe(7);
+    expect(items.length).toBe(6);
     for (const item of items) {
       expect(item.className.split(" ")).toContain("[&>svg]:shrink-0");
       expect(item.querySelector(":scope > svg")).not.toBeNull();
       expect(item.querySelector(":scope > span")!.className.split(" ")).toEqual(expect.arrayContaining(["min-w-0", "truncate"]));
     }
     expect(host.querySelector("[data-team-settings] > svg")).not.toBeNull();
+  });
+});
+
+describe("a personal folder's Mark all as read", () => {
+  it("reads what the person filed there, whatever department it came from, and nothing else", async () => {
+    fixture.state = { bots: [opsBot("ada", true), opsBot("bo", true)], groups: [{ id: "standup", unread: true, section: "Ops" }, { id: "other", unread: true, section: "Ops" }] };
+    fixture.api.mockImplementation(async (path: string) => path.startsWith("/api/groups/") ? { group: { id: "standup", unread: false } } : { bot: { id: "ada" } });
+    flushSync(() => root.render(createElement(TeamMenuItems, { folder: true, department: folderMarker("Today"), onRead })));
+    flushSync(() => markRead()!.click());
+    await settle();
+    expect(fixture.api.mock.calls.map(([path]) => path)).toEqual(["/api/bots/ada/read", "/api/groups/standup/read"]);
+    expect(onRead).toHaveBeenCalled();
   });
 });

@@ -86,7 +86,7 @@ describe("importing a whole team", () => {
     expect(lead.installedPackage?.installId).toMatch(/^[0-9a-f-]{36}$/);
     expect(new Set(result.bots.map((bot) => bot.installedPackage?.installId)).size).toBe(1);
     expect(lead.chiefOfStaff).toBeFalsy();
-    expect(app.sections.readSectionContext("Sales desk")).toBeNull();
+    expect(app.sections.readGeneralContext()).toBeNull();
     expect(result.groups).toEqual([expect.objectContaining({
       name: "Deal desk", bulletin: expect.stringContaining("Cite sources"),
       defaultResponder: { kind: "member", botId: lead.id }, setupCompletedAt: expect.any(Number),

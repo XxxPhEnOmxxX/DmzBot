@@ -22,8 +22,7 @@ import { hasTeamAuthority } from "./peer-roster.ts";
 import { flushLaterSaves } from "./save-batch.ts";
 import { Store, toWireTask, type BotRecord, type Message } from "./store.ts";
 import type { TeamSetupRequest } from "../shared/team-setup.ts";
-import { SECTION_CONTEXTS_FILE, readSectionContext, writeSectionContext } from "./section-context.ts";
-import { TeamComputers } from "./team-computers.ts";
+import { SECTION_CONTEXTS_FILE, readGeneralContext, writeGeneralContext } from "./section-context.ts";
 import { allowsTool } from "../shared/tool-scope.ts";
 import { approvalModeFor } from "../shared/approval-mode.ts";
 import { addHeldSecretScrubber, HELD_SECRET_MASK } from "../shared/redact.ts";
@@ -34,6 +33,18 @@ const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-
 describe("Store", () => {
   beforeEach(() => {
     rmSync(DATA_DIR, { recursive: true, force: true });
+  });
+
+  it("keeps a department's room made earlier as an ordinary room, with its history and members, under its own name", () => {
+    const store = new Store(selection);
+    const bot = store.createBot({ section: "Sales" });
+    const room = store.createGroup("Sales", [bot.id], false, "Sales", { defaultKind: "department" as never });
+    store.appendMessage(room.threadId, { role: "user", kind: "text", text: "Q3 plan" } as Omit<Message, "id" | "at">);
+    flushLaterSaves();
+    const again = new Store(selection);
+    expect(again.renameSection("Sales", "Revenue")).toBeUndefined();
+    expect(again.group(room.id)).toMatchObject({ name: "Sales", section: "Revenue", memberIds: [bot.id] });
+    expect(again.messagesFor(room.threadId).map((message) => message.text)).toEqual(["Q3 plan"]);
   });
 
   it("Ipê allocates within a batch and preserves existing identities and independent colours", () => {
@@ -249,20 +260,13 @@ describe("Store", () => {
     expect(hasTeamAuthority(manager, "Delivery")).toBe(true);
     const room = store.createGroup("Room", [chief.id], false, "Delivery");
     const message = store.appendMessage(chief.threadId, { role: "user", kind: "text", text: "Keep this conversation" });
-    writeSectionContext("Delivery", "Shared team instructions");
-    const computers = new TeamComputers(join(DATA_DIR, "team-computers.json"), "5c57ceec-f5aa-4d79-a9c7-0e1f93875e70");
-    const computer = computers.create("Shared desktop");
-    computers.assign(computer.id, "Delivery");
-    expect(store.renameSection("Delivery", "Launch", computers)).toBeUndefined();
+    expect(store.renameSection("Delivery", "Launch")).toBeUndefined();
     expect(store.bot(chief.id)).toBe(chief);
     expect(chief).toMatchObject({ section: "Launch", chiefOfStaff: true });
     expect(archived).toMatchObject({ section: "Launch", hidden: true });
     expect(manager.managedSections).toEqual(["Launch", "Other"]);
     expect(hasTeamAuthority(manager, "Launch")).toBe(true);
     expect(room.section).toBe("Launch");
-    expect(readSectionContext("Launch")?.text).toBe("Shared team instructions");
-    expect(readSectionContext("Delivery")).toBeNull();
-    expect(computers.forSection("Launch")?.id).toBe(computer.id);
     const restored = new Store(selection);
     expect(restored.bot(chief.id)?.section).toBe("Launch");
     expect(hasTeamAuthority(restored.bot(manager.id)!, "Launch")).toBe(true);
@@ -311,8 +315,7 @@ describe("Store", () => {
     const room = store.createGroup("Discussion", [bot.id], false, "Studio");
     store.appendMessage(bot.threadId, { role: "user", kind: "text", text: "Keep private history" });
     store.appendMessage(room.threadId, { role: "user", kind: "text", text: "Keep shared history" });
-    writeSectionContext("Studio", "Old brief");
-    writeSectionContext("", "General brief");
+    writeGeneralContext("General brief");
     const before = [store.messagesFor(bot.threadId), store.messagesFor(room.threadId)];
     expect(store.deleteSection("Studio")).toBeUndefined();
     const restored = new Store(selection);
@@ -325,8 +328,7 @@ describe("Store", () => {
     expect(restored.group(room.id)?.section).toBeUndefined();
     expect([restored.messagesFor(bot.threadId), restored.messagesFor(room.threadId)]).toEqual(before);
     expect(restored.bot(chief.id)?.managedSections).toEqual(["Other"]);
-    expect(readSectionContext("Studio")).toBeNull();
-    expect(readSectionContext("")?.text).toBe("General brief");
+    expect(readGeneralContext()?.text).toBe("General brief");
     restored.createBot({ section: "Studio" });
     expect(restored.bot(chief.id)?.managedSections).toEqual(["Other"]);
   });

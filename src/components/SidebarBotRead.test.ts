@@ -135,7 +135,7 @@ describe("bot menu bulk reads", () => {
 });
 
 describe("Advanced mode's bot menu", () => {
-  const paused = (all: boolean) => { state = { ...state, config: { ...state.config!, pausedByPerson: { bots: [], departments: [], ...(all ? { all: true as const } : {}) }, heldBots: all ? [bot.id] : [] } }; };
+  const paused = (all: boolean) => { state = { ...state, config: { ...state.config!, pausedByPerson: { bots: [], ...(all ? { all: true as const } : {}) }, heldBots: all ? [bot.id] : [] } }; };
 
   it("offers Pause bot and Pause every bot while nothing is paused", () => {
     paused(false); draw();
@@ -200,7 +200,7 @@ describe("Simple mode's bot menu", () => {
     expect(String(fetch.mock.calls[0]![0])).toContain("/api/paused");
     expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual({ kind: "all", paused: true });
 
-    state = { ...state, config: { ...state.config!, pausedByPerson: { bots: [], departments: [], all: true }, heldBots: [bot.id] } };
+    state = { ...state, config: { ...state.config!, pausedByPerson: { bots: [], all: true }, heldBots: [bot.id] } };
     menu = { botId: bot.id, x: 50, y: 50 };
     draw();
     flushSync(() => more().click());

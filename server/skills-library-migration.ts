@@ -4,7 +4,6 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, r
 import { basename, dirname, join } from "node:path";
 
 import { writeFileAtomic } from "./atomic.ts";
-import { readDepartmentSkills } from "./department-skills.ts";
 import { skillFolderDigest } from "./skill-folder.ts";
 import {
   installLibrarySkill,
@@ -347,7 +346,7 @@ export function restoreBotSkillsFromLibrary(
 ): SkillsRollbackReport {
   const outcomes: SkillRestoreOutcome[] = [];
   const index = readSkillLibraryIndex(root);
-  const grant = libraryGrantFor(bot, bot.assignedSkills ?? [], { departments: readDepartmentSkills(root) });
+  const grant = libraryGrantFor(bot, bot.assignedSkills ?? [], { root });
   const skillsRoot = join(workspaceDir(bot.id), "skills");
   const pending = new Set(readPendingAssignments(root)[bot.id] ?? []);
   const wanted = (name: string) => pending.has(name) || grant({ name, everyBot: index[name]?.everyBot }) !== null;

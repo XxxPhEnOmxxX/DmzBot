@@ -210,7 +210,6 @@ export interface VisibilityGroup {
   threadId: string;
   memberIds: readonly string[];
   section?: string;
-  /** "department": the department's own group, which that department's people see (department-access.ts). */
   defaultKind?: string;
   tasks?: ReadonlyArray<{ threadId: string }>;
   /** The narrowest audience the room has had: a bot leaving never widens it, only an admin's explicit reset. */
@@ -734,7 +733,7 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
     case "departmentMeta": {
       const meta = payload.departmentMeta as DepartmentMetaSnapshot | undefined;
       if (!meta || typeof meta !== "object") return undefined;
-      const allNames = [...new Set([...Object.keys(meta.defaults ?? {}), ...(meta.coordination?.links ?? []).flat()])];
+      const allNames = [...new Set((meta.coordination?.links ?? []).flat())];
       const shown = new Set(visible.sections(allNames));
       return { ...payload, departmentMeta: filterDepartmentMeta(meta, shown) };
     }

@@ -20,7 +20,7 @@ import { createComputerUsageRoutes } from "./computer-usage.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface ComputerRouteDeps {
-  store: Pick<Store, "bot" | "bots" | "sections" | "tasks">;
+  store: Pick<Store, "bot" | "bots" | "tasks">;
   cfg: AppConfig;
   sessions: Pick<SessionDirectory, "isLive">;
   teamComputers: Pick<TeamComputers, "get" | "create" | "assign" | "assignUnit" | "setProblem" | "list" | "forBot">;
@@ -122,7 +122,6 @@ export function createComputerRoutes(deps: ComputerRouteDeps): RouteHandler {
         const assigning = section !== null || unit !== undefined;
         const checkAssignment = () => {
           assertCurrentOwner();
-          if (section !== null && section !== "" && !store.sections.includes(section)) throw Object.assign(new Error("Create the team before assigning a computer"), { status: 404 });
           if (unit !== undefined && unitName(unit) === null) throw Object.assign(new Error("There is no such group"), { status: 404 });
           if (assigning && store.bots.some(bot => belongsToComputer(bot, target) && (
             botHasActiveTurn(bot.id) || routines?.activeRunForBot(bot.id) || botComputerControlSnapshot(bot.id).held || boatLifecycleBusyBots.has(bot.id)

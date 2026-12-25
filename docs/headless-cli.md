@@ -346,16 +346,16 @@ only one), or a new one at the top, which that person answers for. The file's
 bots are moved into it, the team's brief becomes the group's context, and a
 `chief` also becomes the group's coordinator. Nothing that exists is removed.
 While departments still exist, a team that has a Chief, is named in `manages`,
-has a room or already is a department is kept as a department too, and its
-brief stays there. Without `org.manage`, apply does it all with departments, as
-before, and says so. `team export` writes a grouped bot's group as its team. The
+has a room or already is a department is kept as a department too; a department
+has no brief of its own. Without `org.manage`, apply does it all with
+departments, as before, writes no brief, and says so. `team export` writes a grouped bot's group as its team. The
 file has no hierarchy, so on an empty server a group that was under another one
 is made at the top.
 
 Apply prints its plan, then makes the changes:
 
 ```text
-team "Launch Room": create · brief set (5 lines)
+group "Launch Room": create · brief set (5 lines)
 bot "Room Lead": create (Chief of Launch Room · claude/claude-sonnet-5-5 · Full access · computer local)
 bot "Priya": update title "Buyer" → "Skeptical procurement manager"; soul 3 lines changed
 bot "Old visitor": not in file (kept; --prune deletes it)
@@ -392,7 +392,7 @@ engines:                                    # optional; needs full access
 defaults: BOT FIELDS                        # every bot gets these unless it sets its own
 teams:
   - name: Launch Room                       # 1-60 characters
-    brief: TEXT | { file: PATH }            # the team's shared instructions
+    brief: TEXT | { file: PATH }            # the group's context; needs org.manage
     prune: false                            # --prune may delete its bots and rooms the file leaves out
 bots:                                       # at least one
   - name: Room Lead                         # 1-100 characters, unique

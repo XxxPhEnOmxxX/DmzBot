@@ -51,7 +51,7 @@ function host(options: { submit?: (submission: unknown) => Promise<CommunityResu
   const bots = options.bots ?? [bot()];
   const publisher = createCommunityPublisher({ repository: COMMUNITY, access: () => options.signedIn === false ? null : { url: "https://admin.example.com/api/cloud/pages/token", token: "t" } });
   const share = createShareHost({
-    dataDir, bots: () => bots, groups: () => [], routines: () => [routine], brief: () => options.brief, ...(options.effective ? { effective: options.effective } : {}),
+    dataDir, bots: () => bots, groups: () => [], routines: () => [routine], group: () => (options.brief ? { context: options.brief } : {}), ...(options.effective ? { effective: options.effective } : {}),
     collectTeamSkills: (list) => ({ ok: true, skipped: [], skillsByBot: new Map(list.map((each) => [each.id,
       (options.skills ?? [{ name: "triage", description: "Sort the inbox.", instructions: skillText, enabled: true }]).map((skill) => ({ ...skill }))])) }),
     picture: options.picture ?? (() => undefined), botFolder: (id) => join(botFolder, id),
@@ -89,9 +89,11 @@ describe("making a template", () => {
     expect(JSON.stringify(agent)).not.toMatch(/analyst|toolsOn|setup/);
   });
 
-  it("never shows a department's shared instructions as its line, and says what arrives for a bot or a department", () => {
+  it("never shows a group's context as its line, says what arrives, and gives a department no brief", () => {
     const { share } = host({ brief: "We sell a team plan at 49 per seat.\nNever promise discounts." });
-    const department = share.export({ scope: "department", section: "Ops", bots: [bot()] }, [routine]);
+    const plain = share.export({ scope: "department", section: "Ops", bots: [bot()] }, [routine]);
+    expect(share.get(plain.card.id).details.brief).toBeUndefined();
+    const department = share.export({ scope: "department", section: "Ops", unit: "u1", bots: [bot({ unitId: "u1" })] }, [routine]);
     expect(department.card.tagline).toBe("");
     const departmentDetails = share.get(department.card.id).details;
     expect(departmentDetails.summary).toMatch(/^Shared from DmzBot\. Its bots, skills, group chats and routines arrive/);

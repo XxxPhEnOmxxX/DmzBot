@@ -52,7 +52,7 @@ it("pausing every bot stops what the routines spend, each due run leaving its ro
   await ok("POST", "/api/paused", { kind: "bot", id: bots[0]!.id, paused: true });
   const during = await Promise.all(bots.map((bot, index) => dueSoon(bot, `Noon ${index}`, 4_000)));
   const paused = await ok("POST", "/api/paused", { kind: "all", paused: true });
-  expect(paused).toMatchObject({ all: true, bots: [bots[0]!.id], departments: [] });
+  expect(paused).toMatchObject({ all: true, bots: [bots[0]!.id] });
   expect([...paused.heldBots as string[]].sort()).toEqual(everyBot);
   expect((await ok("GET", "/api/config")).pausedByPerson).toMatchObject({ all: true });
 
