@@ -11145,12 +11145,12 @@
       "audit.event.org.reach-changed": "77fbedb2af62f70088908fe422ffd4e480b4106303af8c11a44ea24d4687c4db",
       "org.reach": "f3f5bc91f5801a488dff8216b1fc8c0155fb4332d2df319ec46f36cb963d3f78",
       "org.reach.open": "4ed58d48eac5284795a626c6dc01e58e60ebe59100b04c0f8f3154f720091a19",
-      "org.reach.coordinators": "d03a2ce556fcb9985af52d624081bde0b8eedc4d12b55067bc47ec4c1680debd",
       "org.reach.closed": "397ff40d98176f2bd1358a27473e95632af38ce37b24254f278cbce7e9663d53",
       "org.reachHint": "62379a22742967347927f8c79413f314b70ea174d54d9657989332c45c880275",
       "org.coordinator": "f00e33d162be50144a2903bfec536095c8cd3fac6da861b4620362f0c9fe46ae",
       "org.coordinatorNone": "dc937b59892604f5a86ac96936cd7ff09e25f18ae6b758e8014a24c7fa039e91",
-      "org.coordinatorHint": "ace3cac8dd0a6a8bf6f6a41dbdc8a2939036cc96e1bd1231733acf31043a202c"
+      "org.coordinatorHint": "ace3cac8dd0a6a8bf6f6a41dbdc8a2939036cc96e1bd1231733acf31043a202c",
+      "org.reach.coordinators": "89c327c59efacd37bcb3196319d7c3cc3e7487bbcd1d26ff3fd4394ec984b04b"
     }
   }
 }

@@ -10956,7 +10956,7 @@
   "org.contextOver": "Together with the groups above this passes {limit} bytes: the widest texts stay out.",
   "org.reach": "Bots of different groups",
   "org.reach.open": "Can reach each other",
-  "org.reach.coordinators": "Only through coordinators and links",
+  "org.reach.coordinators": "Coordinators only",
   "org.reach.closed": "Stay apart",
   "org.reachHint": "A coordinator always reaches its group and the groups below. A link made between two agents still works.",
   "org.coordinator": "Coordinator",

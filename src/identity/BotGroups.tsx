@@ -54,7 +54,7 @@ export function GroupCoordinator({ view, unit, onChanged }: { view: OrgView; uni
     setBusy(false);
   };
   return (
-    <SettingsGroup label={t("org.coordinator")} block="group-coordinator" footnote={t("org.coordinatorHint")}>
+    <SettingsGroup block="group-coordinator" footnote={t("org.coordinatorHint")}>
       {error && <p role="alert" className="px-4 text-[13px] text-danger">{error}</p>}
       <SettingsRows>
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">

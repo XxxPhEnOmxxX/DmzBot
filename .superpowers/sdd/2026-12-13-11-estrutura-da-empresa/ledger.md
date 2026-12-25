@@ -11,3 +11,4 @@ Fatias entregues na `main`:
 | F4a e F4b, bot no grupo (servidor e agente) | #379 | 2026-12-24 |
 | F4c, bot no grupo na tela | #398 | 2026-12-24 |
 | F6a1 contexto do grupo escrito por pessoa | #425 | 2026-12-25 |
+- 2026-12-25 F5a (alcance e coordenador): implementada na branch dev/2026-12-13-11-f5; desenho aprovado pelo Chefe (P1=A, P2=A → Q884/Q885). Faltam F5b (sala) e F5c (set_coordinator).
