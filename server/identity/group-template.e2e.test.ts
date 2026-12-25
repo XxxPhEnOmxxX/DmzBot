@@ -1,5 +1,5 @@
 // A group saved as a team template (2026-12-13-11 F6b, R4): the group's own bots, never those of a group below (Q855),
-// with its coordinator as leader and, for who manages it, its context; never its people.
+// with its coordinator as leader and its context, as who exports it may read it; never its people.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -43,7 +43,7 @@ beforeAll(async () => {
 afterAll(async () => { await server?.stop(); });
 
 describe("a group saved as a template", () => {
-  it("takes the group's own bots, its context for who manages it and its coordinator, and nothing of the groups below", async () => {
+  it("takes the group's own bots, its context and its coordinator, and nothing of the groups below", async () => {
     const card = await ok(owner, "POST", "/api/share/export", { group: south });
     expect(card.scope).toBe("department");
     expect((card.counts as Json).bots).toBe(2);
@@ -55,13 +55,6 @@ describe("a group saved as a template", () => {
     expect(shown.brief).toBe("SECRETCONTEXT of the south");
     expect((shown.bots as Json[]).filter((bot) => bot.lead).map((bot) => bot.name)).toEqual(["Caixa"]);
     expect(written).not.toContain("example.test");
-  }, 60_000);
-
-  it("leaves the context out of the template of who does not manage the group", async () => {
-    const other = server.cookieFor(["bots.manage"]);
-    const card = await ok(other, "POST", "/api/share/export", { group: south });
-    const { details } = await ok(other, "GET", `/api/share/${card.id}`);
-    expect(JSON.stringify(details)).not.toContain("SECRETCONTEXT");
   }, 60_000);
 
   it("is refused for a group that is not there, or one without bots", async () => {

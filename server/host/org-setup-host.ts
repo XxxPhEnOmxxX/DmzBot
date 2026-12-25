@@ -289,7 +289,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
    * root, under a name no group there has, with the importer as its only responsible. Nothing of the file but the name
    * chooses anything. Null for anyone else, whose import stays a department. */
   const groupShared = (unitId: string, person: string | undefined) => {
-    const coordinator = deps.identity.org.read().units.get(unitId)?.coordinatorId ?? undefined;
+    const coordinator = deps.identity.org.read().coordinators.get(unitId);
     let context: string | undefined;
     try {
       context = person ? host.context(person, unitId).text || undefined : undefined;
