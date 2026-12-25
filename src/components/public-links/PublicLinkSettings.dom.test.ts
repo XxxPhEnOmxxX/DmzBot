@@ -52,7 +52,7 @@ describe("Settings → Security shows only what each permission covers", () => {
   it.each([
     ["security.manage", ["policy", "mail-server"]],
     ["agents.network", ["agent-network", "addresses"]],
-    ["server.manage", ["public-links"]],
+    ["server.manage", ["public-links", "external-agents"]],
   ])("%s", async (permission, expected) => {
     fixture.held = [permission];
     await render(SecurityPage as never);

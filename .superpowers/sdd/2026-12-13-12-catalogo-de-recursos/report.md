@@ -6,7 +6,7 @@
 
 Um servidor MCP, um app conectado da empresa ou o Postiz não vale para nenhum bot até ser liberado a todos, a bots ou a um grupo (que vale para os de baixo). Libera e retira quem tem `connectors.manage`, na tela ou pelo agente. Retirar vale no próximo uso e avisa as automações dos bots atingidos. Um endereço interno exato pode ser liberado para servidor MCP e para sondagem de canal. `webhooks.create` deixou de ter desconto.
 
-Falta, para marcar “entregue”: a resposta da Q886 (o aviso no filtro “Precisa de mim”).
+Q886 respondida: o aviso fica no painel da automação, fora do filtro “Precisa de mim”.
 
 ## Critério e teste
 
@@ -18,7 +18,7 @@ Falta, para marcar “entregue”: a resposta da Q886 (o aviso no filtro “Prec
 | Nenhum turno sem pessoa abre cartão | `server/routes/internal-mcp-release.test.ts` (sem pessoa), `server/routes/internal-org.test.ts` (mover sem pessoa), `server/resource-revoked.e2e.test.ts` |
 | Todo caminho passa pela função única | `server/company-apps.paths.test.ts` (apps, servidores MCP e quem grava concessão) |
 | Exemplo com pessoa presente | em partes: `server/mcp-share.e2e.test.ts` (cartão, endereço interno, um bot recebe e o outro não), `server/resource-grants.e2e.test.ts` (o motor recebe o servidor), `src/components/bot-settings/released-resources.dom.test.ts` (“peça ao administrador”) |
-| Exemplo sem ninguém olhando | `server/resource-revoked.e2e.test.ts`; o filtro “Precisa de mim” espera a Q886 |
+| Exemplo sem ninguém olhando | `server/resource-revoked.e2e.test.ts` (o aviso fica no painel da automação, Q886) |
 | Bot criado por bot e pacote importado não herdam concessão | `server/host/mcp-servers-host.test.ts` (cópia), `server/resource-grants.e2e.test.ts` (exportar e importar), `server/company-apps.paths.test.ts` |
 | `webhooks.create` sem desconto, Membro semeado sem a permissão | `server/identity/webhook-permission.e2e.test.ts` |
 | Liberar endereço interno nunca é de automação | `server/routes/internal-mcp-release.test.ts`, `server/internal-addresses.test.ts`, `server/mcp-unreleased-address.test.ts` |
