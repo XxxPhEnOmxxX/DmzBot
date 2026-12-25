@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -132,5 +133,27 @@ describe("standing external-runtime authorization", () => {
   it("rejects directories as credential files", () => {
     rmSync(file); mkdirSync(file, { mode: 0o700 });
     expect(authorize()).toBeNull();
+  });
+});
+
+describe("agents registered on the server", () => {
+  const MANAGED = "fixture-managed-agent-secret-0123456789-abcdef";
+  const managed = () => [{ botId: "gateway", threadId: "original", agentId: "xa_one", tokenHash: createHash("sha256").update(MANAGED).digest("hex") }];
+  const both = (token: string, list = managed) => authorizeExternalRuntime(file, `Bearer ${token}`, lookup, list);
+
+  it("authorizes a registration kept by the server and names its agent, beside the file's", () => {
+    const grant = both(MANAGED)!;
+    expect(grant).toMatchObject({ botId: "gateway", threadId: "original", agentId: "xa_one" });
+    expect(JSON.stringify(grant)).not.toContain(MANAGED);
+    expect(both(TOKEN)).not.toHaveProperty("agentId");
+    expect(externalRuntimeIsActive(file, grant, lookup, managed)).toBe(true);
+    expect(externalRuntimeIsActive(file, grant, lookup, () => [])).toBe(false);
+  });
+
+  it("still works with no file at all, and refuses one secret registered twice", () => {
+    rmSync(file);
+    expect(both(MANAGED)?.agentId).toBe("xa_one");
+    save({ gateway: registration(MANAGED) });
+    expect(both(MANAGED)).toBeNull();
   });
 });

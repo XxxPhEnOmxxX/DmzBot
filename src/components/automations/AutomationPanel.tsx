@@ -158,7 +158,7 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
           </section>
         )}
 
-        <section>
+        {!(automation.contentHidden && automation.runs.length === 0) && <section>
           <h3 className="mb-2 text-[12px] font-semibold uppercase tracking-wider text-ink-tertiary">{t("automations.panel.recent")}</h3>
           {follow.followUp?.runs && <RunResults runs={follow.followUp.runs} />}
           {automation.runs.length === 0
@@ -176,7 +176,7 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
                 </li>
               );
             })}</ul>}
-        </section>
+        </section>}
         {actions.error && <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{actions.error}</p>}
       </div>
 

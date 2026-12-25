@@ -266,7 +266,7 @@ describe.skipIf(checkoutUnderTmp)("the credential ratchet: in server mode a bot 
     }
   });
 
-  it("no plan mounts identity.db, sessions.json, config.json, workspace-credentials.json, external-runtimes.json or their backups, nor a folder that holds them", () => {
+  it("no plan mounts identity.db, sessions.json, config.json, workspace-credentials.json, external-runtimes.json, external-agents.json or their backups, nor a folder that holds them", () => {
     const fixture = server("protected-files");
     const ctx = { home: fixture.home, dataDir: fixture.dataDir };
     const plan = planBox(fixture.setup(), fixture.request({}), signInMasks({ home: fixture.home, dataDir: fixture.dataDir, env: {}, serverMode: true }));

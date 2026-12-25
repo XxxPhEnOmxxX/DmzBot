@@ -12,7 +12,7 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-autoridade-dos-ag
 | F4, rotas do acompanhamento | na `main` | #367 | 2026-12-24 |
 | F4, tela e ferramenta | na `main` | #465 | 2026-12-25 |
 | F5, perguntar sem `bots.trust` | na `main` | #362 | 2026-12-24 |
-| F6, agente de fora | em branch, por juntar | | |
+| F6, agente de fora | na `main` | #494 | 2026-12-25 |
 | F7, internet dos agentes: servidor | na `main` | #352 | 2026-12-24 |
 | F8, internet dos agentes: tela e ferramenta | na `main` | #393 | 2026-12-24 |
 | F9, fechamento | em andamento | | |
