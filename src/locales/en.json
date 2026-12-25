@@ -6912,6 +6912,7 @@
   "botOverview.line.worksOnlyDepartment": "Works only with its department.",
   "botOverview.line.talksToChosen": "Talks only to the bots chosen for it.",
   "botOverview.line.allDepartments": "In charge of every department, including new ones.",
+  "botOverview.line.group": "In the group {name}.",
   "botOverview.line.alsoInCharge": "Also in charge of these departments: {departments}.",
   "botOverview.preference.auto": "Auto; availability is checked when a task starts",
   "botOverview.preference.cloud": "cloud desktop",

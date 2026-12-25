@@ -78,6 +78,13 @@ describe("department names in the overview", () => {
   });
 });
 
+describe("the group a bot is in", () => {
+  it("is worded in pt-BR, its name kept as data", () => {
+    setLocale("pt-br");
+    expect(overviewLineText("In the group Front desk.")).toBe("No grupo Front desk.");
+  });
+});
+
 describe("coordination lines from a server of any version", () => {
   const LINES: Array<[older: string, newer: string, ptBr: string]> = [
     ["Can talk to 1 other bot in its section.", "Can talk to 1 other bot in its department.", "Pode falar com 1 outro bot da equipe."],

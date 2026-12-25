@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
+import { setUnitWall } from "../peer-roster.ts";
 import type { BotRecord, Store } from "../store.ts";
+import { createUnitWall } from "../unit-wall.ts";
 import { createRoomAccess, PRIVATE_CHAT_ROOM_WRITE } from "./room-access.ts";
 
 // Only a thread opened as a parallel room job answers to its room; a work
@@ -151,5 +153,31 @@ describe("roomHandoffProblem", () => {
     expect(roomHandoffProblem({ botId: "coder", threadId: "coder-review" }, from)).toBeUndefined();
     expect(roomHandoffProblem({ botId: "tester", threadId: "tester-work" }, from)).toBeUndefined();
     expect(roomHandoffProblem({ botId: "outsider", threadId: "outsider-work" }, from)).toMatch(/./);
+  });
+});
+
+// 2026-12-13-11 F9: a room of bots from several departments is replaced by an ordinary room of bots from several groups.
+describe("a room with bots of two groups", () => {
+  const bots = {
+    north: { id: "north", name: "North", threadId: "north-main", unitId: "n" },
+    south: { id: "south", name: "South", threadId: "south-main", unitId: "s" },
+  } as unknown as Record<string, BotRecord>;
+  const room = { id: "both", dm: false, memberIds: ["north", "south"] };
+  const store = {
+    bot: (id: string) => bots[id],
+    group: (id: string) => (id === "both" ? room : undefined),
+    groupByThread: () => undefined,
+    groupTaskByThread: (_id: string, threadId: string) => (threadId === "room-thread" ? {} : undefined),
+    taskByThread: () => ({}),
+  } as unknown as Store;
+  const { roomHandoffProblem } = createRoomAccess({ store });
+  afterEach(() => setUnitWall(null));
+
+  it("lets one hand work to the other there, while outside it the groups stay apart", () => {
+    setUnitWall(createUnitWall({ reach: () => "closed", units: () => new Map([["n", { parentId: null }], ["s", { parentId: null }]]), coordinators: () => new Map() }));
+    const inRoom = { groupId: "both", threadId: "room-thread", botId: "south" };
+    expect(roomHandoffProblem(inRoom, { groupId: "both", threadId: "room-thread", botId: "north" })).toBeUndefined();
+    expect(roomHandoffProblem({ groupId: undefined, threadId: "south-main", botId: "south" }, { groupId: undefined, threadId: "north-main", botId: "north" }))
+      .toMatch(/can't be reached|out of reach|group/);
   });
 });
