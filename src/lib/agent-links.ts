@@ -36,16 +36,18 @@ export function useAgentLinks(wanted = true): AgentLinksState {
 
 /** The links one bot's panel shows: the person's own, on their own agent; on a shared bot, those it is an end of. */
 export function linksOfBot(links: readonly LinkView[], bot: { id: string }, ownAgent: boolean): LinkView[] {
-  const at = (end: LinkViewEnd) => (ownAgent ? end.kind === "person" && end.mine : end.botId === bot.id);
+  // A person's own agent also asks through the links of the groups they are in.
+  const at = (end: LinkViewEnd) => (ownAgent ? (end.kind === "person" && end.mine) || end.member === true : end.botId === bot.id);
   return links.filter((link) => link.side === "mine" && (at(link.from) || at(link.to)));
 }
 
-export const endName = (end: LinkViewEnd): string => (end.kind === "person" && end.mine ? t("agentLinks.you") : end.name);
+export const endName = (end: LinkViewEnd): string =>
+  end.kind === "group" ? t("agentLinks.group", { name: end.name }) : end.kind === "person" && end.mine ? t("agentLinks.you") : end.name;
 
 export function standingWords({ standing }: LinkView): string {
   if (standing.status === "pending") return t(standing.reason === "awaiting-admin" ? "agentLinks.standing.awaitingAdmin" : "agentLinks.standing.awaitingGrant");
   if (standing.status === "paused") {
-    const reasons = { paused: "agentLinks.standing.paused", policy: "agentLinks.standing.pausedPolicy", "no-coordinator": "agentLinks.standing.pausedCoordinator", grantor: "agentLinks.standing.pausedGrantor" } as const;
+    const reasons = { paused: "agentLinks.standing.paused", policy: "agentLinks.standing.pausedPolicy", "no-coordinator": "agentLinks.standing.pausedCoordinator", "no-group": "agentLinks.standing.pausedGroup", grantor: "agentLinks.standing.pausedGrantor" } as const;
     return t(reasons[standing.reason]);
   }
   return t(standing.status === "expired" ? "agentLinks.standing.expired" : "agentLinks.standing.active");

@@ -1,5 +1,6 @@
 // Who sees which links between agents, and what of each (2026-12-13-14, L5a). Security invariant: a side of a link sees
-// its structure, who administers sees every link's structure, anyone else sees nothing of it; the conversation and the
+// its structure (a group's member counts as one, without what happened on it), who administers sees every link's
+// structure, anyone else sees nothing of it; the conversation and the
 // name of a refused tool go only to who granted the link, who reads that conversation anyway.
 import type { AgentLink, LinkEnd, LinkPolicy } from "../../shared/agent-link.ts";
 import type { LinkView, LinkViewEnd, LinkWebAction } from "../../shared/agent-link-view.ts";
@@ -14,6 +15,7 @@ export interface LinkViewDeps {
   now: number;
   nameOfPerson(personId: string): string | null;
   botName(botId: string): string | null;
+  groupName(groupId: string): string | null;
   conversation(link: AgentLink): { botId: string; threadId: string; lastAt?: number } | null;
   refusals(linkId: string): { count: number; lastAt: number; tool?: string } | null;
 }
@@ -33,19 +35,25 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
     const owner = end.kind === "person" ? end.id : end.kind === "bot" ? facts.personalOwner(end.id) : null;
     if (owner !== null) return { kind: "person", name: deps.nameOfPerson(owner) ?? "?", mine };
     if (end.kind === "bot") return { kind: "bot", name: deps.botName(end.id) ?? "?", botId: end.id, mine };
-    return { kind: end.kind, name: end.id, mine };
+    if (end.kind !== "group") return { kind: end.kind, name: end.id, mine };
+    const member = end.scope === "people" && facts.groupsOf(viewer).includes(end.id);
+    return { kind: end.kind, name: deps.groupName(end.id) ?? "?", mine, ...(member ? { member: true as const } : {}) };
   };
   const administers = facts.isAdmin(viewer);
   return links.flatMap((link) => {
     if (link.state === "ended") return [];
-    const party = controls(facts, viewer, link.from) || controls(facts, viewer, link.to) || grants(facts, viewer, link.from, link.to);
+    const from = endOf(link.from);
+    // A group's member sees the link they may ask through, never what the other members asked over it.
+    const side = controls(facts, viewer, link.from) || controls(facts, viewer, link.to) || grants(facts, viewer, link.to);
+    const party = side || from.member === true;
     if (!party && !administers) return [];
     const granted = link.grantedBy === viewer;
-    const conversation = deps.conversation(link);
-    const refused = deps.refusals(link.id);
+    const onlyMember = !side && !administers;
+    const conversation = onlyMember ? null : deps.conversation(link);
+    const refused = onlyMember ? null : deps.refusals(link.id);
     const actions = webActions(link, viewer, facts);
     return [{
-      id: link.id, from: endOf(link.from), to: endOf(link.to), side: party ? "mine" as const : "network" as const,
+      id: link.id, from, to: endOf(link.to), side: party ? "mine" as const : "network" as const,
       can: link.can, reads: appsReleased(link.released), rounds: link.maxRounds ?? deps.rounds, expiresAt: link.expiresAt,
       standing: linkStatus(link, facts, deps.policy, deps.now),
       ...(conversation?.lastAt === undefined ? {} : { lastUsedAt: conversation.lastAt }),
