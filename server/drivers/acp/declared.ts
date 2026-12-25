@@ -1,9 +1,7 @@
 // An ACP engine whose instance declares its provider (ADR 0024 §1): the engine gets the broker's token and address,
 // never the key, which the box's broker asks the vault for at each request. Without a declaration the engine is as it
 // was.
-import { createHash } from "node:crypto";
-
-import type { DeclaredCredential } from "../../bot-box/broker-env.ts";
+import { declaredGrantName, type DeclaredCredential } from "../../bot-box/broker-env.ts";
 import { brokerHeaderUrl } from "../../bot-box/broker.ts";
 import { BOX_BROKER_PORT } from "../../bot-box/box.ts";
 import { DATA_DIR } from "../../config.ts";
@@ -13,10 +11,6 @@ import { engineHomes } from "../../engine-homes/engine-homes.ts";
 import { createProviderCredentialStore } from "../../provider-credential-store.ts";
 import type { ProviderDeclaration } from "../../../shared/provider-credential.ts";
 import { createAcpDriver, type AcpConfig, type AcpSupport } from "./core.ts";
-
-/** The grant's name, in the broker's address and in the engine's settings: one per instance, since instances of one
- * engine share its settings file. */
-const grantName = (instanceId: string) => `declared-${createHash("sha256").update(instanceId).digest("hex").slice(0, 8)}`;
 
 /** What an engine writes about its declared provider: never the key. */
 export interface DeclaredProvider {
@@ -55,7 +49,7 @@ export function declaredSupport(support: AcpSupport, input: DriverCreateInput<Ac
   if (!declaration) return support;
   const { instanceId } = input;
   const store = createProviderCredentialStore(DATA_DIR);
-  const name = grantName(instanceId);
+  const name = declaredGrantName(instanceId);
   const credential: DeclaredCredential = { ...declaration, name, current: (sentTo) => store.current(instanceId, sentTo) };
   const provider: DeclaredProvider = { name, url: brokerHeaderUrl(BOX_BROKER_PORT, name), keyEnv: declaration.keyEnv, header: declaration.header, models: declaration.models ?? [] };
   const [first] = provider.models;

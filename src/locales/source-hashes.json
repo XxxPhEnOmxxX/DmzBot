@@ -11012,7 +11012,10 @@
       "botSettings.networkAllow.none": "06b55418dec5ade1f79b0da696d4ea93f54cf4e09a9a924cd81bade427c1fe32",
       "botSettings.networkAllow.list": "cf47bd5e8879872168cb619e13b5aaaea3346e1abba2c70a2a2d400ab58cdc7e",
       "botSettings.networkAllow.restricted": "1369cf8b6899e87ac0beefcf40cd5db8e1ddb2bdace1bd44cec96e24b1504597",
-      "botSettings.networkAllow.loadFailed": "d1e1772a82059f78a1bf6a310e5c5edd0dfc0f690063a4f6013fe74df6bcd032"
+      "botSettings.networkAllow.loadFailed": "d1e1772a82059f78a1bf6a310e5c5edd0dfc0f690063a4f6013fe74df6bcd032",
+      "serverError.provider.codexHeader": "db982c868a40a89e57f7291db009f7d9f99eb68dad99b715ce07ea4188bab80f",
+      "serverError.provider.codexOwnAddress": "18c510a9941508b0c461cfd0d2b77ec7b655d0a1ad1d819a8f4a57f57c5c6da3",
+      "serverError.provider.kimiNames": "5465f1f7210061a275fd9c03b653547f3f142d0c59b91b07e085f775ff0e3184"
     }
   }
 }
