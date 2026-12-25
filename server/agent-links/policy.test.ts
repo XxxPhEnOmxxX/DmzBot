@@ -129,3 +129,23 @@ describe("the link that covers a request", () => {
     expect(covering(ask, { servingLink: true })).toBeNull();
   });
 });
+
+describe("a group's people as an end", () => {
+  const facts = factsOf(world());
+  const salesPeople: LinkEnd = { kind: "group", id: "sales", scope: "people" };
+
+  it("is under the installation's setting when it asks a person's own agent, not when it asks a shared bot", () => {
+    expect(isGoverned(facts, salesPeople, { kind: "person", id: "bruno" })).toBe(true);
+    expect(isGoverned(facts, salesPeople, { kind: "bot", id: "bruno-bot" })).toBe(true);
+    expect(isGoverned(facts, salesPeople, { kind: "bot", id: "billing" })).toBe(false);
+    expect(isGoverned(facts, { kind: "group", id: "sales", scope: "bots-all" }, { kind: "person", id: "bruno" })).toBe(false);
+  });
+
+  it("stops while the group is archived", () => {
+    const at = world();
+    const link = linkRecord({ from: salesPeople, to: { kind: "bot", id: "billing" }, grantedBy: "gina" });
+    expect(linkStatus(link, factsOf(at), "owners", 100)).toEqual({ status: "active" });
+    at.archived.add("sales");
+    expect(linkStatus(link, factsOf(at), "owners", 100)).toEqual({ status: "paused", reason: "no-group" });
+  });
+});
