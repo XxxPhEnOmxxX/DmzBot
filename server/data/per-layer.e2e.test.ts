@@ -25,8 +25,8 @@ const open = async (cookie: string, title: string) => {
   expect(made.status, JSON.stringify(made.body)).toBe(201);
   return (made.body as Any).task.threadId as string;
 };
-const turnOf = async (cookie: string, threadId: string): Promise<Tool> => {
-  const { status, body } = await server.answer("POST", "/api/testing/internal-capability", cookie, { "x-dmzbot-test-capability": KEY }, { botId: bot.id, threadId, kind: "data" });
+const turnOf = async (cookie: string, threadId: string, botId = bot.id): Promise<Tool> => {
+  const { status, body } = await server.answer("POST", "/api/testing/internal-capability", cookie, { "x-dmzbot-test-capability": KEY }, { botId, threadId, kind: "data" });
   expect(status, JSON.stringify(body)).toBe(201);
   return async (name, args) => {
     const got = await server.answer("POST", "/api/internal/data/mcp", undefined, { authorization: `Bearer ${(body as Any).token}` }, { method: "tools/call", params: { name, arguments: args } });
@@ -139,6 +139,36 @@ describe("the Data tab", () => {
       expect([rows.status, JSON.stringify(rows.body).includes(OF_A)]).toEqual([404, false]);
     }
     expect((await server.answer("GET", `/api/bots/${bot.id}/data`, personA)).status).toBe(400);
+  });
+});
+
+describe("a room's bots with data", () => {
+  const list = async (cookie: string | undefined, groupId: string) => {
+    const got = await server.answer("GET", DATA_ROUTES.room(groupId), cookie);
+    return [got.status, got.body];
+  };
+  const notThere = [404, { error: "no such channel" }];
+
+  it("are those with tables in the room's own layer, for whoever reads the room", async () => {
+    for (const cookie of [personA, personB, manager]) expect(await list(cookie, room.id)).toEqual([200, { bots: [bot.id] }]);
+    expect(await list(manager, "never-was")).toEqual(notThere);
+    expect((await list(undefined, room.id))[0]).toBe(401);
+  });
+
+  it("are not told to whoever does not read the room, even one who manages its bots, and a loaded table without a card counts", async () => {
+    const owner = server.ownerCookie();
+    const make = async (name: string) => ((await server.answer("POST", "/api/bots", owner, {}, { name, visibility: "everyone" })).body as Any).bot;
+    const kept = await make("Kept"), other = await make("Idle");
+    const made = await server.answer("POST", "/api/groups", owner, {}, { name: "Kept room", memberIds: [kept.id, other.id] });
+    expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
+    const closed = (made.body as Any).group;
+    const people = ((await server.answer("GET", "/api/team/people", owner)).body as Any).people as Any[];
+    const me = ((await server.answer("GET", "/api/identity/me", personA)).body as Any).person;
+    const key = people.find((person) => person.email === me.email)!.key;
+    await works((await turnOf(owner, closed.threadId, kept.id))("data_sql", { sql: "CREATE TABLE loaded AS SELECT 1 AS n" }));
+    expect((await server.answer("PATCH", `/api/bots/${kept.id}`, owner, {}, { visibility: { people: [key] } })).status).toBe(200);
+    expect(await list(personA, closed.id)).toEqual([200, { bots: [kept.id] }]);
+    for (const cookie of [personB, manager]) expect(await list(cookie, closed.id)).toEqual(notThere);
   });
 });
 
