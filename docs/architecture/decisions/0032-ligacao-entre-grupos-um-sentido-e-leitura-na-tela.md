@@ -17,7 +17,7 @@ O item 1.2 da ADR 0023 diz que a ligação grupo→grupo vale “nos dois sentid
 ## Decisão
 
 1. A ligação entre os bots de dois grupos tem **um sentido**: o grupo que pede e o grupo que atende. Mão dupla são duas ligações.
-2. Os responsáveis dos dois grupos, e dos grupos acima deles, leem **cada pedido e a resposta final** escrita para ele, na própria tela da ligação. Não há sala nova nem audiência nova.
+2. Os responsáveis dos dois grupos, e dos grupos acima deles, leem **cada pedido e a resposta final** escrita para ele, na própria tela da ligação. Não há sala nova nem audiência nova. A “sala dos responsáveis de uma ligação entre grupos”, que a linha de emenda da [ADR 0011](0011-dados-por-pessoa-no-modo-servidor.md) cita a partir da ADR 0023, deixa de existir.
 3. Essa leitura vem só da responsabilidade: nenhuma permissão a dá (ADR 0011). Atividade, ferramentas, anexos e o resto da conversa que atende não saem dela.
 
 O item 1 foi confirmado pelo usuário. Os itens 2 e 3 foram decididos pelo orquestrador, por delegação do usuário, e a L10 os entrega.
