@@ -114,6 +114,13 @@ describe("rooms follow their group's coordinator", () => {
     expect(w.lines).toEqual([{ threadId: "common-thread", name: "notice: NEW coordinates the group now, so it leads this room in place of OLD." }]);
   });
 
+  it("leaves a group's room on automatic when somebody chose it", () => {
+    const picked = room("picked", ["old", "new"], { kind: "auto" }, { defaultKind: "unit", unitId: "sales", responderChosen: true });
+    const w = world([picked]);
+    w.rooms.coordinatorChanged("sales", undefined, lead);
+    expect(picked.defaultResponder).toEqual({ kind: "auto" });
+  });
+
   it("never changes who is in another group's room", () => {
     const theirs = room("theirs", ["old"], { kind: "member", botId: "old" }, { defaultKind: "unit", unitId: "ops" });
     const w = world([theirs]);
