@@ -115,7 +115,7 @@ describe("a card several people read", () => {
     });
     expect(routine.status, JSON.stringify(routine.body)).toBe(201);
     const launched = await launchedBy(() => server.answer("POST", `/api/routines/${(routine.body.routine as { id: string }).id}/run`, writer));
-    const socket = connect(launched.askSocket, () => socket.write(`${JSON.stringify({ t: "ask", id: randomUUID(), tool: "Bash", input: { command: "echo hi" } })}\n`));
+    const socket = connect(launched.askSocket, () => socket.write(`${JSON.stringify({ t: "ask", id: randomUUID(), kind: "question", tool: "ask_user", input: { question: "Which inbox?" } })}\n`));
     socket.on("error", () => {});
     let at = "", copy: Line | undefined;
     await expect.poll(async () => {
@@ -131,7 +131,8 @@ describe("a card several people read", () => {
         expect([answer.status, answer.body.error]).toEqual([404, "no such conversation"]);
       }
     }
-    expect((await respond(writer, at, copy!.card!.requestId!)).status).toBe(200);
+    const mine = await server.answer("POST", `/api/threads/${at}/respond`, writer, {}, { requestId: copy!.card!.requestId!, behavior: "answer", message: "Work" });
+    expect(mine.status, JSON.stringify(mine.body)).toBe(200);
   }, 90_000);
 
   /** A bot of its own: the turns the tests above leave running hold the shared one. */

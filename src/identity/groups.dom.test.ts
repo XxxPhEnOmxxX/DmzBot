@@ -530,6 +530,7 @@ describe("the group's room", () => {
     serve(view({}, { room: true }), [{ match: "/api/groups/default", method: "POST", body: { group: room, created: true } }]);
     await mount();
     await open("Sul");
+    expect(host.textContent).toContain("Whoever joins the group later reads the whole history of its room.");
     await click(buttonText(host, "Open room"));
     expect(writes()).toEqual([expect.objectContaining({ path: "/api/groups/default", body: { kind: "unit", unitId: "u1" } })]);
     expect(dispatch.mock.calls.map(([action]) => action)).toEqual([{ type: "groupPatched", group: room }, { type: "select", id: "r1" }]);
@@ -542,3 +543,38 @@ describe("the group's room", () => {
     expect(buttonText(host, "Open room")).toBeNull();
   });
 });
+
+describe("moving a whole group inside another", () => {
+  const two = () => view({ structure: true }, { people: [] });
+  const dialog = () => document.querySelector('[role="alertdialog"]');
+  const writesOf = () => writes().filter((call) => call.method === "PATCH");
+  const moveCaixaToTop = { match: "/api/org/units/u2", method: "PATCH", body: { ok: true } };
+
+  it("asks first, naming what its bots get, and asks nothing when they get nothing", async () => {
+    const units = two();
+    units.units.push({ id: "u3", parentId: null, name: "Norte", label: "", defaultLevel: "chat", manages: true });
+    serve(units, [{ match: "/api/org/units/u2/gains?parent=u3", body: { gains: ["crm"] } }, moveCaixaToTop]);
+    await mount();
+    await open("Caixa");
+    await choose("Inside", "u3");
+    await click(buttonText(host, "Save"));
+    expect(dialog()!.textContent).toContain("Move Caixa into Norte?");
+    expect(dialog()!.textContent).toContain("also get: crm.");
+    expect(writesOf()).toEqual([]);
+    await click([...dialog()!.querySelectorAll<HTMLButtonElement>("button")].at(-1)!);
+    expect(writesOf()).toEqual([expect.objectContaining({ path: "/api/org/units/u2" })]);
+  });
+
+  it("saves at once when nothing is gained", async () => {
+    const units = two();
+    units.units.push({ id: "u3", parentId: null, name: "Norte", label: "", defaultLevel: "chat", manages: true });
+    serve(units, [moveCaixaToTop]);
+    await mount();
+    await open("Caixa");
+    await choose("Inside", "u3");
+    await click(buttonText(host, "Save"));
+    expect(dialog()).toBeNull();
+    expect(writesOf()).toHaveLength(1);
+  });
+});
+

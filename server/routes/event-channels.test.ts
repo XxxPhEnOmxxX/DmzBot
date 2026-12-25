@@ -452,7 +452,7 @@ describe("running a channel", () => {
     channels.setState(id, "watching");
     host.intake.take(id, { body: JSON.parse(event()), header: () => undefined, headers: [] });
     expect(await as(maker)("GET", `/${id}/trail`)).toMatchObject({ body: { lines: [{ effect: "would-wake", why: null, count: 1 }], more: false } });
-    expect((await as(maker)("DELETE", `/${id}?what=history&revision=1`)).body).toMatchObject({ confirm: { title: { key: "eventChannel.card.title.delete.history" }, asks: [{ key: "eventChannel.card.case.delete.history" }] } });
+    expect((await as(maker)("DELETE", `/${id}?what=history&revision=1`)).body).toMatchObject({ confirm: { title: { key: "eventChannel.card.title.delete.history" }, asks: [{ key: "eventChannel.card.case.delete.history.tables" }] } });
     expect((await as(maker)("DELETE", `/${id}?what=channel&revision=1`)).body).toMatchObject({ confirm: { asks: [{ key: "eventChannel.card.case.delete" }] } });
     expect((await as(maker)("DELETE", `/${id}?what=history&revision=1&confirmed=true`)).status).toBe(200);
     expect((await as(maker)("GET", `/${id}/trail`)).body).toEqual({ lines: [], more: false });

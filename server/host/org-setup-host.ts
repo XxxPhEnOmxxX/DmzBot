@@ -116,8 +116,13 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   /** What entering `to` brings a bot, by the names the card, the dialog and the Audit log say. */
   const gains = (botId: string, from: string | null, to: string) =>
     grants.gains(botId, lineOf(from), lineOf(to)).map((resource) => resource.slice(resource.indexOf(":") + 1));
+  const gainsUnder = (unitId: string, parentId: string) => [...new Set(deps.store().bots.flatMap((bot) => {
+    const line = lineOf(staged.has(bot.id) ? staged.get(bot.id) : bot.unitId), at = line.indexOf(unitId);
+    return at < 0 ? [] : grants.gains(bot.id, line, [...line.slice(0, at + 1), ...lineOf(parentId)]);
+  }))].map((resource) => resource.slice(resource.indexOf(":") + 1));
   const host = createOrgHost({
     gains,
+    gainsUnder,
     contexts,
     defaults,
     contextWritten: announce,
@@ -125,7 +130,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     manages: deps.identity.manages,
     people: deps.identity.people,
     reach,
-    botUnit: (botId) => deps.store().bot(botId)?.unitId,
+    botUnit: (botId) => (staged.has(botId) ? staged.get(botId) ?? undefined : deps.store().bot(botId)?.unitId),
     roomFor: (person, unitId) => unitReaders(unitId).includes(person) && deps.identity.people.permissionsOf(person)?.has("rooms.create") === true && deps.store().bots.some((bot) => bot.unitId === unitId && !bot.hidden && !bot.defaultBot),
     botsIn: (unitId) => deps.store().bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unitId).length,
     movable: (person) => {
@@ -273,6 +278,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     managesUnit: (person, unitId) => deps.identity.manages.managesUnit(person, unitId),
     moved: (person, bot, to, from) => void host.moveBot(person, bot, to, from),
     gains,
+    gainsUnder,
     record,
     // Opening a bot to the subgroups moves no version, so every change here is told.
     changed: told,
