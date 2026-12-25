@@ -3,6 +3,7 @@
 import { approvalModeWidens, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { delegatedApprovalMode } from "../auto-approve.ts";
 import { chiefLevel } from "../chief-level.ts";
+import { coordinates } from "../unit-chief.ts";
 import type { HandoffView, RoomAddress } from "../coordinator.ts";
 import type { BotRecord, Store } from "../store.ts";
 
@@ -30,18 +31,21 @@ const MAX_HOPS = 32;
 export function createDelegatedLevel(deps: DelegatedLevelDeps) {
   const { store } = deps;
 
-  /** The nearest Chief conversation at or above `from`: its own, or one that handed it the work, however deep. Security
-   * invariant: a level never crosses a hop the department bridge alone allowed, anywhere between that Chief and `target`. */
+  /** The nearest Chief conversation at or above `from`: its own, or one that handed it the work, however deep. With none,
+   * the nearest of a group coordinator whose branch holds `target` and every bot between them (ADR 0033). Security invariant: a level never
+   * crosses a hop the department bridge alone allowed, anywhere between that bot and `target`. */
   function chiefAbove(from: Hop | undefined, target: BotRecord): { chief: BotRecord; threadId: string } | undefined {
-    let hop = from, below = target;
+    let hop = from, below = target, coordinator: { chief: BotRecord; threadId: string } | undefined;
+    const passed = [target];
     for (let steps = 0; hop && steps < MAX_HOPS; steps++) {
       const bot = store.bot(hop.botId);
-      if (bot && deps.bridged(bot, below)) return undefined;
+      if (bot && deps.bridged(bot, below)) return coordinator;
       if (bot && chiefLevel(bot)) return { chief: bot, threadId: hop.threadId };
-      if (bot) below = bot;
+      if (bot && !coordinator && bot.id !== target.id && passed.every((one) => coordinates(bot, one) || one.id === bot.id)) coordinator = { chief: bot, threadId: hop.threadId };
+      if (bot) passed.push(below = bot);
       hop = hop.parentId ? deps.node(hop.parentId) : undefined;
     }
-    return undefined;
+    return coordinator;
   }
 
   /** The level work `from` hands `target` comes down with, or null to keep `own`. */
@@ -71,7 +75,7 @@ export function createDelegatedLevel(deps: DelegatedLevelDeps) {
     store.appendMessage(threadId, {
       role: "bot",
       kind: "activity",
-      tool: { name: `${name} — handed on by ${from.name}, ${via}a Chief of Staff on ${name}`, ok: true },
+      tool: { name: `${name} — handed on by ${from.name}, ${via}${chiefLevel(passed.chief) ? "a Chief of Staff" : "the group's coordinator"} on ${name}`, ok: true },
     });
   }
 
