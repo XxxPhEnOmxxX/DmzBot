@@ -58,3 +58,20 @@ Protocolo novo de agente a agente; descoberta de agentes fora da instalação; l
 ## Confirmação
 
 2026-12-24 — o usuário, depois de ler a lista completa das decisões, já com a conexão só pelo agente e a web para visualizar e configurar a estrutura: “Prossiga com as recomendações” (citação relatada pelo Chefe).
+
+## Rodada da emenda (2026-12-25)
+
+O usuário respondeu “Todas recomendações” (relatado pelo Chefe).
+
+| Q | Decisão |
+| --- | --- |
+| Q859 | “Quem pode pedir a este agente” pela web é fatia própria, depois de a ligação para bot liberar algo (L6h). |
+| Q860 | Liberar arquivos: só os que o dono apontar no aceite. |
+| Q861 | Liberar memória: tudo o que o dono tem com aquele agente, só leitura. |
+| Q862 | Nenhum outro app ganha ferramentas próprias nesta mudança. |
+| Q863 | Ligação para bot compartilhado libera apps do próprio bot, arquivos e classes, por quem o gerencia. |
+| Q864 | Apps da instalação continuam não liberáveis. |
+| Q865 | Sem efeito (ADR 0029). |
+| Q866 | Entradas de fora só aparecem na visualização. |
+| Q867 | A função “colega de outro servidor” é retirada (2026-12-25-04). |
+| Q868 | A API do bot fica como está; a documentação diz que não é para ligar uma instalação a outra. |

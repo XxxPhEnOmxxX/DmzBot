@@ -5,7 +5,8 @@ import { redactSecretsInText } from "../../shared/redact.ts";
 import { newId } from "../contracts.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 
-export type McpCardAction = McpChangeRequest["action"];
+/** The changes to a server itself; the others give access (routes/internal-mcp-release.ts). */
+export type McpServerCardAction = Exclude<McpChangeRequest["action"], "release" | "release_address">;
 export type McpChangeResult = NonNullable<McpChangeRequest["result"]>;
 /** The bot's fields for an update. Security: held in memory only, never on the card, since they can carry secrets. */
 export type McpUpdateFields = Record<string, unknown>;
@@ -19,10 +20,12 @@ export const MCP_KEY_EXPIRED = "The key expired. Ask for it again with request_c
 const RESTARTED = "DmzBot restarted, so this request expired. Ask again if you still need it.";
 
 /** The negative option is "Cancel": phones send deny only for Deny, Cancel, Dismiss or Skip. */
-const CARDS: Record<McpCardAction, { title: ServerLineKey; option: string; denied: (name: string) => string }> = {
+const CARDS: Record<McpChangeRequest["action"], { title: ServerLineKey; option: string; denied: (name: string) => string }> = {
   enable: { title: "server.mcp.card.turnOn", option: "Turn on", denied: () => "The person kept it off. Don't add it again unless they ask." },
   update: { title: "server.mcp.card.change", option: "Change", denied: (name) => `The person kept ${name} as it was. Don't change it again unless they ask.` },
   remove: { title: "server.mcp.card.remove", option: "Remove", denied: (name) => `The person kept ${name}. Don't remove it again unless they ask.` },
+  release: { title: "server.mcp.card.release", option: "Release", denied: (name) => `The person did not release ${name}. Don't ask again unless they do.` },
+  release_address: { title: "server.mcp.card.releaseAddress", option: "Release", denied: (name) => `The person did not open ${name}. Don't ask again unless they do.` },
 };
 
 const FRAMED: Record<McpChangeResult["state"], (text: string) => string> = {
@@ -39,8 +42,9 @@ export function mcpDecisionText(request: McpChangeRequest): string {
 
 type CardLine = { id: string; card?: OptionCardData };
 
-/** `manages`: whether the session answering holds connectors.manage now. */
-export type McpCardAnswer = { botId: string; threadId: string; requestId: string; behavior: string; manages?: boolean };
+/** Who is answering, as of now. `manages`: holds connectors.manage. `network`: holds agents.network. `browser`: a person's
+ * signed-in browser session, not a token. `person`: their id. */
+export type McpCardAnswer = { botId: string; threadId: string; requestId: string; behavior: string; manages?: boolean; network?: boolean; browser?: boolean; person?: string };
 
 export interface McpRequestOptions {
   store: {
@@ -48,7 +52,7 @@ export interface McpRequestOptions {
     appendMessage(threadId: string, message: { role: "bot"; kind: "options"; card: OptionCardData; from?: RequestFrom }): { id: string };
     patchMessage(threadId: string, messageId: string, patch: { card: OptionCardData }): unknown;
   };
-  apply(request: McpChangeRequest, fields?: McpUpdateFields): Promise<McpApplied>;
+  apply(request: McpChangeRequest, fields?: McpUpdateFields, person?: string): Promise<McpApplied>;
   /** Hands the decision to the turn parked on this card; false when none took it. */
   answer(threadId: string, messageId: string, text: string): boolean;
   decide(row: { threadId: string; requestId: string; botId: string; summary: string; decision: Decision }): void;
@@ -98,8 +102,13 @@ export class McpRequestService {
     if (args.behavior !== "allow" && args.behavior !== "deny") return { status: 400, body: { error: `Answer with ${card.options.join(" or ")}.` } };
     const duplicate = Boolean(card.answered || card.dismissed || card.expired);
     // Security: whoever answers, not whoever asked or whose chat it is, holds the permission now. The card stays for them.
-    if (args.behavior === "allow" && !duplicate && args.manages !== true && this.options.needsManager?.(request)) {
-      return { status: 403, body: agentPermissionRefusal("connectors.manage") };
+    if (args.behavior === "allow" && !duplicate) {
+      const giving = request.action === "release" || request.action === "release_address";
+      const permission = request.action === "release_address" ? "agents.network" : "connectors.manage";
+      const holds = request.action === "release_address" ? args.network : args.manages;
+      if (holds !== true && (giving || this.options.needsManager?.(request))) return { status: 403, body: agentPermissionRefusal(permission) };
+      // Giving access is a person's own act in the app, never a script's holding their token.
+      if (giving && args.browser !== true) return { status: 403, body: agentPermissionRefusal(permission) };
     }
     let settled = request;
     if (!duplicate) {
@@ -107,7 +116,7 @@ export class McpRequestService {
       this.resolving.add(request.requestId);
       let result: Settled | "busy";
       try {
-        result = await this.resultOf(args.threadId, request, args.behavior);
+        result = await this.resultOf(args.threadId, request, args.behavior, args.person);
       } finally {
         this.resolving.delete(request.requestId);
       }
@@ -141,12 +150,12 @@ export class McpRequestService {
     return true;
   }
 
-  private async resultOf(threadId: string, request: McpChangeRequest, behavior: "allow" | "deny"): Promise<Settled | "busy"> {
+  private async resultOf(threadId: string, request: McpChangeRequest, behavior: "allow" | "deny", person?: string): Promise<Settled | "busy"> {
     if (behavior === "deny") return { state: "denied", text: CARDS[request.action].denied(request.name) };
     if (this.lost(request)) return this.restarted(threadId);
     let applied: McpApplied;
     try {
-      applied = await this.options.apply(request, this.held.get(request.requestId));
+      applied = await this.options.apply(request, this.held.get(request.requestId), person);
     } catch (error) {
       applied = { state: "failed", text: error instanceof Error ? error.message : String(error), note: serverLine(this.language(threadId), "server.mcp.card.failed") };
     }
