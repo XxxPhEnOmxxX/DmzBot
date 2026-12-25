@@ -11026,7 +11026,11 @@
       "settings.addresses.dataPlaceholder": "720f2f5aff6232a3ce4120a6e903adec5c8201ff64ea9b8cf3cd16c9340b02ab",
       "settings.addresses.mcpPlaceholder": "8c07df08dfe2b98017b285b04746f72c3e62bf2d4a8edcdde2cdb6ca9056b672",
       "settings.addresses.pollPlaceholder": "06b28761387c454d7a58dcb4fcad3400ab061a976116e755f3e5dbf78f465554",
-      "team.coordination.unreadBot": "ca23615a79d7849e134a3bc53f957d48be2b72c29659772dea873a9f02d063f8"
+      "team.coordination.unreadBot": "ca23615a79d7849e134a3bc53f957d48be2b72c29659772dea873a9f02d063f8",
+      "room.data.bot": "41e35ba1a1fd8b4cdc7f899b3b8f9442a7542f445170e8782e219732cc25c10f",
+      "room.data.empty": "b2509c5aa55360f55c0bac5037d42bfbc96bf929d4efbfd4b52fcf3cecdb8cac",
+      "room.panel.data": "cec3a9b89b2e391393d0f68e4bc12a9fa6cf358b3cdf79496dc442d52b8dd528",
+      "room.data.retry": "d8b8392e2c542950ca64867168e4ef87d4ad606882d5898f826b51c6d553988f"
     }
   }
 }

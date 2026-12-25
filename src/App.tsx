@@ -27,13 +27,13 @@ import { anySidePanel, botPanelFloats, panelsMovingSidebar, sidebarFoldsForPanel
 import { preloadConnectedApps } from "@/lib/connected-apps";
 import {
   ActivityPanel, AnnouncementsPage, BotSettingsDialog, ComputerPanel, InboxPanel, InspectorPanel, KeyboardShortcutsModal,
-  PluginsPanel, preloadScreens, PublishedAppsPage, SkillBurgersPage, RoomPanel, SettingsModal, TeamFilesPage, TeamMapPage, TriggersPage,
+  PluginsPanel, preloadScreens, PublishedAppsPage, SkillBurgersPage, RoomDataPanel, RoomPanel, SettingsModal, TeamFilesPage, TeamMapPage, TriggersPage,
 } from "@/components/lazy-screens";
 import {
   ForkPanel, GroupView, NoEngines, RoomFeedView, WebPanelPage,
 } from "@/components/lazy-views";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { closeRoomPanel, useRoomPanelShown } from "@/lib/room-panel";
+import { closeRoomPanel, useRoomData, useRoomPanelShown } from "@/lib/room-panel";
 import { closeAppPreview, useAppPreview } from "@/lib/app-preview";
 import { closeFilePreview, previewHoldsChatSide, useFilePreview } from "@/lib/file-preview";
 import { NotificationRail, NotificationsPanel } from "@/components/NotificationsPanel";
@@ -155,6 +155,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   // A thread opened from a room's feed sits beside it while both fit, and takes the feed's place when they don't.
   const feedThreadFull = useFeedThreadFull(group && roomFeed && sidebarInline && forkPanel?.kind === "group" && forkPanel.ownerId === group.id ? forkPanel.threadId : null);
   const roomPanelOpen = useRoomPanelShown({ group, state: { selectedId, activeView, settingsOpen }, simple: !advanced });
+  const roomData = useRoomData();
   const appPreview = useAppPreview();
   const filePreview = useFilePreview();
   const previewBeside = previewHoldsChatSide(activeView, appPreview, filePreview);
@@ -373,8 +374,9 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       <AppPreviewPanel />
       <FilePreviewPanel threadId={group?.threadId ?? bot?.threadId} />
       {forkPanel && sidebarInline && !feedThreadFull && <ForkPanel />}
-      {!forkPanel && roomPanelOpen && group && (
-        <RoomPanel key={`room:${group.id}`} group={group} overlay={notificationFeed && notificationsOpen && !twoSidePanelsFit} />
+      {(!forkPanel || roomData) && roomPanelOpen && group && (
+        roomData ? <RoomDataPanel key={`room-data:${group.id}`} group={group} data={roomData} overlay={notificationFeed && notificationsOpen && !twoSidePanelsFit} />
+          : <RoomPanel key={`room:${group.id}`} group={group} overlay={notificationFeed && notificationsOpen && !twoSidePanelsFit} />
       )}
       {!forkPanel && inspectorOpen && bot && !isPlaceId(bot.id) && <InspectorPanel key={bot.threadId} bot={bot} />}
       {activityOpen && bot && !isPlaceId(bot.id) && <ActivityPanel key={`activity:${bot.id}`} bot={bot} />}
