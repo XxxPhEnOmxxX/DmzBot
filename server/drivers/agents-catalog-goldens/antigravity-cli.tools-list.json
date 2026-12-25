@@ -1478,6 +1478,9 @@
               "every_reset"
             ]
           },
+          "mandate": {
+            "type": "object"
+          },
           "for_bot_id": {
             "type": "string"
           }

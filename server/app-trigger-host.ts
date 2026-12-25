@@ -60,6 +60,8 @@ export interface InternalTriggerContext {
   /** A run a webhook or app event started, or work one handed on. */
   outsideDriven: () => boolean;
   canCommit: () => boolean;
+  /** Each listed automation with its mandate, where the person of this turn is its responsible. */
+  mandated?<T extends { id: string }>(list: readonly T[]): T[];
   /** Whether this turn may know of the routine: on a Team Cloud one that lives in someone's private chat only in theirs. */
   routineShown?: (routine: Routine) => boolean;
   automationKnown: (item: { createdBy?: string; groupId?: string }) => boolean;
@@ -214,6 +216,10 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
       webhooks: deps.webhooks.list().filter(context.automationKnown).map((webhook) => context.seen.automation(webhook)), appTriggers: manager.list().filter(context.automationKnown).map((trigger) => context.seen.automation(trigger)),
       runs: deps.routines().listRuns().filter((run) => context.seen.run(run)), timeZone: deps.timeZone(), now: Date.now(),
     }), context.followUp);
+    if (context.mandated) {
+      if (listing.triggers) listing.triggers = context.mandated(listing.triggers);
+      if (listing.trigger) listing.trigger = context.mandated([listing.trigger])[0];
+    }
     const shown = listing.trigger;
     if (url.searchParams.get("includeAddress") !== "1" || !shown) return json(res, 200, listing);
     if (shown.kind !== "webhook") return json(res, 200, { ...listing, trigger: { ...shown, addressRefused: "Only an automation another app sends to (a webhook) has an address." } });
