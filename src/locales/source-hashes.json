@@ -11134,7 +11134,9 @@
       "agentLinks.settings.policy.nobodyHelp": "1e638592ae23c2f548f3dc316a66d35f544df5b1c0fd271dc5d32af051bc5821",
       "agentLinks.settings.rounds": "0a69b539711dd0b68ca2143f5cefbd276305670b5bb14d24fa6455fe177105f7",
       "agentLinks.settings.roundsHelp": "215aa3036bfa9a2711d7419d4da8902fcefd36c8a8526687ab064ca57f9d6842",
-      "agentLinks.settings.roundsError": "e19214dd174e5e1c1cab52092a1197ebb449ac916685d5ba005fd7785a409c72"
+      "agentLinks.settings.roundsError": "e19214dd174e5e1c1cab52092a1197ebb449ac916685d5ba005fd7785a409c72",
+      "agentLinks.group": "6969c765fff3420c060756a8ec65dcba2f319bbba0a830433b277b402426bc89",
+      "agentLinks.standing.pausedGroup": "4725604c21615e9012e6d1926c1b11598a2b66ae5648401b677f9c977414ed5e"
     }
   }
 }

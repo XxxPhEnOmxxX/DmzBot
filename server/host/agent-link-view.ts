@@ -21,6 +21,7 @@ export interface AgentLinkViewHostDeps {
   announce(personId: string, link: AgentLink, news: "paused" | "resumed" | "ended"): void;
   people: Pick<PeopleDirectory, "everyone" | "canManageBots">;
   manages?: LinkFactsDeps["manages"];
+  org?: LinkFactsDeps["org"];
   appHeld?: LinkFactsDeps["appHeld"];
   /** Reads a person's connected apps, so a release is judged by what they hold now. */
   readApps?(personKey: string): Promise<void>;
@@ -32,16 +33,18 @@ export interface AgentLinkViewHostDeps {
 }
 
 export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps): RouteHandler {
-  const facts = linkFacts({ people: deps.people, bot: (id) => deps.bots().find((one) => one.id === id), manages: deps.manages, appHeld: deps.appHeld });
+  const facts = linkFacts({ people: deps.people, bot: (id) => deps.bots().find((one) => one.id === id), manages: deps.manages, org: deps.org, appHeld: deps.appHeld });
 
-  /** The newest conversation that answers each link. */
+  /** The conversation that answers each link and was used last: a group's link has one per agent that asks. */
   const conversations = () => {
-    const found = new Map<string, { botId: string; threadId: string; lastAt?: number; createdAt: number }>();
+    const found = new Map<string, { botId: string; threadId: string; lastAt?: number; usedAt: number }>();
     for (const bot of deps.bots()) {
       for (const task of deps.tasks(bot.id)) {
         const linkId = task.openedBy?.kind === "link" ? task.openedBy.linkId : undefined;
-        if (!linkId || (found.get(linkId)?.createdAt ?? -1) >= task.createdAt) continue;
-        found.set(linkId, { botId: bot.id, threadId: task.threadId, lastAt: deps.lastAt(task.threadId), createdAt: task.createdAt });
+        if (!linkId) continue;
+        const lastAt = deps.lastAt(task.threadId), usedAt = lastAt ?? task.createdAt;
+        if ((found.get(linkId)?.usedAt ?? -1) >= usedAt) continue;
+        found.set(linkId, { botId: bot.id, threadId: task.threadId, lastAt, usedAt });
       }
     }
     return found;
@@ -90,6 +93,7 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps): RouteHandl
           facts, policy: settings().policy, rounds: settings().rounds, now: Date.now(),
           nameOfPerson: (id) => deps.people.everyone().find((person) => person.id === id)?.name ?? null,
           botName: (id) => { const one = bot(id); return one && !defaultBotPerson(one) ? one.name : null; },
+          groupName: (id) => deps.org?.read().units.get(id)?.name ?? null,
           conversation: (link) => answering.get(link.id) ?? null,
           refusals,
         }),

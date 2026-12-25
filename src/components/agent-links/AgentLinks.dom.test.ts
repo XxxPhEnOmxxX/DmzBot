@@ -51,6 +51,14 @@ describe("the list of links", () => {
     expect(host.querySelector("button")).toBeNull();
   });
 
+  it("names a group as a group, shows it on a member's own agent, and says why an archived one stopped", () => {
+    const group = link({ id: "g1", from: { kind: "group", name: "Sales", mine: false, member: true }, to: { kind: "bot", name: "Invoices", botId: "billing", mine: false }, conversation: undefined, refusals: undefined, lastUsedAt: undefined });
+    expect(show([group])).toContain("Group Sales → Invoices");
+    expect(show([{ ...group, standing: { status: "paused", reason: "no-group" } }])).toContain("Paused: the group was archived");
+    expect(linksOfBot([group], { id: "mine-bot" }, true).map((one) => one.id)).toEqual(["g1"]);
+    expect(linksOfBot([{ ...group, from: { kind: "group", name: "Sales", mine: false } }], { id: "mine-bot" }, true)).toEqual([]);
+  });
+
   it.each([
     [{ status: "pending", reason: "awaiting-grant" }, "Waiting to be accepted"],
     [{ status: "pending", reason: "awaiting-admin" }, "Waiting for an admin"],

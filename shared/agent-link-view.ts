@@ -12,6 +12,8 @@ export interface LinkViewEnd {
   botId?: string;
   /** Whether the viewer speaks for this end. */
   mine: boolean;
+  /** A group's people the viewer is one of. */
+  member?: true;
 }
 
 export interface LinkView {

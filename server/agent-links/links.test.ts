@@ -56,6 +56,12 @@ describe("invite and accept", () => {
       .toMatchObject({ ok: true, link: { state: "active", grantedBy: "gina" } });
   });
 
+  it("takes a group's people only as who asks, never as who is asked", () => {
+    const people = { kind: "group" as const, id: "sales", scope: "people" as const };
+    expect(service().request("sam", { from: bot("billing"), to: people, can: ["ask"] })).toEqual({ ok: false, reason: "group-asks-only" });
+    expect(service().request("gina", { from: person("gina"), to: people, can: ["ask"] })).toEqual({ ok: false, reason: "group-asks-only" });
+  });
+
   it("refuses who speaks for neither end", () => {
     expect(service().request("sam", { from: person("ana"), to: person("bruno"), ...terms })).toEqual({ ok: false, reason: "not-yours" });
   });
