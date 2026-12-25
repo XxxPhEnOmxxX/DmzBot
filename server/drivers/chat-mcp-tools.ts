@@ -19,6 +19,8 @@ import { chatImage, type ChatImagePart } from "./chat-images.ts";
 import { CALL_TOOL, DESCRIBE_TOOL, SEARCH_TOOL, ToolDirectory, directoryCallTarget, isDirectoryTool, type CatalogTool, type DirectoryResult } from "../mcp-directory.ts";
 import { AppObserver, modelVisible, withUiExtension } from "../mcp-app-observer.ts";
 import { appMountFor, mcpStdioServer } from "../mcp-gate-config.ts";
+import { askMcpDoor } from "../mcp-door.ts";
+import { markOutside } from "../records-block.ts";
 import { REMOTE_MCP_STARTUP_MS, remoteMcpSpec, sameRemoteServerKey } from "../mcp-http.ts";
 import { MAX_MCP_SERVERS_TOTAL } from "../mcp-registry.ts";
 import { startSlots } from "../start-slots.ts";
@@ -78,7 +80,7 @@ export interface ChatToolSession {
 type Server = { command: string; args: string[]; env: Record<string, string> };
 /** `required`: a server the turn must not run without (see `mustHave` in mountChatTools). */
 type RegisteredTool = { client: ChatMcpTransport; server: string; launch: string; builtInBrowser: boolean; agents: boolean; required: boolean; name: string; schema: ValidateFunction; searched: boolean;
-  /** The server marks the call as changing nothing (MCP `annotations.readOnlyHint`), so ending it early has no effect. */ readOnly?: boolean;
+  /** The server marks the call as changing nothing (MCP `annotations.readOnlyHint`), so ending it early has no effect. */ readOnly?: boolean; destructive?: boolean;
   /** DmzBot's own Email server: it holds its send for the person, so this gate does not ask too. */ builtInEmail?: boolean };
 function chatToolName(server: string, tool: string): string {
   return `${server}_${tool}`.toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 64) || "mcp_tool";
@@ -617,7 +619,7 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
         (Object.keys(constraints).length ? " Additional argument constraints (validated before execution): " + JSON.stringify(constraints) : "");
       const name = listedAs.get(origin.client)?.get(tool.name) ?? uniqueName(chatToolName(origin.server, tool.name), (candidate) => reserved.has(candidate)
         || registered.has(candidate) || staged.some((entry) => entry.definition.function.name === candidate));
-      staged.push({ tool: { ...origin, name: tool.name, schema, readOnly: object(tool.annotations) && tool.annotations.readOnlyHint === true }, definition: { type: "function", function: { name, description, parameters } } });
+      staged.push({ tool: { ...origin, name: tool.name, schema, readOnly: object(tool.annotations) && tool.annotations.readOnlyHint === true, destructive: object(tool.annotations) && tool.annotations.destructiveHint === true }, definition: { type: "function", function: { name, description, parameters } } });
     }
     if (Buffer.byteLength(JSON.stringify([...definitions, ...staged.map((entry) => entry.definition)])) > CATALOG_BYTES) throw new Error("MCP tool catalog exceeds the 1MB limit");
     for (const { tool, definition } of staged) {
@@ -850,7 +852,16 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
     }
     return registered.get(name)?.readOnly === true;
   };
+  /** A server the person added: the harness decides each call of it (mcp-door.ts), and what it answers is data. */
+  const personsOwn = (tool: RegisteredTool) => !tool.agents && !tool.builtInBrowser && !tool.builtInEmail && Object.hasOwn(integrations?.custom ?? {}, tool.server);
   const run = async (tool: RegisteredTool, args: Record<string, unknown>, callSignal: AbortSignal): Promise<ChatToolResult> => {
+    const door = personsOwn(tool) ? integrations?.mcpDoor : undefined;
+    if (door) {
+      const refused = await askMcpDoor(door, { server: tool.server, tool: tool.name, arguments: args, readOnlyHint: tool.readOnly === true, destructiveHint: tool.destructive === true,
+        aliases: merged.find((group) => group.server === tool.server)?.same ?? [] }, AbortSignal.any([signal, callSignal]));
+      if (signal.aborted || callSignal.aborted) { await close(); throw aborted(); }
+      if (refused) return { ok: false, text: refused };
+    }
     try {
       const result = await tool.client.call("tools/call", { name: tool.name, arguments: args }, AbortSignal.any([signal, callSignal]), callTimeoutMs, true, undefined, tool.readOnly === true);
       if (signal.aborted || callSignal.aborted) throw aborted();
@@ -859,13 +870,14 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
       const parts: string[] = [];
       const images: ChatImagePart[] = [];
       let unsupported = 0;
-      for (const item of result.content) {
+      const answered = door ? markOutside(result, tool.server) : result;
+      for (const item of answered.content as unknown[]) {
         if (!object(item) || typeof item.type !== "string" || (item.type === "text" && typeof item.text !== "string")) throw new Error("MCP tool returned invalid content; execution outcome may be uncertain");
         if (item.type === "text") parts.push(item.text as string);
         else if (computerUse && item.type === "image") images.push(chatImage(item));
         else unsupported += 1;
       }
-      if (result.structuredContent !== undefined) parts.push(JSON.stringify(result.structuredContent));
+      if (answered.structuredContent !== undefined) parts.push(JSON.stringify(answered.structuredContent));
       if (unsupported) parts.unshift(`[${unsupported} unsupported MCP content item(s) omitted. The operation may have taken effect, but its full result cannot be represented; inspect its state before retrying.]`);
       const body = parts.join("\n") || (images.length ? "Screenshot captured." : "(empty result)");
       const hint = tool.builtInBrowser ? loopbackNavigationHint(tool.name, args, body) : "";

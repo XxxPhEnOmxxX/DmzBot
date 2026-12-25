@@ -202,6 +202,8 @@ export interface BotCreateResponse<Message = WireMessage> {
   bot: WireBot & { messages: Message[]; activeLeafId: string | null };
   /** It was made but something after that didn't take; each in plain words. */
   warnings?: string[];
+  /** Routines it arrived with, still paused: the person chooses each one's mandate to turn it on (ADR 0021). */
+  routinesToTurnOn?: Array<{ id: string; name: string }>;
   /** Made asleep: the plan's awake limit is reached. */
   paused?: true;
 }
