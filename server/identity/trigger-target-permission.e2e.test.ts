@@ -12,7 +12,7 @@ const dump = join(folder, "spawn.json");
 const MODEL = { instanceId: "claude", model: "claude-sonnet-5-5" };
 
 let server: IdentityServer;
-let owner: string, maker: string, member: string;
+let owner: string, maker: string;
 let mine: string, chatted: string, apart: string, unshared: string;
 
 const keyOf = async (who: string) => {
