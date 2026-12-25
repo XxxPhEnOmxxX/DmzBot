@@ -39,6 +39,18 @@ describe("the step that asks what an automation may do by itself", () => {
     expect(sent()).toEqual([["/api/automations/r1/mandate", { classes: ["send-pay", "write"], native: "refused", outside: "refuse" }]]);
   });
 
+  it("offers no waiting where nothing can wait, and saves a mandate that had it as refusing", async () => {
+    fixture.view = view({ mandate: { classes: [], native: "refused", outside: "wait" }, able: { classes: true, native: true, botAsksFirst: false, wait: false } });
+    const { chooseMandate } = await import("./MandateDialog");
+    const answer = chooseMandate("xa_1", "Desk", fixture.view as never);
+    await tick();
+    expect(dialog()?.textContent).not.toContain("Waits for my approval");
+    expect(control("Is refused").checked).toBe(true);
+    press(button("Confirm"));
+    await expect(answer).resolves.toBe(true);
+    expect(sent()).toEqual([["/api/automations/xa_1/mandate", { classes: [], native: "refused", outside: "refuse" }]]);
+  });
+
   it("says no when the person cancels, and gives nothing", async () => {
     const answer = askMandate("r1", "Digest");
     await tick();

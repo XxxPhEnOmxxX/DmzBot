@@ -15,7 +15,7 @@ import { api } from "@/state/store";
 export interface MandateView {
   mandate: Mandate | null;
   responsible: { name: string | null; you: boolean };
-  able: { classes: boolean; native: boolean; botAsksFirst: boolean };
+  able: { classes: boolean; native: boolean; botAsksFirst: boolean; wait?: boolean };
 }
 
 const CLASSES = [
@@ -40,7 +40,9 @@ function MandateDialog({ name, view, tables, onSave, onClose }: { name: string; 
   const [error, setError] = useState("");
   const ref = useRef<HTMLDivElement>(null);
   useModalDialog(ref, onClose);
-  const now: Mandate = chosen ?? { classes: [], native: "refused", outside: "refuse" };
+  const waits = able.wait !== false;
+  const picked: Mandate = chosen ?? { classes: [], native: "refused", outside: "refuse" };
+  const now: Mandate = waits ? picked : { ...picked, outside: "refuse" };
   const change = (more: Partial<Mandate>) => setChosen({ ...now, ...more });
   const models = [
     { key: "read", label: t("automations.mandate.read"), off: false, classes: [] as Cls[], native: "refused" as const },
@@ -96,7 +98,7 @@ function MandateDialog({ name, view, tables, onSave, onClose }: { name: string; 
           </fieldset>
           <fieldset className="space-y-2">
             <legend className="mb-1.5 text-[12px] font-semibold uppercase tracking-wider text-ink-tertiary">{t("automations.mandate.outside")}</legend>
-            {(["refuse", "wait"] as const).map((outside) => (
+            {(waits ? (["refuse", "wait"] as const) : (["refuse"] as const)).map((outside) => (
               <label key={outside} className={row}>
                 <input type="radio" name="mandate-outside" checked={now.outside === outside} onChange={() => change({ outside })} className="mt-0.5" />{t(outside === "wait" ? "automations.mandate.wait" : "automations.mandate.refuse")}
               </label>
