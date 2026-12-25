@@ -59,6 +59,22 @@ describe("who sees which links, and what of them", () => {
     expect(views("ana", [linkRecord({ state: "ended" })])).toEqual([]);
   });
 
+  it("says what a link may write and to whom to who granted it, and to nobody else", () => {
+    const writing = (sources: ("app:gmail" | "app:googlecalendar")[], classes: ("write" | "send-pay")[], recipients?: string[]) =>
+      linkRecord({ mode: "granted", released: { sources, classes, ...(recipients ? { recipients } : {}) } });
+    const both = writing(["app:gmail", "app:googlecalendar"], ["write", "send-pay"], ["rui@acme.test"]);
+    expect(views("bruno", [both])[0]!.writes).toEqual({ actions: ["draft", "send", "event", "invite"], recipients: ["rui@acme.test"] });
+    // An event alone writes to nobody, and sending without writing does nothing on a calendar.
+    expect(views("bruno", [writing(["app:googlecalendar"], ["write"])])[0]!.writes).toEqual({ actions: ["event"], recipients: [] });
+    expect(views("bruno", [writing(["app:googlecalendar"], ["send-pay"], ["rui@acme.test"])])[0]).not.toHaveProperty("writes");
+    expect(views("bruno", [linkRecord({ mode: "granted", released: { sources: ["app:gmail"] } })])[0]).not.toHaveProperty("writes");
+    for (const viewer of ["ana", "adm"]) {
+      const seen = views(viewer, [both]);
+      expect(seen[0], viewer).not.toHaveProperty("writes");
+      expect(JSON.stringify(seen), viewer).not.toContain("rui@acme.test");
+    }
+  });
+
   it("says nothing of use where there was none", () => {
     const [view] = views("bruno", [ofBruno], { conversation: () => null, refusals: () => null });
     expect(view).not.toHaveProperty("lastUsedAt");
