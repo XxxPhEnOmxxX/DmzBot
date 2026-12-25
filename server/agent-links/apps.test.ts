@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { appsReleased, grantsFor, relayRefusal } from "./apps.ts";
+import { appCallsToHold } from "../risk-gate.ts";
+import { appsReleased, grantsFor, LINK_APPS, relayRefusal } from "./apps.ts";
 
 const call = (name: string, args: unknown = {}) => ({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } });
 const many = (...slugs: string[]) => call("COMPOSIO_MULTI_EXECUTE_TOOL", { tools: slugs.map((tool_slug) => ({ tool_slug, arguments: {} })) });
@@ -43,5 +44,12 @@ describe("what a link's turn may ask of the connected apps", () => {
     expect(grantsFor(undefined, ["googlecalendar"])).toEqual({ googlecalendar: { tools: ["GOOGLECALENDAR_EVENTS_LIST", "GOOGLECALENDAR_LIST_CALENDARS"] } });
     expect(grantsFor({ googlecalendar: { tools: ["GOOGLECALENDAR_EVENTS_LIST", "GOOGLECALENDAR_CREATE_EVENT"] } }, ["googlecalendar", "gmail"]))
       .toEqual({ googlecalendar: { tools: ["GOOGLECALENDAR_EVENTS_LIST"] } });
+  });
+
+  // A link's turn reads outside content and can answer no confirmation: a read the door held would be a read refused.
+  it("lists no read that a conversation holding changes would hold", () => {
+    const listed = Object.values(grantsFor(undefined, LINK_APPS)).flatMap((grant) => grant.tools as string[]);
+    expect(listed.length).toBeGreaterThan(2);
+    expect(appCallsToHold(listed.map((slug) => ({ slug })), "t")).toBeNull();
   });
 });
