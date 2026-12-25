@@ -35,6 +35,7 @@ function Rows({ label, links, onOpen, onRead, onAct }: RowsProps) {
         title: `${endName(link.from)} → ${endName(link.to)}`,
         meta: linkFactsLine(link),
         badge: <span data-link-standing={link.standing.status} className="ui-chip">{standingWords(link)}</span>,
+        stacked: actions.length + (at ? 1 : 0) + (link.exchange ? 1 : 0) > 2,
         ...(at || actions.length || link.exchange ? {
           actions: (
             <>

@@ -148,4 +148,12 @@ describe("the list of links", () => {
     show([between({ exchange: true })]);
     expect(named("Requests and answers")).toBeDefined();
   });
+
+  // Several buttons beside the text squeeze who asks whom into a column a word wide.
+  it("puts a row's buttons under its text once there are more than two", () => {
+    show([between({ exchange: true, actions: ["limit", "pause", "end"] })]);
+    expect(host.querySelector("li")!.className).not.toContain("sm:flex-row");
+    show([between({ actions: ["pause", "end"] })]);
+    expect(host.querySelector("li")!.className).toContain("sm:flex-row");
+  });
 });
