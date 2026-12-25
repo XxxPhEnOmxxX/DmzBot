@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { askMandate } from "@/components/mandate/MandateDialog";
 import { Pause, Play, Plus, Search, Zap } from "lucide-react";
 
-import { automationsFrom, automationSentence, automationStatus, orderAutomations, runLine, statusLine, type Automation } from "@/lib/automations";
+import { automationsFrom, automationSentence, automationStatus, orderAutomations, runAwaitingAnswer, runLine, statusLine, type Automation } from "@/lib/automations";
+import { useWaiting } from "@/lib/automation-activity";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { isRoutineProblemRun } from "@/lib/routines";
@@ -50,7 +51,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
     routinesUnreadable: s.config?.routinesUnreadable, routinesLoadState: s.routinesLoadState, hydrated: s.hydrated,
   }), sameFields), bots = useBotsApartFromTurns(), dispatch = useStoreDispatch();
   const actions = useAllAutomationActions();
-  useMinuteTick();
+  const minute = useMinuteTick();
   const appTriggers = useAppTriggers();
   const backButtonRef = useRef<HTMLButtonElement>(null);
   const focus = state.routinesFocus;
@@ -92,7 +93,12 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const showSearch = all.length >= FILTER_FROM;
   const query = showSearch ? search.trim() : "";
   const sentenceOf = (automation: Automation) => automationSentence(automation, botName(automation.botId));
-  const listed = orderAutomations(all.filter((automation) => inDepartment(automation.botId) && (!showFilter || botFilter === "all" || automation.botId === botFilter)
+  const waiting = useWaiting([state.routines, state.webhooks, state.routineRuns, appTriggers.triggers, minute]);
+  // Only what waits for an answer of this person: their waits of a mandate, and their runs that asked something.
+  const needsMe = all.filter((automation) => (waiting[automation.id]?.mine ?? 0) > 0 || Boolean(runAwaitingAnswer(automation.runs)));
+  const [onlyMine, setOnlyMine] = useState(false);
+  const needing = onlyMine && needsMe.length ? new Set(needsMe.map((automation) => automation.id)) : null;
+  const listed = orderAutomations(all.filter((automation) => (!needing || needing.has(automation.id)) && inDepartment(automation.botId) && (!showFilter || botFilter === "all" || automation.botId === botFilter)
     && matchesSearch(query, automation.name, sentenceOf(automation), botName(automation.botId))));
   const emptyShown = view === "list" && listed.length === 0 && !query && !state.routinesUnreadable && (all.length > 0 || (state.routinesLoadState !== "loading" && state.hydrated));
   const groups = groupByBot(listed, botName);
@@ -139,6 +145,11 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
                 <option value="all">{t("automations.allBots")}</option>
                 {departmentBots.map((bot) => <option key={bot.id} value={bot.id}>{bot.name}</option>)}
               </Select>
+            )}
+            {view === "list" && needsMe.length > 0 && (
+              <button type="button" className="ui-button ui-button-sm" aria-pressed={needing !== null} data-automations-needs-me="" onClick={() => setOnlyMine((only) => !only)}>
+                {t("automations.needsMe", { count: needsMe.length })}
+              </button>
             )}
             {setAll.offer && (
               <button type="button" className="ui-button ui-button-sm" data-automations-set-all="" disabled={actions.busy !== null} onClick={() => void setAll.run()}>
@@ -210,6 +221,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
                           {status.state === "needs-you"
                             ? <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-warning">{t("automations.needsYou", { reason: status.reason ?? "" })}<FixButton automation={automation} status={status} actions={actions} onEdit={() => setEditing({ kind: automation.kind, id: automation.id })} className="relative z-10" /></div>
                             : <div className="mt-0.5 text-[13px] text-ink-secondary">{statusLine(automation)}</div>}
+                          {!!waiting[automation.id]?.mine && <div className="mt-1 text-[13px] font-medium text-warning" data-automation-waiting="">{t(waiting[automation.id]!.mine === 1 ? "automations.waitingYou.one" : "automations.waitingYou.other", { count: waiting[automation.id]!.mine })}</div>}
                           {problemLine && <button type="button" onClick={() => setOpenId(automation.id)} className="mt-1 flex items-baseline gap-2 text-left text-[13px] text-danger">
                             <span aria-hidden="true" className="size-2 shrink-0 self-center rounded-full bg-danger" />
                             <span>{problemLine.when} {problemLine.mark} {problemLine.text}</span>

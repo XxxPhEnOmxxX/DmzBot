@@ -318,9 +318,9 @@ describe("the named extension points", () => {
   it("refuse with nobody watching until their changes arrive, and leave a person's turn alone", () => {
     const { mandates } = setup();
     expect(mandates.askPeer(turn(), { kind: "bot", id: "x" })).toMatchObject({ kind: "refuse" });
-    expect(mandates.askPage(turn(), "page")).toMatchObject({ kind: "refuse" });
+    expect(mandates.askPage(turn(), { person: MARCOS, source: "/w/page", roots: ["/w"] })).toMatchObject({ kind: "outside", reason: "responsible-lacks" });
     expect(mandates.askPeer(turn("chat"), { kind: "bot", id: "x" })).toEqual({ kind: "not-unattended" });
-    expect(mandates.askPage(turn("chat"), "page")).toEqual({ kind: "not-unattended" });
+    expect(mandates.askPage(turn("chat"), { person: ANA, source: "/w/page", roots: ["/w"] })).toEqual({ kind: "not-unattended" });
   });
 });
 

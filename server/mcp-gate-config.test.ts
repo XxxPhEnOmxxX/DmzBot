@@ -107,7 +107,9 @@ describe("tool directory configuration", () => {
       expect(JSON.parse(gateServer({ name: "whop", server: remote, threadId: "disposable-thread", budget: 0, toolScope: { allow: [] }, sourceEnv })!.env.DMZ_GATE_UPSTREAM).env.NODE_USE_ENV_PROXY).toBe("1");
     }
     expect(mcpStdioServer(http, { sourceEnv: { NODE_USE_ENV_PROXY: "1" } })!.env!.NODE_USE_ENV_PROXY).toBe("0");
-    expect(mcpStdioServer(http, { sourceEnv: {} })!.env).not.toHaveProperty("NODE_USE_ENV_PROXY");
+    // Always the computed value: a bot's box sets the switch on, and an entry without one would inherit it.
+    expect(mcpStdioServer(http, { sourceEnv: {} })!.env!.NODE_USE_ENV_PROXY).toBe("0");
+    expect(mcpStdioServer(remote, { sourceEnv: { NODE_USE_ENV_PROXY: "1" } })!.env).not.toHaveProperty("NODE_USE_ENV_PROXY");
     expect(mcpStdioServer({ ...remote, type: "sse", url: "http://mcp.example.test/sse" }, { sourceEnv: { HTTPS_PROXY: "http://p:1" } })!.env!.NODE_USE_ENV_PROXY).toBe("0");
     expect(mcpStdioServer({ ...remote, type: "sse", url: "https://mcp.example.test/sse" }, { sourceEnv: { HTTPS_PROXY: "http://p:1" } })!.env!.NODE_USE_ENV_PROXY).toBe("1");
   });

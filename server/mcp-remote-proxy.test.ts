@@ -619,7 +619,7 @@ describe("remote MCP tool directory", () => {
     const record = `DMZ_REMOTE_MCP_CONFIG_${"a".repeat(64)}`;
     const descriptor = mcpStdioServer(spec(fake.url), { sourceEnv: {}, directory: { name: "whop" }, configEnvName: record })!;
     expect(descriptor.args!.slice(1)).toEqual(["--config-env", record]);
-    expect(Object.keys(descriptor.env!)).toEqual([record]);
+    expect(Object.keys(descriptor.env!)).toEqual(["NODE_USE_ENV_PROXY", record]);
     expect(descriptor.args!.join(" ")).not.toContain("directory-fixture-token");
     start(descriptor);
     await initialize();

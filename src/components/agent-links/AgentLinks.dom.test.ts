@@ -21,9 +21,10 @@ const link = (over: Partial<LinkView> = {}): LinkView => ({
 let host: HTMLDivElement;
 let root: Root;
 const open = vi.fn();
-const show = (links: LinkView[]) => { flushSync(() => root.render(createElement(AgentLinksList, { links, onOpen: open }))); return host.textContent ?? ""; };
+const act = vi.fn();
+const show = (links: LinkView[]) => { flushSync(() => root.render(createElement(AgentLinksList, { links, onOpen: open, onAct: act }))); return host.textContent ?? ""; };
 
-beforeEach(() => { setLocale("en"); open.mockClear(); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
+beforeEach(() => { setLocale("en"); open.mockClear(); act.mockClear(); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(() => { flushSync(() => root.unmount()); host.remove(); });
 
 describe("the list of links", () => {
@@ -50,6 +51,14 @@ describe("the list of links", () => {
     expect(host.querySelector("button")).toBeNull();
   });
 
+  it("names a group as a group, shows it on a member's own agent, and says why an archived one stopped", () => {
+    const group = link({ id: "g1", from: { kind: "group", name: "Sales", mine: false, member: true }, to: { kind: "bot", name: "Invoices", botId: "billing", mine: false }, conversation: undefined, refusals: undefined, lastUsedAt: undefined });
+    expect(show([group])).toContain("Group Sales → Invoices");
+    expect(show([{ ...group, standing: { status: "paused", reason: "no-group" } }])).toContain("Paused: the group was archived");
+    expect(linksOfBot([group], { id: "mine-bot" }, true).map((one) => one.id)).toEqual(["g1"]);
+    expect(linksOfBot([{ ...group, from: { kind: "group", name: "Sales", mine: false } }], { id: "mine-bot" }, true)).toEqual([]);
+  });
+
   it.each([
     [{ status: "pending", reason: "awaiting-grant" }, "Waiting to be accepted"],
     [{ status: "pending", reason: "awaiting-admin" }, "Waiting for an admin"],
@@ -74,5 +83,23 @@ describe("the list of links", () => {
     expect(linksOfBot(links, { id: "mine-bot" }, true).map((one) => one.id)).toEqual(["l1"]);
     expect(linksOfBot(links, { id: "billing" }, false).map((one) => one.id)).toEqual(["l2"]);
     expect(linksOfBot(links, { id: "other" }, false)).toEqual([]);
+  });
+
+  it("offers on a row only what the server said this person may do, and asks before undoing", () => {
+    show([link({ conversation: undefined, actions: ["pause", "end"] })]);
+    const named = (name: string) => [...document.querySelectorAll("button")].find((one) => one.textContent?.trim() === name)!;
+    expect([...host.querySelectorAll("button")].map((one) => one.textContent)).toEqual(["Pause", "Undo"]);
+    flushSync(() => named("Pause").click());
+    expect(act).toHaveBeenLastCalledWith("l1", "pause");
+    flushSync(() => named("Undo").click());
+    expect(act).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).toContain("This cannot be undone");
+    // Above the map's dialog, which sits at z-[60]: behind it the confirmation could not be answered.
+    expect(named("Undo link").closest(".fixed")?.className).toContain("z-[70]");
+    flushSync(() => named("Undo link").click());
+    expect(act).toHaveBeenLastCalledWith("l1", "end");
+    show([link({ conversation: undefined, actions: ["resume", "end"] })]);
+    flushSync(() => named("Resume").click());
+    expect(act).toHaveBeenLastCalledWith("l1", "resume");
   });
 });

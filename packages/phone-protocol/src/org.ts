@@ -1,6 +1,8 @@
 /** The groups of people and bots (ADR 0014), as the screen and a bot's card read them. */
 export type OrgRole = "member" | "responsible";
 export type OrgLevel = "view" | "chat";
+/** What bots of different groups may do (server/unit-wall.ts). */
+export type OrgReach = "open" | "coordinators" | "closed";
 
 export interface OrgPerson {
   id: string;
@@ -19,6 +21,8 @@ export interface OrgUnitView {
   manages: boolean;
   /** Only for a group the reader is in or manages. */
   people?: OrgPerson[];
+  /** The bot that coordinates it, for who manages the group or the structure. */
+  coordinatorId?: string;
 }
 
 export interface OrgView {
@@ -26,6 +30,7 @@ export interface OrgView {
   /** Whether the reader may create, move and archive groups and name responsibles (`org.manage`). */
   structure: boolean;
   units: OrgUnitView[];
+  reach: OrgReach;
   /** The people who can be put in a group; only for who manages one. */
   candidates?: Array<{ id: string; name: string; email: string }>;
   /** The bots the reader may move between groups, and where each is; only for who manages a group. */
@@ -41,6 +46,10 @@ export type OrgOperation =
   | { op: "archive_group"; group: string }
   | { op: "add_person"; group: string; person: string; role?: OrgRole }
   | { op: "remove_person"; group: string; person: string }
+  /** Back to the text the last change of a group's context replaced. */
+  | { op: "undo_group_context"; group: string; before?: string }
+  /** A group's whole context (Q788); `before` marks the text the card showed, set by the server. */
+  | { op: "set_group_context"; group: string; text: string; before?: string }
   /** `group` is where the bot goes, or "none" to take it out; `subgroups` opens it to the groups under that one. */
   | { op: "move_bot"; bot: string; group: string; subgroups?: boolean };
 
@@ -57,4 +66,12 @@ export interface OrgRequestCard {
   undo?: OrgOperation[];
   version?: number;
   result?: { state: "applied" | "denied" | "failed"; error?: string };
+}
+
+/** What a new bot of a group starts with (2026-12-13-11 F6a3). */
+export interface UnitDefaults {
+  modelSelection?: { instanceId: string; model: string; effort?: "low" | "medium" | "high" | "max" | "xhigh" };
+  approvalMode?: "ask" | "auto";
+  soul?: string;
+  capabilityProfile?: import("./capability-profiles.ts").CapabilityProfileId;
 }

@@ -22,7 +22,7 @@ describe.skipIf(detection.box !== "bwrap")(`an upload added after a box in its b
   const box = new BotBox();
   beforeAll(async () => {
     for (const dir of [uploads, own, conversationFolder]) mkdirSync(dir, { recursive: true, mode: 0o700 });
-    expect((await box.start({ dataDir, home, port: 1, env: ENV, denyEnv: new Set(), log: () => {} })).box).toBe("bwrap");
+    expect((await box.start({ dataDir, home, port: 8799, env: ENV, denyEnv: new Set(), log: () => {} })).box).toBe("bwrap");
   });
   afterAll(async () => { await box.stop(); rmSync(root, { recursive: true, force: true }); });
 

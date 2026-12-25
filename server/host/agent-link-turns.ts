@@ -2,6 +2,8 @@
 import { createLinkTurns, type LinkTurns, type LinkTurnsDeps } from "../agent-links/turn.ts";
 import { linkStatus } from "../agent-links/policy.ts";
 import { appendDecision } from "../decision-log.ts";
+import { layerId, memberAudience } from "../audience.ts";
+import { loadMemory } from "../workspace.ts";
 import { serverLine } from "../server-lines.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
@@ -21,10 +23,12 @@ export interface LinkTurnsHostDeps {
   log: LinkTurnsDeps["log"];
   markOutside?: LinkTurnsDeps["markOutside"];
   appHeld?: LinkFactsDeps["appHeld"];
+  manages: LinkFactsDeps["manages"];
+  org: LinkFactsDeps["org"];
 }
 
 export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurns {
-  const facts = linkFacts({ people: deps.people, bot: (id) => deps.store.bot(id), appHeld: deps.appHeld });
+  const facts = linkFacts({ people: deps.people, bot: (id) => deps.store.bot(id), manages: deps.manages, org: deps.org, appHeld: deps.appHeld });
   return createLinkTurns({
     tasks: (botId) => deps.store.tasks(botId),
     taskOf: (threadId) => {
@@ -51,5 +55,6 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurns {
     decide: (row) => appendDecision(deps.dataDir, row),
     log: deps.log,
     markOutside: deps.markOutside,
+    memoryOf: (botId, person) => loadMemory(layerId(botId, memberAudience(person)))?.text ?? null,
   });
 }

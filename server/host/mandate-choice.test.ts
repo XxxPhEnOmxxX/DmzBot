@@ -42,6 +42,14 @@ describe("the mandate a bot's automation call asks for", () => {
     expect(fixture("applied").say({ mandate: operate }, 201, { result: { state: "applied", resultId: "mine" } }).mandateNote).toMatch(/now/i);
   });
 
+  it("keeps what only the screen sets, which a conversation cannot write", () => {
+    const made = fixture();
+    const hidden = { publicPages: [{ bot: "bot", source: "site", days: 7 }], mayAsk: [{ kind: "bot", id: "other" }], overrides: [{ tool: "send", cls: "read" }] };
+    made.given.set("mine", { classes: [], native: "refused", outside: "refuse", ...hidden });
+    made.say({ mandate: operate }, 201, { state: "applied", resultId: "mine" });
+    expect(made.asked[0]![2]).toEqual({ ...operate, ...hidden });
+  });
+
   it("keeps the change and says why the mandate was refused", () => {
     const made = fixture(Object.assign(new Error("Ask for this in your own private conversation."), { status: 403 }));
     expect(made.say({ mandate: operate }, 201, { state: "applied", resultId: "mine" }).mandateNote).toContain("own private conversation");

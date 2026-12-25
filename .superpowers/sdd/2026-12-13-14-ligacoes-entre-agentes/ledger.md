@@ -1,42 +1,65 @@
 # Ledger — 2026-12-13-14
 
-## L1 — Tabela e regras (2026-12-24)
+## L1 — Tabela e regras (2026-12-24, #350)
 
 - `identity.db` v4, `agent_links` (commit próprio, base da v5 dos grupos).
 - `shared/agent-link.ts`, `server/identity/agent-links.ts`, `server/agent-links/{policy,links}.ts`, eventos `agents.link-*` na Auditoria.
 - Teste vermelho antes: `db.test.ts` com `no such table: agent_links`; os três arquivos novos com módulo ausente.
 - Fora da L1: nenhuma rota, ferramenta, tela ou mudança de alcance; a ligação calculada do DmzBot é da L2; validar que a ponta existe é de quem chamar (L4 e L5b); o limite de rodadas é aplicado na L3; "quem entra" num grupo como ponta é casado na L9 e L10.
 
-## L2 — Porta única (2026-12-24)
+## L2 — Porta única (2026-12-24, #356)
 
 - `server/agent-links/reach.ts`, `server/host/agent-link-facts.ts`; `list_bots` marca “by link”.
 - Teste vermelho antes: os dois arquivos novos com módulo ausente.
 - Pendente para a L3: a conversa de quem atende e o envio; `servingLink` (não repasse) no turno atendido.
 - `isAdmin` das regras é quem tem `bots.manage` (o diretório de pessoas não expõe o papel).
 
-## L3 — Atender o pedido (2026-12-24)
+## L3 — Atender o pedido (2026-12-24, #358)
 
 - `server/agent-links/turn.ts`, `server/host/agent-link-turns.ts`; cerca da API do bot reusada por `botApiThread`; camada comum por `commonOnly` em `cloud-team-host.ts`; `openedBy.kind "link"` + `linkId`.
 - Teste vermelho antes: `turn.test.ts` com módulo ausente e 7 casos de `reach.test.ts`; e2e `agent-links.e2e.test.ts` com motor falso, sem mudar o motor falso.
 - Costura para a 13-13 F1: `markOutside?(threadId, { kind: "link", name })` em `createLinkTurnsHost`, ainda sem quem ligar; chamada no texto que chega e no que volta.
 - Fora da L3: arquivos (L6), pedido sem pessoa (L4 e L7), grupo como ponta (L9 e L10).
 
-## L4 — Ferramenta, convite e aceite (2026-12-24)
+## L4 — Ferramenta, convite e aceite (2026-12-24, #378)
 
 - `server/agent-links/tool.ts`, `server/host/agent-link-tool.ts`, `server/drivers/agents-link-tool.ts`; rota interna `POST /api/internal/agent-links` (declarada em `internal-route-permissions.ts`); `agent_link` em `action-class.ts` e na capacidade de equipe.
 - Depende da 13-13 F1 (branch `dev/2026-12-13-13-f1-marca`, mesclada aqui): `markOutside` e `readOutside` ligados.
 - `manages` exposto pelo serviço de identidade; bots ainda não têm grupo, então hoje quem gerencia um bot é quem tem `bots.manage` ou o dono.
 - Teste vermelho antes: `tool.test.ts` com módulo ausente e depois `FOREIGN KEY`; e2e com 403 `route_undeclared`.
 
-## Ajustes (antes da L6a)
+## Ajustes (antes da L6a) (2026-12-24, #387)
 
 - Ação `settings` do `agent_link` (política e rodadas), e2e em `server/agent-links/agent-links.e2e.test.ts`. Vermelho antes: 4 testes em `tool.test.ts` e `turn.test.ts`.
 
-## L6a (ler app liberado)
+## L6a (ler app liberado) (2026-12-24, #404)
 
 - `server/agent-links/apps.ts` (lista do que passa), `releases`/`appRefusal`/`opensRoute` em `turn.ts`, exceção `linkRead` no host das conexões, ação `use` do `agent_link`. E2e: `server/agent-links/agent-links-apps.e2e.test.ts`.
 
-## L5a (a rede na web, só leitura)
+## L5a (a rede na web, só leitura) (2026-12-25, #431)
 
 - `server/agent-links/view.ts`, `server/routes/agent-links.ts`, `server/host/agent-link-view.ts`, `src/components/agent-links/`. Vermelho antes: `view.test.ts`, `routes/agent-links.test.ts` e `AgentLinks.dom.test.ts` com módulo ausente.
 - Telas conferidas em servidor isolado com motor falso, 1440 e 390 px nas duas aparências.
+
+## L5b (configurar pela web) (2026-12-25, #438)
+
+- `webActions` em `server/agent-links/view.ts`, rotas `PUT …/settings` e `POST …/:id/{pause,resume,end}`, `AgentLinkSettings.tsx` em Segurança. Vermelho antes: 5 casos de view e rota, e os dom com componente ausente.
+
+## L9 — Grupo como ponta (pessoas) (2026-12-25)
+
+- `groupsOf`/`groupLives`/`leadsGroup` em `server/host/agent-link-facts.ts`; pontas de grupo em `server/agent-links/reach.ts`; recusa de grupo como destino, `isGoverned` e `no-group` em `policy.ts`/`links.ts`; `from_group` em `tool.ts` e `agents-link-tool.ts`; conversa por agente que pede em `turn.ts`; web em `view.ts`, `src/lib/agent-links.ts`.
+- Teste vermelho antes: 15 casos de unidade; 1 de dom; e2e em `agent-links.e2e.test.ts` que parava em “No bot with id” depois de a ferramenta dizer “It holds now” (a porta sem `manages`).
+- Fora da L9: bots do grupo como ponta, grupo→grupo e sala (L10); criar pela tela (L6h); painel do grupo.
+
+
+## L10a — Bots de um grupo como ponta (2026-12-25)
+
+- `botGroup` e `groupHasCoordinator` em `server/host/agent-link-facts.ts`; pontas de bots em `server/agent-links/reach.ts`; grupo→grupo e `all_bots` em `server/agent-links/tool.ts` e `server/drivers/agents-link-tool.ts`.
+- Teste vermelho antes: 14 falhas em `reach.test.ts`, `tool.test.ts` e `agent-link-facts.test.ts`. O e2e em `agent-links.e2e.test.ts` foi escrito depois e conferido vermelho com o `reach.ts` anterior (403 de plateia).
+- Fora da L10a: leitura dos responsáveis e ações na web (L10b).
+
+## L6e (memória do dono, só leitura) (2026-12-25)
+
+- Fonte `memory` em `server/agent-links/apps.ts`; `ownerMemory` e `memoryNotesOptions` em `turn.ts`; `topics: false` em `memoryNotesPrompt`; aviso `chat.notice.linkMemory`.
+- Teste vermelho antes: 2 casos de `turn.test.ts`, 2 de `tool.test.ts`, 1 de `agent-link-facts.test.ts`, e2e em `agent-links.e2e.test.ts` e 1 de `view.test.ts`.
+- Catálogo: mesmos bytes (texto da `agent_link` compensado). Limite: tópicos não entram.

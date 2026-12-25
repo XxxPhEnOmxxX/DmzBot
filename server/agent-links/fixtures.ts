@@ -10,7 +10,13 @@ export interface World {
   bots: Set<string>;
   leads: Map<string, string>;
   coordinated: Set<string>;
+  /** Bot id to the group it is in, and group id to the bot that coordinates it. */
+  botGroups: Map<string, string>;
+  coordinators: Map<string, string>;
   notHeld: Set<string>;
+  /** Person id to the groups they are in. */
+  members: Map<string, string[]>;
+  archived: Set<string>;
 }
 
 export const world = (): World => ({
@@ -21,7 +27,11 @@ export const world = (): World => ({
   bots: new Set(["ana-bot", "bruno-bot", "billing", "stock"]),
   leads: new Map([["sales", "sam"], ["finance", "gina"]]),
   coordinated: new Set(["sales", "finance"]),
+  botGroups: new Map(),
+  coordinators: new Map(),
   notHeld: new Set(),
+  members: new Map([["ana", ["sales"]]]),
+  archived: new Set(),
 });
 
 export const factsOf = (at: World): LinkFacts => ({
@@ -29,9 +39,14 @@ export const factsOf = (at: World): LinkFacts => ({
   isAdmin: (person) => at.admins.has(person),
   personalOwner: (bot) => at.personalBots.get(bot) ?? null,
   managesBot: (person, bot) => at.managers.has(person) && at.bots.has(bot) && !at.personalBots.has(bot),
-  managesExternals: (person) => at.managers.has(person),
   leadsGroup: (person, group) => at.leads.get(group) === person,
   groupHasCoordinator: (group) => at.coordinated.has(group),
+  groupLives: (group) => !at.archived.has(group),
+  botGroup: (bot) => {
+    const id = at.botGroups.get(bot);
+    return id && !at.archived.has(id) ? { id, coordinates: at.coordinators.get(id) === bot } : null;
+  },
+  groupsOf: (person) => (at.members.get(person) ?? []).filter((group) => !at.archived.has(group)),
   holds: (person, released) => !(released.sources ?? []).some((source) => at.notHeld.has(`${person}:${source}`)),
 });
 

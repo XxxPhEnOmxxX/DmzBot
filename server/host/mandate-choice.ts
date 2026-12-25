@@ -42,7 +42,10 @@ const partsOf = (request: Request) => request.kind === "schedule" ? { ...request
   : request.kind === "webhook" ? { ...request.operation, id: request.operation.webhookId } : { ...request.operation, id: request.operation.triggerId };
 
 export function createMandateChoice(deps: MandateChoiceDeps) {
-  function ask(turn: Turn, id: string, mandate: Mandate) {
+  function ask(turn: Turn, id: string, chosen: Mandate) {
+    // A conversation cannot write these, so it must not erase them.
+    const { overrides, mayAsk, publicPages } = deps.get(id) ?? {};
+    const mandate = { ...chosen, ...(overrides && { overrides }), ...(mayAsk && { mayAsk }), ...(publicPages && { publicPages }) };
     return deps.tool.request({ ...turn, unattended: deps.unattended(turn) }, id, mandate).is;
   }
 

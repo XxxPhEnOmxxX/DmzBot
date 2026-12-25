@@ -89,7 +89,7 @@ function MandateDialog({ name, view, tables, onSave, onClose }: { name: string; 
               </label>
             ))}
             <label className={cn(row, !able.native && "opacity-50")}>
-              <input type="checkbox" checked={now.native === "free"} disabled={!able.native} onChange={(event) => change({ native: event.target.checked ? "free" : "refused" })} className="mt-0.5" />{t("automations.mandate.native")}
+              <input type="checkbox" checked={now.native === "free"} disabled={!able.native} onChange={(event) => change({ native: event.target.checked ? "free" : "refused" })} className="mt-0.5" /><span>{t("automations.mandate.native")}<span className={why}>{t("automations.mandate.nativeEffect")}</span></span>
             </label>
             {!able.classes ? <p className={why}>{t("automations.mandate.needsTrust")}</p> : !able.native && <p className={why}>{t("automations.mandate.nativeNeedsTrust")}</p>}
             {able.botAsksFirst && now.classes.includes("send-pay") && <p className="text-[12px] text-warning">{t("automations.mandate.asksFirst")}</p>}
@@ -101,6 +101,7 @@ function MandateDialog({ name, view, tables, onSave, onClose }: { name: string; 
                 <input type="radio" name="mandate-outside" checked={now.outside === outside} onChange={() => change({ outside })} className="mt-0.5" />{t(outside === "wait" ? "automations.mandate.wait" : "automations.mandate.refuse")}
               </label>
             ))}
+            {now.outside === "wait" && <p className={why}>{t("automations.mandate.waitNotYet")}</p>}
             {now.outside === "wait" && (
               <label className="flex items-center gap-2 text-[13px] text-ink-secondary">{t("automations.mandate.hours")}
                 <input type="number" min={1} max={168} value={Math.ceil((now.waitMinutes ?? 24 * 60) / 60)} onChange={(event) => change({ waitMinutes: Math.min(168, Math.max(1, Math.round(Number(event.target.value) || 1))) * 60 })} className="w-20 rounded-lg border border-hairline/60 bg-inset px-2 py-1 text-ink" />

@@ -383,7 +383,7 @@ describe("CodexDriver turns (fake app-server)", () => {
 
     // The turn runs in DmzBot's own Codex home, with the instance's Codex home linked in but its chats kept apart.
     const { env } = JSON.parse(readFileSync(dump, "utf8"));
-    expect(env.CODEX_HOME.startsWith(join(DATA_DIR, "providers", "codex-own") + sep)).toBe(true);
+    expect(env.CODEX_HOME.startsWith(join(DATA_DIR, "engine-accounts", "codex-own") + sep)).toBe(true);
     expect(env.CODEX_SQLITE_HOME).toBe(env.CODEX_HOME);
     expect(realpathSync(join(env.CODEX_HOME, "skills"))).toBe(realpathSync(join(codexHome, "skills")));
     expect(existsSync(join(codexHome, "sessions"))).toBe(false);
@@ -395,7 +395,7 @@ describe("CodexDriver turns (fake app-server)", () => {
     writeFileSync(join(personHome, "auth.json"), "{}");
     // A login DmzBot's home kept from an earlier turn: the person's sign-in cannot be linked over it, as when
     // Windows refuses the file link without Developer Mode, so the turn falls back to the person's own home.
-    const home = join(DATA_DIR, "providers", "codex-own", createHash("sha256").update(instanceId).digest("hex"), "codex");
+    const home = join(DATA_DIR, "engine-accounts", "codex-own", createHash("sha256").update(instanceId).digest("hex"), "codex");
     mkdirSync(home, { recursive: true });
     writeFileSync(join(home, "auth.json"), "a login of its own from an earlier turn");
     return personHome;
@@ -579,7 +579,7 @@ describe("CodexDriver turns (fake app-server)", () => {
     };
     expect(await envVars("t-unboxed-proxy")).toEqual(["LIST"]);
     vi.spyOn(botBox, "enabled").mockReturnValue(true);
-    expect(await envVars("t-boxed-proxy")).toEqual(["LIST", "HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "NO_PROXY", "no_proxy"]);
+    expect(await envVars("t-boxed-proxy")).toEqual(["LIST", "HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "NO_PROXY", "no_proxy", "NODE_USE_ENV_PROXY"]);
   }, 20_000);
 
   it("lets a person's own stdio server's env through the bot box to Codex, which hands it on by name", async () => {

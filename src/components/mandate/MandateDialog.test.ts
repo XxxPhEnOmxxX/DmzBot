@@ -109,4 +109,25 @@ describe("the step that asks what an automation may do by itself", () => {
     press(button("Cancel"));
     await expect(answer).resolves.toBe(false);
   });
+
+  it("keeps what this screen does not show when it saves", async () => {
+    const hidden = { publicPages: [{ bot: "bot", source: "site", days: 7 }], mayAsk: [{ kind: "bot", id: "other" }], overrides: [{ tool: "send", cls: "read" }] };
+    fixture.view = view({ mandate: { classes: ["write"], native: "refused", outside: "refuse", ...hidden } });
+    const { chooseMandate } = await import("./MandateDialog");
+    const answer = chooseMandate("r1", "Digest", fixture.view as never);
+    await tick();
+    press(control("Everything"));
+    press(button("Confirm"));
+    await expect(answer).resolves.toBe(true);
+    expect(sent()[0]![1]).toMatchObject(hidden);
+  });
+
+  it("says what refusing commands, files and the browser costs, and that waiting does not run the action yet", async () => {
+    void askMandate("r1", "Digest");
+    await tick();
+    expect(dialog()!.textContent).toContain("opens no page and runs no skill that clicks");
+    expect(dialog()!.textContent).not.toContain("not done on that run");
+    press(control("Waits for my approval"));
+    expect(dialog()!.textContent).toContain("not done on that run");
+  });
 });

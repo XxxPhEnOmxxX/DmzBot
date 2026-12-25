@@ -29,7 +29,7 @@ async function internal(handler: ReturnType<typeof createPagesInternalRoutes>, i
   const post = vi.fn(() => "message-1");
   const out = await handler({ method: input.method ?? "POST", path: input.path ?? "/api/internal/pages/publish", res, json, botId: "bot-1", threadId: "thread-1", ...(input.actor === null ? {} : { actor: input.actor ?? ANA }),
     readBody: async () => input.body ?? {}, folders: async () => ({ roots: ["/work/bot-1"] }), post,
-    unattended: () => input.alone === true, requireActive: () => {}, signal: new AbortController().signal });
+    generation: "g", unattended: () => input.alone === true, requireActive: () => {}, signal: new AbortController().signal });
   return { out, post, ...sent };
 }
 
@@ -40,6 +40,12 @@ describe("the page tools' internal routes", () => {
     expect(publisher.publish).toHaveBeenLastCalledWith(expect.objectContaining({ person: ANA }));
     expect(await internal(handler, { body: { path: "site", title: "Sales", visibility: "public" } })).toMatchObject({ status: 403 });
     expect(publisher.publish).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads past arguments publish_page does not advertise: none of them says who, where or what is renewed", async () => {
+    const publisher = fakePublisher(), handler = createPagesInternalRoutes(publisher);
+    await internal(handler, { alone: true, body: { path: "site", title: "Sales", person: "p_evil", botId: "bot-9", threadId: "thread-9", renewPublic: true, roots: ["/"] } });
+    expect(publisher.publish).toHaveBeenLastCalledWith(expect.objectContaining({ person: ANA, botId: "bot-1", threadId: "thread-1", roots: ["/work/bot-1"], renewPublic: false }));
   });
 
   it("publishes and unpublishes nothing for a turn with nobody behind it", async () => {

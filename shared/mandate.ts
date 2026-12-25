@@ -7,6 +7,9 @@ import type { ActionClass } from "./action-class.ts";
 export const MANDATE_CLASSES = ["send-pay", "write", "delete", "grant-access"] as const satisfies readonly ActionClass[];
 const classSchema = z.enum(MANDATE_CLASSES);
 const id = z.string().min(1).max(200);
+/** One page the automation may make public and keep up to date (ADR 0026): this bot, publishing exactly this file or
+ * folder of its own, for this many days (null: no date). */
+const publicPage = z.strictObject({ bot: id, source: z.string().min(1).max(1024), days: z.number().int().min(1).max(3650).nullable() });
 
 export const mandateSchema = z.strictObject({
   classes: z.array(classSchema),
@@ -18,8 +21,9 @@ export const mandateSchema = z.strictObject({
   /** The responsible's own class for a tool of an MCP server or app. */
   overrides: z.array(z.strictObject({ tool: id, server: id.optional(), cls: z.union([classSchema, z.literal("read")]) })).optional(),
   /** Extension point of the agent network (ADR 0023): whom it may ask through a link. Read by `askPeer` once 2026-12-13-14 L8
-   * arrives. Public pages (ADR 0026, proposed) add their field beside it. */
-  mayAsk: z.array(z.strictObject({ kind: z.enum(["bot", "group", "external"]), id })).optional(),
+   * arrives. */
+  mayAsk: z.array(z.strictObject({ kind: z.enum(["bot", "group"]), id })).optional(),
+  publicPages: z.array(publicPage).max(50).optional(),
 });
 export type Mandate = z.infer<typeof mandateSchema>;
 export type Peer = NonNullable<Mandate["mayAsk"]>[number];
@@ -49,6 +53,12 @@ export type MandateAnswer =
   | { kind: "allow" }
   | { kind: "refuse"; reason: MandateRefusal; message: string }
   | { kind: "wait"; pendingId: string };
+
+/** What the mandate says of one public page; asking changes nothing. */
+export type PageAnswer =
+  | { kind: "not-unattended" }
+  | { kind: "allow"; automation: string; days: number | null }
+  | { kind: "outside"; reason: MandateRefusal; wait: boolean };
 
 export type SettledAnswer = Extract<MandateAnswer, { kind: "allow" | "refuse" }>;
 

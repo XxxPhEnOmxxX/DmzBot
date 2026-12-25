@@ -9,7 +9,7 @@ import { mcpCommandEnvironment } from "./mcp-environment.ts";
 import { UI_EXTENSION, withUiExtension } from "./mcp-app-observer.ts";
 import { MAX_REMOTE_MCP_BYTES, McpHttpError, McpRpcError, REMOTE_MCP_STARTUP_MS, RemoteMcpClient } from "./mcp-http.ts";
 import { discoverMcpAuth } from "./mcp-oauth-discovery.ts";
-import { connectorFetch, type Connector } from "./safe-fetch.ts";
+import { connectorFetch, forSignIn, type Connector } from "./safe-fetch.ts";
 import { isRemoteMcpServer, type StoredMcpServer, type StoredRemoteMcpServer, type StoredStdioMcpServer } from "./mcp-registry.ts";
 import { killCliTree, spawnCli } from "./procs.ts";
 import { userError } from "./user-errors.ts";
@@ -17,6 +17,9 @@ import { userError } from "./user-errors.ts";
 export interface McpProbeTool {
   name: string;
   description?: string;
+  /** What the server says about its own tool (MCP annotations). */
+  readOnlyHint?: boolean;
+  destructiveHint?: boolean;
 }
 
 /** Why a test failed, when the person can act on it: `keys` the server refused the headers it was sent (HTTP 401 or 403
@@ -103,6 +106,14 @@ function redactConfiguredValues(value: string, secrets: Record<string, string>):
   return redacted + value.slice(cursor);
 }
 
+function hintsOf(annotations: unknown): Pick<McpProbeTool, "readOnlyHint" | "destructiveHint"> {
+  const said = annotations && typeof annotations === "object" ? annotations as Record<string, unknown> : {};
+  return {
+    ...(said.readOnlyHint === true ? { readOnlyHint: true } : {}),
+    ...(said.destructiveHint === true ? { destructiveHint: true } : {}),
+  };
+}
+
 /** Bounded and redacted: `secrets` are configured values a careless server might echo. */
 function publicTools(raw: unknown[], secrets: Record<string, string>): { tools: McpProbeTool[]; total?: number } {
   const named = raw.filter((entry): entry is Record<string, unknown> =>
@@ -112,6 +123,7 @@ function publicTools(raw: unknown[], secrets: Record<string, string>): { tools: 
     ...(typeof candidate.description === "string"
       ? { description: redactConfiguredValues(candidate.description, secrets).slice(0, 500) }
       : {}),
+    ...hintsOf(candidate.annotations),
   }));
   return named.length > tools.length ? { tools, total: named.length } : { tools };
 }
@@ -147,7 +159,7 @@ type RefusedAt = "connect" | "call";
  * address, never the broker's. */
 async function asksForSignIn(url: string, refusal: McpHttpError, at: RefusedAt, signal?: AbortSignal, connector?: Connector): Promise<boolean> {
   const bound = AbortSignal.timeout(DISCOVERY_MS);
-  const meta = await discoverMcpAuth(url, refusal.wwwAuthenticate ?? null, { fetch: connectorFetch(connector), signal: signal ? AbortSignal.any([signal, bound]) : bound })
+  const meta = await discoverMcpAuth(url, refusal.wwwAuthenticate ?? null, { fetch: connectorFetch(forSignIn(connector)), signal: signal ? AbortSignal.any([signal, bound]) : bound })
     .catch(() => null);
   return meta !== null && (at === "connect" || meta.source === "protected-resource");
 }

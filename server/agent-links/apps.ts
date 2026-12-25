@@ -12,8 +12,15 @@ export const LINK_APPS = ["googlecalendar", "gmail"] as const;
 export type LinkApp = (typeof LINK_APPS)[number];
 
 const sourceOf = (app: LinkApp): string => `app:${app}`;
-export const sourcesOf = (apps: readonly LinkApp[]): string[] => LINK_APPS.filter((app) => apps.includes(app)).map(sourceOf);
+/** The granting person's memory with that agent, read only: released like an app, and needing no connection. */
+export const MEMORY_SOURCE = "memory";
+export const LINK_USES = [...LINK_APPS, MEMORY_SOURCE] as const;
+export type LinkUse = (typeof LINK_USES)[number];
+export const sourcesOf = (uses: readonly LinkUse[]): string[] => LINK_USES.filter((use) => uses.includes(use))
+  .map((use) => (use === MEMORY_SOURCE ? use : sourceOf(use)));
+export const memoryReleased = (released: Released): boolean => released.sources?.includes(MEMORY_SOURCE) === true;
 export const appsReleased = (released: Released): LinkApp[] => LINK_APPS.filter((app) => released.sources?.includes(sourceOf(app)));
+export const usesReleased = (released: Released): LinkUse[] => [...appsReleased(released), ...(memoryReleased(released) ? [MEMORY_SOURCE as LinkUse] : [])];
 
 /** What a link's turn that releases apps mounts: the engine's hooks and the granting person's own apps bridge. */
 export const LINK_APP_TOOLS: ReadonlySet<string> = new Set(["hooks", "composioOwn"]);

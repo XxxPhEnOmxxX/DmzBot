@@ -3,7 +3,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import type { Mandate } from "../../shared/mandate.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
@@ -73,6 +73,19 @@ describe("giving a class by conversation", () => {
     answer("allow");
     tool.request(turn(), "r1", { ...NONE, classes: ["send-pay", "delete"], native: "free" });
     expect(messages.at(-1)!.card!.subtitle).toContain("New: delete, run commands, change files and use the browser");
+  });
+
+  it("says on the card that deleting takes the data tables with it, while the server deletes them", () => {
+    const subtitle = (classes: Mandate["classes"]) => {
+      const { tool, messages } = setup();
+      tool.request(turn(), "r1", { ...SEND, classes });
+      return messages.at(-1)!.card!.subtitle;
+    };
+    expect(subtitle(["delete"])).toContain("Data tables");
+    expect(subtitle(["send-pay"])).not.toContain("Data tables");
+    vi.stubEnv("DMZ_DATA_CLEANUP", "off");
+    expect(subtitle(["delete"])).not.toContain("Data tables");
+    vi.unstubAllEnvs();
   });
 
   it("keeps the mandate on a no", () => {
@@ -173,5 +186,33 @@ describe("narrowing by conversation", () => {
     const { tool } = given();
     expect(() => tool.request(turn({ actor: ANA }), "r1", NONE)).toThrow(expect.objectContaining({ status: 403 }));
     expect(() => tool.request(turn({ actor: undefined }), "r1", NONE)).toThrow(expect.objectContaining({ status: 403 }));
+  });
+});
+
+describe("public pages by conversation", () => {
+  const PAGES = [{ bot: "bot", source: "status", days: null }];
+  const publisher = () => {
+    const made = setup();
+    made.permissions.get(MARCOS)!.add("publish.create");
+    return made;
+  };
+
+  it("are neither added nor dropped by what a bot asks", () => {
+    const { tool, mandates, answer } = publisher();
+    expect(tool.request(turn(), "r1", { ...SEND, publicPages: PAGES })).toEqual({ is: "asks" });
+    answer("allow");
+    expect(mandates.get("r1")).toEqual(SEND);
+    mandates.give("r1", { ...SEND, publicPages: PAGES }, { person: MARCOS, unattended: false });
+    expect(tool.request(turn(), "r1", NONE)).toEqual({ is: "applied" });
+    expect(mandates.get("r1")).toEqual({ ...NONE, publicPages: PAGES });
+  });
+
+  it("do not come back from a card asked before the person removed them", () => {
+    const { tool, mandates, answer } = publisher();
+    mandates.give("r1", { ...NONE, publicPages: PAGES }, { person: MARCOS, unattended: false });
+    tool.request(turn(), "r1", SEND);
+    mandates.give("r1", NONE, { person: MARCOS, unattended: false });
+    answer("allow");
+    expect(mandates.get("r1")?.publicPages).toBeUndefined();
   });
 });

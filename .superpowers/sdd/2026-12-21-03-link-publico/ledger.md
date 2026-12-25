@@ -14,11 +14,17 @@
 | Remoção do publicador externo (Q800) | #394 | 2026-12-24 | na main |
 | F4 tela | #413 | 2026-12-24 | na main |
 | F5 ferramenta do agente | #423 | 2026-12-25 | na main |
-| F6a só turno com pessoa renova o link (Q837) | — | — | falta (Q852 respondida) |
+| F6a só turno com pessoa renova o link (Q837, Q852) | #432 | 2026-12-25 | na main |
 | F6 automação e mandato | — | — | falta |
-| F8 log da borda | — | — | falta |
+| F8 log da borda (parcial) | #439 | 2026-12-25 | na main; só a URI provada, o resto pede a imagem de deploy |
 | F7 fechamento | — | — | falta |
 
 ## Verificação não feita
 
 Gate completo, modelo real e Caddy real com WAF.
+
+## F6b — mandato no servidor (2026-12-25)
+
+- `shared/mandate.ts` `publicPages`; `server/host/mandate.ts` `askPage`/espera; `server/pages/mandate-publish.ts`; `public-links.ts` `byMandate`/`discard`/fechados.
+- Testes vermelhos antes: `server/pages/mandate-links.test.ts`, `server/host/mandate-tool.test.ts`; aceitação em `server/public-links-mandate.e2e.test.ts`.
+- Falta F6c (tela e ferramenta) e F7.

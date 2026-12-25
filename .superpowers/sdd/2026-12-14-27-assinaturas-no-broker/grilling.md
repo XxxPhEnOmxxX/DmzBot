@@ -65,3 +65,17 @@ Grok Build e Bedrock por chave (mudança nova, a registrar); limites de gasto ou
 ### Confirmação
 
 2026-12-24, o usuário, depois de ler a lista completa de perguntas Q690 a Q794: “Prossiga com as recomendações”. A resposta foi transmitida a esta sessão pelo orquestrador (sessão “chefe”). Spec e plano desta mudança ainda esperam a aprovação dele.
+
+## Respostas de 2026-12-25
+
+Fonte: [decisões de 24 a 25/12](../../../docs/changes/decisions/2026-12-25-decisoes-de-24-a-25-12.md) e [goal das abertas](../../../docs/changes/decisions/2026-12-25-goal-das-abertas.md).
+
+| Pergunta | Resposta |
+| --- | --- |
+| Q802 | O provedor de IA declarado como interno passa pela lista de endereços liberados, com finalidade própria (`provider`): o broker exige a liberação e a rota do provedor recusa `internal` sem ela. Regra única. Revê a parte de Q365 em que bastava a declaração. |
+| Q805 | E1 e E2 podem rodar; o roteiro é apresentado antes. A credencial quem fornece é o usuário, na hora, nunca no ambiente funcional. Depois: os programas são escritos por agente e quem roda é o usuário, num terminal dele; nenhum agente recebe token. |
+| Q832 | Sim antecipado à retirada da entrada pessoal e do modelo local embutido (F13), que vale depois que as fatias do broker que os substituem estiverem na `main`. |
+| Q833 | Se E2 ou E1 der não, o motor segue por chave de API, a fatia de assinatura fica “não entregue por limite do provedor” e a mudança fecha. Se as duas falharem, volta ao usuário. |
+
+
+Q832 e Q833: *citação:* “Todas recomendações”, 2026-12-25.
