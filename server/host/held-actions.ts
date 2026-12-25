@@ -105,6 +105,8 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
     const action = request.ok ? request.operation.action : "create";
     // Taking one over posts its own card, whatever the conversation read (host/take.ts).
     if (action === "take") return null;
+    // Answering what waits has its own checks and card (host/pending-tool.ts).
+    if (action === "allow" || action === "deny") return null;
     return { tool: action === "delete" ? "delete_trigger" : "trigger", args: { ...body, action } };
   }],
 ];
