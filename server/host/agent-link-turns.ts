@@ -52,7 +52,7 @@ export interface LinkTurnsHost extends LinkTurns {
   /** What an attended turn mounts to send files back: the write in its folder and, of DmzBot's tools, attach_file.
    * Only Claude Code holds a write to one folder; another engine answers in text. */
   turnMounts(threadId: string, engine: string, integrations: Integrations, agents: () => Agents): { integrations: Integrations; writeFolder?: string };
-  /** Tells the model where it may write; "" when this turn sends no file. */
+  /** What goes in the turn's text: the released files and where they are, and where it may write one; "" without them. */
   folderPrompt(threadId: string, engine: string): string;
 }
 
@@ -132,7 +132,6 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
     }
     if (names.length) copied.set(threadId, names);
   }
-  const ownerMemory = turns.ownerMemory;
   const note = (threadId: string): string => {
     const folder = folders.of(threadId), names = copied.get(threadId);
     return folder && names ? `\n\nFiles your person released for this request, copied to ${folder}: ${names.join(", ")}.` : "";
@@ -150,12 +149,12 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
     },
     folderPrompt: (threadId: string, engine: string) => {
       const folder = sends(threadId, engine);
-      return folder ? `\n\nTo send a file back with your answer, write it inside ${folder} (the only place you can write) and call attach_file with its path. A file anywhere else is not sent.` : "";
+      // Both name the turn's folder, which changes every turn: they go in the turn's own text, never the system prompt.
+      return note(threadId) + (folder ? `\n\nTo send a file back with your answer, write it inside ${folder} (the only place you can write) and call attach_file with its path. A file anywhere else is not sent.` : "");
     },
     openFolder: (threadId: string, workspace: string | undefined) => (workspace && turns.confines(threadId) ? folders.open(threadId, workspace) : null),
     folder: folders.of,
     closeFolder: folders.close,
     fillFolder,
-    ownerMemory: (botId: string, threadId: string, enabled?: boolean) => ownerMemory(botId, threadId, enabled) + note(threadId),
   });
 }
