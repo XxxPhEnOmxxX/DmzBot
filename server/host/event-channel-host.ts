@@ -5,7 +5,7 @@ import type { Permission } from "../../shared/identity/permissions.ts";
 import { type CardParty, createCardNames } from "../event-channels/card-names.ts";
 import { createChannelIngress } from "../event-channels/ingress.ts";
 import type { PollMcpTool } from "../event-channels/poll-call.ts";
-import { type GroupWorld, membersOf } from "../event-channels/groups.ts";
+import { membersOf } from "../event-channels/groups.ts";
 import { createIntake } from "../event-channels/intake.ts";
 import { createChannelRequests } from "../event-channels/requests.ts";
 import { openEventChannels } from "../event-channels/store.ts";

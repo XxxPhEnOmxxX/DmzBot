@@ -60,7 +60,7 @@ describe("a channel's readers and editors", () => {
   });
 
   it("put in it only bots they edit, whatever is sent as an edit", () => {
-    const { views } = world({}, { a: "edit", b: "chat" }), me = testSession({ permissions: ["webhooks.create"] }), boss = testSession({ permissions: ["webhooks.create", "bots.manage"] });
+    const { views } = world({}, { a: "edit", b: "chat" }), me = testSession({ permissions: ["webhooks.create"] });
     const put = (auth: typeof me, to: unknown) => views.mayPut(auth, [{ slot: "x", to }]);
     expect([put(me, { bots: ["a"] }), put(me, null), put(me, { bots: ["a", "b"] }), put(me, { bots: ["gone"] })]).toEqual([true, true, false, false]);
     for (const odd of [undefined, null, "x", {}, [null], [7], [{ slot: "x" }], [{ slot: "x", to: { bots: "a" } }]]) expect(views.mayPut(me, odd)).toBe(true);
