@@ -4,8 +4,6 @@
 import { type FileHandle, lstat, open, readdir, readlink, realpath, stat } from "node:fs/promises";
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { PAGE_FILE_EXTENSIONS, PAGE_MAX_BYTES, PAGE_MAX_FILES } from "../../shared/published-page.ts";
-import { guestWorkspaceToHost } from "../bot-attachment.ts";
-import { VM_WORKSPACE_GUEST } from "../container-computer.ts";
 import { inSecretFolder, SECRET_FILE_REFUSAL } from "../secret-folder.ts";
 
 export interface PageFile {
@@ -223,21 +221,19 @@ export function skippedNote(skipped: readonly SkippedFile[]): string {
   return parts.length ? `Left out ${inWords(parts)}.` : "";
 }
 
-/** The bot's own folders for a turn, and its Local VM's workspace on this computer when it has one. */
-export type BotFolders = () => Promise<{ roots: readonly string[]; vmWorkspace: string | null }>;
+/** The bot's own folders for a turn. */
+export type BotFolders = () => Promise<{ roots: readonly string[] }>;
 
-/** A chat page's bundle, videos included: readPageBundle within a bot's own folders; a path inside its Local VM's workspace means the same file here. */
+/** A chat page's bundle, videos included: readPageBundle within a bot's own folders. */
 export async function readBotPageBundle(requested: string, folders: BotFolders): Promise<PageBundle> {
-  const { roots, vmWorkspace } = await folders();
-  const path = vmWorkspace ? guestWorkspaceToHost(requested, VM_WORKSPACE_GUEST, vmWorkspace) ?? requested : requested;
-  return readPageBundle(path, vmWorkspace ? [vmWorkspace, ...roots] : roots, undefined, { videos: true });
+  const { roots } = await folders();
+  return readPageBundle(requested, roots, undefined, { videos: true });
 }
 
-/** A file inside a bot's own folders (or its Local VM's workspace), by the same rules as a page: the `extract` tool's. */
+/** A file inside a bot's own folders, by the same rules as a page: the `extract` tool's. */
 export async function botFileSource(requested: string, folders: BotFolders): Promise<string> {
-  const { roots, vmWorkspace } = await folders();
-  const path = vmWorkspace ? guestWorkspaceToHost(requested, VM_WORKSPACE_GUEST, vmWorkspace) ?? requested : requested;
-  return pageSource(path, vmWorkspace ? [vmWorkspace, ...roots] : roots);
+  const { roots } = await folders();
+  return pageSource(requested, roots);
 }
 
 /** A cheap fingerprint of a page's file or folder, by the same walk and filters as readPageBundle (hidden, secret, badly

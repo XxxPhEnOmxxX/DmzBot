@@ -11,7 +11,7 @@ const WHILE_RUNNING_MS = 10_000;
 
 export function StoragePage() {
   const { ctx } = useSettingsShell();
-  const read = useStorageReport({ enabled: ctx.can("server.manage") && !ctx.client, everyMs: WHILE_RUNNING_MS, whileRunning: true });
+  const read = useStorageReport({ enabled: ctx.can("server.manage"), everyMs: WHILE_RUNNING_MS, whileRunning: true });
   const bots = useStoreSelector((state) => state.bots);
   const names = useMemo(() => storageBotNames(bots, null), [bots]);
   const [measuring, setMeasuring] = useState(false);

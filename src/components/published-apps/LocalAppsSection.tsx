@@ -37,7 +37,7 @@ type Line = { kind: "removed"; app: LocalApp; undo(): void } | { kind: "failed";
 
 /** "On this computer" (or "In this Cloud"): the apps saved here, as tiles, each opening in its own view. */
 /** `alone`: the published list is empty too, so an empty section speaks for the whole page. */
-export function LocalAppsSection({ place, alone = false }: { place: "computer" | "cloud"; alone?: boolean }) {
+export function LocalAppsSection({ alone = false }: { alone?: boolean }) {
   const bots = useStoreSelector((state) => state.bots);
   const dispatch = useStoreDispatch();
   const { apps, status } = useLocalApps();
@@ -92,7 +92,7 @@ export function LocalAppsSection({ place, alone = false }: { place: "computer" |
     return action ? () => dispatch(action) : undefined;
   };
 
-  const title = t(place === "cloud" ? "localApps.section.cloud" : "localApps.section.computer");
+  const title = t("localApps.section.computer");
   return (
     <section aria-labelledby="local-apps-title" data-local-apps={apps ? apps.length : status}>
       <h2 id="local-apps-title" className={cn(SECTION_TITLE, alone && apps?.length === 0 && "sr-only")}>{title}</h2>

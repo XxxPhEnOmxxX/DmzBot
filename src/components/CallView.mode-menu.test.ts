@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppState, Bot } from "@/state/store";
 
-const fixture = vi.hoisted(() => ({ liveConfigured: true, liveCall: null as AppState["liveCall"], cloudHome: false }));
+const fixture = vi.hoisted(() => ({ liveConfigured: true, liveCall: null as AppState["liveCall"] }));
 // Node and happy-dom have no secure context or microphone, so stand in for a page that may record.
 vi.mock("@/lib/listening", async (original) => ({ ...await original<typeof import("@/lib/listening")>(), browserCanRecord: () => true }));
 // The page's listener: each test says what stands in for it.
@@ -25,7 +25,6 @@ vi.mock("@/state/store", async (importOriginal) => {
         config: {
           tts: { configured: true, ready: true, voice: "v" }, hearing: true,
           live: { configured: fixture.liveConfigured, voice: "marin", readTypedReplies: true, idleMinutes: 5 },
-          cloudHome: fixture.cloudHome,
         } as AppState["config"],
       },
       dispatch: vi.fn(),
@@ -78,7 +77,6 @@ function pressPhone(onStart: (mode: CallMode) => void) {
 beforeEach(() => {
   fixture.liveConfigured = true;
   fixture.liveCall = null;
-  fixture.cloudHome = false;
   page.listener = { speechStart: vi.fn(), speechStop: vi.fn(async () => {}) };
   vi.stubGlobal("window", {});
   configureLiveMedia({ getUserMedia: () => new Promise<MediaStream>(() => {}) });
@@ -184,9 +182,6 @@ describe("the call mode menu", () => {
   it("says where the OpenAI key stays: this computer, or the person's Cloud", () => {
     const props = { id: "m", mode: "live" as const, onChoose: vi.fn(), onClose: vi.fn() };
     expect(renderToStaticMarkup(createElement(CallModeMenu, props))).toContain("The OpenAI key stays on your computer.");
-    const cloud = renderToStaticMarkup(createElement(CallModeMenu, { ...props, cloudHome: true }));
-    expect(cloud).toContain("The OpenAI key stays in the Cloud.");
-    expect(cloud).not.toContain("stays on your computer");
   });
 
   it("shows Take turns disabled with its reason where this page can't take turns", () => {

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { appVersion } from "@/lib/app-links";
-import { announcementConditions, announcementPlan, announcementPlatform, announcementSurface, markLaunchAnnouncement, pickAnnouncement, providersRestricted, rememberCardSeen, rememberSponsorDay,
+import { announcementConditions, announcementPlan, announcementPlatform, markLaunchAnnouncement, pickAnnouncement, rememberCardSeen, rememberSponsorDay,
   reportAnnouncement, useAnnouncementCards, type SeenRecord } from "@/lib/announcements";
 import { brandStatus } from "@/lib/brand";
 import { cornerPopupWaits, firstChatQuiet, firstReplyPending } from "@/lib/corner-popup";
@@ -62,13 +62,12 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   // A card from the project's announcements file: never in the launch a welcome or DmzBot's card took, and src/lib/announcements.ts's rules for which card and for whom (once per person, one
   // sponsor card a week, none on a branded build).
   const remoteCards = useAnnouncementCards(!branded);
-  const surface = announcementSurface(false, Boolean(config?.cloudHome || viewer?.cloudHome));
   const seenRecord: SeenRecord = { record };
   const picked = remoteCards.length === 0 ? null : pickAnnouncement(remoteCards, {
-    facts: { nowMs: now(), version: appVersion(), platform: announcementPlatform(globalThis.navigator?.userAgent), surface, plan: announcementPlan(surface),
+    facts: { nowMs: now(), version: appVersion(), platform: announcementPlatform(globalThis.navigator?.userAgent), surface: "server", plan: announcementPlan("server"),
       people: existing ? "existing" : "new", locale: activeLocale(), conditions: { no_api_key, one_bot_only, no_routine } },
     seen: seenRecord, branded, admin: viewer?.canSave !== false,
-    sponsors: promotions && !providersRestricted(config?.managedPolicy),
+    sponsors: promotions,
   });
   const announcement = picked && picked !== "wait" ? picked : null;
   const announcementNow = !picked || welcomeFinishedThisLaunch() || launchDialogShown() === "dmzbot" ? false

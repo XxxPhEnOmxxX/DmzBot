@@ -34,7 +34,7 @@ function world() {
   /** One run of the server: what it has read of the linked manager lives only as long as it does. */
   function run() {
     const keys = createMcpKeys({ store: vault, linked: { fresh: async () => {}, byId: () => ({ bots: item.bots, read }) }, now: () => clock.at });
-    const host = createMcpServersHost({ dataDir: data, cfg: () => cfg, persist: () => {}, bots: () => [BOT], startsServers: () => true, boxed: () => false, policy: (servers) => servers, tell: () => {}, keys, start: async () => ({ ok: true }) });
+    const host = createMcpServersHost({ dataDir: data, cfg: () => cfg, persist: () => {}, bots: () => [BOT], startsServers: () => true, boxed: () => false, tell: () => {}, keys, start: async () => ({ ok: true }) });
     const servers = () => host.grantSpecs(host.declared(BOT));
     const need = createChannelNeeds({ bot: () => BOT, servers, ownOf: () => [], mode: () => "ask" });
     const mcp = createChannelMcp({ bot: () => BOT as never, servers, ownOf: () => [], full: () => false, saved: () => true, prepare: async () => {}, open: () => { throw new Error("not asked here"); }, decide: () => {} });

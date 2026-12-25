@@ -28,7 +28,7 @@ vi.mock("./zip-archive.ts", async (importOriginal) => {
 
 const skill = (name: string, body = "Do the thing.") => `---\nname: ${name}\ndescription: ${name} skill\n---\n${body}\n`;
 const KEY = `sk-ant-api03-${"a".repeat(40)}`;
-const open = (members: ZipFixtureMember[]) => openUpload(buildZip(members), {});
+const open = (members: ZipFixtureMember[]) => openUpload(buildZip(members));
 const refusal = (members: ZipFixtureMember[]): UploadRefusal | "read" => {
   try {
     open(members).close();
@@ -51,7 +51,7 @@ describe("an uploaded archive", () => {
     expect(refusal([fine, { name: "secret.txt", data: "x", flags: 1 }])).toBe("unsafe");
     expect(refusal([fine, { name: "big.bin", data: "x", declaredBytes: 80 * 1024 * 1024 }])).toBe("large");
     expect(refusal(Array.from({ length: 5_001 }, (_, at) => ({ name: `n/${at}`, data: "" })))).toBe("large");
-    expect(() => openUpload(Buffer.from("not a zip"), {})).toThrow(UploadRefused);
+    expect(() => openUpload(Buffer.from("not a zip"))).toThrow(UploadRefused);
   });
 
   it("finds skills and servers by the tools' own paths, zipped from the home folder, a tool's folder or a wrapper", () => {
@@ -235,19 +235,18 @@ describe("an uploaded archive", () => {
     upload.close();
   });
 
-  it("marks a server already here, one named like a different one, and one the organization refuses", () => {
+  it("marks a server already here, one named like a different one", () => {
     const upload = openUpload(buildZip([{ name: ".claude.json", data: JSON.stringify({ mcpServers: {
       notion: { type: "http", url: "https://mcp.notion.com/mcp" },
       github: { command: "docker", args: ["run", "github-mcp"] },
-      refused: { command: "npx", args: ["refused"] },
       fresh: { command: "npx", args: ["fresh"] },
-    } }) }]), { mcpPolicyRefusal: (name) => (name === "refused" ? "Not on your organization's approved list." : undefined) });
+    } }) }]));
     const current = {
       pages: { type: "http", url: "https://MCP.notion.com/mcp", headers: {}, enabled: true },
       github: { command: "npx", args: ["github"], env: {}, enabled: true },
     };
     expect(upload.tools(current).map((tool) => [tool.name, tool.status])).toEqual([
-      ["fresh", "new"], ["notion", "present"], ["github", "conflict"], ["refused", "policy"],
+      ["fresh", "new"], ["notion", "present"], ["github", "conflict"],
     ]);
     upload.close();
   });

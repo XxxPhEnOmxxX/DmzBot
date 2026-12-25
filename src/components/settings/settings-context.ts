@@ -14,14 +14,6 @@ import type { SettingsContext } from "./settings-index";
 export function useSettingsContext(): SettingsContext {
   const config = useStoreSelector((state) => state.config);
   const advanced = useAdvancedMode();
-  const client = false;
-  const cloud = config?.cloudHome === true;
-  // The page is a browser's: no desktop bridge, so none of its places, organization or environments.
-  const desktop = false;
-  const here = false;
-  const home = false;
-  const organization = false;
-  const environments = false;
   const installations = workspacesAvailable(config);
   const skills = skillsLibraryEnabled(config), savedSteps = savedStepsHere(config);
   const state = useIdentity();
@@ -31,8 +23,8 @@ export function useSettingsContext(): SettingsContext {
     return (permission: Permission) => permissions?.includes(permission) ?? false;
   }, [permissions]);
   const storage = useStorageReport({ enabled: can("server.manage") }).status === "ready";
-  return useMemo(() => ({ desktop, here, home, cloud, client, organization, environments, installations, skills, advanced, storage, savedSteps, can }),
-    [desktop, here, home, cloud, client, organization, environments, installations, skills, advanced, storage, savedSteps, can]);
+  return useMemo(() => ({ installations, skills, advanced, storage, savedSteps, can }),
+    [installations, skills, advanced, storage, savedSteps, can]);
 }
 
 export interface OtherPlace {

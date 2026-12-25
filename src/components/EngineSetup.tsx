@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, Copy, Download, ExternalLink, KeyRound, Loader2, LogIn, X } from "lucide-react";
 import { api, ApiError, type InstanceInfo } from "@/state/store";
-import { useStoreActions, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { useStoreActions, useStoreDispatch } from "@/state/store-select";
 import { cn } from "@/lib/cn";
 import { useSignInStarted } from "@/lib/connect-ai-events";
 import { intlLocale, t } from "@/lib/i18n";
@@ -257,7 +257,6 @@ function ManagedEngineSetup({ instance, signInOnly, autoStart = false, onDone }:
   autoStart?: boolean;
   onDone?: () => void;
 }) {
-  const cloudHome = useStoreSelector((state) => state.config?.cloudHome === true);
   const { refreshInstances, refreshModels } = useStoreActions();
   const signInStarted = useSignInStarted(instance.instanceId);
   const [busy, setBusy] = useState<"install" | "signin" | "complete" | "check" | null>(null);
@@ -422,7 +421,7 @@ function ManagedEngineSetup({ instance, signInOnly, autoStart = false, onDone }:
     );
   }
 
-  const pasteFirst = cloudHome || remotePlace !== null;
+  const pasteFirst = remotePlace !== null;
   const waiting = busy !== null || cancelling;
   return (
     <div className="mt-3 space-y-2">
@@ -627,17 +626,12 @@ export function EngineSetup({
   /** Under an account row, which already names the engine. */
   inAccount?: boolean;
 }) {
-  const cloudHome = useStoreSelector((state) => state.config?.cloudHome === true);
   const signInStarted = useSignInStarted(instance.instanceId);
   const claudeWay = claudeWayFor(instance, useClaudeSignInWay());
   const install = instance.install;
   const installCommand = installCommandFor(install);
   const signInCommand = install?.signInCommand;
   const signInOnly = intent === "cloud" && needsSignIn(instance);
-  /** On a Cloud, an engine the app can't install there and that isn't installed: nothing the person can run will. */
-  const cloudCantInstall = cloudHome && !signInOnly && needsCli(instance) && !install?.server && !install?.managed;
-  /** A Cloud's "not installed" reason only says to install it in a terminal or use Set CLI; the card says what to do instead. */
-  const cloudReasonHidden = cloudCantInstall || (cloudHome && !signInOnly && Boolean(install?.server) && instance.snapshot.notEngineCli !== true);
   const deviceSignIn = signInOnly && instance.authentication?.method === "device-code";
   const engineBrowserSignIn = signInOnly && instance.authentication?.method === "browser";
   const browserSignIn = signInOnly && instance.authentication?.method === "browser-pkce";
@@ -655,7 +649,7 @@ export function EngineSetup({
       : deviceSignIn
       ? t(DEVICE_SIGN_IN_COPY[provider].description)
       : claudeSignIn
-      ? t(claudeWay === "terminal" ? "claudeSignIn.terminal.description" : cloudHome ? "claudeSignIn.inApp.descriptionCloud" : "claudeSignIn.inApp.description")
+      ? t(claudeWay === "terminal" ? "claudeSignIn.terminal.description" : "claudeSignIn.inApp.description")
       : install?.managed
       ? t("engineSetup.managedSignIn")
       : t("engineSetup.terminalSignInCheck")
@@ -716,7 +710,7 @@ export function EngineSetup({
         </div>
       )}
 
-      {instance.snapshot.state === "unavailable" && instance.snapshot.reason && !cloudReasonHidden && !instance.snapshot.missing && !instance.snapshot.installing && (quiet ? (
+      {instance.snapshot.state === "unavailable" && instance.snapshot.reason && !instance.snapshot.missing && !instance.snapshot.installing && (quiet ? (
         <details data-engine-setup-reason className="mt-2 text-[12px] leading-4 text-ink-tertiary">
           <summary className="cursor-pointer select-none hover:text-ink-secondary">{t("engineSetup.details")}</summary>
           <p className="mt-1 whitespace-pre-wrap">{localizedEngineReason(instance.snapshot)}</p>
@@ -745,11 +739,6 @@ export function EngineSetup({
         <ServerEngineInstall instance={instance} mode="install" command={installCommand} />
       ) : install.managed ? (
         <ManagedEngineSetup instance={instance} signInOnly={signInOnly} />
-      ) : cloudCantInstall ? (
-        // A Cloud has no terminal: a command to copy, or a path to set, only invites pasting it where it can't run.
-        <p data-cloud-cant-install className="mt-3 rounded-lg bg-inset px-2.5 py-2 text-[12px] leading-relaxed text-ink-secondary">
-          {t("engineSetup.cloudCantInstall", { name: instance.displayName })}
-        </p>
       ) : command ? (
         <CommandRow command={command} />
       ) : (
@@ -770,13 +759,13 @@ export function EngineSetup({
 
       {(install.command || signInCommand) && !deviceSignIn && !browserSignIn && !claudeSignIn && !install.managed && (
         <div className="mt-3 border-t border-hairline/40 pt-2">
-          {!cloudHome && <p className="mb-1 text-[12px] leading-relaxed text-ink-secondary">{t("engineSetup.sameMachine")}</p>}
-          {!cloudHome && needsCli(instance) && <p className="mb-1 text-[12px] leading-relaxed text-ink-secondary">{t("engineSetup.pathHint")}</p>}
+          <p className="mb-1 text-[12px] leading-relaxed text-ink-secondary">{t("engineSetup.sameMachine")}</p>
+          {needsCli(instance) && <p className="mb-1 text-[12px] leading-relaxed text-ink-secondary">{t("engineSetup.pathHint")}</p>}
           <RefreshEngines key={instance.instanceId} />
         </div>
       )}
 
-      {install.docsUrl && !cloudCantInstall && (
+      {install.docsUrl && (
         <a
           href={install.docsUrl}
           target="_blank"

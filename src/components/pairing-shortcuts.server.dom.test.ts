@@ -76,7 +76,7 @@ const shellWith = (ctx: SettingsContext, child: ReactNode) => {
 describe("the Overview's Devices row", () => {
   const overview = (ctx: SettingsContext) => shellWith(ctx, createElement(OverviewPage));
   const server = (...permissions: Permission[]) =>
-    fullContext({ desktop: false, here: false, can: (p) => permissions.includes(p) });
+    fullContext({ can: (p) => permissions.includes(p) });
 
   it("is not there for who has no Devices page", async () => {
     await render(overview(server("providers.manage")));
@@ -96,8 +96,8 @@ describe("the Overview's Devices row", () => {
     expect($("[data-glance='ai']")?.textContent).not.toContain("admin");
   });
 
-  it("is plain in the local mode too", async () => {
-    await render(overview(fullContext({ desktop: false, here: false })));
+  it("is plain for who holds every permission", async () => {
+    await render(overview(fullContext()));
     expect($("[data-glance='devices']")?.textContent).toBe("Devices");
   });
 });

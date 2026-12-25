@@ -24,8 +24,8 @@ const CONFIG = {
   rooms: { turnTimeoutMinutes: 10 }, localVm: { mode: "shared", maxInstances: 1 },
   profile: { name: "Ada", email: "ada@example.com" }, features: { savedSteps: false },
   onboarding: { completedAt: "2026-01-01", version: 1, reelSeen: true, hintsSeen: [] },
-  browserProfiles: [], managedPolicy: null,
-  signIn: { admins: [], members: [] }, membership: { authority: "local", pairingCodes: true }, cloudHome: true,
+  browserProfiles: [],
+  signIn: { admins: [], members: [] }, membership: { authority: "local", pairingCodes: true },
 };
 const SESSION = { kind: "session", id: "s1", label: "Chrome on Mac", email: "ada@example.com", expiresAt: 0 };
 const meWith = (permissions: string[]) => ({ person: { id: "p1", email: "ada@example.com", name: "Ada", profile: { id: "x", kind: "custom", name: "X" } }, permissions });

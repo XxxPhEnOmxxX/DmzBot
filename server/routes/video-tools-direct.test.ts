@@ -32,7 +32,7 @@ function setup(cfg: VideoCredentials) {
     clips: new Map(),
     threadId: "thread",
     daily: createVideoDailyCap(dataDir),
-    folders: async () => ({ roots: [folder], vmWorkspace: null }),
+    folders: async () => ({ roots: [folder] }),
     tempDir: join(dataDir, "video-tmp"),
     signal: new AbortController().signal,
     clock: { now: () => time, sleep: async (ms) => { slept.push(ms); time += ms; } },

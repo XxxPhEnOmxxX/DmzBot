@@ -35,7 +35,6 @@ export function pickerModelInstances(
 
 function keptWithoutCustomModels(instance: InstanceInfo, selectedInstanceId: string | undefined, used: ReadonlySet<string>): boolean {
   return instance.instanceId === selectedInstanceId
-    || instance.policy !== undefined
     || instance.snapshot.authenticated !== false
     || isCustomOnly(instance)
     || used.has(instance.instanceId);

@@ -2,13 +2,12 @@ import { useEffect, useState } from "react";
 import { Cloud, Server } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { computerInventoryRequest } from "@/lib/computer-requests";
-import { useStoreSelector } from "@/state/store-select";
 import { KEYS_ANCHOR_FOR_FOCUS, requestKeyFocus } from "../keys/key-focus";
 import { SettingRow, SettingsGroup, SettingsMark, SettingsRows, StatusDot } from "../SettingsPrimitives";
 import { useSettingsShell } from "./settings-shell";
 import { serverFetch } from "@/lib/relay-server";
 
-type Kind = "ready" | "none" | "attention" | "elsewhere";
+type Kind = "ready" | "none" | "attention";
 
 const read = async <T,>(which: "cloud" | "vps"): Promise<T | null> => {
   const response = await serverFetch(...computerInventoryRequest(which)).catch(() => null);
@@ -16,17 +15,15 @@ const read = async <T,>(which: "cloud" | "vps"): Promise<T | null> => {
   return await response.json().catch(() => null) as T | null;
 };
 
-function statusLine(kind: Kind, place: string): { tone: "success" | "warning" | null; text: string } {
+function statusLine(kind: Kind): { tone: "success" | "warning" | null; text: string } {
   if (kind === "ready") return { tone: "success", text: t("settings.ai.ready") };
   if (kind === "attention") return { tone: "warning", text: t("settings.ai.attention") };
-  if (kind === "elsewhere") return { tone: null, text: t("settings.account.onPlace", { place }) };
   return { tone: null, text: t("settings.ai.notSetUp") };
 }
 
 /** Desktops: what each kind is, its state first, and one Set up. */
 export function DesktopKinds() {
-  const { ctx, place, go } = useSettingsShell();
-  const cloudHome = useStoreSelector((state) => state.config?.cloudHome === true);
+  const { ctx, go } = useSettingsShell();
   const [cloud, setCloud] = useState<{ configured: boolean; available: boolean } | null>(null);
   const [vps, setVps] = useState<{ configured: boolean; available: boolean } | null>(null);
   useEffect(() => {
@@ -34,15 +31,15 @@ export function DesktopKinds() {
     void read<{ configured: boolean; available: boolean }>("vps").then(setVps);
   }, []);
   const openKey = (id: "box" | "vps") => { requestKeyFocus(id); go("ai", KEYS_ANCHOR_FOR_FOCUS); };
-  const cloudKind: Kind = cloudHome ? "elsewhere" : cloud?.configured ? (cloud.available ? "ready" : "attention") : "none";
+  const cloudKind: Kind = cloud?.configured ? (cloud.available ? "ready" : "attention") : "none";
   const serversKind: Kind = vps?.configured ? (vps.available ? "ready" : "attention") : "none";
   const row = (kind: Kind, title: string, line: string, icon: React.ReactNode, onSetUp: () => void, data: string) => {
-    const status = statusLine(kind, place.name);
+    const status = statusLine(kind);
     return (
       <div data-desktop-kind={data} className="contents">
         <SettingRow title={title} leading={<SettingsMark>{icon}</SettingsMark>}
           subtitle={<><StatusDot tone={status.tone} />{status.text} · {line}</>}>
-          {kind !== "elsewhere" && <button type="button" className="ui-button" onClick={onSetUp}>{t(kind === "ready" ? "settings.simple.ai.manage" : "settings.simple.ai.setUp")}</button>}
+          <button type="button" className="ui-button" onClick={onSetUp}>{t(kind === "ready" ? "settings.simple.ai.manage" : "settings.simple.ai.setUp")}</button>
         </SettingRow>
       </div>
     );

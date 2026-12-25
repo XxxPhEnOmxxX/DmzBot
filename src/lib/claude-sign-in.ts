@@ -17,10 +17,10 @@ const DEFAULT_SIGN_IN_COMMAND = "claude auth login";
 
 type ClaudeAccount = NonNullable<InstanceInfo["snapshot"]["account"]>;
 
-/** A Claude plan account a person signs in to themselves: not an API-key, endpoint or company-managed one. */
-export function claudePlanAccount(instance: Pick<InstanceInfo, "driverKind" | "access" | "readOnly" | "ownSignIn" | "managed">): boolean {
+/** A Claude plan account a person signs in to themselves: not an API-key or endpoint one. */
+export function claudePlanAccount(instance: Pick<InstanceInfo, "driverKind" | "access" | "readOnly" | "ownSignIn">): boolean {
   return instance.driverKind === "claudeAgent" && instance.access !== "api" && instance.access !== "custom"
-    && !instance.managed && (!instance.readOnly || instance.ownSignIn === true);
+    && (!instance.readOnly || instance.ownSignIn === true);
 }
 
 /** A person's own sign-in on a Team Cloud is always made through the page. */

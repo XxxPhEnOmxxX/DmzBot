@@ -34,7 +34,7 @@ beforeEach(() => {
 afterEach(() => { flushSync(() => root.unmount()); host.remove(); document.body.innerHTML = ""; vi.unstubAllGlobals(); });
 
 describe("which pages show", () => {
-  const server = (over: object) => fullContext({ desktop: false, here: false, environments: false, ...over });
+  const server = (over: object) => fullContext(over);
   const ids = (ctx: ReturnType<typeof fullContext>) => visiblePages(ctx).map((page) => page.id);
   it("offers Security and People to an admin, in Simple too", () => {
     expect(ids({ ...server({}), advanced: false })).toEqual(expect.arrayContaining(["security", "people"]));

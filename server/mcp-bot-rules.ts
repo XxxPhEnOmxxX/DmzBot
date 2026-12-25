@@ -170,15 +170,14 @@ export function botChangeLines(existing: StoredMcpServer, next: StoredMcpServer,
 export function botListing(
   name: string,
   server: StoredMcpServer,
-  extra: { owner: McpOwner; authState: McpAuthState; forThisBot: boolean; managedBy?: string },
+  extra: { owner: McpOwner; authState: McpAuthState; forThisBot: boolean },
 ): Record<string, unknown> {
   const common = {
     name,
     enabled: server.enabled,
-    owner: extra.managedBy ? "managed" : extra.owner,
+    owner: extra.owner,
     signIn: extra.authState,
     forThisBot: extra.forThisBot,
-    ...(extra.managedBy ? { managedBy: extra.managedBy } : {}),
     ...(server.runsOn ? { runsOn: server.runsOn.label } : {}),
   };
   if (isRemoteMcpServer(server)) {

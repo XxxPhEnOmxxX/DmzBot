@@ -3,7 +3,6 @@ import { useId } from "react";
 import { RESULTS_JUST_ME } from "../../../shared/routines";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
-import { useCloudTeamPeople } from "@/state/team-people";
 import { Select } from "../Select";
 
 /** The department name to show in a shared chat's audience label, only when the bot is shared via its department. */
@@ -74,8 +73,8 @@ export function ResultsDestination({ bot, value, allowCurrent = false, team, las
   team?: boolean;
   onChange: (threadId: string | null | undefined) => void;
 }) {
-  const id = useId(), people = useCloudTeamPeople();
-  if (team ?? people !== null) return <TeamResultsDestination id={id} bot={bot} value={value} allowCurrent={allowCurrent} onChange={onChange} />;
+  const id = useId();
+  if (team) return <TeamResultsDestination id={id} bot={bot} value={value} allowCurrent={allowCurrent} onChange={onChange} />;
   const tasks = (bot?.tasks ?? []).filter(availableThread);
   const lastTitle = tasks.find((task) => task.threadId === lastReportedThreadId)?.title;
   const selectedMissing = typeof value === "string" && !tasks.some((task) => task.threadId === value);

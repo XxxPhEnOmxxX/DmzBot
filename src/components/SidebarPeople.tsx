@@ -1,8 +1,6 @@
 // On a Team Cloud: the team's people as a row of faces above the bots, you first, with a dot on whoever is here now when
 // the server says so. People are who you share with and who you mention, never a chat of their own: your own face opens
-// your inbox, a teammate's puts @their name in the composer on screen. For the team's admins, one more opens the team's
-// People page, where invitations are sent, named in full while they are alone on the team.
-import { UserPlus } from "lucide-react";
+// your inbox, a teammate's puts @their name in the composer on screen. Nothing shows while this person is alone.
 import { botOwner } from "../../shared/bot-owner";
 import { openAsksOf } from "@/lib/bot-unread";
 import { cn } from "@/lib/cn";
@@ -16,7 +14,6 @@ import { openInbox } from "@/state/inbox";
 import { personId, retryTeamPeople, sameId, useTeamPeople, useTeamPeopleStatus, type TeamPerson } from "@/state/team-people";
 import { PersonFace } from "./TeamOwner";
 import { HereDot } from "./TeamPresence";
-import { useTeamInviteLink } from "./InvitePeople";
 
 /** The bot that is this person's inbox: their own Chief (of no department, else any), else their own DmzBot. `me`: how bots name them (personId). */
 export function inboxBotOf(bots: readonly Bot[], me: string | undefined): Bot | undefined {
@@ -70,10 +67,9 @@ export function SidebarPeople({ compact, onOpened }: { compact: boolean; onOpene
   const showThreads = useShowThreads();
   const me = team?.me ? personId(team.me) : undefined;
   const inbox = useStoreSelector((state) => inboxBotOf(state.bots, me));
-  const invite = useTeamInviteLink();
   if (!team) return <PeopleStatusLine compact={compact} />;
   const alone = team.people.length < 2;
-  if (alone && !invite) return null;
+  if (alone) return null;
   const presence = team.presence === true;
   const people = peopleInOrder(team.people);
   const inboxThread = inbox?.tasks?.find((task) => task.inbox)?.threadId;
@@ -122,17 +118,6 @@ export function SidebarPeople({ compact, onOpened }: { compact: boolean; onOpene
             </li>
           );
         })}
-        {invite && (
-          <li>
-            <a href={invite} target="_blank" rel="noreferrer" aria-label={t("sidebar.invitePeople")} title={alone && !compact ? undefined : t("sidebar.invitePeople")} data-people-invite
-              className={cn("flex items-center gap-2 rounded-full p-1 text-ink-secondary hover:bg-raised/60 hover:text-ink", alone && !compact && "pe-3")}>
-              <span className="flex shrink-0 items-center justify-center rounded-full border border-dashed border-hairline" style={{ width: face, height: face }}>
-                <UserPlus aria-hidden="true" size={compact ? 13 : 14} className="shrink-0" />
-              </span>
-              {alone && !compact && <span aria-hidden="true" className="text-[13px] leading-[18px]">{t("sidebar.invitePeople")}</span>}
-            </a>
-          </li>
-        )}
       </ul>
     </section>
   );

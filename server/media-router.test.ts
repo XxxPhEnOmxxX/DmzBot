@@ -166,7 +166,7 @@ function imageDeps(cfg: ImageCredentials, t: Awaited<ReturnType<typeof providers
     cards: media.cards,
     deps: {
       cfg, personTurn: true, daily: createImageDailyCap(scratch()), fetchImpl: t.fetchImpl, inFlight: new Map<string, number>(),
-      folders: async () => ({ roots: [], vmWorkspace: null }), attached: () => null, router: t.router,
+      folders: async () => ({ roots: [] }), attached: () => null, router: t.router,
       turn: { key: "thread:turn", shown: () => media.shown().length, card: (ask: Parameters<typeof media.open>[1]) => media.open({ threadId: "thread", turnId: "turn" }, ask), keep: (image: { mime: string }) => ({ path: "/store/1", mime: image.mime }) },
     },
   };
@@ -235,7 +235,7 @@ describe("generate_video with the router", () => {
     const media = recordMediaCards(), folder = scratch(), dataDir = scratch();
     return {
       cfg, providers: t.videoProviders, router: t.router, personTurn: true, turn: "turn-1", clips: new Map(), threadId: "thread", daily: createVideoDailyCap(dataDir),
-      folders: async () => ({ roots: [folder], vmWorkspace: null }), card: (ask) => media.open({ threadId: "thread", turnId: "turn-1" }, ask),
+      folders: async () => ({ roots: [folder] }), card: (ask) => media.open({ threadId: "thread", turnId: "turn-1" }, ask),
       show: async (saved) => ({ kind: "file", path: `/store/${saved}`, mime: "video/mp4", name: saved }), tempDir: join(dataDir, "video-tmp"), signal: new AbortController().signal,
       clock: { now: () => 0, sleep: async () => {} }, cards: media.cards,
     };
@@ -282,7 +282,7 @@ describe("with no key connected", () => {
     return {
       ctx: {
         method: "POST", path, res: new ServerResponse(new IncomingMessage(new Socket())), json: ((_res: unknown, status: number, sent: unknown) => { answer = { status, body: sent }; }) as never,
-        readBody: async () => body, threadId: "thread", requireActive: () => {}, personTurn, folders: async () => ({ roots: [folder], vmWorkspace: null }),
+        readBody: async () => body, threadId: "thread", requireActive: () => {}, personTurn, folders: async () => ({ roots: [folder] }),
         show: async (saved: string) => ({ kind: "file" as const, path: `/store/${saved}`, mime: "video/mp4", name: saved }),
       },
       answer: () => answer!,

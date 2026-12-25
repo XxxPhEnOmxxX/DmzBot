@@ -45,7 +45,7 @@ function sideJobs(instances: SideJobInstance[], over: Partial<SideJobsDeps> = {}
   const booked: Array<Parameters<SideJobsDeps["book"]>[0]> = [];
   const bots = new Map<string, SideJobBot>(instances.map((one) => [one.instanceId, { id: one.instanceId, name: one.instanceId, threadId: "t", modelSelection: { instanceId: one.instanceId, model: one.models.default } }]));
   const jobs = createSideJobs({
-    bot: (id) => bots.get(id), instance: (id) => instances.find((one) => one.instanceId === id), refusal: () => undefined,
+    bot: (id) => bots.get(id), instance: (id) => instances.find((one) => one.instanceId === id),
     helper: () => ({ instanceId: "helper" }), smallModels: { refused: () => new Set(), remember: () => {} },
     assertWithinBudget: () => {}, book: (row) => { booked.push(row); }, slots: createJobSlots(2), lightModel: lightModelFor, ...over,
   });
