@@ -137,9 +137,11 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
     /** Every automation the sources have. */
     items: (): { kind: AutomationKind; item: AutomationItem }[] => sources.flatMap((source) => source.list().map((item) => ({ kind: source.kind, item }))),
     blocked,
-    /** Running it, or reading its address, is its author's, or someone's who could take it over. It stays the author's. */
+    /** Running it, or reading its address, is its author's, or a room's for who could take it over. It stays the
+     * author's. Who only sees another's summary takes it over first (Q897); a room's is whole to who reads it. */
     mayFire(kind: AutomationKind, item: AutomationItem & { botId: string }, by: Editor | undefined): void {
-      if (by && by.person !== item.createdBy && (item.pausedReason === "awaiting-author" || !mayTake(kind, item.id, [item.botId], by.person))) throw refusal(AUTHOR_ONLY);
+      const summaryOnly = item.createdBy !== undefined && !("groupId" in item && item.groupId);
+      if (by && by.person !== item.createdBy && (item.pausedReason === "awaiting-author" || summaryOnly || !mayTake(kind, item.id, [item.botId], by.person))) throw refusal(AUTHOR_ONLY);
       if (item.pausedReason === "awaiting-author") mayWire(kind, [item.botId], by);
     },
     /** Whether this person may take it over; one waiting for its author may be taken, though not run, by another. */
