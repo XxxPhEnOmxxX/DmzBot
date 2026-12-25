@@ -5,6 +5,7 @@ import type { ChatApps } from "../chat-apps.ts";
 import { createPagesInternalRoutes, createPublishedPageRoutes } from "../routes/published-pages.ts";
 import type { Store } from "../store.ts";
 import { PublishedPageFiles } from "./owner-files.ts";
+import { type PageMandate, settlePages } from "./mandate-publish.ts";
 import { createOwnerPageLinks } from "./owner-links.ts";
 import { createPublicLinks, type PublicLinkRules } from "./public-links.ts";
 import { createPagePublisher } from "./publisher.ts";
@@ -27,6 +28,8 @@ export function createPublishedPages(options: {
   paused?(): boolean;
   /** The organization's switch and who may publish; public links are off without them. */
   publicLinks?: PublicLinkRules;
+  /** What lets a turn nobody watches make a page public (the automation's mandate). */
+  mandates?: PageMandate;
   apps?: {
     chat: Pick<ChatApps, "publishablePage" | "showPublishedPage">;
     store: Pick<Store, "botByThread" | "groupByThread" | "messagesFor" | "patchMessage">;
@@ -43,6 +46,7 @@ export function createPublishedPages(options: {
     else options.patch(threadId, messageId, text, card);
   };
   const publicLinks = createPublicLinks({ dataDir: options.dataDir, page: (pageId) => store.get(pageId), files, ...options.publicLinks });
+  if (options.mandates) settlePages(options.mandates, publicLinks);
   const publisher = createPagePublisher({ store, files, patch, liveRoots: options.liveRoots, paused: options.paused, pageOrigin: options.pageOrigin, links: publicLinks });
   // Live pages whose folders changed are published again; each at most once a minute (the publisher's own limit).
   const liveTimer = setInterval(() => { publicLinks.sweepExpired(); void publisher.refreshLive(); }, LIVE_EVERY_MS);
@@ -58,7 +62,7 @@ export function createPublishedPages(options: {
       (pageRow(threadId, messageId) && apps.store.patchMessage(threadId, messageId, { publishedPage }) ? messageId : null),
   } : undefined;
   return {
-    store, files, publisher, publicLinks, internal: createPagesInternalRoutes(publisher, publicLinks),
+    store, files, publisher, publicLinks, internal: createPagesInternalRoutes(publisher, publicLinks, options.mandates),
     routes: createPublishedPageRoutes(publisher, appPages, {
       servePage: links.servePage, openUrl: links.openUrl, ownerOnly: (pageId) => store.get(pageId)?.visibility === "owner", publishedBy: (pageId) => store.get(pageId)?.person, ...(options.sessionLive ? { sessionLive: options.sessionLive } : {}) }),
     /** Ahead of the sign-in gate: the public links' door, then an owner-only page's own cookie and token folders. */
