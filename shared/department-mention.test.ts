@@ -42,3 +42,27 @@ describe("department tags", () => {
     expect(departmentMentions("@AI/ML status", [scout, solo])).toEqual([scout]);
   });
 });
+
+describe("group tags (D6)", () => {
+  const ana = { id: "ana", name: "Ana", section: "Research", unitId: "u1" };
+  const bia = { id: "bia", name: "Bia", unitId: "u1" };
+  const caio = { id: "caio", name: "Caio", section: "Design", unitId: "u2" };
+  const names: Record<string, string> = { u1: "Front desk", u2: "Design" };
+  const groupOf = (member: { unitId?: string }) => (member.unitId ? names[member.unitId] : undefined);
+  const room = [ana, bia, caio];
+
+  it("reaches each bot of a tagged group, beside the departments", () => {
+    expect(departmentMentions("@front desk, please", room, groupOf)).toEqual([ana, bia]);
+    expect(departmentMentions("@Research", room, groupOf)).toEqual([ana]);
+    expect(departmentMentions("@Front desk", room)).toEqual([]);
+  });
+
+  it("lists a group and a department of one name once, with each bot once", () => {
+    expect(taggableDepartments(room, groupOf).filter((tag) => tag.name === "Design")).toEqual([{ name: "Design", members: [caio] }]);
+  });
+
+  it("gives a name to the bot that has it", () => {
+    const desk = { id: "desk", name: "Front desk" };
+    expect(departmentMentions("@Front desk", [...room, desk], groupOf)).toEqual([]);
+  });
+});

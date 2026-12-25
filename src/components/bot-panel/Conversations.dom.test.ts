@@ -220,7 +220,8 @@ describe("a bot's conversations in its panel", () => {
   });
 
   it("marks an unread reply with a dot and a pinned conversation with a pin before its time, a running one with how long it has worked, and one waiting on the person", async () => {
-    page(research());
+    // Counted from here, not from when the file loaded: a slow run before this test adds no seconds.
+    page(research({ tasks: tasks.map((task) => task.threadId === "pricing" ? { ...task, turnStartedAt: Date.now() - 72_000 } : task) }));
     await settle();
     expect(row("launch").querySelector('[aria-label="Unread"]')).not.toBeNull();
     expect(row("who").querySelector('[aria-label="Unread"]')).toBeNull();

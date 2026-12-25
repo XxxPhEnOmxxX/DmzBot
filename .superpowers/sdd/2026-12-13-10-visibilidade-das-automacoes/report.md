@@ -31,9 +31,9 @@ Quem gerencia um bot deixa de ler as instruções que outra pessoa escreveu para
 - O calendário não mostra rotina desligada, então “aguarda o autor” aparece na lista e no painel.
 - Na tela, um só botão que confirma assume; religar uma rotina alheia pausada não aparece, porque o servidor a assumiria sem perguntar.
 
-## Decisão aberta com o usuário
+## Q897 (decidida depois da entrega)
 
-**Q897.** Quem vê uma rotina só em resumo e pode assumi-la tem “Rodar agora”, e a execução roda com a autoridade do autor. A spec e a ADR 0027 não falam disso, então não é critério desta entrega. Recomendação: tirar o botão e recusar na rota; assumir resolve. Se o usuário aceitar, vira correção: na tela, `runNowOffered`; no servidor, `mayFire`.
+Quem vê só o resumo não roda a automação de outra pessoa: sem botão e recusado no servidor (`mayFire`). Prova: `automation-authority.test` “is not run by another who could take it over…”, `RV` “who may take another's automation over…” e o teste DOM em `follow-up.test.ts`.
 
 A tela do mandato é da 2026-12-14-28 (na `main`, #493); nada desta mudança depende dela.
 
