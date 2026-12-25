@@ -11,7 +11,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { releaseMcpServers } from "./testing/mcp-release.ts";
 
 const FAKE_MCP = fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url));
-const PAGES = ["show_html", "publish_page", "unpublish_page", "share"];
+const PAGES = ["show_html", "publish_page", "unpublish_page", "page_links", "share"];
 let session: Awaited<ReturnType<typeof launchVerificationServer>>;
 
 beforeAll(async () => {
