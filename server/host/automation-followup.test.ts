@@ -27,6 +27,12 @@ describe("followUpOf", () => {
     });
   });
 
+  it("names a wait by id only to its responsible, in a turn that may answer it", () => {
+    expect(followUpOf("r1", MARCOS, records)!.waiting[0]).not.toHaveProperty("id");
+    expect(followUpOf("r1", MARCOS, { ...records, answerable: true })!.waiting[0]).toMatchObject({ id: "p1" });
+    expect(followUpOf("r1", ANA, { ...records, answerable: true })!.waiting[0]).not.toHaveProperty("id");
+  });
+
   it("keeps the target and the conversation from anyone else", () => {
     const out = followUpOf("r1", ANA, records)!;
     expect(out.waiting[0]).toMatchObject({ yours: false });

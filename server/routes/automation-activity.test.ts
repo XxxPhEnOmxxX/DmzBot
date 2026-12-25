@@ -142,3 +142,13 @@ describe("a resource taken from the automation's bot", () => {
     expect(other).not.toHaveProperty("source");
   });
 });
+
+describe("a page that waits", () => {
+  it("names the page and the request to the responsible alone, so the screen can show its files", async () => {
+    const made = setup();
+    made.pendings[0]!.page = { pageId: "page1", requestId: "req1" };
+    const seen = async (person: string) => (await made.call("GET", "/api/automations/r1/activity", person)).body.pendings[0];
+    expect((await seen(MARCOS)).page).toEqual({ pageId: "page1", requestId: "req1" });
+    expect((await seen(ANA)).page).toBeUndefined();
+  });
+});
