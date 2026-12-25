@@ -160,7 +160,7 @@ describe("a Claude turn in the bot box", () => {
       await new Promise<void>((resolve) => harness.close(() => resolve()));
     }
   }, 60_000);
-  // A custom endpoint (Settings > Custom endpoint) gets its own folder under providers/ but no sign-in that would make it.
+  // A custom endpoint (Settings > Custom endpoint) gets its own folder under engine-accounts/ but no sign-in that would make it.
   // The fixture lives under the checkout, outside /tmp (never bound): skip where the checkout itself is under /tmp.
   it.skipIf(process.platform === "win32" || process.cwd().startsWith(tmpdir()))("makes a custom endpoint's own Claude folder before the box binds it", async () => {
     ensureDirs();
@@ -179,7 +179,7 @@ describe("a Claude turn in the bot box", () => {
     // Outside /tmp and HOME, like a server's data folder: the box binds it on its own line, as it does on a Cloud.
     const dataOutsideTmp = mkdtempSync(join(process.cwd(), ".dmz-test-endpoint-"));
     dirs.push(dataOutsideTmp);
-    const configDir = join(dataOutsideTmp, "providers", "claude-endpoint");
+    const configDir = join(dataOutsideTmp, "engine-accounts", "claude-endpoint");
     expect(existsSync(configDir)).toBe(false);
     instance = await ClaudeDriver.create({
       instanceId: "claude-endpoint", displayName: "GLM", enabled: true,

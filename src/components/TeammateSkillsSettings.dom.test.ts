@@ -30,7 +30,6 @@ const none = () => null;
 vi.mock("./ProfileSettings", () => ({ ProfileFields: none }));
 vi.mock("./AwayEmailsSetting", () => ({ AwayEmailsSetting: none }));
 vi.mock("./NewBotDialog", () => ({ DefaultBotSettings: none }));
-vi.mock("./RemoteTeammatesSettings", () => ({ RemoteTeammatesSettings: none }));
 vi.mock("./RoomTurnTimeoutSettings", () => ({ RoomTurnTimeoutSettings: none }));
 vi.mock("./McpCallTimeoutSettings", () => ({ McpCallTimeoutSettings: none }));
 vi.mock("./ThreadConcurrencySettings", () => ({ ThreadConcurrencySettings: none }));

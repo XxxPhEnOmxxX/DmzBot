@@ -11,4 +11,5 @@ Fatias entregues na `main`:
 | F4a e F4b, bot no grupo (servidor e agente) | #379 | 2026-12-24 |
 | F4c, bot no grupo na tela | #398 | 2026-12-24 |
 | F6a1 contexto do grupo escrito por pessoa | #425 | 2026-12-25 |
+| F6a2 ferramenta única de grupos e contexto do grupo pelo agente | #453 | 2026-12-25 |
 | F7 atualização na hora (branch `dev/2026-12-13-11-f7`, a integrar) | — | 2026-12-25 |

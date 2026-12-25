@@ -62,7 +62,7 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
       const ends = { from: from.data, to: to.data };
       if (sameDirection({ ...ends, to: ends.from } as AgentLink, ends.from, ends.to)) return no("invalid");
       return store.transaction(() => {
-        const granting = grants(facts, actor, ends.from, ends.to);
+        const granting = grants(facts, actor, ends.to);
         if (!granting && !controls(facts, actor, ends.from)) return no("not-yours");
         const owners = [ownerOf(facts, ends.from), ownerOf(facts, ends.to)];
         if (owners.some((owner) => owner !== null && !facts.personActive(owner))) return no("inactive");
@@ -89,7 +89,7 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
 
     /** The owner of who answers says yes, and may set other terms than were asked. */
     accept: (actor: string | null, id: string, over: Partial<LinkTermsInput> = {}): LinkResult => onLink(actor, id, (link, person, now) => {
-      if (!grants(facts, person, link.from, link.to)) return no("not-yours");
+      if (!grants(facts, person, link.to)) return no("not-yours");
       if (link.grantedBy !== null) return no("not-pending");
       if (forbidden(link)) return no("policy");
       const terms = termsFrom({ ...termsOf(link), ...over }, now);
@@ -109,7 +109,7 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
 
     /** Narrowing is either side's, at once. Anything else is the granting side's, and the admin looks again. */
     change: (actor: string | null, id: string, over: Partial<LinkTermsInput>): LinkResult => onLink(actor, id, (link, person, now) => {
-      const granting = grants(facts, person, link.from, link.to);
+      const granting = grants(facts, person, link.to);
       if (!granting && !controls(facts, person, link.from)) return no("not-yours");
       const terms = termsFrom({ ...termsOf(link), ...over }, now);
       if (!terms) return no("invalid");

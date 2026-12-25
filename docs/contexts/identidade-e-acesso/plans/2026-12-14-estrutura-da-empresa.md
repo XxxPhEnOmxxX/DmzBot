@@ -29,6 +29,7 @@ Marcas: **IDX** `server/index.ts`; **RP** `server/identity/route-permissions.ts`
 | F5 alcance, sala, coordenador | F4 e 13-14 L2 | IDX LOC AG |
 | F6a1 contexto escrito por pessoa (entregue, #425) | F4 | RP LOC |
 | F6a2 contexto proposto pelo agente | F6a1 | AG LOC |
+| F6a2b versões do contexto e desfazer | F6a2 | RP AG LOC |
 | F6a3 padrões de bot novo | F6a2 | IDX RP LOC AG |
 | F6a4 diretório no prompt | F5 | IDX |
 | F6b o que seguia o departamento | F4 | IDX |
@@ -99,6 +100,15 @@ As operações novas (contexto na F6a2, coordenador na F5, padrões na F6a3) ent
 - **Aceite:** pela conversa, o responsável pede a mudança, lê o texto inteiro no cartão, confirma, e os bots do grupo o recebem no turno seguinte.
 - **Não muda:** a tela da F6a1, o formato do arquivo, o prompt de quem não tem grupo.
 - **Depois do mandato (14-28):** sem pessoa passa a valer a classe “Gravar e alterar”.
+
+### F6a2b — Versões do contexto e desfazer (fecha a Q788)
+
+A spec pede que toda versão do contexto fique na Auditoria e possa ser desfeita. Vale para o texto escrito na tela e o proposto pelo agente.
+
+- **O que muda:** um histórico por grupo na pasta de dados, fora do arquivo lido a cada turno (`server/unit-context.ts`); a linha `org.context-changed` da Auditoria ganha o número da versão, nunca o texto; rota e tela para ver a versão anterior e voltar a ela (`server/routes/org.ts`, `src/identity/GroupContext.tsx`); operação em `group_setup` (`server/org-setup-requests.ts`, `server/drivers/agents-group-tool.ts`); `src/locales/*`.
+- **Testes vermelhos:** (1) cada escrita guarda a versão anterior e a Auditoria diz qual, sem texto; (2) só quem gerencia o grupo naquele momento lê uma versão ou volta a ela; `audit.view` sem gerir não vê texto; (3) voltar pela tela pede confirmação e grava uma versão nova, sem apagar nenhuma; (4) pelo agente, cartão sempre, com o texto que vai voltar e o atual, e o sim recusa texto mudado no meio; (5) sem pessoa: recusa, registro e aviso; (6) o prompt não muda de tamanho com o histórico.
+- **Aceite:** depois de uma troca, quem gerencia volta ao texto anterior pela tela e pela conversa, e os bots do grupo o recebem no turno seguinte.
+- **Não muda:** o formato de `unit-contexts.json`, o limite de 24 KB, o custo fixo por turno.
 
 ### F6a3 — Padrões de bot novo do grupo
 

@@ -139,6 +139,36 @@ describe("an author on a server", () => {
     for (const one of [hers, mine]) expect((await routines(owner)).some((item) => item.id === one)).toBe(true);
   }, 90_000);
 
+  // Q839: webhooks go the same way, with a new address and nothing that opens the old one.
+  it("carries a webhook in the administrator's backup, and gives it back off, to wait for its author", async () => {
+    const made = await server.answer("POST", "/api/webhooks", diego, {}, { name: "Carried", prompt: "Read what arrives.", botId: bot.id });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const original = made.body.webhook as Item & { endpointId: string };
+    const exported = await server.answer("POST", "/api/teams/export", owner, {}, { format: "backup", name: "Ways in" });
+    const file = exported.body as unknown as { webhooks: Array<Record<string, unknown>> };
+    expect(file.webhooks.find((one) => one.name === "Carried")).toMatchObject({ prompt: "Read what arrives.", createdBy: await keyOf(diego) });
+    for (const value of [made.body.secret as string, original.endpointId]) expect(JSON.stringify(file)).not.toContain(value);
+    // The backup is for who administers the server, and nobody else.
+    expect((await server.answer("POST", "/api/teams/export", ana, {}, { format: "backup", name: "Mine" })).status).toBe(403);
+
+    const before = new Set((await webhooks(owner)).map((one) => one.id));
+    const imported = await server.answer("POST", "/api/teams/import", owner, {}, file);
+    expect(imported.status, JSON.stringify(imported.body).slice(0, 300)).toBeLessThan(300);
+    expect(JSON.stringify(imported.body)).not.toMatch(/secretHash|"secret"|Read what arrives/);
+    const restored = (await webhooks(owner)).find((one) => !before.has(one.id) && one.name === "Carried")! as Item & { endpointId?: string };
+    expect(restored).toMatchObject({ createdBy: await keyOf(diego), enabled: false, pausedReason: "awaiting-author" });
+    expect(restored.endpointId).not.toBe(original.endpointId);
+    expect((await server.answer("PATCH", `/api/webhooks/${restored.id}`, owner, {}, { enabled: true })).status).toBeGreaterThanOrEqual(400);
+    expect((await server.answer("POST", `/api/webhooks/${restored.id}/test`, owner, {}, {})).status).toBeGreaterThanOrEqual(400);
+    expect(await inbox(diego)).toContain("waiting for you: Carried");
+
+    // No request reaches the server's own way of wiring one without edit access to the bot.
+    const outsider = server.cookieFor(["webhooks.create"]);
+    const forged = await server.answer("POST", "/api/webhooks?restored=true", outsider, {}, { name: "Forged", prompt: "x", botId: bot.id, restored: true });
+    expect(forged.status).toBeGreaterThanOrEqual(400);
+    expect((await webhooks(owner)).some((one) => one.name === "Forged")).toBe(false);
+  }, 90_000);
+
   it("lends their permissions to the turn their routine starts", async () => {
     const id = await makeRoutine(diego, "hiring", { enabled: false });
     const turn = await ran(diego, id, "Work on hiring.");

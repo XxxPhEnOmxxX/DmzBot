@@ -38,7 +38,7 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
   const administers = facts.isAdmin(viewer);
   return links.flatMap((link) => {
     if (link.state === "ended") return [];
-    const party = controls(facts, viewer, link.from) || controls(facts, viewer, link.to) || grants(facts, viewer, link.from, link.to);
+    const party = controls(facts, viewer, link.from) || controls(facts, viewer, link.to) || grants(facts, viewer, link.to);
     if (!party && !administers) return [];
     const granted = link.grantedBy === viewer;
     const conversation = deps.conversation(link);

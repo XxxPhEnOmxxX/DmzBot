@@ -122,6 +122,26 @@ describe("groups on the server", () => {
     await settle(second);
   }, 120_000);
 
+  it("writes a group's context a bot proposed only on the person's yes, and the group's bots read it next", async () => {
+    const dmzBot = await dmzBotOf(gina);
+    const bot = ((await server.answer("GET", "/api/org", owner)).body.movable as { id: string; name: string }[]).find((one) => one.name === "Balcão")!.id;
+    expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: south })).status).toBe(200);
+    const turn = await say(gina, dmzBot, "tell the south bots when we open");
+    expect((await call(turn, "GET", `team-setup-catalog?context_of=${south}`)).body).toMatchObject({ context: "" });
+    const asked = await propose(turn, dmzBot, { op: "set_group_context", group: "Sul", text: "The south opens at nine." });
+    expect(asked, JSON.stringify(asked.body)).toMatchObject({ status: 201, body: { state: "pending" } });
+    expect(JSON.stringify(asked.body)).not.toContain("opens at nine");
+    expect((await server.answer("GET", `/api/org/units/${south}/context`, owner)).body).toMatchObject({ text: "" });
+    await settle(turn);
+    const card = (await messages(gina, turn.threadId)).find((message) => message.card?.orgRequest)!.card!;
+    expect(card.subtitle).toContain("The south opens at nine.");
+    expect((await server.answer("POST", `/api/threads/${turn.threadId}/respond`, gina, {}, { requestId: card.requestId, behavior: "allow" })).status).toBe(200);
+    const next = await say(owner, bot, "when do we open");
+    expect((JSON.parse(readFileSync(dump, "utf8")) as { systemPrompt: string }).systemPrompt).toContain("The south opens at nine.");
+    await settle(next);
+    expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: null })).status).toBe(200);
+  }, 120_000);
+
   it("refuses a routine's run without a card, records it and tells its author", async () => {
     const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Nova", visibility: "everyone" })).body.bot as { id: string }).id;
     const made = await server.answer("POST", "/api/routines", owner, {}, { name: "GROUPS", prompt: "GROUPS now", botId: bot, enabled: true, schedule: LATER() });
