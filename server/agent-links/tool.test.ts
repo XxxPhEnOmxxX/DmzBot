@@ -251,6 +251,23 @@ describe("the agent's link tool", () => {
       expect(at.as("bruno", { outside: true })({ action: "limit", link: "l1", use: [] })).toMatchObject({ ok: true });
       expect(at.store.get("l1")).toMatchObject({ mode: "granted", released: {} });
     });
+
+    it("releases the person's memory with that agent by the same list, and says it", () => {
+      const at = invited();
+      const answer = at.as("bruno")({ action: "accept", link: "l1", use: ["memory", "gmail"] });
+      expect(answer).toMatchObject({ ok: true, text: expect.stringContaining("reads: gmail, memory") });
+      expect(at.store.get("l1")).toMatchObject({ mode: "granted", released: { sources: ["app:gmail", "memory"] } });
+      expect(at.lines.at(-1)).toEqual(["bruno-chat", "reads", { from: "Ana Souza", apps: ["gmail"], memory: true }]);
+      expect(at.as("bruno", { outside: true })({ action: "limit", link: "l1", use: [] })).toMatchObject({ ok: true });
+      expect(at.store.get("l1")).toMatchObject({ released: {} });
+    });
+
+    it("gives no memory from a conversation with outside content, nor on a link to a shared bot", () => {
+      const at = invited();
+      expect(at.as("bruno", { outside: true })({ action: "accept", link: "l1", use: ["memory"] })).toMatchObject({ ok: false });
+      at.as("ana")({ action: "invite", with: "billing" });
+      expect(at.as("adm")({ action: "accept", link: "l2", use: ["memory"] })).toMatchObject({ ok: false, text: expect.stringMatching(/own agent/) });
+    });
   });
 });
 
