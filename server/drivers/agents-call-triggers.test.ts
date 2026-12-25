@@ -98,7 +98,7 @@ describe("the trigger tool's actions", () => {
     expect(await text({ action: "delete", trigger_id: "t-1" })).toBe("trigger does not delete: call delete_trigger with the trigger_id.");
     expect(await text({ action: "pause" })).toBe("trigger action=pause needs the trigger_id from trigger_info.");
     expect(await text({ action: "create", trigger_id: "t-1", when: "webhook", name: "A", instructions: "B" })).toBe("trigger_id is for a trigger that exists; leave it out to create one.");
-    expect(await text({ trigger_id: "t-1" })).toContain("trigger needs action: create, or update, pause, resume or run_now");
+    expect(await text({ trigger_id: "t-1" })).toContain("trigger needs action: create, or update, pause, resume, run_now or take");
     expect(await text({ action: "create", when: "schedule", instructions: "B" })).toContain("needs name and instructions. trigger takes action, trigger_id, when, name, instructions,");
     expect(await text({ action: "create", when: "schedule", name: "A", instructions: "B", cron: "0 9 * * *" })).toMatch(/^A schedule trigger needs schedule\. Supported schedules: .*L for the last day/);
     const deletes = async (args: Record<string, unknown>) => (await callTool("delete_trigger", args, refused.context)).text;

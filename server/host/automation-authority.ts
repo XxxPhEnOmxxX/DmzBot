@@ -9,7 +9,7 @@ import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 
 /** Who is making or changing an item: a person themselves, or a bot's turn that person asked for ("" for nobody). */
-export interface Editor { person: string; viaBot?: true; /** The server finishing a stopped turn of theirs; never from a request. */ continuation?: true }
+export interface Editor { person: string; viaBot?: true; /** The server finishing a stopped turn of theirs; never from a request. */ continuation?: true; /** The person taking it over (host/take.ts). */ take?: true }
 export type AutomationKind = "routine" | "webhook" | "app" | "channel";
 export interface AutomationItem { id: string; name: string; botId: string; botIds?: readonly string[]; /** Where any one bot of each group will do, instead of every one of `botIds`. */ botGroups?: readonly (readonly string[])[]; createdBy?: string; enabled: boolean; pausedReason?: AutomationPause; continuation?: true }
 /** How a manager lets its items be paused and resumed. */
@@ -133,6 +133,10 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
     mayFire(kind: AutomationKind, item: AutomationItem & { botId: string }, by: Editor | undefined): void {
       if (by && by.person !== item.createdBy && (item.pausedReason === "awaiting-author" || !mayTake(kind, item.id, [item.botId], by.person))) throw refusal(AUTHOR_ONLY);
     },
+    /** Whether this person may take it over; one waiting for its author may be taken, though not run, by another. */
+    mustTake(kind: AutomationKind, item: AutomationItem, person: string): void {
+      if (!mayTake(kind, item.id, [item.botId], person)) throw refusal(AUTHOR_ONLY);
+    },
     /** The rules for changing an item: what comes back is assigned over it (an undefined value removes the field). It
      * throws, and nothing may change, when this editor may not. `botIds` are the bots before and after. */
     editing(kind: AutomationKind, item: AutomationItem, change: { botIds: readonly string[]; changed: boolean; enabled?: boolean }, by: Editor | undefined):
@@ -153,6 +157,14 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
         // Their own, confirmed from the screen: it takes no more than running it did.
         if (by.viaBot || blocked(kind, item)) throw refusal(PAUSED_FOR_AUTHORITY);
         return { pausedReason: undefined, ...ordinary };
+      }
+      if (by.take && !own) {
+        must();
+        return { createdBy: by.person, ...(item.pausedReason ? { pausedReason: undefined } : {}), ...ordinary };
+      }
+      // Someone else turning on one that waits would run what they never read: they take it over first.
+      if (!own && change.enabled === true && item.pausedReason === "awaiting-author") {
+        throw refusal(AUTHOR_ONLY);
       }
       if (change.enabled === true && off) {
         if (by.viaBot) throw refusal(PAUSED_FOR_AUTHORITY);

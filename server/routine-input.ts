@@ -57,9 +57,9 @@ export function routineThreadModel(routine: Pick<Routine, "botId" | "modelSelect
 
 /** What a routine's next run works on, for checks made before it starts: a run that continues its trigger's conversation
  * keeps that thread's model; any other opens on its own model unless turn start gives that way to the bot's (undefined: the bot's). */
-export function routineRunModel(routine: Pick<Routine, "id" | "botId" | "modelSelection" | "target" | "sameConversation">,
+export function routineRunModel(routine: Pick<Routine, "id" | "botId" | "modelSelection" | "target" | "sameConversation" | "createdBy">,
   checks: Pick<RoutineModelChecks, "bot" | "engineSwitchNeedsAsk"> & {
-    continued(routine: Pick<Routine, "id" | "botId">): string | null;
+    continued(routine: Pick<Routine, "id" | "botId" | "createdBy">): string | null;
     threadModel(botId: string, threadId: string): ModelSelection | undefined;
     givesWay(own: ModelSelection, botModel: ModelSelection): unknown;
   }): ModelSelection | undefined {

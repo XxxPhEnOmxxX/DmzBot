@@ -130,6 +130,12 @@ describe("an author on a server", () => {
     expect((await restored(diego))["restore-me"]).toMatchObject({ prompt: "Work on restore-me." });
     expect((await server.answer("PATCH", `/api/routines/${id}`, diego, {}, { enabled: true })).status).toBe(200);
     expect((await routineOf(diego, id))).toMatchObject({ enabled: true, createdBy: await keyOf(diego) });
+    // Taking over one that waits doesn't turn it on: its new author reads it first.
+    const orphan = seen["nobodys"]!.id;
+    expect((await server.answer("PATCH", `/api/routines/${orphan}`, owner, {}, { enabled: true })).status).toBeGreaterThanOrEqual(400);
+    expect((await server.answer("POST", `/api/routines/${orphan}/take`, owner)).status).toBe(200);
+    expect(await routineOf(owner, orphan)).toMatchObject({ createdBy: await keyOf(owner), enabled: false, prompt: "Work on nobodys." });
+    expect((await routineOf(owner, orphan))!.pausedReason).toBeUndefined();
     for (const one of [hers, mine]) expect((await routines(owner)).some((item) => item.id === one)).toBe(true);
   }, 90_000);
 

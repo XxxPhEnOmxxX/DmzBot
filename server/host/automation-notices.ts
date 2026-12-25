@@ -74,10 +74,23 @@ export function createAutomationReport(deps: AutomationReportDeps): (event: Auto
       });
     }
   };
+  /** The author of one that changed hands hears it, once: a change of author is reported once. */
+  const handedOn = (items: AutomationEvent["items"], by: string | undefined) => {
+    for (const item of items) {
+      if (!item.previous || item.previous === by || !deps.people.isActive(item.previous)) continue;
+      const language = deps.language(item.previous);
+      deps.deliver(item.previous, {
+        kind: "message", from: { name: "DmzBot" }, notify: "incident",
+        title: serverLine(language, "server.automations.takenTitle"),
+        text: serverLine(language, "server.automations.takenNotice", { person: (by && deps.people.byKey(by)?.name) || "", name: item.name }),
+      });
+    }
+  };
   return (event) => {
     try {
       record(event);
       if (event.type === "paused") tell(event.items);
+      if (event.type === "taken") handedOn(event.items, event.by);
     } catch (error) {
       console.error("automations: could not report", error);
     }

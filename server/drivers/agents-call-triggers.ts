@@ -213,10 +213,10 @@ function limitResetSchedule(engine: unknown, repeat: unknown): NormalizedSchedul
   return { schedule: { type: "limit_reset", ...(typeof engine === "string" ? { engine: engine.trim() } : {}), repeat: repeat === "every_reset" ? "every_reset" : "once" } };
 }
 
-type RoutineAction = "update" | "pause" | "resume" | "run_now" | "delete";
+type RoutineAction = "update" | "pause" | "resume" | "run_now" | "delete" | "take";
 
 function routineAction(value: unknown): RoutineAction | null {
-  return value === "update" || value === "pause" || value === "resume" || value === "run_now" || value === "delete"
+  return value === "update" || value === "pause" || value === "resume" || value === "run_now" || value === "delete" || value === "take"
     ? value
     : null;
 }
@@ -394,6 +394,8 @@ async function request(body: Json, context: ToolCallContext, done: string): Prom
     const error = typeof r.error === "string" ? r.error : `HTTP ${status}`;
     return { text: `The trigger change did not apply: ${error}\n\nDo not claim it was applied. Fix what the error says, or tell the person plainly what is missing.`, isError: true };
   }
+  if (r.state === "already") return { text: "It already runs in this person's name; nothing to take over." };
+  if (r.state === "asks") return { text: "A card asks the person to confirm the takeover. Nothing changed yet: do not say it is done." };
   return r.state === "pending" ? pendingText(r) : appliedText(r, done, String(body.action ?? ""));
 }
 
@@ -417,7 +419,7 @@ export async function callTriggerTool(name: string, args: Json, context: ToolCal
   // Deleting is its own tool, so an engine's remembered allow for trigger never covers it.
   if (name === "trigger" && args.action === "delete") return { text: "trigger does not delete: call delete_trigger with the trigger_id.", isError: true };
   const action = name === "delete_trigger" ? "delete" : routineAction(args.action);
-  if (!action) return { text: `trigger needs action: create, or update, pause, resume or run_now with a trigger_id from trigger_info.${name === "trigger" ? TAKES() : ""}`, isError: true };
+  if (!action) return { text: `trigger needs action: create, or update, pause, resume, run_now or take with a trigger_id from trigger_info.${name === "trigger" ? TAKES() : ""}`, isError: true };
   if (!triggerId) return { text: `${name === "delete_trigger" ? "delete_trigger" : `trigger action=${action}`} needs the trigger_id from trigger_info.`, isError: true };
   const createOnly = CREATE_ONLY.find((key) => args[key] !== undefined && args[key] !== null);
   if (createOnly) return { text: `${createOnly} applies only to action=create.`, isError: true };
