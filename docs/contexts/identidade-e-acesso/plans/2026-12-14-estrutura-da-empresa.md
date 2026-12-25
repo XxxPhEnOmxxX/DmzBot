@@ -27,7 +27,7 @@ Marcas: **IDX** `server/index.ts`; **RP** `server/identity/route-permissions.ts`
 | F3 poder do responsável | F1 | IDX RP |
 | F4 bot no grupo e acesso | F2, F3 | IDX RP LOC AG |
 | F5 alcance, sala, coordenador | F4 e 13-14 L2 | IDX LOC AG |
-| F6a1 contexto escrito por pessoa (entregue na branch) | F4 | RP LOC |
+| F6a1 contexto escrito por pessoa (entregue, #425) | F4 | RP LOC |
 | F6a2 contexto proposto pelo agente | F6a1 | AG LOC |
 | F6a3 padrões de bot novo | F6a2 | IDX RP LOC AG |
 | F6a4 diretório no prompt | F5 | IDX |

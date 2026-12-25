@@ -10,5 +10,4 @@ Fatias entregues na `main`:
 | F3 poder do responsável | #370 | 2026-12-24 |
 | F4a e F4b, bot no grupo (servidor e agente) | #379 | 2026-12-24 |
 | F4c, bot no grupo na tela | #398 | 2026-12-24 |
-
-F6a1 (contexto escrito por pessoa): pronta na branch `dev/2026-12-13-11-f6a`, fora da `main`.
+| F6a1 contexto do grupo escrito por pessoa | #425 | 2026-12-25 |

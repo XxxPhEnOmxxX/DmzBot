@@ -201,6 +201,17 @@ export function createOrg(db: DatabaseSync) {
       });
     },
 
+    /** Runs `write`, the group's context, only for who manages the living group in this same transaction. The text stays
+     * out of the audit, and the structure's version does not move. */
+    contextChange(actor: string, unitId: string, write: () => { bytes: number }, now: number = Date.now()): void {
+      withTransaction(db, () => {
+        const snapshot = read();
+        const unit = livingUnit(snapshot, unitId);
+        mayManage(authorityOf(db, actor), snapshot, unitId);
+        appendAudit(db, { actor, event: "org.context-changed", target: unitId, details: { name: unit.name, ...write() } }, now);
+      });
+    },
+
     /** A responsible is named and unnamed only by `org.manage` (ADR 0014, item 2.5). */
     setPerson(actor: string, unitId: string, personId: string, role: UnitRole, now: number = Date.now()): void {
       withTransaction(db, () => {
