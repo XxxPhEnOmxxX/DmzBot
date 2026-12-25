@@ -75,5 +75,10 @@ export function linkFactsLine(link: LinkView): string {
     parts.push(link.refusals.count === 1 ? t("agentLinks.refused.one", { when }) : t("agentLinks.refused.other", { count: link.refusals.count, when }));
     if (link.refusals.tool) parts.push(t("agentLinks.refusedTool", { tool: link.refusals.tool }));
   }
+  if (link.running) {
+    const at = new Date(link.running.since), time = { hour: "numeric", minute: "2-digit" } as const;
+    const since = at.toDateString() === new Date().toDateString() ? at.toLocaleTimeString(intlLocale(), time) : at.toLocaleString(intlLocale(), { month: "short", day: "numeric", ...time });
+    parts.push(link.running.count === 1 ? t("agentLinks.running.one", { when: since }) : t("agentLinks.running.other", { count: link.running.count, when: since }));
+  }
   return parts.join(" · ");
 }

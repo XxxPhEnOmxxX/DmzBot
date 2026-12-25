@@ -4,7 +4,7 @@ import { api, ApiError, StoreContext, type Bot, type Message, type OptionCardDat
 import { shareLearnedSkillsMode } from "@/lib/feature-flags";
 import { cn } from "@/lib/cn";
 import { activeLocale, t, tFromServer } from "@/lib/i18n";
-import { OutsideSourcesNote } from "@/components/OutsideSourcesNote";
+import { OutsideSourcesNote, saidBySources } from "@/components/OutsideSourcesNote";
 import type { LocaleKey } from "@/locales";
 import { SkillRequestPreview } from "@/components/SkillRequestPreview";
 import { SkillBatchPreview } from "@/components/SkillBatchPreview";
@@ -160,8 +160,29 @@ export function toolLabel(tool?: string): string {
     think: "approval.tool.think",
     other: "approval.tool.takeAction",
     tool: "approval.tool.useTool",
+    // What the door holds (server/host/held-actions.ts).
+    message_person: "approval.tool.messagePerson",
+    post_to_room: "approval.tool.postToRoom",
+    create_bot: "approval.tool.createBot",
+    manage_room: "approval.tool.manageRoom",
+    publish_page: "approval.tool.publishPage",
+    unpublish_page: "approval.tool.unpublishPage",
+    page_links: "approval.tool.pageAddress",
+    publish_app: "approval.tool.publishApp",
+    share: "approval.tool.share",
+    mcp_server: "approval.tool.mcpServer",
+    app_settings: "approval.tool.appSettings",
+    event_flow: "approval.tool.eventFlow",
+    workflow_edit: "approval.tool.workflowEdit",
+    memory_update: "approval.tool.memoryUpdate",
+    memory_log: "approval.tool.memoryLog",
+    fill_login: "approval.tool.fillLogin",
+    reset_cloud_computer: "approval.tool.resetCloudComputer",
+    trigger: "approval.tool.trigger",
+    delete_trigger: "approval.tool.deleteTrigger",
   };
-  const key = nice[tool];
+  // An engine names DmzBot's own tools through their server; a person's own server keeps its tool's name.
+  const key = nice[server && RESERVED_MCP_NAMES.has(server) ? mcp!.slice(2).join("__") : tool];
   if (key) return t(key);
   // A custom MCP server's tools read like the app's own unless the card names the server asking.
   const phrase = mcp ? composioActionPhrase(mcp.slice(2).join("__")) ?? action : action;
@@ -511,7 +532,7 @@ export function ApprovalCard({
   const titled = titledCard(card);
   const routineAction = card.routineRequest?.operation.action;
   const skillAction = card.skillRequest?.action;
-  const heldNote = tFromServer(card.heldCode, card.held);
+  const heldNote = saidBySources(card) ? undefined : tFromServer(card.heldCode, card.held);
   const outcome = approvalCardOutcome(card);
   const outbound = outboundSummary(card);
   const displayTool = isRoutineRequest

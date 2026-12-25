@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { ApprovalCard, appliedChange, appliedDetails } from "./ApprovalCard";
+import { ApprovalCard, appliedChange, appliedDetails, toolLabel } from "./ApprovalCard";
+import { HELD_ROUTES } from "../../server/host/held-actions";
 import { pendingApprovals, PendingApprovalActions, PendingApprovalPanel, spokenApprovalPrompt, type Pending } from "./PendingApproval";
 import { StoreProvider, type Bot, type Message } from "@/state/store";
 import { skillRequestBehavior } from "../../shared/skill-request";
@@ -1023,3 +1024,39 @@ describe("what the conversation read, on a card", () => {
     expect(renderToStaticMarkup(createElement(ApprovalCard, { message: held({ profileRequest: { botId: "a", targetBotId: "a", targetName: "A", changes: {}, before: {} } }) }))).not.toContain("data-outside-sources");
   });
 });
+
+// The door's cards name what the bot wants in words, and say why once (2026-12-13-13).
+describe("a card the door held", () => {
+  /** Every tool name the door puts on a card for DmzBot's own routes; a person's own server is named "server: tool". */
+  const heldTools = () => {
+    const names = new Set<string>(["delete_trigger"]);
+    for (const rule of Object.values(HELD_ROUTES)) {
+      if (typeof rule !== "function") continue;
+      const what = rule({ action: "new_address" }, { botId: "b", threadId: "t", generation: "g" } as never, { roomOf: () => undefined, triggerKind: () => null } as never);
+      if (what && !what.mcp) names.add(what.tool);
+    }
+    return [...names].sort();
+  };
+
+  it("has words for every internal tool, also under the engine's name for it", () => {
+    const tools = heldTools();
+    expect(tools.length).toBeGreaterThan(15);
+    const unnamed = tools.filter((tool) => toolLabel(tool) === tool.replace(/_/g, " ") || toolLabel(`mcp__agents__${tool}`) !== toolLabel(tool));
+    expect(unnamed).toEqual([]);
+    expect(toolLabel("post_to_room")).toBe("post in a group chat");
+    // A person's own server keeps its own tool's name, even one that looks like ours.
+    expect(toolLabel("mcp__crm__share")).toBe("crm · share");
+  });
+
+  it("says once that the conversation read outside content", () => {
+    const sentence = /This conversation read content from outside/g;
+    const message = (extra: Record<string, unknown>) => ({ id: "h", role: "bot", kind: "options", at: 1, card: { title: "Make this change?", subtitle: "x", options: ["Allow", "Deny"], requestId: "r", tool: "post_to_room", heldCode: "approval.held.outsideContent", held: "This conversation read content from outside, so this asks you first.", ...extra } }) as unknown as Message;
+    const panel = (card: Message) => renderToStaticMarkup(createElement(StoreProvider, null, createElement(PendingApprovalPanel, { pending: pendingApprovals([card])[0]!, count: 1 } as never)));
+    const full = (card: Message) => renderToStaticMarkup(createElement(ApprovalCard, { message: card }));
+    const proposal = { profileRequest: { botId: "a", targetBotId: "a", targetName: "A", changes: {}, before: {} } };
+    for (const html of [panel(message({ outsideSources: ["data"] })), full(message({ outsideSources: ["data"], ...proposal }))]) expect(html.match(sentence)).toHaveLength(1);
+    // With no kinds to name, the reason is still said.
+    for (const html of [panel(message({})), full(message(proposal))]) expect(html.match(sentence)).toHaveLength(1);
+  });
+});
+

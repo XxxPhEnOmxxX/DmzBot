@@ -2,7 +2,6 @@ import { useMemo, useRef, type ReactNode } from "react";
 
 import { readsChats } from "@/lib/can-chat";
 import { ensureDefaultGroup } from "@/lib/department-api";
-import { DepartmentPeopleDialog } from "./DepartmentPeopleDialog";
 import { InterDepartmentDialog } from "./InterDepartmentDialog";
 import type { Bot, Group } from "@/state/store";
 import { t } from "@/lib/i18n";
@@ -63,8 +62,8 @@ export function departmentGroupBots(bots: readonly Bot[], section: string | null
   return section ? bots.filter((bot) => !bot.hidden && !bot.defaultBot && (bot.section?.trim() ?? "") === section).map((bot) => bot.id) : [];
 }
 
-export function SidebarDepartmentDialogs({ peopleDepartment, onClosePeople, interDeptOpen, onCloseInterDept }: { peopleDepartment: string | null; onClosePeople: () => void; interDeptOpen: boolean; onCloseInterDept: () => void }) {
-  return (<>{peopleDepartment && <DepartmentPeopleDialog section={peopleDepartment} onClose={onClosePeople} />}{interDeptOpen && <InterDepartmentDialog onClose={onCloseInterDept} />}</>);
+export function SidebarDepartmentDialogs({ interDeptOpen, onCloseInterDept }: { interDeptOpen: boolean; onCloseInterDept: () => void }) {
+  return (<>{interDeptOpen && <InterDepartmentDialog onClose={onCloseInterDept} />}</>);
 }
 
 /** Whether to offer a department's group: one that exists, or one this person may make, which takes reading every bot in it. */
