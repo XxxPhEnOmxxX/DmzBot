@@ -87,7 +87,8 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
       deps.store.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkRefused", { what: what.slice(0, 120) }, { ok: false }) });
     },
     sayWrote: (threadId, { from, cls, app, to, guests, subject }) => {
-      const why = subject || "—", tool = app === "googlecalendar" ? noticeTool("chat.notice.linkEventMade", { from, why, count: guests }, { ok: true })
+      const why = subject || "—", tool = cls === "delete" ? noticeTool(app === "gmail" ? "chat.notice.linkTrashedEmail" : "chat.notice.linkDeletedEvent", { from, why }, { ok: true })
+        : app === "googlecalendar" ? noticeTool("chat.notice.linkEventMade", { from, why, count: guests }, { ok: true })
         : noticeTool(cls === "send-pay" ? "chat.notice.linkSent" : "chat.notice.linkDrafted", { from, to: to || "—", why }, { ok: true });
       deps.store.appendMessage(threadId, { role: "bot", kind: "activity", tool });
     },
