@@ -62,6 +62,47 @@ describe("Import", () => {
     } finally { view.unmount(); }
   });
 
+  const team = { creates: true, brief: "Sell what was asked for.\n\nNever promise a date.", leader: { key: "quill", name: "Quill" } };
+  const previewing = async (answer: unknown) => {
+    api.mockImplementation(async (path: string) => path.endsWith("?preview=1") ? { details, team: answer } : { name: "Quill", section: "", bots: [], appsToConnect: 0, ...((answer as { creates: boolean }).creates ? { group: "Quill" } : { loose: true }) });
+    const onAdded = vi.fn();
+    const view = mount(createElement(ImportDialog, { initialUrl: LINK, onClose: vi.fn(), onAdded }));
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Apps to connect"));
+    return { view, onAdded };
+  };
+  const added = () => JSON.parse(api.mock.calls.find(([path]) => path === "/api/share/import")![1]!.body as string);
+
+  it("shows a team's whole brief and sends it and the leader back only when the person ticks them", async () => {
+    const plain = await previewing(team);
+    try {
+      expect(document.querySelector("[data-import-brief]")!.textContent).toBe(team.brief);
+      expect([...document.querySelectorAll<HTMLInputElement>("input[type=checkbox]")].map((box) => box.checked)).toEqual([false, false]);
+      button("Add")!.click();
+      await vi.waitFor(() => expect(plain.onAdded).toHaveBeenCalledWith("Added"));
+      expect(added()).toEqual({ url: LINK });
+    } finally { plain.view.unmount(); }
+    vi.clearAllMocks();
+    const agreed = await previewing(team);
+    try {
+      for (const box of document.querySelectorAll<HTMLInputElement>("input[type=checkbox]")) box.click();
+      button("Add")!.click();
+      await vi.waitFor(() => expect(agreed.onAdded).toHaveBeenCalled());
+      expect(added()).toEqual({ url: LINK, brief: team.brief, leader: "quill" });
+    } finally { agreed.view.unmount(); }
+  });
+
+  it("says the bots come in with no group and the brief stays out, to who may not manage groups", async () => {
+    const { view, onAdded } = await previewing({ ...team, creates: false });
+    try {
+      expect(document.body.textContent).toContain("Whoever manages groups can group them.");
+      expect(document.body.textContent).toContain("Never promise a date.");
+      expect(document.querySelectorAll("input[type=checkbox]")).toHaveLength(0);
+      button("Add")!.click();
+      await vi.waitFor(() => expect(onAdded).toHaveBeenCalledWith("Added · in no group yet"));
+      expect(added()).toEqual({ url: LINK });
+    } finally { view.unmount(); }
+  });
+
   it("opens the deep link's address at once and shows the server's sentence when it can't be read", async () => {
     api.mockRejectedValue(new Error("That GitHub folder has no bot.md or team.md."));
     const view = mount(createElement(ImportDialog, { initialUrl: LINK, onClose: vi.fn(), onAdded: vi.fn() }));
