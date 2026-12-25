@@ -12,6 +12,7 @@ import type { BotRecord } from "../store.ts";
 import { TEAMMATE_SKILLS_OFF, type TeammateSkillsMode } from "../config-switches.ts";
 
 import { createTeammateSkillsHost } from "./teammate-skills-host.ts";
+import { configureUnitAccess } from "../unit-access.ts";
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -96,6 +97,17 @@ describe("a Chief of Staff changing its teammates' skills", () => {
     expect(t.enabled("writer/research")).toBe(false);
     expect(t.enabled("coder/lint")).toBe(true);
     expect(t.card().undone).toBe(true);
+  });
+
+  it("lets a group's coordinator turn them too (ADR 0033)", () => {
+    const t = setup({ chief: false });
+    Object.assign(t.bots.chief!, { unitId: "u1" });
+    configureUnitAccess({ read: () => ({ units: new Map([["u1", { parentId: null, defaultLevel: "chat", archived: false }]]), people: new Map(), coordinators: new Map([["u1", "chief"]]) }), active: () => new Set() });
+    try {
+      expect(t.host.stage(t.bots.chief!, "t1", both, "self")).toMatchObject({ status: 201 });
+    } finally {
+      configureUnitAccess(null);
+    }
   });
 
   it("refuses a bot that is not a Chief of Staff and changes nothing", () => {

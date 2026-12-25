@@ -70,7 +70,7 @@ const AGENTS: Record<string, Rule> = {
   // supersede strikes the old entry through and keeps it, so it changes memory without deleting.
   memory_update: by({ ...actions("write", "append", "replace", "supersede", "prefer"), ...actions("delete", "remove", "forget") }),
   propose_team_memory: by({ save: "write", forget: "delete" }),
-  trigger: by(actions("write", "create", "update", "pause", "resume", "run_now", "take")),
+  trigger: by(actions("write", "create", "update", "pause", "resume", "run_now", "take", "allow", "deny")),
   event_flow: by({ ...actions(null, "guide", "list", "read", "test", "sample"), ...actions("write", "change", "turn_on", "pause"), delete: "delete" }),
   workflow_edit: by(actions("write", "add_case", "remove_case", "set_when", "undo")),
   skill_manage: by({ ...actions("write", "create", "update", "patch", "rename", "import", "enable", "disable", "batch"), teammates: "grant-access", delete: "delete" }),

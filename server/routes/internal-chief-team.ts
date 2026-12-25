@@ -1,4 +1,5 @@
 import { canManageSetup, hasTeamAuthority, peerAllowed, setupChangeCovered } from "../peer-roster.ts"; import { chiefLevel } from "../chief-level.ts";
+import { holdsTeamTools, manages } from "../unit-chief.ts";
 import type { BotRecord } from "../store.ts";
 import { libraryTeamRoles } from "../team-library.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -28,7 +29,7 @@ export function createInternalChiefTeamRoutes(deps: {
 }): RouteHandler {
   const chief = () => {
     const bot = deps.bot();
-    return chiefLevel(bot) && !bot!.hidden ? bot : null;
+    return holdsTeamTools(bot) && !bot!.hidden ? bot : null;
   };
   return async ({ res, path, method, json }) => {
     if (method !== "GET" || (path !== "/api/internal/team-setup-catalog" && path !== "/api/internal/team-library")) return PASS;
@@ -50,8 +51,8 @@ export function createInternalChiefTeamRoutes(deps: {
     const groups = deps.groups?.();
     return json(res, 200, {
       ...(groups ? { groups } : {}),
-      teams: deps.teams().filter((name) => hasTeamAuthority(current, name)),
-      bots: deps.bots().filter((bot) => !bot.hidden && hasTeamAuthority(current, bot.section) && (bot.id === current.id || peerAllowed(current, bot) || canManageSetup(current, bot)))
+      teams: chiefLevel(current) ? deps.teams().filter((name) => hasTeamAuthority(current, name)) : [],
+      bots: deps.bots().filter((bot) => !bot.hidden && (bot.id === current.id || manages(current, bot, (from, to) => hasTeamAuthority(from, to.section) && (peerAllowed(from, to) || canManageSetup(from, to)))))
         .map((bot) => setupChangeCovered(current, bot)
           ? { id: bot.id, name: bot.name, title: bot.title, section: bot.section ?? "", modelSelection: bot.modelSelection, chiefOfStaff: Boolean(bot.chiefOfStaff) }
           : { id: bot.id, section: bot.section ?? "", chiefOfStaff: Boolean(bot.chiefOfStaff), restricted: true }),

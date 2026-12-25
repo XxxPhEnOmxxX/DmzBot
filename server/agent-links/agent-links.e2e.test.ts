@@ -142,7 +142,12 @@ describe("one person's agent asking another's through a link", () => {
     expect(attendant.argv).toContain("--restricted");
     expect(attendant.argv).not.toContain("--add-dir");
     expect(JSON.parse(readFileSync(attendant.argv[attendant.argv.indexOf("--settings") + 1]!, "utf8"))).toMatchObject({ permissions: { blockReadsOutsideWorkingDirectories: true } });
-    expect(readdirSync(attendant.cwd)).toEqual([]);
+    // The conversation's private folder holds one folder, this turn's, new and empty.
+    const [made, ...others] = readdirSync(attendant.cwd);
+    expect(others).toEqual([]);
+    expect(made).toMatch(/^link-turn-/);
+    const turnFolder = join(attendant.cwd, made!);
+    expect(readdirSync(turnFolder)).toEqual([]);
     // So its prompt names none.
     expect(given).not.toContain("common-topic-name");
     expect(given).not.toContain("topic notes");
@@ -173,6 +178,8 @@ describe("one person's agent asking another's through a link", () => {
 
     turn.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-ONE"));
+    // Gone when its turn ended.
+    await vi.waitFor(() => expect(existsSync(turnFolder)).toBe(false), { timeout: 20_000, interval: 100 });
     // What is refused there reaches the automations' record, under the link.
     await server.restart((dataDir) => {
       const { events } = JSON.parse(readFileSync(join(dataDir, "automation-log.json"), "utf8")) as { events: unknown[] };
