@@ -1,9 +1,10 @@
 // Who may ask a shared bot, on its panel (2026-12-13-14, L6h): the server names who may be chosen and refuses the rest,
 // so who it does not let manage this bot sees nothing here.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Select } from "@/components/Select";
 import { t } from "@/lib/i18n";
+import { focusChoice } from "./focus-choice";
 import { api, ApiError } from "@/state/api";
 import type { LinkAbility } from "../../../shared/agent-link";
 import type { LinkAskers } from "../../../shared/agent-link-view";
@@ -17,6 +18,7 @@ export function BotAskers({ botId, onAdded }: { botId: string; onAdded: () => vo
   const [can, setCan] = useState<LinkAbility[]>(["ask"]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const form = useRef<HTMLElement>(null);
   useEffect(() => {
     let live = true;
     void api<LinkAskers>(`/api/agent-links/askers/${botId}`).then((got) => { if (live) setAskers(got); }, () => {});
@@ -31,18 +33,20 @@ export function BotAskers({ botId, onAdded }: { botId: string; onAdded: () => vo
     try {
       await api("/api/agent-links", { method: "POST", body: JSON.stringify({ toBot: botId, from: { kind, id }, can }) });
       setChosen("");
+      focusChoice(form.current);
       await onAdded();
     } catch (refused) {
       setError(t(refused instanceof ApiError && refused.status === 409 ? "agentLinks.exists" : "agentLinks.actionFailed"));
+      focusChoice(form.current);
     }
     setBusy(false);
   };
 
   return (
-    <section data-link-askers className="flex flex-col items-start gap-2 px-4 py-3">
+    <section ref={form} data-link-askers className="flex flex-col items-start gap-2 px-4 py-3">
       <h3 className="text-[13px] font-semibold text-ink">{t("agentLinks.askers")}</h3>
       {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
-      <Select aria-label={t("agentLinks.askers")} value={chosen} disabled={busy} onChange={(event) => setChosen(event.target.value)}>
+      <Select aria-label={t("agentLinks.askers")} value={chosen} onChange={(event) => setChosen(event.target.value)}>
         <option value="">{t("agentLinks.chooseAsker")}</option>
         {KINDS.flatMap(([kind, list, words]) => askers[list].map((one) => <option key={`${kind}:${one.id}`} value={`${kind}:${one.id}`}>{t(words, { name: one.name })}</option>))}
       </Select>
