@@ -1338,7 +1338,7 @@ const MAX_WORKSPACE_BOTS = 100;
 const researchAvailability = createResearchAvailability({ credential: () => researchCredential(cfg.treg?.key) }); researchAvailability.available();
 // Only advertises the tools; the routes behind them refuse regardless.
 const agentsHostFacts = (speaking: BotRecord | null | undefined) => ({ skillAuthoring: skillAuthoringEnabled(cfg), skillBurger: skillBurgerEnabled(cfg), sharedComputers: false, team: false,
-    voiceNotes: tts.voiceReady(cfg, speaking?.voice) && speaking?.voiceNotes !== false, speech: tts.speechReady(cfg, speaking?.voice), x: Boolean(researchCredential(cfg.treg?.key)), research: researchAvailability.available(), imageGeneration: true, videoGeneration: true, meetings: boat.boatConfigured(cfg), appHosting: hostingCredential() !== null, localVm: false, teammateSkills: liveTeammateSkillsMode() });
+    voiceNotes: tts.voiceReady(cfg, speaking?.voice) && speaking?.voiceNotes !== false, speech: tts.speechReady(cfg, speaking?.voice), x: Boolean(researchCredential(cfg.treg?.key)), research: researchAvailability.available(), imageGeneration: true, videoGeneration: true, meetings: boat.boatConfigured(cfg), appHosting: hostingCredential() !== null, localVm: false, teammateSkills: liveTeammateSkillsMode(), mcpServers: cfg.mcpServers });
 function agentsIntegration(
   asked: BotRecord,
   threadId: string,
