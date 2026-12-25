@@ -2,7 +2,6 @@
 // provider. In the bots' sandbox the process gets the broker's address and, in the key's variable, the broker's token;
 // the broker asks for the key at each request. Without a sandbox the first two run as they always did, on their own
 // address with the key in that variable (until change 2026-12-14-27 F12 removes it), and a declared provider does not run.
-import { join } from "node:path";
 
 import { declaredGrantName, type DeclaredCredential } from "../bot-box/broker-env.ts";
 import { brokerHeaderUrl } from "../bot-box/broker.ts";
@@ -14,6 +13,7 @@ import { createProviderCredentialStore } from "../provider-credential-store.ts";
 import type { ProviderDeclaration } from "../../shared/provider-credential.ts";
 import { assertProviderReleased } from "./declared-release.ts";
 import { endpointCodexArgs, managedCodexArgs, type CodexEndpointConfig } from "./codex-endpoint-config.ts";
+import { engineAccountDir } from "../engine-accounts.ts";
 
 interface RoutedConfig { endpoint?: CodexEndpointConfig; managed?: CodexEndpointConfig; declaration?: ProviderDeclaration }
 
@@ -27,7 +27,7 @@ export function declaredCodexConfig(value: unknown): { declaration: ProviderDecl
 
 /** A declared instance keeps its sessions in a folder of its own, as an added endpoint does. */
 export function codexEnvironment(instanceId: string, config: RoutedConfig, environment: Record<string, string>): Record<string, string> {
-  return config.declaration ? { CODEX_HOME: join(DATA_DIR, "providers", instanceId), ...environment } : environment;
+  return config.declaration ? { CODEX_HOME: engineAccountDir(DATA_DIR, instanceId), ...environment } : environment;
 }
 
 /** What one spawn is told: Codex's settings for the address, and the provider the box's broker is to serve. */

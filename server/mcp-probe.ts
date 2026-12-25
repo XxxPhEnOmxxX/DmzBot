@@ -9,7 +9,7 @@ import { mcpCommandEnvironment } from "./mcp-environment.ts";
 import { UI_EXTENSION, withUiExtension } from "./mcp-app-observer.ts";
 import { MAX_REMOTE_MCP_BYTES, McpHttpError, McpRpcError, REMOTE_MCP_STARTUP_MS, RemoteMcpClient } from "./mcp-http.ts";
 import { discoverMcpAuth } from "./mcp-oauth-discovery.ts";
-import { connectorFetch, type Connector } from "./safe-fetch.ts";
+import { connectorFetch, forSignIn, type Connector } from "./safe-fetch.ts";
 import { isRemoteMcpServer, type StoredMcpServer, type StoredRemoteMcpServer, type StoredStdioMcpServer } from "./mcp-registry.ts";
 import { killCliTree, spawnCli } from "./procs.ts";
 import { userError } from "./user-errors.ts";
@@ -159,7 +159,7 @@ type RefusedAt = "connect" | "call";
  * address, never the broker's. */
 async function asksForSignIn(url: string, refusal: McpHttpError, at: RefusedAt, signal?: AbortSignal, connector?: Connector): Promise<boolean> {
   const bound = AbortSignal.timeout(DISCOVERY_MS);
-  const meta = await discoverMcpAuth(url, refusal.wwwAuthenticate ?? null, { fetch: connectorFetch(connector), signal: signal ? AbortSignal.any([signal, bound]) : bound })
+  const meta = await discoverMcpAuth(url, refusal.wwwAuthenticate ?? null, { fetch: connectorFetch(forSignIn(connector)), signal: signal ? AbortSignal.any([signal, bound]) : bound })
     .catch(() => null);
   return meta !== null && (at === "connect" || meta.source === "protected-resource");
 }

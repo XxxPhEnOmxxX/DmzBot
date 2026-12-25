@@ -1,4 +1,4 @@
-// A link between agents (ADR 0023): who may ask whom, for what, with what and until when. Both ends are a kind and an id.
+// A link between agents (ADR 0023): who may ask whom, for what, with what and until when. Both ends are a kind and an id, inside this installation (ADR 0029).
 import { z } from "zod";
 
 export const LINK_GROUP_SCOPES = ["people", "bots-coordinator", "bots-all"] as const;
@@ -6,7 +6,7 @@ export type LinkGroupScope = (typeof LINK_GROUP_SCOPES)[number];
 
 const endId = z.string().min(1);
 export const linkEndSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.enum(["bot", "person", "external"]), id: endId }).strict(),
+  z.object({ kind: z.enum(["bot", "person"]), id: endId }).strict(),
   z.object({ kind: z.literal("group"), id: endId, scope: z.enum(LINK_GROUP_SCOPES) }).strict(),
 ]);
 export type LinkEnd = z.infer<typeof linkEndSchema>;
