@@ -37,7 +37,7 @@ const AREAS = new Set(`
   attachment-storage attachments auth automations boat bot-defaults bot-presets bots box brand browser-engine
   browser-sites bursts caches calendar-calls capability-profiles check-backs cli-candidates cli-test cloud
   computers config connectors decider decisions decisions.csv desktop-viewer diagnostics email event-channels
-  events files groups health helpers identity images inbox instances internal keys limit-resets live
+  events external-agents files groups health helpers identity images inbox instances internal keys limit-resets live
   local-app-files local-apps logins mcp me media needs-you network-connectors notifications opencode org
   org-library owner-page-files page-files pair paused plan-usage postiz presence profile public-links
   published-apps published-pages resource-grants routine-runs routines search seats section-context server
