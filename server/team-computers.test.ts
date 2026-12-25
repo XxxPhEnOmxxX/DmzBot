@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { TeamComputers, teamComputerAssignment, teamComputerCreate, teamComputerOwner } from "./team-computers.ts";
+import { belongsToComputer, TeamComputers, teamComputerAssignment, teamComputerCreate, teamComputerOwner } from "./team-computers.ts";
 
 const directories: string[] = [];
 const fixture = () => {
@@ -16,18 +16,6 @@ const fixture = () => {
 afterEach(() => { for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true }); });
 
 describe("named team computer ownership", () => {
-  it("renames the team label without changing computer identity or merging assignments", () => {
-    const { registry, file, environmentId } = fixture();
-    const a = registry.create("Desktop A");
-    const b = registry.create("Desktop B");
-    registry.assign(a.id, "Research");
-    registry.assign(b.id, "Delivery");
-    expect(() => registry.renameSection("Research", "Delivery")).toThrow(/already has/);
-    expect(registry.renameSection("Research", "Studio")).toBe(true);
-    expect(registry.forSection("Research")).toBeUndefined();
-    expect(new TeamComputers(file, environmentId).forSection("Studio")).toMatchObject({ id: a.id, name: a.name });
-    expect(registry.forSection("Delivery")?.id).toBe(b.id);
-  });
   it("persists unassigned identities before provisioning and retries without a second owner", () => {
     const { registry, file, environmentId } = fixture();
     const requestId = randomUUID();
@@ -48,48 +36,38 @@ describe("named team computer ownership", () => {
     if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
   });
 
-  it("has one computer per team and requires explicit unassignment before moving", () => {
+  it("has one General computer, and requires explicit unassignment before it goes to a group", () => {
     const { registry, file, environmentId } = fixture();
     const one = registry.create("One");
     const two = registry.create("Two");
-    registry.assign(one.id, "Design");
-    expect(() => registry.assign(two.id, "Design")).toThrow(/already has/);
-    expect(() => registry.assign(one.id, "Engineering")).toThrow(/Unassign/);
-    registry.assign(one.id, null);
-    registry.assign(two.id, "Design");
-    registry.assign(one.id, "Engineering");
-    expect(new TeamComputers(file, environmentId).forSection("Design")?.id).toBe(two.id);
-  });
-
-  it("distinguishes General from unassigned and treats prototype team names as data", () => {
-    const { registry } = fixture();
-    const one = registry.create("One");
-    const two = registry.create("Two");
-    expect(registry.forSection(undefined)).toBeUndefined();
+    expect(registry.general()).toBeUndefined();
     registry.assign(one.id, "");
-    registry.assign(two.id, "__proto__");
-    expect(registry.forSection(undefined)?.id).toBe(one.id);
-    expect(registry.forSection("__proto__")?.id).toBe(two.id);
+    expect(() => registry.assign(two.id, "")).toThrow(/already has/);
+    expect(() => registry.assignUnit(one.id, "south")).toThrow(/Unassign/);
+    registry.assign(one.id, null);
+    registry.assign(two.id, "");
+    registry.assignUnit(one.id, "south");
+    expect(new TeamComputers(file, environmentId).general()?.id).toBe(two.id);
   });
 
   it("only Auto without explicit VPS inherits; permission choices and Chief grants do not", () => {
     const { registry } = fixture();
     const computer = registry.create("Shared desktop");
-    registry.assign(computer.id, "Design");
-    expect(registry.forBot({ section: "Design" })?.id).toBe(computer.id);
-    expect(registry.forBot({ section: "Design", cloudBackend: "box" })?.id).toBe(computer.id);
+    registry.assign(computer.id, "");
+    expect(registry.forBot({})?.id).toBe(computer.id);
+    expect(registry.forBot({ cloudBackend: "box" })?.id).toBe(computer.id);
     for (const mode of ["cloud", "local", "vm", "off", "browser"]) {
-      expect(registry.forBot({ section: "Design", computer: mode })).toBeUndefined();
+      expect(registry.forBot({ computer: mode })).toBeUndefined();
     }
-    expect(registry.forBot({ section: "Design", cloudBackend: "vps" })).toBeUndefined();
-    expect(registry.forBot({ section: "Other" })).toBeUndefined();
+    expect(registry.forBot({ cloudBackend: "vps" })).toBeUndefined();
+    expect(registry.forBot({ unitId: "south" })).toBeUndefined();
   });
 
   it("requires explicit cost and sharing acknowledgements at the API boundary", () => {
     expect(teamComputerCreate.safeParse({ requestId: randomUUID(), name: "One" }).success).toBe(false);
     expect(teamComputerCreate.safeParse({ requestId: randomUUID(), name: "One", acknowledgeCost: true, boxId: "foreign" }).success).toBe(false);
     expect(teamComputerCreate.safeParse({ requestId: randomUUID(), name: "One", acknowledgeCost: true }).success).toBe(true);
-    expect(teamComputerAssignment.safeParse({ section: "Design" }).success).toBe(false);
+    expect(teamComputerAssignment.safeParse({ section: "" }).success).toBe(false);
     expect(teamComputerAssignment.safeParse({ section: null, acknowledgeSharedAccess: true }).success).toBe(true);
   });
 
@@ -99,7 +77,7 @@ describe("named team computer ownership", () => {
     const registry = new TeamComputers(file, environmentId);
     expect(() => registry.list()).toThrow(/could not be loaded/);
     expect(() => registry.create("Replacement")).toThrow(/could not be loaded/);
-    expect(() => registry.forBot({ section: "Design" })).toThrow(/could not be loaded/);
+    expect(() => registry.forBot({})).toThrow(/could not be loaded/);
     expect(readFileSync(file, "utf8")).toBe(contents);
   });
 
@@ -130,37 +108,47 @@ describe("named team computer ownership", () => {
 });
 
 describe("a group's computer", () => {
-  it("is the one the group's own bots use on Auto, and no bot of another group or of a department", () => {
+  it("is the one the group's own bots use on Auto, and no bot of another group or of none", () => {
     const { registry, file, environmentId } = fixture();
-    const department = registry.create("Department desk");
+    const general = registry.create("General desk");
     const group = registry.create("Group desk");
-    registry.assign(department.id, "Design");
+    registry.assign(general.id, "");
     registry.assignUnit(group.id, "south");
     const reopened = new TeamComputers(file, environmentId);
-    expect(reopened.forBot({ section: "Design", unitId: "south" })?.id).toBe(group.id);
-    expect(reopened.forBot({ section: "Design", unitId: "desk" })).toBeUndefined();
-    expect(reopened.forBot({ section: "Design" })?.id).toBe(department.id);
+    expect(reopened.forBot({ unitId: "south" })?.id).toBe(group.id);
+    expect(reopened.forBot({ unitId: "desk" })).toBeUndefined();
+    expect(reopened.forBot({})?.id).toBe(general.id);
     expect(reopened.forBot({ unitId: "south", computer: "cloud" })).toBeUndefined();
     expect(reopened.forBot({ unitId: "south", cloudBackend: "vps" })).toBeUndefined();
   });
 
-  it("has one owner, a group or a department, and is unassigned before it moves", () => {
+  it("has one owner, a group or the General one, and is unassigned before it moves", () => {
     const { registry } = fixture();
     const one = registry.create("One"), two = registry.create("Two");
     registry.assignUnit(one.id, "south");
     expect(() => registry.assignUnit(two.id, "south")).toThrow(/already has/);
     expect(() => registry.assignUnit(one.id, "north")).toThrow(/Unassign/);
-    expect(() => registry.assign(one.id, "Design")).toThrow(/Unassign/);
+    expect(() => registry.assign(one.id, "")).toThrow(/Unassign/);
     registry.assign(one.id, null);
     expect(registry.get(one.id)).toMatchObject({ section: null });
     expect(registry.get(one.id)?.unit).toBeUndefined();
-    registry.assign(one.id, "Design");
+    registry.assign(one.id, "");
     expect(() => registry.assignUnit(one.id, "south")).toThrow(/Unassign/);
   });
 
-  it("is named by the assignment alone, never beside a department", () => {
+  it("is named by the assignment alone, never beside the General one", () => {
     expect(teamComputerAssignment.safeParse({ unit: "south", acknowledgeSharedAccess: true }).success).toBe(true);
-    expect(teamComputerAssignment.safeParse({ unit: "south", section: "Design", acknowledgeSharedAccess: true }).success).toBe(false);
+    expect(teamComputerAssignment.safeParse({ unit: "south", section: "", acknowledgeSharedAccess: true }).success).toBe(false);
     expect(teamComputerAssignment.safeParse({ acknowledgeSharedAccess: true }).success).toBe(false);
+  });
+});
+
+// A department has no computer of its own any more: the General one serves every bot outside a group.
+describe("a department and the shared computers", () => {
+  it("takes no computer by name, and its bots outside a group use the General one", () => {
+    expect(teamComputerAssignment.safeParse({ section: "Design", acknowledgeSharedAccess: true }).success).toBe(false);
+    const general = { section: "" };
+    expect(belongsToComputer({ section: "Design" } as { unitId?: string }, general)).toBe(true);
+    expect(belongsToComputer({ unitId: "south" }, general)).toBe(false);
   });
 });

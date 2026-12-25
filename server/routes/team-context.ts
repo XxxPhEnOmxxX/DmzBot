@@ -18,16 +18,17 @@ export interface TeamContextRouteDeps {
   mayManage(auth: RequestAuth, section: string): boolean;
 }
 
-/** The memory a request is about: a group's, or a department's (null when neither is named). */
-const memoryOf = (query: URLSearchParams): { scope: TeamScope; section: string; label: string } | null => {
+/** The memory a request is about: a group's, or the server's General one (`section=`, empty). Null when the request
+ * names neither; no scope for a group that does not exist or a department, which has no memory of its own. */
+const memoryOf = (query: URLSearchParams): { scope: TeamScope | undefined; section: string; label: string } | null => {
   const unit = query.get("unit");
   if (unit !== null) {
     const name = unitName(unit);
-    return name === null ? { scope: undefined, section: "", label: "" } : { scope: { unit, name }, section: "", label: name };
+    return { scope: name === null ? undefined : { unit, name }, section: "", label: name ?? "" };
   }
-  if (!query.has("section")) return null;
-  const section = sectionContextKey(query.get("section") ?? "");
-  return { scope: section, section, label: sectionContextLabel(section) };
+  const section = query.get("section");
+  if (section === null) return null;
+  return { scope: section.trim() ? undefined : "", section: "", label: sectionContextLabel("") };
 };
 
 export function createTeamContextRoutes(deps: TeamContextRouteDeps): RouteHandler {
@@ -39,8 +40,7 @@ export function createTeamContextRoutes(deps: TeamContextRouteDeps): RouteHandle
       const about = memoryOf(url.searchParams);
       if (!about) return json(res, 400, { error: "section is required" });
       const { scope, section, label } = about;
-      if (scope === undefined || (section && !store.sections.includes(section))) return json(res, 404, userError("serverError.department.notFound"));
-      if (section.length > 60) return json(res, 400, { error: "section must be at most 60 characters" });
+      if (scope === undefined) return json(res, 404, userError("serverError.department.notFound"));
       if (method === "GET") {
         return json(res, 200, { section, label, entries: teamMemory.list(scope), loadedIds: teamMemory.promptSelection(scope).loadedIds });
       }

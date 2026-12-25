@@ -8,9 +8,9 @@ export const teamComputerCreate = z.object({
   acknowledgeCost: z.literal(true),
   requestId: z.string().uuid(),
 }).strict();
-/** To a department (null unassigns) or to a group, never both. */
+/** To the General one, the server's for bots in no group (""; null unassigns), or to a group, never both. */
 export const teamComputerAssignment = z.object({
-  section: z.string().trim().max(60).nullable().optional(),
+  section: z.literal("").nullable().optional(),
   unit: z.string().min(1).max(64).optional(),
   acknowledgeSharedAccess: z.literal(true),
 }).strict().refine((value) => (value.section === undefined) !== (value.unit === undefined));
@@ -22,9 +22,10 @@ const entrySchema = z.object({
 const fileSchema = z.object({ version: z.literal(1), environmentId: z.string().uuid(), computers: z.array(entrySchema).max(100) }).strict();
 export type TeamComputerRecord = z.infer<typeof entrySchema>;
 export const teamComputerOwner = (id: string): string => `computer_${id}`;
-/** Whether this bot belongs to whom the computer is assigned: a bot in a group to its group's, never to a department's. */
-export const belongsToComputer = (bot: { section?: string; unitId?: string }, computer: { section: string | null; unit?: string }): boolean =>
-  computer.unit !== undefined ? bot.unitId === computer.unit : computer.section !== null && !bot.unitId && (bot.section?.trim() || "") === computer.section;
+/** Whether this bot belongs to whom the computer is assigned: a bot in a group to its group's, any other to the
+ * General one. */
+export const belongsToComputer = (bot: { unitId?: string }, computer: { section: string | null; unit?: string }): boolean =>
+  computer.unit !== undefined ? bot.unitId === computer.unit : computer.section === "" && !bot.unitId;
 const failure = (message: string, status = 409) => Object.assign(new Error(message), { status });
 
 /** Persist identity before any provider call, so a retried create keeps its Boat journal key; invalid restored state is never reset. */
@@ -56,14 +57,12 @@ export class TeamComputers {
     return this.entries.map(entry => ({ ...entry }));
   }
   get(id: string): TeamComputerRecord | undefined { return this.list().find(entry => entry.id === id); }
-  forSection(section: string | undefined): TeamComputerRecord | undefined {
-    return this.list().find(entry => entry.section !== null && entry.section === (section?.trim() || ""));
-  }
+  general(): TeamComputerRecord | undefined { return this.list().find(entry => entry.section === ""); }
   forUnit(unitId: string): TeamComputerRecord | undefined { return this.list().find(entry => entry.unit === unitId); }
-  forBot(bot: { computer?: string; cloudBackend?: string; section?: string; unitId?: string }): TeamComputerRecord | undefined {
+  forBot(bot: { computer?: string; cloudBackend?: string; unitId?: string }): TeamComputerRecord | undefined {
     // Explicit destinations are permissions, not suggestions. Only Auto inherits, a grouped bot from its group alone.
     if (bot.computer !== undefined || bot.cloudBackend === "vps") return undefined;
-    return bot.unitId ? this.forUnit(bot.unitId) : this.forSection(bot.section);
+    return bot.unitId ? this.forUnit(bot.unitId) : this.general();
   }
   create(name: string, id: string = randomUUID()): TeamComputerRecord {
     const entries = this.list();
@@ -77,8 +76,8 @@ export class TeamComputers {
     this.save([...entries, entry]);
     return { ...entry };
   }
-  assign(id: string, section: string | null): TeamComputerRecord {
-    section = entrySchema.shape.section.parse(section);
+  assign(id: string, section: "" | null): TeamComputerRecord {
+    section = z.literal("").nullable().parse(section);
     const entry = this.get(id);
     if (!entry) throw failure("No such team computer", 404);
     if (section !== null && (entry.unit !== undefined || (entry.section !== null && section !== entry.section))) throw failure("Unassign this computer before moving it to another team");
@@ -94,13 +93,6 @@ export class TeamComputers {
   }
   setProblem(id: string, problem?: string): TeamComputerRecord {
     return this.patch(id, { problem: problem?.slice(0, 500) });
-  }
-  renameSection(from: string, to: string): boolean {
-    const entry = this.forSection(from);
-    if (!entry || from === to) return false;
-    if (this.forSection(to)) throw failure("This team already has a computer");
-    this.patch(entry.id, { section: to });
-    return true;
   }
   private patch(id: string, patch: Partial<TeamComputerRecord>): TeamComputerRecord {
     const entries = this.list();
