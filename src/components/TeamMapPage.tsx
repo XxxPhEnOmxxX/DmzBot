@@ -93,7 +93,7 @@ export function TeamMapPage() {
   const [snapshot, setSnapshot] = useState<TeamMapSnapshot>(EMPTY_TEAM_MAP_SNAPSHOT);
   const [error, setError] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
-  const [contextEditor, setContextEditor] = useState<{ section: string; label: string } | null>(null);
+  const [contextEditor, setContextEditor] = useState<string | null>(null);
   const [memoryEditor, setMemoryEditor] = useState<{ section: string; label: string } | null>(null);
   const [teamEditor, setTeamEditor] = useState<{ section?: string; rename?: boolean } | null>(null);
   const [linksOpen, setLinksOpen] = useState(false);
@@ -121,7 +121,7 @@ export function TeamMapPage() {
     return buildTeamMapSections(bots, names).sort((a, b) => order(a.key) - order(b.key));
   }, [bots, state.sections, state.groups]);
   const edges = useMemo(() => buildTeamMapEdges(bots, snapshot), [bots, snapshot]);
-  const anyComputer = bots.some((bot) => bot.computer === "cloud" && bot.cloudBackend !== "vps") || computers.some((computer) => computer.section !== null);
+  const anyComputer = bots.some((bot) => bot.computer === "cloud" && bot.cloudBackend !== "vps") || computers.some((computer) => computer.general);
   const { show: showComputers, loaded: computersChoiceLoaded, choose: setShowComputers } = useShowComputers(anyComputer);
   const mapComputers = useMapComputers(computersChoiceLoaded && showComputers);
   const busyBotIds = bots.filter((bot) => bot.busy).map((bot) => bot.id).join(" ");
@@ -232,10 +232,10 @@ export function TeamMapPage() {
         onComputer={(bot) => openBotSettings(dispatch, "access", { botId: bot.id })}
         computers={showComputers && computersChoiceLoaded ? mapComputers.computers : undefined} computerFrames={mapComputers.frames}
         onOpenComputer={(computer) => computer.kind === "team" ? setComputersOpen(true) : dispatch({ type: "toggleComputer", open: true, botId: computer.id })}
-        teamComputers={Object.fromEntries(computers.filter((computer) => computer.section !== null).map((computer) => [computer.section!, { name: computer.name, state: computer.state }]))}
+        teamComputers={Object.fromEntries(computers.filter((computer) => computer.general).map((computer) => ["", { name: computer.name, state: computer.state }]))}
         onTeamComputer={() => setComputersOpen(true)}
         onComputerDrop={(id, section) => { setComputersOpen(true); setComputerDrop({ id, section }); }}
-        onInstructions={(section, label) => setContextEditor({ section, label })}
+        onInstructions={setContextEditor}
         onMemory={(section, label) => setMemoryEditor({ section, label })}
         onEditTeam={(section, rename) => setTeamEditor({ section, rename })}
         onDeleteTeam={setDeletingTeam}
@@ -250,13 +250,7 @@ export function TeamMapPage() {
         <summary className="cursor-pointer text-[12px] text-ink-secondary">{t("canvas.whoHandsOn")} · {edges.length}</summary>
         <div className="mt-3 max-h-48 space-y-2 overflow-y-auto">{edges.slice(0, 12).map((edge) => <EdgeRow key={`${edge.sourceBotId}:${edge.targetBotId}`} edge={edge} bots={bots} />)}</div>
       </details>}
-      {contextEditor && (
-        <GeneralContextDialog
-          section={contextEditor.section}
-          label={contextEditor.label}
-          onClose={() => setContextEditor(null)}
-        />
-      )}
+      {contextEditor !== null && <GeneralContextDialog label={contextEditor} onClose={() => setContextEditor(null)} />}
       {teamEditor && <TeamDialog {...teamEditor} onClose={() => setTeamEditor(null)} />}
       {linksOpen && <AgentLinksDialog onClose={() => setLinksOpen(false)} />}
       {memoryEditor && <TeamMemoryDialog key={memoryEditor.section} {...memoryEditor} onClose={() => setMemoryEditor(null)} />}

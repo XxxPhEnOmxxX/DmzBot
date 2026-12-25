@@ -4621,7 +4621,7 @@ async function teamComputersPayload(): Promise<TeamComputersPayload> {
     computers: entries.map(entry => {
       const machine = inventory.instances.find(instance => instance.ownerBotId === teamComputerOwner(entry.id));
       return {
-        id: entry.id, name: entry.name, section: entry.section, ...(entry.unit ? { unit: entry.unit, unitName: unitName(entry.unit) ?? "" } : {}),
+        id: entry.id, name: entry.name, general: entry.general, ...(entry.unit ? { unit: entry.unit, unitName: unitName(entry.unit) ?? "" } : {}),
         held: computerControl.snapshot(teamComputerOwner(entry.id)).held,
         state: boatLifecycleBusyBots.has(teamComputerOwner(entry.id)) ? "working" : machine?.state ?? (inventory.available ? "missing" : "unavailable"),
         ...(entry.problem || inventory.problem ? { problem: entry.problem || inventory.problem! } : {}),

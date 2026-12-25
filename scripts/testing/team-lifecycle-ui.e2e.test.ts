@@ -144,7 +144,7 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
     await click("Edit General shared instructions");
     await type("General shared instructions", "Research first, then build and review.");
     await click("Save shared instructions");
-    expect((await api("/api/section-context?section=")).text).toBe("Research first, then build and review.");
+    expect((await api("/api/general-context")).text).toBe("Research first, then build and review.");
 
     await ui("eval", "--js", "location.reload(); true");
     await expect.poll(snapshot, { timeout: 15_000 }).toContain('button "Delivery"');
@@ -158,7 +158,7 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
     await type("Department name", "Launch");
     await click("Save name");
     await manage("Launch");
-    expect((await api("/api/section-context?section=")).text).toBe("Research first, then build and review.");
+    expect((await api("/api/general-context")).text).toBe("Research first, then build and review.");
     const screenshot = join(ROOT, ".dmz-scratch", "verify-evidence", "team-lifecycle.png");
     await ui("screenshot", "--out", screenshot);
     await teamMenu("Launch");
