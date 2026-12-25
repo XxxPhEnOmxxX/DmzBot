@@ -637,6 +637,8 @@ export type Action =
       mode?: "chat" | "goal"; mentions?: string[]; pointed?: import("../../shared/app-frame/point").PointedElement[];
       followUp?: import("../../shared/follow-up").FollowUp;
       onError?: () => void;
+      /** The result open in the room's Data panel, for its bot's turn alone. */
+      dataContext?: import("../../shared/data-context").DataContext & { botId: string };
     }
   | {
       type: "patchGroup";
@@ -2408,7 +2410,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 replyToId: action.replyToId,
                 threadId,
                 sendId,
-                mode: action.mode ?? "chat", ...(action.mentions?.length ? { mentions: action.mentions } : {}), ...(action.pointed?.length ? { pointed: action.pointed } : {}),
+                mode: action.mode ?? "chat", ...(action.mentions?.length ? { mentions: action.mentions } : {}), ...(action.pointed?.length ? { pointed: action.pointed } : {}), ...(action.dataContext ? { dataContext: action.dataContext } : {}),
               }),
             }), arrived))
             .then((sent) => {

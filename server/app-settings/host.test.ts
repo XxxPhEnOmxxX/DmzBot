@@ -83,6 +83,7 @@ function fixture(options: { profileOff?: string[]; owner?: boolean; ownerRefusal
       return null;
     },
     removeEngine: async (instanceId) => { engineCalls.push({ remove: instanceId }); engines.splice(engines.findIndex((engine) => engine.instanceId === instanceId), 1); return null; },
+    declarations: { state: () => "missing", save: async () => null },
   });
   const host = createAppSettings({
     store: store as never, dataDir, entries,
