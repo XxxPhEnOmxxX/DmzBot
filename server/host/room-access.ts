@@ -22,7 +22,7 @@ export interface RoomAccessDeps {
 export const PRIVATE_CHAT_ROOM_WRITE = "This is a private chat, and nothing said here goes into a room, where others would read it. Hand the work to the bot directly (leave group_id out), or tell the person what you wanted to post so they can post it themselves.";
 
 /** Security: said to the model without the room's name or anything in it. */
-export const ROOM_UNREAD_BY_ASKER = "The person who asked for this turn can't read that room, so nothing was posted there.";
+export const ROOM_UNREAD_BY_ASKER = "The person who asked for this turn can't read that room, so nothing was done there.";
 
 /** The one copy of "may this bot speak into this room". Every caller — the bot's post_to_room tool, a
  *  webhook's room delivery — maps these problems to its own audience's wording; none adds a rule. */
@@ -104,12 +104,17 @@ export function createRoomAccess({ store, privateTo = () => null, askersOf = () 
     return opener?.kind === "work" && opener.roomLane && opener.threadId && store.groupByThread(opener.threadId) ? opener.threadId : undefined;
   }
 
+  /** Security: a turn a person asked for reaches only a room every such person reads. The one copy of that question. */
+  function askerCannotRead(threadId: string, generation: string, groupId: string): boolean {
+    return !askersOf(threadId, generation).every((person) => reads(person, groupId));
+  }
+
   /** `fromThreadId` and `generation`: the conversation and turn a bot speaks from; a webhook speaks from none.
-   * Security: a turn a person asked for speaks only into a room every such person reads. */
+   */
   function roomTalks(bot: { id: string }, group: GroupRecord, fromThreadId?: string, generation?: string): RoomTalksVerdict {
     if (group.dm) return { ok: false, problem: "dm" };
     if (!group.memberIds.includes(bot.id)) return { ok: false, problem: "not-member" };
-    if (fromThreadId !== undefined && generation !== undefined && !askersOf(fromThreadId, generation).every((person) => reads(person, group.id))) return { ok: false, problem: "unread" };
+    if (fromThreadId !== undefined && generation !== undefined && askerCannotRead(fromThreadId, generation, group.id)) return { ok: false, problem: "unread" };
     if (fromThreadId !== undefined && privateTo(fromThreadId)) return { ok: false, problem: "private" };
     if (roomSetupPending(group)) return { ok: false, problem: "setup" };
     return { ok: true };
@@ -128,5 +133,5 @@ export function createRoomAccess({ store, privateTo = () => null, askersOf = () 
     );
   }
 
-  return { roomRootProblem, roomHandoffProblem, roomHandoffTarget, roomSetupPending, roomTalks, laneRoomThread };
+  return { roomRootProblem, roomHandoffProblem, roomHandoffTarget, roomSetupPending, roomTalks, laneRoomThread, askerCannotRead };
 }

@@ -7,6 +7,7 @@ import { SCRIPT_CALLS, answerOf, askOf, textParts } from "../browser/script-tool
 import { SHELL_TIMEOUT_MS, type BrowserStep, type ScriptTools } from "../routine-script.ts";
 import type { Routine } from "../routines.ts";
 import { createExecutors } from "../skill-burger/executors.ts";
+import type { AddressUse } from "../internal-addresses.ts";
 import { publicFetch } from "./routine-script-fetch.ts";
 import { scriptThreadId } from "../routine-script-thread.ts";
 import { burgerTurn, type BurgerHostDeps } from "../skill-burger/turn-host.ts";
@@ -32,6 +33,8 @@ export interface RoutineScriptToolsDeps {
   folder(botId: string): string;
   /** The most an app may answer; 256 KB when left out. */
   appBytes?: number;
+  /** The list of released internal addresses the fetch may also reach. */
+  released?: AddressUse;
   /** For tests: in place of the public-only fetch (routine-script-fetch.ts). */
   fetch?: ScriptTools["fetch"];
 }
@@ -110,7 +113,7 @@ export function createRoutineScriptTools(deps: RoutineScriptToolsDeps): (routine
         return done.ok ? { ok: true, output: typeof done.output === "string" ? done.output : JSON.stringify(done.output) } : { ok: false, output: done.error };
       },
       browser,
-      fetch: (input) => (deps.fetch ? deps.fetch(input) : publicFetch(input, { publicUrl: process.env.DMZ_PUBLIC_URL })),
+      fetch: (input) => (deps.fetch ? deps.fetch(input) : publicFetch(input, { publicUrl: process.env.DMZ_PUBLIC_URL, ...(deps.released ? { released: deps.released } : {}) })),
       close() {
         if (turn) deps.close(turn);
         turn = null; host = null;

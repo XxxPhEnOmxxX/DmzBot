@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { activeLocale, t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useCan } from "@/lib/use-permission";
+import { useManagesBot } from "@/lib/use-manages-bot";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { CAPABILITIES, type CapabilityId } from "../../../shared/capabilities";
@@ -43,10 +44,10 @@ export function CapabilitiesCard({ bot, patch, bare = false }: { bot: Bot; /** I
   const known = useStoreSelector((s) => s.config?.toolGroups);
   const dispatch = useStoreDispatch();
   const ownKey = useStoreSelector((s) => s.config?.treg?.configured === true), planKey = useStoreSelector((s) => s.config?.xResearch?.included === true);
-  const manages = useCan("bots.manage");
+  const manages = useManagesBot(bot), everyBot = useCan("bots.manage");
   const { answer, waiting, load } = useBotCapabilities(bot.id);
   const read = typeof answer === "object" ? answer : null;
-  const profiles = useCapabilityProfiles(manages === true), tied = bot.capabilityProfile;
+  const profiles = useCapabilityProfiles(everyBot === true), tied = bot.capabilityProfile;
   // What the profile turns off: null until someone who knows its list has said it, since an admin may have adjusted it.
   const profileOff = !tied ? [] : profiles.list?.find((one) => one.id === tied)?.off ?? (read?.profile?.id === tied ? read.profile.off : null);
   // Another person gave the bot a profile while this card is open.

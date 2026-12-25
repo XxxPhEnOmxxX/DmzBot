@@ -94,6 +94,27 @@ function agentScript(routine: Routine, full: boolean, botId?: string) {
   return { script: { uses: routine.script.uses, ...(full ? scriptSource(routine.script, botId) : {}), lastRun } };
 }
 
+type Summarized = { contentHidden?: true; authorName?: string };
+
+/** Another person's automation as this turn's person sees it (ADR 0027): that it exists, when it runs and how it goes.
+ * Built on its own, so no default is read as something the automation says, and with none of its runs. */
+function agentSummary(item: Routine | WebhookTrigger | AppTrigger, kind: "schedule" | "webhook" | "app_event", when: unknown, botId?: string) {
+  const { authorName } = item as Summarized;
+  const routine = kind === "schedule" ? item as Routine : null;
+  return {
+    id: item.id,
+    kind,
+    name: redactSecretsInText(item.name, botId),
+    when,
+    enabled: item.enabled,
+    runOn: item.runOn,
+    ...(item.pausedReason ? { pausedReason: item.pausedReason } : {}),
+    ...(routine ? { nextRunAt: timestamp(routine.nextRunAt), failureStreak: routine.failureStreak ?? 0 } : {}),
+    contentHidden: true as const,
+    about: `The instructions are ${authorName ?? "another person"}'s: you are told that it exists, when it runs and how it goes, not what it says.`,
+  } as unknown as ReturnType<typeof agentRoutine>;
+}
+
 export function agentRoutine(routine: Routine, latestRun?: RoutineRun, botId?: string, full = false) {
   return {
     id: routine.id,
@@ -164,6 +185,7 @@ export function agentAppTrigger(trigger: AppTrigger, latestRun?: RoutineRun, bot
   };
 }
 
+/** An automation as the bot reads it; a summary (ADR 0027) carries only some of these, with contentHidden. */
 type AgentTrigger = ReturnType<typeof agentRoutine> | ReturnType<typeof agentWebhook> | ReturnType<typeof agentAppTrigger>;
 export interface TriggerListing {
   now: string;
@@ -176,6 +198,14 @@ export interface TriggerListing {
 }
 
 /** One bot's triggers of every kind, or one trigger with its recent fires. Runs are listed newest first. */
+const summarized = (item: object): boolean => (item as Summarized).contentHidden === true;
+const listedRoutine = (routine: Routine, latestRun?: RoutineRun, botId?: string, full = false) =>
+  summarized(routine) ? agentSummary(routine, "schedule", agentSchedule(routine.schedule), botId) : agentRoutine(routine, latestRun, botId, full);
+const listedWebhook = (webhook: WebhookTrigger, latestRun?: RoutineRun, botId?: string) =>
+  summarized(webhook) ? agentSummary(webhook, "webhook", "When another app sends something to its address.", botId) : agentWebhook(webhook, latestRun, botId);
+const listedAppTrigger = (trigger: AppTrigger, latestRun?: RoutineRun, botId?: string) =>
+  summarized(trigger) ? agentSummary(trigger, "app_event", appWhenText(trigger), botId) : agentAppTrigger(trigger, latestRun, botId);
+
 export function listTriggers(input: {
   botId: string;
   triggerId?: string;
@@ -200,16 +230,16 @@ export function listTriggers(input: {
     const app = apps.find((candidate) => candidate.id === input.triggerId);
     if (!routine && !webhook && !app) return { ...header, error: NO_SUCH_TRIGGER, missing: true };
     const fires = input.runs.filter((run) => run.botId === input.botId && run.routineId === input.triggerId).slice(0, FIRES_SHOWN).map((run) => agentRun(run, input.botId));
-    const shown = routine ? agentRoutine(routine, latest.get(routine.id), input.botId, true) : webhook ? agentWebhook(webhook, latest.get(webhook.id), input.botId) : agentAppTrigger(app!, latest.get(app!.id), input.botId);
+    const shown = routine ? listedRoutine(routine, latest.get(routine.id), input.botId, true) : webhook ? listedWebhook(webhook, latest.get(webhook.id), input.botId) : listedAppTrigger(app!, latest.get(app!.id), input.botId);
     const prompt = (routine ?? webhook ?? app)!.prompt;
-    return { ...header, trigger: { ...shown, ...instructionsOf(prompt, true, input.botId), recentFires: fires } };
+    return { ...header, trigger: { ...shown, ...instructionsOf(prompt, true, input.botId), recentFires: "contentHidden" in shown ? [] : fires } };
   }
   return {
     ...header,
     triggers: [
-      ...routines.map((routine) => agentRoutine(routine, latest.get(routine.id), input.botId)),
-      ...webhooks.map((webhook) => agentWebhook(webhook, latest.get(webhook.id), input.botId)),
-      ...apps.map((trigger) => agentAppTrigger(trigger, latest.get(trigger.id), input.botId)),
+      ...routines.map((routine) => listedRoutine(routine, latest.get(routine.id), input.botId)),
+      ...webhooks.map((webhook) => listedWebhook(webhook, latest.get(webhook.id), input.botId)),
+      ...apps.map((trigger) => listedAppTrigger(trigger, latest.get(trigger.id), input.botId)),
     ].slice(0, 100),
   };
 }

@@ -109,6 +109,11 @@ describe("groups on the server", () => {
     const card = (await messages(owner, turn.threadId)).find((message) => message.card?.orgRequest)!.card!;
     expect((await server.answer("POST", `/api/threads/${turn.threadId}/respond`, owner, {}, { requestId: card.requestId, behavior: "allow" })).status).toBe(200);
     expect(await seen()).toBe(true);
+    const movable = async (cookie: string) => ((await server.answer("GET", "/api/org", cookie)).body.movable ?? []) as { id: string; unitId: string | null }[];
+    expect((await movable(owner)).find((one) => one.id === bot)).toMatchObject({ name: "Balcão", unitId: south });
+    expect((await movable(owner)).some((one) => one.id === dmzBot)).toBe(false);
+    expect(await movable(gina)).toEqual([{ id: bot, name: "Balcão", unitId: south }]);
+    expect(await movable(caio)).toEqual([]);
     const second = await say(owner, dmzBot, "take the counter bot back");
     const removed = await propose(second, dmzBot, { op: "move_bot", bot, group: "none" });
     expect(removed, JSON.stringify(removed.body)).toMatchObject({ status: 201, body: { state: "applied" } });

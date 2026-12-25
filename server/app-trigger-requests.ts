@@ -7,6 +7,8 @@ import type { AppTrigger, AppTriggerRequestCardData, AppTriggerRequestOperation 
 import { appLabel } from "./app-event-catalog.ts";
 import { AppTriggerError, type AppTriggerManager } from "./app-triggers.ts";
 import { instructionsUpdateRefusal } from "./automation-instructions.ts";
+import { summaryReceipt } from "./automation-summary.ts";
+import { conversationLanguage } from "./server-lines.ts";
 import { newId } from "./contracts.ts";
 import { UNDO_STALE } from "./direct-apply.ts";
 import { redactSecretsInText } from "./redact.ts";
@@ -103,6 +105,8 @@ interface AppTriggerRequestServiceOptions {
   triggers: AppTriggerManager;
   botName: (botId: string) => string;
   now?: () => number;
+  /** Whether the person of this conversation sees it whole (ADR 0027); absent, everyone does. */
+  whole?: (item: AppTrigger, threadId: string) => boolean;
 }
 
 export class AppTriggerRequestService {
@@ -126,6 +130,8 @@ export class AppTriggerRequestService {
     const owner = operation.forBot?.botId ?? args.botId;
     const triggers = this.options.triggers;
     const before = operation.action === "create" ? undefined : this.owned(operation.triggerId, owner);
+    // Asked before the change, which may make it theirs: a receipt repeats only what they already saw.
+    const whole = !before || this.options.whole?.(before, args.threadId) !== false;
     if (operation.action === "update") {
       const refusal = instructionsUpdateRefusal(before!.prompt, operation.changes.instructions);
       if (refusal) throw new AppTriggerError(refusal, 409);
@@ -157,7 +163,7 @@ export class AppTriggerRequestService {
         break;
     }
     const subject = after ?? before!;
-    const summary = appTriggerSentence(subject, this.options.botName(owner));
+    const summary = whole ? appTriggerSentence(subject, this.options.botName(owner)) : summaryReceipt(subject.name, this.options.botName(owner), operation.action, conversationLanguage(args.threadId));
     const requestId = newId();
     const payload: AppTriggerRequestCardData = {
       version: 1,
@@ -170,7 +176,7 @@ export class AppTriggerRequestService {
       undo: {
         name: redactSecretsInText(subject.name),
         ...(after && operation.action !== "run_now" ? { appliedUpdatedAt: after.updatedAt } : {}),
-        ...(before && operation.action !== "run_now"
+        ...(whole && before && operation.action !== "run_now"
           ? { before: { name: enabledOnly ? redactSecretsInText(before.name) : before.name, prompt: enabledOnly ? redactSecretsInText(before.prompt) : before.prompt,
             runOn: before.runOn, enabled: before.enabled, config: enabledOnly ? {} : before.config, ...(!enabledOnly && before.filter ? { filter: before.filter } : {}),
             ...(!enabledOnly && before.sameConversation ? { sameConversation: true } : {}) } }

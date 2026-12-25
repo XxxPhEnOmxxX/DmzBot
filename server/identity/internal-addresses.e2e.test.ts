@@ -52,6 +52,18 @@ describe("the released internal addresses of a server", () => {
     expect((await audit()).map((line) => line.event)).toEqual(expect.arrayContaining(["agents.address-added", "agents.address-changed", "agents.address-removed"]));
   });
 
+  it("take the MCP and polling lists, from a signed-in person and never from a request with nobody behind it", async () => {
+    for (const use of ["mcp", "poll"]) {
+      const address = "http://127.0.0.1:4997";
+      expect((await server.answer("POST", "/api/agent-addresses", undefined, {}, { use, address })).status, use).toBe(401);
+      expect((await server.answer("POST", "/api/agent-addresses", keeper, {}, { use, address })).status, use).toBe(200);
+    }
+    expect((await list(keeper)).map((entry) => entry.use)).toEqual(["mcp", "poll"]);
+    expect((await server.answer("POST", "/api/agent-addresses", keeper, {}, { use: "mcp", address: "http://10.0.0.5:5432" })).status).toBe(400);
+    for (const use of ["mcp", "poll"]) await server.answer("DELETE", "/api/agent-addresses", keeper, {}, { use, address: "http://127.0.0.1:4997" });
+    expect(await list(keeper)).toEqual([]);
+  });
+
   it("never take what is never released", async () => {
     for (const address of ["http://169.254.169.254", "http://[fdaa::3]:8080", "http://10.0.0.5:5432", "http://127.0.0.1:2375", "http://10.0.0.0/8", "http://*.local"]) {
       const answer = await server.answer("POST", "/api/agent-addresses", keeper, {}, { use: "apps", address });

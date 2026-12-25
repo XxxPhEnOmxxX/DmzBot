@@ -288,12 +288,16 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
   it("export: the page leaves out what its asker does not see whole, and the share tool needs bots.manage", async () => {
     const page = await manager.api("POST", "/api/share/export", { botId });
     expect(page.body.counts.routines).toBe(0);
+    // It says how many stayed out: SCREEN and SCREENPRIVATE, which this manager reads in summary.
+    expect(page.body.leftOutRoutines).toBe(2);
     expect((await other.api("POST", "/api/share/export", { botId })).status).toBe(403);
     expect(await exportedByTool(other)).toContain("needs the permission bots.manage");
   }, 60_000);
   // 2026-12-24-34. The second manager wrote none of them, and a summary is not exported.
   it("export: the bot's share tool carries what the page would, for whoever asks", async () => {
     expect(await exportedByTool(webhookWriter)).toEqual([]);
+    const said = toolText(await botTurn(webhookWriter, [{ tool: "share", arguments: { action: "export" } }]), "share");
+    expect(said).toContain("routines of other people stayed out");
   }, 60_000);
   it("export: whoever asks still takes the routine of their own private conversation", async () => {
     await botTurn(managerWriter, [create("NAME-MINE-END", { ...interval, instructions: "PROMPT-MINE-END" })]);
@@ -340,6 +344,52 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
       expect(sent.status).toBe(404);
     }
   });
+
+  // ADR 0027, F3: what the bot's tools answer about another person's automation, and the receipts they leave.
+  it("model context: a manager out of a room is not told of what was born in it, and reads a summary of the rest", async () => {
+    chats.set(webhookWriter, (await ok(webhookWriter, "POST", `/api/bots/${botId}/tasks`, { title: "Summary" })).task.threadId);
+    const list = toolText(await botTurn(webhookWriter, [{ tool: "trigger_info", arguments: { action: "list" } }]), "trigger_info");
+    expect(named(list)).not.toContain("ROOMBORN");
+    expect(named(list)).toContain("SCREEN");
+    const trigger_id = await idOf("SCREEN");
+    const one = toolText(await botTurn(webhookWriter, [{ tool: "trigger_info", arguments: { action: "list", trigger_id } }]), "trigger_info");
+    expect(one).toContain('"contentHidden": true');
+    expect(one).toContain("The instructions are ana's");
+    for (const invented of ["continuity", "sameConversation", "overlap", "runOnStartup", "instructionsTruncated"]) expect(one).not.toContain(invented);
+  }, 90_000);
+
+  it("receipts: who does not see one whole pauses, resumes and deletes it without being handed its content", async () => {
+    const targets = [await idOf("SCREEN"), (await ok(managerWriter, "GET", "/api/webhooks")).webhooks.find((one: any) => one.name === nameOf("HOOK")).id, "app-fixture"];
+    chats.set(webhookWriter, (await ok(webhookWriter, "POST", `/api/bots/${botId}/tasks`, { title: "Receipts" })).task.threadId);
+    const thread = chats.get(webhookWriter)!;
+    const cards = async () => (await ok(webhookWriter, "GET", `/api/threads/${thread}/messages?limit=100`)).messages.filter((line: any) => line.card);
+    const entry = await botTurn(webhookWriter, [...targets.flatMap((trigger_id) => [
+      { tool: "trigger", arguments: { action: "pause", trigger_id } }, { tool: "trigger", arguments: { action: "resume", trigger_id } },
+    ]), { tool: "delete_trigger", arguments: { trigger_id: targets[0] } }]);
+    expect(prompted(toolText(entry, "trigger"))).toEqual([]);
+    expect(prompted(toolText(entry, "delete_trigger"))).toEqual([]);
+    const made = await cards();
+    expect(made).toHaveLength(7);
+    expect(JSON.stringify(made)).not.toContain("PROMPT-");
+    const deleted = made.find((line: any) => line.card.routineRequest?.operation.action === "delete").card;
+    expect(deleted.subtitle).toContain("can't be undone here");
+    expect(deleted.routineRequest.undo.before).toBeUndefined();
+    // Pausing and resuming undo without the content.
+    const paused = made.find((line: any) => line.card.webhookRequest?.operation.action === "resume").card;
+    expect((await webhookWriter.api("POST", `/api/threads/${thread}/undo`, { requestId: paused.requestId })).status).toBe(200);
+    expect((await webhookWriter.api("POST", `/api/threads/${thread}/undo`, { requestId: deleted.requestId })).status).toBe(409);
+  }, 120_000);
+
+  it("receipts: the author keeps the instructions and the Undo of their own", async () => {
+    await ok(author, "POST", "/api/routines", { name: "NAME-OWNDEL-END", prompt: "PROMPT-OWNDEL-END", botId, runOn: "computer", schedule: { type: "once", at: Date.now() + 86_400_000 } });
+    const trigger_id = (await ok(author, "GET", "/api/routines")).routines.find((one: any) => one.name === "NAME-OWNDEL-END").id;
+    chats.set(author, (await ok(author, "POST", `/api/bots/${botId}/tasks`, { title: "Own receipts" })).task.threadId);
+    const thread = chats.get(author)!;
+    await botTurn(author, [{ tool: "delete_trigger", arguments: { trigger_id } }]);
+    const card = (await ok(author, "GET", `/api/threads/${thread}/messages?limit=50`)).messages.findLast((line: any) => line.card?.routineRequest).card;
+    expect(card.subtitle).toContain("PROMPT-OWNDEL-END");
+    expect((await author.api("POST", `/api/threads/${thread}/undo`, { requestId: card.requestId })).status).toBe(200);
+  }, 90_000);
 });
 
 // 2026-12-13-10, F0: what who only manages bots is handed of each automation's content, what stays out already, and what

@@ -4,8 +4,6 @@ import type { PublishedPageCard } from "../../shared/published-page.ts";
 import type { ChatApps } from "../chat-apps.ts";
 import { createPagesInternalRoutes, createPublishedPageRoutes } from "../routes/published-pages.ts";
 import type { Store } from "../store.ts";
-import type { PagesAccess } from "./access.ts";
-import { createPagesClient } from "./client.ts";
 import { PublishedPageFiles } from "./owner-files.ts";
 import { createOwnerPageLinks } from "./owner-links.ts";
 import { createPublicLinks, type PublicLinkRules } from "./public-links.ts";
@@ -19,8 +17,6 @@ const LIVE_EVERY_MS = 15_000;
  * the chat's page cards, which show a published page and its link. */
 export function createPublishedPages(options: {
   dataDir: string;
-  /** The pages service's credential for a public link. This server holds none, so public links are refused. */
-  access?: () => PagesAccess | null;
   /** The address this server answers at, which an owner-only page's link names; a path alone when omitted. */
   pageOrigin?: () => string | null;
   /** True while a paired session is still signed in: an owner-only page's open copy stops answering when it ends. */
@@ -29,7 +25,6 @@ export function createPublishedPages(options: {
   /** Live pages stop when their bot can no longer read the folder, and wait while the workspace is backed up or moved. */
   liveRoots?(botId: string, threadId: string): readonly string[] | null;
   paused?(): boolean;
-  fetch?: typeof fetch;
   /** The organization's switch and who may publish; public links are off without them. */
   publicLinks?: PublicLinkRules;
   apps?: {
@@ -40,8 +35,6 @@ export function createPublishedPages(options: {
   const store = new PagesStore(options.dataDir);
   const files = new PublishedPageFiles(join(options.dataDir, "owner-pages"));
   const links = createOwnerPageLinks({ files, ownerPage: (pageId) => store.get(pageId)?.visibility === "owner", ...(options.pageOrigin ? { pageOrigin: options.pageOrigin } : {}) });
-  const client = createPagesClient({ access: options.access ?? (() => null),
-    ...(options.fetch ? { fetch: options.fetch } : {}) });
   const apps = options.apps;
   const pageRow = (threadId: string, messageId: string) => apps?.store.messagesFor(threadId).find((message) => message.id === messageId && message.kind === "app");
   // A page card keeps its own text, the page's: only the card's link changes.
@@ -50,7 +43,7 @@ export function createPublishedPages(options: {
     else options.patch(threadId, messageId, text, card);
   };
   const publicLinks = createPublicLinks({ dataDir: options.dataDir, page: (pageId) => store.get(pageId), files, ...options.publicLinks });
-  const publisher = createPagePublisher({ client, store, files, patch, liveRoots: options.liveRoots, paused: options.paused, pageOrigin: options.pageOrigin, links: publicLinks });
+  const publisher = createPagePublisher({ store, files, patch, liveRoots: options.liveRoots, paused: options.paused, pageOrigin: options.pageOrigin, links: publicLinks });
   // Live pages whose folders changed are published again; each at most once a minute (the publisher's own limit).
   const liveTimer = setInterval(() => { publicLinks.sweepExpired(); void publisher.refreshLive(); }, LIVE_EVERY_MS);
   liveTimer.unref?.();
