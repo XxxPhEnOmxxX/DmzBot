@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Archive, BellDot, Check, CheckCheck, ChevronRight, ClipboardCopy, Copy, Crown, FolderMinus, FolderOpen, FolderPlus, Loader2, MessagesSquare, MoreHorizontal, Pause, Pencil, Pin, PinOff, Play, SquarePen, Star, Trash2, Upload, Users } from "lucide-react";
+import { Archive, BellDot, Check, CheckCheck, ChevronRight, ClipboardCopy, Copy, FolderMinus, FolderOpen, FolderPlus, Loader2, MessagesSquare, MoreHorizontal, Pause, Pencil, Pin, PinOff, Play, SquarePen, Star, Trash2, Upload, Users } from "lucide-react";
 import { isBotHeld, isEveryBotPaused, isHeldByGroup, isPausedHere, setEveryBotPaused, setPaused } from "@/lib/bot-pause";
 import { api, openBot, type Bot } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
@@ -17,7 +17,7 @@ import { useManagesBot } from "@/lib/use-manages-bot";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { botUnreadThreadIds, markBotRead } from "@/lib/folder-read";
 import { ownerMenuLabel, pickOwnerOf } from "./TeamOwner";
-import { mayChangeOwner, mayRename, offersChief, offersOwnDelete, useTeamPeople } from "@/state/team-people";
+import { mayChangeOwner, mayRename, offersOwnDelete, useTeamPeople } from "@/state/team-people";
 import { MENU_ITEM, MENU_ITEM_SEPARATOR, MENU_SHEET } from "./menu-recipe";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { submenuPosition } from "./SidebarPopoverMenu";
@@ -88,13 +88,12 @@ export function BotContextMenu({
   const shown = motion.value;
   const store = useStoreRef();
   const dispatch = useStoreDispatch();
-  const { bot, deleting, engine, visibleBotCount, selectedIsBot, config } = useStoreSelector((state) => {
-    if (!shown) return { bot: undefined, deleting: false, engine: undefined, visibleBotCount: 0, selectedIsBot: false, config: undefined };
+  const { bot, deleting, visibleBotCount, selectedIsBot, config } = useStoreSelector((state) => {
+    if (!shown) return { bot: undefined, deleting: false, visibleBotCount: 0, selectedIsBot: false, config: undefined };
     const found = state.bots.find((b) => b.id === shown.botId);
     return {
       bot: found,
       deleting: found ? state.deletingBots[found.id] === true : false,
-      engine: found ? state.instances.find((instance) => instance.instanceId === found.modelSelection.instanceId) : undefined,
       visibleBotCount: state.bots.filter((candidate) => !candidate.hidden).length,
       selectedIsBot: found ? state.selectedId === found.id : false,
       config: state.config,
@@ -107,7 +106,7 @@ export function BotContextMenu({
   );
   const showThreads = useShowThreads();
   const folders = useMyFolders();
-  const admin = useManagesBot(bot), everyBot = useCan("bots.manage");
+  const admin = useManagesBot(bot);
   const canCustomizeNewBot = useCanCustomizeNewBot();
   const member = admin !== true;
   const mayPause = useCan("server.manage");
@@ -192,23 +191,11 @@ export function BotContextMenu({
   });
 
   if (!motion.shown || !bot || !shown) return <>{clearThreads.dialog}</>;
-  const canCoordinate = engine?.capabilities?.agentsMcp === true;
-  const archiveBlocked = Boolean(bot.chiefOfStaff) || visibleBotCount <= 1;
-  const archiveHint = bot.chiefOfStaff
-    ? t("sidebar.bot.archiveBlockedChief")
-    : visibleBotCount <= 1
-      ? t("sidebar.bot.archiveBlockedLast")
-      : undefined;
+  const archiveBlocked = visibleBotCount <= 1;
+  const archiveHint = archiveBlocked ? t("sidebar.bot.archiveBlockedLast") : undefined;
   const canDuplicate = canCustomizeNewBot && !member;
   const ownDelete = () => offersOwnDelete(bot, team) ? [<BotDeleteMenuItem key="delete" deleting={deleting} className={MENU_ITEM} onClick={() => { onClose(); onDelete(bot); }} />]
     : [];
-  const chiefItem = () => item(
-    <Crown size={16} className={bot.chiefOfStaff ? "text-accent" : "text-ink-secondary"} />,
-    bot.chiefOfStaff ? t("sidebar.bot.removeChief") : t("sidebar.bot.makeChief"),
-    () => dispatch({ type: "updateBot", botId: bot.id, patch: { chiefOfStaff: !bot.chiefOfStaff } }),
-    everyBot !== true ? { disabled: true, hint: t("sidebar.bot.chiefAdminOnly") }
-      : { disabled: !bot.chiefOfStaff && !canCoordinate, hint: !bot.chiefOfStaff && !canCoordinate ? t("sidebar.bot.chiefNeedsEngine") : undefined },
-  );
   const openForSettings = () => {
     if (selectedIsBot) dispatch({ type: "select", id: bot.id });
     else openBot(dispatch, bot, showThreads);
@@ -371,7 +358,6 @@ export function BotContextMenu({
       editProfile,
       pause,
       pauseAll,
-      offersChief(bot, team) ? chiefItem() : null,
       canDuplicate ? item(<Copy size={16} className="text-ink-secondary" />, t("sidebar.bot.duplicate"), () => dispatch({ type: "duplicateBot", botId: bot.id })) : null,
       owner,
       ...deleteAll,
@@ -455,7 +441,6 @@ export function BotContextMenu({
           pinned ? t("sidebar.bot.unpin") : t("sidebar.bot.pin"),
           () => withSidebarMove(() => dispatch({ type: "updateBot", botId: bot.id, patch: { pinned: !pinned } })),
         ),
-        offersChief(bot, team) ? chiefItem() : null,
         item(<FolderPlus size={16} className="text-ink-secondary" />, t(moveTitle), () => {
           onClose();
           onMoveToSection(bot.id);
