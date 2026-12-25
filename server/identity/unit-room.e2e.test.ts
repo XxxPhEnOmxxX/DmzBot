@@ -121,5 +121,11 @@ describe("a group's coordinator", () => {
     const room = await opened();
     expect(room.defaultResponder).toEqual({ kind: "member", botId: second });
     expect(JSON.stringify(await messages(rita, room.threadId))).toContain("Norte dois coordinates the group now");
+    // Automatic, once somebody chose it, is theirs: no coordinator takes it.
+    const roomId = (await opened() as unknown as { id: string }).id;
+    const chose = await server.answer("PATCH", `/api/groups/${roomId}`, rita, {}, { defaultResponder: { kind: "auto" } });
+    expect(chose.status, JSON.stringify(chose.body)).toBeLessThan(300);
+    await coordinate(first);
+    expect((await opened()).defaultResponder).toEqual({ kind: "auto" });
   }, 120_000);
 });
