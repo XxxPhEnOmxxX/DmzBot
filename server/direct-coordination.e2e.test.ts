@@ -585,7 +585,8 @@ it("does not treat self-opened work or an abandoned human branch as new human au
   expect((await childWait()).status).toBe("needs-user");
   const attempt = f.evidence()[1].evidence.find((entry: any) => entry.step?.tool === "post_to_room");
   expect(attempt.response.result.isError).toBe(true);
-  expect(attempt.response.result.content[0].text).toContain("nobody has answered");
+  // Work nobody is watching has no mandate to post (2026-12-14-28), and that door answers before the room's own.
+  expect(attempt.response.result.content[0].text).toContain("no authorisation for it");
   expect((await f.messages(room.activeTaskId)).filter((message: any) => message.peerPost)).toHaveLength(2);
   const secret = (await f.messages(child.threadId)).find((message: any) => message.kind === "secret");
   expect(secret).toBeDefined();
