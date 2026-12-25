@@ -8,7 +8,6 @@ import { expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import { startFakeConnectedApps } from "./testing/fake-connected-apps.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
-import { grantApp, revokeApp } from "./testing/grant-app.ts";
 
 it("mounts no company app until it is released, refuses it at the relay, and stops at the next call once taken back", async () => {
   const apps = await startFakeConnectedApps();
@@ -46,11 +45,14 @@ it("mounts no company app until it is released, refuses it at the relay, and sto
     expect(before.text).toContain("isn't released");
     expect(reached()).toEqual([]);
 
-    grantApp(fixture.info.dataDir, bot.id, "slack");
+    const released = async () => (await api("GET", `/api/bots/${bot.id}/resources`)).apps as Array<{ slug: string; released: boolean }>;
+    expect(await released()).toEqual(expect.arrayContaining([{ slug: "slack", released: false }]));
+    expect(await api("PUT", "/api/resource-grants/app/slack", { scope: "bots", bots: [bot.id] })).toMatchObject({ bots: [bot.id] });
+    expect(await released()).toEqual(expect.arrayContaining([{ slug: "slack", released: true }, { slug: "notion", released: false }]));
     expect((await call("SLACK_LIST_CHANNELS")).refused).toBe(false);
     expect((await call("NOTION_SEARCH_PAGES")).refused, "one release is one app").toBe(true);
 
-    revokeApp(fixture.info.dataDir, bot.id, "slack");
+    expect(await api("PUT", "/api/resource-grants/app/slack", { scope: "none" })).toMatchObject({ takesEffect: "now" });
     expect((await call("SLACK_LIST_CHANNELS")).refused).toBe(true);
     expect(reached()).toEqual(["SLACK_LIST_CHANNELS"]);
   } finally {
