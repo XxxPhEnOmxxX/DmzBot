@@ -210,6 +210,36 @@ describe("the bots of a group", () => {
   });
 });
 
+describe("a group's defaults for new bots", () => {
+  const DEFAULTS = "/api/org/units/u1/defaults";
+  const instances = { match: "/api/instances", method: "GET", body: { instances: [{ instanceId: "claudeAgent", displayName: "Claude", snapshot: { state: "available", authenticated: true }, models: { options: [{ id: "opus", label: "Opus" }] } }] } };
+  const kept = (own: object, effective: object = own) => ({ match: DEFAULTS, method: "GET", body: { own, effective } });
+  const section = () => host.querySelector('[data-settings-block="group-defaults"]') ?? host;
+  const field = <T extends Element>(label: string) => host.querySelector<T>(`[aria-label="${label}"]`)!;
+
+  it("shows what comes from the groups above and saves only what this group sets", async () => {
+    serve(view(), [instances, { match: DEFAULTS, method: "PUT", body: { own: { approvalMode: "auto", soul: "Be brief." }, effective: {} } }, kept({ soul: "Old." }, { soul: "Old.", approvalMode: "ask" })]);
+    await mount();
+    await open("Sul");
+    expect(host.querySelector<HTMLSelectElement>('select[aria-label="Approval level"]')!.selectedOptions[0]!.textContent).toBe("Inherited: Ask before acting");
+    await choose("Approval level", "auto");
+    await act(async () => {
+      const area = field<HTMLTextAreaElement>("Default instructions");
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, "Be brief.");
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click(buttonText(section() as HTMLElement, "Save defaults"));
+    expect(writes()).toEqual([expect.objectContaining({ method: "PUT", body: { approvalMode: "auto", soul: "Be brief." } })]);
+  });
+
+  it("is not there for a group the person does not manage", async () => {
+    serve(view(), [instances]);
+    await mount();
+    await open("Caixa");
+    expect(field("Default instructions")).toBeNull();
+  });
+});
+
 describe("a group's context", () => {
   const CONTEXT = "/api/org/units/u1/context";
   const read = (over: Record<string, unknown> = {}): Scripted => ({ match: CONTEXT, method: "GET", body: { text: "Opens at nine.", updatedAt: 1, inheritedBytes: 20, maxBytes: 24_000, ...over } });
@@ -249,6 +279,25 @@ describe("a group's context", () => {
     await open("Sul");
     expect(host.querySelector("textarea")).toBeNull();
     expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  it("goes back to the version before only after showing it and asking", async () => {
+    serve(view(), [{ match: CONTEXT, method: "PUT", body: { text: "Old hours.", updatedAt: 3, inheritedBytes: 0, maxBytes: 24_000, previous: { version: 3, text: "Opens at nine." } } }, read({ previous: { version: 2, text: "Old hours." } })]);
+    await mount();
+    await open("Sul");
+    await click(buttonText(host, "Go back to the previous version"));
+    expect(document.body.textContent).toContain("Old hours.");
+    expect(writes()).toEqual([]);
+    await click([...document.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button, [role=dialog] button")].find((button) => button.textContent === "Go back")!);
+    expect(writes()).toEqual([expect.objectContaining({ method: "PUT", body: { undo: 2 } })]);
+    expect(box().value).toBe("Old hours.");
+  });
+
+  it("offers no way back while there is no earlier version", async () => {
+    serve(view(), [read({ previous: null })]);
+    await mount();
+    await open("Sul");
+    expect(buttonText(host, "Go back to the previous version")).toBeNull();
   });
 
   it("is not there for a group the person does not manage", async () => {
@@ -337,6 +386,22 @@ describe("whom the bots of different groups reach, and a group's coordinator", (
   });
 });
 
+describe("a group's computer on its page", () => {
+  it("gives a free computer to the group after a yes", async () => {
+    serve(view(), [
+      { match: "/api/team-computers", method: "GET", body: { configured: true, computers: [{ id: "c1", name: "Desk", section: null, state: "idle", held: false }, { id: "c2", name: "Taken", section: "Ops", state: "idle", held: false }] } },
+      { match: "/api/team-computers/c1", method: "PATCH", body: { ok: true } },
+    ]);
+    await mount();
+    await open("Sul");
+    await choose("Choose a computer", "c1");
+    await click(buttonText(host, "Assign desktop"));
+    expect(writes()).toEqual([]);
+    await click([...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button, [role="alertdialog"] button')].find((button) => button.textContent === "Assign desktop" && !host.querySelector('[data-settings-block="group-computer"]')?.contains(button))!);
+    expect(writes()).toEqual([{ method: "PATCH", path: "/api/team-computers/c1", body: { unit: "u1", acknowledgeSharedAccess: true } }]);
+  });
+});
+
 describe("changes made elsewhere", () => {
   const CONTEXT = "/api/org/units/u1/context";
   /** The frame, then the burst window of the reader. */
@@ -403,6 +468,18 @@ describe("changes made elsewhere", () => {
     await elsewhere({ kind: "org", version: 1, unitId: "u1" });
     expect(box().value).toBe("Opens at noon.");
     expect(host.textContent).toContain("changed while you were editing");
+  });
+});
+
+describe("a group's team memory", () => {
+  it("names the group, not a department", async () => {
+    serve(view(), [{ match: "/api/team-memory?unit=u1", method: "GET", body: { entries: [], loadedIds: [] } }]);
+    await mount();
+    await open("Sul");
+    await click(host.querySelector<HTMLButtonElement>("[data-group-memory]")!);
+    expect(document.body.textContent).toContain("Sul group memory");
+    expect(document.body.textContent).toContain("every bot in this group shares");
+    expect(document.body.textContent).not.toContain("department");
   });
 });
 

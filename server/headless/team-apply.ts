@@ -326,19 +326,23 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
     if (options.apply) await tool("update_channel", { channel_id: existing.id, ...change });
   }
 
+  // A server that deletes data tables with a bot or a room says so beside each one it would prune.
+  let tables: string | undefined;
+  const withTables = async () => (tables ??= (await client.json<Rec>("/api/config")).features?.dataCleanup === true ? ", with the Data tables only it could reach" : "");
+
   for (const team of file.teams) {
     const section = sectionNamed(team.name);
     if (!section) continue;
     const listed = new Set(file.bots.flatMap((bot) => [key(bot.name), ...(bot.was ? [key(bot.was)] : [])]));
     for (const bot of (current.bots ?? []).filter((candidate: Rec) => !candidate.hidden && key(candidate.section) === key(section) && !listed.has(key(candidate.name)))) {
       if (!options.prune || !team.prune) { note(`bot "${bot.name}": not in file (kept${team.prune ? "; --prune deletes it" : ""})`, "kept"); continue; }
-      note(`bot "${bot.name}": delete (not in file)`, "deleted");
+      note(`bot "${bot.name}": delete (not in file)${await withTables()}`, "deleted");
       if (options.apply) await write(`/api/bots/${enc(bot.id)}`, { method: "DELETE" });
     }
     const roomNames = new Set(file.rooms.map((room) => key(room.name)));
     for (const group of rooms.filter((candidate) => key(candidate.section) === key(section) && !roomNames.has(key(candidate.name)))) {
       if (!options.prune || !team.prune) { note(`room "${group.name}": not in file (kept${team.prune ? "; --prune deletes it" : ""})`, "kept"); continue; }
-      note(`room "${group.name}": delete (not in file)`, "deleted");
+      note(`room "${group.name}": delete (not in file)${await withTables()}`, "deleted");
       tally.needs.add("server.manage");
       if (options.apply) await write(`/api/groups/${enc(group.id)}`, { method: "DELETE" });
     }

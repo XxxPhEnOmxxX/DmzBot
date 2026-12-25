@@ -11,6 +11,7 @@ import type { json as sendJson } from "../harness/http.ts";
 import type { PageBundle } from "../pages/bundle.ts";
 import type { OwnerPageViewer } from "../pages/owner-links.ts";
 import type { PublicLinkRefusal, PublicLinks } from "../pages/public-links.ts";
+import { type PageMandate, watchlessPublish } from "../pages/mandate-publish.ts";
 import type { PagePublisher } from "../pages/publisher.ts";
 import { personKey } from "../person-key.ts";
 import { may } from "../request-auth.ts";
@@ -28,6 +29,7 @@ export interface PagesInternalContext {
   actor?: string;
   /** True while nobody is there to answer this turn (ADR 0021): a routine, an event, a link from another agent. */
   unattended: () => boolean;
+  generation: string;
   /** index.ts's readInternalBody: re-checks the capability after the read. */
   readBody: () => Promise<unknown>;
   /** Throws once the turn that owns the capability has ended (Stop, or the turn settled). */
@@ -63,7 +65,7 @@ const pageId = z.string().max(63).optional();
 const publishBody = z.object({ path: z.string().max(4096), title: z.string().max(1000), page_id: pageId, live: z.boolean().optional(), visibility, days: z.number().int().optional() });
 const unpublishBody = z.object({ page_id: pageId, path: z.string().max(4096).optional() });
 
-export function createPagesInternalRoutes(publisher: PagePublisher, links?: Pick<PublicLinks, "request">) {
+export function createPagesInternalRoutes(publisher: PagePublisher, links?: PublicLinks, mandate?: PageMandate) {
   return async (ctx: PagesInternalContext): Promise<typeof PASS | void> => {
     if (ctx.method !== "POST" || (ctx.path !== PUBLISH && ctx.path !== UNPUBLISH)) return PASS;
     const raw = await ctx.readBody();
@@ -77,9 +79,16 @@ export function createPagesInternalRoutes(publisher: PagePublisher, links?: Pick
       const body = publishBody.safeParse(raw ?? {});
       if (!body.success) return void ctx.json(ctx.res, 400, { error: "publish_page takes path, title and optionally page_id (text), live (true or false), visibility (owner or public) and days (whole number, with public)." });
       const asksLink = body.data.visibility === "public";
-      // Security: the request is the person's to confirm, so a turn with nobody there changes nothing at all.
-      if (asksLink && (!links || ctx.unattended())) return void ctx.json(ctx.res, 403, { error: NO_ONE_TO_CONFIRM });
-      const askLink = asksLink ? (pageId: string) => {
+      // Security: with nobody there, only the automation's mandate makes a page public; without it, nothing changes at all.
+      const alone = ctx.unattended();
+      const watchless = alone && links && mandate ? await watchlessPublish({ mandate, links }, {
+        turn: { botId: ctx.botId, threadId: ctx.threadId, generation: ctx.generation }, person, path: body.data.path, roots, title: body.data.title,
+        asksPublic: asksLink, ...(body.data.days !== undefined ? { days: body.data.days } : {}),
+      }) : undefined;
+      if (watchless?.refused) return void ctx.json(ctx.res, 403, { error: watchless.refused });
+      if (asksLink && (!links || (alone && !watchless))) return void ctx.json(ctx.res, 403, { error: NO_ONE_TO_CONFIRM });
+      ctx.requireActive();
+      const askLink = asksLink && !alone ? (pageId: string) => {
         const asked = links!.request(pageId, person, body.data.days !== undefined ? { days: body.data.days } : {});
         note = asked.ok
           ? "A public link is waiting for the person to confirm it on the card in the chat, which shows the files and how long it stays. Nothing is public until they do, and only they can copy its address."
@@ -88,8 +97,9 @@ export function createPagesInternalRoutes(publisher: PagePublisher, links?: Pick
       } : undefined;
       outcome = await publisher.publish({ botId: ctx.botId, threadId: ctx.threadId, path: body.data.path, title: body.data.title,
         ...(body.data.page_id ? { pageId: body.data.page_id } : {}), ...(body.data.live !== undefined ? { live: body.data.live } : {}),
-        person, ...(askLink ? { askLink } : {}), renewPublic: !ctx.unattended(),
+        person, ...(askLink ? { askLink } : {}), renewPublic: !alone,
         roots, post: ctx.post, call });
+      if (outcome.status === 200 && watchless && outcome.card?.pageId) note = watchless.after(outcome.card.pageId);
     } else {
       const body = unpublishBody.safeParse(raw ?? {});
       if (!body.success) return void ctx.json(ctx.res, 400, { error: "unpublish_page takes page_id, or the path the page was published from." });

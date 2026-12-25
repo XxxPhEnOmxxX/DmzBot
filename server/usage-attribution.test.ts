@@ -41,3 +41,16 @@ describe("who and which department a usage row was spent for", () => {
     expect(attribute(row("helpdesk", { kind: "owner" }, "turn-plain")).trigger).toEqual({ kind: "owner" });
   });
 });
+
+describe("the group a usage row was spent for", () => {
+  it("stamps the group as it is when booked, in place of the department, and keeps it when the bot moves", () => {
+    let group = { id: "south", name: "Sul" };
+    const attribute = createUsageAttribution({ section: () => "Finance", group: (botId) => (botId === "payroll" ? group : undefined) });
+    const booked = attribute(row("payroll", { kind: "owner" }));
+    expect(booked).toMatchObject({ unit: "south", unitName: "Sul" });
+    expect(booked).not.toHaveProperty("section");
+    group = { id: "north", name: "Norte" };
+    expect(booked).toMatchObject({ unit: "south" });
+    expect(attribute(row("helpdesk", { kind: "owner" }))).toMatchObject({ section: "Finance" });
+  });
+});

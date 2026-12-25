@@ -121,6 +121,23 @@ it("posts no such card in a routine, where nobody is watching", async () => {
   } finally { await f.session.close(); }
 }, 90_000);
 
+// Spec item 5: a rule that sends without asking also holds after outside content. The calls name nobody and no room, so the
+// routes refuse them on their own; what is under test is the card in front of them.
+it("lets a message go without a card after outside content only under a rule that sends without asking", async () => {
+  const f = await setup();
+  try {
+    const sends = [{ tool: "message_person", arguments: { to: "Nobody", message: "Numbers are in" }, expectError: true },
+      { tool: "post_to_room", arguments: { group_id: "no-such-room", message: "Numbers are in" }, expectError: true }];
+    writeFileSync(f.planPath, JSON.stringify({ [f.botId]: { turns: [{ steps: [READ_DATA, ...sends], reply: "Sent" }, { steps: [READ_DATA, ...sends], reply: "Waiting" }] } }));
+    await f.api(`/api/bots/${f.botId}`, { outbound: { policy: "allow" } }, "PATCH");
+    await f.send("Read the sheet and tell them");
+    expect(await f.held()).toEqual([]);
+    await f.api(`/api/bots/${f.botId}`, { outbound: { policy: "ask" } }, "PATCH");
+    await f.send("Tell them again", "needs-user");
+    expect((await f.held()).map((message) => message.card.tool)).toEqual(["message_person", "post_to_room"]);
+  } finally { await f.session.close(); }
+}, 90_000);
+
 // Classifying a server of the person's own (spec 2026-12-13-13, item 8).
 it("raises a tool's class at once, lowers it only after the yes, and never in a routine", async () => {
   const f = await setup();
