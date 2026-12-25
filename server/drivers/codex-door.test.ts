@@ -114,7 +114,7 @@ describe("a Codex turn with a person's own server by address (fake app-server)",
     Object.assign(process.env, { FAKE_CODEX_DUMP: dump, FAKE_CODEX_ASK_SERVER: "crm", FAKE_CODEX_ASK_TOOL: "send_email" });
     try {
       await fx.instance.adapter.sendTurn({ threadId: "t-door-url", text: "go", approvalMode: "full", integrations: {
-        custom: { crm: { type: "http", url: "https://crm.example/mcp" } }, mcpDoor: f.door } });
+        custom: { crm: { type: "http", url: "https://crm.example/mcp", headers: {} } }, mcpDoor: f.door } });
       await fx.recorder.until((e) => e.type === "turn.completed");
     } finally {
       delete process.env.FAKE_CODEX_ASK_SERVER;

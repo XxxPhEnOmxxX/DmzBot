@@ -6,7 +6,6 @@
 import { askMcpDoor } from "../mcp-door-ask.ts";
 import { behindDoor } from "../mcp-door-wrap.ts";
 import { CALL_TOOL, directoryCallTarget } from "../mcp-directory.ts";
-import type { StdioMcpSpec } from "../contracts.ts";
 import { mcpAppApprovalForm } from "./codex-app-approval.ts";
 
 type Request = { id?: unknown; method?: unknown; params?: any };
@@ -30,7 +29,7 @@ export function createCodexDoor(door: { url: string; token: string } | undefined
     /** A person's own server that runs through a process of ours holds the door there, so its results come back marked
      * and Codex's own approval policy has no say in whether it is asked. The server's name is the mount's own setting
      * (`literal`): every mount's other variables share Codex's environment, where names would collide. */
-    hold(mounted: string, proxy: StdioMcpSpec): { env: Record<string, string>; literal: Record<string, string>; command: string; args: string[] } {
+    hold(mounted: string, proxy: { command: string; args?: string[]; env?: Record<string, string> }): { env: Record<string, string>; literal: Record<string, string>; command: string; args: string[] } {
       const server = door ? mounts.get(mounted) : undefined;
       if (!door || server === undefined) return { command: proxy.command, args: proxy.args ?? [], env: { ...proxy.env }, literal: {} };
       proxied.add(mounted);
