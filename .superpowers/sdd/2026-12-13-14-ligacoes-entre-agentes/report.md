@@ -1,14 +1,13 @@
 # Relatório — 2026-12-13-14, ligações entre agentes
 
-> Sobre a `main` em `294158787a` (2026-12-26). O código está na `main`, menos o que a tabela diz; o estado da mudança não foi alterado, porque falta a prova no ambiente funcional. Uma linha “coberto” diz que o teste existe, não que a suíte inteira rodou.
+> Sobre a `main` em `b3eb7b5965` (2026-12-26). O código está na `main`; o estado da mudança não foi alterado, porque falta a prova no ambiente funcional. Uma linha “coberto” diz que o teste existe, não que a suíte inteira rodou.
 
 ## O que foi entregue
 
-L1 a L10b, L12a, L12b e os e2e das histórias (a) e (c). O que cada fatia faz está no [registro](../../../docs/changes/registro/2026-12-13-14.md), com os limites reunidos em “Limites na entrega”; decisões nas ADRs [0023](../../../docs/architecture/decisions/0023-ligacoes-entre-agentes.md), [0029](../../../docs/architecture/decisions/0029-uma-instalacao-nao-fala-com-outra.md) e [0032](../../../docs/architecture/decisions/0032-ligacao-entre-grupos-um-sentido-e-leitura-na-tela.md) e em [Q910 e Q912](../../../docs/changes/decisions/2026-12-26-ligacoes-q910-q912.md).
+L1 a L10b, L12a, L12b e os e2e das três histórias. O que cada fatia faz está no [registro](../../../docs/changes/registro/2026-12-13-14.md), com os limites reunidos em “Limites na entrega”; decisões nas ADRs [0023](../../../docs/architecture/decisions/0023-ligacoes-entre-agentes.md), [0029](../../../docs/architecture/decisions/0029-uma-instalacao-nao-fala-com-outra.md) e [0032](../../../docs/architecture/decisions/0032-ligacao-entre-grupos-um-sentido-e-leitura-na-tela.md) e em [Q910 e Q912](../../../docs/changes/decisions/2026-12-26-ligacoes-q910-q912.md).
 
 ## O que falta
 
-- Na fila: a história (b) completa, com o arquivo na resposta (`f478695da6`, exec-g3).
 - Gate completo no fim da fila (regra vigente) e prova no ambiente funcional (sessão Chefe). Nela entram os nomes de argumentos da Composio, ainda não conferidos.
 
 ## Critério → teste
@@ -33,7 +32,7 @@ L1 a L10b, L12a, L12b e os e2e das histórias (a) e (c). O que cada fatia faz es
 | Automação pede com ligação e mandato; sem um dos dois recusa, registra e avisa uma vez, sem cartão | coberto | `AL/agent-links-automations.e2e.test.ts`, `server/host/mandate.test.ts` |
 | Ajuste da instalação por tela e conversa | coberto | e2e, `src/components/settings/AgentLinkSettings.dom.test.ts` |
 | História (a): ligar conversando, ler só o liberado, resposta onde pediu | coberto | `AL/agent-links-story-a.e2e.test.ts` |
-| História (b): agente de segundo plano de um grupo, com o arquivo | na fila | `AL/agent-links-story-b.e2e.test.ts` (na `main`, ainda sem o arquivo) |
+| História (b): agente de segundo plano de um grupo, com o arquivo | coberto | `AL/agent-links-story-b.e2e.test.ts` |
 | História (c): dois agentes sem ninguém olhando | coberto | `AL/agent-links-story-c.e2e.test.ts` |
 | `en` e `pt-br`, 1440 e 390 px, teclado | coberto por tradução conferida, capturas e prova avulsa de teclado | `generate-locale --check`; foco em `AC/*.dom.test.ts` |
 

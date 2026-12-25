@@ -65,9 +65,9 @@ the user's live workspace. It retains the Team map lifecycle checks and also
 checks deletion directly from a sidebar section header:
 
 - Cancel gets initial focus; Tab and Shift-Tab wrap within the confirmation.
-- Escape and Cancel preserve the section and its shared instructions, and return
+- Escape and Cancel preserve the section, and return
   focus to its delete button.
-- Confirming deletion removes an empty section and its shared instructions.
+- Confirming deletion removes an empty section.
 - Populated, pinned-only and archived-only sections can be deleted; their bots
   move to General with their conversations, pinned state and archived state intact.
 - Deleting a group-only section keeps the group chat and its conversation in

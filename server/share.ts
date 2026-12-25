@@ -65,7 +65,6 @@ export interface ShareHostDeps {
   effective?(bot: BotRecord): BotRecord;
   groups(): readonly GroupRecord[];
   routines(): readonly Routine[];
-  brief(section: string): string | undefined;
   /** What a group gives its template: its coordinator, who travels as the team's leader, and its context, only for a
    * person who manages the group. Never its people. */
   group?(unitId: string, person: string | undefined): { context?: string; coordinator?: string };
@@ -459,7 +458,7 @@ export function createShareHost(deps: ShareHostDeps) {
       if (picture) avatars[bot.id] = picture;
     }
     // Shown whole on the card before anything is published; importing it asks again (ADR 0033).
-    const brief = target.scope !== "department" ? undefined : (target.unit === undefined ? deps.brief(target.section) : group?.context)?.trim();
+    const brief = target.scope === "department" && target.unit !== undefined ? group?.context?.trim() : undefined;
     const lead = target.scope === "bot" ? target.bot : undefined;
     let credential = false;
     let exported;

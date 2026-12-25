@@ -20,7 +20,6 @@ function workspace(seed: { bots?: Rec[]; groups?: Rec[]; sections?: string[]; co
     bots: (seed.bots ?? []).map((bot) => ({ busy: false, title: "", description: "", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" }, ...bot })) as Rec[],
     groups: seed.groups ?? [],
     sections: seed.sections ?? [],
-    briefs: {} as Record<string, string>,
     skills: {} as Record<string, Record<string, { text: string; enabled: boolean }>>,
     config: seed.config ?? { anthropic: { configured: false, everyClaudeBot: true } },
     units: (seed.units ?? []).map((unit) => ({ parentId: null, people: [{ id: "someone" }], ...unit })) as Rec[],
@@ -65,11 +64,6 @@ function workspace(seed: { bots?: Rec[]; groups?: Rec[]; sections?: string[]; co
       if (method === "POST") state.sections.push(body.name);
       return { sections: state.sections };
     }
-    if (url.pathname === "/api/section-context") {
-      const section = url.searchParams.get("section")!;
-      if (method === "PUT") state.briefs[section] = body.text;
-      return { text: state.briefs[section] ?? "" };
-    }
     if (url.pathname === "/api/bots" && method === "GET") return { bots: state.bots, groups: state.groups };
     if (url.pathname === "/api/bots" && method === "POST") {
       const bot = { id: `bot-${++ids}`, busy: false, name: body.name, title: body.title ?? "", description: body.description ?? "",
@@ -112,6 +106,7 @@ function workspace(seed: { bots?: Rec[]; groups?: Rec[]; sections?: string[]; co
   return { state, writes, client };
 }
 
+const NO_BRIEF = 'team "Launch Room": brief not written (a brief is a group\'s context, which takes org.manage)';
 const lead: DesiredBot = {
   name: "Room Lead", team: "Launch Room", chief: true, manages: [], title: "Launch rehearsal lead", soul: "Lead the rehearsal.\n",
   model: { instanceId: "claude", model: "claude-sonnet-5" }, approval: "full", computer: "off", cwd: "/work/room", tools: { deny: [] },
@@ -121,18 +116,25 @@ const priya: DesiredBot = { name: "Priya", team: "Launch Room", manages: [], tit
   browser: { enabled: true, profile: "guest" }, tools: { deny: ["mcp:mail:*"] }, skills: [] };
 const file = (patch: Partial<TeamFile> = {}): TeamFile => ({
   path: "/files/launch-room.yaml", engines: [], warnings: [],
-  teams: [{ name: "Launch Room", brief: "We rehearse a launch.", prune: true }],
+  teams: [{ name: "Launch Room", prune: true }],
   bots: [lead, priya], rooms: [{ name: "Rehearsal", team: "Launch Room", members: ["Room Lead", "Priya"], brief: "The room.", responder: "Room Lead" }],
   ...patch,
 });
 const options = (patch: Partial<ApplyOptions> = {}): ApplyOptions => ({ apply: true, prune: false, rotateSecrets: false, waitIdleMs: 0, env: {}, person: "me", ...patch });
 
 describe("team apply", () => {
+  it("writes no brief without org.manage, says so, and makes the team all the same", async () => {
+    const { client, writes } = workspace();
+    const applied = await reconcile(client, file({ teams: [{ name: "Launch Room", brief: "We rehearse a launch.", prune: true }] }), options());
+    expect(applied.lines.slice(0, 2)).toEqual([NO_BRIEF, 'team "Launch Room": create']);
+    expect(writes.filter((write) => write.includes("context"))).toEqual([]);
+  });
+
   it("plans without writing, applies what it planned, and then has nothing left to do", async () => {
     const { client, writes, state } = workspace();
     const plan = await reconcile(client, file(), options({ apply: false }));
     expect(plan.lines).toEqual([
-      'team "Launch Room": create · brief set (1 line)',
+      'team "Launch Room": create',
       'bot "Room Lead": create (Chief of Launch Room · claude/claude-sonnet-5 · Full access · computer off)',
       'bot "Priya": create (team Launch Room · Full access · computer browser)',
       'room "Rehearsal": create (2 members, team Launch Room)',
@@ -143,7 +145,7 @@ describe("team apply", () => {
     const applied = await reconcile(client, file(), options());
     expect(applied.lines).toEqual(plan.lines);
     expect(writes).toEqual([
-      "POST /api/sidebar-sections", "PUT /api/section-context?section=Launch%20Room",
+      "POST /api/sidebar-sections",
       "POST /api/bots", "PATCH /api/bots/bot-1", "POST /api/bots", "PATCH /api/bots/bot-2",
       "POST /api/bots/bot-1/skill-template", "PATCH /api/bots/bot-1", "tool create_channel",
     ]);
@@ -344,15 +346,15 @@ describe("team apply with groups", () => {
 
   it("keeps the department too where only it does the work, and makes its Chief the group's coordinator", async () => {
     const { client, state } = workspace({ structure: true });
-    await reconcile(client, file(), options());
+    const briefed = file({ teams: [{ name: "Launch Room", brief: "We rehearse a launch.", prune: true }] });
+    await reconcile(client, briefed, options());
     const group = state.units[0]!;
     expect(state.sections).toEqual(["Launch Room"]);
-    expect(state.briefs["Launch Room"]).toBe("We rehearse a launch.");
-    expect(state.unitContexts[group.id]).toBeUndefined();
+    expect(state.unitContexts[group.id]).toBe("We rehearse a launch.");
     expect(state.bots.map((bot) => bot.section)).toEqual(["Launch Room", "Launch Room"]);
     expect(state.bots.map((bot) => state.botUnit[bot.id])).toEqual([group.id, group.id]);
     expect(group.coordinatorId).toBe(state.bots.find((bot) => bot.name === "Room Lead")!.id);
-    expect(await reconcile(client, file(), options())).toMatchObject({ lines: [], writes: 0 });
+    expect(await reconcile(client, briefed, options())).toMatchObject({ lines: [], writes: 0 });
   });
 
   it("applies as departments, saying so, for who may not make groups", async () => {
@@ -457,11 +459,11 @@ describe("team export", () => {
 
   it.each(["yaml", "json", "JSON"])("redacts secrets in a %s export and leaves them unchanged when applied", async (extension) => {
     const KEY = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789";
-    const { client, writes, state } = workspace();
+    const { client, writes, state } = workspace({ structure: true });
     await reconcile(client, file(), options());
     state.bots.find((bot) => bot.name === "Room Lead")!.soul = `Lead the rehearsal. Pay with ${KEY}.`;
-    state.briefs["Launch Room"] = `We rehearse a launch. The staging key is ${KEY}.`;
-    state.skills["bot-1"]!["launch-report"]!.text = `---\nname: launch-report\ndescription: Write it.\n---\nUpload with ${KEY}\n`;
+    state.unitContexts[state.units[0]!.id] = `We rehearse a launch. The staging key is ${KEY}.`;
+    state.skills[state.bots.find((bot) => bot.name === "Room Lead")!.id]!["launch-report"]!.text = `---\nname: launch-report\ndescription: Write it.\n---\nUpload with ${KEY}\n`;
     const dir = mkdtempSync(join(tmpdir(), "dmz-team-export-"));
     try {
       const out = join(dir, `team.${extension}`);

@@ -12,14 +12,46 @@ Fatias entregues na `main`:
 | F4c, bot no grupo na tela | #398 | 2026-12-24 |
 | F6a1 contexto do grupo escrito por pessoa | #425 | 2026-12-25 |
 | F6a2 ferramenta única de grupos e contexto do grupo pelo agente | #453 | 2026-12-25 |
+| F5a alcance e coordenador | #461 | 2026-12-25 |
+| F7 telas de grupos atualizam na hora | #468 | 2026-12-25 |
+| F6b pausa, habilidades e memória por grupo | #469 | 2026-12-25 |
+| F6a3 padrões de bot novo por grupo | #474, #484 (agente) | 2026-12-25 |
+| F6b computador, uso e modelo de equipe por grupo | #475 | 2026-12-25 |
+| F6a2b histórico e desfazer do contexto | #476 | 2026-12-25 |
+| F5b sala do grupo | #487 | 2026-12-25 |
+| F6a4 linha de alcance e grupo no `list_bots` | #488 | 2026-12-25 |
+| F5c `set_coordinator` | #491 | 2026-12-25 |
+| F8 mapa e barra lateral | #502 | 2026-12-25 |
+| F6c canal de um grupo e vaga de grupo | #505 | 2026-12-25 |
+| F9 R0 e R1a varredor e primeiras lacunas | #518 | 2026-12-25 |
+| F9 decisões D1–D9 e ADR 0033 | #523 | 2026-12-25 |
+| R1e importar modelo cria grupo com confirmação | #530 | 2026-12-25 |
+| R1c backup de time leva grupos | #533 | 2026-12-25 |
+| R1b `@Grupo` na sala | #534 | 2026-12-25 |
+| R1d filtro por grupo | #538 | 2026-12-25 |
+| R1f `team apply`/`export` usam grupos | #540 | 2026-12-25 |
+| R1e2 catálogo e biblioteca importam igual | #549 | 2026-12-25 |
+| R1g pastas pessoais (tela e conversa) | #550, #554 | 2026-12-25 |
+| R1h coordenador herda o Chefe (h1–h5) | #553, #560, #571, #582 | 2026-12-25 |
+| Autoridade entre bots por grupo | #569, #573 | 2026-12-25 |
+| R2 sai a lista de pessoas do departamento | #574 | 2026-12-25 |
+| R6 preparo: compartilhar o grupo e salas do coordenador | #578, #581, #585 | 2026-12-25 |
+| R7a filtros só por grupo | #587 | 2026-12-25 |
+| R4 importação, biblioteca e canal sem departamento | #595 | 2026-12-25 |
+| Registro da Q909 | #596 | 2026-12-25 |
+| R8 textos das ferramentas de gestão | #599 | 2026-12-25 |
+| R3 herança só do grupo, e D8 (pastas de arquivos) | #600 | 2026-12-25 |
+| R6a substitutos do Chefe onde não há Chefe | #601 | 2026-12-25 |
+| R5a sai a sala entre departamentos e a de departamento | #603 | 2026-12-25 |
+| R3g contexto só do grupo (geral para bot sem grupo) | #604 | 2026-12-25 |
+| R7 marcar tudo como lido na pasta pessoal | #605 | 2026-12-25 |
+| R7 instruções e memória General em Ajustes › Grupos | #607 | 2026-12-25 |
+| R7 ajustes para os bots do grupo na página do grupo | #609 | 2026-12-25 |
 
-- 2026-12-25 F5a (alcance e coordenador): implementada na branch dev/2026-12-13-11-f5; desenho aprovado pelo Chefe (P1=A, P2=A → Q884/Q885). Faltam F5b (sala) e F5c (set_coordinator).
-| F7 atualização na hora (branch `dev/2026-12-13-11-f7`, a integrar) | — | 2026-12-25 |
-- 2026-12-25 F5b (sala do grupo): implementada na branch dev/2026-12-13-11-f5b, sobre a F5a. Falta F5c (set_coordinator em group_setup).
-- 2026-12-25 F5c (set_coordinator) e aviso do histórico da sala: branch dev/2026-12-13-11-f5c. F5 completa com a junção.
-| F8 mapa e barra lateral (branch `dev/2026-12-13-11-f8`, a integrar) | — | 2026-12-25 |
-| F6c canal de um grupo e vaga de grupo (branch `dev/2026-12-13-11-f6c-canal`, a integrar) | — | 2026-12-25 |
-| R1c o backup de time leva grupos (branch `dev/2026-12-13-11-r1c`, a integrar) | — | 2026-12-25 |
+Depois de #609 nada da retirada está na `main`: R6b (branch `dev/2026-12-13-11-r6b`), R6c–R6d, R5b, R4b, o resto da R7 e o resto da R8. O que muda para quem usa: [report](report.md).
+
+## Notas
+
 - 2026-12-25 R1c (D9): o arquivo leva árvore, coordenador, contexto e padrões só quando quem exporta tem `org.manage`, e contexto e padrões só dos grupos que essa pessoa gerencia; nenhuma pessoa, modelo ou aprovação automática sai no arquivo. Quem restaura com `org.manage` vira responsável dos grupos restaurados que recebem bots (Q769); sem `org.manage` os bots voltam sem grupo e a resposta avisa. Não há tela de exportar ou importar backup: os avisos estão no arquivo e na resposta da rota.
 | F9 R1d filtro por grupo nas telas (branch `dev/2026-12-13-11-r1d`, a integrar) | — | 2026-12-25 |
 - 2026-12-25 R5b (exec-x1, dev/2026-12-13-11-r5b): itens 1 (parede), 2 (regras mortas do Team Cloud) e 5 (linhas do mapa) commitados; item 3 (ajuste e ponte) espera a R5a; item 4 ("também responsável por") passou à R6.
