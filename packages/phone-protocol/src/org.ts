@@ -41,6 +41,8 @@ export type OrgOperation =
   | { op: "archive_group"; group: string }
   | { op: "add_person"; group: string; person: string; role?: OrgRole }
   | { op: "remove_person"; group: string; person: string }
+  /** A group's whole context (Q788); `before` marks the text the card showed, set by the server. */
+  | { op: "set_group_context"; group: string; text: string; before?: string }
   /** `group` is where the bot goes, or "none" to take it out; `subgroups` opens it to the groups under that one. */
   | { op: "move_bot"; bot: string; group: string; subgroups?: boolean };
 

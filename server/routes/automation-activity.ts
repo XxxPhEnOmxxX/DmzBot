@@ -5,7 +5,7 @@
 import type { AutomationItem } from "../host/automation-authority.ts";
 import type { WorkLine } from "../host/automation-log.ts";
 import type { MandateHost } from "../host/mandate.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 export interface AutomationActivityRouteDeps {
@@ -53,7 +53,12 @@ export function createAutomationActivityRoutes(deps: AutomationActivityRouteDeps
 
     return json(res, 200, {
       events: deps.events().filter((one) => one.subject.id === id).sort((a, b) => b.at - a.at).slice(0, 100)
-        .map(({ threadId, ...event }) => (own && threadId ? { ...event, threadId } : event)),
+        // Security: the name of a resource taken from the bot is for who could already see it.
+        .map(({ threadId, source, ...event }) => ({
+          ...event,
+          ...(own && threadId ? { threadId } : {}),
+          ...(source !== undefined && (event.type !== "resource-revoked" || own || may(auth, "connectors.manage")) ? { source } : {}),
+        })),
       pendings: waiting().filter((one) => one.subject.id === id).map((one) => ({
         id: one.id, cls: one.cls, tool: one.tool, ...(own && one.target ? { target: one.target } : {}), reason: one.reason, at: one.at, expiresAt: one.expiresAt,
         mine: Boolean(person) && one.responsible === person,
