@@ -287,6 +287,7 @@ export function DeviceSignIn({ instanceId, browserPkce = false, provider = "code
   return (
     <div className="mt-3 space-y-2" data-device-sign-in={provider} data-chatgpt-plan-sign-in={browserPkce || undefined}>
       {!browserPkce && auth?.phase !== "succeeded" && <SignInPlaceNote />}
+      {auth?.phase !== "succeeded" && <p data-terms-notice="" className="text-[12px] leading-relaxed text-ink-secondary">{t("providerTerms.sharedAccount")}</p>}
       {auth && <DeviceSignInProgress auth={auth} browserPkce={browserPkce} provider={provider} />}
       {auth?.phase === "waiting" ? (
         <button type="button" disabled={busy} onClick={() => void cancel()} className="w-full rounded-lg bg-control px-3 py-2 text-[12px] font-medium text-ink disabled:opacity-50">

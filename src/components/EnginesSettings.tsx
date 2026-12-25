@@ -30,6 +30,7 @@ import { OllamaModels, ollamaShortStatus } from "./OllamaStatusLine";
 import { isAddedServer } from "@/lib/openai-compat-endpoints";
 import { InstanceProviderMark } from "./ProviderIcons";
 import { LightModelSetting } from "./LightModelSetting";
+import { ProviderKey } from "./ProviderKey";
 import { GEMINI_PRESET, GeminiServer, hasGeminiServer } from "./OpenAiCompatServers";
 import { HiddenEngines, HiddenProviderRows, useHiddenProviders } from "./HiddenProviders";
 import { AdminOnly } from "./AdminOnly";
@@ -455,6 +456,7 @@ function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: 
           {instance.instanceId.startsWith("antigravity-") && <EngineAccountAction instance={instance} action="remove" />}
         </div>
       )}
+      <ProviderKey instance={instance} className="mt-3" />
       <LightModelSetting instance={instance} />
       <EngineAdvanced instance={instance} />
     </EngineCard>
