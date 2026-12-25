@@ -315,11 +315,12 @@ describe("a look change that asks nothing", () => {
   const backdrop = (more = "") => `[data-look="chat-backdrop"] { background: linear-gradient(color-mix(in srgb, var(--color-app) 62%, transparent), color-mix(in srgb, var(--color-app) 62%, transparent)), url("/api/theme-assets/background/beach-day.png") center / cover no-repeat;${more} }`;
   const set = (css?: string) => ({ action: "set_theme", theme: JSON.stringify({ name: "Mine", canvas: "#0b1020", ...(css === undefined ? {} : { css }) }) });
 
-  it("adds a picture, undoes, and wears a theme with no CSS or only the chat background rule", () => {
+  it("adds a picture, undoes, and wears a theme that changes only the background", () => {
     const { ownLook } = fixture();
     for (const body of [
       { action: "add_theme_asset" }, { action: "undo_theme" }, { action: "set_theme", id: "none" }, { action: "set_theme", id: "daylight" },
-      set(), set(""), set(backdrop()), set(backdrop(" background-size: cover !important")),
+      set(), set(""), set(backdrop()),
+      { action: "set_theme", theme: JSON.stringify({ name: "Modes", skin: "system", light: { canvas: "#ffffff" }, dark: { canvas: "#000000" } }) }, set(backdrop(" background-size: cover !important")),
       set(`  [data-look='chat-backdrop']{background-color:#101418;background-image:url('data:image/png;base64,iVBORw0KGgo=');background-position:50% 0}  `),
     ]) expect(ownLook(body), JSON.stringify(body)).toBe(true);
   });
@@ -343,6 +344,18 @@ describe("a look change that asks nothing", () => {
       expect(isBackdropRule(css), css).toBe(false);
       // What loads from elsewhere the tool refuses outright: no card asks for a yes that would change nothing.
       expect(ownLook(set(css)), css).toBe(themeCssProblem(css) !== null);
+    }
+  });
+
+  // A colour alone can leave a later card's words unreadable: only the ground, whose text the app derives legible, goes free.
+  it("asks for a colour, an accent or a font, with no CSS at all", () => {
+    const { ownLook, themes } = fixture();
+    const more = [{ accent: "#ff2bd6" }, { colors: { ink: "#0b1020" } }, { colors: {} }, { light: { accent: "#ff2bd6" } }, { dark: { colors: { "ink-secondary": "transparent" } } }, { font: "serif" }];
+    for (const [at, extra] of more.entries()) {
+      const file = { name: "More", canvas: "#0b1020", ...extra };
+      expect(ownLook({ action: "set_theme", theme: JSON.stringify(file) }), JSON.stringify(extra)).toBe(false);
+      themes.save("owner", `saved-${at}`, file);
+      expect(ownLook({ action: "set_theme", id: `saved-${at}` }), JSON.stringify(extra)).toBe(false);
     }
   });
 

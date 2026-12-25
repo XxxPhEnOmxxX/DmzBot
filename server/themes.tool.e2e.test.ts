@@ -119,13 +119,15 @@ it("a picture attached in the chat becomes the chat background with no card, and
 }, 120_000);
 
 it("still asks for CSS of its own, for wearing a saved theme that has it, and for another setting", async () => {
+  const tinted = { action: "set_theme", id: "tint", theme: JSON.stringify({ name: "Tint", colors: { ink: "#101418" } }) };
   const free = wear("Loud", "button { border-radius: 0; }");
-  const [held, other] = results(await run("BG-3", "square buttons", [
+  const [held, colour, other] = results(await run("BG-3", "square buttons", [
     step(free, { expectError: true }),
+    step(tinted, { expectError: true }),
     step({ action: "set", id: "appearance.language", value: "pt-br" }, { expectError: true }),
   ]));
-  expect([held, other]).toEqual([HELD, HELD]);
-  expect(await cards()).toHaveLength(2);
+  expect([held, colour, other]).toEqual([HELD, HELD, HELD]);
+  expect(await cards()).toHaveLength(3);
   expect((await api("GET", "/api/themes/active")).body.id).toBeNull();
 
   // Saved with the person's yes, it asks again each time it is put on.

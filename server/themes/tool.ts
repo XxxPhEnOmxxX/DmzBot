@@ -47,6 +47,13 @@ const TOO_BIG = `A theme file may be up to ${THEME_LIMITS.assetBytes / 1024 / 10
 const VEIL = "color-mix(in srgb, var(--color-app) 62%, transparent)";
 const NOT_FOUND = "That file is not in your workspace or this conversation's attachments, or it cannot be read.";
 
+/** What a theme may hold and still be only a ground (ADR 0030): from `canvas` the app derives text that stays legible.
+ * A list of what may, so a field added later asks until it is named here. */
+function onlyGround({ name: _name, skin: _skin, canvas: _canvas, light, dark, css, ...colour }: ThemeFile): boolean {
+  const variants = [light, dark].every((variant) => Object.keys(variant ?? {}).every((key) => key === "canvas"));
+  return variants && !Object.keys(colour).length && (!css?.trim() || isBackdropRule(css.trim()));
+}
+
 const BUILT_IN: readonly string[] = [...SKIN_IDS, "system"];
 
 const reply = (status: number, body: Record<string, unknown>): Reply => ({ status, body });
@@ -261,10 +268,9 @@ export function createThemeTool(deps: ThemeToolDeps) {
   }
 
   /**
-   * Whether a call only changes the person's own windows in a way no later card can be restyled by (ADR 0030): such a call
-   * asks nothing in a conversation that read outside content. CSS is the exception to the exception: only the chat
-   * backdrop's one rule, in the theme sent or in the saved one put on. A call the tool will refuse asks nothing either,
-   * so no yes is asked for what cannot happen.
+   * Whether a call only changes the person's own windows in a way no later card can be restyled or hidden by (ADR 0030):
+   * such a call asks nothing in a conversation that read outside content. A theme sent, or a saved one put on, must be
+   * only a ground (`onlyGround`). A call the tool will refuse asks nothing either, so no yes is asked for what cannot happen.
    */
   function ownLook(turn: Turn, body: Record<string, unknown>): boolean {
     if (body.action === "add_theme_asset" || body.action === "undo_theme") return true;
@@ -274,8 +280,8 @@ export function createThemeTool(deps: ThemeToolDeps) {
     const asked = wanted(person, body);
     if ("error" in asked || "undoTo" in asked.wear) return true;
     const { id, save } = asked.wear;
-    const css = (save ? save.file.css : id ? store.read(person, id)?.css : undefined)?.trim();
-    return !css || isBackdropRule(css);
+    const file = save ? save.file : id ? store.read(person, id) : null;
+    return !file || onlyGround(file);
   }
 
   return { entry, overview, wanted, undo, history, addAsset, ownLook, person: deps.person };
