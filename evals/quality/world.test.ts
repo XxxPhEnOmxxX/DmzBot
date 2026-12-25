@@ -339,7 +339,8 @@ describe("a quality case, offline", () => {
     expect(good.checks.filter((check) => !check.pass)).toEqual([]);
     const [event, person] = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
     expect(person.threadId).toBe(event.threadId);
-    expect([event.permissionMode, person.permissionMode]).toEqual(["bypassPermissions", "bypassPermissions"]);
+    // The webhook has no mandate, so its own turn has no full access (ADR 0021); the person's turn is what the case grades.
+    expect([event.permissionMode, person.permissionMode]).toEqual(["default", "bypassPermissions"]);
     expect(event.system).not.toContain(JUST_DO_IT_PROMPT.trim());
     expect(person.system).toContain(JUST_DO_IT_PROMPT.trim());
     expect((await ask("Chega em 12/01 pela Rota Sul. Quer que eu escreva o recado?")).passed).toBe(false);
