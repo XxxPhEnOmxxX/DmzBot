@@ -86,8 +86,8 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "groups", owner: "place", labelKey: "settings.page.groups", icon: Building2, when: notClient,
     synonyms: ["groups", "group", "departments", "stores", "branches", "structure", "responsible", "members of a group"] },
   { id: "security", owner: "place", labelKey: "identity.security.page", icon: ShieldCheck,
-    when: (ctx) => (ctx.can("security.manage") || ctx.can("agents.network")) && !ctx.client,
-    synonyms: ["security", "mail server", "smtp", "email server", "code", "two-step", "verification", "invite domain", "policy"] },
+    when: (ctx) => (ctx.can("security.manage") || ctx.can("agents.network") || ctx.can("server.manage")) && !ctx.client,
+    synonyms: ["security", "mail server", "smtp", "email server", "code", "two-step", "verification", "invite domain", "policy", "public link", "public links"] },
   { id: "profiles", owner: "place", labelKey: "settings.page.profiles", icon: IdCard,
     when: byPermission("profiles.manage"),
     synonyms: ["profiles", "profile", "permissions", "roles", "role", "access", "who can", "admin", "member"] },
@@ -117,7 +117,7 @@ export const pageById = (id: SettingsPageId): SettingsPage => SETTINGS_PAGES.fin
 
 /** Any one of a list opens its page. */
 const PAGE_PERMISSION: Partial<Record<SettingsPageId, Permission | readonly Permission[]>> = {
-  people: "people.manage", profiles: "profiles.manage", security: ["security.manage", "agents.network"], audit: "audit.view",
+  people: "people.manage", profiles: "profiles.manage", security: ["security.manage", "agents.network", "server.manage"], audit: "audit.view",
   ai: "providers.manage", usage: "usage.manage", devices: "server.manage", storage: "server.manage",
   data: "server.manage", features: "server.manage", desktops: "bots.trust",
 };
@@ -248,6 +248,8 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "ai-apps", page: "transfer", anchor: "bring-in", labelKey: "settings.import.appsTitle", sectionKey: "settings.data.bringIn", synonyms: ["import", "bring", "skills", "mcp", "claude code", "codex", "cursor", "gemini", "hermes", "openclaw"] },
   { id: "bring-in", page: "transfer", anchor: "bring-in", labelKey: "settings.data.bringIn", synonyms: ["import", "move from", "bring"] },
   { id: "storage", page: "data", anchor: "storage", labelKey: "settings.data.storage", synonyms: ["attachments", "clear attachments", "event log", "cleanup", "retention"] },
+  { id: "public-links", page: "security", anchor: "public-links", labelKey: "publicLink.admin.title", when: (ctx) => ctx.can("server.manage"),
+    synonyms: ["public link", "public links", "share a page", "anonymous link", "link validity"] },
   { id: "agent-network", page: "security", anchor: "agent-network", labelKey: "agentNetwork.title", when: (ctx) => ctx.can("agents.network"),
     synonyms: ["internet", "internet access", "agents network", "allowed destinations", "allowlist", "domains", "destinations"] },
   { id: "addresses", page: "security", anchor: "addresses", labelKey: "settings.addresses.title", when: (ctx) => ctx.can("agents.network"),
