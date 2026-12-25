@@ -174,7 +174,6 @@ const ALLOWED: Record<string, number> = {
   "src/components/TeamDialog.tsx": 11,
   "src/components/TeamLibraryPanel.tsx": 1,
   // Moved out of TeamMapPage.tsx: the General context keeps the route name until it is renamed (F9).
-  "src/components/GeneralContextDialog.tsx": 4,
   "src/components/TeamMapPage.tsx": 28,
   "src/components/TeamMemoryDialog.tsx": 1,
   "src/components/TemplateCard.tsx": 3,
