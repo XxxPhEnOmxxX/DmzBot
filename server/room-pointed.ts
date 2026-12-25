@@ -6,8 +6,9 @@ import type { AgentCardStore } from "./chat-widgets.ts";
 import { preparePointed, type Pointed } from "./pointed.ts";
 import { userError } from "./user-errors.ts";
 
-/** refs: the chips on the line; blocks: by bot id, the records of that bot's own pages. */
-export type RoomPick = { refs: AppPointedRef[]; blocks: Record<string, string> };
+/** refs: the chips on the line; blocks: by bot id, the records of that bot's own pages. hints: by bot id, the Data
+ * result the sender was looking at (data/room-viewing.ts). A hint never changes who answers and never shows on the line. */
+export type RoomPick = { refs: AppPointedRef[]; blocks: Record<string, string>; hints?: Record<string, string> };
 
 export function prepareRoomPointed(store: Pick<AgentCardStore, "messagesFor">, threadId: string, value: unknown): { ok: true; pick: RoomPick } | Extract<Pointed, { ok: false }> | null {
   const pointed = preparePointed(store, threadId, value);
@@ -48,14 +49,23 @@ export function pointedResponders<T extends { id: string; hidden?: boolean }>(pi
 
 /** Each turn takes its own bot's part out of the pick, so a run works on a copy and the queued line keeps its own. */
 export function copyRoomPick(pick: RoomPick): RoomPick {
-  return { ...pick, blocks: { ...pick.blocks } };
+  return { ...pick, blocks: { ...pick.blocks }, ...(pick.hints ? { hints: { ...pick.hints } } : {}) };
 }
 
-/** The pick text for this bot's turn, once: the bot that made the page reads it on its first turn, no one else does. */
+/** The pick of queued lines that go as one turn: the pointing (such a line never joins another) with every line's hints. */
+export function queuedRoomPick(items: ReadonlyArray<{ pointed?: RoomPick }>): RoomPick | undefined {
+  const picks = items.flatMap((item) => (item.pointed ? [item.pointed] : []));
+  if (!picks.length) return undefined;
+  const hints = Object.assign({}, ...picks.map((pick) => pick.hints)) as Record<string, string>;
+  return copyRoomPick({ ...(picks.find((pick) => roomPickBots(pick).length) ?? picks[0]!), ...(Object.keys(hints).length ? { hints } : {}) });
+}
+
+/** The pick text for this bot's turn, once: its own pages' parts and its own viewed result, which no one else reads. */
 export function takeRoomPick(holder: { pick?: RoomPick } | undefined, botId: string): string {
-  const blocks = holder?.pick?.blocks;
-  if (!blocks || !Object.hasOwn(blocks, botId)) return "";
-  const block = blocks[botId]!;
-  delete blocks[botId];
-  return block;
+  return [holder?.pick?.hints, holder?.pick?.blocks].map((byBot) => {
+    if (!byBot || !Object.hasOwn(byBot, botId)) return "";
+    const text = byBot[botId]!;
+    delete byBot[botId];
+    return text;
+  }).join("");
 }
