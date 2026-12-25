@@ -6526,7 +6526,7 @@ async function beginTurn(
       if (instance.adapter.capabilities.customMcp === true && !proactive.fence.confines(threadId) && !botApiThread(threadId)) {
         const custom = await mcpServersHost.prepare(bot).then(() => teamConnections.turnMcp(bot, threadId, dispatchClaimId)); setup.lap("mcp");
         attachCustomMcp(integrations, custom, cfg, { botId: bot.id, threadId }, teamConnections.mcpServerApps(bot, { servers: custom, bridged: Boolean(integrations.composio) }));
-        if (Object.keys(custom).length) integrations.mcpDoor = hooksIntegration(bot.id, threadId, dispatchClaimId, "mcp-door"); turnTaint.mcpMounted(threadId, Object.keys(custom), instance.adapter.capabilities.namesMcpCalls); if (Object.keys(custom).length) Object.assign(integrations, chatAppsMcp.turnMounts(custom, bot.toolScope, { bot, threadId, generation: dispatchClaimId }));
+        if (Object.keys(custom).length) integrations.mcpDoor = hooksIntegration(bot.id, threadId, dispatchClaimId, "mcp-door"); turnTaint.mcpMounted(threadId, Object.keys(custom), instance.adapter.capabilities.namesMcpCalls, instance.adapter.capabilities.asksMcpDoor); if (Object.keys(custom).length) Object.assign(integrations, chatAppsMcp.turnMounts(custom, bot.toolScope, { bot, threadId, generation: dispatchClaimId }));
       }
       if (!directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId)) throw new DirectTurnSetupCancelled("turn stopped while its tools were prepared"); const worksInWorkspace = supportsWorkspaceFiles(instance.driverKind);
       if (worksInWorkspace) {
@@ -8110,7 +8110,7 @@ async function runClaimedGroupMemberTurn(
     return true;
   }
   if (instance.adapter.capabilities.customMcp === true) {
-    const custom = { ...await mcpServersHost.prepare(bot).then(async () => { const mcp = await teamConnections.turnMcp(bot, threadId, internalGeneration);  return mcp; }) }; attachCustomMcp(integrations, custom, cfg, { botId: bot.id, threadId }, teamConnections.mcpServerApps(bot, { servers: custom, bridged: Boolean(integrations.composio) })); if (Object.keys(custom).length) integrations.mcpDoor = hooksIntegration(bot.id, threadId, internalGeneration, "mcp-door"); Object.assign(integrations, chatAppsMcp.turnMounts(custom, bot.toolScope, { bot, threadId, generation: internalGeneration })); turnTaint.mcpMounted(threadId, Object.keys(custom), instance.adapter.capabilities.namesMcpCalls);
+    const custom = { ...await mcpServersHost.prepare(bot).then(async () => { const mcp = await teamConnections.turnMcp(bot, threadId, internalGeneration);  return mcp; }) }; attachCustomMcp(integrations, custom, cfg, { botId: bot.id, threadId }, teamConnections.mcpServerApps(bot, { servers: custom, bridged: Boolean(integrations.composio) })); if (Object.keys(custom).length) integrations.mcpDoor = hooksIntegration(bot.id, threadId, internalGeneration, "mcp-door"); Object.assign(integrations, chatAppsMcp.turnMounts(custom, bot.toolScope, { bot, threadId, generation: internalGeneration })); turnTaint.mcpMounted(threadId, Object.keys(custom), instance.adapter.capabilities.namesMcpCalls, instance.adapter.capabilities.asksMcpDoor);
   }
   // An interrupt during connected-app setup must still stop the queued room operation before it starts a process.
   if (isCancelled?.()) return false;

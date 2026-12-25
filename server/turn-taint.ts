@@ -99,15 +99,22 @@ export function createTurnTaint({ file, onRead }: { file: string; /** Each read,
   };
   /** The conversation was deleted. */
   const forget = (threadId: string): void => {
+    guarded.delete(threadId); pending.delete(threadId);
     if (threads.delete(threadId)) save();
   };
+
+  // Servers whose calls the door judges before they run (F4c2): marked there, so a mark made as the call starts would
+  // hold the very call that first reads. Their end marks too, should the door not have run.
+  const guarded = new Map<string, ReadonlySet<string>>();
+  const pending = new Map<string, Map<string, OutsideSource>>();
 
   return {
     inherit,
     markRead: read,
     /** A turn mounts MCP servers of the person's own. An engine that doesn't say which server a call ran on can't mark at
      * the call, so mounting marks. */
-    mcpMounted(threadId: string, servers: readonly string[], engineNamesCalls: boolean | undefined): void {
+    mcpMounted(threadId: string, servers: readonly string[], engineNamesCalls: boolean | undefined, behindDoor?: boolean): void {
+      if (behindDoor) guarded.set(threadId, new Set(servers)); else guarded.delete(threadId);
       if (engineNamesCalls) return;
       for (const name of servers) add(threadId, [{ kind: "mcp", name }]);
     },
@@ -126,10 +133,26 @@ export function createTurnTaint({ file, onRead }: { file: string; /** Each read,
       // A voice note is the person speaking.
       if (message.role === "user" && (FILE_TAG.test(message.text ?? "") || message.attachments?.some((file) => file.kind !== "audio"))) add(threadId, [{ kind: "attachment" }]);
     },
-    observe(event: { type: string; threadId: string; itemType?: string; title?: string; mcpServer?: string }): void {
+    observe(event: { type: string; threadId: string; itemType?: string; itemId?: string; title?: string; mcpServer?: string }): void {
+      const waiting = pending.get(event.threadId);
+      if (event.type === "turn.completed") {
+        pending.delete(event.threadId);
+        for (const source of waiting?.values() ?? []) read(event.threadId, source);
+        return;
+      }
+      if (event.type === "item.completed") {
+        const source = event.itemId === undefined ? undefined : waiting?.get(event.itemId);
+        if (source) { waiting!.delete(event.itemId!); read(event.threadId, source); }
+        return;
+      }
       if (event.type !== "item.started") return;
       const source = sourceOfToolStart({ itemType: event.itemType ?? "", title: event.title, mcpServer: event.mcpServer });
-      if (source) read(event.threadId, source);
+      if (!source) return;
+      if (source.kind === "mcp" && event.itemId !== undefined && guarded.get(event.threadId)?.has(source.name ?? "")) {
+        pending.set(event.threadId, (waiting ?? new Map()).set(event.itemId, source));
+        return;
+      }
+      read(event.threadId, source);
     },
     freshStart,
     forget,
