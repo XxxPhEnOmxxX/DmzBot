@@ -5,7 +5,7 @@
 ## Estado da `main` em 2026-12-24 (`7db7025dc4`)
 
 - A correção está na `main`: `server/data/load-address.ts`. HTTP, HTTPS e Google Sheets já são baixados pelo servidor com o endereço fixado (`safeFetch`); de L0 restam Postgres, MySQL e o armazenamento de objetos.
-- **MySQL não é preso ao IP conferido:** o Chefe decidiu manter a verificação de identidade do TLS ([registro](../../../changes/registro/2026-12-23-06.md#fechamento-correção)). A spec promete conexão só a um IP gravado; antes de L2 aceitar MySQL interno, L0 leva esse limite ao usuário.
+- **MySQL não é preso ao IP conferido:** o Chefe decidiu manter a verificação de identidade do TLS ([registro](../../../changes/registro/2026-12-23-06.md#fechamento-correção)). A spec promete conexão só a um IP gravado. Resolvido pela Q801 (2026-12-25): no interno o IP conferido entra no lugar do nome e `verify_identity` é recusado; o público segue como estava.
 - A 2026-12-13-14 (turno de ligação), a 2026-12-24-26 e o servidor do mandato e do acompanhamento (2026-12-14-28) já entraram: o caso do turno de ligação é testado em L2.
 
 ## Fatias
