@@ -14,9 +14,9 @@
 | Remoção do publicador externo (Q800) | #394 | 2026-12-24 | na main |
 | F4 tela | #413 | 2026-12-24 | na main |
 | F5 ferramenta do agente | #423 | 2026-12-25 | na main |
-| F6a só turno com pessoa renova o link (Q837) | — | — | falta (Q852 respondida) |
+| F6a só turno com pessoa renova o link (Q837, Q852) | #432 | 2026-12-25 | na main |
 | F6 automação e mandato | — | — | falta |
-| F8 log da borda | — | — | falta |
+| F8 log da borda | — | 2026-12-25 | em junção; só a URI provada, o resto pede a imagem de deploy |
 | F7 fechamento | — | — | falta |
 
 ## Verificação não feita

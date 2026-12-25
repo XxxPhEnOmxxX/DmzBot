@@ -1,5 +1,6 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -57,7 +58,7 @@ describe("the Caddyfile template", () => {
 
   it("turns the admin API off, names the ACME e-mail and trusts no proxy's X-Forwarded-For", () => {
     // The WAF runs first in each handle block it is in, before the proxy (Caddy orders a handle's directives itself).
-    expect(read.slice(0, 8)).toEqual(["{", "admin off", "email {$ACME_EMAIL}", "order coraza_waf first", "servers {", "trusted_proxies static", "}", "}"]);
+    expect(read.slice(0, 8)).toEqual(["{", "admin off", "email {$ACME_EMAIL}", "order coraza_waf first", "servers {", "trusted_proxies static", "}", "log default {"]);
   });
 
   it("sends HSTS and refuses addresses outside the list, only in the lines the list keeps", () => {
@@ -124,6 +125,39 @@ describe("the Caddyfile template", () => {
     const names = [...new Set([...template.matchAll(/\{\$(\w+)\}/g)].map((m) => m[1]))].sort();
     expect(names).toEqual(["ACME_EMAIL", "ALLOWED_IPS", "DOMAIN", "EDGE_AUTH_RATE_EVENTS", "EDGE_AUTH_RATE_WINDOW", "EDGE_PAGE_RATE_EVENTS", "EDGE_PAGE_RATE_WINDOW"]);
   });
+});
+
+// The public page link's address is its only secret (ADR 0026), and Caddy writes a request's URI into its log when a
+// request fails. Runs the template's own `log` block in a real Caddy; the image's WAF module is not needed for this.
+const hasCaddy = posix && spawnSync("caddy", ["version"]).status === 0;
+const freePort = () => new Promise<number>((resolve) => {
+  const server = createServer().listen(0, "127.0.0.1", () => {
+    const { port } = server.address() as { port: number };
+    server.close(() => resolve(port));
+  });
+});
+
+describe.runIf(hasCaddy)("the edge's log and the public page address", () => {
+  it("writes a failed request's URI without the address", async () => {
+    const template = render(PARAMS).caddyfile!;
+    const logBlock = /^\tlog default \{\n[\s\S]*?^\t\}\n/m.exec(template)?.[0] ?? "";
+    const dir = mkdtempSync(join(tmpdir(), "dmz-caddylog-"));
+    dirs.push(dir);
+    const port = await freePort();
+    writeFileSync(join(dir, "Caddyfile"), `{\n\tadmin off\n\tauto_https off\n${logBlock}}\nhttp://127.0.0.1:${port} {\n\treverse_proxy unix//${join(dir, "absent.sock")}\n}\n`);
+    const caddy = spawn("caddy", ["run", "--config", join(dir, "Caddyfile"), "--adapter", "caddyfile"], { env: { PATH: process.env.PATH, HOME: dir, XDG_DATA_HOME: dir, XDG_CONFIG_HOME: dir } });
+    let log = "";
+    caddy.stderr.on("data", (chunk) => { log += chunk; });
+    const address = "Zm9vYmFyYmF6cXV4_-0123";
+    try {
+      await expect.poll(async () => (await fetch(`http://127.0.0.1:${port}/p/${address}/data.csv?q=1`).catch(() => null))?.status, { timeout: 15_000 }).toBe(502);
+      await expect.poll(() => log, { timeout: 5_000 }).toContain('"status":502');
+    } finally {
+      caddy.kill();
+    }
+    expect(log).toContain('"uri":"/p/redacted/data.csv?q=1"');
+    expect(log).not.toContain(address);
+  }, 30_000);
 });
 
 describe.runIf(posix)("caddyfile_write (deploy/lib/caddyfile.sh)", () => {
