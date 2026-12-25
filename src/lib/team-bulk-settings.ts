@@ -23,7 +23,11 @@ export type TeamResultRow =
   | { bot: Bot; status: "unchanged" }
   | { bot: Bot; status: "skipped"; reason: string };
 
-export function teamBots(bots: readonly Bot[], team: string): Bot[] {
+/** A sidebar section by its name, or a group: its own bots, not those of the groups below. */
+export type BotSet = string | { unitId: string; name: string };
+
+export function teamBots(bots: readonly Bot[], team: BotSet): Bot[] {
+  if (typeof team !== "string") return bots.filter((bot) => !bot.hidden && bot.unitId === team.unitId);
   const name = team.trim();
   return bots.filter((bot) => !bot.hidden && (bot.section?.trim() || "") === name);
 }
