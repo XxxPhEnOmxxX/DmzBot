@@ -22,7 +22,7 @@ export interface LinkFactsDeps {
     managesUnit?(personKey: string, unitId: string): boolean;
   };
   /** The groups and their people (server/identity/org.ts), read at each call. */
-  org?: { read(): Pick<OrgSnapshot, "units" | "people"> };
+  org?: { read(): Pick<OrgSnapshot, "units" | "people" | "coordinators"> };
   /** Whether this person has this app of their own to release (team-connections `holdsApp`). */
   appHeld?(personKey: string, app: string): boolean;
 }
@@ -45,6 +45,11 @@ export function linkFacts({ people, bot, manages, org, appHeld }: LinkFactsDeps)
   const personalOwner = (botId: string): string | null => {
     const one = bot(botId), ref = one && defaultBotPerson(one);
     return ref ? idOf(ref) : null;
+  };
+  const botGroup = (botId: string): { id: string; coordinates: boolean } | null => {
+    const one = bot(botId), id = (one as { unitId?: string | null } | null | undefined)?.unitId;
+    if (!one || one.hidden || defaultBotPerson(one) || !id || !livingUnit(id)) return null;
+    return { id, coordinates: org?.read().coordinators.get(id) === botId };
   };
   return {
     keyOfPerson: (id: string): string | null => byId(id)?.key ?? null,
@@ -71,7 +76,11 @@ export function linkFacts({ people, bot, manages, org, appHeld }: LinkFactsDeps)
       if (!snapshot) return [];
       return [...snapshot.people].filter(([groupId, listed]) => listed.has(id) && livingUnit(groupId) !== null).map(([groupId]) => groupId);
     },
-    groupHasCoordinator: (_group: string) => false,
+    botGroup,
+    groupHasCoordinator(groupId: string): boolean {
+      const coordinator = org?.read().coordinators.get(groupId);
+      return coordinator !== undefined && botGroup(coordinator)?.id === groupId;
+    },
     // Apps to read, each one the person's own now, and their memory; classes and files are not released yet.
     holds(id: string, released: Released): boolean {
       if (released.classes?.length || released.files) return false;

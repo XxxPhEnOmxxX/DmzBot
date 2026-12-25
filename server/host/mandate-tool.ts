@@ -81,6 +81,9 @@ export function createMandateTool(deps: MandateToolDeps) {
       const item = deps.item(automation), person = turn.actor;
       if (!item || !person || item.createdBy !== person) throw refused("Only the person responsible for this automation gives its mandate.");
       const had = deps.mandates.get(automation) ?? NOTHING;
+      // Security: public pages are given on the person's own route alone; a conversation neither adds nor drops one.
+      const { publicPages: _asked, ...wanted } = mandate;
+      mandate = had.publicPages ? { ...wanted, publicPages: had.publicPages } : wanted;
       if (narrows(mandate, had)) {
         deps.mandates.give(automation, mandate, { person, unattended: true });
         return { is: "applied" };

@@ -223,6 +223,10 @@ describe("groups on the server", () => {
     expect(renamed.version).toBeGreaterThan(made.version);
     expect(await heard("PUT", `/api/org/units/${north}/context`, { text: "Abre às nove." }, false))
       .toMatchObject({ unitId: north, version: renamed.version });
+    expect((await server.answer("PUT", `/api/org/units/${north}/context`, owner, {}, { text: "Abre às dez." })).status).toBe(200);
+    const { previous } = (await server.answer("GET", `/api/org/units/${north}/context`, owner)).body as { previous: { version: number } };
+    expect(await heard("PUT", `/api/org/units/${north}/context`, { undo: previous.version }, false))
+      .toMatchObject({ unitId: north, version: renamed.version });
     const manned = await heard("PUT", `/api/org/units/${north}/people/${(await me(gina)).id}`, { role: "responsible" });
     expect(manned.version).toBeGreaterThan(renamed.version);
 

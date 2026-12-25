@@ -1194,6 +1194,7 @@ describe("who may use a server", () => {
   const acted: Array<[string, Record<string, unknown>]> = [];
   const share: NonNullable<InternalMcpDeps["share"]> = {
     act: async (action, body) => { acted.push([action, body]); return { status: 202, text: "A card is now visible to the person." }; },
+    groupsHint: () => "\nA whole group is written among bots.",
     releasedTo: (name) => (name === "linear" ? ["Kiwi"] : []),
     apps: async () => [{ name: "app:gmail", releasedTo: ["all"] }],
     apply: async () => ({ state: "applied", text: "Released linear." }),
@@ -1212,6 +1213,7 @@ describe("who may use a server", () => {
     const { body } = await t.call("GET");
     expect(body.text).toContain('"releasedTo":["Kiwi"]');
     expect(body.text).toContain("app:gmail");
+    expect(body.text).toContain("A whole group is written among bots.");
   });
 
   it("applies an allowed release card through the release actions", async () => {

@@ -179,3 +179,31 @@ describe("narrowing by conversation", () => {
     expect(() => tool.request(turn({ actor: undefined }), "r1", NONE)).toThrow(expect.objectContaining({ status: 403 }));
   });
 });
+
+describe("public pages by conversation", () => {
+  const PAGES = [{ bot: "bot", source: "status", days: null }];
+  const publisher = () => {
+    const made = setup();
+    made.permissions.get(MARCOS)!.add("publish.create");
+    return made;
+  };
+
+  it("are neither added nor dropped by what a bot asks", () => {
+    const { tool, mandates, answer } = publisher();
+    expect(tool.request(turn(), "r1", { ...SEND, publicPages: PAGES })).toEqual({ is: "asks" });
+    answer("allow");
+    expect(mandates.get("r1")).toEqual(SEND);
+    mandates.give("r1", { ...SEND, publicPages: PAGES }, { person: MARCOS, unattended: false });
+    expect(tool.request(turn(), "r1", NONE)).toEqual({ is: "applied" });
+    expect(mandates.get("r1")).toEqual({ ...NONE, publicPages: PAGES });
+  });
+
+  it("do not come back from a card asked before the person removed them", () => {
+    const { tool, mandates, answer } = publisher();
+    mandates.give("r1", { ...NONE, publicPages: PAGES }, { person: MARCOS, unattended: false });
+    tool.request(turn(), "r1", SEND);
+    mandates.give("r1", NONE, { person: MARCOS, unattended: false });
+    answer("allow");
+    expect(mandates.get("r1")?.publicPages).toBeUndefined();
+  });
+});

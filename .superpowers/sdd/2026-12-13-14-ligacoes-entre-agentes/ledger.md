@@ -52,6 +52,12 @@
 - Fora da L9: bots do grupo como ponta, grupo→grupo e sala (L10); criar pela tela (L6h); painel do grupo.
 
 
+## L10a — Bots de um grupo como ponta (2026-12-25)
+
+- `botGroup` e `groupHasCoordinator` em `server/host/agent-link-facts.ts`; pontas de bots em `server/agent-links/reach.ts`; grupo→grupo e `all_bots` em `server/agent-links/tool.ts` e `server/drivers/agents-link-tool.ts`.
+- Teste vermelho antes: 14 falhas em `reach.test.ts`, `tool.test.ts` e `agent-link-facts.test.ts`. O e2e em `agent-links.e2e.test.ts` foi escrito depois e conferido vermelho com o `reach.ts` anterior (403 de plateia).
+- Fora da L10a: leitura dos responsáveis e ações na web (L10b).
+
 ## L6e (memória do dono, só leitura) (2026-12-25)
 
 - Fonte `memory` em `server/agent-links/apps.ts`; `ownerMemory` e `memoryNotesOptions` em `turn.ts`; `topics: false` em `memoryNotesPrompt`; aviso `chat.notice.linkMemory`.

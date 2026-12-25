@@ -378,4 +378,58 @@ describe("one person's agent asking another's through a link", () => {
     expect((await gone.hand("GROUP-REQUEST-FOUR", toInvoices)).text).toMatch(/No bot with id/);
     gone.finish();
   }, 240_000);
+
+  // Two groups' bots (L10): Sam answers for Buying, Rita for Stocking, and the groups are kept apart, so only the link
+  // passes. Ana, of Buying, is the person behind the asking bot's turn.
+  it("links two groups through their coordinators only, once who leads the asked group says yes", async () => {
+    const sam = server.cookieFor([]), rita = server.cookieFor([]);
+    const id = async (cookie: string) => ((await ok(cookie, "GET", "/api/identity/me")).person as { id: string }).id;
+    const unit = async (name: string) => ((await ok(owner, "POST", "/api/org/units", { name })).unit as { id: string }).id;
+    const buying = await unit("Buying"), stocking = await unit("Stocking");
+    await ok(owner, "PUT", `/api/org/units/${buying}/people/${await id(sam)}`, { role: "responsible" });
+    await ok(owner, "PUT", `/api/org/units/${stocking}/people/${await id(rita)}`, { role: "responsible" });
+    await ok(owner, "PUT", `/api/org/units/${buying}/people/${await id(ana)}`, { role: "member" });
+    const made = async (name: string, unitId: string) => {
+      const bot = ((await ok(owner, "POST", "/api/bots", { name })).bot as { id: string }).id;
+      await ok(owner, "PUT", `/api/bots/${bot}/unit`, { unitId });
+      return bot;
+    };
+    const buyer = await made("Buyer", buying), helper = await made("Helper", buying), keeper = await made("Keeper", stocking);
+    await ok(owner, "PUT", `/api/org/units/${buying}/coordinator`, { botId: buyer });
+    await ok(owner, "PUT", `/api/org/units/${stocking}/coordinator`, { botId: keeper });
+    await ok(owner, "PUT", "/api/org/reach", { reach: "closed" });
+    await ok(owner, "PUT", "/api/agent-links/settings", { policy: "owners" });
+    const chat = async (cookie: string, botId: string, title: string) => {
+      const bot = (await botsOf(cookie)).find((one) => one.id === botId)!;
+      return { ...bot, threadId: ((await ok(cookie, "POST", `/api/bots/${bot.id}/tasks`, { title })) as { task: { threadId: string } }).task.threadId };
+    };
+    const own = async (cookie: string, title: string) => chat(cookie, (await dmzBot(cookie)).id, title);
+    const toKeeper = { botIds: [keeper] };
+
+    const early = await asks(ana, await chat(ana, buyer, "Early"), "Buyer is asked before the link");
+    expect((await early.hand("BOTS-REQUEST-ZERO", toKeeper)).status).toBeGreaterThanOrEqual(400);
+    early.finish();
+
+    const inviting = await asks(sam, await own(sam, "Invite"), "Link Buying to Stocking");
+    const invited = await inviting.link({ action: "invite", from_group: "Buying", with: "Stocking" });
+    expect(invited.status, invited.text).toBe(200);
+    const linkId = /text":"([\w-]+):/.exec(invited.text)![1]!;
+    inviting.finish();
+
+    const accepting = await asks(rita, await own(rita, "Accept"), "Accept Buying");
+    const accepted = await accepting.link({ action: "accept", link: linkId });
+    expect(accepted.status, accepted.text).toBe(200);
+    accepting.finish();
+
+    const plain = await asks(ana, await chat(ana, helper, "Plain"), "Helper asks Keeper");
+    expect((await plain.hand("BOTS-REQUEST-ONE", toKeeper)).status).toBeGreaterThanOrEqual(400);
+    plain.finish();
+
+    const leading = await asks(ana, await chat(ana, buyer, "Leading"), "Ana has Keeper counted");
+    const handed = await leading.hand("BOTS-REQUEST-TWO: how many?", toKeeper);
+    expect(handed.status, handed.text).toBeLessThan(300);
+    await turnWith("BOTS-REQUEST-TWO", (one) => !JSON.stringify(one.prompt).includes("Ana has Keeper counted"));
+    leading.finish();
+    await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("BOTS-REQUEST-TWO"));
+  }, 240_000);
 });

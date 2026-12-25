@@ -31,8 +31,9 @@ export function withWritePurpose<T>(purpose: WritePurpose, work: () => T): T {
 
 const logged = new Set<string>();
 
-/** A path without what names a person, a file or a thing: only its plain words stay. */
-const routeOf = (path: string) => path.split("/").map((part) => (/^[a-z-]{0,30}$/i.test(part) ? part : ":id")).join("/");
+/** A path without what names a person, a file or a thing: only its plain words stay. Security: a public link's address
+ * (/p/) can be letters alone and is hidden whole. */
+const routeOf = (path: string) => path.split("/").map((part, at, all) => (/^[a-z-]{0,30}$/i.test(part) && !(at > 1 && all[1] === "p" && part) ? part : ":id")).join("/");
 
 /** Says which request the work from here on belongs to. */
 export function enterRequest(method: string, path: string): void {

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { appResource, botTarget, mcpResource, type ResourceGrantChange, type ResourceKey } from "../../shared/resource-grants.ts";
+import { appResource, botTarget, groupTarget, mcpResource, type ResourceGrantChange, type ResourceKey } from "../../shared/resource-grants.ts";
 import { readAudit, verifyAudit } from "./audit.ts";
 import { openIdentityDb, withTransaction } from "./db.ts";
 import { createResourceGrants } from "./resource-grants.ts";
@@ -124,7 +124,7 @@ describe("resource grants", () => {
       expect(grants.granted("b1", bad as ResourceKey), bad).toBe(false);
     }
     expect(() => grants.grant(erp, "bot:" as never, "p1")).toThrow(/target/);
-    expect(() => grants.setTargets(erp, ["group:g" as never], "p1")).toThrow(/target/);
+    expect(() => grants.setTargets(erp, ["unit:g" as never], "p1")).toThrow(/target/);
   });
 
   it("reads as no when the database cannot be read", () => {
@@ -186,6 +186,101 @@ describe("resource grants", () => {
     expect(() => grants.grant(erp, "all", "p1")).toThrow();
     expect(grants.granted("b1", erp)).toBe(false);
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe("a resource released to a group", () => {
+  // child is inside parent; sibling is beside child.
+  const lines: Record<string, string[]> = { inParent: ["parent"], inChild: ["child", "parent"], inSibling: ["sibling", "parent"], loose: [] };
+  function grouped() {
+    const { db, grants } = store();
+    const at = { ...lines };
+    let broken = false;
+    grants.readGroupsWith({
+      botIds: () => Object.keys(at),
+      lineOf: (botId) => { if (broken) throw new Error("org unreadable"); return at[botId] ?? []; },
+      nameOf: (id) => `Group ${id}`,
+    });
+    const heard: ResourceGrantChange[] = [];
+    grants.subscribe((changes) => heard.push(...changes));
+    return { db, grants, at, heard, break: () => { broken = true; } };
+  }
+  const has = (grants: ReturnType<typeof grouped>["grants"]) => Object.keys(lines).filter((bot) => grants.granted(bot, erp));
+  const perBot = (heard: ResourceGrantChange[]) => heard.filter((one) => one.target.startsWith("bot:")).map((one) => `${one.change} ${one.target} ${one.reason}`);
+
+  it("reaches the group's bots and those of the groups below, not the one beside or above", () => {
+    const { grants } = grouped();
+    grants.grant(erp, groupTarget("child"), "p1");
+    expect(has(grants)).toEqual(["inChild"]);
+    grants.setTargets(erp, [groupTarget("parent")], "p1");
+    expect(has(grants)).toEqual(["inParent", "inChild", "inSibling"]);
+  });
+
+  it("is no where the groups cannot be read, and leaves what every bot or one bot has", () => {
+    const world = grouped();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    world.grants.grant(erp, groupTarget("parent"), "p1");
+    world.grants.grant(erp, botTarget("loose"), "p1");
+    world.break();
+    expect(has(world.grants)).toEqual(["loose"]);
+  });
+
+  it("tells each bot that gets it or loses it, beside the group's own line", () => {
+    const { db, grants, heard } = grouped();
+    grants.grant(erp, groupTarget("child"), "p1");
+    expect(perBot(heard)).toEqual(["granted bot:inChild set"]);
+    heard.length = 0;
+    grants.forgetResource(erp, "p1");
+    expect(perBot(heard)).toEqual(["revoked bot:inChild resource-removed"]);
+    expect(readAudit(db, { type: "agents" }).events.map((line) => [line.event, line.details])).toContainEqual(
+      ["agents.resource-granted", expect.objectContaining({ scope: "group", group: "Group child" })]);
+    expect(readAudit(db, { type: "agents" }).events).toHaveLength(2);
+  });
+
+  it("tells what a bot lost and got when it changed group, or its group moved, with no grant written", () => {
+    const { db, grants, at, heard } = grouped();
+    grants.grant(erp, groupTarget("child"), "p1");
+    grants.settle();
+    heard.length = 0;
+    at.inChild = ["sibling", "parent"];
+    at.inSibling = ["child", "parent"];
+    grants.settle();
+    expect(perBot(heard).sort()).toEqual(["granted bot:inSibling set", "revoked bot:inChild set"]);
+    heard.length = 0;
+    grants.settle();
+    expect(heard).toEqual([]);
+    expect(readAudit(db, { type: "agents" }).events).toHaveLength(1);
+  });
+
+  it("says nothing of a bot that keeps it another way, nor of one deleted", () => {
+    const { grants, at, heard } = grouped();
+    grants.grant(erp, groupTarget("parent"), "p1");
+    grants.grant(erp, botTarget("inChild"), "p1");
+    heard.length = 0;
+    at.inChild = [];
+    delete at.inSibling;
+    grants.settle();
+    expect(perBot(heard)).toEqual([]);
+  });
+
+  it("forgets the releases of an archived group", () => {
+    const { grants } = grouped();
+    grants.grant(erp, groupTarget("child"), "p1");
+    grants.grant(mail, groupTarget("parent"), "p1");
+    grants.forgetGroup("child", "system");
+    expect(grants.list().map((grant) => grant.target)).toEqual(["group:parent"]);
+    expect(grants.groups()).toEqual(["parent"]);
+  });
+
+  it("names what entering a group would bring a bot: only what it has no other way", () => {
+    const { grants } = grouped();
+    grants.grant(erp, groupTarget("parent"), "p1");
+    grants.grant(mail, groupTarget("child"), "p1");
+    grants.grant(appResource("slack"), "all", "p1");
+    grants.grant(appResource("slack"), groupTarget("child"), "p1");
+    expect(grants.gains("loose", [], ["child", "parent"])).toEqual([mail, erp]);
+    expect(grants.gains("inParent", ["parent"], ["child", "parent"])).toEqual([mail]);
+    expect(grants.gains("inChild", ["child", "parent"], [])).toEqual([]);
   });
 });
 
