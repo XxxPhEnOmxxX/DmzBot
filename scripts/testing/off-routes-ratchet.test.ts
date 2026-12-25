@@ -10,7 +10,6 @@ const SKIPPED = /\.(test|dom\.test|e2e\.test)\.tsx?$|-preview\.tsx$|\.d\.ts$/;
 
 /** Files of src/ that still call a route gated `off`. The count only falls. */
 const STILL_CALLING = new Set<string>([
-  "src/components/browser/PasskeyNotice.tsx",
 ]);
 
 /** The routes of the phone and the pairing that the table gates `off` (other `off` routes belong to other changes). */

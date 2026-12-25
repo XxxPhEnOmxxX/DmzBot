@@ -1,6 +1,6 @@
 // Dev-only gallery of saved apps, served at /local-apps-preview.html; not in the packaged app. It mounts the real apps
 // page, app view and page toolbar over a fake store and answers every /api request itself, so nothing reaches a server.
-// ?view=list|empty|app|toolbar|window|icons &place=computer|cloud &skin=midnight|daylight &long=1 (long names) &many=1 (13 apps)
+// ?view=list|empty|app|toolbar|window|icons &skin=midnight|daylight &long=1 (long names) &many=1 (13 apps)
 // &published=0 &act=menu|rename|removed|versions (opens that state once drawn)
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -132,7 +132,7 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   return reply({ error: "not in the preview" }, 404);
 };
 
-const config = { cloudHome: params.get("place") === "cloud" };
+const config = {};
 const state = { ...initialState, hydrated: true, bots: BOTS as never, config: config as never };
 const store = { state, dispatch: () => {}, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
 if (view === "app") openLocalApp(LOCAL[0]!.id);

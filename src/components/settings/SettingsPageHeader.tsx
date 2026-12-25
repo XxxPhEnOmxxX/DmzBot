@@ -14,7 +14,6 @@ const INTRO: Partial<Record<SettingsPage["id"], Parameters<typeof t>[0]>> = {
   bots: "settings.bots.intro",
   desktops: "settings.desktops.intro",
   vault: "settings.vault.intro",
-  app: "settings.app.intro",
 };
 
 /** "For My Cloud" with "For" quiet and the place's name in ink, in any word order a language needs. */
@@ -29,7 +28,7 @@ export function overviewStatus(place: SettingsPlace): string {
   return `${place.kind === "server" ? t("settings.place.running") : t("settings.place.alwaysOn")} · ${versionLine()}`;
 }
 
-export function ScopeLine({ page, ctx, place }: { page: SettingsPage; ctx: SettingsContext; place: SettingsPlace }) {
+export function ScopeLine({ page, place }: { page: SettingsPage; place: SettingsPlace }) {
   if (page.id === "overview") {
     return (
       <p data-settings-scope="" className="flex items-center gap-1.5 text-[13px] leading-[18px] text-ink-secondary">
@@ -42,9 +41,7 @@ export function ScopeLine({ page, ctx, place }: { page: SettingsPage; ctx: Setti
   const text = page.owner === "place" ? forPlace(place.name)
     : page.owner === "account"
       ? <span className="text-ink-secondary">{t("settings.scope.browserAccount", { place: place.name })}</span>
-      // This app's settings are still kept per place's page until they follow the device (S1), so its line makes no
-      // "same on every place" promise yet.
-      : ctx.desktop ? <span className="text-ink">{t("settings.scope.app", { app: productName() })}</span> : <span className="text-ink-secondary">{t("settings.scope.browser")}</span>;
+      : <span className="text-ink-secondary">{t("settings.scope.browser")}</span>;
   return (
     <div data-settings-scope="" className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px]">
       <span className="flex size-3.5 shrink-0 items-center justify-center overflow-hidden rounded-[4px]">{badge}</span>
@@ -65,10 +62,8 @@ export function SettingsPageHeader({ page, ctx, place, narrow, missing, denied =
   action?: ReactNode;
 }) {
   // A browser has no updates of its own, so its This app intro leaves them out.
-  const intro = page.id !== "app" ? INTRO[page.id]
-    : !ctx.desktop ? ctx.advanced ? "settings.app.introBrowserAdvanced" : "settings.app.introBrowser"
-    : ctx.advanced ? INTRO.app : "settings.app.introSimple";
-  const title = page.id === "account" ? t("settings.page.account") : pageLabel(page, place, ctx.desktop);
+  const intro = page.id !== "app" ? INTRO[page.id] : ctx.advanced ? "settings.app.introBrowserAdvanced" : "settings.app.introBrowser";
+  const title = page.id === "account" ? t("settings.page.account") : pageLabel(page, place);
   const shownAction = action && !sub ? <span data-settings-header-action="" className={cn("ms-auto flex shrink-0 items-center", !narrow && "pe-4")}>{action}</span> : null;
   return (
     // No fill and not sticky: on a glass skin any opaque fill reads as a white block over the sheet.
@@ -88,8 +83,8 @@ export function SettingsPageHeader({ page, ctx, place, narrow, missing, denied =
       )}
       {narrow && peek && <div className="flex"><AdvancedSettingTag /></div>}
       {narrow && shownAction
-        ? <div className="flex min-w-0 items-center gap-3"><ScopeLine page={page} ctx={ctx} place={place} />{shownAction}</div>
-        : <ScopeLine page={page} ctx={ctx} place={place} />}
+        ? <div className="flex min-w-0 items-center gap-3"><ScopeLine page={page} place={place} />{shownAction}</div>
+        : <ScopeLine page={page} place={place} />}
       {intro && <p data-settings-intro={intro} className="text-[13px] leading-[18px] text-ink-secondary">{t(intro, { place: place.name, app: productName() })}</p>}
       {missing && <p role="status" className="text-[13px] leading-[18px] text-ink-secondary">{denied ? t("settings.noAccess") : t("settings.missingHere", { page: missing, place: place.name })}</p>}
     </header>

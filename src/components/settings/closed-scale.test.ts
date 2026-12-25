@@ -74,7 +74,6 @@ const FILES = [
   "src/components/settings/pages/OverviewPage.tsx",
   "src/components/settings/pages/SettingsPageBody.tsx",
   "src/components/settings/pages/SpendingPage.tsx",
-  "src/components/settings/plan-parts.tsx",
   "src/components/usage/TraceWaterfall.tsx",
 ];
 
@@ -83,9 +82,9 @@ const DEBT: Record<string, number> = {
   "src/components/AboutMeSettings.tsx": 2,
   "src/components/ActivitySection.tsx": 4,
   "src/components/BrowserProfilesManager.tsx": 7,
-  "src/components/EnginesSettings.tsx": 14,
+  "src/components/EnginesSettings.tsx": 13,
   "src/components/HostedDesktopsSection.tsx": 5,
-  "src/components/NewBotDialog.tsx": 8,
+  "src/components/NewBotDialog.tsx": 6,
   "src/components/PlanUsage.tsx": 3,
   "src/components/ProfileSettings.tsx": 2,
   "src/components/Select.tsx": 9,

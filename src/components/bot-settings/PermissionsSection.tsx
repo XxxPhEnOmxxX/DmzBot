@@ -1,4 +1,3 @@
-import { offersChief, useCloudTeamPeople } from "@/state/team-people";
 import { useState } from "react";
 import { Crown } from "lucide-react";
 
@@ -29,7 +28,6 @@ export function PermissionsSection({
   parts?: readonly PermissionsPart[];
 }) {
   const { patch, engine, canCoordinate, approvalMode, trustedModesAvailable, sectionName, currentChief } = derived;
-  const team = useCloudTeamPeople();
   const teams = useStoreSelector((s) => ["", ...(s.sections ?? []), ...[...s.bots, ...s.groups].map(member => member.section?.trim() || "")], sameItems), dispatch = useStoreDispatch();
   const canTrust = useCan("bots.trust");
   const { draft } = useBotEditor();
@@ -53,7 +51,7 @@ export function PermissionsSection({
 
   return (
     <div className="flex flex-col gap-4">
-      {shows("chief") && offersChief(bot, team) && <div
+      {shows("chief") && <div
         className={cn(
           "rounded-xl border p-4",
           bot.chiefOfStaff ? "border-accent/40 bg-accent/10" : "border-hairline/40 bg-card",

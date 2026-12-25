@@ -5,8 +5,6 @@
 import type { ServerResponse } from "node:http";
 import { z } from "zod";
 
-import { guestWorkspaceToHost } from "../bot-attachment.ts";
-import { VM_WORKSPACE_GUEST } from "../container-computer.ts";
 import type { json as sendJson } from "../harness/http.ts";
 import type { AppPublisher } from "../host/app-publisher.ts";
 import type { BotFolders } from "../pages/bundle.ts";
@@ -32,10 +30,9 @@ export function createAppHostingInternalRoutes(publisher: AppPublisher) {
     if (ctx.method !== "POST" || ctx.path !== ROUTE) return PASS;
     const parsed = body.safeParse(await ctx.readBody() ?? {});
     if (!parsed.success) return void ctx.json(ctx.res, 400, { error: "publish_app takes action (publish or delete), path, project and title, all text." });
-    const { roots, vmWorkspace } = await ctx.folders();
-    const hostPath = (path: string | undefined) => (path && vmWorkspace ? guestWorkspaceToHost(path, VM_WORKSPACE_GUEST, vmWorkspace) ?? path : path);
-    const { action = "publish", title } = parsed.data, path = hostPath(parsed.data.path), project = hostPath(parsed.data.project);
-    const input = { botId: ctx.botId, roots: vmWorkspace ? [vmWorkspace, ...roots] : roots, ...(project ? { project } : {}) };
+    const { roots } = await ctx.folders();
+    const { action = "publish", title, path, project } = parsed.data;
+    const input = { botId: ctx.botId, roots, ...(project ? { project } : {}) };
     if (action !== "status" && !path?.trim()) return void ctx.json(ctx.res, 400, { error: `publish_app ${action} needs path: the folder to ${action}.` });
     const answer = action === "status" ? await publisher.status({ ...input, ...(path ? { path } : {}) })
       : action === "delete" ? await publisher.remove({ ...input, path: path! })

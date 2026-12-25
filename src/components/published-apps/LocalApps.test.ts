@@ -113,12 +113,6 @@ describe("saved apps on the apps page", () => {
     expect(host.textContent).not.toContain("Nothing published yet");
   });
 
-  it("words the place as this Cloud on a Cloud", async () => {
-    fixture.state.config = { cloudHome: true };
-    await show();
-    expect(host.querySelector("h2")?.textContent).toBe("In this Cloud");
-  });
-
   it("shows a card for each app with its name, its bot and when it changed", async () => {
     await show();
     expect([...host.querySelectorAll("[data-local-app-name]")].map((title) => title.textContent)).toEqual(["Sales board", "Staff rota"]);

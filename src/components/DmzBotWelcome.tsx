@@ -61,7 +61,7 @@ export function useDmzBotWelcomeDue(viewer: WelcomeViewer | null): { bot: Bot | 
   const touring = tourOpen;
   const onboardingDue = !viewer || welcomeDue(config, {
     remoteClient: false, legacyDone: emailGateDone(),
-    hosted: viewer.hosted, canSave: viewer.canSave, cloudHome: viewer.cloudHome,
+    hosted: viewer.hosted, canSave: viewer.canSave,
   });
   const due = Boolean(config) && dmzBotWelcomeDue({ bot, onboardingDue, welcomeOpen, tourOpen: touring })
     && firstReply === false && !welcomeFinishedThisLaunch() && launchDialogShown() !== "notices";

@@ -14,13 +14,13 @@ export const CALL_MODES: ReadonlyArray<{ id: CallMode; label: LocaleKey }> = [
   { id: "live", label: "call.mode.live" },
 ];
 
-export function liveDisclosure({ cloudHome = false, azure = false, custom = false, fish = false, gemini = false, elevenlabs = false }: { cloudHome?: boolean; azure?: boolean; custom?: boolean; fish?: boolean; gemini?: boolean; elevenlabs?: boolean } = {}): string {
-  if (custom) return t(cloudHome ? "call.live.disclosureCustomCloud" : "call.live.disclosureCustom");
-  if (azure) return t(cloudHome ? "call.live.disclosureAzureCloud" : "call.live.disclosureAzure");
-  if (fish) return t(cloudHome ? "call.live.disclosureFishCloud" : "call.live.disclosureFish");
-  if (gemini) return t(cloudHome ? "call.live.disclosureGeminiCloud" : "call.live.disclosureGemini");
-  if (elevenlabs) return t(cloudHome ? "call.live.disclosureElevenLabsCloud" : "call.live.disclosureElevenLabs");
-  return t(cloudHome ? "call.live.disclosureCloud" : "call.live.disclosure");
+export function liveDisclosure({ azure = false, custom = false, fish = false, gemini = false, elevenlabs = false }: { azure?: boolean; custom?: boolean; fish?: boolean; gemini?: boolean; elevenlabs?: boolean } = {}): string {
+  if (custom) return t("call.live.disclosureCustom");
+  if (azure) return t("call.live.disclosureAzure");
+  if (fish) return t("call.live.disclosureFish");
+  if (gemini) return t("call.live.disclosureGemini");
+  if (elevenlabs) return t("call.live.disclosureElevenLabs");
+  return t("call.live.disclosure");
 }
 
 /** The copy about a Live call's key: Azure, a custom endpoint, Fish Audio, Gemini and ElevenLabs need a key of their own, OpenAI can borrow the OpenAI key. */
@@ -50,9 +50,9 @@ export function liveKeyFormKey(live: Partial<Pick<LiveSettings, "provider" | "az
   return endpoint ? `${provider}|${endpoint}` : provider;
 }
 
-export function callModeHint(mode: CallMode, where: { cloudHome?: boolean; config?: ConfigStatus | null } = {}): string {
+export function callModeHint(mode: CallMode, where: { config?: ConfigStatus | null } = {}): string {
   if (mode === "live" && where.config?.live?.provider === "codex") return t("call.live.disclosureCodex");
-  if (mode === "live") return `${t("call.mode.liveHint")} ${liveDisclosure(where)}`;
+  if (mode === "live") return `${t("call.mode.liveHint")} ${liveDisclosure()}`;
   if (browserCapabilities().dictation.available && scribeChosen(where.config)) return t("call.mode.turnsHintEleven");
   return t("call.mode.turnsHintFish");
 }

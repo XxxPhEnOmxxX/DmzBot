@@ -143,8 +143,8 @@ function TerminalSignIn({ instance, onDone, onStart }: { instance: InstanceInfo;
   );
 }
 
-function SmallPrint({ cloud }: { cloud: boolean }) {
-  const [before, after = ""] = t(cloud ? "claudeSignIn.inApp.smallPrintCloud" : "claudeSignIn.inApp.smallPrint").split("{command}");
+function SmallPrint() {
+  const [before, after = ""] = t("claudeSignIn.inApp.smallPrint").split("{command}");
   return <p className="text-[12px] leading-relaxed text-ink-tertiary">{before}<code className="font-mono">claude auth login</code>{after}</p>;
 }
 
@@ -154,7 +154,6 @@ function InAppSignIn({ instance, own, onDone, onStart }: {
   instance: InstanceInfo; own: boolean; onDone?: (signedIn: boolean) => void; onStart?: () => void;
 }) {
   const { refreshInstances, refreshModels } = useStoreActions();
-  const cloud = useStoreSelector((state) => state.config?.cloudHome === true);
   const instanceId = instance.instanceId;
   const [auth, setAuth] = useState<DeviceSignInStatus | null>(null);
   const [code, setCode] = useState("");
@@ -299,7 +298,7 @@ function InAppSignIn({ instance, own, onDone, onStart }: {
         </form>
       )}
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
-      <SmallPrint cloud={cloud} />
+      <SmallPrint />
       <div className="flex flex-wrap items-center gap-3">
         {output.length > 0 && (
           <button type="button" aria-expanded={details} aria-controls={detailsId} onClick={() => setDetails((open) => !open)}

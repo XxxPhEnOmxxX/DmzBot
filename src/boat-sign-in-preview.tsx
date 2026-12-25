@@ -40,8 +40,8 @@ const CONFIG = {
   rooms: { turnTimeoutMinutes: 10 }, localVm: { mode: "shared", maxInstances: 1 },
   profile: { name: "Maya Shah", email: "maya@example.com" }, features: { savedSteps: false },
   onboarding: { completedAt: "2026-01-01", version: 1, reelSeen: true, hintsSeen: [] },
-  browserProfiles: [], managedPolicy: null,
-  signIn: { admins: [], members: [] }, membership: { authority: "local", pairingCodes: true }, cloudHome: state === "hosted",
+  browserProfiles: [],
+  signIn: { admins: [], members: [] }, membership: { authority: "local", pairingCodes: true },
 };
 const ANSWERS: Record<string, unknown> = {
   "/api/instances": { instances: [] }, "/api/config": CONFIG,

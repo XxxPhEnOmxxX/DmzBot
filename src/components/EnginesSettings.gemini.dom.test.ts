@@ -148,11 +148,7 @@ describe("Settings → AI → Providers: ModelGo sits in the main list, among it
     expect(order()).toEqual(["groq", "modelgo", "google-ai-studio"]);
   });
 
-  it("stays folded where it may not be offered, and hidden once the person hid it", async () => {
-    fixture.state = { ...fixture.state, instances: [provider("modelgo", "modelgo")], config: { managedPolicy: { organizationName: "Acme", companyModelsOnly: false, allowedEngines: ["groq"] } } };
-    await closed();
-    expect(order()).toEqual(["google-ai-studio"]);
-    expect(moreCount()).toContain("1");
+  it("stays hidden once the person hid it", async () => {
     fixture.state = { ...fixture.state, instances: [], config: {} };
     fixture.hidden = [{ instanceId: "modelgo", driverKind: "modelgo", displayName: "ModelGo" }];
     await closed();
@@ -206,11 +202,7 @@ describe("Settings → AI → Providers: ModelGo stands directly above Grok Buil
     expect(order().filter((id) => id === "modelgo")).toHaveLength(1);
   });
 
-  it("leaves the order alone where ModelGo may not be offered, and stays hidden once hidden", async () => {
-    fixture.state = { ...fixture.state, instances: fleet, config: { managedPolicy: { organizationName: "Acme", companyModelsOnly: false, allowedEngines: ["groq"] } } };
-    await simple();
-    expect(order().slice(0, 4)).toEqual(["omp", "kimi", "grokBuild", "mistralVibe"]);
-    expect(order()).not.toContain("modelgo");
+  it("leaves the order alone and stays hidden once hidden", async () => {
     fixture.state = { ...fixture.state, instances: fleet.filter((instance) => instance.instanceId !== "modelgo"), config: {} };
     fixture.hidden = [{ instanceId: "modelgo", driverKind: "modelgo", displayName: "ModelGo" }];
     await simple(true);
@@ -227,8 +219,5 @@ describe("Settings → AI → Providers: ModelGo stands directly above Grok Buil
     fixture.state = { ...fixture.state, instances: [grok, cursor, key("groq", "groq", ready), key("mistral", "mistral", ready), key("meta", "meta", ready), key("modelgo", "modelgo", ready)] };
     await advanced();
     expect(cards(), "set up, it is third among the ready ones").toEqual(["groq", "mistral", "modelgo", "meta", "omp", "grokBuild"]);
-    fixture.state = { ...fixture.state, instances: fleet, config: { managedPolicy: { organizationName: "Acme", companyModelsOnly: false, allowedEngines: ["groq"] } } };
-    await advanced();
-    expect(cards().slice(0, 4)).toEqual(["omp", "kimi", "droid", "grokBuild"]);
   });
 });

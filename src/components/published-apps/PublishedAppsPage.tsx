@@ -49,7 +49,7 @@ function OpenApp({ id: open }: { id: string }) {
 }
 
 function AppsList() {
-  const state = useStoreSelector((s) => ({ bots: s.bots, groups: s.groups, cloudHome: s.config?.cloudHome === true }), sameFields);
+  const state = useStoreSelector((s) => ({ bots: s.bots, groups: s.groups }), sameFields);
   const dispatch = useStoreDispatch();
   const managesServer = useServerGrants("server.manage");
   const [apps, setApps] = useState<PublishedApp[] | null>(null);
@@ -108,7 +108,7 @@ function AppsList() {
       </ToolPageHeader>
       <div className="min-h-0 flex-1 overflow-y-auto" data-published-apps={apps ? apps.length : "loading"}>
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 p-4 sm:p-6">
-          <LocalAppsSection place={state.cloudHome ? "cloud" : "computer"} alone={apps?.length === 0} />
+          <LocalAppsSection alone={apps?.length === 0} />
           {!nothingYet && <section aria-labelledby="published-apps-title">
           <h2 id="published-apps-title" className={`${SECTION_TITLE} mb-3`}>{t("publishedApps.section.published")}</h2>
           {apps && included && <p data-included-apps={`${included.used}/${included.max}`} className="mb-3 text-[13px] text-ink-secondary">{t("publishedApps.included.used", included)}</p>}

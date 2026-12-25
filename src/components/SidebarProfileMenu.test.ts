@@ -265,17 +265,6 @@ describe("Simple mode's account menu", () => {
     expect(toolMenuItems({ activeView: "chat", automationsNeedYou: false, onAutomations: noop, onTeamMap: noop }).map((item) => item.key)).toEqual(["automations", "team-map"]);
   });
 
-  it("puts a team's Invite people right under its header, for whoever may invite", () => {
-    const invite = vi.fn();
-    const items = build({ header: { name: "Acme", line: "Owner · Olive", avatar: null, onOpen: noop }, invite });
-    expect(groups(items)[0]).toEqual(["account", "invite"]);
-    expect(items[0]).toMatchObject({ label: "Acme", subtitle: "Owner · Olive" });
-    expect(items[1]).toMatchObject({ label: "Invite people" });
-    items[1]!.onSelect();
-    expect(invite).toHaveBeenCalledOnce();
-    expect(groups(build())[0], "nobody to invite from here").toEqual(["account"]);
-  });
-
   it("adds Archived bots while there are any, after Team map", () => {
     const open = vi.fn();
     const items = toolMenuItems({ activeView: "chat", automationsNeedYou: false, onAutomations: noop, onTeamMap: noop, archived: { count: 3, open } });

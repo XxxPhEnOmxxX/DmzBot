@@ -50,11 +50,11 @@ describe("DmzBot's identity is its mark, never its name", () => {
 });
 
 describe("what DmzBot offers to set up", () => {
-  const fresh = { aiReady: false, ownBots: 0, onCloud: false, remote: false };
+  const fresh = { aiReady: false, ownBots: 0, remote: false };
 
   it("in Advanced mode, as on a new install before: an AI, bots and apps", () => {
     expect(setupSteps(fresh)).toEqual(["ai", "bots", "apps"]);
-    expect(setupSteps({ ...fresh, aiReady: true, onCloud: true })).toEqual(["bots", "apps"]);
+    expect(setupSteps({ ...fresh, aiReady: true })).toEqual(["bots", "apps"]);
     expect(setupSteps({ ...fresh, ownBots: 3 })).toEqual(["ai"]);
   });
 
@@ -63,7 +63,7 @@ describe("what DmzBot offers to set up", () => {
     expect(introChips({ ...fresh, aiReady: true, importFound: true })).toEqual(["apps", "import"]);
     expect(introChips({ ...fresh, aiReady: true, appsConnected: true })).toEqual([]);
     expect(introChips({ ...fresh, aiReady: true, remote: true })).toEqual(["apps"]);
-    expect(introChips({ ...fresh, aiReady: true, onCloud: true, importFound: false })).toEqual(["apps"]);
+    expect(introChips({ ...fresh, aiReady: true, importFound: false })).toEqual(["apps"]);
     expect(INTRO_CHIPS).toBe(3);
   });
 

@@ -167,30 +167,26 @@ it("saves every kind of credential, reads it back and shows it masked to its las
     "openai", "anthropic", "xai", "openrouter", "mistral", "minimax", "cerebras", "groq", "greenference", "modelgo", "meta", "deepseek", "opencodeGo", "openaiCompat",
     "liveKey", "elevenlabs", "geminiTts", "fishAudio", "cartesiaTts", "box", "composio", "treg", "postiz", "jev", "openrouterHelper", "workersAi", "imageOpenai", "imageCustom",
   ]);
-  for (const storage of ["", "?secretStorage=external"]) {
-    for (const entry of saveds) {
-      if (storage && !entry.target?.slot) continue;
-      const key = `${PREFIX[entry.id] ?? "fx-"}${entry.id}-${randomBytes(6).toString("hex")}`;
-      const last4 = key.slice(-4);
-      const patch = (value: string) => entry.target ? entry.target.patch(value, true) : EXTRA_PATCH[entry.id]!(value);
-      geminiModelKeys.length = 0;
-      const saved = await call("PUT", `/api/config${storage}`, patch(key));
-      expect(saved.status, `${entry.id}${storage}: ${JSON.stringify(saved.body)}`).toBe(200);
-      for (const sent of geminiModelKeys) expect(sent, `${entry.id}${storage} verification key`).toBe(key);
+  for (const entry of saveds) {
+    const key = `${PREFIX[entry.id] ?? "fx-"}${entry.id}-${randomBytes(6).toString("hex")}`;
+    const last4 = key.slice(-4);
+    const patch = (value: string) => entry.target ? entry.target.patch(value, true) : EXTRA_PATCH[entry.id]!(value);
+    geminiModelKeys.length = 0;
+    const saved = await call("PUT", "/api/config", patch(key));
+    expect(saved.status, `${entry.id}: ${JSON.stringify(saved.body)}`).toBe(200);
+    for (const sent of geminiModelKeys) expect(sent, `${entry.id} verification key`).toBe(key);
 
-      const config = (await call("GET", "/api/config")).body;
-      expect(savedState(entry, config as never), `${entry.id}${storage}`).toEqual({ configured: true, last4 });
-      if (storage) expect(readFileSync(join(fixture.info.dataDir, "config.json"), "utf8"), `${entry.id} config.json`).not.toContain(key);
-      expect(JSON.stringify(config), entry.id).not.toContain(key);
-      view.config = config;
-      const html = renderToStaticMarkup(createElement(KeyCatalogRow, { entry }));
-      expect(html, entry.id).toContain(`••••••••${last4}`);
-      expect(html, entry.id).toMatch(/>(Connected|Saved)</);
-      expect(html, entry.id).not.toContain(key);
+    const config = (await call("GET", "/api/config")).body;
+    expect(savedState(entry, config as never), entry.id).toEqual({ configured: true, last4 });
+    expect(JSON.stringify(config), entry.id).not.toContain(key);
+    view.config = config;
+    const html = renderToStaticMarkup(createElement(KeyCatalogRow, { entry }));
+    expect(html, entry.id).toContain(`••••••••${last4}`);
+    expect(html, entry.id).toMatch(/>(Connected|Saved)</);
+    expect(html, entry.id).not.toContain(key);
 
-      expect((await call("PUT", `/api/config${storage}`, patch(""))).status, `${entry.id}${storage} removed`).toBe(200);
-      expect(savedState(entry, (await call("GET", "/api/config")).body as never), `${entry.id}${storage} removed`).toEqual({ configured: false });
-    }
+    expect((await call("PUT", "/api/config", patch(""))).status, `${entry.id} removed`).toBe(200);
+    expect(savedState(entry, (await call("GET", "/api/config")).body as never), `${entry.id} removed`).toEqual({ configured: false });
   }
   expect(stubCalls).toEqual(expect.arrayContaining([
     "GET /sandboxes", "POST /composio/tool_router/session", "GET /eleven/voices", "GET /fish/model", "GET /cartesia/voices", "POST /jev/v1/systemone", "POST /alpha/decisions", "POST /postiz/mcp",

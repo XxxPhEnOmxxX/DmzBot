@@ -136,7 +136,6 @@ export function CallTargetButton({
   const unavailable = !active && !liveElsewhere && !liveMode && !turnsReady;
   const lineHeldElsewhere = liveMode && !onCall && liveLineHeldElsewhere(media, liveCall);
   const voiceSetupRequired = supported && !voiceReady;
-  const cloudHome = config?.cloudHome === true;
   const [helpOpen, setHelpOpen] = useState(false);
   const [voiceSetupOpen, setVoiceSetupOpen] = useState(false);
   const [voiceSetupBotId, setVoiceSetupBotId] = useState(setupBotId);
@@ -357,7 +356,6 @@ export function CallTargetButton({
           mode={mode}
           turnsUnavailable={turnsCanRun ? null : capabilityHelp}
           placement={placement}
-          cloudHome={cloudHome}
           onClose={closePopovers}
           onChoose={(next) => {
             setCallMode(next);
@@ -405,7 +403,7 @@ export function CallTargetButton({
                 start("live");
               }}
               className="mt-2.5 mr-2 rounded-lg border border-hairline px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-raised"
-              title={callModeHint("live", { cloudHome, config })}
+              title={callModeHint("live", { config })}
             >
               {t("call.live.startInstead")}
             </button>
@@ -444,12 +442,11 @@ export function CallTargetButton({
   );
 }
 
-export function CallModeMenu({ id, mode, onChoose, onClose, placement = "header", cloudHome = false, turnsUnavailable = null }: {
+export function CallModeMenu({ id, mode, onChoose, onClose, placement = "header", turnsUnavailable = null }: {
   id: string;
   mode: CallMode;
   turnsUnavailable?: CallCapabilityHelp | null;
   placement?: CallButtonPlacement;
-  cloudHome?: boolean;
   onChoose: (mode: CallMode) => void;
   onClose: () => void;
 }) {
@@ -491,7 +488,7 @@ export function CallModeMenu({ id, mode, onChoose, onClose, placement = "header"
             <span className="min-w-0 flex-1">
               <span className={cn("block text-[14px] leading-[18px]", unavailable ? "text-ink-tertiary" : "text-ink")}>{t(entry.label)}</span>
               <span className="mt-0.5 block text-[12px] leading-[1.4] text-ink-secondary">
-                {unavailable ? `${unavailable.label}. ${unavailable.reason}` : callModeHint(entry.id, { cloudHome, config })}
+                {unavailable ? `${unavailable.label}. ${unavailable.reason}` : callModeHint(entry.id, { config })}
               </span>
             </span>
             {mode === entry.id && <Check size={14} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />}

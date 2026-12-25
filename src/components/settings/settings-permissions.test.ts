@@ -9,7 +9,7 @@ beforeEach(() => setLocale("en"));
 
 /** A server-mode person who holds exactly these permissions. */
 const person = (held: Permission[], over: Partial<SettingsContext> = {}): SettingsContext => fullContext({
-  desktop: false, here: false, environments: false, storage: true,
+  storage: true,
   can: (permission) => held.includes(permission), ...over,
 });
 const ids = (ctx: SettingsContext): SettingsPageId[] => visiblePages(ctx).map((page) => page.id);
@@ -219,7 +219,4 @@ describe("a person with no organization is not sent to Your account by its words
     expect(where(query)).toEqual([]);
   });
 
-  it("finds the Organization row, by its own name, where the place has one", () => {
-    expect(where("organization", { organization: true })).toContain("organization");
-  });
 });

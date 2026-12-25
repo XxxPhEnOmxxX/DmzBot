@@ -633,11 +633,8 @@ describe("OpenCode catalog", () => {
   });
 
   it("allows provider keys only where the server's environment is one person's own", () => {
-    const own = { organisationManaged: false, sharedSignIn: false };
-    expect(openCodeProviderKeysAllowed(own)).toBe(true);
-    for (const key of Object.keys(own) as Array<keyof typeof own>) {
-      expect(openCodeProviderKeysAllowed({ ...own, [key]: true }), key).toBe(false);
-    }
+    expect(openCodeProviderKeysAllowed({ sharedSignIn: false })).toBe(true);
+    expect(openCodeProviderKeysAllowed({ sharedSignIn: true })).toBe(false);
   });
 
   it("is wired in index.ts before the first catalog probe, with the sign-in list", () => {
@@ -649,11 +646,9 @@ describe("OpenCode catalog", () => {
     expect(source.match(/setOpenCodeProviderKeyPolicy\(/g)).toHaveLength(1);
     const policy = source.slice(source.indexOf("const openCodeKeysAllowed = "), wired);
     expect(policy).toContain("sharedSignIn: sharedSignIn(signInAllowList())");
-    expect(policy).toContain("organisationManaged: openCodeOrganisationManaged()");
-    expect(source).toContain("openCodeOrganisationManaged = () => managedPolicy.current() !== null || managedDesktop.enrolled();");
   });
 
-  it("keeps the server's own provider keys out on a Cloud home or a managed desktop", async () => {
+  it("keeps the server's own provider keys out where the key policy says no", async () => {
     const scratch = mkdtempSync(join(tmpdir(), "dmz-opencode-managed-"));
     setOpenCodeProviderKeyPolicy(() => false);
     for (const key of OPENCODE_PROVIDER_ENV) vi.stubEnv(key, `operator-${key}`);
