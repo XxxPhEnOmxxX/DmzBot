@@ -1,0 +1,182 @@
+// @vitest-environment happy-dom
+// The follow-up of unattended work on the Automations screen (2026-12-14-28): what was refused or waits, who answers it,
+// the "needs me" filter and the take-over of one paused for want of authority.
+import { createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Bot } from "@/state/store";
+
+const fixture = vi.hoisted(() => ({
+  state: {} as Record<string, unknown>,
+  dispatch: vi.fn(),
+  api: vi.fn(async (..._args: unknown[]) => ({}) as unknown),
+}));
+vi.mock("@/state/store", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/state/store")>(),
+  useStore: () => ({ state: fixture.state, dispatch: fixture.dispatch }),
+  api: (...args: unknown[]) => fixture.api(...args),
+}));
+vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => false }));
+
+const { AutomationPanel } = await import("./AutomationPanel");
+const { TriggersPage } = await import("../TriggersPage");
+const { automationsFrom } = await import("@/lib/automations");
+
+const now = Date.now();
+const bot = { id: "bot-a", name: "Scout", threadId: "thread-a", hidden: false, messages: [] } as unknown as Bot;
+const hook = (id: string, name: string, extra: Record<string, unknown> = {}) =>
+  ({ id, endpointId: `wh_${id}`, name, prompt: "Post the totals.", botId: "bot-a", runOn: "computer", enabled: true, createdAt: now, updatedAt: now, deliveryCount: 0, ...extra });
+
+let root: Root | null = null;
+let container: HTMLElement;
+function mount(element: ReturnType<typeof createElement>) {
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  flushSync(() => root!.render(element));
+  return container;
+}
+const buttons = (label: string) => [...container.querySelectorAll("button")].filter((one) => one.textContent?.trim() === label);
+const button = (label: string) => {
+  const found = buttons(label)[0];
+  if (!found) throw new Error(`no ${label} button in ${container.textContent}`);
+  return found;
+};
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const calls = (method: string, path: string) => fixture.api.mock.calls.filter(([url, init]) => url === path && ((init as RequestInit | undefined)?.method ?? "GET") === method);
+
+const waiting = (mine: boolean) => ({ id: "p1", cls: "send-pay", tool: "send_email", reason: "outside-mandate", at: now - 60_000, expiresAt: now + 3_600_000, mine });
+let activity: { events: unknown[]; pendings: unknown[] };
+let counts: Record<string, { waiting: number; mine: number }>;
+let responsible: { name: string; you: boolean };
+let answered: ((value: unknown) => void) | null;
+let refusal: string | null;
+
+beforeEach(() => {
+  activity = { events: [{ at: now - 1_000, type: "mandate-refused", subject: { kind: "webhook", id: "h1" }, cls: "delete", tool: "remove_row", reason: "outside-mandate", needsAttention: true, count: 3 }], pendings: [] };
+  counts = {};
+  responsible = { name: "Ana", you: true };
+  answered = null;
+  refusal = null;
+  fixture.dispatch.mockReset();
+  fixture.api.mockReset();
+  fixture.api.mockImplementation(async (url, init) => {
+    const path = url as string, method = (init as RequestInit | undefined)?.method ?? "GET";
+    if (path === "/api/automations/activity") return { automations: counts };
+    if (path.endsWith("/activity")) return activity;
+    if (path.endsWith("/mandate")) return { mandate: null, responsible, able: {} };
+    if (method === "POST" && path.includes("/pendings/") && refusal) throw new Error(refusal);
+    if (method === "POST" && path.includes("/pendings/")) return new Promise((resolve) => { answered = resolve; });
+    return {};
+  });
+  fixture.state = { hydrated: true, bots: [bot], selectedId: "", routines: [], webhooks: [hook("h1", "Daily totals")], routineRuns: [], webhookAttempts: [], routinesLoadState: "ready", webhookIngress: { available: true, baseUrl: "http://127.0.0.1:8800" } };
+  vi.stubGlobal("confirm", vi.fn(() => true));
+});
+afterEach(() => { root?.unmount(); root = null; document.body.innerHTML = ""; vi.unstubAllGlobals(); });
+
+const panel = async (extra: Record<string, unknown> = {}) => {
+  const automation = automationsFrom({ routines: [], webhooks: [hook("h1", "Daily totals", extra)] as never, runs: [], bots: [bot] })[0]!;
+  mount(createElement(AutomationPanel, { automation, sentence: "When another app sends", onClose: vi.fn(), onEdit: vi.fn(), onDeleted: vi.fn() }));
+  await settle();
+  await settle();
+};
+
+describe("the follow-up in the panel", () => {
+  it("says who answers for it and what was refused, how many times", async () => {
+    await panel();
+    expect(container.textContent).toContain("Responsible: you");
+    expect(container.textContent).toContain("Delete");
+    expect(container.textContent).toContain("remove_row");
+    expect(container.textContent).toContain("×3");
+  });
+
+  it("names where an event's content came from", async () => {
+    activity.events = [{ at: now, type: "outside-content-read", subject: { kind: "webhook", id: "h1" }, source: "mcp:crm", needsAttention: true, count: 1 }];
+    await panel();
+    expect(container.textContent).toContain("crm");
+    expect(container.textContent).not.toContain("mcp:");
+  });
+
+  it("offers yes and no only to the responsible", async () => {
+    responsible = { name: "Ana", you: false };
+    activity.pendings = [waiting(false)];
+    await panel();
+    expect(container.textContent).toContain("Responsible: Ana");
+    expect(container.textContent).toContain("Waiting for Ana");
+    expect(buttons("Allow")).toHaveLength(0);
+    expect(buttons("Refuse")).toHaveLength(0);
+  });
+
+  it("answers once, and reads the follow-up again", async () => {
+    activity.pendings = [waiting(true)];
+    await panel();
+    flushSync(() => button("Allow").click());
+    flushSync(() => button("Allow").click());
+    expect(calls("POST", "/api/automations/h1/pendings/p1")).toHaveLength(1);
+    expect((calls("POST", "/api/automations/h1/pendings/p1")[0]![1] as RequestInit).body).toBe(JSON.stringify({ allow: true }));
+    activity.pendings = [];
+    answered!({ ok: true });
+    await vi.waitFor(() => expect(buttons("Allow")).toHaveLength(0));
+  });
+
+  it("shows the server's refusal when the answer is no longer theirs", async () => {
+    activity.pendings = [waiting(true)];
+    await panel();
+    refusal = "Only the person responsible for this automation answers this.";
+    flushSync(() => button("Refuse").click());
+    await vi.waitFor(() => expect(container.textContent).toContain("Only the person responsible"));
+  });
+
+  it("says why one is paused for want of authority, and takes it over only after a yes", async () => {
+    responsible = { name: "Ana", you: false };
+    await panel({ enabled: false, pausedReason: "author-inactive" });
+    expect(container.textContent).toContain("is no longer active");
+    vi.stubGlobal("confirm", vi.fn(() => false));
+    flushSync(() => button("Reactivate and take over").click());
+    expect(calls("POST", "/api/webhooks/h1/take")).toHaveLength(0);
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    flushSync(() => button("Reactivate and take over").click());
+    await settle();
+    expect(calls("POST", "/api/webhooks/h1/take")).toHaveLength(1);
+  });
+
+  it("offers no take-over on one's own paused automation", async () => {
+    await panel({ enabled: false, pausedReason: "author-lacks-permission" });
+    expect(container.textContent).toContain("no longer has the permission");
+    expect(buttons("Reactivate and take over")).toHaveLength(0);
+  });
+});
+
+describe("the list", () => {
+  const page = async () => {
+    fixture.state = { ...fixture.state, webhooks: [hook("h1", "Daily totals"), hook("h2", "Weekly report"), hook("h3", "Stock check")] };
+    counts = { h1: { waiting: 1, mine: 1 }, h2: { waiting: 2, mine: 0 } };
+    mount(createElement(TriggersPage, { onBack: vi.fn(), onOpenRoom: vi.fn() }));
+    await settle();
+    await settle();
+  };
+  const shown = () => [...container.querySelectorAll("[data-automation]")].map((one) => one.getAttribute("data-automation"));
+
+  it("marks what waits for this person", async () => {
+    await page();
+    const row = container.querySelector('[data-automation="h1"]')!;
+    expect(row.textContent).toContain("1 waiting for you");
+    expect(container.querySelector('[data-automation="h2"]')!.textContent).not.toContain("waiting for you");
+  });
+
+  it("filters to what waits for this person, not for someone else", async () => {
+    await page();
+    flushSync(() => button("Needs me (1)").click());
+    expect(shown()).toEqual(["h1"]);
+    flushSync(() => button("Needs me (1)").click());
+    expect(shown()).toHaveLength(3);
+  });
+
+  it("offers no filter when nothing waits", async () => {
+    mount(createElement(TriggersPage, { onBack: vi.fn(), onOpenRoom: vi.fn() }));
+    await settle();
+    expect(container.textContent).not.toContain("Needs me");
+  });
+});

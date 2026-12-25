@@ -11,6 +11,7 @@ import { UNDO_STALE } from "../direct-apply.ts";
 import type { BotRecord } from "../store.ts";
 import { createAppSettings, WRITE_BUDGET, type TurnOwnerRefusal } from "./host.ts";
 import { createSettingsRegistry } from "./registry.ts";
+import { suggestedAddresses } from "../address-suggestions.ts";
 
 const OPENAI_KEY = "sk-live-9f8e7d6c5b4a3210";
 const GATEWAY_KEY = "sk-gateway-0a1b2c3d";
@@ -1167,6 +1168,49 @@ describe("what a call takes on a server", () => {
     expect(some).toContain("bots.model");
     expect(some).not.toContain("providers.openaiCompat.model");
     expect(await ids(() => false)).toContain("No setting you can change matches");
+  });
+});
+
+describe("app_settings show_card released-addresses", () => {
+  const turn = { botId: "kiwi", threadId: "t-kiwi", generation: "g1" };
+  const show = (host: ReturnType<typeof fixture>["host"], value?: string) => host.handle({ action: "show_card", card: "released-addresses", ...(value === undefined ? {} : { value }) }, turn);
+  const admin = () => fixture({ server: { refusal: "server-permission", asker: "ana" } });
+
+  it("shows the control to the person who asked, keeping the address off the row and out of the answer", async () => {
+    const { host, messages } = admin();
+    const answer = await show(host, "postgresql://db.company.local");
+    expect(answer.status).toBe(200);
+    expect(messages).toMatchObject([{ settingsCard: { id: "released-addresses" } }]);
+    expect(JSON.stringify([messages, answer.body])).not.toContain("db.company.local");
+    expect(suggestedAddresses("ana")).toEqual({ [messages[0]!.id]: "postgres://db.company.local:5432" });
+    expect(suggestedAddresses("bia")).toEqual({});
+  });
+
+  it.each(["postgres://bob:hunter2@db.local/shop", "http://db.local/reports", "https://db.local?token=s3cret", "db.local", "*.local"])(
+    "refuses %s as the address, and shows nothing", async (value) => {
+      const { host, messages } = admin();
+      const answer = await show(host, value);
+      expect(answer.status).toBe(400);
+      expect(JSON.stringify(answer.body)).not.toMatch(/hunter2|s3cret/);
+      expect(messages).toEqual([]);
+    });
+
+  it("shows nothing when no person asked in their own conversation: a routine, a webhook, a teammate", async () => {
+    const { host, messages } = fixture({ server: { refusal: null, asker: null } });
+    expect((await show(host, "http://db.local")).status).toBe(403);
+    expect(messages).toEqual([]);
+  });
+
+  it("draws no control in a room", async () => {
+    const { host, messages } = fixture({ group: true, server: { refusal: "server-conversation", asker: null } });
+    const answer = await show(host, "http://db.local");
+    expect(String(answer.body.text)).toContain("not drawn in a room");
+    expect(messages).toEqual([]);
+  });
+
+  it("takes agents.network, and no server.manage", () => {
+    expect(admin().host.needs({ action: "show_card", card: "released-addresses" })).toEqual(["agents.network"]);
+    expect(admin().host.needs({ action: "show_card", card: "ai-sign-in" })).toEqual(["server.manage"]);
   });
 });
 
