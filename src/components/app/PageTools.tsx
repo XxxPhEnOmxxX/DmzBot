@@ -1,7 +1,7 @@
 // A bot's page in the chat, artifact-style: its version stepper, Point, Share, Open in new tab and Full screen.
 import { createContext, useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Copy, Crosshair, Download, Globe, Loader2, Lock, Maximize2, Pin, PinOff, Share2, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Copy, Crosshair, Download, Loader2, Lock, Maximize2, Pin, PinOff, Share2, Trash2, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
@@ -15,7 +15,7 @@ import { latestWebPanels, setWebPanels, useWebPanels } from "@/lib/web-panel-pre
 import { findPinnedPage, MAX_WEB_PANELS, togglePinnedPage, type PinnedChatPage } from "@/lib/web-panels";
 import type { AppDocument, AppPayload } from "../../../shared/app";
 import { marksMessage, POINT_LIMITS, pointMessage, readPointEvent, type PointMark, type PointSelectionState } from "../../../shared/app-frame/point";
-import type { PublishedPageCard, PublishedPageVisibility } from "../../../shared/published-page";
+import type { PublishedPageCard } from "../../../shared/published-page";
 import { canonicalDownloadFilename } from "../AttachmentPreview";
 import { appDownloadPath, publishAppPage, unpublishPage } from "./app-api";
 import { AppFrame, type AppFrameHandle } from "./AppFrame";
@@ -23,6 +23,7 @@ import type { AppSelection } from "./app-frame-host";
 import { ASK_CHIP, ASK_CHIP_IDLE, ASK_CHIP_PICKED } from "../AskCard";
 import { serverFetch } from "@/lib/relay-server";
 import { SaveAsAppButton, type useSaveAsApp } from "./SaveAsApp";
+import { PublicLinkControls } from "../public-links/PublicLinkControls";
 
 /** A page starts at this height in the chat and grows to its content up to the cap, then scrolls inside. */
 export const PAGE_HEIGHT = { start: 520, cap: 560 } as const;
@@ -62,19 +63,16 @@ type Share =
   | { kind: "unpublishing" }
   | { kind: "unpublish-failed" };
 
-/** The page's link, as the row's published card says (publish_page's, or this card's own Share), who may open it, and
- * Share and Unpublish. The server patches the card, so every window sees the same link. */
+/** The page's own link, as the row's published card says (publish_page's, or this card's own Share), and Share and
+ * Unpublish. The server patches the card, so every window sees the same link. */
 export function usePageShare(threadId: string, messageId: string, published: PublishedPageCard | undefined) {
   const [share, setShare] = useState<Share>({ kind: "idle" });
   const [again, setAgain] = useState(false);
-  const visibility: PublishedPageVisibility = published?.visibility ?? "owner";
   const live = published?.state === "live" && published.url ? published : null;
   const run = async (rev: number) => {
-    const sameLink = published?.visibility === "owner";
     setShare({ kind: "busy" });
-    const outcome = await publishAppPage(threadId, messageId, rev, "owner");
-    // A card published before this one had a public link publishes to a new one: "updated at the same link" would be false.
-    setAgain(Boolean(live) && outcome.ok && sameLink);
+    const outcome = await publishAppPage(threadId, messageId, rev);
+    setAgain(Boolean(live) && outcome.ok);
     if (outcome.ok) setShare({ kind: "idle" });
     else setShare({ kind: "refused", text: outcome.error });
   };
@@ -84,7 +82,7 @@ export function usePageShare(threadId: string, messageId: string, published: Pub
     setShare(await unpublishPage(live.pageId) ? { kind: "idle" } : { kind: "unpublish-failed" });
     setAgain(false);
   };
-  return { share, url: live?.url, visibility, again, unpublished: published?.state === "unpublished", run, unpublish };
+  return { share, url: live?.url, pageId: live?.pageId, again, unpublished: published?.state === "unpublished", run, unpublish };
 }
 
 /** On a phone the OS share sheet (Save to Files, Share); elsewhere a download, which Electron turns into its save dialog. */
@@ -283,18 +281,18 @@ export function PageToolbar({ version, point, share, save, ready, fullScreen, ro
   );
 }
 
-/** Under the toolbar: the public link with Copy, Update link and Unpublish once shared, or why sharing failed; the Point
- * hint. */
+/** Under the toolbar: once shared, the page's own link with Copy, Update link and Unpublish, and its public link; or why
+ * sharing failed; the Point hint. */
 export function PageNotes({ version, point, share, save, room, className }: Pick<PageToolsProps, "version" | "point" | "share" | "save" | "room"> & { className?: string }) {
   const openPage = usePageOpener();
   const { state: copied, copy } = useCopyFeedback(share.url ?? "");
-  const state = share.share, owner = share.visibility === "owner";
+  const state = share.share;
   const rows: ReactNode[] = [];
   if (share.url) {
     rows.push(
       <div key="link" data-page-link className="flex min-w-0 flex-wrap items-center gap-2 rounded-2xl bg-inset px-3 py-2 text-[13px]">
-        {owner ? <Lock size={14} className="shrink-0 text-ink-tertiary" aria-hidden="true" /> : <Globe size={14} className="shrink-0 text-ink-tertiary" aria-hidden="true" />}
-        <span className="shrink-0 font-medium text-ink">{share.again ? t("chat.preview.updatedLink") : t(owner ? "chat.page.ownerPublished" : "chat.preview.published")}</span>
+        <Lock size={14} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
+        <span className="shrink-0 font-medium text-ink">{share.again ? t("chat.preview.updatedLink") : t("chat.page.ownerPublished")}</span>
         <a href={share.url} dir="ltr" onClick={(event) => { event.preventDefault(); openPage(share.url!); }}
           className="min-w-0 flex-1 truncate text-accent-text hover:underline">{share.url}</a>
         <button type="button" onClick={copy} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
@@ -310,6 +308,7 @@ export function PageNotes({ version, point, share, save, room, className }: Pick
         </button>
       </div>,
     );
+    if (!room && share.pageId) rows.push(<PublicLinkControls key="public" pageId={share.pageId} className="px-1" />);
   }
   if (share.unpublished && !share.url) rows.push(<p key="gone" className="px-1 text-[13px] text-ink-secondary">{t("chat.page.unpublished")}</p>);
   if (state.kind === "unpublish-failed") rows.push(<p key="stuck" role="alert" className="px-1 text-[13px] text-danger">{t("chat.page.unpublishFailed")}</p>);
