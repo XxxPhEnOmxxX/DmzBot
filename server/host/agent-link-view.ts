@@ -1,14 +1,17 @@
 // What the web's reading of the links between agents (server/routes/agent-links.ts) takes from this server.
 import { agentLinks } from "../agent-links/links.ts";
+import { groupPair } from "../agent-links/policy.ts";
 import { LINK_ROUNDS } from "../agent-links/turn.ts";
-import { linkViews, outsideEntries, webActions, type OutsideViewDeps } from "../agent-links/view.ts";
-import type { LinkWebAction } from "../../shared/agent-link-view.ts";
-import type { AgentLink } from "../../shared/agent-link.ts";
+import { exchangeOf, type ExchangeLine } from "../agent-links/exchange.ts";
+import { linkViews, outsideEntries, readsExchange, webActions, type OutsideViewDeps } from "../agent-links/view.ts";
+import type { LinkLimit, LinkWebAction } from "../../shared/agent-link-view.ts";
+import type { AgentLink, LinkTermsInput } from "../../shared/agent-link.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { defaultBotPerson } from "../../shared/default-bot.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { personKey } from "../person-key.ts";
+import { redactSecretsInText } from "../redact.ts";
 import { createAgentLinkRoutes } from "../routes/agent-links.ts";
 import type { RouteHandler } from "../routes/pass.ts";
 import type { BotRecord, TaskRecord } from "../store.ts";
@@ -18,7 +21,11 @@ import type { WorkLine } from "./automation-log.ts";
 export interface AgentLinkViewHostDeps {
   store: AgentLinkStore;
   /** Tells the other side what the web did (the tool host's `announce`). */
-  announce(personId: string, link: AgentLink, news: "paused" | "resumed" | "ended"): void;
+  announce(personId: string, link: AgentLink, news: "invited" | "accepted" | "changed" | "paused" | "resumed" | "ended"): void;
+  /** A link changed: the screens that show the groups read again. */
+  changed?(): void;
+  messages(threadId: string): readonly ExchangeLine[];
+  busy(botId: string, threadId: string): boolean;
   people: Pick<PeopleDirectory, "everyone" | "canManageBots">;
   manages?: LinkFactsDeps["manages"];
   org?: LinkFactsDeps["org"];
@@ -66,21 +73,64 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps): RouteHandl
     return deps.people.everyone().find((person) => person.key === key && person.state === "active") ?? null;
   };
   const settings = () => ({ policy: deps.store.policy(), rounds: deps.store.rounds() ?? LINK_ROUNDS });
-  const NEWS = { pause: "paused", resume: "resumed", end: "ended" } as const;
+  const NEWS = { accept: "accepted", approve: "accepted", pause: "paused", resume: "resumed", end: "ended" } as const;
+  const DAY = 86_400_000;
+  const termsOf = ({ can, rounds, days }: LinkLimit): Partial<LinkTermsInput> => ({
+    ...(can ? { can } : {}), ...(rounds !== undefined ? { maxRounds: rounds } : {}), ...(days !== undefined ? { expiresAt: Date.now() + days * DAY } : {}),
+  });
+  /** The person and the link, when the web offers them this action on it; the route refuses the rest alike. */
+  const offered = (auth: RequestAuth, linkId: string, action: LinkWebAction) => {
+    const viewer = viewerOf(auth), link = viewer && deps.store.get(linkId);
+    return viewer && link && webActions(link, viewer.id, facts, settings().policy).includes(action) ? { viewer: viewer.id, link } : null;
+  };
+  const told = (personId: string, link: AgentLink, news: Parameters<AgentLinkViewHostDeps["announce"]>[2]) => {
+    deps.announce(personId, link, news);
+    deps.changed?.();
+  };
 
   return createAgentLinkRoutes({
-    act(auth, linkId, action: LinkWebAction) {
-      const viewer = viewerOf(auth), link = viewer && deps.store.get(linkId);
-      if (!viewer || !link || !webActions(link, viewer.id, facts).includes(action)) return false;
-      const result = ops[action](viewer.id, link.id);
-      if (result.ok) deps.announce(viewer.id, result.link, NEWS[action]);
+    act(auth, linkId, action) {
+      const may = offered(auth, linkId, action);
+      if (!may) return false;
+      const result = ops[action](may.viewer, may.link.id);
+      // Who grants says yes while the admin has not: the other side hears of it once it holds.
+      if (result.ok) told(may.viewer, result.link, NEWS[action]);
       return result.ok;
+    },
+    limit(auth, linkId, change) {
+      const may = offered(auth, linkId, "limit");
+      if (!may) return false;
+      const result = ops.change(may.viewer, may.link.id, termsOf(change));
+      if (result.ok) told(may.viewer, result.link, "changed");
+      return result.ok;
+    },
+    create(auth, { fromGroup, toGroup, allBots, can, rounds, days }) {
+      const viewer = viewerOf(auth);
+      if (!viewer || !facts.groupLives(fromGroup) || !facts.groupLives(toGroup)) return "forbidden";
+      const result = ops.request(viewer.id, {
+        ...groupPair(fromGroup, toGroup, allBots), can: can ?? ["ask"], maxRounds: rounds ?? null,
+        expiresAt: days === undefined ? null : Date.now() + days * DAY,
+      });
+      if (!result.ok) return result.reason === "exists" ? "exists" : "forbidden";
+      told(viewer.id, result.link, result.link.grantedBy === null ? "invited" : "accepted");
+      return "ok";
+    },
+    exchange(auth, linkId) {
+      const viewer = viewerOf(auth), link = viewer && deps.store.get(linkId);
+      if (!viewer || !link || !readsExchange(link, viewer.id, facts)) return null;
+      return deps.bots().flatMap((bot) => deps.tasks(bot.id)
+        .filter((task) => task.openedBy?.kind === "link" && task.openedBy.linkId === link.id)
+        .flatMap((task) => exchangeOf(deps.messages(task.threadId), {
+          busy: deps.busy(bot.id, task.threadId), redact: (text) => redactSecretsInText(text, bot.id),
+        })))
+        .sort((a, b) => a.at - b.at);
     },
     settings(auth, change) {
       const viewer = viewerOf(auth);
       if (!viewer || !facts.isAdmin(viewer.id)) return false;
       if (change.rounds !== undefined) ops.setRounds(viewer.id, change.rounds);
       if (change.policy !== undefined) ops.setPolicy(viewer.id, change.policy);
+      deps.changed?.();
       return true;
     },
     async views(auth) {

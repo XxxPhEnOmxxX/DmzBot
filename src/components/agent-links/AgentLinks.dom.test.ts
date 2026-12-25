@@ -21,6 +21,11 @@ const link = (over: Partial<LinkView> = {}): LinkView => ({
 let host: HTMLDivElement;
 let root: Root;
 const open = vi.fn();
+/** As a person types: React reads the value through the input's own setter. */
+const type = (input: HTMLInputElement, value: string) => flushSync(() => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+});
 const act = vi.fn();
 const show = (links: LinkView[]) => { flushSync(() => root.render(createElement(AgentLinksList, { links, onOpen: open, onAct: act }))); return host.textContent ?? ""; };
 
@@ -52,11 +57,11 @@ describe("the list of links", () => {
   });
 
   it("names a group as a group, shows it on a member's own agent, and says why an archived one stopped", () => {
-    const group = link({ id: "g1", from: { kind: "group", name: "Sales", mine: false, member: true }, to: { kind: "bot", name: "Invoices", botId: "billing", mine: false }, conversation: undefined, refusals: undefined, lastUsedAt: undefined });
-    expect(show([group])).toContain("Group Sales → Invoices");
+    const group = link({ id: "g1", from: { kind: "group", name: "Sales", mine: false, member: true, scope: "people" }, to: { kind: "bot", name: "Invoices", botId: "billing", mine: false }, conversation: undefined, refusals: undefined, lastUsedAt: undefined });
+    expect(show([group])).toContain("People of Sales → Invoices");
     expect(show([{ ...group, standing: { status: "paused", reason: "no-group" } }])).toContain("Paused: the group was archived");
     expect(linksOfBot([group], { id: "mine-bot" }, true).map((one) => one.id)).toEqual(["g1"]);
-    expect(linksOfBot([{ ...group, from: { kind: "group", name: "Sales", mine: false } }], { id: "mine-bot" }, true)).toEqual([]);
+    expect(linksOfBot([{ ...group, from: { kind: "group", name: "Sales", mine: false, scope: "people" } }], { id: "mine-bot" }, true)).toEqual([]);
   });
 
   it.each([
@@ -101,6 +106,55 @@ describe("the list of links", () => {
     show([link({ conversation: undefined, actions: ["resume", "end"] })]);
     flushSync(() => named("Resume").click());
     expect(act).toHaveBeenLastCalledWith("l1", "resume");
+  });
+
+  const between = (over: Partial<LinkView> = {}) => link({
+    id: "g2", conversation: undefined, refusals: undefined, lastUsedAt: undefined, reads: [],
+    from: { kind: "group", name: "Buying", mine: true, groupId: "b", scope: "bots-coordinator" },
+    to: { kind: "group", name: "Stocking", mine: false, groupId: "s", scope: "bots-all" }, ...over,
+  });
+  const named = (name: string) => [...document.querySelectorAll("button")].find((one) => one.textContent?.trim() === name)!;
+
+  it("says which of a group's bots enter, and what its responsibles read and when it works", () => {
+    const text = show([between()]);
+    expect(text).toContain("Coordinator of Buying → All bots of Stocking");
+    expect(text).toContain("The responsibles of both groups read what the bots sent each other, never the conversation behind it.");
+    expect(text).toContain("It works only while someone is talking with the asking bot.");
+    expect(show([link()])).not.toContain("never the conversation behind it");
+  });
+
+  it("accepts and approves where the server offers it", () => {
+    show([between({ actions: ["accept", "approve"] })]);
+    flushSync(() => named("Accept").click());
+    expect(act).toHaveBeenLastCalledWith("g2", "accept");
+    flushSync(() => named("Approve").click());
+    expect(act).toHaveBeenLastCalledWith("g2", "approve");
+  });
+
+  it("changes the limits in a dialog, sending only what was filled in", () => {
+    show([between({ actions: ["limit"], can: ["ask", "work"] })]);
+    flushSync(() => named("Change limits").click());
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const [rounds] = [...dialog.querySelectorAll<HTMLInputElement>('input:not([type="checkbox"])')];
+    type(rounds!, "2");
+    flushSync(() => dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[1]!.click());
+    flushSync(() => named("Save").click());
+    expect(act).toHaveBeenLastCalledWith("g2", "limit", { can: ["ask"], rounds: 2 });
+  });
+
+  it("offers what was asked and answered only where the server says the viewer reads it", () => {
+    show([between()]);
+    expect(named("Requests and answers")).toBeUndefined();
+    show([between({ exchange: true })]);
+    expect(named("Requests and answers")).toBeDefined();
+  });
+
+  // Several buttons beside the text squeeze who asks whom into a column a word wide.
+  it("puts a row's buttons under its text once there are more than two", () => {
+    show([between({ exchange: true, actions: ["limit", "pause", "end"] })]);
+    expect(host.querySelector("li")!.className).not.toContain("sm:flex-row");
+    show([between({ actions: ["pause", "end"] })]);
+    expect(host.querySelector("li")!.className).toContain("sm:flex-row");
   });
 });
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { AgentLink } from "../../shared/agent-link.ts";
 import { factsOf, linkRecord, world } from "./fixtures.ts";
-import { linkViews, outsideEntries, webActions, type LinkViewDeps } from "./view.ts";
+import { linkViews, outsideEntries, readsExchange, webActions, type LinkViewDeps } from "./view.ts";
 
 const NAMES: Record<string, string> = { ana: "Ana", bruno: "Bruno", gina: "Gina", sam: "Sam", adm: "Ada" };
 const BOTS: Record<string, string> = { "ana-bot": "Ana helper", "bruno-bot": "Bruno helper", billing: "Billing", stock: "Stock" };
@@ -74,17 +74,17 @@ describe("what the web may do to a link", () => {
   const toBot = linkRecord({ to: { kind: "bot", id: "billing" }, grantedBy: "gina" });
 
   it("offers who manages the shared bot to pause and undo, then to resume their own pause", () => {
-    expect(webActions(toBot, "gina", facts)).toEqual(["pause", "end"]);
-    expect(webActions({ ...toBot, toPausedBy: "gina" }, "gina", facts)).toEqual(["resume", "end"]);
-    expect(webActions({ ...toBot, fromPausedBy: "ana" }, "gina", facts)).toEqual(["pause", "end"]);
-    expect(webActions({ ...toBot, state: "ended" }, "gina", facts)).toEqual([]);
+    expect(webActions(toBot, "gina", facts, "owners")).toEqual(["pause", "end"]);
+    expect(webActions({ ...toBot, toPausedBy: "gina" }, "gina", facts, "owners")).toEqual(["resume", "end"]);
+    expect(webActions({ ...toBot, fromPausedBy: "ana" }, "gina", facts, "owners")).toEqual(["pause", "end"]);
+    expect(webActions({ ...toBot, state: "ended" }, "gina", facts, "owners")).toEqual([]);
   });
 
   it("offers nothing to who only asks, and nothing at all between people's agents", () => {
-    expect(webActions(toBot, "ana", facts)).toEqual([]);
+    expect(webActions(toBot, "ana", facts, "owners")).toEqual([]);
     for (const viewer of ["ana", "bruno", "adm", "gina"]) {
-      expect(webActions(linkRecord(), viewer, facts)).toEqual([]);
-      expect(webActions(linkRecord({ to: { kind: "bot", id: "bruno-bot" } }), viewer, facts)).toEqual([]);
+      expect(webActions(linkRecord(), viewer, facts, "owners")).toEqual([]);
+      expect(webActions(linkRecord({ to: { kind: "bot", id: "bruno-bot" } }), viewer, facts, "owners")).toEqual([]);
     }
   });
 
@@ -99,7 +99,7 @@ describe("a link from a group's people", () => {
 
   it("shows the group by name to who manages the bot, with what happened on it", () => {
     const [view] = views("gina", [grouped]);
-    expect(view!.from).toEqual({ kind: "group", name: "Sales", mine: false });
+    expect(view!.from).toEqual({ kind: "group", name: "Sales", mine: false, groupId: "sales", scope: "people" });
     expect(view).toMatchObject({ lastUsedAt: 90, refusals: { count: 2 }, actions: ["pause", "end"] });
   });
 
@@ -140,3 +140,71 @@ describe("what enters from outside", () => {
   });
 });
 
+// Between two groups' bots (L10): the responsibles read what was asked and answered, and the web configures.
+describe("a link between two groups' bots, on the web", () => {
+  const between = (over: Partial<AgentLink> = {}): AgentLink => linkRecord({
+    id: "g1", from: { kind: "group", id: "sales", scope: "bots-coordinator" }, to: { kind: "group", id: "finance", scope: "bots-coordinator" },
+    requestedBy: "sam", grantedBy: "gina", released: {}, ...over,
+  });
+  // Rita answers for the company, above both groups; Sam leads Sales and Gina leads Finance.
+  const at = () => {
+    const made = world();
+    made.parents.set("sales", "company");
+    made.parents.set("finance", "company");
+    made.leads.set("company", "rita");
+    return made;
+  };
+  const of = (viewer: string, link = between(), over: Partial<LinkViewDeps> = {}) => linkViews([link], viewer, deps({ facts: factsOf(at()), ...over }))[0];
+  const leading = (): LinkViewDeps["facts"] => {
+    const facts = factsOf(at());
+    // As the server: who answers above leads too, and the permission over bots leads every group.
+    return { ...facts, leadsGroup: (person, group) => facts.answersFor(person, group) || facts.isAdmin(person) };
+  };
+
+  it("lets the responsibles of both groups and of those above read what was asked and answered", () => {
+    for (const viewer of ["sam", "gina", "rita"]) expect(of(viewer, between(), { facts: leading() })).toMatchObject({ exchange: true });
+  });
+
+  it("never gives that reading by permission", () => {
+    const seen = of("adm", between(), { facts: leading() });
+    expect(seen).toBeDefined();
+    expect(seen!.exchange).toBeUndefined();
+    expect(readsExchange(between(), "adm", leading())).toBe(false);
+    expect(readsExchange(between(), "ana", leading())).toBe(false);
+  });
+
+  it("gives no reading of a link between anything else, nor of an undone one", () => {
+    const facts = leading();
+    expect(readsExchange(linkRecord(), "bruno", facts)).toBe(false);
+    expect(readsExchange(toBilling, "gina", facts)).toBe(false);
+    expect(readsExchange(linkRecord({ from: { kind: "group", id: "sales", scope: "people" }, to: { kind: "bot", id: "billing" } }), "sam", facts)).toBe(false);
+    expect(readsExchange(between({ state: "ended" }), "sam", facts)).toBe(false);
+  });
+
+  it("names each end's group and which of it enters", () => {
+    expect(of("sam")!.from).toEqual({ kind: "group", name: "Sales", mine: true, groupId: "sales", scope: "bots-coordinator" });
+  });
+
+  it("offers who leads an end what the operations would let them do", () => {
+    const facts = leading();
+    expect(webActions(between(), "sam", facts, "owners")).toEqual(["limit", "pause", "end"]);
+    expect(webActions(between({ grantedBy: null, state: "pending" }), "gina", facts, "owners")).toEqual(["accept", "limit", "pause", "end"]);
+    expect(webActions(between({ grantedBy: null, state: "pending" }), "sam", facts, "owners")).toEqual(["limit", "pause", "end"]);
+    expect(webActions(between({ toPausedBy: "gina" }), "gina", facts, "owners")).toEqual(["limit", "resume", "end"]);
+    // Each side takes back only its own pause.
+    expect(webActions(between({ toPausedBy: "gina" }), "sam", facts, "owners")).toEqual(["limit", "pause", "end"]);
+    expect(webActions(between({ state: "pending" }), "adm", facts, "admin")).toContain("approve");
+    expect(webActions(between(), "sam", facts, "admin")).not.toContain("approve");
+    expect(webActions(between(), "ana", facts, "owners")).toEqual([]);
+  });
+
+  it("offers nothing new on any link that is not group to group", () => {
+    const facts = leading();
+    for (const link of [linkRecord({ grantedBy: null, state: "pending" }), linkRecord({ from: { kind: "group", id: "sales", scope: "people" }, to: { kind: "bot", id: "billing" } })]) {
+      for (const viewer of ["ana", "bruno", "sam", "gina", "adm"]) {
+        const actions = webActions(link, viewer, facts, "admin");
+        expect(actions.filter((one) => one === "accept" || one === "approve" || one === "limit")).toEqual([]);
+      }
+    }
+  });
+});

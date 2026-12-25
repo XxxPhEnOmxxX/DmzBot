@@ -20,10 +20,30 @@ export interface LinkViewDeps {
   refusals(linkId: string): { count: number; lastAt: number; tool?: string } | null;
 }
 
+/** A link between two groups' bots, the one the web also combines (spec, Q794). */
+export const betweenGroups = ({ from, to }: Pick<AgentLink, "from" | "to">): boolean =>
+  from.kind === "group" && from.scope !== "people" && to.kind === "group" && to.scope !== "people";
+
+/** Security invariant: only the responsibles of the two groups, and of those above them, read what was asked and
+ * answered over a link. No permission gives it (ADR 0011), and no other link has it. */
+export function readsExchange(link: AgentLink, viewer: string, facts: LinkFacts): boolean {
+  return link.state !== "ended" && betweenGroups(link) && (facts.answersFor(viewer, link.from.id) || facts.answersFor(viewer, link.to.id));
+}
+
 /** Security invariant (Q793): between people's agents the web does nothing, not even undo. It pauses, resumes and undoes
- * only a link that asks a shared bot, for who manages that bot. The route refuses whatever is not offered here. */
-export function webActions(link: AgentLink, viewer: string, facts: LinkFacts): LinkWebAction[] {
-  if (link.state === "ended" || link.to.kind !== "bot" || facts.personalOwner(link.to.id) !== null || !facts.managesBot(viewer, link.to.id)) return [];
+ * a link that asks a shared bot, for who manages that bot, and combines only one between two groups' bots. The route
+ * refuses whatever is not offered here. */
+export function webActions(link: AgentLink, viewer: string, facts: LinkFacts, policy: LinkPolicy): LinkWebAction[] {
+  if (link.state === "ended") return [];
+  if (betweenGroups(link)) {
+    const asking = controls(facts, viewer, link.from), answering = controls(facts, viewer, link.to);
+    const accept: LinkWebAction[] = answering && link.grantedBy === null ? ["accept"] : [];
+    const approve: LinkWebAction[] = policy === "admin" && link.adminBy === null && facts.isAdmin(viewer) ? ["approve"] : [];
+    if (!asking && !answering) return approve;
+    const paused = (asking && link.fromPausedBy !== null) || (answering && link.toPausedBy !== null);
+    return [...accept, ...approve, "limit", paused ? "resume" : "pause", "end"];
+  }
+  if (link.to.kind !== "bot" || facts.personalOwner(link.to.id) !== null || !facts.managesBot(viewer, link.to.id)) return [];
   const paused = link.toPausedBy !== null || (link.fromPausedBy !== null && controls(facts, viewer, link.from));
   return [paused ? "resume" : "pause", "end"];
 }
@@ -37,7 +57,7 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
     if (end.kind === "bot") return { kind: "bot", name: deps.botName(end.id) ?? "?", botId: end.id, mine };
     if (end.kind !== "group") return { kind: end.kind, name: end.id, mine };
     const member = end.scope === "people" && facts.groupsOf(viewer).includes(end.id);
-    return { kind: end.kind, name: deps.groupName(end.id) ?? "?", mine, ...(member ? { member: true as const } : {}) };
+    return { kind: end.kind, name: deps.groupName(end.id) ?? "?", mine, ...(member ? { member: true as const } : {}), groupId: end.id, scope: end.scope };
   };
   const administers = facts.isAdmin(viewer);
   return links.flatMap((link) => {
@@ -51,7 +71,7 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
     const onlyMember = !side && !administers;
     const conversation = onlyMember ? null : deps.conversation(link);
     const refused = onlyMember ? null : deps.refusals(link.id);
-    const actions = webActions(link, viewer, facts);
+    const actions = webActions(link, viewer, facts, deps.policy);
     return [{
       id: link.id, from, to: endOf(link.to), side: party ? "mine" as const : "network" as const,
       can: link.can, reads: usesReleased(link.released), rounds: link.maxRounds ?? deps.rounds, expiresAt: link.expiresAt,
@@ -60,6 +80,7 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
       ...(refused ? { refusals: { count: refused.count, lastAt: refused.lastAt, ...(granted && refused.tool ? { tool: refused.tool } : {}) } } : {}),
       ...(granted && conversation ? { conversation: { botId: conversation.botId, threadId: conversation.threadId } } : {}),
       ...(actions.length ? { actions } : {}),
+      ...(readsExchange(link, viewer, facts) ? { exchange: true as const } : {}),
     }];
   });
 }
