@@ -366,8 +366,9 @@ export function statusLine(automation: Automation, now = Date.now()): string {
   if (latest?.status === "running") parts.push(t("automations.runningNow"));
   else if (automation.checkedAt !== undefined && (!latest || automation.checkedAt >= (latest.finishedAt ?? runTime(latest)))) parts.push(t("automations.checkedNothingNew", { when: lastWhen(automation.checkedAt, now) }));
   else if (latest) parts.push(`${t("automations.lastRan", { when: lastWhen(runTime(latest), now) })}${partlyDone(latest) ? " !" : isProblem(latest) ? " ✗" : ""}`);
-  else if (!automation.appTrigger) parts.push(t("automations.notRunYet"));
-  if (automation.appTrigger) parts.push(...appStatusParts(automation.appTrigger, Boolean(latest)), ...[skippedToday(automation.appTrigger, now) ?? []].flat());
+  // Another's runs are kept from who sees the summary: not seeing one does not mean there was none.
+  else if (!automation.appTrigger && !automation.contentHidden) parts.push(t("automations.notRunYet"));
+  if (automation.appTrigger) parts.push(...appStatusParts(automation.appTrigger, Boolean(latest) || Boolean(automation.contentHidden)), ...[skippedToday(automation.appTrigger, now) ?? []].flat());
   if (automation.nextRunAt != null) parts.push(t("automations.next", { when: nextWhen(automation.nextRunAt, now) }));
   if (automation.script) parts.push(t("automations.script.tag"));
   if (automation.readsAndDrafts) parts.push(t("automations.readsAndDrafts"));
