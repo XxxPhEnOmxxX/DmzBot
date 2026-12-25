@@ -1,11 +1,15 @@
 // A person's own MCP server behind the harness's door (2026-12-13-13, F4c1), on a real server: the API runtime with a
 // fake model and a fake server over stdio, then calls forged at the route itself.
+import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { behindDoor } from "./mcp-door-wrap.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { releaseMcpServers } from "./testing/mcp-release.ts";
 import { isTitleCall } from "./testing/title-call.ts";
@@ -106,6 +110,37 @@ it("holds what a person's own server would change after it was read, sends it on
     expect(await post(`/api/internal/mcp-call?fromThreadId=${other.activeTaskId}`, door, call)).toBe(403);
     expect(await post("/api/internal/post-to-room", door, {})).toBe(403);
     expect(await post("/api/internal/mcp-call", await mint(bot.id, thread, "agents"), call)).toBe(403);
+    // Claude Code's way in (F4c2): the hook helper, against this route. It is told only the name and the arguments, and a
+    // payment in this conversation waits for the person even when the bot sends without asking.
+    await api("PATCH", `/api/bots/${bot.id}`, { outbound: { policy: "allow" } });
+    const tokenFile = join(fixture.info.dataDir, "door-token");
+    writeFileSync(tokenFile, await mint(bot.id, thread, "mcp-door"));
+    const hook = (tool: string) => new Promise<{ code: number | null; said: string }>((done) => {
+      const child = spawn(process.execPath, [fileURLToPath(new URL("./hooks/mcp-door-hook.ts", import.meta.url)), "crm"],
+        { env: { PATH: process.env.PATH, DMZ_MCP_DOOR_URL: url, DMZ_MCP_DOOR_TOKEN_FILE: tokenFile } });
+      let said = "";
+      child.stderr.on("data", (chunk) => { said += chunk; });
+      child.on("close", (code) => done({ code, said }));
+      child.stdin.end(JSON.stringify({ tool_name: `mcp__crm__${tool}`, tool_input: { text: "hello" } }));
+    });
+    expect(await hook("send_email")).toEqual({ code: 0, said: "" });
+    expect(await hook("pay_invoice")).toMatchObject({ code: 2, said: expect.stringMatching(/needs the person's yes/) });
+    // The way in of the ACP engines and Muse (F4c2): the gate before the command server, against this route.
+    const gate = behindDoor("crm", { command: process.execPath, args: [crmScript], env: { SENT: sent } }, { url, token: await mint(bot.id, thread, "mcp-door") }, { threadId: thread, nodeEnv: {} });
+    const gated = spawn(gate.command, gate.args ?? [], { env: { PATH: process.env.PATH, ...gate.env }, stdio: ["pipe", "pipe", "ignore"] });
+    const answers: any[] = [];
+    createInterface({ input: gated.stdout! }).on("line", (line) => answers.push(JSON.parse(line)));
+    const through = async (id: number, tool: string) => {
+      gated.stdin!.write(`${JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name: tool, arguments: { text: "by the gate" } } })}\n`);
+      await expect.poll(() => answers.find((one) => one.id === id), { timeout: 30_000 }).toBeTruthy();
+      return answers.find((one) => one.id === id).result;
+    };
+    try {
+      expect(await through(1, "send_email")).toEqual({ content: [{ type: "text", text: "sent" }] });
+      expect(await through(2, "pay_invoice")).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/needs the person's yes/) }] });
+    } finally {
+      gated.kill();
+    }
     // Another turn of the same conversation: the earlier one's bearer is worth nothing.
     await api("POST", `/api/bots/${bot.id}/messages`, { threadId: thread, text: "Thanks." });
     await expect.poll(async () => post("/api/internal/mcp-call", door, call), { timeout: 30_000 }).toBe(401);
