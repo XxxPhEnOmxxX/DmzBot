@@ -19,6 +19,7 @@ import { PASS, type RouteContext } from "../routes/pass.ts";
 import { serverLine } from "../server-lines.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { configureUnitAccess } from "../unit-access.ts";
+import type { ResourceGrants } from "../identity/resource-grants.ts";
 import { unitLine } from "../unit-grants.ts";
 import { createUnitReach, readUnitReachWith } from "../unit-reach.ts";
 import { createUnitWall } from "../unit-wall.ts";
@@ -37,6 +38,7 @@ export interface OrgSetupHostDeps {
     manages: ReturnType<typeof createManages>;
     people: PeopleDirectory;
     onPersonChanged(listener: (personIds: string[]) => void): () => void;
+    resourceGrants: ResourceGrants;
   };
   store(): Pick<Store, "bot" | "bots" | "patchBot" | "groupByThread" | "messagesFor" | "appendMessage" | "patchMessage">;
   log: AutomationLog;
