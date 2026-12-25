@@ -70,6 +70,7 @@ function profiles(): Record<string, Profile> {
   // generate_video is mounted only while a video key is saved; the fullest profile carries it.
   all["skills+shared+voice+x+team+images+hosting+video"] = { env: { ...all["skills+shared+voice+x+team+images+hosting"]!.env, DMZ_VIDEO_GENERATION: "1" } };
   all["default+video"] = { env: { ...all.default!.env, DMZ_VIDEO_GENERATION: "1" } };
+  all["default+own-mcp"] = { env: { ...all.default!.env, DMZ_OWN_MCP: "1" } };
   // A bot whose person turned groups off; the fullest profile has every group on.
   all["default+tools-off"] = { env: { ...all.default!.env, DMZ_TOOLS_OFF: "pages,meetings" } };
   // A server whose teammateSkills is "off": a Chief keeps its tools but skill_manage loses the teammates action.
@@ -132,6 +133,7 @@ const BUDGET_BASELINE: Record<string, number> = {
   "skills+teammates-off": 69036,
   "skills+shared+voice+x+team+images+hosting+video": 80658,
   "default+video": 66722,
+  "default+own-mcp": 65016,
   "default+org": 65428,
   "non-chief+org": 58751,
 };
@@ -249,6 +251,7 @@ describe("agents proxy tools/list golden", () => {
         if (profile.env.DMZ_CHIEF_OF_STAFF === "0" && (CHIEF_TARGET_TOOLS.includes(tool.name) || tool.name === "skill_manage")) continue;
         if (profile.env.DMZ_CHIEF === "1" && DMZBOT_TOOLS.includes(tool.name)) continue;
         if (profile.env.DMZ_CHANNEL_EVENTS === "1" && tool.name === "channel_event") continue;
+        if (profile.env.DMZ_OWN_MCP === "1" && tool.name === "mcp_server") continue;
         if (profile.env.DMZ_TEAMMATE_SKILLS === "0" && tool.name === "skill_manage") continue;
         if (tool.name === "group_setup") continue;
         expect(JSON.stringify(tool), `${name}: ${tool.name}`).toBe(full.get(tool.name));
@@ -324,6 +327,13 @@ describe("agents proxy tools/list golden", () => {
     for (const [name, profile] of Object.entries(PROFILES)) {
       expect(names(wires[name]!).includes("generate_video"), name).toBe(profile.env.DMZ_VIDEO_GENERATION === "1");
     }
+  });
+
+  it("adds mcp_server's classify actions only with an MCP server of the person's own, and no tool", () => {
+    const listed = (name: string) => toolsOf(wires[name]!).find((tool) => tool.name === "mcp_server")!;
+    expect(toolsOf(wires["default+own-mcp"]!).map((tool) => tool.name)).toEqual(toolsOf(wires.default!).map((tool) => tool.name));
+    expect(JSON.stringify(listed("default+own-mcp"))).toContain("classify");
+    expect(JSON.stringify(listed("default"))).not.toContain("classify");
   });
 
   it("leaves out only the tools of the groups a bot has off", () => {

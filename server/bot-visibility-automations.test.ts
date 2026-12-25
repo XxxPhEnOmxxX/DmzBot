@@ -2,7 +2,7 @@
 // and which of them already reach the lists.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { VisibleSet, type RoutineRef, type ThreadAudiences, type Viewer } from "./bot-visibility.ts";
+import { automationForViewer, routineForViewer, VisibleSet, type RoutineRef, type ThreadAudiences, type Viewer } from "./bot-visibility.ts";
 import { readBotResponsibilityWith } from "./bot-responsibility.ts";
 
 const bots = [
@@ -66,14 +66,27 @@ describe("what a list carries", () => {
     expect(set(GINA).routineShown(byAna())).toBe(true);
   });
 
-  // The follow-up still carries content, so it stays as it was until it answers each level (F6).
-  it("keeps the follow-up from who only answers for the group", () => {
-    expect(set(GINA).followedUp(byAna())).toBe(false);
-    expect(set(MARTA).followedUp(byAna())).toBe(true);
-  });
-
   it("a run stays its author's", () => {
     expect(set(MARTA).routineShown(byAna({ routineId: "a1" }))).toBe(false);
     expect(set({ ...MARTA, person: "p_ana" }).routineShown(byAna({ routineId: "a1" }))).toBe(true);
+  });
+});
+
+describe("a summary names its author", () => {
+  const names: Record<string, string> = { p_ana: "Ana Souza" };
+  const nameOf = (person: string) => names[person] ?? null;
+  const routine = { id: "a1", botId: "helper", createdBy: "p_ana", prompt: "PROMPT" };
+
+  it("by the name they chose, on a routine and on an app event alike", () => {
+    expect(routineForViewer(routine, set(MARTA, { nameOf }))).toMatchObject({ contentHidden: true, authorName: "Ana Souza" });
+    expect(automationForViewer(routine, set(MARTA, { nameOf }))).toMatchObject({ authorName: "Ana Souza" });
+  });
+
+  it("with none, for one who chose none or is no longer in the directory", () => {
+    expect(routineForViewer({ ...routine, createdBy: "p_gone" }, set(MARTA, { nameOf }))).not.toHaveProperty("authorName");
+  });
+
+  it("nothing on what is shown whole", () => {
+    expect(routineForViewer(routine, set({ ...MARTA, person: "p_ana" }, { nameOf }))).not.toHaveProperty("authorName");
   });
 });

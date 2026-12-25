@@ -129,6 +129,8 @@ interface Approved extends Copy {
   /** Its expiry was already reported. */
   expiryReported?: true;
 }
+/** A page whose link was taken down: no automation makes it again, only a person. */
+interface Closed { botId: string; person: string; source: string }
 interface Entry {
   pageId: string;
   botId: string;
@@ -144,7 +146,7 @@ const usable = (entry: Entry | null): entry is Entry =>
 export function createPublicLinks(deps: {
   dataDir: string;
   /** The page as this server records it, or null once it is gone. */
-  page(pageId: string): Pick<PublishedPageRecord, "botId" | "person" | "visibility" | "title"> | null;
+  page(pageId: string): Pick<PublishedPageRecord, "botId" | "person" | "visibility" | "title" | "source"> | null;
   /** The owner-only pages' files, which a link's copy is taken from. */
   files: Pick<PublishedPageFiles, "list" | "read">;
 } & PublicLinkRules) {
@@ -155,14 +157,17 @@ export function createPublicLinks(deps: {
   const pendingCopies = new PublishedPageFiles(join(deps.dataDir, "public-pages-pending"));
   const file = join(deps.dataDir, "public-links.json");
   let entries: Entry[] = [];
+  let closed: Closed[] = [];
   try {
     const parsed = JSON.parse(readFileSync(file, "utf8")) as { version?: unknown; links?: unknown };
     if (parsed.version === 1 && Array.isArray(parsed.links)) entries = (parsed.links as Array<Entry | null>).filter(usable);
+    const down = (parsed as { closed?: unknown }).closed;
+    if (parsed.version === 1 && Array.isArray(down)) closed = (down as Array<Closed | null>).filter((one): one is Closed => typeof one?.source === "string");
   } catch { /* none yet, or unreadable: no link answers */ }
 
   const save = () => {
     mkdirSync(dirname(file), { recursive: true });
-    writeFileAtomic(file, JSON.stringify({ version: 1, links: entries }), { mode: 0o600 });
+    writeFileAtomic(file, JSON.stringify({ version: 1, links: entries, ...(closed.length ? { closed } : {}) }), { mode: 0o600 });
   };
   const entryOf = (pageId: string) => entries.find((each) => each.pageId === pageId);
   const emit = (action: PublicLinkEvent["action"], entry: Entry, person: string) => {
@@ -226,7 +231,15 @@ export function createPublicLinks(deps: {
     };
   };
 
+  const sameSource = (one: Closed, other: Closed) => one.botId === other.botId && one.person === other.person && one.source === other.source;
+  const sourceOf = (pageId: string): Closed | null => {
+    const page = deps.page(pageId);
+    return page?.person ? { botId: page.botId, person: page.person, source: page.source } : null;
+  };
+
   const drop = (entry: Entry, person: string) => {
+    const down = entry.link ? sourceOf(entry.pageId) : null;
+    if (down && !closed.some((one) => sameSource(one, down))) closed = [...closed, down].slice(-1_000);
     entries = entries.filter((each) => each !== entry);
     save();
     approvedCopies.remove(entry.pageId);
@@ -300,6 +313,9 @@ export function createPublicLinks(deps: {
       entry.link = { title: pending.title, live: pending.live, files: pending.files, token: before?.token ?? newToken(), expiresAt: expiryFor(pending.days),
         approvedBy: person!, visits: before?.visits ?? 0, ...(before?.lastVisitAt ? { lastVisitAt: before.lastVisitAt } : {}) };
       delete entry.pending;
+      // A person confirmed it again, so what was once taken down is open.
+      const down = sourceOf(pageId);
+      if (down) closed = closed.filter((one) => !sameSource(one, down));
       save();
       pendingCopies.remove(pageId);
       emit(before ? "updated" : "created", entry, person!);
@@ -327,6 +343,47 @@ export function createPublicLinks(deps: {
       } catch (error) {
         console.error("pages: public link refresh failed", error);
       }
+    },
+
+    /** Why a mandate could not make or renew a link for this long; null when it could. */
+    mandateRefusal(person: string, days: number | null): PublicLinkRefusal | null {
+      return !enabled() ? "off" : !allowed(person) ? "not-allowed" : !validDays(days) ? "days" : null;
+    },
+
+    /** An automation's mandate publishes or renews its page's link: the files as they are now, with no card. `create`
+     * false only renews. A link taken down or past its date is never made again, and a link lasting longer than the
+     * mandate allows is left as it is. `source` is what the mandate named: a page another source has since taken over is
+     * not shown. */
+    byMandate(pageId: string, grant: { person: string; days: number | null; create: boolean; source: string }): { ok: true } | Refused | { ok: false; reason: "closed" } {
+      const { person, days } = grant;
+      const refused = links.mandateRefusal(person, days);
+      if (refused) return { ok: false, reason: refused };
+      const page = theirs(pageId, person), entry = entryOf(pageId), link = entry?.link;
+      if (!page || (entry && entry.person !== person)) return { ok: false, reason: "not-found" };
+      if (link && (expired(link) || (days !== null && (link.expiresAt === null || link.expiresAt > expiryFor(days)!)))) return { ok: false, reason: "closed" };
+      const source = sourceOf(pageId);
+      if (source?.source !== grant.source) return { ok: false, reason: "not-found" };
+      if (!link && (!grant.create || closed.some((one) => source && sameSource(one, source)))) return { ok: false, reason: "closed" };
+      const files = snapshot(pageId);
+      if (!files) return { ok: false, reason: "limit" };
+      keep(approvedCopies, pageId, files);
+      const kept: Entry = entry ?? { pageId, botId: page.botId, person };
+      // Never `live`: only the next run the mandate covers renews it.
+      kept.link = { live: false, token: newToken(), expiresAt: expiryFor(days), approvedBy: person, visits: 0, ...link, title: page.title, files: files.map((each) => each.path) };
+      if (!entry) entries = [...entries, kept];
+      save();
+      emit(link ? "updated" : "created", kept, person);
+      return { ok: true };
+    },
+
+    /** Drops a request nobody will confirm, and its frozen copy. */
+    discard(pageId: string, requestId: string): void {
+      const entry = entryOf(pageId);
+      if (!entry || entry.pending?.id !== requestId) return;
+      delete entry.pending;
+      if (!entry.link) entries = entries.filter((each) => each !== entry);
+      save();
+      pendingCopies.remove(pageId);
     },
 
     /** The person changes how long it stays, counted from now. Lengthening takes the switch and the permission. */

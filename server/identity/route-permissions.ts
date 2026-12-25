@@ -92,6 +92,9 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET", "PUT"], "/api/org/units/:id/context"),
   base(["PUT"], "/api/org/units/:id/coordinator"),
   need("org.manage", "/api/org/reach", ["PUT"]),
+  base(["GET", "PUT"], "/api/org/units/:id/pause"),
+  base(["GET", "PUT"], "/api/org/units/:id/defaults"),
+  base(["GET"], "/api/org/units/:id/gains"),
 
   need("people.manage", "/api/identity/people/*"),
   need("people.manage", "/api/identity/invites/*"),

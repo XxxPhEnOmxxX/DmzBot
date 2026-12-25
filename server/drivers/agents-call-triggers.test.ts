@@ -187,3 +187,28 @@ describe("a schedule's script in the trigger tool", () => {
     expect(calls).toEqual([]);
   });
 });
+
+describe("the mandate of an automation", () => {
+  const mandate = { classes: ["send-pay"] };
+  const created = { ok: true, status: 201, body: { state: "applied", resultId: "t-1", mandateNote: "A card asks." } };
+
+  it("goes with a create of every kind, and the answer says what became of it", async () => {
+    for (const args of [
+      { when: "webhook" }, { when: "schedule", schedule: { type: "daily", time: "09:00" } }, { when: "limit_reset" }, { when: "app_event", app: "gmail", event: "X" },
+    ]) {
+      const { calls, context: ctx } = context({ response: created });
+      const result = await callTool("trigger", { action: "create", name: "A", instructions: "B", mandate, ...args }, ctx);
+      expect(calls[0]!.body).toMatchObject({ action: "create", mandate });
+      expect(result.text).toContain("A card asks.");
+    }
+  });
+
+  it("changes alone on update, and goes with no other action", async () => {
+    const asks = context({ response: { ok: true, status: 201, body: { state: "asks", mandate: "asks" } } });
+    expect((await callTool("trigger", { action: "update", trigger_id: "t-1", mandate }, asks.context)).text).toMatch(/card.*do not say it is done/i);
+    expect(asks.calls[0]!.body).toMatchObject({ action: "update", changes: {}, mandate });
+    const refused = context();
+    expect((await callTool("trigger", { action: "pause", trigger_id: "t-1", mandate }, refused.context)).isError).toBe(true);
+    expect(refused.calls).toEqual([]);
+  });
+});

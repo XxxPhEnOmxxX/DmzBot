@@ -17,6 +17,7 @@ export const CHAT_NOTICE = {
   "chat.notice.linkPaused": "Link paused: {from} to {to}. To resume it, just ask me.",
   "chat.notice.linkResumed": "Link resumed: {from} may {why} to {to}. To undo it, just ask me.",
   "chat.notice.linkReads": "{from} can now also READ, through my answers: {why}. Nothing is written or sent. To stop it, just ask me.",
+  "chat.notice.linkMemory": "{from} can now also get answers that use what you told me. What I already answered stays in that conversation, even after you stop it. To stop it, just ask me.",
   "chat.notice.linkEnded": "Link undone: {from} to {to}.",
   "chat.notice.linkNews": "{text}",
   "chat.notice.part.linkAsk": "send questions",

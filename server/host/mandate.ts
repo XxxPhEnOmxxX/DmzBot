@@ -3,8 +3,9 @@
 // nothing about the mandate themselves.
 // Security invariants: it only narrows; no permission is saved; anything it cannot decide is a refusal.
 import { randomUUID } from "node:crypto";
+import { resolve } from "node:path";
 
-import { mandateSchema, type ActionAsk, type Mandate, type MandateAnswer, type MandateRefusal, type Peer, type SettledAnswer, type TurnRef, type UnattendedTurn, type WorkSubject } from "../../shared/mandate.ts";
+import { mandateSchema, type ActionAsk, type Mandate, type MandateAnswer, type PageAnswer, type MandateRefusal, type Peer, type SettledAnswer, type TurnRef, type UnattendedTurn, type WorkSubject } from "../../shared/mandate.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import type { AuditEntry } from "../identity/audit.ts";
 import { DRAFT_TOOL } from "../read-and-draft.ts";
@@ -13,6 +14,7 @@ import type { AutomationLog, WorkEvent } from "./automation-log.ts";
 import { createMandateFile, createPendingFile, type PendingAction } from "./mandate-store.ts";
 
 const WAIT_MINUTES = 24 * 60;
+const PAGE_TOOL = "publish_page";
 const NOTHING: Mandate = { classes: [], native: "refused", outside: "refuse" };
 
 const MESSAGES: Record<MandateRefusal, string> = {
@@ -66,7 +68,7 @@ export type LinkSource = (turn: TurnRef) => WorkSubject | undefined;
 /** Whether `next` lets the automation do nothing that `was` did not. */
 export function narrows(next: Mandate, was: Mandate): boolean {
   const within = <T>(some: readonly T[] | undefined, all: readonly T[] | undefined) => (some ?? []).every((one) => all?.some((other) => JSON.stringify(other) === JSON.stringify(one)));
-  return within(next.classes, was.classes) && within(next.mayAsk, was.mayAsk) && within(next.overrides, was.overrides)
+  return within(next.classes, was.classes) && within(next.mayAsk, was.mayAsk) && within(next.overrides, was.overrides) && within(next.publicPages, was.publicPages)
     && (next.native === "refused" || was.native === "free")
     && (next.outside === "refuse" || (was.outside === "wait" && (next.waitMinutes ?? WAIT_MINUTES) <= (was.waitMinutes ?? WAIT_MINUTES)));
 }
@@ -168,12 +170,12 @@ export function createMandate(deps: MandateDeps) {
     return { kind: "allow" };
   }
 
-  function open(action: ActionAsk, item: AutomationItem, subject: WorkSubject, reason: PendingAction["reason"], runId: string | undefined): MandateAnswer {
+  function open(action: ActionAsk, item: AutomationItem, subject: WorkSubject, reason: PendingAction["reason"], runId: string | undefined, page?: PendingAction["page"]): MandateAnswer {
     const at = now(), responsible = item.createdBy!;
     const pending: PendingAction = {
       id: randomUUID(), botId: action.botId, threadId: action.threadId, generation: action.generation, cls: action.cls, tool: action.tool,
       ...(action.server === undefined ? {} : { server: action.server }), ...(action.target === undefined ? {} : { target: action.target }),
-      subject, responsible, ...(runId === undefined ? {} : { runId }), reason, state: "waiting", at, expiresAt: at + (current(item).waitMinutes ?? WAIT_MINUTES) * 60_000,
+      subject, responsible, ...(runId === undefined ? {} : { runId }), ...(page ? { page } : {}), reason, state: "waiting", at, expiresAt: at + (current(item).waitMinutes ?? WAIT_MINUTES) * 60_000,
     };
     pendings.add(pending);
     record("mandate-waiting", pending, action.threadId, action.cls, action.tool, reason);
@@ -219,6 +221,9 @@ export function createMandate(deps: MandateDeps) {
     clearTimeout(clocks.get(pending.id));
     clocks.delete(pending.id);
     pendings.settle(pending.id, state);
+    if (pending.page) {
+      try { pageSettled(pending.page, pending.responsible, state === "allowed"); } catch (error) { console.error("mandate: could not settle a page", error); }
+    }
     record("mandate-answered", pending, pending.threadId, pending.cls, pending.tool, state);
     for (const done of waiters.get(pending.id) ?? []) done(answerOf({ ...pending, state }));
     waiters.delete(pending.id);
@@ -235,6 +240,28 @@ export function createMandate(deps: MandateDeps) {
   }
   for (const pending of pendings.all()) if (pending.state === "waiting") arm(pending);
 
+  let pageSettled: (page: NonNullable<PendingAction["page"]>, person: string, allowed: boolean) => void = () => {};
+  const mayPublish = (person: string) => has(person, "publish.create");
+
+  /** The automation behind a turn, for a public page. */
+  function pageAsk(turn: TurnRef, page: { person: string | undefined; source: string; roots: readonly string[] }): PageAnswer {
+    const found = behind(turn);
+    if (!found) return { kind: "not-unattended" };
+    const outsideFor = (reason: MandateRefusal, wait = false): PageAnswer => ({ kind: "outside", reason, wait });
+    const { item, subject } = found;
+    if (subject?.kind === "link") return outsideFor("outside-link");
+    if (!item || !subject) return outsideFor("unknown-mandate");
+    const person = item.createdBy;
+    if (!person || person !== page.person || !mayPublish(person) || !mayAuthorise(person, turn.botId)
+      || deps.authority.blocked(subject.kind as Parameters<MandateDeps["authority"]["blocked"]>[0], item)) return outsideFor("responsible-lacks");
+    if (deps.confined(item.id)) return outsideFor("outside-mandate");
+    const mandate = current(item), wait = mandate.outside === "wait";
+    if (deps.botAsksBeforeSending(turn.botId)) return outsideFor("bot-rule", wait);
+    // Security: the named path as written, never what it points at, so a link put there later reaches nothing.
+    const entry = mandate.publicPages?.find((one) => one.bot === turn.botId && page.roots.some((root) => resolve(root, one.source) === page.source));
+    return entry ? { kind: "allow", automation: item.id, days: entry.days } : outsideFor("outside-mandate", wait);
+  }
+
   /** Throws what `give` would, and changes nothing. */
   function check(id: string, asked: Mandate, by: { person: string; unattended: boolean }) {
     const mandate = mandateSchema.parse(asked);
@@ -247,6 +274,10 @@ export function createMandate(deps: MandateDeps) {
       const classes = mandate.classes.length > 0 || mandate.overrides?.some((one) => one.cls === "read");
       if (classes && !bots.every((botId) => mayAuthorise(by.person, botId))) throw forbidden("Letting this run alone needs the bots.trust permission, or that the bot is your own agent.");
       if (mandate.native === "free" && !bots.every((botId) => mayFree(by.person, botId))) throw forbidden("Commands, files and the browser alone need the bots.trust permission.");
+      for (const page of mandate.publicPages ?? []) {
+        if (!bots.includes(page.bot)) throw forbidden("A public page is of a bot this automation runs.");
+        if (!mayPublish(by.person) || !mayAuthorise(by.person, page.bot)) throw forbidden("A public page needs the permission to publish pages, and to let this run alone.");
+      }
     }
     return { mandate, subject };
   }
@@ -254,6 +285,14 @@ export function createMandate(deps: MandateDeps) {
   return {
     unattended,
     ask,
+    /** Whether commands, files and the browser are free to this turn's automation; null when a person asked for it.
+     * Records nothing: a turn's level is chosen with it, before anything is asked. */
+    nativeFree(turn: TurnRef): boolean | null {
+      const found = behind(turn);
+      if (!found) return null;
+      const { item, subject } = found;
+      return Boolean(item && subject && subject.kind !== "link" && !outside(item, subject, { ...turn, cls: "native", tool: "native" }));
+    },
     settled(pendingId: string): Promise<SettledAnswer> {
       const pending = pendings.get(pendingId);
       if (!pending) return Promise.resolve(refuse("unknown-mandate"));
@@ -307,9 +346,34 @@ export function createMandate(deps: MandateDeps) {
     askPeer(turn: TurnRef, _to: Peer): MandateAnswer {
       return behind(turn) ? refuse("outside-link") : { kind: "not-unattended" };
     },
-    /** Extension point (ADR 0026, proposed): publishing or updating one public page. Refuses until then. */
-    askPage(turn: TurnRef, _page: string): MandateAnswer {
-      return behind(turn) ? refuse("outside-mandate") : { kind: "not-unattended" };
+    /** Publishing or updating one public page with nobody watching (ADR 0026). `source` is the file or folder as the
+     * server resolved it, `roots` the bot's folders, resolved too. */
+    askPage: pageAsk,
+    pageRefused(turn: TurnRef, reason: MandateRefusal): void {
+      const about = unattended(turn);
+      if (about) record("mandate-refused", about, turn.threadId, "send-pay", PAGE_TOOL, reason);
+    },
+    /** A page went public, or its public copy changed, under the mandate. */
+    pagePublished(turn: TurnRef): void {
+      const about = unattended(turn);
+      if (!about?.subject) return;
+      deps.log.record({
+        at: now(), type: "data-egress", subject: about.subject, threadId: turn.threadId, cls: "send-pay", tool: PAGE_TOOL, needsAttention: false,
+        ...(about.responsible ? { responsible: about.responsible } : {}), ...(about.runId ? { runId: about.runId } : {}),
+      });
+    },
+    /** Whether this page already waits for its person, so a later run does not change the copy they will see. */
+    pageWaits: (pageId: string): boolean => pendings.all().some((one) => one.state === "waiting" && one.page?.pageId === pageId),
+    waitForPage(turn: TurnRef, page: NonNullable<PendingAction["page"]>, title: string, reason: MandateRefusal): void {
+      const found = behind(turn);
+      if (!found?.item?.createdBy || !found.subject) return;
+      const kept = reason === "bot-rule" || reason === "responsible-lacks" ? reason : "outside-mandate";
+      open({ ...turn, cls: "send-pay", tool: PAGE_TOOL, target: title }, found.item, found.subject, kept, deps.runOf(turn.threadId, turn.generation), page);
+    },
+    onPageSettled(settle: typeof pageSettled): void {
+      pageSettled = settle;
+      // A no or an expiry that came before this was set still drops its copy.
+      for (const one of pendings.all()) if (one.page && (one.state === "refused" || one.state === "expired")) settle(one.page, one.responsible, false);
     },
     registerLinkSource(source: LinkSource): void { linkOf = source; },
   };

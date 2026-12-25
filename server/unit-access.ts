@@ -11,7 +11,7 @@ export type Grouped = { unitId?: string; unitSubgroups?: boolean; hidden?: boole
 export interface UnitAccessSource {
   /** The structure as it is now (identity/org.ts): the same object until something changes. */
   read(): {
-    units: ReadonlyMap<string, { parentId: string | null; defaultLevel: "view" | "chat"; archived: boolean }>;
+    units: ReadonlyMap<string, { parentId: string | null; defaultLevel: "view" | "chat"; archived: boolean; name?: string }>;
     people: ReadonlyMap<string, ReadonlyMap<string, "member" | "responsible">>;
   };
   /** The ids of the active people. */
@@ -28,6 +28,12 @@ let built: { structure: object; active: ReadonlySet<string>; byBot: Map<string, 
 export function configureUnitAccess(next: UnitAccessSource | null): void {
   source = next;
   built = null;
+}
+
+/** The name of a group that is there now; null otherwise. */
+export function unitName(unitId: string): string | null {
+  const unit = source?.read().units.get(unitId);
+  return unit && !unit.archived ? unit.name ?? "" : null;
 }
 
 /** By person key, which is what a bot's sharing names on a server. */
@@ -62,4 +68,18 @@ export function unitPeople(bot: Grouped): ReadonlyMap<string, BotAccessLevel> {
     }
   }
   return levels;
+}
+
+/** Who reads the group's room (ADR 0014, item 3.1): its own people and who answers for it from above, by person key. */
+export function unitReaders(unitId: string): string[] {
+  if (!source) return [];
+  const { units, people } = source.read(), active = source.active();
+  if (!units.get(unitId) || units.get(unitId)!.archived) return [];
+  const readers = new Set<string>();
+  for (let id: string | null = unitId; id !== null; id = units.get(id)?.parentId ?? null) {
+    for (const [personId, role] of people.get(id) ?? []) {
+      if (active.has(personId) && (id === unitId || role === "responsible")) readers.add(personKeyOf(personId));
+    }
+  }
+  return [...readers];
 }

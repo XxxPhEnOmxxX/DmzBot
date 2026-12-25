@@ -34,7 +34,8 @@ const KINDS: Array<{ kind: Kind; titleKey: LocaleKey; hintKey: LocaleKey }> = [
   { kind: "term", titleKey: "teamMemory.kind.terms", hintKey: "teamMemory.kind.termsHint" },
 ];
 
-export function TeamMemoryDialog({ section, label, onClose }: { section: string; label: string; onClose: () => void }) {
+/** `unit`: a group's memory, by its id, instead of a department's. */
+export function TeamMemoryDialog({ section, unit, label, onClose }: { section: string; unit?: string; label: string; onClose: () => void }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [loadedIds, setLoadedIds] = useState<string[]>([]);
@@ -45,7 +46,7 @@ export function TeamMemoryDialog({ section, label, onClose }: { section: string;
   const generation = useRef(0);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<{ kind: Kind; name: string; detail: string }>({ kind: "term", name: "", detail: "" });
-  const query = `section=${encodeURIComponent(section)}`;
+  const query = unit ? `unit=${encodeURIComponent(unit)}` : `section=${encodeURIComponent(section)}`;
 
   const load = useCallback(async () => {
     const requestGeneration = ++generation.current;
@@ -154,11 +155,11 @@ export function TeamMemoryDialog({ section, label, onClose }: { section: string;
             <div className="flex items-center gap-2">
               <Brain size={19} className="text-accent" />
               <h2 id="team-memory-title" className="text-[20px] font-semibold tracking-[-0.01em] text-ink">
-                {t("teamMemory.title", { name: label })}
+                {t(unit ? "teamMemory.groupTitle" : "teamMemory.title", { name: label })}
               </h2>
             </div>
             <p className="mt-1.5 max-w-[560px] text-[13px] leading-relaxed text-ink-secondary">
-              {t("teamMemory.description")}
+              {t(unit ? "teamMemory.groupDescription" : "teamMemory.description")}
             </p>
           </div>
           <button

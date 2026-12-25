@@ -5,7 +5,7 @@ export interface McpChangeRequest {
   requestId: string;
   botId: string;
   threadId: string;
-  action: "enable" | "update" | "remove" | "release" | "release_address";
+  action: "enable" | "update" | "remove" | "release" | "release_address" | "classify";
   /** A server's name, "app:<slug>", or the address of a release_address. */
   name: string;
   /** A release's bots, by id; ["all"] for every bot. */

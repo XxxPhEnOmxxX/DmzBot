@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { turnOnWithMandate } from "@/components/mandate/MandateDialog";
 import { Clock, Plus } from "lucide-react";
 
 import { cn } from "@/lib/cn";
@@ -26,7 +27,11 @@ function BotRoutineEditor({ bot, editing, onClose }: { bot: Bot; editing: Editin
 
 function useToggleRoutine() {
   const dispatch = useStoreDispatch();
-  return (routine: Routine) => dispatch({ type: "updateRoutine", routineId: routine.id, patch: { enabled: !routine.enabled } });
+  return (routine: Routine) => {
+    const flip = () => dispatch({ type: "updateRoutine", routineId: routine.id, patch: { enabled: !routine.enabled } });
+    if (routine.enabled) flip();
+    else void turnOnWithMandate(routine.id, routine.name, flip);
+  };
 }
 
 function RoutinesSurface({ children }: { children: ReactNode }) {
