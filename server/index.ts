@@ -98,7 +98,7 @@ import { createCloudRoutineAuthors } from "./cloud-lending.ts";
 import { createLoadNetwork } from "./host/load-network.ts"; import { dataFiles } from "./data/files.ts"; import { createDataRoutes } from "./data/routes.ts"; import { roomViewing } from "./data/room-viewing.ts";
 import { DataSheetRegistry } from "./data/sheet.ts"; import { createDataLayer } from "./data/layer.ts"; import { dataFolders } from "./data/folders.ts";
 import { DataFailure } from "./data/types.ts";
-import { belongsToComputer, TeamComputers, teamComputerOwner, type TeamComputerRecord } from "./team-computers.ts"; import { unitName } from "./unit-access.ts"; import { holdsTeamTools, manages, OUTSIDE_BRANCH } from "./unit-chief.ts"; import { withGroupPeople } from "./group-mention-people.ts";
+import { belongsToComputer, TeamComputers, teamComputerOwner, type TeamComputerRecord } from "./team-computers.ts"; import { unitName } from "./unit-access.ts"; import { coordinates, holdsTeamTools, manages, OUTSIDE_BRANCH } from "./unit-chief.ts"; import { withGroupPeople } from "./group-mention-people.ts";
 import { isEffortLevel, offeredEffortLevels, type CardAnswerer, type SignedInSessionResponse, type ResolvedSender, type ServerFrame, type SignInRequestCardData, type WireBot, type WireGroup, type WireTask } from "../shared/wire.ts";
 import { newRoomName, newRoomResponder } from "../shared/new-room.ts";
 import { isPersistentQuestionCard } from "../shared/ask-question.ts";
@@ -11156,7 +11156,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const chief = store.bot(internalCapability.botId)!;
         const owner = connectorThread(chief.id, internalCapability.threadId);
         if (!owner) return json(res, 403, { error: "Source conversation no longer belongs to the Chief" });
-        const proposed = await teamSetupRequests.submit({ botId: chief.id, threadId: internalCapability.threadId, plan: parsed.data.plan,
+        const own = orgSetup.groupedCreation.ownGroup(internalCapability, parsed.data.plan); if ("error" in own) return json(res, own.status!, { error: own.error }); const proposed = await teamSetupRequests.submit({ botId: chief.id, threadId: internalCapability.threadId, plan: parsed.data.plan, ...own,
           canCommit: () => internalCapabilityIsActive(internalCapability),
           ...(owner.group ? { from: { botId: chief.id, name: chief.name, color: chief.color } } : {}) });
         if (proposed.state === "applied" || proposed.state === "pending") appendDecision(DATA_DIR, { threadId: internalCapability.threadId, requestId: proposed.requestId, botId: chief.id,
@@ -11792,7 +11792,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (!owner) {
           return json(res, 403, { error: "source conversation does not belong to sender" });
         }
-        if (!chiefLevel(chief)) {
+        if (!holdsTeamTools(chief)) {
           return json(res, 403, { error: "only a section's Chief of Staff can create operator bots" });
         }
         if (internalCapability.createdBots >= MAX_CREATED_BOTS_PER_TURN) {
@@ -11815,7 +11815,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (instructions.length > MAX_CREATED_BOT_INSTRUCTIONS) {
           return json(res, 400, { error: `instructions must be at most ${MAX_CREATED_BOT_INSTRUCTIONS} characters; these are ${instructions.length}. Shorten them to what this bot does and how it works, or create it with propose_team_setup, where soul takes up to ${BOT_PROFILE_LIMITS.soul} bytes.` });
         }
-        const placed = body.group === undefined ? null : orgSetup.groupedCreation.forChief(internalCapability, body.group); if (placed && "error" in placed) return json(res, placed.status!, { error: placed.error }); const asked = body.modelSelection ?? placed?.modelSelection; let selection: ModelSelection;
+        const placed = orgSetup.groupedCreation.forCreate(internalCapability, body.group); if (placed && "error" in placed) return json(res, placed.status!, { error: placed.error }); const asked = body.modelSelection ?? placed?.modelSelection; let selection: ModelSelection;
         if (asked === undefined) {
           const copied = fields.modelSelection && checkedModelSelection(fields.modelSelection, undefined, true); selection = copied && copied.ok && !validateModelProposal(copied.selection) ? copied.selection : await defaultSelection();
         } else {
@@ -11830,7 +11830,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           cwd = checkedCwd.cwd ?? undefined;
         }
         // Discovery can yield; check current authority and capacity again before writing.
-        if (store.bot(chief.id) !== chief || chief.hidden || !chiefLevel(chief) || !connectorThread(chief.id, fromThreadId)) {
+        if (store.bot(chief.id) !== chief || chief.hidden || !holdsTeamTools(chief) || !connectorThread(chief.id, fromThreadId)) {
           return json(res, 403, { error: "only an active Chief of Staff can create operator bots" });
         }
         if (internalCapability.createdBots >= MAX_CREATED_BOTS_PER_TURN) {
@@ -11893,14 +11893,14 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       if (method === "POST" && (path === "/api/internal/create-room" || path === "/api/internal/manage-room")) {
         const body = await readInternalBody();
         const chief = store.bot(internalCapability.botId)!;
-        if (chief.hidden || !chiefLevel(chief) || !connectorThread(chief.id, internalCapability.threadId)) {
+        if (chief.hidden || !holdsTeamTools(chief) || !connectorThread(chief.id, internalCapability.threadId)) {
           return json(res, 403, { error: "only an active section Chief of Staff can manage rooms" });
         }
         if (!body || typeof body !== "object" || Array.isArray(body)) {
           return json(res, 400, { error: "room request must be a JSON object" });
         }
         // A Chief gathers only bots it can reach; which department a room is filed in is the person's choice.
-        const allowedIds = new Set([chief.id, ...reachablePeers(store.bots, chief).map((bot) => bot.id)]);
+        const allowedIds = new Set([chief.id, ...reachablePeers(store.bots, chief).filter((bot) => chiefLevel(chief) || coordinates(chief, bot)).map((bot) => bot.id)]);
         const allowedRoster = (ids: string[]) => ids.includes(chief.id) && ids.every((id) => allowedIds.has(id));
         if (body.section !== undefined && (typeof body.section !== "string" || sectionKey(body.section) !== sectionKey(chief.section))) {
           return json(res, 403, { error: "rooms stay in your own department; ask the person to move them" });
