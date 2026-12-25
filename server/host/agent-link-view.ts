@@ -1,0 +1,72 @@
+// What the web's reading of the links between agents (server/routes/agent-links.ts) takes from this server.
+import { LINK_ROUNDS } from "../agent-links/turn.ts";
+import { linkViews } from "../agent-links/view.ts";
+import { defaultBotPerson } from "../../shared/default-bot.ts";
+import type { AgentLinkStore } from "../identity/agent-links.ts";
+import type { PeopleDirectory } from "../identity/people-directory.ts";
+import { personKey } from "../person-key.ts";
+import { createAgentLinkRoutes } from "../routes/agent-links.ts";
+import type { RouteHandler } from "../routes/pass.ts";
+import type { BotRecord, TaskRecord } from "../store.ts";
+import { linkFacts, type LinkFactsDeps } from "./agent-link-facts.ts";
+import type { WorkLine } from "./automation-log.ts";
+
+export interface AgentLinkViewHostDeps {
+  store: Pick<AgentLinkStore, "list" | "policy" | "rounds">;
+  people: Pick<PeopleDirectory, "everyone" | "canManageBots">;
+  manages?: LinkFactsDeps["manages"];
+  appHeld?: LinkFactsDeps["appHeld"];
+  /** Reads a person's connected apps, so a release is judged by what they hold now. */
+  readApps?(personKey: string): Promise<void>;
+  bots(): readonly BotRecord[];
+  tasks(botId: string): readonly Pick<TaskRecord, "threadId" | "openedBy" | "createdAt">[];
+  /** When the last message of a conversation was written. */
+  lastAt(threadId: string): number | undefined;
+  events(): readonly WorkLine[];
+}
+
+export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps): RouteHandler {
+  const facts = linkFacts({ people: deps.people, bot: (id) => deps.bots().find((one) => one.id === id), manages: deps.manages, appHeld: deps.appHeld });
+
+  /** The newest conversation that answers each link. */
+  const conversations = () => {
+    const found = new Map<string, { botId: string; threadId: string; lastAt?: number; createdAt: number }>();
+    for (const bot of deps.bots()) {
+      for (const task of deps.tasks(bot.id)) {
+        const linkId = task.openedBy?.kind === "link" ? task.openedBy.linkId : undefined;
+        if (!linkId || (found.get(linkId)?.createdAt ?? -1) >= task.createdAt) continue;
+        found.set(linkId, { botId: bot.id, threadId: task.threadId, lastAt: deps.lastAt(task.threadId), createdAt: task.createdAt });
+      }
+    }
+    return found;
+  };
+
+  const refusals = (linkId: string) => {
+    const lines = deps.events().filter((one) => one.type === "gate-refused" && one.subject.kind === "link" && one.subject.id === linkId);
+    if (!lines.length) return null;
+    const last = lines.reduce((a, b) => (b.at > a.at ? b : a));
+    return { count: lines.reduce((sum, one) => sum + one.count, 0), lastAt: last.at, ...(last.tool ? { tool: last.tool } : {}) };
+  };
+
+  return createAgentLinkRoutes({
+    async views(auth) {
+      const key = auth.kind === "session" ? personKey(auth.session) : null;
+      const viewer = deps.people.everyone().find((person) => person.key === key && person.state === "active");
+      if (!viewer) return null;
+      const links = deps.store.list();
+      const granters = new Set(links.filter((link) => link.released.sources?.length).map((link) => facts.keyOfPerson(link.grantedBy ?? "")));
+      for (const granter of granters) if (granter) await deps.readApps?.(granter);
+      const answering = conversations();
+      const bot = (id: string) => deps.bots().find((one) => one.id === id);
+      return {
+        links: linkViews(links, viewer.id, {
+          facts, policy: deps.store.policy(), rounds: deps.store.rounds() ?? LINK_ROUNDS, now: Date.now(),
+          nameOfPerson: (id) => deps.people.everyone().find((person) => person.id === id)?.name ?? null,
+          botName: (id) => { const one = bot(id); return one && !defaultBotPerson(one) ? one.name : null; },
+          conversation: (link) => answering.get(link.id) ?? null,
+          refusals,
+        }),
+      };
+    },
+  });
+}

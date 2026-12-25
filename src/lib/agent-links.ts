@@ -1,0 +1,66 @@
+// The links between agents as the web reads them (GET /api/agent-links, 2026-12-13-14) and the words of one row.
+import { useCallback, useEffect, useState } from "react";
+
+import { useIdentity } from "@/identity/use-identity";
+import { api } from "@/state/api";
+import type { LocaleKey } from "@/locales";
+import type { LinkView, LinkViewEnd, LinkViews } from "../../shared/agent-link-view";
+import { intlLocale, t } from "./i18n";
+import { relativeTime } from "./memory";
+
+export interface AgentLinksState {
+  links: LinkView[];
+  status: "off" | "loading" | "ready" | "failed";
+  reload(): void;
+}
+
+/** Only a server with accounts has links; `wanted` false asks nothing. */
+export function useAgentLinks(wanted = true): AgentLinksState {
+  const on = useIdentity().status === "server" && wanted;
+  const [state, setState] = useState<Pick<AgentLinksState, "links" | "status">>({ links: [], status: "loading" });
+  const load = useCallback(async () => {
+    try {
+      const { links } = await api<LinkViews>("/api/agent-links");
+      setState({ links, status: "ready" });
+    } catch {
+      setState({ links: [], status: "failed" });
+    }
+  }, []);
+  useEffect(() => { if (on) void load(); }, [on, load]);
+  const reload = useCallback(() => { setState({ links: [], status: "loading" }); void load(); }, [load]);
+  return on ? { ...state, reload } : { links: [], status: "off", reload };
+}
+
+/** The links one bot's panel shows: the person's own, on their own agent; on a shared bot, those it is an end of. */
+export function linksOfBot(links: readonly LinkView[], bot: { id: string }, ownAgent: boolean): LinkView[] {
+  const at = (end: LinkViewEnd) => (ownAgent ? end.kind === "person" && end.mine : end.botId === bot.id);
+  return links.filter((link) => link.side === "mine" && (at(link.from) || at(link.to)));
+}
+
+export const endName = (end: LinkViewEnd): string => (end.kind === "person" && end.mine ? t("agentLinks.you") : end.name);
+
+export function standingWords({ standing }: LinkView): string {
+  if (standing.status === "pending") return t(standing.reason === "awaiting-admin" ? "agentLinks.standing.awaitingAdmin" : "agentLinks.standing.awaitingGrant");
+  if (standing.status === "paused") {
+    const reasons = { paused: "agentLinks.standing.paused", policy: "agentLinks.standing.pausedPolicy", "no-coordinator": "agentLinks.standing.pausedCoordinator", grantor: "agentLinks.standing.pausedGrantor" } as const;
+    return t(reasons[standing.reason]);
+  }
+  return t(standing.status === "expired" ? "agentLinks.standing.expired" : "agentLinks.standing.active");
+}
+
+const APPS: Record<string, LocaleKey> = { googlecalendar: "agentLinks.app.googlecalendar", gmail: "agentLinks.app.gmail" };
+
+/** What the link lets and what happened on it, one line. */
+export function linkFactsLine(link: LinkView): string {
+  const parts = [t("agentLinks.can", { list: link.can.map((ability) => t(`agentLinks.can.${ability}` as const)).join(", ") })];
+  if (link.reads.length) parts.push(t("agentLinks.reads", { list: link.reads.map((app) => (APPS[app] ? t(APPS[app]) : app)).join(", ") }));
+  parts.push(link.rounds === 1 ? t("agentLinks.rounds.one") : t("agentLinks.rounds.other", { count: link.rounds }));
+  if (link.expiresAt !== null) parts.push(t("agentLinks.until", { date: new Date(link.expiresAt).toLocaleDateString(intlLocale(), { month: "short", day: "numeric" }) }));
+  if (link.lastUsedAt !== undefined) parts.push(t("agentLinks.lastUsed", { when: relativeTime(link.lastUsedAt) }));
+  if (link.refusals) {
+    const when = relativeTime(link.refusals.lastAt);
+    parts.push(link.refusals.count === 1 ? t("agentLinks.refused.one", { when }) : t("agentLinks.refused.other", { count: link.refusals.count, when }));
+    if (link.refusals.tool) parts.push(t("agentLinks.refusedTool", { tool: link.refusals.tool }));
+  }
+  return parts.join(" · ");
+}
