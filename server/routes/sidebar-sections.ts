@@ -33,8 +33,6 @@ export interface SidebarSectionRouteDeps {
   wireBot(bot: BotRecord): WireBot;
   /** The same filter the live department list (the `sections` frame) applies to this caller. */
   visibleFor(auth: RequestAuth): Pick<VisibleSet, "sections" | "everything" | "member">;
-  /** A department was renamed (`to`) or deleted (null): what is kept about it by name follows. */
-  renamed?(from: string, to: string | null): void;
   /** Broadcasts updated department coordination metadata to live sessions. */
   broadcastDepartmentMeta?(): void;
   /** Whether this session may change the department: the owner or an admin
@@ -107,7 +105,6 @@ export function createSidebarSectionRoutes(deps: SidebarSectionRouteDeps): Route
       }
       const error = nextName === null ? store.deleteSection(section) : store.renameSection(section, nextName);
       if (error) return json(res, error === "No such department" ? 404 : 409, storeRefusal(error));
-      deps.renamed?.(section, nextName);
       deps.broadcastDepartmentMeta?.();
       if (nextName) deps.syncDefaultGroups?.(nextName);
       return json(res, 200, { sections: store.sections });
