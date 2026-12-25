@@ -34,6 +34,8 @@ import { ChannelsSection } from "./event-channels/ChannelsSection";
 import { ExternalAgentsMine } from "./mandate/ExternalAgentsMine";
 import { RoutineEditor } from "./RoutineCalendarPage";
 import { Select } from "./Select";
+import { GroupFilterSelect } from "./GroupFilterSelect";
+import { useGroupFilter } from "@/lib/use-group-filter";
 import { Switch } from "./SettingsPrimitives";
 import { TOOL_PAGE_TITLE, ToolPage, ToolPageActions, ToolPageHeader } from "./ToolPageShell";
 import { UndoToast, useUndoToast } from "./UndoToast";
@@ -88,7 +90,8 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
     setBotFilter("all");
   }, [activeDepartment, department]);
   const inDepartment = (botId: string) => botInDepartment(bots.find((bot) => bot.id === botId), activeDepartment);
-  const departmentBots = visibleBots.filter((bot) => botInDepartment(bot, activeDepartment));
+  const group = useGroupFilter(bots), inGroup = (botId: string) => !group.within || group.within(botId);
+  const departmentBots = visibleBots.filter((bot) => botInDepartment(bot, activeDepartment) && inGroup(bot.id));
   const showFilter = all.length >= FILTER_FROM && new Set(all.map((automation) => automation.botId)).size > 1;
   const showSearch = all.length >= FILTER_FROM;
   const query = showSearch ? search.trim() : "";
@@ -98,14 +101,14 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const needsMe = all.filter((automation) => (waiting[automation.id]?.mine ?? 0) > 0 || Boolean(runAwaitingAnswer(automation.runs)));
   const [onlyMine, setOnlyMine] = useState(false);
   const needing = onlyMine && needsMe.length ? new Set(needsMe.map((automation) => automation.id)) : null;
-  const listed = orderAutomations(all.filter((automation) => (!needing || needing.has(automation.id)) && inDepartment(automation.botId) && (!showFilter || botFilter === "all" || automation.botId === botFilter)
+  const listed = orderAutomations(all.filter((automation) => (!needing || needing.has(automation.id)) && inDepartment(automation.botId) && inGroup(automation.botId) && (!showFilter || botFilter === "all" || automation.botId === botFilter)
     && matchesSearch(query, automation.name, sentenceOf(automation), botName(automation.botId))));
   const emptyShown = view === "list" && listed.length === 0 && !query && !state.routinesUnreadable && (all.length > 0 || (state.routinesLoadState !== "loading" && state.hydrated));
   const groups = groupByBot(listed, botName);
   const open = all.find((automation) => automation.id === openId) ?? null;
   const entry = useEventChannels(view === "list"), advanced = useAdvancedMode();
-  const wakes = (channel: ChannelView, chosen: (botId: string) => boolean) => channel.slots.some(({ bots: ids, name }) => ids?.some(chosen) || (name !== undefined && visibleBots.some((bot) => bot.section?.trim() === name && chosen(bot.id))));
-  const channels = entry.channels.filter((channel) => (activeDepartment === "all" || wakes(channel, inDepartment)) && (!showFilter || botFilter === "all" || wakes(channel, (id) => id === botFilter))
+  const wakes = (channel: ChannelView, chosen: (botId: string) => boolean) => channel.slots.some(({ bots: ids, name, unit }) => ids?.some(chosen) || (unit !== undefined && visibleBots.some((bot) => bot.unitId === unit && chosen(bot.id))) || (unit === undefined && name !== undefined && visibleBots.some((bot) => bot.section?.trim() === name && chosen(bot.id))));
+  const channels = entry.channels.filter((channel) => (activeDepartment === "all" || wakes(channel, inDepartment)) && (!group.within || wakes(channel, group.within)) && (!showFilter || botFilter === "all" || wakes(channel, (id) => id === botFilter))
     && matchesSearch(query, channel.name, channelWho(channel, channelBotName), ""));
   const openChannel = view === "list" ? entry.channels.find(({ id }) => id === openId) ?? null : null;
   const mayCreate = useCan("webhooks.create") === true, [flow, setFlow] = useState<{ channel: string | null; created?: boolean; testing?: boolean } | null>(null);
@@ -118,7 +121,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
     catch { setOpenId(id); setAsked({ id, to }); }
     await entry.reload();
   };
-  const setAll = usePauseAll(view === "list" ? listed : [], all, JSON.stringify([activeDepartment, showFilter ? botFilter : "all", query]), actions);
+  const setAll = usePauseAll(view === "list" ? listed : [], all, JSON.stringify([activeDepartment, group.value, showFilter ? botFilter : "all", query]), actions);
 
   const editRoutine = editing?.kind === "schedule" ? state.routines.find((routine) => routine.id === editing.id) : undefined;
   const editWebhook = editing?.kind === "webhook" ? state.webhooks.find((webhook) => webhook.id === editing.id) : undefined;
@@ -140,6 +143,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
                 {departments.hasGeneral && <option value={GENERAL_DEPARTMENT}>{t("automations.generalDepartment")}</option>}
               </Select>
             )}
+            <GroupFilterSelect options={group.options} value={group.value} label={t("automations.allGroups")} className="max-w-[180px]" onChange={(value) => { group.choose(value); setBotFilter("all"); }} />
             {showFilter && view === "list" && (
               <Select size="sm" aria-label={t("automations.allBots")} value={botFilter} onChange={(event) => setBotFilter(event.target.value)} className="max-w-[180px]">
                 <option value="all">{t("automations.allBots")}</option>
@@ -170,7 +174,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
       </ToolPageHeader>
 
       <div className="relative flex min-h-0 flex-1">
-        {view === "calendar" ? <AutomationsCalendar botFilter={botFilter} department={activeDepartment} selectedAutomationId={openId} onOpenAutomation={setOpenId} onOpenRoom={onOpenRoom} /> : (
+        {view === "calendar" ? <AutomationsCalendar botFilter={botFilter} department={activeDepartment} within={group.within} selectedAutomationId={openId} onOpenAutomation={setOpenId} onOpenRoom={onOpenRoom} /> : (
           <div className="min-h-0 flex-1 overflow-y-auto">
             <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
               <LimitWarnings botFilter={showFilter ? botFilter : "all"} />
@@ -185,7 +189,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
               ) : listed.length === 0 && !query ? (
                 <section data-automations-filter-empty aria-label={t("automations.empty.title")} className="rounded-2xl border border-dashed border-hairline/60 px-6 py-12 text-center">
                   <p className="text-[14px] font-medium text-ink">
-                    {activeDepartment !== "all" && activeDepartment !== GENERAL_DEPARTMENT
+                    {group.label ? t("automations.groupEmpty", { group: group.label }) : activeDepartment !== "all" && activeDepartment !== GENERAL_DEPARTMENT
                       ? t("automations.departmentEmpty", { department: activeDepartment })
                       : t("automations.filterEmpty")}
                   </p>
@@ -258,7 +262,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
       </div>
 
       {newText !== null && (
-        <NewAutomation initialText={newText} preferredBotId={activeDepartment !== "all" ? departmentBots[0]?.id : undefined} onClose={() => setNewText(null)} onSetUpYourself={(kind, botId) => { setNewText(null); setEditing({ kind, botId }); }} />
+        <NewAutomation initialText={newText} preferredBotId={activeDepartment !== "all" || group.within ? departmentBots[0]?.id : undefined} onClose={() => setNewText(null)} onSetUpYourself={(kind, botId) => { setNewText(null); setEditing({ kind, botId }); }} />
       )}
       {editing?.kind === "schedule" && (editRoutine || !editing.id) && <RoutineEditor routine={editRoutine} bots={schedulableBots(editorBots, null, editRoutine?.botId)} initialBotId={editing.botId} plain onClose={() => setEditing(null)} />}
       {editing?.kind === "webhook" && (editWebhook || !editing.id) && (
