@@ -1,0 +1,409 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { readAudit } from "./identity/audit.ts";
+import { createManages } from "./identity/manages.ts";
+import { createOrg } from "./identity/org.ts";
+import { createPeopleDirectory } from "./identity/people-directory.ts";
+import { activePerson, temporaryIdentity } from "./identity/test-fixtures.ts";
+import { createAutomationLog } from "./host/automation-log.ts";
+import { createUnitReach } from "./unit-reach.ts";
+import { createUnitContexts } from "./unit-context.ts";
+import { createUnitDefaults } from "./unit-defaults.ts";
+import { createOrgHost } from "./host/org-host.ts";
+import { createOrgSetupRequests } from "./org-setup-requests.ts";
+import "./server-line-packs.ts";
+import { personKeyOf } from "./person-key.ts";
+import type { Message, Store } from "./store.ts";
+
+let identity: ReturnType<typeof temporaryIdentity>, dir: string;
+let messages: Message[];
+let host: ReturnType<typeof createOrgHost>;
+let requests: ReturnType<typeof createOrgSetupRequests>;
+type Bot = { id: string; name: string; unitId?: string; unitSubgroups?: boolean; defaultBot?: unknown };
+let bots: Bot[];
+const staged = new Map<string, string | null>();
+/** What entering each group brings (the server's releases). */
+let gains: (botId: string, from: string | null, to: string) => string[];
+const registry = () => ({
+  all: () => bots,
+  may: (person: string, botId: string) => person.startsWith("p_") && (botId !== "locked"),
+  stage: (botId: string, unitId: string | null) => void staged.set(botId, unitId),
+  unstage: () => staged.clear(),
+  place: (_person: string, botId: string, at: { unitId: string | null; subgroups: boolean }) => {
+    Object.assign(bots.find((one) => one.id === botId)!, { unitId: at.unitId ?? undefined, unitSubgroups: at.subgroups || undefined });
+  },
+});
+
+beforeEach(() => {
+  identity = temporaryIdentity();
+  dir = mkdtempSync(join(tmpdir(), "dmz-org-requests-"));
+  messages = [];
+  bots = [{ id: "till", name: "Caixa" }, { id: "locked", name: "Cofre" }, { id: "own", name: "DmzBot", defaultBot: { person: "x" } }];
+  staged.clear();
+  gains = () => [];
+  const org = createOrg(identity.db);
+  host = createOrgHost({ contexts: createUnitContexts(join(dir, "unit-contexts.json")), defaults: createUnitDefaults(join(dir, "unit-defaults.json")), org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botUnit: (id) => (staged.has(id) ? staged.get(id) ?? undefined : bots.find((one) => one.id === id)?.unitId), gains: (botId, from, to) => gains(botId, from, to), reach: createUnitReach(join(dir, "unit-reach.json")), botsIn: (unit) => bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unit).length, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
+  const store = {
+    messagesFor: () => messages,
+    appendMessage: (_threadId: string, message: Partial<Message>) => { const made = { id: `m${messages.length}`, ...message } as Message; messages.push(made); return made; },
+    patchMessage: (_threadId: string, id: string, patch: Partial<Message>) => { Object.assign(messages.find((one) => one.id === id)!, patch); },
+  } as unknown as Pick<Store, "messagesFor" | "appendMessage" | "patchMessage">;
+  requests = createOrgSetupRequests({ org: host, store, bots: registry() });
+});
+afterEach(() => { identity.close(); rmSync(dir, { recursive: true, force: true }); });
+
+const person = (email: string, profile = "member") => { const id = activePerson(identity.db, email, profile).id; return { id, key: personKeyOf(id), email }; };
+const names = () => host.units().map((unit) => unit.name);
+const card = () => messages.at(-1)!.card!;
+const submit = (who: { key: string }, operations: unknown[], owner: string | null = null) =>
+  requests.submit({ botId: "b1", threadId: "t1", person: who.key, owner, plan: { reason: "asked", org: operations } });
+
+describe("the words of the card", () => {
+  it("are in the language of who asked, the group's and person's names as written", () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
+    host.createUnit(boss.key, { name: "Sul" });
+    const store = { messagesFor: () => messages, appendMessage: (_t: string, message: Omit<Message, "id" | "at">) => { messages.push({ ...message, id: "m", at: 1 } as Message); return messages.at(-1)!; }, patchMessage: () => {} } as unknown as Pick<Store, "messagesFor" | "appendMessage" | "patchMessage">;
+    createOrgSetupRequests({ org: host, store, bots: registry(), language: (key) => (key === boss.key ? "pt-BR" : undefined) })
+      .submit({ botId: "b1", threadId: "t1", person: boss.key, owner: null, plan: { reason: "Pedido", org: [{ op: "add_person", group: "Sul", person: gina.email }] } });
+    expect(card().title).toBe("Mudar os grupos?");
+    expect(card().subtitle).toContain("Motivo: Pedido");
+    expect(card().subtitle).toContain(`(${gina.email}) em "Sul" como membro.`);
+  });
+
+  it("say why a confirmation could not apply in that language too", () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
+    host.createUnit(boss.key, { name: "Sul" });
+    const told = createOrgSetupRequests({ org: host, bots: registry(), language: () => "pt-BR",
+      store: { messagesFor: () => messages, appendMessage: (_t: string, message: Omit<Message, "id" | "at">) => { messages.push({ ...message, id: "m", at: 1 } as Message); return messages.at(-1)!; }, patchMessage: (_t: string, _id: string, patch: Partial<Message>) => { Object.assign(messages.at(-1)!, patch); } } as unknown as Pick<Store, "messagesFor" | "appendMessage" | "patchMessage"> });
+    const asked = told.submit({ botId: "b1", threadId: "t1", person: boss.key, owner: null, plan: { reason: "Pedido", org: [{ op: "add_person", group: "Sul", person: gina.email }] } });
+    identity.db.prepare("UPDATE org_units SET archived_at = 1").run();
+    told.respond({ threadId: "t1", requestId: asked.requestId, behavior: "allow", person: boss.key });
+    expect(card().held).toBe("Não há um grupo assim.");
+  });
+});
+
+describe("what applies at once", () => {
+  it("creates and renames, leaving a receipt the person can undo", () => {
+    const boss = person("admin@x.test", "admin");
+    const done = submit(boss, [{ op: "create_group", name: "Sul" }, { op: "create_group", name: "Financeiro", parent: "Sul" }]);
+    expect(done).toMatchObject({ applied: true, state: "applied" });
+    expect(names()).toEqual(["Sul", "Financeiro"]);
+    expect(card()).toMatchObject({ answered: "allow", autoApplied: true, options: [] });
+    expect(requests.undo({ threadId: "t1", requestId: card().requestId!, person: boss.key })).toMatchObject({ state: "undone" });
+    expect(names()).toEqual([]);
+  });
+
+  it("will not undo after the structure moved on, nor for someone else", () => {
+    const boss = person("admin@x.test", "admin"), other = person("other@x.test", "admin");
+    submit(boss, [{ op: "create_group", name: "Sul" }]);
+    const requestId = card().requestId!;
+    expect(requests.undo({ threadId: "t1", requestId, person: other.key })).toMatchObject({ state: "invalid", status: 403 });
+    host.createUnit(boss.key, { name: "Norte" });
+    expect(requests.undo({ threadId: "t1", requestId, person: boss.key })).toMatchObject({ state: "invalid", stale: true });
+  });
+
+  it("changes nothing when one operation of the plan is refused", () => {
+    const boss = person("admin@x.test", "admin");
+    expect(() => submit(boss, [{ op: "create_group", name: "Sul" }, { op: "archive_group", group: "Nada" }])).toThrow(/no such group/);
+    expect(names()).toEqual([]);
+    expect(messages).toEqual([]);
+  });
+});
+
+describe("what waits for a yes", () => {
+  it("asks before giving a person access, and applies what was shown only for who asked", () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test"), other = person("other@x.test", "admin");
+    host.createUnit(boss.key, { name: "Sul" });
+    const asked = submit(boss, [{ op: "add_person", group: "Sul", person: gina.email, role: "responsible" }]);
+    expect(asked).toMatchObject({ applied: false, state: "pending" });
+    const requestId = card().requestId!;
+    expect(card().subtitle).toContain("gina@x.test");
+    expect(host.view(boss.key).units[0]!.people).toEqual([]);
+    expect(requests.respond({ threadId: "t1", requestId, behavior: "allow", person: other.key })).toMatchObject({ status: 403 });
+    expect(requests.respond({ threadId: "t1", requestId, behavior: "allow", person: boss.key })).toMatchObject({ status: 200, body: { outcome: "allowed-once" } });
+    expect(host.view(boss.key).units[0]!.people).toMatchObject([{ id: gina.id, role: "responsible" }]);
+    expect(card().answered).toBe("allow");
+    expect(requests.respond({ threadId: "t1", requestId, behavior: "allow", person: boss.key })).toMatchObject({ status: 200, body: { alreadySettled: true } });
+  });
+
+  it("asks before archiving and before raising the level, keeps a no as no, and checks again at the yes", () => {
+    const boss = person("admin@x.test", "admin");
+    const unit = host.createUnit(boss.key, { name: "Sul", defaultLevel: "view" }).id;
+    expect(submit(boss, [{ op: "change_group", group: unit, level: "chat" }])).toMatchObject({ state: "pending" });
+    expect(submit(boss, [{ op: "archive_group", group: unit }])).toMatchObject({ state: "pending" });
+    expect(requests.respond({ threadId: "t1", requestId: card().requestId!, behavior: "deny", person: boss.key })).toMatchObject({ body: { outcome: "rejected" } });
+    expect(names()).toEqual(["Sul"]);
+    submit(boss, [{ op: "archive_group", group: unit }]);
+    host.createUnit(boss.key, { name: "Dentro", parentId: unit });
+    expect(requests.respond({ threadId: "t1", requestId: card().requestId!, behavior: "allow", person: boss.key })).toMatchObject({ status: 200, body: { outcome: "rejected" } });
+    expect(names()).toEqual(["Sul", "Dentro"]);
+    expect(card().expired).toBe(true);
+  });
+
+  it("answers null for a card that is not its own", () => {
+    expect(requests.respond({ threadId: "t1", requestId: "zz", behavior: "allow", person: "p_x" })).toBeNull();
+  });
+});
+
+describe("authority", () => {
+  it("refuses what the person cannot do, and what the bot's owner cannot do", () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test"), ana = person("ana@x.test"), caio = person("caio@x.test");
+    const south = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.createUnit(boss.key, { name: "Norte" });
+    host.setPerson(boss.key, south, gina.id, "responsible");
+    expect(() => submit(gina, [{ op: "create_group", name: "X" }])).toThrow(/do not manage/);
+    expect(() => submit(gina, [{ op: "add_person", group: "Norte", person: ana.email }])).toThrow(/do not manage/);
+    expect(submit(gina, [{ op: "add_person", group: "Sul", person: ana.email }])).toMatchObject({ state: "pending" });
+    expect(() => submit(boss, [{ op: "create_group", name: "Y" }], caio.key)).toThrow(/do not manage/);
+  });
+});
+
+describe("a bot's group", () => {
+  const setUp = () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
+    const sul = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, sul, gina.id, "responsible");
+    return { boss, gina, sul };
+  };
+  const caixa = () => bots[0]!;
+  const move = (group: string, more: object = {}, bot = "Caixa") => ({ op: "move_bot", bot, group, ...more });
+
+  it("asks before putting a bot in a group, which gives its people the bot, and places it on the yes", () => {
+    const { boss, sul } = setUp();
+    expect(submit(boss, [move("Sul")])).toMatchObject({ applied: false, state: "pending" });
+    expect(card().subtitle).toContain("Caixa");
+    expect(card().subtitle).toContain("shared conversations");
+    expect(caixa().unitId).toBeUndefined();
+    requests.respond({ threadId: "t1", requestId: card().requestId!, behavior: "allow", person: boss.key });
+    expect(caixa().unitId).toBe(sul);
+  });
+
+  it("names on the card each resource the bot gets by entering, and records them with who moved it", () => {
+    const { boss, sul } = setUp();
+    gains = (_botId, from, to) => (from === null && to === sul ? ["agenda", "gmail"] : []);
+    submit(boss, [move("Sul")]);
+    expect(card().subtitle).toContain("Caixa also gets: agenda, gmail");
+    expect(readAudit(identity.db, { type: "org" }).events.filter((line) => line.event === "org.bot-moved")).toEqual([]);
+    requests.respond({ threadId: "t1", requestId: card().requestId!, behavior: "allow", person: boss.key });
+    expect(readAudit(identity.db, { type: "org" }).events.find((line) => line.event === "org.bot-moved"))
+      .toMatchObject({ actor: boss.id, target: "till", details: { bot: "Caixa", resources: "agenda, gmail" } });
+  });
+
+  it("takes a bot out at once, and Undo puts it back where it was", () => {
+    const { boss, sul } = setUp();
+    Object.assign(caixa(), { unitId: sul, unitSubgroups: true });
+    expect(submit(boss, [move("none")])).toMatchObject({ applied: true });
+    expect(caixa().unitId).toBeUndefined();
+    expect(requests.undo({ threadId: "t1", requestId: card().requestId!, person: boss.key })).toMatchObject({ state: "undone" });
+    expect(caixa()).toMatchObject({ unitId: sul, unitSubgroups: true });
+  });
+
+  it("asks before opening a bot to the groups under it", () => {
+    const { boss, sul } = setUp();
+    caixa().unitId = sul;
+    expect(submit(boss, [move("Sul", { subgroups: true })])).toMatchObject({ state: "pending" });
+    expect(card().subtitle).toContain("groups under");
+  });
+
+  it("refuses a bot it may not move, a person's own DmzBot, an unknown bot and a group nobody answers for", () => {
+    const { boss } = setUp();
+    host.createUnit(boss.key, { name: "Vazio" });
+    expect(() => submit(boss, [move("Sul", {}, "Cofre")])).toThrow(/do not manage/);
+    expect(() => submit(boss, [move("Sul", {}, "DmzBot")])).toThrow(/no such bot/);
+    expect(() => submit(boss, [move("Sul", {}, "Nada")])).toThrow(/no such bot/);
+    expect(() => submit(boss, [move("Vazio")])).toThrow(/needs a responsible/);
+    expect(messages).toEqual([]);
+  });
+
+  it("leaves the bot registry alone while a plan is only checked, and when a later operation is refused", () => {
+    const { boss, sul } = setUp();
+    caixa().unitId = sul;
+    expect(() => submit(boss, [move("none"), { op: "archive_group", group: "Nada" }])).toThrow();
+    expect(caixa().unitId).toBe(sul);
+    submit(boss, [move("none"), { op: "archive_group", group: "Sul" }]);
+    expect(caixa().unitId).toBe(sul);
+  });
+});
+
+describe("a group's coordinator, set by a bot", () => {
+  const coordinate = (bot: string, group = "Sul") => ({ op: "set_coordinator", group, bot });
+  const setUp = () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test"), caio = person("caio@x.test");
+    const sul = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, sul, gina.id, "responsible");
+    host.setPerson(boss.key, sul, caio.id, "member");
+    bots[0]!.unitId = sul;
+    return { boss, gina, caio, sul, is: () => host.view(boss.key).units.find((unit) => unit.id === sul)!.coordinatorId ?? null };
+  };
+
+  it("waits for the person's yes, since it widens whom the bot reaches", () => {
+    const { gina, is } = setUp();
+    const asked = submit(gina, [coordinate("Caixa")]);
+    expect(asked).toMatchObject({ applied: false, state: "pending" });
+    expect(card().subtitle).toContain("Caixa");
+    expect(is()).toBeNull();
+    requests.respond({ threadId: "t1", requestId: asked.requestId, behavior: "allow", person: gina.key });
+    expect(is()).toBe("till");
+  });
+
+  it("takes it away at once, and Undo gives it back", () => {
+    const { gina, sul, is } = setUp();
+    host.setCoordinator(gina.key, sul, "till");
+    expect(submit(gina, [coordinate("none")])).toMatchObject({ applied: true });
+    expect(is()).toBeNull();
+    expect(requests.undo({ threadId: "t1", requestId: card().requestId!, person: gina.key })).toMatchObject({ state: "undone" });
+    expect(is()).toBe("till");
+  });
+
+  it("takes a bot put in the group by the same plan", () => {
+    const { boss, is } = setUp();
+    bots[0]!.unitId = undefined;
+    const asked = submit(boss, [{ op: "move_bot", bot: "Caixa", group: "Sul" }, coordinate("Caixa")]);
+    requests.respond({ threadId: "t1", requestId: asked.requestId, behavior: "allow", person: boss.key });
+    expect(is()).toBe("till");
+  });
+
+  it("refuses who does not manage the group, a bot outside it and one that is not there", () => {
+    const { gina, caio } = setUp();
+    expect(() => submit(caio, [coordinate("Caixa")])).toThrow(/do not manage/);
+    expect(() => submit(gina, [coordinate("Cofre")])).toThrow(/not in the group/);
+    expect(() => submit(gina, [coordinate("Nada")])).toThrow(/no such bot/);
+    expect(messages).toEqual([]);
+  });
+});
+
+describe("a group's context proposed by a bot (Q788)", () => {
+  const set = (text: string, group = "Sul") => ({ op: "set_group_context", group, text });
+  const setUp = () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
+    const south = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, south, gina.id, "responsible");
+    host.setContext(gina.key, south, "Opens at nine.");
+    return { boss, gina, south, text: () => host.context(boss.key, south).text };
+  };
+  const yes = (who: { key: string }, requestId: string) => requests.respond({ threadId: "t1", requestId, behavior: "allow", person: who.key });
+
+  it("always waits for the person's yes, shows the new and the current text whole, and writes exactly what was shown", () => {
+    const { gina, text } = setUp();
+    const next = `Opens at ten.\n${"long line ".repeat(400)}the end`;
+    const asked = submit(gina, [set(next)]);
+    expect(asked).toMatchObject({ applied: false, state: "pending" });
+    expect(card().subtitle).toContain(next);
+    expect(card().subtitle).toContain("Opens at nine.");
+    expect(asked.detail).not.toContain("Opens at");
+    expect(text()).toBe("Opens at nine.");
+    expect(yes(gina, asked.requestId)).toMatchObject({ body: { outcome: "allowed-once" } });
+    expect(text()).toBe(next);
+    expect(card().orgRequest).not.toHaveProperty("undo");
+  });
+
+  it("clears it with an empty text", () => {
+    const { gina, text } = setUp();
+    yes(gina, submit(gina, [set("")]).requestId);
+    expect(text()).toBe("");
+  });
+
+  it("refuses at the yes a person who has lost the group, and a text someone changed meanwhile", () => {
+    const { boss, gina, south, text } = setUp();
+    const first = submit(gina, [set("Mine.")]).requestId;
+    host.setContext(boss.key, south, "Written on the screen.");
+    yes(gina, first);
+    expect(card().held).toContain("changed");
+    expect(text()).toBe("Written on the screen.");
+    const second = submit(gina, [set("Mine.")]).requestId;
+    host.removePerson(boss.key, south, gina.id);
+    yes(gina, second);
+    expect(card().held).toBeTruthy();
+    expect(text()).toBe("Written on the screen.");
+  });
+
+  it("refuses a group the person or the bot's owner does not manage, a text over the limit, and company in the plan", () => {
+    const { boss, gina, text } = setUp();
+    host.createUnit(boss.key, { name: "Norte" });
+    const ana = person("ana@x.test");
+    expect(() => submit(gina, [set("x", "Norte")])).toThrow();
+    expect(() => submit(gina, [set("x")], ana.key)).toThrow();
+    expect(() => submit(gina, [set("x".repeat(24_001))])).toThrow();
+    expect(() => submit(boss, [set("x"), { op: "create_group", name: "Y" }])).toThrow();
+    expect(() => submit(gina, [{ ...set("x"), before: "forged" }])).toThrow();
+    expect(messages).toEqual([]);
+    expect(text()).toBe("Opens at nine.");
+  });
+});
+
+describe("going back to a group's earlier context", () => {
+  const undo = { op: "undo_group_context", group: "Sul" };
+  const setUp = () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
+    const south = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, south, gina.id, "responsible");
+    for (const text of ["First.", "Second."]) host.setContext(gina.key, south, text);
+    return { boss, gina, south, text: () => host.context(boss.key, south).text };
+  };
+  const yes = (who: { key: string }, requestId: string) => requests.respond({ threadId: "t1", requestId, behavior: "allow", person: who.key });
+
+  it("waits for the yes, showing what comes back and what is there, and writes a new version", () => {
+    const { gina, south, text } = setUp();
+    const asked = submit(gina, [undo]);
+    expect(asked.state).toBe("pending");
+    expect(card().subtitle).toContain("First.");
+    expect(card().subtitle).toContain("Second.");
+    expect(asked.detail).not.toContain("First.");
+    expect(text()).toBe("Second.");
+    yes(gina, asked.requestId);
+    expect(text()).toBe("First.");
+    expect(host.context(gina.key, south).previous).toEqual({ version: 3, text: "Second." });
+  });
+
+  it("refuses at the yes a text changed meanwhile, even one that was changed back, and a group with nothing earlier", () => {
+    const { boss, gina, south, text } = setUp();
+    const asked = submit(gina, [undo]).requestId;
+    host.setContext(boss.key, south, "Third.");
+    host.setContext(boss.key, south, "Second.");
+    yes(gina, asked);
+    expect(card().held).toContain("changed");
+    expect(text()).toBe("Second.");
+    host.createUnit(boss.key, { name: "Norte" });
+    expect(() => submit(boss, [{ op: "undo_group_context", group: "Norte" }])).toThrow();
+    expect(() => submit(boss, [undo, { op: "create_group", name: "Y" }])).toThrow();
+  });
+});
+
+describe("a group's defaults the agent sets", () => {
+  const set = (defaults: object, group = "Sul") => ({ op: "set_group_defaults", group, defaults });
+  const setUp = () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
+    const south = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, south, gina.id, "responsible");
+    host.setDefaults(gina.key, south, { soul: "Old words." });
+    return { boss, gina, south, own: () => host.defaults(boss.key, south).own };
+  };
+  const yes = (who: { key: string }, requestId: string) => requests.respond({ threadId: "t1", requestId, behavior: "allow", person: who.key });
+
+  it("always waits for the person's yes, showing the new and the current ones whole, and writes what was shown", () => {
+    const { gina, own } = setUp();
+    const asked = submit(gina, [set({ soul: "New words.", approvalMode: "auto" })]);
+    expect(asked.state).toBe("pending");
+    for (const text of ["New words.", "Old words."]) expect(card().subtitle).toContain(text);
+    expect(asked.detail).not.toContain("words");
+    expect(own()).toEqual({ soul: "Old words." });
+    yes(gina, asked.requestId);
+    expect(own()).toEqual({ soul: "New words.", approvalMode: "auto" });
+  });
+
+  it("refuses at the yes defaults changed meanwhile, and company, strangers and tools in the plan", () => {
+    const { boss, gina, south, own } = setUp();
+    const asked = submit(gina, [set({ soul: "Mine." })]).requestId;
+    host.setDefaults(boss.key, south, { soul: "Screen." });
+    yes(gina, asked);
+    expect(card().held).toContain("changed");
+    expect(own()).toEqual({ soul: "Screen." });
+    const ana = person("ana@x.test");
+    expect(() => submit(gina, [set({})], ana.key)).toThrow();
+    expect(() => submit(gina, [set({ mcpServers: ["x"] })])).toThrow();
+    expect(() => submit(boss, [set({}), { op: "create_group", name: "Y" }])).toThrow();
+  });
+});
