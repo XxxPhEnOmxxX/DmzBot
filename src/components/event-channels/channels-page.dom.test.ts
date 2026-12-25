@@ -29,6 +29,7 @@ vi.mock("./FlowEditor", () => ({ FlowEditor: ({ channel, created, testing, bots,
   createElement("button", { onClick: onClose }, "Back"), createElement("button", { onClick: () => onSaved({ id: "ch_new" } as ChannelView, true) }, "Create it")) }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => false }));
 const { TriggersPage } = await import("../TriggersPage");
+const { setGroupNames } = await import("@/state/group-names");
 
 const now = Date.now();
 const bot = (id: string, name: string, section?: string) => ({ id, name, section, threadId: `t-${id}`, hidden: false, messages: [] }) as unknown as Bot;
@@ -296,4 +297,13 @@ it("offers the file only to who the server gives it to", async () => {
   allowed.create = false;
   await show();
   expect([panels(), exports()]).toEqual([["ch_1"], 0]);
+});
+
+it("says which group an automation's bot is in, and nothing of its department", async () => {
+  setGroupNames([{ id: "u1", name: "Vendas" }]);
+  fixture.state.bots = [{ ...bot("ana", "Ana", "Sales"), unitId: "u1" }, bot("bia", "Bia", "Support")];
+  await show();
+  expect(container.querySelector("[data-automation-bot-group]")?.textContent).toBe("Vendas");
+  expect(container.querySelector("[data-automation]")!.textContent).not.toContain("Sales");
+  setGroupNames([]);
 });
