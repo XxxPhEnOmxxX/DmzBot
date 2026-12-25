@@ -11262,7 +11262,11 @@
       "org.resources.server": "d938c8168e3acbba8c9bc7f55dfec4cc5a3cd2a5891778b6605112f43167c8dd",
       "release.theseAndGroups": "109dd4a7273e458e153d6a488615022a35c97cd6331ca63bce6d27d912312d69",
       "release.usedByGroup": "ca2cf270ee141795cc1e983a6a365110a6aec794acc311725da1f9bafa6a1b87",
-      "release.usedByMixed": "738fefd01506009fb1e8e58261b60003cd5cace1c78938ffd40cf3c50d39687d"
+      "release.usedByMixed": "738fefd01506009fb1e8e58261b60003cd5cace1c78938ffd40cf3c50d39687d",
+      "org.move.title": "402a456b1022677aba042ce287f0dca64a083cb77bfdd4cb69115bae431c9a36",
+      "org.move.gains": "caa7a19c74c1990d71536f0e41b235fc3ef3a251ab667b45f7f885c9a4975f37",
+      "org.move.confirm": "d196dfd19fc6fad8971c0042469c41263194166cbdb2edcfd00455355a9d48cb",
+      "server.org.groupGains": "caa7a19c74c1990d71536f0e41b235fc3ef3a251ab667b45f7f885c9a4975f37"
     }
   }
 }

@@ -2,7 +2,8 @@
 // people the bot and its shared conversations, so it takes whoever manages the bot and both ends of the move: a bot in no
 // group, or one taken out of its group, is `bots.manage`'s alone.
 // GET /api/org/units/:id/gains?bot=: what of the company the bot (one about to be created, without `bot`) would get by
-// entering that group, so the question asked before a move names it. For whoever may make the move.
+// entering that group, so the question asked before a move names it. For whoever may make the move. With `?parent=` the
+// move is of the whole group inside another: what its bots and those of the groups below would get.
 import { z } from "zod";
 
 import type { AdminActionRow } from "../admin-activity.ts";
@@ -31,6 +32,8 @@ export interface BotUnitDeps {
   moved(person: string, bot: { id: string; name: string }, to: string | null, from: string | null): void;
   /** The resources, by name, that entering `to` would bring to a bot that is in `from`. */
   gains(botId: string, from: string | null, to: string): string[];
+  /** The same for every bot of `unitId` and of the groups below, were the group inside `parentId`. */
+  gainsUnder(unitId: string, parentId: string): string[];
   record(auth: RequestAuth, row: Omit<AdminActionRow, "at" | "actor">): void;
   /** Who reads what changed: views are forgotten and members' streams start again. */
   changed(): void;
@@ -51,7 +54,13 @@ export function createBotUnitRoutes(deps: BotUnitDeps): RouteHandler {
   const preview = ({ res, auth, url, json }: RouteContext, unitId: string) => {
     const id = url.searchParams.get("bot");
     const bot = id === null ? null : deps.bot(id);
-    if (!deps.living(unitId)) return json(res, 404, { error: "there is no such group" });
+    const parent = url.searchParams.get("parent");
+    if (!deps.living(unitId) || (parent !== null && !deps.living(parent))) return json(res, 404, { error: "there is no such group" });
+    if (parent !== null) {
+      // Only who changes the structure moves a group.
+      if (auth.kind !== "session" || !may(auth, "org.manage")) return json(res, 403, permissionRefusal("org.manage"));
+      return json(res, 200, { gains: deps.gainsUnder(unitId, parent) });
+    }
     if (id !== null && !bot) return json(res, 404, userError("serverError.bot.missing"));
     const from = bot?.unitId ?? null;
     if (auth.kind !== "session" || !mayMoveBot(whoIs(auth, id), from, unitId)) return json(res, 403, permissionRefusal("bots.manage"));
