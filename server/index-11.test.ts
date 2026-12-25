@@ -112,15 +112,16 @@ describe("harness HTTP API", () => {
       expect({ status: response.status, body }).toEqual({
         status, body: status === 200 ? { result: { isError: true, content: [{ type: "text", text: message }] } } : { error: message },
       });
-      // A refused upload read nothing; a browser call that is answered marks the conversation (2026-12-13-13).
+      // A refused upload read nothing; a browser call that is answered marks the conversation (2026-12-13-13). The call is a
+      // script with no step, which starts no real browser: any page tool would start Chrome and hold this file for long.
       if (mode === "size") {
         const taint = join(home, ".dmzbot", "turn-taint.json");
         expect(existsSync(taint) && readFileSync(taint, "utf8")).not.toContain(bot.threadId);
         const read = await serverFetch(`/api/internal/browser/mcp`, {
           method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${dump.mcpConfig.mcpServers.browser.env.DMZ_MCP_TOKEN_BROWSER}` },
-          body: JSON.stringify({ method: "tools/call", params: { name: "agent_browser_snapshot", arguments: {} } }),
+          body: JSON.stringify({ method: "tools/call", params: { name: "agent_browser_script", arguments: { script: "return 1;" } } }),
         });
-        expect(read.status, await read.clone().text()).toBe(200);
+        expect(read.status).toBe(200);
         expect((JSON.parse(readFileSync(taint, "utf8")) as { threads: Record<string, unknown> }).threads[bot.threadId]).toEqual([{ kind: "browser" }]);
       }
     } finally {
