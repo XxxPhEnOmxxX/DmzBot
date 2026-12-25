@@ -31,7 +31,7 @@ it("does not fail on a step half written or of a type this page does not know", 
   expect(wayText(catalog, { id: "x", type: "decide", cases: [{ port: "a" }] }, "a")).toBe("a");
 });
 it("says who is in a slot by name, and that nobody is yet, never the slot", () => {
-  const who = slotNames({ "north-team": { bots: ["b1", "b2"] }, "south-team": { team: "sales" }, other: { bots: [] } }, (id) => ({ b1: "Pepper" })[id] ?? "A bot you don't see", (key) => `Department ${key}`);
+  const who = slotNames({ "north-team": { bots: ["b1", "b2"] }, "south-team": { unit: "sales" }, other: { bots: [] } }, (id) => ({ b1: "Pepper" })[id] ?? "A bot you don't see", (key) => `Department ${key}`);
   expect(who).toEqual({ "north-team": "Pepper and A bot you don't see", "south-team": "Department sales" });
   expect(stepSummary(catalog, step("call"), who)[0]!.value).toBe("north → Pepper and A bot you don't see, south → Department sales");
   expect(stepSummary(catalog, step("call"))[0]!.value).toBe("north → Nobody yet, south → Nobody yet");

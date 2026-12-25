@@ -10,7 +10,7 @@ import { holdsTeamTools } from "../unit-chief.ts";
 import { appendAdminAction } from "../admin-activity.ts";
 import { appendDecision } from "../decision-log.ts";
 import type { createManages } from "../identity/manages.ts";
-import { ORG_LIMITS, type Org } from "../identity/org.ts";
+import { ORG_LIMITS, OrgError, type Org } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { createOrgSetupRequests } from "../org-setup-requests.ts";
 import { personKey } from "../person-key.ts";
@@ -311,6 +311,16 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   /** Where an imported team template lands for who may change the structure (2026-12-13-11 F6b): a new group at the
    * root, under a name no group there has, with the importer as its only responsible. Nothing of the file but the name
    * chooses anything. Null for anyone else, whose import stays a department. */
+  const groupShared = (unitId: string, person: string | undefined) => {
+    const coordinator = deps.identity.org.read().coordinators.get(unitId);
+    let context: string | undefined;
+    try {
+      context = person ? host.context(person, unitId).text || undefined : undefined;
+    } catch (error) {
+      if (!(error instanceof OrgError)) throw error;
+    }
+    return { context, coordinator };
+  };
   const templateGroup = (person: string) => {
     if (deps.identity.people.permissionsOf(person)?.has("org.manage") !== true) return null;
     return (wanted: string) => {
@@ -375,6 +385,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   return {
     peerGroup,
     templateGroup,
+    groupShared,
     backupStructure,
     newBot,
     /** Once, when everything that listens to the releases is up: from here on, a change of group is news. */

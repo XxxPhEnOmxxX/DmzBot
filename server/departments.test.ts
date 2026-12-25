@@ -9,10 +9,8 @@ import {
   normalizeDepartmentCoordination,
   type DepartmentMetaSnapshot,
 } from "../shared/departments.ts";
-import { frameForMember, sameAudience, VisibleSet } from "./bot-visibility.ts";
+import { frameForMember, VisibleSet } from "./bot-visibility.ts";
 import {
-  createCrossDepartmentGroup,
-  ensureDepartmentDefaultGroup,
   ensureTeamDefaultGroup,
   syncExistingDefaultGroups,
   type DefaultGroupsDeps,
@@ -272,7 +270,6 @@ describe("per-department coordination helpers", () => {
 
   it("filters departmentMeta for restricted members", () => {
     const meta: DepartmentMetaSnapshot = {
-      defaults: { Engineering: { approvalMode: "ask" }, Finance: { approvalMode: "auto" } },
       coordination: normalizeDepartmentCoordination({
         reach: "chiefs",
         enabled: true,
@@ -282,48 +279,32 @@ describe("per-department coordination helpers", () => {
       ruleFloor: "closed",
     };
     const filtered = filterDepartmentMeta(meta, new Set(["Engineering", "Design"]));
-    expect(Object.keys(filtered.defaults ?? {})).toEqual(["Engineering"]);
     expect(filtered.coordination.links).toEqual([["Design", "Engineering"]]);
     expect([filtered.coordination.reach, filtered.ruleFloor], "someone who sees some departments sees the team's rule").toEqual(["chiefs", "closed"]);
   });
 });
 
-describe("default groups & cross-department sync groups", () => {
-  it("materializes department & team default groups idempotently and syncs members on changes", () => {
-    const engChief = fakeBot({ id: "eng-chief", name: "Eng Chief", section: "Engineering", chiefOfStaff: true });
-    const engDev = fakeBot({ id: "eng-dev", name: "Eng Dev", section: "Engineering" });
-    const desBot = fakeBot({ id: "des-bot", name: "Design Bot", section: "Design" });
-    const personal = fakeBot({ id: "my-bot", name: "Personal", defaultBot: { person: "maya@acme.com", at: Date.now() } as BotRecord["defaultBot"] });
-
-    const { store, bots } = makeFakeStore([engChief, engDev, desBot, personal], ["Engineering", "Design"]);
+describe("default groups", () => {
+  it("leaves a department's room made earlier as an ordinary room: nobody is seated or unseated as the department changes", () => {
+    const { store, bots } = makeFakeStore([fakeBot({ id: "eng-dev", name: "Eng Dev", section: "Engineering" })], ["Engineering"]);
     const deps: DefaultGroupsDeps = { store, roomAudienceConflict: () => null };
-
-    const first = ensureDepartmentDefaultGroup(deps, "Engineering");
-    expect("group" in first && first.created).toBe(true);
-    if (!("group" in first)) throw new Error("expected group");
-    expect(first.group.defaultKind).toBe("department");
-    expect(first.group.section).toBe("Engineering");
-    expect(first.group.memberIds).toEqual(["eng-chief", "eng-dev"]);
-    expect(first.group.defaultResponder).toEqual({ kind: "member", botId: "eng-chief" });
-
-    // Second call returns existing group without recreating
-    const second = ensureDepartmentDefaultGroup(deps, "Engineering");
-    expect("group" in second && second.created).toBe(false);
-    if ("group" in second) expect(second.group.id).toBe(first.group.id);
-
-    // Adding a new bot to Engineering auto-syncs into the default group
+    const room = store.createGroup("Engineering", ["eng-dev"], false, "Engineering", { defaultKind: "department" as GroupRecord["defaultKind"] });
     bots.push(fakeBot({ id: "eng-qa", name: "QA Bot", section: "Engineering" }));
-    syncExistingDefaultGroups(deps, "Engineering");
-    expect(store.group(first.group.id)?.memberIds).toEqual(["eng-chief", "eng-dev", "eng-qa"]);
+    syncExistingDefaultGroups(deps);
+    expect(store.group(room.id)?.memberIds).toEqual(["eng-dev"]);
+  });
 
-    // The "Everyone" default group excludes personal bots and includes team bots across departments
+  it("makes Everyone of the team's bots, never a personal one, and seats the ones made later", () => {
+    const engDev = fakeBot({ id: "eng-dev", name: "Eng Dev", section: "Engineering" });
+    const personal = fakeBot({ id: "my-bot", name: "Personal", defaultBot: { person: "maya@acme.com", at: Date.now() } as BotRecord["defaultBot"] });
+    const { store, bots } = makeFakeStore([engDev, personal], ["Engineering"]);
+    const deps: DefaultGroupsDeps = { store, roomAudienceConflict: () => null };
     const hub = ensureTeamDefaultGroup(deps);
-    expect("group" in hub && hub.created).toBe(true);
-    if ("group" in hub) {
-      expect(hub.group.defaultKind).toBe("team");
-      expect(hub.group.name).toBe("Everyone");
-      expect(hub.group.memberIds).toEqual(["eng-chief", "eng-dev", "des-bot", "eng-qa"]);
-    }
+    if (!("group" in hub)) throw new Error("expected group");
+    expect(hub.group).toMatchObject({ defaultKind: "team", name: "Everyone", memberIds: ["eng-dev"] });
+    bots.push(fakeBot({ id: "des-bot", name: "Design Bot", section: "Design" }));
+    syncExistingDefaultGroups(deps);
+    expect(store.group(hub.group.id)?.memberIds).toEqual(["eng-dev", "des-bot"]);
   });
 
   it("seats in Everyone only bots everyone can see, whatever a department's bots are shared with", () => {
@@ -383,37 +364,7 @@ describe("default groups & cross-department sync groups", () => {
     expect(store.groups.filter((group) => group.defaultKind === "team").map((group) => [group.name, group.memberIds])).toEqual([["Everyone", []]]);
   });
 
-  it("creates cross-department sync groups with mixed audiences only when coordination is enabled", () => {
-    const engBot = fakeBot({ id: "eng-1", name: "Eng Bot", section: "Engineering", visibility: { people: ["eng@acme.com"] } });
-    const desBot = fakeBot({ id: "des-1", name: "Design Bot", section: "Design", visibility: { people: ["des@acme.com"] } });
-    const { store } = makeFakeStore([engBot, desBot], ["Engineering", "Design"]);
 
-    const roomAudienceConflict = (memberIds: string[]) => {
-      const coordination = readDepartmentCoordination();
-      const members = memberIds.map((id) => store.bot(id)).filter((b): b is BotRecord => Boolean(b));
-      for (const a of members) {
-        const bad = members.find((b) => b.id !== a.id && !sameAudience(a.visibility, b.visibility) && !canCoordinateAcrossDepartments(a, b, coordination));
-        if (bad) return "Bots in one room must be visible to the same people.";
-      }
-      return null;
-    };
-
-    const deps: DefaultGroupsDeps = { store, roomAudienceConflict };
-
-    // Blocked while coordination is off
-    const blocked = createCrossDepartmentGroup(deps, { sections: ["Engineering", "Design"] });
-    expect("error" in blocked).toBe(true);
-
-    // Allowed once inter-department coordination is enabled
-    writeDepartmentCoordination({ enabled: true, mode: "all" });
-    const created = createCrossDepartmentGroup(deps, { sections: ["Engineering", "Design"] });
-    expect("group" in created).toBe(true);
-    if ("group" in created) {
-      expect(created.group.crossDepartment).toBe(true);
-      expect(created.group.name).toBe("Engineering ↔ Design");
-      expect(created.group.memberIds).toEqual(["eng-1", "des-1"]);
-    }
-  });
 });
 
 describe("cross-department visibility & SSE frame filtering", () => {
@@ -440,7 +391,7 @@ describe("cross-department visibility & SSE frame filtering", () => {
         kind: "departmentMeta",
         departmentMeta: {
           ...meta,
-          defaults: { Engineering: { approvalMode: "ask" }, Design: { approvalMode: "auto" } },
+          coordination: { enabled: true, mode: "all", links: [["Engineering", "Design"], ["Engineering", "Finance"]] },
         },
       },
       { visible: engVisible, webhook: () => undefined, freshBot: () => undefined, freshGroup: () => undefined },
@@ -448,6 +399,6 @@ describe("cross-department visibility & SSE frame filtering", () => {
     );
     expect(frame?.kind).toBe("departmentMeta");
     const filteredMeta = frame?.departmentMeta as DepartmentMetaSnapshot | undefined;
-    expect(Object.keys(filteredMeta?.defaults ?? {}), "a department named only by its defaults is filtered too").toEqual(["Engineering"]);
+    expect(filteredMeta?.coordination.links, "no link to a department they do not see").toBeUndefined();
   });
 });

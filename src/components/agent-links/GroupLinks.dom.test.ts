@@ -55,8 +55,10 @@ describe("a group's links", () => {
     const select = host.querySelector("select")!;
     expect([...select.options].map((option) => option.textContent)).toEqual(["Choose a group", "Stocking"]);
     flushSync(() => { select.value = "s"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    named("Ask for this link").focus();
     flushSync(() => named("Ask for this link").click());
     await vi.waitFor(() => expect(api).toHaveBeenCalledWith("/api/agent-links", { method: "POST", body: JSON.stringify({ fromGroup: "b", toGroup: "s", allBots: false }) }));
+    await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector("[aria-haspopup=listbox]")));
   });
 
   it("shows each request with its answer, and says when there is none yet", async () => {

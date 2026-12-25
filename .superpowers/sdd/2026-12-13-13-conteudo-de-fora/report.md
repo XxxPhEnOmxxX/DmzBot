@@ -17,6 +17,7 @@ A mudança **não está entregue**: faltam os itens de "O que falta".
 | F4c1 | porta do MCP próprio no runtime de API; classe salva na porta sem pessoa | #513 |
 | F4c2 | porta do MCP próprio nos motores de CLI: Claude Code, ACP e Muse, Pi, Codex; aviso de recurso e prompt | #526, #539, #542, #544, #546 |
 | F4c, fechamento | resultado de MCP próprio marcado no texto; no Codex, o servidor por endereço passa pela porta | #564 |
+| F3b, conserto das telas | o cartão diz em palavras o que o bot quer e, uma vez só, que a conversa leu conteúdo de fora | #576 |
 | Q907 | a conversa é marcada na porta, não ao montar o MCP próprio | #551 |
 | Q882, fatia A | a marca acompanha o texto entre conversas (relatório de rotina e busca de sessões) | #548 |
 | Q882, fatia B | automação acordada por roteiro que leu de fora nasce marcada | #552 |
@@ -114,7 +115,7 @@ Feitas em servidor isolado com motor falso, nos temas claro e escuro, em 1440 e 
 | Mandato com "esperar" | `mandato-esperar-*.png` |
 | Aviso da F7b | `f7b-aviso-*.png` |
 
-Visto nas telas, sem conserto nesta mudança: o título do cartão mostra o nome interno da ferramenta ("quer post to room"), e o cartão diz duas vezes, em linhas seguidas, que a conversa leu conteúdo de fora.
+Visto nas primeiras capturas e consertado no PR #576: o título do cartão mostrava o nome interno da ferramenta, e o cartão dizia duas vezes que a conversa leu conteúdo de fora (`src/components/ApprovalCard.test.ts`, "a card the door held"). As capturas `f3b-cartao-*` foram refeitas depois do conserto.
 
 ## O que não rodou
 

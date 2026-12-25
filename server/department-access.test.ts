@@ -11,7 +11,7 @@ import { audienceOf, departmentHasExtraPeople, departmentLevel, departmentShares
 import { callRoute } from "./routes/call-route.ts";
 import { createSidebarSectionRoutes, type SidebarSectionRouteDeps } from "./routes/sidebar-sections.ts";
 import { createTeamContextRoutes } from "./routes/team-context.ts";
-import { ensureSections, readSectionContext } from "./section-context.ts";
+import { ensureSections, readGeneralContext } from "./section-context.ts";
 
 const MAYA = "maya@example.com", LEO = "leo@example.com";
 const RULE: DepartmentRule = { audience: audienceOf, level: departmentLevel, shares: departmentShares, extraPeople: departmentHasExtraPeople };
@@ -53,7 +53,6 @@ describe("changing a department takes bots.manage", () => {
   const editable = new Set<string>(), moves: Array<[string, string[], string[]]> = [];
   const deps = (): SidebarSectionRouteDeps => ({
     store: { sections: ["Sales", "Support"], bot: () => undefined, updateTeamMembers: (section: string, add: string[], remove: string[]) => { moves.push([section, add, remove]); return { ok: true, bots: [] }; } } as unknown as SidebarSectionRouteDeps["store"],
-    teamComputers: {} as SidebarSectionRouteDeps["teamComputers"],
     maxBots: 100,
     assertTeamComputerChangeIdle: () => {},
     wireBot: (record) => record as never,
@@ -78,6 +77,11 @@ describe("changing a department takes bots.manage", () => {
     }
   });
 
+  it("has no department defaults to save any more: a new bot takes its group's", async () => {
+    const reply = await callRoute(createSidebarSectionRoutes(deps()), { method: "PUT", path: "/api/sidebar-sections/defaults?section=Sales", auth: session(LEO, "admin"), body: { approvalMode: "auto" } });
+    expect(reply.status).toBe(404);
+  });
+
   it("has no people list to save any more, for an admin either", async () => {
     expect((await put(session(LEO, "admin"), "Sales", [])).status).toBe(404);
   });
@@ -92,12 +96,13 @@ describe("changing a department takes bots.manage", () => {
     expect(moves).toEqual([["Sales", ["quoter"], []]]);
   });
 
-  it("lets only bots.manage read and write a department's brief", async () => {
-    const routes = createTeamContextRoutes({ store: { sections: ["Sales", "Support"], bots: [], groups: [] }, teamMemory: {} as never, mayManage: mayManageDepartment });
-    const brief = (auth: RequestAuth, method = "PUT") => callRoute(routes, { method, path: "/api/section-context?section=Sales", auth, body: { text: "Close the quarter." } });
+  it("gives no department a context, and the General one only to bots.manage", async () => {
+    const routes = createTeamContextRoutes({ teamMemory: {} as never, mayManage: mayManageDepartment });
+    const brief = (auth: RequestAuth, method = "PUT", section = "") => callRoute(routes, { method, path: `/api/section-context?section=${section}`, auth, body: { text: "Close the quarter." } });
     expect((await brief(session(MAYA))).status).toBe(404);
     expect((await brief(session(MAYA), "GET")).status).toBe(404);
+    expect((await brief(session(LEO, "admin"), "PUT", "Sales")).status).toBe(404);
     expect((await brief(session(LEO, "admin"))).status).toBe(200);
-    expect(readSectionContext("Sales")?.text).toBe("Close the quarter.");
+    expect(readGeneralContext()?.text).toBe("Close the quarter.");
   });
 });

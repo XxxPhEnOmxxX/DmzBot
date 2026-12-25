@@ -42,7 +42,6 @@ async function installation(options: { servers?: Record<string, unknown> } = {})
       servers: () => mcp.servers,
       persist: (next: Record<string, unknown>) => { mcp.servers = next; },
     },
-    sections: { writeBrief: (section: string, text: string) => void sections.writeSectionContext(section, text) },
     images: { save: (bytes: Uint8Array, mime: string) => botAvatarUrlFromStoredPath(saveImage(Buffer.from(bytes), mime).path)! },
     broadcast: (event: { kind: string }) => { events.push(event.kind); },
     defaultSelection: () => ({ instanceId: "claude", model: "default-model" }),
@@ -60,7 +59,7 @@ afterEach(async () => {
 });
 
 describe("importing a whole team", () => {
-  it("adds every part from a file: persona, picture, brief, Chief, rooms, paused routines, skills off, valueless connections, notes", async () => {
+  it("adds every part from a file: persona, picture, rooms, paused routines, skills off, valueless connections, notes; the bots come in with no department, brief or Chief", async () => {
     const app = await installation({ servers: { crm: { type: "http", url: "https://existing.example.com", headers: { Authorization: "Bearer mine" }, enabled: true } } });
     const source = fixture("full-team.v2.json") as PackageDocument;
     source.package.agents[0]!.appearance.avatarId = "estacao-ipe.lupi.neve";
@@ -70,10 +69,11 @@ describe("importing a whole team", () => {
     const byKey = new Map(result.bots.map((bot) => [bot.installedPackage!.agentKey, app.store.bot(bot.id)!]));
     const lead = byKey.get("lead")!;
     const scout = byKey.get("scout")!;
-    expect(result.section).toBe("Sales desk");
+    expect(result.bots.map((bot) => bot.section ?? "")).toEqual(["", "", ""]);
+    expect(app.store.sections).toEqual([]);
     expect(lead).toMatchObject({
       name: "Morgan", title: "Sales lead", soul: "You coordinate the desk. Keep answers short and cite the price list.\n",
-      color: "purple", mascotExpression: "focused", section: "Sales desk", chiefOfStaff: true,
+      color: "purple", mascotExpression: "focused",
       composio: false, connectorTools: {}, avatarCrop: "circle", modelSelection: { instanceId: "claude", model: "default-model" },
       playbooks: [expect.objectContaining({ key: "qualify" })],
       installedPackage: { id: "sales-desk", release: "1.3.0", source: "file", agentKey: "lead", suggestedApproval: "auto",
@@ -85,9 +85,10 @@ describe("importing a whole team", () => {
     expect(lead).not.toHaveProperty("autoApprove");
     expect(lead.installedPackage?.installId).toMatch(/^[0-9a-f-]{36}$/);
     expect(new Set(result.bots.map((bot) => bot.installedPackage?.installId)).size).toBe(1);
-    expect(app.sections.readSectionContext("Sales desk")?.text).toContain("49 per seat");
+    expect(lead.chiefOfStaff).toBeFalsy();
+    expect(app.sections.readGeneralContext()).toBeNull();
     expect(result.groups).toEqual([expect.objectContaining({
-      name: "Deal desk", section: "Sales desk", bulletin: expect.stringContaining("Cite sources"),
+      name: "Deal desk", bulletin: expect.stringContaining("Cite sources"),
       defaultResponder: { kind: "member", botId: lead.id }, setupCompletedAt: expect.any(Number),
     })]);
     expect(result.groups[0]!.memberIds.sort()).toEqual(result.bots.map((bot) => bot.id).sort());
@@ -108,7 +109,6 @@ describe("importing a whole team", () => {
     expect(app.workspace.readMemoryFile(lead.id).text).toContain("short summaries");
     expect(app.workspace.readMemoryTopic(lead.id, "pricing.md")).toContain("49 per seat");
     expect(result.notes).toBe(2);
-    expect(result.brief).toBe(true);
     expect(result.skipped).toEqual([{ part: "presets[support]", reason: "presets_not_supported_yet" }]);
     expect(app.events.filter((kind) => kind === "bot")).toHaveLength(3);
   });
@@ -156,7 +156,6 @@ describe("importing a whole team", () => {
     const first = app.importer.importPackageDocument(document, { trust: "file", mode: "add" }, app.deps);
     const second = app.importer.importPackageDocument(document, { trust: "file", mode: "add" }, app.deps);
     if (first.alreadyAdded || second.alreadyAdded) throw new Error("file imports are never 'already added'");
-    expect(second.section).toBe("Sales desk 2");
     expect(second.bots[0]!.name).toBe("Morgan 2");
     expect(second.installId).not.toBe(first.installId);
     expect(second.connections[0]!.name).toBe("crm-2");
@@ -165,11 +164,10 @@ describe("importing a whole team", () => {
   it("leaves nothing behind when the last step fails", async () => {
     const app = await installation();
     const before = app.snapshot();
-    const failing = { ...app.deps, sections: { writeBrief: () => { throw new Error("disk full"); } } };
+    const failing = { ...app.deps, broadcast: () => { throw new Error("disk full"); } };
     expect(() => app.importer.importPackageDocument(app.parsePackageDocument(fixture("full-team.v2.json")), { trust: "file", mode: "add" }, failing))
       .toThrow("disk full");
     expect(app.snapshot()).toBe(before);
-    expect(app.sections.readSectionContext("Sales desk")).toBeNull();
   });
 
   it("refuses a library-only package with a pointer to the shelf, creating nothing", async () => {

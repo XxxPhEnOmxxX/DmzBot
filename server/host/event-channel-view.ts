@@ -2,7 +2,7 @@
 // not chat with is hidden whole, as its conversations are: its flow and its log tell of that bot's work.
 import type { BotAccessLevel } from "../../shared/bot-access.ts";
 import type { SlotFilling } from "../../shared/event-channel-edits.ts";
-import type { ChannelDepartment, ChannelGroup, ChannelPause, ChannelView } from "../../shared/event-channel-view.ts";
+import type { ChannelGroup, ChannelPause, ChannelView } from "../../shared/event-channel-view.ts";
 import type { ChannelIngress } from "../event-channels/ingress.ts";
 import type { Channel } from "../event-channels/channels.ts";
 import { callSecretOf } from "../event-channels/poll-call.ts";
@@ -28,9 +28,6 @@ export interface ChannelViewDeps {
   level(person: string, botId: string): BotAccessLevel;
   /** Null for a bot that is gone. */
   bot(id: string): unknown;
-  team(key: string): { name: string } | null;
-  /** The key of each department, by its name. */
-  departments(): ReadonlyMap<string, string>;
   /** The path of names of each group that is not archived, by its id. */
   units(): ReadonlyMap<string, string>;
   /** The person is responsible for the group or one above it; no permission over the organisation or its bots counts. */
@@ -41,7 +38,7 @@ export interface ChannelViewDeps {
 
 export type ChannelViews = ReturnType<typeof createChannelViews>;
 
-export function createChannelViews({ channels, refused, visible, people, level, bot, team, departments, units, respondsFor, members }: ChannelViewDeps) {
+export function createChannelViews({ channels, refused, visible, people, level, bot, units, respondsFor, members }: ChannelViewDeps) {
   const holds = (who: ChannelAsker, permission: Permission): boolean => ("person" in who ? people.permissionsOf(who.person)?.has(permission) === true : may(who, permission));
   const seenBy = (who: ChannelAsker): SeenBots => {
     if (!("person" in who)) return visible(who);
@@ -83,7 +80,7 @@ export function createChannelViews({ channels, refused, visible, people, level, 
    * refused alike. `channel`: the one changed; absent for a new one. */
   function mayPut(who: ChannelAsker, edits: unknown, channel?: Pick<Channel, "unit">): boolean {
     const seen = seenBy(who), all = manages(who);
-    type Sent = { slot?: unknown; to?: { bots?: unknown; team?: unknown; unit?: unknown } | null; channel?: { unit?: unknown } | null } | null;
+    type Sent = { slot?: unknown; to?: { bots?: unknown; unit?: unknown } | null; channel?: { unit?: unknown } | null } | null;
     const sent = (Array.isArray(edits) ? edits : []) as Sent[];
     /** The channel's group as these edits leave it. */
     let owner: unknown = channel?.unit;
@@ -97,14 +94,11 @@ export function createChannelViews({ channels, refused, visible, people, level, 
     return sent.every((edit) => {
       const to = edit && typeof edit === "object" && "slot" in edit ? edit.to : null;
       if (!to || typeof to !== "object") return true;
-      if (to.team !== undefined && !all) return false;
       if (to.unit !== undefined && !all && !(theirs && typeof to.unit === "string" && responds(who, to.unit))) return false;
       return !Array.isArray(to.bots) || to.bots.every((id) => typeof id !== "string" || (bot(id) !== null && seen.level(id) === "edit"));
     });
   }
 
-  /** The departments the person may put in a channel. */
-  const offered = (who: ChannelAsker): ChannelDepartment[] => (manages(who) ? [...departments()].map(([name, key]) => ({ key, name })) : []);
   const groups = (who: ChannelAsker): ChannelGroup[] => [...units()].filter(([id]) => manages(who) || responds(who, id)).map(([id, name]) => ({ id, name }));
   const called = (unit: string): ChannelGroup => ({ id: unit, name: units().get(unit) ?? unit });
 
@@ -117,7 +111,7 @@ export function createChannelViews({ channels, refused, visible, people, level, 
       collecting: state === "draft" && channels.secret(id, "secret") !== null, canChange: mayChange(who, channel), canRead: reads, log,
       source: { mode: String(source?.mode ?? ""), ...(typeof minutes === "number" ? { everyMinutes: minutes } : {}), ...(secret ? { callSecret: { ...secret, kept: channels.callSecret(id, secret.name, secret.origin) !== null } } : {}) },
       ...(channel.unit === undefined ? {} : { unit: called(channel.unit) }),
-      slots: Object.entries(slots).map(([slot, one]) => { const name = "team" in one ? team(one.team)?.name : "unit" in one ? units().get(one.unit) : undefined; return { slot, ...("bots" in one ? { bots: [...one.bots] } : one), ...(name === undefined ? {} : { name }) }; }),
+      slots: Object.entries(slots).map(([slot, one]) => { const name = "unit" in one ? units().get(one.unit) : undefined; return { slot, ...("bots" in one ? { bots: [...one.bots] } : one), ...(name === undefined ? {} : { name }) }; }),
       last: last ? { at: last.at, effect: last.effect, why: last.why } : null,
       day: log && reads ? channels.day(id) : null, refused: reads ? refused(id) : null, sample: reads ? channels.sampled(id) : null,
       missed: missed.length ? { subjects: missed.filter(({ subject }) => subject !== null).length, events: missed.reduce((sum, { count }) => sum + count, 0), since: Math.min(...missed.map(({ since }) => since)) } : null,
@@ -125,5 +119,5 @@ export function createChannelViews({ channels, refused, visible, people, level, 
     };
   }
 
-  return { sees, readsLog, mayChange, mayCreate, mayPut, departments: offered, groups, view };
+  return { sees, readsLog, mayChange, mayCreate, mayPut, groups, view };
 }

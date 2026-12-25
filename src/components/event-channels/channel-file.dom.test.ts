@@ -119,7 +119,7 @@ describe("importing a channel", () => {
     expect(dialog()).toBeNull();
   });
   it("says before it updates one that the file is of another flow, who leaves, and what the card would", async () => {
-    answer({ confirm: { title: { key: "eventChannel.card.title.change" }, says: [], asks: [{ key: "eventChannel.card.case.log" }] }, texts: [], otherFlow: { from: { id: "orders", name: "Orders" }, to: { id: "inbox", name: "Shared inbox" } }, leaving: [{ slot: "north", bots: ["b1", "b9"] }, { slot: "south", team: "sales", name: "Sales" }] });
+    answer({ confirm: { title: { key: "eventChannel.card.title.change" }, says: [], asks: [{ key: "eventChannel.card.case.log" }] }, texts: [], otherFlow: { from: { id: "orders", name: "Orders" }, to: { id: "inbox", name: "Shared inbox" } }, leaving: [{ slot: "north", bots: ["b1", "b9"] }, { slot: "south", unit: "u_sales", name: "Sales" }] });
     await importer(view);
     await choose(file);
     const says = dialog()!.textContent!;

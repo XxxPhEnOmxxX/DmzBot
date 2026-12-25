@@ -831,7 +831,12 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
       };
 
       try {
-        expect((await startRoutine(chief.id, "ASSIGN_TO_PEER: have @Gatekeeper handle the guarded task.")).status).toBe(201);
+        // A person asks: what a routine alone starts follows its mandate and shows no card (ADR 0021). They ask in a
+        // conversation of its own, where the teammate's card is brought to them.
+        const other = await api("POST", `/api/bots/${chief.id}/tasks`, { title: "Guarded work" });
+        expect(other.status, JSON.stringify(other.body)).toBeLessThan(300);
+        const said = await api("POST", `/api/bots/${chief.id}/messages`, { threadId: other.body.task.threadId, text: "ASSIGN_TO_PEER: have @Gatekeeper handle the guarded task." });
+        expect(said.status, JSON.stringify(said.body)).toBeLessThan(300);
 
         let waitingThreadId = "";
         await waitUntil(async () => {
@@ -840,18 +845,20 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
           return Boolean(waitingThreadId);
         }, 30_000, "the delegated teammate never stopped on an approval card");
 
+        const waiting = (await threadMessages(waitingThreadId)).find((message: any) => message.card?.requestId && !message.card.answered);
+        expect(waiting?.card.requestType).toBe("permission");
+
         let found: any;
         let sourceThreadId = "";
         await waitUntil(async () => {
           for (const thread of await chiefThreads()) {
             const candidate = thread.messages.find((message: any) =>
-              message.kind === "activity" && message.threadRef?.threadId === waitingThreadId && message.tool?.name?.startsWith("Waiting on your"));
+              message.kind === "options" && message.card?.requestId === waiting.card.requestId);
             if (candidate) { found = candidate; sourceThreadId = thread.threadId; }
           }
           return Boolean(found);
-        }, 10_000, "no waiting-on-approval chip in the Chief's conversation");
-        expect(found.tool.name).toBe("Waiting on your approval in @Gatekeeper");
-        expect(found.threadRef.botId).toBe(helper.id);
+        }, 10_000, "the teammate's card never reached the conversation the person asked in");
+        expect(found.card.answered).toBeUndefined();
 
         const taskId = readFileSync(join(home, "chief-task-id"), "utf8").trim();
         expect(taskId).toBeTruthy();
@@ -880,8 +887,8 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
         await waitUntil(async () => {
           const thread = (await chiefThreads()).find((candidate) => candidate.threadId === sourceThreadId);
           return Boolean(thread?.messages.some((message: any) =>
-            message.id === found.id && message.tool?.name === "@Gatekeeper got your approval"));
-        }, 20_000, "the chip did not settle once the approval was answered");
+            message.id === found.id && message.card?.answered === "allow"));
+        }, 20_000, "the copied card did not settle once the approval was answered");
       } finally {
         await api("POST", `/api/bots/${helper.id}/interrupt`);
         await waitUntil(async () => {

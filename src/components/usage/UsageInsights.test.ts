@@ -108,10 +108,10 @@ const baseInsights = (
   engines: [],
   people,
   routines: [],
-  departments: [],
+  groups: [],
 });
 
-const labelOf = (_kind: "bot" | "user" | "routine" | "department", entry: Pick<InsightEntry, "key" | "label">) => entry.label;
+const labelOf = (_kind: "bot" | "user" | "routine" | "group", entry: Pick<InsightEntry, "key" | "label">) => entry.label;
 
 const renderOverview = (data: UsageInsights, metric: "cost" | "tokens" = "cost") => flushSync(() => {
   root.render(createElement(Overview, { data, metric }));

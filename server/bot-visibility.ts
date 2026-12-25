@@ -3,6 +3,7 @@
 // bots.manage gives every bot's settings and no conversation (audience.ts, ADR 0011). A member sees a room
 // only when they can see every bot in it, and bots reach each other only with the same audience (sameAudience): a room
 // transcript or a delegation would otherwise carry a restricted bot's words to people who cannot see it.
+import { leadIds } from "./unit-chief.ts";
 import { z } from "zod";
 
 import { accessFromVisibility, entryMatches, higherLevel, isPersonKey, personEntry, type BotAccess, type BotAccessLevel } from "../shared/bot-access.ts";
@@ -209,7 +210,6 @@ export interface VisibilityGroup {
   threadId: string;
   memberIds: readonly string[];
   section?: string;
-  /** "department": the department's own group, which that department's people see (department-access.ts). */
   defaultKind?: string;
   tasks?: ReadonlyArray<{ threadId: string }>;
   /** The narrowest audience the room has had: a bot leaving never widens it, only an admin's explicit reset. */
@@ -625,7 +625,8 @@ function withLevel<T extends object>(bot: T, visible: VisibleSet): T {
   const yourAccess = visible.level(record.id);
   const { access: _access, ...rest } = record;
   const unitId = visible.groupOf(record.id);
-  const audience = { ...(unitId ? { unitId } : {}), ...(visible.responsibleFor(record.id) ? { yourManage: true as const } : {}), ...(visible.reads(record.id) ? {} : { settingsOnly: true as const }), ...(isRestricted(record.visibility) ? { onlyPeopleAdded: true as const } : {}), ...(visible.departmentShared(record.id) ? { departmentShared: true as const } : {}), ...(visible.departmentPlusPeople(record.id) ? { departmentPlusPeople: true as const } : {}) };
+  const leads = leadIds(unitId);
+  const audience = { ...(unitId ? { unitId } : {}), ...(leads.length ? { leadIds: leads } : {}), ...(visible.responsibleFor(record.id) ? { yourManage: true as const } : {}), ...(visible.reads(record.id) ? {} : { settingsOnly: true as const }), ...(isRestricted(record.visibility) ? { onlyPeopleAdded: true as const } : {}), ...(visible.departmentShared(record.id) ? { departmentShared: true as const } : {}), ...(visible.departmentPlusPeople(record.id) ? { departmentPlusPeople: true as const } : {}) };
   return (yourAccess === "edit" ? { ...rest, access: accessOf(record), yourAccess, ...audience } : { ...rest, yourAccess, ...audience }) as T;
 }
 
@@ -732,7 +733,7 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
     case "departmentMeta": {
       const meta = payload.departmentMeta as DepartmentMetaSnapshot | undefined;
       if (!meta || typeof meta !== "object") return undefined;
-      const allNames = [...new Set([...Object.keys(meta.defaults ?? {}), ...(meta.coordination?.links ?? []).flat()])];
+      const allNames = [...new Set((meta.coordination?.links ?? []).flat())];
       const shown = new Set(visible.sections(allNames));
       return { ...payload, departmentMeta: filterDepartmentMeta(meta, shown) };
     }

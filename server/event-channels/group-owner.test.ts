@@ -28,12 +28,12 @@ it("is set and taken back by the channel edit, and a slot takes a group", () => 
   expect(applyEdits({ ...content, unit: "u_desk" }, [{ channel: { name: "Other" } }])).toMatchObject({ ok: true, unit: "u_desk" });
   const back = applyEdits({ ...content, unit: "u_desk" }, [{ channel: { unit: null } }]);
   expect(back.ok && "unit" in back).toBe(false);
-  expect(applyEdits(content, [{ slot: "north-team", to: { unit: "u_desk", team: "sales" } }])).toMatchObject({ ok: false });
+  expect(applyEdits(content, [{ slot: "north-team", to: { unit: "u_desk", bots: ["a"] } }])).toMatchObject({ ok: false });
 });
 
 it("is kept with each revision, and a file written before groups opens with nothing lost", () => {
   const dir = folder(), first = openEventChannels(dir);
-  const { id } = first.create({ ...content, slots: { "north-team": { team: "sales" } }, by: "p_author" });
+  const { id } = first.create({ ...content, slots: { "north-team": { unit: "sales" } }, by: "p_author" });
   first.close();
   // As the file was before: no column for the group.
   const db = new DatabaseSync(join(dir, CHANNELS_DB_FILE));
@@ -42,7 +42,7 @@ it("is kept with each revision, and a file written before groups opens with noth
 
   const again = openEventChannels(dir);
   cleanup.push(() => again.close());
-  expect(again.get(id)).toMatchObject({ revision: 1, slots: { "north-team": { team: "sales" } } });
+  expect(again.get(id)).toMatchObject({ revision: 1, slots: { "north-team": { unit: "sales" } } });
   expect(again.get(id)!.unit).toBeUndefined();
   again.revise(id, 1, { ...content, unit: "u_desk", by: "p_author" });
   expect(again.get(id)).toMatchObject({ unit: "u_desk" });
