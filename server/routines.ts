@@ -159,6 +159,8 @@ export interface RoutineRun extends RoutineLineCodes, RoutineOwnerMark, WakeRetr
   access?: RoutineAccess;
   deliver?: RoutineDelivery;
   checkKey?: string;
+  /** The text this run was woken with may hold what its script read from outside (turn-taint.ts). */
+  outside?: boolean;
   createdAt: number;
   seenAt?: number;
 }
@@ -1153,7 +1155,7 @@ export class RoutineManager {
             resultsThreadId: resolveRoutineResultsThread(current, this.options.resolveResultsThread, allocations, this.now(), run.sourceThreadId),
           });
           if (run.timeoutMinutes === undefined) delete run.timeoutMinutes;
-          Object.assign(run, { prompt: result.run.prompt, checkKey: result.run.key });
+          Object.assign(run, { prompt: result.run.prompt, checkKey: result.run.key, ...(result.run.outside ? { outside: true } : {}) });
         } else if (queued && !result.trouble) {
           Object.assign(queued, { status: "completed", ...(result.quiet ?? nothingNewLine(current, result.read, hold !== undefined)), report: { state: "quiet" }, finishedAt: this.now() } satisfies Partial<RoutineRun>);
         }

@@ -1639,6 +1639,7 @@
   "approval.outsideKind.data": "um banco de dados",
   "approval.outsideKind.email": "e-mail",
   "approval.outsideKind.event": "um evento de fora",
+  "approval.outsideKind.script": "o que o roteiro de uma automação leu",
   "approval.outsideKind.link": "outro agente",
   "approval.outsideKind.mcp": "um servidor MCP",
   "approval.outsideKind.unknown": "uma fonte desconhecida",
