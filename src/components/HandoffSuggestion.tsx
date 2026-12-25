@@ -12,7 +12,7 @@ import type { ConnectorStatus } from "@/lib/connector-status";
 import { t } from "@/lib/i18n";
 import { mcpSignInLink } from "@/lib/mcp-sign-in";
 import { answerSignIn } from "@/lib/sign-in";
-import { useCan } from "@/lib/use-permission";
+import { useManagesBot } from "@/lib/use-manages-bot";
 import { api } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { ASK_DARK_PRIMARY, ASK_QUIET_BUTTON } from "./AskCard";
@@ -74,7 +74,7 @@ export function HandoffSuggestion({ app, status, request, botName, initialPhase 
 }) {
   const dispatch = useStoreDispatch();
   const bot = useStoreSelector((state) => state.bots.find((one) => one.id === request.botId));
-  const canManageBots = useCan("bots.manage");
+  const canManageBots = useManagesBot(bot);
   const [phase, setPhase] = useState<SuggestionPhase>(initialPhase);
   const [link, setLink] = useState<string | null>(null);
   const [gone, setGone] = useState(() => dismissedBefore(request.messageId));
