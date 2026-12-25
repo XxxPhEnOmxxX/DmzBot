@@ -249,7 +249,7 @@ describe("what a link's conversation may write", () => {
   const capability = { threadId: "t1", botId: "bruno-bot", generation: "g", connectorsFor: "p_bruno" };
   const turn = { botId: "bruno-bot", threadId: "t1", generation: "g" };
 
-  const turnCapability = { threadId: "t1", botId: "bruno-bot", connectorsFor: "p_bruno" };
+  const turnCapability = { threadId: "t1", botId: "bruno-bot", generation: "g", connectorsFor: "p_bruno" };
 
   it("invites nobody when the answering bot always asks before sending", () => {
     const events = link({ mode: "granted", released: { sources: ["app:googlecalendar"], classes: ["write", "send-pay"], recipients: ["carla@example.com"] } });
