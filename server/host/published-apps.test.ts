@@ -26,6 +26,7 @@ const audienceOf = (threadId: string) => threadId.startsWith("ada-") ? `member:$
 
 const session = (email: string, admin = false) => ({ kind: "session", session: { id: `s-${email}`, email }, ...(admin ? { principal: { permissions: new Set(["server.manage"]) } } : {}) }) as unknown as RequestAuth;
 const OWNER = ownerTestSession();
+const OWNER_KEY = personKey((OWNER as RequestAuth & { kind: "session" }).session);
 const emailOf = (auth: RequestAuth) => (auth.kind === "session" ? auth.session.email ?? "" : "");
 
 function visibleFor(auth: RequestAuth, team: boolean): VisibleSet {
@@ -39,7 +40,7 @@ const site = (name: string, extra: Record<string, unknown> = {}) => ({
   createdAt: "2026-11-10T10:00:00.000Z", publishedAt: "2026-11-10T10:05:00.000Z", access: "public", ...extra,
 });
 const page = (pageId: string, botId: string, threadId: string, updatedAt: number): PublishedPageRecord => ({
-  pageId, url: `https://${pageId}.dmzbot-pages.example/`, title: `Page ${pageId.slice(0, 3)}`, botId, source: `/w/${pageId}`, cards: [{ threadId, messageId: `m-${pageId}` }], createdAt: updatedAt, updatedAt,
+  pageId, url: `https://${pageId}.dmzbot-pages.example/`, title: `Page ${pageId.slice(0, 3)}`, botId, source: `/w/${pageId}`, visibility: "owner", person: OWNER_KEY, cards: [{ threadId, messageId: `m-${pageId}` }], createdAt: updatedAt, updatedAt,
 });
 const PAGE_ADA = "adapage0000000000000000", PAGE_TEAM = "teampage000000000000000", PAGE_BEN = "benpage0000000000000000";
 
@@ -111,22 +112,17 @@ describe("the list on a person's own server", () => {
     });
     expect(listed.find((app) => app.id === `page-${PAGE_ADA}`)).toEqual({
       id: `page-${PAGE_ADA}`, source: "page", title: "Page ada", url: `https://${PAGE_ADA}.dmzbot-pages.example/`, bot: { id: "mira", name: "Mira" }, threadId: "ada-chat",
-      publishedAt: 300, access: "link", canDelete: true,
+      publishedAt: 300, access: "owner", canDelete: true,
     });
     expect(listed.every((app) => app.canDelete)).toBe(true);
   });
 
-  it("lists an owner-only page as only the owner's, not as anyone with the link", async () => {
-    pages = [{ ...page(PAGE_ADA, "mira", "ada-chat", 400), visibility: "owner" }];
-    expect((await apps().list(visibleFor(OWNER, false), OWNER)).find((app) => app.source === "page")?.access).toBe("owner");
-  });
-
   it("gives an owner-only page's link to nobody but the person who published it", async () => {
     const url = async (person: string | undefined) => {
-      pages = [{ ...page(PAGE_ADA, "mira", "ada-chat", 400), visibility: "owner", ...(person ? { person } : {}) }];
+      pages = [{ ...page(PAGE_ADA, "mira", "ada-chat", 400), person }];
       return (await apps().list(visibleFor(OWNER, false), OWNER)).find((app) => app.source === "page")?.url;
     };
-    expect(await url(personKey((OWNER as RequestAuth & { kind: "session" }).session))).toBe(`https://${PAGE_ADA}.dmzbot-pages.example/`);
+    expect(await url(OWNER_KEY)).toBe(`https://${PAGE_ADA}.dmzbot-pages.example/`);
     expect(await url("p_someoneelsesomeoneelse")).toBe("");
     expect(await url(undefined)).toBe("");
   });
