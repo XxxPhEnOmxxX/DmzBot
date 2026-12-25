@@ -4900,7 +4900,6 @@
   "automations.mandate.refuse": "É recusado",
   "automations.mandate.wait": "Espera a minha aprovação",
   "automations.mandate.hours": "Horas de espera",
-  "automations.mandate.waitNotYet": "Por enquanto, uma ação que espera não é feita nessa execução.",
   "automations.mandate.save": "Confirmar",
   "automations.mandate.line": "Sozinha, ela pode: {what}.",
   "automations.mandate.notSet": "Nada escolhido ainda: sozinha, ela só lê e responde.",

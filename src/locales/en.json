@@ -5035,7 +5035,6 @@
   "automations.mandate.refuse": "Is refused",
   "automations.mandate.wait": "Waits for my approval",
   "automations.mandate.hours": "Hours to wait",
-  "automations.mandate.waitNotYet": "For now, an action that waits is not done on that run.",
   "automations.mandate.save": "Confirm",
   "automations.mandate.line": "By itself it may: {what}.",
   "automations.mandate.notSet": "Nothing chosen yet: by itself it only reads and replies.",

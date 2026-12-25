@@ -101,7 +101,6 @@ function MandateDialog({ name, view, tables, onSave, onClose }: { name: string; 
                 <input type="radio" name="mandate-outside" checked={now.outside === outside} onChange={() => change({ outside })} className="mt-0.5" />{t(outside === "wait" ? "automations.mandate.wait" : "automations.mandate.refuse")}
               </label>
             ))}
-            {now.outside === "wait" && <p className={why}>{t("automations.mandate.waitNotYet")}</p>}
             {now.outside === "wait" && (
               <label className="flex items-center gap-2 text-[13px] text-ink-secondary">{t("automations.mandate.hours")}
                 <input type="number" min={1} max={168} value={Math.ceil((now.waitMinutes ?? 24 * 60) / 60)} onChange={(event) => change({ waitMinutes: Math.min(168, Math.max(1, Math.round(Number(event.target.value) || 1))) * 60 })} className="w-20 rounded-lg border border-hairline/60 bg-inset px-2 py-1 text-ink" />
