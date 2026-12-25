@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 
+import { personKeyOf } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { createExternalRuntimeRoutes } from "./external-runtimes.ts";
 import { PASS } from "./pass.ts";
@@ -99,3 +100,25 @@ describe("/api/external-agents", () => {
     expect(await call("DELETE", "/api/external-agents/xa_none")).toMatchObject({ status: 404 });
   });
 });
+
+describe("/api/automations/external-agents", () => {
+  const PATH = "/api/automations/external-agents";
+  // personKey of a session: the fixture's sessions are told apart by their userId.
+  const as = (userId: string, permissions: string[] = []) => person(permissions, { userId, identityPerson: true });
+
+  it("lists only the agents this person is responsible for, with nothing of the others or of the key", async () => {
+    const { call, agents, audit } = setup();
+    agents.list.mockReturnValue([
+      { id: "xa_1", origin: "app", botId: "b1", threadId: "t1", name: "Desk", responsible: personKeyOf("u1"), pausedReason: "author-lacks-access" as never },
+      { id: "xa_2", origin: "app", botId: "b1", threadId: "t2", name: "Other", responsible: personKeyOf("u2"), pausedReason: undefined },
+      { id: "xa_f_b2", origin: "file", botId: "b2", threadId: "t3", name: "Loose", responsible: undefined, pausedReason: undefined },
+    ] as never);
+    expect(await call("GET", PATH, undefined, as("u1"))).toEqual({ status: 200, body: { agents: [{ id: "xa_1", name: "Desk", botId: "b1", pausedReason: "author-lacks-access" }] } });
+    // An administrator responsible for none sees none here, and nobody is told that others exist.
+    expect(await call("GET", PATH, undefined, as("u3", ["server.manage"]))).toEqual({ status: 200, body: { agents: [] } });
+    expect(await call("GET", PATH, undefined, { kind: "local" } as unknown as RequestAuth)).toEqual({ status: 200, body: { agents: [] } });
+    expect(await call("POST", PATH, {}, as("u1"))).toMatchObject({ status: 405 });
+    expect(audit).not.toHaveBeenCalled();
+  });
+});
+

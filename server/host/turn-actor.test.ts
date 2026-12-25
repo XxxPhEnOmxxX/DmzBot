@@ -9,7 +9,7 @@ type Line = ReturnType<TurnRecords["lines"]>[number];
 const said = (id: string, person?: string, more: Partial<Line> = {}): Line => ({ id, role: "user", ...(person ? { sender: { id: person } } : {}), ...more });
 const handedFor = (person?: string): WorkOrigin => ({ kind: "user", request: "File the notes", ...(person ? { person } : {}) });
 
-function world(records: { threads?: Record<string, Line[]>; nodes?: Record<string, { id: string; rootId: string; root: string }>; handed?: Record<string, string>; routines?: Record<string, string>; authors?: Record<string, string>; runs?: Record<string, string>; items?: Record<string, string>; external?: Record<string, { id: string; person: string }>; reach?: Record<string, string> } = {}) {
+function world(records: { threads?: Record<string, Line[]>; nodes?: Record<string, { id: string; rootId: string; root: string }>; handed?: Record<string, string>; routines?: Record<string, string>; authors?: Record<string, string>; runs?: Record<string, string>; items?: Record<string, string>; external?: Record<string, { id: string; person: string; beyond: string[] }>; reach?: Record<string, string> } = {}) {
   return createTurnActors({
     lines: (threadId) => records.threads?.[threadId] ?? [],
     root: (workId) => { const node = records.nodes?.[workId]; return node && { id: node.rootId, threadId: node.root }; },
@@ -284,7 +284,7 @@ describe("who wrote the lines that opened this very turn", () => {
 
 describe("work handed on by an agent from outside", () => {
   const nodes = { child: { id: "child", rootId: "root", root: "src" } };
-  const external = { child: { id: "xa_one", person: ANA } };
+  const external = { child: { id: "xa_one", person: ANA, beyond: [] as string[] } };
 
   it("acts for its responsible as unattended work, and names the agent", () => {
     const turns = world({ nodes, external, reach: { xa_one: ANA } });

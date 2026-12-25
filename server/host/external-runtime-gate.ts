@@ -17,7 +17,7 @@ export interface ExternalRuntimeGateDeps {
   bot: ExternalAgentsDeps["bot"];
   authority: AutomationAuthority;
   /** The hand-off with this id, as the coordinator saved it. */
-  work(id: string): { rootId: string; requester: { kind: string; runId?: string } } | undefined;
+  work(id: string): { rootId: string; parentId?: string; requester: { kind: string; runId?: string }; assignee: { botId: string } } | undefined;
   people: { active(): ReadonlyArray<{ key: string; name: string }>; nameOf(key: string): string | null; byKey(key: string): { id: string } | null };
   level(person: string, botId: string): BotAccessLevel;
   open: ExternalAgentsDeps["open"];
@@ -46,10 +46,16 @@ export function createExternalRuntimeGate(deps: ExternalRuntimeGateDeps) {
     },
     runId: agents.runId,
     /** The responsible behind this handed-on work, when an agent from outside began it. */
-    ofWork(workId: string): { id: string; person: string } | undefined {
+    ofWork(workId: string): { id: string; person: string; beyond: string[] } | undefined {
       const node = deps.work(workId), root = node && deps.work(node.rootId);
-      return root?.requester.kind === "external_runtime" && root.requester.runId ? agents.responsibleOfRun(root.requester.runId) : undefined;
+      const found = root?.requester.kind === "external_runtime" && root.requester.runId ? agents.responsibleOfRun(root.requester.runId) : undefined;
+      if (!found) return undefined;
+      const passed = new Set<string>();
+      for (let at = node; at; at = at.parentId ? deps.work(at.parentId) : undefined) passed.add(at.assignee.botId);
+      passed.delete(root!.assignee.botId);
+      return { ...found, beyond: [...passed] };
     },
+    reaches: (person: string, botIds: readonly string[]): boolean => botIds.every((botId) => Boolean(deps.bot(botId)) && atLeast(deps.level(person, botId), "chat")),
     /** Its responsible, while they may still act through it. */
     person(id: string): string | undefined {
       const item = deps.authority.item(id);

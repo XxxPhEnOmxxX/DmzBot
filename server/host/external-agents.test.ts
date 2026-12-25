@@ -166,6 +166,65 @@ describe("the mandate of an agent from outside", () => {
   });
 });
 
+describe("a teammate the responsible can't reach", () => {
+  const reaching = (botIds: Set<string>) => {
+    const { id } = register(build().agents);
+    const { authority, agents } = build();
+    const gate = createExternalRuntimeGate({
+      dataDir: directory, bot: (botId) => (botId === bot.id ? bot : { ...bot, id: botId }), authority,
+      // The agent's own bot hands to "peer", which hands on to "third".
+      work: (workId) => ({
+        root: { rootId: "root", requester: { kind: "external_runtime", runId: agents.runId({ botId: "gateway", threadId: "c1", agentId: id }) }, assignee: { botId: "gateway" } },
+        peer: { rootId: "root", parentId: "root", requester: { kind: "bot_turn" }, assignee: { botId: "peer" } },
+        third: { rootId: "root", parentId: "peer", requester: { kind: "bot_turn" }, assignee: { botId: "third" } },
+      })[workId],
+      people: { active: () => [], nameOf: () => null, byKey: () => null },
+      level: (person, botId) => (access.has(person) && (botId === "gateway" || botIds.has(botId)) ? "chat" : "none"),
+      open: () => "c2", audit: () => {},
+    });
+    const turns = createTurnActors({
+      lines: () => [], root: () => undefined, handedFor: () => ANA,
+      externalOfWork: gate.ofWork, externalPerson: gate.person, externalReaches: gate.reaches,
+    });
+    const mandates = createMandate({
+      file: join(directory, "mandates.json"), pendingFile: join(directory, "pending.json"), log: { record: () => {} } as never, authority, turns,
+      runOf: () => undefined, waitSetByPerson: () => false, botApiThread: () => false, permissionsOf: () => new Set<Permission>(["bots.trust"]),
+      ownerOf: () => null, ownAgent: () => false, botAsksBeforeSending: () => false, confined: () => false,
+      refused: () => {}, waiting: () => {}, personId: () => undefined, audit: () => {},
+    });
+    mandates.give(id, { classes: ["write"], native: "refused", outside: "refuse" }, { person: ANA, unattended: false });
+    const on = (workId: string) => {
+      turns.directTurn(`${workId}-chat`, `g-${workId}`, undefined, { workId });
+      return { botId: workId === "root" ? "gateway" : workId, threadId: `${workId}-chat`, generation: `g-${workId}`, cls: "write" as const, tool: "x" };
+    };
+    return { turns, mandates, on };
+  };
+
+  it("runs there with no person's authority, and the mandate does not reach it", () => {
+    const { turns, mandates, on } = reaching(new Set(["third"]));
+    const root = on("root"), peer = on("peer"), third = on("third");
+    expect(turns.turnActorOf(root.threadId, root.generation)).toBe(ANA);
+    expect(mandates.ask(root)).toEqual({ kind: "allow" });
+    for (const turn of [peer, third]) {
+      expect(turns.turnActorOf(turn.threadId, turn.generation), turn.botId).toBeNull();
+      expect(turns.byAutomation(turn.threadId, turn.generation)).toBe(true);
+      // As with an agent of the file with nobody responsible: unattended work with no authorisation.
+      expect(mandates.ask(turn), turn.botId).toMatchObject({ kind: "refuse", reason: "unknown-mandate" });
+    }
+  });
+
+  it("is checked on every call: access lost mid-turn takes the authority there at once", () => {
+    const bots = new Set(["peer", "third"]);
+    const { turns, mandates, on } = reaching(bots);
+    const peer = on("peer");
+    expect(turns.turnActorOf(peer.threadId, peer.generation)).toBe(ANA);
+    expect(mandates.ask(peer)).toEqual({ kind: "allow" });
+    bots.delete("peer");
+    expect(turns.turnActorOf(peer.threadId, peer.generation)).toBeNull();
+    expect(mandates.ask(peer)).toMatchObject({ kind: "refuse", reason: "unknown-mandate" });
+  });
+});
+
 describe("the changes made by asking", () => {
   it("are the screen's own: the same records, names and Audit lines", () => {
     access.add(BIA);

@@ -866,7 +866,9 @@ responsible opens another one. The process runs the bridge below with the
 `threadId` that `GET /api/external-agents` gives.
 
 What it hands on is work of its responsible that no person asked for in the
-moment (the [automation mandate](architecture/decisions/0021-mandato-das-automacoes.md) decides what needs a grant). It stops while the
+moment (the [automation mandate](architecture/decisions/0021-mandato-das-automacoes.md) decides what needs a grant). A teammate its
+responsible can't chat with works for nobody: no authority of theirs and no
+mandate there. It stops while the
 responsible is inactive or can't reach the bot, and they are told once. The
 administrator can also list them, change the responsible and revoke one by
 asking a bot; a new key is only typed on the screen.

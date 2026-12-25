@@ -60,6 +60,12 @@ describe("an agent from outside", () => {
     expect((await server.answer("GET", `/api/threads/${firstThread}/messages`, owner)).status).not.toBe(200);
   }, 60_000);
 
+  it("is listed to its responsible alone, who needs no server permission, for their mandate", async () => {
+    expect((await server.answer("GET", "/api/automations/external-agents", ana)).body).toEqual({ agents: [{ id: agentId, name: "Help desk", botId: desk }] });
+    expect((await server.answer("GET", "/api/automations/external-agents", owner)).body).toEqual({ agents: [] });
+    expect((await server.answer("GET", "/api/automations/external-agents", bia)).body).toEqual({ agents: [] });
+  }, 30_000);
+
   it("hands work on as unattended work of its responsible, which the mandate decides", async () => {
     expect((await server.answer("GET", "/api/internal/agents", undefined, agent)).status).toBe(200);
     expect((await server.answer("GET", `/api/automations/${agentId}/mandate`, ana)).status).toBe(200);
@@ -83,6 +89,33 @@ describe("an agent from outside", () => {
     const refused = (await audit()).find((line) => line.event === "agents.denied");
     expect(refused?.details).toMatchObject({ permission: "publish.create" });
     expect((refused as AuditLine & { actor: string }).actor).not.toBe("system");
+  }, 90_000);
+
+  it("gives no authority on a teammate its responsible can't reach", async () => {
+    const hidden = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Vault keeper", visibility: "everyone" })).body.bot as { id: string }).id;
+    // Bots of one audience hand work to each other; Ana chats with the agent's bot and only sees this one.
+    expect((await server.answer("PUT", `/api/bots/${desk}/access`, owner, {}, { everyone: "view", people: { [anaKey]: "chat" } })).status).toBe(200);
+    expect((await server.answer("PUT", `/api/bots/${hidden}/access`, owner, {}, { everyone: "view", people: {} })).status).toBe(200);
+    rmSync(dump, { force: true });
+    const handed = await server.answer("POST", "/api/internal/coordinate-bots", undefined, agent, { botIds: [hidden], message: "count the keys" });
+    expect(handed.status, JSON.stringify(handed.body)).toBe(200);
+    let token = "", threadId = "";
+    await vi.waitFor(() => {
+      const raw = existsSync(dump) ? readFileSync(dump, "utf8") : "";
+      expect(raw).toContain("count the keys");
+      expect(raw).toContain("DMZ_COMMS_TOKEN");
+      const seen = JSON.parse(raw) as { cwd: string; mcpConfig: { mcpServers: { agents: { env: { DMZ_COMMS_TOKEN: string } } } } };
+      token = seen.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
+      threadId = seen.cwd.split("/").pop()!;
+    }, { timeout: 30_000, interval: 100 });
+    expect((await server.answer("POST", "/api/internal/pages/publish", undefined, { authorization: `Bearer ${token}` }, { botId: hidden, threadId })).status).toBe(403);
+    // Only who chats with a bot stops its turn: give that back to end it, which is when the refusal is written down.
+    expect((await server.answer("PUT", `/api/bots/${hidden}/access`, owner, {}, { everyone: "view", people: { [anaKey]: "chat" } })).status).toBe(200);
+    expect((await server.answer("POST", `/api/bots/${hidden}/interrupt`, ana, {}, { threadId })).status).toBe(200);
+    await vi.waitFor(async () => {
+      const line = (await audit()).find((one) => one.event === "agents.denied" && one.details.bot === hidden) as (AuditLine & { actor: string }) | undefined;
+      expect(line?.actor).toBe("system");
+    }, { timeout: 30_000, interval: 100 });
   }, 90_000);
 
   it("stops while its responsible can't reach the bot, tells once, and comes back", async () => {

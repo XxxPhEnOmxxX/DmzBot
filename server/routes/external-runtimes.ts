@@ -4,9 +4,12 @@
 //   POST   /api/external-agents     { botId, name, key, responsible } → the agent, in a new conversation of the responsible
 //   PATCH  /api/external-agents/:id { responsible }  (also gives one to an agent of the operator's file)
 //   DELETE /api/external-agents/:id                  (not the operator's file)
+// And for whoever is signed in, their own alone, to reach their mandate without server.manage:
+//   GET    /api/automations/external-agents          → { agents: [{ id, name, botId, pausedReason? }] }
 // Security invariants: the key only comes in; no answer, error or Audit line repeats it. Every change is in the Audit log.
 import { z } from "zod";
 
+import { editorOf } from "../host/automation-authority.ts";
 import type { ExternalAgents, ExternalAgentView } from "../host/external-agents.ts";
 import { may } from "../request-auth.ts";
 import { userError } from "../user-errors.ts";
@@ -35,6 +38,13 @@ export function createExternalRuntimeRoutes(deps: ExternalRuntimeRouteDeps): Rou
   const recorded = (agent: ExternalAgentView) => externalAgentDetails(agent, deps.personId);
 
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
+    if (path === "/api/automations/external-agents") {
+      if (method !== "GET") return json(res, 405, { error: "method not allowed" });
+      const person = editorOf(auth)?.person;
+      const own = person ? deps.agents.list().filter((agent) => agent.responsible === person) : [];
+      res.setHeader("Cache-Control", "no-store");
+      return json(res, 200, { agents: own.map(({ id, name, botId, pausedReason }) => ({ id, name, botId, ...(pausedReason ? { pausedReason } : {}) })) });
+    }
     const match = /^\/api\/external-agents(?:\/([\w-]+))?$/.exec(path);
     if (!match) return PASS;
     const id = match[1];
