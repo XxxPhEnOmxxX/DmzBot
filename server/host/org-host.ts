@@ -16,6 +16,8 @@ export interface OrgHostDeps {
   contexts: UnitContexts;
   /** Bots live in the bot registry, outside identity.db. */
   botsIn(unitId: string): number;
+  /** A group's context was written: the structure's version does not move with it. */
+  contextWritten?(unitId: string): void;
   /** The group this bot is in. */
   botUnit(botId: string): string | undefined;
   /** Whether this person may open the group\'s room. */
@@ -109,6 +111,7 @@ export function createOrgHost(deps: OrgHostDeps) {
         deps.contexts.write(id, text, deps.now?.());
         return { bytes: Buffer.byteLength(deps.contexts.read(id)?.text ?? "", "utf8") };
       }, deps.now?.());
+      deps.contextWritten?.(id);
     },
     reach: (): OrgReach => deps.reach.read(),
     setReach(key: string, reach: OrgReach): void {

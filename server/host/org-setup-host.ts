@@ -46,6 +46,7 @@ export interface OrgSetupHostDeps {
   language(person: string): string | undefined;
   /** Who reads which bot changed: views are forgotten and members' streams start again. */
   accessChanged(): void;
+  announce(frame: { kind: "org"; version: number; unitId?: string }): void;
 }
 
 /** What the internal block of one call hands in. */
@@ -60,6 +61,8 @@ export interface OrgCall {
 }
 
 export function createOrgSetupHost(deps: OrgSetupHostDeps) {
+  /** Tells the open screens to read the groups again (src/lib/org-events.ts). */
+  const announce = (unitId?: string) => deps.announce({ kind: "org", version: deps.identity.org.read().version, ...(unitId ? { unitId } : {}) });
   /** Where a plan being run would put bots (org-setup-requests.ts), for whoever counts a group's bots meanwhile. */
   const staged = new Map<string, string | null>();
   const place = (botId: string, at: { unitId: string | null; subgroups: boolean }) =>
@@ -77,6 +80,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   setUnitWall(createUnitWall({ reach: () => reach.read(), units: () => deps.identity.org.read().units, coordinators: () => deps.identity.org.read().coordinators }));
   const host = createOrgHost({
     contexts,
+    contextWritten: announce,
     org: deps.identity.org,
     manages: deps.identity.manages,
     people: deps.identity.people,
@@ -99,7 +103,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       });
     },
   });
-  readUnitReachWith({ read: () => reach.read(), write: (person, next) => { host.setReach(person, next); accessChanged(); } });
+  readUnitReachWith({ read: () => reach.read(), write: (person, next) => { host.setReach(person, next); changed(); } });
   const requests = createOrgSetupRequests({
     org: host,
     bots: {
@@ -145,6 +149,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     const moved = rooms.sync();
     if (host.version() === version && !moved) return;
     version = host.version();
+    announce();
     deps.accessChanged();
   };
 
@@ -166,8 +171,12 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       const label = deps.identity.people.byKey(personKey(auth.session))?.name ?? "";
       appendAdminAction(deps.dataDir, { ...row, actor: { kind: "session", sessionId: auth.session.id, label } });
     },
-    // The structure's version does not move with a bot.
-    changed: accessChanged,
+    // Opening a bot to the subgroups moves no version, so every change here is told.
+    changed: () => {
+      version = host.version();
+      announce();
+      accessChanged();
+    },
   });
 
   return {
