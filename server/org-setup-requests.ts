@@ -5,12 +5,13 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
-import type { OrgOperation, OrgRequestCard, OrgRole } from "../shared/org.ts";
+import type { OrgOperation, UnitDefaults, OrgRequestCard, OrgRole } from "../shared/org.ts";
 import { newId } from "./contracts.ts";
 import { UNDO_STALE } from "./direct-apply.ts";
 import type { OrgHost } from "./host/org-host.ts";
 import { OrgError, ORG_LIMITS, type OrgRefusal } from "./identity/org.ts";
 import { serverLine, type ServerLineKey } from "./server-lines.ts";
+import { unitDefaultsSchema } from "./unit-defaults.ts";
 import { UNIT_CONTEXT_MAX_BYTES } from "./unit-context.ts";
 import type { Message, Store } from "./store.ts";
 
@@ -29,12 +30,13 @@ const operationSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("remove_person"), group, person: z.string().trim().min(1).max(254) }).strict(),
   z.object({ op: z.literal("set_group_context"), group, text: z.string().refine((value) => Buffer.byteLength(value, "utf8") <= UNIT_CONTEXT_MAX_BYTES, `at most ${UNIT_CONTEXT_MAX_BYTES} bytes`) }).strict(),
   z.object({ op: z.literal("undo_group_context"), group }).strict(),
+  z.object({ op: z.literal("set_group_defaults"), group, defaults: unitDefaultsSchema }).strict(),
   z.object({ op: z.literal("move_bot"), bot: z.string().trim().min(1).max(128), group, subgroups: z.boolean().optional() }).strict(),
 ]);
 const isContextOperation = (one: { op: string }): boolean => one.op === "set_group_context" || one.op === "undo_group_context";
 const planSchema = z.object({ reason: z.string().trim().min(1).max(500), org: z.array(operationSchema).min(1).max(MAX_OPERATIONS)
   // Its text is a file outside identity.db, which the transaction of a plan does not cover: it goes alone.
-  .refine((all) => all.length === 1 || all.every((one) => !isContextOperation(one)), "a change of a group's context goes alone in its plan") }).strict();
+  .refine((all) => all.length === 1 || all.every((one) => !isContextOperation(one) && one.op !== "set_group_defaults"), "a change of a group's context or defaults goes alone in its plan") }).strict();
 /** What the card showed. Going back also holds the version: a text changed and changed back has another one behind it. */
 const seenMark = (op: string, current: string, previous: { version: number } | null) =>
   createHash("sha256").update(JSON.stringify(op === "undo_group_context" ? [current, previous?.version] : current)).digest("hex");
@@ -135,6 +137,17 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
     const roleIn = (unitId: string, personId: string): OrgRole | undefined => org.view(person).units.find((unit) => unit.id === unitId)?.people?.find((one) => one.id === personId)?.role;
     const places = new Map<string, { unitId: string | null; subgroups: boolean }>();
     const texts: { unitId: string; text: string }[] = [];
+    const defaults: { unitId: string; value: UnitDefaults }[] = [];
+    /** A group's defaults as the card shows them, one field a line, the instructions whole. */
+    const listed = ({ modelSelection, approvalMode, capabilityProfile, soul }: UnitDefaults): string[] => {
+      const lines = [
+        modelSelection ? say("server.org.defaultsModel", { value: `${modelSelection.instanceId} · ${modelSelection.model}${modelSelection.effort ? ` · ${modelSelection.effort}` : ""}` }) : "",
+        approvalMode ? say("server.org.defaultsApproval", { value: approvalMode }) : "",
+        capabilityProfile ? say("server.org.defaultsProfile", { value: capabilityProfile }) : "",
+        ...(soul?.trim() ? [say("server.org.defaultsSoul"), soul] : []),
+      ].filter(Boolean);
+      return lines.length ? lines : [say("server.org.defaultsNone")];
+    };
     const botOf = (reference: string) => {
       const all = bots.all().filter((bot) => !bot.defaultBot);
       const named = all.filter((bot) => bot.name.toLocaleLowerCase() === reference.toLocaleLowerCase());
@@ -173,6 +186,16 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
           continue;
         }
         const unit = find(operation.group);
+        if (operation.op === "set_group_defaults") {
+          const current = org.defaults(person, unit.id).own;
+          if (operation.before !== undefined && operation.before !== seenMark(operation.op, JSON.stringify(current), null)) throw new OrgSetupError("the group's defaults changed", 409, "server.org.failed.defaultsChanged");
+          lines.push(say("server.org.defaultsSet", { name: unit.name }));
+          shown.push(say("server.org.defaultsNew"), ...listed(operation.defaults as UnitDefaults), say("server.org.defaultsNow"), ...listed(current));
+          defaults.push({ unitId: unit.id, value: operation.defaults as UnitDefaults });
+          confirm = true;
+          undoable = false;
+          continue;
+        }
         if (operation.op === "set_group_context" || operation.op === "undo_group_context") {
           const { text: current, previous } = org.context(person, unit.id);
           if (operation.before !== undefined && operation.before !== seenMark(operation.op, current, previous)) throw new OrgSetupError("the group's context changed", 409, "server.org.failed.changed");
@@ -231,6 +254,7 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
       for (const [botId, at] of places) bots.place(person, botId, at);
       // Asks who manages the group once more, in the transaction that records the change.
       for (const { unitId, text } of texts) org.setContext(person, unitId, text);
+      for (const { unitId, value } of defaults) org.setDefaults(person, unitId, value);
     }
     return { lines, shown, undo, confirm, undoable };
   }
@@ -263,10 +287,10 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
       if (args.owner && args.owner !== args.person) rehearse(args.owner, operations);
       const preview = rehearse(args.person, operations);
       const kept = operations.map((one): OrgOperation => {
-        if (one.op !== "set_group_context" && one.op !== "undo_group_context") return one;
+        if (one.op !== "set_group_context" && one.op !== "undo_group_context" && one.op !== "set_group_defaults") return one;
         const unit = org.units().find((each) => each.id === one.group || each.name.toLocaleLowerCase() === one.group.toLocaleLowerCase())!;
-        const { text, previous } = org.context(args.person, unit.id);
-        return { ...one, group: unit.id, before: seenMark(one.op, text, previous) };
+        const { text, previous } = one.op === "set_group_defaults" ? { text: JSON.stringify(org.defaults(args.person, unit.id).own), previous: null } : org.context(args.person, unit.id);
+        return { ...one, group: unit.id, before: seenMark(one.op, text, previous) } as OrgOperation;
       });
       const request: OrgRequestCard = { requestId: newId(), botId: args.botId, threadId: args.threadId, person: args.person, reason, operations: kept };
       const say = sayTo(args.person);

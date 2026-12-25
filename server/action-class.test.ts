@@ -193,3 +193,10 @@ describe("public links", () => {
     expect(of("page_links", { action: "new_address" })).toBe("write");
   });
 });
+
+it("classes the group defaults and the bot made in a group (2026-12-13-11 F6a3b)", () => {
+  const of = (operation: object) => classOf({ tool: "group_setup", server: "agents", args: { reason: "r", operations: [operation] }, threadId: "t" });
+  expect(of({ op: "get_group_defaults", group: "Sul" })).toBeNull();
+  expect(of({ op: "set_group_defaults", group: "Sul", defaults: {} })).toBe("write");
+  expect(of({ op: "create_bot", group: "Sul", name: "A", title: "B", instructions: "C" })).toBe("write");
+});
