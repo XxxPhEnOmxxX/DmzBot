@@ -16,6 +16,6 @@
 | F5 Ferramenta do agente | em entrega | | |
 | F7b Login em outra origem interna (Q804) | por fazer | | |
 | F6 Canal e Automações | por fazer | | |
-| F8 Grupo | por fazer (Q838; depende da 2026-12-13-11) | | |
+| F8 Grupo | por fazer; parte do pronto (Q838); depende da 2026-12-13-11 | | |
 
 As datas são as do commit de junção na `main`.

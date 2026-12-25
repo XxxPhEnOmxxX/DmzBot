@@ -110,7 +110,7 @@ Detalha o que a spec aprovada já diz, para o que falta poder ser executado sem 
 | F5 Ferramenta do agente | codada, em entrega | F4 (na `main`) |
 | F7b Login com autorização em outra origem interna | decidida (Q804 = A), por fazer | F7 (na `main`) |
 | F6 Canal e Automações | por fazer | F2 (na `main`), `record` (na `main`) |
-| F8 Grupo | por fazer | 2026-12-13-11; se entra no “pronto” é a Q838 |
+| F8 Grupo | por fazer; faz parte do “pronto” (Q838) | 2026-12-13-11 |
 
 O estado da 2026-12-13-11 não foi conferido nesta emenda; a F8 só começa com os grupos dela na `main`.
 
@@ -126,9 +126,9 @@ Q804 = A (2026-12-25): os pedidos de **login** de um servidor MCP também alcan�
 
 ### F6 — Canal e Automações
 
-- **O que muda:** retirar um recurso passa a avisar o responsável de cada automação (rotina, webhook, evento de app, canal) dos bots atingidos, em Automações, no filtro “precisa de mim”; o canal com recurso faltando mostra a pendência.
+- **O que muda:** o responsável de cada automação (rotina, webhook, evento de app, canal) dos bots atingidos é avisado em Automações, no filtro “precisa de mim”, nos três casos: retirar a liberação, remover o servidor MCP e desconectar o app da empresa. O texto-base é o mesmo. O canal com recurso faltando mostra a pendência.
 - **Arquivos:** `server/host/automation-log.ts` (tipo novo `resource-revoked`), um assinante novo de `resourceGrants.subscribe` em módulo próprio (`server/host/resource-revoked-news.ts`), `server/host/event-channel-readiness.ts` e `event-channel-view.ts`, `shared/event-channel-view.ts`, a tela de Automações que traduz o tipo, `src/locales`.
-- **Testes vermelhos primeiro:** retirar gera um evento por automação do bot atingido, com o nome do recurso e sem conteúdo; bot sem automação não gera nada; bot que continua com o recurso por “todos os bots” não gera nada; o mesmo recurso retirado duas vezes não duplica a linha; canal que precisa de ferramenta de servidor não liberado aparece com pendência (conferir primeiro se `tool()` já responde `missing` pelo corte da F2; se já responder, o teste só fixa isso).
+- **Testes vermelhos primeiro:** retirar, remover o servidor e desconectar o app geram, cada um, um evento por automação do bot atingido, com o nome do recurso e sem conteúdo (o assinante das concessões já recebe os três: o motivo vem como `set` ou `resource-removed`); bot sem automação não gera nada; bot que continua com o recurso por “todos os bots” não gera nada; o mesmo recurso retirado duas vezes não duplica a linha; canal que precisa de ferramenta de servidor não liberado aparece com pendência (conferir primeiro se `tool()` já responde `missing` pelo corte da F2; se já responder, o teste só fixa isso).
 - **Aceite:** o segundo exemplo da spec (“Exemplo sem ninguém olhando”) passa de ponta a ponta em servidor isolado: retirar o recurso e ver o aviso em Automações, sem cartão e sem espera.
 - **O que não muda:** quem concede; a rodada seguinte da automação continua apenas sem a ferramenta; nenhum turno é disparado para avisar; a resposta de `event_flow` só ganha o que as pendências já carregam.
 
@@ -138,7 +138,7 @@ Aprovado pelo Chefe antes do código: ações `release`, `withdraw`, `release_ad
 
 ### F8 — o que já está dito
 
-Sem detalhe novo: o alvo `group:<id>`, a herança para os grupos de baixo e a proibição de o responsável conceder já estão na fatia acima. O detalhe de arquivos e testes se escreve quando a 2026-12-13-11 entregar o modelo de grupos, porque hoje o que seria citado não está fixado.
+A F8 **faz parte do pronto** desta mudança (Q838): liberar a um grupo inteiro é o que dá escala. Sem detalhe novo: o alvo `group:<id>`, a herança para os grupos de baixo e a proibição de o responsável conceder já estão na fatia acima. O detalhe de arquivos e testes se escreve quando a 2026-12-13-11 entregar o modelo de grupos, porque hoje o que seria citado não está fixado.
 
 ### Testes que chamam as rotas sem importar os módulos
 
@@ -150,10 +150,11 @@ grep -rln "api/mcp/servers\|api/internal/mcp-servers\|api/resource-grants\|api/a
 
 Em 2026-12-25 os que sobem um servidor são: `server/resource-grants.e2e.test.ts`, `server/company-apps.e2e.test.ts`, `server/postiz.e2e.test.ts`, `server/mcp-{by-address,cards,own-servers,restart,selection,sign-in-card}.e2e.test.ts`, `server/{chat-apps-mcp,conversation-capabilities,event-channel-wake,live-approval,openai-prefix,openai-tools,request-auth,share,tool-scope}.e2e.test.ts`, `server/identity/{authorization,internal-addresses,internal-routes,data-internal-address,personal-mcp,personal-always-allow,personal-connections-use,admin-activity,vault-per-person,routine-script-own-origin,setup-import}.e2e.test.ts`, `server/browser/{saved-login,sign-in-code}.e2e.test.ts`, `server/index-{9,10}.test.ts`, `server/index-routine-server-admin.test.ts` e `scripts/testing/{room-pages-ui,bot-tools-ui,key-readback}.e2e.test.ts`. O gancho de teste que abre endereços falsos (`server/testing/loopback-fakes*.mjs`) precisa cobrir todo conector novo.
 
-### Pendente de decisão
+### Decidido em 2026-12-25
 
-- **Q838:** a F8 faz parte do “pronto” desta mudança, ou fica como segunda fase fora dela.
-- **`MemberApps` e `AccessOverview`:** religar nesta mudança, retirar (remoção, com aprovação própria) ou tirar do escopo.
-- **Geração de imagem pelo Higgsfield:** usa um servidor MCP da configuração sem bot e não passa pela concessão. Aceitar como limite ou fazer passar.
-- **F6 e recurso removido:** a spec manda avisar quando o recurso é retirado; não diz se remover o servidor ou desconectar o app também avisa.
+- **Q838:** a F8 faz parte do pronto. **Citação:** “Todas recomendações”, do usuário, em 2026-12-25 (transmitida pelo Chefe).
+- **`MemberApps` e `AccessOverview`** (decisão do Chefe): fora do escopo desta mudança, sem religar e sem retirar. Pendência apontada para a 2026-12-13-11; não é remoção.
+- **Geração de imagem pelo Higgsfield** (decisão do Chefe): limite aceito. É um servidor MCP da configuração do servidor, escolhido por quem administra e usado sem bot; a concessão responde “este bot pode usar?”, e aqui não há bot que receba o recurso.
+- **F6** (decisão do Chefe): o aviso vale nos três casos, como na fatia acima.
 
+Nada fica pendente de decisão neste plano.
