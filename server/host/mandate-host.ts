@@ -30,7 +30,7 @@ export interface MandateHostDeps {
   authority: Pick<AutomationAuthority, "item" | "subjectOf" | "blocked" | "onRemoved">;
   turns: MandateDeps["turns"];
   runOf(threadId: string, generation: string): string | undefined;
-  run(runId: string): Pick<RoutineRun, "waitSetBy"> | undefined;
+  run(runId: string): Pick<RoutineRun, "waitSetBy" | "target" | "botId" | "threadId"> | undefined;
   routine(id: string): Pick<Routine, "access"> | undefined;
   denials: Pick<AgentDenialsHost, "log" | "refused" | "waiting">;
   audit(entry: AuditEntry): void;
@@ -62,6 +62,11 @@ export function createMandateHost(deps: MandateHostDeps) {
     },
     botAsksBeforeSending: (botId) => !sendsWithoutAsking(deps.store.bot(botId)?.outbound, true, false),
     confined: (id) => deps.routine(id)?.access === "read-and-draft",
+    resumable: (runId, botId, threadId) => {
+      // A room goal is run by its orchestrator: there is no turn of ours to go on.
+      const run = deps.run(runId);
+      return run?.target === "bot" && run.botId === botId && run.threadId === threadId;
+    },
     refused: (turn, run, cls, tool) => deps.denials.refused(turn, run, cls, tool),
     waiting: (person, news) => deps.denials.waiting(person, news),
     personId: (key) => deps.people.byKey(key)?.id,
