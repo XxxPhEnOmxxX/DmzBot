@@ -173,12 +173,12 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
 
   const notReady = (engine: TakeoverEngine): string => engine.enabled === false ? "switched off"
     : engine.snapshot.state !== "available" ? engine.snapshot.reason ?? "unavailable"
-    : deps.context.refusal?.(engine) ?? (statusSignedOut(engine) ? "signed out" : "not ready");
+    : statusSignedOut(engine) ? "signed out" : "not ready";
 
   const skipped = (engines: TakeoverEngine[], current: TakeoverEngine, selection: ModelSelection, scope: TakeoverScope, approval?: ApprovalMode): Omit<SkippedBackup, "selection"> | null => {
     const engine = engines.find((candidate) => candidate.instanceId === selection.instanceId);
     if (!engine) return { why: "not-configured" };
-    if (!readyToRun(engine, deps.context)) return { why: "not-ready", detail: notReady(engine) };
+    if (!readyToRun(engine)) return { why: "not-ready", detail: notReady(engine) };
     if (deps.blockedUntil(engine.instanceId, selection.model) !== null) return { why: "limited" };
     if (modelHeld(selection) !== null) return { why: "model-held" };
     if (engine.instanceId !== current.instanceId) {

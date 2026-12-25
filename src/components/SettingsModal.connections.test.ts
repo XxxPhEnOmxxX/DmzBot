@@ -55,7 +55,7 @@ describe("Settings → Connections", () => {
     expect(html).toContain("Keys for other OpenCode providers");
   });
 
-  it("sends nobody on a Cloud to a terminal, only to the keys for other providers", async () => {
+  it("offers the keys for other providers and the terminal way to add more", async () => {
     const { configStatusFromFrame } = await import("@/state/store");
     fixture.config = configStatusFromFrame({
       composio: { configured: false },
@@ -64,13 +64,11 @@ describe("Settings → Connections", () => {
       rooms: { turnTimeoutMinutes: 10 },
       mcp: { callTimeoutMinutes: 10 },
       localVm: { mode: "shared", maxInstances: 1 },
-      cloudHome: true,
     });
     const { SettingsModal } = await import("./SettingsModal");
     const html = renderToStaticMarkup(createElement(SettingsModal));
     expect(html).toContain("OpenCode API key");
-    expect(html).not.toContain("opencode auth login");
-    expect(html).not.toContain("More providers for OpenCode bots");
+    expect(html).toContain("opencode auth login");
     expect(html).toContain("Keys for other OpenCode providers");
   });
 });

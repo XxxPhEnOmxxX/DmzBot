@@ -50,7 +50,6 @@ const postiz = (loopback = true, team: unknown = null) => createPostiz({
   cfg: () => cfg, mcpOAuth: oauth,
   persistMcpServers: (next) => { cfg = { ...cfg, mcpServers: next }; },
   mcpConfigBusy: { get: () => busy, set: (value) => { busy = value; } },
-  mcpPolicyRefusal: (_name, server) => (server as { url: string }).url.includes("blocked.example") ? "Your organization allows only approved MCP servers." : undefined,
   team: { team, scopes: { scope: () => scope, recorded: () => scope === "person" || chosenTeam.length > 0, set: (_kind, id) => { chosenTeam.push(id); } }, forgetServer: (name) => forgotten.push(name) },
   loopback,
 });
@@ -79,7 +78,6 @@ describe("the API key", () => {
     expect(await service.checkKey("http://postiz.example.com", FAKE_POSTIZ_KEY)).toMatchObject({ ok: false, code: "address" });
     expect(await service.checkKey("http://127.0.0.1:9", FAKE_POSTIZ_KEY)).toMatchObject({ ok: false, code: "unreachable", error: "Couldn't reach a Postiz server at 127.0.0.1:9. Check the address and try again." });
     expect(await service.checkKey(`${fake.url}/not-postiz`, FAKE_POSTIZ_KEY)).toMatchObject({ ok: false, code: "not_postiz" });
-    expect(await service.checkKey("https://blocked.example", FAKE_POSTIZ_KEY)).toMatchObject({ ok: false, status: 403, code: "managed_policy" });
     expect(await postiz(false).checkKey(fake.url, FAKE_POSTIZ_KEY)).toMatchObject({ ok: false, code: "address", error: "Use your Postiz server's https:// address." });
   });
 
@@ -220,13 +218,4 @@ describe("Postiz Cloud's sign-in", () => {
     await expect.poll(() => cfg.mcpServers?.postiz).toMatchObject({ url: `${fake.url}/mcp`, enabled: true });
   });
 
-  it("is refused by the organization's policy", () => {
-    process.env.DMZ_POSTIZ_CLOUD_URL = "https://blocked.example";
-    try {
-      expect(postiz().status()).toMatchObject({ state: "blocked", message: "Your organization allows only approved MCP servers." });
-      expect(postiz().prepareSignIn()).toMatchObject({ ok: false, status: 403, code: "managed_policy" });
-    } finally {
-      process.env.DMZ_POSTIZ_CLOUD_URL = fake.url;
-    }
-  });
 });

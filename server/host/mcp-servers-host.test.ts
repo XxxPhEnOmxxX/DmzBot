@@ -61,7 +61,6 @@ function setup(options: { boxed?: boolean; data?: string; bots?: Array<{ id: str
     bots: () => options.bots ?? [IRIS, PAUL, ROSA, NOTES_ONLY, NO_SERVERS],
     startsServers: (botId) => botId !== NO_SERVERS.id,
     boxed: () => options.boxed ?? true,
-    policy: options.policy ?? ((servers) => servers),
     ...(options.botsPath ? { botsPath: options.botsPath } : {}),
     tell: (text, about) => told.push({ text, about: about.id }),
     // The image's python has no `mcp` module: these start only in Iris's own box, where it is installed.
@@ -120,7 +119,7 @@ it("moves servers over once: a server added in Settings afterwards stays every b
   first.host.boot();
   first.cfg.mcpServers!.shared = { command: "/usr/bin/python3", args: [script(first.data, "workspaces", "iris", "tools", "shared", "server.py")], enabled: true };
   const again = createMcpServersHost({
-    grants: first.grants, dataDir: first.data, cfg: () => first.cfg, persist: (next) => { first.cfg.mcpServers = next; }, bots: () => [IRIS, PAUL], policy: (servers) => servers,
+    grants: first.grants, dataDir: first.data, cfg: () => first.cfg, persist: (next) => { first.cfg.mcpServers = next; }, bots: () => [IRIS, PAUL],
     tell: () => {}, startsServers: () => true, boxed: () => true, start: async () => ({ ok: true }),
   });
   again.boot();
@@ -151,7 +150,6 @@ it("a start check that only runs out of time is no verdict: the server stays in 
     bots: () => [IRIS],
     startsServers: () => true,
     boxed: () => true,
-    policy: (servers) => servers,
     tell: (text, about) => told.push({ text, about: about.id }),
   });
   const probe = vi.spyOn(probeModule, "probeMcpServer").mockResolvedValue({ ok: false, error: "The server did not answer in time.", reason: "timeout" });
@@ -234,16 +232,6 @@ it("leaves out a URL server whose address is no MCP endpoint, says so once, and 
   expect(host.off(PAUL).map((off) => off.name)).not.toContain("wiki");
 });
 
-it("never contacts a URL server the organisation's policy blocks", async () => {
-  const { cfg, host, probed } = setup({ boxed: false, bots: [PAUL], policy: (servers) => Object.fromEntries(Object.entries(servers).filter(([name]) => name !== "blocked")) });
-  cfg.mcpServers!.blocked = { type: "http", url: "https://blocked.example.test/mcp", headers: {}, enabled: true };
-  host.boot();
-  host.health.changed("blocked");
-  host.health.engineFailed(PAUL.id, ["blocked"]);
-  await host.health.settled();
-  expect(probed).toEqual([]);
-});
-
 it("where turns are boxed, checks a URL server through the credential broker as turns reach it, with no headers of its own", async () => {
   const minted: Array<{ threadId: string; grants: Record<string, { upstream: string; headers: Record<string, string> }> }> = [], revoked: string[] = [];
   const path: BrokerPath = { socketPath: "/nonexistent/broker.sock", broker: {
@@ -280,7 +268,7 @@ it("starts a server with its key read from the Vault, tells a bot the item keeps
   const told: string[] = [];
   const host = createMcpServersHost({
     grants: EVERY_SERVER_RELEASED,
-    dataDir: data, cfg: () => cfg, persist: (next) => { cfg.mcpServers = next; }, bots: () => [IRIS, PAUL], startsServers: () => true, boxed: () => false, policy: (servers) => servers,
+    dataDir: data, cfg: () => cfg, persist: (next) => { cfg.mcpServers = next; }, bots: () => [IRIS, PAUL], startsServers: () => true, boxed: () => false,
     tell: (text) => told.push(text), keys,
     start: async (name, server) => { started.push(`${name}:${JSON.stringify(server.env)}`); return { ok: true }; },
   });
@@ -314,7 +302,7 @@ it("ties a saved grant to the server as config.json holds it: a restart or a new
   const saved = new Map<string, string[]>();
   const host = createMcpServersHost({
     grants: EVERY_SERVER_RELEASED,
-    dataDir: data, cfg: () => cfg, persist: (next) => { cfg.mcpServers = next; }, bots: () => [IRIS, PAUL], startsServers: () => true, boxed: () => false, policy: (servers) => servers,
+    dataDir: data, cfg: () => cfg, persist: (next) => { cfg.mcpServers = next; }, bots: () => [IRIS, PAUL], startsServers: () => true, boxed: () => false,
     tell: () => {}, keys, start: async () => ({ ok: true }),
     moveGrants: (bot, move) => { goneOver.push(bot.id); const next = move(saved.get(bot.id) ?? []); if (next) saved.set(bot.id, next); },
   });
@@ -385,7 +373,7 @@ it("keeps a turn starting when its bot's grants cannot be saved in their new for
   dirs.push(data);
   const host = createMcpServersHost({
     grants: EVERY_SERVER_RELEASED,
-    dataDir: data, cfg: () => cfg, persist: () => {}, bots: () => [IRIS], startsServers: () => true, boxed: () => false, policy: (servers) => servers, tell: () => {},
+    dataDir: data, cfg: () => cfg, persist: () => {}, bots: () => [IRIS], startsServers: () => true, boxed: () => false, tell: () => {},
     start: async () => ({ ok: true }), moveGrants: () => { throw new Error("fixture disk full"); },
   });
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -403,7 +391,7 @@ it("forgets which Vault items a server could read when its bot's own server goes
   vault.grantMcpKeys("bot-server", ["77777777-7777-4777-8777-777777777777"]);
   const keys = createMcpKeys({ store: vault, linked: { fresh: async () => {}, byId: () => null } });
   const cfg = { mcpServers: { "bot-server": { command: "/bin/x", args: [], env: {}, enabled: true, bot: "iris" } } } as unknown as AppConfig;
-  const host = createMcpServersHost({ grants: EVERY_SERVER_RELEASED, dataDir: data, cfg: () => cfg, persist: (next) => { cfg.mcpServers = next; }, bots: () => [IRIS], startsServers: () => true, boxed: () => false, policy: (servers) => servers, tell: () => {}, keys });
+  const host = createMcpServersHost({ grants: EVERY_SERVER_RELEASED, dataDir: data, cfg: () => cfg, persist: (next) => { cfg.mcpServers = next; }, bots: () => [IRIS], startsServers: () => true, boxed: () => false, tell: () => {}, keys });
   host.botDeleted("iris");
   expect(cfg.mcpServers).toEqual({});
   expect(vault.mcpServerKeys("bot-server")).toEqual([]);
@@ -416,7 +404,7 @@ it("forgets the sign-in of a bot's own web connection when it goes with the bot,
   const oauth = new McpOAuthManager({ file: join(data, "mcp-oauth.json") });
   oauth.adopt("linear_iris", url, { url, state: "signed-in", tokens: { access: "token" } });
   const cfg = { mcpServers: { linear_iris: { type: "http", url, headers: {}, enabled: true, bot: "iris" } } } as unknown as AppConfig;
-  const host = createMcpServersHost({ grants: EVERY_SERVER_RELEASED, dataDir: data, cfg: () => cfg, persist: (next) => { cfg.mcpServers = next; }, bots: () => [IRIS], startsServers: () => true, boxed: () => false, policy: (servers) => servers, tell: () => {}, forgetSignIn: (name) => oauth.forget(name) });
+  const host = createMcpServersHost({ grants: EVERY_SERVER_RELEASED, dataDir: data, cfg: () => cfg, persist: (next) => { cfg.mcpServers = next; }, bots: () => [IRIS], startsServers: () => true, boxed: () => false, tell: () => {}, forgetSignIn: (name) => oauth.forget(name) });
   host.botDeleted("iris");
   expect(cfg.mcpServers).toEqual({});
   expect(oauth.authState("linear_iris", url)).not.toBe("signed-in");
@@ -428,7 +416,7 @@ it("still forgets the sign-in when forgetting the server's Vault items fails", (
   const forgotten: string[] = [];
   const cfg = { mcpServers: { linear_iris: { type: "http", url: "https://mcp.linear.app/mcp", headers: {}, enabled: true, bot: "iris" } } } as unknown as AppConfig;
   const keys = { forgetServer: () => { throw new Error("vault write failed"); } } as unknown as ReturnType<typeof createMcpKeys>;
-  const host = createMcpServersHost({ grants: EVERY_SERVER_RELEASED, dataDir: data, cfg: () => cfg, persist: (next) => { cfg.mcpServers = next; }, bots: () => [IRIS], startsServers: () => true, boxed: () => false, policy: (servers) => servers, tell: () => {}, keys, forgetSignIn: (name) => forgotten.push(name) });
+  const host = createMcpServersHost({ grants: EVERY_SERVER_RELEASED, dataDir: data, cfg: () => cfg, persist: (next) => { cfg.mcpServers = next; }, bots: () => [IRIS], startsServers: () => true, boxed: () => false, tell: () => {}, keys, forgetSignIn: (name) => forgotten.push(name) });
   expect(() => host.botDeleted("iris")).toThrow("vault write failed");
   expect(forgotten).toEqual(["linear_iris"]);
 });

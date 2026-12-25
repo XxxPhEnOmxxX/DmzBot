@@ -69,8 +69,6 @@ export interface GateApps {
   configured(): boolean;
   /** Where `person`'s calls of `toolkit` go, or null when they have no such installation. */
   installation(person: string | null, toolkit: string): AppInstallation | null;
-  /** The organisation's rules' refusal of these tools, if any. */
-  policyRefusal(slugs: readonly string[], serviceSlugs: readonly string[]): string | undefined;
   /** Whether the bot may use this app: a company app only once released to it. */
   released(botId: string, app: string): boolean;
   /** The app's name as people read it ("Gmail"). */
@@ -218,8 +216,6 @@ export function createConnectorGate(deps: ConnectorGateDeps): ConnectorGate {
     // The app the caller declared, and the one the tool really belongs to.
     const apps = [toolkit, serviceSlugForCandidates(tool, slugs) ?? serviceSlugFor(tool) ?? toolkit];
     if (!apps.every((app) => deps.apps!.released(bot.id, app))) return `${label} isn't released to ${bot.name}. An administrator decides which bots use it.`;
-    const policy = deps.apps.policyRefusal([tool], slugs);
-    if (policy) return policy;
     if (!evaluateConnectorTools([tool], bot.connectorTools as Record<string, ConnectorToolGrant> | undefined, slugs).allowed) {
       return `${bot.name} is not allowed ${tool} in ${label}. The person can allow it in ${bot.name}'s Apps settings.`;
     }

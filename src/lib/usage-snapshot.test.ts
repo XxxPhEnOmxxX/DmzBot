@@ -51,8 +51,8 @@ const DOCUMENTED = [
   "teams", "routines", "routines_enabled", "routines_cloud", "routines_room_goal", "routines_once", "routines_daily",
   "routines_interval", "routines_cron", "webhooks", "engines", "engine_count", "custom_endpoints", "trial_credit", "apps",
   "apps_connected", "connectors_mode", "local_vm_mode", "vps_configured", "voice", "voice_included", "decider", "decider_included",
-  "live_calls", "phones_paired", "cloud_home",
-  "org_managed", "onboarded", "first_turn", "platform",
+  "live_calls", 
+  "onboarded", "first_turn", "platform",
 ];
 
 const WORDS: Record<string, readonly string[]> = {
@@ -94,7 +94,6 @@ function hostileState(): SnapshotState {
       imageGen: { configured: true, provider: "custom", model: HOSTILE, customUrl: `https://${HOSTILE}.example.com`, customModel: HOSTILE, customKeyConfigured: true },
       profile: { name: HOSTILE, email: `${HOSTILE}@example.com`, aboutMe: HOSTILE },
       language: "ja",
-      managedPolicy: { organizationName: HOSTILE, version: 1, companyModelsOnly: false, allowedEngines: [HOSTILE], mcp: { allowCustom: false, allowlist: [HOSTILE] }, computers: { thisComputer: true, localVm: true, box: true, vps: true }, remoteAccess: true },
       browserProfiles: [{ id: HOSTILE, name: HOSTILE }],
       onboarding: { completedAt: "2026-10-01T00:00:00.000Z", version: 1, reelSeen: true, hintsSeen: [HOSTILE], firstTurnAt: "2026-10-01T00:05:00.000Z" },
     } as unknown as ConfigStatus,
@@ -145,7 +144,6 @@ function hostileSources(overrides: Partial<UsageSources> = {}): UsageSources & {
         }).replace("{", '{"__proto__":{"connected":true},')),
       };
     },
-    companion: { state: async () => { calls.push("companion"); return { devices: [{ id: HOSTILE, name: HOSTILE }, { id: "p2", name: "Ada's iPhone" }] }; } },
     platform: "desktop",
     ...overrides,
   };
@@ -178,8 +176,7 @@ describe("the daily usage snapshot", () => {
       webhooks: 1, engines: ["claude", "openai_compat", "other"], engine_count: 4, custom_endpoints: 1, trial_credit: "used_up",
       apps: ["gmail", "other"], apps_connected: 4, connectors_mode: "self_hosted", local_vm_mode: "per_bot", vps_configured: true,
       voice: "fish", voice_included: false, decider: "jev", decider_included: false, live_calls: true,
-      phones_paired: 2,
-      cloud_home: false, org_managed: true, onboarded: true, first_turn: true,
+      onboarded: true, first_turn: true,
       platform: "desktop",
     });
     expect(Object.keys(sent!).sort()).toEqual([...DOCUMENTED].sort());
@@ -242,10 +239,10 @@ describe("the daily usage snapshot", () => {
     const { snapshot } = await freshModules();
     const fail = async () => { throw new Error("unreachable"); };
     await snapshot.sendDailySnapshot(hostileState(), hostileSources({
-      request: fail, connectedApps: fail, companion: { state: fail },
+      request: fail, connectedApps: fail,
     }), DAY);
     const [sent] = snapshots();
-    for (const key of ["cloud_computers", "team_computers", "apps", "apps_connected", "phones_paired"]) {
+    for (const key of ["cloud_computers", "team_computers", "apps", "apps_connected"]) {
       expect(sent, key).not.toHaveProperty(key);
     }
     expect(sent).toMatchObject({ bots: 9, key_count: 9 });
@@ -258,7 +255,7 @@ describe("an opted-out install", () => {
     storage.set("dmz-analytics-opt-out", "1");
     const { snapshot } = await freshModules();
     const sources = hostileSources();
-    const spies = [vi.spyOn(sources, "request"), vi.spyOn(sources, "connectedApps"), vi.spyOn(sources.companion!, "state")];
+    const spies = [vi.spyOn(sources, "request"), vi.spyOn(sources, "connectedApps")];
     expect(await snapshot.sendDailySnapshot(hostileState(), sources, DAY)).toBe(false);
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
     expect(ph.captured).toEqual([]);
@@ -281,7 +278,7 @@ describe("an opted-out install", () => {
 describe("what counts as a key, a computer source and an app", () => {
   const minimal = (config: Partial<ConfigStatus> = {}, input: Partial<UsageInput> = {}): UsageInput => ({
     config: { composio: { configured: false }, box: { configured: false }, vps: { configured: false, sshAlias: "" }, rooms: { turnTimeoutMinutes: 30 }, localVm: { mode: "shared", maxInstances: 1 }, ...config } as ConfigStatus,
-    instances: [], bots: [], groups: [], routines: [], webhooks: 0, apps: null, companionDevices: null,
+    instances: [], bots: [], groups: [], routines: [], webhooks: 0, apps: null, 
     computers: null, platform: "browser", ...input,
   });
 
@@ -336,9 +333,8 @@ describe("what counts as a key, a computer source and an app", () => {
   });
 
   it("never passes a number the server sent unless it is a count", () => {
-    const sent = buildUsageSnapshot(minimal({}, { computers: { cloudComputers: -1, teamComputers: "3" }, companionDevices: 1.5 }));
+    const sent = buildUsageSnapshot(minimal({}, { computers: { cloudComputers: -1, teamComputers: "3" } }));
     expect(sent).not.toHaveProperty("cloud_computers");
     expect(sent).not.toHaveProperty("team_computers");
-    expect(sent).not.toHaveProperty("phones_paired");
   });
 });

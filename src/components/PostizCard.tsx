@@ -245,15 +245,14 @@ export function PostizCard({ refreshKey = 0, onConnection }: {
   const waiting = busy === "sign-in";
   const needsSignIn = !person && status?.state === "needs-sign-in";
   const refused = !person && status?.state === "key-refused";
-  const blocked = status?.state === "blocked" || status?.state === "taken";
+  const blocked = status?.state === "taken";
   const description = status?.state === "taken" ? t("postiz.taken")
-    : status?.state === "blocked" ? status.message ?? t("postiz.description")
-      : connected
-        ? person ? t("postiz.connectedOwn")
-          : status?.how === "key" ? t("postiz.connectedKey", { host: status.host }) : t("postiz.connectedTo", { host: status?.host ?? "" })
-        : needsSignIn ? t("connectors.signedOut")
-          : refused ? t("postiz.keyRefused")
-            : t("postiz.description");
+    : connected
+      ? person ? t("postiz.connectedOwn")
+        : status?.how === "key" ? t("postiz.connectedKey", { host: status.host }) : t("postiz.connectedTo", { host: status?.host ?? "" })
+      : needsSignIn ? t("connectors.signedOut")
+        : refused ? t("postiz.keyRefused")
+          : t("postiz.description");
   const menu = (connected || needsSignIn || refused) && (
     <SidebarPopoverMenu
       placement="below"

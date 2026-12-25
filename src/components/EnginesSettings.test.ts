@@ -256,7 +256,7 @@ describe("Settings → Engines → setup cards", () => {
     }));
     const companyOnly = renderToStaticMarkup(createElement(EnginesSettings));
     for (const driver of ["claudeAgent", "codex", "openai-compat"]) expect(companyOnly).toContain(`Company ${driver}`);
-    expect(companyOnly).toContain("managed by your organization");
+    expect(companyOnly).toContain("managed by an administrator");
     for (const control of ["Set CLI", "CLI path and updates", "Sign out of ChatGPT", "Update Claude", "fixture login", "Add another Claude account", "Add another ChatGPT account"]) expect(companyOnly).not.toContain(control);
     fixture.instances.push({ instanceId: "personal", displayName: "Personal Claude", driverKind: "claudeAgent", cliDefault: "claude",
       snapshot: { state: "available" }, models: { default: "sonnet", options: [] } });
@@ -347,9 +347,6 @@ describe("Settings → Engines → setup cards", () => {
     expect(saved).toContain("••••••••a1b2");
     expect(saved).toContain("data-key-replace");
     expect(saved).not.toContain("OpenAI needs an API key");
-
-    fixture.instances = [{ ...openai({ state: "available", authenticated: true, version: null }), managed: { organizationId: "org", organizationName: "Acme" } }];
-    expect(renderToStaticMarkup(createElement(EnginesSettings))).not.toContain("data-key-row");
     fixture.config = undefined;
   });
 });

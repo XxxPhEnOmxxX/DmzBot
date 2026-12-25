@@ -21,7 +21,6 @@ export const EMPTY_ONBOARDING: OnboardingStatus = {
 export interface WelcomeViewer {
   hosted: boolean;
   canSave: boolean;
-  cloudHome?: boolean;
   /** On a Team Cloud: the person's role there (owner, admin, member). */
   teamRole?: string;
 }
@@ -38,21 +37,20 @@ export function spotlightsQuiet(viewer: WelcomeViewer | null): boolean {
 
 /** `canSave`: whether the person holds `server.manage`, the permission a settings change of the welcome takes. */
 export function welcomeViewer(session: unknown, canSave: boolean): WelcomeViewer {
-  const record = session && typeof session === "object" ? (session as { hosted?: unknown; cloudHome?: unknown; team?: { role?: unknown } | null }) : {};
+  const record = session && typeof session === "object" ? (session as { hosted?: unknown; team?: { role?: unknown } | null }) : {};
   const teamRole = record.team?.role;
   return {
     hosted: record.hosted === true,
     canSave,
-    ...(record.cloudHome === true ? { cloudHome: true } : {}),
     ...(typeof teamRole === "string" ? { teamRole } : {}),
   };
 }
 
 export function welcomeDue(
   config: { onboarding?: OnboardingStatus } | null | undefined,
-  options: { remoteClient: boolean; legacyDone: boolean; hosted?: boolean; canSave?: boolean; cloudHome?: boolean },
+  options: { remoteClient: boolean; legacyDone: boolean; hosted?: boolean; canSave?: boolean },
 ): boolean {
-  if (options.remoteClient || options.cloudHome) return false;
+  if (options.remoteClient) return false;
   if (options.canSave === false) return false;
   if (options.hosted && options.canSave !== true) return false;
   if (!config) return false;

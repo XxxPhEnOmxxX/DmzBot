@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowUpRight,
   Archive,
   Check,
   Info,
@@ -18,7 +17,6 @@ import {
   RefreshCw,
   Rocket,
   Settings as SettingsIcon,
-  UserPlus,
   UserRound,
   UsersRound,
   Zap,
@@ -38,9 +36,6 @@ import { productName } from "../lib/brand";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { profileInitials, profileLabel } from "@/lib/profile-name";
-import type { LocaleKey } from "@/locales";
-import { useCloudTeamPeople } from "@/state/team-people";
-import { useTeamInviteLink } from "./InvitePeople";
 import { FEEDBACK_URL, HELP_CENTER_URL, RELEASES_URL, appVersion, openExternalLink } from "@/lib/app-links";
 import { shortcutLabel } from "./ShortcutHint";
 import { useAnnouncements } from "./announcements/use-announcements";
@@ -209,7 +204,6 @@ function keyHint(label: string | null | undefined): React.ReactNode {
   return label ? <span aria-hidden="true" className="shrink-0 text-[12px] leading-4 text-ink-tertiary">{label}</span> : undefined;
 }
 
-const ROLE_WORDS: Record<string, LocaleKey> = { owner: "sidebar.menu.role.owner", admin: "sidebar.menu.role.admin", member: "sidebar.menu.role.member" };
 
 export interface AccountHeader {
   name: string;
@@ -245,7 +239,6 @@ export function profileMenuItems({
   update,
   updateTop = null,
   header,
-  invite = null,
   simple,
   onSettings,
   onShortcuts,
@@ -260,8 +253,6 @@ export function profileMenuItems({
   update: SidebarMenuItem | null;
   updateTop?: { label: string; action: string } | null;
   header: AccountHeader;
-  /** a team's Invite people, for its Owner and Admins: under the header */
-  invite?: (() => void) | null;
   simple?: { tools: SidebarMenuItem[] };
   onSettings: () => void;
   onShortcuts: () => void;
@@ -283,8 +274,6 @@ export function profileMenuItems({
   } : null;
   const help = helpMenuItems({ update: raised ? null : update, onShortcuts, onAbout, onHelp, onFeedback, onWhatsNew });
   const account: SidebarMenuItem = { key: "account", label: header.name, subtitle: header.line, icon: header.avatar, large: true, chevron: true, onSelect: header.onOpen };
-  const inviting: SidebarMenuItem | null = invite ? { key: "invite", label: t("sidebar.invitePeople"), icon: <UserPlus size={16} />,
-    trailing: <ArrowUpRight size={12} aria-hidden="true" className="text-ink-tertiary" />, onSelect: invite } : null;
   const settings: SidebarMenuItem = { key: "settings", label: t("sidebar.menu.settings"), icon: <SettingsIcon size={16} />, onSelect: onSettings };
   const support: SidebarMenuItem | null = { key: "support", label: t("sidebar.menu.helpShort"), icon: <LifeBuoy size={16} />, submenu: help, onSelect: () => {} };
   const news: SidebarMenuItem | null = announcements ? { key: "announcements", label: t("announcements.title"), icon: <Megaphone size={16} />, active: announcements.active,
@@ -293,8 +282,8 @@ export function profileMenuItems({
   const out: SidebarMenuItem[] = signOut ? [{ key: "sign-out", label: t("accounts.signOut"), icon: <LogOut size={16} />, onSelect: signOut }] : [];
   // Both modes end with Help, then Sign out.
   const groups = simple
-    ? [present(raised), present(account, inviting), present(phone, settings), simple.tools, present(news, support), out]
-    : [present(raised), present(account, inviting), present(phone, settings), present(news, support), out];
+    ? [present(raised), present(account), present(phone, settings), simple.tools, present(news, support), out]
+    : [present(raised), present(account), present(phone, settings), present(news, support), out];
   return groups.filter((group) => group.length > 0)
     .flatMap((group, at) => group.map((item, index) => (at > 0 && index === 0 ? { ...item, separatorBefore: true } : item)));
 }
@@ -359,7 +348,6 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const dispatch = useStoreDispatch();
   const simple = account !== undefined;
   const advancedMode = useAdvancedMode(), skillBurger = useFeature("skillBurger");
-  const teamRole = useCloudTeamPeople()?.me?.role, invite = useTeamInviteLink();
   const automationsNeedYou = useAutomationsNeedYou();
   const hasDevicesPage = useHasDevicesPage();
   const place = useSettingsPlace();
@@ -381,7 +369,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     updateTop: simpleUpdateTop(update),
     header: teamName !== null ? {
       name: teamName,
-      line: [teamRole && ROLE_WORDS[teamRole] ? t(ROLE_WORDS[teamRole]) : "", name].filter(Boolean).join(" · "),
+      line: name,
       avatar: <span aria-hidden="true" data-account-team="" className="grid size-8 shrink-0 place-items-center rounded-lg bg-ink/[0.08] text-[13px] font-semibold text-ink-secondary">{profileInitials({ name: teamName })}</span>,
       onOpen: () => openSettings("overview"),
     } : {
@@ -392,7 +380,6 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
       avatar: <InitialsAvatar initials={profileInitials(profile)} avatarUrl={profile?.avatarUrl} size={32} fontSize={13} className="bg-ink/[0.08]" />,
       onOpen: () => openSettings("account"),
     },
-    invite: invite ? () => void openExternalLink(invite) : null,
     // Simple's own places to go, at every width: the phone's round avatar has them too.
     ...(account || (circle && !advancedMode) ? { simple: {
       tools: toolMenuItems({

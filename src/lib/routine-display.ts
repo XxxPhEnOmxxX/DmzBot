@@ -67,15 +67,15 @@ export function routineComputerLabel(computer: "cloud" | "browser" | "off"): str
 }
 
 /** `computer`: the bot's Works on setting; `kept`: the routine's own computer, which its runs use instead. */
-export function routineRunsOn({ roomGoal, runOn, computer, kept, bot, config, cloudHome }: {
-  roomGoal: boolean; runOn?: string; computer?: string | null; kept?: RoutineComputer; bot?: Pick<Bot, "browser">; config?: FeatureFlagConfig | null; cloudHome: boolean;
+export function routineRunsOn({ roomGoal, runOn, computer, kept, bot, config }: {
+  roomGoal: boolean; runOn?: string; computer?: string | null; kept?: RoutineComputer; bot?: Pick<Bot, "browser">; config?: FeatureFlagConfig | null;
 }): { label: string; hint: string } {
-  const hint = t(cloudHome ? "routines.runsOn.cloudHomeHint" : "routines.runsOn.localHint");
-  if (roomGoal) return { label: t(cloudHome ? "routines.runsOn.teamCloudHome" : "routines.runsOn.team"), hint };
-  if (runOn === "cloud") return { label: t("routines.runsOn.boat"), hint: t(cloudHome ? "routines.runsOn.boatHintCloudHome" : "routines.runsOn.boatHint") };
+  const hint = t("routines.runsOn.localHint");
+  if (roomGoal) return { label: t("routines.runsOn.team"), hint };
+  if (runOn === "cloud") return { label: t("routines.runsOn.boat"), hint: t("routines.runsOn.boatHint") };
   if (kept) return { label: routineComputerLabel(shownPlace(kept, bot ?? {}, config)), hint: t("routines.runsOn.keptHint") };
   if (computer === "cloud") return { label: t("routines.runsOn.botCloud"), hint };
-  return { label: t(cloudHome ? "routines.runsOn.cloudHome" : "routines.runsOn.local"), hint };
+  return { label: t("routines.runsOn.local"), hint };
 }
 
 export function routineRunText(run: RoutineRun, field: "output" | "error" | "attention"): string {

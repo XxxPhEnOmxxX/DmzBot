@@ -2,7 +2,6 @@ import { X } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { plainErrorLine } from "@/lib/plain-error";
 import type { AppState } from "@/state/store";
-import { useCloudTeamPeople } from "@/state/team-people";
 
 export function ChatNotice({ notice }: { notice: AppState["notice"] }) {
   if (!notice) return null;
@@ -22,9 +21,8 @@ export function ChatNotice({ notice }: { notice: AppState["notice"] }) {
 }
 
 export function ChatErrorBanner({ message, onDismiss }: { message: string | null; onDismiss: () => void }) {
-  const member = useCloudTeamPeople()?.admin === false;
   if (!message) return null;
-  const plain = plainErrorLine(message) ?? (member && message.startsWith("forbidden:") ? t("serverError.chat.notAllowed") : undefined);
+  const plain = plainErrorLine(message);
   return (
     <div className="w-full px-5">
       <div role="alert" className="mb-2 flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-[13px] text-danger">

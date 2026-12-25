@@ -229,19 +229,6 @@ describe("after connecting an app of the company", () => {
     expect(tile().textContent).toContain("Used by nobody yet");
   });
 
-  it("asks nothing for an app the organization's rules refuse", async () => {
-    fixture.state.config = { managedPolicy: { organizationName: "Acme", apps: { allowAll: false, allowlist: ["slack"] } } };
-    await open();
-    const { useAppGrants } = await import("./AppGrantPrompt");
-    let grants!: ReturnType<typeof useAppGrants>;
-    const Probe = () => { grants = useAppGrants({ status: {}, emailConnected: null, inventoryReady: true }); return null; };
-    await act(async () => root.render(createElement(Probe)));
-    await act(async () => grants.appConnected("apollo", "Apollo"));
-    expect(grants.changing).toBeNull();
-    await act(async () => grants.appConnected("slack", "Slack"));
-    expect(grants.changing).toBe("slack");
-  });
-
   it.each([
     ["the connection failed", { connected: false, accounts: [{ id: "ca_new", status: "FAILED" }] }],
   ])("asks nothing when %s", async (_what, after) => {

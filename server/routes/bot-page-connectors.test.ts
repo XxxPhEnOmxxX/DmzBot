@@ -58,7 +58,7 @@ async function fixture(options: { threadVisible?: ChatAppRouteDeps["threadVisibl
   const gate = createConnectorGate({
     bot: (id) => store.bot(id) ?? undefined,
     // Each person connects Gmail for themselves here, so a call goes to the caller's own installation.
-    apps: { configured: () => true, installation: (person) => fake.make(person ?? "home"), released: () => true, policyRefusal: () => undefined },
+    apps: { configured: () => true, installation: (person) => fake.make(person ?? "home"), released: () => true },
     decide: (row) => rows.push(row), log: () => {},
   });
   const routes = [createChatAppRoutes({

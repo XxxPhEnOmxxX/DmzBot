@@ -19,7 +19,7 @@ function fixture(personApps: string[] = []) {
     }),
   } as unknown as ConnectorGateAppsDeps["composio"];
   const ada = { installationId: "inst-ada", token: "t".repeat(64), brokerUrl: "https://broker.example" } as unknown as PersonAppsAccess;
-  const apps = createConnectorGateApps({ cfg: () => ({}), composio, personApps: () => personApps, appsAccess: (person) => (person === "ada" ? ada : null), policyRefusal: () => undefined, released: (_botId, app) => app !== "slack" });
+  const apps = createConnectorGateApps({ cfg: () => ({}), composio, personApps: () => personApps, appsAccess: (person) => (person === "ada" ? ada : null), released: (_botId, app) => app !== "slack" });
   return { apps, composio, relayed };
 }
 

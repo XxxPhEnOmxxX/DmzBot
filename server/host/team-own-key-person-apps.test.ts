@@ -69,7 +69,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function setup(options: { key?: string | null; dataDir?: string; requester?: Record<string, string>; refuse?: string } = {}) {
+function setup(options: { key?: string | null; dataDir?: string; requester?: Record<string, string> } = {}) {
   const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), "dmz-team-own-key-"));
   const cfg = { composio: options.key === null ? {} : { apiKey: options.key ?? KEY, userId: "dmzbot_team" } } as AppConfig;
   const requester: Record<string, string> = { "ada-chat": ADA, "cleo-chat": CLEO, "room-chat": ADA, "main-chat": ADA, ...options.requester };
@@ -85,7 +85,6 @@ function setup(options: { key?: string | null; dataDir?: string; requester?: Rec
   host.scopes.set("app", "gmail", "person");
   const route = createTeamConnectionRoutes({
     host, cfg: () => cfg, composio, publicOrigin: null,
-    policy: { appRefusal: () => options.refuse, mcpRefusal: () => undefined },
   });
   const as = async (email: string, method: string, path: string) => {
     const auth: RequestAuth = { kind: "session", via: "bearer", session: {
@@ -224,12 +223,6 @@ describe("each person's own apps with the team's own Composio key", () => {
     offService();
   });
 
-  it("refuses an app the team's rules don't allow before anything is asked of Composio", async () => {
-    const { as } = setup({ refuse: "Acme does not allow Gmail. Ask a team admin." });
-    expect(await as(EMAILS.ada, "POST", "/api/team/my-connections/apps/gmail/connect")).toEqual({ status: 403, body: { error: "Acme does not allow Gmail. Ask a team admin.", code: "managed_policy" } });
-    expect(project.requests).toEqual([]);
-    offService();
-  });
 });
 
 describe("a team that changes where its apps connect", () => {

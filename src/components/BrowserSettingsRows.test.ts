@@ -173,18 +173,10 @@ describe("BrowserIdleTimeoutRow", () => {
   const show = () => flushSync(() => root.render(createElement(BrowserIdleTimeoutRow)));
   const select = () => host.querySelector<HTMLSelectElement>('select[aria-label="Close unused browsers after"]');
 
-  it("shows when built-in browser is on, defaults to 10 min (3 on Cloud), and saves 0 (never) via PATCH /api/config", async () => {
+  it("shows when built-in browser is on, defaults to 10 min, and saves 0 (never) via PATCH /api/config", async () => {
     fixture.config = { features: { browser: false }, browserEngine: { kind: "engine" } };
     show();
     expect(select()).toBeNull();
-
-    fixture.config = { features: { browser: true }, cloudHome: true, browserEngine: { kind: "engine" } };
-    show();
-    expect(select()?.value).toBe("3");
-    expect([...select()!.options].map((option) => option.value), "a Cloud home offers no Never").not.toContain("0");
-    fixture.config = { features: { browser: true }, cloudHome: true, browserEngine: { kind: "engine", idleTimeoutMinutes: 0 } };
-    show();
-    expect(select()?.value).toBe("3");
 
     fixture.config = { features: { browser: true }, browserEngine: { kind: "engine" } };
     show();

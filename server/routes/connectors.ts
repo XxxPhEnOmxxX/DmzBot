@@ -24,7 +24,6 @@ export interface ConnectorRouteDeps {
     authorize(auth: RequestAuth, slug: string, alias?: string): Promise<{ status: number; body: unknown } | null>;
     remove(auth: RequestAuth, slug: string): Promise<{ status: number; body: unknown } | null>;
   };
-  appRefusal(slug: string): string | null;
   connectionHealth: {
     added(kind: "app", slug: string, email: string | null): void;
     removed(kind: "app", slug: string): void;
@@ -82,8 +81,6 @@ export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
     let m = path.match(/^\/api\/connectors\/([\w-]+)\/authorize$/);
     if (m && method === "POST") {
       const body = await readBody(req);
-      const refused = deps.appRefusal(m[1]!);
-      if (refused) return json(res, 403, { error: refused, code: "managed_policy" });
       const own = await deps.settingsApps.authorize(auth, m[1]!, body.alias);
       if (own) return json(res, own.status, own.body);
       const started = await composio.authorizeService(cfg, m[1]!, body.alias);
@@ -130,8 +127,6 @@ export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
     // Members reach authorize for an MCP server's Sign in card; connecting an app stays an admin's.
     if (m[3] === "authorize" && !may(auth, "connectors.manage")) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
     if (m[3] === "authorize" && method === "POST") {
-      const refused = deps.appRefusal(connector.slug);
-      if (refused) return json(res, 403, { error: refused, code: "managed_policy" });
       const alias = composio.normalizeAccountAlias(typeof body.alias === "string" ? body.alias : undefined) ?? connector.alias;
       deps.patchMessage(threadId, message.id, { connector: { ...connector, alias, status: "authorizing", error: undefined, dismissed: false } });
       try {

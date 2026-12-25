@@ -45,7 +45,7 @@ function fakeServer(tools: Json[], answer: (tool: string, args: Json) => Json = 
   return { server, calls };
 }
 
-function fixture(options: { bot?: Partial<GateBot>; shared?: ReturnType<typeof installation>; own?: ReturnType<typeof installation> | null; personApps?: string[]; policy?: string; withheld?: string[]; servers?: GateServers; granted?: string[]; callMs?: number } = {}) {
+function fixture(options: { bot?: Partial<GateBot>; shared?: ReturnType<typeof installation>; own?: ReturnType<typeof installation> | null; personApps?: string[]; withheld?: string[]; servers?: GateServers; granted?: string[]; callMs?: number } = {}) {
   const bot: GateBot = { id: "b1", name: "Scout", ...options.bot };
   const bots = new Map([[bot.id, bot]]);
   const rows: Array<Omit<DecisionRow, "at">> = [];
@@ -61,7 +61,6 @@ function fixture(options: { bot?: Partial<GateBot>; shared?: ReturnType<typeof i
         if (!(options.personApps ?? []).includes(toolkit)) return shared.value;
         return person && options.own ? options.own.value : null;
       },
-      policyRefusal: () => options.policy,
       released: (_botId, app) => !options.withheld?.includes(app),
     },
     ...(options.servers ? { servers: options.servers } : {}),
@@ -133,8 +132,6 @@ describe("a connected app's tool, called outside a turn", () => {
     expect(await appsOff.gate.call(caller(), tool, {})).toMatchObject({ ok: false, reason: "not-granted", message: "Scout cannot use connected apps." });
     const readScope = fixture({ bot: { connectorScopes: { apps: { gmail: "read" } } } });
     expect(await readScope.gate.call(caller({ engaged: true }), tool, {})).toMatchObject({ ok: false, reason: "not-granted" });
-    const policy = fixture({ policy: "Acme does not allow bots to use Gmail." });
-    expect(await policy.gate.call(caller(), tool, {})).toMatchObject({ ok: false, reason: "not-granted", message: "Acme does not allow bots to use Gmail." });
 
     const unconnected = fixture({ shared: installation("shared", { connected: false }) });
     expect(await unconnected.gate.call(caller(), tool, {})).toEqual({ ok: false, reason: "not-connected", status: 409, message: "Connect Gmail in Apps first." });

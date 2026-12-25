@@ -188,18 +188,16 @@ describe("which GitHub connection", () => {
     relayMcp: async () => ({ status: 200, bytes: new Uint8Array(), contentType: "application/json" }),
   });
 
-  it("is the team's, the person's own when each connects it, never one the Rules refuse", async () => {
+  it("is the team's, the person's own when each connects it", async () => {
     const seen: unknown[] = [];
     const github = { connected: true, pending: false, status: "ACTIVE", accounts: [{ id: "ca_1", status: "ACTIVE" }, { id: "ca_2", status: "ACTIVE" }] };
-    const team = createShareGithubAccess({ cfg: () => ({}) as never, composio: composio({ github }, seen) as never, personApps: () => [], appsAccess: () => null, appRefusal: () => null });
+    const team = createShareGithubAccess({ cfg: () => ({}) as never, composio: composio({ github }, seen) as never, personApps: () => [], appsAccess: () => null });
     expect(await team(null)).toMatchObject({ ok: true, account: "ca_1" });
     expect(seen).toEqual(["team"]);
-    const own = createShareGithubAccess({ cfg: () => ({}) as never, composio: composio({ github }) as never, personApps: () => ["github"], appsAccess: (person) => (person === "p_ada" ? { installationId: "i", token: "t" } as never : null), appRefusal: () => null });
+    const own = createShareGithubAccess({ cfg: () => ({}) as never, composio: composio({ github }) as never, personApps: () => ["github"], appsAccess: (person) => (person === "p_ada" ? { installationId: "i", token: "t" } as never : null) });
     expect(await own(null)).toMatchObject({ ok: false, reason: "not_connected", message: CONNECT_GITHUB });
     expect(await own("p_ben")).toMatchObject({ ok: false, reason: "not_connected" });
-    const refused = createShareGithubAccess({ cfg: () => ({}) as never, composio: composio({ github }) as never, personApps: () => [], appsAccess: () => null, appRefusal: () => "GitHub is off on this team." });
-    expect(await refused(null)).toEqual({ ok: false, reason: "refused", message: "GitHub is off on this team." });
-    const none = createShareGithubAccess({ cfg: () => ({}) as never, composio: composio({}) as never, personApps: () => [], appsAccess: () => null, appRefusal: () => null });
+    const none = createShareGithubAccess({ cfg: () => ({}) as never, composio: composio({}) as never, personApps: () => [], appsAccess: () => null });
     expect(await none(null)).toMatchObject({ ok: false, reason: "not_connected" });
   });
 });

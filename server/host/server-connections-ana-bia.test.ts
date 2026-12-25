@@ -86,7 +86,7 @@ async function setup() {
   const codes = createLoginMailCodes({
     dataDir, cfg: () => cfg, composio: composio as never, personApps: () => host.personApps(),
     turnPerson: (threadId, generation, botId) => host.turnPerson(threadId, generation, botId), appsAccess: (person) => host.people.appsAccess(person),
-    appAllowed: (slug) => slug === "gmail", imapAccounts: () => [], imapGuard: async (at) => ({ host: at.host }), unattended: () => false,
+    imapAccounts: () => [], imapGuard: async (at) => ({ host: at.host }), unattended: () => false,
     connectCard: async (turn, input) => cards.request(turn, input, () => {}),
   });
   let clock = NOW;

@@ -76,7 +76,6 @@ export type SideJobTextOptions = Pick<TextGenerationOptions, "signal" | "timeout
 export interface SideJobsDeps {
   bot: (botId: string) => SideJobBot | null | undefined;
   instance: (instanceId: string) => SideJobInstance | null | undefined;
-  refusal: (instance: SideJobInstance) => string | undefined;
   helper: () => { instanceId: string; model?: string } | null;
   /** Small models each engine instance refused, kept across restarts. */
   smallModels: { refused(instanceId: string): ReadonlySet<string>; remember(instanceId: string, model: string): void };
@@ -222,7 +221,7 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
       const stillSelected = () => {
         const current = deps.bot(bot.id);
         return current?.modelSelection.instanceId === own.instanceId && current.memoryModel?.instanceId === own.instanceId &&
-          current.memoryModel.model === selected.model && deps.instance(own.instanceId) === own && !deps.refusal(own);
+          current.memoryModel.model === selected.model && deps.instance(own.instanceId) === own;
       };
       const trigger: UsageTrigger = { kind: "bot", botId: bot.id };
       options.signal?.throwIfAborted();
@@ -282,8 +281,6 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
     if (!instance) return unused(`the helper instance ${name} is not connected`);
     if (!instance.enabled) return unused(`the helper instance ${name} is switched off`);
     if (!instance.generateText) return unused(`the helper instance ${name} cannot make a one-off text call`);
-    const refusal = deps.refusal(instance);
-    if (refusal) return unused(`the helper instance ${name} is not used (${refusal})`);
     say(`small writing jobs for bots whose engine has no one-off text call are written by ${name}${helper.model ? ` (${helper.model})` : ""}`);
     return { instance, call: instance.generateText.bind(instance), ...(helper.model ? { model: helper.model } : {}) };
   }
@@ -302,14 +299,14 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
     const bot = at.threadId ? { ...record, threadId: at.threadId } : record;
     const selection = (job === "thread-title" ? at.modelSelection : undefined) ?? bot.modelSelection;
     const own = at.instance ?? deps.instance(selection.instanceId);
-    if (!own || deps.refusal(own)) return null;
+    if (!own) return null;
     const ownTitleModel = selection.instanceId === own.instanceId ? selection.model : undefined;
     if (job === "thread-title") {
       if (!own.enabled) return null;
       if (at.titleModel && !at.ownOnly) {
         const { instanceId, model } = at.titleModel;
         const target = deps.instance(instanceId);
-        if (!target?.enabled || !target.generateText || deps.refusal(target)) return null;
+        if (!target?.enabled || !target.generateText) return null;
         const option = target.models.options.find(({ id }) => id === model);
         if (option?.orgBlocked || option?.needsCliUpdate) return null;
         return { via: "engine", generateText: booked(job, bot, target, target.generateText.bind(target), { kind: "bot", botId: bot.id }, () => ({ model })) };

@@ -108,9 +108,6 @@ export const APPS_PREVIEW_COUNT = 48;
 export { USED_BY_AVATAR_SIZE } from "./AppTile";
 
 const NO_BOTS: readonly Bot[] = [];
-/** A config frame brings the policy as a new object each time; the tiles get the one they have while it says the same. */
-const sameJson = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
-
 export function botsUsingService(bots: Bot[], instances: InstanceInfo[], slug: string): Bot[] {
   return botsForApps(bots, instances).filter((bot) => botAppScope(bot, slug) !== null);
 }
@@ -119,7 +116,6 @@ export function PluginsPanel() {
   const surface = useStoreSelector((state) => state.pluginsSurface);
   const bots = useStoreSelector((state) => state.bots);
   const instances = useStoreSelector((state) => state.instances);
-  const policy = useStoreSelector((state) => state.config?.managedPolicy, sameJson);
   const teamName = useStoreSelector((state) => state.config?.team?.name ?? null);
   const forYou = useStoreSelector((state) => Boolean(state.config?.composio?.personal && !state.config.composio.personal.held && !state.config.composio.personal.choose));
   const dispatch = useStoreDispatch();
@@ -823,7 +819,6 @@ export function PluginsPanel() {
         configured={configured}
         inventoryPhase={inventoryPhase}
         mode={mode}
-        policy={policy}
         usedBy={standing.connected || standing.included ? botLists.usedBy(card.slug) : NO_BOTS}
         limited={serviceStatus?.connected || standing.included ? botLists.limited(card.slug) : NO_BOTS}
         canChangeBots={appGrants.canChange}
