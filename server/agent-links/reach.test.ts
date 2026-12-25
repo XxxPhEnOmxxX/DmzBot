@@ -27,7 +27,7 @@ const LEVELS: Record<string, BotAccessLevel> = { sales: "chat", stock: "chat", a
 const PRIVATE: Record<string, string | null> = { mine: keyOfPerson("mira"), bens: keyOfPerson("ben"), anas: keyOfPerson("ana"), shared: null };
 const THREADS = Object.keys(PRIVATE);
 
-interface Turn { behind?: boolean; acting?: string | null; links?: AgentLink[]; policy?: LinkPolicy; bridge?: boolean }
+interface Turn { behind?: boolean; acting?: string | null; links?: AgentLink[]; policy?: LinkPolicy; bridge?: boolean; mayAsk?: string[] }
 
 const personal = ({ behind = true, acting = keyOfPerson("mira"), bridge = true }: Turn = {}) => createPersonalReach({
   privateTo: (threadId) => PRIVATE[threadId] ?? null,
@@ -57,6 +57,7 @@ const door = (turn: Turn = {}) => createReach(personal(turn), {
   privateTo: (threadId) => PRIVATE[threadId] ?? null,
   personBehind: () => turn.behind ?? true,
   linkIdOf: (threadId) => (threadId.startsWith("link-") ? threadId.slice("link-".length) : null),
+  mayAsk: (_botId, _threadId, target) => turn.mayAsk?.includes(target.id) === true,
   now: () => 100,
 });
 
@@ -334,5 +335,39 @@ describe("a link between two groups' bots", () => {
     const known = at();
     known.coordinators.set("north", "clerk");
     expect(opened([between("bots-coordinator")], known).linkProblem(lead, boss, "shared", placed)).toMatch(/no longer allows/);
+  });
+});
+
+describe("an automation asks through a link only when its mandate names the other agent (2026-12-13-14 L8)", () => {
+  const toPayroll = link({ id: "s", from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "payroll" }, grantedBy: "gina" });
+  const alone = (turn: Turn = {}) => door({ behind: false, acting: null, links: [toPayroll], ...turn });
+
+  it("goes through the link when both hold", () => {
+    const reach = alone({ mayAsk: ["payroll"] });
+    expect(reach.reaches(sales, payroll, "shared")).toBe(true);
+    expect(reach.linkFor(sales, payroll, "shared", "work")?.id).toBe("s");
+  });
+
+  it.each<[string, Turn]>([["the mandate does not name it", { mayAsk: ["stock"] }], ["there is no link", { mayAsk: ["payroll"], links: [] }]])("does not when %s", (_name, turn) => {
+    const reach = alone(turn);
+    expect(reach.reaches(sales, payroll, "shared")).toBe(false);
+    expect(reach.linkFor(sales, payroll, "shared", "work")).toBeNull();
+  });
+
+  it("says whether a link exists, whoever asks, so the refusal names what is missing", () => {
+    expect(alone().linkTo(sales, payroll, "shared")?.id).toBe("s");
+    expect(alone({ links: [] }).linkTo(sales, payroll, "shared")).toBeNull();
+  });
+
+  it("lists whom a bot could name: only the agents a link alone reaches", () => {
+    expect(alone().linkable(sales, bots).map((bot) => bot.id)).toEqual(["payroll"]);
+    expect(alone({ links: [] }).linkable(sales, bots)).toEqual([]);
+  });
+
+  it("never passes on from a conversation that answers a link", () => {
+    const onward = link({ id: "n", from: { kind: "bot", id: "payroll" }, to: { kind: "bot", id: "stock" }, grantedBy: "gina" });
+    const reach = alone({ links: [toPayroll, onward], mayAsk: ["stock"] });
+    expect(reach.linkFor(payroll, stock, "shared", "work")?.id).toBe("n");
+    expect(reach.linkFor(payroll, stock, "link-s", "work")).toBeNull();
   });
 });

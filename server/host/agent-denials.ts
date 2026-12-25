@@ -161,11 +161,13 @@ export type AgentDenialsHost = AgentDenials & {
   log: AutomationLog;
   /** Tells the responsible, once per run, that an action waits for their answer. */
   waiting(person: string, news: { botId: string; subject: WorkEvent["subject"]; runId?: string }): void;
+  /** Tells the responsible their automation could not ask another agent; the mandate asks once per run and reason. */
+  peerRefused(person: string, news: { botId: string; subject: WorkEvent["subject"]; peer: string }): void;
 };
 
 export function createAgentDenialsHost(deps: AgentDenialsHostDeps): AgentDenialsHost {
   const log = createAutomationLog({ file: join(deps.dataDir, AUTOMATION_LOG_FILE) });
-  const send = (person: string, botId: string, titleKey: "server.automations.refusedTitle" | "server.automations.waitingTitle", textKey: "server.automations.refusedNotice" | "server.automations.waitingNotice" | "server.automations.internalAddressNotice", values: { name: string; count?: number }) => {
+  const send = (person: string, botId: string, titleKey: "server.automations.refusedTitle" | "server.automations.waitingTitle", textKey: "server.automations.refusedNotice" | "server.automations.waitingNotice" | "server.automations.peerNotice" | "server.automations.internalAddressNotice", values: { name: string; count?: number; peer?: string }) => {
     const language = deps.language(person);
     deps.inbox().deliver(person, { kind: "message", from: { name: "DmzBot", botId }, notify: "incident", title: serverLine(language, titleKey), text: serverLine(language, textKey, values) });
   };
@@ -191,6 +193,9 @@ export function createAgentDenialsHost(deps: AgentDenialsHostDeps): AgentDenials
   return {
     ...denials,
     log,
+    peerRefused(person, { botId, subject, peer }) {
+      attempt(() => send(person, botId, "server.automations.refusedTitle", "server.automations.peerNotice", { name: nameOf(botId, subject), peer }));
+    },
     waiting(person, { botId, subject, runId }) {
       attempt(() => {
         if (!runId || log.claimNotice(`wait:${runId}`)) send(person, botId, "server.automations.waitingTitle", "server.automations.waitingNotice", { name: nameOf(botId, subject) });

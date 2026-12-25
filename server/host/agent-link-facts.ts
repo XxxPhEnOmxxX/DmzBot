@@ -105,11 +105,11 @@ export function linkFacts({ people, bot, manages, org, appHeld }: LinkFactsDeps)
 
 export function createLinkReach(
   personal: PersonalReach,
-  deps: LinkFactsDeps & Pick<ReachDeps, "privateTo" | "personBehind" | "linkIdOf"> & { store: Pick<AgentLinkStore, "list" | "policy"> },
+  deps: LinkFactsDeps & Pick<ReachDeps, "privateTo" | "personBehind" | "mayAsk" | "linkIdOf"> & { store: Pick<AgentLinkStore, "list" | "policy"> },
 ) {
   const facts = linkFacts(deps);
   return createReach(personal, {
     links: () => deps.store.list(), policy: () => deps.store.policy(), facts,
-    keyOfPerson: facts.keyOfPerson, privateTo: deps.privateTo, personBehind: deps.personBehind, linkIdOf: deps.linkIdOf,
+    keyOfPerson: facts.keyOfPerson, privateTo: deps.privateTo, personBehind: deps.personBehind, mayAsk: deps.mayAsk, linkIdOf: deps.linkIdOf,
   });
 }
