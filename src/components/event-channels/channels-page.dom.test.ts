@@ -78,14 +78,6 @@ it("lists the channels under the automations, and not over the calendar", async 
   expect(reads(), "the calendar has no use for them").toBe(before);
 });
 
-it("the department chosen leaves only the channels that wake someone there", async () => {
-  fixture.channels = [channel(), channel({ id: "ch_2", slots: [{ slot: "main", bots: ["bia"] }] }), channel({ id: "ch_3", slots: [{ slot: "main", bots: ["bia"] }] }), channel({ id: "ch_4", slots: [{ slot: "main" }] })];
-  await show();
-  expect(rows()).toHaveLength(4);
-  await choose("All departments", "Support");
-  expect(rows()).toEqual(["ch_2", "ch_3"]);
-});
-
 const groups = { units: [{ id: "s", name: "Sales", parentId: null }, { id: "n", name: "North", parentId: "s" }, { id: "o", name: "Support", parentId: null }] };
 const inGroups = () => {
   org.view = groups;
@@ -112,8 +104,21 @@ it("a group in a slot is asked for its own bots, and its name is not taken for a
   fixture.state.bots = [{ ...bot("ana", "Ana", "Sales"), unitId: "n" }, { ...bot("bia", "Bia", "Support"), unitId: "o" }];
   fixture.channels = [channel({ id: "ch_2", slots: [{ slot: "main", unit: "o", name: "Support" }] }), channel({ id: "ch_3", slots: [{ slot: "main", unit: "n", name: "Support" }] })];
   await show();
-  await choose("All departments", "Support");
+  await choose("All groups", "o");
   expect(rows()).toEqual(["ch_2"]);
+});
+
+it("a channel wakes the group of its bots or of the group it names, and No group takes the bots in none", async () => {
+  inGroups();
+  fixture.state.bots = [{ ...bot("ana", "Ana", "Sales"), unitId: "n" }, { ...bot("bia", "Bia", "Support"), unitId: "o" }, bot("cid", "Cid", "Loose")];
+  fixture.channels = [channel(), channel({ id: "ch_2", slots: [{ slot: "main", bots: ["bia"] }] }), channel({ id: "ch_3", slots: [{ slot: "main", unit: "o", name: "Support" }] }), channel({ id: "ch_4", slots: [{ slot: "main" }] }), channel({ id: "ch_5", slots: [{ slot: "main", bots: ["cid"] }] })];
+  await show();
+  expect(rows()).toHaveLength(5);
+  await choose("All groups", "o");
+  expect(rows()).toEqual(["ch_2", "ch_3"]);
+  const none = [...container.querySelector<HTMLSelectElement>('select[aria-label="All groups"]')!.options].find((option) => option.textContent === "No group")!;
+  await choose("All groups", none.value);
+  expect(rows()).toEqual(["ch_5"]);
 });
 
 it("says whose list is empty, and offers no group filter without groups", async () => {

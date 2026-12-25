@@ -45,7 +45,7 @@ export function createUnitRooms(deps: UnitRoomsDeps) {
     if (name === room.name && audienceEquals(floor, room.audienceFloor)
       && memberIds.length === room.memberIds.length && memberIds.every((id, at) => room.memberIds[at] === id)) return false;
     const gone = room.defaultResponder?.kind === "member" && !memberIds.includes(room.defaultResponder.botId);
-    deps.store().patchGroup(room.id, { name, memberIds, audienceFloor: floor, ...(gone ? { defaultResponder: { kind: "auto" } } : {}) });
+    deps.store().patchGroup(room.id, { name, memberIds, audienceFloor: floor, ...(gone ? { defaultResponder: { kind: "auto" }, responderChosen: undefined } : {}) });
     return true;
   }
 

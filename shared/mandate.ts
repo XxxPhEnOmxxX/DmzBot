@@ -20,8 +20,7 @@ export const mandateSchema = z.strictObject({
   waitMinutes: z.number().int().min(1).max(7 * 24 * 60).optional(),
   /** The responsible's own class for a tool of an MCP server or app. */
   overrides: z.array(z.strictObject({ tool: id, server: id.optional(), cls: z.union([classSchema, z.literal("read")]) })).optional(),
-  /** Extension point of the agent network (ADR 0023): whom it may ask through a link. Read by `askPeer` once 2026-12-13-14 L8
-   * arrives. */
+  /** Whom it may ask through a link (ADR 0023), read by `askPeer`; the link is still needed. */
   mayAsk: z.array(z.strictObject({ kind: z.enum(["bot", "group"]), id })).optional(),
   publicPages: z.array(publicPage).max(50).optional(),
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMyWorkQueue, matchesViewer, textMentionsViewer, workQueueDepartments } from "./team-work-queue";
+import { buildMyWorkQueue, matchesViewer, textMentionsViewer } from "./team-work-queue";
 import type { Bot, Group } from "@/state/store";
 
 const viewer = { email: "maya@acme.com", name: "Maya Patel" };
@@ -94,7 +94,6 @@ describe("team-work-queue", () => {
       ["bot:bot-ops:t-handoff", "mention", "Operations"],
       ["group:g-design:g-t2", "mention", "Design"],
     ]);
-    expect(workQueueDepartments(items)).toEqual(["Engineering", "Design", "Operations"]);
   });
 
   it("prioritizes approval over assigned when a thread matches both", () => {
