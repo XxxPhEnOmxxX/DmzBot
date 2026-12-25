@@ -320,6 +320,35 @@ describe("releasing writes", () => {
   });
 });
 
+describe("releasing events on the calendar", () => {
+  const at = () => {
+    const made = server();
+    made.as("ana")({ action: "invite", with: "bruno@acme.test" });
+    return made;
+  };
+  const accept = (made: ReturnType<typeof server>, use: string[]) => made.as("bruno")({ action: "accept", link: "l1", use });
+
+  it("needs no address to create events, and keeps one with send-pay for the invitations", () => {
+    const made = at();
+    expect(accept(made, ["googlecalendar", "write"])).toMatchObject({ ok: true, text: expect.stringContaining("writes: write") });
+    expect(made.store.get("l1")!.released).toEqual({ sources: ["app:googlecalendar"], classes: ["write"] });
+    expect(made.lines).toContainEqual(["bruno-chat", "reads", { from: "Ana Souza", apps: ["googlecalendar"], writes: { classes: ["write"], recipients: [] } }]);
+    expect(made.as("bruno")({ action: "limit", link: "l1", use: ["googlecalendar", "write", "send-pay", "carla@example.com"] })).toMatchObject({ ok: true });
+    expect(made.store.get("l1")!.released).toEqual({ sources: ["app:googlecalendar"], classes: ["write", "send-pay"], recipients: ["carla@example.com"] });
+  });
+
+  it.each([
+    ["send-pay with nothing to send with", ["googlecalendar", "send-pay", "carla@example.com"], /write/],
+    ["send-pay without an address", ["googlecalendar", "write", "send-pay"], /address/i],
+    ["an address that nothing would use", ["googlecalendar", "write", "carla@example.com"], /address/i],
+    ["write with no app of it", ["memory", "write"], /Calendar/],
+  ])("refuses %s", (_what, use, why) => {
+    const made = at();
+    expect(accept(made, use)).toMatchObject({ ok: false, text: expect.stringMatching(why) });
+    expect(made.store.get("l1")!.released).toEqual({});
+  });
+});
+
 describe("letting a group's people ask", () => {
   const invite = { action: "invite", from_group: "sales", with: "billing" };
 
