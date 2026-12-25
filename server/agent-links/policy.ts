@@ -10,6 +10,8 @@ export interface LinkFacts {
   /** Who manages a shared bot that exists. */
   managesBot(personId: string, botId: string): boolean;
   leadsGroup(personId: string, groupId: string): boolean;
+  /** Whether this active person is a responsible of the group or of one above it: never by a permission. */
+  answersFor(personId: string, groupId: string): boolean;
   /** The group exists and is not archived. */
   groupLives(groupId: string): boolean;
   /** The groups whose people this person is one of, now. */
@@ -26,6 +28,13 @@ export function controls(facts: LinkFacts, person: string, end: LinkEnd): boolea
   if (end.kind === "group") return facts.leadsGroup(person, end.id);
   const owner = facts.personalOwner(end.id);
   return owner ? owner === person : facts.managesBot(person, end.id);
+}
+
+/** The ends of a link from one group's bots to another's. Its one direction is decided here, for the agent and the
+ * web alike: the first asks the second, and the other way round is another link. */
+export function groupPair(askingId: string, askedId: string, allBots?: boolean): { from: LinkEnd; to: LinkEnd } {
+  const scope = allBots ? "bots-all" as const : "bots-coordinator" as const;
+  return { from: { kind: "group", id: askingId, scope }, to: { kind: "group", id: askedId, scope } };
 }
 
 /** The owner of who answers grants (Q783). */
