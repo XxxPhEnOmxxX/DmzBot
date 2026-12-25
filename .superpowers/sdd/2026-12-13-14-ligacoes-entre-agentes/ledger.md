@@ -77,3 +77,9 @@
 - ADR 0032 como proposta.
 - Pedido do Chefe: resposta que não voltou não aparece. `delivered` no host do coordenador, `deliveredBack` na linha do pedido; teste vermelho antes em `exchange.test.ts`, `turn.test.ts` e `runtime-coordinator.test.ts`; o caso de pausa no meio entrou no e2e.
 - Capturas (pt-br, dois temas, 1440 e 390) mostraram os botões espremendo o título da linha; `DataList` ganhou `stacked`, usado quando a linha tem mais de dois botões, com teste vermelho antes.
+
+## L7 (L7b e L7c) — entradas de fora, só visualização (2026-12-25)
+
+- `outsideEntries` em `server/agent-links/view.ts`, `OutsideEntry` em `shared/agent-link-view.ts`, `OutsideEntries` em `src/components/agent-links/`. Vermelho antes: 3 casos de view, 1 de dom e 1 de e2e (`server/identity/external-agents.e2e.test.ts`).
+- Sobre o cadastro da 14-28 F6 (branch `dev/2026-12-14-28-f6`): junta depois dela.
+- Fora: ligação com ponta de fora, escolha de bots, ferramenta, qualquer mudança de alcance.

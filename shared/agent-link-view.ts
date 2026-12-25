@@ -42,8 +42,22 @@ export interface LinkView {
   exchange?: true;
 }
 
+/** A way in from outside, shown to who manages the bot it enters by (Q866): the bot's API, or an agent registered on the
+ * server. It is not a link: nothing is released by it here, and it connects no installations. */
+export interface OutsideEntry {
+  kind: "api" | "agent";
+  botId: string;
+  /** The bot it enters by; a person's own agent is named as the person. */
+  bot: string;
+  /** The agent's name. */
+  name?: string;
+  responsible?: string | null;
+  stopped?: true;
+}
+
 export interface LinkViews {
   links: LinkView[];
+  outside?: OutsideEntry[];
   /** The installation's settings, to who administers. */
   settings?: { policy: LinkPolicy; rounds: number };
 }
