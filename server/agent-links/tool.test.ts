@@ -10,6 +10,7 @@ import { createLinkTool, type LinkToolDeps } from "./tool.ts";
 
 const DAY = 86_400_000;
 const people = [{ id: "ana", name: "Ana Souza", email: "ana@acme.test" }, { id: "bruno", name: "Bruno Lima", email: "bruno@acme.test" }, { id: "adm", name: "Adm", email: "adm@acme.test" }];
+const groups = [{ id: "sales", name: "Sales" }, { id: "finance", name: "Finance" }, { id: "north-desk", name: "Desk" }, { id: "south-desk", name: "Desk" }];
 const botNames: Record<string, string> = { "ana-bot": "DmzBot", "bruno-bot": "DmzBot", billing: "Billing", stock: "Stock" };
 const cleanups: Array<() => void> = [];
 afterEach(() => { for (const close of cleanups.splice(0)) close(); });
@@ -37,6 +38,7 @@ function server(over: Partial<LinkToolDeps> = {}) {
     answersLink: () => turn.link,
     readOutside: () => turn.outside,
     people: () => people,
+    groups: () => groups,
     bot: (id) => (botNames[id] ? { id, name: botNames[id]! } : null),
     sees: (_person, botId) => botId !== "stock",
     say: (threadId, key, params) => void lines.push([threadId, key, params]),
@@ -252,3 +254,55 @@ describe("the agent's link tool", () => {
   });
 });
 
+
+describe("letting a group's people ask", () => {
+  const invite = { action: "invite", from_group: "sales", with: "billing" };
+
+  it("holds at once when who manages the bot says it, and names the group", () => {
+    const at = server();
+    at.at.managers.add("bruno");
+    expect(at.as("bruno")(invite)).toMatchObject({ ok: true });
+    expect(at.store.get("l1")).toMatchObject({ from: { kind: "group", id: "sales", scope: "people" }, to: { kind: "bot", id: "billing" }, state: "active", grantedBy: "bruno" });
+    expect(at.lines.at(-1)).toEqual(["bruno-chat", "accept", { from: "Sales", to: "Billing", can: ["ask"] }]);
+    expect(at.told).toEqual([]);
+  });
+
+  it("waits for who manages the bot when the group's responsible asks, and tells them", () => {
+    const at = server();
+    at.at.leads.set("sales", "ana");
+    at.at.managers = new Set(["bruno"]);
+    expect(at.as("ana")(invite)).toMatchObject({ ok: true });
+    expect(at.store.get("l1")).toMatchObject({ state: "pending", grantedBy: null });
+    expect(at.told).toEqual([["bruno", "invited", { name: "Sales", can: ["ask"] }]]);
+    at.told.length = 0;
+    expect(at.as("bruno")({ action: "accept", link: "l1" })).toMatchObject({ ok: true });
+    expect(at.told).toEqual([["ana", "accepted", { name: "Billing", can: ["ask"] }]]);
+  });
+
+  it("is refused to who speaks for neither end, and by name when two groups share it", () => {
+    const at = server();
+    expect(at.as("bruno")(invite).ok).toBe(false);
+    at.at.managers.add("bruno");
+    const doubled = at.as("bruno")({ ...invite, from_group: "desk" });
+    expect(doubled).toMatchObject({ ok: false });
+    expect(doubled.text).toMatch(/north-desk.*south-desk/);
+    expect(at.as("bruno")({ ...invite, from_group: "nowhere" }).ok).toBe(false);
+    expect(at.as("bruno", { outside: true })(invite).text).toMatch(/new conversation/);
+    expect(at.store.list()).toHaveLength(0);
+  });
+
+  it("never takes a group as who is asked, and says why", () => {
+    const answer = server().as("ana")({ action: "invite", with: "Sales" });
+    expect(answer).toMatchObject({ ok: false });
+    expect(answer.text).toMatch(/only be who asks/);
+  });
+
+  it("is listed to who is in the group, who cannot undo it", () => {
+    const at = server();
+    at.at.managers.add("bruno");
+    at.as("bruno")(invite);
+    at.at.members.set("adm", []);
+    expect(at.as("ana")({ action: "list" }).text).toMatch(/l1: Sales asks Billing/);
+    expect(at.as("ana")({ action: "end", link: "l1" }).ok).toBe(false);
+  });
+});

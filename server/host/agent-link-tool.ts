@@ -16,6 +16,7 @@ export interface AgentLinkToolHostDeps {
   store: AgentLinkStore;
   people: PeopleDirectory;
   manages: LinkFactsDeps["manages"];
+  org: LinkFactsDeps["org"];
   appHeld?: LinkFactsDeps["appHeld"];
   /** Reads the person's connected apps before a release is judged. */
   readApps?(personKey: string): Promise<void>;
@@ -62,7 +63,7 @@ const NEWS: Record<LinkNews, ServerLineKey> = {
 
 export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
   const bot = (id: string) => deps.bots().find((one) => one.id === id && !one.hidden) ?? null;
-  const facts = linkFacts({ people: deps.people, bot: (id) => deps.bots().find((one) => one.id === id), manages: deps.manages, appHeld: deps.appHeld });
+  const facts = linkFacts({ people: deps.people, bot: (id) => deps.bots().find((one) => one.id === id), manages: deps.manages, org: deps.org, appHeld: deps.appHeld });
   const person = (id: string) => deps.people.everyone().find((one) => one.id === id);
   const idOf = (key: string | null | undefined) => (key ? deps.people.everyone().find((one) => one.key === key)?.id ?? null : null);
   /** The person's own agent: where its news also lands, as a line in that conversation. */
@@ -82,6 +83,7 @@ export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
     readOutside: deps.readOutside,
     people: () => deps.people.active(),
     bot,
+    groups: () => [...(deps.org?.read().units.values() ?? [])].filter((unit) => !unit.archived),
     sees: (personId, botId) => {
       const who = person(personId), one = bot(botId);
       return Boolean(who && one && deps.sees(who.key, one));
