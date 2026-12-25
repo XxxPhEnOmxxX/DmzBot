@@ -76,6 +76,7 @@ async function setup(options: FakeOAuthOptions = {}) {
     secretCards: () => ({}) as never, mcpConfig: () => ({}) as never, threadLanguage: () => undefined,
     answerCardNode: () => true, followCard: () => {}, fullAccessForSource: () => false,
     liveTurnByThread: new Map(), broadcast: () => {}, publicOrigins: () => [PUBLIC], threadVisible: () => true,
+    identity: {} as never, mandates: () => ({}) as never, readOutside: () => false,
   });
   const route = createMcpServerRoutes({
     cfg, bot: () => null, sessions: { isLive: () => true }, mcpOAuth, teamConnections: host,
