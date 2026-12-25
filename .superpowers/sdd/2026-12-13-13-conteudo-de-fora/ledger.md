@@ -12,7 +12,7 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-conteudo-de-fora.
 | F2, marca no texto | na `main` | #407 | 2026-12-24 |
 | F5, skill importada | com pessoa na `main` (F3a); o resto vai na F7a e na F6 | #382 | 2026-12-24 |
 | F4a, F4b, F4c | pendentes (F4c espera a Q880) | | |
-| F6, eventos | pendente | | |
+| F6, eventos | pronta na branch `dev/2026-12-13-13-f6`, na fila atrás da F7a | | 2026-12-25 |
 | F7a, portas de apps, e-mail e rotas internas | pronta em branch; entra com a 14-28 F3 ponta 2 | | |
 | F7b, F7c | pendentes | | |
 | F8, tema da própria pessoa (Q877) | pendente, exec-c2 | | |

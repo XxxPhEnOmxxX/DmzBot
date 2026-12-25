@@ -23,6 +23,8 @@ export interface LoadNetwork extends SafeFetchOptions {
   internal?: boolean;
   /** Told when an internal address is refused. */
   refused?(): void;
+  /** Told of a remote source whose addresses all passed, right before it is opened (host/work-events.ts). */
+  reached?(source: string): void;
 }
 
 const refusal = (message: string): DataFailure => new DataFailure({ code: "source_unsupported", message: `data_load reaches public addresses only${message}` });
@@ -151,6 +153,7 @@ export async function checkPlans<Plan extends { url?: string; attach?: { type: "
     if (attach) attach.connection = await checkedDatabase(attach.type as "postgres" | "mysql", attach.connection, network);
     else await checkRemoteFile(url ?? source, network);
   }
+  network?.reached?.(source);
   return plans;
 }
 
