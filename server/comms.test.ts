@@ -241,7 +241,7 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
     const antigravityProfile = join(
       home,
       ".dmzbot",
-      "providers",
+      "engine-accounts",
       "antigravity",
       createHash("sha256").update("geminiAsker").digest("hex"),
       "antigravity-acp",
