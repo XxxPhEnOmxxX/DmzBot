@@ -25,6 +25,7 @@ it("releases a server and opens an address only after the person answers their c
   try {
     await api("POST", "/api/mcp/servers", { name: "notes", command: process.execPath, args: ["--version"] }, 201);
     const iris = (await api("POST", "/api/bots", { name: "Iris" }, 201)).bot;
+    const marketing = (await api("POST", "/api/bots", { name: "Marketing" }, 201)).bot;
     const sales = (await api("POST", "/api/org/units", { name: "Sales" })).unit.id as string;
     await api("POST", `/api/bots/${iris.id}/messages`, { threadId: iris.threadId, text: "Share the notes server", sendId: "mcp-share-e2e-send-001" }, 202);
     let first: any;
@@ -49,6 +50,9 @@ it("releases a server and opens an address only after the person answers their c
       await expect.poll(async () => (await api("GET", "/api/bots")).bots.every((bot: any) => !bot.busy), { timeout: 20_000 }).toBe(true);
     }
     expect((await api("GET", "/api/resource-grants")).grants).toEqual({ "mcp:notes": { all: false, bots: [iris.id], groups: [sales], through: [] } });
+    // The bot the release names has it; the one beside it does not.
+    const has = async (botId: string) => (await api("GET", `/api/bots/${botId}/resources`)).mcp.map((server: any) => server.released);
+    expect([await has(iris.id), await has(marketing.id)]).toEqual([[true], [false]]);
     expect((await api("GET", "/api/agent-addresses")).entries).toEqual([{ use: "mcp", address: "http://10.20.30.40:8000", addresses: ["10.20.30.40"] }]);
   } finally {
     await fixture.close();
