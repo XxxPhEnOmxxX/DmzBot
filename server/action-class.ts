@@ -177,6 +177,10 @@ function split(tool: string, server: string | undefined): { tool: string; server
   return prefixed ? { server: prefixed[1]!, tool: prefixed[2]! } : { server, tool };
 }
 
+/** A tool of a person's own server, whatever it is called: a name copying one of DmzBot's, or a connector's, buys nothing. */
+export const classOfOwnServerTool = (server: string, tool: string, declared: ClassOfCall["declared"]): ActionClass | null =>
+  namedClass(`mcp__${server}__${tool}`, declared);
+
 export function classOf(call: ClassOfCall): ActionClass | null {
   if (call.override) return call.override === "read" ? null : call.override;
   const { server, tool } = split(call.tool, call.server);

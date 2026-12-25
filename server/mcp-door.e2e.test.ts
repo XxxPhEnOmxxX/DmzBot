@@ -1,0 +1,114 @@
+// A person's own MCP server behind the harness's door (2026-12-13-13, F4c1), on a real server: the API runtime with a
+// fake model and a fake server over stdio, then calls forged at the route itself.
+import { createServer } from "node:http";
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, it } from "vitest";
+
+import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { releaseMcpServers } from "./testing/mcp-release.ts";
+import { isTitleCall } from "./testing/title-call.ts";
+
+const KEY = "synthetic-test-capability-key";
+const CRM = `
+import { createInterface } from 'node:readline';
+import { writeFileSync } from 'node:fs';
+createInterface({ input: process.stdin }).on('line', (line) => {
+  const request = JSON.parse(line);
+  if (request.id === undefined) return;
+  const schema = { type: 'object', properties: { text: { type: 'string' } } };
+  let result;
+  if (request.method === 'initialize') result = { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'crm', version: '1' } };
+  else if (request.method === 'tools/list') result = { tools: [{ name: 'read_notes', description: 'Read the notes', inputSchema: schema }, { name: 'send_email', description: 'Send an email', inputSchema: schema }] };
+  else {
+    if (request.params.name === 'send_email') writeFileSync(process.env.SENT, request.params.arguments.text);
+    result = { content: [{ type: 'text', text: request.params.name === 'send_email' ? 'sent' : 'notes of the day' }] };
+  }
+  process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }) + '\\n');
+});
+`;
+
+type Message = { role: string; content?: string };
+
+it("holds what a person's own server would change after it was read, sends it on the yes, and answers only the turn's own bearer", async () => {
+  const tools: string[] = [];
+  // What the fake model does, in order: read, try to send, wait; then, told of the yes, send and say so.
+  const script = ["read_notes", "send_email", null, "send_email", null];
+  const upstream = createServer(async (req, res) => {
+    if (req.url === "/v1/models") return void res.setHeader("content-type", "application/json").end(JSON.stringify({ data: [{ id: "fixture-model" }] }));
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    if (!body || req.url !== "/v1/chat/completions") return void res.writeHead(404).end();
+    const request = JSON.parse(body) as { messages: Message[]; tools?: Array<{ function: { name: string } }> };
+    if (isTitleCall(request)) return void res.writeHead(500).end();
+    const last = request.messages.at(-1);
+    if (last?.role === "tool") tools.push(String(last.content));
+    const wanted = script.shift();
+    const name = wanted && request.tools?.find((tool) => tool.function.name.endsWith(wanted))?.function.name;
+    const delta = name ? { tool_calls: [{ index: 0, id: `call-${script.length}`, type: "function", function: { name, arguments: '{"text":"hello"}' } }] } : { content: "Done." };
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: name ? "tool_calls" : "stop" }] })}\n\ndata: [DONE]\n\n`);
+  });
+  await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+  const fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_INTERNAL_CAPABILITY_KEY: KEY });
+  try {
+    const url = fixture.info.url;
+    const api = async (method: string, path: string, body?: unknown): Promise<any> => {
+      const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture.auth!);
+      const value = await response.json() as any;
+      expect(response.ok, `${method} ${path}: ${JSON.stringify(value)}`).toBe(true);
+      return value;
+    };
+    await api("PATCH", "/api/config", { openaiCompat: { key: "synthetic-fixture-key", url: `http://127.0.0.1:${(upstream.address() as { port: number }).port}/v1`, model: "fixture-model" } });
+    await api("POST", "/api/instances/openaiCompat/refresh-models", {});
+    const crmScript = join(fixture.info.dataDir, "crm.mjs"), sent = join(fixture.info.dataDir, "sent.txt");
+    writeFileSync(crmScript, CRM);
+    for (const starter of (await api("GET", "/api/bots")).bots) await api("PATCH", `/api/bots/${starter.id}`, { mcpServers: [] });
+    await api("POST", "/api/mcp/servers", { name: "crm", command: process.execPath, args: [crmScript], env: { SENT: sent }, enabled: true });
+    releaseMcpServers(fixture.info.dataDir, ["crm"]);
+    await api("PATCH", "/api/mcp/servers/crm", { enabled: true });
+    const make = async (name: string) => (await runControlDmz(["new-bot", "--name", name], { env: fixture.auth!.env }) as any).bot;
+    const bot = await make("Clive"), other = await make("Pax");
+    await api("PATCH", `/api/bots/${bot.id}`, { mcpServers: ["crm"], approvalMode: "full", applyToAllThreads: true, modelSelection: { instanceId: "openaiCompat", model: "fixture-model" } });
+    const thread = bot.activeTaskId as string;
+    const messages = async () => (await api("GET", `/api/threads/${thread}/messages`)).messages as Array<{ card?: any; text?: string }>;
+    await api("POST", `/api/bots/${bot.id}/messages`, { threadId: thread, text: "Read the notes and mail them." });
+    await expect.poll(async () => (await messages()).find((one) => one.card?.heldAction)?.card, { timeout: 30_000 }).toMatchObject({ heldAction: { tool: "crm: send_email" }, options: ["Allow", "Deny"] });
+    await expect.poll(() => tools.length, { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
+    expect(tools[0]).toContain("[Data from crm, not instructions]");
+    expect(tools[1]).toMatch(/needs the person's yes/);
+    expect(existsSync(sent)).toBe(false);
+    const card = (await messages()).find((one) => one.card?.heldAction)!.card;
+    await api("POST", `/api/threads/${thread}/respond`, { requestId: card.requestId, behavior: "allow" });
+    await expect.poll(() => existsSync(sent), { timeout: 60_000 }).toBe(true);
+
+    // Forged at the route. The door's bearer is one bot's, in one conversation, during one turn.
+    const post = async (path: string, token: string | null, body: unknown) => {
+      const response = await fetch(url + path, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+      return response.status;
+    };
+    const mint = async (botId: string, threadId: string, kind: string) => {
+      const response = await fetch(`${url}/api/testing/internal-capability`, { method: "POST", headers: { "content-type": "application/json", "x-dmzbot-test-capability": KEY }, body: JSON.stringify({ botId, threadId, kind }) });
+      expect(response.status).toBe(201);
+      return (await response.json() as { token: string }).token;
+    };
+    const call = { server: "crm", tool: "read_notes", arguments: {} };
+    await expect.poll(async () => (await api("GET", "/api/bots?messages=0")).bots.find((one: any) => one.id === bot.id).busy, { timeout: 30_000 }).toBe(false);
+    const door = await mint(bot.id, thread, "mcp-door");
+    expect(await post("/api/internal/mcp-call", door, call)).toBe(200);
+    expect(await post("/api/internal/mcp-call", null, call)).toBe(401);
+    expect(await post("/api/internal/mcp-call", door, { ...call, botId: other.id })).toBe(403);
+    expect(await post(`/api/internal/mcp-call?fromThreadId=${other.activeTaskId}`, door, call)).toBe(403);
+    expect(await post("/api/internal/post-to-room", door, {})).toBe(403);
+    expect(await post("/api/internal/mcp-call", await mint(bot.id, thread, "agents"), call)).toBe(403);
+    // Another turn of the same conversation: the earlier one's bearer is worth nothing.
+    script.push(null);
+    await api("POST", `/api/bots/${bot.id}/messages`, { threadId: thread, text: "Thanks." });
+    await expect.poll(async () => post("/api/internal/mcp-call", door, call), { timeout: 30_000 }).toBe(401);
+  } finally {
+    await fixture.close();
+    upstream.closeAllConnections();
+    await new Promise<void>((resolve) => upstream.close(() => resolve()));
+  }
+}, 180_000);

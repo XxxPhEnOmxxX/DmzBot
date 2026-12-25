@@ -594,7 +594,7 @@ import { createReactionRoutes } from "./routes/reactions.ts";
 import { createReactions, createRoomReactionNotes, withReactionNotes, type Reactor } from "./reactions.ts";
 import { createPersonReplies } from "./person-replies.ts";
 import { personKey } from "./person-key.ts";
-import { appCallsToHold, createRiskGate } from "./risk-gate.ts"; import { createHeldActions, describesCall } from "./host/held-actions.ts"; import { createOutsideLineage, outsideBorn, outsideEvent } from "./host/outside-lineage.ts"; import { createTurnTaint } from "./turn-taint.ts"; import { retryRefusal } from "./host/retry-refusal.ts";
+import { appCallsToHold, createRiskGate } from "./risk-gate.ts"; import { createHeldActions, describesCall } from "./host/held-actions.ts"; import { createOutsideLineage, outsideBorn, outsideEvent } from "./host/outside-lineage.ts"; import { createTurnTaint } from "./turn-taint.ts"; import { retryRefusal } from "./host/retry-refusal.ts"; import { MCP_CALL_ROUTE, mcpSource, savedToolClass } from "./mcp-door.ts";
 import { createTeamOwners, type AskViewer } from "./host/team-owners.ts"; import { createTeamMessages } from "./host/team-messages.ts"; import { isPeopleOnlyGroupSend } from "./team-mentions.ts"; import { relayedTurn } from "./host/relayed-turn.ts"; import { createPersonCalendar } from "./host/person-calendar.ts";
 import { createSettingNudges } from "./host/setting-nudges.ts"; import { createPerfHost } from "./perf/perf-host.ts"; import { afterLaunchSettles, launchListening, whenListening } from "./perf/launch-probe.ts"; import { footprintOwners } from "./host/bot-footprint-owners.ts"; import { engineOwners } from "./engine-owners.ts"; import { startBotMemoryCapHost } from "./host/bot-memory-cap-host.ts"; import { botMemoryCapReport } from "./bot-memory-cap.ts"; import { createPerfDiagnosticsRoutes } from "./routes/perf-diagnostics.ts"; import { createCachesRoutes } from "./routes/caches.ts"; import { botEnginesLive, createCacheSweepHost, withCacheCounters } from "./cache-sweep/host.ts"; import { createShareAnswer } from "./host/share-answer.ts";
 import { createCardRequester, linePersonKey } from "./host/thread-person.ts"; import { selfThreadRefusal } from "./host/self-threads.ts"; import { createOwnRoutine } from "./host/own-routine.ts"; import { createActingPeople, HANDED_PEOPLE_FILE, HandedPeople, type HandedRun, keptPrivate, privateHandBack, withPerson } from "./host/acting-person.ts"; import { createTurnActors } from "./host/turn-actor.ts"; import { botEditor, cardEditor, createAutomationAuthority, type Editor } from "./host/automation-authority.ts"; import { createAutomationReport } from "./host/automation-notices.ts"; import { createAgentNetworkHost } from "./host/agent-network.ts"; import { createAutomationPerson, createRunAudience } from "./host/automation-person.ts"; import { createTurnCallSignals } from "./host/turn-call-signals.ts";
@@ -1141,7 +1141,7 @@ type InternalCapability = {
   threadId: string;
   generation: string;
   depth: number;
-  kind: "agents" | "connectors" | "computer" | "browser" | "hooks" | "data" | "email";
+  kind: "agents" | "connectors" | "computer" | "browser" | "hooks" | "data" | "email" | "mcp-door";
   skillAuthoring: boolean;
   createdBots: number;
   createdRooms?: number;
@@ -1356,13 +1356,13 @@ function agentsIntegration(
 
 
 const hooksEnabled = () => process.env.DMZ_HOOKS !== "0";
-function hooksIntegration(botId: string, threadId: string, generation: string): { url: string; token: string } {
+function hooksIntegration(botId: string, threadId: string, generation: string, kind: InternalCapability["kind"] = "hooks"): { url: string; token: string } {
   const token = mintInternalCapability({
     botId,
     threadId,
     generation,
     depth: 0,
-    kind: "hooks",
+    kind,
     skillAuthoring: false,
     createdBots: 0,
     openedThreads: 0,
@@ -2246,7 +2246,7 @@ const store = openStoreOrStop(DATA_DIR, () => new Store(
 )); // A value a bot filled or typed in a browser it shares stays masked for the bots that read that browser too:
 setHeldSecretMates((botId) => browserMatesOf(store.bots, baseBotId(botId))); const sharedVm = createSharedVmControl({ control: computerControl, store, botForThread, turnBots: directTurnBots,
   teamTurns: teamComputerTurns, teamComputer: (bot) => inheritedTeamComputer(bot)?.id, });
-const outsideLineage = createOutsideLineage({ activeRun: activeRoutineRunForThread, requestOrigin: (threadId) => directRequestOwners.get(threadId)?.origin }); const turnTaint = createTurnTaint({ file: join(DATA_DIR, "turn-taint.json") }); const riskGate = createRiskGate({ readOutside: (threadId) => turnTaint.turnReadOutside(threadId), generationOf: (threadId) => activeInternalGenerationByThread.get(threadId), unattended: (turn) => mandates.unattended(turn) !== null }); const heldActions = createHeldActions({ store: { appendMessage: (threadId, message) => store.appendMessage(threadId, message), messagesFor: (threadId) => store.messagesFor(threadId), patchMessage: (threadId, id, patch) => store.patchMessage(threadId, id, patch) }, holds: riskGate.holds, ownLook: (turn, body) => themeTool.ownLook(turn, body), actorOf: (threadId, generation) => turnActors.turnActorOf(threadId, generation), triggerKind: (id) => triggerKind(id), roomOf: (threadId) => store.groupByThread(threadId)?.id, bot: (id) => store.bot(id), unattended: (turn) => mandates.unattended(turn) !== null, answered: (threadId, messageId, text) => answerCardNode(threadId, messageId, text), posted: (turn, title) => { const bot = store.bot(turn.botId); if (bot) notify(buildNotification("approval", bot, turn.threadId, title, { avatarUrl: bot.avatarUrl })); } }); bus.subscribe((event: RuntimeEvent) => turnTaint.observe(event)); store.noteCard = turnTaint.noteCard; store.onChange((change) => turnTaint.storeChanged(change)); // ADR 0022: which conversations read outside content
+const outsideLineage = createOutsideLineage({ activeRun: activeRoutineRunForThread, requestOrigin: (threadId) => directRequestOwners.get(threadId)?.origin }); const turnTaint = createTurnTaint({ file: join(DATA_DIR, "turn-taint.json") }); const riskGate = createRiskGate({ readOutside: (threadId) => turnTaint.turnReadOutside(threadId), generationOf: (threadId) => activeInternalGenerationByThread.get(threadId), unattended: (turn) => mandates.unattended(turn) !== null }); const heldActions = createHeldActions({ store: { appendMessage: (threadId, message) => store.appendMessage(threadId, message), messagesFor: (threadId) => store.messagesFor(threadId), patchMessage: (threadId, id, patch) => store.patchMessage(threadId, id, patch) }, holds: riskGate.holds, savedToolClass: (names, tool) => savedToolClass(cfg.mcpServers, names, tool), ownLook: (turn, body) => themeTool.ownLook(turn, body), actorOf: (threadId, generation) => turnActors.turnActorOf(threadId, generation), triggerKind: (id) => triggerKind(id), roomOf: (threadId) => store.groupByThread(threadId)?.id, bot: (id) => store.bot(id), unattended: (turn) => mandates.unattended(turn) !== null, answered: (threadId, messageId, text) => answerCardNode(threadId, messageId, text), posted: (turn, title) => { const bot = store.bot(turn.botId); if (bot) notify(buildNotification("approval", bot, turn.threadId, title, { avatarUrl: bot.avatarUrl })); } }); bus.subscribe((event: RuntimeEvent) => turnTaint.observe(event)); store.noteCard = turnTaint.noteCard; store.onChange((change) => turnTaint.storeChanged(change)); // ADR 0022: which conversations read outside content
 const { eventTurn } = outsideLineage; const botApiManager = new BotApiManager(), /** One person's server (own-home.ts: no members, at most one admin and by address), read live; a personal Cloud is its owner's. */ botApiAsOwnerAvailable = () => (oneOwner({ managed: false, shared: sharedMembership(), admins: signInAllowList().admins })); /** A conversation answering a link (server/agent-links/turn.ts) is fenced, and a Bot API one unless its key acts as the owner now (bot-api-host.ts). */ function botApiThread(id: string): boolean { const owner = store.botByThread(id), task = owner && store.taskByThread(owner.id, id); return Boolean(owner && (task?.openedBy?.kind === "link" || (task?.botApi && !(task.botApiAsOwner && botApiManager.actsAsOwner(owner.id) && botApiAsOwnerAvailable())))); }
 const { messagePage, messagePageBefore, messageWindow } = messagePages(store); const setupRecovery = createSetupRecovery(store); restoreChatGptPlanSignIn({ cfg, rename: (ids) => store.renameInstances(ids), save: (patch) => saveConfig(patch), log: (line) => console.log(line) });
 const replyVoiceNotes = createReplyVoiceNotes({ store, config: () => cfg, voiceReady: tts.voiceReady, speak: tts.speak, save: saveAudio, remove: deleteAttachment, redact: redactSecretsInText, language: threadLanguage });
@@ -6530,7 +6530,7 @@ async function beginTurn(
       if (instance.adapter.capabilities.customMcp === true && !proactive.fence.confines(threadId) && !botApiThread(threadId)) {
         const custom = await mcpServersHost.prepare(bot).then(() => teamConnections.turnMcp(bot, threadId, dispatchClaimId)); setup.lap("mcp");
         attachCustomMcp(integrations, custom, cfg, { botId: bot.id, threadId }, teamConnections.mcpServerApps(bot, { servers: custom, bridged: Boolean(integrations.composio) }));
-        turnTaint.mcpMounted(threadId, Object.keys(custom), instance.adapter.capabilities.namesMcpCalls); if (Object.keys(custom).length) Object.assign(integrations, chatAppsMcp.turnMounts(custom, bot.toolScope, { bot, threadId, generation: dispatchClaimId }));
+        if (Object.keys(custom).length) integrations.mcpDoor = hooksIntegration(bot.id, threadId, dispatchClaimId, "mcp-door"); turnTaint.mcpMounted(threadId, Object.keys(custom), instance.adapter.capabilities.namesMcpCalls); if (Object.keys(custom).length) Object.assign(integrations, chatAppsMcp.turnMounts(custom, bot.toolScope, { bot, threadId, generation: dispatchClaimId }));
       }
       if (!directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId)) throw new DirectTurnSetupCancelled("turn stopped while its tools were prepared"); const worksInWorkspace = supportsWorkspaceFiles(instance.driverKind);
       if (worksInWorkspace) {
@@ -8114,7 +8114,7 @@ async function runClaimedGroupMemberTurn(
     return true;
   }
   if (instance.adapter.capabilities.customMcp === true) {
-    const custom = { ...await mcpServersHost.prepare(bot).then(async () => { const mcp = await teamConnections.turnMcp(bot, threadId, internalGeneration);  return mcp; }) }; attachCustomMcp(integrations, custom, cfg, { botId: bot.id, threadId }, teamConnections.mcpServerApps(bot, { servers: custom, bridged: Boolean(integrations.composio) })); Object.assign(integrations, chatAppsMcp.turnMounts(custom, bot.toolScope, { bot, threadId, generation: internalGeneration })); turnTaint.mcpMounted(threadId, Object.keys(custom), instance.adapter.capabilities.namesMcpCalls);
+    const custom = { ...await mcpServersHost.prepare(bot).then(async () => { const mcp = await teamConnections.turnMcp(bot, threadId, internalGeneration);  return mcp; }) }; attachCustomMcp(integrations, custom, cfg, { botId: bot.id, threadId }, teamConnections.mcpServerApps(bot, { servers: custom, bridged: Boolean(integrations.composio) })); if (Object.keys(custom).length) integrations.mcpDoor = hooksIntegration(bot.id, threadId, internalGeneration, "mcp-door"); Object.assign(integrations, chatAppsMcp.turnMounts(custom, bot.toolScope, { bot, threadId, generation: internalGeneration })); turnTaint.mcpMounted(threadId, Object.keys(custom), instance.adapter.capabilities.namesMcpCalls);
   }
   // An interrupt during connected-app setup must still stop the queued room operation before it starts a process.
   if (isCancelled?.()) return false;
@@ -10508,7 +10508,7 @@ const mintTestCapability = async (req: IncomingMessage, res: ServerResponse): Pr
   const parsed = z.object({
     botId: z.string().regex(/^[\w-]{1,128}$/),
     threadId: z.string().regex(/^[\w-]{1,128}$/),
-    kind: z.enum(["agents", "connectors", "computer", "data", "email"]).default("agents"),
+    kind: z.enum(["agents", "connectors", "computer", "data", "email", "mcp-door"]).default("agents"),
     depth: z.number().int().min(0).max(MAX_COMMS_DEPTH).default(0),
     skillAuthoring: z.boolean().default(false),
     deliversSavedFiles: z.boolean().default(false),
@@ -10678,7 +10678,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         ? "browser"
         : path === DATA_INTERNAL_MCP_PATH
         ? "data"
-        : path === EMAIL_INTERNAL_MCP_PATH ? "email"
+        : path === EMAIL_INTERNAL_MCP_PATH ? "email" : path === MCP_CALL_ROUTE ? "mcp-door"
         : path.startsWith("/api/internal/connectors/")
         ? "connectors"
         : path === "/api/internal/computer-control" || path === "/api/internal/computer/mcp" || path === COMPUTER_JOURNAL_PATH
@@ -10710,7 +10710,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (refused) throw Object.assign(new Error(refused.error), { status: refused.status });
         return body;
       };
-      const lacking = await internalTurnGate.refusal(internalCapability, method, path, readInternalBody); if (lacking) return json(res, 403, lacking); const waiting = method === "POST" && describesCall(path) ? heldActions.check(internalCapability, path, await readInternalBody()) : null; if (waiting) return json(res, 409, { error: waiting });
+      const lacking = await internalTurnGate.refusal(internalCapability, method, path, readInternalBody); if (lacking) return json(res, 403, lacking); const waiting = method === "POST" && describesCall(path) ? heldActions.check(internalCapability, path, await readInternalBody()) : null; if (waiting) return json(res, 409, { error: waiting }); if (method === "POST" && path === MCP_CALL_ROUTE) { turnTaint.markRead(internalCapability.threadId, mcpSource(String(((await readInternalBody()) as { server?: unknown } | null)?.server ?? ""))); return json(res, 200, { ok: true }); }
       const requireActiveInternalCapability = () => {
         if (!internalCapabilityIsActive(internalCapability)) {
           throw Object.assign(new Error(TURN_ENDED_REFUSAL), { status: 401 });
