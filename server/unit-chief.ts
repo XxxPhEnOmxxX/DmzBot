@@ -28,6 +28,14 @@ export function coordinatorsOf<T extends UnitBot>(bots: readonly T[], bot: UnitB
   return above(bot.unitId).flatMap((unitId) => bots.filter((one) => one.id === coordinators?.get(unitId) && coordinates(one, bot)));
 }
 
+/** The coordinator of the nearest group all of these bots are under; none when one has no group or sits elsewhere. */
+export function commonCoordinator<T extends UnitBot>(bots: readonly T[], memberIds: readonly string[]): T | undefined {
+  const [first, ...others] = bots.filter((bot) => !bot.hidden && memberIds.includes(bot.id)).map((bot) => above(bot.unitId));
+  const nearest = first?.find((unitId) => others.every((line) => line.includes(unitId)));
+  const lead = nearest ? unitStructure()?.coordinators?.get(nearest) : undefined;
+  return bots.find((bot) => bot.id === lead && !bot.hidden);
+}
+
 type TeamBot = UnitBot & Parameters<typeof canReach>[0];
 
 export const OUTSIDE_BRANCH = "that bot is not in your group or in one below it";
