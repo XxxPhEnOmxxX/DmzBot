@@ -9068,6 +9068,8 @@
   "server.automations.mandate.refusedRow": "Recusado (ninguém está acompanhando): {what}",
   "server.automations.mandate.nothing": "nada além de ler e responder",
   "server.automations.mandate.wait": "o resto espera sua aprovação por até {hours} h",
+  "server.automations.pending.title": "Permitir isto em “{name}”?",
+  "server.automations.pending.what": "{what}: {action}. Este sim vale só para esta execução e esta ação.",
   "server.eventChannels.title": "Canal de entrada: {name}",
   "server.eventChannels.card.on": "Ligar o canal “{name}”",
   "server.eventChannels.card.watch": "Começar a observar com o canal “{name}”",

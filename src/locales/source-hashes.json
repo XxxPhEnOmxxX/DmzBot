@@ -11366,7 +11366,9 @@
       "externalAgents.key": "99a52df3ff3d499488e2fa28150c4106a2cb5e928891a830a9aa3922b2d32160",
       "externalAgents.keyHelp": "b65a5c3fd83314b8a8cd501cc28ace8d20342f7c92c753939706f97225017562",
       "externalAgents.generate": "3dbb721a37ee99345868bc9b351e35b29aa287e0ffc711df16477ada3205345c",
-      "externalAgents.actionFailed": "d010a8621f3358d1491856e8ce9da938f4e64d596f8fbdd240ee36b3972485c0"
+      "externalAgents.actionFailed": "d010a8621f3358d1491856e8ce9da938f4e64d596f8fbdd240ee36b3972485c0",
+      "server.automations.pending.title": "989d543a677755164d59b8be77546063587f33aca726699bf717f1ac9857618d",
+      "server.automations.pending.what": "f7dc04adeeb1e91b348642396a8c656edc3c1713a7d83fed210fe005aabe002e"
     }
   }
 }

@@ -9486,6 +9486,8 @@
   "server.automations.mandate.refusedRow": "Refused (nobody is watching): {what}",
   "server.automations.mandate.nothing": "nothing beyond reading and replying",
   "server.automations.mandate.wait": "anything else waits for your approval for up to {hours} h",
+  "server.automations.pending.title": "Allow this in “{name}”?",
+  "server.automations.pending.what": "{what}: {action}. This yes is for this run and this action only.",
   "server.eventChannels.title": "Entry channel: {name}",
   "server.eventChannels.card.on": "Turn on the channel “{name}”",
   "server.eventChannels.card.watch": "Start watching with the channel “{name}”",
