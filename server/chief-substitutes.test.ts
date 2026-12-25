@@ -5,6 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chiefTidies } from "./chief-of-staff.ts";
 import { teamWideBots } from "./default-groups.ts";
 import { selectGroupGoalCoordinator } from "./group-goal-run.ts";
+import { proactiveOwner, readServerOwnerWith } from "./host/proactive-owner.ts";
+import { createBotPackageExport } from "./package-export.ts";
 import { configureUnitAccess } from "./unit-access.ts";
 import { everyoneNote, leadIds } from "./unit-chief.ts";
 
@@ -56,5 +58,28 @@ describe("an @everyone line sent to one bot", () => {
 describe("the coordinators over a bot", () => {
   it("are listed nearest first, its own included", () => {
     expect([leadIds("field"), leadIds("company"), leadIds(undefined)]).toEqual([["lead", "boss"], ["boss"], []]);
+  });
+});
+
+describe("the leader a shared template names", () => {
+  const member = (id: string, unitId: string) => ({ ...bot(id, unitId), title: "Worker", description: "Works", soul: "Work.\n", color: "blue", modelSelection: { instanceId: "x", model: "y" } }) as never;
+
+  it("is the coordinator of the group exported", () => {
+    const made = createBotPackageExport({ name: "Sales", authorName: "Ada", bots: [member("clerk", "sales"), member("lead", "sales")], skillsByBot: new Map(), routines: [], groups: [] } as never);
+    const leader = made.package.chiefOfStaff;
+    expect(made.package.agents.find((agent) => agent.key === leader)?.name).toBe("LEAD");
+  });
+});
+
+describe("the watch over the day", () => {
+  afterAll(() => readServerOwnerWith(null));
+  const store = (...bots: object[]) => ({ bots }) as never;
+
+  it("is the server owner's DmzBot where the place has neither a DmzBot nor a Chief", () => {
+    readServerOwnerWith(() => "p_owner");
+    const theirs = { id: "a", defaultBot: { person: "p_other" } }, owners = { id: "b", defaultBot: { person: "p_owner" } };
+    expect(proactiveOwner(store(theirs, owners))?.id).toBe("b");
+    expect(proactiveOwner(store(theirs))).toBeNull();
+    expect(proactiveOwner(store(owners, { id: "place", defaultBot: {} }))?.id).toBe("place");
   });
 });
