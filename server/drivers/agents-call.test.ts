@@ -1,3 +1,4 @@
+import { dropBlankArguments } from "./agents-blank-arguments.ts";
 import { describe, expect, it } from "vitest";
 import { createAboutMe } from "../about-me.ts";
 import { botMemoryUpdate } from "../memory-forget.ts";
@@ -964,6 +965,32 @@ describe("group_setup", () => {
     expect(isError).toBeFalsy();
     expect(JSON.parse(text)).toMatchObject({ groups: [{ id: "g1", name: "Sul" }], operations: { items: { properties: { op: { enum: expect.arrayContaining(["add_person", "move_bot"]) } } } } });
     expect(calls).toEqual([{ path: "/api/internal/team-setup-catalog" }]);
+  });
+
+  it("makes a bot in a group by the same route create_bot uses, alone in its call", async () => {
+    calls.length = 0;
+    await use({ reason: "r", operations: [{ op: "create_bot", group: "Sul", name: "Clerk", title: "Counter", instructions: "Serve.", modelSelection: { instanceId: "i", model: "m" } }] });
+    expect(calls).toEqual([{ path: "/api/internal/create-bot", body: expect.objectContaining({ name: "Clerk", role: "Counter", instructions: "Serve.", group: "Sul", modelSelection: { instanceId: "i", model: "m" } }) }]);
+    calls.length = 0;
+    const mixed = await use({ reason: "r", operations: [{ op: "create_bot", group: "Sul", name: "A", title: "B", instructions: "C" }, operations[0]] });
+    expect(mixed.isError).toBe(true);
+    const noGroup = await use({ reason: "r", operations: [{ op: "create_bot", name: "A", title: "B", instructions: "C" }] });
+    expect(noGroup.isError).toBe(true);
+    expect(calls).toEqual([]);
+  });
+
+  it("drops the blanks a strict engine puts in fields an operation does not take", () => {
+    const filled = { defaults: {}, modelSelection: { instanceId: "", model: "", effort: "" } };
+    expect(dropBlankArguments("group_setup", { operations: [{ op: "add_person", group: "g1", person: "a@x.test", ...filled }, { op: "set_group_defaults", group: "g1", defaults: {} }] }))
+      .toEqual({ operations: [{ op: "add_person", group: "g1", person: "a@x.test" }, { op: "set_group_defaults", group: "g1", defaults: {} }] });
+    expect(dropBlankArguments("group_setup", { operations: [{ op: "create_bot", modelSelection: { instanceId: "i", model: "m", effort: "" } }] }))
+      .toEqual({ operations: [{ op: "create_bot", modelSelection: { instanceId: "i", model: "m" } }] });
+  });
+
+  it("reads a group's defaults", async () => {
+    calls.length = 0;
+    await use({ reason: "r", operations: [{ op: "get_group_defaults", group: "g1" }] });
+    expect(calls).toEqual([{ path: "/api/internal/team-setup-catalog?defaults_of=g1" }]);
   });
 
   it("runs operations at once, with no schema read first, as the plan the server already takes", async () => {

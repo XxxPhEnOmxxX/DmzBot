@@ -251,6 +251,23 @@ describe("the agent's link tool", () => {
       expect(at.as("bruno", { outside: true })({ action: "limit", link: "l1", use: [] })).toMatchObject({ ok: true });
       expect(at.store.get("l1")).toMatchObject({ mode: "granted", released: {} });
     });
+
+    it("releases the person's memory with that agent by the same list, and says it", () => {
+      const at = invited();
+      const answer = at.as("bruno")({ action: "accept", link: "l1", use: ["memory", "gmail"] });
+      expect(answer).toMatchObject({ ok: true, text: expect.stringContaining("reads: gmail, memory") });
+      expect(at.store.get("l1")).toMatchObject({ mode: "granted", released: { sources: ["app:gmail", "memory"] } });
+      expect(at.lines.at(-1)).toEqual(["bruno-chat", "reads", { from: "Ana Souza", apps: ["gmail"], memory: true }]);
+      expect(at.as("bruno", { outside: true })({ action: "limit", link: "l1", use: [] })).toMatchObject({ ok: true });
+      expect(at.store.get("l1")).toMatchObject({ released: {} });
+    });
+
+    it("gives no memory from a conversation with outside content, nor on a link to a shared bot", () => {
+      const at = invited();
+      expect(at.as("bruno", { outside: true })({ action: "accept", link: "l1", use: ["memory"] })).toMatchObject({ ok: false });
+      at.as("ana")({ action: "invite", with: "billing" });
+      expect(at.as("adm")({ action: "accept", link: "l2", use: ["memory"] })).toMatchObject({ ok: false, text: expect.stringMatching(/own agent/) });
+    });
   });
 });
 
@@ -291,10 +308,10 @@ describe("letting a group's people ask", () => {
     expect(at.store.list()).toHaveLength(0);
   });
 
-  it("never takes a group as who is asked, and says why", () => {
+  it("asks a group only for another group's bots, and says so", () => {
     const answer = server().as("ana")({ action: "invite", with: "Sales" });
     expect(answer).toMatchObject({ ok: false });
-    expect(answer.text).toMatch(/only be who asks/);
+    expect(answer.text).toMatch(/from_group/);
   });
 
   it("is listed to who is in the group, who cannot undo it", () => {
@@ -304,5 +321,60 @@ describe("letting a group's people ask", () => {
     at.at.members.set("adm", []);
     expect(at.as("ana")({ action: "list" }).text).toMatch(/l1: Sales asks Billing/);
     expect(at.as("ana")({ action: "end", link: "l1" }).ok).toBe(false);
+  });
+});
+
+describe("linking two groups' bots", () => {
+  /** Ana answers for Sales and Bruno for Finance. */
+  const led = () => {
+    const at = server();
+    at.at.leads = new Map([["sales", "ana"], ["finance", "bruno"]]);
+    return at;
+  };
+  const invite = { action: "invite", from_group: "Sales", with: "finance" };
+  const salesBots = { kind: "group", id: "sales", scope: "bots-coordinator" };
+  const financeBots = { kind: "group", id: "finance", scope: "bots-coordinator" };
+
+  it("waits for who leads the asked group, one way only, coordinators by default", () => {
+    const at = led();
+    expect(at.as("ana")(invite)).toMatchObject({ ok: true });
+    expect(at.store.list()).toHaveLength(1);
+    expect(at.store.get("l1")).toMatchObject({ from: salesBots, to: financeBots, state: "pending", grantedBy: null });
+    expect(at.told).toEqual([["bruno", "invited", expect.objectContaining({ name: "Sales" })]]);
+    expect(at.as("ana")({ action: "accept", link: "l1" })).toMatchObject({ ok: false });
+    expect(at.as("bruno")({ action: "list" }).text).toMatch(/l1: Sales \(coordinator\) asks Finance \(coordinator\).*waiting for your yes/);
+    expect(at.as("bruno")({ action: "accept", link: "l1" })).toMatchObject({ ok: true });
+    expect(at.store.get("l1")).toMatchObject({ state: "active", grantedBy: "bruno" });
+  });
+
+  it("takes every bot of both groups only when asked to", () => {
+    const at = led();
+    expect(at.as("ana")({ ...invite, all_bots: true })).toMatchObject({ ok: true });
+    expect(at.store.get("l1")).toMatchObject({ from: { scope: "bots-all" }, to: { scope: "bots-all" } });
+    expect(at.as("bruno")({ action: "list" }).text).toMatch(/Sales \(all bots\) asks Finance \(all bots\)/);
+  });
+
+  it("holds at once when who leads the asked group says it", () => {
+    const at = led();
+    expect(at.as("bruno")(invite)).toMatchObject({ ok: true });
+    expect(at.store.get("l1")).toMatchObject({ state: "active", grantedBy: "bruno" });
+  });
+
+  it("is refused to who leads neither, to a group with itself, and after outside content", () => {
+    const at = led();
+    expect(at.as("adm")(invite)).toMatchObject({ ok: false });
+    expect(at.as("ana")({ ...invite, with: "sales" })).toMatchObject({ ok: false });
+    expect(at.as("ana", { outside: true })(invite).text).toMatch(/new conversation/);
+    expect(at.as("ana")({ action: "invite", with: "billing", all_bots: true })).toMatchObject({ ok: false });
+    expect(at.store.list()).toHaveLength(0);
+  });
+
+  it("says a link without a coordinator is paused, and the installation's nobody stops it", () => {
+    const at = led();
+    at.as("bruno")(invite);
+    at.at.coordinated.delete("sales");
+    expect(at.as("ana")({ action: "list" }).text).toMatch(/paused \(no-coordinator\)/);
+    at.store.setPolicy("nobody");
+    expect(at.as("ana")({ ...invite, from_group: "finance", with: "sales" })).toMatchObject({ ok: false });
   });
 });

@@ -23,6 +23,8 @@ export interface HeldTurn { botId: string; threadId: string; generation: string 
 export interface HeldActionsDeps {
   store: Pick<Store, "appendMessage" | "messagesFor" | "patchMessage">;
   holds(botId: string, threadId: string): boolean;
+  /** An app_settings call that changes only the person's own look (themes/tool.ts `ownLook`). */
+  ownLook(turn: HeldTurn, body: Record<string, unknown>): boolean;
   /** Whoever the turn acts for (host/turn-actor.ts). */
   actorOf(threadId: string, generation: string): string | null;
   triggerKind(id: string): "schedule" | "app" | "webhook";
@@ -69,7 +71,11 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
   ...["connectors/mcp", "email/mcp", "team-memory", "bot-deletion-requests", "team-setup-requests", "profile-requests", "model-requests",
     "skills/stage", "agent-links"].map((path): [string, Rule] => [path, OWN]),
   ["people/message", as("message_person")],
-  ["post-to-room", (body, turn, deps) => (body.group_id === deps.roomOf(turn.threadId) ? null : { tool: "post_to_room", args: body })],
+  // Posting where the turn already speaks is answering (and the route refuses it).
+  ["post-to-room", (body, turn, deps) => {
+    const room = deps.roomOf(turn.threadId);
+    return room && body.groupId === room ? null : { tool: "post_to_room", args: body };
+  }],
   ["create-bot", as("create_bot")],
   ["create-room", as("manage_room", { action: "create" })],
   ["manage-room", as("manage_room")],
@@ -80,10 +86,11 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
   // The route publishes when the action is left out; looking up what is hosted is reading.
   ["apps/publish", (body) => (body.action === "status" ? null : { tool: "publish_app", args: { ...body, action: body.action ?? "publish" } })],
   ["share", as("share")],
-  ["mcp-servers", as("mcp_server")],
+  // Listing tools reads; a classification has its own card when it widens (routes/internal-mcp.ts).
+  ["mcp-servers", (body, turn, deps) => (body.action === "tools" || body.action === "classify" ? null : as("mcp_server")(body, turn, deps))],
   // Declaring where an AI's key goes is refused outright in such a conversation (app-settings/registry-declarations.ts):
   // a card here would ask for a yes that changes nothing.
-  ["app-settings", (body, turn, deps) => (declaresProvider(body) ? null : as("app_settings")(body, turn, deps))],
+  ["app-settings", (body, turn, deps) => (declaresProvider(body) || deps.ownLook(turn, body) ? null : as("app_settings")(body, turn, deps))],
   ["event-channel", as("event_flow")],
   ["skill-burgers/edit", as("workflow_edit", { action: "set_when" })],
   ["skill-burgers/undo", as("workflow_edit", { action: "undo" })],
@@ -107,6 +114,9 @@ export const HELD_ROUTES: Readonly<Record<string, Rule>> = Object.fromEntries(RU
 const publishes = (path: string, { action }: Body): boolean =>
   (path === "/api/internal/apps/publish" && (action ?? "publish") === "publish")
   || (path === "/api/internal/share" && (action === "publish" || action === "publish_to_repo"));
+
+/** Messages, which a rule that sends without asking was chosen to let through, after outside content too. */
+const SENDS = new Set(["/api/internal/people/message", "/api/internal/post-to-room"]);
 
 /** Whether a call of this route is looked at. Only then may the door read its body: the engine's hooks read the
  * request stream themselves, and a second reader waits forever. */
@@ -160,9 +170,10 @@ export function createHeldActions(deps: HeldActionsDeps) {
       if (typeof rule !== "function") return null;
       const call = body && typeof body === "object" && !Array.isArray(body) ? body as Body : {};
       const bot = deps.bot(turn.botId);
-      // A rule a person chose for the bot was given beforehand: "allow" publishes even after outside content.
-      const chosen = publishes(path, call) ? bot?.outbound : undefined;
-      if (chosen && sendsWithoutAsking(chosen, true, false)) return null;
+      // A rule a person chose for the bot was given beforehand: "allow" sends and publishes even after outside content.
+      const published = publishes(path, call);
+      if ((published || SENDS.has(path)) && bot?.outbound && sendsWithoutAsking(bot.outbound, true, false)) return null;
+      const chosen = published ? bot?.outbound : undefined;
       const held = deps.holds(turn.botId, turn.threadId);
       if (!held && !(chosen && !deps.unattended(turn))) return null;
       const why = held ? "approval.held.outsideContent" : "approval.held.outbound";

@@ -128,3 +128,39 @@ describe("named team computer ownership", () => {
     expect(() => new TeamComputers(link, environmentId).list()).toThrow(/unsafe registry/);
   });
 });
+
+describe("a group's computer", () => {
+  it("is the one the group's own bots use on Auto, and no bot of another group or of a department", () => {
+    const { registry, file, environmentId } = fixture();
+    const department = registry.create("Department desk");
+    const group = registry.create("Group desk");
+    registry.assign(department.id, "Design");
+    registry.assignUnit(group.id, "south");
+    const reopened = new TeamComputers(file, environmentId);
+    expect(reopened.forBot({ section: "Design", unitId: "south" })?.id).toBe(group.id);
+    expect(reopened.forBot({ section: "Design", unitId: "desk" })).toBeUndefined();
+    expect(reopened.forBot({ section: "Design" })?.id).toBe(department.id);
+    expect(reopened.forBot({ unitId: "south", computer: "cloud" })).toBeUndefined();
+    expect(reopened.forBot({ unitId: "south", cloudBackend: "vps" })).toBeUndefined();
+  });
+
+  it("has one owner, a group or a department, and is unassigned before it moves", () => {
+    const { registry } = fixture();
+    const one = registry.create("One"), two = registry.create("Two");
+    registry.assignUnit(one.id, "south");
+    expect(() => registry.assignUnit(two.id, "south")).toThrow(/already has/);
+    expect(() => registry.assignUnit(one.id, "north")).toThrow(/Unassign/);
+    expect(() => registry.assign(one.id, "Design")).toThrow(/Unassign/);
+    registry.assign(one.id, null);
+    expect(registry.get(one.id)).toMatchObject({ section: null });
+    expect(registry.get(one.id)?.unit).toBeUndefined();
+    registry.assign(one.id, "Design");
+    expect(() => registry.assignUnit(one.id, "south")).toThrow(/Unassign/);
+  });
+
+  it("is named by the assignment alone, never beside a department", () => {
+    expect(teamComputerAssignment.safeParse({ unit: "south", acknowledgeSharedAccess: true }).success).toBe(true);
+    expect(teamComputerAssignment.safeParse({ unit: "south", section: "Design", acknowledgeSharedAccess: true }).success).toBe(false);
+    expect(teamComputerAssignment.safeParse({ acknowledgeSharedAccess: true }).success).toBe(false);
+  });
+});

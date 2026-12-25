@@ -15,16 +15,23 @@ export const GROUP_SETUP_TOOL = {
 
 /** Answered, not listed: what a call without operations hands over. */
 export const GROUP_OPERATIONS_SCHEMA = { type: "array", minItems: 1, maxItems: 40, items: { type: "object", additionalProperties: false, properties: {
-  op: { type: "string", enum: ["create_group", "change_group", "archive_group", "add_person", "remove_person", "move_bot", "set_coordinator", "get_group_context", "set_group_context"] },
+  op: { type: "string", enum: ["create_group", "change_group", "archive_group", "add_person", "remove_person", "move_bot", "set_coordinator", "get_group_context", "set_group_context", "undo_group_context", "get_group_defaults", "set_group_defaults", "create_bot"] },
   group: { type: "string", description: "Group id or name; none takes a bot out." }, name: { type: "string" },
   parent: { type: "string", description: "Group to sit inside, or top." }, label: { type: "string" }, level: { type: "string", enum: ["view", "chat"] },
   person: { type: "string", description: "Email or id." }, role: { type: "string", enum: ["member", "responsible"] },
   bot: { type: "string", description: "Name or id; set_coordinator takes a bot of the group, or none." }, subgroups: { type: "boolean" },
   text: { type: "string", description: "set_group_context: the whole new context of the group; empty clears it." },
+  defaults: { type: "object", description: "set_group_defaults: all of what new bots of the group start with; {} clears it.", additionalProperties: false, properties: {
+    modelSelection: { type: "object", additionalProperties: false, properties: { instanceId: { type: "string" }, model: { type: "string" }, effort: { type: "string" } }, required: ["instanceId", "model"] },
+    approvalMode: { type: "string", enum: ["ask", "auto"] }, soul: { type: "string" }, capabilityProfile: { type: "string", enum: ["support", "analyst", "chief"] },
+  } },
+  title: { type: "string", description: "create_bot: its role." }, instructions: { type: "string", description: "create_bot: becomes its soul." },
+  modelSelection: { type: "object", description: "create_bot: omit for the group's or the workspace default." },
 }, required: ["op"] } };
-const HOW = "Send reason and operations, applied together. Giving access or archiving waits for the person's yes. A group's context is read by every bot in it and below: get_group_context first, then set_group_context, each alone in its call; the person confirms the whole text.";
+const HOW = "Send reason and operations, applied together. Giving access or archiving waits for the person's yes. A group's context is read by every bot in it and below: get_group_context first, then set_group_context; undo_group_context goes back to the text the last change replaced. Each goes alone in its call; the person confirms the whole text. Defaults work the same way: get_group_defaults, then set_group_defaults. create_bot (Chief of Staff only; name, title, instructions, group) makes one bot in a group with its defaults, alone in its call, four a turn at most.";
 
-export async function callGroupSetup(args: Json, context: Pick<ToolCallContext, "botId" | "threadId" | "client">): Promise<{ text: string; isError?: boolean }> {
+export async function callGroupSetup(args: Json, context: Pick<ToolCallContext, "botId" | "threadId" | "client">,
+  createBot: (args: Json, group: string) => Promise<{ text: string; isError?: boolean }>): Promise<{ text: string; isError?: boolean }> {
   const { api } = context.client;
   const operations = Array.isArray(args.operations) ? args.operations : [];
   if (!operations.length) {
@@ -33,8 +40,14 @@ export async function callGroupSetup(args: Json, context: Pick<ToolCallContext, 
     return { text: JSON.stringify({ how: HOW, operations: GROUP_OPERATIONS_SCHEMA, groups: catalog.groups ?? [] }) };
   }
   const [first] = operations as Array<{ op?: unknown; group?: unknown } | null>;
-  if (operations.length === 1 && first?.op === "get_group_context") {
-    const read = await api(`/api/internal/team-setup-catalog?context_of=${encodeURIComponent(String(first.group ?? ""))}`);
+  if ((operations as Array<{ op?: unknown } | null>).some((one) => one?.op === "create_bot")) {
+    const one = first as Json;
+    if (operations.length !== 1 || !String(one.group ?? "").trim()) return { text: "create_bot goes alone in its call and needs the group.", isError: true };
+    return createBot({ name: one.name, role: one.title, instructions: one.instructions, modelSelection: one.modelSelection }, String(one.group));
+  }
+  const reads = operations.length === 1 ? ({ get_group_context: "context_of", get_group_defaults: "defaults_of" } as Record<string, string>)[String(first?.op)] : undefined;
+  if (reads) {
+    const read = await api(`/api/internal/team-setup-catalog?${reads}=${encodeURIComponent(String(first!.group ?? ""))}`);
     return read.error ? { text: String(read.error), isError: true } : { text: JSON.stringify(read) };
   }
   const result = await api("/api/internal/team-setup-requests", {
