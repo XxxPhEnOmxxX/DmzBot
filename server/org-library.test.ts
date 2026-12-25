@@ -287,7 +287,7 @@ describe("adding from the shelf", () => {
       if (app.routines.listRoutines().length === 2) crash ??= snapshot();
       return done;
     });
-    const outcome = library.add(TEAM_ID, app.importDeps, { noDepartment: true });
+    const outcome = library.add(TEAM_ID, app.importDeps, { loose: true });
     if (!outcome.ok || outcome.value.alreadyAdded) throw new Error(JSON.stringify(outcome));
     const { bots, installId, brief, section } = outcome.value.result;
     expect({ brief, section }).toEqual({ brief: false, section: "" });

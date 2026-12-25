@@ -799,8 +799,8 @@ export class OrgLibrary {
     return { ok: true, status: 200, value: { package: this.listEntry(entry), document: document.value } };
   }
 
-  /** `noDepartment`: the team's bots join none, so no brief is written and no Chief set (ADR 0033). */
-  add(packageId: string, importDeps: PackageImportDeps, options: { noDepartment?: true } = {}):
+  /** `loose`: the team's bots join none, so no brief is written and no Chief set (ADR 0033). */
+  add(packageId: string, importDeps: PackageImportDeps, options: { loose?: true } = {}):
     OrgLibraryOutcome<{ alreadyAdded: true; installId: string } | { alreadyAdded: false; result: PackageImportResult }> {
     const library = this.library;
     const entry = this.visibleEntry(packageId);
@@ -841,7 +841,7 @@ export class OrgLibrary {
           bots: pkg.agents.map((agent) => agent.key),
           rooms: (pkg.rooms ?? []).map((room) => room.key),
           routines: (pkg.routines ?? []).map((routine) => routine.key),
-          leader: options.noDepartment ? null : pkg.team?.leader ?? null,
+          leader: options.loose ? null : pkg.team?.leader ?? null,
         },
       };
       try {
