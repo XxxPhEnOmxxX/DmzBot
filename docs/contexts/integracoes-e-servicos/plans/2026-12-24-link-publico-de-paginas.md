@@ -82,7 +82,7 @@ Focados por fatia, `pnpm typecheck`, `pnpm lint`; gate completo só com o sim do
 
 ## Emenda de 25/12 — o que falta
 
-Detalha a spec aprovada; não decide nada novo. O que depende de decisão está marcado como **pendente**. Entregue: F1 a F4 e a remoção do publicador externo; F5 em junção ([ledger](../../../../.superpowers/sdd/2026-12-21-03-link-publico/ledger.md)). Falta: F6, F8 (correção, nova) e F7, que fecha.
+Detalha a spec aprovada; não decide nada novo. O que depende de decisão está marcado como **pendente**. Entregue: F1 a F4 e a remoção do publicador externo; F5 em junção ([ledger](../../../../.superpowers/sdd/2026-12-21-03-link-publico/ledger.md)). Falta: F6a (decisão da Q837), F6, F8 (correção, nova) e F7, que fecha.
 
 ### F6 — Automação e mandato
 
@@ -105,7 +105,7 @@ Detalha a spec aprovada; não decide nada novo. O que depende de decisão está 
 2. Outra pasta, outro bot, um arquivo fora da pasta, ou só a classe "Enviar e pagar": recusa, evento `mandate-refused`, nenhum link, e o resto da execução segue.
 3. Com "esperar aprovação": pedido em Automações com os arquivos congelados da versão, que sobrevive a reinício; a resposta é da pessoa, pela sessão do navegador.
 4. Repasse para outro bot e a própria automação não ampliam o mandato; pela conversa, o agente propõe e a pessoa confirma.
-5. Quem deu a permissão perde `publish.create`: o link para de atualizar e fica na última versão. Pasta ou validade fora do mandato: idem.
+5. Quem deu a permissão perde `publish.create`: o link para de atualizar e fica na última versão. Pasta ou validade fora do mandato: idem. Vale para o link "atualizar sozinho" confirmado por pessoa: a rotina só o renova com a página no mandato.
 6. Vencido ou tirado: a automação não recria o link sozinha.
 7. Outra pessoa assume a automação: mandato e página novos; o link antigo fica congelado na lista.
 8. A chave desligada e o teto de validade da instalação valem também para o link de mandato.
@@ -115,15 +115,33 @@ Detalha a spec aprovada; não decide nada novo. O que depende de decisão está 
 
 **O que não muda:** o caminho com pessoa (pedido, prévia, confirmação); `page_links` em turno sem pessoa (só listar, tirar, desligar); Auditoria sem token nem endereço; a leitura anônima.
 
-**Pendente (Q837): rotina que republica página cujo link "atualizar sozinho" uma pessoa confirmou.** Hoje qualquer republicação leva o conteúdo ao link enquanto quem confirmou tiver `publish.create` (`publisher.ts`, `links.refresh`), e a pasta "ao vivo" republica sozinha em até um minuto, sem chamada de ferramenta. A spec diz que atualizar não pede confirmação com "ao vivo" aprovado, e também que turno sem pessoa sem permissão no mandato não publica.
+**Q837 (respondida em 25/12, opção b): quando a cópia pública é renovada.** A rotina só atualiza o link se o mandato dela incluir publicar aquela página; sem isso o link fica na última cópia autorizada. Vale também para o link "atualizar sozinho".
 
-**Com a [ADR 0022](../../../architecture/decisions/0022-conteudo-de-fora.md).** Turno com pessoa em conversa marcada: `publish_page` já espera cartão (`server/host/held-actions.ts`, `pages/publish`), que hoje não diz que o link público acompanha. Ficam sem porta a pasta "ao vivo" (republica por relógio, sem chamada) e a rotina (nessa rota não há consulta ao mandato, e a classe é "Gravar e alterar", não "Enviar e pagar"). Na gravação da pasta não há como saber qual turno escreveu; só dá para aproximar (alguma conversa marcada do bot alcança a pasta), e a marca só sai com "Começar do zero".
+O ponto de decisão é a publicação, e o padrão é **não renovar**:
 
-Opções, sem escolha:
+| Quem publicou | Renova o link "atualizar sozinho"? |
+| --- | --- |
+| `publish_page` em turno com pessoa | Sim. Em conversa marcada, só depois do cartão da ADR 0022, que já segura a chamada |
+| A própria pessoa, pela tela | Sim |
+| Turno sem pessoa (rotina, evento, pedido por ligação) com a página no mandato (`askPage`) | Sim (F6) |
+| Turno sem pessoa sem a página no mandato | Não; a página interna atualiza |
+| Republicação por relógio da pasta "ao vivo" | Não: não há turno identificável |
 
-- **a) Vale o "atualizar sozinho".** Nada muda no servidor. A confirmação da pessoa já é a autorização prévia; o que uma rotina ou um turno que leu conteúdo de fora gravar na página vai para fora.
-- **b) Rotina só atualiza o público com a página no mandato dela.** A página interna atualiza; o link fica na versão anterior. Exige saber a origem de cada mudança, e a pasta "ao vivo" não diz quem gravou: nela, ou o link deixa de acompanhar, ou o caso fica como em (a).
-- **c) Link com "atualizar sozinho" não acompanha enquanto quem escreve é automação**, sem exceção por mandato. Mesma limitação de (b) para a pasta "ao vivo".
+"Atualizar versão pública", confirmado por pessoa, continua valendo em todos os casos.
+
+### F6a — Só turno com pessoa renova o link
+
+Primeira parte da F6, sem depender da 2026-12-14-28 nem da 13-13: entra logo depois da F5.
+
+**O que muda:** `server/pages/publisher.ts` (a publicação diz se renova o link; quem não diz, não renova), `server/routes/published-pages.ts` (a ferramenta renova só fora de `unattended`; a rota da tela renova), e a frase de "atualizar sozinho" no diálogo (`src/components/public-links/`, `src/locales`): o link passa a acompanhar quando a página é publicada numa conversa com a pessoa ou pela tela, não a cada mudança da pasta.
+
+**Testes vermelhos primeiro:** rotina republica e o link fica na cópia anterior; pedido por ligação, idem; a pasta "ao vivo" muda, a página interna atualiza e o link não; turno com pessoa e a tela renovam; em conversa marcada, renova só depois do cartão.
+
+**Critério de aceite:** em servidor isolado, a rotina regrava a página e o endereço público continua mostrando a versão anterior; a pessoa pede a publicação e ele passa a mostrar a nova.
+
+**O que não muda:** a página só da pessoa (inclusive a pasta "ao vivo"); pedido, prévia e confirmação; validade, troca e retirada.
+
+A F6 acrescenta a esta porta o caso do mandato (testes 1 e 5 acima).
 
 ### F8 — Log da borda sem o endereço (correção)
 
@@ -141,7 +159,7 @@ Opções, sem escolha:
 
 ### F7 — Fechamento
 
-**Depende de:** F6 e F8.
+**Depende de:** F6a, F6 e F8.
 
 **O que muda:** `context.md` de Integrações e de Identidade, registro `entregue`, `report.md` e o ledger. A ADR 0026 já está aceita.
 
