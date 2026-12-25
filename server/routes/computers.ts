@@ -6,8 +6,9 @@ import { isValidSshAlias, type AppConfig } from "../config.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { RoutineManager } from "../routines.ts";
 import type { SessionDirectory } from "../identity/session-record.ts";
-import { sectionKey, type BotRecord, type Store } from "../store.ts";
-import { teamComputerAssignment, teamComputerCreate, teamComputerOwner, type TeamComputerRecord, type TeamComputers } from "../team-computers.ts";
+import type { BotRecord, Store } from "../store.ts";
+import { belongsToComputer, teamComputerAssignment, teamComputerCreate, teamComputerOwner, type TeamComputerRecord, type TeamComputers } from "../team-computers.ts";
+import { unitName } from "../unit-access.ts";
 import * as vps from "../vps-computer.ts";
 import { vpsAliasesInPlay } from "../vps-hosts.ts";
 import type { RemoteComputerProvider } from "./config.ts";
@@ -22,7 +23,7 @@ export interface ComputerRouteDeps {
   store: Pick<Store, "bot" | "bots" | "sections" | "tasks">;
   cfg: AppConfig;
   sessions: Pick<SessionDirectory, "isLive">;
-  teamComputers: Pick<TeamComputers, "get" | "create" | "assign" | "setProblem" | "list" | "forBot">;
+  teamComputers: Pick<TeamComputers, "get" | "create" | "assign" | "assignUnit" | "setProblem" | "list" | "forBot">;
   computerControl: Pick<ComputerControl, "snapshot" | "take" | "release" | "acquireLease" | "releaseLease" | "beat">;
   routines(): Pick<RoutineManager, "activeRunForBot"> | null;
   controlLeaseIdSchema: ZodString;
@@ -115,22 +116,26 @@ export function createComputerRoutes(deps: ComputerRouteDeps): RouteHandler {
       }
       if (method === "PATCH" && found && !action) {
         const parsed = teamComputerAssignment.safeParse(body);
-        if (!parsed.success) return json(res, 400, { error: "Confirm shared desktop access with section and acknowledgeSharedAccess: true" });
-        const section = parsed.data.section;
+        if (!parsed.success) return json(res, 400, { error: "Confirm shared desktop access with section or unit, and acknowledgeSharedAccess: true" });
+        const { unit } = parsed.data, section = unit === undefined ? parsed.data.section ?? null : null;
+        const target = { section, ...(unit === undefined ? {} : { unit }) };
+        const assigning = section !== null || unit !== undefined;
         const checkAssignment = () => {
           assertCurrentOwner();
           if (section !== null && section !== "" && !store.sections.includes(section)) throw Object.assign(new Error("Create the team before assigning a computer"), { status: 404 });
-          if (section !== null && store.bots.some(bot => sectionKey(bot.section) === section && (
+          if (unit !== undefined && unitName(unit) === null) throw Object.assign(new Error("There is no such group"), { status: 404 });
+          if (assigning && store.bots.some(bot => belongsToComputer(bot, target) && (
             botHasActiveTurn(bot.id) || routines?.activeRunForBot(bot.id) || botComputerControlSnapshot(bot.id).held || boatLifecycleBusyBots.has(bot.id)
           ))) throw Object.assign(new Error("Stop the target team's work and release computer control before assigning this computer"), { status: 409 });
         };
         checkAssignment();
         const release = claimTeamComputerLifecycle(found);
         try {
-          if (section !== null && !(await boat.findBoat(cfg, teamComputerOwner(found.id)))) return json(res, 409, { error: "Create or retry this computer before assigning it to a team" });
+          if (assigning && !(await boat.findBoat(cfg, teamComputerOwner(found.id)))) return json(res, 409, { error: "Create or retry this computer before assigning it to a team" });
           checkAssignment();
           if (teamComputerInUse(found)) return json(res, 409, { error: "This team computer became busy; stop its work before assigning it" });
-          teamComputers.assign(found.id, section);
+          if (unit === undefined) teamComputers.assign(found.id, section);
+          else teamComputers.assignUnit(found.id, unit);
           return json(res, 200, { ok: true });
         } finally { release(); }
       }

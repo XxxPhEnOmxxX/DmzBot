@@ -58,7 +58,7 @@ const AGENTS: Record<string, Rule> = {
     "post_to_thread"),
 
   ...every("send-pay", "message_person", "post_to_room"),
-  ...every("write", "memory_log", "propose_profile", "propose_model", "propose_team_setup", "create_bot", "fill_login", "publish_page"),
+  ...every("write", "memory_log", "propose_profile", "propose_model", "propose_team_setup", "group_setup", "create_bot", "fill_login", "publish_page"),
   // A shell command: the gates treat it as native; listed so it is never free.
   vm_exec: "write",
   ...every("delete", "delete_trigger", "unpublish_page", "propose_bot_deletion", "reset_cloud_computer"),
@@ -74,7 +74,7 @@ const AGENTS: Record<string, Rule> = {
   event_flow: by({ ...actions(null, "guide", "list", "read", "test", "sample"), ...actions("write", "change", "turn_on", "pause"), delete: "delete" }),
   workflow_edit: by(actions("write", "add_case", "remove_case", "set_when", "undo")),
   skill_manage: by({ ...actions("write", "create", "update", "patch", "rename", "import", "enable", "disable", "batch"), teammates: "grant-access", delete: "delete" }),
-  mcp_server: by({ list: null, ...actions("write", "add", "update", "enable", "disable", "restart", "test", "sign_in", "sign_out"), remove: "delete", ...actions("grant-access", "release", "withdraw", "release_address", "withdraw_address") }),
+  mcp_server: by({ ...actions(null, "list", "tools"), ...actions("write", "classify", "add", "update", "enable", "disable", "restart", "test", "sign_in", "sign_out"), remove: "delete", ...actions("grant-access", "release", "withdraw", "release_address", "withdraw_address") }),
   app_settings: by({
     ...actions(null, "find", "get", "places", "about", "doctor", "theme", "theme_history", "show_card"),
     ...actions("write", "set", "set_theme", "add_theme_asset", "undo_theme"),
@@ -121,7 +121,7 @@ export function declaredActions(server: string, tool: string): string[] | null |
 
 const field = (args: unknown, name: string): unknown => (args && typeof args === "object" ? (args as Record<string, unknown>)[name] : undefined);
 
-/** `propose_team_setup` on the groups (Q771): putting a person in or out, or raising what a group gives, is access. */
+/** `group_setup` (Q771): putting a person in or out, or raising what a group gives, is access. */
 function groupsClass(operations: unknown[]): ActionClass {
   const found = operations.map((one): ActionClass => {
     const op = field(one, "op");
@@ -132,8 +132,10 @@ function groupsClass(operations: unknown[]): ActionClass {
 }
 
 function ownClass(rule: Rule, tool: string, args: unknown): Answer {
-  const groups = tool === "propose_team_setup" ? field(args, "org") : undefined;
-  if (Array.isArray(groups)) return groupsClass(groups);
+  if (tool === "group_setup") {
+    const operations = field(args, "operations");
+    return Array.isArray(operations) && operations.some((one) => field(one, "op") !== "get_group_context") ? groupsClass(operations) : null;
+  }
   // Asking for a public link is asking to send the page out; the person still confirms the link itself.
   if (tool === "publish_page" && field(args, "visibility") === "public") return "send-pay";
   if (tool === "EMAIL_MOVE_MESSAGES" && field(args, "role") === "trash") return "delete";

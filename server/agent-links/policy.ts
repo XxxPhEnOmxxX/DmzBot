@@ -9,9 +9,14 @@ export interface LinkFacts {
   personalOwner(botId: string): string | null;
   /** Who manages a shared bot that exists. */
   managesBot(personId: string, botId: string): boolean;
-  managesExternals(personId: string): boolean;
   leadsGroup(personId: string, groupId: string): boolean;
+  /** The group exists and is not archived. */
+  groupLives(groupId: string): boolean;
+  /** The groups whose people this person is one of, now. */
+  groupsOf(personId: string): readonly string[];
   groupHasCoordinator(groupId: string): boolean;
+  /** The group a shared bot is in, its own and none above, and whether it is the bot that coordinates it. */
+  botGroup(botId: string): { id: string; coordinates: boolean } | null;
   /** Whether the person still has everything released in their name. */
   holds(personId: string, released: Released): boolean;
 }
@@ -19,16 +24,12 @@ export interface LinkFacts {
 export function controls(facts: LinkFacts, person: string, end: LinkEnd): boolean {
   if (end.kind === "person") return end.id === person;
   if (end.kind === "group") return facts.leadsGroup(person, end.id);
-  if (end.kind === "external") return facts.managesExternals(person);
   const owner = facts.personalOwner(end.id);
   return owner ? owner === person : facts.managesBot(person, end.id);
 }
 
-/** The owner of who answers grants (Q783). An outside agent has no owner here: who manages the asking bot chooses it. */
-export function grants(facts: LinkFacts, person: string, from: LinkEnd, to: LinkEnd): boolean {
-  if (to.kind !== "external") return controls(facts, person, to);
-  return from.kind === "bot" && !facts.personalOwner(from.id) && controls(facts, person, from);
-}
+/** The owner of who answers grants (Q783). */
+export const grants = (facts: LinkFacts, person: string, to: LinkEnd): boolean => controls(facts, person, to);
 
 /** Whose agent an end is, when it is one person's. */
 export const ownerOf = (facts: LinkFacts, end: LinkEnd): string | null =>
@@ -38,6 +39,8 @@ export function isGoverned(facts: LinkFacts, from: LinkEnd, to: LinkEnd): boolea
   if (from.kind === "group" && to.kind === "group") return true;
   const asking = ownerOf(facts, from);
   const answering = ownerOf(facts, to);
+  // A group's people are other people's agents, whoever's agent they ask.
+  if (from.kind === "group" && from.scope === "people") return answering !== null;
   return asking !== null && answering !== null && asking !== answering;
 }
 
@@ -50,10 +53,11 @@ export function linkStatus(link: AgentLink, facts: LinkFacts, policy: LinkPolicy
     if (policy === "admin" && link.adminBy === null) return { status: "pending", reason: "awaiting-admin" };
   }
   if (link.fromPausedBy !== null || link.toPausedBy !== null) return { status: "paused", reason: "paused" };
+  if ([link.from, link.to].some((end) => end.kind === "group" && !facts.groupLives(end.id))) return { status: "paused", reason: "no-group" };
   const idle = [link.from, link.to].some((end) => end.kind === "group" && end.scope === "bots-coordinator" && !facts.groupHasCoordinator(end.id));
   if (idle) return { status: "paused", reason: "no-coordinator" };
   const by = link.grantedBy;
-  if (!facts.personActive(by) || !grants(facts, by, link.from, link.to) || !facts.holds(by, link.released)) return { status: "paused", reason: "grantor" };
+  if (!facts.personActive(by) || !grants(facts, by, link.to) || !facts.holds(by, link.released)) return { status: "paused", reason: "grantor" };
   return { status: "active" };
 }
 
@@ -71,7 +75,7 @@ export function onlyNarrows(current: AgentLink, next: AgentLink): boolean {
     && noHigher(next.expiresAt, current.expiresAt);
 }
 
-const sameEnd = (a: LinkEnd, b: LinkEnd) => a.kind === b.kind && a.id === b.id && (a.kind !== "group" || (b.kind === "group" && a.scope === b.scope));
+export const sameEnd = (a: LinkEnd, b: LinkEnd) => a.kind === b.kind && a.id === b.id && (a.kind !== "group" || (b.kind === "group" && a.scope === b.scope));
 export const sameDirection = (link: AgentLink, from: LinkEnd, to: LinkEnd) => sameEnd(link.from, from) && sameEnd(link.to, to);
 
 /** The active link that lets `from` ask `to` for this, matched on the ends as registered. A turn that is itself answering

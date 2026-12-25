@@ -108,12 +108,13 @@ const PROXY_ENV = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"];
 const LOOPBACK = ["localhost", "127.0.0.1", "::1", "[::1]"];
 
 /** On Node 24, fetch through an env proxy (NODE_USE_ENV_PROXY) hangs on a plain http:// request, ignoring its AbortSignal,
- * so for an http:// server the switch is "0" and the proxy sends the request to HTTP_PROXY itself. */
+ * so for an http:// server the switch is "0" and the proxy sends the request to HTTP_PROXY itself. The "0" is written even
+ * with no proxy here, so that a box's "1" is not inherited. */
 function networkEnv(source: NodeJS.ProcessEnv | Record<string, string | undefined>, url: string): Record<string, string> {
   const env: Record<string, string> = {};
   for (const name of NETWORK_ENV) if (source[name]) env[name] = source[name];
   if (new URL(url).protocol !== "https:") {
-    if (source.NODE_USE_ENV_PROXY || PROXY_ENV.some((name) => env[name])) env.NODE_USE_ENV_PROXY = "0";
+    env.NODE_USE_ENV_PROXY = "0";
   } else if (PROXY_ENV.some((name) => env[name])) {
     env.NODE_USE_ENV_PROXY = source.NODE_USE_ENV_PROXY || "1";
     const bypass = [env.no_proxy, env.NO_PROXY].flatMap((list) => (list ?? "").split(",")).map((entry) => entry.trim()).filter(Boolean);

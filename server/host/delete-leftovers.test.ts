@@ -452,14 +452,14 @@ describe("the helpers", () => {
 
   it("finds each engine's folder from the environment its instance runs with", () => {
     const { dataDir, home } = fixture();
-    for (const kind of ["chatgpt-plan", "codex-own"]) mkdirSync(join(dataDir, "providers", kind, "abc", "codex"), { recursive: true });
+    for (const kind of ["chatgpt-plan", "codex-own"]) mkdirSync(join(dataDir, "engine-accounts", kind, "abc", "codex"), { recursive: true });
     const work = instanceEnvironment({ HOME: home }, { config: { configDir: "~/.claude-work" } });
     const endpoint = instanceEnvironment({ HOME: home }, { environment: { CODEX_HOME: join(dataDir, "providers", "relay") } });
     expect(instanceEnvironment({ HOME: home }, { config: { configDir: "relative" } }).CLAUDE_CONFIG_DIR).toBeUndefined();
     expect(engineSessionFolders(dataDir, [{ HOME: home }, work, endpoint, {}])).toEqual({
       claude: [join(home, ".claude"), join(home, ".claude-work")],
-      codex: [join(home, ".codex"), join(dataDir, "providers", "relay"), join(dataDir, "providers", "chatgpt-plan", "abc", "codex"),
-        join(dataDir, "providers", "codex-own", "abc", "codex")],
+      codex: [join(home, ".codex"), join(dataDir, "providers", "relay"), join(dataDir, "engine-accounts", "chatgpt-plan", "abc", "codex"),
+        join(dataDir, "engine-accounts", "codex-own", "abc", "codex")],
       pi: [join(home, ".pi", "agent")],
     });
   });
@@ -491,7 +491,7 @@ describe("the tables of a deleted bot, room or subject", () => {
     const left = () => LAYERS.filter((layer) => existsSync(join(dataDir, "bots", layer)));
     return { bots, rooms, left, forgotten, leftovers, say: (change: Parameters<typeof listener>[0]) => { listener(change); return leftovers.flush(); } };
   }
-  const on = { DMZ_DATA_CLEANUP: "on" };
+  const on = {};
 
   it("goes for a deleted room, of every bot", async () => {
     const one = tables(on);
@@ -522,7 +522,7 @@ describe("the tables of a deleted bot, room or subject", () => {
   });
 
   it("stays, every one of them, while the switch is off", async () => {
-    const one = tables({}, ["scout--room-r1"], []);
+    const one = tables({ DMZ_DATA_CLEANUP: "off" }, ["scout--room-r1"], []);
     one.bots.splice(0);
     await one.say({ type: "group.deleted", groupId: "r1" });
     await one.say({ type: "bot.deleted", botId: "scout" });

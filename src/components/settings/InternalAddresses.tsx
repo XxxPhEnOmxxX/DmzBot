@@ -11,14 +11,15 @@ import { t } from "@/lib/i18n";
 import { ADDRESS_USES, type AddressUse } from "../../../shared/internal-addresses";
 
 interface Released { use: AddressUse; address: string; addresses: string[] }
-interface Answer { entries: Released[] }
+interface Answer { entries: Released[]; suggested?: Record<string, string> }
 type Method = "POST" | "PUT" | "DELETE";
 
 const PATH = "/api/agent-addresses";
 const rowButton = "ui-button ui-button-sm ui-button-ghost";
 
-function AddressList({ use, entries, onEntries }: { use: AddressUse; entries: Released[] | null; onEntries: (entries: Released[]) => void }) {
+function AddressList({ use, entries, onEntries, suggested }: { use: AddressUse; entries: Released[] | null; onEntries: (entries: Released[]) => void; suggested?: string }) {
   const [value, setValue] = useState("");
+  useEffect(() => { if (suggested) setValue(suggested); }, [suggested]);
   const [changing, setChanging] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -78,9 +79,10 @@ function AddressList({ use, entries, onEntries }: { use: AddressUse; entries: Re
           <p className="text-[12px] text-ink-secondary">{t(`settings.addresses.${use}Hint`)}</p>
           {use === "browser" && <p className="text-[12px] text-ink-secondary">{t("settings.addresses.agentPolicyHint")}</p>}
         </div>
+        {suggested && <p className="break-all text-[12px] text-ink">{t("settings.addresses.suggested", { address: suggested })}</p>}
         <DataList label={title} rows={rows} loading={entries === null} empty={t("settings.addresses.empty")} />
         <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-2" noValidate>
-          <TextField ref={field} label={t("settings.addresses.address")} value={value} onChange={setValue} error={formError}
+          <TextField ref={field} wrap={suggested !== undefined} label={t("settings.addresses.address")} value={value} onChange={setValue} error={formError}
             help={t("settings.addresses.example", { example: t(`settings.addresses.${use}Placeholder`) })} disabled={entries === null} />
           <div className="flex items-center gap-2">
             <button type="submit" disabled={busy || !value.trim()} className="ui-button ui-button-md ui-button-primary rounded-full">
@@ -94,23 +96,41 @@ function AddressList({ use, entries, onEntries }: { use: AddressUse; entries: Re
   );
 }
 
-export function InternalAddresses() {
+function useReleased() {
   const [entries, setEntries] = useState<Released[] | null>(null);
+  const [suggested, setSuggested] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     setError(null);
     const result = await identityRequest<Answer>("GET", PATH);
-    if (result.ok) setEntries(result.data.entries); else setError(result.refusal.message);
+    if (result.ok) { setEntries(result.data.entries); setSuggested(result.data.suggested ?? {}); } else setError(result.refusal.message);
   }, []);
   useEffect(() => { void load(); }, [load]);
+  return { entries, setEntries, suggested, error, load };
+}
 
+function Failed({ error, retry }: { error: string; retry: () => void }) {
+  return (
+    <Panel>
+      <p role="alert" className="text-[13px] text-danger">{error}</p>
+      <button type="button" className="ui-button ui-button-md self-start rounded-full" onClick={retry}>{t("common.tryAgain")}</button>
+    </Panel>
+  );
+}
+
+/** The data list in the conversation (app_settings show_card), with the address the bot suggested for this row. */
+export function ReleasedDataAddresses({ messageId }: { messageId: string }) {
+  const { entries, setEntries, suggested, error, load } = useReleased();
+  if (error) return <Failed error={error} retry={() => void load()} />;
+  return <AddressList use="data" entries={entries} onEntries={setEntries} suggested={suggested[messageId]} />;
+}
+
+export function InternalAddresses() {
+  const { entries, setEntries, error, load } = useReleased();
   return (
     <SettingsGroup label={t("settings.addresses.title")} block="addresses" description={t("settings.addresses.intro")}>
       {error
-        ? <Panel>
-          <p role="alert" className="text-[13px] text-danger">{error}</p>
-          <button type="button" className="ui-button ui-button-md self-start rounded-full" onClick={() => void load()}>{t("common.tryAgain")}</button>
-        </Panel>
+        ? <Failed error={error} retry={() => void load()} />
         : ADDRESS_USES.map((use) => <AddressList key={use} use={use} entries={entries} onEntries={setEntries} />)}
     </SettingsGroup>
   );

@@ -20,6 +20,8 @@ function skillFileOf(file: File): boolean {
 export interface ImportedTemplate {
   name: string;
   section: string;
+  /** The group it landed in, in place of a department. */
+  group?: string;
   bots: Bot[];
   groups?: Group[];
   routines?: Routine[];
@@ -28,8 +30,8 @@ export interface ImportedTemplate {
 
 const post = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) });
 
-/** What a template is made of: one bot, or every bot in a department. */
-export type TemplateTarget = { botId: string } | { department: string };
+/** What a template is made of: one bot, every bot in a department, or the bots of one group. */
+export type TemplateTarget = { botId: string } | { department: string } | { group: string };
 export const exportTemplate = (target: TemplateTarget) => api<TemplateCard>("/api/share/export", post(target));
 export const templateDetails = (id: string) => api<{ card: TemplateCard; details: TemplateDetails }>(`/api/share/${encodeURIComponent(id)}`);
 /** `author` is "Published by": "" publishes it as the community's. */

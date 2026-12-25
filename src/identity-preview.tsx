@@ -102,11 +102,11 @@ const member = state === "member";
 const inGroup = (id: string, named: string, role: string, active = true) => ({ id, name: named, role, active });
 const unit = (id: string, parentId: string | null, named: string, label: string, over: Record<string, unknown> = {}) =>
   ({ id, parentId, name: named, label, defaultLevel: "chat", manages: !member, ...over });
-const ORG = { version: 3, structure: !member, ...(member ? {} : { candidates: PEOPLE.filter((each) => each.name).map(({ id, name: named, email: address }) => ({ id, name: named, email: address })) }),
+const ORG = { version: 3, reach: "coordinators", structure: !member, ...(member ? {} : { candidates: PEOPLE.filter((each) => each.name).map(({ id, name: named, email: address }) => ({ id, name: named, email: address })) }),
   movable: [{ id: "b1", name: "Balcão", unitId: "u2" }, { id: "b2", name: long ? "Atendimento de cobranças e renegociações" : "Cobranças", unitId: "u2", subgroups: true as const }, { id: "b3", name: "Estoque", unitId: null }],
   units: state === "empty" ? [] : [
     unit("u1", null, long ? longProfile : "Região Sul", "Região", { people: [inGroup("p2", "Carla Lima", "responsible")] }),
-    unit("u2", "u1", "Loja Centro", "Loja", { people: [inGroup("p4", "Diego Prado", "responsible"), inGroup("p7", long ? name : "Helena Vaz", "member"), inGroup("p10", "Paulo Teixeira", "member", false)] }),
+    unit("u2", "u1", "Loja Centro", "Loja", { ...(member ? {} : { coordinatorId: "b1" }), people: [inGroup("p4", "Diego Prado", "responsible"), inGroup("p7", long ? name : "Helena Vaz", "member"), inGroup("p10", "Paulo Teixeira", "member", false)] }),
     unit("u3", "u1", "Loja Norte", "Loja", member ? {} : { people: [], defaultLevel: "view" }),
     unit("u4", null, "Financeiro", "Departamento", member ? {} : { people: [] }),
   ] };
@@ -119,7 +119,9 @@ const ANSWERS: Array<[RegExp, string, unknown]> = [
   [/\/me\/tokens$/, "GET", { tokens: [{ id: "t1", name: "Nightly export", prefix: "dmzt_ab12", createdAt: AT, expiresAt: AT + 30 * 86_400_000, lastUsedAt: null }] }],
   [/\/api\/identity\/me$/, "GET", ME],
   [/\/api\/org$/, "GET", ORG],
-  [/\/api\/org\/units\/[^/]+\/context$/, "GET", { updatedAt: AT, inheritedBytes: long ? 23_900 : 812, maxBytes: 24_000,
+  [/\/api\/org\/units\/[^/]+\/defaults$/, "GET", { own: { soul: "Atenda pelo nome e confirme o pedido antes de fechar.", capabilityProfile: "support" }, effective: { soul: "Atenda pelo nome e confirme o pedido antes de fechar.", capabilityProfile: "support", approvalMode: "ask" } }],
+  [/\/api\/instances$/, "GET", { instances: [{ instanceId: "claudeAgent", displayName: "Claude", snapshot: { state: "available", authenticated: true }, models: { options: [{ id: "opus", label: "Opus" }] } }] }],
+  [/\/api\/org\/units\/[^/]+\/context$/, "GET", { updatedAt: AT, previous: { version: 3, text: "A loja abre das 9h às 18h.\nDevoluções em até 7 dias." }, inheritedBytes: long ? 23_900 : 812, maxBytes: 24_000,
     text: "A loja abre das 9h às 19h e fecha aos domingos.\nDevoluções em até 30 dias, com o comprovante.\nFale em português e chame o cliente pelo nome." }],
   [/\/api\/identity\/people$/, "GET", { people: state === "empty" ? [] : PEOPLE }],
   [/\/api\/identity\/audit\/people/, "GET", { people: PEOPLE.filter((each) => each.name).map(({ id, name: named }) => ({ id, name: named })) }],

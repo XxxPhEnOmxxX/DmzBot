@@ -833,8 +833,7 @@
           }
         },
         "required": [
-          "reason",
-          "operations"
+          "reason"
         ]
       }
     },
@@ -1812,10 +1811,24 @@
               "test",
               "sign_in",
               "sign_out",
-              "remove"
+              "remove",
+              "release",
+              "withdraw",
+              "release_address",
+              "withdraw_address"
             ]
           },
           "name": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "bots": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "address": {
             "type": "string"
           },
           "command": {
@@ -1915,7 +1928,8 @@
           "card": {
             "type": "string",
             "enum": [
-              "ai-sign-in"
+              "ai-sign-in",
+              "released-addresses"
             ]
           },
           "theme": {

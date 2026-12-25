@@ -8,8 +8,11 @@ import { SettingsLook } from "./SettingsPrimitives";
 
 const AiSignIn = lazy(() => import("./EnginesSettings").then((module) => ({ default: module.AiSignInSettings })));
 
-const CARDS: Record<SettingsCardId, () => ReactNode> = {
+const Addresses = lazy(() => import("./settings/InternalAddresses").then((module) => ({ default: module.ReleasedDataAddresses })));
+
+const CARDS: Record<SettingsCardId, (message: Message) => ReactNode> = {
   "ai-sign-in": () => <AiSignIn />,
+  "released-addresses": (message) => <Addresses messageId={message.id} />,
 };
 
 export function SettingsCard({ message }: { message: Message }) {
@@ -17,7 +20,7 @@ export function SettingsCard({ message }: { message: Message }) {
   if (!card) return <p dir="auto" className="max-w-[600px] text-[15px] leading-relaxed text-ink">{message.text}</p>;
   return (
     <SettingsLook.Provider value={true}>
-      <div data-settings-card={message.settingsCard!.id} data-settings-look="simple" className="flex w-full max-w-[600px] flex-col gap-2"><Suspense fallback={null}>{card()}</Suspense></div>
+      <div data-settings-card={message.settingsCard!.id} data-settings-look="simple" className="flex w-full max-w-[600px] flex-col gap-2"><Suspense fallback={null}>{card(message)}</Suspense></div>
     </SettingsLook.Provider>
   );
 }

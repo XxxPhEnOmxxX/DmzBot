@@ -1,7 +1,7 @@
 // A group's context on the real server (ADR 0014; 2026-12-13-11 F6a1): who writes it, and the prompt its bots get.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
@@ -73,6 +73,36 @@ describe("a group's context", () => {
     expect(audit).toContain("org.context-changed");
     expect(audit).not.toContain("counter opens");
   }, 180_000);
+
+  it("goes back to the version before, as a new version, for who manages the group at that moment and nobody else", async () => {
+    const east = await unit("East");
+    const gid = (await me(gina)).id;
+    expect((await server.answer("PUT", `/api/org/units/${east}/people/${gid}`, owner, {}, { role: "responsible" })).status).toBe(200);
+    const auditor = server.cookieFor(["audit.view"]);
+    expect((await write(gina, east, "First words.")).status).toBe(200);
+    expect((await write(gina, east, "Second words.")).status).toBe(200);
+    const seen = (await read(gina, east)).body as Any;
+    expect(seen).toMatchObject({ text: "Second words.", previous: { version: 2, text: "First words." } });
+    const undo = (cookie: string, version: number) => server.answer("PUT", `/api/org/units/${east}/context`, cookie, {}, { undo: version });
+    for (const cookie of [auditor, caio]) {
+      const refused = await read(cookie, east);
+      expect(refused.status).toBe(403);
+      expect(JSON.stringify(refused.body)).not.toContain("words");
+      expect((await undo(cookie, 2)).status).toBe(403);
+    }
+    expect((await undo(gina, 1)).status).toBe(409);
+    expect((await undo(gina, 2)).body).toMatchObject({ text: "First words.", previous: { version: 3, text: "Second words." } });
+    const audit = JSON.stringify((await server.answer("GET", "/api/identity/audit?limit=50", auditor)).body);
+    expect(audit).toContain('"version":3');
+    expect(audit).not.toContain("words");
+    expect((await server.answer("DELETE", `/api/org/units/${east}/people/${gid}`, owner)).status).toBe(200);
+    expect((await read(gina, east)).status).toBe(403);
+    expect((await undo(gina, 3)).status).toBe(403);
+    expect((await server.answer("DELETE", `/api/org/units/${east}`, owner)).status).toBe(200);
+    expect((await read(owner, east)).status).toBe(404);
+    expect((await undo(owner, 3)).status).toBe(404);
+    expect(readFileSync(join(dirname(server.dumpPath), "unit-context-history.jsonl"), "utf8")).toContain("Second words.");
+  }, 120_000);
 
   it("is kept when the group is archived, which deletes nothing, and no longer served", async () => {
     const gone = await unit("Gone");

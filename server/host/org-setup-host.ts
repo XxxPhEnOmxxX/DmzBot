@@ -2,16 +2,19 @@
 // Undo of their cards, what the groups give each person, and the notice for a group left with no responsible.
 
 import { botOwner } from "../../shared/bot-owner.ts";
+import { takeImportName } from "../../shared/import-name.ts";
 import { isPersonKey } from "../../shared/bot-access.ts";
 import { chiefLevel, readPersonOrgWith } from "../chief-level.ts";
 import { appendAdminAction } from "../admin-activity.ts";
 import { appendDecision } from "../decision-log.ts";
 import type { createManages } from "../identity/manages.ts";
-import type { Org } from "../identity/org.ts";
+import { ORG_LIMITS, type Org } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { createOrgSetupRequests } from "../org-setup-requests.ts";
 import { personKey } from "../person-key.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
+import { permissionRefusal } from "../identity/trust-fields.ts";
+import type { NewBotUnit } from "../routes/bots-create.ts";
 import { createBotUnitRoutes, mayMoveBot } from "../routes/bot-unit.ts";
 import { createInternalOrgRoutes, orgCatalog, type OrgTurn } from "../routes/internal-org.ts";
 import { createOrgRoutes } from "../routes/org.ts";
@@ -19,7 +22,13 @@ import { PASS, type RouteContext } from "../routes/pass.ts";
 import { serverLine } from "../server-lines.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { configureUnitAccess } from "../unit-access.ts";
+import type { ResourceGrants } from "../identity/resource-grants.ts";
+import { unitLine } from "../unit-grants.ts";
+import { createUnitReach, readUnitReachWith } from "../unit-reach.ts";
+import { createUnitWall } from "../unit-wall.ts";
+import { setUnitWall } from "../peer-roster.ts";
 import { configureUnitContext, createUnitContexts } from "../unit-context.ts";
+import { createUnitDefaults } from "../unit-defaults.ts";
 import type { AutomationLog } from "./automation-log.ts";
 import type { AgentDenials } from "./agent-denials.ts";
 import { readBotResponsibilityWith, respondsForBot } from "../bot-responsibility.ts";
@@ -33,6 +42,7 @@ export interface OrgSetupHostDeps {
     manages: ReturnType<typeof createManages>;
     people: PeopleDirectory;
     onPersonChanged(listener: (personIds: string[]) => void): () => void;
+    resourceGrants: ResourceGrants;
   };
   store(): Pick<Store, "bot" | "bots" | "patchBot" | "groupByThread" | "messagesFor" | "appendMessage" | "patchMessage">;
   log: AutomationLog;
@@ -40,8 +50,11 @@ export interface OrgSetupHostDeps {
   unattended(threadId: string, generation: string): boolean;
   inbox(): { deliver(to: string, delivery: { kind: "message"; from: { name: string }; text: string; title: string; notify: "incident" }): unknown };
   language(person: string): string | undefined;
+  /** Refuses moving a bot to a group while that would change the computer of work under way. */
+  assertIdle(before: BotRecord, after: BotRecord): void;
   /** Who reads which bot changed: views are forgotten and members' streams start again. */
   accessChanged(): void;
+  announce(frame: { kind: "org"; version: number; unitId?: string }): void;
 }
 
 /** What the internal block of one call hands in. */
@@ -56,18 +69,52 @@ export interface OrgCall {
 }
 
 export function createOrgSetupHost(deps: OrgSetupHostDeps) {
+  /** Tells the open screens to read the groups again (src/lib/org-events.ts). */
+  const announce = (unitId?: string) => deps.announce({ kind: "org", version: deps.identity.org.read().version, ...(unitId ? { unitId } : {}) });
   /** Where a plan being run would put bots (org-setup-requests.ts), for whoever counts a group's bots meanwhile. */
   const staged = new Map<string, string | null>();
   const place = (botId: string, at: { unitId: string | null; subgroups: boolean }) =>
     deps.store().patchBot(botId, { unitId: at.unitId ?? undefined, unitSubgroups: at.subgroups || undefined });
+  const guardMove = (botId: string, unitId: string | null) => {
+    const bot = deps.store().bot(botId);
+    if (bot) deps.assertIdle(bot, { ...bot, unitId: unitId ?? undefined });
+  };
   const holdsEveryBot = (person: string) => deps.identity.people.permissionsOf(person)?.has("bots.manage") === true;
   const contexts = createUnitContexts();
+  const defaults = createUnitDefaults();
   configureUnitContext({ contexts, units: () => deps.identity.org.read().units });
+  const reach = createUnitReach();
+  setUnitWall(createUnitWall({ reach: () => reach.read(), units: () => deps.identity.org.read().units, coordinators: () => deps.identity.org.read().coordinators }));
+  // The company's releases to groups (2026-12-13-12 F8): who is in which group is read here, live.
+  const grants = deps.identity.resourceGrants;
+  const lineOf = (unitId: string | null | undefined) => unitLine(deps.identity.org.read().units, unitId);
+  grants.readGroupsWith({
+    botIds: () => deps.store().bots.map((bot) => bot.id),
+    lineOf: (botId) => lineOf(deps.store().bot(botId)?.unitId),
+    nameOf: (unitId) => deps.identity.org.read().units.get(unitId)?.name,
+  });
+  grants.subscribe((changes) => {
+    if (changes.some((change) => change.target.startsWith("group:"))) announce();
+  });
+  /** After the structure or a bot's group changed: an archived group releases nothing, and who got or lost is told. */
+  const settleReleases = () => {
+    try {
+      for (const unitId of grants.groups()) if (!lineOf(unitId).length) grants.forgetGroup(unitId, "system");
+      grants.settle();
+    } catch (error) {
+      console.error("the releases to groups could not follow the change:", error);
+    }
+  };
   const host = createOrgHost({
+    gains: (botId, from, to) => grants.gains(botId, lineOf(from), lineOf(to)).map((resource) => resource.slice(resource.indexOf(":") + 1)),
     contexts,
+    defaults,
+    contextWritten: announce,
     org: deps.identity.org,
     manages: deps.identity.manages,
     people: deps.identity.people,
+    reach,
+    botUnit: (botId) => deps.store().bot(botId)?.unitId,
     botsIn: (unitId) => deps.store().bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unitId).length,
     movable: (person) => {
       const every = holdsEveryBot(person);
@@ -84,6 +131,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       });
     },
   });
+  readUnitReachWith({ read: () => reach.read(), write: (person, next) => { host.setReach(person, next); changed(); } });
   const requests = createOrgSetupRequests({
     org: host,
     bots: {
@@ -93,7 +141,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
         const managesUnit = (unit: string) => deps.identity.manages.managesUnit(person, unit);
         return mayMoveBot({ everyBot, managesBot: everyBot || respondsForBot(person, botId), managesUnit }, from, to);
       },
-      stage: (botId, unitId) => void staged.set(botId, unitId),
+      stage: (botId, unitId) => void (guardMove(botId, unitId), staged.set(botId, unitId)),
       unstage: () => staged.clear(),
       place: (_person, botId, at) => void place(botId, at),
     },
@@ -125,8 +173,18 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   /** A check of a plan runs and rolls back (org-setup-requests.ts): only a version that moved changed anything. */
   let version = host.version();
   const changed = () => {
+    settleReleases();
     if (host.version() === version) return;
     version = host.version();
+    announce();
+    deps.accessChanged();
+  };
+
+  /** For a change that moves no version of the structure and still changes what the screens show. */
+  const told = () => {
+    settleReleases();
+    version = host.version();
+    announce();
     deps.accessChanged();
   };
 
@@ -135,24 +193,79 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     return owner && isPersonKey(owner) ? owner : null;
   };
 
+  const record: Parameters<typeof createBotUnitRoutes>[0]["record"] = (auth, row) => {
+    if (auth.kind !== "session") return;
+    const label = deps.identity.people.byKey(personKey(auth.session))?.name ?? "";
+    appendAdminAction(deps.dataDir, { ...row, actor: { kind: "session", sessionId: auth.session.id, label } });
+  };
+  /** A new bot made straight into a group: who may, what it starts with, and the trail a move leaves. */
+  const newBot: NewBotUnit = {
+    refusal(auth, unitId) {
+      if (auth.kind !== "session") return { status: 403, body: permissionRefusal("bots.manage") };
+      if (!host.units().some((unit) => unit.id === unitId)) return { status: 404, body: { error: "there is no such group" } };
+      const everyBot = may(auth, "bots.manage");
+      const managesUnit = (unit: string) => deps.identity.manages.managesUnit(personKey(auth.session), unit);
+      if (!mayMoveBot({ everyBot, managesBot: everyBot, managesUnit }, null, unitId)) return { status: 403, body: permissionRefusal("bots.manage") };
+      if (!deps.identity.org.read().people.get(unitId)?.size) return { status: 409, body: { error: "a group with bots and no members needs a responsible" } };
+      return null;
+    },
+    startsWith: (unitId) => host.startsWith(unitId),
+    placed(auth, bot, unitId) {
+      if (auth.kind !== "session") return;
+      host.moveBot(personKey(auth.session), bot, unitId, null);
+      record(auth, { category: "visibility", action: "unit.update", target: { kind: "bot", id: bot.id, name: bot.name }, before: { unitId: null, subgroups: false }, after: { unitId, subgroups: false } });
+      told();
+    },
+  };
+
   const orgRoutes = createOrgRoutes({ org: host, changed });
   const unitRoutes = createBotUnitRoutes({
     bot: (id) => deps.store().bot(id),
-    patch: (id, patch) => deps.store().patchBot(id, patch),
+    patch: (id, patch) => (guardMove(id, patch.unitId ?? null), deps.store().patchBot(id, patch)),
     answered: (unitId) => (deps.identity.org.read().people.get(unitId)?.size ?? 0) > 0,
     living: (unitId) => host.units().some((unit) => unit.id === unitId),
     managesUnit: (person, unitId) => deps.identity.manages.managesUnit(person, unitId),
-    moved: (person, bot, to) => host.moveBot(person, bot, to),
-    record: (auth, row) => {
-      if (auth.kind !== "session") return;
-      const label = deps.identity.people.byKey(personKey(auth.session))?.name ?? "";
-      appendAdminAction(deps.dataDir, { ...row, actor: { kind: "session", sessionId: auth.session.id, label } });
-    },
-    // The structure's version does not move with a bot.
-    changed: deps.accessChanged,
+    moved: (person, bot, to, from) => void host.moveBot(person, bot, to, from),
+    record,
+    // Opening a bot to the subgroups moves no version, so every change here is told.
+    changed: told,
   });
 
+  /** Where an imported team template lands for who may change the structure (2026-12-13-11 F6b): a new group at the
+   * root, under a name no group there has, with the importer as its only responsible. Nothing of the file but the name
+   * chooses anything. Null for anyone else, whose import stays a department. */
+  const templateGroup = (person: string) => {
+    if (deps.identity.people.permissionsOf(person)?.has("org.manage") !== true) return null;
+    return (wanted: string) => {
+      const taken = new Set(host.units().filter((unit) => unit.parentId === null).map((unit) => unit.name.toLocaleLowerCase()));
+      const unit = host.createUnit(person, { name: takeImportName(wanted, taken, ORG_LIMITS.name) });
+      return {
+        id: unit.id,
+        name: unit.name,
+        /** Moves the imported bots in, once they are all here. */
+        take(botIds: readonly string[]): void {
+          host.setPerson(person, unit.id, deps.identity.people.byKey(person)!.id, "responsible");
+          for (const botId of botIds) {
+            const bot = deps.store().bot(botId)!;
+            host.moveBot(person, bot, unit.id, bot.unitId ?? null);
+            place(botId, { unitId: unit.id, subgroups: false });
+          }
+          changed();
+        },
+        /** The import failed: the group leaves as it was born, nobody having reached it meanwhile. */
+        drop(): void {
+          host.archiveUnit(person, unit.id);
+          changed();
+        },
+      };
+    };
+  };
+
   return {
+    templateGroup,
+    newBot,
+    /** Once, when everything that listens to the releases is up: from here on, a change of group is news. */
+    settleReleases,
     routes: async (ctx: RouteContext) => {
       const answered = await unitRoutes(ctx);
       return answered === PASS ? orgRoutes(ctx) : answered;

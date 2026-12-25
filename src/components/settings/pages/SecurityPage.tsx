@@ -2,6 +2,7 @@
 // security.manage), and the agents' internet access and the released internal addresses (with agents.network).
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
+import { AgentLinkSettings } from "@/components/settings/AgentLinkSettings";
 import { AgentNetworkSection } from "@/components/settings/agent-network/AgentNetworkSection";
 import { PublicLinkSettings } from "@/components/public-links/PublicLinkSettings";
 import { InternalAddresses } from "@/components/settings/InternalAddresses";
@@ -92,5 +93,6 @@ export function SecurityPage() {
   const security = useCan("security.manage") === true;
   const network = useServerGrants("agents.network");
   const server = useServerGrants("server.manage");
-  return <>{security && <><Policy ask={ask} /><MailServer ask={ask} /></>}{network && <><AgentNetworkSection /><InternalAddresses /></>}{server && <PublicLinkSettings />}{dialog}</>;
+  const bots = useServerGrants("bots.manage");
+  return <>{security && <><Policy ask={ask} /><MailServer ask={ask} /></>}{network && <><AgentNetworkSection /><InternalAddresses /></>}{server && <PublicLinkSettings />}{bots && <AgentLinkSettings />}{dialog}</>;
 }

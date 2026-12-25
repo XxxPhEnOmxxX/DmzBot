@@ -73,8 +73,8 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "groups", owner: "place", labelKey: "settings.page.groups", icon: Building2, when: () => true,
     synonyms: ["groups", "group", "departments", "stores", "branches", "structure", "responsible", "members of a group"] },
   { id: "security", owner: "place", labelKey: "identity.security.page", icon: ShieldCheck,
-    when: (ctx) => ctx.can("security.manage") || ctx.can("agents.network") || ctx.can("server.manage"),
-    synonyms: ["security", "mail server", "smtp", "email server", "code", "two-step", "verification", "invite domain", "policy", "public link", "public links"] },
+    when: (ctx) => ctx.can("security.manage") || ctx.can("agents.network") || ctx.can("server.manage") || ctx.can("bots.manage"),
+    synonyms: ["security", "mail server", "smtp", "email server", "code", "two-step", "verification", "invite domain", "policy", "public link", "public links", "links between agents"] },
   { id: "profiles", owner: "place", labelKey: "settings.page.profiles", icon: IdCard,
     when: byPermission("profiles.manage"),
     synonyms: ["profiles", "profile", "permissions", "roles", "role", "access", "who can", "admin", "member"] },
@@ -104,7 +104,7 @@ export const pageById = (id: SettingsPageId): SettingsPage => SETTINGS_PAGES.fin
 
 /** Any one of a list opens its page. */
 const PAGE_PERMISSION: Partial<Record<SettingsPageId, Permission | readonly Permission[]>> = {
-  people: "people.manage", profiles: "profiles.manage", security: ["security.manage", "agents.network", "server.manage"], audit: "audit.view",
+  people: "people.manage", profiles: "profiles.manage", security: ["security.manage", "agents.network", "server.manage", "bots.manage"], audit: "audit.view",
   ai: "providers.manage", usage: "usage.manage", devices: "server.manage", storage: "server.manage",
   data: "server.manage", features: "server.manage", desktops: "bots.trust",
 };
@@ -218,7 +218,6 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
     id: "capability-profiles", page: "bots", anchor: "capability-profiles", labelKey: "settings.capabilityProfiles.title", when: byPermission("bots.manage"),
     synonyms: ["capability profile", "capabilities", "tools off", "customer support", "data analyst", "apply to several bots"],
   } satisfies SettingsIndexEntry] : []),
-  { id: "remote-teammates", page: "bots", anchor: "remote-teammates", labelKey: "settings.remoteTeammates.title", advanced: true, when: byPermission("connectors.manage"), synonyms: ["other servers", "remote", "another server", "bot api key", "teammates"] },
   { id: "limits", page: "bots", anchor: "limits", labelKey: "settings.simple.more.limits", advanced: true, when: (ctx) => server(ctx) || ctx.can("connectors.manage") || ctx.can("providers.manage"), synonyms: ["group turns", "timeout", "tool time limit", "parallel threads", "concurrency", "keep warm"] },
   { id: "parallel", page: "bots", anchor: "parallel", labelKey: "settings.threads.title", sectionKey: "settings.simple.more.limits", advanced: true, when: server, synonyms: ["parallel", "threads", "concurrency"] },
   { id: "group-turns", page: "bots", anchor: "group-turns", labelKey: "settings.roomTurns.title", sectionKey: "settings.simple.more.limits", advanced: true, when: server, synonyms: ["group", "turns"] },
@@ -238,6 +237,8 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
     synonyms: ["public link", "public links", "share a page", "anonymous link", "link validity"] },
   { id: "agent-network", page: "security", anchor: "agent-network", labelKey: "agentNetwork.title", when: (ctx) => ctx.can("agents.network"),
     synonyms: ["internet", "internet access", "agents network", "allowed destinations", "allowlist", "domains", "destinations"] },
+  { id: "agent-links", page: "security", anchor: "agent-links", labelKey: "agentLinks.settings.title", when: (ctx) => ctx.can("bots.manage"),
+    synonyms: ["links between agents", "agent links", "rounds", "who may link"] },
   { id: "addresses", page: "security", anchor: "addresses", labelKey: "settings.addresses.title", when: (ctx) => ctx.can("agents.network"),
     synonyms: ["internal address", "internal addresses", "internal network", "private network", "release", "intranet", "local site", "postiz", "agents network"] },
   { id: "members", page: "people", anchor: "members", labelKey: "settings.people.members", synonyms: ["invite", "roles", "admins"] },

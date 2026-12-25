@@ -1,14 +1,14 @@
 // One person's agent asking another's through a link, on a real server with a fake engine that holds its turns open
 // (2026-12-13-14): the answer is made in a conversation only the granting person reads, with the bot's common knowledge
 // and nothing of theirs, and only the answer's text goes back.
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { memberAudience, layerId } from "../audience.ts";
+import { memberAudience, layerId, roomAudience } from "../audience.ts";
 import { agentLinkStore } from "../identity/agent-links.ts";
 import { createPeopleDirectory } from "../identity/people-directory.ts";
 import { createPeopleAbout } from "../people-about.ts";
@@ -22,6 +22,8 @@ type Dump = { prompt: unknown; systemPrompt?: string; askSocket?: string; mcpCon
 const COMMON = "COMMON-FACT: the shop opens at nine.";
 const PRIVATE = "PRIVATE-FACT: Bruno's diary.";
 const PROFILE = "PROFILE-FACT: Bruno lives on Elm Street.";
+const OTHERS = "OTHERS-FACT: Ana's own note.";
+const ROOMS = "ROOM-FACT: said in a room.";
 
 describe("one person's agent asking another's through a link", () => {
   let server: IdentityServer;
@@ -104,6 +106,7 @@ describe("one person's agent asking another's through a link", () => {
       return { ana: of(keys[0]!).id, bruno: of(keys[1]!).id };
     });
     const brunoKey = server.database((db) => createPeopleDirectory(db).everyone().find((person) => person.id === ids.bruno)!.key);
+    const anaKey = server.database((db) => createPeopleDirectory(db).everyone().find((person) => person.id === ids.ana)!.key);
     await server.restart((dataDir) => {
       const write = (folder: string, text: string) => {
         mkdirSync(join(dataDir, "workspaces", folder), { recursive: true });
@@ -112,6 +115,12 @@ describe("one person's agent asking another's through a link", () => {
       write(brunos.id, COMMON);
       write(layerId(brunos.id, memberAudience(brunoKey)), PRIVATE);
       createPeopleAbout(dataDir).write(brunoKey, PROFILE);
+      write(layerId(brunos.id, memberAudience(anaKey)), OTHERS);
+      write(layerId(brunos.id, roomAudience("hall")), ROOMS);
+      for (const [folder, name] of [[brunos.id, "common-topic-name"], [layerId(brunos.id, memberAudience(brunoKey)), "owner-topic-name"]] as const) {
+        mkdirSync(join(dataDir, "workspaces", folder, "memory"), { recursive: true });
+        writeFileSync(join(dataDir, "workspaces", folder, "memory", `${name}.md`), "# Topic\n\n- detail\n");
+      }
     });
     setLink({});
   }, 180_000);
@@ -187,6 +196,27 @@ describe("one person's agent asking another's through a link", () => {
     const resumed = await turnWith("no longer allows this");
     expect(JSON.stringify(resumed.prompt)).not.toContain("reply to:");
   }, 120_000);
+
+  it("lets the answer use the granting person's memory with that agent, and nothing else of anyone, writing nothing", async () => {
+    setLink({ mode: "granted", released: { sources: ["memory"] } });
+    let layers: string[] = [], before: string[] = [], root = "";
+    await server.restart((dataDir) => {
+      root = join(dataDir, "workspaces");
+      layers = readdirSync(root).filter((name) => name.startsWith(brunos.id)).map((name) => join(root, name, "MEMORY.md")).filter(existsSync);
+      before = layers.map((file) => readFileSync(file, "utf8"));
+    });
+    const turn = await anaAsks("Ask with memory");
+    expect((await turn.hand("LINK-REQUEST-MEMORY: remember that I like tea, and what do you know?")).status).toBeLessThan(300);
+    const attendant = await turnWith("LINK-REQUEST-MEMORY", (one) => !JSON.stringify(one.prompt).includes("Ask with memory"));
+    const given = `${attendant.systemPrompt ?? ""}\n${JSON.stringify(attendant.prompt)}`;
+    expect(given).toContain(COMMON);
+    expect(given).toContain(PRIVATE);
+    for (const never of [PROFILE, OTHERS, ROOMS, "owner-topic-name", "common-topic-name"]) expect(given, never).not.toContain(never);
+    turn.finish();
+    await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-MEMORY"));
+    await server.restart(() => expect(layers.map((file) => readFileSync(file, "utf8"))).toEqual(before));
+    setLink({ state: "ended", endedAt: 2, endedBy: ids.bruno });
+  }, 180_000);
 
   it("sends nothing by a link that does not allow the kind of request, or with no link", async () => {
     setLink({ state: "active", endedAt: null, endedBy: null });
@@ -266,5 +296,140 @@ describe("one person's agent asking another's through a link", () => {
     other.finish();
     expect(server.database((db) => agentLinkStore(db).rounds())).toBe(9);
   }, 120_000);
-});
 
+  it("lets the web set the two settings and pause or undo only a link that asks a shared bot", async () => {
+    const post = (cookie: string, id: string, action: string) => server.answer("POST", `/api/agent-links/${id}/${action}`, cookie, {}, {});
+    const put = (cookie: string, body: unknown) => server.answer("PUT", "/api/agent-links/settings", cookie, {}, body);
+    const made = (await ok(owner, "POST", "/api/bots", { name: "Billing" })) as { bot: { id: string } };
+    setLink({ id: "people", state: "active", endedAt: null, endedBy: null });
+    setLink({ id: "shared", to: { kind: "bot", id: made.bot.id } });
+    // Between people's agents there is no button for anyone, whoever administers included (Q793).
+    for (const cookie of [ana, bruno, owner]) for (const action of ["pause", "resume", "end"]) expect((await post(cookie, "people", action)).status).toBe(403);
+    expect((await post(ana, "shared", "end")).status).toBe(403);
+    expect((await post(owner, "shared", "pause")).status).toBe(200);
+    const listed = async () => ((await ok(owner, "GET", "/api/agent-links")) as { links: { id: string; standing: unknown; actions?: string[] }[]; settings?: unknown });
+    expect((await listed()).links.find((link) => link.id === "shared")).toMatchObject({ standing: { status: "paused" }, actions: ["resume", "end"] });
+    expect((await post(owner, "shared", "resume")).status).toBe(200);
+    expect((await post(owner, "shared", "end")).status).toBe(200);
+    expect((await listed()).links.map((link) => link.id)).not.toContain("shared");
+
+    expect((await put(ana, { rounds: 2 })).status).toBe(403);
+    expect((await put(owner, { rounds: 7, policy: "admin" })).status).toBe(200);
+    expect((await listed()).settings).toEqual({ policy: "admin", rounds: 7 });
+    expect((await ok(ana, "GET", "/api/agent-links"))).not.toHaveProperty("settings");
+    expect(server.database((db) => agentLinkStore(db).policy())).toBe("admin");
+  }, 120_000);
+
+  // A group's people as the asking end (L9). Gina answers for Finance, holds no permission over bots, and grants on a
+  // bot of a group under it; Ana and Bia are of Sales, which gives them nothing there.
+  it("lets the responsible give a group's people a way to a bot of their branch, each asking apart, until they leave", async () => {
+    const gina = server.cookieFor([]), bia = server.cookieFor(["bots.create"]);
+    const id = async (cookie: string) => ((await ok(cookie, "GET", "/api/identity/me")).person as { id: string }).id;
+    const unit = async (name: string, parentId: string | null = null) => ((await ok(owner, "POST", "/api/org/units", { name, parentId })).unit as { id: string }).id;
+    const sales = await unit("Sales"), finance = await unit("Finance"), desk = await unit("Desk", finance);
+    await ok(owner, "PUT", `/api/org/units/${finance}/people/${await id(gina)}`, { role: "responsible" });
+    for (const member of [ana, bia]) await ok(owner, "PUT", `/api/org/units/${sales}/people/${await id(member)}`, { role: "member" });
+    await ok(owner, "PUT", `/api/org/units/${desk}/people/${await id(bruno)}`, { role: "member" });
+    const billing = ((await ok(owner, "POST", "/api/bots", { name: "Invoices" })).bot as { id: string }).id;
+    await ok(owner, "PUT", `/api/bots/${billing}/unit`, { unitId: desk });
+    const bias = await dmzBot(bia), ginas = await dmzBot(gina);
+    const chat = async (cookie: string, bot: Bot, title: string) => ({ ...bot, threadId: ((await ok(cookie, "POST", `/api/bots/${bot.id}/tasks`, { title })) as { task: { threadId: string } }).task.threadId });
+    const answering = async () => ((await botsOf(gina)).find((bot) => bot.id === billing)!.tasks ?? []).filter((task) => task.openedBy?.kind === "link");
+    const toInvoices = { botIds: [billing] };
+
+    const early = await asks(ana, await chat(ana, anas, "Before"), "Ask before there is a link");
+    expect((await early.hand("GROUP-REQUEST-ZERO", toInvoices)).text).toMatch(/No bot with id/);
+    early.finish();
+
+    const giving = await asks(gina, await chat(gina, ginas, "Give"), "Let Sales ask Invoices");
+    const given = await giving.link({ action: "invite", from_group: "Sales", with: billing });
+    expect(given.status, given.text).toBe(200);
+    expect(given.text).toContain("It holds now.");
+    giving.finish();
+
+    const first = await asks(ana, await chat(ana, anas, "First"), "Ana asks Invoices");
+    const handed = await first.hand("GROUP-REQUEST-ONE: my secret is PLANTED-SECRET-42", toInvoices);
+    expect(handed.status, handed.text).toBeLessThan(300);
+    await turnWith("GROUP-REQUEST-ONE", (one) => !JSON.stringify(one.prompt).includes("Ana asks"));
+    first.finish();
+    await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("GROUP-REQUEST-ONE"));
+
+    const second = await asks(bia, await chat(bia, bias, "Second"), "Bia asks Invoices");
+    expect((await second.hand("GROUP-REQUEST-TWO: anything?", toInvoices)).status).toBeLessThan(300);
+    const bias_turn = await turnWith("GROUP-REQUEST-TWO", (one) => !JSON.stringify(one.prompt).includes("Bia asks"));
+    expect(`${bias_turn.systemPrompt ?? ""}${JSON.stringify(bias_turn.prompt)}`).not.toContain("PLANTED-SECRET-42");
+    second.finish();
+    await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("GROUP-REQUEST-TWO"));
+
+    const threads = await answering();
+    expect(threads).toHaveLength(2);
+    for (const thread of threads) for (const cookie of [ana, bia]) expect((await server.answer("GET", `/api/threads/${thread.threadId}/messages`, cookie)).status).toBeGreaterThanOrEqual(400);
+    const [seen] = ((await ok(ana, "GET", "/api/agent-links")) as { links: Record<string, unknown>[] }).links.filter((link) => (link.from as { kind: string }).kind === "group");
+    expect(seen).toMatchObject({ side: "mine", from: { kind: "group", name: "Sales", member: true }, standing: { status: "active" } });
+    expect(seen).not.toHaveProperty("lastUsedAt");
+
+    const leaving = await asks(ana, await chat(ana, anas, "Leaving"), "Ana asks and then leaves");
+    expect((await leaving.hand("GROUP-REQUEST-THREE: still there?", toInvoices)).status).toBeLessThan(300);
+    await turnWith("GROUP-REQUEST-THREE", (one) => !JSON.stringify(one.prompt).includes("then leaves"));
+    await ok(owner, "DELETE", `/api/org/units/${sales}/people/${await id(ana)}`);
+    leaving.finish();
+    await turnWith("no longer allows");
+    const gone = await asks(ana, await chat(ana, anas, "Gone"), "Ana asks after leaving");
+    expect((await gone.hand("GROUP-REQUEST-FOUR", toInvoices)).text).toMatch(/No bot with id/);
+    gone.finish();
+  }, 240_000);
+
+  // Two groups' bots (L10): Sam answers for Buying, Rita for Stocking, and the groups are kept apart, so only the link
+  // passes. Ana, of Buying, is the person behind the asking bot's turn.
+  it("links two groups through their coordinators only, once who leads the asked group says yes", async () => {
+    const sam = server.cookieFor([]), rita = server.cookieFor([]);
+    const id = async (cookie: string) => ((await ok(cookie, "GET", "/api/identity/me")).person as { id: string }).id;
+    const unit = async (name: string) => ((await ok(owner, "POST", "/api/org/units", { name })).unit as { id: string }).id;
+    const buying = await unit("Buying"), stocking = await unit("Stocking");
+    await ok(owner, "PUT", `/api/org/units/${buying}/people/${await id(sam)}`, { role: "responsible" });
+    await ok(owner, "PUT", `/api/org/units/${stocking}/people/${await id(rita)}`, { role: "responsible" });
+    await ok(owner, "PUT", `/api/org/units/${buying}/people/${await id(ana)}`, { role: "member" });
+    const made = async (name: string, unitId: string) => {
+      const bot = ((await ok(owner, "POST", "/api/bots", { name })).bot as { id: string }).id;
+      await ok(owner, "PUT", `/api/bots/${bot}/unit`, { unitId });
+      return bot;
+    };
+    const buyer = await made("Buyer", buying), helper = await made("Helper", buying), keeper = await made("Keeper", stocking);
+    await ok(owner, "PUT", `/api/org/units/${buying}/coordinator`, { botId: buyer });
+    await ok(owner, "PUT", `/api/org/units/${stocking}/coordinator`, { botId: keeper });
+    await ok(owner, "PUT", "/api/org/reach", { reach: "closed" });
+    await ok(owner, "PUT", "/api/agent-links/settings", { policy: "owners" });
+    const chat = async (cookie: string, botId: string, title: string) => {
+      const bot = (await botsOf(cookie)).find((one) => one.id === botId)!;
+      return { ...bot, threadId: ((await ok(cookie, "POST", `/api/bots/${bot.id}/tasks`, { title })) as { task: { threadId: string } }).task.threadId };
+    };
+    const own = async (cookie: string, title: string) => chat(cookie, (await dmzBot(cookie)).id, title);
+    const toKeeper = { botIds: [keeper] };
+
+    const early = await asks(ana, await chat(ana, buyer, "Early"), "Buyer is asked before the link");
+    expect((await early.hand("BOTS-REQUEST-ZERO", toKeeper)).status).toBeGreaterThanOrEqual(400);
+    early.finish();
+
+    const inviting = await asks(sam, await own(sam, "Invite"), "Link Buying to Stocking");
+    const invited = await inviting.link({ action: "invite", from_group: "Buying", with: "Stocking" });
+    expect(invited.status, invited.text).toBe(200);
+    const linkId = /text":"([\w-]+):/.exec(invited.text)![1]!;
+    inviting.finish();
+
+    const accepting = await asks(rita, await own(rita, "Accept"), "Accept Buying");
+    const accepted = await accepting.link({ action: "accept", link: linkId });
+    expect(accepted.status, accepted.text).toBe(200);
+    accepting.finish();
+
+    const plain = await asks(ana, await chat(ana, helper, "Plain"), "Helper asks Keeper");
+    expect((await plain.hand("BOTS-REQUEST-ONE", toKeeper)).status).toBeGreaterThanOrEqual(400);
+    plain.finish();
+
+    const leading = await asks(ana, await chat(ana, buyer, "Leading"), "Ana has Keeper counted");
+    const handed = await leading.hand("BOTS-REQUEST-TWO: how many?", toKeeper);
+    expect(handed.status, handed.text).toBeLessThan(300);
+    await turnWith("BOTS-REQUEST-TWO", (one) => !JSON.stringify(one.prompt).includes("Ana has Keeper counted"));
+    leading.finish();
+    await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("BOTS-REQUEST-TWO"));
+  }, 240_000);
+});

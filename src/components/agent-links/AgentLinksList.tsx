@@ -1,38 +1,63 @@
-// The links between agents, to read (2026-12-13-14, L5a). No action changes one: that is said to one's own agent.
+// The links between agents (2026-12-13-14, L5). A row offers only what the server says this person may do: between
+// people's agents nothing, that is said to one's own agent; on a link that asks a shared bot, who manages it pauses,
+// resumes and undoes.
+import { useState } from "react";
+
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DataList } from "@/components/DataList";
 import { endName, linkFactsLine, standingWords } from "@/lib/agent-links";
 import { t } from "@/lib/i18n";
-import type { LinkView } from "../../../shared/agent-link-view";
+import type { LinkView, LinkWebAction } from "../../../shared/agent-link-view";
 
 export type LinkConversation = NonNullable<LinkView["conversation"]>;
 
-function Rows({ label, links, onOpen }: { label: string; links: LinkView[]; onOpen: (at: LinkConversation) => void }) {
+type Act = (linkId: string, action: LinkWebAction) => void;
+const ACTION = { pause: "agentLinks.pause", resume: "agentLinks.resume", end: "agentLinks.undo" } as const;
+
+function Rows({ label, links, onOpen, onAct }: { label: string; links: LinkView[]; onOpen: (at: LinkConversation) => void; onAct: Act }) {
   return (
     <DataList label={label} flush rows={links.map((link) => {
-      const at = link.conversation;
+      const at = link.conversation, actions = link.actions ?? [];
       return {
         id: link.id,
         title: `${endName(link.from)} → ${endName(link.to)}`,
         meta: linkFactsLine(link),
         badge: <span data-link-standing={link.standing.status} className="ui-chip">{standingWords(link)}</span>,
-        ...(at ? { actions: <button type="button" className="ui-button ui-button-sm" onClick={() => onOpen(at)}>{t("agentLinks.open")}</button> } : {}),
+        ...(at || actions.length ? {
+          actions: (
+            <>
+              {at && <button type="button" className="ui-button ui-button-sm" onClick={() => onOpen(at)}>{t("agentLinks.open")}</button>}
+              {actions.map((action) => (
+                <button key={action} type="button" className="ui-button ui-button-sm" onClick={() => onAct(link.id, action)}>{t(ACTION[action])}</button>
+              ))}
+            </>
+          ),
+        } : {}),
       };
     })} />
   );
 }
 
-export function AgentLinksList({ links, onOpen }: { links: readonly LinkView[]; onOpen: (at: LinkConversation) => void }) {
+export function AgentLinksList({ links, onOpen, onAct }: { links: readonly LinkView[]; onOpen: (at: LinkConversation) => void; onAct: Act }) {
+  const [ending, setEnding] = useState<LinkView | null>(null);
   if (links.length === 0) return <p data-links-empty className="px-4 py-3 text-[13px] text-ink-secondary">{t("agentLinks.empty")}</p>;
+  // Undoing cannot be taken back, so it alone asks first.
+  const act: Act = (linkId, action) => (action === "end" ? setEnding(links.find((link) => link.id === linkId) ?? null) : onAct(linkId, action));
   const mine = links.filter((link) => link.side === "mine"), others = links.filter((link) => link.side === "network");
-  if (others.length === 0) return <Rows label={t("agentLinks.title")} links={mine} onOpen={onOpen} />;
   return (
     <div className="flex flex-col gap-4">
-      {([["agentLinks.yours", mine], ["agentLinks.others", others]] as const).map(([label, shown]) => shown.length > 0 && (
-        <section key={label}>
-          <h3 className="px-4 pb-1 text-[12px] text-ink-tertiary">{t(label)}</h3>
-          <Rows label={t(label)} links={shown} onOpen={onOpen} />
-        </section>
-      ))}
+      {others.length === 0 ? <Rows label={t("agentLinks.title")} links={mine} onOpen={onOpen} onAct={act} /> : (
+        ([["agentLinks.yours", mine], ["agentLinks.others", others]] as const).map(([label, shown]) => shown.length > 0 && (
+          <section key={label}>
+            <h3 className="px-4 pb-1 text-[12px] text-ink-tertiary">{t(label)}</h3>
+            <Rows label={t(label)} links={shown} onOpen={onOpen} onAct={act} />
+          </section>
+        ))
+      )}
+      <ConfirmDialog open={ending !== null} layer="z-[70]" title={t("agentLinks.undoTitle")}
+        body={ending ? t("agentLinks.undoBody", { from: endName(ending.from), to: endName(ending.to) }) : ""}
+        confirmLabel={t("agentLinks.undoConfirm")} onCancel={() => setEnding(null)}
+        onConfirm={() => { const link = ending; setEnding(null); if (link) onAct(link.id, "end"); }} />
     </div>
   );
 }

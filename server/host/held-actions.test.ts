@@ -7,7 +7,7 @@ import { createHeldActions, describesCall, HELD_ROUTES } from "./held-actions.ts
 
 type Row = { id: string; card?: Record<string, any> };
 
-function setup({ holds = true } = {}) {
+function setup({ holds = true, ownLook = false, outbound, unattended = false, room = "room-own" }: { room?: string | null; holds?: boolean; ownLook?: boolean; outbound?: { policy: "ask" | "allow" }; unattended?: boolean } = {}) {
   const rows: Row[] = [];
   const told: Array<{ threadId: string; messageId: string; text: string }> = [];
   let actor: string | null = "ana";
@@ -18,10 +18,12 @@ function setup({ holds = true } = {}) {
       patchMessage: (_threadId, id, patch) => { Object.assign(rows.find((row) => row.id === id)!, patch); return null as never; },
     },
     holds: () => holds,
+    ownLook: () => ownLook,
     actorOf: () => actor,
     triggerKind: () => "schedule",
-    roomOf: (threadId) => (threadId === "t" ? "room-own" : undefined),
-    bot: () => ({ name: "Clive", color: "blue" }),
+    roomOf: (threadId) => (threadId === "t" && room ? room : undefined),
+    bot: () => ({ name: "Clive", color: "blue", ...(outbound ? { outbound } : {}) }),
+    unattended: () => unattended,
     answered: (threadId, messageId, text) => { told.push({ threadId, messageId, text }); return true; },
   });
   const turn = { botId: "b", threadId: "t", generation: "g" };
@@ -90,7 +92,7 @@ describe("held actions", () => {
       ["/api/internal/profile-requests", {}],
       ["/api/internal/app-settings", { action: "get" }],
       ["/api/internal/share", { action: "export" }],
-      ["/api/internal/post-to-room", { group_id: "room-own" }],
+      ["/api/internal/post-to-room", { groupId: "room-own" }],
       // A takeover posts its own card (host/take.ts).
       ["/api/internal/trigger-requests", { fromBotId: "b", fromThreadId: "t", action: "take", triggerId: "w" }],
       ["/api/internal/trigger-requests", { fromBotId: "b", fromThreadId: "t", action: "create", kind: "schedule", routine: { name: "n", instructions: "i", schedule: { type: "daily", time: "09:00" } } }],
@@ -98,11 +100,16 @@ describe("held actions", () => {
     expect(setup({ holds: false }).call()).toBeNull();
   });
 
+  it("asks nothing of a change to the person's own look", () => {
+    expect(setup({ ownLook: true }).call({ action: "set_theme" }, "/api/internal/app-settings")).toBeNull();
+    expect(setup().call({ action: "set_theme" }, "/api/internal/app-settings")).toMatch(/needs the person's yes/);
+  });
+
   it("holds webhook and app triggers, other rooms, and anything it can't classify on a held route", () => {
     const f = setup();
     for (const [path, body] of [
       ["/api/internal/trigger-requests", { fromBotId: "b", fromThreadId: "t", action: "create", kind: "webhook", webhook: { name: "n", instructions: "i" } }],
-      ["/api/internal/post-to-room", { group_id: "room-other" }],
+      ["/api/internal/post-to-room", { groupId: "room-other" }],
       ["/api/internal/app-settings", { action: "set" }],
       ["/api/internal/memory/log", { text: "note" }],
       ["/api/internal/manage-room", {}],
@@ -142,5 +149,105 @@ describe("held actions on public links", () => {
     const f = setup();
     for (const action of ["list", "remove", "switch_off", "switch_on", "set_validity"]) expect(f.call({ action }, links), action).toBeNull();
     expect(f.call({ action: "new_address", page_id: "a" }, links)).toMatch(/needs the person's yes/);
+  });
+});
+
+// Spec item 7: publishing follows the bot's "Send on your behalf" rule, at any approval level.
+describe("held publications", () => {
+  const publications = [
+    ["/api/internal/apps/publish", { action: "publish", path: "site" }],
+    // The route publishes when the action is left out.
+    ["/api/internal/apps/publish", { path: "site" }],
+    ["/api/internal/share", { action: "publish" }],
+    ["/api/internal/share", { action: "publish_to_repo", repo: "acme/templates" }],
+  ] as const;
+
+  it("waits for the yes when the bot always asks before sending, in a conversation that read nothing", () => {
+    for (const [path, body] of publications) {
+      const f = setup({ holds: false, outbound: { policy: "ask" } });
+      expect(f.call(body, path), path).toMatch(/asks before sending.*needs their yes/);
+      expect(f.card()).toMatchObject({ title: "Send on your behalf?", options: ["Allow", "Deny"], heldCode: "approval.held.outbound", held: "This sends something on your behalf, so it asks you first." });
+      f.held.resolve("t", f.card().requestId, "allow");
+      expect(f.call(body, path), path).toBeNull();
+      expect(f.call(body, path), path).toMatch(/needs their yes/);
+    }
+  });
+
+  it("goes out under a rule that sends without asking, even in a marked conversation", () => {
+    for (const [path, body] of publications) {
+      const f = setup({ outbound: { policy: "allow" } });
+      expect(f.call(body, path), path).toBeNull();
+      expect(f.rows).toHaveLength(0);
+    }
+  });
+
+  it("stays as before for a bot with no rule", () => {
+    for (const [path, body] of publications) {
+      expect(setup({ holds: false }).call(body, path), path).toBeNull();
+      const marked = setup();
+      expect(marked.call(body, path), path).toMatch(/read content from outside/);
+      expect(marked.card()).toMatchObject({ title: "Send on your behalf?", heldCode: "approval.held.outsideContent" });
+    }
+  });
+
+  it("asks nothing of what publishes nothing", () => {
+    const f = setup({ holds: false, outbound: { policy: "ask" } });
+    for (const [path, body] of [
+      ["/api/internal/apps/publish", { action: "delete", path: "site" }],
+      ["/api/internal/apps/publish", { action: "status" }],
+      ["/api/internal/share", { action: "export" }],
+      ["/api/internal/share", { action: "import", url: "https://example.test/t" }],
+      ["/api/internal/people/message", { text: "hi" }],
+    ] as const) expect(f.call(body, path), path).toBeNull();
+    // Looking up what is hosted is reading, marked or not.
+    expect(setup().call({ action: "status" }, "/api/internal/apps/publish")).toBeNull();
+  });
+
+  // With nobody in the conversation the mandate decides, never a card.
+  it("posts no card in an automation", () => {
+    for (const [path, body] of publications) {
+      const f = setup({ holds: false, outbound: { policy: "ask" }, unattended: true });
+      expect(f.call(body, path), path).toBeNull();
+      expect(f.rows).toHaveLength(0);
+    }
+  });
+});
+
+// Spec item 5: a rule a person chose to send without asking was given beforehand, so it also holds after outside content.
+describe("held messages", () => {
+  const messages = [
+    ["/api/internal/people/message", { to: "Rae", message: "Numbers are in" }],
+    ["/api/internal/post-to-room", { groupId: "room-other", message: "Numbers are in" }],
+  ] as const;
+
+  it("goes out under a rule that sends without asking, in a marked conversation", () => {
+    for (const [path, body] of messages) {
+      const f = setup({ outbound: { policy: "allow" } });
+      expect(f.call(body, path), path).toBeNull();
+      expect(f.rows).toHaveLength(0);
+    }
+  });
+
+  it("keeps the card in a marked conversation for a bot that asks, or has no rule", () => {
+    for (const [path, body] of messages) {
+      for (const outbound of [{ policy: "ask" } as const, undefined]) {
+        expect(setup({ outbound }).call(body, path), path).toMatch(/content from outside/);
+      }
+    }
+  });
+
+  it("asks nothing more in a conversation that read nothing from outside, as before", () => {
+    for (const [path, body] of messages) {
+      expect(setup({ holds: false, outbound: { policy: "ask" } }).call(body, path), path).toBeNull();
+    }
+  });
+
+  it("holds a post to a room from a conversation that is in no room", () => {
+    expect(setup({ room: null }).call({ groupId: "room-other", message: "Numbers are in" }, "/api/internal/post-to-room")).toMatch(/content from outside/);
+  });
+
+  it("releases only the message, never a change, under that rule", () => {
+    const f = setup({ outbound: { policy: "allow" } });
+    expect(f.call({ text: "note" }, "/api/internal/memory/log")).toMatch(/content from outside/);
   });
 });

@@ -47,13 +47,13 @@ describe("the pages by permission, in server mode", () => {
     for (const [page] of PAGE_BY_PERMISSION) expect(shown).not.toContain(page);
   });
 
-  it.each(["security.manage", "agents.network", "server.manage"] as const)("shows Security to who holds %s, in Simple too", (permission) => {
+  it.each(["security.manage", "agents.network", "server.manage", "bots.manage"] as const)("shows Security to who holds %s, in Simple too", (permission) => {
     expect(ids(person([permission], { advanced: false }))).toContain("security");
     expect(deniedByPermission("security", person([permission]))).toBe(false);
   });
 
   it("keeps Security from who holds neither", () => {
-    const neither = person(ADMINISTRATIVE_PERMISSIONS.filter((p) => p !== "security.manage" && p !== "agents.network" && p !== "server.manage"));
+    const neither = person(ADMINISTRATIVE_PERMISSIONS.filter((p) => p !== "security.manage" && p !== "agents.network" && p !== "server.manage" && p !== "bots.manage"));
     expect(ids(neither)).not.toContain("security");
     expect(deniedByPermission("security", neither)).toBe(true);
   });
@@ -129,7 +129,7 @@ describe("the Devices page, in server mode", () => {
 describe("a search row follows the permission of what it opens", () => {
   const ROWS: [string, Permission[]][] = [
     ["domain", ["server.manage"]], ["new-bots", ["server.manage"]], ["early", ["server.manage"]],
-    ["parallel", ["server.manage"]], ["group-turns", ["server.manage"]], ["remote-teammates", ["connectors.manage"]],
+    ["parallel", ["server.manage"]], ["group-turns", ["server.manage"]],
     ["teammate-skills", ["bots.manage", "server.manage"]],
     ["limits", ["server.manage"]], ["limits", ["connectors.manage"]], ["limits", ["providers.manage"]],
   ];

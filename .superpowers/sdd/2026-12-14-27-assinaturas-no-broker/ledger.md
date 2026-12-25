@@ -1,0 +1,24 @@
+# Ledger: 2026-12-14-27, provedores pelo broker no modo servidor
+
+Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-provedores-pelo-broker.md.
+
+| Fatia | Estado | PR | Data na `main` |
+| --- | --- | --- | --- |
+| Spec, plano e ADR 0024 | na `main` | #369 | 2026-12-24 |
+| F1, broker: credencial por requisição e destino declarado | na `main` | #384 | 2026-12-24 |
+| F2, declaração e catraca | na `main` | #372 | 2026-12-24 |
+| F3, cofre e contrato da IA | na `main` | #380 | 2026-12-24 |
+| F4, motor por declaração | na `main` | #389 | 2026-12-24 |
+| F5, Codex por endereço e organização | na `main` | #399 | 2026-12-24 |
+| Q802, endereço interno pela lista de liberados | na `main` | #417 | 2026-12-24 |
+| F11, ferramenta do agente | na `main` | #422 | 2026-12-25 |
+| F2b, proteger `providers/` | na `main` | #450 | 2026-12-25 |
+| Provas E2 e E1 | programas entregues; quem roda é o usuário; sem resultado | | |
+| F6, caixa obrigatória | por fazer | | |
+| F7, IA recusada visível | por fazer | | |
+| F8, Claude por token | espera a E2 | | |
+| F9, plano ChatGPT | espera a E1 | | |
+| F10, tela do provedor | por fazer | | |
+| F12, ligar | por fazer | | |
+| F13, retiradas | por fazer (Q832) | | |
+| F14, fechamento | por fazer | | |

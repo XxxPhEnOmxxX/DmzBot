@@ -1,13 +1,14 @@
 // What the rules of the links between agents (server/agent-links/) learn from this server, and the door of reach built
-// over it. Groups arrive with 2026-12-13-11, and what a link releases with the doors of 2026-12-13-13.
+// over it.
 import type { Released } from "../../shared/agent-link.ts";
 import { isPersonKey } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import { defaultBotPerson } from "../../shared/default-bot.ts";
-import { appsReleased } from "../agent-links/apps.ts";
+import { appsReleased, MEMORY_SOURCE } from "../agent-links/apps.ts";
 import type { LinkFacts } from "../agent-links/policy.ts";
 import { createReach, type ReachDeps } from "../agent-links/reach.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
+import type { OrgSnapshot } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import type { BotRecord } from "../store.ts";
 import type { PersonalReach } from "./personal-reach.ts";
@@ -16,12 +17,21 @@ export interface LinkFactsDeps {
   people: Pick<PeopleDirectory, "everyone" | "canManageBots">;
   bot(botId: string): BotRecord | null | undefined;
   /** Who manages a bot by the organisation's groups (server/identity/manages.ts). */
-  manages?: { managesBot(personKey: string, bot: { unitId?: string | null; personal: boolean }): boolean };
+  manages?: {
+    managesBot(personKey: string, bot: { unitId?: string | null; personal: boolean }): boolean;
+    managesUnit?(personKey: string, unitId: string): boolean;
+  };
+  /** The groups and their people (server/identity/org.ts), read at each call. */
+  org?: { read(): Pick<OrgSnapshot, "units" | "people" | "coordinators"> };
   /** Whether this person has this app of their own to release (team-connections `holdsApp`). */
   appHeld?(personKey: string, app: string): boolean;
 }
 
-export function linkFacts({ people, bot, manages, appHeld }: LinkFactsDeps) {
+export function linkFacts({ people, bot, manages, org, appHeld }: LinkFactsDeps) {
+  const livingUnit = (id: string) => {
+    const unit = org?.read().units.get(id);
+    return unit && !unit.archived ? unit : null;
+  };
   const byId = (id: string) => people.everyone().find((person) => person.id === id);
   /** The id of who a bot names by key or by address. */
   const idOf = (ref: string): string | null => {
@@ -36,11 +46,15 @@ export function linkFacts({ people, bot, manages, appHeld }: LinkFactsDeps) {
     const one = bot(botId), ref = one && defaultBotPerson(one);
     return ref ? idOf(ref) : null;
   };
+  const botGroup = (botId: string): { id: string; coordinates: boolean } | null => {
+    const one = bot(botId), id = (one as { unitId?: string | null } | null | undefined)?.unitId;
+    if (!one || one.hidden || defaultBotPerson(one) || !id || !livingUnit(id)) return null;
+    return { id, coordinates: org?.read().coordinators.get(id) === botId };
+  };
   return {
     keyOfPerson: (id: string): string | null => byId(id)?.key ?? null,
     personActive: (id: string): boolean => byId(id)?.state === "active",
     isAdmin: managesBots,
-    managesExternals: managesBots,
     personalOwner,
     managesBot(id: string, botId: string): boolean {
       const one = bot(botId);
@@ -50,12 +64,27 @@ export function linkFacts({ people, bot, manages, appHeld }: LinkFactsDeps) {
       const person = byId(id);
       return Boolean(person && manages?.managesBot(person.key, { unitId: (one as { unitId?: string | null }).unitId, personal: false }));
     },
-    leadsGroup: (_person: string, _group: string) => false,
-    groupHasCoordinator: (_group: string) => false,
-    // Apps to read, each one the person's own now; classes and files are not released yet.
+    leadsGroup(id: string, groupId: string): boolean {
+      const person = byId(id);
+      return Boolean(person && manages?.managesUnit?.(person.key, groupId));
+    },
+    groupLives: (groupId: string): boolean => livingUnit(groupId) !== null,
+    // Security: who a group's link lets ask. Only those the group itself lists, members and responsibles: nothing comes
+    // down from the groups above or below (as access and the group's room, Q700 and Q853).
+    groupsOf(id: string): string[] {
+      const snapshot = org?.read();
+      if (!snapshot) return [];
+      return [...snapshot.people].filter(([groupId, listed]) => listed.has(id) && livingUnit(groupId) !== null).map(([groupId]) => groupId);
+    },
+    botGroup,
+    groupHasCoordinator(groupId: string): boolean {
+      const coordinator = org?.read().coordinators.get(groupId);
+      return coordinator !== undefined && botGroup(coordinator)?.id === groupId;
+    },
+    // Apps to read, each one the person's own now, and their memory; classes and files are not released yet.
     holds(id: string, released: Released): boolean {
       if (released.classes?.length || released.files) return false;
-      const sources = released.sources ?? [], key = byId(id)?.key;
+      const sources = (released.sources ?? []).filter((source) => source !== MEMORY_SOURCE), key = byId(id)?.key;
       const apps = appsReleased(released);
       return sources.length === apps.length && apps.every((app) => key !== undefined && appHeld?.(key, app) === true);
     },

@@ -25,6 +25,7 @@ import { boxEnvironment } from "./env.ts";
 import { openHarnessGate, type HarnessGate } from "./harness-gate.ts";
 import { distrustHomePrograms } from "./program-trust.ts";
 import { procHidepid } from "./hidepid.ts";
+import { applyNodeEnvProxy } from "./node-env-proxy.ts";
 import { DENIED_SYSCALLS, seccompBytes, seccompSupported } from "./seccomp.ts";
 import { RELAY_SOCKET_NAME, TEAM_FOLDER_KEPT, boxUploadsConversation, boxUploadsDir, teamFolderOf, under, bwrapArgs, inBoxSocket, planBox, taskWorkspaceIds, type BoxAudience, type BoxBridge, type BoxPlan, type BoxRequest, type BoxSetup } from "./plan.ts";
 import { listenBoxRelay, openBoxRelay, type BoxRelay } from "./relay.ts";
@@ -95,6 +96,8 @@ export interface RunnerOptions {
   broker?: { port: number; mintForProcess(input: { botId?: string | null; threadId?: string | null; grants: Record<string, BrokerGrant> }): { token: string }; revoke(token: string): void } | null;
   /** Point the tools' download caches at the cache folder in the box's HOME (tool-caches.ts); off leaves the environment as is. */
   toolCaches?: boolean;
+  /** Engines left without NODE_USE_ENV_PROXY, in place of NODE_ENV_PROXY_EXCEPTIONS. */
+  nodeProxyExceptions?: ReadonlyMap<string, string>;
   /** Makes and marks a HOME's cache folder (tool-caches.ts ensureToolCacheRoot); a test passes its own. */
   cacheRoot?: (root: string) => boolean | null;
   /** The server's own runner: every SERVER_MODE_SIGN_INS file is masked, and a spawn that would hold a credential is refused.
@@ -192,9 +195,7 @@ export class BoxRunner {
     if (plan.net === "isolated") {
       const proxy = `http://127.0.0.1:${this.options.egressPort ?? BOX_EGRESS_PORT}`;
       for (const name of BOX_PROXY_ENV) env[name] = proxy;
-      // Node's fetch ignores the proxy environment until this switch is on (Node 24). These engines run their SDK's
-      // requests through fetch, and the box has no route out except the gate.
-      if (request.engine === "commandCodeAgent" || request.engine === "grokBuild") env.NODE_USE_ENV_PROXY = "1";
+      applyNodeEnvProxy(env, request.engine, this.options.nodeProxyExceptions);
       // Node's env proxy matches an IPv6 host only bracketed; curl and the engines take the plain forms.
       for (const name of BOX_NO_PROXY_ENV) env[name] = "127.0.0.1,localhost,::1,[::1]";
     }

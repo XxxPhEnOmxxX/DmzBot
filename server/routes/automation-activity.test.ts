@@ -17,11 +17,11 @@ const pending = (id: string, item: string, more: Partial<PendingAction> = {}): P
   subject: { kind: "routine", id: item }, responsible: MARCOS, reason: "outside-mandate", state: "waiting", at: 5, expiresAt: 100, ...more,
 });
 
-function setup() {
+function setup(now: { author?: string; blind?: boolean } = {}) {
   const pendings = [pending("p1", "r1"), pending("p2", "r2"), pending("p0", "r1", { state: "refused" })];
   const handler = createAutomationActivityRoutes({
-    item: (id) => (id === "r1" || id === "r2" ? { id, name: "Digest", botId: "bot", createdBy: MARCOS, enabled: true } : undefined),
-    sees: (auth, id) => { const person = (auth as { person?: string }).person; return person === MARCOS || (person === ANA && id === "r1"); },
+    item: (id) => (id === "r1" || id === "r2" ? { id, name: "Digest", botId: "bot", createdBy: now.author ?? MARCOS, enabled: true } : undefined),
+    sees: (auth, id) => { const person = (auth as { person?: string }).person; if (now.blind) return false; return person === MARCOS || (person === ANA && id === "r1"); },
     personOf: (auth) => (auth as { person?: string }).person,
     events: () => [event("r1", 1), event("r1", 3, { type: "mandate-answered", needsAttention: false }), event("r2", 2)],
     mandates: {
@@ -87,11 +87,42 @@ describe("answering what waits", () => {
     expect(pendings[0]!.state).toBe("allowed");
   });
 
+  it("is refused to one who is no longer the responsible, or lost the automation, between reading it and clicking", async () => {
+    const taken = setup({ author: ANA });
+    expect((await taken.call("POST", path, MARCOS, { allow: true })).status).toBe(403);
+    const lost = setup({ blind: true });
+    expect((await lost.call("POST", path, MARCOS, { allow: true })).status).toBe(403);
+    expect([...taken.pendings, ...lost.pendings].filter((one) => one.state === "allowed")).toEqual([]);
+  });
+
   it("takes only a yes or a no, of a wait of that automation", async () => {
     const { call, pendings } = setup();
     expect((await call("POST", path, MARCOS, { allow: "yes" })).status).toBe(400);
     expect((await call("POST", "/api/automations/r1/pendings/p2", MARCOS, { allow: true })).status).toBe(404);
     expect((await call("POST", "/api/automations/r2/pendings/p2", ANA, { allow: true })).status).toBe(404);
     expect(pendings.map((one) => one.state)).toEqual(["waiting", "waiting", "refused"]);
+  });
+});
+
+describe("a resource taken from the automation's bot", () => {
+  const revoked = () => event("r1", 4, { type: "resource-revoked", source: "mcp:erp", reason: "release-withdrawn", threadId: undefined, cls: undefined, tool: undefined, responsible: MARCOS });
+
+  it("names the resource to its responsible and to who manages connections, not to whoever only sees the automation", async () => {
+    const who = async (person: string, permissions: string[] = []) => {
+      const handler = createAutomationActivityRoutes({
+        item: (id) => ({ id, name: "Digest", botId: "bot", createdBy: MARCOS, enabled: true }), sees: () => true,
+        personOf: () => person, events: () => [revoked()], mandates: { pendings: () => [], answer: () => false },
+      });
+      let body: any;
+      await handler({ method: "GET", path: "/api/automations/r1/activity", req: {}, res: {}, url: new URL("http://x/api/automations/r1/activity"),
+        auth: { kind: "session", session: { userId: person }, principal: { permissions: new Set(permissions) } },
+        json: (_res: unknown, _status: number, out: unknown) => { body = out; }, readBody: async () => undefined } as unknown as RouteContext);
+      return body.events[0];
+    };
+    expect(await who(MARCOS)).toMatchObject({ type: "resource-revoked", source: "mcp:erp" });
+    expect(await who(ANA, ["connectors.manage"])).toMatchObject({ source: "mcp:erp" });
+    const other = await who(ANA);
+    expect(other).toMatchObject({ type: "resource-revoked", reason: "release-withdrawn" });
+    expect(other).not.toHaveProperty("source");
   });
 });

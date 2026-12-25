@@ -52,7 +52,7 @@ describe("BoxRunner.wrap", () => {
     expect(wrapped.env).toEqual({
       PATH: "/usr/bin", HOME: "/data", ANTHROPIC_API_KEY: "k",
       HTTPS_PROXY: `http://127.0.0.1:${BOX_EGRESS_PORT}`, HTTP_PROXY: `http://127.0.0.1:${BOX_EGRESS_PORT}`, https_proxy: `http://127.0.0.1:${BOX_EGRESS_PORT}`, http_proxy: `http://127.0.0.1:${BOX_EGRESS_PORT}`,
-      NO_PROXY: "127.0.0.1,localhost,::1,[::1]", no_proxy: "127.0.0.1,localhost,::1,[::1]",
+      NO_PROXY: "127.0.0.1,localhost,::1,[::1]", no_proxy: "127.0.0.1,localhost,::1,[::1]", NODE_USE_ENV_PROXY: "1",
     });
     expect(wrapped.plan.botId).toBe("b1");
   });
@@ -66,17 +66,6 @@ describe("BoxRunner.wrap", () => {
       expect(existsSync(boxUploadsDir(dataDir, "b1", "t2"))).toBe(false);
     } finally {
       rmSync(dataDir, { recursive: true, force: true });
-    }
-  });
-
-  it("enables Node's environment proxy for the Node SDK engines on the isolated network", () => {
-    const runner = new BoxRunner({ bwrap: "/usr/bin/bwrap", bridge, setup, denyEnv: new Set() });
-    for (const engine of ["commandCodeAgent", "grokBuild"]) {
-      const request = { command: engine, args: ["acp"], engine, env: {} };
-      expect(runner.wrap(request).env).toMatchObject({
-        NODE_USE_ENV_PROXY: "1", HTTPS_PROXY: `http://127.0.0.1:${BOX_EGRESS_PORT}`,
-      });
-      expect(runner.wrap({ ...request, net: "shared" }).env.NODE_USE_ENV_PROXY).toBeUndefined();
     }
   });
 

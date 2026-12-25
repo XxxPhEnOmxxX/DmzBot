@@ -1005,8 +1005,7 @@
           }
         },
         "required": [
-          "reason",
-          "operations"
+          "reason"
         ]
       }
     },
@@ -2856,7 +2855,8 @@
           "card": {
             "type": "string",
             "enum": [
-              "ai-sign-in"
+              "ai-sign-in",
+              "released-addresses"
             ],
             "description": "show_card: ai-sign-in when the person wants to sign in to an AI account (Claude, ChatGPT or Codex, Antigravity), or one is signed out."
           },
