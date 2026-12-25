@@ -41,8 +41,9 @@ function Rows({ label, links, onOpen, onRead, onAct }: RowsProps) {
             <>
               {at && <button type="button" className="ui-button ui-button-sm" onClick={() => onOpen(at)}>{t("agentLinks.open")}</button>}
               {link.exchange && <button type="button" className="ui-button ui-button-sm" onClick={() => onRead(link)}>{t("agentLinks.exchange")}</button>}
+              {/* One button for pause and resume, so the keyboard stays on it when one turns into the other. */}
               {actions.map((action) => (
-                <button key={action} type="button" className="ui-button ui-button-sm" onClick={() => onAct(link.id, action)}>{t(ACTION[action])}</button>
+                <button key={action === "resume" ? "pause" : action} type="button" className="ui-button ui-button-sm" onClick={() => onAct(link.id, action)}>{t(ACTION[action])}</button>
               ))}
             </>
           ),
