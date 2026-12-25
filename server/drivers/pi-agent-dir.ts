@@ -12,6 +12,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR } from "../config.ts";
 import { engineHomes } from "../engine-homes/engine-homes.ts";
+import { engineAccountDir } from "../engine-accounts.ts";
 
 /** settings.json entries that choose a model and how Pi reaches it (pi-coding-agent 1.6.0 SettingsManager). Never its
  * packages, extensions, skills or prompts. */
@@ -115,7 +116,7 @@ function settingsText(path: string): string | null {
 export function ownPiAgentDir(env: Record<string, string | undefined>, instanceId: string, dataDir = DATA_DIR,
   teamCloud = engineHomes.active()): string | null {
   const person = piAgentDir(env);
-  const own = join(resolve(dataDir), "providers", "pi-own", createHash("sha256").update(instanceId).digest("hex"), "agent");
+  const own = engineAccountDir(dataDir, "pi-own", createHash("sha256").update(instanceId).digest("hex"), "agent");
   if (teamCloud || inside(resolve(dataDir), person) || inside(person, own)) return null;
   try {
     mkdirSync(own, { recursive: true, mode: 0o700 });
