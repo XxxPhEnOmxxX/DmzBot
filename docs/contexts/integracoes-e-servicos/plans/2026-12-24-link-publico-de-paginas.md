@@ -74,7 +74,7 @@ Cada fatia começa pelo teste vermelho, que roda por `vt run` nos arquivos tocad
 
 ## Efeitos e segurança
 
-Disco: uma cópia por link, até 5 MB. Sem rede para fora, sem serviço externo, sem dependência. A retirada de `server/pages/client.ts` e `access.ts` não está neste plano.
+Disco: uma cópia por link, até 5 MB. Sem rede para fora, sem serviço externo, sem dependência. A retirada do publicador externo (`server/pages/client.ts`) não estava neste plano: o usuário a autorizou depois (Q800) e ela foi feita em fatia própria; `access.ts` fica, porque o compartilhamento de modelos o usa.
 
 ## Verificação e entrega
 
