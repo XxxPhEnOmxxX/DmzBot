@@ -1319,7 +1319,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                     attention={attention}
                     onToggle={layoutInteractive ? () => toggleSection(id) : undefined}
                     {...layout.header(id)} {...(id === UNREAD_SECTION_ID && { ...(unreadCount > 0 && { count: unreadCount }), reorderable: false })} naming={drops.naming(sectionName)} dropInto={drops.into(sectionName)} department={sectionName !== null}
-                    onDelete={!simple && (canManageBots || personal) && editable ? () => setDeletingTeam(editable) : undefined} onShare={!simple && canManageBots && !personal && editable ? () => setShareTeam(editable) : undefined}
+                    deleteLabel={personal ? "sidebar.folders.deleteAria" : undefined} onDelete={!simple && (canManageBots || personal) && editable ? () => setDeletingTeam(editable) : undefined} onShare={!simple && canManageBots && !personal && editable ? () => setShareTeam(editable) : undefined}
                   />
                 )}
                 {collapsed && queued.length > 0 && <button type="button" onClick={() => toggleSection(id)}
@@ -1406,15 +1406,15 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       {newTeam && <TeamDialog onClose={() => setNewTeam(false)} />}
       {renameTeam && <TeamDialog section={renameTeam} rename onRenamed={(from, to) => { sections.renamed(from, to); }} onClose={() => setRenameTeam(null)} />}
       {teamMotion.shown && teamMotion.value && createPortal(<div className={cn("fixed inset-0 z-40", teamMotion.closing && "pointer-events-none")} onMouseDown={closeTeamMenu}>
-        <div role="menu" aria-label={teamMotion.value.name} style={{ left: teamMotion.value.x, top: teamMotion.value.y }}
+        <div role="menu" aria-label={folderNameOf(teamMotion.value.name) ?? teamMotion.value.name} style={{ left: teamMotion.value.x, top: teamMotion.value.y }}
           className={cn("absolute w-[256px] text-ink", MENU_SHEET, teamMotion.className)} {...teamMotion.exitProps}
           onMouseDown={event => event.stopPropagation()} onKeyDown={event => {
             if (event.key === "Escape" || event.key === "Tab") { event.preventDefault(); event.stopPropagation(); closeTeamMenu(); return; }
             navigateThreadMenu(event);
           }}>
           <TeamMenuItems
-            department={teamMotion.value!.name} onRead={closeTeamMenu} onGroupChat={canOpenDepartment(teamMotion.value!.name) && mayOpenDepartmentRoom(state.bots, state.groups, teamMotion.value!.name) ? () => { closeTeamMenu(); void openDepartmentRoom(dispatch, teamMotion.value!.name, state.groups); if (phone) onClose?.(); } : undefined} onAddBots={canManageDepartment(teamMotion.value!.name) ? () => { closeTeamMenu(); const name = teamMotion.value!.name; setMoveToTeam(name); } : undefined}
-            onManagePeople={canManageDepartment(teamMotion.value!.name) ? () => { closeTeamMenu(); setPeopleDepartment(teamMotion.value!.name); } : undefined}
+            folder={folderNameOf(teamMotion.value!.name) !== null} department={folderNameOf(teamMotion.value!.name) === null ? teamMotion.value!.name : undefined} onRead={closeTeamMenu} onGroupChat={folderNameOf(teamMotion.value!.name) === null && canOpenDepartment(teamMotion.value!.name) && mayOpenDepartmentRoom(state.bots, state.groups, teamMotion.value!.name) ? () => { closeTeamMenu(); void openDepartmentRoom(dispatch, teamMotion.value!.name, state.groups); if (phone) onClose?.(); } : undefined} onAddBots={folderNameOf(teamMotion.value!.name) === null && canManageDepartment(teamMotion.value!.name) ? () => { closeTeamMenu(); const name = teamMotion.value!.name; setMoveToTeam(name); } : undefined}
+            onManagePeople={folderNameOf(teamMotion.value!.name) === null && canManageDepartment(teamMotion.value!.name) ? () => { closeTeamMenu(); setPeopleDepartment(teamMotion.value!.name); } : undefined}
             onMoveUp={phone && sections.interactive ? () => { layout.header(userSectionId(teamMotion.value!.name)).onMove(-1); } : undefined}
             onMoveDown={phone && sections.interactive ? () => { layout.header(userSectionId(teamMotion.value!.name)).onMove(1); } : undefined}
             onRename={canManageBots || folderNameOf(teamMotion.value!.name) !== null ? () => { closeTeamMenu(); (advanced && folderNameOf(teamMotion.value!.name) === null ? setRenameTeam : botDrag.startRename)(teamMotion.value!.name); } : undefined}
@@ -1424,8 +1424,8 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           />
         </div>
       </div>, document.body)}
-      <ConfirmDialog open={deletingTeam !== null} title={t("team.deleteTitle", { name: folderNameOf(deletingTeam ?? "") ?? deletingTeam ?? "" })}
-        body={t(folderNameOf(deletingTeam ?? "") !== null ? "sidebar.folders.deleteKeeps" : "team.deleteKeepBotsSimple")} confirmLabel={t("team.delete")} returnFocusRef={sidebarRef}
+      <ConfirmDialog open={deletingTeam !== null} title={t(folderNameOf(deletingTeam ?? "") !== null ? "sidebar.folders.deleteTitle" : "team.deleteTitle", { name: folderNameOf(deletingTeam ?? "") ?? deletingTeam ?? "" })}
+        body={t(folderNameOf(deletingTeam ?? "") !== null ? "sidebar.folders.deleteKeeps" : "team.deleteKeepBotsSimple")} confirmLabel={t(folderNameOf(deletingTeam ?? "") !== null ? "sidebar.folders.delete" : "team.delete")} returnFocusRef={sidebarRef}
         pending={teamDeletePending}
         onCancel={() => { if (!teamDeleteRunning.current) setDeletingTeam(null); }} onConfirm={() => {
           const name = deletingTeam;

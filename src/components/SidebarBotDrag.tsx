@@ -239,7 +239,7 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
           if (value === null) return undefined;
           return {
             value,
-            label: naming.kind === "new" ? t("sidebar.folders.newAria") : t("team.renameAria", { name: folderNameOf(name) ?? name }),
+            label: naming.kind === "new" ? t("sidebar.folders.newAria") : t(folderNameOf(name) === null ? "team.renameAria" : "sidebar.folders.renameAria", { name: folderNameOf(name) ?? name }),
             onCommit: (draft) => finishNaming(naming, draft),
             onCancel: () => { setNaming(null); onCancelled(); },
           };

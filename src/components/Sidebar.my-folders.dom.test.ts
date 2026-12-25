@@ -67,3 +67,22 @@ it("draws a filed bot under the person's folder instead of its department, and a
   expect(sections().find((section) => section.title === "Empty")!.bots).toEqual([]);
   expect(saved).toEqual([]);
 });
+
+it("offers on a folder's menu only what a folder is: rename and delete, and deleting it moves no bot", async () => {
+  const bots = [bot("atlas"), bot("bea", { section: "Sales" })];
+  flushSync(() => root.render(createElement(BotEditorStore, {
+    value: { state: { ...initialState, connected: true, bots, sections: ["Sales"], selectedId: "atlas" }, dispatch,
+      flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} },
+    children: createElement(Sidebar, { open: true, onClose: () => {} }),
+  })));
+  await vi.waitFor(() => expect(sections().map((section) => section.title)).toContain("Work"));
+  const header = [...document.querySelectorAll<HTMLElement>("[data-section]")].find((element) => element.textContent?.trim() === "Work")!;
+  flushSync(() => header.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+  const menu = document.querySelector('[role="menu"][aria-label="Work"]')!;
+  expect([...menu.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).toEqual(["Rename folder", "Delete folder"]);
+  flushSync(() => menu.querySelector<HTMLElement>("[data-team-delete]")!.click());
+  expect(document.body.textContent).toContain("Your bots and rooms stay. Only your folder goes.");
+  flushSync(() => [...document.querySelectorAll("button")].find((button) => button.textContent === "Delete folder" && !button.closest('[role="menu"]'))!.click());
+  await vi.waitFor(() => expect(saved).toEqual([{ folders: [{ name: "Empty", bots: [], rooms: [] }] }]));
+  expect(dispatch.mock.calls.map(([action]) => action.type)).not.toContain("updateBot");
+});
