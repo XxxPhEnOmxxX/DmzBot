@@ -1,10 +1,18 @@
 // A bot's schedules, webhooks, app events and waits live and die with it, however the bot is deleted.
+import { join } from "node:path";
+
 import type { AppTriggerManager } from "./app-triggers.ts";
+import { DATA_DIR } from "./config.ts";
+import { createKeptChanges, type KeptChanges } from "./kept-changes.ts";
 import type { RoutineManager } from "./routines.ts";
 import type { WaitManager } from "./waits.ts";
 import type { WebhookManager } from "./webhooks.ts";
 
+/** What Undo keeps of changes made by who doesn't see an automation whole; a bot takes its own with it. */
+export const keptChanges = createKeptChanges(join(DATA_DIR, "kept-changes.json"));
+
 interface Automations {
+  kept?: Pick<KeptChanges, "forgetBot">;
   routines: Pick<RoutineManager, "removeForBot" | "listRoutines" | "listRuns">;
   webhooks: Pick<WebhookManager, "removeForBot" | "list">;
   /** App events: removing one also releases its watch on the connected-apps service. */
@@ -19,7 +27,7 @@ interface Bots {
 }
 
 function removeFor(botId: string, automations: Automations): void {
-  for (const remove of [() => automations.routines.removeForBot(botId), () => automations.webhooks.removeForBot(botId), () => automations.waits?.removeForBot(botId)]) {
+  for (const remove of [() => automations.routines.removeForBot(botId), () => automations.webhooks.removeForBot(botId), () => automations.waits?.removeForBot(botId), () => automations.kept?.forgetBot(botId)]) {
     // A save that fails here leaves an orphan that never runs; the next start removes it.
     try { remove(); } catch (error) { console.error(`automations: could not remove deleted bot ${botId}'s automations yet`, error); }
   }

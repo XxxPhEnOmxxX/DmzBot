@@ -3,7 +3,7 @@
 // - Nothing is public until the page's own person, allowed to publish, confirms a request, with the organization's switch
 //   on. There is no other way in: a turn with nobody behind it has no person to confirm with.
 // - The link serves a frozen copy of the files, taken when the link was asked for, so what is confirmed is what was shown.
-//   A "live" link follows the page's later publishes while its approver keeps the permission.
+//   A "live" link follows the page's later publishes that a person is behind, while its approver keeps the permission.
 // - The address is 128 random bits. It is kept in public-links.json (server alone) and handed to the screen; it is never
 //   written to a log, an event or an error.
 // - The door (`serve`, /p/<address>/) is read-only and ahead of the sign-in gate: it reads no cookie, sets none, runs the

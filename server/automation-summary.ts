@@ -27,20 +27,14 @@ export function automationSummary<T extends object>(item: T): T & { contentHidde
   } as unknown as T & { contentHidden: true };
 }
 
-/** The receipt of a change to an automation seen only in summary: what was changed, not what it says. An edit or a
- * removal would need the former content to be put back, which the receipt doesn't carry. */
-export function summaryReceipt(name: string, botName: string, action: string, language: string | undefined): string {
-  const said = serverLine(language, "server.automations.receipt.hidden", { bot: botName, name: redactSecretsInText(name) });
-  return action === "update" ? `${said} ${serverLine(language, "server.automations.receipt.noUndo")}` : said;
+/** The receipt of a change to an automation seen only in summary: what was changed, not what it says. */
+export function summaryReceipt(name: string, botName: string, language: string | undefined): string {
+  return serverLine(language, "server.automations.receipt.hidden", { bot: botName, name: redactSecretsInText(name) });
 }
 
 /** The same for a routine's card, which says when it runs on its own lines. */
-export function summaryCard(actionDetail: string, line: string, name: string, schedule: string, action: string, language: string | undefined): { summary: string; detail: string } {
-  const lost = action === "update" || action === "delete" ? [serverLine(language, "server.automations.receipt.noUndo")] : [];
-  return {
-    summary: [line, ...lost].join(" · "),
-    detail: [`Action: ${actionDetail}`, `Name: ${name}`, `Schedule: ${schedule}`, serverLine(language, "server.automations.receipt.leftOut"), ...lost].join("\n"),
-  };
+export function summaryCard(actionDetail: string, line: string, name: string, schedule: string, language: string | undefined): { summary: string; detail: string } {
+  return { summary: line, detail: [`Action: ${actionDetail}`, `Name: ${name}`, `Schedule: ${schedule}`, serverLine(language, "server.automations.receipt.leftOut")].join("\n") };
 }
 
 /** What starting or testing another person's run answers: which run, and its state. */
