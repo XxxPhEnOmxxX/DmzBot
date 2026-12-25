@@ -11144,7 +11144,19 @@
       "server.toolClass.write": "5d2687db942a05c2d2e3fc71978c6a978590194d0f5117b10236c97eac7c2589",
       "server.toolClass.sendPay": "86f8b0e7d1131c18c1d9c0ccd3946aff51845ec6584c3efe1e5170295fc1abe0",
       "server.toolClass.grantAccess": "2947a01694e27951fd9cd1d9c2a104eb60d14a5df3b765db719b28c1d7fd222b",
-      "server.toolClass.delete": "7c17099b07227b65b74ddd0e6e6750c80c17075c046613d07f83188f2c98f65b"
+      "server.toolClass.delete": "7c17099b07227b65b74ddd0e6e6750c80c17075c046613d07f83188f2c98f65b",
+      "mcp.toolClass.read": "8ccc2a719eeafb3737a98f8ede1af5d540a7b3d77ea573853acea412bfc377db",
+      "mcp.toolClass.write": "5d2687db942a05c2d2e3fc71978c6a978590194d0f5117b10236c97eac7c2589",
+      "mcp.toolClass.sendPay": "86f8b0e7d1131c18c1d9c0ccd3946aff51845ec6584c3efe1e5170295fc1abe0",
+      "mcp.toolClass.grantAccess": "2947a01694e27951fd9cd1d9c2a104eb60d14a5df3b765db719b28c1d7fd222b",
+      "mcp.toolClass.delete": "7c17099b07227b65b74ddd0e6e6750c80c17075c046613d07f83188f2c98f65b",
+      "mcp.tools.title": "fcf90ec708fdbea9f0a69e9cc3bb97ed41762663dae7a8ef8985854d432affe3",
+      "mcp.tools.hint": "946977a60bc7e5d6cf1aa3959e685b2a49a8952e3b7c0d54bbae15a65f8e3f67",
+      "mcp.tools.show": "9d67b6069665786e0a3e1ffcebd33fc493137f0b97ca2de2dcd57c2c64c1e5d2",
+      "mcp.tools.none": "6fdaa8ca405ddb638b4442344e315f685a83aa509122e62e9386b1ecd6f9e975",
+      "mcp.tools.counts": "9778f4ff203511df417ea7a79118904b32d4c4195dce46d9792e180e17b3f422",
+      "mcp.tools.automatic": "d461a493a3753877c9486cffa3444265a33370af8a7fff242fb119b71750839c",
+      "mcp.tools.automaticIs": "edbd4b953763f682e16762e042d1c771aa1cedaa0c0880a64a46d8291845693d"
     }
   }
 }

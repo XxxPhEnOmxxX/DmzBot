@@ -9,6 +9,7 @@ import { readMcpPaste, type McpPasteError } from "@/lib/mcp-paste";
 
 import { McpResultBudgetField, withResultBudget, type McpMessage } from "./McpResultBudgetField";
 import { McpSecretRows } from "./McpSecretRows";
+import { McpToolClasses } from "./McpToolClasses";
 import { ReleaseChoiceFields } from "./release/ReleaseChoice";
 import type { ReleaseChoice } from "@/lib/resource-grants";
 import { useStoreSelector } from "@/state/store-select";
@@ -237,6 +238,7 @@ export function McpServerEditor({ server, fixKeys = false, taken, team, busy, on
           </div>
         </div>
       )}
+      {!adding && !keysOnly && <McpToolClasses name={server.name} />}
       {team && adding && drafts.length > 0 && (
         <div data-mcp-team-scope className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg bg-raised/50 px-3 py-2 text-[12px]">
           <span className="text-ink-secondary">{t(canKeepOwn && onlyMe ? "mcp.team.onlyMeOn" : "mcp.team.everyone")}</span>

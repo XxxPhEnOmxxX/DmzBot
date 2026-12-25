@@ -325,3 +325,33 @@ describe("a bot's tool budget and a command server's Test", () => {
     expect(seen).toEqual(["any bot", "ada"]);
   });
 });
+
+describe("how a server's tools count, in its editor", () => {
+  let fake: FakeHttpMcp | undefined;
+  afterEach(async () => { await fake?.close(); fake = undefined; });
+
+  async function added() {
+    fake = await startFakeHttpMcp({ tools: [{ name: "lookup_order" }, { name: "create_order" }] });
+    const route = await serve();
+    await route.post("/api/mcp/servers", { name: "shop", url: fake.url });
+    const put = (body: unknown) => fetch(`${route.base}/api/mcp/servers/shop/tool-classes`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const rows = async () => ((await (await route.post("/api/mcp/servers/shop/tools", {})).json()) as { tools: unknown[] }).tools;
+    return { ...route, put, rows };
+  }
+
+  it("lists every tool with how it counts, and saves what the person picks, lowering included", async () => {
+    const f = await added();
+    expect(await f.rows()).toEqual([{ tool: "lookup_order", counts: "read" }, { tool: "create_order", counts: "write" }]);
+    expect((await f.put({ tool: "create_order", class: "read" })).status).toBe(200);
+    expect(await f.rows()).toContainEqual({ tool: "create_order", counts: "read", decided: true });
+    expect((await f.put({ tool: "create_order", class: null })).status).toBe(200);
+    expect(await f.rows()).toContainEqual({ tool: "create_order", counts: "write" });
+  });
+
+  it("refuses a class it doesn't know and a server that isn't there", async () => {
+    const f = await added();
+    expect((await f.put({ tool: "create_order", class: "harmless" })).status).toBe(400);
+    expect((await f.put({ class: "read" })).status).toBe(400);
+    expect((await f.post("/api/mcp/servers/none/tools", {})).status).toBe(404);
+  });
+});
