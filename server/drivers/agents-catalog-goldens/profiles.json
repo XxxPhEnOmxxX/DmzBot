@@ -2121,8 +2121,8 @@
     ]
   },
   "default+own-mcp": {
-    "bytes": 66171,
-    "sha256": "e0961105a4792cbb54f445909f080df91a5b4b451f86e7981717c7371b652c30",
+    "bytes": 66158,
+    "sha256": "104af522482edd123335520f28de67d525738f309b239ec70f25c1b043c03935",
     "tools": [
       "tool_result_read",
       "list_room_targets",
