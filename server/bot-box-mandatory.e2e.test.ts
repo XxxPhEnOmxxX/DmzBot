@@ -59,7 +59,7 @@ it.skipIf(process.platform === "win32")("starts without a sandbox, refuses a bot
     const config = JSON.parse(readFileSync(configPath, "utf8"));
     config.instances.compatFixture = { driver: "openai-compat", displayName: "Compatible fixture", config: { url: `http://127.0.0.1:${address.port}/v1`, key: "fixture-key", tools: false } };
     writeFileSync(configPath, JSON.stringify(config));
-    const env = { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), PATH: onlyNode };
+    const env: NodeJS.ProcessEnv = { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), PATH: onlyNode };
     delete env.DMZ_BOT_BOX;
     const log = openSync(logPath, "a", 0o600);
     restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
