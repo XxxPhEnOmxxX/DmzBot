@@ -19,7 +19,7 @@ const EXPECTED: readonly [TurnRule, readonly string[]][] = [
     "GET triggers", "GET trigger-events", "POST coordinate-bots", "POST retry-thread", "POST post-to-thread", "POST post-to-room",
     "POST people/message", "POST bursts", "POST agent-links", "POST page-links", "POST channel-event", "POST check-backs", "POST connectors/mcp", "POST connectors/request", "POST connectors/find",
     "POST email/mcp", "POST data/mcp", "POST request-credential", "POST request-sign-in", "POST browser/mcp", "POST skill-burgers/run",
-    "POST skill-burgers/resume", "POST mcp-http/agents", "POST mcp-http/browser",
+    "POST skill-burgers/resume", "POST mcp-http/agents", "POST mcp-http/browser", "POST mcp-call",
     // Their body, or the conversation, asks for the rest.
     "POST app-settings", "POST event-channel", "POST mcp-servers", "POST share", "POST skills/stage", "POST skill-burgers/edit", "POST skill-burgers/undo", "POST team-setup-requests", "POST profile-requests", "POST model-requests", "POST memory", "POST memory/log", "POST bot-deletion-requests",
   ]],
