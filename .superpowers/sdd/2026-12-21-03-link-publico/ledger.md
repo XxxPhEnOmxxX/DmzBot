@@ -22,3 +22,9 @@
 ## Verificação não feita
 
 Gate completo, modelo real e Caddy real com WAF.
+
+## F6b — mandato no servidor (2026-12-25)
+
+- `shared/mandate.ts` `publicPages`; `server/host/mandate.ts` `askPage`/espera; `server/pages/mandate-publish.ts`; `public-links.ts` `byMandate`/`discard`/fechados.
+- Testes vermelhos antes: `server/pages/mandate-links.test.ts`, `server/host/mandate-tool.test.ts`; aceitação em `server/public-links-mandate.e2e.test.ts`.
+- Falta F6c (tela e ferramenta) e F7.

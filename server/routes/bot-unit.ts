@@ -25,13 +25,15 @@ export interface BotUnitDeps {
   /** Whether the group has someone who answers for its bots (Q769). */
   answered(unitId: string): boolean;
   /** The structure learns that the bot changed group (identity/org.ts). */
-  moved(person: string, bot: { id: string; name: string }, to: string | null): void;
+  moved(person: string, bot: { id: string; name: string }, to: string | null, from: string | null): void;
   record(auth: RequestAuth, row: Omit<AdminActionRow, "at" | "actor">): void;
   /** Who reads what changed: views are forgotten and members' streams start again. */
   changed(): void;
 }
 
-/** Whoever moves a bot manages it and both ends of the move; a bot in no group, or one taken out, is `bots.manage`'s. */
+/** Whoever moves a bot manages it and both ends of the move; a bot in no group, or one taken out, is `bots.manage`'s.
+ * Entering a group also brings what the company released to it, and needs nothing more: should that come to need
+ * `connectors.manage`, it is asked here, for the screen and the agent alike. */
 export const mayMoveBot = (who: { everyBot: boolean; managesBot: boolean; managesUnit(unitId: string): boolean }, from: string | null, to: string | null): boolean =>
   who.everyBot || (who.managesBot && from !== null && to !== null && who.managesUnit(from) && who.managesUnit(to));
 
@@ -56,7 +58,7 @@ export function createBotUnitRoutes(deps: BotUnitDeps): RouteHandler {
     if (unitId !== null && unitId !== from && !deps.answered(unitId)) return json(res, 409, { error: "a group with bots and no members needs a responsible" });
     const before = { unitId: from, subgroups: bot.unitSubgroups === true };
     deps.patch(id, { unitId: unitId ?? undefined, unitSubgroups: subgroups || undefined });
-    if (from !== unitId) deps.moved(person, { id, name: bot.name }, unitId);
+    if (from !== unitId) deps.moved(person, { id, name: bot.name }, unitId, from);
     deps.record(auth, { category: "visibility", action: "unit.update", target: { kind: "bot", id, name: bot.name }, before, after: answer });
     deps.changed();
     return json(res, 200, answer);

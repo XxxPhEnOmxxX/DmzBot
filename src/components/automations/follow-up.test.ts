@@ -231,6 +231,14 @@ describe("an automation seen only in summary", () => {
     expect(buttons("Take over")).toHaveLength(0);
   });
 
+  it("has no switch or Resume while paused for want of authority: turning it on would take it over unasked", async () => {
+    await summaryPanel({ enabled: false, pausedReason: "author-inactive" });
+    expect(buttons("Resume")).toHaveLength(0);
+    root!.unmount(); document.body.innerHTML = "";
+    await list({ enabled: false, pausedReason: "author-inactive" });
+    expect(container.querySelector('[data-automation="h1"] [role="switch"]')).toBeNull();
+  });
+
   it("can't be turned on by another while it waits for its author, only taken over", async () => {
     await summaryPanel({ enabled: false, pausedReason: "awaiting-author" });
     expect(container.textContent).toContain("Waiting for its author");

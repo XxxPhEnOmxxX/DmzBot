@@ -16,7 +16,8 @@ import { isSkillName, parseSkillMd, SKILL_FILE_MAX_BYTES } from "../shared/skill
 import type { SkillPackageStamp } from "./skills.ts";
 import type { PromptPart } from "./system-prompt.ts";
 import { replaySkillRenameRecovery, skillRenameRecoveryPending, writeSkillRenameRecovery, type RenameRecoveryBot, type SkillRenameRecovery } from "./skill-rename-recovery.ts";
-import { DEPARTMENT_SKILLS_FILE, parseDepartmentAssignments, readDepartmentSkills, setSkillDepartments, type DepartmentSkills } from "./department-skills.ts";
+import { DEPARTMENT_SKILLS_FILE, GROUP_SKILLS_FILE, parseDepartmentAssignments, readDepartmentSkills, readGroupSkills, setSkillDepartments, setSkillGroups, type DepartmentSkills } from "./department-skills.ts";
+import { unitName } from "./unit-access.ts";
 
 export function skillsLibraryEnabled(cfg: AppConfig): boolean {
   return cfg.features?.skillsLibrary === true;
@@ -424,13 +425,14 @@ export function setLibrarySkillOptOut(botId: string, name: string, optedOut: boo
   writeFileAtomic(path, `${JSON.stringify([...names].sort(), null, 2)}\n`, { mode: 0o600 });
 }
 
-/** The bot a library skill is resolved for: its department decides department skills. */
+/** The bot a library skill is resolved for: its department and its group decide the skills they pass on. */
 export interface LibraryBot {
   id: string;
   section?: string;
+  unitId?: string;
 }
 
-export type LibraryGrant = "assigned" | "everyBot" | "department";
+export type LibraryGrant = "assigned" | "everyBot" | "department" | "group";
 
 export interface LibraryGrantOptions {
   dataDir?: string;
@@ -448,11 +450,12 @@ export function libraryGrantFor(
   const explicit = new Set(assigned);
   const optedOut = librarySkillOptOuts(bot.id, dataDir);
   const department = departments.forSection(bot.section);
+  const group = bot.unitId ? readGroupSkills(skillsLibraryRoot(dataDir)).forUnit(bot.unitId) : null;
   return (skill) => {
     if (explicit.has(skill.name)) return "assigned";
     if (optedOut.has(skill.name)) return null;
     if (skill.everyBot) return "everyBot";
-    return department.has(skill.name) ? "department" : null;
+    return group?.has(skill.name) ? "group" : department.has(skill.name) ? "department" : null;
   };
 }
 
@@ -492,6 +495,13 @@ export function setLibrarySkillDepartments(
 ): { departments: string[] } | { absent: true } | { error: string } {
   if (!readSkillLibraryIndex(root)[name]) return { absent: true };
   const result = setSkillDepartments(name, departments, root);
+  if (!("error" in result)) skillLibraryEvents.emit("invalidate", { kind: "departments", name });
+  return result;
+}
+
+export function setLibrarySkillGroups(name: string, groups: readonly string[], root: string = skillsLibraryRoot()): { groups: string[] } | { absent: true } | { error: string } {
+  if (!readSkillLibraryIndex(root)[name]) return { absent: true };
+  const result = setSkillGroups(name, groups, root, (unitId) => unitName(unitId) !== null);
   if (!("error" in result)) skillLibraryEvents.emit("invalidate", { kind: "departments", name });
   return result;
 }
@@ -697,6 +707,7 @@ function libraryReferenceFiles(root: string, dataDir: string): string[] {
     join(root, "share-notes.json"),
     join(root, "skill-burger-savers.json"),
     join(root, DEPARTMENT_SKILLS_FILE),
+    join(root, GROUP_SKILLS_FILE),
     ...libraryOptOutFiles(dataDir),
   ];
 }
@@ -710,7 +721,7 @@ function renamedReferenceText(file: SkillRenameRecovery["references"][number]["f
       if (!Array.isArray(value) || !value.every((name) => typeof name === "string")) throw new Error("invalid library opt-outs");
       const moved = movedNameList(value, from, to);
       if (moved) after = `${JSON.stringify(moved, null, 2)}\n`;
-    } else if (file === DEPARTMENT_SKILLS_FILE) {
+    } else if (file === DEPARTMENT_SKILLS_FILE || file === GROUP_SKILLS_FILE) {
       const assignments = parseDepartmentAssignments(value);
       if (!assignments) throw new Error("invalid department skills");
       if (moveNamesInLists(assignments, from, to)) after = `${JSON.stringify(assignments, null, 2)}

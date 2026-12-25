@@ -50,6 +50,8 @@ export interface CatalogProfile {
   meetings?: boolean;
   /** The plan's included app hosting reaches this server: publish_app is mounted. */
   appHosting?: boolean;
+  /** The bot can use an MCP server of the person's own: mcp_server also lists and classifies its tools. */
+  ownMcp?: boolean;
   /** The capabilities this bot's person turned off: none of their tools is mounted. */
   toolsOff?: readonly CapabilityId[];
 }
@@ -79,6 +81,7 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     videoGeneration: env.DMZ_VIDEO_GENERATION === "1",
     meetings: env.DMZ_MEETINGS === "1",
     appHosting: env.DMZ_APP_HOSTING === "1",
+    ownMcp: env.DMZ_OWN_MCP === "1",
     toolsOff: toolsOffFromEnv(env.DMZ_TOOLS_OFF),
   };
 }

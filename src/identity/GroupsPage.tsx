@@ -9,15 +9,26 @@ import { Select } from "@/components/Select";
 import { Segmented, SettingsEmptyRow, SettingsGroup, SettingsRows } from "@/components/SettingsPrimitives";
 import { TextField } from "@/components/TextField";
 import { t } from "@/lib/i18n";
+import { useOrgChanges } from "@/lib/org-events";
 import { archiveUnit, changeUnit, createUnit, loadOrg, orgErrorText, removePerson, setPerson, setReach, type UnitDraft } from "@/lib/org-api";
 import type { OrgReach, OrgRole, OrgUnitView, OrgView } from "../../shared/org";
 import { GroupBots, GroupCoordinator } from "./BotGroups";
+import { GroupComputer } from "./GroupComputer";
 import { GroupContext } from "./GroupContext";
+import { GroupMemory } from "./GroupMemory";
+import { GroupPause } from "./GroupPause";
+import { GroupSkills } from "./GroupSkills";
+import { GroupTemplate } from "./GroupTemplate";
+import { GroupDefaults } from "./GroupDefaults";
 import type { Result } from "./identity-api";
 
 /** The `open` value for a group that does not exist yet. */
 const NEW = "new";
 const button = "ui-button ui-button-md rounded-full";
+
+const keys = (draft: UnitDraft) => Object.keys(draft) as Array<keyof UnitDraft>;
+/** As the server stores a name or label: trimmed, composed. */
+const same = (a: unknown, b: unknown) => (typeof a === "string" && typeof b === "string" ? a.trim().normalize("NFC") === b.trim().normalize("NFC") : a === b);
 
 /** Parents before their children, siblings by name. */
 function inTreeOrder(units: readonly OrgUnitView[], parentId: string | null = null): OrgUnitView[] {
@@ -37,6 +48,7 @@ export function GroupsPage() {
     if (result.ok) setSeen(result.data); else setFailed(orgErrorText(result.refusal));
   }, []);
   useEffect(() => { void load(); }, [load]);
+  useOrgChanges(() => void load());
 
   const opened = seen?.units.find((unit) => unit.id === open);
   if (seen && (opened || (open === NEW && seen.structure))) {
@@ -111,11 +123,23 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
 }) {
   const saved: UnitDraft = { name: unit?.name ?? "", label: unit?.label ?? "", parentId: unit?.parentId ?? null, defaultLevel: unit?.defaultLevel ?? "chat" };
   const [draft, setDraft] = useState(saved);
+  const [base, setBase] = useState(saved);
+  const [overtaken, setOvertaken] = useState(false);
+  // A newer group arrived: a field nobody touched follows it, one being typed stays, and the page says so.
+  if (keys(saved).some((key) => saved[key] !== base[key])) {
+    const next = { ...draft };
+    for (const key of keys(saved)) {
+      if (same(draft[key], base[key])) Object.assign(next, { [key]: saved[key] });
+      else if (!same(base[key], saved[key]) && !same(draft[key], saved[key])) setOvertaken(true);
+    }
+    setBase(saved);
+    setDraft(next);
+  }
   const [adding, setAdding] = useState("");
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const changed = (Object.keys(saved) as Array<keyof UnitDraft>).some((key) => saved[key] !== draft[key]);
+  const changed = keys(saved).some((key) => saved[key] !== draft[key]);
   const run = async (send: () => Promise<Result<unknown>>, after = onChanged) => {
     setBusy(true);
     setError(null);
@@ -156,6 +180,7 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
       <h3 dir="auto" className="break-words text-[14px] font-semibold text-ink">{unit ? unit.name : t("org.new")}</h3>
     </div>
     {error && <p role="alert" className="px-4 text-[13px] text-danger">{error}</p>}
+    {overtaken && changed && <p role="status" className="px-4 text-[13px] text-warning">{t("org.newerVersion")}</p>}
 
     {view.structure && (
       <SettingsGroup block="group">
@@ -218,6 +243,12 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
     {unit && <GroupCoordinator view={view} unit={unit} onChanged={onChanged} />}
 
     {unit?.manages && <GroupContext key={unit.id} unitId={unit.id} />}
+    {unit?.manages && <GroupPause key={`pause-${unit.id}`} unitId={unit.id} />}
+    {unit?.manages && <GroupMemory key={`memory-${unit.id}`} unitId={unit.id} name={unit.name} />}
+    {unit?.manages && <GroupComputer key={`computer-${unit.id}`} unitId={unit.id} />}
+    {unit?.manages && <GroupSkills key={`skills-${unit.id}`} unitId={unit.id} />}
+    {unit?.manages && <GroupTemplate key={`template-${unit.id}`} unitId={unit.id} name={unit.name} />}
+    {unit?.manages && <GroupDefaults key={`defaults-${unit.id}`} unitId={unit.id} />}
 
     <ConfirmDialog open={asking} title={t("org.archiveTitle", { name: unit?.name ?? "" })} body={t("org.archiveBody")} confirmLabel={t("org.archive")}
       onCancel={() => setAsking(false)} onConfirm={() => { setAsking(false); void run(() => archiveUnit(unit!.id), onGone); }} />
