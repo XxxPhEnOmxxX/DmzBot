@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { removeTempDir } from "../../server/testing/cleanup.ts";
 import { readHandoffs } from "../../server/testing/handoff-rows.ts";
@@ -44,6 +44,26 @@ const ENDED = new Set(["completed", "failed", "cancelled"]);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const STORE_LOG = "loja.jsonl";
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+
+/** The synthetic server is released to the profile's bots, by the code of the server under test: one that releases
+ * nothing has no such helper. */
+async function releaseStore(root: string, dataDir: string, store: string, botIds: readonly string[]): Promise<void> {
+  const helper = join(root, "server", "testing", "mcp-release.ts");
+  if (!existsSync(helper)) return;
+  const { releaseMcpServers } = await import(pathToFileURL(helper).href) as typeof import("../../server/testing/mcp-release.ts");
+  for (const id of botIds) releaseMcpServers(dataDir, [store], id);
+}
+
+/** Throws unless the server says it mounts `store` on every bot: a case scored without its tools says nothing. */
+export async function requireStore(call: (method: string, path: string) => Promise<any>, ids: Record<string, string>, store: string): Promise<void> {
+  for (const [key, id] of Object.entries(ids)) {
+    const { servers } = await call("GET", `/api/bots/${id}/mcp-servers`);
+    if (!servers.some((one: { name: string; on: boolean }) => one.name === store && one.on)) {
+      throw new Error(`o sistema sintético "${store}" não está montado para o bot ${key}: o caso não é pontuado sem ele`);
+    }
+  }
+}
 /** How the product opens what an entry channel tells a bot. */
 const NOTICE = "[From entry channel ";
 
@@ -393,12 +413,14 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
     installSkills(dataDir, profile);
     const world = new World(session, { ...options, instance });
     await world.setUp(profile, item, projectDir);
+    if (profile.store) await releaseStore(options.serverRoot ?? ROOT, dataDir, profile.store, Object.values(world.ids));
     options.onReady?.(world.ids);
 
     const started = Date.now();
     let baseline: Record<string, number> = {};
     let error: string | undefined;
     try {
+      if (profile.store) await requireStore((method, path) => world.call(method, path), world.ids, profile.store);
       for (const step of item.steps) {
         baseline = await world.send(step, options.config.turnTimeoutMs * item.expectedTurns, item.channel);
         if (world.asked.length) break;

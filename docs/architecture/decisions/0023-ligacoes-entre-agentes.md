@@ -1,5 +1,7 @@
 # ADR 0023 — Ligações entre agentes
 
+> **Emendada pela [ADR 0032](0032-ligacao-entre-grupos-um-sentido-e-leitura-na-tela.md)** (2026-12-25, mudança 2026-12-13-14): o item 1.2, na ligação grupo→grupo, que tem um sentido e se lê na tela da ligação, sem sala dos responsáveis. O texto original não muda.
+
 | Campo | Valor |
 | --- | --- |
 | Estado | accepted |
