@@ -135,7 +135,12 @@ describe("groups on the server", () => {
     await settle(turn);
     const card = (await messages(gina, turn.threadId)).find((message) => message.card?.orgRequest)!.card!;
     expect(card.subtitle).toContain("The south opens at nine.");
+    const screen = server.stream(gina);
+    await screen.waitFor((one) => one.event === "hello");
     expect((await server.answer("POST", `/api/threads/${turn.threadId}/respond`, gina, {}, { requestId: card.requestId, behavior: "allow" })).status).toBe(200);
+    // The other windows hear of the text the yes wrote, though the structure did not move.
+    expect((await screen.waitFor((one) => one.event === "org")).data).toMatchObject({ unitId: south });
+    screen.close();
     const next = await say(owner, bot, "when do we open");
     expect((JSON.parse(readFileSync(dump, "utf8")) as { systemPrompt: string }).systemPrompt).toContain("The south opens at nine.");
     await settle(next);
