@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { createManages } from "../identity/manages.ts";
 import { createOrg } from "../identity/org.ts";
+import { createResourceGrants } from "../identity/resource-grants.ts";
 import { createPeopleDirectory } from "../identity/people-directory.ts";
 import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
 import { personKey } from "../person-key.ts";
@@ -25,8 +26,8 @@ it("asks whether the move may happen before the bot changes group", async () => 
   let busy = true;
   const host = createOrgSetupHost({
     dataDir: dir,
-    identity: { org, manages: createManages(identity.db, org.read), people, onPersonChanged: () => {} },
-    store: () => ({ bots: [bot], bot: () => bot, patchBot: (_id: string, patch: object) => Object.assign(bot, patch) }),
+    identity: { org, manages: createManages(identity.db, org.read), people, onPersonChanged: () => {}, resourceGrants: createResourceGrants(identity.db) },
+    store: () => ({ groups: [], bots: [bot], bot: () => bot, patchBot: (_id: string, patch: object) => Object.assign(bot, patch) }),
     assertIdle: (before: { unitId?: string }, after: { unitId?: string }) => {
       asked.push([before.unitId, after.unitId]);
       if (busy) throw Object.assign(new Error("Stop the affected team's work"), { status: 409 });
@@ -58,8 +59,8 @@ it("makes a template's group for who may change the structure, tells the screens
   org.createUnit(boss, { name: "Sul" });
   const host = createOrgSetupHost({
     dataDir: dir,
-    identity: { org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), onPersonChanged: () => {} },
-    store: () => ({ bots: [], bot: () => undefined, patchBot: () => {} }),
+    identity: { org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), onPersonChanged: () => {}, resourceGrants: createResourceGrants(identity.db) },
+    store: () => ({ groups: [], bots: [], bot: () => undefined, patchBot: () => {} }),
     assertIdle: () => {}, accessChanged: () => {}, announce: (frame: unknown) => frames.push(frame),
   } as unknown as Parameters<typeof createOrgSetupHost>[0]);
 

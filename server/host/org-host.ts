@@ -25,6 +25,8 @@ export interface OrgHostDeps {
   botUnit(botId: string): string | undefined;
   /** The names of the company's resources a bot gets by going from one group to another (unit-grants.ts). */
   gains?(botId: string, from: string | null, to: string): string[];
+  /** The same for every bot of a group and of those below, were it inside `parentId`. */
+  gainsUnder?(unitId: string, parentId: string): string[];
   /** Whether this person may open the group\'s room. */
   roomFor?(person: string, unitId: string): boolean;
   /** What bots of different groups may do (unit-reach.ts). */
@@ -104,6 +106,7 @@ export function createOrgHost(deps: OrgHostDeps) {
     /** Q769, for a change to where the bots are. */
     answerable: keepAnswerable,
     /** Records the move from `from`, and returns what it brings the bot: the one place that asks. */
+    gainsUnder: (unitId: string, parentId: string): string[] => deps.gainsUnder?.(unitId, parentId) ?? [],
     moveBot(key: string, bot: { id: string; name: string }, to: string | null, from: string | null): string[] {
       const gained = to === null ? [] : deps.gains?.(bot.id, from, to) ?? [];
       org.moveBot(idOf(key), bot, to, deps.now?.(), gained);
