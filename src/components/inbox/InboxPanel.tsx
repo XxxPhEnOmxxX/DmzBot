@@ -12,7 +12,7 @@ import { sameJson } from "@/state/same-json";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useActiveLocale } from "@/lib/use-active-locale";
 import { useTeamPeople } from "@/state/team-people";
-import { buildMyWorkQueue, workQueueDepartments } from "@/lib/team-work-queue";
+import { buildMyWorkQueue } from "@/lib/team-work-queue";
 import { InboxActive, inboxAttentionEntries, inboxOpenThread, readNewsThreads } from "./InboxActive";
 import { attentionUnpinAction, botFaces } from "../SidebarBotActivity";
 import { InboxReading } from "./InboxReading";
@@ -47,7 +47,6 @@ export const InboxPanel = memo(function InboxPanel() {
   const [showDone, setShowDone] = useState(false);
   const [filter, setFilter] = useState<ThreadFilter>({});
   const [queueTab, setQueueTab] = useState<"all" | "my-work">("all");
-  const [myWorkDept, setMyWorkDept] = useState("all");
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
     event.preventDefault();
@@ -124,8 +123,6 @@ export const InboxPanel = memo(function InboxPanel() {
     );
   }, [myWorkAll, query]);
   const workGroup = useGroupFilter(useBotsApartFromTurns());
-  const myWorkDepartments = useMemo(() => workQueueDepartments(myWorkAll), [myWorkAll]);
-  const activeMyWorkDept = myWorkDept === "all" || myWorkDepartments.includes(myWorkDept) ? myWorkDept : "all";
   const showMyWorkTabs = Boolean(team) || myWorkAll.length > 0;
   const fixes = inboxFixes(team?.needsYou, view).length;
   const count = forYouCount(view) + fixes;
@@ -206,9 +203,6 @@ export const InboxPanel = memo(function InboxPanel() {
               faces={faces}
               now={now}
               current={openThread}
-              departments={myWorkDepartments}
-              departmentFilter={activeMyWorkDept}
-              onDepartmentChange={setMyWorkDept}
               onOpen={jump}
             />
           </div>
