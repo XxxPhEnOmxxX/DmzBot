@@ -82,7 +82,7 @@ Focados por fatia, `pnpm typecheck`, `pnpm lint`; gate completo só com o sim do
 
 ## Emenda de 25/12 — o que falta
 
-Detalha a spec aprovada; não decide nada novo. O que depende de decisão está marcado como **pendente**. Entregue: F1 a F4 e a remoção do publicador externo; F5 em junção ([ledger](../../../../.superpowers/sdd/2026-12-21-03-link-publico/ledger.md)). Falta: F6a (decisão da Q837), F6, F8 (correção, nova) e F7, que fecha.
+Detalha a spec aprovada; não decide nada novo. O que depende de decisão está marcado como **pendente**. Entregue: F1 a F5 e a remoção do publicador externo ([ledger](../../../../.superpowers/sdd/2026-12-21-03-link-publico/ledger.md)). Falta: F6a (decisão da Q837), F6, F8 (correção, nova) e F7, que fecha.
 
 ### F6 — Automação e mandato
 
