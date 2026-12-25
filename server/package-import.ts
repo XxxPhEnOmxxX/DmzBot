@@ -89,8 +89,8 @@ export interface PackageImportOptions {
   room?: string;
   /** Who may see the new bots: the admin's choice, never the file's. */
   visibility?: BotVisibility;
-  /** A one-bot template: its bot joins no department, so no section, brief or Chief is made. */
-  noDepartment?: boolean;
+  /** The bots come in on their own: no section, brief or Chief is made for them (ADR 0033). */
+  loose?: boolean;
   org?: OrgImportContext;
 }
 
@@ -256,7 +256,7 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
         .map((value) => value.trim().toLowerCase()),
     );
     // Always a new section: never merge into an existing one or replace its Chief.
-    section = options.noDepartment ? undefined : takeImportName(teamName, existingSections, 60);
+    section = options.loose ? undefined : takeImportName(teamName, existingSections, 60);
 
     const serverForKey = new Map<string, string>();
     const connections: PackageImportResult["connections"] = [];

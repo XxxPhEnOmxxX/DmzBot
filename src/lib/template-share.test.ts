@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { addedLine, countsLine, creditShown, folderFiles, scrubbedLine, TEMPLATE_FOLDER_MAX_BYTES } from "./template-share";
+import { readShareFolder } from "../../shared/share-folder";
 import { templateDetailsOf } from "./template-details";
+import { olderTeamSource, teamOfPackage } from "./template-share";
+import type { PackageDocument } from "../../shared/package-format";
 
 const fixture = (name: string) => JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "shared", "package-fixtures", name), "utf8"));
 const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
@@ -64,5 +67,24 @@ describe("a gallery team's details", () => {
 
   it("refuses anything else with a sentence", () => {
     expect(() => templateDetailsOf({ hello: "world" })).toThrow("This isn't a template.");
+  });
+});
+
+describe("an older team file of the catalog", () => {
+  it("is read by Import as the server reads a folder, brief and leader included", () => {
+    const pkg = fixture("full-team.v2.json");
+    const read = readShareFolder(olderTeamSource(pkg).files);
+    expect(read).toMatchObject({ kind: "package", scope: "department" });
+    expect(read.kind === "package" && read.document.package.team?.brief).toBeTruthy();
+    const manifest = { format: "dmzbot.team", version: 2, team: { name: "Sales crew", members: [{ key: "a", name: "Lead finder", appearance: { color: "cyan" } }] } };
+    expect(readShareFolder(olderTeamSource(manifest).files)).toMatchObject({ kind: "manifest" });
+  });
+});
+
+describe("a team of the organization's library", () => {
+  it("shows its brief whole and its leader by name, and nothing to show for a package with no team", () => {
+    const document = fixture("full-team.v2.json") as PackageDocument;
+    expect(teamOfPackage(document, true)).toEqual({ creates: true, brief: document.package.team!.brief, leader: { key: document.package.team!.leader, name: expect.any(String) } });
+    expect(teamOfPackage({ ...document, package: { ...document.package, team: undefined } }, true)).toBeUndefined();
   });
 });
