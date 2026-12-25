@@ -27,6 +27,8 @@ export interface RefusedHandoffDeps {
   statusOf(runId: string): RoutineRunStatus | undefined;
   /** The language of a line in this conversation. */
   language(threadId: string): string | undefined;
+  /** An automation's request to another agent (peer-asks.ts). */
+  asks?: { refused(threadId: string, from: RosterMember, target: RosterMember): void; sent(threadId: string, from: RosterMember, named: string): void };
   /** Shows the people in this conversation that `from` could not reach `target`. */
   showRefused?(threadId: string, from: RosterMember, target: RosterMember): void;
 }
@@ -49,6 +51,11 @@ export function createRefusedHandoffs(deps: RefusedHandoffDeps) {
           const target = unreachableTeammate(deps.bots(), from, raw, (bot) => deps.hides?.(from, bot) === true);
           if (target) deps.showRefused(threadId, from, target);
         }
+      }
+      for (const raw of named) {
+        const target = status >= 400 ? unreachableTeammate(deps.bots(), from, raw, (bot) => deps.hides?.(from, bot) === true) : null;
+        if (target) deps.asks?.refused(threadId, from, target);
+        if (status < 400) deps.asks?.sent(threadId, from, raw);
       }
       if (!run) return;
       // The run must still hold this conversation: another run's answer is not this one's.

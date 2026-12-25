@@ -31,6 +31,7 @@ export interface MandateToolDeps {
   readOutside?: (threadId: string) => boolean;
   language(threadId: string): string | undefined;
   personOf(auth: RequestAuth): string | undefined;
+  nameOf?(botId: string): string | undefined;
   store: Pick<Store, "messagesFor" | "appendMessage" | "patchMessage">;
 }
 import { dataCleanupOn } from "../data/cleanup.ts";
@@ -59,7 +60,9 @@ export function createMandateTool(deps: MandateToolDeps) {
     // Quoted, so that a path written to read like the rest of the sentence stays a path.
     const pages = (mandate.publicPages ?? []).map(({ source, days }) => `${JSON.stringify(source)} (${days === null ? line("server.automations.mandate.pageNoDate") : line("server.automations.mandate.pageDays", { days })})`);
     const publics = pages.length ? `. ${line("server.automations.mandate.pages", { pages: pages.join(", ") })}` : "";
-    return { title: line("server.automations.mandate.title", { name }), subtitle: `${line("server.automations.mandate.allows", { name, what })}${adds}${wait}${publics}${tables && `.${tables}`}` };
+    const names = (mandate.mayAsk ?? []).map((one) => deps.nameOf?.(one.id) ?? one.id);
+    const asks = names.length ? `. ${line("server.automations.mandate.mayAsk", { names: names.join(", ") })}` : "";
+    return { title: line("server.automations.mandate.title", { name }), subtitle: `${line("server.automations.mandate.allows", { name, what })}${adds}${wait}${asks}${publics}${tables && `.${tables}`}` };
   }
 
   /** The card of `requestId` can no longer be answered. */
