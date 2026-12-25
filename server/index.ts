@@ -95,7 +95,7 @@ import { chartRenderer, compileChart, dataEngine, validateVegaLite } from "./dat
 import { DATA_INTERNAL_MCP_PATH, dataRpc, dataToolsList, isDataToolsList } from "./data/rpc.ts";
 import { removeRetiredAppFiles } from "./retired-apps.ts"; import { createEmailRoutes } from "./routes/email.ts"; import { createPersonEmail } from "./email/people.ts"; import { cardMailbox } from "./email/cards.ts"; import { createEmailHost, EMAIL_INTERNAL_MCP_PATH } from "./email/host.ts"; import { createEmailService } from "./email/service.ts"; import { createEmailSendHold } from "./email/send-hold.ts"; import { callerGone } from "./caller-gone.ts"; import { createPostizRoutes } from "./routes/postiz.ts"; import { createPostiz } from "./postiz/service.ts"; import { createInternalAddressHost } from "./host/internal-addresses.ts";
 import { createCloudRoutineAuthors } from "./cloud-lending.ts";
-import { dataFiles } from "./data/files.ts"; import { createDataRoutes } from "./data/routes.ts"; import { roomViewing } from "./data/room-viewing.ts";
+import { createLoadNetwork } from "./host/load-network.ts"; import { dataFiles } from "./data/files.ts"; import { createDataRoutes } from "./data/routes.ts"; import { roomViewing } from "./data/room-viewing.ts";
 import { DataSheetRegistry } from "./data/sheet.ts"; import { createDataLayer } from "./data/layer.ts"; import { dataFolders } from "./data/folders.ts";
 import { DataFailure } from "./data/types.ts";
 import { TeamComputers, teamComputerOwner, type TeamComputerRecord } from "./team-computers.ts";
@@ -10893,7 +10893,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           database, sheet: dataSheets.for(internalSender.id, dataLayer), cwd: folders.cwd, files: dataFiles({ ...turnFile(internalCapability, internalSender.id, ""), roots: folders.load }),
           compileChart, validateVegaLite, renderer: chartRenderer,
           exportRoots: () => [folders.exportTo],
-          signal: abort.signal, assertActive: requireActiveInternalCapability, onRead: () => turnTaint.markRead(internalCapability.threadId, { kind: "data" }), network: { internal: !botApiThread(internalCapability.threadId), refused: () => agentDenials.gate(internalCapability, "data_load", "internal-address") },
+          signal: abort.signal, assertActive: requireActiveInternalCapability, onRead: () => turnTaint.markRead(internalCapability.threadId, { kind: "data" }), network: createLoadNetwork({ source: agentNetwork.box.source, bot: internalCapability.botId, person: internalCapability.actor ?? null, internal: !botApiThread(internalCapability.threadId), refused: (reason) => agentDenials.gate(internalCapability, "data_load", reason) }),
           onShow: (card) => {
             store.appendMessage(internalCapability.threadId, {
               role: "bot", kind: "activity", tool: { name: "data_show", ok: true },

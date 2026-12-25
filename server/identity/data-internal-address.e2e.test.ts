@@ -25,10 +25,10 @@ afterAll(async () => { await server?.stop(); files?.close(); });
 
 const address = () => `http://127.0.0.1:${(files.address() as AddressInfo).port}`;
 
-async function load(): Promise<string> {
+async function load(source = `${address()}/people.csv`): Promise<string> {
   const minted = await server.answer("POST", "/api/testing/internal-capability", undefined, { "x-dmzbot-test-capability": KEY }, { botId: bot.id, threadId: bot.threadId, kind: "data" });
   const answer = await server.answer("POST", "/api/internal/data/mcp", undefined, { authorization: `Bearer ${String(minted.body.token)}` },
-    { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "data_load", arguments: { source: `${address()}/people.csv` } } });
+    { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "data_load", arguments: { source } } });
   expect(answer.status, JSON.stringify(answer.body)).toBe(200);
   return JSON.stringify(answer.body.result);
 }
@@ -47,5 +47,19 @@ describe("data_load of an internal address on a server", () => {
     expect((await server.answer("DELETE", "/api/agent-addresses", owner, {}, { use: "data", address: address() })).status).toBe(200);
     expect(await load()).toContain("public addresses only");
     expect(asked).toBe(1);
+  }, 120_000);
+
+  it("obeys the agents' internet access, and a released address needs no line in its list", async () => {
+    const network = (mode: "free" | "allowlist", destinations: string[]) => server.answer("PUT", "/api/agent-network", owner, {}, { mode, destinations });
+    expect((await server.answer("POST", "/api/agent-addresses", owner, {}, { use: "data", address: address() })).status).toBe(200);
+    expect((await network("allowlist", ["example.com"])).status).toBe(200);
+    expect(await load()).toContain("people");
+    expect(await load("http://example.net/people.csv")).toContain("outside the agents' allowed internet destinations");
+    expect(await load("s3://bucket/people.csv")).toContain("https://");
+    expect((await network("free", [])).status).toBe(200);
+    expect(await load()).toContain("people");
+    const reached = await server.answer("GET", "/api/agent-network/destinations", owner);
+    expect(JSON.stringify(reached.body)).toContain(`"port":${(files.address() as AddressInfo).port}`);
+    expect(JSON.stringify(reached.body)).not.toContain("people.csv");
   }, 120_000);
 });

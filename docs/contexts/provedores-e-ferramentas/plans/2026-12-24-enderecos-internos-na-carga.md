@@ -41,6 +41,7 @@ Provar, em rascunho, com servidores locais: Postgres com `hostaddr`; MySQL pelo 
 ### L3 — carga pública
 
 - **Arquivos:** `server/agent-network/policy.ts` (reuso), `server/host/agent-network.ts`, `server/data/load-address.ts`, ligação.
+- **Limite declarado (2026-12-25):** armazenamento de objetos (`s3`, `gs`, `r2`, `az`, `hf`) é recusado com acesso restrito, porque o DuckDB escolhe o host; no modo Livre o registro leva o domínio do provedor, aproximado.
 - **Teste vermelho:** modo restrito recusa destino fora da lista; a lista do bot restringe; o destino aparece no registro, sem caminho nem credencial.
 
 ### L4 — tela e agente
