@@ -108,3 +108,4 @@
 
 - `server/host/agent-link-folder.ts`: pasta nova e vazia `link-turn-<id>` dentro da pasta privada da conversa da ligação, feita antes do motor começar (`linkTurns.openFolder`), lida por `linkTurns.folder`, apagada no fim do turno (`turn.completed`), na abertura do turno seguinte e, as sobras, quando o servidor sobe.
 - Ainda não muda o que o turno pode fazer: nada escreve nela sem pedir.
+- [2026-12-25] L6b agenda: criar evento por ligação (branch `dev/2026-12-13-14-agenda`, a integrar).
