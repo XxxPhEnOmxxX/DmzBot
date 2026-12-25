@@ -7,13 +7,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BOX_BROKER_PORT, BOX_EGRESS_PORT, BoxRunner, botBox } from "../../bot-box/box.ts";
+import { BOX_BROKER_PORT } from "../../bot-box/box.ts";
 import type { BrokerGrant } from "../../bot-box/broker.ts";
 import { DATA_DIR, ensureDirs } from "../../config.ts";
 import type { ProviderDriver, ProviderInstance } from "../../contracts.ts";
 import { createProviderCredentialStore } from "../../provider-credential-store.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { recordEvents, type EventRecorder } from "../../testing/events.ts";
+import { serverBoxOn } from "../../testing/server-box.ts";
 import { CustomAcpDriver } from "./custom.ts";
 import { HermesAgentDriver } from "./hermes.ts";
 import { KimiAgentDriver } from "./kimi.ts";
@@ -29,7 +30,7 @@ const NAME = "declared-[0-9a-f]{8}";
 const declaration = (over: Record<string, unknown> = {}) => ({ keyEnv: "ACME_API_KEY", header: "authorization", baseUrlEnv: "ACME_BASE_URL", baseUrl: "https://llm.acme.test/v1", ...over });
 
 let scratch: string, home: string, instance: ProviderInstance | undefined, recorder: EventRecorder | undefined;
-let grants: Record<string, BrokerGrant>;
+let grants: () => Record<string, BrokerGrant>;
 
 beforeEach(() => {
   // The runner's own session tokens are not the server's, and the box would rightly refuse them.
@@ -40,7 +41,7 @@ beforeEach(() => {
   home = join(scratch, "home");
   mkdirSync(home);
   mkdirSync(join(scratch, "work"));
-  grants = {};
+  grants = () => ({});
 });
 afterEach(async () => {
   for (const name of Object.keys(process.env)) if (name.startsWith("FAKE_ACP_")) delete process.env[name];
@@ -53,20 +54,9 @@ afterEach(async () => {
   await removeTempDir(scratch);
 });
 
-/** The server's box, on: what BoxRunner makes of the request, run without bubblewrap. */
 function sandbox() {
-  const dataDir = join(scratch, "data");
-  const runner = new BoxRunner({
-    bwrap: "/usr/bin/bwrap", bridge: { socat: null, bridgeScript: "/app/box-bridge.js", node: process.execPath }, denyEnv: new Set(), serverMode: true,
-    setup: { dataDir, home, codeRoots: [], engineRoots: [], bridges: [{ name: "egress", port: BOX_EGRESS_PORT, socket: join(dataDir, "egress.sock") }, { name: "broker", port: BOX_BROKER_PORT, socket: join(dataDir, "broker.sock") }] },
-    broker: { port: BOX_BROKER_PORT, mintForProcess: (input) => { grants = { ...grants, ...input.grants }; return { token: `dmz_t0_${randomBytes(24).toString("hex")}` }; }, revoke: () => {} },
-  });
-  vi.spyOn(botBox, "enabled").mockReturnValue(true);
-  vi.spyOn(botBox, "wrap").mockImplementation((request) => {
-    const wrapped = runner.wrap(request);
-    const knobs = Object.fromEntries(Object.entries(request.env).filter(([name]) => name.startsWith("FAKE_ACP_"))) as Record<string, string>;
-    return { ...wrapped, command: request.command, args: [...request.args], env: { ...wrapped.env, ...knobs }, extraFds: [] };
-  });
+  const minted = serverBoxOn(scratch, home, "FAKE_ACP_");
+  grants = () => Object.assign({}, ...minted);
 }
 
 async function start(driver: ProviderDriver<any>, config: Record<string, unknown>, environment: Record<string, string> = {}, instanceId = "declared-test") {
@@ -77,7 +67,7 @@ async function start(driver: ProviderDriver<any>, config: Record<string, unknown
 }
 const save = (value: Record<string, unknown>, instanceId = "declared-test") => createProviderCredentialStore(DATA_DIR).set(instanceId, SECRET, value as never);
 /** The one declared grant a box was given. */
-const grant = () => Object.values(grants)[0]!;
+const grant = () => Object.values(grants())[0]!;
 async function turn(model?: string) {
   await instance!.adapter.sendTurn({ threadId: `t-${randomBytes(4).toString("hex")}`, text: "hi", ...(model ? { model } : {}) });
   await recorder!.until((event) => event.type === "turn.completed");

@@ -38,6 +38,9 @@ async function serve(auth: RequestAuth = ownerTestSession()) {
     acme: { driver: "customAcp", config: { cli: "acme-agent" } },
     qwen: { driver: "qwenAgent", config: {} },
     droid: { driver: "droidAgent", config: {} },
+    kimi: { driver: "kimiAgent", config: {} },
+    plain: { driver: "codex", config: {} },
+    "chatgpt-declared": { driver: "codex", config: {} },
     coder: { driver: "codex", config: { endpoint: { url: "https://llm.acme.test/v1", models: ["m"] } } },
   } } as unknown as AppConfig;
   const deps = {
@@ -149,6 +152,23 @@ describe("a provider's declaration and key", () => {
     expect((await listed("qwen")).declaration.models).toEqual(["m1", "m2"]);
   });
 
+  it("refuses Kimi a declaration under other names, saying which it reads", async () => {
+    const { declare, cfg } = await serve();
+    const refused = await declare("kimi", { models: ["m1"] });
+    expect(refused).toMatchObject({ status: 400, body: { errorKey: "serverError.provider.kimiNames" } });
+    expect(refused.body.error).toMatch(/KIMI_MODEL_API_KEY.*KIMI_MODEL_BASE_URL/);
+    expect(cfg.instances!.kimi!.config).not.toHaveProperty("declaration");
+    expect((await declare("kimi", { keyEnv: "KIMI_MODEL_API_KEY", baseUrlEnv: "KIMI_MODEL_BASE_URL", models: ["m1"] })).status).toBe(200);
+  });
+
+  it("a Codex that already has an address takes no declaration, and one without takes a Bearer key only", async () => {
+    const { declare, cfg } = await serve();
+    expect(await declare("coder", { models: ["m1"] })).toMatchObject({ status: 400, body: { errorKey: "serverError.provider.codexOwnAddress" } });
+    expect(cfg.instances!.coder!.config).not.toHaveProperty("declaration");
+    expect(await declare("plain", { models: ["m1"], header: "x-api-key" })).toMatchObject({ status: 400, body: { errorKey: "serverError.provider.codexHeader" } });
+    expect((await declare("plain", { models: ["m1"] })).status).toBe(200);
+  });
+
   it("removing the declaration removes the key", async () => {
     const { declare, save, call, cfg, credentials, audit } = await serve();
     await declare("acme");
@@ -215,11 +235,12 @@ describe("an internal address", () => {
 
   it("goes with its instance: the key and the release are both gone, and the Audit says so", async () => {
     const { declare, save, call, credentials, audit } = await serve();
-    const internal = { keyEnv: "DMZBOT_CODEX_API_KEY", baseUrlEnv: undefined, internal: true, baseUrl: "http://model.internal:8000/v1" };
-    expect((await declare("coder", internal)).status).toBe(200);
-    await save("coder");
-    expect((await call("DELETE", "/api/instances/coder")).status).toBe(200);
-    expect(await credentials.current("coder", { ...declaration, ...internal })).toBeNull();
+    // An added account is what can be removed.
+    const id = "chatgpt-declared", internal = { internal: true, baseUrl: "http://model.internal:8000/v1", models: ["m1"] };
+    expect((await declare(id, internal)).status).toBe(200);
+    await save(id);
+    expect((await call("DELETE", `/api/instances/${id}`)).status).toBe(200);
+    expect(await credentials.current(id, { ...declaration, ...internal })).toBeNull();
     expect(events(audit).at(-1)).toBe("agents.internal-endpoint-removed");
   });
 
