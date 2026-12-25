@@ -70,6 +70,7 @@ it("makes a channel, tries it, has it turned on by a person, and is woken by it"
   await settled();
   finish(false);
 
+  await ok("PUT", `/api/automations/${id}/mandate`, { classes: ["write"], native: "refused", outside: "refuse" }); // the channel's own rule still refuses
   const { secret } = await ok("GET", `/api/event-channels/${id}/address`) as { secret: string };
   expect((await fetch(`http://127.0.0.1:${port() + 1}/hooks/${id}`, { method: "POST", headers: { "x-dmzbot-secret": secret, "content-type": "application/json" }, body: JSON.stringify(event("e1", "mango-1")) })).status).toBe(202);
   const woken = await turnSaying("mango-1");
