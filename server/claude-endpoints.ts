@@ -2,7 +2,6 @@
 // so the Claude Code on this computer keeps its own sign-in. The token lives in the instance
 // environment like every other provider key, and the entry is never read by ~/.claude.
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
 import { z } from "zod";
 
 import type { ClaudeEndpointInfo } from "../shared/claude-endpoint.ts";
@@ -12,6 +11,7 @@ import type { InstanceConfig, InstanceConfigMap } from "./contracts.ts";
 import { officialModels } from "./agent-endpoint-models.ts";
 import { CLAUDE_MODEL_ID } from "./drivers/claude-model-extras.ts";
 import { endpointBaseUrl } from "./openai-compat-endpoints.ts";
+import { engineAccountDir } from "./engine-accounts.ts";
 
 const displayName = z.string().trim().min(1).max(80).refine((value) => !/\p{Cc}/u.test(value), "Name cannot contain control characters");
 const model = z.string().trim().max(160).regex(CLAUDE_MODEL_ID, "Use the model id the endpoint serves.")
@@ -153,7 +153,7 @@ export function newClaudeEndpoint(cfg: AppConfig, body: z.infer<typeof claudeEnd
     access: "custom",
     config: {
       ...(cli ? { cli } : {}),
-      configDir: join(DATA_DIR, "providers", instanceId),
+      configDir: engineAccountDir(DATA_DIR, instanceId),
       requireApiKey: true,
       endpointModels: body.model ? endpointModels(body) : officialModels(false),
       ...(body.cacheKeepWarm === true ? { cacheKeepWarm: true } : {}),

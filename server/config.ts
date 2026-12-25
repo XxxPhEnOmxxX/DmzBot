@@ -1,6 +1,6 @@
 // ~/.dmzbot/config.json, with env vars overriding its credentials.
 import { readDefaultAvatar, writeNewBotDefaults } from "./new-bot-default-avatar.ts";
-import { readFileSync, mkdirSync, existsSync, renameSync } from "node:fs";
+import { chmodSync, readFileSync, mkdirSync, existsSync, renameSync } from "node:fs";
 import { dataHome, defaultDataDir } from "./data-dir.ts";
 import { signInFromEnv } from "./sign-in-env.ts";
 export { signInFromEnv }; import { boatSignInUsed } from "./boat-sign-in-use.ts";
@@ -642,6 +642,10 @@ export function ensureDirs() {
     }
   }
   for (const dir of [DATA_DIR, EVENTS_DIR, NATIVE_DIR]) mkdirSync(dir, { recursive: true });
+  // The engines' own folders hold their sign-ins and chats: the server's user only.
+  const accounts = engineAccountDir(DATA_DIR);
+  mkdirSync(accounts, { recursive: true, mode: 0o700 });
+  chmodSync(accounts, 0o700);
   migrateLegacyFeatureFlags(DATA_DIR);
 }
 
@@ -768,6 +772,7 @@ export function syncCredentialEnv(patch: Partial<Omit<AppConfig, "threads" | "ne
 }
 
 import { WORKSPACE_CREDENTIAL_ENV, CONTROL_PLANE_ENV, CONTROL_PLANE_ENV_PREFIX, stripControlPlaneEnv, stripCredentialEnv, stripWorkspaceCredentialEnv, PROVIDER_CREDENTIAL_ENV, OPENCODE_PROVIDER_ENV, onWorkspaceServer } from "./credential-env.ts";
+import { engineAccountDir } from "./engine-accounts.ts";
 export { WORKSPACE_CREDENTIAL_ENV, CONTROL_PLANE_ENV, CONTROL_PLANE_ENV_PREFIX, stripControlPlaneEnv, stripCredentialEnv, stripWorkspaceCredentialEnv, PROVIDER_CREDENTIAL_ENV, OPENCODE_PROVIDER_ENV };
 
 export const OPENCODE_PROVIDER_KEY_LIMIT = 20;

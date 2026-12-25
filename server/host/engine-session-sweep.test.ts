@@ -21,7 +21,7 @@ beforeEach(() => {
   home = join(root, "home");
   dataDir = join(home, ".dmzbot");
   claude = join(home, ".claude");
-  codex = join(dataDir, "providers", "codex-own", "h1", "codex");
+  codex = join(dataDir, "engine-accounts", "codex-own", "h1", "codex");
   mkdirSync(join(dataDir, "events"), { recursive: true });
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -358,9 +358,9 @@ describe("what the engine sessions' sweep never reaches", () => {
   it.skipIf(process.platform === "win32")("an engine folder inside the data folder reached through a link is skipped", async () => {
     seed();
     const real = join(root, "elsewhere");
-    mkdirSync(join(dataDir, "providers", "codex-own", "h2"), { recursive: true });
+    mkdirSync(join(dataDir, "engine-accounts", "codex-own", "h2"), { recursive: true });
     put(join(real, "sessions", "2026", "11", "01", `rollout-x-${ENDED}.jsonl`));
-    symlinkSync(real, join(dataDir, "providers", "codex-own", "h2", "codex"));
+    symlinkSync(real, join(dataDir, "engine-accounts", "codex-own", "h2", "codex"));
     await sweepEngineSessions(await deps("on"));
     expect(existsSync(join(real, "sessions", "2026", "11", "01", `rollout-x-${ENDED}.jsonl`))).toBe(true);
   });

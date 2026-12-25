@@ -31,16 +31,21 @@ export function isFixedBlock(address: string, own: BlockList = ownAddresses()): 
 
 /** The address a server that may be released is configured at now, read at each connection, and the one list of released
  * addresses that may open it (server/postiz/release.ts). */
-export type Connector = (() => string | null) & { readonly use: "apps" | "mcp" };
+export type Connector = (() => string | null) & { readonly use: "apps" | "mcp"; readonly signIn?: true };
 
 /** A connector on `use`, at the address `address` answers. */
 export const connectorOn = (use: Connector["use"], address: () => string | null): Connector => Object.assign(address, { use });
 
+/** The same server's sign-in requests (discovery, authorization, token, refresh), whose authorization server may live
+ * at another internal address: an MCP server's also reach any address released under MCP servers. Never for its calls. */
+export const forSignIn = (connector: Connector | undefined): Connector | undefined =>
+  connector?.use === "mcp" ? Object.assign(() => connector(), { use: connector.use, signIn: true as const }) : connector;
+
 /** Security: whether the connector's list opens the fixed blocks for this request: only at the scheme, host and port it
- * is configured at, so a redirect anywhere else stays closed. */
+ * is configured at, so a redirect anywhere else stays closed; a sign-in's (forSignIn) at any address on the list. */
 export function connectorReleases(connector: Connector | undefined, url: URL, addresses: readonly ResolvedAddress[]): boolean {
   const configured = connector?.();
-  if (!configured || !URL.canParse(configured) || new URL(configured).origin !== url.origin) return false;
+  if (!configured || !URL.canParse(configured) || (!connector!.signIn && new URL(configured).origin !== url.origin)) return false;
   const scheme = url.protocol === "https:" ? "https" : "http";
   return released(connector!.use, { scheme, host: url.hostname, port: Number(url.port) || (scheme === "https" ? 443 : 80) }, addresses.map(({ address }) => address));
 }

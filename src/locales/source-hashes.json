@@ -11066,12 +11066,11 @@
       "agentLinks.open": "7047b9af7a4cd0703f857363d089bf8d411f164bf6f9377dda1b7bcfef390e69",
       "chat.notice.providerNotReleased": "28de5d86b2bb20b99b0c035feeb4e77917470b67825153905baa45dde3c86edf",
       "serverError.addresses.providerNotReleased": "28de5d86b2bb20b99b0c035feeb4e77917470b67825153905baa45dde3c86edf",
-      "serverError.addresses.mcpSignInElsewhere": "27de9793e9993c5ad402c4ba4fedbcaed13fb660d037d7fd0eeb94eb26302c72",
       "serverError.addresses.mcpNotReleased": "92596b61e6273da821ebba075d1d9e6ea6b4ab8b1eb57854d09091c804bd5851",
       "settings.addresses.provider": "2c4aed90f68a9826f821181523337dc4b77c79b0d3f4a25031ffa70c6d94a8e6",
       "settings.addresses.providerHint": "1e2186de1643fae99d495badcd94482749edc30de3b0c1204dcc9dee8807863b",
       "settings.addresses.providerPlaceholder": "a6d3063e00c4bc6611de2e535beb9faa1b43a3a8705dcf32c7f0dabf1f72d8f4",
-      "activity.tool.team.pageLinks": "eb147164ac2aa06b24b7cf4d5261e2b4138a421327d1a0bac1ebac227b86ca35",
+      "activity.tool.team.pageLinks": "101737af4b45f97029867c3939f420784f5ef8d3aebfc39043a233ff503e58ec",
       "server.publicLink.card.on.title": "4e95de1ff0ac1e63905bd54d8f2d75294455cd1a4e379775f9970ca9059803fd",
       "server.publicLink.card.on.body": "4f808ffa83236a35116eba35148119075ca128e5752fb89ab1c0766249d14815",
       "server.publicLink.card.extend.title": "6e35d84767054be773565d550603e56d20bafcded9ead9fb6c45072d8f21486c",
@@ -11134,7 +11133,15 @@
       "agentLinks.settings.policy.nobodyHelp": "1e638592ae23c2f548f3dc316a66d35f544df5b1c0fd271dc5d32af051bc5821",
       "agentLinks.settings.rounds": "0a69b539711dd0b68ca2143f5cefbd276305670b5bb14d24fa6455fe177105f7",
       "agentLinks.settings.roundsHelp": "215aa3036bfa9a2711d7419d4da8902fcefd36c8a8526687ab064ca57f9d6842",
-      "agentLinks.settings.roundsError": "e19214dd174e5e1c1cab52092a1197ebb449ac916685d5ba005fd7785a409c72"
+      "agentLinks.settings.roundsError": "e19214dd174e5e1c1cab52092a1197ebb449ac916685d5ba005fd7785a409c72",
+      "serverError.addresses.mcpSignInElsewhere": "4173d6c7c5d32d8e7c0404b4fc25504cd286984fcef977d9539e19c2998783ed",
+      "activity.tool.team.groupSetup": "19542b965ebbcca238ecdbbcb2e0b11ba13f2a8a6f513bd09c970f8a04cf2d5c",
+      "server.org.contextCleared": "621b0ec553270f960e820e9898c0f45518be779e3260b48ca6fd3fe259f56c18",
+      "server.org.contextNew": "2435d8fdbb962eeda1bc363496113b0cdca979d9201b5c256c7383c2a14c3312",
+      "server.org.contextNone": "552e423045fcbd949252397b4bee754f0b8f99b1bbbe41edc9b25dbfc81b146a",
+      "server.org.contextNow": "85856ed575513a9588157f6b9f5efe9d62d5daf09b3394d57990a71d030862fb",
+      "server.org.contextSet": "c7a271a015a4d5d38f02236cd317784b6709bad76a3cabc26e99d3a7c9b2a171",
+      "server.org.failed.changed": "caf801846d07bd2ea3b85db191bd942b44b1cb4dd44a7b0af3060d6485f6cf9b"
     }
   }
 }
