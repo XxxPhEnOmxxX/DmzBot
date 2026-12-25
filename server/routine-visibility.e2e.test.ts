@@ -372,13 +372,41 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
     expect(made).toHaveLength(7);
     expect(JSON.stringify(made)).not.toContain("PROMPT-");
     const deleted = made.find((line: any) => line.card.routineRequest?.operation.action === "delete").card;
-    expect(deleted.subtitle).toContain("can't be undone here");
+    expect(deleted.routineRequest.undo).toMatchObject({ kept: true });
     expect(deleted.routineRequest.undo.before).toBeUndefined();
     // Pausing and resuming undo without the content.
     const paused = made.find((line: any) => line.card.webhookRequest?.operation.action === "resume").card;
     expect((await webhookWriter.api("POST", `/api/threads/${thread}/undo`, { requestId: paused.requestId })).status).toBe(200);
-    expect((await webhookWriter.api("POST", `/api/threads/${thread}/undo`, { requestId: deleted.requestId })).status).toBe(409);
+    expect((await webhookWriter.api("POST", `/api/threads/${thread}/undo`, { requestId: deleted.requestId })).status).toBe(200);
   }, 120_000);
+
+  it("receipts: Undo gives the automation back to its author, content and all, without the receipt carrying it", async () => {
+    await ok(author, "POST", "/api/routines", { name: "NAME-BACK-END", prompt: "PROMPT-BACK-END", botId, runOn: "computer", schedule: { type: "once", at: Date.now() + 86_400_000 } });
+    const read = async (who: FixturePerson) => (await ok(who, "GET", "/api/routines")).routines.find((one: any) => one.name === "NAME-BACK-END");
+    const trigger_id = (await read(author)).id;
+    chats.set(managerWriter, (await ok(managerWriter, "POST", `/api/bots/${botId}/tasks`, { title: "Back" })).task.threadId);
+    const thread = chats.get(managerWriter)!;
+    const card = async () => (await ok(managerWriter, "GET", `/api/threads/${thread}/messages?limit=100`)).messages.findLast((line: any) => line.card?.routineRequest).card;
+    const undo = async (made: any) => expect((await managerWriter.api("POST", `/api/threads/${thread}/undo`, { requestId: made.requestId })).status).toBe(200);
+
+    await botTurn(managerWriter, [{ tool: "trigger", arguments: { action: "update", trigger_id, instructions: "Something of mine." } }]);
+    expect((await read(managerWriter)).createdBy).toBe(personKeyOf(managerWriter.person.id));
+    const edited = await card();
+    expect(edited.routineRequest.undo).toMatchObject({ kept: true });
+    expect(JSON.stringify(edited)).not.toContain("PROMPT-");
+    await fixture.stop();
+    await fixture.start();
+    await undo(edited);
+    expect(await read(author)).toMatchObject({ createdBy: personKeyOf(author.person.id), prompt: "PROMPT-BACK-END" });
+    expect(JSON.stringify(await ok(author, "GET", "/api/inbox"))).toMatch(/NAME-BACK-END.*yours again/);
+    expect((await read(managerWriter)).prompt).toBeUndefined();
+
+    await botTurn(managerWriter, [{ tool: "delete_trigger", arguments: { trigger_id } }]);
+    const removed = await card();
+    expect(JSON.stringify(removed)).not.toContain("PROMPT-");
+    await undo(removed);
+    expect(await read(author)).toMatchObject({ createdBy: personKeyOf(author.person.id), prompt: "PROMPT-BACK-END" });
+  }, 180_000);
 
   it("receipts: the author keeps the instructions and the Undo of their own", async () => {
     await ok(author, "POST", "/api/routines", { name: "NAME-OWNDEL-END", prompt: "PROMPT-OWNDEL-END", botId, runOn: "computer", schedule: { type: "once", at: Date.now() + 86_400_000 } });

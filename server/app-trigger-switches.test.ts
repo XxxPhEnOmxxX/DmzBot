@@ -1,10 +1,11 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import type { AppTriggerBroker } from "./app-trigger-broker.ts";
 import { AppTriggerManager } from "./app-triggers.ts";
+import { createKeptChanges } from "./kept-changes.ts";
 import { AppTriggerRequestService, type AppTriggerRequestCard } from "./app-trigger-requests.ts";
 
 const folders: string[] = [];
@@ -115,4 +116,26 @@ it.each([
   expect(h.manager.get(saved.id)?.enabled).toBe(enabled);
   expect(h.remoteEnabled()).toBe(enabled);
   expect(h.reopened().get(saved.id)).toMatchObject({ enabled, prompt, config, filter });
+});
+
+it("gives another person's edited app event back to its author on Undo, keeping the former content out of the card", async () => {
+  const h = harness();
+  const saved = await h.manager.create({ botId: "first", name: "Theirs", prompt: "Former instructions.", config: {}, app: "slack", event: "SLACK_CHANNEL_MESSAGE_RECEIVED", enabled: true });
+  const get = h.manager.get.bind(h.manager), update = vi.spyOn(h.manager, "update");
+  vi.spyOn(h.manager, "get").mockImplementation((id) => { const one = get(id); return one && { ...one, createdBy: "p_author" }; });
+  const messages: Array<{ id: string; card: AppTriggerRequestCard }> = [];
+  const store = {
+    messagesFor: () => messages,
+    appendMessage: (_threadId: string, message: { card: AppTriggerRequestCard }) => { const stored = { id: "receipt", card: message.card }; messages.push(stored); return stored; },
+    patchMessage: (_threadId: string, _messageId: string, patch: { card: AppTriggerRequestCard }) => { messages[0]!.card = patch.card; },
+  };
+  const folder = mkdtempSync(join(tmpdir(), "dmz-kept-app-"));
+  const service = new AppTriggerRequestService({ store, triggers: h.manager, botName: () => "First", whole: () => false, kept: createKeptChanges(join(folder, "kept.json")) });
+  const applied = await service.submit({ botId: "first", threadId: "thread", by: { person: "p_asker", viaBot: true }, operation: { action: "update", triggerId: saved.id, changes: { instructions: "New ones." } } });
+  expect(messages[0]!.card.appTriggerRequest?.undo).toMatchObject({ kept: true });
+  expect(JSON.stringify(messages[0]!.card)).not.toContain("Former instructions");
+  expect(await service.undo({ botId: "first", threadId: "thread", requestId: applied.requestId, by: { person: "p_asker" } })).toMatchObject({ state: "undone" });
+  expect(update.mock.lastCall?.[3]).toEqual({ person: "p_author", givesBack: true });
+  expect(get(saved.id)?.prompt).toBe("Former instructions.");
+  rmSync(folder, { recursive: true, force: true });
 });

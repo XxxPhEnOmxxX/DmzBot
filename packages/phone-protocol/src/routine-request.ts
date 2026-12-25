@@ -116,6 +116,8 @@ export interface RoutineRequestUndo {
   /** The routine's revision right after the change; Undo refuses once it moved. */
   appliedUpdatedAt?: number;
   /** The routine before an update or a delete. */
+  /** The server keeps what Undo needs, out of the card (server/kept-changes.ts). */
+  kept?: true;
   before?: RoutineRequestSnapshot;
   /** On a Cloud home: the routine was the owner's before the change. */
   ownersBefore?: boolean;
