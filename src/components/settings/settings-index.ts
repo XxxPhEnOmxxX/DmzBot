@@ -235,6 +235,8 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "storage", page: "data", anchor: "storage", labelKey: "settings.data.storage", synonyms: ["attachments", "clear attachments", "event log", "cleanup", "retention"] },
   { id: "public-links", page: "security", anchor: "public-links", labelKey: "publicLink.admin.title", when: (ctx) => ctx.can("server.manage"),
     synonyms: ["public link", "public links", "share a page", "anonymous link", "link validity"] },
+  { id: "external-agents", page: "security", anchor: "external-agents", labelKey: "externalAgents.title", when: (ctx) => ctx.can("server.manage"),
+    synonyms: ["external agent", "external runtime", "outside agent", "gateway", "bridge"] },
   { id: "agent-network", page: "security", anchor: "agent-network", labelKey: "agentNetwork.title", when: (ctx) => ctx.can("agents.network"),
     synonyms: ["internet", "internet access", "agents network", "allowed destinations", "allowlist", "domains", "destinations"] },
   { id: "agent-links", page: "security", anchor: "agent-links", labelKey: "agentLinks.settings.title", when: (ctx) => ctx.can("bots.manage"),

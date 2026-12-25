@@ -108,4 +108,10 @@ describe("server mode", () => {
     expect(server.subjectVisible({ kind: "bot", id: "nobody-here" }, visible)).toBe(false);
     expect(server.subjectVisible({ kind: "bot", id: "locked" }, visible)).toBe(false);
   });
+
+  it("leaves the audience of a group's room to the group, which alone widens and narrows it", () => {
+    const room = { id: "unit-room", threadId: "unit-chat", memberIds: ["locked"], defaultKind: "unit", audienceFloor: { people: [keyOf(ana)] } };
+    // The host's store has no patchGroup, so a settle that wrote would throw.
+    expect(() => host().settleRoomFloor(room as never)).not.toThrow();
+  });
 });

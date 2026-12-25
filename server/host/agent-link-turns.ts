@@ -2,6 +2,8 @@
 import { createLinkTurns, type LinkTurns, type LinkTurnsDeps } from "../agent-links/turn.ts";
 import { linkStatus } from "../agent-links/policy.ts";
 import { appendDecision } from "../decision-log.ts";
+import { layerId, memberAudience } from "../audience.ts";
+import { loadMemory } from "../workspace.ts";
 import { serverLine } from "../server-lines.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
@@ -11,7 +13,7 @@ import { linkFacts, type LinkFactsDeps } from "./agent-link-facts.ts";
 
 export interface LinkTurnsHostDeps {
   dataDir: string;
-  store: Pick<Store, "bot" | "botByThread" | "taskByThread" | "tasks" | "createTask">;
+  store: Pick<Store, "bot" | "botByThread" | "taskByThread" | "tasks" | "createTask" | "messagesFor" | "patchMessage">;
   links: Pick<AgentLinkStore, "list" | "rounds" | "policy">;
   people: Pick<PeopleDirectory, "everyone" | "canManageBots">;
   registry: Pick<ProviderRegistry, "get">;
@@ -53,5 +55,10 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurns {
     decide: (row) => appendDecision(deps.dataDir, row),
     log: deps.log,
     markOutside: deps.markOutside,
+    markDelivered: (threadId, requestId) => {
+      const line = deps.store.messagesFor(threadId).find((one) => one.roomRequest?.id === requestId && one.roomRequest.phase === "request");
+      if (line) deps.store.patchMessage(threadId, line.id, { deliveredBack: true });
+    },
+    memoryOf: (botId, person) => loadMemory(layerId(botId, memberAudience(person)))?.text ?? null,
   });
 }

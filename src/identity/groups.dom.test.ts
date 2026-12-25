@@ -12,6 +12,10 @@ import { buttonText, byLabel, scriptFetch, settle, typeInto, type Scripted } fro
 import type { OrgView } from "../../shared/org";
 import { BotGroup, NewBotGroup } from "./BotGroups";
 import { GroupsPage } from "./GroupsPage";
+import { resetGrants } from "@/lib/resource-grants";
+
+const dispatch = vi.fn();
+vi.mock("@/state/store-select", () => ({ useStoreDispatch: () => dispatch }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -30,7 +34,7 @@ let root: Root;
 let sent: ReturnType<typeof scriptFetch>["sent"];
 
 const wait = async () => { await act(async () => { await settle(); }); };
-const serve = (seen: OrgView, extra: Scripted[] = []) => { ({ sent } = scriptFetch([...extra, { match: "/api/org", method: "GET", body: seen }])); };
+const serve = (seen: OrgView, extra: Scripted[] = []) => { ({ sent } = scriptFetch([...extra, { match: "/api/org", method: "GET", body: seen }, { match: /\/gains/, method: "GET", body: { gains: [] } }])); };
 const mount = async () => {
   await act(async () => { root.render(createElement(SettingsLook.Provider, { value: true }, createElement(GroupsPage))); });
   await wait();
@@ -48,6 +52,8 @@ const writes = () => sent.filter((call) => call.method !== "GET");
 
 beforeEach(() => { forgetIdentity(); setLocale("en"); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(async () => { root.unmount(); }); host.remove(); document.body.innerHTML = ""; vi.unstubAllGlobals(); });
+
+const me = (permissions: string[]): Scripted => ({ match: /identity\/me$/, body: { person: { id: "p1", email: "gina@acme.test", name: "Gina", profile: { id: "x", kind: "custom", name: "X" } }, permissions } });
 
 describe("the list of groups", () => {
   it("shows each group with its label, where it sits and how many people, and no New group without the structure", async () => {
@@ -145,7 +151,6 @@ describe("the holder of the structure", () => {
 
 describe("the bots of a group", () => {
   const BOTS = [{ id: "b1", name: "Balcão", unitId: "u1" }, { id: "b2", name: "Caixa rápido", unitId: null }];
-  const me = (permissions: string[]): Scripted => ({ match: /identity\/me$/, body: { person: { id: "p1", email: "gina@acme.test", name: "Gina", profile: { id: "x", kind: "custom", name: "X" } }, permissions } });
   const dialog = () => document.querySelector('[role="alertdialog"]');
   const confirm = () => click([...dialog()!.querySelectorAll<HTMLButtonElement>("button")].at(-1)!);
 
@@ -161,6 +166,22 @@ describe("the bots of a group", () => {
     expect(writes()).toEqual([]);
     await confirm();
     expect(writes()).toEqual([{ method: "PUT", path: "/api/bots/b2/unit", body: { unitId: "u1" } }]);
+  });
+
+  it("names every resource the move brings, and does not ask when they cannot be read", async () => {
+    serve(view({ movable: BOTS }), [me(["bots.manage"]), { match: "/api/org/units/u1/gains?bot=b2", body: { gains: ["crm", "gmail"] } }]);
+    await mount();
+    await open("Sul");
+    await choose("Add a bot", "b2");
+    await click(buttonText(host, "Put in group"));
+    expect(dialog()!.textContent).toContain("Caixa rápido also gets: crm, gmail.");
+    await click(buttonText(document.body, "Cancel"));
+    serve(view({ movable: BOTS }), [me(["bots.manage"]), { match: "/api/org/units/u1/gains?bot=b2", status: 500 }]);
+    await choose("Add a bot", "b2");
+    await click(buttonText(host, "Put in group"));
+    expect(dialog()).toBeNull();
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    expect(writes()).toEqual([]);
   });
 
   it("takes one out at once, which only who manages bots is offered", async () => {
@@ -207,6 +228,36 @@ describe("the bots of a group", () => {
   });
 });
 
+describe("a group's defaults for new bots", () => {
+  const DEFAULTS = "/api/org/units/u1/defaults";
+  const instances = { match: "/api/instances", method: "GET", body: { instances: [{ instanceId: "claudeAgent", displayName: "Claude", snapshot: { state: "available", authenticated: true }, models: { options: [{ id: "opus", label: "Opus" }] } }] } };
+  const kept = (own: object, effective: object = own) => ({ match: DEFAULTS, method: "GET", body: { own, effective } });
+  const section = () => host.querySelector('[data-settings-block="group-defaults"]') ?? host;
+  const field = <T extends Element>(label: string) => host.querySelector<T>(`[aria-label="${label}"]`)!;
+
+  it("shows what comes from the groups above and saves only what this group sets", async () => {
+    serve(view(), [instances, { match: DEFAULTS, method: "PUT", body: { own: { approvalMode: "auto", soul: "Be brief." }, effective: {} } }, kept({ soul: "Old." }, { soul: "Old.", approvalMode: "ask" })]);
+    await mount();
+    await open("Sul");
+    expect(host.querySelector<HTMLSelectElement>('select[aria-label="Approval level"]')!.selectedOptions[0]!.textContent).toBe("Inherited: Ask before acting");
+    await choose("Approval level", "auto");
+    await act(async () => {
+      const area = field<HTMLTextAreaElement>("Default instructions");
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, "Be brief.");
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click(buttonText(section() as HTMLElement, "Save defaults"));
+    expect(writes()).toEqual([expect.objectContaining({ method: "PUT", body: { approvalMode: "auto", soul: "Be brief." } })]);
+  });
+
+  it("is not there for a group the person does not manage", async () => {
+    serve(view(), [instances]);
+    await mount();
+    await open("Caixa");
+    expect(field("Default instructions")).toBeNull();
+  });
+});
+
 describe("a group's context", () => {
   const CONTEXT = "/api/org/units/u1/context";
   const read = (over: Record<string, unknown> = {}): Scripted => ({ match: CONTEXT, method: "GET", body: { text: "Opens at nine.", updatedAt: 1, inheritedBytes: 20, maxBytes: 24_000, ...over } });
@@ -246,6 +297,25 @@ describe("a group's context", () => {
     await open("Sul");
     expect(host.querySelector("textarea")).toBeNull();
     expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  it("goes back to the version before only after showing it and asking", async () => {
+    serve(view(), [{ match: CONTEXT, method: "PUT", body: { text: "Old hours.", updatedAt: 3, inheritedBytes: 0, maxBytes: 24_000, previous: { version: 3, text: "Opens at nine." } } }, read({ previous: { version: 2, text: "Old hours." } })]);
+    await mount();
+    await open("Sul");
+    await click(buttonText(host, "Go back to the previous version"));
+    expect(document.body.textContent).toContain("Old hours.");
+    expect(writes()).toEqual([]);
+    await click([...document.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button, [role=dialog] button")].find((button) => button.textContent === "Go back")!);
+    expect(writes()).toEqual([expect.objectContaining({ method: "PUT", body: { undo: 2 } })]);
+    expect(box().value).toBe("Old hours.");
+  });
+
+  it("offers no way back while there is no earlier version", async () => {
+    serve(view(), [read({ previous: null })]);
+    await mount();
+    await open("Sul");
+    expect(buttonText(host, "Go back to the previous version")).toBeNull();
   });
 
   it("is not there for a group the person does not manage", async () => {
@@ -334,6 +404,22 @@ describe("whom the bots of different groups reach, and a group's coordinator", (
   });
 });
 
+describe("a group's computer on its page", () => {
+  it("gives a free computer to the group after a yes", async () => {
+    serve(view(), [
+      { match: "/api/team-computers", method: "GET", body: { configured: true, computers: [{ id: "c1", name: "Desk", section: null, state: "idle", held: false }, { id: "c2", name: "Taken", section: "Ops", state: "idle", held: false }] } },
+      { match: "/api/team-computers/c1", method: "PATCH", body: { ok: true } },
+    ]);
+    await mount();
+    await open("Sul");
+    await choose("Choose a computer", "c1");
+    await click(buttonText(host, "Assign desktop"));
+    expect(writes()).toEqual([]);
+    await click([...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button, [role="alertdialog"] button')].find((button) => button.textContent === "Assign desktop" && !host.querySelector('[data-settings-block="group-computer"]')?.contains(button))!);
+    expect(writes()).toEqual([{ method: "PATCH", path: "/api/team-computers/c1", body: { unit: "u1", acknowledgeSharedAccess: true } }]);
+  });
+});
+
 describe("changes made elsewhere", () => {
   const CONTEXT = "/api/org/units/u1/context";
   /** The frame, then the burst window of the reader. */
@@ -402,3 +488,93 @@ describe("changes made elsewhere", () => {
     expect(host.textContent).toContain("changed while you were editing");
   });
 });
+
+describe("a group's team memory", () => {
+  it("names the group, not a department", async () => {
+    serve(view(), [{ match: "/api/team-memory?unit=u1", method: "GET", body: { entries: [], loadedIds: [] } }]);
+    await mount();
+    await open("Sul");
+    await click(host.querySelector<HTMLButtonElement>("[data-group-memory]")!);
+    expect(document.body.textContent).toContain("Sul group memory");
+    expect(document.body.textContent).toContain("every bot in this group shares");
+    expect(document.body.textContent).not.toContain("department");
+  });
+});
+
+describe("what was released to a group", () => {
+  const grants = { match: "/api/resource-grants", method: "GET", body: { grants: { "mcp:crm": { all: false, bots: [], groups: ["u1"] }, "app:gmail": { all: false, bots: [], groups: ["u2"] }, "mcp:erp": { all: true, bots: [] } } } };
+  const listed = () => [...host.querySelectorAll('[data-settings-block="group-resources"] li')].map((li) => li.textContent);
+
+  it("shows the group's own and what comes from above, to who manages connections", async () => {
+    resetGrants();
+    serve(view(), [me(["connectors.manage"]), grants]);
+    await mount();
+    await open("Caixa");
+    expect(listed()).toEqual([expect.stringContaining("gmail"), expect.stringMatching(/crm.*From Sul/)]);
+    expect(listed().join()).not.toContain("erp");
+  });
+
+  it("says nothing of it to anybody else, and does not even ask", async () => {
+    resetGrants();
+    serve(view(), [me([]), grants]);
+    await mount();
+    await open("Sul");
+    expect(host.querySelector('[data-settings-block="group-resources"]')).toBeNull();
+    expect(sent.some((call) => call.path === "/api/resource-grants")).toBe(false);
+  });
+});
+
+describe("the group's room", () => {
+  it("opens from the group's page for who the server says may, and goes to it", async () => {
+    const room = { id: "r1", name: "Sul" };
+    serve(view({}, { room: true }), [{ match: "/api/groups/default", method: "POST", body: { group: room, created: true } }]);
+    await mount();
+    await open("Sul");
+    expect(host.textContent).toContain("Whoever joins the group later reads the whole history of its room.");
+    await click(buttonText(host, "Open room"));
+    expect(writes()).toEqual([expect.objectContaining({ path: "/api/groups/default", body: { kind: "unit", unitId: "u1" } })]);
+    expect(dispatch.mock.calls.map(([action]) => action)).toEqual([{ type: "groupPatched", group: room }, { type: "select", id: "r1" }]);
+  });
+
+  it("is not offered where there is none to open", async () => {
+    serve(view());
+    await mount();
+    await open("Sul");
+    expect(buttonText(host, "Open room")).toBeNull();
+  });
+});
+
+describe("moving a whole group inside another", () => {
+  const two = () => view({ structure: true }, { people: [] });
+  const dialog = () => document.querySelector('[role="alertdialog"]');
+  const writesOf = () => writes().filter((call) => call.method === "PATCH");
+  const moveCaixaToTop = { match: "/api/org/units/u2", method: "PATCH", body: { ok: true } };
+
+  it("asks first, naming what its bots get, and asks nothing when they get nothing", async () => {
+    const units = two();
+    units.units.push({ id: "u3", parentId: null, name: "Norte", label: "", defaultLevel: "chat", manages: true });
+    serve(units, [{ match: "/api/org/units/u2/gains?parent=u3", body: { gains: ["crm"] } }, moveCaixaToTop]);
+    await mount();
+    await open("Caixa");
+    await choose("Inside", "u3");
+    await click(buttonText(host, "Save"));
+    expect(dialog()!.textContent).toContain("Move Caixa into Norte?");
+    expect(dialog()!.textContent).toContain("also get: crm.");
+    expect(writesOf()).toEqual([]);
+    await click([...dialog()!.querySelectorAll<HTMLButtonElement>("button")].at(-1)!);
+    expect(writesOf()).toEqual([expect.objectContaining({ path: "/api/org/units/u2" })]);
+  });
+
+  it("saves at once when nothing is gained", async () => {
+    const units = two();
+    units.units.push({ id: "u3", parentId: null, name: "Norte", label: "", defaultLevel: "chat", manages: true });
+    serve(units, [moveCaixaToTop]);
+    await mount();
+    await open("Caixa");
+    await choose("Inside", "u3");
+    await click(buttonText(host, "Save"));
+    expect(dialog()).toBeNull();
+    expect(writesOf()).toHaveLength(1);
+  });
+});
+

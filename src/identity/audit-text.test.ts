@@ -104,6 +104,8 @@ describe("a resource released to bots", () => {
     const one = { details: { resource: "erp", scope: "bot", bot: "Billing" } }, all = { details: { resource: "erp", scope: "all" } };
     expect(auditSentence(line("agents.resource-granted", one))).toBe("Ada Synthetic released erp to the bot Billing");
     expect(auditSentence(line("agents.resource-granted", all))).toBe("Ada Synthetic released erp to all bots");
+    expect(auditSentence(line("agents.resource-granted", { details: { resource: "erp", scope: "group", group: "Sales" } }))).toBe("Ada Synthetic released erp to the group Sales");
+    expect(auditSentence(line("org.bot-moved", { details: { bot: "Billing", resources: "erp, gmail" } }))).toBe("Ada Synthetic moved the bot Billing between groups, and it now gets: erp, gmail");
     expect(auditSentence(line("agents.resource-revoked", one))).toBe("Ada Synthetic withdrew the release of erp to the bot Billing");
     setLocale("pt-br");
     expect(auditSentence(line("agents.resource-revoked", all))).toBe("Ada Synthetic retirou a liberação de erp para todos os bots");

@@ -51,3 +51,29 @@
 - Teste vermelho antes: 15 casos de unidade; 1 de dom; e2e em `agent-links.e2e.test.ts` que parava em “No bot with id” depois de a ferramenta dizer “It holds now” (a porta sem `manages`).
 - Fora da L9: bots do grupo como ponta, grupo→grupo e sala (L10); criar pela tela (L6h); painel do grupo.
 
+
+## L10a — Bots de um grupo como ponta (2026-12-25)
+
+- `botGroup` e `groupHasCoordinator` em `server/host/agent-link-facts.ts`; pontas de bots em `server/agent-links/reach.ts`; grupo→grupo e `all_bots` em `server/agent-links/tool.ts` e `server/drivers/agents-link-tool.ts`.
+- Teste vermelho antes: 14 falhas em `reach.test.ts`, `tool.test.ts` e `agent-link-facts.test.ts`. O e2e em `agent-links.e2e.test.ts` foi escrito depois e conferido vermelho com o `reach.ts` anterior (403 de plateia).
+- Fora da L10a: leitura dos responsáveis e ações na web (L10b).
+
+## L6e (memória do dono, só leitura) (2026-12-25)
+
+- Fonte `memory` em `server/agent-links/apps.ts`; `ownerMemory` e `memoryNotesOptions` em `turn.ts`; `topics: false` em `memoryNotesPrompt`; aviso `chat.notice.linkMemory`.
+- Teste vermelho antes: 2 casos de `turn.test.ts`, 2 de `tool.test.ts`, 1 de `agent-link-facts.test.ts`, e2e em `agent-links.e2e.test.ts` e 1 de `view.test.ts`.
+- Catálogo: mesmos bytes (texto da `agent_link` compensado). Limite: tópicos não entram.
+
+## Correção — índice de tópicos em turno confinado (2026-12-25)
+
+- `server/index.ts` passa `topics: false` a todo turno cercado (`apiFenced`); `memoryNotesOptions` da L6e saiu.
+- Teste vermelho antes: `bot-api.e2e.test.ts` (o prompt mandava usar `session_search`) e `agent-links.e2e.test.ts` (nome de tópico no prompt).
+
+## L10b — leitura dos responsáveis e ligação grupo→grupo na web (2026-12-25)
+
+- `server/agent-links/{exchange,view,policy}.ts`, `server/routes/agent-links.ts`, `server/host/agent-link-view.ts`, `server/identity/route-permissions.ts`; `src/components/agent-links/{GroupLinks,LinkDialogs,AgentLinksList}.tsx` e uma linha em `src/identity/GroupsPage.tsx`.
+- Teste vermelho antes: `view.test.ts`, `exchange.test.ts`, `routes/agent-links.test.ts`, `agent-link-facts.test.ts`, `AgentLinks.dom.test.ts` e `GroupLinks.dom.test.ts`. O e2e em `agent-links.e2e.test.ts` foi escrito antes do host e só rodou depois dele.
+- Testes existentes mudados: a rota que recusava aceitar, aprovar e limitar agora os encaminha (quem recusa é o host); nomes de grupo na tela; `webActions` passa a receber o ajuste.
+- ADR 0032 como proposta.
+- Pedido do Chefe: resposta que não voltou não aparece. `delivered` no host do coordenador, `deliveredBack` na linha do pedido; teste vermelho antes em `exchange.test.ts`, `turn.test.ts` e `runtime-coordinator.test.ts`; o caso de pausa no meio entrou no e2e.
+- Capturas (pt-br, dois temas, 1440 e 390) mostraram os botões espremendo o título da linha; `DataList` ganhou `stacked`, usado quando a linha tem mais de dois botões, com teste vermelho antes.

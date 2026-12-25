@@ -1,6 +1,7 @@
 // The mandate of an automation (ADR 0021): with nobody watching, an action runs only when the automation's responsible
 // authorised its class beforehand and may still do it; otherwise it is refused, or waits for them.
-import { mkdtempSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
@@ -51,6 +52,7 @@ function setup(over: Partial<MandateDeps> = {}, at = ++files) {
     ownAgent: (person, botId) => ownAgents.has(`${person}/${botId}`),
     botAsksBeforeSending: () => false,
     confined: () => false,
+    resumable: () => true,
     refused: (turn, run, cls, tool) => { refused.push({ generation: turn.generation, ...run, cls, tool }); },
     waiting: (person, news) => { waiting.push({ person, ...news }); },
     personId: (key) => `id-${key.slice(2, 3)}`,
@@ -312,22 +314,135 @@ describe("waiting for the responsible", () => {
     expect(mandates.ask(action("delete", { pendingId }))).toMatchObject({ kind: "refuse", reason: "no-answer" });
     expect(mandates.ask(action("delete", { pendingId: "nope" }))).toMatchObject({ kind: "refuse" });
   });
+  it("knows the same action of the same run again, whatever turn asks, and opens one wait", () => {
+    const { mandates, turns, waiting, at } = waitingSetup();
+    turns.set("again", { automation: "r1", runId: "run1" });
+    const first = mandates.pendings()[0]!.id;
+    expect(mandates.ask(action("delete", { generation: "again" }))).toEqual({ kind: "wait", pendingId: first });
+    const restarted = setup({}, at);
+    restarted.turns.set("again", { automation: "r1", runId: "run1" });
+    expect(restarted.mandates.ask(action("delete", { generation: "again" }))).toEqual({ kind: "wait", pendingId: first });
+    expect(restarted.mandates.pendings()).toHaveLength(1);
+    expect(waiting).toHaveLength(1);
+  });
+
+  it("lets a yes through once, for that run and that action only", () => {
+    const { mandates, turns, pendingId } = waitingSetup();
+    mandates.answer(pendingId, true, MARCOS);
+    turns.set("next", { automation: "r1", runId: "run1" });
+    turns.set("other-run", { automation: "r1", runId: "run2" });
+    expect(mandates.ask(action("delete", { generation: "other-run" })).kind).toBe("wait");
+    expect(mandates.ask(action("delete", { generation: "next", args: { path: "/other" } })).kind).toBe("wait");
+    expect(mandates.ask(action("write", { generation: "next" })).kind).toBe("wait");
+    expect(mandates.ask(action("delete", { generation: "next" }))).toEqual({ kind: "allow" });
+    expect(mandates.ask(action("delete", { generation: "next" })).kind).toBe("wait");
+  });
+
+  it("does not ask again what was refused or what nobody answered in that run", async () => {
+    vi.useFakeTimers();
+    const { mandates, pendingId } = waitingSetup();
+    mandates.answer(pendingId, false, MARCOS);
+    expect(mandates.ask(action("delete"))).toMatchObject({ kind: "refuse", reason: "outside-mandate" });
+    const late = mandates.ask(action("write"));
+    expect(late.kind).toBe("wait");
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(mandates.ask(action("write"))).toMatchObject({ kind: "refuse", reason: "no-answer" });
+    expect(mandates.pendings()).toHaveLength(2);
+  });
+
+  it("is a refusal where no run can go on after the answer", () => {
+    const none = setup({ resumable: () => false });
+    none.mandates.give("r1", mandate({ outside: "wait" }), marcos);
+    expect(none.mandates.ask(action("delete"))).toMatchObject({ kind: "refuse", reason: "outside-mandate" });
+    expect(none.mandates.pendings()).toEqual([]);
+    const { mandates, turns } = setup();
+    mandates.give("r1", mandate({ outside: "wait" }), marcos);
+    turns.set("no-run", { automation: "r1" });
+    expect(mandates.ask(action("delete", { generation: "no-run" }))).toMatchObject({ kind: "refuse" });
+  });
+
+  it("holds its run until the bot was told the answer", () => {
+    const { mandates, pendingId } = waitingSetup();
+    expect(mandates.holds("run1")).toBe(true);
+    expect(mandates.holds("run2")).toBe(false);
+    mandates.answer(pendingId, true, MARCOS);
+    expect(mandates.holds("run1")).toBe(true);
+    mandates.told(pendingId);
+    expect(mandates.holds("run1")).toBe(false);
+  });
+
+  it("asks again in the next run, whether the yes was used or not", () => {
+    const { mandates, turns, pendingId } = waitingSetup();
+    mandates.answer(pendingId, true, MARCOS);
+    turns.set("tomorrow", { automation: "r1", runId: "run2" });
+    expect(mandates.ask(action("delete", { generation: "tomorrow" })).kind).toBe("wait");
+    expect(mandates.ask(action("delete"))).toEqual({ kind: "allow" });
+  });
+
+  it("keeps what tells two calls apart under the server's key, and a short readable target without secrets or content", () => {
+    const { mandates, at } = setup();
+    mandates.give("r1", mandate({ outside: "wait" }), marcos);
+    const args = { to: "boss@example.com", url: "https://user:pw@example.test/a?token=abc", path: "/w/sk-ant-api03-" + "x".repeat(40), body: "the whole letter" };
+    mandates.ask(action("send-pay", { args }));
+    const [kept] = mandates.pendings();
+    expect(kept!.target).toContain("boss@example.com");
+    expect(kept!.target).toContain("https://example.test/a");
+    for (const hidden of ["pw@", "token=abc", "sk-ant-api03-xxxx", "letter"]) expect(kept!.target).not.toContain(hidden);
+    expect(kept!.digest).toMatch(/^[\w-]{43}$/);
+    expect(kept!.digest).not.toBe(createHash("sha256").update(JSON.stringify(args)).digest("base64url"));
+    const stored = readFileSync(join(folder, `pending-${at}.json`), "utf8");
+    expect(stored).not.toContain("letter");
+    // The same call with its keys in another order is the same call; a different body is not.
+    expect(mandates.ask(action("send-pay", { args: Object.fromEntries(Object.entries(args).reverse()) })).kind).toBe("wait");
+    expect(mandates.pendings()).toHaveLength(1);
+    mandates.ask(action("send-pay", { args: { ...args, body: "another letter" } }));
+    expect(mandates.pendings()).toHaveLength(2);
+  });
+
+  it("expires after a restart too, is recorded, and still holds the run until the bot is told", async () => {
+    vi.useFakeTimers();
+    const first = waitingSetup();
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    const restarted = setup({}, first.at);
+    const settled = restarted.mandates.settled(first.pendingId);
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    await expect(settled).resolves.toMatchObject({ kind: "refuse", reason: "no-answer" });
+    expect(restarted.log.events().at(-1)).toMatchObject({ type: "mandate-answered", reason: "expired" });
+    expect(restarted.mandates.holds("run1")).toBe(true);
+  });
+
+  it("says when an answer or an expiry settles one", async () => {
+    vi.useFakeTimers();
+    const { mandates, pendingId } = waitingSetup();
+    const heard: string[] = [];
+    mandates.onSettled((one) => heard.push(`${one.id === pendingId ? "first" : "second"} ${one.state}`));
+    mandates.answer(pendingId, true, MARCOS);
+    mandates.ask(action("write"));
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(heard).toEqual(["first allowed", "second expired"]);
+  });
 });
 
 describe("the named extension points", () => {
   it("refuse with nobody watching until their changes arrive, and leave a person's turn alone", () => {
     const { mandates } = setup();
     expect(mandates.askPeer(turn(), { kind: "bot", id: "x" })).toMatchObject({ kind: "refuse" });
-    expect(mandates.askPage(turn(), "page")).toMatchObject({ kind: "refuse" });
+    expect(mandates.askPage(turn(), { person: MARCOS, source: "/w/page", roots: ["/w"] })).toMatchObject({ kind: "outside", reason: "responsible-lacks" });
     expect(mandates.askPeer(turn("chat"), { kind: "bot", id: "x" })).toEqual({ kind: "not-unattended" });
-    expect(mandates.askPage(turn("chat"), "page")).toEqual({ kind: "not-unattended" });
+    expect(mandates.askPage(turn("chat"), { person: ANA, source: "/w/page", roots: ["/w"] })).toEqual({ kind: "not-unattended" });
   });
 });
 
 describe("what the responsible may give", () => {
+  it("offers waiting only where a run goes on after the answer: an agent from outside has none", () => {
+    expect(setup().mandates.able("r1").wait).toBe(true);
+    const outside = setup({ authority: { item: () => ({ id: "xa_1", name: "Desk", botId: "bot", createdBy: MARCOS, enabled: true }), subjectOf: (id) => ({ kind: "external-agent", id }), blocked: () => undefined } });
+    expect(outside.mandates.able("xa_1").wait).toBe(false);
+  });
+
   it("follows their permissions and the bot's rules", () => {
     const { mandates, permissions } = setup({ botAsksBeforeSending: () => true });
-    expect(mandates.able("r1")).toEqual({ classes: true, native: true, botAsksFirst: true });
+    expect(mandates.able("r1")).toEqual({ classes: true, native: true, botAsksFirst: true, wait: true });
     permissions.set(MARCOS, new Set(["routines.create"]));
     expect(mandates.able("r1")).toMatchObject({ classes: false, native: false });
   });

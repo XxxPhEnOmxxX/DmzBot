@@ -1,5 +1,6 @@
 // The editor for an automation that runs when another app sends something: who does it and what it does, with the
 // rest under More. The words a person sees never say webhook, endpoint or payload.
+import { turnOnWithMandate } from "@/components/mandate/MandateDialog";
 import { useRef, useState } from "react";
 import { Cloud, Laptop, Loader2, X } from "lucide-react";
 
@@ -47,8 +48,9 @@ export function WebhookEditor({ webhook, bots, initialBotId, onClose, onCredenti
     setSaving(true);
     setError("");
     try {
-      const response = await api(webhook ? `/api/webhooks/${webhook.id}` : "/api/webhooks", { method: webhook ? "PATCH" : "POST", body: JSON.stringify(input) });
+      const response = await api(webhook ? `/api/webhooks/${webhook.id}` : "/api/webhooks", { method: webhook ? "PATCH" : "POST", body: JSON.stringify(webhook ? input : { ...input, enabled: false }) });
       dispatch({ type: "webhookPatched", webhook: response.webhook });
+      if (!webhook) await turnOnWithMandate(response.webhook.id, response.webhook.name, async () => dispatch({ type: "webhookPatched", webhook: (await api(`/api/webhooks/${response.webhook.id}`, { method: "PATCH", body: JSON.stringify({ enabled: true }) })).webhook }));
       onClose();
       if (response.credential) onCredential(response.credential, response.webhook.id);
     } catch (cause) {

@@ -20,6 +20,8 @@ describe("what the link rules learn from the server", () => {
     expect(holding.holds("ana", {})).toBe(true);
     expect(holding.holds("ana", { sources: ["app:googlecalendar"] })).toBe(true);
     expect(holding.holds("gina", { sources: ["app:googlecalendar"] })).toBe(false);
+    expect(holding.holds("gina", { sources: ["memory"] }), "memory needs no connection").toBe(true);
+    expect(holding.holds("gina", { sources: ["app:googlecalendar", "memory"] })).toBe(false);
     for (const released of [{ sources: ["app:gmail"] }, { sources: ["app:slack"] }, { classes: ["write" as const] }, { files: true as const }]) expect(holding.holds("ana", released)).toBe(false);
     expect(facts.holds("ana", { sources: ["app:googlecalendar"] })).toBe(false);
   });
@@ -51,6 +53,7 @@ describe("what the link rules learn from the server", () => {
   it("has no groups yet, and holds nothing released until the doors exist", () => {
     expect(facts.leadsGroup("gina", "sales")).toBe(false);
     expect(facts.groupHasCoordinator("sales")).toBe(false);
+    expect(facts.botGroup("stock")).toBeNull();
     expect(facts.holds("ana", {})).toBe(true);
     expect(facts.holds("ana", { sources: ["calendar"] })).toBe(false);
   });
@@ -66,7 +69,7 @@ describe("what the link rules learn about groups", () => {
   ]);
   const asked: string[] = [];
   const grouped = linkFacts({
-    people, bot: (id) => bots[id] as never, org: { read: () => ({ units, people: members }) },
+    people, bot: (id) => bots[id] as never, org: { read: () => ({ units, people: members, coordinators: new Map() }) },
     manages: { managesBot: () => false, managesUnit: (key, unitId) => { asked.push(unitId); return key === everyone[2]!.key; } },
   });
 
@@ -86,8 +89,43 @@ describe("what the link rules learn about groups", () => {
     expect(facts.leadsGroup("gina", "sales")).toBe(false);
   });
 
+  // Who reads a group link's exchange: the groups' own answer to who is responsible, never `managesUnit`, which
+  // a permission also satisfies.
+  it("takes who answers for a group from the responsibility alone", () => {
+    const responds: string[] = [];
+    const answering = linkFacts({
+      people, bot: (id) => bots[id] as never, org: { read: () => ({ units, people: members, coordinators: new Map() }) },
+      manages: { managesBot: () => true, managesUnit: () => true, respondsFor: (key, unitId) => { responds.push(unitId); return key === everyone[2]!.key; } },
+    });
+    expect([answering.answersFor("gina", "north"), answering.answersFor("ana", "north"), answering.answersFor("gina", "old"), answering.answersFor("nobody", "north")]).toEqual([true, false, false, false]);
+    expect(responds).toEqual(["north", "north"]);
+    expect(grouped.answersFor("gina", "sales")).toBe(false);
+  });
+
   // Passing the responsibles to the rules widens nothing for who manages nothing.
   it("answers who manages a bot as before for anyone the groups do not name", () => {
     for (const bot of ["billing", "stock", "mine", "gone"]) for (const id of ["ana", "bruno", "gina"]) expect(grouped.managesBot(id, bot), `${id} ${bot}`).toBe(facts.managesBot(id, bot));
+  });
+});
+
+describe("what the link rules learn about a group's bots", () => {
+  const unit = (id: string, archived = false) => [id, { id, parentId: null, name: id, label: "", defaultLevel: "chat" as const, archived }] as const;
+  const units = new Map([unit("sales"), unit("north"), unit("old", true)]);
+  const grouped: Record<string, object> = {
+    lead: { id: "lead", unitId: "sales" }, clerk: { id: "clerk", unitId: "sales" }, hidden: { id: "hidden", unitId: "north", hidden: true },
+    past: { id: "past", unitId: "old" }, mine: { id: "mine", unitId: "sales", defaultBot: { person: "ana@acme.test" } },
+  };
+  // North's coordinator is a hidden bot, and Old's group is archived.
+  const coordinators = new Map([["sales", "lead"], ["north", "hidden"], ["old", "past"]]);
+  const known = linkFacts({ people, bot: (id) => grouped[id] as never, org: { read: () => ({ units, people: new Map(), coordinators }) } });
+
+  it("puts a shared bot in its own living group and says whether it coordinates it", () => {
+    expect(known.botGroup("lead")).toEqual({ id: "sales", coordinates: true });
+    expect(known.botGroup("clerk")).toEqual({ id: "sales", coordinates: false });
+    expect([known.botGroup("mine"), known.botGroup("hidden"), known.botGroup("past"), known.botGroup("nope")]).toEqual([null, null, null, null]);
+  });
+
+  it("counts a coordinator only while the bot is there, in that group", () => {
+    expect([known.groupHasCoordinator("sales"), known.groupHasCoordinator("north"), known.groupHasCoordinator("old")]).toEqual([true, false, false]);
   });
 });

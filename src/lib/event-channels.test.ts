@@ -72,7 +72,7 @@ it("the sample note says how old the sample is and how many events it saw", () =
 it("has words for all that can be missing to turn a channel on", () => {
   const every: Record<ReadinessCode, true> = {
     "no-secret": true, "no-call-secret": true, "author-inactive": true, "author-lacks-permission": true, "slot-empty": true, "slot-group": true, "bot-off": true, "bot-personal": true,
-    "author-lacks-access": true, "need-missing": true, "need-asks": true, "author-lacks-trust": true,
+    "author-lacks-access": true, "owner-gone": true, "author-lacks-group": true, "need-missing": true, "need-asks": true, "author-lacks-trust": true,
   };
   for (const code of Object.keys(every) as ReadinessCode[]) expect(lackText({ code, slot: "main" }, () => "Ana"), code).not.toBe("Something in “main” isn't ready.");
 });

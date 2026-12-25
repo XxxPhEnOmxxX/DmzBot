@@ -2,8 +2,9 @@
 // what was said over it.
 import type { LinkAbility, LinkPolicy, LinkStanding } from "./agent-link.ts";
 
-/** What the web may do to a link: only to one that asks a shared bot, and only who manages it (Q793). */
-export type LinkWebAction = "pause" | "resume" | "end";
+/** What the web may do to a link (Q793). Between a shared bot and who asks it, its manager pauses, resumes and undoes;
+ * between two groups' bots, who leads an end also accepts and limits, and who administers approves. */
+export type LinkWebAction = "accept" | "approve" | "limit" | "pause" | "resume" | "end";
 
 export interface LinkViewEnd {
   /** A person's own agent is named as the person, and carries no bot id. */
@@ -14,6 +15,9 @@ export interface LinkViewEnd {
   mine: boolean;
   /** A group's people the viewer is one of. */
   member?: true;
+  groupId?: string;
+  /** Which of the group enters. */
+  scope?: "people" | "bots-coordinator" | "bots-all";
 }
 
 export interface LinkView {
@@ -34,10 +38,34 @@ export interface LinkView {
   /** The conversation that answers it, only to who granted it: it is theirs to read. */
   conversation?: { botId: string; threadId: string };
   actions?: LinkWebAction[];
+  /** The viewer may read what was asked and answered: a responsible, of a link between two groups' bots. */
+  exchange?: true;
 }
 
 export interface LinkViews {
   links: LinkView[];
   /** The installation's settings, to who administers. */
   settings?: { policy: LinkPolicy; rounds: number };
+}
+
+/** One request over a link between two groups' bots and the answer written for it. */
+export interface LinkExchange {
+  at: number;
+  request: string;
+  /** Only one that reached who asked. */
+  answer?: string;
+}
+
+/** The terms the web may change on a link between two groups' bots; `days` counts from now. */
+export interface LinkLimit {
+  can?: LinkAbility[];
+  rounds?: number;
+  days?: number;
+}
+
+/** A link from one group's bots to another's: who asks, who answers and whether every bot of both enters. */
+export interface GroupLinkInput extends LinkLimit {
+  fromGroup: string;
+  toGroup: string;
+  allBots?: boolean;
 }

@@ -15,7 +15,7 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-provedores-pelo-b
 | F2b, proteger `providers/` | na `main` | #450 | 2026-12-25 |
 | Provas E2 e E1 | programas entregues; quem roda é o usuário; sem resultado | | |
 | F6, caixa obrigatória | entregue ao orquestrador; entra na junção | | |
-| F7, IA recusada visível | por fazer | | |
+| F7, IA recusada visível | entregue ao orquestrador; entra na junção | | |
 | F8, Claude por token | espera a E2 | | |
 | F9, plano ChatGPT | espera a E1 | | |
 | F10, tela do provedor | por fazer | | |

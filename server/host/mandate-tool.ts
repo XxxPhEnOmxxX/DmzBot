@@ -33,6 +33,7 @@ export interface MandateToolDeps {
   personOf(auth: RequestAuth): string | undefined;
   store: Pick<Store, "messagesFor" | "appendMessage" | "patchMessage">;
 }
+import { dataCleanupOn } from "../data/cleanup.ts";
 
 const NOTHING: Mandate = { classes: [], native: "refused", outside: "refuse" };
 const CLASS_LINES = {
@@ -47,12 +48,15 @@ export function createMandateTool(deps: MandateToolDeps) {
   // ponytail: kept in memory, so a restart expires the open cards; the person asks again.
   const open = new Map<string, Asked>();
 
-  function words(threadId: string, name: string, mandate: Mandate): { title: string; subtitle: string } {
+  function words(threadId: string, name: string, mandate: Mandate, had: Mandate): { title: string; subtitle: string } {
     const line = (key: ServerLineKey, params?: Record<string, string | number>) => serverLine(deps.language(threadId), key, params);
-    const may = [...mandate.classes.map((cls) => line(CLASS_LINES[cls])), ...(mandate.native === "free" ? [line("server.automations.mandate.native")] : [])];
+    const listed = (one: Mandate) => [...one.classes.map((cls) => line(CLASS_LINES[cls])), ...(one.native === "free" ? [line("server.automations.mandate.native")] : [])];
+    const may = listed(mandate), before = listed(had), added = may.filter((one) => !before.includes(one));
+    const adds = before.length && added.length ? `. ${line("server.automations.mandate.adds", { what: added.join(", ") })}` : "";
     const wait = mandate.outside === "wait" ? `. ${line("server.automations.mandate.wait", { hours: Math.ceil((mandate.waitMinutes ?? 24 * 60) / 60) })}` : "";
     const what = may.join(", ") || line("server.automations.mandate.nothing");
-    return { title: line("server.automations.mandate.title", { name }), subtitle: `${line("server.automations.mandate.allows", { name, what })}${wait}` };
+    const tables = mandate.classes.includes("delete") && dataCleanupOn() ? ` ${line("server.automations.mandate.deleteTables")}` : "";
+    return { title: line("server.automations.mandate.title", { name }), subtitle: `${line("server.automations.mandate.allows", { name, what })}${adds}${wait}${tables && `.${tables}`}` };
   }
 
   /** The card of `requestId` can no longer be answered. */
@@ -79,6 +83,9 @@ export function createMandateTool(deps: MandateToolDeps) {
       const item = deps.item(automation), person = turn.actor;
       if (!item || !person || item.createdBy !== person) throw refused("Only the person responsible for this automation gives its mandate.");
       const had = deps.mandates.get(automation) ?? NOTHING;
+      // Security: public pages are given on the person's own route alone; a conversation neither adds nor drops one.
+      const { publicPages: _asked, ...wanted } = mandate;
+      mandate = had.publicPages ? { ...wanted, publicPages: had.publicPages } : wanted;
       if (narrows(mandate, had)) {
         deps.mandates.give(automation, mandate, { person, unattended: true });
         return { is: "applied" };
@@ -93,7 +100,7 @@ export function createMandateTool(deps: MandateToolDeps) {
       open.set(requestId, { person, automation, mandate, had, threadId: turn.threadId });
       deps.store.appendMessage(turn.threadId, {
         role: "bot", kind: "options",
-        card: { requestId, tool: "trigger", ...words(turn.threadId, item.name ?? automation, mandate), options: ["Confirm", "Cancel"], fixedOptions: true, mandateRequest: { automation } },
+        card: { requestId, tool: "trigger", ...words(turn.threadId, item.name ?? automation, mandate, had), options: ["Confirm", "Cancel"], fixedOptions: true, mandateRequest: { automation } },
       });
       return { is: "asks" };
     },

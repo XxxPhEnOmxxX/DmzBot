@@ -1,5 +1,15 @@
 import type { ModelSelection } from "./wire.ts";
 
+/** A new bot made in a group (2026-12-13-11 F6a3b). Set by the server, never by the plan the model writes. */
+export interface TeamSetupGroup {
+  unitId: string;
+  name: string;
+  /** Whose authority put it there: who asked, and the bot's owner. Asked again when the setup applies. */
+  by: string[];
+  approvalMode?: "ask" | "auto";
+  capabilityProfile?: import("./capability-profiles.ts").CapabilityProfileId;
+}
+
 export interface TeamSetupFields {
   name?: string;
   title?: string;
@@ -40,6 +50,7 @@ export interface TeamSetupRequest {
   requesterRevision: string;
   operations: TeamSetupOperation[];
   newTeams: string[];
+  group?: TeamSetupGroup;
   deletion?: { botId: string; name: string; expectedRevision: string };
   result?: TeamSetupResult;
   resumed?: boolean;

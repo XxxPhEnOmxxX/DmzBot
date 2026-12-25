@@ -29,6 +29,7 @@ import { placePath } from "./places.ts";
 import { botEntries } from "./registry-bots.ts";
 import { configEntries } from "./registry-config.ts";
 import { declarationActions, declareChange, DECLARE_ALLOWED, type DeclarationDeps, type DeclarationKeep } from "./registry-declarations.ts";
+import { externalAgentEntries, type ExternalAgentSettingsDeps } from "./registry-external-agents.ts";
 import { networkEntries, type NetworkSettingsDeps } from "./registry-network.ts";
 import { orgEntries } from "./registry-org.ts";
 import { pictureEntries } from "./registry-pictures.ts";
@@ -117,6 +118,8 @@ export interface RegistryDeps {
   declarations: DeclarationDeps;
   /** The agents' internet access, server mode's. */
   network?: NetworkSettingsDeps;
+  /** The agents from outside, server mode's. */
+  externalAgents?: ExternalAgentSettingsDeps;
   /** Set by the person-scoped wrapper in server mode: the profile rows are the asking person's own, and the address is the account's. */
   ownProfile?: true;
 }
@@ -375,7 +378,7 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       "page:overview", ["sandbox", "isolation", "bot box", "bubblewrap"], botSandboxValue),
   ];
 
-  return [...safe, ...providers, engines, ...botEntries(deps, writable), ...pictureEntries(deps, writable), ...configEntries(deps, writable), ...windowEntries(windowPref, (id) => deps.window.read(id)), ...orgEntries(writable), ...(deps.network ? networkEntries(deps.network, writable) : []), ...secret, ...owner];
+  return [...safe, ...providers, engines, ...botEntries(deps, writable), ...pictureEntries(deps, writable), ...configEntries(deps, writable), ...windowEntries(windowPref, (id) => deps.window.read(id)), ...orgEntries(writable), ...(deps.network ? networkEntries(deps.network, writable) : []), ...(deps.externalAgents ? externalAgentEntries(deps.externalAgents, writable) : []), ...secret, ...owner];
 }
 
 function botSandboxValue(): string {
@@ -411,6 +414,8 @@ export function routeBackedRegistry(deps: {
   window: RegistryDeps["window"];
   /** Server mode: the agents' internet access. */
   network?: AgentNetworkSettings;
+  /** Server mode: the agents from outside. */
+  externalAgents?: ExternalAgentSettingsDeps;
   /** Server mode: where each person's own order of the bots is kept. */
   order?: PersonOrder | null;
   /** Server mode: each person's own name, "about you" and photo. */
@@ -453,6 +458,7 @@ export function routeBackedRegistry(deps: {
   const credentialStore = createProviderCredentialStore(DATA_DIR);
   const network = deps.network;
   return createSettingsRegistry(asPerson({
+    ...(deps.externalAgents ? { externalAgents: deps.externalAgents } : {}),
     ...(network ? { network: { ...network, bots: () => deps.store.bots,
       saveBotList: (botId: string, list: string[]) => refusal(callRoute(deps.routes.botPatch, { method: "PATCH", path: `/api/bots/${encodeURIComponent(botId)}`, body: { networkAllow: list.length ? list : null }, auth })) } } : {}),
     cfg: deps.cfg, bots: () => deps.store.bots, profileOff: deps.profileOff, sections: () => deps.store.sections, credentials: deps.credentials, window: deps.window,

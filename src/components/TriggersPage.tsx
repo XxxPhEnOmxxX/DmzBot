@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { askMandate } from "@/components/mandate/MandateDialog";
 import { Pause, Play, Plus, Search, Zap } from "lucide-react";
 
 import { automationsFrom, automationSentence, automationStatus, orderAutomations, runAwaitingAnswer, runLine, statusLine, type Automation } from "@/lib/automations";
@@ -30,6 +31,7 @@ import { usePausedByAll } from "./automations/paused-by-all";
 import { FlowEditor } from "./event-channels/FlowEditor";
 import { ChannelPanel } from "./event-channels/ChannelPanel";
 import { ChannelsSection } from "./event-channels/ChannelsSection";
+import { ExternalAgentsMine } from "./mandate/ExternalAgentsMine";
 import { RoutineEditor } from "./RoutineCalendarPage";
 import { Select } from "./Select";
 import { Switch } from "./SettingsPrimitives";
@@ -108,8 +110,9 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const openChannel = view === "list" ? entry.channels.find(({ id }) => id === openId) ?? null : null;
   const mayCreate = useCan("webhooks.create") === true, [flow, setFlow] = useState<{ channel: string | null; created?: boolean; testing?: boolean } | null>(null);
   const [asked, setAsked] = useState<{ id: string; to: ChannelTarget } | null>(null);
-  const switchChannel = async ({ id, state: now, wasOn, revision }: ChannelView) => {
+  const switchChannel = async ({ id, name, state: now, wasOn, revision }: ChannelView) => {
     const to = now !== "paused" ? "paused" : wasOn ? "on" : "watching";
+    if (to !== "paused" && !(await askMandate(id, name))) return;
     // The panel asks again, and shows what the server answers: something to confirm, or what is missing.
     try { await api(`/api/event-channels/${id}/state`, { method: "POST", body: JSON.stringify({ to, revision }) }); }
     catch { setOpenId(id); setAsked({ id, to }); }
@@ -122,7 +125,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const editApp = editing?.kind === "app" ? appTriggers.triggers.find((trigger) => trigger.id === editing.id) : undefined;
 
   if (flow) return (
-    <FlowEditor key={flow.channel ?? "new"} channel={flow.channel} created={flow.created} testing={flow.testing} bots={visibleBots.map(({ id, name, defaultBot }) => ({ id, name, ...(defaultBot?.person ? { personal: true } : {}) }))} teams={entry.departments.filter(({ name }) => visibleBots.some((bot) => bot.section?.trim() === name))} onClose={() => setFlow(null)}
+    <FlowEditor key={flow.channel ?? "new"} channel={flow.channel} created={flow.created} testing={flow.testing} bots={visibleBots.map(({ id, name, defaultBot }) => ({ id, name, ...(defaultBot?.person ? { personal: true } : {}) }))} teams={entry.departments.filter(({ name }) => visibleBots.some((bot) => bot.section?.trim() === name))} groups={entry.groups} onClose={() => setFlow(null)}
       onSaved={({ id }, testing) => { setOpenId(id); if (flow.channel === null) setFlow({ channel: id, created: true, testing }); void entry.reload(); }} />
   );
   return (
@@ -226,7 +229,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
                           {!!automation.noStartStreak && <div className="mt-1 text-[13px] text-warning" data-automation-no-start="">{t("routines.noStartStreak", { count: automation.noStartStreak })}</div>}
                           {!open && actions.error && actions.errorFor?.endsWith(`:${automation.id}`) && <p role="alert" className="mt-1 text-[12px] text-danger">{actions.error}</p>}
                         </div>
-                        {status.state !== "done" && <Switch checked={automation.enabled} disabled={actions.busy === `toggle:${automation.id}` || actions.busy === SET_ALL_BUSY} aria-label={t("automations.toggle", { name: automation.name })} onClick={() => { setAll.forget(automation.id); void actions.toggle(automation); }} className="relative z-10 mt-0.5 shrink-0" />}
+                        {status.state !== "done" && !(automation.contentHidden && automation.pausedReason) && <Switch checked={automation.enabled} disabled={actions.busy === `toggle:${automation.id}` || actions.busy === SET_ALL_BUSY} aria-label={t("automations.toggle", { name: automation.name })} onClick={() => { setAll.forget(automation.id); void actions.toggle(automation); }} className="relative z-10 mt-0.5 shrink-0" />}
                       </li>
                     );
                   })}
@@ -237,6 +240,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
               )}
               {!open && actions.error && !listed.some((automation) => actions.errorFor?.endsWith(`:${automation.id}`)) && <p role="alert" className="mt-3 text-[12px] text-danger">{actions.error}</p>}
               <ChannelsSection channels={channels} status={entry.status} openId={openId} botName={channelBotName} onRetry={() => void entry.reload()} onOpen={setOpenId} onSwitch={(channel) => void switchChannel(channel)} onNew={mayCreate ? () => setFlow({ channel: null }) : undefined} onImported={({ id }) => { setOpenId(id); void entry.reload(); }} />
+              <ExternalAgentsMine />
             </div>
           </div>
         )}

@@ -60,7 +60,7 @@ export type {
 export type { GroupTask as GroupTaskRecord, BotProject as BotProjectRecord } from "../shared/wire.ts";
 export type { InstalledPlaybook, InstalledPackageMetadata, MascotColor, MascotExpression } from "../shared/wire.ts";
 
-export type Message = WireMessage & { /** The turn an attach_file line was sent in; never makes it that turn's reply. */ sentInTurn?: string };
+export type Message = WireMessage & { /** The turn an attach_file line was sent in; never makes it that turn's reply. */ sentInTurn?: string; /** On a request line of a link's conversation: the answer reached who asked. */ deliveredBack?: true };
 
 export interface GroupPackageStamp {
   installId: string;
@@ -69,8 +69,8 @@ export interface GroupPackageStamp {
   parts: Record<RoomPart, PartPair>;
 }
 
-export type GroupRecord = Omit<WireGroup, "working" | "usage"> & { /** The person key of who created the room (server only): they may delete it. */ createdBy?: string; installedPackage?: GroupPackageStamp };
-export type GroupWirePrivateKeys = "createdBy" | "installedPackage";
+export type GroupRecord = Omit<WireGroup, "working" | "usage"> & { /** A group's room (unit-rooms.ts): the group of people it follows. */ unitId?: string; /** The person key of who created the room (server only): they may delete it. */ createdBy?: string; installedPackage?: GroupPackageStamp };
+export type GroupWirePrivateKeys = "createdBy" | "installedPackage" | "unitId";
 export type GroupWireProjection = Omit<GroupRecord, GroupWirePrivateKeys> & Pick<WireGroup, "usage"> & { working: boolean };
 export type GroupWireProjectionIsExact = AssertExact<WireGroup, GroupWireProjection> & AssertSameKeys<WireGroup, GroupWireProjection>;
 export const groupWireProjectionIsExact: GroupWireProjectionIsExact = true;
@@ -784,7 +784,7 @@ export class Store {
     setup?: {
       bulletin?: string;
       defaultResponder?: GroupDefaultResponder;
-      completed?: boolean; id?: string; threadId?: string; defaultKind?: GroupRecord["defaultKind"]; crossDepartment?: boolean;
+      completed?: boolean; id?: string; threadId?: string; defaultKind?: GroupRecord["defaultKind"]; unitId?: string; crossDepartment?: boolean;
     },
   ): GroupRecord {
     this.rememberSections([section]);
@@ -803,7 +803,7 @@ export class Store {
       createdAt,
       dm: dm || undefined,
       busyBotId: null,
-      section, ...(setup?.defaultKind ? { defaultKind: setup.defaultKind } : {}), ...(setup?.crossDepartment ? { crossDepartment: true } : {}),
+      section, ...(setup?.defaultKind ? { defaultKind: setup.defaultKind } : {}), ...(setup?.unitId ? { unitId: setup.unitId } : {}), ...(setup?.crossDepartment ? { crossDepartment: true } : {}),
     };
     if (!dm) {
       group.tasks = [{ threadId, title: UNTITLED_TASK, createdAt, updatedAt: createdAt }];
@@ -1329,7 +1329,7 @@ export class Store {
         next = { id: operation.botId, threadId: operation.threadId, name: operation.fields.name,
           title: "", description: "", soul: "", notifications: true, color: rotationColor(nextBots.length), avatarId: pickAvatarId(nextBots), unread: false,
           resumeCursors: {}, createdAt, ...operation.fields, modelSelection,
-          ...(newBotApproval ? { approvalMode: newBotApproval } : {}), autoApprove: newBotApproval === "auto",
+          ...(newBotApproval ? { approvalMode: newBotApproval } : {}), autoApprove: newBotApproval === "auto", ...(request.group ? { unitId: request.group.unitId, ...(request.group.capabilityProfile ? { capabilityProfile: request.group.capabilityProfile } : {}) } : {}),
           ...sharedAsMaker(chief),
           // A Chief's new specialist reports to the Chief's own person.
           ...(botOwner(chief) ? { createdBy: botOwner(chief)! } : {}),

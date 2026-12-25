@@ -74,7 +74,7 @@ const AGENTS: Record<string, Rule> = {
   event_flow: by({ ...actions(null, "guide", "list", "read", "test", "sample"), ...actions("write", "change", "turn_on", "pause"), delete: "delete" }),
   workflow_edit: by(actions("write", "add_case", "remove_case", "set_when", "undo")),
   skill_manage: by({ ...actions("write", "create", "update", "patch", "rename", "import", "enable", "disable", "batch"), teammates: "grant-access", delete: "delete" }),
-  mcp_server: by({ list: null, ...actions("write", "add", "update", "enable", "disable", "restart", "test", "sign_in", "sign_out"), remove: "delete", ...actions("grant-access", "release", "withdraw", "release_address", "withdraw_address") }),
+  mcp_server: by({ ...actions(null, "list", "tools"), ...actions("write", "classify", "add", "update", "enable", "disable", "restart", "test", "sign_in", "sign_out"), remove: "delete", ...actions("grant-access", "release", "withdraw", "release_address", "withdraw_address") }),
   app_settings: by({
     ...actions(null, "find", "get", "places", "about", "doctor", "theme", "theme_history", "show_card"),
     ...actions("write", "set", "set_theme", "add_theme_asset", "undo_theme"),
@@ -134,7 +134,7 @@ function groupsClass(operations: unknown[]): ActionClass {
 function ownClass(rule: Rule, tool: string, args: unknown): Answer {
   if (tool === "group_setup") {
     const operations = field(args, "operations");
-    return Array.isArray(operations) && operations.some((one) => field(one, "op") !== "get_group_context") ? groupsClass(operations) : null;
+    return Array.isArray(operations) && operations.some((one) => !["get_group_context", "get_group_defaults"].includes(String(field(one, "op")))) ? groupsClass(operations) : null;
   }
   // Asking for a public link is asking to send the page out; the person still confirms the link itself.
   if (tool === "publish_page" && field(args, "visibility") === "public") return "send-pay";
@@ -176,6 +176,10 @@ function split(tool: string, server: string | undefined): { tool: string; server
   const prefixed = /^mcp__(.+?)__(.+)$/.exec(tool) ?? /^mcp_(agents|email|data|browser|computer|composio|own_apps)_(.+)$/.exec(tool);
   return prefixed ? { server: prefixed[1]!, tool: prefixed[2]! } : { server, tool };
 }
+
+/** A tool of a person's own server, whatever it is called: a name copying one of DmzBot's, or a connector's, buys nothing. */
+export const classOfOwnServerTool = (server: string, tool: string, declared: ClassOfCall["declared"]): ActionClass | null =>
+  namedClass(`mcp__${server}__${tool}`, declared);
 
 export function classOf(call: ClassOfCall): ActionClass | null {
   if (call.override) return call.override === "read" ? null : call.override;

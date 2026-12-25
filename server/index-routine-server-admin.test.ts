@@ -19,6 +19,7 @@ describe("a routine's turn in server mode", () => {
     let runId = "";
     try {
       rmSync(fakeClaudeDump, { force: true });
+      expect((await api("PUT", `/api/automations/${routine.id}/mandate`, { classes: ["write"], native: "refused", outside: "refuse" })).status).toBe(200);
       runId = (await api("POST", `/api/routines/${routine.id}/run`)).body.run.id;
       let threadId = "";
       await expect.poll(async () => {

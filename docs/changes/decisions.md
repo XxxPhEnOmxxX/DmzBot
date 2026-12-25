@@ -2649,6 +2649,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeito:**
   - o nome, o prompt, a agenda e o estado da rotina deixam de aparecer aos colegas que usam o mesmo bot; o autor sempre a vê, e quem tem `bots.manage` continua podendo pausá-la ou assumi-la;
   - as execuções seguem só do autor (2026-12-17-39), e as rotinas de sala não mudam.
+- **Emenda (2026-12-24, 2026-12-13-10, [ADR 0027](../architecture/decisions/0027-quem-ve-cada-automacao.md)):** quem tem `bots.manage` deixa de receber o nome com o prompt: recebe o resumo (nome, quando roda, autor e estado), continua podendo pausar, apagar e assumir, e só lê as instruções depois de assumir.
 
 <a id="logins-do-navegador-por-pessoa"></a>
 

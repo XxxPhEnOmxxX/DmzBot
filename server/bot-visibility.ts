@@ -25,6 +25,8 @@ export interface ThreadAudiences {
   /** Whether this person is active in the directory now, read on each call: a deactivated person's own DmzBot is then
    * configured, never read, by whoever manages bots. Absent: every person counts as active. */
   ownerActive?(person: string): boolean;
+  /** The name a person chose, for a summary to say whose it is; never made from their address. Null: none, or gone. */
+  nameOf?(person: string): string | null;
   /** A bot's conversation as this person has read it: its unread mark and read line their own (host/room-reads.ts). */
   ownTask?<T extends { threadId: string; unread?: boolean; lastReadMessageId?: string }>(task: T): T;
   /** The person whose private chat a routine lives in (routine-home.ts), else null. */
@@ -39,7 +41,7 @@ export type RoutineRef = { id?: unknown; botId?: unknown; groupId?: unknown; nam
 
 /** `all`: every bot and room. `person` and `manages` are server mode's: the signed-in person's key, and that they hold bots.manage, which gives the
  * settings of every bot and no conversation. */
-export type Viewer = { kind: "all"; email?: string } | { kind: "member"; email?: string; person?: string; manages?: true };
+export type Viewer = { kind: "all"; email?: string } | { kind: "member"; email?: string; person?: string; manages?: true; org?: true };
 
 export const SEES_EVERYTHING: Viewer = { kind: "all" };
 const LOST_PERSON = memberAudience(BOT_MANAGERS_KEY);
@@ -195,6 +197,7 @@ export function roomFeeds(memberVisibilities: readonly unknown[], botVisibility:
 
 export interface VisibilityBot extends AccessBot {
   id: string;
+  unitId?: string;
   threadId: string;
   section?: string;
   avatarUrl?: string | null;
@@ -276,6 +279,11 @@ export class VisibleSet {
     const bot = this.audiences ? this.bots.get(id) : undefined;
     if (!bot) return "chat";
     return this.sharedLevel(bot, this.viewer);
+  }
+
+  /** The group the bot is in, for who reads the groups (a signed-in person, never a script's token). */
+  groupOf(id: string): string | undefined {
+    return this.viewer.kind === "member" && this.viewer.org ? this.bots.get(id)?.unitId : undefined;
   }
 
   /** The person answers for the bot's group, asked of the structure as it is now: it gives the settings, never a conversation. */
@@ -442,6 +450,10 @@ export class VisibleSet {
     return typeof person === "string" && person === this.audiences?.person;
   }
 
+  authorName(person: unknown): string | undefined {
+    return typeof person === "string" ? this.audiences?.nameOf?.(person) ?? undefined : undefined;
+  }
+
   private ownDmzBot(botId: unknown): boolean {
     const bot = typeof botId === "string" ? this.bots.get(botId) : undefined;
     return Boolean(bot && defaultBotPerson(bot));
@@ -479,13 +491,6 @@ export class VisibleSet {
   /** Whether a webhook or app trigger is in this person's lists. */
   automationShown(item: RoutineRef): boolean {
     return this.automationLevel(item) !== "none";
-  }
-
-  /** Whether its mandate and follow-up reach this person, which still carry content. */
-  // ponytail: as before the summary (whole, or bots.manage); 13-10 F6 makes the follow-up answer each level.
-  followedUp(item: RoutineRef): boolean {
-    const level = this.automationLevel(item);
-    return level === "full" || (level === "summary" && this.viewer.kind === "member" && this.viewer.manages === true);
   }
 
   /** The same for a routine; a run is shown only to who sees its automation whole. */
@@ -621,7 +626,8 @@ function withLevel<T extends object>(bot: T, visible: VisibleSet): T {
   if (typeof record.id !== "string") return bot;
   const yourAccess = visible.level(record.id);
   const { access: _access, ...rest } = record;
-  const audience = { ...(visible.responsibleFor(record.id) ? { yourManage: true as const } : {}), ...(visible.reads(record.id) ? {} : { settingsOnly: true as const }), ...(isRestricted(record.visibility) ? { onlyPeopleAdded: true as const } : {}), ...(visible.departmentShared(record.id) ? { departmentShared: true as const } : {}), ...(visible.departmentPlusPeople(record.id) ? { departmentPlusPeople: true as const } : {}) };
+  const unitId = visible.groupOf(record.id);
+  const audience = { ...(unitId ? { unitId } : {}), ...(visible.responsibleFor(record.id) ? { yourManage: true as const } : {}), ...(visible.reads(record.id) ? {} : { settingsOnly: true as const }), ...(isRestricted(record.visibility) ? { onlyPeopleAdded: true as const } : {}), ...(visible.departmentShared(record.id) ? { departmentShared: true as const } : {}), ...(visible.departmentPlusPeople(record.id) ? { departmentPlusPeople: true as const } : {}) };
   return (yourAccess === "edit" ? { ...rest, access: accessOf(record), yourAccess, ...audience } : { ...rest, yourAccess, ...audience }) as T;
 }
 
@@ -892,7 +898,7 @@ export function webhookVisible(value: RoutineRef, visible: Pick<VisibleSet, "eve
 /** A webhook or app trigger as one person is sent it: when someone else made it, without what went wrong or came in,
  * and without the id of a conversation they may not read. The same object when it is theirs. */
 export function automationForViewer<T extends RoutineRef>(item: T, visible: VisibleSet): T {
-  if (summarized(item, visible)) return automationSummary(item);
+  if (summarized(item, visible)) return summaryOf(item, visible);
   if (!visible.anothersRoutine(item)) return item;
   const shown = { ...item } as Record<string, unknown> & { problem?: { text?: string }; remote?: { error?: string } };
   delete shown.verificationSample;
@@ -900,6 +906,12 @@ export function automationForViewer<T extends RoutineRef>(item: T, visible: Visi
   if (shown.remote?.error !== undefined) { const { error: _error, ...remote } = shown.remote; shown.remote = remote; }
   for (const key of ["sourceThreadId", "preferredThreadId", "lastReportedThreadId"] as const) if (typeof shown[key] === "string" && visible.hides(shown[key] as string)) delete shown[key];
   return shown as T;
+}
+
+/** The summary, saying whose it is by name. */
+function summaryOf<T extends RoutineRef>(item: T, visible: VisibleSet): T {
+  const authorName = visible.authorName(item.createdBy);
+  return { ...automationSummary(item), ...(authorName ? { authorName } : {}) };
 }
 
 /** Whoever doesn't see one whole gets its summary. A room's is whole or nothing, and its callers ask for the room. */
@@ -933,7 +945,7 @@ const AUTHORS_ONLY = ["checkTrouble", "scriptRun"] as const;
  * routine opened for its results), and, when someone else made it, without its error text. The same object when nothing
  * is left out. */
 export function routineForViewer<T extends RoutineRef & { checkTrouble?: unknown; scriptRun?: unknown }>(routine: T, visible: VisibleSet): T {
-  if (summarized(routine, visible)) return automationSummary(routine);
+  if (summarized(routine, visible)) return summaryOf(routine, visible);
   const theirs = visible.anothersRoutine(routine) ? AUTHORS_ONLY.filter((key) => routine[key] !== undefined) : [];
   if (!visible.filtersThreads && !theirs.length) return routine;
   const hidden = [...theirs, ...(["sourceThreadId", "resultsThreadId"] as const).filter((key) => typeof routine[key] === "string" && visible.hides(routine[key] as string))];

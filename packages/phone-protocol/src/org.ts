@@ -23,6 +23,8 @@ export interface OrgUnitView {
   people?: OrgPerson[];
   /** The bot that coordinates it, for who manages the group or the structure. */
   coordinatorId?: string;
+  /** This person may open the group\'s room. */
+  room?: true;
 }
 
 export interface OrgView {
@@ -46,9 +48,13 @@ export type OrgOperation =
   | { op: "archive_group"; group: string }
   | { op: "add_person"; group: string; person: string; role?: OrgRole }
   | { op: "remove_person"; group: string; person: string }
+  /** Back to the text the last change of a group's context replaced. */
+  | { op: "undo_group_context"; group: string; before?: string }
   /** A group's whole context (Q788); `before` marks the text the card showed, set by the server. */
+  | { op: "set_group_defaults"; group: string; defaults: UnitDefaults; before?: string }
   | { op: "set_group_context"; group: string; text: string; before?: string }
   /** `group` is where the bot goes, or "none" to take it out; `subgroups` opens it to the groups under that one. */
+  | { op: "set_coordinator"; group: string; bot: string }
   | { op: "move_bot"; bot: string; group: string; subgroups?: boolean };
 
 /** A bot's card about the groups: waiting for the yes of who asked, or the receipt of what applied at once. */
@@ -64,4 +70,12 @@ export interface OrgRequestCard {
   undo?: OrgOperation[];
   version?: number;
   result?: { state: "applied" | "denied" | "failed"; error?: string };
+}
+
+/** What a new bot of a group starts with (2026-12-13-11 F6a3). */
+export interface UnitDefaults {
+  modelSelection?: { instanceId: string; model: string; effort?: "low" | "medium" | "high" | "max" | "xhigh" };
+  approvalMode?: "ask" | "auto";
+  soul?: string;
+  capabilityProfile?: import("./capability-profiles.ts").CapabilityProfileId;
 }

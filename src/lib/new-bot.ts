@@ -7,7 +7,7 @@ import type { BotSource } from "./analytics-allowlist";
 import { BotCreationDraft } from "./bot-creation-draft";
 import { serverDenies } from "./use-permission";
 import { isBotLimitRefusal, showCreatedPaused } from "./bot-limit";
-import { createConfiguredBot } from "./create-configured-bot";
+import { createConfiguredBot, turnOnRoutines } from "./create-configured-bot";
 import { t } from "./i18n";
 import { botCreated } from "./product-events";
 
@@ -71,16 +71,22 @@ export function audiencePlacement(audience: NewBotAudience, department: string |
  * after the bot exists. A person without server.manage in server mode may not read the host's New
  * bot defaults: the host applies them to an empty request. Auto on this computer needs the person's own OK, so a bot whose defaults ask for it starts on Ask.
  * `name`: the person's own choice, in place of a suggested one. */
+/** A bot made with the server's own defaults: the routines it arrives with are turned on only once their mandates are chosen. */
+async function postBot(body: Record<string, unknown>, request: typeof api) {
+  const made = await request<{ bot: Bot; paused?: true; routinesToTurnOn?: Array<{ id: string; name: string }> }>("/api/bots", { method: "POST", body: JSON.stringify(body) });
+  return { ...made, warnings: await turnOnRoutines(made.routinesToTurnOn ?? [], request) };
+}
+
 async function createNewBot(section: string | undefined, bots: readonly Bot[], team: TeamPeople | null, request: typeof api,
   { name, chosen, template: read }: { name?: string; chosen?: Placement; template?: NewBotDefaults } = {}) {
   if (serverDenies("bots.manage")) {
-    const { bot, paused } = await request<{ bot: Bot; paused?: true }>("/api/bots", { method: "POST", body: JSON.stringify(name ? { name } : {}) });
-    return { bot, warnings: [] as string[], startsOnAsk: false, ...(paused ? { paused } : {}) };
+    const { bot, paused, warnings } = await postBot(name ? { name } : {}, request);
+    return { bot, warnings, startsOnAsk: false, ...(paused ? { paused } : {}) };
   }
   if (team?.admin === false) {
-    const made = await request<{ bot: Bot; paused?: true }>("/api/bots", { method: "POST", body: JSON.stringify(name ? { name } : {}) });
+    const made = await postBot(name ? { name } : {}, request);
     let bot = made.bot;
-    const warnings: string[] = [];
+    const warnings = made.warnings;
     try {
       if (chosen?.section) {
         const moved = await request<{ bots?: Bot[] }>(`/api/sidebar-sections/bots?section=${encodeURIComponent(chosen.section)}`, { method: "PUT", body: JSON.stringify({ addBotIds: [bot.id], removeBotIds: [] }) });
@@ -94,8 +100,8 @@ async function createNewBot(section: string | undefined, bots: readonly Bot[], t
   }
   const placed = chosen ?? (section === undefined ? {} : { section });
   if (!readsDefaults()) {
-    const { bot, paused } = await request<{ bot: Bot; paused?: true }>("/api/bots", { method: "POST", body: JSON.stringify({ ...placed, ...(name ? { name } : {}) }) });
-    return { bot, warnings: [] as string[], startsOnAsk: false, ...(paused ? { paused } : {}) };
+    const { bot, paused, warnings } = await postBot({ ...placed, ...(name ? { name } : {}) }, request);
+    return { bot, warnings, startsOnAsk: false, ...(paused ? { paused } : {}) };
   }
   const template = read ?? await defaultsTemplate(request);
   template.profile.name = name ?? freeName(template.profile.name!, bots);

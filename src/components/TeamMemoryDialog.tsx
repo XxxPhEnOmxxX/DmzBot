@@ -155,11 +155,11 @@ export function TeamMemoryDialog({ section, unit, label, onClose }: { section: s
             <div className="flex items-center gap-2">
               <Brain size={19} className="text-accent" />
               <h2 id="team-memory-title" className="text-[20px] font-semibold tracking-[-0.01em] text-ink">
-                {t("teamMemory.title", { name: label })}
+                {t(unit ? "teamMemory.groupTitle" : "teamMemory.title", { name: label })}
               </h2>
             </div>
             <p className="mt-1.5 max-w-[560px] text-[13px] leading-relaxed text-ink-secondary">
-              {t("teamMemory.description")}
+              {t(unit ? "teamMemory.groupDescription" : "teamMemory.description")}
             </p>
           </div>
           <button
