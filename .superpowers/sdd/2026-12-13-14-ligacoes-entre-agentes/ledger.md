@@ -119,6 +119,17 @@
 - [2026-12-25] L6b agenda: criar evento por ligação (branch `dev/2026-12-13-14-agenda`, a integrar).
 - [2026-12-25] L6b apagar: classe delete por ligação, só o reversível (branch `dev/2026-12-13-14-apagar`, a integrar).
 - 2026-12-25 L12b (tela do histórico e contagem): branch dev/2026-12-13-14-l12b (exec-g3). Fecha os três critérios sem dono.
+
+## L6c — arquivo na resposta por ligação (2026-12-25)
+
+- Escrita sem cartão só na pasta do turno (`writeFolder` → regra `Edit(//pasta/**)` em `drivers/claude.ts`), `attach_file` como única ferramenta (`DMZ_ONLY_TOOLS`), rota do anexo aberta em `opensRoute` enquanto a ligação vale; arquivo só da pasta, sem link simbólico nem segundo nome.
+- `withheld` em `server/index.ts`: o resultado de uma ligação atravessa entre conversas privadas enquanto a ligação vale.
+- O aviso de onde escrever vai no texto do turno, não no prompt de sistema.
+- Não conferido: Claude Code real; Codex sem anexo (limite declarado).
+## L6b2 — o que a ligação escreve, na web (2026-12-25)
+
+- `LinkView.writes` (ações e endereços) só para quem concedeu (`server/agent-links/view.ts`); texto na linha da lista (`src/lib/agent-links.ts`). Sem botão (Q793); envios ficam no histórico da L12b.
+- Não conferido: aparência em Midnight e Daylight, larga e estreita.
 ## L6g parte 2: arquivos de bot compartilhado (2026-12-25, exec-g4)
 
 - Entregue: liberar pela conversa com o bot, copiar no turno, ver nomes e retirar na lista de ligações.

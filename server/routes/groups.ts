@@ -144,7 +144,7 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
       }
       if (talkedIn) return json(res, 409, { error: "room setup must be finished before the first message" });
 
-      const patch: Partial<Pick<GroupRecord, "cwd" | "defaultResponder" | "bulletin" | "setupCompletedAt" | "setupSkippedAt">> = {};
+      const patch: Partial<Pick<GroupRecord, "cwd" | "defaultResponder" | "bulletin" | "setupCompletedAt" | "setupSkippedAt" | "responderChosen">> = {};
       if (body.action === "complete") {
         const checked = validateBotCwd(body.cwd ?? null);
         if (!checked.ok) return json(res, 400, { error: checked.error });
@@ -154,6 +154,7 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
         if (!responder) return json(res, 400, { error: "invalid default responder" });
         patch.cwd = checked.cwd ?? undefined;
         patch.defaultResponder = responder;
+        patch.responderChosen = true;
         patch.bulletin = body.bulletin;
         patch.setupCompletedAt = group.setupCompletedAt ?? Date.now();
       } else {

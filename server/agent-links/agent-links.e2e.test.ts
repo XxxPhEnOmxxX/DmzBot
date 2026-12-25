@@ -1,7 +1,7 @@
 // One person's agent asking another's through a link, on a real server with a fake engine that holds its turns open
 // (2026-12-13-14): the answer is made in a conversation only the granting person reads, with the bot's common knowledge
 // and nothing of theirs, and only the answer's text goes back.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, symlinkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +13,8 @@ import { agentLinkStore } from "../identity/agent-links.ts";
 import { createPeopleDirectory } from "../identity/people-directory.ts";
 import { createPeopleAbout } from "../people-about.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { agentsToolList } from "../drivers/agents-mcp.ts";
+import { HANDOFF_FILES_PER_MESSAGE } from "../host/handoff-files.ts";
 import { linkRecord } from "./fixtures.ts";
 
 type Task = { threadId: string; title: string; busy?: boolean; openedBy?: { kind?: string; linkId?: string } };
@@ -32,6 +34,7 @@ describe("one person's agent asking another's through a link", () => {
   let ids: { ana: string; bruno: string };
   const dir = mkdtempSync(join(tmpdir(), "dmz-agent-links-"));
   const gate = join(dir, "finish");
+  let dataRoot = "";
   const dump = join(dir, "spawn.json");
   const dumps = () => readdirSync(dir).filter((name) => name.startsWith("spawn.json.")).map((name) => join(dir, name))
     .sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs).map((file) => JSON.parse(readFileSync(file, "utf8")) as Dump);
@@ -108,6 +111,7 @@ describe("one person's agent asking another's through a link", () => {
     const brunoKey = server.database((db) => createPeopleDirectory(db).everyone().find((person) => person.id === ids.bruno)!.key);
     const anaKey = server.database((db) => createPeopleDirectory(db).everyone().find((person) => person.id === ids.ana)!.key);
     await server.restart((dataDir) => {
+      dataRoot = dataDir;
       const write = (folder: string, text: string) => {
         mkdirSync(join(dataDir, "workspaces", folder), { recursive: true });
         writeFileSync(join(dataDir, "workspaces", folder, "MEMORY.md"), `# Memory\n\n- ${text}\n`);
@@ -152,8 +156,8 @@ describe("one person's agent asking another's through a link", () => {
     expect(given).toContain(COMMON);
     expect(given).not.toContain(PRIVATE);
     expect(given).not.toContain(PROFILE);
-    expect(Object.keys(attendant.mcpConfig?.mcpServers ?? {}).filter((name) => name !== "ogb")).toEqual([]);
-    // No way to open a topic note: no session_search (no server of ours), and no read outside the turn's own empty folder.
+    expect(Object.keys(attendant.mcpConfig?.mcpServers ?? {}).filter((name) => name !== "ogb")).toEqual(["agents"]);
+    // No way to open a topic note: of our tools only attach_file is listed (no session_search), and no read outside the turn's own empty folder.
     expect(attendant.argv).toContain("--restricted");
     expect(attendant.argv).not.toContain("--add-dir");
     expect(JSON.parse(readFileSync(attendant.argv[attendant.argv.indexOf("--settings") + 1]!, "utf8"))).toMatchObject({ permissions: { blockReadsOutsideWorkingDirectories: true } });
@@ -340,6 +344,85 @@ describe("one person's agent asking another's through a link", () => {
     expect(await copiedFor("TERMS-TWO")).toEqual([]);
     expect((await server.answer("POST", `/api/agent-links/${id}/end`, owner, {}, {})).status).toBe(200);
   }, 240_000);
+
+  describe("a file in the answer", () => {
+    const attending = async (mark: string) => {
+      const asking = await anaAsks(`Get me the file ${mark}`);
+      expect((await asking.hand(`FILE-${mark}: send it as a file`)).status).toBeLessThan(300);
+      const turn = await turnWith(`FILE-${mark}`, (one) => !JSON.stringify(one.prompt).includes("Get me the file"));
+      const env = turn.mcpConfig.mcpServers.agents?.env;
+      expect(env, "the attending turn has no attach_file tool").toBeDefined();
+      const call = async (path: string, body: unknown) => (await fetch(`${env!.DMZ_HARNESS_URL}${path}`, {
+        method: "POST", headers: { authorization: `Bearer ${env!.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify(body),
+      })).status;
+      const folder = join(turn.cwd, readdirSync(turn.cwd)[0]!);
+      const write = (name: string, text = `TEXT-${mark}`) => { writeFileSync(join(folder, name), text); return join(folder, name); };
+      return { asking, turn, folder, call, write, attach: (path: string) => call("/api/internal/attach-file", { path }) };
+    };
+    beforeAll(() => setLink({ state: "active", endedAt: null, endedBy: null }));
+    afterAll(() => setLink({ state: "ended", endedAt: 2, endedBy: ids.bruno }));
+
+    it("is written only in the turn's folder, attached from it, and arrives where it was asked for", async () => {
+      const at = await attending("ONE");
+      expect(at.turn.mcpConfig.mcpServers.agents!.env.DMZ_ONLY_TOOLS).toBe("attach_file");
+      const listed = agentsToolList({ ...at.turn.mcpConfig.mcpServers.agents!.env, DMZ_DEFER_TOOLS: "1" });
+      expect(listed.available.map((tool) => tool.name)).toEqual(["attach_file"]);
+      expect(listed.listed).toEqual([expect.not.objectContaining({ _meta: expect.anything() })]);
+      // In the turn's own text: the folder's name changes every turn, and the system prompt must not.
+      expect(JSON.stringify(at.turn.prompt)).toContain(at.folder);
+      expect(at.turn.systemPrompt).not.toContain(at.folder);
+      const settings = JSON.parse(readFileSync(at.turn.argv[at.turn.argv.indexOf("--settings") + 1]!, "utf8")) as { permissions: { allow?: string[] } };
+      expect(settings.permissions.allow).toEqual([`Edit(/${at.folder}/**)`]);
+      // The tool's route is the only one this opens.
+      expect(await at.call("/api/internal/coordinate-bots", { botIds: [anas.id], message: "x" })).toBe(403);
+      expect(await at.attach(at.write("report-one.txt"))).toBeLessThan(300);
+      at.asking.finish();
+      await turnWith("reply to:");
+      await vi.waitFor(async () => expect(await messages(ana, anas.threadId)).toContain("report-one.txt"), { timeout: 20_000, interval: 200 });
+      expect((await server.answer("GET", `/api/threads/${anas.threadId}/messages`, owner)).status).toBeGreaterThanOrEqual(400);
+    }, 120_000);
+
+    it("never takes a file from outside the turn's own folder, by any path to it", async () => {
+      const at = await attending("TWO");
+      const outside = join(dir, "outside-secret.txt");
+      writeFileSync(outside, "OUTSIDE");
+      const beside = join(at.turn.cwd, "beside.txt");
+      writeFileSync(beside, "BESIDE");
+      symlinkSync(outside, join(at.folder, "soft.txt"));
+      linkSync(outside, join(at.folder, "hard.txt"));
+      for (const path of [outside, beside, "../beside.txt", "soft.txt", "hard.txt"]) expect(await at.attach(path), path).toBeGreaterThanOrEqual(400);
+      rmSync(beside);
+      // The next question waits for this one's answer to be taken up, or it would queue behind it.
+      at.asking.finish();
+      await turnWith("reply to:");
+    }, 120_000);
+
+    it("keeps the hand-off's limit on how many", async () => {
+      const at = await attending("FIVE");
+      const statuses: number[] = [];
+      for (let i = 0; i <= HANDOFF_FILES_PER_MESSAGE; i++) statuses.push(await at.attach(at.write(`part-${i}.txt`, `PART-${i}`)));
+      expect(statuses.filter((status) => status < 300)).toHaveLength(HANDOFF_FILES_PER_MESSAGE);
+      at.asking.finish();
+      await turnWith("reply to:");
+    }, 120_000);
+
+    it.each<[string, () => Partial<ReturnType<typeof linkRecord>>]>([
+      ["ENDED", () => ({ state: "ended", endedAt: 2 })],
+      ["PAUSED", () => ({ toPausedBy: ids.bruno })],
+      ["EXPIRED", () => ({ expiresAt: 1 })],
+    ])("sends nothing once the link is %s on the way", async (mark, change) => {
+      setLink({ state: "active", endedAt: null, endedBy: null });
+      const at = await attending(mark);
+      const name = `gone-${mark.toLowerCase()}.txt`;
+      expect(await at.attach(at.write(name))).toBeLessThan(300);
+      setLink(change());
+      expect(await at.attach(at.write(`late-${name}`, "LATE"))).toBeGreaterThanOrEqual(400);
+      at.asking.finish();
+      await turnWith("no longer allows this");
+      expect(await messages(ana, anas.threadId)).not.toContain(name);
+      expect(readdirSync(join(dataRoot, "task-workspaces", anas.id, anas.threadId), { recursive: true }).map(String).filter((file) => file.endsWith(name))).toEqual([]);
+    }, 120_000);
+  });
 
   it("sends nothing by a link that does not allow the kind of request, or with no link", async () => {
     setLink({ state: "active", endedAt: null, endedBy: null });

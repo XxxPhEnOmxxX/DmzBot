@@ -6,7 +6,7 @@
 import { MAX_VISIBILITY_PEOPLE, audienceEquals, type BotVisibility } from "./bot-visibility.ts";
 import { defaultResponderFor, uniqueRoomName, type RoomAdmission } from "./default-groups.ts";
 import type { GroupRecord, Store } from "./store.ts";
-import { unitReaders } from "./unit-access.ts";
+import { unitReaders, unitStructure } from "./unit-access.ts";
 
 export interface UnitRoomsDeps {
   store(): Pick<Store, "bots" | "groups" | "createGroup" | "patchGroup">;
@@ -45,7 +45,7 @@ export function createUnitRooms(deps: UnitRoomsDeps) {
     if (name === room.name && audienceEquals(floor, room.audienceFloor)
       && memberIds.length === room.memberIds.length && memberIds.every((id, at) => room.memberIds[at] === id)) return false;
     const gone = room.defaultResponder?.kind === "member" && !memberIds.includes(room.defaultResponder.botId);
-    deps.store().patchGroup(room.id, { name, memberIds, audienceFloor: floor, ...(gone ? { defaultResponder: { kind: "auto" } } : {}) });
+    deps.store().patchGroup(room.id, { name, memberIds, audienceFloor: floor, ...(gone ? { defaultResponder: { kind: "auto" }, responderChosen: undefined } : {}) });
     return true;
   }
 
@@ -64,8 +64,10 @@ export function createUnitRooms(deps: UnitRoomsDeps) {
         settle(existing);
         return { group: roomOf(unitId)!, created: false };
       }
+      const lead = unitStructure()?.coordinators?.get(unitId);
       const made = deps.store().createGroup(nameOf(unit.name), memberIds, false, undefined, {
-        completed: true, defaultKind: "unit", unitId, defaultResponder: defaultResponderFor(bots),
+        completed: true, defaultKind: "unit", unitId,
+        defaultResponder: bots.some((bot) => bot.id === lead) ? { kind: "member", botId: lead! } : defaultResponderFor(bots),
       });
       deps.store().patchGroup(made.id, { audienceFloor: floorOf(unitId) });
       return { group: roomOf(unitId)!, created: true };
