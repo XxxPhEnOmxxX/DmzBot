@@ -11,6 +11,7 @@ import { forgetIdentity, reloadIdentity } from "@/identity/use-identity";
 import { setLocale } from "@/lib/i18n";
 import { buttonText, byLabel, scriptFetch, settle, typeInto, type Scripted } from "@/testing/identity-dom";
 import type { Permission } from "../../../shared/identity/permissions";
+import { ADDRESS_USES, type AddressUse } from "../../../shared/internal-addresses";
 
 let host: HTMLDivElement;
 let root: Root;
@@ -31,7 +32,7 @@ async function mount(permissions: Permission[], script: Scripted[]) {
   return sent;
 }
 
-const list = (use: "apps" | "browser") => host.querySelector<HTMLElement>(`[data-address-list="${use}"]`)!;
+const list = (use: AddressUse) => host.querySelector<HTMLElement>(`[data-address-list="${use}"]`)!;
 const button = (scope: ParentNode, name: string) => scope.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
 const click = async (element: HTMLElement | null) => { flushSync(() => element!.click()); await settle(); };
 const submit = async (form: HTMLFormElement) => { flushSync(() => form.requestSubmit()); await settle(); };
@@ -49,7 +50,7 @@ afterEach(() => { flushSync(() => root.unmount()); host.remove(); document.body.
 const LISTED: Scripted = { match: "/api/agent-addresses", method: "GET", body: { entries: [APPS, SITE] } };
 
 describe("released internal addresses", () => {
-  it("shows both lists with what each resolves to, and none of the sign-in settings to who holds only agents.network", async () => {
+  it("shows each address in its list with what it resolves to, and none of the sign-in settings to who holds only agents.network", async () => {
     const sent = await mount(["agents.network"], [LISTED]);
     expect(list("apps").textContent).toContain(APPS.address);
     expect(list("apps").textContent).toContain("Resolves to 10.0.0.5");
@@ -58,6 +59,21 @@ describe("released internal addresses", () => {
     expect(list("browser").textContent).toContain("a bot's own list still narrows it");
     expect(list("apps").textContent).not.toContain("own list");
     expect(sent.some((call) => call.path === "/api/identity/policy" || call.path === "/api/identity/smtp")).toBe(false);
+  });
+
+  it("shows one list for each use, each saying who reaches it, with an example of what it takes", async () => {
+    const sent = await mount(["agents.network"], [LISTED, { match: "/api/agent-addresses", method: "POST", body: { entries: [] } }]);
+    expect([...host.querySelectorAll("[data-address-list]")].map((node) => node.getAttribute("data-address-list"))).toEqual([...ADDRESS_USES]);
+    expect(list("data").textContent).toContain("Data");
+    expect(list("data").textContent).toContain("postgres://");
+    expect(list("mcp").textContent).toContain("MCP server");
+    expect(list("mcp").textContent).toContain("person's own");
+    expect(list("poll").textContent).toContain("Channel");
+    expect(list("poll").textContent).not.toContain("own list");
+    for (const use of ADDRESS_USES) expect(list(use).textContent, use).not.toContain("settings.addresses");
+    typeInto(byLabel(list("poll"), "Exact address"), "http://erp.local:8090");
+    await submit(list("poll").querySelector("form")!);
+    expect(changes(sent)).toEqual([{ method: "POST", path: "/api/agent-addresses", body: { use: "poll", address: "http://erp.local:8090" } }]);
   });
 
   it("is not there, nor asked for, without agents.network", async () => {
@@ -122,7 +138,8 @@ describe("released internal addresses", () => {
   it("offers to read the lists again when that fails", async () => {
     const sent = await mount(["agents.network"], [{ match: "/api/agent-addresses", status: 500, body: {} }]);
     expect(host.querySelector("[role=alert]")).not.toBeNull();
-    await click(buttonText(host, "Try again"));
+    // The agents' internet access above has its own Try again.
+    await click(buttonText(host.querySelector<HTMLElement>("[data-settings-block=addresses]")!, "Try again"));
     expect(sent.filter((call) => call.path === "/api/agent-addresses")).toHaveLength(2);
   });
 });

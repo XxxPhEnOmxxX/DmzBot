@@ -1,6 +1,6 @@
 // The lists of internal addresses an administrator releases (ADR 0012, 5.5) and what each one takes. One table for the
 // server's check and the screen: a new use is a row here.
-export const ADDRESS_USES = ["apps", "browser", "data"] as const;
+export const ADDRESS_USES = ["apps", "browser", "data", "mcp", "poll"] as const;
 export type AddressUse = (typeof ADDRESS_USES)[number];
 
 export const ADDRESS_SCHEMES = ["http", "https", "postgres", "mysql"] as const;
@@ -19,4 +19,6 @@ export const USE_RULES: Readonly<Record<AddressUse, UseRule>> = {
   apps: { schemes: ["http", "https"], databasePorts: false },
   browser: { schemes: ["http", "https"], databasePorts: false },
   data: { schemes: ADDRESS_SCHEMES, databasePorts: true },
+  mcp: { schemes: ["http", "https"], databasePorts: false },
+  poll: { schemes: ["http", "https"], databasePorts: false },
 };

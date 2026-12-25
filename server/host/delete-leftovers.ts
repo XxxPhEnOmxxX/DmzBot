@@ -1,8 +1,9 @@
-// Deleting a conversation or a bot removes what it kept on disk outside its transcript: the files uploaded to the
+// Deleting a conversation, a room or a bot removes what it kept on disk outside its transcript: the files uploaded to the
 // conversation, its box uploads folder, its own notes, a channel subject's memory layer, tables and engine home, the session files the engines wrote for it, and for a bot its checkpoints and
 // the memory layers kept beside its own folder. A conversation's own folder (task-workspaces/<bot>/<thread>) holds
 // files the bot made for the person, and stays when the conversation or the bot is deleted: only its package
-// installs, and the conversation's full tool results, go (conversation-folder-cleanup.ts).
+// installs, and the conversation's full tool results, go (conversation-folder-cleanup.ts). The data tables only a deleted
+// bot, room or subject could reach go too, once data/cleanup.ts is turned on.
 //
 // Security: a file goes only when it is provably the deleted conversation's or bot's. An upload another conversation,
 // a picture or a routine still names stays; an engine session a remaining conversation still resumes stays. Nothing is
@@ -13,6 +14,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 
 import type { AttachmentReferences } from "../attachment-references.ts";
 import { type Audience, baseBotId, isLayerId, layerAudience, subjectAudience } from "../audience.ts";
+import { createDataCleanup, type DataCleanupDeps } from "../data/cleanup.ts";
 import { audienceHome } from "../engine-homes/layout.ts";
 import { forgetBotMemoryJournal, journalFile } from "../memory-journal.ts";
 import { deleteBotMemoryFiles } from "../message-db.ts";
@@ -41,13 +43,13 @@ export interface EngineSessionFolders {
 
 type Cursors = Record<string, unknown> | undefined;
 type Folder = string | null | undefined;
-type Change = { type: string; threadId?: string; botId?: string };
+type Change = { type: string; threadId?: string; botId?: string; groupId?: string };
 
 export interface DeleteLeftoversDeps {
   dataDir: string;
   store: {
     readonly bots: ReadonlyArray<{ id: string; threadId?: string; resumeCursors?: Cursors; tasks?: ReadonlyArray<{ threadId: string; resumeCursors?: Cursors; cwd?: Folder }> }>;
-    readonly groups?: ReadonlyArray<{ threadId?: string; pinnedCwd?: Folder; tasks?: ReadonlyArray<{ threadId: string; pinnedCwd?: Folder }> }>;
+    readonly groups?: ReadonlyArray<{ id?: string; threadId?: string; pinnedCwd?: Folder; tasks?: ReadonlyArray<{ threadId: string; pinnedCwd?: Folder }> }>;
     messagesFor(threadId: string): readonly unknown[];
     onChange(listener: (change: Change) => void): unknown;
     /** Set here: the store calls it before it tries to delete these conversations. */
@@ -62,6 +64,8 @@ export interface DeleteLeftoversDeps {
   deleteAttachments(names: readonly string[]): void;
   engineFolders(): EngineSessionFolders;
   layers: MemoryLayerRecords;
+  /** What removing the data tables needs (data/cleanup.ts). */
+  data?: Pick<DataCleanupDeps, "engine" | "sheets" | "env">;
   /** Closes a memory layer's tables, before its folder goes. */
   closeData?(layer: string): Promise<void>;
   /** Gives the server back the sign-ins an engine renewed in an audience's home, before the home goes; it stays when this throws. */
@@ -241,7 +245,20 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
   const noted = new Map<string, Noted>();
   const gone = new Map<string, Noted>();
   const goneBots = new Set<string>();
+  const goneRooms = new Set<string>();
   let scheduled = false;
+  const tables = deps.data && createDataCleanup({
+    ...deps.data,
+    dataDir,
+    warn,
+    owners: {
+      bot: (id) => deps.store.bots.some((bot) => bot.id === id),
+      room: (id) => Boolean(deps.store.groups?.some((group) => group.id === id)),
+      thread: (id) => deps.store.bots.some((bot) => bot.threadId === id || bot.tasks?.some((task) => task.threadId === id))
+        || Boolean(deps.store.groups?.some((group) => group.threadId === id || group.tasks?.some((task) => task.threadId === id))),
+    },
+  });
+  void tables?.resume();
 
   const attempt = (what: string, run: () => void) => {
     try {
@@ -371,13 +388,16 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     }
   }
 
-  /** The uploads and a subject's own folders go after the rest, off this call: the promise resolves once they have. */
+  /** The uploads, a subject's own folders and the data tables go after the rest, off this call: the promise resolves
+   * once they have. */
   function flush(): Promise<void> {
     scheduled = false;
     const threads = new Map(gone);
     const bots = [...goneBots];
+    const rooms = [...goneRooms];
     gone.clear();
     goneBots.clear();
+    goneRooms.clear();
     let uploads = Promise.resolve();
     attempt("uploads", () => { uploads = removeAttachments(new Set([...threads.values()].flatMap((found) => [...found.attachments]))); });
     attempt("engine sessions", () => removeSessions(new Set([...threads.values()].flatMap((found) => [...found.sessions]))));
@@ -390,7 +410,8 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
       attempt("conversation folders", () => folders.conversationsGone(threads.keys(), [...threads.values()].flatMap((found) => [...found.folders])));
       for (const botId of bots) if (!isLayerId(botId)) attempt(`conversation folders of ${botId}`, () => folders.botGone(botId));
     }
-    return Promise.all([uploads, ...subjects]).then(() => {});
+    const cleared = tables ? [...bots.map(tables.botGone), ...rooms.map(tables.roomGone), ...[...threads.keys()].map(tables.subjectGone)] : [];
+    return Promise.all([uploads, ...subjects, ...cleared]).then(() => {});
   }
 
   function schedule(): void {
@@ -412,6 +433,9 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
       schedule();
     } else if (change.type === "bot.deleted" && change.botId) {
       goneBots.add(change.botId);
+      schedule();
+    } else if (change.type === "group.deleted" && change.groupId) {
+      goneRooms.add(change.groupId);
       schedule();
     }
   });

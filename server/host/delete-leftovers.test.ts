@@ -464,3 +464,70 @@ describe("the helpers", () => {
     });
   });
 });
+
+describe("the tables of a deleted bot, room or subject", () => {
+  const LAYERS = ["scout", "scout--room-r1", "scout--subject-t9", `scout--member-${MEMBER}`, "other", "other--room-r1"];
+  /** bots/<layer> for each, with `scout` talking in t9 and t1, `other` beside it, and the room r1. */
+  function tables(env: NodeJS.ProcessEnv, noted?: string[], rooms: Array<{ id: string; threadId?: string }> = [{ id: "r1", threadId: "g1" }]) {
+    const dataDir = mkdtempSync(join(tmpdir(), "dmz-delete-tables-"));
+    made.push(dataDir);
+    for (const layer of LAYERS) put(join(dataDir, "bots", layer, "sheet.json"), "{}");
+    if (noted) put(join(dataDir, "data-cleanup.json"), JSON.stringify({ version: 1, layers: noted }));
+    const bots: Bot[] = [{ id: "scout", tasks: [{ threadId: "t9" }, { threadId: "t1" }] }, { id: "other", tasks: [] }];
+    let listener: (change: { type: string; threadId?: string; botId?: string; groupId?: string }) => void = () => {};
+    const forgotten: string[] = [];
+    const leftovers = createDeleteLeftovers({
+      dataDir,
+      store: { get bots() { return bots; }, get groups() { return rooms; }, messagesFor: () => [], onChange: (added) => { listener = added; }, threadsGoing: () => {} },
+      references: createAttachmentReferences({ rows: rowsOfConversations(new Map()) }),
+      keptAttachments: () => new Set(),
+      deleteAttachments: () => {},
+      engineFolders: () => engineSessionFolders(dataDir, []),
+      layers: { journalFile: (layer) => join(dataDir, "memory-journal", `${layer}.ndjson`), forget: () => {} },
+      data: { env, engine: { withClosed: async (_layer, work) => { await work(); return true; } }, sheets: { forget: (layer) => { forgotten.push(layer); } } },
+      defer: () => {},
+      warn: () => {},
+    });
+    const left = () => LAYERS.filter((layer) => existsSync(join(dataDir, "bots", layer)));
+    return { bots, rooms, left, forgotten, leftovers, say: (change: Parameters<typeof listener>[0]) => { listener(change); return leftovers.flush(); } };
+  }
+  const on = { DMZ_DATA_CLEANUP: "on" };
+
+  it("goes for a deleted room, of every bot", async () => {
+    const one = tables(on);
+    one.rooms.splice(0);
+    await one.say({ type: "group.deleted", groupId: "r1" });
+    expect(one.left()).toEqual(LAYERS.filter((layer) => !layer.endsWith("--room-r1")));
+  });
+
+  it("goes for a deleted subject conversation, and stays for a person's", async () => {
+    const one = tables(on);
+    one.bots[0]!.tasks = [];
+    await one.say({ type: "thread.deleted", threadId: "t1", botId: "scout" });
+    expect(one.left()).toEqual(LAYERS);
+    await one.say({ type: "thread.deleted", threadId: "t9", botId: "scout" });
+    expect(one.left()).toEqual(LAYERS.filter((layer) => layer !== "scout--subject-t9"));
+  });
+
+  it("goes for a deleted bot, every layer of it", async () => {
+    const one = tables(on);
+    one.bots.shift();
+    await one.say({ type: "bot.deleted", botId: "scout" });
+    expect(one.left()).toEqual(["other", "other--room-r1"]);
+  });
+
+  it("is finished at start for what was noted", async () => {
+    const one = tables(on, ["scout--room-r1", "other--room-r1"], []);
+    await vi.waitFor(() => expect(one.left()).toEqual(LAYERS.filter((layer) => !layer.endsWith("--room-r1"))));
+  });
+
+  it("stays, every one of them, while the switch is off", async () => {
+    const one = tables({}, ["scout--room-r1"], []);
+    one.bots.splice(0);
+    await one.say({ type: "group.deleted", groupId: "r1" });
+    await one.say({ type: "bot.deleted", botId: "scout" });
+    await one.say({ type: "thread.deleted", threadId: "t9" });
+    expect(one.left()).toEqual(LAYERS);
+    expect(one.forgotten).toEqual([]);
+  });
+});

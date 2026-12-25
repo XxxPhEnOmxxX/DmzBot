@@ -91,10 +91,10 @@ async function pageJourney() {
 
   const published = await api(`/api/threads/${threadId}/messages/${appId}/app/publish`, { method: "POST", body: JSON.stringify({ rev: 1, visibility: "public" }) });
   expect(published.status).toBe(400);
-  expect(JSON.stringify(published.body)).toContain("Public links aren't offered by this server yet. Pages are published for you alone.");
+  expect(JSON.stringify(published.body)).toContain("Pages are published for you alone.");
   expect((await transcript()).filter((message) => message.publishedPage)).toEqual([]);
 }
 
-it("shows a jsx page, takes what the person pointed at to the bot as records, replaces the page, and is told public links aren't offered yet", async () => {
+it("shows a jsx page, takes what the person pointed at to the bot as records, replaces the page, and is told a public link can't be asked for through publishing yet", async () => {
   await pageJourney();
 }, 120_000);

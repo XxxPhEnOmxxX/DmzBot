@@ -30,6 +30,7 @@ import { CheckWorkSetting } from "../bot-settings/CheckWorkSetting";
 import { PackageProvenance } from "../bot-settings/PackageProvenance";
 import { REPLY_STYLE_LABELS } from "../bot-settings/ReplyStyleField";
 import { PersonAccessSection, useShowsPersonAccess } from "../bot-settings/PersonAccessSection";
+import { BotNetworkAllow, useBotNetwork } from "../bot-settings/BotNetworkAllow";
 import { useShowsBotVault, VaultSettings } from "../VaultSettings";
 import { useBotApps } from "../bot-settings/useBotApps";
 import { useBotResources } from "@/lib/resource-grants";
@@ -70,7 +71,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
   const approval = useThreadApproval(currentTaskBot(bot));
   const storedCallMode = useCallMode();
   const slackUrl = useSlackManagementUrl(bot.id);
-  const showsPersonAccess = useShowsPersonAccess();
+  const showsPersonAccess = useShowsPersonAccess(), network = useBotNetwork(bot.id);
   const canManageBots = useCan("bots.manage");
   const actions = useBotActions(bot);
   const thread = useShownThread(bot);
@@ -254,6 +255,9 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
               <PopupSection data-popup-section="thread-approval" title={t("botPanel.thisConversation")}>
                 <div data-panel-row="thread-approval" className="flex"><ApprovalChip choice={approval.choice} /></div>
               </PopupSection>
+            )}
+            {network && (
+              <PopupSection data-popup-section="network" title={t("botSettings.networkAllow.title")}><BotNetworkAllow bot={bot} network={network} titled={false} /></PopupSection>
             )}
             {showsPersonAccess && (
               <PopupSection data-popup-section="visibility" title={t("botSettings.personAccess.title")}><PersonAccessSection bot={bot} /></PopupSection>
