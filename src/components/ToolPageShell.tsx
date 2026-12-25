@@ -30,5 +30,5 @@ export function ToolPageHeader({ backLabel, onBack, backRef, besideSidebar = tru
 }
 
 export function ToolPageActions({ children }: { children: ReactNode }) {
-  return <div className="ml-auto flex items-center gap-3">{children}</div>;
+  return <div className="ml-auto flex flex-wrap items-center justify-end gap-3">{children}</div>;
 }

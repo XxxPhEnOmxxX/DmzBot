@@ -7,7 +7,7 @@ import type { Routine, RoutineRun } from "@/lib/routines";
 
 const dispatch = vi.hoisted(() => vi.fn());
 vi.mock("@/state/store", () => ({
-  api: vi.fn(),
+  api: vi.fn(async () => undefined),
   useStore: () => ({ state: { routinesLoadState: "ready" }, dispatch }),
 }));
 
@@ -110,12 +110,13 @@ describe("RoutinesSection", () => {
     expect(markup).toContain(">Paused<");
   });
 
-  it("pauses and resumes from the switch through the same update the Routines page sends", () => {
+  it("pauses and resumes from the switch through the same update the Routines page sends", async () => {
     render([activeRoutine, pausedRoutine], []);
     listProps.last!.onToggle!(activeRoutine);
     expect(dispatch).toHaveBeenLastCalledWith({ type: "updateRoutine", routineId: "r1", patch: { enabled: false } });
+    // Turning on asks for the mandate first; one this person does not answer for goes straight on.
     listProps.last!.onToggle!(pausedRoutine);
-    expect(dispatch).toHaveBeenLastCalledWith({ type: "updateRoutine", routineId: "r2", patch: { enabled: true } });
+    await vi.waitFor(() => expect(dispatch).toHaveBeenLastCalledWith({ type: "updateRoutine", routineId: "r2", patch: { enabled: true } }));
   });
 
   it("shows the next run time for a routine that has one", () => {

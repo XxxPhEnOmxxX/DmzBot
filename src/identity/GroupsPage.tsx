@@ -17,9 +17,11 @@ import { GroupComputer } from "./GroupComputer";
 import { GroupContext } from "./GroupContext";
 import { GroupMemory } from "./GroupMemory";
 import { GroupPause } from "./GroupPause";
+import { GroupResources } from "./GroupResources";
 import { GroupSkills } from "./GroupSkills";
 import { GroupTemplate } from "./GroupTemplate";
 import { GroupDefaults } from "./GroupDefaults";
+import { OpenRoom } from "./GroupRoom";
 import type { Result } from "./identity-api";
 
 /** The `open` value for a group that does not exist yet. */
@@ -181,6 +183,7 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
     </div>
     {error && <p role="alert" className="px-4 text-[13px] text-danger">{error}</p>}
     {overtaken && changed && <p role="status" className="px-4 text-[13px] text-warning">{t("org.newerVersion")}</p>}
+    {unit?.room && <OpenRoom unitId={unit.id} />}
 
     {view.structure && (
       <SettingsGroup block="group">
@@ -241,6 +244,8 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
     {unit && <GroupBots view={view} unit={unit} onChanged={onChanged} />}
 
     {unit && <GroupCoordinator view={view} unit={unit} onChanged={onChanged} />}
+
+    {unit && <GroupResources key={`resources-${unit.id}`} units={view.units} unit={unit} />}
 
     {unit?.manages && <GroupContext key={unit.id} unitId={unit.id} />}
     {unit?.manages && <GroupPause key={`pause-${unit.id}`} unitId={unit.id} />}

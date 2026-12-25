@@ -421,9 +421,10 @@ export const departmentRulePrompt = (rule: string): string => (rule ? `\n\n${rul
 
 /** Department roster & inter-department directory prompt injected into a bot's system prompt when departments have people or cross-department coordination is active. */
 export function departmentDirectoryPrompt(
-  bot: { id: string; section?: string; chiefOfStaff?: boolean; defaultBot?: unknown },
-  reachableBots: ReadonlyArray<{ id: string; name: string; title?: string; section?: string; chiefOfStaff?: boolean; hidden?: boolean; defaultBot?: unknown }>,
+  bot: { id: string; section?: string; unitId?: string; chiefOfStaff?: boolean; defaultBot?: unknown },
+  reachableBots: ReadonlyArray<{ id: string; name: string; title?: string; section?: string; unitId?: string; chiefOfStaff?: boolean; hidden?: boolean; defaultBot?: unknown }>,
   allSections: readonly string[],
+  canList = true,
 ): string {
   const meta = readDepartmentMeta();
   const ownSection = sectionContextKey(bot.section);
@@ -453,7 +454,10 @@ export function departmentDirectoryPrompt(
 
   const otherSummaries: string[] = [];
   for (const dept of [...otherDeptNames].sort((a, b) => a.localeCompare(b))) {
-    const deptPeers = reachableBots.filter((p) => sectionContextKey(p.section) === dept && !p.hidden && p.id !== bot.id);
+    const every = reachableBots.filter((p) => sectionContextKey(p.section) === dept && !p.hidden && p.id !== bot.id);
+    // Between bots in groups the group says where they are, so the department does not count them again.
+    const deptPeers = bot.unitId ? every.filter((p) => !p.unitId) : every;
+    if (every.length > 0 && deptPeers.length === 0) continue;
     const deptPeople = meta.members[dept] ?? [];
     const linked = meta.coordination.enabled && departmentsLinked(meta.coordination, ownSection, dept);
     // Only expose another department if the bot can actually reach at least one bot in it, or if coordination links them.
@@ -476,6 +480,9 @@ export function departmentDirectoryPrompt(
     }
   }
 
-  if (lines.length === 0) return "";
-  return `\n\nDepartment & inter-department directory (user-managed reference):\n${lines.join("\n")}`;
+  // A count and no names: who they are comes with list_bots, when the bot asks.
+  const groups = bot.unitId && canList ? new Set(reachableBots.filter((p) => p.unitId && p.unitId !== bot.unitId && !p.hidden).map((p) => p.unitId)).size : 0;
+  const reach = groups ? `\n\nYou can reach ${groups} other ${groups === 1 ? "group; list_bots shows it" : "groups; list_bots shows them"}.` : "";
+  if (lines.length === 0) return reach;
+  return `\n\nDepartment & inter-department directory (user-managed reference):\n${lines.join("\n")}${reach}`;
 }

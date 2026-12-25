@@ -119,6 +119,9 @@ export function createMandateGate(deps: {
       const rule = HELD_ROUTES[path], own = OWN_TOOLS[path];
       const call = body && typeof body === "object" && !Array.isArray(body) ? body as Body : {};
       if (Object.hasOwn(NATIVE_ROUTES, path)) return native(turn, path, call);
+      // Security: this route alone knows the pages a mandate names, and refuses every other public page with nobody
+      // there (routes/published-pages.ts).
+      if (path === "/api/internal/pages/publish" && call.visibility === "public") return null;
       let what: { tool: string; args: Body } | null = null;
       try {
         if (typeof rule === "function") what = rule(call, turn, { ...deps, ownLook: () => false }); // a turn with nobody has no look of its own
