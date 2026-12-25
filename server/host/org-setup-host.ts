@@ -113,8 +113,11 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       console.error("the releases to groups could not follow the change:", error);
     }
   };
+  /** What entering `to` brings a bot, by the names the card, the dialog and the Audit log say. */
+  const gains = (botId: string, from: string | null, to: string) =>
+    grants.gains(botId, lineOf(from), lineOf(to)).map((resource) => resource.slice(resource.indexOf(":") + 1));
   const host = createOrgHost({
-    gains: (botId, from, to) => grants.gains(botId, lineOf(from), lineOf(to)).map((resource) => resource.slice(resource.indexOf(":") + 1)),
+    gains,
     contexts,
     defaults,
     contextWritten: announce,
@@ -269,6 +272,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     living: (unitId) => host.units().some((unit) => unit.id === unitId),
     managesUnit: (person, unitId) => deps.identity.manages.managesUnit(person, unitId),
     moved: (person, bot, to, from) => void host.moveBot(person, bot, to, from),
+    gains,
     record,
     // Opening a bot to the subgroups moves no version, so every change here is told.
     changed: told,

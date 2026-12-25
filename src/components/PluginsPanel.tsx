@@ -44,7 +44,7 @@ import { openKeySettings } from "./keys/key-focus";
 import { lacksAdminScope } from "@/lib/admin-scope";
 import { botAppScope } from "@/lib/bot-app-access";
 import { AppGrantPrompt, botsForApps, useAppGrants } from "./AppGrantPrompt";
-import { choiceOf } from "./release/ReleaseChoice";
+import { choiceOf, useGroups } from "./release/ReleaseChoice";
 import { releaseSummary } from "./release/ReleaseControl";
 import { appResourceOf, releasedTo } from "@/lib/resource-grants";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -466,6 +466,7 @@ export function PluginsPanel() {
   const allCards = sectioned ? allSection?.cards ?? [] : categoryCards;
   const allCapped = sectioned && !showAllApps && allCards.length > APPS_PREVIEW_COUNT;
   const allShown = allCapped ? allCards.slice(0, APPS_PREVIEW_COUNT) : allCards;
+  const groups = useGroups(appGrants.canChange);
   const connectedCards = useMemo(() => (cards ?? []).filter((card) => hasActiveConnection(status[card.slug])), [cards, status]);
   const botLists = useMemo(() => {
     const cached = (find: (slug: string) => Bot[]) => {
@@ -822,7 +823,7 @@ export function PluginsPanel() {
         usedBy={standing.connected || standing.included ? botLists.usedBy(card.slug) : NO_BOTS}
         limited={serviceStatus?.connected || standing.included ? botLists.limited(card.slug) : NO_BOTS}
         canChangeBots={appGrants.canChange}
-        releaseLine={!appGrants.canChange ? null : appGrants.grants ? releaseSummary(appGrants.grants[appResourceOf(card.slug)], bots) : t("common.checking")}
+        releaseLine={!appGrants.canChange ? null : appGrants.grants ? releaseSummary(appGrants.grants[appResourceOf(card.slug)], bots, groups) : t("common.checking")}
         whom={aliasSlug === card.slug && whomFor(card.slug) ? { team: teamName!, choice: whom } : null}
         actions={tileActions}
       />

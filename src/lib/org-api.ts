@@ -48,5 +48,7 @@ export const setPerson = (id: string, personId: string, role: OrgRole) => identi
 export const setReach = (reach: OrgReach) => identityPut("/api/org/reach", { reach });
 export const setCoordinator = (id: string, botId: string | null) => identityPut(`${unit(id)}/coordinator`, { botId });
 export const removePerson = (id: string, personId: string) => identityDelete(`${unit(id)}/people/${personId}`);
+/** The company's resources that entering the group brings, to the bot named or to one about to be created. */
+export const loadGains = (id: string, botId?: string) => identityGet<{ gains: string[] }>(`${unit(id)}/gains${botId ? `?bot=${encodeURIComponent(botId)}` : ""}`);
 /** `unit`: null takes the bot out of its group. `subgroups` left out keeps what a bot staying in its group has. */
 export const setBotUnit = (botId: string, unitId: string | null, subgroups?: boolean) => identityPut(`/api/bots/${botId}/unit`, { unitId, ...(subgroups === undefined ? {} : { subgroups }) });
