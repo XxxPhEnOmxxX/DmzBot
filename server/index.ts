@@ -432,7 +432,7 @@ import { botApproval, createChatAppRoutes, createChatApps, createChatAppsMcp, cr
 import { buildBotOverview, type BotOverview, connectedAppsFacts } from "./bot-overview.ts";
 import { ProfileRequestService } from "./profile-requests.ts"; import { browserProfileLabel } from "./bot-browser-profile.ts";
 import { ModelRequestService } from "./model-requests.ts"; import { createLocalAppsRoutes } from "./routes/local-apps.ts"; import { createLocalApps } from "./local-apps/service.ts"; import { withLocalAppDocs } from "./local-apps/store.ts"; import { bundledStarterApps } from "./local-apps/starters.ts";
-import { TeamSetupError, TeamSetupRequestService } from "./team-setup-requests.ts"; import { createOrgSetupHost } from "./host/org-setup-host.ts";
+import { TeamSetupError, TeamSetupRequestService } from "./team-setup-requests.ts"; import { createOrgSetupHost } from "./host/org-setup-host.ts"; import { assertUnitRoomPatch } from "./unit-rooms.ts";
 import { startsWithoutCloudComputer, teamSetupDecisionText as decisionText, type TeamSetupRequest } from "../shared/team-setup.ts";
 import { flushAllProfileHistory, flushProfileHistory, readHistory } from "./profile-versions.ts";
 import { teamScopeOf, TeamMemory, TEAM_MEMORY_KINDS, type TeamMemoryKind } from "./team-memory.ts";
@@ -2632,7 +2632,7 @@ function updateChannel(groupId: string, value: unknown): GroupRecord {
   const body = value as Record<string, unknown>;
 
   const existing = store.group(groupId);
-  if (!existing) throw Object.assign(new Error("no such room"), { status: 404 });
+  if (!existing) throw Object.assign(new Error("no such room"), { status: 404 }); assertUnitRoomPatch(existing, body);
   if (
     channelTaskBlocked(existing) &&
     (body.memberIds !== undefined || body.defaultResponder !== undefined || body.bulletin !== undefined)
@@ -3120,7 +3120,7 @@ function readCursor(threadId: string): { lastReadMessageId?: string } {
 
 function publicGroupState(record: GroupRecord): WireGroup {
   // The organization library's part hashes stay server-side.
-  const { installedPackage: _installedPackage, createdBy: _createdBy, ...group } = record;
+  const { installedPackage: _installedPackage, createdBy: _createdBy, unitId: _unitId, ...group } = record;
   let usage: WireGroup["usage"];
   try { usage = groupUsageReader.forThread(group.threadId); } catch {}
   const openHandoffs = coordinator.active().filter(n => n.groupId === group.id && !ENDED.has(n.status) && !(n.status === "waiting" && n.cards?.length));
@@ -6707,7 +6707,7 @@ async function beginTurn(
         ? chiefOfStaffPrompt(bot.id, store.bots, Boolean(integrations.agents), (peer) => personalReach.listed(bot, peer, threadId), store.sections)
         : integrations.agents && sectionPeers.length > 0
           ? peerRosterPrompt(sectionPeers, bot)
-          : { rules: "", roster: "" }); const coordinationRules = teamPrompt.rules + (integrations.agents ? personalReach.prompt(bot, threadId, sectionPeers) : "") + departmentRulePrompt(departmentWallHost.prompt(bot)) + networkSitesPrompt([]), directory = departmentDirectoryPrompt(bot, sectionPeers, store.sections), coordinationPrompt = coordinationRules + directory;
+          : { rules: "", roster: "" }); const coordinationRules = teamPrompt.rules + (integrations.agents ? personalReach.prompt(bot, threadId, sectionPeers) : "") + departmentRulePrompt(departmentWallHost.prompt(bot)) + networkSitesPrompt([]), directory = departmentDirectoryPrompt(bot, sectionPeers, store.sections, Boolean(integrations.agents)), coordinationPrompt = coordinationRules + directory;
       const credentialPrompt = integrations.agents ? CREDENTIAL_PROMPT + (can.allows("request_credential") ? botLogins.secretsPrompt(bot.id, vaultReaders.turn(threadId)) : "") + THREADS_PROMPT + WIDGET_PROMPT : "";
       const routinePrompt = integrations.agents ? TRIGGER_PROMPT : "";
       const profilePrompt = integrations.agents ? can.say(PROFILE_PROMPT) : "";
@@ -10163,7 +10163,7 @@ ROUTES.push(createGroupRoutes({
   visibleFor: (auth) => visibleTo(viewerFor(auth)),
   createChannel,
   publicGroupState,
-  groupFor: personRooms.groupForAuth, ensureDefaultGroup: (target, admits) => target.kind === "team" ? ensureTeamDefaultGroup(defaultGroupsDeps) : ensureDepartmentDefaultGroup(defaultGroupsDeps, target.section, admits), createCrossDepartmentGroup: (input, admits) => createCrossDepartmentGroup(defaultGroupsDeps, input, admits),
+  groupFor: personRooms.groupForAuth, mayOpenUnit: (auth, unitId) => orgSetup.mayOpenRoom(auth, unitId), ensureDefaultGroup: (target, admits) => target.kind === "unit" ? orgSetup.openRoom(target.unitId, admits) : target.kind === "team" ? ensureTeamDefaultGroup(defaultGroupsDeps) : ensureDepartmentDefaultGroup(defaultGroupsDeps, target.section, admits), createCrossDepartmentGroup: (input, admits) => createCrossDepartmentGroup(defaultGroupsDeps, input, admits),
 }));
 ROUTES.push(createChannelRoutes({
   store, threadRead: teamMessages.seen, runOwners, runActor, roomViewing: (auth, room, threadId, value) => roomViewing(dataAccess, auth, room, threadId, value),
@@ -10918,7 +10918,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
               model: b.modelSelection.model,
               busy: !!b.busy,
               status,
-              statusText: peerStatusWords(status), ...(personalReach.byLink(sender, b, internalCapability.threadId) ? { byLink: true } : {}),
+              statusText: peerStatusWords(status), ...(personalReach.byLink(sender, b, internalCapability.threadId) ? { byLink: true } : {}), ...orgSetup.peerGroup(sender, b),
               title: b.title || undefined,
               description: b.description || undefined,
             };
@@ -12537,7 +12537,7 @@ calendarCalls.start();
 
 console.log("local requests: no trust; without a session, this machine reaches only what is public");
 // Every room's floor once, before any request: a room already mixed at start keeps its narrowest audience.
-syncExistingDefaultGroups(defaultGroupsDeps); for (const group of store.groups) settleRoomFloor(group);
+syncExistingDefaultGroups(defaultGroupsDeps); orgSetup.syncRooms(); for (const group of store.groups) settleRoomFloor(group);
 const pruneDecisionLog = () => {
   void pruneDecisions(DATA_DIR, decisionRetentionDays(cfg.decisions?.retentionDays));
   void pruneAdminActivity(DATA_DIR, decisionRetentionDays(cfg.decisions?.retentionDays));

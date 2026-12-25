@@ -11008,6 +11008,7 @@
   "settings.page.groups": "Groups",
   "org.new": "New group",
   "org.newerVersion": "This changed while you were editing. What you typed was kept, and saving replaces the newer version.",
+  "org.openRoom": "Open room",
   "org.none": "No groups yet.",
   "org.inside": "Inside {name}",
   "org.people.one": "{count} person",

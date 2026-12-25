@@ -14,6 +14,9 @@ import { BotGroup, NewBotGroup } from "./BotGroups";
 import { GroupsPage } from "./GroupsPage";
 import { resetGrants } from "@/lib/resource-grants";
 
+const dispatch = vi.fn();
+vi.mock("@/state/store-select", () => ({ useStoreDispatch: () => dispatch }));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const PEOPLE = [{ id: "p1", name: "Gina", email: "gina@acme.test" }, { id: "p2", name: "Caio", email: "caio@acme.test" }];
@@ -518,5 +521,24 @@ describe("what was released to a group", () => {
     await open("Sul");
     expect(host.querySelector('[data-settings-block="group-resources"]')).toBeNull();
     expect(sent.some((call) => call.path === "/api/resource-grants")).toBe(false);
+  });
+});
+
+describe("the group's room", () => {
+  it("opens from the group's page for who the server says may, and goes to it", async () => {
+    const room = { id: "r1", name: "Sul" };
+    serve(view({}, { room: true }), [{ match: "/api/groups/default", method: "POST", body: { group: room, created: true } }]);
+    await mount();
+    await open("Sul");
+    await click(buttonText(host, "Open room"));
+    expect(writes()).toEqual([expect.objectContaining({ path: "/api/groups/default", body: { kind: "unit", unitId: "u1" } })]);
+    expect(dispatch.mock.calls.map(([action]) => action)).toEqual([{ type: "groupPatched", group: room }, { type: "select", id: "r1" }]);
+  });
+
+  it("is not offered where there is none to open", async () => {
+    serve(view());
+    await mount();
+    await open("Sul");
+    expect(buttonText(host, "Open room")).toBeNull();
   });
 });
