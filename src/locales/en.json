@@ -11457,6 +11457,8 @@
   "agentLinks.did.sent.other": "{count} emails sent",
   "agentLinks.did.drafted.one": "1 draft created",
   "agentLinks.did.drafted.other": "{count} drafts created",
+  "agentLinks.did.events.one": "1 calendar event created",
+  "agentLinks.did.events.other": "{count} calendar events created",
   "agentLinks.did.refused.one": "1 action refused",
   "agentLinks.did.refused.other": "{count} actions refused",
   "agentLinks.groupReaders": "The responsibles of both groups read what the bots sent each other, never the conversation behind it.",
