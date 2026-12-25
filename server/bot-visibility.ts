@@ -487,13 +487,6 @@ export class VisibleSet {
     return this.automationLevel(item) !== "none";
   }
 
-  /** Whether its mandate and follow-up reach this person, which still carry content. */
-  // ponytail: as before the summary (whole, or bots.manage); 13-10 F6 makes the follow-up answer each level.
-  followedUp(item: RoutineRef): boolean {
-    const level = this.automationLevel(item);
-    return level === "full" || (level === "summary" && this.viewer.kind === "member" && this.viewer.manages === true);
-  }
-
   /** The same for a routine; a run is shown only to who sees its automation whole. */
   routineShown(routine: RoutineRef): boolean {
     return typeof routine.routineId === "string" ? this.automationLevel(routine) === "full" : this.automationShown(routine);

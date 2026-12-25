@@ -2,7 +2,7 @@
 // its schedules, webhooks and app events, and how a trigger request is read before it reaches its service.
 import { z } from "zod";
 
-import type { FollowUpSummary } from "./host/automation-followup.ts";
+import type { FollowUpCounts, FollowUpSummary } from "./host/automation-followup.ts";
 import type { AppTrigger } from "../shared/app-triggers.ts";
 import { appWhenText } from "./app-trigger-requests.ts";
 import { canManage, type RosterMember } from "./peer-roster.ts";
@@ -192,7 +192,7 @@ export interface TriggerListing {
   now: string;
   timeZone: string;
   triggers?: AgentTrigger[];
-  trigger?: AgentTrigger & { recentFires: Array<ReturnType<typeof agentRun>>; followUp?: FollowUpSummary };
+  trigger?: AgentTrigger & { recentFires: Array<ReturnType<typeof agentRun>>; followUp?: FollowUpSummary | FollowUpCounts };
   error?: string;
   /** The id asked for is not this bot's: a plain answer, not a failed call. */
   missing?: boolean;
@@ -246,10 +246,10 @@ export function listTriggers(input: {
 }
 
 /** What was refused and what waits, on the trigger asked for; on the list, only how many wait (ADR 0021). */
-export function withFollowUp(listing: TriggerListing, read: ((id: string) => FollowUpSummary | null) | undefined): TriggerListing {
+export function withFollowUp(listing: TriggerListing, read: ((id: string) => FollowUpSummary | FollowUpCounts | null) | undefined): TriggerListing {
   if (!read) return listing;
   const counted = (one: AgentTrigger) => {
-    const waiting = read(one.id)?.waiting.length;
+    const told = read(one.id)?.waiting, waiting = Array.isArray(told) ? told.length : told;
     return waiting ? { ...one, waitingForAnswer: waiting } : one;
   };
   const followUp = listing.trigger && read(listing.trigger.id);
