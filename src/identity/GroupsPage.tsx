@@ -15,6 +15,7 @@ import { useOrgChanges } from "@/lib/org-events";
 import { archiveUnit, changeUnit, createUnit, loadGroupGains, loadOrg, orgErrorText, removePerson, setPerson, setReach, type UnitDraft } from "@/lib/org-api";
 import type { OrgReach, OrgRole, OrgUnitView, OrgView } from "../../shared/org";
 import { GroupBots, GroupCoordinator } from "./BotGroups";
+import { GroupBotSettings } from "./GroupBotSettings";
 import { GroupComputer } from "./GroupComputer";
 import { GroupContext } from "./GroupContext";
 import { GroupMemory } from "./GroupMemory";
@@ -274,6 +275,7 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
     {unit?.manages && <GroupSkills key={`skills-${unit.id}`} unitId={unit.id} />}
     {unit?.manages && <GroupTemplate key={`template-${unit.id}`} unitId={unit.id} name={unit.name} />}
     {unit?.manages && <GroupDefaults key={`defaults-${unit.id}`} unitId={unit.id} />}
+    {unit?.manages && <GroupBotSettings key={`bot-settings-${unit.id}`} unitId={unit.id} name={unit.name} />}
 
     <ConfirmDialog open={gaining !== null} tone="neutral"
       title={t("org.move.title", { group: unit?.name ?? "", parent: view.units.find((one) => one.id === draft.parentId)?.name ?? "" })}
