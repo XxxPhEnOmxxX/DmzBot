@@ -489,6 +489,7 @@ export type SettingsPageId = "overview" | "devices" | "ai" | "bots" | "desktops"
 export type BotSettingsSection =
   | "overview"
   | "identity"
+  | "links"
   | "slack"
   | "soul"
   | "skills"

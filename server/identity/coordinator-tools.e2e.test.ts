@@ -1,0 +1,71 @@
+// A group's coordinator may use the team tools on the bots of its group and of those below, and on no other; a bot that
+// coordinates nothing may not use them at all (ADR 0033, 2026-12-13-11). The real server, the turn's own capability.
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+
+const folder = mkdtempSync(join(tmpdir(), "dmz-coordinator-tools-"));
+const dump = join(folder, "spawn.json");
+type Made = { id: string; threadId: string };
+let server: IdentityServer;
+let owner: string;
+let lead: Made, clerk: Made, outsider: Made;
+
+const ok = (answered: { status: number; body: unknown }) => expect(answered.status, JSON.stringify(answered.body)).toBeLessThan(300);
+
+/** A live turn of `bot`, and the capability its tools run with. */
+async function turnOf(bot: Made, text: string) {
+  ok(await server.answer("POST", `/api/bots/${bot.id}/messages`, owner, {}, { text, threadId: bot.threadId }));
+  let token = "";
+  await vi.waitFor(() => {
+    const raw = readdirSync(folder).filter((name) => name.startsWith("spawn.json.")).map((name) => readFileSync(join(folder, name), "utf8")).find((one) => one.includes(text) && one.includes("DMZ_COMMS_TOKEN"));
+    expect(raw).toBeDefined();
+    token = (JSON.parse(raw!) as { mcpConfig: { mcpServers: { agents: { env: { DMZ_COMMS_TOKEN: string } } } } }).mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
+  }, { timeout: 150_000, interval: 300 });
+  return (path: string, body: object) => server.answer("POST", path, undefined, { authorization: `Bearer ${token}` }, { fromBotId: bot.id, fromThreadId: bot.threadId, ...body });
+}
+
+beforeAll(async () => {
+  const wrapper = join(folder, "claude-scripted.mjs");
+  writeFileSync(wrapper, [
+    "#!/usr/bin/env node",
+    `Object.assign(process.env, { FAKE_CLAUDE_DUMP: ${JSON.stringify(dump)} + "." + process.pid, FAKE_CLAUDE_MODE: "hang" });`,
+    `await import(${JSON.stringify(pathToFileURL(join(process.cwd(), "server/testing/fake-claude-cli.ts")).href)});`,
+  ].join("\n"), { mode: 0o700 });
+  server = await startIdentityServer();
+  owner = server.ownerCookie();
+  ok(await server.answer("PATCH", "/api/instances/claude", owner, {}, { cli: wrapper }));
+  const make = async (name: string) => (await server.answer("POST", "/api/bots", owner, {}, { name, modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } })).body.bot as Made;
+  const group = async (name: string) => ((await server.answer("POST", "/api/org/units", owner, {}, { name })).body.unit as { id: string }).id;
+  [lead, clerk, outsider] = [await make("Lead"), await make("Clerk"), await make("Outsider")];
+  const sales = await group("Sales"), ops = await group("Ops");
+  // A group holds bots only once somebody answers for it.
+  const gina = ((await server.answer("GET", "/api/identity/me", server.cookieFor([]))).body.person as { id: string }).id;
+  for (const unit of [sales, ops]) ok(await server.answer("PUT", `/api/org/units/${unit}/people/${gina}`, owner, {}, { role: "responsible" }));
+  for (const [bot, unitId] of [[lead, sales], [clerk, sales], [outsider, ops]] as const) ok(await server.answer("PUT", `/api/bots/${bot.id}/unit`, owner, {}, { unitId }));
+  ok(await server.answer("PUT", `/api/org/units/${sales}/coordinator`, owner, {}, { botId: lead.id }));
+}, 150_000);
+afterAll(async () => { await server?.stop(); rmSync(folder, { recursive: true, force: true }); });
+
+describe("retrying a teammate's thread", () => {
+  const retry = (to: Made) => ({ toBotId: to.id, toThreadId: to.threadId });
+
+  it("is the coordinator's over its own group, and not over another's", async () => {
+    const asLead = await turnOf(lead, "LEAD-ASK status");
+    // Past the gate: the only thing left is that the thread has nothing to retry.
+    const mine = await asLead("/api/internal/retry-thread", retry(clerk));
+    expect(mine.status, JSON.stringify(mine.body)).not.toBe(403);
+    const sibling = await asLead("/api/internal/retry-thread", retry(outsider));
+    expect(sibling.status, JSON.stringify(sibling.body)).toBe(403);
+  }, 180_000);
+
+  it("is nobody's who coordinates nothing", async () => {
+    const asClerk = await turnOf(clerk, "CLERK-ASK status");
+    const refused = await asClerk("/api/internal/retry-thread", retry(lead));
+    expect(refused.status, JSON.stringify(refused.body)).toBe(403);
+  }, 180_000);
+});

@@ -694,6 +694,25 @@ describe("the calendar", () => {
     expect(cards("Social")).toEqual({ social: everyone.social, dev: 0 });
   });
 
+  it("shows only the events and calls of the bots the chosen group takes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 9, 14, 8, 0));
+    const at = new Date(2026, 9, 14, 17, 0).getTime();
+    const daily = (id: string, name: string, botId: string) => ({ id, name, prompt: `${name}.`, target: "bot", botId, runOn: "computer", enabled: true,
+      schedule: { type: "daily", time: "17:00", weekdays: [0, 1, 2, 3, 4, 5, 6] }, durationMinutes: 30, nextRunAt: at, createdAt: 0, updatedAt: 0 });
+    const call = (id: string, name: string, botIds: string[]) => ({ id, name, description: "", botIds, schedule: { type: "once", at }, durationMinutes: 30, attachments: [], nextRunAt: at, createdAt: 0, updatedAt: 0 });
+    fixture.state.bots = [botA, botB] as unknown as Bot[];
+    fixture.state.routines = [daily("social", "Social post", "bot-a"), daily("dev", "Dev check", "bot-b")];
+    fixture.state.groups = [];
+    fixture.api.mockImplementation(async (path: unknown) => path === "/api/calendar-calls" ? { calls: [call("social", "Social sync", ["bot-a"]), call("both", "All hands", ["bot-a", "bot-b"])] } : {});
+    const container = mount(createElement(AutomationsCalendar, { botFilter: "all", within: (id: string) => id === "bot-b", onOpenAutomation: vi.fn(), onOpenRoom: vi.fn() }));
+    const shown = (name: string) => container.querySelectorAll(`[data-event-card][aria-label^="${name}"]`).length;
+    await vi.waitFor(() => expect(shown("All hands")).toBeGreaterThan(0));
+    expect(shown("Dev check")).toBeGreaterThan(0);
+    expect(shown("Social post")).toBe(0);
+    expect(shown("Social sync")).toBe(0);
+  });
+
   it("keeps a call when any of its bots is in the chosen department", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 9, 14, 8, 0));
