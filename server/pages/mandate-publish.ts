@@ -16,6 +16,7 @@ export interface Watchless {
 
 const NOTHING: Watchless = { after: () => "" };
 const refusal = (why: string) => `No public link: ${why} Nothing was published. To publish for the person only, call again without visibility.`;
+const OTHER_PAGE = "That page_id is another page's: this automation's mandate covers the page of this file or folder. Nothing was published. Call again without page_id.";
 const NOT_NAMED = "nobody is in this turn to confirm one, and this automation's mandate does not cover this page.";
 const HELD: Record<Exclude<PublicLinkRefusal, "nothing-pending" | "not-found" | "limit">, string> = {
   off: "public links are switched off on this server.",
@@ -24,8 +25,8 @@ const HELD: Record<Exclude<PublicLinkRefusal, "nothing-pending" | "not-found" | 
 };
 
 /** What the automation may do about this publish's public link. */
-export async function watchlessPublish(deps: { mandate: PageMandate; links: PublicLinks }, ask: {
-  turn: TurnRef; person: string; path: string; roots: readonly string[]; title: string; asksPublic: boolean; days?: number;
+export async function watchlessPublish(deps: { mandate: PageMandate; links: PublicLinks; page(pageId: string): { botId: string; source: string } | null }, ask: {
+  turn: TurnRef; person: string; path: string; roots: readonly string[]; title: string; asksPublic: boolean; days?: number; pageId?: string;
 }): Promise<Watchless | null> {
   const { mandate, links } = deps, { turn, person, asksPublic } = ask;
   let source: string;
@@ -40,6 +41,13 @@ export async function watchlessPublish(deps: { mandate: PageMandate; links: Publ
   // The mandate does not speak for this turn: whoever called treats it as nobody being able to say yes.
   if (answer.kind === "not-unattended") return null;
   if (answer.kind === "allow") {
+    // Security: the mandate covers the page of this bot and source. Publishing it over another page would take that
+    // page's link with it.
+    const target = ask.pageId === undefined ? null : deps.page(ask.pageId);
+    if (target && (target.botId !== turn.botId || target.source !== source)) {
+      mandate.pageRefused(turn, "outside-mandate");
+      return { refused: OTHER_PAGE, after: () => "" };
+    }
     const days = answer.days === null ? ask.days ?? null : Math.min(ask.days ?? answer.days, answer.days);
     const held = links.mandateRefusal(person, days);
     if (held) {
@@ -67,6 +75,8 @@ export async function watchlessPublish(deps: { mandate: PageMandate; links: Publ
   return {
     after: (pageId) => {
       // Already waiting: the person decides on the copy they were first asked about.
+      // A request the person has not answered yet stays theirs.
+      if (!mandate.pageWaits(pageId) && links.status(pageId)?.pending) return "A public link for this page is already waiting for the person, so nothing new was asked.";
       if (!mandate.pageWaits(pageId)) {
         const asked = links.request(pageId, person, ask.days === undefined ? {} : { days: ask.days });
         if (!asked.ok) return "No public link was asked for.";
