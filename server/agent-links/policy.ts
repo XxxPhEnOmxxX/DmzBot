@@ -80,7 +80,7 @@ export function onlyNarrows(current: AgentLink, next: AgentLink): boolean {
     && within(next.released.sources, current.released.sources)
     && within(next.released.classes, current.released.classes)
     && within(next.released.recipients, current.released.recipients)
-    && (!next.released.files || current.released.files === true)
+    && within(next.released.files?.map((file) => file.path), current.released.files?.map((file) => file.path))
     && noHigher(next.maxRounds, current.maxRounds)
     && noHigher(next.expiresAt, current.expiresAt);
 }
