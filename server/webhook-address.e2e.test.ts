@@ -109,7 +109,7 @@ it("gives the address to the owning bot and its Chief, never to a teammate, anot
     await runControlDmz(["send", "--bot", vera.id, "--text", "Get Courier's watcher address."], { env: herEnv });
     await expect.poll(() => turns().length, { timeout: 20_000 }).toBe(adas + 1);
     const hidden = turns().at(-1).evidence;
-    expect(said(hidden, "list_triggers")).toContain("set up by bots in its own department or by its Chief, or it is unavailable");
+    expect(said(hidden, "list_triggers")).toContain("set up by bots in its own department and group, by its group's coordinator or by its Chief, or it is unavailable");
     expect(JSON.stringify(hidden)).not.toContain(secret);
 
     // 7. The person's Copy address is that same address.

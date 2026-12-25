@@ -2,6 +2,10 @@ import { Globe } from "lucide-react";
 
 import { activeLocale, tFromServer, t } from "@/lib/i18n";
 
+/** The note below already says why the card asks, so the held line would repeat it. */
+export const saidBySources = (card?: { heldCode?: string; outsideSources?: string[] }): boolean =>
+  card?.heldCode === "approval.held.outsideContent" && Boolean(card.outsideSources?.length);
+
 /** Why a send or a change asks: what kinds of outside content the conversation read (ADR 0022). */
 export function OutsideSourcesNote({ kinds }: { kinds?: string[] }) {
   if (!kinds?.length) return null;

@@ -67,5 +67,41 @@ describe("retrying a teammate's thread", () => {
     const asClerk = await turnOf(clerk, "CLERK-ASK status");
     const refused = await asClerk("/api/internal/retry-thread", retry(lead));
     expect(refused.status, JSON.stringify(refused.body)).toBe(403);
+    ok(await server.answer("POST", `/api/bots/${clerk.id}/interrupt`, owner, {}, { threadId: clerk.threadId }));
+  }, 180_000);
+});
+
+describe("creating bots and rooms", () => {
+  type Listed = { id: string; name: string; unitId?: string };
+  const listed = async () => (await server.answer("GET", "/api/bots", owner)).body.bots as Listed[];
+  const stop = async (bot: Made) => ok(await server.answer("POST", `/api/bots/${bot.id}/interrupt`, owner, {}, { threadId: bot.threadId }));
+  const spec = (name: string) => ({ name, role: "Helper", instructions: "Help with the sales ledger." });
+
+  it("is the coordinator's inside its own group only", async () => {
+    const asLead = await turnOf(lead, "LEAD-MAKES a helper");
+    const sales = (await listed()).find((one) => one.id === lead.id)!.unitId!;
+    const made = await asLead("/api/internal/create-bot", spec("Helper"));
+    ok(made);
+    expect((await listed()).find((one) => one.name === "Helper")?.unitId).toBe(sales);
+    const elsewhere = await asLead("/api/internal/create-bot", { ...spec("Stray"), group: "Ops" });
+    expect(elsewhere.status, JSON.stringify(elsewhere.body)).toBe(403);
+    const room = await asLead("/api/internal/create-room", { name: "Sales hall", memberIds: [clerk.id] });
+    ok(room);
+    const section = ((await server.answer("GET", "/api/bots", owner)).body.bots as Array<{ id: string; section?: string }>).find((one) => one.id === lead.id)!.section ?? "";
+    ok(await asLead("/api/internal/team-setup-requests", { plan: { reason: "A second pair of hands", newTeams: [], operations: [{ action: "create", key: "scribe",
+      fields: { name: "Scribe", title: "Clerk", soul: "Write the ledger.", section, modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } } }] } }));
+    await vi.waitFor(async () => expect((await listed()).find((one) => one.name === "Scribe")?.unitId).toBe(sales), { timeout: 30_000, interval: 500 });
+    const wide = await asLead("/api/internal/create-room", { name: "Both", memberIds: [outsider.id] });
+    expect(wide.status, JSON.stringify(wide.body)).toBe(403);
+    await stop(lead);
+  }, 180_000);
+
+  it("is nobody's who coordinates nothing", async () => {
+    const asClerk = await turnOf(clerk, "CLERK-MAKES a helper");
+    for (const [path, body] of [["/api/internal/create-bot", spec("Sly")], ["/api/internal/create-room", { name: "Mine", memberIds: [lead.id] }]] as const) {
+      const refused = await asClerk(path, body);
+      expect(refused.status, JSON.stringify(refused.body)).toBe(403);
+    }
+    await stop(clerk);
   }, 180_000);
 });
