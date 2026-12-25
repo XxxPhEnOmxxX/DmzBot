@@ -19,6 +19,8 @@ const pendingSchema = z.object({
   tool: z.string(),
   server: z.string().optional(),
   target: z.string().optional(),
+  /** A public link waiting: the yes publishes the copy frozen under this request. */
+  page: z.object({ pageId: z.string(), requestId: z.string() }).optional(),
   subject: z.object({ kind: z.enum(["routine", "webhook", "app", "channel", "external-agent", "group", "link"]), id: z.string() }),
   responsible: z.string(),
   runId: z.string().optional(),
