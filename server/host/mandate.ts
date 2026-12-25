@@ -255,7 +255,9 @@ export function createMandate(deps: MandateDeps) {
     if (!person || person !== page.person || !mayPublish(person) || !mayAuthorise(person, turn.botId)
       || deps.authority.blocked(subject.kind as Parameters<MandateDeps["authority"]["blocked"]>[0], item)) return outsideFor("responsible-lacks");
     if (deps.confined(item.id)) return outsideFor("outside-mandate");
-    const mandate = current(item), wait = mandate.outside === "wait";
+    const mandate = current(item);
+    // Security: waiting for a link saves the page first, so only an automation that may write gets to wait.
+    const wait = mandate.outside === "wait" && !outside(item, subject, { ...turn, cls: "write", tool: PAGE_TOOL });
     if (deps.botAsksBeforeSending(turn.botId)) return outsideFor("bot-rule", wait);
     // Security: the named path as written, never what it points at, so a link put there later reaches nothing.
     const entry = mandate.publicPages?.find((one) => one.bot === turn.botId && page.roots.some((root) => resolve(root, one.source) === page.source));
