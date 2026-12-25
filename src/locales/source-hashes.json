@@ -11108,7 +11108,15 @@
       "release.saveError": "b3ee37dc9db6307ce5c44986252d7227e64a6be8cfb6e22ef17d4fb6518df2b2",
       "release.noBots": "a1418bac6667fd429a9fd90e03fb81b3fa343358f92a32069944b4717c632492",
       "release.askAdmin": "9d73fcf8672fe9a5f1e31cd0c30de637e884fd27e7a4b6cebe70fecce6b01a4c",
-      "release.releaseInApps": "ff32565675636a72ea47e1044d69c3f1271c89924b827e0199d91c731d33aa02"
+      "release.releaseInApps": "ff32565675636a72ea47e1044d69c3f1271c89924b827e0199d91c731d33aa02",
+      "server.mcp.card.app": "9d49ac02cac6678572e172eece9df4babe4002654489ac349f77c933904ece9c",
+      "server.mcp.card.server": "6df17cf2f2171ce6b5f9404535aa7dd74eb92e40fefc8333b38662c4001be0f5",
+      "server.mcp.card.address": "3081df54f5034c3fea541d4ca3a9355f15049ffb54a808da6cb0f53994622cd2",
+      "server.mcp.card.releaseTo": "2a9d52b2dcaca0cc183a1556f365805ad40424b86a48ec1359c302d4c7f7523b",
+      "server.mcp.card.releaseAll": "d84798572be232df1c053d41ee4a9cee3adb9f35770e9a4b99ef878e03dc7d97",
+      "server.mcp.card.releaseAddress": "ac9a9f83cb48c2a95f7bfa3a377fb5ead57f261332f9e72eeefb2d2118202992",
+      "server.mcp.card.release": "f3c6f76da2cc01383372d767cdb4a65eebfb3b783038e68fad6cd209bf6be8e2",
+      "mcp.request.release": "e020e3c67bd0c31227720bd8eb2c3a777d162e0987e8fd8438b007c170266476"
     }
   }
 }

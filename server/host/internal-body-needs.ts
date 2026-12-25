@@ -110,7 +110,9 @@ export function createBodyNeeds(deps: BodyNeedsDeps) {
       return !request.ok ? [] : request.kind === "schedule" ? ["routines.create"] : wiring(turn);
     },
     "app-settings": (body, turn) => deps.settingNeeds(body, turn),
-    "mcp-servers": (body) => (body.action === "list" ? [] : ["connectors.manage", ...(runsProgram(body) ? ["bots.trust" as const] : [])]),
+    "mcp-servers": (body) => (body.action === "list" ? []
+      : body.action === "release_address" || body.action === "withdraw_address" ? ["agents.network"]
+      : ["connectors.manage", ...(runsProgram(body) ? ["bots.trust" as const] : [])]),
     "event-channel": (body, turn) => (["change", "turn_on", "pause", "delete"].includes(String(body.action)) ? wiring(turn) : []),
     "share": (body) => [SHARE.get(body.action) ?? "bots.manage"],
     "profile-requests": editing,

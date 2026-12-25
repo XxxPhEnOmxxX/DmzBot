@@ -133,3 +133,31 @@ it("lets anyone who may answer the card turn it down", async () => {
   expect(await cards.respond({ botId: kiwi.id, threadId: kiwi.threadId, requestId, behavior: "deny", manages: false })).toMatchObject({ status: 200 });
   expect(apply).not.toHaveBeenCalled();
 });
+
+it("hands a card answer who is answering: their permissions, their browser session and who they are", async () => {
+  const store = new Store(() => sonnet);
+  const kiwi = store.createBot({ name: "Kiwi" });
+  const seen: unknown[] = [];
+  const deps = {
+    store, routines: () => null, activeGroupTurnForBot: () => null,
+    requestBehavior: () => "allow" as const,
+    answeredIn: (threadId: string) => threadId,
+    cardAnswerRefusal: () => null,
+    answeringCardAs: async (_auth: RequestAuth, _threadId: string, _requestId: string, work: () => Promise<unknown>) => { await work(); },
+    resolveAndSendTrust: () => false,
+    resolveAndSendTeamSetup: async () => false,
+    resolveAndSendMcp: async (res: Parameters<BotMessageRouteDeps["resolveAndSendMcp"]>[0], args: Parameters<BotMessageRouteDeps["resolveAndSendMcp"]>[1]) => { seen.push(args); json(res, 200, {}); return true; },
+  } as unknown as BotMessageRouteDeps;
+  const cards = new McpRequestService({ store, apply: async () => ({ state: "applied", text: "" }), answer: () => true, decide: () => {} });
+  const { requestId } = cards.propose({ botId: kiwi.id, threadId: kiwi.threadId, action: "release", name: "erp", targetHash: "h", bots: ["all"] }, "Every bot");
+  const auth = ownerTestSession();
+  const route = createBotMessageRoutes(deps);
+  const server = createServer((req, res) => {
+    void dispatchRoutes([route], { req, res, url: new URL(req.url ?? "/", "http://localhost"), path: req.url ?? "/", method: req.method ?? "GET", auth, json, readBody });
+  });
+  servers.push(server);
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  await fetch(`${base}/api/threads/${kiwi.threadId}/respond`, { method: "POST", headers: { "content-type": "application/json", origin: base }, body: JSON.stringify({ requestId, behavior: "allow" }) });
+  expect(seen).toEqual([expect.objectContaining({ manages: true, network: true, browser: true, person: auth.kind === "session" ? auth.session.userId : "" })]);
+});
