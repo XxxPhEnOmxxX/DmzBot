@@ -11,6 +11,7 @@ import { botBox } from "../bot-box/box.ts";
 import { signInFilePresent } from "../bot-box/sign-in-masks.ts";
 import { TurnNotStartedError, type InstanceConfigMap, type ProviderSnapshot } from "../contracts.ts";
 import { claudeTokenHeld } from "../drivers/claude-token.ts";
+import { chatgptPlanHeld } from "../drivers/codex-plan-box.ts";
 import { createProviderCredentialStore } from "../provider-credential-store.ts";
 import { serverLine } from "../server-lines.ts";
 import { userError, userErrorFields } from "../user-errors.ts";
@@ -39,6 +40,10 @@ export interface ProviderRefusalsHostDeps {
   unattendedRun(threadId: string, generation: string): { runId: string; subject: Parameters<AgentDenialsHost["log"]["record"]>[0]["subject"] } | null;
 }
 
+/** The subscriptions whose credential the server holds and hands to a bot only through the broker. */
+export const subscriptionHeld = (instance: Parameters<typeof claudeTokenHeld>[0], dataDir: string): boolean =>
+  claudeTokenHeld(instance, dataDir) || chatgptPlanHeld(instance, dataDir);
+
 export function createProviderRefusalsHost(deps: ProviderRefusalsHostDeps) {
   const store = createProviderCredentialStore(deps.dataDir);
   const notify = (person: string, instanceId: string, reason: ProviderRefusalReason, botId?: string) => {
@@ -56,7 +61,7 @@ export function createProviderRefusalsHost(deps: ProviderRefusalsHostDeps) {
     instances: deps.instances,
     boxed: () => botBox.enabled(),
     loginFilePresent: (driver) => signInFilePresent(driver, homedir()),
-    serverSubscription: (instance) => claudeTokenHeld(instance, deps.dataDir),
+    serverSubscription: (instance) => subscriptionHeld(instance, deps.dataDir),
     keyState: (instanceId, declaration) => store.state(instanceId, declaration),
     tell: (instanceId, reason) => attempt(() => { for (const person of deps.people().managersOfProviders()) notify(person, instanceId, reason); }),
   });

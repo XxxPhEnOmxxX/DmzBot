@@ -17,7 +17,7 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-provedores-pelo-b
 | F6, caixa obrigatória | entregue ao orquestrador; entra na junção | | |
 | F7, IA recusada visível | entregue ao orquestrador; entra na junção | | |
 | F8, Claude por token | motor, rota e recusa preparados (`dev/2026-12-14-27-f8`); falta a tela (com a F10); não entra sem a E2 | | |
-| F9, plano ChatGPT | espera a E1 | | |
+| F9, plano ChatGPT | renovação pelo broker preparada com emissor falso (`dev/2026-12-14-27-f9`); falta a forma de entrar; não entra sem a E1 | | |
 | F10, tela do provedor | entregue ao orquestrador; sozinha sobre a main | | |
 | F12, ligar | por fazer | | |
 | F13, retiradas | por fazer (Q832) | | |

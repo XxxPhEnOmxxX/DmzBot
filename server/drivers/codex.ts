@@ -1,5 +1,6 @@
 import { assertCompanyTurn, decodeRoutedCodexConfig, type CodexEndpointConfig } from "./codex-endpoint-config.ts";
 import { codexEnvironment, codexRouteOf, declaredCodexConfig, type CodexLaunchRoute } from "./codex-declared.ts";
+import { botBox } from "../bot-box/box.ts"; import { planBackgroundSignIn, planBoxRoute } from "./codex-plan-box.ts";
 import type { ProviderDeclaration } from "../../shared/provider-credential.ts";
 export { managedCodexArgs, endpointCodexArgs } from "./codex-endpoint-config.ts";
 import { codexActionFailure } from "./codex-action-notice.ts"; import { gitCarriesSignIn } from "../github/git-access.ts";
@@ -401,7 +402,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       const route: CodexRoute = plan ? "plan" : chatgptTurn ? "own" : "other";
       const hideRefusedModel = (raw: string) => hidePlanRefusedModel(turn.model, raw, route);
       const signedOut = chatgptTurn && await loginCheck.check(childEnv()) === "missing";
-      const authBridge = planAuth && await planRenewal.supported() ? await startPlanTokenBridge(() => planAuth.accessToken(), () => { assertPlanCurrent(); if (stopRequested) throw new Error("This task has ended."); }) : null;
+      const boxedPlan = Boolean(planAuth) && botBox.enabled(); const authBridge = planAuth && !boxedPlan && await planRenewal.supported() ? await startPlanTokenBridge(() => planAuth.accessToken(), () => { assertPlanCurrent(); if (stopRequested) throw new Error("This task has ended."); }) : null;
       let turnConfigArgs: string[]; try { assertPlanCurrent(); if (active.has(threadId)) throw new Error("a turn is already running on this thread"); turnConfigArgs = codexTurnConfigArgs(turn, childEnv()); } catch (error) { authBridge?.close(); throw error; }
       const turnId = newId();
       if (signedOut) {
@@ -437,9 +438,9 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       const launchAttempt = async (attempt: number): Promise<void> => {
         const env = childEnv();
         const launchedLogin = chatgptTurn ? storedCodexLogin(env) : null; if (ownLogin) keepChatsOutOfCodexHistory(env, instanceId);
-        if (authBridge) Object.assign(env, authBridge.env); else if (planToken) env.DMZBOT_CHATGPT_TOKEN = planToken;
-        const launched = ownRoute?.launch();
-        const appServerArgs = ["app-server", ...(plan ? chatgptPlanCodexArgs(!!authBridge) : launched ? launched.args : codexSelectedProviderArgs(env, turn.model)), ...codexToolSurfaceArgs(), ...CODEX_PLAN_TOOL_ARGS,
+        if (authBridge) Object.assign(env, authBridge.env); else if (planToken && !boxedPlan) env.DMZBOT_CHATGPT_TOKEN = planToken;
+        const launched = boxedPlan ? planBoxRoute(instanceId, planAuth!, assertPlanCurrent) : ownRoute?.launch();
+        const appServerArgs = ["app-server", ...(launched ? launched.args : plan ? chatgptPlanCodexArgs(!!authBridge) : codexSelectedProviderArgs(env, turn.model)), ...codexToolSurfaceArgs(), ...CODEX_PLAN_TOOL_ARGS,
           // Native shell snapshots can restore variables the shell policy removed.
           ...(turn.toolScope === undefined && !authBridge ? [] : ["-c", "features.shell_snapshot=false"]),
           // A guest-driven turn: no shell, no file reads (-c wins over config files).
@@ -1386,7 +1387,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
     const probe = await readCliVersion(env);
     if (!("version" in probe)) return { state: "unavailable", ...probe, ...(plan ? { chatgptPlan: true } : {}) }; // `busy` when the check could not finish
     const { version } = probe;
-    const warning = planWarning ?? (planAuth && !planRenewal.noteVersion(version) ? "Update Codex to 0.165.0 or newer to renew ChatGPT credentials during a running task." : undefined);
+    const warning = planWarning ?? (planAuth && !planRenewal.noteVersion(version) && !botBox.enabled() ? "Update Codex to 0.165.0 or newer to renew ChatGPT credentials during a running task." : undefined);
     if (planAuth) return { state: "available", version, chatgptPlan: true, billing: "subscription", ...await planAuth.snapshot(), update: await codexReleaseUpdate(version, config.cli),
       ...(warning ? { warning: { title: "Check ChatGPT connection", message: warning } } : {}) };
     if (config.endpoint) return { state: "available", version, authenticated: Boolean(ownRoute!.hasKey() && input.environment.CODEX_HOME), billing: "metered" };
@@ -1428,11 +1429,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       const token = await planAuth.accessToken();
       stillCurrent();
       linkSharedCodexHome(codexHome({ ...process.env, ...input.environment }), chatgptAccountHome(instanceId));
-      const renewing = await planRenewal.supported();
-      stillCurrent();
-      authBridge = renewing ? await startPlanTokenBridge(() => planAuth.accessToken(), stillCurrent) : null;
-      Object.assign(env, authBridge?.env ?? { DMZBOT_CHATGPT_TOKEN: token });
-      providerArgs = chatgptPlanCodexArgs(!!authBridge);
+      const signIn = await planBackgroundSignIn(instanceId, planAuth, planRenewal.supported, token, stillCurrent);
+      ({ args: providerArgs, declared, bridge: authBridge } = signIn); Object.assign(env, signIn.env);
     } else if (config.endpoint) {
       if (!ownRoute!.hasKey() || !input.environment.CODEX_HOME) throw new Error(endpointNotReady);
       mkdirSync(input.environment.CODEX_HOME, { recursive: true, mode: 0o700 });
