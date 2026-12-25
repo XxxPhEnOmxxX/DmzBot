@@ -2,7 +2,9 @@
 // all bots, some or none, and what one bot gets.
 // GET  /api/resource-grants                     every release, by resource
 // PUT  /api/resource-grants/:kind/:name         { scope: "all" | "bots" | "none", bots?, groups? }
+//      both say in `through` which bots get a resource by way of a group
 // GET  /api/bots/:id/resources                  what this bot could use and whether it is released to it
+import type { ResourceGrants } from "../identity/resource-grants.ts";
 import { mcpServerServes } from "../mcp-registry.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { createResourceRelease, releaseStateOf, type ResourceReleaseDeps } from "../resource-release.ts";
@@ -11,6 +13,7 @@ import { mcpResource, type ResourceGrant, type ResourceKey } from "../../shared/
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 export interface ResourceGrantRouteDeps extends ResourceReleaseDeps {
+  grants: ResourceReleaseDeps["grants"] & Pick<ResourceGrants, "through">;
   /** The answer every path to an app asks (company-apps.ts). */
   appReleased(botId: string, slug: string): boolean;
   bot(id: string): { id: string; name?: string; mcpServers?: readonly string[] | null } | null;
@@ -27,6 +30,8 @@ export type { ReleaseState } from "../resource-release.ts";
 export function createResourceGrantRoutes(deps: ResourceGrantRouteDeps): RouteHandler {
   const release = createResourceRelease(deps);
   const { servers, companyApps, resourceOf } = release;
+
+  const through = (resource: ResourceKey, state: { groups?: string[] }) => (state.groups ? { through: deps.grants.through(resource) } : {});
 
   async function set({ auth, req, res, json, readBody }: RouteContext, kind: string, name: string) {
     if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
@@ -51,7 +56,8 @@ export function createResourceGrantRoutes(deps: ResourceGrantRouteDeps): RouteHa
     }
     if (!resource) return json(res, 404, { error: `${name} is not a resource of the company` });
 
-    return json(res, 200, { resource, ...release.set(resource, scope === "all" ? "all" : ids, actorOf(auth), groups) });
+    const after = release.set(resource, scope === "all" ? "all" : ids, actorOf(auth), groups);
+    return json(res, 200, { resource, ...after, ...through(resource, after) });
   }
 
   return async (context) => {
@@ -59,7 +65,10 @@ export function createResourceGrantRoutes(deps: ResourceGrantRouteDeps): RouteHa
     if (method === "GET" && path === "/api/resource-grants") {
       const byResource: Record<string, ResourceGrant[]> = {};
       for (const row of deps.grants.list()) (byResource[row.resource] ??= []).push(row);
-      return json(res, 200, { grants: Object.fromEntries(Object.entries(byResource).map(([resource, rows]) => [resource, releaseStateOf(rows)])) });
+      return json(res, 200, { grants: Object.fromEntries(Object.entries(byResource).map(([resource, rows]) => {
+        const state = releaseStateOf(rows);
+        return [resource, { ...state, ...through(resource as ResourceKey, state) }];
+      })) });
     }
 
     const change = /^\/api\/resource-grants\/(mcp|app)\/([\w-]{1,128})$/.exec(path);

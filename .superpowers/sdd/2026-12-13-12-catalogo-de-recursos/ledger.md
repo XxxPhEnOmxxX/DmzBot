@@ -18,6 +18,6 @@
 | F6 Canal e Automações | entregue; o filtro “precisa de mim” espera a Q886 | #458 | 2026-12-25 |
 | F8a Grupo, servidor | em entrega; desenho aprovado pelo Chefe em 2026-12-25 | | |
 | F8b Grupo, agente | em entrega | | |
-| F8c Grupo, tela | por fazer | | |
+| F8c Grupo, tela | em entrega | | |
 
 As datas são as do commit de junção na `main`.

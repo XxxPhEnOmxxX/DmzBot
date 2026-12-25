@@ -75,6 +75,11 @@ it("mounts a company server only while it is released, and only who manages conn
     expect((await member.api("PUT", "/api/resource-grants/mcp/notes", { scope: "bots", bots: [], groups: [sales] })).status).toBe(403);
     expect(await api("PUT", "/api/resource-grants/mcp/notes", { scope: "bots", bots: [], groups: [sales] })).toMatchObject({ bots: [], groups: [sales] });
     expect(await released()).toMatchObject([{ released: true }]);
+    // The screens read it: who gets it through the group, and what entering a group would bring, by name.
+    expect((await api("GET", "/api/resource-grants")).grants["mcp:notes"]).toMatchObject({ groups: [sales], through: [bot.id] });
+    expect(await api("GET", `/api/org/units/${desk}/gains`)).toEqual({ gains: ["notes"] });
+    expect(await api("GET", `/api/org/units/${desk}/gains?bot=${bot.id}`)).toEqual({ gains: [] });
+    expect((await member.api("GET", `/api/org/units/${desk}/gains`)).status).toBe(403);
     expect(await mounted(send)).toEqual(["notes"]);
     const hookEvents = async () => (await api("GET", `/api/automations/${hook.webhook.id}/activity`)).events.filter((event: any) => event.type === "resource-revoked").map((event: any) => [event.source, event.reason]);
     await move(stock);
