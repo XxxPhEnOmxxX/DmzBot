@@ -18,7 +18,9 @@ export interface GroupRouteDeps {
   groupFor?(auth: RequestAuth, group: WireGroup): WireGroup;
   /** A Team Cloud: whether this person may open the department's own group (department-access.ts). */
   mayOpenDepartment?(auth: RequestAuth, section: string): boolean;
-  ensureDefaultGroup?(target: { kind: "team" } | { kind: "department"; section: string }, admits: RoomAdmission): { group: GroupRecord; created: boolean } | { error: string; status: number };
+  /** Whether this person is of the group, or answers for it from above: who may open its room. */
+  mayOpenUnit?(auth: RequestAuth, unitId: string): boolean;
+  ensureDefaultGroup?(target: { kind: "team" } | { kind: "department"; section: string } | { kind: "unit"; unitId: string }, admits: RoomAdmission): { group: GroupRecord; created: boolean } | { error: string; status: number };
   createCrossDepartmentGroup?(input: { sections: string[]; botIds?: string[]; name?: string; bulletin?: string }, admits: RoomAdmission): { group: GroupRecord } | { error: string; status: number };
 }
 
@@ -66,8 +68,18 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
     if (method === "POST" && path === "/api/groups/default" && deps.ensureDefaultGroup) {
       const body = await readBody(req);
       const kind = body?.kind;
-      if (kind !== "team" && kind !== "department") {
-        return json(res, 400, { error: "kind must be team or department" });
+      if (kind !== "team" && kind !== "department" && kind !== "unit") {
+        return json(res, 400, { error: "kind must be team, department or unit" });
+      }
+      if (kind === "unit") {
+        const unitId = typeof body?.unitId === "string" ? body.unitId : "";
+        if (!deps.mayOpenUnit?.(auth, unitId)) return json(res, 404, { error: "No such group" });
+        const result = deps.ensureDefaultGroup({ kind: "unit", unitId }, (memberIds) => !unread(memberIds));
+        if ("error" in result) return json(res, result.status, { error: result.error });
+        return json(res, result.created ? 201 : 200, {
+          group: { ...own(publicGroupState(result.group)), messages: store.messagesFor(result.group.threadId) },
+          created: result.created,
+        });
       }
       if (kind === "department") {
         const section = typeof body?.section === "string" ? body.section.trim() : "";

@@ -273,4 +273,42 @@ describe("groups on the server", () => {
     expect(changed.status, JSON.stringify(changed.body)).toBe(200);
     await stream.closed();
   }, 60_000);
+  it("opens the group's room to its people, and closes it to who leaves", async () => {
+    const rita = server.cookieFor(["rooms.create", "bots.manage"]), caio = server.cookieFor([]);
+    const west = ((await server.answer("POST", "/api/org/units", owner, {}, { name: "Oeste" })).body.unit as { id: string }).id;
+    const put = async (cookie: string, role: string) => server.answer("PUT", `/api/org/units/${west}/people/${(await me(cookie)).id}`, owner, {}, { role });
+    expect((await put(rita, "responsible")).status).toBe(200);
+    expect((await put(caio, "member")).status).toBe(200);
+    const open = (cookie: string) => server.answer("POST", "/api/groups/default", cookie, {}, { kind: "unit", unitId: west });
+    expect((await open(rita)).status).toBe(400);
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Oeste um" })).body.bot as { id: string }).id;
+    expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: west })).status).toBe(200);
+    // Managing the structure is not being in the group.
+    expect((await open(owner)).status).toBe(404);
+    const made = await open(rita);
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const room = made.body.group as { id: string; threadId: string; memberIds: string[] };
+    expect(room.memberIds).toEqual([bot]);
+    const listed = async (cookie: string) => ((await server.answer("GET", "/api/bots", cookie)).body.groups as { id: string }[]).some((one) => one.id === room.id);
+    const read = async (cookie: string) => (await server.answer("GET", `/api/threads/${room.threadId}/messages`, cookie)).status;
+    const offered = async (cookie: string) => ((await server.answer("GET", "/api/org", cookie)).body.units as { id: string; room?: true }[]).find((one) => one.id === west)?.room === true;
+    // Offered only where opening would be taken: of the group, and able to make rooms.
+    expect([await offered(rita), await offered(caio), await offered(owner)]).toEqual([true, false, false]);
+    expect([await listed(rita), await listed(caio), await listed(owner)]).toEqual([true, true, false]);
+    expect([await read(caio), await read(owner)]).toEqual([200, 404]);
+    expect((await server.answer("PATCH", `/api/groups/${room.id}`, rita, {}, { memberIds: [] })).status).toBe(409);
+    const found = async (cookie: string) => JSON.stringify((await server.answer("GET", "/api/search?q=zebrafish", cookie)).body).includes(room.threadId);
+    rmSync(dump, { force: true });
+    expect((await server.answer("POST", `/api/groups/${room.id}/messages`, rita, {}, { text: "count the zebrafish" })).status).toBeLessThan(300);
+    await settle(await launched("zebrafish"));
+    expect([await found(caio), await found(owner)]).toEqual([true, false]);
+    const stream = server.stream(caio);
+    await stream.waitFor(() => true);
+    expect((await server.answer("DELETE", `/api/org/units/${west}/people/${(await me(caio)).id}`, owner)).status).toBe(200);
+    await stream.closed();
+    expect(await found(caio)).toBe(false);
+    expect([await listed(caio), await read(caio), await listed(rita)]).toEqual([false, 404, true]);
+    expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: null })).status).toBe(200);
+    expect(await listed(rita)).toBe(false);
+  }, 120_000);
 });
