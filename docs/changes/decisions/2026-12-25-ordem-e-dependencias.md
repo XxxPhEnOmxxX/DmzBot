@@ -2,7 +2,7 @@
 
 Retrato da `main` em 5e4b0b01d6, tirado dos planos e dos registros; a `main` anda, então confira antes de distribuir. “Na main” vem do registro ou do histórico de commits, sem rodar teste. “Branch aberta” é trabalho fora da `main`, não conferido. A 2026-12-12-06 não entra: foi descartada (Q850).
 
-O efeito das respostas Q828 a Q840 aparece na fatia; o texto delas está nas [decisões](2026-12-25-decisoes-de-24-a-25-12.md), e o escopo e o fim do trabalho no [goal das abertas](2026-12-25-goal-das-abertas.md).
+O efeito das respostas Q828 a Q840 e da Q852 aparece na fatia; o texto delas está nas [decisões](2026-12-25-decisoes-de-24-a-25-12.md), e o escopo e o fim do trabalho no [goal das abertas](2026-12-25-goal-das-abertas.md).
 
 Caminhos usados nas referências:
 
@@ -32,7 +32,7 @@ Caminhos usados nas referências:
 | 13-11 F6c canal de entrada | F4 (na main) | falta | 13-11 plano:30 |
 | 13-11 F7 atualização na hora | F2 e F4 (na main) | falta | 13-11 plano:31 |
 | 13-11 F8 mapa e barra lateral | F2 (na main) | falta | 13-11 plano:32 |
-| 13-11 F9 retirar departamentos | F5 a F8 e 13-14 L10. Q831: sim antecipado, que vale com as fatias anteriores na main e um teste por item que o departamento fazia | falta | 13-11 plano:33, :114 |
+| 13-11 F9 retirar departamentos | F5 a F8 e 13-14 L10. Q831: sim antecipado, que vale com as fatias anteriores na main e um teste por item que o departamento fazia. Q856 (o chefe vira coordenador?): pendente do usuário | falta | 13-11 plano:33, :114 |
 | 13-11 F10 provas e documentos | todas | falta | 13-11 plano:34 |
 | 13-12 F5 ferramenta do agente | F4 (na main) | branch aberta `dev/2026-12-13-12-f5` | 13-12 plano:21 |
 | 13-12 F6 canal e Automações | F2 (na main) e `record` da 14-28 (na main, `server/host/automation-log.ts`) | falta | 13-12 plano:22 |
@@ -62,7 +62,8 @@ Caminhos usados nas referências:
 | 14-28 F6 agente de fora | F2 (na main). Q840: só quem administra o servidor cadastra; os cadastrados em arquivo seguem valendo e aparecem na tela | falta | 14-28 plano:20 |
 | 14-28 F9 fechamento | todas | falta | 14-28 plano:23 |
 | 21-03 F5 ferramenta do agente | F3 (na main) | branch aberta `dev/2026-12-21-03-f5` | 21-03 plano:17 |
-| 21-03 F6 automação e mandato | F3, F5, 14-28 F3 ponta 2 e F4, 13-13 F7. Q837: o link “atualizar sozinho” só acompanha a rotina cujo mandato inclui publicar aquela página | falta | 21-03 plano:18 |
+| 21-03 F6 automação e mandato | F3, F5, 14-28 F3 ponta 2 e F4, 13-13 F7. Q837 e Q852: o link “atualizar sozinho” só se renova por automação com aquela página no mandato | falta | 21-03 plano:18 |
+| 21-03 F6a “atualizar sozinho” deixa de acompanhar a pasta “ao vivo” e a frase da tela muda | não depende da 14-28 | falta; o plano ainda não a descreve | Q852 nas [decisões](2026-12-25-decisoes-de-24-a-25-12.md) |
 | 21-03 F7 fechamento | todas | falta | 21-03 plano:19 |
 | 22-08 ligar a limpeza e textos | Q834: padrão ligado no código, chave para desligar, no mesmo PR dos textos de confirmação | a parte do servidor está na main, com a chave desligada | 22-08 registro |
 | 23-06 L3 política, lista do bot e destinos | L2 (na main); par da 14-28 F7 (na main) | falta | 23-06 plano:18 |
@@ -71,6 +72,8 @@ Caminhos usados nas referências:
 | 24-32 rede para scripts Node | prova real: o usuário roda (Q813, Q825). Q828: DeepSeek fica “não provado” | aberta, sem código | 24-32 registro |
 
 Fora das fatias: Q829 e Q830 estão no [goal das abertas](2026-12-25-goal-das-abertas.md). Pela Q836, o responsável de grupo não recebe perguntas de bot sem dono, resumo diário nem assume execução alheia (revê a Q168).
+
+Pendentes do usuário na 2026-12-13-11: Q853 (sala do grupo), Q854 (o que passa aos subgrupos), Q855 (modelo de equipe e subgrupos) e Q856 (coordenador na F9).
 
 ## Ordem que atravessa mudanças
 
