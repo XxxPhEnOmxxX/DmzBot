@@ -186,7 +186,7 @@ Retirada não perde funcionalidade: primeiro se fecham as lacunas, depois se ret
 | R1h | coordenador herda o Chefe (D4), ainda convivendo com ele | um por poder, mais recusa fora do ramo e sem pessoa |
 | R2 | retira pessoas e Lead por e-mail e o diálogo | `org-access.e2e`; rota antiga 404 |
 | R3 | retira padrões, memória, habilidades, computador, pausa e uso por departamento | os da F6, mais “bot sem grupo não herda nada” |
-| R4 | canal, modelos, biblioteca, publicação e backup param de falar departamento | R1c, R1e e os da F6c |
+| R4 | canal, modelos, biblioteca, publicação e backup param de falar departamento; `/api/teams/import` (API do dono do servidor) perde o departamento junto com os testes que semeiam por ela | R1c, R1e e os da F6c |
 | R5 | retira a parede, o ajuste de coordenação, a sala entre departamentos e a sala de departamento; “também responsável por” sai (D5, **depois da 13-14 L8**) | os três valores do alcance só com grupos |
 | R6 | o Chefe de departamento sai; o DmzBot pessoal fica intacto | R1h sem `section` |
 | R7 | telas: barra, mapa, filtros, diálogos | DOM por item; 1440 e 390 px, dois temas |

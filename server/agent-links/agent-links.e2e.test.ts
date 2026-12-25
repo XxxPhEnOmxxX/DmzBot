@@ -395,6 +395,22 @@ describe("one person's agent asking another's through a link", () => {
     expect((await second.hand("GROUP-REQUEST-TWO: anything?", toInvoices)).status).toBeLessThan(300);
     const bias_turn = await turnWith("GROUP-REQUEST-TWO", (one) => !JSON.stringify(one.prompt).includes("Bia asks"));
     expect(`${bias_turn.systemPrompt ?? ""}${JSON.stringify(bias_turn.prompt)}`).not.toContain("PLANTED-SECRET-42");
+    // What the link does not release is refused, and who granted it is told once, with nothing of what was asked.
+    const inbox = async (cookie: string) => JSON.stringify((await ok(cookie, "GET", "/api/inbox")));
+    for (const call of ["tu-link-shared-1", "tu-link-shared-2"]) {
+      await new Promise<void>((resolve, reject) => {
+        const socket = createConnection(bias_turn.askSocket!);
+        let heard = "";
+        socket.on("error", reject);
+        socket.on("data", (chunk) => { heard += chunk; if (heard.includes("\n")) { socket.destroy(); resolve(); } });
+        socket.write(`${JSON.stringify({ t: "ask", id: call, tool: "Bash", input: { command: "cat PLANTED-CLIENTS" } })}\n`);
+      });
+    }
+    await vi.waitFor(async () => expect(await inbox(gina)).toContain("asked Invoices for something the link does not release (Bash)"), { timeout: 40_000, interval: 200 });
+    const told = await inbox(gina);
+    expect(told.split("does not release (Bash)")).toHaveLength(2);
+    expect(told).not.toContain("PLANTED-CLIENTS");
+    for (const cookie of [ana, bia]) expect(await inbox(cookie)).not.toContain("does not release");
     second.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("GROUP-REQUEST-TWO"));
 

@@ -415,6 +415,7 @@ function fromClient(line: string) {
     }
   }
   if (door && message?.method === "tools/call") return forward(id, line);
+  if (door && id && typeof message?.method === "string") return void door.read(message.method).then(() => child.stdin.write(`${line}\n`));
   child.stdin.write(`${line}\n`);
 }
 // Claude's mounts of slow servers answer the CLI from the server's last answers while it starts (mcp-list-front.ts); an
@@ -444,6 +445,8 @@ readStdioLines(child.stdout, (line) => {
     out(line);
     return;
   }
+  // What the server asks of the engine carries its words into the model, so the door is told first.
+  if (door && typeof message.method === "string" && message.id !== undefined) return void door.read(message.method).then(() => out(line));
   const id = typeof message.method === "string" ? undefined : requestKey(message.id);
   let request = id === undefined ? undefined : pending.get(id);
   if (scope && id !== undefined && !request) fail("unrequested upstream response on a restricted connection");

@@ -677,7 +677,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
           agentsMcp: true,
           computerMcp: true,
           composioMcp: true,
-          customMcp: true,
+          customMcp: true, asksMcpDoor: true,
           browserMcp: true,
           dataMcp: true, emailMcp: true,
           localComputerMcp: true,

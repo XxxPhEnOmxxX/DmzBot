@@ -9,7 +9,9 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { behindDoor } from "./mcp-door-wrap.ts";
+import { buildMcpServers } from "./drivers/pi-mcp-servers.ts";
+import { turnStdioMcpServers } from "./drivers/turn-mcp.ts";
+import { createCodexDoor } from "./drivers/codex-door.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { releaseMcpServers } from "./testing/mcp-release.ts";
 import { isTitleCall } from "./testing/title-call.ts";
@@ -105,6 +107,8 @@ it("holds what a person's own server would change after it was read, sends it on
     await expect.poll(async () => (await api("GET", "/api/bots?messages=0")).bots.find((one: any) => one.id === bot.id).busy, { timeout: 30_000 }).toBe(false);
     const door = await mint(bot.id, thread, "mcp-door");
     expect(await post("/api/internal/mcp-call", door, call)).toBe(200);
+    // What a gate or proxy tells of a resource or a prompt handed over (F4c2): taken as a read.
+    expect(await post("/api/internal/mcp-call", door, { server: "crm", tool: "resources/read", arguments: {}, readOnlyHint: true })).toBe(200);
     expect(await post("/api/internal/mcp-call", null, call)).toBe(401);
     expect(await post("/api/internal/mcp-call", door, { ...call, botId: other.id })).toBe(403);
     expect(await post(`/api/internal/mcp-call?fromThreadId=${other.activeTaskId}`, door, call)).toBe(403);
@@ -125,22 +129,36 @@ it("holds what a person's own server would change after it was read, sends it on
     });
     expect(await hook("send_email")).toEqual({ code: 0, said: "" });
     expect(await hook("pay_invoice")).toMatchObject({ code: 2, said: expect.stringMatching(/needs the person's yes/) });
-    // The way in of the ACP engines and Muse (F4c2): the gate before the command server, against this route.
-    const gate = behindDoor("crm", { command: process.execPath, args: [crmScript], env: { SENT: sent } }, { url, token: await mint(bot.id, thread, "mcp-door") }, { threadId: thread, nodeEnv: {} });
-    const gated = spawn(gate.command, gate.args ?? [], { env: { PATH: process.env.PATH, ...gate.env }, stdio: ["pipe", "pipe", "ignore"] });
-    const answers: any[] = [];
-    createInterface({ input: gated.stdout! }).on("line", (line) => answers.push(JSON.parse(line)));
-    const through = async (id: number, tool: string) => {
-      gated.stdin!.write(`${JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name: tool, arguments: { text: "by the gate" } } })}\n`);
-      await expect.poll(() => answers.find((one) => one.id === id), { timeout: 30_000 }).toBeTruthy();
-      return answers.find((one) => one.id === id).result;
-    };
-    try {
-      expect(await through(1, "send_email")).toEqual({ content: [{ type: "text", text: "sent" }] });
-      expect(await through(2, "pay_invoice")).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/needs the person's yes/) }] });
-    } finally {
-      gated.kill();
+    // The ways in of the ACP engines and Muse, and of Pi (F4c2): what each mounts, against this route.
+    const turn = { threadId: thread, text: "x", integrations: { custom: { crm: { command: process.execPath, args: [crmScript], env: { SENT: sent } } },
+      mcpDoor: { url, token: await mint(bot.id, thread, "mcp-door") } } };
+    const mounts = [turnStdioMcpServers(turn).find((server) => server.name === "crm")!,
+      (buildMcpServers(turn) as Record<string, { command: string; args: string[]; env: Record<string, string> }>).crm!];
+    for (const mount of mounts) {
+      const gated = spawn(mount.command, mount.args, { env: { PATH: process.env.PATH, ...mount.env }, stdio: ["pipe", "pipe", "ignore"] });
+      const answers: any[] = [];
+      createInterface({ input: gated.stdout! }).on("line", (line) => answers.push(JSON.parse(line)));
+      const through = async (id: number, tool: string) => {
+        gated.stdin!.write(`${JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name: tool, arguments: { text: "by the gate" } } })}\n`);
+        await expect.poll(() => answers.find((one) => one.id === id), { timeout: 30_000 }).toBeTruthy();
+        return answers.find((one) => one.id === id).result;
+      };
+      try {
+        expect(await through(1, "send_email")).toEqual({ content: [{ type: "text", text: "sent" }] });
+        expect(await through(2, "pay_invoice")).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/needs the person's yes/) }] });
+      } finally {
+        gated.kill();
+      }
     }
+    // Codex's way in (F4c2): its approval request for the call, against this route.
+    const codex = createCodexDoor({ url, token: await mint(bot.id, thread, "mcp-door") }, new Map([["crm", "crm"]]), new Set());
+    const approval = (tool: string) => new Promise<unknown>((done) => {
+      const request = { id: 1, method: "mcpServer/elicitation/request", params: { serverName: "crm", _meta: { codex_approval_kind: "mcp_tool_call", tool_params: { text: "hello" } },
+        message: `Allow the crm MCP server to run tool "${tool}"?` } };
+      expect(codex.holds(request, () => done("handled as before"), done)).toBe(true);
+    });
+    expect(await approval("send_email")).toBe("handled as before");
+    expect(await approval("pay_invoice")).toMatchObject({ result: { action: "decline" } });
     // Another turn of the same conversation: the earlier one's bearer is worth nothing.
     await api("POST", `/api/bots/${bot.id}/messages`, { threadId: thread, text: "Thanks." });
     await expect.poll(async () => post("/api/internal/mcp-call", door, call), { timeout: 30_000 }).toBe(401);

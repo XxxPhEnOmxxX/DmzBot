@@ -49,11 +49,13 @@ export interface LinkTurnsDeps {
   respond(instanceId: string, threadId: string, requestId: string, decision: { behavior: "deny" | "answer"; message: string }): Promise<unknown>;
   release(threadId: string): void;
   decide(row: Omit<DecisionRow, "at">): void;
-  log: Pick<AutomationLog, "record">;
+  log: Pick<AutomationLog, "record" | "claimNotice">;
   /** The line that tells the owner, in the link's conversation, what was just written through it. */
   sayWrote(threadId: string, said: { from: string; cls: LinkClass; to: string; subject: string }): void;
   /** The record of a write, without who it went to or what it said. */
   audit(entry: { actor: string; event: "agents.link-wrote"; target: string; details: Record<string, string | number> }): void;
+  /** Tells who granted a shared bot's link that a request needed something the link does not release. */
+  tellRefused?(person: string, params: { name: string; botId: string; what: string }): void;
   /** Text from the other end of a link is outside content in the conversation it lands in. */
   markOutside?(threadId: string, source: { kind: "link"; name: string }): void;
   now?(): number;
@@ -113,6 +115,16 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
     const from = granting(threadId);
     return from && memoryReleased(from.released) ? from.person : null;
   };
+
+  /** Once for each thing refused since the link's terms last changed, across restarts. A person's own agent's link tells
+   * nobody: its refusals are on the list of the network. */
+  function warn(link: AgentLink | null, threadId: string, botId: string, what: string): void {
+    const opened = deps.taskOf(threadId)?.openedBy;
+    if (!link?.grantedBy || link.to.kind === "person" || !opened) return;
+    const person = deps.keyOfPerson(link.grantedBy);
+    if (!person || !deps.log.claimNotice(`link-release:${link.id}:${link.updatedAt}:${what}`)) return;
+    deps.tellRefused?.(person, { name: askedBy({ id: opened.botId, name: opened.name }), botId, what });
+  }
 
   return {
     linkIdOf,
@@ -200,7 +212,7 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
     answers(event: RequestOpened, asker: Asker, say: Say): boolean {
       const linkId = linkIdOf(event.threadId);
       if (linkId === null) return false;
-      const granter = deps.linkOf(linkId)?.grantedBy;
+      const link = deps.linkOf(linkId), granter = link?.grantedBy;
       const responsible = granter ? deps.keyOfPerson(granter) : null;
       say({ role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkRefused", { what: event.summary.slice(0, 120) }, { ok: false }) });
       deps.decide({ threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name, tool: event.tool, summary: event.summary, decision: "auto-denied", source: "link" });
@@ -209,6 +221,8 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
         ...(event.turnId ? { runId: event.turnId } : {}), threadId: event.threadId, ...(event.tool ? { tool: event.tool } : {}),
         reason: "outside-link", needsAttention: true,
       });
+      // A question is the bot asking for an answer, not for something to be released.
+      if (event.requestType !== "question") warn(link, event.threadId, asker.id, event.tool ?? event.requestType);
       const behavior = event.requestType === "question" ? "answer" as const : "deny" as const;
       void (async () => {
         if (event.requestId !== undefined) await deps.respond(event.providerInstanceId ?? asker.modelSelection.instanceId, event.threadId, event.requestId, { behavior, message: REFUSAL });
