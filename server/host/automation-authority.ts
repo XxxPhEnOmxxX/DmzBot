@@ -38,7 +38,7 @@ export const botEditor = (actor: string | undefined): Editor => ({ person: actor
 export const savedAuthor = (value: unknown): string | undefined =>
   typeof value === "string" && PERSON.test(value) ? value : undefined;
 export const savedPause = (value: unknown): AutomationPause | undefined =>
-  value === "no-author" || value === "author-inactive" || value === "author-lacks-permission" || value === "author-lacks-access" ? value : undefined;
+  value === "no-author" || value === "author-inactive" || value === "author-lacks-permission" || value === "author-lacks-access" || value === "awaiting-author" ? value : undefined;
 export const PAUSED_FOR_AUTHORITY = "This is paused until someone with the permission takes it over on screen.";
 export const AUTHOR_ONLY = "Only its author, or someone who may take it over, can do this: it takes the permission and edit access to the bot, and another person's private routine is never taken over.";
 const WIRING_TAKES_EDIT = "Waking a bot from outside takes edit access to that bot.";
@@ -86,6 +86,8 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
   const about = (kind: AutomationKind, item: AutomationItem, reason?: AutomationPause): Change =>
     ({ kind, id: item.id, name: item.name, botId: item.botId, ...(item.createdBy ? { author: item.createdBy } : {}), ...(reason ? { reason } : {}) });
   const settle = (source: AutomationSource, item: AutomationItem, paused: Change[]) => {
+    // Restored from a backup, it waits for its author whatever else changes: only they turn it on (team-backup.ts).
+    if (item.pausedReason === "awaiting-author") return;
     const reason = blocked(source.kind, item);
     if (reason) {
       // An item the person turned off stays without a reason: the permission coming back must not turn it on.
@@ -123,11 +125,17 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
       queueMicrotask(reconcile);
     },
     reconcile,
+    /** Restored routines that wait for their authors (team-backup.ts). */
+    awaiting(items: readonly AutomationItem[]): void { tell(items.map((item) => about("routine", item, "awaiting-author"))); },
     register(source: AutomationSource): void { sources.push(source); },
     blocked,
     /** Running it, or reading its address, is its author's, or someone's who could take it over. It stays the author's. */
     mayFire(kind: AutomationKind, item: AutomationItem & { botId: string }, by: Editor | undefined): void {
-      if (by && by.person !== item.createdBy && !mayTake(kind, item.id, [item.botId], by.person)) throw refusal(AUTHOR_ONLY);
+      if (by && by.person !== item.createdBy && (item.pausedReason === "awaiting-author" || !mayTake(kind, item.id, [item.botId], by.person))) throw refusal(AUTHOR_ONLY);
+    },
+    /** Whether this person may take it over; one waiting for its author may be taken, though not run, by another. */
+    mustTake(kind: AutomationKind, item: AutomationItem, person: string): void {
+      if (!mayTake(kind, item.id, [item.botId], person)) throw refusal(AUTHOR_ONLY);
     },
     /** The rules for changing an item: what comes back is assigned over it (an undefined value removes the field). It
      * throws, and nothing may change, when this editor may not. `botIds` are the bots before and after. */
@@ -145,9 +153,18 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
       // Made to do something else, a continuation is an ordinary routine, with the permission one takes.
       const ordinary = change.changed && item.continuation ? { continuation: undefined } : {};
       if (change.changed && item.continuation && !holds(by.person, kind)) throw refusal(AUTHOR_ONLY);
+      if (own && change.enabled === true && item.pausedReason === "awaiting-author") {
+        // Their own, confirmed from the screen: it takes no more than running it did.
+        if (by.viaBot || blocked(kind, item)) throw refusal(PAUSED_FOR_AUTHORITY);
+        return { pausedReason: undefined, ...ordinary };
+      }
       if (by.take && !own) {
         must();
         return { createdBy: by.person, ...(item.pausedReason ? { pausedReason: undefined } : {}), ...ordinary };
+      }
+      // Someone else turning on one that waits would run what they never read: they take it over first.
+      if (!own && change.enabled === true && item.pausedReason === "awaiting-author") {
+        throw refusal(AUTHOR_ONLY);
       }
       if (change.enabled === true && off) {
         if (by.viaBot) throw refusal(PAUSED_FOR_AUTHORITY);
@@ -155,7 +172,7 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
         return { createdBy: by.person, pausedReason: undefined, ...ordinary };
       }
       // Turning off one that was paused for its author makes it a person's pause: it does not come back alone.
-      const stays = change.enabled === false && item.pausedReason !== "no-author" ? { pausedReason: undefined } : {};
+      const stays = change.enabled === false && item.pausedReason !== "no-author" && item.pausedReason !== "awaiting-author" ? { pausedReason: undefined } : {};
       if (change.changed && !own) {
         must();
         return { createdBy: by.person, ...(item.pausedReason ? { pausedReason: undefined } : {}), ...ordinary };

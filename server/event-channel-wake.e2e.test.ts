@@ -11,6 +11,7 @@ import type { FlowDocument } from "../shared/event-channel.ts";
 import { CHANNELS_DB_FILE } from "./event-channels/store.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { releaseMcpServersIn } from "./testing/mcp-release.ts";
 
 const flow = JSON.parse(readFileSync(new URL("./testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
 const folder = mkdtempSync(join(tmpdir(), "dmz-channel-wake-e2e-")), gate = join(folder, "finish");
@@ -208,6 +209,7 @@ it("asks an MCP server of the bot, which it starts for the round alone, once the
   say("new");
   await ok("POST", "/api/mcp/servers", { name: "board", command: process.execPath, args: ["--experimental-strip-types", "--no-warnings", fileURLToPath(new URL("./testing/fake-stdio-app-server.ts", import.meta.url))], env: { FAKE_APP_CARDS: "1", FAKE_APP_CARDS_FILE: cards, FAKE_APP_PID: pid } });
   await ok("PATCH", "/api/mcp/servers/board", { enabled: true });
+  server.database((db) => releaseMcpServersIn(db, ["board"]));
   const reader = (await ok("POST", "/api/bots", { name: "Reader", visibility: "everyone" })).bot.id as string;
   const level = (approvalMode: string) => ok("PATCH", `/api/bots/${reader}`, { approvalMode, applyToAllThreads: true });
   await level("ask");

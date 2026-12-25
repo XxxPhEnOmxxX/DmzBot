@@ -60,4 +60,12 @@ describe("the notice of paused automations", () => {
     report({ type: "taken", by: ANA, items: [item("2", "Evening", { author: ANA, previous: GONE })] });
     expect(delivered).toEqual([]);
   });
+
+  it("tells only the author of a routine that waits for them, once for all of theirs", () => {
+    const { report, delivered, to, audit } = setup();
+    report({ type: "paused", items: [item("1", "Morning", { reason: "awaiting-author" }), item("2", "Evening", { reason: "awaiting-author" })] });
+    expect(delivered.map((one) => one.to)).toEqual([DIEGO]);
+    expect(to(DIEGO)).toEqual([expect.stringMatching(/Morning, Evening.*turn/s)]);
+    expect(audit).toHaveLength(2);
+  });
 });

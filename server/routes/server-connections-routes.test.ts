@@ -55,7 +55,7 @@ function setup() {
       manages: () => false,
       active: () => true,
       mayConnect: () => true, canChat: (_person, botId) => botId !== "hidden",
-      botOwner: (botId) => (botId === "adas" ? ADA : BEN),
+      granted: () => true, botOwner: (botId) => (botId === "adas" ? ADA : BEN),
       bots: (person) => [{ id: "adas", name: "Ada's", sharedFolder: false }, { id: "bens", name: "Ben's", sharedFolder: true }].filter(() => person !== ""),
     },
     dataDir, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1", audienceOf: () => "team", requester: () => null,

@@ -17,7 +17,7 @@ import { createAutomationTakeRoutes } from "../routes/automation-take.ts";
 export interface MandateSurfaceDeps {
   mandates: MandateHost;
   log: Pick<AutomationLog, "events">;
-  authority: Pick<AutomationAuthority, "item" | "subjectOf" | "mayFire">;
+  authority: Pick<AutomationAuthority, "item" | "subjectOf" | "mustTake">;
   /** The manager's own update of one of the three, as its screen route does it. */
   change: TakeDeps["change"];
   turns: { ownLineOf(threadId: string, generation: string): string | null; askersOf(threadId: string, generation: string): readonly string[] };

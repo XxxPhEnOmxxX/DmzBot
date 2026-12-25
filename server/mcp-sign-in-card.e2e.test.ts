@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 
 import { startFakePostiz, type FakePostiz } from "./testing/fake-postiz.ts";
+import { releaseMcpServersIn } from "./testing/mcp-release.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
 type Answer = { status: number; body: Record<string, any> };
@@ -61,6 +62,7 @@ async function onSignInCard(run: (f: {
     const token: string = first.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
     const bearer = { authorization: `Bearer ${token}` };
     const serverUrl = `${provider.url}/mcp-oauth-dynamic`;
+    server.database((db) => releaseMcpServersIn(db, ["ledger"]));
     const added = await server.answer("POST", "/api/internal/mcp-servers", undefined, bearer, { action: "add", name: "ledger", type: "http", url: serverUrl });
     expect(added.status, JSON.stringify(added.body)).toBe(201);
     expect(added.body.text).toContain("Test: needs sign-in. Call mcp_server with action sign_in and name ledger, then end your turn.");

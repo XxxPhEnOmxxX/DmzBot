@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { releaseMcpServers } from "./testing/mcp-release.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { isTitleCall } from "./testing/title-call.ts";
 
@@ -144,6 +145,7 @@ it.each(["openaiCompat", "groq", "meta"] as const)("%s runs structured MCP calls
       const artifact = join(fixture.info.dataDir, `${mode}-artifact.txt`);
       const startupMarker = join(fixture.info.dataDir, `${mode}-mcp-started.txt`);
       await api("POST", "/api/mcp/servers", { name: mode, command: process.execPath, args: [mcpScript], env: { FIXTURE_ARTIFACT: artifact, FIXTURE_STARTED: startupMarker }, enabled: true });
+      releaseMcpServers(fixture.info.dataDir, [mode]);
       if (mode === "tools-off") {
         await api("PATCH", `/api/instances/${instanceId}`, { tools: "false" }, 400);
         await api("PATCH", "/api/instances/claude", { tools: false }, 400);

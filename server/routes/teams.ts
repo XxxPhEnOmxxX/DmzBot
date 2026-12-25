@@ -8,6 +8,7 @@ import { parseVisibility } from "../bot-visibility.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { serverEntries } from "./bot-access.ts";
 import { teamCreator } from "../new-bot-sharing.ts";
+import { automationSummary } from "../automation-summary.ts";
 import { editorOf } from "../host/automation-authority.ts";
 import type { ModelSelection } from "../contracts.ts";
 import type { OrgLibrary } from "../org-library.ts";
@@ -25,6 +26,7 @@ import { fetchGithubTeam, fetchLibraryTeam, fetchTeamCatalog } from "../team-lib
 import { withCatalogPictures } from "../team-library-pictures.ts";
 import { parseTeamManifest } from "../team-manifest.ts";
 import { requireSender, type RequestAuth } from "../request-auth.ts";
+import { may } from "../request-auth.ts";
 import { mayRunCommands, permissionRefusal } from "../identity/trust-fields.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -48,17 +50,20 @@ export interface TeamRouteDeps {
   threadShown?(auth: RequestAuth): (threadId: string) => boolean;
   /** On a Team Cloud: false for someone else's own DmzBot, which no export carries. */
   botShown?(auth: RequestAuth): (botId: string) => boolean;
-  /** On a Team Cloud: false for a routine that lives in someone else's private chat, which no export carries. */
+  /** On a Team Cloud: false for a routine its asker does not see whole. */
   routineShown?(auth: RequestAuth): (routine: Routine) => boolean;
+  /** Tells the authors of restored routines that theirs wait for them. */
+  awaitingAuthors?(routines: readonly Routine[]): void;
 }
 
 export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
   const routinesFor = (auth: RequestAuth): Routine[] => {
     const all = deps.routines()!.listRoutines();
     const shown = deps.routineShown?.(auth);
-    return shown ? all.filter(shown) : all;
+    // Who administers the server backs up every routine, a copy to restore from; a route's answer still doesn't show them.
+    return shown && !may(auth, "server.manage") ? all.filter(shown) : all;
   };
-  const { store, broadcast, publicBot, publicGroupState, groupWithThread, defaultSelection, packageImportDeps, serverPeople } = deps;
+  const { store, broadcast, publicBot, publicGroupState, groupWithThread, defaultSelection, packageImportDeps, serverPeople, routineShown, awaitingAuthors } = deps;
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     let m: RegExpMatchArray | null = null;
     const routines = deps.routines();
@@ -193,13 +198,14 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
       if (body?.format === "dmzbot.backup") {
         if (importMode !== "add") return json(res, 400, { error: "Import backups alongside your existing bots; project mode is only for templates" });
         try {
-          const imported = importTeamBackup(store, routines!, body, await defaultSelection(), { visibility: importVisibility, ...teamCreator(auth), author: editorOf(auth) });
+          const imported = importTeamBackup(store, routines!, body, await defaultSelection(), { visibility: importVisibility, ...teamCreator(auth), author: editorOf(auth), awaiting: awaitingAuthors });
           // A restore writes transcripts without store events: these frames carry the restored pages to other clients.
           const bots = imported.bots.map((bot) => publicBot(bot));
           const groups = imported.groups.map((group) => groupWithThread(group));
           for (const bot of bots) broadcast({ kind: "bot", bot });
           for (const group of groups) broadcast({ kind: "group", group });
-          return json(res, 201, { ...imported, bots, groups });
+          const shown = routineShown?.(auth);
+          return json(res, 201, { ...imported, bots, groups, routines: imported.routines.map((routine) => (!shown || shown(routine) ? routine : automationSummary(routine))) });
         } catch (error) {
           return json(res, 400, { error: error instanceof Error ? error.message : "Backup could not be imported" });
         }
