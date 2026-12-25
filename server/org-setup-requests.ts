@@ -227,6 +227,9 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
           continue;
         }
         if (operation.op === "change_group") {
+          // Asked before the group moves: what its bots would get by it.
+          const moves = operation.parent === undefined ? null : parentId(operation.parent);
+          const gained = moves !== null && moves !== unit.parentId ? org.gainsUnder(unit.id, moves) : [];
           const after = org.changeUnit(person, unit.id, {
             ...(operation.name !== undefined ? { name: operation.name } : {}),
             ...(operation.parent !== undefined ? { parentId: parentId(operation.parent) } : {}),
@@ -240,7 +243,9 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
             after.defaultLevel !== unit.defaultLevel ? say(after.defaultLevel === "chat" ? "server.org.levelChat" : "server.org.levelView") : "",
           ].filter(Boolean);
           lines.push(say("server.org.changedGroup", { name: unit.name, changes: changes.join(", ") || say("server.org.unchanged") }));
-          confirm ||= unit.defaultLevel === "view" && after.defaultLevel === "chat";
+          if (gained.length) lines.push(say("server.org.groupGains", { resources: gained.join(", ") }));
+          // Entering a released line gives the bots its resources, so it waits on the person as a single bot does.
+          confirm ||= gained.length > 0 || (unit.defaultLevel === "view" && after.defaultLevel === "chat");
           undo.unshift({ op: "change_group", group: unit.id, name: unit.name, parent: unit.parentId ?? TOP, label: unit.label, level: unit.defaultLevel });
         } else if (operation.op === "archive_group") {
           org.archiveUnit(person, unit.id);

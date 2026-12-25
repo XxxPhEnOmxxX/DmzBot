@@ -1,6 +1,6 @@
 // The door a turn nobody watches goes through before it sends, writes, deletes or gives access (ADR 0021): the mandate
 // decides, beforehand, and there is never a card. A turn a person asked for is not this door's. The mandate records the
-// refusals and tells the responsible; the door writes nothing.
+// refusals and tells the responsible; the door only tells of its own (`refused`, host/work-events.ts).
 // Security invariant: what cannot be told is refused.
 import type { ActionClass } from "../shared/action-class.ts";
 import type { TurnRef } from "../shared/mandate.ts";
@@ -58,9 +58,16 @@ const cardOnly = (tool: string, body: Body): boolean => tool === "propose_bot_de
 export function createMandateGate(deps: {
   mandates: Pick<MandateHost, "unattended" | "ask">;
   generationOf(threadId: string): string | undefined;
+  /** Told of a refusal of the door's own: what the mandate would allow and the door does not, or could not check. */
+  refused?(turn: TurnRef, tool: string, cls: ActionClass | undefined, reason: "needs-person" | "unchecked"): void;
 } & Pick<HeldActionsDeps, "roomOf" | "triggerKind">) {
   /** The turn running in a conversation now, for a door that was not handed one. */
   const turnOf = (botId: string, threadId: string): TurnRef => ({ botId, threadId, generation: deps.generationOf(threadId) ?? "" });
+
+  /** Telling never changes the verdict. */
+  const tell = (turn: TurnRef, tool: string, cls: ActionClass | undefined, reason: "needs-person" | "unchecked"): void => {
+    try { deps.refused?.(turn, tool, cls, reason); } catch (error) { console.error("mandate gate: could not tell of a refusal", error); }
+  };
 
   function calls({ botId, threadId, generation }: TurnRef, asked: readonly GateCall[]): GateVerdict {
     const turn = { botId, threadId, generation };
@@ -76,20 +83,23 @@ export function createMandateGate(deps: {
       }
       return { ok: true };
     } catch {
+      if (asked[0]) tell(turn, asked[0].tool, undefined, "unchecked");
       return { ok: false, text: UNSURE };
     }
   }
 
   /** A click, a key or a command that reaches the server: the mandate's native key decides. */
   function native(turn: TurnRef, path: string, body: Body): string | null {
+    let tool: string | null = null;
     try {
-      const tool = NATIVE_ROUTES[path]!(body);
+      tool = NATIVE_ROUTES[path]!(body);
       if (tool === null || !deps.mandates.unattended(turn)) return null;
       // A frame's id changes with every call: what was called is its name and arguments.
       const answer = deps.mandates.ask({ botId: turn.botId, threadId: turn.threadId, generation: turn.generation, cls: "native", tool, args: framed(body)?.input ?? body });
       if (answer.kind === "allow" || answer.kind === "not-unattended") return null;
       return answer.kind === "refuse" ? answer.message : WAITING;
     } catch {
+      tell(turn, tool ?? path.replace("/api/internal/", ""), undefined, "unchecked");
       return UNSURE;
     }
   }
@@ -115,17 +125,21 @@ export function createMandateGate(deps: {
       if (path === "/api/internal/pages/publish" && call.visibility === "public") return null;
       let what: { tool: string; args: Body } | null = null;
       try {
-        if (typeof rule === "function") what = rule(call, turn, deps);
+        if (typeof rule === "function") what = rule(call, turn, { ...deps, ownLook: () => false }); // a turn with nobody has no look of its own
         // A routine change is described here: the held rule above passes it to its own card.
         if (!what && own) what = { tool: own === "trigger" && call.action === "delete" ? "delete_trigger" : own, args: call };
       } catch {
+        tell(turn, own ?? path.replace("/api/internal/", ""), undefined, "unchecked");
         return UNSURE;
       }
       if (!what) return null;
       const verdict = calls(turn, [{ tool: what.tool, server: "agents", args: what.args }]);
       if (!verdict) return null;
       if (!verdict.ok) return verdict.text;
-      return cardOnly(what.tool, call) ? PERSON : null;
+      if (!cardOnly(what.tool, call)) return null;
+      // A skill import's refusal is not told yet (spec question Q881).
+      if (what.tool === "propose_bot_deletion") tell(turn, what.tool, classOf({ tool: what.tool, server: "agents", args: what.args, threadId: turn.threadId }) ?? undefined, "needs-person");
+      return PERSON;
     },
   };
 }

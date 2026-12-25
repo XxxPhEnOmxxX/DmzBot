@@ -50,5 +50,7 @@ export const setCoordinator = (id: string, botId: string | null) => identityPut(
 export const removePerson = (id: string, personId: string) => identityDelete(`${unit(id)}/people/${personId}`);
 /** The company's resources that entering the group brings, to the bot named or to one about to be created. */
 export const loadGains = (id: string, botId?: string) => identityGet<{ gains: string[] }>(`${unit(id)}/gains${botId ? `?bot=${encodeURIComponent(botId)}` : ""}`);
+/** The same for the bots of a whole group, were it inside `parent`. */
+export const loadGroupGains = (id: string, parent: string) => identityGet<{ gains: string[] }>(`${unit(id)}/gains?parent=${encodeURIComponent(parent)}`);
 /** `unit`: null takes the bot out of its group. `subgroups` left out keeps what a bot staying in its group has. */
 export const setBotUnit = (botId: string, unitId: string | null, subgroups?: boolean) => identityPut(`/api/bots/${botId}/unit`, { unitId, ...(subgroups === undefined ? {} : { subgroups }) });

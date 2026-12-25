@@ -519,3 +519,16 @@ describe("the new engine in the bot box (server mode)", () => {
     expect(readFileSync(given[0]!, "utf8")).toBe("%PDF-test");
   });
 });
+
+describe("the address a browser call opens", () => {
+  it("is told once per dispatched open, with the turn's context, never for a refused call", async () => {
+    const opened = vi.fn();
+    const ctx = { botId: "b", botName: "B", threadId: "t", generation: "g", turnId: () => null, record: false };
+    const { runtime } = engines({ opened, refusal: (_session: string, _spec: unknown, params: unknown) => ((params as { arguments?: { url?: string } }).arguments?.url === "https://no.example/" ? "no" : null) });
+    const call = (url: string) => runtime.agentRpc("bot-1", AGENT_BROWSER, "tools/call", { name: "agent_browser_open", arguments: { url } }, undefined, ctx);
+    await call("https://ok.example/");
+    await call("https://no.example/");
+    await runtime.agentRpc("bot-1", AGENT_BROWSER, "tools/call", { name: "agent_browser_snapshot", arguments: {} }, undefined, ctx);
+    expect(opened.mock.calls).toEqual([["agent_browser_open", "https://ok.example/", ctx]]);
+  });
+});

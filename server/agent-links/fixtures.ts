@@ -9,6 +9,8 @@ export interface World {
   personalBots: Map<string, string>;
   bots: Set<string>;
   leads: Map<string, string>;
+  /** Group id to the group it is inside. */
+  parents: Map<string, string>;
   coordinated: Set<string>;
   /** Bot id to the group it is in, and group id to the bot that coordinates it. */
   botGroups: Map<string, string>;
@@ -26,6 +28,7 @@ export const world = (): World => ({
   personalBots: new Map([["ana-bot", "ana"], ["bruno-bot", "bruno"]]),
   bots: new Set(["ana-bot", "bruno-bot", "billing", "stock"]),
   leads: new Map([["sales", "sam"], ["finance", "gina"]]),
+  parents: new Map(),
   coordinated: new Set(["sales", "finance"]),
   botGroups: new Map(),
   coordinators: new Map(),
@@ -40,6 +43,11 @@ export const factsOf = (at: World): LinkFacts => ({
   personalOwner: (bot) => at.personalBots.get(bot) ?? null,
   managesBot: (person, bot) => at.managers.has(person) && at.bots.has(bot) && !at.personalBots.has(bot),
   leadsGroup: (person, group) => at.leads.get(group) === person,
+  answersFor: (person, group) => {
+    if (at.inactive.has(person) || at.archived.has(group)) return false;
+    for (let id: string | undefined = group; id !== undefined; id = at.parents.get(id)) if (at.leads.get(id) === person) return true;
+    return false;
+  },
   groupHasCoordinator: (group) => at.coordinated.has(group),
   groupLives: (group) => !at.archived.has(group),
   botGroup: (bot) => {

@@ -89,6 +89,19 @@ describe("what the link rules learn about groups", () => {
     expect(facts.leadsGroup("gina", "sales")).toBe(false);
   });
 
+  // Who reads a group link's exchange: the groups' own answer to who is responsible, never `managesUnit`, which
+  // a permission also satisfies.
+  it("takes who answers for a group from the responsibility alone", () => {
+    const responds: string[] = [];
+    const answering = linkFacts({
+      people, bot: (id) => bots[id] as never, org: { read: () => ({ units, people: members, coordinators: new Map() }) },
+      manages: { managesBot: () => true, managesUnit: () => true, respondsFor: (key, unitId) => { responds.push(unitId); return key === everyone[2]!.key; } },
+    });
+    expect([answering.answersFor("gina", "north"), answering.answersFor("ana", "north"), answering.answersFor("gina", "old"), answering.answersFor("nobody", "north")]).toEqual([true, false, false, false]);
+    expect(responds).toEqual(["north", "north"]);
+    expect(grouped.answersFor("gina", "sales")).toBe(false);
+  });
+
   // Passing the responsibles to the rules widens nothing for who manages nothing.
   it("answers who manages a bot as before for anyone the groups do not name", () => {
     for (const bot of ["billing", "stock", "mine", "gone"]) for (const id of ["ana", "bruno", "gina"]) expect(grouped.managesBot(id, bot), `${id} ${bot}`).toBe(facts.managesBot(id, bot));

@@ -20,6 +20,7 @@ export interface LinkFactsDeps {
   manages?: {
     managesBot(personKey: string, bot: { unitId?: string | null; personal: boolean }): boolean;
     managesUnit?(personKey: string, unitId: string): boolean;
+    respondsFor?(personKey: string, unitId: string): boolean;
   };
   /** The groups and their people (server/identity/org.ts), read at each call. */
   org?: { read(): Pick<OrgSnapshot, "units" | "people" | "coordinators"> };
@@ -67,6 +68,11 @@ export function linkFacts({ people, bot, manages, org, appHeld }: LinkFactsDeps)
     leadsGroup(id: string, groupId: string): boolean {
       const person = byId(id);
       return Boolean(person && manages?.managesUnit?.(person.key, groupId));
+    },
+    // Security: the responsibility alone, in the group or above; `leadsGroup` also answers to a permission.
+    answersFor(id: string, groupId: string): boolean {
+      const person = byId(id);
+      return Boolean(person && livingUnit(groupId) && manages?.respondsFor?.(person.key, groupId));
     },
     groupLives: (groupId: string): boolean => livingUnit(groupId) !== null,
     // Security: who a group's link lets ask. Only those the group itself lists, members and responsibles: nothing comes
