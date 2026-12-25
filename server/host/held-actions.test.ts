@@ -6,7 +6,7 @@ import { createHeldActions, describesCall, HELD_ROUTES } from "./held-actions.ts
 
 type Row = { id: string; card?: Record<string, any> };
 
-function setup({ holds = true } = {}) {
+function setup({ holds = true, outbound, unattended = false }: { holds?: boolean; outbound?: { policy: "ask" | "allow" }; unattended?: boolean } = {}) {
   const rows: Row[] = [];
   const told: Array<{ threadId: string; messageId: string; text: string }> = [];
   let actor: string | null = "ana";
@@ -20,7 +20,8 @@ function setup({ holds = true } = {}) {
     actorOf: () => actor,
     triggerKind: () => "schedule",
     roomOf: (threadId) => (threadId === "t" ? "room-own" : undefined),
-    bot: () => ({ name: "Clive", color: "blue" }),
+    bot: () => ({ name: "Clive", color: "blue", ...(outbound ? { outbound } : {}) }),
+    unattended: () => unattended,
     answered: (threadId, messageId, text) => { told.push({ threadId, messageId, text }); return true; },
   });
   const turn = { botId: "b", threadId: "t", generation: "g" };
@@ -139,5 +140,66 @@ describe("held actions on public links", () => {
     const f = setup();
     for (const action of ["list", "remove", "switch_off", "switch_on", "set_validity"]) expect(f.call({ action }, links), action).toBeNull();
     expect(f.call({ action: "new_address", page_id: "a" }, links)).toMatch(/needs the person's yes/);
+  });
+});
+
+// Spec item 7: publishing follows the bot's "Send on your behalf" rule, at any approval level.
+describe("held publications", () => {
+  const publications = [
+    ["/api/internal/apps/publish", { action: "publish", path: "site" }],
+    // The route publishes when the action is left out.
+    ["/api/internal/apps/publish", { path: "site" }],
+    ["/api/internal/share", { action: "publish" }],
+    ["/api/internal/share", { action: "publish_to_repo", repo: "acme/templates" }],
+  ] as const;
+
+  it("waits for the yes when the bot always asks before sending, in a conversation that read nothing", () => {
+    for (const [path, body] of publications) {
+      const f = setup({ holds: false, outbound: { policy: "ask" } });
+      expect(f.call(body, path), path).toMatch(/asks before sending.*needs their yes/);
+      expect(f.card()).toMatchObject({ title: "Send on your behalf?", options: ["Allow", "Deny"], heldCode: "approval.held.outbound", held: "This sends something on your behalf, so it asks you first." });
+      f.held.resolve("t", f.card().requestId, "allow");
+      expect(f.call(body, path), path).toBeNull();
+      expect(f.call(body, path), path).toMatch(/needs their yes/);
+    }
+  });
+
+  it("goes out under a rule that sends without asking, even in a marked conversation", () => {
+    for (const [path, body] of publications) {
+      const f = setup({ outbound: { policy: "allow" } });
+      expect(f.call(body, path), path).toBeNull();
+      expect(f.rows).toHaveLength(0);
+    }
+  });
+
+  it("stays as before for a bot with no rule", () => {
+    for (const [path, body] of publications) {
+      expect(setup({ holds: false }).call(body, path), path).toBeNull();
+      const marked = setup();
+      expect(marked.call(body, path), path).toMatch(/read content from outside/);
+      expect(marked.card()).toMatchObject({ title: "Send on your behalf?", heldCode: "approval.held.outsideContent" });
+    }
+  });
+
+  it("asks nothing of what publishes nothing", () => {
+    const f = setup({ holds: false, outbound: { policy: "ask" } });
+    for (const [path, body] of [
+      ["/api/internal/apps/publish", { action: "delete", path: "site" }],
+      ["/api/internal/apps/publish", { action: "status" }],
+      ["/api/internal/share", { action: "export" }],
+      ["/api/internal/share", { action: "import", url: "https://example.test/t" }],
+      ["/api/internal/people/message", { text: "hi" }],
+    ] as const) expect(f.call(body, path), path).toBeNull();
+    // Looking up what is hosted is reading, marked or not.
+    expect(setup().call({ action: "status" }, "/api/internal/apps/publish")).toBeNull();
+  });
+
+  // With nobody in the conversation the mandate decides, never a card.
+  it("posts no card in an automation", () => {
+    for (const [path, body] of publications) {
+      const f = setup({ holds: false, outbound: { policy: "ask" }, unattended: true });
+      expect(f.call(body, path), path).toBeNull();
+      expect(f.rows).toHaveLength(0);
+    }
   });
 });
