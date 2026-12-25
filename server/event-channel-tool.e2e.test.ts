@@ -60,7 +60,7 @@ it("makes a channel, tries it, has it turned on by a person, and is woken by it"
   const asked = await call({ action: "turn_on", channel_id: id, revision: 1, mode: "on", mandate: chosen });
   expect(asked.body.text).toMatch(/End this turn[\s\S]*card asks the person to confirm what it may do/);
   // An automation made by the trigger tool takes its mandate the same way: saved, and widened only on the card.
-  const hook = await post("/api/internal/trigger-requests", token)({ fromBotId: bot.id, fromThreadId: bot.threadId, action: "create", kind: "webhook", webhook: { name: "Leads", instructions: "Note the lead." }, mandate: chosen });
+  const hook = await post("/api/internal/trigger-requests", token)({ fromBotId: bot.id, fromThreadId: bot.threadId, action: "create", kind: "webhook", webhook: { name: "Leads", instructions: "Note the lead." }, mandate: { ...chosen, public_pages: [{ source: "status" }] } });
   expect(hook, JSON.stringify(hook.body)).toMatchObject({ status: 201, body: { mandateNote: expect.stringContaining("not given yet") } });
   const hookId = hook.body.resultId as string;
   expect((await ok("GET", `/api/automations/${hookId}/mandate`)).mandate).toBeNull();
@@ -76,10 +76,11 @@ it("makes a channel, tries it, has it turned on by a person, and is woken by it"
   await turnSaying("The person approved it. The channel is on.");
   const asks = ((await ok("GET", `/api/threads/${bot.threadId}/messages`)).messages as any[]).filter(({ card: one }) => one?.mandateRequest?.automation === hookId).map(({ card: one }) => one);
   expect(asks).toHaveLength(1);
+  expect(asks[0].subtitle).toContain("\"status\"");
   await ok("POST", `/api/threads/${bot.threadId}/respond`, { requestId: asks[0].requestId, behavior: "allow" });
-  expect((await ok("GET", `/api/automations/${hookId}/mandate`)).mandate).toMatchObject(chosen);
+  expect((await ok("GET", `/api/automations/${hookId}/mandate`)).mandate).toMatchObject({ ...chosen, publicPages: [{ bot: bot.id, source: "status", days: null }] });
   const listed = await (await fetch(`http://127.0.0.1:${port()}/api/internal/triggers?fromBotId=${bot.id}&fromThreadId=${bot.threadId}`, { headers: { authorization: `Bearer ${token}` } })).json() as { triggers?: any[]; error?: string };
-  expect(listed.triggers?.find((one) => one.id === hookId), JSON.stringify(listed)).toMatchObject({ mandate: chosen });
+  expect(listed.triggers?.find((one) => one.id === hookId), JSON.stringify(listed)).toMatchObject({ mandate: { ...chosen, public_pages: [{ source: "status", days: null }] } });
 
   finish(true);
   await settled();

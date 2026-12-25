@@ -2439,7 +2439,7 @@ async function botOverview(bot: BotRecord, shown: { routine(routine: Routine): b
       connectorTools: bot.connectorTools,
       browser: bot.browser,
       chiefOfStaff: bot.chiefOfStaff,
-      managedSections: bot.managedSections,
+      managedSections: bot.managedSections, unitId: bot.unitId,
     },
     routines: routines!.listRoutines()
       .filter((routine) => routine.botId === bot.id && shown.routine(routine))
@@ -10071,7 +10071,7 @@ ROUTES.push(createBotMessageRoutes({
   acceptDirectSend, directSendRefusal, startTurn, botApiRetry: botApi.retry, usageTriggerFor, messageSender, runOwners, runActor,
   skipBotForPersonMention: undefined, cardAnswerRefusal, commandRememberRefusal, requestBehavior, requestedTaskBot, botForThread, threadBusy,
   activeGroupTurnForBot, runningTurnInstance, engineSteersImages, resolveReplyTarget,
-  turnSelection, clearUnattended, drainQueuedSends, answeringCardAs, resolveAndSendTrust, resolveAndSendTeamSetup, resolveAndSendMcp, answerChannelCard: eventChannels.cards.respond, answerOrgCard: (args) => mandateSurface.tool.answer(args) ?? mandateSurface.take.answer(args) ?? pageLinkTool.answer(args) ?? orgSetup.answer(args),
+  turnSelection, clearUnattended, drainQueuedSends, answeringCardAs, resolveAndSendTrust, resolveAndSendTeamSetup, resolveAndSendMcp, answerChannelCard: eventChannels.cards.respond, answerOrgCard: (args) => mandateSurface.tool.answer(args) ?? mandateSurface.asked.answer(args) ?? pageLinkTool.answer(args) ?? orgSetup.answer(args),
   resolveAndSendRoutine, resolveAndSendProfile, resolveAndSendModel, resolveSkillRequest, sendSkillResolution, answerRequest,
   deliverLateQuestionAnswer, stopThreadForPerson, cancelDirectTurnDispatch, revokeInternalCapabilitiesForThread,
   cancelGroupTurnOperations, closeOpenApprovals, harnessCardOutcome, answeredIn: (threadId, requestId) => automationReports.answeredIn(teamMessages.inbox.answeredIn(threadId, requestId), requestId), pressRecords: proactive.pressRecords, serverPress: (bot, threadId, messageId, action, auth) => proactive.serverPress(bot, threadId, messageId, action, auth),
@@ -11006,7 +11006,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         }
         return json(res, 200, { rooms: rooms.slice(0, 50), unpostable: unpostable.slice(0, 50) });
       }
-      const triggerContext = { by: botEditor(internalCapability.actor), from: internalSender, threadId: internalCapability.threadId, ownsThread: (botId: string, threadId: string) => Boolean(connectorThread(botId, threadId)), outsideDriven: () => eventTurn(internalCapability.threadId), canCommit: () => internalCapabilityIsActive(internalCapability), routineShown: (routine: Routine) => teamRoutines.inTurn(routine, internalCapability.threadId), automationKnown: (item: { createdBy?: string; groupId?: string }) => teamRoutines.automationInTurn(item, internalCapability.threadId), seen: teamRoutines.seenBy(internalCapability.threadId), mandated: <T extends { id: string }>(list: readonly T[]) => mandateSurface.choice.listed(list, internalCapability.actor), followUp: (id: string) => mandateSurface.followUp(id, (item) => teamRoutines.follows(internalCapability.threadId, item)) };
+      const triggerContext = { by: botEditor(internalCapability.actor), from: internalSender, threadId: internalCapability.threadId, ownsThread: (botId: string, threadId: string) => Boolean(connectorThread(botId, threadId)), outsideDriven: () => eventTurn(internalCapability.threadId), canCommit: () => internalCapabilityIsActive(internalCapability), routineShown: (routine: Routine) => teamRoutines.inTurn(routine, internalCapability.threadId), automationKnown: (item: { createdBy?: string; groupId?: string }) => teamRoutines.automationInTurn(item, internalCapability.threadId), seen: teamRoutines.seenBy(internalCapability.threadId), mandated: <T extends { id: string }>(list: readonly T[]) => mandateSurface.choice.listed(list, internalCapability.actor), followUp: (id: string) => mandateSurface.followUp(id, (item) => teamRoutines.follows(internalCapability.threadId, item), internalCapability) };
       if (await dispatchRoutes([appTriggers.internalRoutes(triggerContext), skillBurgerRuns.routesFor(internalCapability, req.headers.authorization)], { req, res, url, path, method, auth, json, readBody: path.startsWith("/api/internal/skill-burgers/") ? readInternalBody : readBody })) return;
       if (method === "POST" && path === "/api/internal/trigger-requests") {
         const from = internalSender;
@@ -11015,7 +11015,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (!owner) return json(res, 403, { error: "source conversation does not belong to sender" });
         const request = parseTriggerRequest(await readInternalBody(), triggerKind);
         if (!request.ok) return json(res, 400, { error: request.error });
-        const hiddenTrigger = teamRoutines.hiddenTrigger(request, fromThreadId); if (hiddenTrigger) return json(res, 404, { error: hiddenTrigger }); const take = mandateSurface.take.fromTool(request, internalCapability); if (take) return json(res, take.status, take.body); const asker = { botId: from.id, threadId: fromThreadId, generation: internalCapability.generation, actor: internalCapability.actor }; const only = mandateSurface.choice.alone(request, asker); if (only) return json(res, only.status, only.body); const reply = mandateSurface.choice.wrap(json, request, asker);
+        const hiddenTrigger = teamRoutines.hiddenTrigger(request, fromThreadId); if (hiddenTrigger) return json(res, 404, { error: hiddenTrigger }); const took = mandateSurface.asked.fromTool(request, internalCapability); if (took) return json(res, took.status, took.body); const asker = { botId: from.id, threadId: fromThreadId, generation: internalCapability.generation, actor: internalCapability.actor }; const only = mandateSurface.choice.alone(request, asker); if (only) return json(res, only.status, only.body); const reply = mandateSurface.choice.wrap(json, request, asker);
         const target = triggerTarget(from, request.forBotId, (id) => store.bot(id));
         if ("error" in target) return json(res, target.status, { error: target.error });
         const forBot = target.forBot;
