@@ -1,6 +1,6 @@
 # Relatório: 2026-12-14-28, resto da autoridade dos agentes
 
-Estado em 2026-12-25: tudo o que a spec pede está feito; vira entregue quando a resposta pela conversa e o conserto dos cartões entrarem na `main`.
+Estado em 2026-12-25: entregue com o PR do fechamento.
 
 Spec: [autoridade dos agentes e mandato](../../../docs/contexts/provedores-e-ferramentas/specs/2026-12-24-autoridade-dos-agentes-e-mandato.md). Fatias e PRs: [ledger](ledger.md). O que cada fatia entregou: [registro](../../../docs/changes/registro/2026-12-14-28.md).
 

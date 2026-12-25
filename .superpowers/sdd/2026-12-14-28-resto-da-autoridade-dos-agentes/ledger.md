@@ -18,5 +18,5 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-autoridade-dos-ag
 | F9, e2e, charters e documentos | na `main` | #504 | 2026-12-25 |
 | Bot de modelo pede o mandato das rotinas que liga | na `main` | #511 | 2026-12-25 |
 | Agente de fora sem a opção de esperar | na `main` | #508 | 2026-12-25 |
-| Responder pendência por conversa (critério 6) | em junção | | |
-| Cartões nomeiam a automação | em junção | | |
+| Responder pendência por conversa (critério 6) | junção do fechamento | | |
+| Cartões nomeiam a automação | junção do fechamento | | |
