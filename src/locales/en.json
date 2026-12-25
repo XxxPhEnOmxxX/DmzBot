@@ -9420,6 +9420,7 @@
   "server.links.news.paused": "{name} paused the link.",
   "server.links.news.resumed": "{name} resumed the link ({can}).",
   "server.links.news.ended": "{name} undid the link.",
+  "server.links.news.added": "Your agent can now ask {name} ({can}). To undo it, tell your agent.",
   "server.links.rounds": "This request already reached the link's limit of rounds with {name}, so nothing was sent.",
   "server.links.readOnly": "This conversation answers a link and is only for reading.",
   "server.org.contextCleared": "Clear the context of \"{name}\".",
@@ -11303,7 +11304,7 @@
   "agentLinks.yours": "Your links",
   "agentLinks.others": "Rest of the network",
   "agentLinks.empty": "Ask your agent to link with someone.",
-  "agentLinks.note": "Who asks whom between agents. Links are made by talking to your agent, and between two groups also on the group's page. Here you can change only what you answer for.",
+  "agentLinks.note": "Who asks whom between agents. Links are made by talking to your agent, between two groups also on the group's page, and to a shared bot also on its panel. Here you can change only what you answer for.",
   "agentLinks.outside": "Entries from outside",
   "agentLinks.outsideNote": "An entry from outside is not a link: it is only shown here, and it does not connect installations.",
   "agentLinks.outsideApi": "Bot API",
@@ -11386,5 +11387,11 @@
   "agentLinks.chooseGroup": "Choose a group",
   "agentLinks.allBots": "Every bot of both groups, not only the coordinators",
   "agentLinks.create": "Ask for this link",
-  "agentLinks.exists": "There is already a link in that direction."
+  "agentLinks.exists": "There is already a link in that direction.",
+  "agentLinks.askers": "Who may ask this agent",
+  "agentLinks.chooseAsker": "Choose who",
+  "agentLinks.askerGroup": "The agents of the people in {name}",
+  "agentLinks.askerBot": "The bot {name}",
+  "agentLinks.askerPerson": "{name}'s agent",
+  "agentLinks.addAsker": "Let them ask"
 }

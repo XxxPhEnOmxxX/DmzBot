@@ -9002,6 +9002,7 @@
   "server.links.news.paused": "{name} pausou a ligação.",
   "server.links.news.resumed": "{name} retomou a ligação ({can}).",
   "server.links.news.ended": "{name} desfez a ligação.",
+  "server.links.news.added": "Seu agente agora pode pedir a {name} ({can}). Para desfazer, peça ao seu agente.",
   "server.links.rounds": "Este pedido já chegou ao limite de voltas da ligação com {name}, então nada foi enviado.",
   "server.links.readOnly": "Esta conversa atende uma ligação e é só para leitura.",
   "server.org.contextCleared": "Apagar o contexto de \"{name}\".",
@@ -11303,7 +11304,7 @@
   "agentLinks.yours": "Suas ligações",
   "agentLinks.others": "Resto da rede",
   "agentLinks.empty": "Peça ao seu agente para ligar com alguém.",
-  "agentLinks.note": "Quem pede a quem entre os agentes. As ligações se fazem conversando com o seu agente e, entre dois grupos, também na página do grupo. Aqui você muda só o que é da sua responsabilidade.",
+  "agentLinks.note": "Quem pede a quem entre os agentes. As ligações se fazem conversando com o seu agente; entre dois grupos, também na página do grupo; a um bot compartilhado, também no painel dele. Aqui você muda só o que é da sua responsabilidade.",
   "agentLinks.outside": "Entradas de fora",
   "agentLinks.outsideNote": "Uma entrada de fora não é uma ligação: aqui ela só aparece, e não liga instalações.",
   "agentLinks.outsideApi": "API do bot",
@@ -11386,5 +11387,11 @@
   "agentLinks.chooseGroup": "Escolha um grupo",
   "agentLinks.allBots": "Todos os bots dos dois grupos, não só os coordenadores",
   "agentLinks.create": "Pedir esta ligação",
-  "agentLinks.exists": "Já existe uma ligação nesse sentido."
+  "agentLinks.exists": "Já existe uma ligação nesse sentido.",
+  "agentLinks.askers": "Quem pode pedir a este agente",
+  "agentLinks.chooseAsker": "Escolha quem",
+  "agentLinks.askerGroup": "Os agentes das pessoas de {name}",
+  "agentLinks.askerBot": "O bot {name}",
+  "agentLinks.askerPerson": "O agente de {name}",
+  "agentLinks.addAsker": "Permitir que peça"
 }
