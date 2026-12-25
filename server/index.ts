@@ -11815,7 +11815,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (instructions.length > MAX_CREATED_BOT_INSTRUCTIONS) {
           return json(res, 400, { error: `instructions must be at most ${MAX_CREATED_BOT_INSTRUCTIONS} characters; these are ${instructions.length}. Shorten them to what this bot does and how it works, or create it with propose_team_setup, where soul takes up to ${BOT_PROFILE_LIMITS.soul} bytes.` });
         }
-        const placed = orgSetup.groupedCreation.forCreate(internalCapability, body.group); if (placed && "error" in placed) return json(res, placed.status!, { error: placed.error }); const asked = body.modelSelection ?? placed?.modelSelection; let selection: ModelSelection;
+        const placed = orgSetup.groupedCreation.forCreate(internalCapability, body.group); if (placed && "error" in placed) return json(res, placed.status!, { error: placed.error }); const asked = body.modelSelection !== undefined ? body.modelSelection : placed?.modelSelection; let selection: ModelSelection;
         if (asked === undefined) {
           const copied = fields.modelSelection && checkedModelSelection(fields.modelSelection, undefined, true); selection = copied && copied.ok && !validateModelProposal(copied.selection) ? copied.selection : await defaultSelection();
         } else {
