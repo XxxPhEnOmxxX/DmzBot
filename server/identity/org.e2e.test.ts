@@ -252,6 +252,38 @@ describe("groups on the server", () => {
     await expect(screen.waitFor((one) => one.event === "org", 1_000)).rejects.toThrow();
   }, 180_000);
 
+  it("tells a coordinator how many other groups it reaches, and names each teammate's group only in list_bots", async () => {
+    const made = async (name: string) => {
+      const unit = ((await server.answer("POST", "/api/org/units", owner, {}, { name })).body.unit as Unit).id;
+      expect((await server.answer("PUT", `/api/org/units/${unit}/people/${(await me(gina)).id}`, owner, {}, { role: "member" })).status).toBe(200);
+      const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: `${name} bot`, visibility: "everyone", unitId: unit })).body.bot as { id: string }).id;
+      return { unit, bot };
+    };
+    expect((await server.answer("PUT", "/api/org/reach", owner, {}, { reach: "coordinators" })).status).toBe(200);
+    const east = await made("East"), west = await made("West");
+    for (const one of [east, west]) expect((await server.answer("PUT", `/api/org/units/${one.unit}/coordinator`, owner, {}, { botId: one.bot })).status).toBe(200);
+    const promptOf = () => (JSON.parse(readFileSync(dump, "utf8")) as { systemPrompt: string }).systemPrompt;
+    const listOf = async (botId: string) => {
+      const turn = await say(owner, botId, "who is there");
+      const prompt = promptOf();
+      const answer = await call(turn, "GET", `agents?self=${botId}`);
+      await settle(turn);
+      return { prompt, peers: answer.body.bots as { id: string; group?: string; coordinator?: boolean }[] };
+    };
+    const inside = await listOf(east.bot);
+    const line = /\n\nYou can reach \d+ other groups?; list_bots shows (?:it|them)\./u.exec(inside.prompt)?.[0];
+    expect(line, "the coordinator's prompt carries the count").toBeDefined();
+    expect(Buffer.byteLength(line!, "utf8")).toBeLessThan(64);
+    expect(line).not.toContain("West");
+    expect(inside.peers.find((peer) => peer.id === west.bot)).toMatchObject({ group: "West", coordinator: true });
+
+    const loose = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Loose", visibility: "everyone" })).body.bot as { id: string }).id;
+    const outside = await listOf(loose);
+    expect(outside.prompt).not.toContain("other group");
+    expect(outside.peers.length).toBeGreaterThan(0);
+    expect(outside.peers.filter((peer) => peer.group !== undefined)).toEqual([]);
+  }, 180_000);
+
   it("tells the open screens when a bot changes what bots of different groups reach", async () => {
     const dmzBot = await dmzBotOf(owner);
     const turn = await say(owner, dmzBot, "let every group talk");

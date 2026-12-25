@@ -6707,7 +6707,7 @@ async function beginTurn(
         ? chiefOfStaffPrompt(bot.id, store.bots, Boolean(integrations.agents), (peer) => personalReach.listed(bot, peer, threadId), store.sections)
         : integrations.agents && sectionPeers.length > 0
           ? peerRosterPrompt(sectionPeers, bot)
-          : { rules: "", roster: "" }); const coordinationRules = teamPrompt.rules + (integrations.agents ? personalReach.prompt(bot, threadId, sectionPeers) : "") + departmentRulePrompt(departmentWallHost.prompt(bot)) + networkSitesPrompt([]), directory = departmentDirectoryPrompt(bot, sectionPeers, store.sections), coordinationPrompt = coordinationRules + directory;
+          : { rules: "", roster: "" }); const coordinationRules = teamPrompt.rules + (integrations.agents ? personalReach.prompt(bot, threadId, sectionPeers) : "") + departmentRulePrompt(departmentWallHost.prompt(bot)) + networkSitesPrompt([]), directory = departmentDirectoryPrompt(bot, sectionPeers, store.sections, Boolean(integrations.agents)), coordinationPrompt = coordinationRules + directory;
       const credentialPrompt = integrations.agents ? CREDENTIAL_PROMPT + (can.allows("request_credential") ? botLogins.secretsPrompt(bot.id, vaultReaders.turn(threadId)) : "") + THREADS_PROMPT + WIDGET_PROMPT : "";
       const routinePrompt = integrations.agents ? TRIGGER_PROMPT : "";
       const profilePrompt = integrations.agents ? can.say(PROFILE_PROMPT) : "";
@@ -10918,7 +10918,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
               model: b.modelSelection.model,
               busy: !!b.busy,
               status,
-              statusText: peerStatusWords(status), ...(personalReach.byLink(sender, b, internalCapability.threadId) ? { byLink: true } : {}),
+              statusText: peerStatusWords(status), ...(personalReach.byLink(sender, b, internalCapability.threadId) ? { byLink: true } : {}), ...orgSetup.peerGroup(sender, b),
               title: b.title || undefined,
               description: b.description || undefined,
             };
