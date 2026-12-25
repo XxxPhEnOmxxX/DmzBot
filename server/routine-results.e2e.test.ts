@@ -122,12 +122,12 @@ it("reports every run into the bot's main thread while fresh executions, approva
     broker = connect(socketPath);
     broker.on("error", () => {});
     await new Promise<void>((resolve, reject) => { broker!.once("connect", resolve); broker!.once("error", reject); });
-    broker.write(JSON.stringify({ t: "ask", id: "results-approval", kind: "permission", tool: "Bash", input: { command: "echo fixture-approval" } }) + "\n");
+    broker.write(JSON.stringify({ t: "ask", id: "results-approval", kind: "question", tool: "ask_user", input: { question: "Which account should I report on?" } }) + "\n");
     await expect.poll(async () => (await runState(pending.id))?.status, { timeout: 15_000 }).toBe("waiting");
     const approval = (await messages(active.threadId)).find((message) => message.card && !message.card.answered);
-    expect(approval?.card.tool).toBe("Bash");
+    expect(approval?.card.requestType).toBe("question");
     await expect.poll(async () => (await messages(dedicated)).find((message) => message.automation?.runId === pending.id), { timeout: 15_000 })
-      .toMatchObject({ kind: "options", card: { tool: "Bash", requestId: approval.card.requestId }, automation: { needsYou: true, executionThreadId: active.threadId } });
+      .toMatchObject({ kind: "options", card: { requestType: "question", requestId: approval.card.requestId }, automation: { needsYou: true, executionThreadId: active.threadId } });
     expect((await currentBot()).tasks.find((task: any) => task.threadId === active.threadId)).toMatchObject({ routineRunId: pending.id, unread: false });
 
     await api("DELETE", `/api/bots/${bot.id}/tasks/${dedicated}`);
@@ -135,7 +135,7 @@ it("reports every run into the bot's main thread while fresh executions, approva
     expect(fallback.routineRunId).toBeUndefined();
     expect(fallback.unread).toBe(true);
     expect((await runState(pending.id)).resultsThreadId).toBe(dedicated);
-    await api("POST", `/api/bots/${bot.id}/respond`, { threadId: active.threadId, requestId: approval.card.requestId, behavior: "deny" });
+    await api("POST", `/api/bots/${bot.id}/respond`, { threadId: active.threadId, requestId: approval.card.requestId, behavior: "answer", message: "Work" });
     writeFileSync(gate, "complete the isolated turn");
     await expect.poll(async () => (await runState(pending.id))?.status, { timeout: 15_000 }).toBe("completed");
     const { run: replacement } = await api("POST", `/api/routines/${routine.id}/run`, undefined, 201);
