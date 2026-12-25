@@ -7983,8 +7983,8 @@ async function runClaimedGroupMemberTurn(
   const preparedApprovalMode = roomTurnApprovalMode(bot, threadId, orchestration);
   const preparedSelection = { ...bot.modelSelection };
   const preparedComposio = bot.composio;
-  const ownInstance = registry.get(bot.modelSelection.instanceId), roomTakeover = roomLimits.atStart(bot, preparedApprovalMode);
-  const turnSelection: ModelSelection = roomTakeover?.to ?? preparedSelection, instance = registry.get(turnSelection.instanceId);
+  const ownInstance = registry.get(bot.modelSelection.instanceId), roomTakeover = roomLimits.atStart(bot, preparedApprovalMode), refusedBackup = roomTakeover ? null : providerRefusals.backupFor(bot.modelSelection, bot.fallback ?? [], (backup) => { const target = registry.get(backup.instanceId); return Boolean(ownInstance && target?.enabled && checkedModelSelection(backup).ok && !recoveryCapabilityError({ driverKind: ownInstance!.driverKind, capabilities: ownInstance!.adapter.capabilities }, { driverKind: target.driverKind, capabilities: target.adapter.capabilities })); });
+  const turnSelection: ModelSelection = roomTakeover?.to ?? refusedBackup ?? preparedSelection, instance = registry.get(turnSelection.instanceId);
   const userName = userNameFor(threadId);
   if (providerInstancesChanging.has(bot.modelSelection.instanceId) || providerInstancesChanging.has(turnSelection.instanceId)) {
     onDispatchError?.(`${bot.name}'s provider account is being updated — try again shortly`);
@@ -8533,14 +8533,14 @@ async function runClaimedGroupMemberTurn(
     providerDispatched = true;
     clearHeldReplay(group.id, bot.id, heldReplay.messageIds);
     runningTurnEngines.set(threadId, instance);
-    const roomSelection = roomTakeover ? turnSelection : readyBot.modelSelection; roomLimits.dispatched(threadId, roomSelection);
+    const roomSelection = roomTakeover || refusedBackup ? turnSelection : readyBot.modelSelection; roomLimits.dispatched(threadId, roomSelection);
     turnMeasures.note(threadId, roomSystem, instance.instanceId === roomSelection.instanceId ? roomSelection.effort : undefined);
     // A private chat reaches a room only through the explicit, disclosed session_search, never automatically.
     const roomRecalled = cardContinuation ? "" : autoRecallPrompt(bot, threadId, resolvedLatestImages.text, { conversations: false, userName });
     const turnApprovalMode = roomTurnApprovalMode(readyBot, threadId, orchestration);
     if (!done) releaseTurnLevel = roomTurnLevels.dispatched(threadId, readyBot.id, turnApprovalMode);
     const { reset: roomReset, displaced } = roomMemberContexts.dispatch(threadId, readyBot.id, instance.instanceId, cfg.context);
-    for (const tool of roomTakeover ? limitTakeover.carryOnRows(readyBot, preparedSelection, roomTakeover.to, roomTakeover) : []) store.appendMessage(threadId, { role: "bot", kind: "activity", from: { botId: readyBot.id, name: readyBot.name, color: readyBot.color }, tool });
+    for (const tool of roomTakeover ? limitTakeover.carryOnRows(readyBot, preparedSelection, roomTakeover.to, roomTakeover) : refusedBackup ? [providerRefusals.backupRow(preparedSelection.instanceId, refusedBackup.instanceId, threadLanguage(threadId))] : []) store.appendMessage(threadId, { role: "bot", kind: "activity", from: { botId: readyBot.id, name: readyBot.name, color: readyBot.color }, tool });
     if (roomReset) {
       store.appendMessage(threadId, {
         role: "bot", kind: "activity", from: { botId: readyBot.id, name: readyBot.name, color: readyBot.color },

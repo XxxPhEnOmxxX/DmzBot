@@ -9069,6 +9069,7 @@
   "server.org.orphanTitle": "Um grupo ficou sem responsável",
   "server.automations.refusedNotice": "{name}: {count} ação(ões) recusada(s) por falta de permissão. Os detalhes estão na Auditoria.",
   "server.automations.internalAddressNotice": "{name}: uma carga de dados foi recusada em um endereço interno não liberado. Quem administra o acesso à internet dos agentes pode liberá-lo em Configurações → Segurança → Endereços internos liberados, em Dados.",
+  "server.providers.backup": "{from} não pode rodar agora; quem responde é {to}",
   "server.providers.refusedTitle": "Uma IA foi recusada",
   "server.providers.refused.login": "{name} não pode rodar aqui: o login dele não pode ser protegido dentro da caixa dos bots. Configure uma chave de provedor para ele ou escolha outra IA.",
   "server.providers.refused.unprotectedKey": "{name} não pode rodar aqui: o servidor não consegue manter a chave dele fora do alcance do bot. Escolha outra IA.",

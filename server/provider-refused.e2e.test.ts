@@ -98,6 +98,13 @@ it.skipIf(process.platform !== "linux")("lists a refused AI with its reason, tel
     await api("PATCH", `/api/bots/${made.id}`, { fallback: [{ instanceId: "backup", model: "agent-default" }] });
     expect(await say(made.id, thread)).toContain("hello from fake acp");
     expect(await notices()).toHaveLength(2);
+
+    // In a room the bot's backup answers too, and the room says it did.
+    const { group } = await api("POST", "/api/groups", { name: "Launch", memberIds: [made.id] });
+    await api("POST", `/api/groups/${group.id}/messages`, { text: "@Chooser say hello", threadId: group.threadId });
+    const room = async () => JSON.stringify((await api("GET", `/api/threads/${group.threadId}/messages?limit=50`)).messages);
+    await expect.poll(room, { timeout: 30_000 }).toContain("hello from fake acp");
+    expect(await room()).toContain("Declared can't run now, so Backup is answering");
   } finally {
     if (restarted) await waitForExit(restarted, { signal: "SIGTERM" });
     await fixture.close();

@@ -9487,6 +9487,7 @@
   "server.org.orphanTitle": "A group has no one responsible",
   "server.automations.refusedNotice": "{name}: {count} action(s) refused for lack of permission. The details are on the Audit page.",
   "server.automations.internalAddressNotice": "{name}: a data load was refused at an internal address that isn't released. Someone who manages the agents' internet access can release it in Settings → Security → Released internal addresses, under Data.",
+  "server.providers.backup": "{from} can't run now, so {to} is answering",
   "server.providers.refusedTitle": "An AI was refused",
   "server.providers.refused.login": "{name} can't run here: its sign-in can't be protected inside the bots' sandbox. Set up a provider key for it, or choose another AI.",
   "server.providers.refused.unprotectedKey": "{name} can't run here: the server can't keep its key out of the bot's reach. Choose another AI.",
