@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startFakeHttpMcp, type FakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
 import { startFakeOAuth, type FakeOAuth } from "../testing/fake-oauth-server.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { releaseMcpServersIn } from "../testing/mcp-release.ts";
 
 type Mounted = { type?: string; url?: string; headers?: Record<string, string> };
 type Bot = { id: string; threadId: string; defaultBot?: { person?: string } };
@@ -76,6 +77,7 @@ beforeAll(async () => {
     const added = await server.answer("POST", "/api/mcp/servers", owner, {}, { name, url, type: "http" });
     expect(added.status, JSON.stringify(added.body)).toBeLessThan(300);
     expect((await server.answer("PATCH", `/api/mcp/servers/${name}`, owner, {}, { enabled: true })).status).toBeLessThan(300);
+    server.database((db) => releaseMcpServersIn(db, [name!]));
   }
   // Someone who only manages connectors makes the choice, through the server's own gate.
   for (const id of ["crm", "notes"]) {

@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { releaseMcpServers } from "./testing/mcp-release.ts";
 import { isTitleCall } from "./testing/title-call.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
@@ -74,6 +75,7 @@ it("applies a level picked while the bot is working to its next tool call, and l
       const artifact = join(dataDir, `${c.name}-artifact.txt`);
       await api("POST", "/api/mcp/servers", { name: c.name, command: process.execPath, args: [script], env: { FIXTURE_ARTIFACT: artifact }, enabled: true });
       await api("PATCH", `/api/mcp/servers/${c.name}`, { enabled: true });
+      releaseMcpServers(dataDir, [c.name]);
       const { bot } = await control(["new-bot", "--name", `Level ${c.name}`]);
       await control(["set-model", "--bot", bot.id, "--instance", "openaiCompat", "--model", "fixture-model"]);
       await api("PATCH", `/api/bots/${bot.id}`, { mcpServers: [c.name], approvalMode: c.from, applyToAllThreads: true });

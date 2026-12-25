@@ -14,6 +14,7 @@ const f = vi.hoisted(() => ({
   state: {} as Record<string, unknown>, dispatch: vi.fn(), advanced: false, local: false, reduced: false,
   services: {} as Record<string, { connected: boolean }>, found: null as unknown, detect: vi.fn(),
   followups: [] as unknown[], saves: true, bots: 0, routines: 0,
+  released: [] as Array<{ slug: string; released: boolean }> | null,
 }));
 vi.mock("@/state/store", () => ({
   useStore: () => ({ state: f.state, dispatch: f.dispatch }),
@@ -24,10 +25,14 @@ vi.mock("@/state/store", () => ({
       if (!f.saves) throw new Error("older server");
       return { message: { id: "f", role: "bot", kind: "text", at: 2, text: "", helperFollowup: { ai: body.ai, apps: body.apps, bots: f.bots, routines: f.routines } } };
     }
+    if (path === "/api/bots/maus/resources") {
+      if (!f.released) throw new Error("unreachable");
+      return { mcp: [], apps: f.released };
+    }
     return {};
   },
 }));
-vi.mock("./PluginsPanel", () => ({ preloadConnectedApps: async () => ({ services: f.services, authoritative: true }) }));
+vi.mock("@/lib/connected-apps", () => ({ preloadConnectedApps: async () => ({ services: f.services, authoritative: true }) }));
 vi.mock("./bot-settings/useBotApps", () => ({ loadAppCards: async () => new Map([["gmail", { label: "Gmail" }], ["github", { label: "GitHub" }]]) }));
 vi.mock("./Avatar", () => ({ BotAvatar: () => null }));
 vi.mock("./mascot-clock", () => ({ usePrefersReducedMotion: () => f.reduced }));
@@ -85,6 +90,7 @@ beforeEach(() => {
   f.saves = true;
   f.bots = 0;
   f.routines = 0;
+  f.released = [];
   f.state = { bots: [maus()], instances: [claude(true)], config: { profile: { name: "" } } };
   stageIntro(null);
   setWelcomingBot(null);
@@ -227,6 +233,26 @@ describe("as a first run lands in the chat", () => {
     expect(chips()).toEqual(["apps"]);
     await show();
     expect(f.followups, "never asked twice").toHaveLength(1);
+  });
+
+  it("says it can use only what was released to DmzBot, and nothing when that can't be read", async () => {
+    f.services = { gmail: { connected: true }, github: { connected: true } };
+    f.released = [{ slug: "github", released: false }];
+    vi.useFakeTimers();
+    stageIntro("maus");
+    await show();
+    await tick(10_000);
+    expect(f.followups).toEqual([{ threadId: "t", ai: "own", apps: ["Gmail"] }]);
+  });
+
+  it("names no app when what is released can't be read", async () => {
+    f.services = { gmail: { connected: true } };
+    f.released = null;
+    vi.useFakeTimers();
+    stageIntro("maus");
+    await show();
+    await tick(10_000);
+    expect(f.followups).toEqual([{ threadId: "t", ai: "own", apps: [] }]);
   });
 
   it("keeps lines the person could already see when the first run lands, and still saves its follow-up once", async () => {

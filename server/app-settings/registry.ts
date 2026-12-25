@@ -3,13 +3,14 @@ import { z } from "zod";
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { credentialIsConfigured, CREDENTIAL_TARGETS, PROVIDER_CREDENTIAL_TARGETS, type CredentialConfig, type CredentialTargetId } from "../../shared/credential-request.ts";
 import { COMPOSER_BUTTONS, WINDOW_PREFS, type WindowPrefId } from "../../shared/app-settings.ts";
-import { adminActorScope, appendAdminAction, botAuditSnapshot, botChangeRows, namedBotFields } from "../admin-activity.ts";
+import { adminActorScope, appendAdminAction, botAuditSnapshot, botChangeRows, namedBotFields, scopedPerson } from "../admin-activity.ts";
 import { defaultBotThreads, MAX_CONCURRENT_BOT_THREADS } from "../bot-thread-limits.ts";
 import { isClaudeBedrock } from "../claude-bedrock.ts";
 import { isClaudeEndpoint } from "../claude-endpoints.ts";
 import { isCodexEndpoint } from "../codex-endpoints.ts";
-import { MAX_MCP_CALL_TIMEOUT_MINUTES, MAX_ROOM_TURN_TIMEOUT_MINUTES, mcpCallTimeoutMinutes, MIN_MCP_CALL_TIMEOUT_MINUTES, MIN_ROOM_TURN_TIMEOUT_MINUTES, persistableInstanceConfigs, roomTurnTimeoutMinutes, type AppConfig } from "../config.ts";
+import { DATA_DIR, MAX_MCP_CALL_TIMEOUT_MINUTES, MAX_ROOM_TURN_TIMEOUT_MINUTES, mcpCallTimeoutMinutes, MIN_MCP_CALL_TIMEOUT_MINUTES, MIN_ROOM_TURN_TIMEOUT_MINUTES, persistableInstanceConfigs, roomTurnTimeoutMinutes, type AppConfig } from "../config.ts";
 import type { InstanceConfig } from "../contracts.ts";
+import { createProviderCredentialStore } from "../provider-credential-store.ts";
 import { departmentGrants, type DepartmentGrant } from "../department-grants.ts";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
@@ -26,6 +27,7 @@ import type { SettingsPlaceId } from "../../shared/settings-places.ts";
 import { placePath } from "./places.ts";
 import { botEntries } from "./registry-bots.ts";
 import { configEntries } from "./registry-config.ts";
+import { declarationActions, declareChange, DECLARE_ALLOWED, type DeclarationDeps, type DeclarationKeep } from "./registry-declarations.ts";
 import { networkEntries, type NetworkSettingsDeps } from "./registry-network.ts";
 import { pictureEntries } from "./registry-pictures.ts";
 import { windowEntries } from "./registry-window.ts";
@@ -68,7 +70,8 @@ interface Writable {
   /** Optional snapshot key of targeted live fields for Undo staleness checks when `read()` returns constant text. */
   undoTag?(before: unknown): string;
   /** Whether this value lets the agents reach further: refused in a conversation that read outside content. */
-  widens?(value: unknown): boolean;
+  /** A string is the sentence it is refused with. */
+  widens?(value: unknown): boolean | string;
 }
 interface Secret {
   tier: "secret";
@@ -108,6 +111,8 @@ export interface RegistryDeps {
   /** POST /api/instances/<path> and DELETE /api/instances/<id>, as Settings does; a refusal comes back as its text. */
   addEngine(path: "openai-compat" | "claude-bedrock", body: Record<string, unknown>): Promise<string | null>;
   removeEngine(instanceId: string): Promise<string | null>;
+  /** The declared providers of those engines (registry-declarations.ts). */
+  declarations: DeclarationDeps;
   /** The agents' internet access, server mode's. */
   network?: NetworkSettingsDeps;
   /** Set by the person-scoped wrapper in server mode: the profile rows are the asking person's own, and the address is the account's. */
@@ -123,7 +128,7 @@ const KEY_WHERE: Partial<Record<CredentialTargetId, Where>> = {
 };
 
 export type WritableSpec = Omit<Base, "read"> & Omit<Writable, "tier" | "current" | "write" | "describe" | "writeBatch" | "undoTag" | "widens"> & {
-  read?(): string; current(value: never): unknown; write(value: never): Promise<string | null>; writeBatch?(value: never): Promise<BatchWriteResult>; describe?(value: never): { change: string } | { refusal: string }; undoTag?(before: unknown): string; widens?(value: never): boolean;
+  read?(): string; current(value: never): unknown; write(value: never): Promise<string | null>; writeBatch?(value: never): Promise<BatchWriteResult>; describe?(value: never): { change: string } | { refusal: string }; undoTag?(before: unknown): string; widens?(value: never): boolean | string;
 };
 /** `line` says what the new value does on the applied card; `refusal` names a value only the person sets, in Settings. */
 export type WindowPref = (id: WindowPrefId, label: string, help: string, where: Where, synonyms: string[], allowed: string,
@@ -156,7 +161,8 @@ const engineChange = withoutKeys(z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("openai-compat"), name: engineName, url: engineUrl, keyFrom: z.enum(PROVIDER_CREDENTIAL_TARGETS), models: z.array(z.string().trim().min(1).max(200)).max(64).optional() }).strict(),
     z.object({ kind: z.literal("bedrock"), name: engineName, awsProfile: z.string().trim().min(1).max(128), awsRegion: z.string().trim().min(1).max(40), model: z.string().trim().min(1).max(160) }).strict(),
     z.object({ kind: z.literal("remove"), instanceId: z.string().regex(/^[\w.-]{1,120}$/) }).strict(),
-  ]), ["keyFrom"]);
+    declareChange,
+  ]), ["keyFrom", "keyEnv"]);
 type EngineChange = z.infer<typeof engineChange>;
 /** What Undo of an added engine writes: remove any engine a bot may remove that is not in this list. */
 type EngineKeep = { kind: "keep"; instanceIds: string[] };
@@ -302,19 +308,24 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
   const instances = () => persistableInstanceConfigs(cfg());
   const savedKey = (id: ProviderKeyId) => deps.credentials()[PROVIDER_KEY_SECTION[id]]?.key;
   const keyMissing = (id: ProviderKeyId) => `Your ${CREDENTIAL_TARGETS[id].label} is not saved yet. Call set on keys.${id} with no value first (a secure card asks the user for it), then add the engine.`;
+  const declarations = declarationActions(instances, deps.declarations);
+  const engineNamed = (instanceId: string) => deps.engines().find((engine) => engine.instanceId === instanceId)?.name ?? instanceId;
   const listEngines = () => deps.engines().map(({ instanceId, name, working }) => {
     const entry = instances()[instanceId];
     const url = isAddedEndpoint(instanceId, entry) ? endpointDisplayUrl(entry!.config) : undefined;
-    return `${instanceId}: ${name}${url ? ` at ${url}` : ""}${working ? "" : " (not working)"}${removableKind(instanceId, entry) ? "" : " (removed only in Settings)"}`;
+    return `${instanceId}: ${name}${url ? ` at ${url}` : ""}${working ? "" : " (not working)"}${removableKind(instanceId, entry) ? "" : " (removed only in Settings)"}${declarations.line(instanceId, name)}`;
   }).join("; ");
   const engines = writable({
-    id: "engines", label: "AI engines", help: "The AI engines bots run on. get lists each one's id; set adds one, with Undo. Removing one deletes its setup and key, so only the person does that, in Settings.", where: "providers",
+    id: "engines", label: "AI engines", help: "The AI engines bots run on. get lists each one's id; set adds one or declares one's provider, with Undo. Removing one deletes its setup and key, so only the person does that, in Settings.", where: "providers",
     synonyms: ["engine", "engines", "ai engine", "add engine", "remove engine", "provider", "providers", "ollama", "lm studio", "lmstudio", "bedrock", "endpoint", "local model"],
     value: engineChange,
     allowed: '{"kind":"ollama" or "lmstudio","url"} for a local server; {"kind":"openai-compat","name","url","keyFrom":"<a keys.* id, e.g. openrouterApiKey>","models"?:[...]}; '
-      + '{"kind":"bedrock","name","awsProfile","awsRegion","model"}. Sign-in accounts (Claude, ChatGPT, Antigravity) are signed in by the user: show_card ai-sign-in puts that sign-in in the chat',
-    current: (): EngineKeep => ({ kind: "keep", instanceIds: deps.engines().map((engine) => engine.instanceId) }), read: listEngines,
+      + `{"kind":"bedrock","name","awsProfile","awsRegion","model"}; ${DECLARE_ALLOWED}. ` + 'Sign-in accounts (Claude, ChatGPT, Antigravity) are signed in by the user: show_card ai-sign-in puts that sign-in in the chat',
+    current: (change: EngineChange): EngineKeep | DeclarationKeep => change?.kind === "declare" ? declarations.current(change) : { kind: "keep", instanceIds: deps.engines().map((engine) => engine.instanceId) }, read: listEngines,
+    // A declaration says where a saved key goes: nothing a conversation read from outside may move it.
+    widens: (change: EngineChange) => change.kind === "declare" && `Nothing changed. This conversation read content from outside, so it cannot declare where an AI's key goes. The person can do it themselves in ${placePath("providers")}.`,
     describe: (change: EngineChange) => {
+      if (change.kind === "declare") return declarations.describe(change, engineNamed(change.instanceId));
       if (change.kind === "remove") return { refusal: personOnly("Removing an AI engine", "providers") };
       if (change.kind === "ollama" || change.kind === "lmstudio") {
         const duplicate = localServerAlreadyAdded(instances(), change.url);
@@ -327,7 +338,8 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       if (change.kind === "bedrock") return { change: `Add the engine "${change.name}" (Claude on Amazon Bedrock), AWS profile ${change.awsProfile} in ${change.awsRegion}, model ${change.model}` };
       return { change: `Add the engine "${change.name ?? LOCAL_SERVER[change.kind].name}" (${LOCAL_SERVER[change.kind].name} on ${change.url})` };
     },
-    write: async (change: EngineChange | EngineKeep) => {
+    write: async (change: EngineChange | EngineKeep | DeclarationKeep) => {
+      if (change.kind === "declare" || change.kind === "declaration") return declarations.write(change);
       if (change.kind === "keep") {
         for (const { instanceId } of deps.engines()) {
           if (change.instanceIds.includes(instanceId) || !removableKind(instanceId, instances()[instanceId])) continue;
@@ -427,6 +439,7 @@ export function routeBackedRegistry(deps: {
     for (const row of rows) appendAdminAction(scope.dataDir, { ...row, actor: scope.actor });
     return null;
   };
+  const credentialStore = createProviderCredentialStore(DATA_DIR);
   const network = deps.network;
   return createSettingsRegistry(asPerson({
     ...(network ? { network: { ...network, bots: () => deps.store.bots,
@@ -449,5 +462,12 @@ export function routeBackedRegistry(deps: {
     })),
     addEngine: (path, body) => refusal(callRoute(deps.routes.instances, { method: "POST", path: `/api/instances/${path}`, body, auth })),
     removeEngine: (instanceId) => refusal(callRoute(deps.routes.instances, { method: "DELETE", path: `/api/instances/${encodeURIComponent(instanceId)}`, auth })),
+    declarations: {
+      state: (instanceId, declaration) => credentialStore.state(instanceId, declaration),
+      // The declaration route takes a signed-in person, and records who: the one the change is put down to.
+      save: (instanceId, declaration) => refusal(callRoute(deps.routes.instances, { method: declaration ? "PUT" : "DELETE",
+        path: `/api/instances/${encodeURIComponent(instanceId)}/declaration`, ...(declaration ? { body: declaration } : {}),
+        auth: { ...auth, session: { ...auth.session, userId: scopedPerson() ?? "app-settings" } } })),
+    },
   }, () => deps.store.bots, deps.order ?? null, deps.profiles ?? null));
 }

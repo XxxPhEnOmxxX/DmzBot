@@ -19,7 +19,7 @@ const AUDIENCES: Record<string, Audience> = { "ada-chat": `member:${ADA}`, "ben-
 /** Whose bot each is. */
 const OWNERS: Record<string, string | null> = { adas: ADA, bens: BEN, nobodys: null };
 
-function setup(options: { requester?: Record<string, string>; servers?: Record<string, unknown>; ownElsewhere?: (person: string) => readonly string[]; actors?: Record<string, string> } = {}) {
+function setup(options: { requester?: Record<string, string>; servers?: Record<string, unknown>; ownElsewhere?: (person: string) => readonly string[]; actors?: Record<string, string>; grants?: Set<string> } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-connections-"));
   const requester: Record<string, string> = { "ada-chat": ADA, "ben-chat": BEN, "room-chat": ADA, "adm-chat": ADM, ...options.requester };
   const state = { available: true, checking: false, disabled: new Set<string>(), unreadable: new Set<string>() };
@@ -44,6 +44,7 @@ function setup(options: { requester?: Record<string, string>; servers?: Record<s
       mayConnect: () => true, canChat: (person, botId) => !state.unreadable.has(`${person}:${botId}`),
       botOwner: (botId) => OWNERS[botId] ?? null,
       bots: () => [],
+      granted: (botId, app) => options.grants?.has(`${botId}:${app}`) === true,
     },
     dataDir, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
     audienceOf: (threadId) => AUDIENCES[threadId] ?? "team",
@@ -292,5 +293,62 @@ describe("who may change what is the company's from a turn", () => {
     expect(await bridge("adas", "adm-chat")).toBeUndefined();
     expect(host.turnPerson("adm-chat", "gen")).toBeNull();
     expect(host.handOnFor("adm-chat", "gen")).toBeNull();
+  });
+});
+
+describe("a connected app of the company", () => {
+  const CAPABILITY = { botId: "nobodys", threadId: "ben-chat", generation: "gen" };
+  const CONNECTED = { notion: { connected: true }, slack: { connected: true } };
+
+  async function company(released: string[]) {
+    const grants = new Set(released.map((app) => `nobodys:${app}`));
+    const made = setup({ grants });
+    made.composio.connectedServices.mockResolvedValue(CONNECTED as never);
+    made.composio.verifiedConnectedServiceSlugs.mockResolvedValue(Object.keys(CONNECTED));
+    const mounted = async () => {
+      made.composio.mcpIntegration.mockClear();
+      const bridge = (await made.host.appsIntegrations({ id: "nobodys", name: "Scout" }, "ben-chat", "gen", "dotted")).composio;
+      const context = (made.composio.mcpIntegration.mock.calls[0] as unknown as [unknown, { connectorTools?: Record<string, unknown> }])[1];
+      return { bridge, connectorTools: context.connectorTools };
+    };
+    return { ...made, grants, mounted };
+  }
+
+  it("reaches a turn's bridge only as far as it was released to the bot", async () => {
+    const none = await company([]);
+    expect(Object.keys((await none.mounted()).connectorTools!), "only the apps each person connects").toEqual(["gmail", "googlecalendar", "outlook"]);
+    const some = await company(["notion"]);
+    expect(Object.keys((await some.mounted()).connectorTools!)).toContain("notion");
+    expect(Object.keys((await some.mounted()).connectorTools!)).not.toContain("slack");
+    const all = await company(["notion", "slack"]);
+    expect((await all.mounted()).connectorTools, "nothing withheld: the bot's own choice, as before").toBeUndefined();
+  });
+
+  it("is refused at the relay until it is released, and again once it is taken back", async () => {
+    const { host, grants } = await company([]);
+    const call = [{ slug: "NOTION_SEARCH" }];
+    expect(await host.callRefusal(CAPABILITY, call)).toContain("Notion");
+    grants.add("nobodys:notion");
+    expect(await host.callRefusal(CAPABILITY, call)).toBeNull();
+    expect(host.releaseStill(CAPABILITY, call)).toBe(true);
+    grants.delete("nobodys:notion");
+    expect(host.releaseStill(CAPABILITY, call), "taken back while the call waited").toBe(false);
+  });
+
+  it("keeps code that can call any app away from a bot with one withheld", async () => {
+    const code = [{ slug: "COMPOSIO_PROXY_EXECUTE" }];
+    expect(await (await company(["notion"])).host.callRefusal(CAPABILITY, code)).toContain("Slack");
+    const unread = await company(["notion", "slack"]);
+    unread.composio.verifiedConnectedServiceSlugs.mockRejectedValue(new Error("down"));
+    expect(await unread.host.callRefusal(CAPABILITY, code)).not.toBeNull();
+  });
+
+  it("leaves a member's own apps as they were", async () => {
+    const { host, connect, composio } = await company([]);
+    await connect(ADA);
+    composio.connectedServices.mockResolvedValue({ gmail: { connected: true } } as never);
+    expect(await host.callRefusal({ botId: "adas", threadId: "ada-chat", generation: "gen", connectorsFor: ADA }, [{ slug: "GMAIL_FETCH_EMAILS" }])).toBeNull();
+    expect(host.appReleased("adas", "gmail")).toBe(true);
+    expect(host.appReleased("adas", "slack")).toBe(false);
   });
 });

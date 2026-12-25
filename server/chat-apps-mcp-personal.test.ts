@@ -67,7 +67,7 @@ async function setup(options: { toolsDelayMs?: number } = {}) {
   const connections = createTeamConnectionsHost({
     team: { id: "team-acme-1", name: "Acme" }, dataDir, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
     audienceOf: (threadId) => AUDIENCES[threadId] ?? "team", requester: (threadId) => requester[threadId] ?? null,
-    server: { available: () => true, manages: () => false, active: () => true, mayConnect: () => true, canChat: () => true, botOwner: () => ADA, bots: () => [] },
+    server: { available: () => true, manages: () => false, active: () => true, mayConnect: () => true, canChat: () => true, granted: () => true, botOwner: () => ADA, bots: () => [] },
     mint: () => "token", mcpOAuth: new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json") }),
     botMcp: mountedOnBot, isOwnerLive: () => true, composio: {} as never,
   });

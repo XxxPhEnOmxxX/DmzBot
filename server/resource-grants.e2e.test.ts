@@ -1,0 +1,69 @@
+// Releasing a company's MCP server to a bot, on a real server with the fake engine: who may, what the bot's turns mount
+// before and after, and a turn nobody is at (a webhook's).
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { expect, it } from "vitest";
+
+import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureApi } from "./testing/fixture-fetch.ts";
+import { seedFixturePerson } from "./testing/server-fixture.ts";
+
+const FAKE_MCP = fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url));
+
+it("mounts a company server only while it is released, and only who manages connections releases", async () => {
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "happy" });
+  const { url, dataDir } = fixture.info;
+  try {
+    const owner = fixtureApi(url, fixture.auth!);
+    const api = async (method: string, path: string, body?: unknown, status = 200) => {
+      const answer = await owner(method, path, body);
+      expect({ path, status: answer.status }).toEqual({ path, status });
+      return answer.body as any;
+    };
+    const control = (args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
+    await api("POST", "/api/mcp/servers", { name: "notes", command: process.execPath, args: ["--experimental-strip-types", FAKE_MCP] }, 201);
+    await api("PATCH", "/api/mcp/servers/notes", { enabled: true });
+    const { bot } = await control(["new-bot", "--name", "Scout"]);
+    const released = async () => (await api("GET", `/api/bots/${bot.id}/resources`)).mcp;
+
+    /** The MCP servers the engine was started with for the turn `start` sets off. */
+    const mounted = async (start: () => Promise<unknown>) => {
+      rmSync(fixture.fixtureDumpPath, { force: true });
+      await start();
+      await expect.poll(() => existsSync(fixture.fixtureDumpPath), { timeout: 30_000 }).toBe(true);
+      const { mcpConfig } = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")) as { mcpConfig: { mcpServers: Record<string, unknown> } };
+      expect((await control(["wait", "--bot", bot.id, "--timeout", "30"])).status).toBe("settled");
+      return Object.keys(mcpConfig.mcpServers).filter((name) => name === "notes");
+    };
+    const send = () => control(["send", "--bot", bot.id, "--text", "Reply briefly."]);
+
+    expect(await released()).toEqual([{ name: "notes", enabled: true, on: true, released: false }]);
+    expect(await mounted(send)).toEqual([]);
+
+    const member = seedFixturePerson(dataDir, url, { profile: "member" });
+    expect((await member.api("PUT", "/api/resource-grants/mcp/notes", { scope: "all" })).status).toBe(403);
+    expect((await member.api("GET", "/api/resource-grants")).status).toBe(403);
+    expect(await released()).toMatchObject([{ released: false }]);
+
+    expect(await api("PUT", "/api/resource-grants/mcp/notes", { scope: "bots", bots: [bot.id] })).toMatchObject({ bots: [bot.id] });
+    expect(await released()).toMatchObject([{ released: true }]);
+    expect(await mounted(send)).toEqual(["notes"]);
+
+    // Withdrawn: a command server's running turn keeps it, so the answer says the next one (no box here).
+    expect(await api("PUT", "/api/resource-grants/mcp/notes", { scope: "none" })).toMatchObject({ bots: [], takesEffect: "next-turn" });
+    expect(await mounted(send)).toEqual([]);
+
+    // A turn with no person at it follows the same release.
+    const hook = await api("POST", "/api/webhooks", { name: "Leads", prompt: "Reply briefly.", botId: bot.id }, 201);
+    await api("PATCH", `/api/webhooks/${hook.webhook.id}`, { enabled: true, verificationPending: false });
+    const deliver = async () => {
+      const answer = await fetch(hook.credential.url, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      expect({ status: answer.status, body: await answer.text() }).toMatchObject({ status: 202 });
+    };
+    expect(await mounted(() => deliver())).toEqual([]);
+    await api("PUT", "/api/resource-grants/mcp/notes", { scope: "all" });
+    expect(await mounted(() => deliver())).toEqual(["notes"]);
+  } finally {
+    await fixture.close();
+  }
+}, 180_000);

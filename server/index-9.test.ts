@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { api, BASE, boatPromptBodies, boatRouteCalls, boatSlowRequestCount, drainSharedServer, FAKE_MCP_SERVER, fakeClaudeDump, fx, home, managedBoatCreatedIds, managedBoatNameForFixture, managedBoatRejectedTokens, mintTestCapability, ownerAsks, readJsonFileWhenReady, serverFetch, useIndexServer } from "./testing/index-fixture.ts";
+import { releaseMcpServers } from "./testing/mcp-release.ts";
 
 describe("harness HTTP API", () => {
   useIndexServer();
@@ -440,6 +441,7 @@ describe("harness HTTP API", () => {
         args: ["--experimental-strip-types", FAKE_MCP_SERVER],
       })).status).toBe(201);
       expect((await api("PATCH", "/api/mcp/servers/linear", { enabled: true })).status).toBe(200);
+      releaseMcpServers(join(home, ".dmzbot"), ["linear"]);
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "claude", model: "claude-haiku-4-5" },
         approvalMode: "auto",
