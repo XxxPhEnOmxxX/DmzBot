@@ -878,7 +878,7 @@ describe("the model picker in Simple mode", () => {
 
   it("looks for local models only when asked, on Show all where a provider offers them, never just for opening", () => {
     const codexMany = engine("codex", "codex", "Codex", "subscription", many(8));
-    fixture.instances = [claude(true, many(8)), codexMany, grok, local];
+    fixture.instances = [claude(true, [...many(8), { id: "own", label: "Own", custom: true }]), codexMany, grok, local];
     const forBot = bot(undefined, "claude", "model-1");
     const opened = open(forBot);
     expect(fixture.refreshModels).not.toHaveBeenCalled();

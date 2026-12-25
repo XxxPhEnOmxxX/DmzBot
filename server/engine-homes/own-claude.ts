@@ -9,7 +9,6 @@ import { TurnAuthenticationRefusedError, type InstanceConfig, type ProviderInsta
 import { claudeAuthStatus } from "../drivers/claude-auth-status.ts";
 import { ClaudeLoginController } from "../drivers/claude-login-auth.ts";
 import { CLAUDE_ACCOUNT_ENV_KEYS, resolveClaudeConfigDir } from "../drivers/claude.ts";
-import { decodeInjectId } from "../drivers/local-inject.ts";
 import { augmentedPath } from "../env-path.ts";
 import { userError, userErrorFields } from "../user-errors.ts";
 import { engineHomes, type EngineHomes } from "./engine-homes.ts";
@@ -138,9 +137,8 @@ export function withOwnSignIns(instance: ProviderInstance, input: OwnSignInsInpu
     },
   };
   accounts.set(instance.instanceId, account);
-  const refusal = async (threadId: string, model: string | undefined) => {
+  const refusal = async (threadId: string) => {
     const upgraded = await ready();
-    if (decodeInjectId(model)) return null;
     const here = homes.ownSignIn(threadId, base());
     return !here || (upgraded && here.signedIn) ? null : ownSignInRefusal(name, here.own);
   };
@@ -162,7 +160,7 @@ export function withOwnSignIns(instance: ProviderInstance, input: OwnSignInsInpu
     adapter: {
       ...adapter,
       sendTurn: async (turn: Parameters<typeof adapter.sendTurn>[0]) => {
-        const refused = await refusal(turn.threadId, turn.model);
+        const refused = await refusal(turn.threadId);
         if (refused) throw refused;
         // One person's sign-in running out says nothing of anyone else's: it never holds the account for everyone.
         return adapter.sendTurn(turn).catch((error: unknown) => {
@@ -171,7 +169,7 @@ export function withOwnSignIns(instance: ProviderInstance, input: OwnSignInsInpu
         });
       },
       ...(adapter.prestart ? { prestart: { ...adapter.prestart, start: async (turn: Parameters<NonNullable<typeof adapter.prestart>["start"]>[0], waitMs?: number) =>
-        (await refusal(turn.threadId, turn.model)) ? false : adapter.prestart!.start(turn, waitMs) } } : {}),
+        (await refusal(turn.threadId)) ? false : adapter.prestart!.start(turn, waitMs) } } : {}),
     },
     dispose: async () => {
       if (accounts.get(instance.instanceId) === account) accounts.delete(instance.instanceId);

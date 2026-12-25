@@ -28,7 +28,7 @@ import { OWN_LISTED_BY_HARNESS } from "./claude-prestart.ts";
 import { piToolTitle } from "./pi-mcp-servers.ts";
 import { withOwnPiAgentDir } from "./pi-agent-dir.ts";
 import { piModelId } from "./pi-model-id.ts";
-import { applyPiLocalCatalog, fetchPiModels, PI_DRIVER_KIND, PI_EFFORT_LEVELS, PI_NEGOTIATE_FRAME, piEnvironment, updatePiModelCatalog } from "./pi-models.ts";
+import { fetchPiModels, PI_DRIVER_KIND, PI_EFFORT_LEVELS, PI_NEGOTIATE_FRAME, piEnvironment, updatePiModelCatalog } from "./pi-models.ts";
 import { planPiLaunch, piScopeReadyPath, type PiLaunch } from "./pi-launch.ts";
 import { PiProcess, PiRpcRefusalError, type PiEvent, type PiTurnLink } from "./pi-process.ts";
 import { piTurnMessage } from "./pi-prompt.ts";
@@ -40,7 +40,7 @@ import { RuntimeNoticeError, runtimeErrorText } from "./runtime-notice-error.ts"
 import { PRESTART_IDLE_MS } from "./session-idle.ts";
 export { decodePiFrame, PiRpcChunks, piLineReader } from "./pi-rpc.ts";
 export { parsePiCatalog } from "./pi-catalog.ts";
-export { applyPiLocalCatalog, ensurePiInjectModel, fetchPiModels, PI_EFFORT_LEVELS, piThinkingLevel, preferPiInjectRows, splitPiModel, updatePiModelCatalog } from "./pi-models.ts";
+export { fetchPiModels, PI_EFFORT_LEVELS, piThinkingLevel, splitPiModel, updatePiModelCatalog } from "./pi-models.ts";
 
 const DRIVER_KIND = PI_DRIVER_KIND;
 /** How long to wait after a finished turn_end for agent_end, which some runtimes never send. */
@@ -100,18 +100,12 @@ export const PiDriver: ProviderDriver<PiConfig> = {
     const catalogEnvironment = () => piEnvironment(withOwnPiAgentDir({ ...process.env, ...input.environment }, instanceId));
     let models = EMPTY;
     const readModels = async () => {
-      let base = models, listed = false;
+      let listed = false;
       const catalogEnv = catalogEnvironment();
       try {
         const resolved = await fetchPiModels(config.cli, catalogEnv, instanceEnvNames(input.environment, catalogEnv));
-        if (resolved.options.length) [base, listed] = [resolved, true];
+        if (resolved.options.length) [models, listed] = [resolved, true];
       } catch {}
-      try {
-        const next = await applyPiLocalCatalog(base, catalogEnv);
-        if (next.options.length) models = next;
-      } catch {
-        if (base.options.length) models = base;
-      }
       try { if (!listed) unconfirmedModelCatalog(models); writeStartupModelCache(instanceId, models); } catch {}
     };
     const refreshModels = async () => {
