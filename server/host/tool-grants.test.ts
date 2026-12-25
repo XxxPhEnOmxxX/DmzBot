@@ -32,7 +32,7 @@ function setup() {
     requester: (threadId) => requester[threadId] ?? null,
     server: {
       available: () => true, manages: () => false, active: (person) => active.has(person), mayConnect: () => true, canChat: (person, botId) => chatters.get(person)?.has(botId) === true,
-      botOwner: () => ADA, bots: () => [],
+      granted: () => true, botOwner: () => ADA, bots: () => [],
     },
     mint: () => "token", mcpOAuth: new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json") }),
     botMcp: () => ({}), isOwnerLive: () => true, composio: {} as never,

@@ -95,7 +95,7 @@ import { chartRenderer, compileChart, dataEngine, validateVegaLite } from "./dat
 import { DATA_INTERNAL_MCP_PATH, dataRpc, dataToolsList, isDataToolsList } from "./data/rpc.ts";
 import { removeRetiredAppFiles } from "./retired-apps.ts"; import { createEmailRoutes } from "./routes/email.ts"; import { createPersonEmail } from "./email/people.ts"; import { cardMailbox } from "./email/cards.ts"; import { createEmailHost, EMAIL_INTERNAL_MCP_PATH } from "./email/host.ts"; import { createEmailService } from "./email/service.ts"; import { createEmailSendHold } from "./email/send-hold.ts"; import { callerGone } from "./caller-gone.ts"; import { createPostizRoutes } from "./routes/postiz.ts"; import { createPostiz } from "./postiz/service.ts"; import { createInternalAddressHost } from "./host/internal-addresses.ts";
 import { createCloudRoutineAuthors } from "./cloud-lending.ts";
-import { dataFiles } from "./data/files.ts"; import { createDataRoutes } from "./data/routes.ts";
+import { dataFiles } from "./data/files.ts"; import { createDataRoutes } from "./data/routes.ts"; import { roomViewing } from "./data/room-viewing.ts";
 import { DataSheetRegistry } from "./data/sheet.ts"; import { createDataLayer } from "./data/layer.ts"; import { dataFolders } from "./data/folders.ts";
 import { DataFailure } from "./data/types.ts";
 import { TeamComputers, teamComputerOwner, type TeamComputerRecord } from "./team-computers.ts";
@@ -108,7 +108,7 @@ import { boatCreateRecoverySnapshot } from "./boat-create-idempotency.ts";
 import { boatDeletionSnapshot } from "./boat-delete-journal.ts";
 import { liveDecisionRefusal } from "../shared/live-approval.ts"; import type { PersonWaitKind } from "../shared/person-wait.ts";
 import { vpsLeftBehindNotice, vpsNotChosenReason } from "./cloud-backend.ts";
-import * as composio from "./composio.ts"; import { createConnectorListingRoutes } from "./routes/connectors-listing.ts"; import { createConnectorRoutes } from "./routes/connectors.ts"; import { createRoutineRoutes } from "./routes/routines.ts"; import { createBotSoulHistoryRoutes } from "./routes/bot-soul-history.ts"; import { createCapabilitiesRoutes } from "./routes/capabilities.ts"; import { createCapabilityProfileRoutes } from "./routes/capability-profiles.ts"; import { createCapabilityProfiles } from "./capability-profiles.ts"; import { createComposioUserRoutes } from "./routes/composio-users.ts"; import { createComposioSignIn } from "./composio-sign-in.ts"; import { choosePersonalOrganization as choosePersonalComposioOrganization, personalOrganizations as personalComposioOrganizations, rediscoverUser as rediscoverComposioUser, sharedProject as sharedComposioProject, switchUser as switchComposioUser, usersState as composioUsersState } from "./composio-users.ts"; import { createGhTools } from "./github/gh-cli.ts"; import { createGithubHost } from "./host/person-github-host.ts"; import { gitActor } from "./github/git-access.ts"; import { createGithubSignInRoutes, githubAudience } from "./routes/github-sign-in.ts"; import { createGithubSignInCards } from "./host/github-sign-in-cards.ts"; import { provideGithubSignInCards } from "./github/sign-in-card.ts"; import { githubSignedIn } from "./github/token.ts"; import { personalConnectionsAvailable } from "./personal-connections.ts";
+import * as composio from "./composio.ts"; import { createResourceGrantRoutes } from "./routes/resource-grants.ts"; import { appResource } from "../shared/resource-grants.ts"; import { createConnectorListingRoutes } from "./routes/connectors-listing.ts"; import { createConnectorRoutes } from "./routes/connectors.ts"; import { createRoutineRoutes } from "./routes/routines.ts"; import { createBotSoulHistoryRoutes } from "./routes/bot-soul-history.ts"; import { createCapabilitiesRoutes } from "./routes/capabilities.ts"; import { createCapabilityProfileRoutes } from "./routes/capability-profiles.ts"; import { createCapabilityProfiles } from "./capability-profiles.ts"; import { createComposioUserRoutes } from "./routes/composio-users.ts"; import { createComposioSignIn } from "./composio-sign-in.ts"; import { choosePersonalOrganization as choosePersonalComposioOrganization, personalOrganizations as personalComposioOrganizations, rediscoverUser as rediscoverComposioUser, sharedProject as sharedComposioProject, switchUser as switchComposioUser, usersState as composioUsersState } from "./composio-users.ts"; import { createGhTools } from "./github/gh-cli.ts"; import { createGithubHost } from "./host/person-github-host.ts"; import { gitActor } from "./github/git-access.ts"; import { createGithubSignInRoutes, githubAudience } from "./routes/github-sign-in.ts"; import { createGithubSignInCards } from "./host/github-sign-in-cards.ts"; import { provideGithubSignInCards } from "./github/sign-in-card.ts"; import { githubSignedIn } from "./github/token.ts"; import { personalConnectionsAvailable } from "./personal-connections.ts";
 import { appSandboxRule, connectorCallFromFrame, connectorRefusalText, connectorScopeRefusalText, connectorUnrecognizedText, evaluateConnectorTools } from "./connector-verdict.ts";
 import { signInCardText } from "./connector-card-text.ts";
 import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../shared/bot-limit.ts"; import { createBotHolds } from "./host/bot-holds.ts"; import { createBotHoldRoutes } from "./routes/bot-holds.ts"; import { heldKind } from "./perf/turn-record.ts"; import { chiefOfStaffPrompt, chiefOfStaffSystemPrompt } from "./chief-of-staff.ts"; import { coordinateMessageMax, coordinateTooLong, reportBackTooLong } from "./too-long.ts"; import { chiefAbsentFrom, createChiefRooms } from "./host/chief-rooms.ts"; import { chiefLevel, readPersonChiefWith } from "./chief-level.ts"; import { createOwnDmzBot } from "./host/own-dmzbot.ts"; import { isPersonKey } from "../shared/bot-access.ts"; import { defaultBotRefusal, ensureDefaultBot } from "./default-bot.ts";
@@ -247,7 +247,7 @@ import {
   drainChannelMessages,
   restoreChannelMessages,
   type ChannelQueueItem,
-} from "./channel-queue.ts"; import { copyRoomPick, pointedResponders, roomPickBots, takeRoomPick, undeliveredPickBots, type RoomPick } from "./room-pointed.ts";
+} from "./channel-queue.ts"; import { copyRoomPick, pointedResponders, queuedRoomPick, roomPickBots, takeRoomPick, undeliveredPickBots, type RoomPick } from "./room-pointed.ts";
 import {
   acceptedSendMatch,
   sendFingerprint,
@@ -367,7 +367,7 @@ import {
   buildSystemPrompt,
   userProfileSystemPrompt,
   computerPrompt,
-  composioSystemPrompt, appMentionPrompt,
+  appMentionPrompt,
   customMcpPrompt,
   CREDENTIAL_PROMPT,
   LONG_COMMANDS_PROMPT,
@@ -441,7 +441,7 @@ import { describeTool } from "./activity.ts";
 import { OutboundRequestService } from "./outbound-requests.ts";
 import { createOutboundHold, OUTBOUND_HOLD_MS, type OutboundHoldAnswer } from "./outbound-hold.ts";
 import { connectorCallsIn, outboundCallsIn } from "../shared/outbound.ts";
-import { connectorAccessDecision, describeConnectorScopes } from "../shared/connector-scopes.ts";
+import { connectorAccessDecision } from "../shared/connector-scopes.ts";
 import { bindThreadLogCapProvider, threadLogCapOrDefault } from "./thread-log-rotation.ts";
 import { listenWebhookIngress, type WebhookIngress } from "./webhook-ingress.ts"; import { firstDoor } from "./event-channels/ingress.ts"; import { channelParties, createEventChannelHost } from "./host/event-channel-host.ts"; import { createChannelNeeds } from "./host/channel-needs.ts"; import { createChannelNews } from "./host/event-channel-news.ts"; import { createBotApiHost } from "./bot-api-host.ts"; import { BotApiManager } from "./bot-api.ts"; import { BOT_API_PARTS, BOT_API_REFUSAL, BOT_API_TOOLS, botApiRouteRefused } from "./bot-api-fence.ts"; import { LINK_APP_TOOLS } from "./agent-links/apps.ts";
 import { addressFor } from "./webhook-address.ts";
@@ -1062,7 +1062,7 @@ const attributeUsage = createUsageAttribution({ section: (botId) => store.bot(bo
   } usageCapGate.booked(row.botId);
 }
 
-const providerAuthSessions = new ProviderAuthSessions({ signedIn: (instanceId) => signInResume.appSignedIn(instanceId) }); const mcpServersHost = createMcpServersHost({ dataDir: DATA_DIR, cfg: () => cfg, personMcp: () => teamConnections.personMcp(), botsPath: () => brokerPath(botBox), moveGrants: (bot, move) => moveSavedGrants(store, bot, move), persist: persistMcpServers, bots: () => store.bots, tell: (text, about) => notify(buildNoticeNotification(about, store.bot(about.id)?.threadId ?? "", text)), startsServers: (botId) => { const bot = store.bot(botId); return Boolean(bot && registry.get(bot.modelSelection.instanceId)?.adapter.capabilities.customMcp === true); }, boxed: () => botBox.enabled(), keys: mcpKeys, forgetSignIn: (name) => mcpOAuth.forget(name) });
+const providerAuthSessions = new ProviderAuthSessions({ signedIn: (instanceId) => signInResume.appSignedIn(instanceId) }); const mcpServersHost = createMcpServersHost({ dataDir: DATA_DIR, cfg: () => cfg, personMcp: () => teamConnections.personMcp(), botsPath: () => brokerPath(botBox), moveGrants: (bot, move) => moveSavedGrants(store, bot, move), persist: persistMcpServers, bots: () => store.bots, grants: identity.resourceGrants, tell: (text, about) => notify(buildNoticeNotification(about, store.bot(about.id)?.threadId ?? "", text)), startsServers: (botId) => { const bot = store.bot(botId); return Boolean(bot && registry.get(bot.modelSelection.instanceId)?.adapter.capabilities.customMcp === true); }, boxed: () => botBox.enabled(), keys: mcpKeys, forgetSignIn: (name) => mcpOAuth.forget(name) });
 const mcpOAuth = new McpOAuthManager({
   file: join(DATA_DIR, "mcp-oauth.json"),
   isOwnerLive: (owner) => sessions.isLive(owner) || isCardOwnerLive(store, owner),
@@ -1075,7 +1075,7 @@ const mcpOAuth = new McpOAuthManager({
   },
 }); configureHiggsfield(createHiggsfieldBackend({ servers: () => cfg.mcpServers, oauth: mcpOAuth }));
 // Connector tool grants only filter tools/list; the relay's verdict decides each call.
-const teamConnections = createTeamConnectionsHost({ linkRead: (threadId) => linkTurns.releases(threadId), ownElsewhere: (person) => ([...(githubSignedIn(person) ? ["GitHub"] : []), ...(personEmail?.of(person).mounted() ? ["Email"] : [])]), ...serverConnections({ dataDir: DATA_DIR, people: identity.people, bots: () => store.bots, level: (viewer, botId) => visibleTo(viewer).level(botId) }), dataDir: DATA_DIR, cfg: () => cfg, adminOrigin: null, harnessUrl: `http://127.0.0.1:${PORT}`, audienceOf: teamHost.audienceOf,
+const teamConnections = createTeamConnectionsHost({ linkRead: (threadId) => linkTurns.releases(threadId), ownElsewhere: (person) => ([...(githubSignedIn(person) ? ["GitHub"] : []), ...(personEmail?.of(person).mounted() ? ["Email"] : [])]), ...serverConnections({ dataDir: DATA_DIR, people: identity.people, bots: () => store.bots, level: (viewer, botId) => visibleTo(viewer).level(botId), grants: identity.resourceGrants }), dataDir: DATA_DIR, cfg: () => cfg, adminOrigin: null, harnessUrl: `http://127.0.0.1:${PORT}`, audienceOf: teamHost.audienceOf,
   requester: (threadId, generation) => actingPeople.connectionPerson(threadId, generation), turnActor: (threadId, generation) => turnActors.turnActorOf(threadId, generation), personName: (person) => teamHost.personName(person), roster: () => [],
   mint: (capability) => mintInternalCapability({ ...capability, depth: 0, kind: "connectors", skillAuthoring: false, createdBots: 0, openedThreads: 0 }), mcpOAuth, isOwnerLive: (owner) => sessions.isLive(owner) || isCardOwnerLive(store, owner), onSettled: (name, phase, owner) => mcpSignInCards.settled(name, phase, owner), onRefresh: (person, name, outcome) => connectionHealth.refreshed(person, name, outcome), onPersonChanged: (person, kind, id) => connectionHealth.connectedAgain({ kind, id, person }),
   botMcp: (bot) => mcpServersHost.mounted(bot), oauthClient: mcpKeys.oauthClient, vaultSecret: (id) => logins.secret(id), fullAccess: fullAccessForSource, composio }); const toolGrants = createToolGrants({ connections: teamConnections, stored: (name) => cfg.mcpServers?.[name], mounted: (bot) => mcpServersHost.mounted(bot) }); setSkillOwnerView(({ botId, owner, threadId, person }) => person === owner || personMcp.onlyHers(owner, botId) || (threadId !== undefined && audienceMember(teamHost.audienceOf(threadId)) === owner)); const personMcp = createPersonMcp({ connections: teamConnections, audienceOf: teamHost.audienceOf, stored: (name) => cfg.mcpServers?.[name], mounted: (bot) => mcpServersHost.mounted(bot), onlyHers: botUsedOnlyBy({ bots: () => store.bots, inRoom: (botId) => store.groups.some((group) => !group.dm && group.memberIds.includes(botId)) }) }); teamConnections.primeApps(); const sweep = () => teamConnections.revoke((person) => !identity.people.isActive(person)).catch((error: unknown) => console.warn(`personal connections: a removal is still waiting: ${error instanceof Error ? error.message : String(error)}`)); void sweep(); identity.onPersonChanged(() => void sweep()); const connectionHealth = createConnectionHealthHost({ dataDir: null, mcpServers: () => cfg.mcpServers ?? {}, mcpOAuth, connections: teamConnections, bots: () => store.bots, botServers: (bot) => Object.keys(mcpServersHost.mounted(bot)), roster: () => [], personKey: (email) => personKey({ id: "", email }), personName: (email) => teamHost.people.profile(personKey({ id: "", email })).name || null, test: (name, signal) => mcpConfig.test(name, { signal, person: () => null }) });
@@ -1224,7 +1224,7 @@ function beginInternalCapabilityGeneration(threadId: string, generation = random
 // from the engine, so a person's message and a teammate's report keep one bearer.
 const sessionCredentials = new Map<string, Map<string, { grants: string; token: string }>>();
 const capabilityProfiles = createCapabilityProfiles({ file: join(DATA_DIR, "capability-profiles.json") }), conversationCapabilities = createConversationCapabilities({ file: join(DATA_DIR, "conversation-capabilities.json"), effective: capabilityProfiles.effective, originOf: (threadId, botId) => forkOrigin(store, threadId, botId) }); const prestartPerson = createPrestartPerson({ audienceOf: (threadId) => teamHost.audienceOf(threadId), privateTo: (threadId) => teamHost.privateTo(threadId), active: (person) => identity.people.isActive(person) ?? true, ownApps: (person, botId) => teamConnections.ownAppsServe(person, botId), view: (person) => visibleTo({ kind: "member", person }) }); const enginePrestart = createEnginePrestart({ adapter: (id) => registry.get(id)?.adapter, credentials: sessionCredentials, file: join(DATA_DIR, "engine-launches.json"), owner: (_botId, threadId) => (teamHost.audienceOf(threadId)), person: (threadId) => (teamHost.privateTo(threadId)), allowed: prestartAllowed, blank: (threadId) => store.messagesFor(threadId).length === 0, busy: (botId, threadId) => threadBusy(botId, threadId), approval: (botId, threadId) => { const thread = botForThread(botId, threadId); return thread ? approvalModeFor(thread) : null; },
-  shape: (botId, threadId) => { const bot = store.projectBotForTask(botId, threadId), task = store.taskByThread(botId, threadId), who = prestartPerson(botId, threadId); return bot && task && who ? JSON.stringify([...who, capabilitiesOff(conversationCapabilities.forTurn(bot, threadId)), bot.modelSelection, approvalFloor.capFor(botId, teamHost.privateTo(threadId), approvalModeForTurn(bot, false, threadId)), task.projectId ?? null, task.cwd?.includes(threadId) ? null : task.cwd ?? null]) : null; },
+  shape: (botId, threadId) => { const bot = store.projectBotForTask(botId, threadId), task = store.taskByThread(botId, threadId), who = prestartPerson(botId, threadId); return bot && task && who ? JSON.stringify([...who, capabilitiesOff(conversationCapabilities.forTurn(bot, threadId)), bot.modelSelection, approvalFloor.capFor(botId, teamHost.privateTo(threadId), approvalModeForTurn(bot, false, threadId)), mcpServersHost.given(bot), task.projectId ?? null, task.cwd?.includes(threadId) ? null : task.cwd ?? null]) : null; },
   folder: (botId, threadId) => { const bot = store.projectBotForTask(botId, threadId), instance = bot && registry.get(bot.modelSelection.instanceId); if (!bot || !instance || !supportsWorkspaceFiles(instance.driverKind)) return null; ensureWorkspace(botId, appLanguage()); return ensureTaskWorkspaceWithSkills(botId, threadId, skillsHost.turnImports(bot, threadId, instance)) ?? null; },
   refused: (botId, threadId) => { const bot = store.projectBotForTask(botId, threadId); try { assertWithinBudget(cfg, DATA_DIR); } catch { return true; } return !bot || Boolean(bot.approvalGrant) || providerInstancesChanging.has(bot.modelSelection.instanceId) || limitTakeover.stillSignedOut(bot.modelSelection.instanceId) || botAtThreadCapacity(botId, threadId) || Boolean(botHolds.text(botId, threadLanguage(threadId))) || prestartClosed(bot, store.taskByThread(botId, threadId), registry.lastSnapshot(bot.modelSelection.instanceId)); }, desktop: () => true, recheckMs: 1_000, botOf: (threadId) => store.botByThread(threadId)?.id ?? null, cursor: (botId, threadId, instanceId) => { const task = store.taskByThread(botId, threadId); return task?.lastInstanceId === instanceId ? task.resumeCursors[instanceId] : undefined; } }); onThreadMade(enginePrestart.threadMade); onThreadSeen(enginePrestart.threadSeen); const preparedThreads = createPreparedThreads({ file: join(DATA_DIR, "prepared-threads.json"), blank: (threadId) => store.messagesFor(threadId).length === 0, busy: (botId, threadId) => threadBusy(botId, threadId), remove: (botId, threadIds) => { taskRoutes.deleteTasks(botId, threadIds); } });
 
@@ -2393,7 +2393,7 @@ function previewSystemPrompt(bot: BotRecord, seen = (parts: PromptPart[]) => par
       browser: previewPlan.computer === undefined ? false : previewPlan.browser,
     }, { note: previewPlan.note }) }, { id: "computer-selection", label: "Choosing a computer", text: agentsMounted && !botOff(bot) && !inheritedTeamComputer(bot) ? computerSelectionPrompt() : "" },
 
-    { id: "composio", label: "Connected apps", text: caps?.composioMcp && bot.composio !== false && composio.configured(cfg) ? composioSystemPrompt(bot.connectorTools) + describeConnectorScopes(bot.connectorScopes) : "" },
+    { id: "composio", label: "Connected apps", text: caps?.composioMcp && bot.composio !== false && composio.configured(cfg) ? teamConnections.appsPrompt(bot) : "" },
     { id: "email", label: "Email", text: caps?.emailMcp === true ? emailHost.prompt(bot) : "" }, { id: "meetings", label: "Meetings", text: meetingsUnavailablePrompt({ agentsTools: agentsMounted }) }, toolsOffPart(bot, instance?.driverKind), engineImages.part(instance, { model: bot.modelSelection.model, toolScope: toolScopeForTurn(bot.id), toolsOff: bot.toolsOff }, agentsMounted),
     { id: "mcp", label: "MCP servers", text: caps?.customMcp ? customMcpPrompt(Object.keys(engineMcpServers(bot)).filter(can.uses), mcpServersHost.off(bot), toolGrants.ownOf(bot).filter(can.uses)) : "" },
     { id: "browser", label: "Browser", text: previewPlan.browser ? browserPromptFor(bot, agentsMounted) : "" },
@@ -6800,7 +6800,7 @@ async function beginTurn(
         { id: "team-computer", label: "Team computer", text: teamComputerPrompt(teamComputer) },
         { id: "plan", label: "Surface", text: surfacePrompt({ computer: mountedComputer, browser: Boolean(integrations.browser) }, { pinned: plan.pinned, note: plan.note + vpsUnavailableNote + (computerSkipped && plan.computer !== "off" ? computerSkippedNote(redactSecretsInText(computerSkipped, bot.id)) : "") + (computerSelectionTurns.get(threadId)?.handoff && !integrations.browser ? HANDOFF_BROWSER_NOTE : ""), canSelect: can.allows("select_computer") && computerSelectionTurns.has(threadId) && !computerSelectionTurns.get(threadId)?.handoff, selectionRules: !selectionRulesStable, botOpened: plan.botOpened, ownFiles: botPlace(bot) !== "off" && !inheritedTeamComputer(bot) ? { platform: process.platform } : undefined }) }, { id: "computer-selection", label: "Choosing a computer", text: selectionRulesStable ? computerSelectionPrompt() : "" },
 
-        { id: "composio", label: "Connected apps", text: integrations.composio || (confined && integrations.composioOwn) ? composioSystemPrompt(liveBot?.connectorTools ?? bot.connectorTools) + describeConnectorScopes((liveBot ?? bot).connectorScopes) + (integrations.composio ? "" : OWN_APPS_RUN_LINE) : "" },
+        { id: "composio", label: "Connected apps", text: integrations.composio || (confined && integrations.composioOwn) ? teamConnections.appsPrompt({ ...bot, ...liveBot }, Boolean(integrations.composioOwn)) + (integrations.composio ? "" : OWN_APPS_RUN_LINE) : "" },
         { id: "mcp", label: "MCP servers", text: customMcpPrompt(Object.keys(integrations.custom ?? {}).filter(can.uses), mcpServersHost.off(bot)) }, { id: "to-connect", label: "Connections to make", text: teamConnections.prompt(threadId, dispatchClaimId, integrations, bot.id) },
         { id: "browser", label: "Browser", text: integrations.browser ? browserPromptFor(bot, Boolean(integrations.agents), threadId) : "" },
         { id: "data", label: "Data", text: integrations.data ? dataPrompt(bot.id, threadId, requestWords(coordinationNode, providerText)) : "" },
@@ -8415,7 +8415,7 @@ async function runClaimedGroupMemberTurn(
     { id: "computer", label: "Computer", text: computerPrompt(roomComputerPromptKind) },
     { id: "team-computer", label: "Team computer", text: teamComputerPrompt(roomTeamComputer) },
     { id: "plan", label: "Surface", text: surfacePrompt({ computer: roomTeamComputer ? "cloud" : surfaceOfComputerKind(roomComputerKind), browser: Boolean(integrations.browser) }, { note: roomPlan.note }) },
-    { id: "composio", label: "Connected apps", text: integrations.composio ? composioSystemPrompt(readyBot.connectorTools) + describeConnectorScopes(readyBot.connectorScopes) : "" },
+    { id: "composio", label: "Connected apps", text: integrations.composio ? teamConnections.appsPrompt(readyBot, Boolean(integrations.composioOwn)) : "" },
     { id: "browser", label: "Browser", text: integrations.browser ? browserPromptFor(bot, Boolean(integrations.agents), threadId) : "" },
     { id: "data", label: "Data", text: integrations.data ? dataPrompt(readyBot.id, threadId, `${roomContext}\n${latestUser?.text ?? ""}`) : "" },
     { id: "email", label: "Email", text: instance.adapter.capabilities.emailMcp === true ? emailHost.prompt({ ...readyBot, toolsOff: asked.toolsOff }, { threadId, generation: internalGeneration }) : "" }, toolsOffPart(asked, instance.driverKind), engineImages.part(instance, { model: readyBot.modelSelection.model, toolScope: toolScopeForTurn(readyBot.id), toolsOff: asked.toolsOff }, Boolean(integrations.agents)),
@@ -9019,7 +9019,7 @@ function startGroupTurn(
             channelMode: item.mode,
             queueId: item.id,
             via: item.via,
-            sender: item.sender, ...(item.pointed ? { pointed: item.pointed.refs } : {}),
+            sender: item.sender, ...(item.pointed?.refs.length ? { pointed: item.pointed.refs } : {}),
           });
         }
         const last = queuedGroup[queuedGroup.length - 1]!;
@@ -9033,7 +9033,7 @@ function startGroupTurn(
           channelMode: last.mode,
           queueId: last.id,
           via: last.via,
-          sender: last.sender, ...(last.pointed ? { pointed: last.pointed.refs } : {}),
+          sender: last.sender, ...(last.pointed?.refs.length ? { pointed: last.pointed.refs } : {}),
         });
       })()
     : store.appendMessage(threadId, {
@@ -9046,7 +9046,7 @@ function startGroupTurn(
         channelMode,
         queueId,
         via: options.via,
-        sender: options.sender, ...(options.pointed ? { pointed: options.pointed.refs } : {}),
+        sender: options.sender, ...(options.pointed?.refs.length ? { pointed: options.pointed.refs } : {}),
       });
   if (options.trigger) turnTriggers.set(threadId, options.trigger);
   const titleText = extractTurnImages(text).text, titled = group.dm ? null : store.titleGroupTaskFromFirstMessage(group.id, titleText, threadId);
@@ -9238,7 +9238,7 @@ function drainQueuedChannelSendsNow(): void {
           threadId,
           sender: head.sender,
           trigger: queuedTurnTrigger({ trigger: head.trigger, sender: head.sender }),
-          queuedGroup: items, mentions: items.flatMap((item) => item.mentions ?? []), pointed: items.find((item) => item.pointed)?.pointed,
+          queuedGroup: items, mentions: items.flatMap((item) => item.mentions ?? []), pointed: queuedRoomPick(items),
         });
       } catch (error) {
         for (const item of items) {
@@ -9801,7 +9801,7 @@ async function botBrowserTarget(bot: BotRecord, threadId: string): Promise<{ ses
   return target && { ...target, env: browserRuntimeEnv({ ...target.spec.env, AGENT_BROWSER_SESSION: target.session }) };
 }
 
-const connectorCardRequests = createConnectorCards({ cfg: () => cfg, store, composio, connectorThread, refusal: async (capability, slugs) => await teamConnections.cardRefusal(capability, slugs), decide: (row) => appendDecision(DATA_DIR, row), language: threadLanguage, maybeResume: maybeResumeConnectors }); const connectCardSettle = createConnectCardSettle({ threadsWithCards: threadsWithCardsSince, messagesFor: (threadId) => store.messagesFor(threadId), patchMessage: (threadId, messageId, patch) => store.patchMessage(threadId, messageId, patch), resume: maybeResumeConnectors, now: Date.now, routineAsks: { apps: composio.CURATED_APPS, connected: async (slugs) => { const own = teamConnections.personApps(); const status = await composio.connectionStatus(cfg, slugs); return new Set(slugs.filter((slug) => !own.includes(slug) && status[slug]?.connected)); }, held: { asks: () => automationReports.heldAsks(), settle: (runId) => automationReports.settleHeld(runId) } } });
+const connectorCardRequests = createConnectorCards({ cfg: () => cfg, store, composio, connectorThread, refusal: async (capability, slugs) => await teamConnections.cardRefusal(capability, slugs), released: teamConnections.appReleased, decide: (row) => appendDecision(DATA_DIR, row), language: threadLanguage, maybeResume: maybeResumeConnectors }); const connectCardSettle = createConnectCardSettle({ threadsWithCards: threadsWithCardsSince, messagesFor: (threadId) => store.messagesFor(threadId), patchMessage: (threadId, messageId, patch) => store.patchMessage(threadId, messageId, patch), resume: maybeResumeConnectors, now: Date.now, routineAsks: { apps: composio.CURATED_APPS, connected: async (slugs) => { const own = teamConnections.personApps(); const status = await composio.connectionStatus(cfg, slugs); return new Set(slugs.filter((slug) => !own.includes(slug) && status[slug]?.connected)); }, held: { asks: () => automationReports.heldAsks(), settle: (runId) => automationReports.settleHeld(runId) } } });
 const loginMailCodes = createLoginMailCodes({ dataDir: DATA_DIR, cfg: () => cfg, composio, personApps: () => teamConnections.personApps(), turnPerson: (threadId, generation, botId) => teamConnections.turnPerson(threadId, generation, botId), appsAccess: (person) => teamConnections.people.appsAccess(person), imapAccounts: (bot, turn) => emailHost.codeAccounts(bot, turn), imapGuard: emailService.guard, unattended: (threadId) => directRequestOwners.get(threadId)?.automation !== undefined, connectCard: (turn, input) => connectorCardRequests.request(turn, input, () => {}) });
 const { fillLoginForTurn } = createFillLoginTurn({
   mailCodes: loginMailCodes, turnActive: (turn) => internalCapabilityIsActive(turn as InternalCapability),
@@ -10084,7 +10084,7 @@ ROUTES.push(createBotMessageRoutes({
 }));
 const liveRoots = (threadId: string, botId: string | undefined) => { const bot = botId ? store.bot(botId) : store.botByThread(threadId); return bot ? messageFileRootsForThread(bot.id, threadId).filter((root) => root !== ATTACHMENTS_DIR) : null; }; const chatApps = createChatApps({ store, dataDir: DATA_DIR, references: withLocalAppDocs(DATA_DIR), liveRows: liveAppRows, liveRoots, });
 const savedMcpTool = (botId: string, threadId: string, server: string, tool: string, person: string | null = null) => { const bot = botApiThread(threadId) ? null : store.projectBotForTask(botId, threadId); return bot !== null && toolGrants.saved({ botId, instanceId: bot.modelSelection.instanceId, tool: { server, tool }, person, configured: engineMcpServers(bot), lists: [bot.alwaysAllow, store.bot(botId)?.alwaysAllow] }); }; const chatAppsMcp = createChatAppsMcp({ granted: savedMcpTool, store, apps: chatApps, dataDir: DATA_DIR, keys: mcpKeys, storedServers: () => cfg.mcpServers ?? {}, mountedServers: (bot) => ({ ...teamConnections.engineMcp(bot), ...Object.fromEntries(Object.entries(mcpServersHost.mounted(bot)).filter(([name]) => personMcp.isOwn(name))) }), personMcp, probeAs: (server) => mcpServersHost.probeAs(server), oauth: mcpOAuth }); const mcpSkills = createMcpSkills({ mountedServers: (bot) => ({ ...teamConnections.engineMcp(bot), ...Object.fromEntries(Object.entries(mcpServersHost.mounted(bot)).filter(([name]) => personMcp.isOwn(name))) }), personMcp, signedInServer: chatAppsMcp.signedInServer }); const localApps = createLocalApps({ chat: store, docs: chatApps.docs, dataDir: DATA_DIR, sweep: () => void chatApps.sweep(), starters: bundledStarterApps() }); ROUTES.push(createLocalAppsRoutes({ apps: localApps, store, visibleFor: (auth) => visibleTo(viewerFor(auth)), live: (auth) => auth.kind !== "session" || sessions.isLive(auth.session.id) }));
-const pageConnectors = { gate: createConnectorGate({ bot: (id) => store.bot(id) ?? undefined, apps: createConnectorGateApps({ cfg: () => cfg, composio, personApps: () => teamConnections.personApps(), appsAccess: (person) => teamConnections.people.appsAccess(person) }), servers: { open: chatAppsMcp.openServer }, granted: savedMcpTool, decide: (row) => appendDecision(DATA_DIR, row) }), person: pageViewer(teamConnections), mayAct: (auth: RequestAuth, botId: string) => ["chat", "edit"].includes(levelOf(auth, botId)), fullAccess: (botId: string, threadId: string) => botApproval(store, botId, threadId) === "full", confined: (threadId: string) => proactive.fence.confines(threadId) }; ROUTES.push(createChatAppRoutes({ store, apps: chatApps, mcpRpc: chatAppsMcp.rpc, data: { unavailable: () => dataEngine.unavailable(), forConversation: (botId, threadId) => dataEngine.forBot(dataLayers.of(botId, threadId).id) }, dataOff: (botId) => serverTurnedOff(store.bot(botId)?.toolsOff, "data"), threadVisible: (auth, threadId) => (auth.kind !== "session" || sessions.isLive(auth.session.id)) && visibleTo(viewerFor(auth)).thread(threadId), connectors: pageConnectors }));
+const pageConnectors = { gate: createConnectorGate({ bot: (id) => store.bot(id) ?? undefined, apps: createConnectorGateApps({ cfg: () => cfg, composio, personApps: () => teamConnections.personApps(), appsAccess: (person) => teamConnections.people.appsAccess(person), released: teamConnections.appReleased }), servers: { open: chatAppsMcp.openServer }, granted: savedMcpTool, decide: (row) => appendDecision(DATA_DIR, row) }), person: pageViewer(teamConnections), mayAct: (auth: RequestAuth, botId: string) => ["chat", "edit"].includes(levelOf(auth, botId)), fullAccess: (botId: string, threadId: string) => botApproval(store, botId, threadId) === "full", confined: (threadId: string) => proactive.fence.confines(threadId) }; ROUTES.push(createChatAppRoutes({ store, apps: chatApps, mcpRpc: chatAppsMcp.rpc, data: { unavailable: () => dataEngine.unavailable(), forConversation: (botId, threadId) => dataEngine.forBot(dataLayers.of(botId, threadId).id) }, dataOff: (botId) => serverTurnedOff(store.bot(botId)?.toolsOff, "data"), threadVisible: (auth, threadId) => (auth.kind !== "session" || sessions.isLive(auth.session.id)) && visibleTo(viewerFor(auth)).thread(threadId), connectors: pageConnectors }));
 const roomReactionNotes = createRoomReactionNotes({ store }), { react } = createReactions({
   store, noted: roomReactionNotes.noted, inboxAnswer: (input) => teamMessages.reactedIn(input.auth, input.threadId, input.target.id, input.answer, { sendId: input.sendId, sender: messageSender(input.auth) }), reply: (input) => personReplies.deliver({ ...input, about: "message" }),
   answerCard: (input) => respondToCard({ ...input, via: "reaction" }), withdraw: personReplies.withdraw,
@@ -10167,7 +10167,7 @@ ROUTES.push(createGroupRoutes({
   groupFor: personRooms.groupForAuth, ensureDefaultGroup: (target, admits) => target.kind === "team" ? ensureTeamDefaultGroup(defaultGroupsDeps) : ensureDepartmentDefaultGroup(defaultGroupsDeps, target.section, admits), createCrossDepartmentGroup: (input, admits) => createCrossDepartmentGroup(defaultGroupsDeps, input, admits),
 }));
 ROUTES.push(createChannelRoutes({
-  store, threadRead: teamMessages.seen, runOwners, runActor,
+  store, threadRead: teamMessages.seen, runOwners, runActor, roomViewing: (auth, room, threadId, value) => roomViewing(dataAccess, auth, room, threadId, value),
   personMarkRoom: personRooms.personMarkRoom, restarting: () => restartHold.refusal(),
   groupFor: personRooms.groupForAuth, threadShown: (auth: RequestAuth, threadId: string) => visibleTo(viewerFor(auth)).thread(threadId),
   cfg,
@@ -10319,8 +10319,8 @@ const instanceRoutes = createInstanceRoutes({
 ROUTES.push(createMcpServerRoutes({
   cfg, bot: (id) => store.bot(id), sessions, mcpOAuth, teamConnections,
   fallbackPublicUrl: FALLBACK_PUBLIC_URL,
-  mcpServerResponse, savedCustomDomain, appCatalog: chatAppsMcp, config: mcpConfig, connectionHealth, ownsVault: () => true }));
-ROUTES.push(createSetupUploadRoutes({ store, cfg, mcp: mcpConfig, sessions }));
+  mcpServerResponse, savedCustomDomain, appCatalog: chatAppsMcp, config: mcpConfig, connectionHealth, ownsVault: () => true, released: mcpServersHost.released }));
+ROUTES.push(createSetupUploadRoutes({ store, cfg, mcp: mcpConfig, sessions })); ROUTES.push(createResourceGrantRoutes({ grants: identity.resourceGrants, mcpServers: () => cfg.mcpServers ?? {}, connectedApps: async () => (composio.configured(cfg) ? composio.connectedServiceSlugs(cfg) : []), personApps: () => teamConnections.personApps(), appReleased: teamConnections.appReleased, bot: (id) => store.bot(id), cutTakesEffect: mcpServersHost.cutTakesEffect }));
 ROUTES.push(createComputerRoutes({
   store, cfg, sessions, teamComputers, computerControl,
   routines: () => routines,
@@ -10435,12 +10435,12 @@ const liveCalls = new LiveCallController({
   log: (line) => console.log(line),
 });
 sessions.onSessionRevoked((sessionId) => liveCalls.sessionRevoked(sessionId));
-ROUTES.push(createDataRoutes({
+const dataAccess: Parameters<typeof createDataRoutes>[0] = {
   bot: (id) => store.bot(id), conversation: (auth, botId, threadId) => {
     const visible = visibleTo(viewerFor(auth)), layer = connectorThread(botId, threadId) && (auth.kind !== "session" || sessions.isLive(auth.session.id)) && visible.thread(threadId) ? dataLayers.of(botId, threadId) : null; return layer && visible.seesAudience(botId, layer.audience) ? layer : null; }, engine: dataEngine,
   sheets: dataSheets, hasData: layerHasData, room: (auth, groupId) => { const group = store.group(groupId); return group && (auth.kind !== "session" || sessions.isLive(auth.session.id)) && visibleTo(viewerFor(auth)).group(group.id) ? group : null; },
   compileChart, validateVegaLite, renderer: chartRenderer,
-}));
+}; ROUTES.push(createDataRoutes(dataAccess));
 ROUTES.push(threadPages.routes);
 ROUTES.push(createLiveRoutes({
   calls: liveCalls, refusal: voiceAccess.callRefusal,
@@ -10493,7 +10493,7 @@ ROUTES.push(
     nativeTools: () => ({ ...emailHost.toolListing() }),
     connectCardSettle,
     settingsApps,
-    connectionHealth,
+    connectionHealth, forgetApp: (slug, auth) => identity.resourceGrants.forgetResource(appResource(slug), (auth.kind === "session" ? auth.session.userId : undefined) ?? "cli"),
     connectorMessage,
     githubSignInCards,
     mcpSignInCards,
@@ -12151,7 +12151,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
             const fresh = store.bot(internalCapability.botId);
             if (!fresh || fresh.composio === false || !composio.configured(cfg)) refuseDispatch("Connected apps were disabled while this call waited.");
             const freshAccess = connectorAccessDecision(fresh.connectorScopes, connectorCalls, serviceSlugs);
-            if (!freshAccess.ok || (opaque && fresh.connectorTools !== undefined && !sandbox.open(fresh)) ||
+            if (!freshAccess.ok || !teamConnections.releaseStill(internalCapability, connectorCalls) || (opaque && fresh.connectorTools !== undefined && !sandbox.open(fresh)) ||
                 (call.kind === "tools" && !evaluateConnectorTools(call.names, fresh.connectorTools, serviceSlugs).allowed) ||
                 (call.kind === "unrecognized" && fresh.connectorTools !== undefined)) {
               refuseDispatch("This bot's connected-app permissions changed. The call was not run.");

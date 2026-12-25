@@ -30,6 +30,13 @@ export function dataContextFor(text: string, view: DataViewContext | null | unde
   return { cardId: view.cardId, ...(view.draftSql !== undefined ? { draftSql: view.draftSql } : {}) };
 }
 
+/** The same for a room line: `panelThread` is where the room's open Data panel reads, or null with none. The bot goes
+ * along, and the server hands the hint to that bot's turn alone. */
+export function roomDataContextFor(text: string, view: DataViewContext | null | undefined, panelThread: string | null): (DataContext & { botId: string }) | undefined {
+  const context = view && panelThread ? dataContextFor(text, view, { botId: view.botId, threadId: panelThread }) : undefined;
+  return context ? { botId: view!.botId, ...context } : undefined;
+}
+
 /** What the model reads about the viewed result: the hint and the context
  * as one JSON envelope. `<` is escaped so a draft can never close it. */
 export function dataContextPrompt(context: DataContext): string {

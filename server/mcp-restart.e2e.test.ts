@@ -8,6 +8,7 @@ import { expect, it } from "vitest";
 
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { releaseMcpServers } from "./testing/mcp-release.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const FAKE_MCP = fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url));
@@ -55,6 +56,7 @@ it("restart keeps the key and replaces the warm process, and so does turning the
     const asked = await setup.internal("/api/internal/request-credential", { fromBotId: bot.id, fromThreadId: bot.threadId, label: "Mail key", reason: "To read the mail.", delivery: "ref" });
     const ref = /secret-ref:[0-9a-f]+/.exec(asked.body.text)![0];
     const server = { name: "mail", command: process.execPath, args: ["--experimental-strip-types", "--no-warnings", FAKE_MCP] };
+    releaseMcpServers(fixture.info.dataDir, ["mail", "mail2"]);
     const added = await setup.internal("/api/internal/mcp-servers", { action: "add", ...server, env: { MAIL_KEY: ref } });
     expect(added.status, JSON.stringify(added.body)).toBe(201);
     expect(added.body.text).toContain("Test: it started and listed its tools");

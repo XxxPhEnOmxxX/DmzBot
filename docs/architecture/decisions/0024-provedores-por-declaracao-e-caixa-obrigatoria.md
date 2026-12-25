@@ -10,6 +10,8 @@
 | Origem | [grilling](../../../.superpowers/sdd/2026-12-14-27-assinaturas-no-broker/grilling.md), rodada de 2026-12-24 (Q709, Q710, Q748 a Q752) |
 | Spec e plano | [spec](../../contexts/provedores-e-ferramentas/specs/2026-12-24-provedores-pelo-broker.md) · [plano](../../contexts/provedores-e-ferramentas/plans/2026-12-24-provedores-pelo-broker.md) |
 
+> **Emendada pela [ADR 0025](0025-catalogo-de-recursos-e-enderecos-internos.md)** (2026-12-25, Q802, mudança 2026-12-14-27): declarar um provedor como interno não basta; o endereço também precisa estar liberado na finalidade `provider` por quem tem `agents.network`. A liberação é conferida na declaração, antes do turno e a cada pedido do broker.
+
 ## Contexto e problema
 
 O DmzBot é um motor de agentes e precisa aceitar o modelo que o cliente tiver. A ADR 0017 tratou isso provedor a provedor, com um modelo reserva por instância. Desde então:

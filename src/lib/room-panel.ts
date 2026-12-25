@@ -37,6 +37,11 @@ export function openRoomData(groupId: string, request: { threadId: string; botId
   publish(groupId, { ...request, fromPanel: request.fromPanel === true, requestId: ++requests });
 }
 
+/** The conversation this room's open Data panel reads in; null with no such panel. */
+export function roomDataThread(groupId: string): string | null {
+  return openData && openGroupId === groupId ? openData.threadId : null;
+}
+
 export function closeRoomData(): void {
   if (!openData?.fromPanel) return closeRoomPanel({ refocus: true });
   returned = true;
