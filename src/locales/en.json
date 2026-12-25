@@ -8374,6 +8374,7 @@
   "activity.tool.team.startThread": "Start thread",
   "activity.tool.team.burst": "Burst",
   "activity.tool.team.toolResultRead": "Tool result read",
+  "activity.tool.team.pageLinks": "Manage public links",
   "activity.tool.team.unpublishPage": "Unpublish page",
   "activity.tool.team.updateHtml": "Update html",
   "activity.tool.team.updateWidget": "Update widget",
@@ -11033,7 +11034,7 @@
   "publicLink.extend": "Keep it public longer",
   "publicLink.extendBody": "Anyone with the link keeps seeing this page. New validity, counted from now: {validity}.",
   "publicLink.changeValidity": "Change validity",
-  "publicLink.chooseValidity": "Choose…",
+  "publicLink.chooseValidity": "Change",
   "publicLink.validity": "Validity",
   "publicLink.days": "{count} days",
   "publicLink.oneDay": "1 day",
@@ -11059,5 +11060,15 @@
   "publicLink.settings.default": "Chosen by default",
   "publicLink.settings.longest": "Longest a link may last, in days",
   "publicLink.settings.longestHelp": "Leave empty to allow links with no end date.",
-  "publicLink.title": "Public link"
+  "publicLink.title": "Public link",
+  "server.publicLink.card.on.title": "Turn public links on?",
+  "server.publicLink.card.on.body": "Anyone who has a page's public link will see it without signing in. Links that have not expired open again.",
+  "server.publicLink.card.extend.title": "Keep this public link longer?",
+  "server.publicLink.card.extend.body": "“{page}” would stay public for {days} days, counted from now.",
+  "server.publicLink.card.extend.noDate": "“{page}” would stay public with no end date.",
+  "publicLink.confirm.preview": "See what will be public",
+  "approval.action.publicLinksOn": "Turn public links on",
+  "approval.action.publicLinkLonger": "Keep it longer",
+  "approval.status.publicLinksOn": "Public links turned on",
+  "approval.status.publicLinkLonger": "Public link kept longer"
 }
