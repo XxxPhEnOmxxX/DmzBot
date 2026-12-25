@@ -140,6 +140,17 @@ describe("what goes back", () => {
   });
 });
 
+describe("what reached who asked", () => {
+  it("is recorded on a link's conversation alone", () => {
+    const marked: Array<[string, string]> = [];
+    const at = world({ markDelivered: (threadId, requestId) => void marked.push([threadId, requestId]) });
+    const thread = at.turns.open(link(), ask).threadId;
+    at.turns.delivered(thread, "r1");
+    at.turns.delivered("mine", "r2");
+    expect(marked).toEqual([[thread, "r1"]]);
+  });
+});
+
 describe("the apps a link's conversation may read", () => {
   const released = (over: Partial<AgentLink> = {}) => link({ mode: "granted", released: { sources: ["app:googlecalendar"] }, ...over });
   const releasing = (current: () => AgentLink, standing = () => true) => {
