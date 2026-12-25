@@ -24,7 +24,7 @@ const USUAL_NAMES: Record<string, { keyEnv: string; baseUrlEnv?: string }> = {
   codex: { keyEnv: "DMZBOT_CODEX_API_KEY" },
 };
 const FIELD = cn(KEY_FIELD, "w-full touch:min-h-11");
-const BUTTON = "ui-button ui-button-sm touch:min-h-11";
+const BUTTON = "ui-button ui-button-sm touch:min-h-11!";
 
 export function ProviderKey({ instance, className }: { instance: InstanceInfo; className?: string }) {
   const { refreshInstances } = useStoreActions();
