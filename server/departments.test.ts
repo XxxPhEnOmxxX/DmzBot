@@ -1,3 +1,4 @@
+import { configureUnitAccess } from "./unit-access.ts";
 import { rmSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -166,7 +167,7 @@ describe("per-department people & coordination helpers", () => {
     const salesBot = fakeBot({ id: "s1", name: "CrmBot", section: "Sales" });
 
     const prompt = departmentDirectoryPrompt(engBot, [engBot, desBot], ["Engineering", "Design", "Sales"]);
-    expect(prompt).toContain("People in your department (Engineering): Maya (Lead, Tech Lead).");
+    expect(prompt, "the saved list is gone from the prompt").not.toContain("Maya");
     expect(prompt).toContain("\n- Design: 1 bot");
     expect(prompt).not.toContain("FigmaBot");
     expect(prompt).not.toContain("Alex");
@@ -187,9 +188,8 @@ describe("per-department people & coordination helpers", () => {
     ];
 
     const prompt = departmentDirectoryPrompt(self, [self, ...others], ["Engineering", "Design"]);
-    expect(prompt).toContain("People in your department (Engineering): Maya (Lead, Tech Lead), Dev.\n");
     expect(prompt).toContain("list_bots");
-    expect(prompt).toContain("\n- Design: Chief DesignChief; 2 bots; Lead Alex\n");
+    expect(prompt).toContain("\n- Design: Chief DesignChief; 2 bots\n");
     for (const absent of ["FigmaBot", "Head of Design", "Designer", "Bea"]) expect(prompt).not.toContain(absent);
   });
 
@@ -209,7 +209,7 @@ describe("per-department people & coordination helpers", () => {
     expect(prompt).not.toContain("Design");
     expect(prompt).toContain("\n- Ops: 1 bot");
     expect(departmentDirectoryPrompt(self, [self, peers[1]!], ["Engineering", "Design"]))
-      .toBe("\n\nDepartment & inter-department directory (user-managed reference):\nPeople in your department (Engineering): Maya.\n\nYou can reach 1 other group; list_bots shows it.");
+      .toBe("\n\nYou can reach 1 other group; list_bots shows it.");
     expect(departmentDirectoryPrompt(fakeBot({ id: "me", name: "me", unitId: "u1" }), [peers[1]!], [])).toBe("\n\nYou can reach 1 other group; list_bots shows it.");
     // With no list_bots to call, nothing sends the bot to it.
     expect(departmentDirectoryPrompt(self, [self, ...peers], sections, false)).not.toContain("other group");
@@ -227,8 +227,45 @@ describe("per-department people & coordination helpers", () => {
       Array.from({ length: 25 }, (_, b) => fakeBot({ id: `b${d}-${b}`, name: `Bot ${d + 1}-${b + 1}`, title: "Research Analyst", section, chiefOfStaff: b === 0 })));
 
     const prompt = departmentDirectoryPrompt(bots[1]!, bots, sections);
-    expect(prompt).toContain("Department 10: Chief Bot 10-1; 25 bots; Lead Lead of Department 10");
+    expect(prompt).toContain("Department 10: Chief Bot 10-1; 25 bots");
     expect(Buffer.byteLength(prompt, "utf8")).toBeLessThan(1536);
+  });
+
+  describe("the people of the bot's group", () => {
+    const units = new Map([
+      ["sales", { parentId: "all", defaultLevel: "chat" as const, archived: false, name: "Sales" }],
+      ["all", { parentId: null, defaultLevel: "chat" as const, archived: false, name: "Company" }],
+    ]);
+    const names: Record<string, string> = { mia: "Maya Chen", leo: "Leo", olive: "Olive", gone: "Gone" };
+    const at = (people: Array<[string, "member" | "responsible"]>) => configureUnitAccess({
+      read: () => ({ units, people: new Map([["sales", new Map(people)], ["all", new Map([["olive", "responsible" as const]])]]) }),
+      active: () => new Set(["mia", "leo", "olive"]), name: (id) => names[id] ?? null,
+    });
+    afterEach(() => configureUnitAccess(null));
+    const inGroup = fakeBot({ id: "me", name: "me", unitId: "sales" });
+
+    it("names them, the responsible marked, without those of the groups above or who left", () => {
+      at([["leo", "member"], ["mia", "responsible"], ["gone", "member"]]);
+      expect(departmentDirectoryPrompt(inGroup, [], [])).toBe("\n\nPeople in your group (Sales): Leo, Maya Chen (Lead).");
+    });
+
+    it("says nothing for a group with nobody, and leaves a bot with no group exactly as it was", () => {
+      at([]);
+      expect(departmentDirectoryPrompt(inGroup, [], [])).toBe("");
+      writeDepartmentCoordination({ enabled: true, mode: "all" });
+      const loose = fakeBot({ id: "me", name: "me", section: "Engineering" }), peer = fakeBot({ id: "d", name: "d", section: "Design" });
+      const read = () => departmentDirectoryPrompt(loose, [loose, peer], ["Engineering", "Design"]);
+      configureUnitAccess(null);
+      const without = read();
+      at([["mia", "responsible"]]);
+      expect(read()).toBe(without);
+    });
+
+    it("costs no more than the department's line did for the same people", () => {
+      at([["leo", "member"], ["mia", "responsible"]]);
+      const before = "\n\nDepartment & inter-department directory (user-managed reference):\nPeople in your department (Sales): Leo, Maya Chen (Lead).";
+      expect([Buffer.byteLength(before), Buffer.byteLength(departmentDirectoryPrompt(inGroup, [], []))]).toEqual([125, 54]);
+    });
   });
 
   it("filters departmentMeta for restricted members", () => {

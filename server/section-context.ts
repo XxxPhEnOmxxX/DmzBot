@@ -1,3 +1,4 @@
+import { unitMembers, unitName } from "./unit-access.ts";
 import { userErrorThrown } from "./user-errors.ts";
 // Never writable by agents: a compromised or mistaken bot must not persist instructions into every teammate's turns.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -403,7 +404,7 @@ export function sectionContextSystemPrompt(section?: string | null): string {
  * so a warm process never keeps a rule the team has since changed. */
 export const departmentRulePrompt = (rule: string): string => (rule ? `\n\n${rule}` : "");
 
-/** Department roster & inter-department directory prompt injected into a bot's system prompt when departments have people or cross-department coordination is active. */
+/** The people of the bot's group, and the inter-department directory while departments last. */
 export function departmentDirectoryPrompt(
   bot: { id: string; section?: string; unitId?: string; chiefOfStaff?: boolean; defaultBot?: unknown },
   reachableBots: ReadonlyArray<{ id: string; name: string; title?: string; section?: string; unitId?: string; chiefOfStaff?: boolean; hidden?: boolean; defaultBot?: unknown }>,
@@ -412,18 +413,7 @@ export function departmentDirectoryPrompt(
 ): string {
   const meta = readDepartmentMeta();
   const ownSection = sectionContextKey(bot.section);
-  const ownPeople = ownSection ? (meta.members[ownSection] ?? []) : [];
-  const formatPerson = (p: DepartmentPerson) => {
-    const parts = [p.name];
-    if (p.lead) parts.push("Lead");
-    if (p.role) parts.push(p.role);
-    return parts.length > 1 ? `${parts[0]} (${parts.slice(1).join(", ")})` : parts[0]!;
-  };
-
   const lines: string[] = [];
-  if (ownSection && ownPeople.length > 0) {
-    lines.push(`People in your department (${ownSection}): ${ownPeople.map(formatPerson).join(", ")}.`);
-  }
 
   // Group reachable peers in OTHER departments so the bot knows how to coordinate across departments.
   const otherDeptNames = new Set<string>();
@@ -442,14 +432,12 @@ export function departmentDirectoryPrompt(
     // Between bots in groups the group says where they are, so the department does not count them again.
     const deptPeers = bot.unitId ? every.filter((p) => !p.unitId) : every;
     if (every.length > 0 && deptPeers.length === 0) continue;
-    const deptPeople = meta.members[dept] ?? [];
     const linked = meta.coordination.enabled && departmentsLinked(meta.coordination, ownSection, dept);
     // Only expose another department if the bot can actually reach at least one bot in it, or if coordination links them.
     if (deptPeers.length === 0 && !linked) continue;
     const chiefs = deptPeers.filter((p) => p.chiefOfStaff).map((p) => p.name);
-    const leads = deptPeople.filter((p) => p.lead).map((p) => p.name);
     const count = deptPeers.length === 0 ? "no reachable bots" : `${deptPeers.length} ${deptPeers.length === 1 ? "bot" : "bots"}`;
-    const detail = [chiefs.length && `Chief ${chiefs.join(", ")}`, count, leads.length && `Lead ${leads.join(", ")}`].filter(Boolean).join("; ");
+    const detail = [chiefs.length && `Chief ${chiefs.join(", ")}`, count].filter(Boolean).join("; ");
     otherSummaries.push(`- ${dept}: ${detail}`);
   }
 
@@ -467,6 +455,8 @@ export function departmentDirectoryPrompt(
   // A count and no names: who they are comes with list_bots, when the bot asks.
   const groups = bot.unitId && canList ? new Set(reachableBots.filter((p) => p.unitId && p.unitId !== bot.unitId && !p.hidden).map((p) => p.unitId)).size : 0;
   const reach = groups ? `\n\nYou can reach ${groups} other ${groups === 1 ? "group; list_bots shows it" : "groups; list_bots shows them"}.` : "";
-  if (lines.length === 0) return reach;
-  return `\n\nDepartment & inter-department directory (user-managed reference):\n${lines.join("\n")}${reach}`;
+  const members = bot.unitId && !bot.defaultBot ? unitMembers(bot.unitId) : [];
+  const people = members.length ? `\n\nPeople in your group (${unitName(bot.unitId!)}): ${members.map((one) => (one.responsible ? `${one.name} (Lead)` : one.name)).join(", ")}.` : "";
+  if (lines.length === 0) return people + reach;
+  return `${people}\n\nDepartment & inter-department directory (user-managed reference):\n${lines.join("\n")}${reach}`;
 }
