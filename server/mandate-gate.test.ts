@@ -188,7 +188,7 @@ describe("a call of a person's own MCP server with nobody watching (2026-12-13-1
     expect(call(f, "get_contacts")).toBeNull();
     expect(f.ask).not.toHaveBeenCalled();
     expect(call(f, "send_email")).toBe("Not allowed.");
-    expect(f.ask).toHaveBeenCalledWith({ ...turn, cls: "send-pay", tool: "send_email", server: "crm" });
+    expect(f.ask).toHaveBeenCalledWith({ ...turn, cls: "send-pay", tool: "send_email", server: "crm", args: { to: "x" } });
   });
 
   it("goes by the automation's class, then the saved one", () => {
