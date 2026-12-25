@@ -7,6 +7,7 @@ const ACTION_KEY = {
   remove: "mcp.request.remove",
   release: "mcp.request.release",
   release_address: "mcp.request.release",
+  classify: "mcp.request.change",
 } as const;
 
 export function mcpRequestActionLabel(action: McpChangeRequest["action"]): string {

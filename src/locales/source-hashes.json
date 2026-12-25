@@ -11134,7 +11134,17 @@
       "agentLinks.settings.policy.nobodyHelp": "1e638592ae23c2f548f3dc316a66d35f544df5b1c0fd271dc5d32af051bc5821",
       "agentLinks.settings.rounds": "0a69b539711dd0b68ca2143f5cefbd276305670b5bb14d24fa6455fe177105f7",
       "agentLinks.settings.roundsHelp": "215aa3036bfa9a2711d7419d4da8902fcefd36c8a8526687ab064ca57f9d6842",
-      "agentLinks.settings.roundsError": "e19214dd174e5e1c1cab52092a1197ebb449ac916685d5ba005fd7785a409c72"
+      "agentLinks.settings.roundsError": "e19214dd174e5e1c1cab52092a1197ebb449ac916685d5ba005fd7785a409c72",
+      "server.mcp.askedClassify": "5ed2b19b8b1cd550bc68697065bc9edbff25e10131a0e8288737b84f300e032f",
+      "server.mcp.classified": "0ae3a6233e92f12688c688f30f19dd1b80571c94df4f1929d78fe234ec0b9d51",
+      "server.mcp.toolsListed": "40cd894e89f5d70735abce4a251439010eed6a14a8b610d195d4933709ac640a",
+      "server.mcp.card.classify": "784f24f6403b2e3f1662cda60c2795f398fca29628ec0853672aeb4b63781f1a",
+      "server.mcp.card.classifyDetail": "0507402dd13c15891b782fde301c6c0354e06d5cc0ca22d464645bbdf082e11b",
+      "server.toolClass.read": "8ccc2a719eeafb3737a98f8ede1af5d540a7b3d77ea573853acea412bfc377db",
+      "server.toolClass.write": "5d2687db942a05c2d2e3fc71978c6a978590194d0f5117b10236c97eac7c2589",
+      "server.toolClass.sendPay": "86f8b0e7d1131c18c1d9c0ccd3946aff51845ec6584c3efe1e5170295fc1abe0",
+      "server.toolClass.grantAccess": "2947a01694e27951fd9cd1d9c2a104eb60d14a5df3b765db719b28c1d7fd222b",
+      "server.toolClass.delete": "7c17099b07227b65b74ddd0e6e6750c80c17075c046613d07f83188f2c98f65b"
     }
   }
 }

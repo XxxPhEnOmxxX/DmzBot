@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { TOOL_CLASSES, type ToolClass, type ToolClasses } from "../shared/action-class.ts";
 import { RESERVED_MCP_NAMES, slugMcpName } from "../shared/mcp-name.ts";
 import type { McpServerSpec, RemoteMcpSpec, StdioMcpSpec } from "./contracts.ts";
 import { MCP_RESTART_ENV } from "./mcp-app-catalog.ts";
@@ -29,6 +30,8 @@ export interface StoredStdioMcpServer extends StdioMcpSpec {
   bot?: string;
   /** "Show its apps in chat": stored only as `false`; on by default. */
   apps?: false;
+  /** What a person said a tool counts as; written only by the classify path (mcp-config `setToolClass`). */
+  toolClasses?: ToolClasses;
 }
 /** An app pre-registered with the server's authorization server; its secret is a credential, never listed. Without a
  * client ID it holds only the scopes the sign-in asks for, and the app registers itself. */
@@ -68,6 +71,7 @@ export interface StoredRemoteMcpServer extends RemoteMcpSpec {
   bot?: string;
   /** "Show its apps in chat": stored only as `false`; on by default. */
   apps?: false;
+  toolClasses?: ToolClasses;
 }
 export type StoredMcpServer = StoredStdioMcpServer | StoredRemoteMcpServer;
 
@@ -82,6 +86,7 @@ export interface StdioMcpServerListing {
   runsOn?: McpRunsOn;
   apps: boolean;
   bot?: string;
+  toolClasses?: ToolClasses;
 }
 export interface RemoteMcpServerListing {
   name: string;
@@ -94,6 +99,7 @@ export interface RemoteMcpServerListing {
   oauth?: { clientId?: string; scopes: string[]; clientSecretConfigured: boolean; redirectUri?: string; redirectUriDefault?: boolean };
   runsOn?: McpRunsOn;
   bot?: string;
+  toolClasses?: ToolClasses;
 }
 export type McpServerListing = StdioMcpServerListing | RemoteMcpServerListing;
 
@@ -211,6 +217,10 @@ const runsOnSchema = z.object({
   label: z.string().trim().min(1).max(120),
 }).strict();
 
+const MAX_CLASSIFIED_TOOLS = 500; // bounds config.json, not a use limit: a probe lists far fewer
+const toolClassesSchema = z.record(z.string().min(1).max(200), z.enum(TOOL_CLASSES as [ToolClass, ...ToolClass[]]))
+  .refine((classes) => Object.keys(classes).length <= MAX_CLASSIFIED_TOOLS, `Classify at most ${MAX_CLASSIFIED_TOOLS} tools.`);
+
 const stdioEntrySchema = z.object({
   /** Optional, as other MCP clients write it; a command always runs over stdio, so it is not stored. */
   type: z.literal("stdio").optional(),
@@ -222,12 +232,15 @@ const stdioEntrySchema = z.object({
   runsOn: runsOnSchema.optional(),
   apps: z.boolean().optional(),
   bot: z.string().regex(BOT_ID).optional(),
+  toolClasses: toolClassesSchema.optional(),
 }).strict();
 
 /** `runsOn: null` says it runs here after all; left out, an edit keeps the computer it runs on and the bot it is for. */
 const stdioMutationSchema = stdioEntrySchema.extend({
   env: z.record(z.string(), z.union([z.string().max(16_384), z.literal(true)])).optional(),
   runsOn: runsOnSchema.nullable().optional(),
+  // What an edit sends is ignored: only the classify path writes classes.
+  toolClasses: z.unknown().optional(),
 });
 
 /** RFC 6749 §A: a client id is visible ASCII; a scope is one token without spaces, quotes or backslashes. */
@@ -254,9 +267,11 @@ const remoteEntrySchema = z.object({
   runsOn: runsOnSchema.optional(),
   apps: z.boolean().optional(),
   bot: z.string().regex(BOT_ID).optional(),
+  toolClasses: toolClassesSchema.optional(),
 }).strict();
 
 const remoteMutationSchema = remoteEntrySchema.extend({
+  toolClasses: z.unknown().optional(),
   headers: z.record(z.string(), z.union([z.string().max(16_384), z.literal(true)])).optional(),
   runsOn: runsOnSchema.nullable().optional(),
   oauth: oauthClientSchema.extend({
@@ -362,8 +377,20 @@ function parseStdio(raw: unknown, mutation: boolean, existing?: StoredMcpServer)
       ...runsOnFor(parsed.data.runsOn, mutation, existing),
       ...appsFor(parsed.data.apps, mutation, existing),
       ...botFor(parsed.data.bot, mutation, existing),
+      ...toolClassesFor(parsed.data.toolClasses, mutation, existing, { command: parsed.data.command, args: parsed.data.args ?? [], env: env.values }),
     },
   };
+}
+
+/** An edit keeps what was decided. Pointed somewhere else, what was lowered to reading is forgotten: those names are
+ * now another server's. */
+function toolClassesFor(stored: unknown, mutation: boolean, existing: StoredMcpServer | undefined, runs: object): { toolClasses?: ToolClasses } {
+  if (!mutation) return stored ? { toolClasses: stored as ToolClasses } : {};
+  if (!existing?.toolClasses) return {};
+  const ran = isRemoteMcpServer(existing) ? { url: existing.url } : { command: existing.command, args: existing.args, env: existing.env };
+  const kept = JSON.stringify(ran) === JSON.stringify(runs) ? existing.toolClasses
+    : Object.fromEntries(Object.entries(existing.toolClasses).filter(([, cls]) => cls !== "read"));
+  return Object.keys(kept).length ? { toolClasses: kept } : {};
 }
 
 function botFor(value: string | undefined, mutation: boolean, existing?: StoredMcpServer): { bot?: string } {
@@ -403,6 +430,7 @@ function parseRemote(raw: unknown, mutation: boolean, existing?: StoredMcpServer
       ...runsOnFor(parsed.data.runsOn, mutation, existing),
       ...appsFor(parsed.data.apps, mutation, existing),
       ...botFor(parsed.data.bot, mutation, existing),
+      ...toolClassesFor(parsed.data.toolClasses, mutation, existing, { url: parsed.data.url }),
     },
   };
 }
@@ -513,6 +541,7 @@ export function listMcpServers(raw: Record<string, unknown> | undefined): McpSer
         } : {}),
         ...(server.runsOn ? { runsOn: server.runsOn } : {}),
         ...(server.bot ? { bot: server.bot } : {}),
+        ...(server.toolClasses ? { toolClasses: server.toolClasses } : {}),
       }];
     }
     return [{
@@ -525,6 +554,7 @@ export function listMcpServers(raw: Record<string, unknown> | undefined): McpSer
       ...(server.runsOn ? { runsOn: server.runsOn } : {}),
       apps: server.apps !== false,
       ...(server.bot ? { bot: server.bot } : {}),
+      ...(server.toolClasses ? { toolClasses: server.toolClasses } : {}),
     }];
   });
 }

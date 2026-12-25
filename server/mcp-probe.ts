@@ -17,6 +17,9 @@ import { userError } from "./user-errors.ts";
 export interface McpProbeTool {
   name: string;
   description?: string;
+  /** What the server says about its own tool (MCP annotations). */
+  readOnlyHint?: boolean;
+  destructiveHint?: boolean;
 }
 
 /** Why a test failed, when the person can act on it: `keys` the server refused the headers it was sent (HTTP 401 or 403
@@ -103,6 +106,14 @@ function redactConfiguredValues(value: string, secrets: Record<string, string>):
   return redacted + value.slice(cursor);
 }
 
+function hintsOf(annotations: unknown): Pick<McpProbeTool, "readOnlyHint" | "destructiveHint"> {
+  const said = annotations && typeof annotations === "object" ? annotations as Record<string, unknown> : {};
+  return {
+    ...(said.readOnlyHint === true ? { readOnlyHint: true } : {}),
+    ...(said.destructiveHint === true ? { destructiveHint: true } : {}),
+  };
+}
+
 /** Bounded and redacted: `secrets` are configured values a careless server might echo. */
 function publicTools(raw: unknown[], secrets: Record<string, string>): { tools: McpProbeTool[]; total?: number } {
   const named = raw.filter((entry): entry is Record<string, unknown> =>
@@ -112,6 +123,7 @@ function publicTools(raw: unknown[], secrets: Record<string, string>): { tools: 
     ...(typeof candidate.description === "string"
       ? { description: redactConfiguredValues(candidate.description, secrets).slice(0, 500) }
       : {}),
+    ...hintsOf(candidate.annotations),
   }));
   return named.length > tools.length ? { tools, total: named.length } : { tools };
 }

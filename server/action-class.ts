@@ -74,7 +74,7 @@ const AGENTS: Record<string, Rule> = {
   event_flow: by({ ...actions(null, "guide", "list", "read", "test", "sample"), ...actions("write", "change", "turn_on", "pause"), delete: "delete" }),
   workflow_edit: by(actions("write", "add_case", "remove_case", "set_when", "undo")),
   skill_manage: by({ ...actions("write", "create", "update", "patch", "rename", "import", "enable", "disable", "batch"), teammates: "grant-access", delete: "delete" }),
-  mcp_server: by({ list: null, ...actions("write", "add", "update", "enable", "disable", "restart", "test", "sign_in", "sign_out"), remove: "delete", ...actions("grant-access", "release", "withdraw", "release_address", "withdraw_address") }),
+  mcp_server: by({ ...actions(null, "list", "tools"), ...actions("write", "classify", "add", "update", "enable", "disable", "restart", "test", "sign_in", "sign_out"), remove: "delete", ...actions("grant-access", "release", "withdraw", "release_address", "withdraw_address") }),
   app_settings: by({
     ...actions(null, "find", "get", "places", "about", "doctor", "theme", "theme_history", "show_card"),
     ...actions("write", "set", "set_theme", "add_theme_asset", "undo_theme"),
