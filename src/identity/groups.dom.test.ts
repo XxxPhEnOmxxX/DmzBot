@@ -418,3 +418,15 @@ describe("changes made elsewhere", () => {
     expect(host.textContent).toContain("changed while you were editing");
   });
 });
+
+describe("a group's team memory", () => {
+  it("names the group, not a department", async () => {
+    serve(view(), [{ match: "/api/team-memory?unit=u1", method: "GET", body: { entries: [], loadedIds: [] } }]);
+    await mount();
+    await open("Sul");
+    await click(host.querySelector<HTMLButtonElement>("[data-group-memory]")!);
+    expect(document.body.textContent).toContain("Sul group memory");
+    expect(document.body.textContent).toContain("every bot in this group shares");
+    expect(document.body.textContent).not.toContain("department");
+  });
+});
