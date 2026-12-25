@@ -299,6 +299,7 @@ describe("one person's agent asking another's through a link", () => {
     expect((await server.answer("POST", `/api/agent-links/${id}/limit`, owner, {}, { dropFile: { at: 0, name: "terms.txt" } })).status).toBe(200);
     expect((await listed()).files).toBeUndefined();
     expect(await copiedFor("TERMS-TWO")).toEqual([]);
+    expect((await server.answer("POST", `/api/agent-links/${id}/end`, owner, {}, {})).status).toBe(200);
   }, 240_000);
 
   it("sends nothing by a link that does not allow the kind of request, or with no link", async () => {

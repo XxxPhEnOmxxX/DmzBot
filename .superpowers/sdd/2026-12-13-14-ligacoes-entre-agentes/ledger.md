@@ -114,3 +114,8 @@
 - Só o dono do agente, na conversa privada com o próprio agente, sem leitura externa: `use: ["file:<caminho>"]` no aceitar ou limitar; `use` sem o arquivo o tira. No máximo 10; cada um até o teto de anexo (25 MB).
 - `server/agent-links/files.ts`: confere o caminho real ao apontar e de novo na cópia (nunca segue atalho). A cópia vai para a pasta do turno (uma subpasta por arquivo) e some com ela. O caminho fica no servidor; o dono vê os nomes.
 - Fora: pasta inteira; arquivos na tela web; devolução do arquivo como anexo (é da L6c).
+
+## L6g parte 2: arquivos de bot compartilhado (2026-12-25, exec-g4)
+
+- Entregue: liberar pela conversa com o bot, copiar no turno, ver nomes e retirar na lista de ligações.
+- Apps e classes: sem o que liberar em modo servidor; Q910 volta ao usuário. Rascunho na branch `dev/2026-12-13-14-l6g-apps` (não juntar).
