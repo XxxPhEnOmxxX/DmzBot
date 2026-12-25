@@ -99,8 +99,8 @@ export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
     say: (threadId, said, { from, to, can }) => {
       deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool(SAID[said], { from, to, why: part(can) }, { ok: true }) });
     },
-    sayReads: (threadId, { from, apps, memory, writes, files }) => {
-      if (files) deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkFiles", { from, why: files.join(", ") }, { ok: true }) });
+    sayReads: (threadId, { from, apps, memory, writes, files, shared }) => {
+      if (files) deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool(shared ? "chat.notice.linkBotFiles" : "chat.notice.linkFiles", { from, why: files.join(", ") }, { ok: true }) });
       if (apps.length) deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool(writes ? "chat.notice.linkReadsToo" : "chat.notice.linkReads", { from, why: READS[apps.join()]! }, { ok: true }) });
       if (memory) deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkMemory", { from }, { ok: true }) });
       if (!writes) return;
