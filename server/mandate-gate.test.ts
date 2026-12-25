@@ -38,7 +38,7 @@ describe("the door of a turn nobody watches", () => {
   it("asks per call before anything runs, and the first refusal refuses the batch", () => {
     const f = gate({ answer: refused });
     expect(f.gate.calls(turn, [read, send])).toEqual({ ok: false, text: "Not allowed." });
-    expect(f.ask).toHaveBeenCalledWith({ ...turn, cls: "send-pay", tool: "GMAIL_SEND_EMAIL", server: "composio" });
+    expect(f.ask).toHaveBeenCalledWith({ ...turn, cls: "send-pay", tool: "GMAIL_SEND_EMAIL", server: "composio", args: {} });
     expect(f.gate.route(turn, "/api/internal/memory/log", { text: "x" })).toBe("Not allowed.");
     expect(f.gate.route(turn, "/api/internal/profile-requests", {})).toBe("Not allowed.");
   });
