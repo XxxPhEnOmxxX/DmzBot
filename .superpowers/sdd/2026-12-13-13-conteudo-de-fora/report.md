@@ -18,6 +18,7 @@ A mudança **não está entregue**: faltam os itens de "O que falta".
 | F4c2 | porta do MCP próprio nos motores de CLI: Claude Code, ACP e Muse, Pi, Codex; aviso de recurso e prompt | #526, #539, #542, #544, #546 |
 | Q907 | a conversa é marcada na porta, não ao montar o MCP próprio | #551 |
 | Q882, fatia A | a marca acompanha o texto entre conversas (relatório de rotina e busca de sessões) | #548 |
+| Q882, fatia B | automação acordada por roteiro que leu de fora nasce marcada | #552 |
 | F6 | três eventos no acompanhamento | #498 |
 | Q890 | pagamento em conversa marcada pede cartão sempre | #517 |
 | F7a, F7b | porta sem pessoa: apps, e-mail, rotas, comandos, arquivos, navegador, computador, MCP próprio | #493 |
@@ -35,7 +36,7 @@ A mudança **não está entregue**: faltam os itens de "O que falta".
 - **Com "gravar e alterar" no mandato, a automação liga um servidor MCP que roda um comando, sem cartão, mesmo com o bot em "perguntar"** (Q879).
 
 - Quem busca ou lê as próprias conversas e recebe texto de uma conversa marcada passa a ser uma conversa marcada; o relatório de rotina leva a marca para a conversa de resultados (Q882).
-- Automação cujo roteiro chamou app, `fetch` ou navegador acorda o bot numa conversa marcada (fatia B, ainda em junção).
+- Automação cujo roteiro chamou app, `fetch` ou navegador acorda o bot numa conversa marcada (Q882).
 
 ## Respostas de 25/12 cumpridas no fechamento
 
@@ -55,7 +56,7 @@ Linhas conferidas contra a árvore desta branch.
 | Falha ao ler a marca conta como marcada | `server/turn-taint.test.ts:84`; `server/risk-gate.test.ts:27` |
 | Na porta, a conversa é marcada a cada chamada e não ao montar; motor sem porta que não nomeia a chamada marca ao montar (Q907) | `server/drivers/mcp-door-marking.test.ts:15`; `server/turn-taint.test.ts:131`; `server/turn-taint.test.ts:140`; `server/turn-taint.test.ts:186` |
 | A marca acompanha o texto entre conversas, e só o que voltou (Q882 A) | `server/automation-reports.test.ts`, "hands the run's conversation over"; `server/turn-taint.e2e.test.ts`, "searched or read what a marked one said" |
-| Roteiro que leu de fora acorda marcado; contas e comando não (Q882 B, em junção) | `server/host/routine-scripts.test.ts`, "what a woken run was read from outside"; `server/turn-taint.e2e.test.ts`, "a script woke"; Skill Burger: "whose Skill Burger read an app" |
+| Roteiro que leu de fora acorda marcado; contas e comando não (Q882 B) | `server/host/routine-scripts.test.ts`, "what a woken run was read from outside"; `server/turn-taint.e2e.test.ts`, "a script woke"; Skill Burger: "whose Skill Burger read an app" |
 | Resultado chega marcado e a imitação é desarmada | `server/records-block.test.ts:16`; `server/records-block.test.ts:76`; `server/browser/engines.test.ts:106`; `server/attachment-contents.test.ts:43` |
 | Conversa marcada, acesso total: o que muda algo espera o sim | `server/risk-gate.e2e.test.ts:65`; `server/risk-gate.e2e.test.ts:77`; `server/host/held-actions.test.ts:109`; `server/risk-gate.test.ts:41` |
 | Conversa não marcada segue igual | `server/risk-gate.e2e.test.ts:57`; `server/risk-gate.test.ts:17` |
@@ -82,7 +83,6 @@ Linhas conferidas contra a árvore desta branch.
 
 | Critério | Situação |
 | --- | --- |
-| Q882, fatia B | Em junção, fora da `main` |
 | Resultado de MCP próprio marcado no texto (spec 2) | Só no runtime de API. Em ACP, Muse, Pi e Antigravity passa pelo gate ou proxy e sai sem marca: correção aprovada, da exec-p1. Claude Code e Codex recebem o resultado direto do servidor: limite |
 | "Perguntar sempre" no MCP próprio (spec 7) | Só teste de unidade; o de ponta a ponta é da exec-p1 |
 | Nenhum argumento do modelo altera ou apaga a marca | Sem teste próprio na `main`; vale por construção (só o servidor chama `markRead`, `freshStart` e `forget`). Teste com a exec-p1 |
@@ -125,4 +125,4 @@ Ficam com a sessão que coordena, no ambiente funcional.
 
 ## O que falta
 
-A fatia B da Q882 entrar na `main`; a marca no texto do resultado de MCP próprio e três testes (exec-p1); e as capturas.
+O teste do Skill Burger entrar na `main` (em junção); a marca no texto do resultado de MCP próprio e três testes (exec-p1); e as capturas.
