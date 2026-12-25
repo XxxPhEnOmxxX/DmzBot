@@ -14,6 +14,7 @@ const openExternalLink = vi.hoisted(() => vi.fn(async (_url: string) => {}));
 vi.mock("@/lib/app-links", () => ({ openExternalLink }));
 const writeText = vi.fn(async (_text: string) => {});
 
+import { approvalCardOutcome, titledCard, titledCardAction } from "../ApprovalCard";
 import { PublicLinkControls } from "./PublicLinkControls";
 
 const DAY = 24 * 60 * 60_000;
@@ -176,7 +177,7 @@ describe("a page's public link, for its person", () => {
   it("asks for a new public version keeping how the link follows the page", async () => {
     status = { enabled: true, validity, link: link("public", { live: true }) };
     await render();
-    expect(container.textContent).toContain("Follows the page");
+    expect(container.textContent).toContain("Updates when published with you");
     await press("Update public version");
     expect(writes()).toEqual([["POST", "", { live: true }]]);
   });
@@ -205,6 +206,31 @@ describe("a page's public link, for its person", () => {
     await render();
     expect(buttons(container).map((each) => each.textContent)).toEqual(["Copy link", "Open", "Remove public link"]);
     expect(container.querySelector("select")).toBeNull();
+  });
+
+  it("opens the frozen copy before confirming, at the address the server gives for it", async () => {
+    status = { enabled: true, validity, link: link("pending") };
+    await render();
+    await press("Review and confirm");
+    api.mockImplementation(async (path, init) => (path.endsWith("/preview") ? { ok: true, path: "/p/BBBBBBBBBBBBBBBBBBBBBB/" } : serve(path, init)));
+    await press("See what will be public", dialog()!);
+    expect(writes()).toEqual([["POST", "/preview", undefined]]);
+    expect(openExternalLink).toHaveBeenCalledWith(`${window.location.origin}/p/BBBBBBBBBBBBBBBBBBBBBB/`);
+    expect(dialog()).not.toBeNull();
+  });
+
+  it("changes the validity from the line that says it", async () => {
+    status = { enabled: true, validity, link: link("public") };
+    await render();
+    const select = container.querySelector("[data-public-link-status] select")!;
+    expect(select.getAttribute("aria-label")).toBe("Change validity");
+  });
+
+  it("words the card a bot's widening posts, waiting and answered", () => {
+    const card = (action: "switch_on" | "set_validity", over: Record<string, unknown> = {}) => ({ title: "t", subtitle: "s", options: ["Confirm", "Cancel"], requestId: "r", tool: "page_links", publicLinkRequest: { action }, ...over });
+    expect([titledCard(card("switch_on")), titledCardAction(card("switch_on")), titledCardAction(card("set_validity"))]).toEqual([true, "Turn public links on", "Keep it longer"]);
+    expect([approvalCardOutcome(card("switch_on", { answered: "allow" })), approvalCardOutcome(card("set_validity", { answered: "allow" })), approvalCardOutcome(card("set_validity", { answered: "deny" }))])
+      .toEqual(["Public links turned on", "Public link kept longer", "Cancelled"]);
   });
 
   it("shows the server's refusal", async () => {

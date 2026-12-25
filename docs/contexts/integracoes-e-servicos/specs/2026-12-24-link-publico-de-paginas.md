@@ -52,6 +52,8 @@ Um agente produz uma página (relatório, status, proposta, catálogo, instruç�
 | Tirar o link público | O endereço morre; a página da pessoa fica | Não |
 | Despublicar a página ou apagar o bot | O endereço morre | Não |
 
+**"Ao vivo" e automação (Q837, 2026-12-25).** A versão pública só é renovada por publicação feita num turno com pessoa, pela própria pessoa na tela, ou por automação cujo mandato inclua publicar aquela página. Rotina sem isso atualiza só a página interna, e o link fica na última cópia autorizada. A regravação da pasta "ao vivo", sem turno identificável, não renova o link, mesmo quando a mudança vem de conversa da própria pessoa (Q852). Em conversa marcada por conteúdo de fora, vale a [ADR 0022](../../../architecture/decisions/0022-conteudo-de-fora.md).
+
 A validade conta da autorização: atualização automática não a renova. Vencido, o endereço responde “não encontrado” e a automação não recria o link sozinha.
 
 ### Lista central
@@ -78,7 +80,7 @@ A web serve para ver e configurar; **publicar, atualizar e despublicar também f
 
 ## Escopo
 
-**Entra:** o acima, em tela e ferramenta. **Não entra:** formulário, senha, convite por e-mail, domínio separado, retirada do código do serviço externo (pede o sim do usuário), mudança em `publish_app` ou Netlify.
+**Entra:** o acima, em tela e ferramenta. **Não entra:** formulário, senha, convite por e-mail, domínio separado, mudança em `publish_app` ou Netlify. A retirada do código do serviço externo foi autorizada depois (Q800) e feita em fatia própria.
 
 **Depende de:** 2026-12-24-27 na `main`. A parte de automação depende da 2026-12-14-28 (mandato e tela) e da 2026-12-13-13 (classificação e portas). Grupos (2026-12-13-11) não é dependência.
 

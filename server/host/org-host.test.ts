@@ -7,6 +7,7 @@ import { createManages } from "../identity/manages.ts";
 import { createOrg, OrgError } from "../identity/org.ts";
 import { createPeopleDirectory } from "../identity/people-directory.ts";
 import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
+import { createUnitContexts } from "../unit-context.ts";
 import { createOrgHost } from "./org-host.ts";
 import { createAutomationLog } from "./automation-log.ts";
 import { personKeyOf } from "../person-key.ts";
@@ -25,6 +26,7 @@ beforeEach(() => {
   const org = createOrg(identity.db);
   log = createAutomationLog({ file: join(dir, "log.json") });
   host = createOrgHost({
+    contexts: createUnitContexts(join(dir, "unit-contexts.json")),
     org,
     manages: createManages(identity.db, org.read),
     people: createPeopleDirectory(identity.db),

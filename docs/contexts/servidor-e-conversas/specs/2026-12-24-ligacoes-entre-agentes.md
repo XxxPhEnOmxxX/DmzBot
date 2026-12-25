@@ -65,7 +65,7 @@ Um agente de Compras, acordado por um sistema, pede a um agente de Estoque a res
 
 ## Segurança e operação
 
-Cada item com teste: só o dono aceita, e só na própria conversa privada; turno sem pessoa não cria nem amplia ligação; ligação não abre conversa de ninguém; não há repasse; nada é executado fora do liberado; desfazer corta o que está em andamento. Auditoria registra criar, aceitar, mudar, desfazer e recusar, sem conteúdo. Risco aceito com o “sem botões”: quem entende o “aceito” é o modelo; por isso o que se libera por padrão é o mínimo e a linha do aceite tem Desfazer.
+Cada item com teste: só o dono aceita, e só na própria conversa privada; turno sem pessoa não cria nem amplia ligação; ligação não abre conversa de ninguém; não há repasse; nada é executado fora do liberado; desfazer corta o que está em andamento. Auditoria registra criar, aceitar, mudar, desfazer e recusar, sem conteúdo. Risco aceito com o “sem botões”: quem entende o “aceito” é o modelo; por isso o que se libera por padrão é o mínimo e desfazer é só pela conversa (Q793).
 
 ## Verificação e mudança
 

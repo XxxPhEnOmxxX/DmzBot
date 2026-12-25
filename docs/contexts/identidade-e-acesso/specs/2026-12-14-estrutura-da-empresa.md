@@ -52,6 +52,8 @@ O bot guarda `unitId`; contexto e padrões ficam por id do grupo (24 KB cada e s
 
 **Acesso de uma pessoa a um bot:** o maior entre o acesso individual, o nível padrão do grupo (se membro ou responsável; ou membro de um subgrupo, quando o bot está marcado para isso, Q700) e “editar” (se gerencia).
 
+**Fora do poder do responsável (Q836, 2026-12-25; revê a Q168):** perguntas de bot sem dono, resumo diário e assumir a execução de outra pessoa continuam com quem gerencia todos os bots.
+
 **Poder do responsável:** tudo o que `bots.manage` permite sobre os bots do ramo, mais membros (Q702), coordenador, contexto e padrões do ramo. Acesso individual e troca de dono, só o administrador (Q477).
 
 **Alcance entre bots,** numa função única:
@@ -67,7 +69,7 @@ O bot guarda `unitId`; contexto e padrões ficam por id do grupo (24 KB cada e s
 
 ### Ferramenta do agente
 
-Estende `list_team_setup` e `propose_team_setup`, sem ferramenta nova:
+Estende `list_team_setup` e `propose_team_setup`; **emenda de 2026-12-25 (Q835):** o que ainda falta (contexto, padrões, coordenador) mora numa ferramenta carregada só quando o assunto é grupo, sem aumentar o custo fixo por turno, com os bytes medidos no PR:
 - criar, renomear, mover e arquivar grupo; pôr e tirar pessoas, responsáveis e bots; coordenador, padrões e contexto (este como proposta, ver abaixo);
 - o DmzBot de um responsável (e de quem tem `org.manage`) passa a ter essas ferramentas; hoje só o de quem tem `bots.manage` as tem (`server/chief-level.ts`);
 - a lista de pessoas e grupos devolvida é só do ramo que quem pediu gerencia;

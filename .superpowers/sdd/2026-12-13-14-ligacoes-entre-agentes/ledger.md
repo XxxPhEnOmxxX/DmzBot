@@ -35,3 +35,8 @@
 ## L6a (ler app liberado)
 
 - `server/agent-links/apps.ts` (lista do que passa), `releases`/`appRefusal`/`opensRoute` em `turn.ts`, exceção `linkRead` no host das conexões, ação `use` do `agent_link`. E2e: `server/agent-links/agent-links-apps.e2e.test.ts`.
+
+## L5a (a rede na web, só leitura)
+
+- `server/agent-links/view.ts`, `server/routes/agent-links.ts`, `server/host/agent-link-view.ts`, `src/components/agent-links/`. Vermelho antes: `view.test.ts`, `routes/agent-links.test.ts` e `AgentLinks.dom.test.ts` com módulo ausente.
+- Telas conferidas em servidor isolado com motor falso, 1440 e 390 px nas duas aparências.
