@@ -7,7 +7,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import type { AuditEntry } from "../identity/audit.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
-import { createAgentDenials, type AgentDenialsDeps, type UnattendedRun } from "./agent-denials.ts";
+import { createAgentDenials, createAgentDenialsHost, type AgentDenialsDeps, type UnattendedRun } from "./agent-denials.ts";
 import { createAutomationLog } from "./automation-log.ts";
 
 const ANA = `p_${"a".repeat(22)}`;
@@ -167,7 +167,7 @@ describe("a refusal by a gate, like an internal address a load may not reach", (
     denials.gate(turn(), "data_load", "internal-address");
     denials.flush(turn());
     expect(log.events()).toEqual([{ at: 7, type: "gate-refused", subject: { kind: "routine", id: "r1" }, responsible: ANA, runId: "run1", threadId: "t1", tool: "data_load", reason: "internal-address", needsAttention: true, count: 2 }]);
-    expect(told).toEqual([{ person: ANA, botId: "b1", count: 1, subject: { kind: "routine", id: "r1" } }]);
+    expect(told).toEqual([{ person: ANA, botId: "b1", count: 1, subject: { kind: "routine", id: "r1" }, reason: "internal-address" }]);
     expect(audits).toEqual([]);
   });
 
@@ -177,5 +177,25 @@ describe("a refusal by a gate, like an internal address a load may not reach", (
     runs.set("g2", {});
     denials.gate(turn("g2"), "data_load", "internal-address");
     expect([log.events(), told]).toEqual([[], []]);
+  });
+});
+
+describe("the notice to whoever answers for the work", () => {
+  it.each([
+    ["internal-address", "at an internal address that isn't released"],
+    ["outside-policy", "lack of permission"],
+  ])("for %s says %s", (reason, words) => {
+    const sent: string[] = [];
+    const host = createAgentDenialsHost({
+      dataDir: mkdtempSync(join(folder, "host-")),
+      store: { bot: () => ({ id: "b1", name: "Scout" }) as never, groupByThread: () => undefined, appendMessage: () => undefined as never },
+      people: { byKey: () => ({ id: "person-ana" }) }, audit: () => {},
+      authority: () => ({ subjectOfRun: () => ({ kind: "routine", id: "r1" }), item: () => undefined }) as never,
+      turns: { byAutomation: () => true }, runOf: (_thread, generation) => generation,
+      inbox: () => ({ deliver: (_to, { text }) => sent.push(text) }), language: () => "en",
+    });
+    host.gate(turn(), "data_load", reason);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain(words);
   });
 });
