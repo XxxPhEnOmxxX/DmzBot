@@ -1,6 +1,6 @@
 // The Grok CLI's own ACP behavior on the fake agent: its argv, permission modes, models, effort, sign-in, images,
 // ask_user_question and its account failures. The engine-neutral ACP cases live in acp.test.ts.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
