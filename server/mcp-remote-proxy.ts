@@ -365,6 +365,7 @@ async function handle(message: Json): Promise<void> {
   const deadline = message.method !== "tools/call" ? 30_000 : directory ? 120_000 : undefined;
   const signal = deadline === undefined ? controller.signal : AbortSignal.any([controller.signal, AbortSignal.timeout(deadline)]);
   try {
+    await door?.read(message.method, signal);
     const call = message.method === "tools/call" && isRecord(message.params) ? message.params : undefined;
     const result = directory ? await directed(message, signal)
       : call ? await called(String(call.name), call.arguments, call, signal) : await upstream(message.method, message.params, signal);

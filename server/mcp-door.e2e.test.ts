@@ -106,6 +106,8 @@ it("holds what a person's own server would change after it was read, sends it on
     await expect.poll(async () => (await api("GET", "/api/bots?messages=0")).bots.find((one: any) => one.id === bot.id).busy, { timeout: 30_000 }).toBe(false);
     const door = await mint(bot.id, thread, "mcp-door");
     expect(await post("/api/internal/mcp-call", door, call)).toBe(200);
+    // What a gate or proxy tells of a resource or a prompt handed over (F4c2): taken as a read.
+    expect(await post("/api/internal/mcp-call", door, { server: "crm", tool: "resources/read", arguments: {}, readOnlyHint: true })).toBe(200);
     expect(await post("/api/internal/mcp-call", null, call)).toBe(401);
     expect(await post("/api/internal/mcp-call", door, { ...call, botId: other.id })).toBe(403);
     expect(await post(`/api/internal/mcp-call?fromThreadId=${other.activeTaskId}`, door, call)).toBe(403);
