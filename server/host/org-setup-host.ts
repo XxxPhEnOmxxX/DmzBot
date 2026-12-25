@@ -334,6 +334,8 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     groupedCreation,
     /** Puts every group's room back in step with its group; asked at boot. */
     syncRooms: () => void rooms.sync(),
+    /** What a person is shown of the groups (`GET /api/org`). */
+    view: host.view,
     openRoom: rooms.open,
     mayOpenRoom: (auth: RequestAuth, unitId: string): boolean => auth.kind === "session" && unitReaders(unitId).includes(personKey(auth.session)),
     routes: async (ctx: RouteContext) => {
