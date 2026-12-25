@@ -2,7 +2,7 @@
 import { identityDelete, identityGet, identityPatch, identityPost, identityPut, type Refusal } from "@/identity/identity-api";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import type { OrgLevel, OrgRole, OrgView } from "../../shared/org";
+import type { OrgLevel, OrgRole, OrgView, UnitDefaults } from "../../shared/org";
 
 export interface UnitDraft { name: string; label: string; parentId: string | null; defaultLevel: OrgLevel }
 
@@ -17,6 +17,19 @@ export const loadOrg = () => identityGet<OrgView>("/api/org");
 export interface UnitContext { text: string; updatedAt: number | null; inheritedBytes: number; maxBytes: number }
 export const loadContext = (id: string) => identityGet<UnitContext>(`${unit(id)}/context`);
 export const saveContext = (id: string, text: string) => identityPut<UnitContext>(`${unit(id)}/context`, { text });
+export interface GroupDefaultsView { own: UnitDefaults; effective: UnitDefaults }
+export const loadDefaults = (id: string) => identityGet<GroupDefaultsView>(`${unit(id)}/defaults`);
+export const saveDefaults = (id: string, value: UnitDefaults) => identityPut<GroupDefaultsView>(`${unit(id)}/defaults`, value);
+
+export interface ModelChoice { value: string; label: string }
+interface ListedInstance { instanceId: string; displayName?: string; readOnly?: boolean; snapshot: { state: string; authenticated?: boolean }; models?: { options?: { id: string; label?: string }[] } }
+/** The models a new bot can be given now; none when the list cannot be read. */
+export async function loadModelChoices(): Promise<ModelChoice[]> {
+  const result = await identityGet<{ instances?: ListedInstance[] }>("/api/instances");
+  return (result.ok ? result.data.instances ?? [] : [])
+    .filter((one) => one.snapshot.state === "available" && one.snapshot.authenticated !== false && !one.readOnly)
+    .flatMap((one) => (one.models?.options ?? []).map((model) => ({ value: `${one.instanceId}::${model.id}`, label: `${one.displayName || one.instanceId} · ${model.label || model.id}` })));
+}
 export const createUnit = (draft: UnitDraft) => identityPost<{ unit: { id: string } }>("/api/org/units", draft);
 export const changeUnit = (id: string, draft: UnitDraft) => identityPatch(unit(id), draft);
 export const archiveUnit = (id: string) => identityDelete(unit(id));

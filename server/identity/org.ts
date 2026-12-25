@@ -212,6 +212,17 @@ export function createOrg(db: DatabaseSync) {
       });
     },
 
+    /** The defaults for a group's new bots, under the same rule; the audit names the fields, never their text. */
+    defaultsChange(actor: string, unitId: string, write: () => string[], now: number = Date.now()): void {
+      withTransaction(db, () => {
+        const snapshot = read();
+        const unit = livingUnit(snapshot, unitId);
+        mayManage(authorityOf(db, actor), snapshot, unitId);
+        const fields = write();
+        if (fields.length) appendAudit(db, { actor, event: "org.defaults-changed", target: unitId, details: { name: unit.name, fields: fields.join(",") } }, now);
+      });
+    },
+
     /** A responsible is named and unnamed only by `org.manage` (ADR 0014, item 2.5). */
     setPerson(actor: string, unitId: string, personId: string, role: UnitRole, now: number = Date.now()): void {
       withTransaction(db, () => {

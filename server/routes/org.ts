@@ -5,6 +5,8 @@ import { z } from "zod";
 import { OrgError, ORG_LIMITS, type OrgRefusal } from "../identity/org.ts";
 import { personKeyOf } from "../person-key.ts";
 import { UNIT_CONTEXT_MAX_BYTES } from "../unit-context.ts";
+import { unitDefaultsSchema } from "../unit-defaults.ts";
+import type { UnitDefaults } from "../../shared/org.ts";
 import type { OrgHost } from "../host/org-host.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./pass.ts";
 
@@ -21,6 +23,7 @@ export const unitInput = z.object({
 const unitPatch = unitInput.partial().strict();
 const contextInput = (text: unknown) => z.object({ text: z.string().refine((value) => Buffer.byteLength(value, "utf8") <= UNIT_CONTEXT_MAX_BYTES) }).strict().safeParse(text);
 const CONTEXT = /^\/api\/org\/units\/([\w-]{1,64})\/context$/;
+const DEFAULTS = /^\/api\/org\/units\/([\w-]{1,64})\/defaults$/;
 const roleInput = z.object({ role: z.enum(["member", "responsible"]) }).strict();
 
 const UNIT = /^\/api\/org\/units\/([\w-]{1,64})$/;
@@ -60,6 +63,14 @@ export function createOrgRoutes({ org, changed }: { org: OrgHost; changed(): voi
         if (!body.success) return bad();
         org.setContext(key, about, body.data.text);
         return void json(res, 200, org.context(key, about));
+      }
+      const starts = DEFAULTS.exec(path)?.[1];
+      if (starts && method === "GET") return void json(res, 200, org.defaults(key, starts));
+      if (starts && method === "PUT") {
+        const body = unitDefaultsSchema.safeParse(await readBody(req));
+        if (!body.success) return bad();
+        org.setDefaults(key, starts, body.data as UnitDefaults);
+        return void json(res, 200, org.defaults(key, starts));
       }
       const [, group, personId] = PERSON.exec(path) ?? [];
       if (group && personId && method === "PUT") {

@@ -60,3 +60,11 @@ export interface OrgRequestCard {
   version?: number;
   result?: { state: "applied" | "denied" | "failed"; error?: string };
 }
+
+/** What a new bot of a group starts with (2026-12-13-11 F6a3). */
+export interface UnitDefaults {
+  modelSelection?: { instanceId: string; model: string; effort?: "low" | "medium" | "high" | "max" | "xhigh" };
+  approvalMode?: "ask" | "auto";
+  soul?: string;
+  capabilityProfile?: import("./capability-profiles.ts").CapabilityProfileId;
+}

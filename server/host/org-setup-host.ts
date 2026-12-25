@@ -11,7 +11,9 @@ import type { Org } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { createOrgSetupRequests } from "../org-setup-requests.ts";
 import { personKey } from "../person-key.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
+import { permissionRefusal } from "../identity/trust-fields.ts";
+import type { NewBotUnit } from "../routes/bots-create.ts";
 import { createBotUnitRoutes, mayMoveBot } from "../routes/bot-unit.ts";
 import { createInternalOrgRoutes, orgCatalog, type OrgTurn } from "../routes/internal-org.ts";
 import { createOrgRoutes } from "../routes/org.ts";
@@ -20,6 +22,7 @@ import { serverLine } from "../server-lines.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { configureUnitAccess } from "../unit-access.ts";
 import { configureUnitContext, createUnitContexts } from "../unit-context.ts";
+import { createUnitDefaults } from "../unit-defaults.ts";
 import type { AutomationLog } from "./automation-log.ts";
 import type { AgentDenials } from "./agent-denials.ts";
 import { readBotResponsibilityWith, respondsForBot } from "../bot-responsibility.ts";
@@ -62,9 +65,11 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     deps.store().patchBot(botId, { unitId: at.unitId ?? undefined, unitSubgroups: at.subgroups || undefined });
   const holdsEveryBot = (person: string) => deps.identity.people.permissionsOf(person)?.has("bots.manage") === true;
   const contexts = createUnitContexts();
+  const defaults = createUnitDefaults();
   configureUnitContext({ contexts, units: () => deps.identity.org.read().units });
   const host = createOrgHost({
     contexts,
+    defaults,
     org: deps.identity.org,
     manages: deps.identity.manages,
     people: deps.identity.people,
@@ -135,6 +140,31 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     return owner && isPersonKey(owner) ? owner : null;
   };
 
+  const record: Parameters<typeof createBotUnitRoutes>[0]["record"] = (auth, row) => {
+    if (auth.kind !== "session") return;
+    const label = deps.identity.people.byKey(personKey(auth.session))?.name ?? "";
+    appendAdminAction(deps.dataDir, { ...row, actor: { kind: "session", sessionId: auth.session.id, label } });
+  };
+  /** A new bot made straight into a group: who may, what it starts with, and the trail a move leaves. */
+  const newBot: NewBotUnit = {
+    refusal(auth, unitId) {
+      if (auth.kind !== "session") return { status: 403, body: permissionRefusal("bots.manage") };
+      if (!host.units().some((unit) => unit.id === unitId)) return { status: 404, body: { error: "there is no such group" } };
+      const everyBot = may(auth, "bots.manage");
+      const managesUnit = (unit: string) => deps.identity.manages.managesUnit(personKey(auth.session), unit);
+      if (!mayMoveBot({ everyBot, managesBot: everyBot, managesUnit }, null, unitId)) return { status: 403, body: permissionRefusal("bots.manage") };
+      if (!deps.identity.org.read().people.get(unitId)?.size) return { status: 409, body: { error: "a group with bots and no members needs a responsible" } };
+      return null;
+    },
+    startsWith: (unitId) => host.startsWith(unitId),
+    placed(auth, bot, unitId) {
+      if (auth.kind !== "session") return;
+      host.moveBot(personKey(auth.session), bot, unitId);
+      record(auth, { category: "visibility", action: "unit.update", target: { kind: "bot", id: bot.id, name: bot.name }, before: { unitId: null, subgroups: false }, after: { unitId, subgroups: false } });
+      deps.accessChanged();
+    },
+  };
+
   const orgRoutes = createOrgRoutes({ org: host, changed });
   const unitRoutes = createBotUnitRoutes({
     bot: (id) => deps.store().bot(id),
@@ -143,16 +173,13 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     living: (unitId) => host.units().some((unit) => unit.id === unitId),
     managesUnit: (person, unitId) => deps.identity.manages.managesUnit(person, unitId),
     moved: (person, bot, to) => host.moveBot(person, bot, to),
-    record: (auth, row) => {
-      if (auth.kind !== "session") return;
-      const label = deps.identity.people.byKey(personKey(auth.session))?.name ?? "";
-      appendAdminAction(deps.dataDir, { ...row, actor: { kind: "session", sessionId: auth.session.id, label } });
-    },
+    record,
     // The structure's version does not move with a bot.
     changed: deps.accessChanged,
   });
 
   return {
+    newBot,
     routes: async (ctx: RouteContext) => {
       const answered = await unitRoutes(ctx);
       return answered === PASS ? orgRoutes(ctx) : answered;

@@ -10,6 +10,7 @@ import { createPeopleDirectory } from "../identity/people-directory.ts";
 import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
 import { createAutomationLog } from "../host/automation-log.ts";
 import { createUnitContexts } from "../unit-context.ts";
+import { createUnitDefaults } from "../unit-defaults.ts";
 import { createOrgHost } from "../host/org-host.ts";
 import { ownerTestSession } from "../testing/session.ts";
 import { createOrgRoutes } from "./org.ts";
@@ -22,7 +23,7 @@ afterEach(() => { identity.close(); rmSync(dir, { recursive: true, force: true }
 
 function fixture() {
   const org = createOrg(identity.db);
-  const host = createOrgHost({ contexts: createUnitContexts(join(dir, "unit-contexts.json")), org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botsIn: () => 0, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
+  const host = createOrgHost({ contexts: createUnitContexts(join(dir, "unit-contexts.json")), defaults: createUnitDefaults(join(dir, "unit-defaults.json")), org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botsIn: () => 0, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
   const changed: number[] = [];
   const handler = createOrgRoutes({ org: host, changed: () => changed.push(1) });
   const session = (id: string): RequestAuth => { const base = ownerTestSession(); return base.kind === "session" ? { ...base, session: { ...base.session, userId: id } } : base; };
