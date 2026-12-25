@@ -285,6 +285,7 @@ export const USER_ERROR = {
   "serverError.addresses.dmz": "This port belongs to DmzBot and can never be released.",
   "serverError.addresses.exists": "This address is already on the list.",
   "serverError.addresses.missing": "This address is no longer on the list.",
+  "serverError.addresses.providerNotReleased": "This provider's internal address is not released. Someone who manages the agents' internet access can release it in Settings → Security → Released internal addresses, under AI providers.",
   "serverError.addresses.mcpNotReleased": "This address is on this machine or a private network, which stays closed until someone who manages the agents' internet access releases it in Settings → Security → Released internal addresses, under MCP servers.",
   "serverError.addresses.mcpSignInElsewhere": "This server's sign-in lives at another internal address, which sign-in can't reach yet. Add your own key or token instead.",
   "serverError.addresses.tooMany": "The list is full. Remove an address first.",

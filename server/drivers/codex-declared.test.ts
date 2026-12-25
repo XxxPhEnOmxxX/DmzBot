@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BOX_BROKER_PORT } from "../bot-box/box.ts";
 import type { BrokerGrant } from "../bot-box/broker.ts";
 import { DATA_DIR, ensureDirs } from "../config.ts";
+import { setReleaseSource } from "../internal-addresses.ts";
 import type { ProviderInstance } from "../contracts.ts";
 import { createProviderCredentialStore } from "../provider-credential-store.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
@@ -53,6 +54,7 @@ afterEach(async () => {
   for (const name of Object.keys(process.env)) if (name.startsWith("FAKE_CODEX_")) delete process.env[name];
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
+  setReleaseSource(null);
   recorder?.stop();
   recorder = undefined;
   for (const instance of instances.splice(0)) await instance.dispose();
@@ -156,5 +158,29 @@ describe("a declared provider with no key saved", () => {
     const instance = await start(KINDS[2], "codex-declared", "");
     await expect(instance.adapter.sendTurn({ threadId: "t-nokey", text: "hi", model: "m1" })).rejects.toThrow("Providers");
     expect(existsSync(join(scratch, "dump.json"))).toBe(false);
+  });
+});
+
+describe("a declared provider on an internal address", () => {
+  const internal = { ...DECLARATION, internal: true, baseUrl: "http://model.internal:8000/v1" };
+  const startInternal = async () => {
+    createProviderCredentialStore(DATA_DIR).set("codex-declared", SECRET, internal);
+    return start({ kind: "a declared provider", keyEnv: "ACME_API_KEY", config: { declaration: internal } } as unknown as Kind, "codex-declared", "");
+  };
+
+  it("is refused while the address is not released, saying where to release it, and starts nothing", async () => {
+    minted = serverBoxOn(scratch, home, "FAKE_CODEX_");
+    const instance = await startInternal();
+    const refused = { errorKey: "serverError.addresses.providerNotReleased", message: expect.stringContaining("under AI providers") };
+    await expect(instance.adapter.sendTurn({ threadId: "t-closed", text: "hi", model: "m1" })).rejects.toMatchObject(refused);
+    await expect(instance.generateMemoryText!("remember")).rejects.toMatchObject(refused);
+    expect(existsSync(join(scratch, "dump.json"))).toBe(false);
+    expect(existsSync(join(scratch, "text.jsonl"))).toBe(false);
+  });
+
+  it("runs once the address is released", async () => {
+    setReleaseSource({ entries: () => [{ use: "provider", scheme: "http", host: "model.internal", port: 8000, addresses: ["10.0.0.5"] }], ownPort: () => false });
+    minted = serverBoxOn(scratch, home, "FAKE_CODEX_");
+    expect(await turn(await startInternal())).toMatchObject({ ok: true });
   });
 });
