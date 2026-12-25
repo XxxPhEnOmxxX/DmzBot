@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { ActionAsk, MandateAnswer } from "../shared/mandate.ts";
-import { createMandateGate } from "./mandate-gate.ts";
+import { HOLD_READ_TOOLS } from "./browser/dispatch.ts";
+import { createMandateGate, describesDoor } from "./mandate-gate.ts";
 
 const turn = { botId: "b", threadId: "t", generation: "g" };
 
@@ -69,6 +70,39 @@ describe("the door of a turn nobody watches", () => {
   });
 });
 
+describe("commands, files and the browser that reach the server", () => {
+  const call = (name: string, args: Record<string, unknown> = {}) => ({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } });
+  const browser = "/api/internal/browser/mcp", computer = "/api/internal/computer/mcp";
+
+  it("lets looking go: the same closed list the browser keeps while a person holds it", () => {
+    const f = gate({ answer: refused });
+    // A tool added to that list has to be looked at here before it is free in an automation.
+    expect([...HOLD_READ_TOOLS]).toEqual(["agent_browser_status", "agent_browser_snapshot", "agent_browser_screenshot", "agent_browser_read", "agent_browser_tabs"]);
+    for (const name of HOLD_READ_TOOLS) expect(f.gate.route(turn, browser, call(name, name === "agent_browser_tabs" ? { action: "list" } : {}))).toBeNull();
+    for (const name of ["screenshot", "get_screen_size"]) expect(f.gate.route(turn, computer, call(name))).toBeNull();
+    expect(f.gate.route(turn, browser, { method: "tools/list" })).toBeNull();
+    expect(f.ask).not.toHaveBeenCalled();
+  });
+
+  it("asks the native key for everything else, the unknown included", () => {
+    const f = gate({ answer: refused });
+    for (const one of [call("agent_browser_click"), call("agent_browser_navigate", { url: "https://example.test" }), call("agent_browser_read", { url: "https://example.test" }), call("agent_browser_tabs", { action: "new" }), call("agent_browser_something_new")]) {
+      expect(f.gate.route(turn, browser, one)).toBe("Not allowed.");
+    }
+    expect(f.gate.route(turn, computer, call("exec"))).toBe("Not allowed.");
+    expect(f.gate.route(turn, "/api/internal/vm-exec", { command: "ls" })).toBe("Not allowed.");
+    expect(f.gate.route(turn, "/api/internal/skill-burgers/run", {})).toBe("Not allowed.");
+    expect(f.ask.mock.calls.every(([action]) => action.cls === "native")).toBe(true);
+    expect(describesDoor(browser)).toBe(true);
+  });
+
+  it("says nothing in a person's turn", () => {
+    const f = gate({ attended: true });
+    expect(f.gate.route(turn, "/api/internal/vm-exec", { command: "ls" })).toBeNull();
+    expect(f.ask).not.toHaveBeenCalled();
+  });
+});
+
 describe("what the door tells of its own refusals (2026-12-13-13)", () => {
   function heard(options: { attended?: boolean; answer?: MandateAnswer; broken?: boolean; deaf?: boolean } = {}) {
     const refused = vi.fn((..._told: unknown[]) => { if (options.deaf) throw new Error("no"); });
@@ -102,5 +136,11 @@ describe("what the door tells of its own refusals (2026-12-13-13)", () => {
     const { gate, refused: told } = heard();
     expect(gate.route(turn, "/api/internal/skills/stage", { action: "import" })).toMatch(/needs a person/);
     expect(told).not.toHaveBeenCalled();
+  });
+
+  it("a click or a command it could not check is told too, and stays refused", () => {
+    const { gate, refused } = heard({ broken: true });
+    expect(gate.route(turn, "/api/internal/vm-exec", { command: "ls" })).toEqual(expect.any(String));
+    expect(refused.mock.calls).toEqual([[turn, "vm_exec", undefined, "unchecked"]]);
   });
 });

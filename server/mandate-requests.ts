@@ -1,0 +1,103 @@
+// What the engine asks during a turn nobody watches (ADR 0021): the server answers every request, and none becomes a
+// card. DmzBot's own tools are left to their routes and the connected-apps relay, which have their own doors.
+// Security invariant: what is not recognised is native and goes to the mandate; nothing is allowed for want of a rule.
+import { OWN_APPS_SERVER } from "../shared/own-apps.ts";
+import type { ApprovalMode } from "../shared/approval-mode.ts";
+import { classOf } from "./action-class.ts";
+import { autoVerdict } from "./auto-approve.ts";
+import type { ProviderAdapter, RuntimeEvent } from "./contracts.ts";
+import type { MandateHost } from "./host/mandate.ts";
+import { providerRequestTool } from "./provider-tool-allow.ts";
+import { denyAtSafetyFloor, heldAtSafetyFloor } from "./safety-floor-gate.ts";
+
+type RequestOpened = Extract<RuntimeEvent, { type: "request.opened" }>;
+type Adapter = Pick<ProviderAdapter, "respondToRequest" | "interruptTurn">;
+type Say = (message: { role: "bot"; kind: "activity"; tool: { name: string; ok: boolean } }) => unknown;
+type Bot = { id: string; name: string; modelSelection: { instanceId: string } };
+
+const UNSURE = "Not done: DmzBot could not check what this automation may do by itself.";
+const WAITING = "Not done: this is waiting for the person responsible for the automation. Do not try it again in this run.";
+const LEVEL = "Not done: at this bot's approval level this needs a person's yes, and nobody is watching this run.";
+
+/** DmzBot's bridges whose calls the server sees again, at their route or relay. */
+const ROUTED: ReadonlySet<string> = new Set(["agents", "browser", "data", "email", "composio", OWN_APPS_SERVER]);
+/** The computer can be mounted straight into the engine, so its calls are decided here: these two only look. */
+export const COMPUTER_READS: ReadonlySet<string> = new Set(["screenshot", "get_screen_size"]);
+
+export interface MandateRequestsDeps {
+  mandates: Pick<MandateHost, "unattended" | "ask" | "nativeFree">;
+  generationOf(threadId: string): string | undefined;
+  /** The bot's own level here, whatever this turn runs its engine at. */
+  level(botId: string, threadId: string): ApprovalMode;
+  ownServers(botId: string): Record<string, unknown>;
+  adapter(instanceId: string): Adapter | undefined;
+  stale(event: RequestOpened): boolean;
+  release(threadId: string): void;
+  decide(row: { threadId: string; requestId?: string; botId: string; botName: string; tool: string; summary: string; decision: "auto-approved" | "auto-denied"; source: "routine" }): void;
+}
+
+export function createMandateRequests(deps: MandateRequestsDeps) {
+  /** The level the engine runs this turn at: "ask" where the server has to see each request, so it can refuse it. */
+  function engineLevel(botId: string, threadId: string, level: ApprovalMode): ApprovalMode {
+    try {
+      const free = deps.mandates.nativeFree({ botId, threadId, generation: deps.generationOf(threadId) ?? "" });
+      // An own MCP server has no route of the server's to stop it at: only the engine's question does.
+      return free === null || (free && Object.keys(deps.ownServers(botId)).length === 0) ? level : "ask";
+    } catch {
+      return "ask";
+    }
+  }
+
+  /** Null lets the request through; else what the engine is told. */
+  function refusal(event: RequestOpened, asker: Bot): string | null {
+    const turn = { botId: asker.id, threadId: event.threadId, generation: deps.generationOf(event.threadId) ?? "" };
+    const unattended = deps.mandates.unattended(turn)!;
+    const named = providerRequestTool(event.tool, event.summary, deps.ownServers(asker.id));
+    if (named && ROUTED.has(named.server)) return null;
+    const computer = named?.server === "computer";
+    if (computer && COMPUTER_READS.has(named.tool)) return null;
+    const own = named && !computer;
+    const cls = own ? classOf({ tool: named.tool, server: named.server, args: {}, threadId: event.threadId, override: unattended.override(named.tool, named.server) }) : "native";
+    if (cls === null) return null;
+    const answer = deps.mandates.ask({ ...turn, cls, tool: named?.tool ?? event.tool, ...(named ? { server: named.server } : {}) });
+    if (answer.kind === "refuse") return answer.message;
+    if (answer.kind === "wait") return WAITING;
+    if (cls !== "native") return null;
+    // "Free" is the bot's level: what it would approve without a card goes on.
+    const verdict = autoVerdict(deps.level(asker.id, event.threadId), event.tool, { requiresExplicitApproval: event.requiresExplicitApproval, summary: event.summary });
+    return heldAtSafetyFloor(event, verdict).approve ? null : LEVEL;
+  }
+
+  return {
+    engineLevel,
+    /** True when the turn is nobody's to watch, and the request was answered here. */
+    answers(event: RequestOpened, asker: Bot, say: Say): boolean {
+      // A question keeps its own card: its answer is words for the bot, and whatever it does next meets the doors.
+      if (event.requestType === "question" || event.questions?.length) return false;
+      let message: string | null;
+      try {
+        const generation = deps.generationOf(event.threadId) ?? "";
+        if (!deps.mandates.unattended({ botId: asker.id, threadId: event.threadId, generation })) return false;
+        message = refusal(event, asker);
+      } catch {
+        message = UNSURE;
+      }
+      if (message) say({ role: "bot", kind: "activity", tool: { name: `Refused (nobody is watching): ${event.summary.slice(0, 120)}`, ok: false } });
+      deps.decide({ threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name, tool: event.tool, summary: event.summary, decision: message ? "auto-denied" : "auto-approved", source: "routine" });
+      const decision = message ? { behavior: "deny" as const, message } : { behavior: "allow" as const };
+      const adapter = deps.adapter(event.providerInstanceId ?? asker.modelSelection.instanceId);
+      // A never-list command is denied in place of any allow.
+      if (!message && event.requestId && denyAtSafetyFloor({ event, requestId: event.requestId, bot: asker, adapter, isCurrent: () => !deps.stale(event), say, release: () => deps.release(event.threadId) })) return true;
+      void (async () => {
+        try {
+          if (event.requestId === undefined || !adapter) throw new Error("no request to answer");
+          if (await adapter.respondToRequest(event.threadId, event.requestId, decision) === "unavailable") throw new Error("nobody took the answer");
+        } catch {
+          if (event.turnId && !deps.stale(event)) await adapter?.interruptTurn(event.threadId, event.turnId).catch(() => {});
+        }
+        if (!deps.stale(event)) deps.release(event.threadId);
+      })().catch(() => console.error("[mandate] Could not answer a request."));
+      return true;
+    },
+  };
+}

@@ -108,11 +108,16 @@ describe("everyone else", () => {
     expect(await open(owner, theirs)).toBeUndefined();
   }, 120_000);
 
-  it("leaves that person's own routine without a card: what it may do is its mandate's", async () => {
+  it("refuses the command of that person's own routine without a card: freeing it takes bots.trust", async () => {
     const made = await server.answer("POST", "/api/routines", member, {}, { name: "Echo", prompt: "run it", botId: own.id, enabled: true, schedule: { type: "once", at: Date.now() + 86_400_000 } });
     expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
     const id = (made.body.routine as { id: string }).id;
-    const answer = await ask(() => server.answer("POST", `/api/routines/${id}/run`, member));
-    await expect.poll(() => answer.behavior, { timeout: 30_000, message: server.output().slice(-2000) }).toBe("allow");
+    const run = () => ask(() => server.answer("POST", `/api/routines/${id}/run`, member));
+    const refused = await run();
+    await expect.poll(() => refused.behavior, { timeout: 30_000, message: server.output().slice(-2000) }).toBe("deny");
+    // Freeing commands takes bots.trust, so this person cannot give it to their own routine.
+    const given = await server.answer("PUT", `/api/automations/${id}/mandate`, member, {}, { classes: [], native: "free", outside: "refuse" });
+    expect(given.status, JSON.stringify(given.body)).toBe(403);
+    expect(await open(member, own.threadId)).toBeUndefined();
   }, 120_000);
 });

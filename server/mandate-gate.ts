@@ -5,8 +5,10 @@
 import type { ActionClass } from "../shared/action-class.ts";
 import type { TurnRef } from "../shared/mandate.ts";
 import { classOf, type ClassOfCall } from "./action-class.ts";
+import { readsDuringHold } from "./browser/dispatch.ts";
 import { describesCall, HELD_ROUTES, type HeldActionsDeps } from "./host/held-actions.ts";
 import type { MandateHost } from "./host/mandate.ts";
+import { COMPUTER_READS } from "./mandate-requests.ts";
 
 export type GateCall = Pick<ClassOfCall, "tool" | "server" | "args">;
 /** Null: a person asked for this turn, so the mandate has no say. */
@@ -28,10 +30,27 @@ const OWN_TOOLS: Readonly<Record<string, string>> = {
   "/api/internal/trigger-requests": "trigger",
 };
 
-/** Whether the door looks at a call of this route. Only then may its body be read first (held-actions.ts describesCall). */
-export const describesDoor = (path: string): boolean => describesCall(path) || Object.hasOwn(OWN_TOOLS, path);
-
 type Body = Record<string, unknown>;
+/** The tool of an MCP frame that runs one; "" when the frame names none. */
+const framed = (body: Body): { name: string; input: Body } | null => {
+  if (body.method !== "tools/call") return null;
+  const params = (body.params ?? {}) as { name?: unknown; arguments?: unknown };
+  return { name: typeof params.name === "string" ? params.name : "", input: (params.arguments ?? {}) as Body };
+};
+/** The routes that are the mandate's "commands, files and browser" key: the tool when the call acts, null when it only
+ * looks. The lists of what looks are closed. */
+const NATIVE_ROUTES: Readonly<Record<string, (body: Body) => string | null>> = {
+  "/api/internal/vm-exec": () => "vm_exec",
+  "/api/internal/browser/mcp": (body) => { const call = framed(body); return call && !readsDuringHold(call as Parameters<typeof readsDuringHold>[0]) ? call.name : null; },
+  "/api/internal/computer/mcp": (body) => { const call = framed(body); return call && !COMPUTER_READS.has(call.name) ? call.name : null; },
+  // Saved steps click and type on the server's side, out of the two routes above.
+  "/api/internal/skill-burgers/run": () => "run_saved_steps",
+  "/api/internal/skill-burgers/resume": () => "run_saved_steps",
+};
+
+/** Whether the door looks at a call of this route. Only then may its body be read first (held-actions.ts describesCall). */
+export const describesDoor = (path: string): boolean => describesCall(path) || Object.hasOwn(OWN_TOOLS, path) || Object.hasOwn(NATIVE_ROUTES, path);
+
 const imports = (body: Body): boolean => body.action === "import" || (Array.isArray(body.skills) && body.skills.some((one) => (one as Body | null)?.action === "import"));
 /** Calls that only ever go on with a person's card (direct-apply.ts, the bot deletion card). */
 const cardOnly = (tool: string, body: Body): boolean => tool === "propose_bot_deletion" || (tool === "skill_manage" && imports(body));
@@ -69,6 +88,21 @@ export function createMandateGate(deps: {
     }
   }
 
+  /** A click, a key or a command that reaches the server: the mandate's native key decides. */
+  function native(turn: TurnRef, path: string, body: Body): string | null {
+    let tool: string | null = null;
+    try {
+      tool = NATIVE_ROUTES[path]!(body);
+      if (tool === null || !deps.mandates.unattended(turn)) return null;
+      const answer = deps.mandates.ask({ botId: turn.botId, threadId: turn.threadId, generation: turn.generation, cls: "native", tool });
+      if (answer.kind === "allow" || answer.kind === "not-unattended") return null;
+      return answer.kind === "refuse" ? answer.message : WAITING;
+    } catch {
+      tell(turn, tool ?? path.replace("/api/internal/", ""), undefined, "unchecked");
+      return UNSURE;
+    }
+  }
+
   return {
     calls,
     turnOf,
@@ -84,6 +118,7 @@ export function createMandateGate(deps: {
     route(turn: TurnRef, path: string, body: unknown): string | null {
       const rule = HELD_ROUTES[path], own = OWN_TOOLS[path];
       const call = body && typeof body === "object" && !Array.isArray(body) ? body as Body : {};
+      if (Object.hasOwn(NATIVE_ROUTES, path)) return native(turn, path, call);
       let what: { tool: string; args: Body } | null = null;
       try {
         if (typeof rule === "function") what = rule(call, turn, { ...deps, ownLook: () => false }); // a turn with nobody has no look of its own
