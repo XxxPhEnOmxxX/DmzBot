@@ -46,7 +46,7 @@ describe("reading a mandate", () => {
   it("says what it is, who is responsible and what they may give", async () => {
     expect(await setup().call("GET", PATH, MARCOS)).toEqual({
       status: 200,
-      body: { mandate: null, responsible: { name: "Marcos", you: true }, able: { classes: true, native: false, botAsksFirst: true } },
+      body: { mandate: null, bot: "bot", responsible: { name: "Marcos", you: true }, able: { classes: true, native: false, botAsksFirst: true } },
     });
     expect((await setup().call("GET", PATH, ANA) as { body: { responsible: unknown } }).body.responsible).toEqual({ name: "Marcos", you: false });
   });

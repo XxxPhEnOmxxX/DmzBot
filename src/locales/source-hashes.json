@@ -11359,7 +11359,19 @@
       "externalAgents.key": "99a52df3ff3d499488e2fa28150c4106a2cb5e928891a830a9aa3922b2d32160",
       "externalAgents.keyHelp": "b65a5c3fd83314b8a8cd501cc28ace8d20342f7c92c753939706f97225017562",
       "externalAgents.generate": "3dbb721a37ee99345868bc9b351e35b29aa287e0ffc711df16477ada3205345c",
-      "externalAgents.actionFailed": "d010a8621f3358d1491856e8ce9da938f4e64d596f8fbdd240ee36b3972485c0"
+      "externalAgents.actionFailed": "d010a8621f3358d1491856e8ce9da938f4e64d596f8fbdd240ee36b3972485c0",
+      "server.automations.mandate.pageDays": "a2246fbc2542d1ddb5c288802c6fce65eebc13133146095660431f4728077ff8",
+      "server.automations.mandate.pageNoDate": "89be630357c6648baad5ea4dfa1f13693eb2969b4929f6884483d4891db78a6b",
+      "server.automations.mandate.pages": "592381c0dd48fa8d4c13d198096cfd052432e8ba7fa113f2406116d3550f28c5",
+      "automations.mandate.pageAdd": "ae764a4a4d8bb1e971965977fdc28e90a601d1030f100366912db6e735d24d9f",
+      "automations.mandate.pageDays": "a2246fbc2542d1ddb5c288802c6fce65eebc13133146095660431f4728077ff8",
+      "automations.mandate.pageNoDate": "89be630357c6648baad5ea4dfa1f13693eb2969b4929f6884483d4891db78a6b",
+      "automations.mandate.pageRemove": "1d2e167c6f023e516b953e4a4f5733274bf5b959718bd5743ad648ec9518a569",
+      "automations.mandate.pageSource": "bd9ccdf4a8e85d5a575ca091bd4f0dfa4fc57e3948cfb4f84b211cd11f7307cb",
+      "automations.mandate.pageValidity": "6d86a0cba2df3e7819c59070d967a854f23e65501339610a8ec9fcd021dd0279",
+      "automations.mandate.pages": "178f7b03107fc59eecf257d48e2a7178e0b802b3fba7bde803daf06922449014",
+      "automations.mandate.pagesEffect": "353b728dab7109c7e97ff27124bde8f80ababde384e03e81a5e68687900e28a2",
+      "automations.mandate.pagesWord": "022d23bbf1c0d060e86113e3ead6a3e6596d7b464de9cbcc05075fcaabb48856"
     }
   }
 }

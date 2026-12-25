@@ -8,6 +8,7 @@ import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
 import type { RoutineRun } from "@/lib/routines";
 import type { FollowUpPending, FollowUpResult } from "../../../shared/automation-follow-up";
+import { PendingPage } from "./PendingPage";
 import { AUTHORITY_PAUSES, TakeButton } from "./TakeButton";
 
 const EVENTS_SHOWN = 10;
@@ -70,6 +71,7 @@ export function FollowUp({ automation, followUp, reload }: { automation: Automat
         <div key={pending.id} data-pending={pending.id} className="space-y-1.5 rounded-xl border border-hairline/45 bg-inset/50 p-3">
           <p className="text-ink">{pending.mine ? t("automations.followUp.waitingYou") : t("automations.followUp.waiting", { name: who })}</p>
           <p className="break-words text-ink-secondary">{[what(pending.cls, pending.tool), pending.target].filter(Boolean).join(" · ")}</p>
+          {pending.page && <PendingPage page={pending.page} />}
           {pending.mine && (
             <div className="flex gap-2">
               <button type="button" disabled={busy} onClick={() => void answer(pending, true)} className="ui-button ui-button-sm">{t("automations.followUp.allow")}</button>

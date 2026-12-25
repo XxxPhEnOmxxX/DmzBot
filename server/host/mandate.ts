@@ -329,13 +329,14 @@ export function createMandate(deps: MandateDeps) {
     },
     check: (id: string, asked: Mandate, by: { person: string; unattended: boolean }): void => void check(id, asked, by),
     /** What the automation's responsible may give it now, for the screen. */
-    able(id: string): { classes: boolean; native: boolean; botAsksFirst: boolean } {
+    able(id: string): { classes: boolean; native: boolean; botAsksFirst: boolean; pages: boolean } {
       const item = deps.authority.item(id), person = item?.createdBy;
       const bots = item ? item.botIds ?? [item.botId] : [];
       return {
         classes: Boolean(person) && bots.every((botId) => mayAuthorise(person!, botId)),
         native: Boolean(person) && bots.every((botId) => mayFree(person!, botId)),
         botAsksFirst: bots.some((botId) => deps.botAsksBeforeSending(botId)),
+        pages: Boolean(person && item) && mayPublish(person!) && mayAuthorise(person!, item!.botId),
       };
     },
     /** The automation was deleted or changed hands. */

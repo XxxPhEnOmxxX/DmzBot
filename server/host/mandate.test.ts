@@ -327,7 +327,7 @@ describe("the named extension points", () => {
 describe("what the responsible may give", () => {
   it("follows their permissions and the bot's rules", () => {
     const { mandates, permissions } = setup({ botAsksBeforeSending: () => true });
-    expect(mandates.able("r1")).toEqual({ classes: true, native: true, botAsksFirst: true });
+    expect(mandates.able("r1")).toEqual({ classes: true, native: true, botAsksFirst: true, pages: false });
     permissions.set(MARCOS, new Set(["routines.create"]));
     expect(mandates.able("r1")).toMatchObject({ classes: false, native: false });
   });
