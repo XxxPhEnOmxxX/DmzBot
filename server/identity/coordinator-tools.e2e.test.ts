@@ -147,7 +147,8 @@ describe("looking after another bot", () => {
     expect(catalog.body.teams).toEqual([]);
     await stop(lead);
     const asClerk = await turnOf(clerk, "CLERK-LISTS the team");
-    expect((await asClerk.get("/api/internal/team-setup-catalog")).status).toBe(403);
+    // The person manages groups, so any of their bots reads those; the team's bots and models stay with who looks after it.
+    expect((await asClerk.get("/api/internal/team-setup-catalog")).body).not.toHaveProperty("bots");
     await stop(clerk);
   }, 180_000);
 
@@ -161,11 +162,11 @@ describe("looking after another bot", () => {
     const mine = await hook(clerk, await turnOf(clerk, "CLERK-HOOKS a form"));
     const theirs = await hook(outsider, await turnOf(outsider, "OUTSIDER-HOOKS a form"));
     const asLead = await turnOf(lead, "LEAD-WANTS the addresses");
-    const read = async (bot: Made, triggerId: string) => (await asLead.get(`/api/internal/triggers?forBotId=${bot.id}&triggerId=${triggerId}&includeAddress=1`)).body.trigger as { address?: unknown; addressRefused?: string };
-    expect(await read(clerk, mine)).toHaveProperty("address");
+    const read = (bot: Made, triggerId: string) => asLead.get(`/api/internal/triggers?forBotId=${bot.id}&triggerId=${triggerId}&includeAddress=1`);
+    const reached = await read(clerk, mine);
+    expect(reached.body.trigger, answered(reached)).toHaveProperty("address");
     const refused = await read(outsider, theirs);
-    expect(refused).not.toHaveProperty("address");
-    expect(refused.addressRefused).toBeTruthy();
+    expect(refused.status, answered(refused)).toBe(403);
     await stop(lead);
   }, 240_000);
 });
