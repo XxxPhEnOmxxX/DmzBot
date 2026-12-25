@@ -71,7 +71,11 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
   ...["connectors/mcp", "email/mcp", "team-memory", "bot-deletion-requests", "team-setup-requests", "profile-requests", "model-requests",
     "skills/stage", "agent-links"].map((path): [string, Rule] => [path, OWN]),
   ["people/message", as("message_person")],
-  ["post-to-room", (body, turn, deps) => (body.group_id === deps.roomOf(turn.threadId) ? null : { tool: "post_to_room", args: body })],
+  // Posting where the turn already speaks is answering (and the route refuses it).
+  ["post-to-room", (body, turn, deps) => {
+    const room = deps.roomOf(turn.threadId);
+    return room && body.groupId === room ? null : { tool: "post_to_room", args: body };
+  }],
   ["create-bot", as("create_bot")],
   ["create-room", as("manage_room", { action: "create" })],
   ["manage-room", as("manage_room")],
@@ -110,6 +114,9 @@ export const HELD_ROUTES: Readonly<Record<string, Rule>> = Object.fromEntries(RU
 const publishes = (path: string, { action }: Body): boolean =>
   (path === "/api/internal/apps/publish" && (action ?? "publish") === "publish")
   || (path === "/api/internal/share" && (action === "publish" || action === "publish_to_repo"));
+
+/** Messages, which a rule that sends without asking was chosen to let through, after outside content too. */
+const SENDS = new Set(["/api/internal/people/message", "/api/internal/post-to-room"]);
 
 /** Whether a call of this route is looked at. Only then may the door read its body: the engine's hooks read the
  * request stream themselves, and a second reader waits forever. */
@@ -163,9 +170,10 @@ export function createHeldActions(deps: HeldActionsDeps) {
       if (typeof rule !== "function") return null;
       const call = body && typeof body === "object" && !Array.isArray(body) ? body as Body : {};
       const bot = deps.bot(turn.botId);
-      // A rule a person chose for the bot was given beforehand: "allow" publishes even after outside content.
-      const chosen = publishes(path, call) ? bot?.outbound : undefined;
-      if (chosen && sendsWithoutAsking(chosen, true, false)) return null;
+      // A rule a person chose for the bot was given beforehand: "allow" sends and publishes even after outside content.
+      const published = publishes(path, call);
+      if ((published || SENDS.has(path)) && bot?.outbound && sendsWithoutAsking(bot.outbound, true, false)) return null;
+      const chosen = published ? bot?.outbound : undefined;
       const held = deps.holds(turn.botId, turn.threadId);
       if (!held && !(chosen && !deps.unattended(turn))) return null;
       const why = held ? "approval.held.outsideContent" : "approval.held.outbound";

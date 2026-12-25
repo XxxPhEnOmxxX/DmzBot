@@ -117,6 +117,29 @@ bots, conversations, or existing sessions. A different address is a separate
 sign-in for the browser, so keep your original tab open until the new one works.
 The setting does not change `DMZ_WEBHOOK_PUBLIC_URL` or existing webhook URLs.
 
+## Loading data from a source on your own network
+
+`data_load` reaches public addresses only. To let bots load from a database or a
+file server inside your network, someone who manages the agents' internet access
+(`agents.network`) releases the **exact address** (scheme, host and port) in
+**Settings → Security → Released internal addresses**, under **Data**. When that
+person is the one asking a bot in their own private conversation, the bot can
+put the same control in the chat.
+
+- Every bot with data tools loads from what is listed there. Give the database a
+  user that can only read.
+- The address takes no user, password, path or database name. `http`, `https`,
+  `postgres` and `mysql` are accepted.
+- The server records the IP addresses the name has when you save it. If they
+  change, save the entry again.
+- An internal MySQL address is connected to by IP, so `ssl-mode=verify_identity`
+  is refused there.
+- Loads follow **Agents' internet access** and the bot's own list. Object
+  storage (`s3`, `gs`, `r2`, `az`, `hf`) is refused while access is restricted:
+  use the file's `https://` address.
+- Conversations that answer another agent over a link never reach an internal
+  address.
+
 ## Running on a container platform (Railway, Render, Kubernetes, Cloud Run)
 
 The server image (`ghcr.io/xxxphenomxxx/dmzbot`) is built to run with the

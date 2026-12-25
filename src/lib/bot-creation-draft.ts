@@ -25,9 +25,12 @@ export class BotCreationDraft {
   role?: string;
   avatarFile?: File;
   private avatarObjectUrl?: string;
+  private startedWith: BotDefaultsProfile;
+  private fromGroup: Partial<BotDefaultsProfile> = {};
 
   constructor(defaults: NewBotDefaults, readonly changed: () => void, private network: typeof api = api) {
     this.template = structuredClone(defaults);
+    this.startedWith = structuredClone(defaults.profile);
     this.routines = defaults.routines.map(routine => this.routine({ ...routine, botId: this.id }));
   }
 
@@ -48,6 +51,23 @@ export class BotCreationDraft {
     if (acknowledgePeerScope !== undefined) this.consent.acknowledgePeerScope = acknowledgePeerScope;
     if (autoApprove !== undefined && profile.approvalMode === undefined) profile.approvalMode = autoApprove ? "auto" : "ask";
     this.template.profile = { ...this.template.profile, ...profile };
+    this.changed();
+  }
+
+  /** The chosen group's defaults, over the fields the person has not changed; `{}` gives the starting values back. */
+  applyGroupDefaults(group: Pick<BotDefaultsProfile, "soul" | "approvalMode" | "modelSelection">) {
+    const profile: Record<string, unknown> = { ...this.template.profile };
+    const applied: Record<string, unknown> = {};
+    for (const key of ["soul", "approvalMode", "modelSelection"] as const) {
+      const expected = this.fromGroup[key] ?? this.startedWith[key];
+      if (JSON.stringify(profile[key]) !== JSON.stringify(expected)) continue;
+      const next = group[key] ?? this.startedWith[key];
+      if (next === undefined) delete profile[key];
+      else profile[key] = next;
+      if (group[key] !== undefined) applied[key] = group[key];
+    }
+    this.fromGroup = applied;
+    this.template.profile = profile;
     this.changed();
   }
 

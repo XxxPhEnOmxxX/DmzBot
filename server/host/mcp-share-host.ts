@@ -9,6 +9,7 @@ import type { ResourceGrants } from "../identity/resource-grants.ts";
 import { createResourceRelease } from "../resource-release.ts";
 import { createMcpShare, type McpShare, type ShareProposal } from "../routes/internal-mcp-release.ts";
 import type { BotRecord, Store } from "../store.ts";
+import { unitLine } from "../unit-grants.ts";
 import { releasedAddressList } from "./internal-addresses.ts";
 import type { MandateHost } from "./mandate.ts";
 import type { McpServersHost } from "./mcp-servers-host.ts";
@@ -21,6 +22,7 @@ export interface McpShareHostDeps {
   mcpServersHost: Pick<McpServersHost, "cutTakesEffect">;
   identity: {
     resourceGrants: ResourceGrants;
+    org: { read(): { units: ReadonlyMap<string, { id: string; name: string; parentId: string | null; archived: boolean }> } };
     people: { permissionsOf(key: string): ReadonlySet<Permission> | null; byKey(key: string): { id: string } | null };
   };
   /** Built after this module, so read when used. */
@@ -46,6 +48,8 @@ export function createMcpShareHost(deps: McpShareHostDeps) {
       }),
       // Security: everyone who sees this chat may see the names, so a restricted bot's name stays with its own audience.
       bots: () => deps.store.bots.filter((bot) => !bot.hidden && (bot.id === sender.id || audienceWithin(audienceOf(sender), audienceOf(bot)))),
+      groups: () => [...deps.identity.org.read().units.values()].filter((unit) => !unit.archived),
+      lineOf: (botId) => unitLine(deps.identity.org.read().units, deps.store.bot(botId)?.unitId),
       unattended,
       askMandate: (target) => deps.mandates().ask({ ...turn, cls: "grant-access", tool: "mcp_server", server: "agents", target }),
       may: (key, permission) => deps.identity.people.permissionsOf(key)?.has(permission) === true,

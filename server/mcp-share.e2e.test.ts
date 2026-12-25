@@ -25,14 +25,17 @@ it("releases a server and opens an address only after the person answers their c
   try {
     await api("POST", "/api/mcp/servers", { name: "notes", command: process.execPath, args: ["--version"] }, 201);
     const iris = (await api("POST", "/api/bots", { name: "Iris" }, 201)).bot;
+    const sales = (await api("POST", "/api/org/units", { name: "Sales" })).unit.id as string;
     await api("POST", `/api/bots/${iris.id}/messages`, { threadId: iris.threadId, text: "Share the notes server", sendId: "mcp-share-e2e-send-001" }, 202);
     let first: any;
     await expect.poll(() => { first = dump(); return JSON.stringify(first?.prompt ?? "").includes("Share the notes server"); }, { timeout: 20_000 }).toBe(true);
     const token: string = first.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
     const tool = (body: Record<string, unknown>, status: number) => api("POST", "/api/internal/mcp-servers", body, status, token);
 
-    expect((await tool({ action: "list" }, 200)).text).toContain('"releasedTo":[]');
-    await tool({ action: "release", name: "notes", bots: ["Iris"] }, 202);
+    const listed = (await tool({ action: "list" }, 200)).text as string;
+    expect(listed).toContain('"releasedTo":[]');
+    expect(listed).toContain('bots ["group:<name>"]. Groups: Sales');
+    await tool({ action: "release", name: "notes", bots: ["Iris", "group:Sales"] }, 202);
     await tool({ action: "release_address", address: "http://10.20.30.40:8000" }, 202);
     expect((await api("GET", "/api/resource-grants")).grants).toEqual({});
     expect((await api("GET", "/api/agent-addresses")).entries).toEqual([]);
@@ -45,7 +48,7 @@ it("releases a server and opens an address only after the person answers their c
       expect(await api("POST", `/api/threads/${iris.threadId}/respond`, { requestId: card.requestId, behavior: "allow" })).toMatchObject({ result: { state: "applied" } });
       await expect.poll(async () => (await api("GET", "/api/bots")).bots.every((bot: any) => !bot.busy), { timeout: 20_000 }).toBe(true);
     }
-    expect((await api("GET", "/api/resource-grants")).grants).toEqual({ "mcp:notes": { all: false, bots: [iris.id] } });
+    expect((await api("GET", "/api/resource-grants")).grants).toEqual({ "mcp:notes": { all: false, bots: [iris.id], groups: [sales] } });
     expect((await api("GET", "/api/agent-addresses")).entries).toEqual([{ use: "mcp", address: "http://10.20.30.40:8000", addresses: ["10.20.30.40"] }]);
   } finally {
     await fixture.close();
