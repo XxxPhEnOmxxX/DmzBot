@@ -116,6 +116,8 @@
 - Fora: pasta inteira; arquivos na tela web; devolução do arquivo como anexo (é da L6c).
 - 2026-12-25 L12a (pedidos por ligação e contagem em andamento, só servidor): branch dev/2026-12-13-14-l12 (exec-g3). Falta a L12b (tela).
 
+- [2026-12-25] L6b agenda: criar evento por ligação (branch `dev/2026-12-13-14-agenda`, a integrar).
+- 2026-12-25 L12b (tela do histórico e contagem): branch dev/2026-12-13-14-l12b (exec-g3). Fecha os três critérios sem dono.
 ## L8 — automação pede por ligação (exec-m2, 2026-12-25)
 
 - `server/host/peer-asks.ts`, `server/agent-links/reach.ts`, `server/host/mandate.ts` (`askPeer`, `mayAsk`), tela e ferramenta com "pode pedir a".

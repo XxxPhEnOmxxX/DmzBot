@@ -4,7 +4,7 @@ import type { Released } from "../../shared/agent-link.ts";
 import { isPersonKey } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import { defaultBotPerson } from "../../shared/default-bot.ts";
-import { appsReleased, classesReleased, MEMORY_SOURCE } from "../agent-links/apps.ts";
+import { appsReleased, classesReleased, MEMORY_SOURCE, needsAddresses } from "../agent-links/apps.ts";
 import { recipientsOf } from "../agent-links/recipients.ts";
 import type { LinkFacts } from "../agent-links/policy.ts";
 import { createReach, type ReachDeps } from "../agent-links/reach.ts";
@@ -88,13 +88,13 @@ export function linkFacts({ people, bot, manages, org, appHeld }: LinkFactsDeps)
       const coordinator = org?.read().coordinators.get(groupId);
       return coordinator !== undefined && botGroup(coordinator)?.id === groupId;
     },
-    // Apps to read, each one the person's own now, and their memory; the two Gmail writes, with Gmail and the addresses
-    // they may go to. Deleting is not released yet; files are judged when pointed and when copied (agent-links/files.ts).
+    // Apps to read, each one the person's own now, and their memory; the writes of those apps, with the addresses where
+    // one goes to somebody. Deleting is not released yet; files are judged when pointed and when copied (agent-links/files.ts).
     holds(id: string, released: Released): boolean {
       const classes = released.classes ?? [], recipients = released.recipients ?? [];
       if (classes.length || recipients.length) {
         const read = recipientsOf(recipients);
-        if (!classes.length || classesReleased(released).length !== classes.length || "refused" in read || !read.addresses.length) return false;
+        if (!classes.length || classesReleased(released).length !== classes.length || "refused" in read || needsAddresses(released) !== read.addresses.length > 0) return false;
       }
       const sources = (released.sources ?? []).filter((source) => source !== MEMORY_SOURCE), key = byId(id)?.key;
       const apps = appsReleased(released);

@@ -54,7 +54,9 @@ export interface LinkTurnsDeps {
   /** Tells who granted a shared bot's link that a request needed something the link does not release. */
   tellRefused?(person: string, params: { name: string; botId: string; what: string }): void;
   /** The line that tells the owner, in the link's conversation, what was just written through it. */
-  sayWrote(threadId: string, said: { from: string; cls: LinkClass; to: string; subject: string }): void;
+  sayWrote(threadId: string, said: { from: string; cls: LinkClass; app: LinkApp; to: string; guests: number; subject: string }): void;
+  /** Whether this bot confirms every send, which a link cannot answer. */
+  asksBeforeSending?(botId: string): boolean;
   /** The record of a write, without who it went to or what it said. */
   audit(entry: { actor: string; event: "agents.link-wrote"; target: string; details: Record<string, string | number> }): void;
   /** Text from the other end of a link is outside content in the conversation it lands in. */
@@ -174,7 +176,8 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
       if (linkIdOf(capability.threadId) === null) return null;
       const released = releases(capability.threadId);
       const own = released && released.person === capability.connectorsFor ? released : null;
-      const writes = own?.writes && { ...own.writes, classes: held(capability.threadId, capability.generation, own.writes.classes) };
+      const asks = own?.writes && deps.asksBeforeSending?.(capability.botId);
+      const writes = own?.writes && { ...own.writes, classes: held(capability.threadId, capability.generation, own.writes.classes), ...(asks ? { asksBeforeSending: true } : {}) };
       const refusal = relayRefusal(frame, own?.apps ?? [], writes);
       const call = refusal ? connectorCallFromFrame(frame) : null;
       if (call && call.kind !== "passthrough") {
@@ -189,9 +192,9 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
       const linkId = linkIdOf(capability.threadId), opened = deps.taskOf(capability.threadId)?.openedBy;
       if (linkId === null || !opened) return;
       const from = askedBy({ id: opened.botId, name: opened.name } as RosterMember);
-      for (const { cls, to, subject } of writesIn(frame)) {
-        deps.sayWrote(capability.threadId, { from, cls, to: to.join(", "), subject });
-        deps.audit({ actor: "system", event: "agents.link-wrote", target: linkId, details: { asker: opened.botId, action: cls, recipients: to.length } });
+      for (const { cls, app, to, subject } of writesIn(frame)) {
+        deps.sayWrote(capability.threadId, { from, cls, app, to: to.join(", "), guests: to.length, subject });
+        deps.audit({ actor: "system", event: "agents.link-wrote", target: linkId, details: { asker: opened.botId, action: cls, app, recipients: to.length } });
       }
     },
 
