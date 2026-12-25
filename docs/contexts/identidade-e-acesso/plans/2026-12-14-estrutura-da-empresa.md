@@ -1,6 +1,6 @@
 # Plano — Grupos de pessoas e de bots (2026-12-13-11)
 
-> **Emenda de 2026-12-25:** detalha as fatias que faltam (F5 a F10) e aplica Q831, Q835, Q836. O que ainda depende de decisão está marcado “pergunta Q853 a Q856” e não se implementa antes da resposta.
+> **Emenda de 2026-12-25:** detalha as fatias que faltam (F5 a F10) e aplica Q831, Q835, Q836. Q853 a Q856 respondidas em 2026-12-25 (usuário: “Todas recomendações”, transmitido pela sessão Chefe) e escritas nas fatias.
 >
 > **Aprovado em 2026-12-24** junto com a [spec](../specs/2026-12-14-estrutura-da-empresa.md) (usuário: “Prossiga com as recomendações”). Substitui o plano de 14/12, que não se executava. **F9:** o sim foi antecipado (Q831, 2026-12-25); vale só com as fatias anteriores na `main` e a prova item a item descrita na F9.
 
@@ -75,18 +75,22 @@ Marcas: **IDX** `server/index.ts`; **RP** `server/identity/route-permissions.ts`
 Depois da 13-14 L1 e L2: a regra de grupo entra como fonte na porta única de alcance que a L2 entrega. Nenhuma tabela, tela, ferramenta ou sala de ligação aqui.
 
 - **O que muda:** `server/{peer-roster,department-wall,chief-level,chief-of-staff,default-groups}.ts`, `server/host/{chief-rooms,personal-reach}.ts`, `server/app-settings/*` (ajuste de alcance), `shared/{bot-owner,department-reach}.ts`, tela de Grupos, ferramenta (ver “Ferramenta de grupo” abaixo), `server/index.ts` só ligação.
-- **Sala do grupo (ADR 0014, 3.1):** cada grupo tem uma sala mantida pelo servidor, lida pelos membros e responsáveis do momento; a memória dela é a camada de sala. Como hoje na sala de departamento (`ensureDepartmentDefaultGroup`, `server/default-groups.ts`): os bots da sala acompanham os do grupo; a regra “quem lê vê os dois bots” continua valendo. Quais bots entram e quando ela nasce: **pergunta Q853 (P1), pendente com o usuário**.
+- **Sala do grupo (ADR 0014, 3.1):** cada grupo tem uma sala mantida pelo servidor, lida pelos membros e responsáveis do momento; a memória dela é a camada de sala. Como hoje na sala de departamento (`ensureDepartmentDefaultGroup`, `server/default-groups.ts`): os bots da sala acompanham os do grupo; a regra “quem lê vê os dois bots” continua valendo. **Q853:** entram só os bots do próprio grupo (não os dos subgrupos); a sala nasce ao ser aberta pela primeira vez; grupo sem bot não tem sala.
 - **Testes vermelhos, nesta ordem:** (1) dois bots do mesmo grupo se alcançam e, de grupos diferentes, seguem os três valores do ajuste (Q699), sempre pela porta única; (2) bot sem grupo segue só a regra de leitores; (3) a sala do grupo é lida por membro e responsável, e quem sai do grupo deixa de lê-la na hora, também com stream aberto; (4) quem só tem `org.manage` não lê a sala; (5) bot movido sai da sala antiga e entra na nova; (6) o coordenador alcança o grupo e os de baixo dentro da autoridade do turno (ADR 0012); (7) mudar o ajuste sem administrador presente é recusado.
 - **Aceite:** pela tela e pela conversa se escolhe o coordenador e o ajuste; o mapa de quem alcança quem muda no turno seguinte; a sala aparece a quem é do grupo e some a quem sai.
 - **Não muda:** ligações entre agentes (13-14), bots sem grupo, o DmzBot pessoal (nunca em grupo).
 - **Testes que chamam sem importar:** `server/{department-access,departments,department-wall}.test.ts`, `server/department-wall.e2e.test.ts`, `server/handoff-in-my-folder.e2e.test.ts`, `server/host/handoff-sent.test.ts`, `server/identity/manager-opens-conversation.e2e.test.ts`, `server/chief-rooms.e2e.test.ts`.
 
-### Ferramenta de grupo, sob demanda (Q835)
+### Ferramenta de grupo, sob demanda (Q835, opção D)
 
-As operações novas de grupo (contexto na F6a2; coordenador na F5; padrões na F6a3) **não** entram no par `list_team_setup`/`propose_team_setup`: moram numa ferramenta carregada só quando o assunto é grupo, mostrada apenas a quem gerencia grupos. O teto de 800 bytes do par continua testado (`server/drivers/agents-catalog-wire.test.ts`, “costs who manages groups at most 800 bytes”; hoje 778 usados).
+Há motores que listam o esquema inteiro em todo turno (a marca de adiada é só do Claude com busca de ferramentas; a ponte vem desligada). Por isso **todas** as operações de grupo, inclusive as da F2 e da F4b, moram numa ferramenta pequena, `group_setup`, mostrada só a quem gerencia grupos:
 
-- **Como carregar, por motor:** no Claude, marca de adiada (`server/drivers/agents-claude-defer.ts`; custa só o nome); nos que usam a ponte, atrás de `find_tool`/`use_tool` (`server/drivers/agents-bridge.ts`). **Não conferido** se todo motor tem um dos dois; um motor que listasse o esquema inteiro em todo turno volta ao Chefe antes de entrar.
-- **PR:** bytes por turno e bytes do esquema carregado, medidos por motor nos goldens.
+- chamada **sem** `operations`: devolve o esquema das operações e os grupos; não muda nada;
+- chamada **com** `operations`: a mesma rota interna de antes, com o mesmo cartão, autoridade e recusas; não exige ter pedido o esquema antes;
+- o par `list_team_setup`/`propose_team_setup` volta exatamente ao tamanho sem grupos, e o teste do teto (`server/drivers/agents-catalog-wire.test.ts`) passa a afirmar isso;
+- **PR:** bytes antes e depois, sem grupos e com quem gerencia, com e sem adiamento. Se um modelo real acha a ferramenta: **não conferido**.
+
+As operações novas (contexto na F6a2, coordenador na F5, padrões na F6a3) entram nela.
 
 ### F6a2 — Contexto proposto pelo agente (Q788)
 
@@ -111,7 +115,7 @@ As operações novas de grupo (contexto na F6a2; coordenador na F5; padrões na 
 
 ### F6b — O que seguia o departamento
 
-Cada item troca a chave “nome do departamento” pelo id do grupo, sem converter dados antigos. O que desce pela árvore: **pergunta Q854 (P2), pendente com o usuário**.
+Cada item troca a chave “nome do departamento” pelo id do grupo, sem converter dados antigos. **Q854:** além de contexto e padrões, só a pausa desce pela árvore; memória de equipe, habilidades e computador são do próprio grupo.
 
 | Item | Arquivos | Comportamento | Teste vermelho |
 | --- | --- | --- | --- |
@@ -120,7 +124,7 @@ Cada item troca a chave “nome do departamento” pelo id do grupo, sem convert
 | Pausa | `server/host/bot-holds.ts`, `server/routes/bot-holds.ts` | pausar um grupo; o responsável pausa o seu | mensagem, rotina, webhook, passagem e sala recusam |
 | Computador | `server/team-computers.ts`, `server/routes/computers.ts` | um computador por grupo; destino explícito continua vencendo | bot no grupo usa o dele em “Auto” |
 | Atribuição de uso | `server/usage-attribution.ts` | o grupo do bot na hora do lançamento | mover o bot não muda linha já lançada |
-| Modelos de equipe | `server/{share,package-import}.ts`, `server/routes/share.ts`, `server/drivers/agents-share-tool.ts`, `src/lib/template-share.ts` | “bot ou departamento” vira “bot ou grupo”; importar cria o grupo, nunca grava contexto (ADR 0014, 3.6) | exportar um grupo leva só os bots dele; importar não cria acesso para ninguém |
+| Modelos de equipe | `server/{share,package-import}.ts`, `server/routes/share.ts`, `server/drivers/agents-share-tool.ts`, `src/lib/template-share.ts` | “bot ou departamento” vira “bot ou grupo”; importar cria o grupo, nunca grava contexto (ADR 0014, 3.6) | exportar um grupo leva só os bots dele, sem os subgrupos (Q855); importar não cria acesso para ninguém |
 
 - **Aceite:** cada item funciona pela tela e pela conversa onde hoje funciona com departamento. **Não muda:** quem pode cada ação além da troca de chave. Pergunta de bot sem dono, resumo diário e assumir execução alheia **não** passam ao responsável (Q836).
 - **Testes que chamam sem importar:** memória `server/{team-memory-integrity,trust-controls,no-dmz-cards}.e2e.test.ts`, `server/drivers/agents-{bridge,call,proxy}.test.ts`; pausa `server/{bot-pause,pause-all,room-quoted-replies}.e2e.test.ts`, `server/headless/fleet-operator.test.ts`, `server/identity/{automation-others-notices,headless-cli-commands,model-and-paused-room,routine-author-list}.e2e.test.ts`; computador `server/index-{3,4,8}.test.ts`, `server/{parallel-threads,computer-take-control,cloud-computer-auto-sleep,incidents}.e2e.test.ts`, `scripts/testing/{team-canvas-ui,team-computers-ui}.e2e.test.ts`; modelos `server/{share,team-package-skills}.e2e.test.ts`, `server/share-team-templates.test.ts`, `scripts/testing/{off-routes,route-permission}-ratchet.test.ts`.
@@ -151,6 +155,7 @@ A saída está decidida (Q705) e o sim foi **antecipado** (Q831), com duas condi
 
 - **O que muda:** saem `server/department-*.ts`, `server/routes/sidebar-sections.ts`, `shared/{departments,department-*}.ts`, diálogos `Department*` e `InterDepartment*`, catálogos, o `section` do `propose_team_setup`.
 - **Teste vermelho:** o teste item por item acima; um varredor que falha com `department`/`section` restante fora das exceções listadas com motivo.
+- **Chefe de departamento (Q856):** vira o coordenador do grupo, sem papel próprio.
 - **Depende:** 13-14 L10 (liga grupo→grupo com a sala dos responsáveis), sem a qual a coordenação entre departamentos não sai.
 - **Aceite:** nenhuma tela nem ferramenta cita departamento, e a lista item por item passa. **Não muda:** nada do que os grupos já fazem.
 
@@ -163,13 +168,6 @@ A saída está decidida (Q705) e o sim foi **antecipado** (Q831), com duas condi
 ## Efeitos e segurança
 
 Migração do `identity.db` para a v5 (aditiva); nenhum dado antigo convertido; nenhum serviço, dependência ou provedor real; exclusão só a da F9, de código, com aprovação explícita. Sem subagentes sem autorização.
-
-## Perguntas abertas desta emenda
-
-- **Q853 (P1, F5), pendente:** quais bots entram na sala do grupo e quando ela nasce. Recomendado: os bots do próprio grupo (não os dos subgrupos); nasce ao ser aberta pela primeira vez, como a de departamento hoje; grupo sem bot não tem sala.
-- **Q854 (P2, F6b), pendente:** o que desce pela árvore. Recomendado: só a pausa (e contexto e padrões, já decididos); memória, habilidades e computador são do próprio grupo.
-- **Q855 (P3, F6b), pendente:** modelo de um grupo leva os subgrupos? Recomendado: não; só os bots diretos.
-- **Q856 (P4, F9), pendente:** “chefe de departamento” vira o coordenador do grupo, sem papel próprio? Recomendado: sim.
 
 ## Verificação e entrega
 
