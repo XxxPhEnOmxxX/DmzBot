@@ -42,6 +42,11 @@ export function linksOfBot(links: readonly LinkView[], bot: { id: string }, ownA
   return links.filter((link) => link.side === "mine" && (at(link.from) || at(link.to)));
 }
 
+/** Whether a bot's panel, simple or Advanced, offers its Links page: there is a link to see, or who manages a shared
+ * bot may choose who asks it. */
+export const offersBotLinks = (state: AgentLinksState, bot: { defaultBot?: unknown }, manages: boolean | null): boolean =>
+  state.links.length + (state.outside?.length ?? 0) > 0 || (manages === true && !bot.defaultBot && state.status === "ready");
+
 const GROUP = { people: "agentLinks.group", "bots-coordinator": "agentLinks.groupCoordinator", "bots-all": "agentLinks.groupAllBots" } as const;
 
 export const endName = (end: LinkViewEnd): string =>
