@@ -11,6 +11,8 @@ export interface DataListRow {
   /** A mark beside the title ("This device", a state). */
   badge?: ReactNode;
   actions?: ReactNode;
+  /** The actions go under the text at any width: for a row with too many to stand beside it. */
+  stacked?: boolean;
   /** A round mark before the text, such as a person's initials. */
   leading?: ReactNode;
   /** Facts that line up across rows, after the text: at most two. */
@@ -98,7 +100,7 @@ export function DataList({ label, rows, empty, loading, flush = false, className
             );
           }
           return (
-            <li key={row.id} className={cn("flex min-h-[44px] flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:gap-4", side)}>
+            <li key={row.id} className={cn("flex min-h-[44px] flex-col gap-2 py-2.5", !row.stacked && "sm:flex-row sm:items-center sm:gap-4", side)}>
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-x-2 text-[14px] text-ink">
                   <span data-data-list-title dir="auto" className="min-w-0 break-words">{row.title}</span>

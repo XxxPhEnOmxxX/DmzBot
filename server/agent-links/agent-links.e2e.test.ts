@@ -439,5 +439,51 @@ describe("one person's agent asking another's through a link", () => {
     await turnWith("BOTS-REQUEST-TWO", (one) => !JSON.stringify(one.prompt).includes("Ana has Keeper counted"));
     leading.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("BOTS-REQUEST-TWO"));
+
+    // The web (L10b). The responsibles of the two groups read what was asked and answered; nobody else does, and the
+    // refusal does not say whether there is such a link.
+    const view = async (cookie: string, id: string) => ((await ok(cookie, "GET", "/api/agent-links")).links as ({ id: string } & Record<string, unknown>)[]).find((one) => one.id === id);
+    const read = (cookie: string, id: string) => server.answer("GET", `/api/agent-links/${id}/exchange`, cookie);
+    for (const cookie of [sam, rita]) {
+      await vi.waitFor(async () => {
+        const answer = await read(cookie, linkId);
+        expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+        expect(answer.body.entries).toEqual([{ at: expect.any(Number), request: "@Keeper BOTS-REQUEST-TWO: how many?", answer: expect.stringContaining("reply to:") }]);
+      }, { timeout: 40_000, interval: 200 });
+    }
+    const nothing = await read(ana, "nothing-there");
+    for (const cookie of [ana, owner]) expect(await read(cookie, linkId)).toMatchObject({ status: nothing.status, body: nothing.body });
+    expect(nothing.status).toBe(403);
+    expect(await view(sam, linkId)).toMatchObject({ exchange: true, actions: ["limit", "pause", "end"], from: { groupId: buying, scope: "bots-coordinator" } });
+    expect(await view(owner, linkId)).not.toHaveProperty("exchange");
+    expect((await view(ana, linkId))?.actions).toBeUndefined();
+
+    const post = (cookie: string, path: string, body: unknown = {}) => server.answer("POST", `/api/agent-links${path}`, cookie, {}, body);
+    expect((await post(ana, `/${linkId}/limit`, { rounds: 2 })).status).toBe(403);
+    expect((await post(sam, `/${linkId}/limit`, { rounds: 2 })).status).toBe(200);
+    expect(await view(sam, linkId)).toMatchObject({ rounds: 2 });
+    expect((await post(rita, `/${linkId}/end`)).status).toBe(200);
+
+    // Combined again on the web: who leads the asking group asks, who leads the asked one accepts.
+    const both = { fromGroup: buying, toGroup: stocking };
+    expect((await post(ana, "", both)).status).toBe(403);
+    expect((await post(sam, "", { fromGroup: buying, toGroup: "no-such-group" })).status).toBe(403);
+    expect((await post(sam, "", { ...both, allBots: true })).status).toBe(200);
+    expect((await post(sam, "", { ...both, allBots: true })).status).toBe(409);
+    const again = ((await ok(rita, "GET", "/api/agent-links")).links as { id: string; standing: unknown; actions?: string[]; to: { scope?: string } }[]).find((one) => one.to.scope === "bots-all")!;
+    expect(again).toMatchObject({ standing: { status: "pending" }, actions: ["accept", "limit", "pause", "end"] });
+    expect((await post(sam, `/${again.id}/accept`)).status).toBe(403);
+    expect((await post(rita, `/${again.id}/accept`)).status).toBe(200);
+    expect(await view(sam, again.id)).toMatchObject({ standing: { status: "active" } });
+
+    // Between people's agents no route combines anything, whoever asks and however the installation approves.
+    await ok(owner, "PUT", "/api/agent-links/settings", { policy: "admin" });
+    setLink({ id: "people-web", from: { kind: "person", id: ids.bruno }, to: { kind: "person", id: ids.ana }, requestedBy: ids.bruno, state: "pending", grantedBy: null });
+    for (const [cookie, action, body] of [[bruno, "accept", {}], [ana, "accept", {}], [owner, "approve", {}], [bruno, "limit", { rounds: 2 }], [owner, "limit", { rounds: 2 }]] as const) {
+      expect((await post(cookie, `/people-web/${action}`, body)).status, `${action}`).toBe(403);
+    }
+    expect((await view(bruno, "people-web"))?.actions).toBeUndefined();
+    expect((await view(owner, "people-web"))?.actions).toBeUndefined();
+    await ok(owner, "PUT", "/api/agent-links/settings", { policy: "owners" });
   }, 240_000);
 });
