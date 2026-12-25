@@ -132,13 +132,13 @@ export function createPublishedApps(deps: PublishedAppsDeps) {
     return null;
   }
 
-  /** An owner-only page's link goes to the person who published it; the card stays, to be taken down by whoever may. */
+  /** A page's own link goes to the person who published it; the card stays, to be taken down by whoever may. */
   function pageEntries(auth: RequestAuth): Entry[] {
     const viewer = auth.kind === "session" ? personKey(auth.session) : null;
     const names = new Map(deps.bots().map((bot) => [bot.id, bot.name]));
     return deps.pages().map((page) => ({
-      app: { id: `page-${page.pageId}`, source: "page" as const, title: page.title || page.pageId, url: page.visibility !== "owner" || (viewer && page.person === viewer) ? page.url : "", bot: { id: page.botId, name: names.get(page.botId) ?? "" },
-        publishedAt: page.updatedAt, access: page.visibility === "owner" ? "owner" as const : "link" as const },
+      app: { id: `page-${page.pageId}`, source: "page" as const, title: page.title || page.pageId, url: viewer && page.person === viewer ? page.url : "", bot: { id: page.botId, name: names.get(page.botId) ?? "" },
+        publishedAt: page.updatedAt, access: "owner" as const },
       threads: () => page.cards.map((card) => card.threadId).reverse(),
       needsThread: true,
       remove: async (auth: RequestAuth) => ((await deps.unpublishPage(page.pageId, auth.kind === "session" ? personKey(auth.session) : undefined)).status === 200 ? null : "failed"),

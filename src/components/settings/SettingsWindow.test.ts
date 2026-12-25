@@ -56,11 +56,11 @@ const render = (section: AppSettingsSection = fixture.section) => { fixture.sect
 const navPages = (html: string) => [...html.matchAll(/data-settings-page="([a-z]+)"/g)].map((match) => match[1]);
 
 describe("the Settings window", () => {
-  const SIMPLE_NAV = ["overview", "devices", "ai", "vault", "usage", "transfer", "groups", "features", "account", "app", "appearance", "privacy"];
+  const SIMPLE_NAV = ["overview", "devices", "ai", "vault", "usage", "transfer", "groups", "security", "features", "account", "app", "appearance", "privacy"];
   const SIMPLE_PEOPLE: Array<[string, () => void]> = [
     ["a person in a browser", () => { vi.stubGlobal("window", {}); }],
   ];
-  it.each(SIMPLE_PEOPLE)("shows Simple's twelve entries for %s", (_who, set) => {
+  it.each(SIMPLE_PEOPLE)("shows Simple's thirteen entries for %s", (_who, set) => {
     set();
     fixture.advanced = false;
     expect(navPages(render("overview"))).toEqual(SIMPLE_NAV);
