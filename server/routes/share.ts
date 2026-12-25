@@ -1,5 +1,5 @@
 // Templates over HTTP (the department Share modal, the chat card, Import) and behind the bots' `share` tool.
-import { unitName } from "../unit-access.ts";
+import { unitStructure, unitName } from "../unit-access.ts";
 import { botEditor, editorOf } from "../host/automation-authority.ts";
 import type { ServerResponse } from "node:http";
 import { realpathSync } from "node:fs";
@@ -374,7 +374,9 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots" | "routin
     const department = body.department === true;
     const section = ctx.bot.section?.trim() ?? "";
     const group = ctx.bot.unitId;
-    if (department && (!ctx.bot.chiefOfStaff || (!section && !group))) return reply(403, "Only a department's Chief of Staff can share the department. Share yourself instead, or ask the person to use the department's Share.");
+    // A group's coordinator shares its group (ADR 0033); what the turn's person may export is still asked before this.
+    const coordinator = group !== undefined && unitStructure()?.coordinators?.get(group) === ctx.bot.id;
+    if (department && !coordinator && (!ctx.bot.chiefOfStaff || (!section && !group))) return reply(403, "Only a group's coordinator or a department's Chief of Staff can share the team. Share yourself instead, or ask the person to use Share there.");
     try {
       if (body.action === "export") {
         // A Chief in a group shares that group's bots, as a Chief outside one shares the department's.

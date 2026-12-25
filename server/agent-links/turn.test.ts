@@ -17,9 +17,10 @@ function world(over: Partial<LinkTurnsDeps> = {}) {
   const respond = vi.fn(async () => "answered" as const);
   const marks: Array<[string, unknown]> = [];
   const decisions: unknown[] = [];
-  const wrote: unknown[] = [], audits: unknown[] = [];
+  const wrote: unknown[] = [], audits: unknown[] = [], refusedUses: unknown[] = [];
   const deps: LinkTurnsDeps = {
     sayWrote: (threadId, said) => void wrote.push([threadId, said]),
+    sayRefused: (threadId, what) => void refusedUses.push([threadId, what]),
     audit: (entry) => void audits.push(entry),
     tasks: () => tasks as never,
     taskOf: (threadId) => tasks.find((task) => task.threadId === threadId) as never,
@@ -44,7 +45,7 @@ function world(over: Partial<LinkTurnsDeps> = {}) {
     now: () => 100,
     ...over,
   };
-  return { turns: createLinkTurns(deps), tasks, started, log, respond, marks, decisions, wrote, audits };
+  return { turns: createLinkTurns(deps), tasks, started, log, respond, marks, decisions, wrote, audits, refusedUses };
 }
 
 const ask = { from: ana, target: bruno, fromThreadId: "mine", generation: "g1", mode: "consult" as const, room: false, files: 0 };
@@ -213,6 +214,23 @@ describe("the apps a link's conversation may read", () => {
     stands = true;
     now = released({ released: {} });
     expect(at.turns.releases("t1")).toBeNull();
+  });
+
+  // The network's count and each request's history read these two (2026-12-13-14).
+  it("count each app use refused on the link and say it in the conversation, by the tool's name alone", () => {
+    const at = releasing(() => released({ grantedBy: "bruno" }));
+    const capability = { threadId: "t1", botId: "bruno-bot", generation: "g7", connectorsFor: "p_bruno" };
+    const run = (slug: string) => ({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: slug, arguments: { title: "PLANTED-TITLE" } }] } } });
+    at.turns.appRefusal(capability, run("GOOGLECALENDAR_EVENTS_LIST"));
+    expect(at.refusedUses).toEqual([]);
+    expect(at.log.record).not.toHaveBeenCalled();
+    at.turns.appRefusal(capability, run("GOOGLECALENDAR_CREATE_EVENT"));
+    expect(at.refusedUses).toEqual([["t1", "GOOGLECALENDAR_CREATE_EVENT"]]);
+    expect(at.log.record).toHaveBeenCalledExactlyOnceWith({
+      at: 100, type: "gate-refused", subject: { kind: "link", id: "l1" }, responsible: "p_bruno", runId: "g7", threadId: "t1",
+      tool: "GOOGLECALENDAR_CREATE_EVENT", reason: "outside-link", needsAttention: true,
+    });
+    expect(JSON.stringify([at.refusedUses, at.log.record.mock.calls])).not.toContain("PLANTED");
   });
 
   it("are the only thing its bridge may reach, and a refusal is on record", () => {
