@@ -84,7 +84,7 @@ describe("computers on the team canvas", () => {
 describe("map computers in the renderer", () => {
   const computers: MapComputer[] = [
     { id: "ada", kind: "bot", name: "Ada", botIds: ["ada"], state: "working" },
-    { id: "computer_t", kind: "team", name: "Shared", section: "Ops", botIds: ["ben", "cy"], state: "idle" },
+    { id: "computer_t", kind: "team", name: "Shared", general: true, botIds: ["ben", "cy"], state: "idle" },
   ];
 
   it("sends a bot's live frames to its own computer, else to the shared one it uses", () => {
@@ -94,7 +94,7 @@ describe("map computers in the renderer", () => {
   });
 
   it("picks the computers a team draws", () => {
-    const team = teamComputersFor("Ops", ["ben", "cy", "ada"], computers);
+    const team = teamComputersFor("", ["ben", "cy", "ada"], computers);
     expect([...team.own]).toEqual([["ada", "ada"]]);
     expect(team.team).toEqual({ id: "computer_t", botIds: ["ben", "cy"] });
     expect(teamComputersFor("Research", ["zed"], computers)).toEqual({ own: new Map() });
