@@ -20,6 +20,9 @@ export interface BotAccessFields {
   access?: BotAccess;
   /** Team Cloud only: what the person this copy was sent to may do with the bot. */
   yourAccess?: BotAccessLevel;
+  /** Server mode only, on the copy of who answers for the bot's group and on no other: they manage this bot, so the screen
+   * offers its settings as it would to who manages bots, short of what reaches past the bot. */
+  yourManage?: true;
   /** Team Cloud only, on everyone's copy: only the people added, whoever looks after the bot and the admins see it, so
    * its shared chats reach no further. */
   onlyPeopleAdded?: true;

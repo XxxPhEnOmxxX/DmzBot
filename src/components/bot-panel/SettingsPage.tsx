@@ -11,7 +11,7 @@ import { CALL_MODES, callModeHint, effectiveCallMode, setCallMode, useCallMode, 
 import { callCapabilityHelp } from "@/lib/call-capability";
 import { listensHere, missingListenKey, speechBridge } from "@/lib/speech";
 import { requestNotificationPermission } from "@/lib/notify";
-import { useCan } from "@/lib/use-permission";
+import { useManagesBot } from "@/lib/use-manages-bot";
 import { currentTaskBot, type Bot } from "@/state/store";
 import type { ApprovalMode } from "../../../shared/approval-mode";
 import { BOT_PROFILE_LIMITS } from "../../../shared/bot-profile";
@@ -30,6 +30,7 @@ import { CheckWorkSetting } from "../bot-settings/CheckWorkSetting";
 import { PackageProvenance } from "../bot-settings/PackageProvenance";
 import { REPLY_STYLE_LABELS } from "../bot-settings/ReplyStyleField";
 import { PersonAccessSection, useShowsPersonAccess } from "../bot-settings/PersonAccessSection";
+import { BotGroup } from "@/identity/BotGroups";
 import { BotNetworkAllow, useBotNetwork } from "../bot-settings/BotNetworkAllow";
 import { useShowsBotVault, VaultSettings } from "../VaultSettings";
 import { useBotApps } from "../bot-settings/useBotApps";
@@ -70,7 +71,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
   const storedCallMode = useCallMode();
   const slackUrl = useSlackManagementUrl(bot.id);
   const showsPersonAccess = useShowsPersonAccess(), network = useBotNetwork(bot.id);
-  const canManageBots = useCan("bots.manage");
+  const canManageBots = useManagesBot(bot);
   const actions = useBotActions(bot);
   const thread = useShownThread(bot);
   const openComputer = useOpenComputer(bot);
@@ -259,6 +260,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
             {showsPersonAccess && (
               <PopupSection data-popup-section="visibility" title={t("botSettings.personAccess.title")}><PersonAccessSection bot={bot} /></PopupSection>
             )}
+            {manages && <BotGroup botId={bot.id} />}
           </>,
         };
       case "check-work":
