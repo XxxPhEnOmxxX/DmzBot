@@ -11284,7 +11284,17 @@
       "server.org.defaultsProfile": "b2503815de026610ba97266438ed2bcf5f0d428cc31b0c7a1e9d61d1710f5fce",
       "server.org.defaultsSoul": "4de0bc28403b50de43aae68b271665da5d06c83c512da165d8f98ede5aec17fe",
       "server.org.failed.defaultsChanged": "e39d7f009f93a05084444b42ccbd8a5ea420ad2e854e3f1a16854ab0bd99b5ea",
-      "agentLinks.app.memory": "c3963aedaac6c83c04cf8fb997b479c61e66b3caeecfadd2f2d4bd5b0aef1778"
+      "agentLinks.app.memory": "c3963aedaac6c83c04cf8fb997b479c61e66b3caeecfadd2f2d4bd5b0aef1778",
+      "org.bots.gains": "7a55819ad0db6f4344c5bc2cc8b1dcf44412825c791d1fe0dc5beaddaeca4fa0",
+      "org.resources.title": "c5e47b9dd507424b64129f48a5c2b7b2612d0977eb0d3b334535e679c43bf1f2",
+      "org.resources.hint": "79142d7655926fefa5da4e6400f490e4fb5dce5affa43072dfebb0d1570bdf29",
+      "org.resources.none": "c8e3acd9133085864885f05fa30c867a4712db5a6edc8d3b893e1b5b520cfe12",
+      "org.resources.from": "fe25493f12729f804ac708a73af91c17a6cf97dd4c9f3fe38574fb6bb8a611c1",
+      "org.resources.app": "2bbd1ec2197d09c25bbe09ee11f1d6e7d84e3bc37acf4f57478ec1133a9ed6d0",
+      "org.resources.server": "d938c8168e3acbba8c9bc7f55dfec4cc5a3cd2a5891778b6605112f43167c8dd",
+      "release.theseAndGroups": "109dd4a7273e458e153d6a488615022a35c97cd6331ca63bce6d27d912312d69",
+      "release.usedByGroup": "ca2cf270ee141795cc1e983a6a365110a6aec794acc311725da1f9bafa6a1b87",
+      "release.usedByMixed": "738fefd01506009fb1e8e58261b60003cd5cace1c78938ffd40cf3c50d39687d"
     }
   }
 }

@@ -8,8 +8,12 @@ import { api } from "@/state/store";
 export interface ReleaseState {
   all: boolean;
   bots: string[];
+  /** Released to whole groups; absent where none is. */
+  groups?: string[];
+  /** The bots that get it by way of one of those groups, as the server says. */
+  through?: string[];
 }
-export type ReleaseChoice = { scope: "all" } | { scope: "none" } | { scope: "bots"; bots: string[] };
+export type ReleaseChoice = { scope: "all" } | { scope: "none" } | { scope: "bots"; bots: string[]; groups?: string[] };
 export type Grants = Record<string, ReleaseState>;
 
 /** The server keys an app by its canonical slug ("x" is Composio's "twitter"). */
@@ -21,7 +25,7 @@ export const appResourceOf = (slug: string): ResourceKey => {
 /** Nothing read is nothing released. */
 export const releasedTo = (grants: Grants | null, resource: ResourceKey, botId: string): boolean => {
   const state = grants?.[resource];
-  return Boolean(state && (state.all || state.bots.includes(botId)));
+  return Boolean(state && (state.all || state.bots.includes(botId) || state.through?.includes(botId)));
 };
 
 let cached: { grants: Grants | null; error: boolean } = { grants: null, error: false };
@@ -54,7 +58,7 @@ export function loadGrants(): Promise<void> {
   return inflight;
 }
 
-export async function saveRelease(resource: ResourceKey, choice: ReleaseChoice): Promise<{ takesEffect?: "now" | "next-turn" }> {
+export async function saveRelease(resource: ResourceKey, choice: ReleaseChoice): Promise<{ takesEffect?: "now" | "next-turn"; through?: string[] }> {
   const at = resource.indexOf(":");
   const answer = await api(`/api/resource-grants/${resource.slice(0, at)}/${encodeURIComponent(resource.slice(at + 1))}`, {
     method: "PUT", body: JSON.stringify(choice),
@@ -62,8 +66,9 @@ export async function saveRelease(resource: ResourceKey, choice: ReleaseChoice):
   // A read that started before this save would bring the old answer back.
   generation += 1;
   inflight = null;
-  set({ grants: { ...cached.grants, [resource]: { all: Boolean(answer.all), bots: answer.bots ?? [] } }, error: false });
-  return answer.takesEffect ? { takesEffect: answer.takesEffect } : {};
+  const state: ReleaseState = { all: Boolean(answer.all), bots: answer.bots ?? [], ...(answer.groups ? { groups: answer.groups, through: answer.through ?? [] } : {}) };
+  set({ grants: { ...cached.grants, [resource]: state }, error: false });
+  return { ...(answer.takesEffect ? { takesEffect: answer.takesEffect } : {}), ...(state.through ? { through: state.through } : {}) };
 }
 
 /** One bot's answer, readable by whoever can see the bot: names and whether each is released to it. */

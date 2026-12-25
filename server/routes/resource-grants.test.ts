@@ -79,9 +79,9 @@ describe("who may use each resource of the company", () => {
 
   it("releases to groups beside bots, keeps them when the choice doesn't name groups, and clears them with nobody", async () => {
     const { grants, put, get } = await serve();
-    expect((await put("/api/resource-grants/mcp/crm", { scope: "bots", bots: ["a"], groups: ["sales", "support"] })).body)
-      .toEqual({ resource: "mcp:crm", all: false, bots: ["a"], groups: ["sales", "support"] });
-    expect((await get("/api/resource-grants")).body).toEqual({ grants: { "mcp:crm": { all: false, bots: ["a"], groups: ["sales", "support"] } } });
+    expect((await put("/api/resource-grants/mcp/crm", { scope: "bots", bots: ["a"], groups: ["sales", "support"], through: [] })).body)
+      .toEqual({ resource: "mcp:crm", all: false, bots: ["a"], groups: ["sales", "support"], through: [] });
+    expect((await get("/api/resource-grants")).body).toEqual({ grants: { "mcp:crm": { all: false, bots: ["a"], groups: ["sales", "support"], through: [] } } });
     expect((await put("/api/resource-grants/mcp/crm", { scope: "bots", bots: ["b"] })).body).toMatchObject({ bots: ["b"], groups: ["sales", "support"] });
     expect((await put("/api/resource-grants/mcp/crm", { scope: "bots", bots: ["b"], groups: ["sales"] })).body).toMatchObject({ groups: ["sales"], takesEffect: "now" });
     expect((await put("/api/resource-grants/mcp/crm", { scope: "none" })).body).toEqual({ resource: "mcp:crm", all: false, bots: [], takesEffect: "now" });
@@ -113,6 +113,15 @@ describe("who may use each resource of the company", () => {
   it("says nothing is releasable when the apps cannot be listed", async () => {
     const { put } = await serve({ connectedApps: async () => { throw new Error("down"); } });
     expect((await put("/api/resource-grants/app/gmail", { scope: "all" })).status).toBe(502);
+  });
+});
+
+describe("who gets it through a group", () => {
+  it("is told apart from the bots released by name, on the list and on the answer to a choice", async () => {
+    const { grants, put, get } = await serve();
+    grants.readGroupsWith({ botIds: () => ["a", "b"], lineOf: (id) => (id === "b" ? ["sales"] : []), nameOf: (id) => id });
+    expect((await put("/api/resource-grants/mcp/crm", { scope: "bots", bots: [], groups: ["sales"] })).body).toMatchObject({ groups: ["sales"], through: ["b"] });
+    expect((await get("/api/resource-grants")).body).toEqual({ grants: { "mcp:crm": { all: false, bots: [], groups: ["sales"], through: ["b"] } } });
   });
 });
 

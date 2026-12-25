@@ -48,7 +48,7 @@ it("releases a server and opens an address only after the person answers their c
       expect(await api("POST", `/api/threads/${iris.threadId}/respond`, { requestId: card.requestId, behavior: "allow" })).toMatchObject({ result: { state: "applied" } });
       await expect.poll(async () => (await api("GET", "/api/bots")).bots.every((bot: any) => !bot.busy), { timeout: 20_000 }).toBe(true);
     }
-    expect((await api("GET", "/api/resource-grants")).grants).toEqual({ "mcp:notes": { all: false, bots: [iris.id], groups: [sales] } });
+    expect((await api("GET", "/api/resource-grants")).grants).toEqual({ "mcp:notes": { all: false, bots: [iris.id], groups: [sales], through: [] } });
     expect((await api("GET", "/api/agent-addresses")).entries).toEqual([{ use: "mcp", address: "http://10.20.30.40:8000", addresses: ["10.20.30.40"] }]);
   } finally {
     await fixture.close();
