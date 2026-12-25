@@ -272,7 +272,6 @@ describe("per-department coordination helpers", () => {
 
   it("filters departmentMeta for restricted members", () => {
     const meta: DepartmentMetaSnapshot = {
-      defaults: { Engineering: { approvalMode: "ask" }, Finance: { approvalMode: "auto" } },
       coordination: normalizeDepartmentCoordination({
         reach: "chiefs",
         enabled: true,
@@ -282,7 +281,6 @@ describe("per-department coordination helpers", () => {
       ruleFloor: "closed",
     };
     const filtered = filterDepartmentMeta(meta, new Set(["Engineering", "Design"]));
-    expect(Object.keys(filtered.defaults ?? {})).toEqual(["Engineering"]);
     expect(filtered.coordination.links).toEqual([["Design", "Engineering"]]);
     expect([filtered.coordination.reach, filtered.ruleFloor], "someone who sees some departments sees the team's rule").toEqual(["chiefs", "closed"]);
   });
@@ -440,7 +438,7 @@ describe("cross-department visibility & SSE frame filtering", () => {
         kind: "departmentMeta",
         departmentMeta: {
           ...meta,
-          defaults: { Engineering: { approvalMode: "ask" }, Design: { approvalMode: "auto" } },
+          coordination: { enabled: true, mode: "all", links: [["Engineering", "Design"], ["Engineering", "Finance"]] },
         },
       },
       { visible: engVisible, webhook: () => undefined, freshBot: () => undefined, freshGroup: () => undefined },
@@ -448,6 +446,6 @@ describe("cross-department visibility & SSE frame filtering", () => {
     );
     expect(frame?.kind).toBe("departmentMeta");
     const filteredMeta = frame?.departmentMeta as DepartmentMetaSnapshot | undefined;
-    expect(Object.keys(filteredMeta?.defaults ?? {}), "a department named only by its defaults is filtered too").toEqual(["Engineering"]);
+    expect(filteredMeta?.coordination.links, "no link to a department they do not see").toBeUndefined();
   });
 });

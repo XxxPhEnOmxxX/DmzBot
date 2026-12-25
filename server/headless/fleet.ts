@@ -182,9 +182,8 @@ async function deleteBots(ctx: VerbContext, client: HeadlessClient, selection: S
 async function pauseBots(ctx: VerbContext, client: HeadlessClient, selection: Selection, paused: boolean): Promise<VerbOutcome> {
   const verb = paused ? "pause" : "resume";
   const bodies = selection.kind === "all" ? [{ kind: "all", paused }]
-    : selection.kind === "team" ? [{ kind: "department", id: selection.team, paused }]
     : selection.bots.map((bot) => ({ kind: "bot", id: bot.id, paused }));
-  const what = selection.kind === "all" ? "every bot, the ones made later too" : selection.kind === "team" ? `the ${selection.team} team, its bots made later too` : selection.bots.map((bot) => bot.name).join(", ");
+  const what = selection.kind === "all" ? "every bot, the ones made later too" : selection.kind === "team" ? `the ${selection.team} team` : selection.bots.map((bot) => bot.name).join(", ");
   if (ctx.flags["dry-run"] === true) {
     return { result: { ok: true, dryRun: true, action: verb, requests: bodies }, exitCode: EXIT.done, human: [`Would ${verb} ${what}. Nothing was changed (--dry-run).`] };
   }
@@ -195,7 +194,7 @@ async function pauseBots(ctx: VerbContext, client: HeadlessClient, selection: Se
     exitCode: EXIT.done,
     human: paused
       ? [`Paused ${what}${stopped ? `, and stopped ${plural(stopped, "conversation")} that ${stopped === 1 ? "was" : "were"} working` : ""}. A pause lasts across restarts: dmzbot bots resume ${selection.kind === "all" ? "--all" : selection.kind === "team" ? `--team "${selection.team}"` : "NAME"} undoes it.`]
-      : [`Resumed ${what}. A bot or team paused on its own stays paused.`],
+      : [`Resumed ${what}. A group paused on the Groups page stays paused.`],
   };
 }
 

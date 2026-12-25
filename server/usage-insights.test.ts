@@ -24,7 +24,7 @@ describe("summarizeInsights", () => {
     expect(insights.models.map((entry) => entry.key)).toEqual(["model:claudeAgent/claude-sonnet-5-5", "model:codex/gpt-5.5-codex"]);
     expect(insights.hours[2]![1]! + insights.hours[2]![8]!).toBe(2);
     expect(insights.routines.map((entry) => entry.key)).toEqual(["manual"]);
-    expect(insights.departments.map((entry) => entry.key)).toEqual(["department:"]);
+    expect(insights.groups.map((entry) => entry.key)).toEqual(["unit:"]);
   });
 
   it("uses hours for a single day and never counts a turn with no price as free", () => {

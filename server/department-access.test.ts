@@ -53,7 +53,6 @@ describe("changing a department takes bots.manage", () => {
   const editable = new Set<string>(), moves: Array<[string, string[], string[]]> = [];
   const deps = (): SidebarSectionRouteDeps => ({
     store: { sections: ["Sales", "Support"], bot: () => undefined, updateTeamMembers: (section: string, add: string[], remove: string[]) => { moves.push([section, add, remove]); return { ok: true, bots: [] }; } } as unknown as SidebarSectionRouteDeps["store"],
-    teamComputers: {} as SidebarSectionRouteDeps["teamComputers"],
     maxBots: 100,
     assertTeamComputerChangeIdle: () => {},
     wireBot: (record) => record as never,
@@ -76,6 +75,11 @@ describe("changing a department takes bots.manage", () => {
       ["POST", "/api/sidebar-sections"], ["PUT", "/api/sidebar-sections"], ["POST", "/api/team-memory"]] as const) {
       expect(routeRule(method, path), `${method} ${path}`).toBe("bots.manage");
     }
+  });
+
+  it("has no department defaults to save any more: a new bot takes its group's", async () => {
+    const reply = await callRoute(createSidebarSectionRoutes(deps()), { method: "PUT", path: "/api/sidebar-sections/defaults?section=Sales", auth: session(LEO, "admin"), body: { approvalMode: "auto" } });
+    expect(reply.status).toBe(404);
   });
 
   it("has no people list to save any more, for an admin either", async () => {

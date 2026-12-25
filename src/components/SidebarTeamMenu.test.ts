@@ -82,7 +82,7 @@ describe("a department's menu", () => {
     fixture.admin = true;
     fixture.state = { bots: [opsBot("ada", true)], groups: [] };
     full();
-    expect(rows()).toEqual(["Add bots", "Rename department", "Settings for all bots…", "Pause department", "Mark all as read", "Save as template…", "—", "Delete department"]);
+    expect(rows()).toEqual(["Add bots", "Rename department", "Settings for all bots…", "Mark all as read", "Save as template…", "—", "Delete department"]);
   });
 
   it("offers Move up and Move down only when the caller passes them", () => {
@@ -99,7 +99,7 @@ describe("a department's menu", () => {
     fixture.state = { bots: [opsBot("ada", true)], groups: [] };
     full();
     const items = [...host.querySelectorAll<HTMLButtonElement>("[role=menuitem]")];
-    expect(items.length).toBe(7);
+    expect(items.length).toBe(6);
     for (const item of items) {
       expect(item.className.split(" ")).toContain("[&>svg]:shrink-0");
       expect(item.querySelector(":scope > svg")).not.toBeNull();
