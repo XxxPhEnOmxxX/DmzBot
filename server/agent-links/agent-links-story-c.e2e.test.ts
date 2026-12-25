@@ -75,7 +75,7 @@ describe("story (c): two agents that work alone ask each other", () => {
       `await import(${JSON.stringify(pathToFileURL(join(process.cwd(), "server/testing/fake-claude-cli.ts")).href)});`,
     ].join("\n"), { mode: 0o700 });
     await ok(owner, "PATCH", "/api/instances/claude", { cli: wrapper });
-    paulo = server.cookieFor(["bots.trust", "webhooks.create", "webhooks.edit"]);
+    paulo = server.cookieFor(["bots.trust", "webhooks.create"]);
     rita = server.cookieFor([]);
     const id = async (cookie: string) => ((await ok(cookie, "GET", "/api/identity/me")).person as { id: string }).id;
     const warehouse = ((await ok(owner, "POST", "/api/org/units", { name: "Warehouse" })).unit as { id: string }).id;
