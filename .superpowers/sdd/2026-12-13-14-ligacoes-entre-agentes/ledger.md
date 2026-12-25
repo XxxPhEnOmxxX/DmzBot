@@ -63,3 +63,8 @@
 - Fonte `memory` em `server/agent-links/apps.ts`; `ownerMemory` e `memoryNotesOptions` em `turn.ts`; `topics: false` em `memoryNotesPrompt`; aviso `chat.notice.linkMemory`.
 - Teste vermelho antes: 2 casos de `turn.test.ts`, 2 de `tool.test.ts`, 1 de `agent-link-facts.test.ts`, e2e em `agent-links.e2e.test.ts` e 1 de `view.test.ts`.
 - Catálogo: mesmos bytes (texto da `agent_link` compensado). Limite: tópicos não entram.
+
+## Correção — índice de tópicos em turno confinado (2026-12-25)
+
+- `server/index.ts` passa `topics: false` a todo turno cercado (`apiFenced`); `memoryNotesOptions` da L6e saiu.
+- Teste vermelho antes: `bot-api.e2e.test.ts` (o prompt mandava usar `session_search`) e `agent-links.e2e.test.ts` (nome de tópico no prompt).
