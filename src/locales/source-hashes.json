@@ -11368,7 +11368,21 @@
       "externalAgents.generate": "3dbb721a37ee99345868bc9b351e35b29aa287e0ffc711df16477ada3205345c",
       "externalAgents.actionFailed": "d010a8621f3358d1491856e8ce9da938f4e64d596f8fbdd240ee36b3972485c0",
       "server.automations.pending.title": "989d543a677755164d59b8be77546063587f33aca726699bf717f1ac9857618d",
-      "server.automations.pending.what": "f7dc04adeeb1e91b348642396a8c656edc3c1713a7d83fed210fe005aabe002e"
+      "server.automations.pending.what": "f7dc04adeeb1e91b348642396a8c656edc3c1713a7d83fed210fe005aabe002e",
+      "canvas.view.groups": "39bbb719fa2b9d2251039cbf2cd072e1120a414278263e2f11d99af0236c4262",
+      "canvas.view.label": "e6565cb811a7df62be5aba3ec66362f87ba2765a048fa7f080b665b2defaceae",
+      "canvas.view.map": "be176b0015c424b78e9f343f8bc3014a7a701cc2eb9000b6acbc04d67dbecb8f",
+      "templateImport.newGroup": "e076d556b3dfeaeae4f0fa528d915c045203650bf1dc5fa178402ec26ffa58f5",
+      "templateImport.noGroup": "016409a9a9fdddd2a6df73dc437704d092ef8e6754f956acfd2aebe628f2256b",
+      "templateImport.brief": "63a9c28669885aa3696de82db15a0188cbe107715ee1a945666c73d059fbcc38",
+      "templateImport.useBrief": "672ef994d5f0c276b09fc80e787e1c3484b650239c977e870c15155cdc562bc3",
+      "templateImport.briefLeftOut": "9c8b3843f2e1cc957e9ce0de201828290dfeb3123ad5aea0a930e1072e27d0c4",
+      "templateImport.makeCoordinator": "efd79da367df6ebc2f6094f03226e0e570518ac2fc2e550a4138616845146c21",
+      "templateImport.addedLoose": "21d29864fe50811283312c2d36b66251c5b9164fdff223a6bd1fff26679475cd",
+      "agentLinks.outside": "25439e92ea02beceec3692f23e8571cb619c390ad5610e2a52063aa2cd654e79",
+      "agentLinks.outsideNote": "1c9b62ec4856dc89fd0d8177060b05482d6eb834a023a5c6a29f805718abe405",
+      "agentLinks.outsideApi": "b5b9a30456382cbc64dcd0eaeafa131023151f5d5d8993a67b4fe8ca7d44cf50",
+      "agentLinks.outsideStopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b"
     }
   }
 }

@@ -296,13 +296,16 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
         id: unit.id,
         name: unit.name,
         /** Moves the imported bots in, once they are all here. */
-        take(botIds: readonly string[]): void {
+        take(botIds: readonly string[], agreed: { context?: string; coordinator?: string }): void {
           host.setPerson(person, unit.id, deps.identity.people.byKey(person)!.id, "responsible");
           for (const botId of botIds) {
             const bot = deps.store().bot(botId)!;
             host.moveBot(person, bot, unit.id, bot.unitId ?? null);
             place(botId, { unitId: unit.id, subgroups: false });
           }
+          // Only what the person read and sent back (ADR 0033).
+          if (agreed.context !== undefined) host.setContext(person, unit.id, agreed.context);
+          if (agreed.coordinator !== undefined) host.setCoordinator(person, unit.id, agreed.coordinator);
           changed();
         },
         /** The import failed: the group leaves as it was born, nobody having reached it meanwhile. */
