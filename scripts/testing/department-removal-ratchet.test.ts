@@ -56,7 +56,7 @@ const ALLOWED: Record<string, number> = {
   "server/group-goal-run.ts": 4,
   "server/headless/commands.ts": 3,
   "server/headless/fleet.ts": 9,
-  "server/headless/team-apply.ts": 30,
+  "server/headless/team-apply.ts": 29,
   "server/host/app-suggestions.ts": 2,
   "server/host/bot-access-gate.ts": 5,
   "server/host/bot-delete-refusal.ts": 1,

@@ -90,3 +90,9 @@
 - Vermelho antes: rotas (2), e2e (1) e `BotAskers.dom.test.ts`.
 - `askersOf` em `server/host/agent-link-view.ts` é a porta única: serve a lista e recusa o POST.
 - Aviso novo `added` (frase combinada com a exec-x1).
+
+## L6g, parte 1: aviso de recusa (exec-g4, branch `dev/2026-12-13-14-l6g`, 2026-12-25)
+
+- Vermelho antes: 2 casos em `turn.test.ts` e o e2e de grupo em `agent-links.e2e.test.ts`.
+- `claimNotice` do registro das automações dá o “uma vez”; sem estado novo.
+- Faltam: apps (Q908), arquivos (depende da L6d) e classes (depende da L6b).

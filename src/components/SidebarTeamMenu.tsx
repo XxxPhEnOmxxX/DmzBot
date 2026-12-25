@@ -60,7 +60,9 @@ function PauseDepartment({ name, className, onDone }: { name: string; className:
 }
 
 /** A department's menu, from its line's ⋯ or a right-click on its name. */
-export function TeamMenuItems({ onGroupChat, onAddBots, onManagePeople, onRename, onShare, onDelete, onSetForAll, onMoveUp, onMoveDown, department, onRead }: {
+export function TeamMenuItems({ onGroupChat, onAddBots, onManagePeople, onRename, onShare, onDelete, onSetForAll, onMoveUp, onMoveDown, department, onRead, folder = false }: {
+  /** The menu is for one of the person's own folders: it is renamed and deleted by that name. */
+  folder?: boolean;
   /** The department this menu is for: with it, the menu offers Mark all as read. */
   department?: string;
   onRead?: () => void;
@@ -86,14 +88,14 @@ export function TeamMenuItems({ onGroupChat, onAddBots, onManagePeople, onRename
       {onAddBots && <button type="button" role="menuitem" autoFocus data-team-bots className={item} onClick={onAddBots}><Users size={16} /><Label>{t("team.addBots")}</Label></button>}
       {onManagePeople && <button type="button" role="menuitem" autoFocus={!onAddBots} data-team-people className={item} onClick={onManagePeople}><UserPlus size={16} /><Label>{t("team.people.menu")}</Label></button>}
       {onGroupChat && <button type="button" role="menuitem" data-team-group-chat className={item} onClick={onGroupChat}><MessagesSquare size={16} /><Label>{t("sidebar.newChannel.title")}</Label></button>}
-      {onRename && <button type="button" role="menuitem" data-team-rename className={item} onClick={onRename}><SquarePen size={16} /><Label>{t("team.rename")}</Label></button>}
+      {onRename && <button type="button" role="menuitem" data-team-rename className={item} onClick={onRename}><SquarePen size={16} /><Label>{t(folder ? "sidebar.folders.rename" : "team.rename")}</Label></button>}
       {onSetForAll && <button type="button" role="menuitem" data-team-settings className={item} onClick={onSetForAll}><SlidersHorizontal size={16} /><Label>{t("teamSettings.menu")}</Label></button>}
       {department !== undefined && <PauseDepartment name={department} className={cn(item, "disabled:opacity-60")} onDone={onRead ?? (() => {})} />}
       {department !== undefined && <MarkDepartmentRead name={department} className={cn(item, "disabled:opacity-60")} onDone={onRead ?? (() => {})} />}
       {onShare && <button type="button" role="menuitem" data-team-save-template className={item} onClick={onShare}><LayoutTemplate size={16} /><Label>{t("team.saveAsTemplate")}</Label></button>}
       {onMoveUp && <button type="button" role="menuitem" data-team-move-up className={item} onClick={onMoveUp}><ArrowUp size={16} /><Label>{t("team.moveUp")}</Label></button>}
       {onMoveDown && <button type="button" role="menuitem" data-team-move-down className={item} onClick={onMoveDown}><ArrowDown size={16} /><Label>{t("team.moveDown")}</Label></button>}
-      {onDelete && <><div role="separator" className={MENU_ITEM_SEPARATOR} /><button type="button" role="menuitem" data-team-delete className={cn(item, "text-danger [&>svg]:text-danger")} onClick={onDelete}><Trash2 size={16} /><Label>{t("team.delete")}</Label></button></>}
+      {onDelete && <><div role="separator" className={MENU_ITEM_SEPARATOR} /><button type="button" role="menuitem" data-team-delete className={cn(item, "text-danger [&>svg]:text-danger")} onClick={onDelete}><Trash2 size={16} /><Label>{t(folder ? "sidebar.folders.delete" : "team.delete")}</Label></button></>}
     </>
   );
 }

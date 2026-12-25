@@ -16,11 +16,11 @@ import { AgentLinksList, OutsideEntries, type LinkConversation } from "./AgentLi
 import { BotAskers } from "./BotAskers";
 
 /** The links of this bot's panel; none until read, so the row that opens them only appears when there are some. */
-export function useBotLinks(bot: Bot): AgentLinksState {
+export function useBotLinks(bot: Bot, wanted = true): AgentLinksState {
   const viewer = useViewerEmail();
   const ownAgent = Boolean(bot.defaultBot) && !someoneElsesDefaultBot(bot, viewer);
-  const all = useAgentLinks();
-  useOrgChanges(() => void all.refresh());
+  const all = useAgentLinks(wanted);
+  useOrgChanges(() => { if (wanted) void all.refresh(); });
   return { ...all, links: linksOfBot(all.links, bot, ownAgent), outside: all.outside?.filter((entry) => entry.botId === bot.id) };
 }
 
