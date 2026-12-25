@@ -83,6 +83,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // to judge: by responsibility, not by a permission.
   base(["POST"], "/api/agent-links"),
   base(["GET"], "/api/agent-links/:id/exchange"),
+  base(["GET"], "/api/agent-links/askers/:id"),
   base(["POST"], "/api/agent-links/:id/accept"),
   base(["POST"], "/api/agent-links/:id/approve"),
   base(["POST"], "/api/agent-links/:id/limit"),
