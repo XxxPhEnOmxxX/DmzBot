@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import type { MyWorkItem } from "@/lib/team-work-queue";
 import { MyWorkList } from "./MyWorkList";
@@ -14,7 +14,6 @@ const item = (key: string, reason: MyWorkItem["reason"], department: string): My
   updatedAt: 0, preview: "Send the renewal quote",
 });
 let root: Root;
-const onDepartmentChange = vi.fn();
 
 beforeEach(async () => {
   setLocale("en");
@@ -24,7 +23,7 @@ beforeEach(async () => {
   await act(async () => {
     root.render(createElement(MyWorkList, {
       items: [item("t1", "approval", "Sales"), item("t2", "mention", "Support")], faces: [], now: 0,
-      departments: ["Sales", "Support"], departmentFilter: "all", onDepartmentChange, onOpen: () => {},
+      onOpen: () => {},
     }));
   });
 });
@@ -43,8 +42,6 @@ it("keeps each row to its lines, the reason and where it is on one line that tru
   expect(row.querySelector(".rounded-full.px-2")).toBeNull();
 });
 
-it("filters by department with the Inbox's own dropdown, not a row of pills", async () => {
-  expect(document.querySelector("[data-my-work-dept]")).toBeNull();
-  const filter = document.querySelector<HTMLElement>("[data-my-work-dept-filter]");
-  expect(filter).not.toBeNull();
+it("asks no department question, and draws the group question it is given", () => {
+  expect(document.querySelector("[data-my-work-dept], [data-my-work-dept-filter], select")).toBeNull();
 });
