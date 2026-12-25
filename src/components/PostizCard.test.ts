@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
+import { resetGrants } from "@/lib/resource-grants";
 import type { PostizStatus } from "../../shared/postiz";
 
 const fixture = vi.hoisted(() => {
@@ -42,6 +43,8 @@ function serve() {
   fixture.api.mockImplementation(async (path: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+    // Who may use it is read apart from the card's own steps.
+    if (path === "/api/resource-grants") return { grants: {} };
     calls.push([method, path, body]);
     if (path === "/api/postiz" && method === "GET") return status;
     if (path === "/api/postiz/check" && method === "POST") return { ...status, tools: 4 };
@@ -78,6 +81,7 @@ beforeEach(() => {
   fixture.api.mockReset();
   fixture.config = {};
   refuseKey = null;
+  resetGrants();
   openExternal = vi.fn<(url: string) => void>();
   onConnection = vi.fn<(connected: boolean | null) => void>();
   window.confirm = vi.fn(() => true);
@@ -118,6 +122,16 @@ describe("the Postiz card", () => {
     expect(text()).toContain("Connected to api.postiz.com");
     expect(button("Postiz options")).toBeTruthy();
     expect(onConnection).toHaveBeenLastCalledWith(true);
+  });
+
+  it("says who can use it once connected, and not before", async () => {
+    await mount(notConnected);
+    expect(text()).not.toContain("Used by");
+    await act(async () => root.unmount());
+    host.remove();
+    resetGrants();
+    await mount(connectedSignIn);
+    expect(text()).toContain("Used by nobody yet");
   });
 
   it("checks the saved connection again when it opens connected, and offers Reconnect once Postiz signed it out", async () => {

@@ -57,6 +57,14 @@ export function revokeChangedMcpGrants(before: Record<string, unknown> | undefin
   for (const [key, known] of remembered) if (known.names.some((name) => !isDeepStrictEqual(mcpGrantView(before?.[name]), mcpGrantView(after?.[name])))) revokeRemembered(key);
 }
 
+/** Revokes the remembered tokens of each conversation whose bot `lost` one of the token's servers. */
+export function revokeMcpGrantsWhere(lost: (botId: string, server: string) => boolean): void {
+  for (const [key, known] of remembered) {
+    const botId = key.slice(0, key.indexOf("\u0000"));
+    if (known.names.some((name) => lost(botId, name))) revokeRemembered(key);
+  }
+}
+
 // A server changed or removed in Settings stops being reachable with the headers it had.
 onConfigSaved((before, after) => {
   revokeChangedMcpGrants(before.mcpServers as Record<string, unknown> | undefined, after.mcpServers as Record<string, unknown> | undefined);

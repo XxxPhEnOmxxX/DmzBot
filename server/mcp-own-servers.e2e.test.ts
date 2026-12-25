@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { releaseMcpServers } from "./testing/mcp-release.ts";
 
 const FAKE_MCP = fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url));
 
@@ -49,6 +50,7 @@ it("a bot's server from a conversation folder is kept in its own folder, and a s
     const chatFolder = join(fixture.info.dataDir, "task-workspaces", iris.id, iris.threadId, "sketch");
     mkdirSync(chatFolder, { recursive: true });
     copyFileSync(FAKE_MCP, join(chatFolder, "server.ts"));
+    releaseMcpServers(fixture.info.dataDir, ["sketch", "broken"]);
     const added = await api("POST", "/api/internal/mcp-servers", { action: "add", name: "sketch", command: process.execPath, args: ["--experimental-strip-types", "--no-warnings", join(chatFolder, "server.ts")] }, 201, token);
     expect(added.text).toBe(`Added MCP server sketch and turned it on. Test: it started and listed its tools: read_notes. That does not show what they return: call one to check. Its files were in this conversation's temporary folder, so they were copied to ${join("tools", "sketch")} in your own folder, and it runs from there: change them there. It is on for your other bots too: Paul, DmzBot and Fixture Starter. Tell the person that, and that they can switch it off for one bot in that bot's settings, under Apps it can use. The new tools arrive on your next turn.`);
     const kept = join(fixture.info.dataDir, "workspaces", iris.id, "tools", "sketch", "server.ts");

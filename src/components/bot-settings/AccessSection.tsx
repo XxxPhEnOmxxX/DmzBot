@@ -7,6 +7,8 @@ import { useBotEditor } from "./BotEditorContext";
 import { VpsAliasField } from "./VpsAliasField";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { useBotResources } from "@/lib/resource-grants";
+import { WithheldHint } from "../release/WithheldHint";
 import type { LocaleKey } from "@/locales";
 import { mcpServersForBot, mcpServersOfBot, mcpSwitch, useMcpServers } from "@/lib/mcp-servers";
 import { placeBlocked, placeFacts, placeHasIssue, placeViewFor, usePlaceSeat, type PlaceSeat } from "@/lib/place-view";
@@ -108,6 +110,7 @@ export function McpServersCard({ bot, patch }: { bot: Bot; patch: (patch: { mcpS
   const dispatch = useStoreDispatch(), { draft } = useBotEditor();
   const { servers: all, error, refresh } = useMcpServers();
   const { answer: use } = useBotCapabilities(draft ? null : bot.id);
+  const withheld = useBotResources(draft ? null : bot.id);
   const servers = all ? mcpServersOfBot(all, bot.id) : null;
   const mounted = new Set((servers ? mcpServersForBot(servers, bot.mcpServers, bot.id) : []).map((server) => server.name));
   const usesAll = bot.mcpServers == null;
@@ -143,23 +146,27 @@ export function McpServersCard({ bot, patch }: { bot: Bot; patch: (patch: { mcpS
         <div className="mt-3 rounded-lg bg-inset px-3 py-2 text-[12px] text-ink-secondary">{t("botAccess.mcpEmpty")}</div>
       ) : (
         <div className="mt-3 divide-y divide-hairline/40 overflow-hidden rounded-lg border border-hairline/40">
-          {servers.map((server) => (
-            <div key={server.name} className="flex items-center justify-between gap-3 px-3 py-2">
+          {servers.map((server) => {
+            // A server the bot keeps for itself is its own, with nothing to release.
+            const kept = server.bot !== bot.id && withheld("mcp", server.name);
+            return (
+            <div key={server.name} data-mcp-row={server.name} className="flex items-center justify-between gap-3 px-3 py-2">
               <div className="min-w-0 flex-1">
-                <div className="truncate font-mono text-[13px] text-ink">{server.name}</div>
+                <div className={cn("truncate font-mono text-[13px]", kept ? "text-ink-secondary" : "text-ink")}>{server.name}</div>
                 {!server.enabled && <div className="text-[12px] text-ink-secondary">{t("botAccess.mcpDisabled")}</div>}
                 {server.enabled && server.offFor?.includes(bot.id) && <div className="text-[12px] text-ink-secondary">{t("mcp.offFor", { bots: bot.name })}</div>}
                 {typeof use === "object" && <div className="text-[12px] tabular-nums text-ink-tertiary">{usageLine(use.mcpCalls[server.name] ?? 0, use.since)}</div>}
               </div>
-              <Switch
+              {kept ? <span className="shrink-0 text-[12px] text-ink-secondary"><WithheldHint /></span> : <Switch
                 checked={mounted.has(server.name)}
                 disabled={!server.enabled || error}
                 aria-label={t("botAccess.mcpAllow", { name: server.name })}
                 onClick={() => toggle(server.name)}
                 className="disabled:cursor-not-allowed"
-              />
+              />}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
       <ToolBudgetLine botId={bot.id} busy={!!bot.busy} />
@@ -221,10 +228,13 @@ function ConnectorToolsGrants({
   bot,
   patch,
   slugs,
+  shown,
 }: {
   bot: Bot;
   patch: ReturnType<typeof useBotSettingsDerived>["patch"];
   slugs: string[];
+  /** The apps released to the bot, the only ones with a row. */
+  shown: string[];
 }) {
   const [openSlug, setOpenSlug] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -292,7 +302,7 @@ function ConnectorToolsGrants({
       <div className="text-[12px] font-medium text-ink">{t("botAccess.grants.header")}</div>
       <div className="mt-0.5 text-[12px] text-ink-secondary">{t("botAccess.grants.hint")}</div>
       <div className="mt-2 divide-y divide-hairline/40 overflow-hidden rounded-lg border border-hairline/40">
-        {slugs.map((slug) => {
+        {shown.map((slug) => {
           const access = connectorServiceAccess(record, slug);
           const open = openSlug === slug;
           const grant = record?.[slug];
@@ -596,6 +606,9 @@ export function AccessSection({
   const apps = useBotApps(bot);
   const inventoryReady = apps.phase === "ready";
   const connectedSlugs = apps.connectedSlugs;
+  const withheld = useBotResources(draft ? null : bot.id);
+  const releasedSlugs = connectedSlugs.filter((slug) => !withheld("app", slug));
+  const withheldApps = apps.apps.filter((app) => withheld("app", app.slug));
   const appLabels = Object.fromEntries(apps.apps.map((app) => [app.slug, app.label]));
   const appAccounts = Object.fromEntries(apps.apps.map((app) => [app.slug, app.accounts ?? []]));
 
@@ -663,8 +676,18 @@ export function AccessSection({
         </div>
         {connectedAppsEnabled && inventoryReady && (
           <>
-            {!draft && <ConnectorScopesControl connectedSlugs={connectedSlugs} labels={appLabels} accounts={appAccounts} scopes={bot.connectorScopes} onChange={(connectorScopes) => patch({ connectorScopes })} />}
-            <ConnectorToolsGrants bot={bot} patch={patch} slugs={connectedSlugs} />
+            {!draft && <ConnectorScopesControl connectedSlugs={connectedSlugs} hidden={withheldApps.map((app) => app.slug)} labels={appLabels} accounts={appAccounts} scopes={bot.connectorScopes} onChange={(connectorScopes) => patch({ connectorScopes })} />}
+            <ConnectorToolsGrants bot={bot} patch={patch} slugs={connectedSlugs} shown={releasedSlugs} />
+            {withheldApps.length > 0 && (
+              <ul data-withheld-apps className="mt-3 divide-y divide-hairline/40 rounded-lg border border-hairline/40">
+                {withheldApps.map((app) => (
+                  <li key={app.slug} className="flex items-center justify-between gap-3 px-3 py-2 text-[13px] text-ink-secondary">
+                    <span className="min-w-0 truncate">{app.label}</span>
+                    <span className="shrink-0 text-[12px]"><WithheldHint /></span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </>
         )}
         {connectedAppsEnabled && connectedAppsConfigured && (
@@ -786,8 +809,10 @@ export function AccessSection({
   );
 }
 
-export function ConnectorScopesControl({ connectedSlugs, labels = {}, accounts = {}, scopes, onChange }: {
+export function ConnectorScopesControl({ connectedSlugs, hidden = [], labels = {}, accounts = {}, scopes, onChange }: {
   connectedSlugs: string[];
+  /** Apps not released to the bot: they get no row, and their saved limits stay as they are. */
+  hidden?: string[];
   /** display names by slug; a slug without one shows as itself */
   labels?: Record<string, string>;
   /** each app's connected accounts; an app with two or more can be limited to some of them */
@@ -796,7 +821,7 @@ export function ConnectorScopesControl({ connectedSlugs, labels = {}, accounts =
   onChange: (scopes: ConnectorScopes | null) => void;
 }) {
   const limited = scopes !== undefined;
-  const slugs = [...new Set([...connectedSlugs, ...Object.keys(scopes?.apps ?? {})])].sort();
+  const slugs = [...new Set([...connectedSlugs, ...Object.keys(scopes?.apps ?? {})])].filter((slug) => !hidden.includes(slug)).sort();
   const emit = (apps: ConnectorScopes["apps"], limits: Record<string, string[]>) =>
     onChange(Object.keys(limits).length ? { apps, accounts: limits } : { apps });
   const setScope = (slug: string, scope: ConnectorScope | null) => {

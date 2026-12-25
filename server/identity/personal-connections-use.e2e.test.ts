@@ -8,6 +8,7 @@ import { createInterface } from "node:readline";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startFakeComposioProject, type FakeComposioProject } from "../testing/fake-composio-project.ts";
+import { grantAppIn } from "../testing/grant-app.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
 type Bridge = { command: string; args: string[]; env: Record<string, string> };
@@ -127,6 +128,8 @@ describe("a person's own Gmail on a server", () => {
     expect(await call(mounted.composio!, "COMPOSIO_MANAGE_CONNECTIONS", { toolkits: ["googlecalendar"] })).toContain("My connections");
     expect((await rows()).filter((row) => row.connector)).toEqual([]);
     // A company app does get a card, which only the conversation's person sees, and only an administrator connects.
+    // Connected already, so it is offered only to a bot it was released to.
+    server.database((db) => grantAppIn(db, anasBot.id, "slack"));
     await call(mounted.composio!, "COMPOSIO_MANAGE_CONNECTIONS", { toolkits: ["slack"] });
     const card = (await rows()).find((row) => row.connector?.slug === "slack")!;
     const press = `/api/bots/${anasBot.id}/connector-cards/${card.id}/authorize`;
