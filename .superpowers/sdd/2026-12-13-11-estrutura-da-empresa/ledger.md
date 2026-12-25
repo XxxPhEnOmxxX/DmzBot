@@ -19,3 +19,4 @@ Fatias entregues na `main`:
 - 2026-12-25 F5c (set_coordinator) e aviso do histórico da sala: branch dev/2026-12-13-11-f5c. F5 completa com a junção.
 | F8 mapa e barra lateral (branch `dev/2026-12-13-11-f8`, a integrar) | — | 2026-12-25 |
 | F6c canal de um grupo e vaga de grupo (branch `dev/2026-12-13-11-f6c-canal`, a integrar) | — | 2026-12-25 |
+| F9 R1d filtro por grupo nas telas (branch `dev/2026-12-13-11-r1d`, a integrar) | — | 2026-12-25 |
