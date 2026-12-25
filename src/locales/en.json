@@ -9309,6 +9309,8 @@
   "server.org.contextNone": "(none)",
   "server.org.contextNow": "Current text:",
   "server.org.contextSet": "Replace the context of \"{name}\" ({bytes} bytes). Every bot in this group and in the groups below reads it.",
+  "server.org.coordinatorCleared": "\"{group}\" no longer has a coordinator.",
+  "server.org.coordinatorSet": "{bot} now coordinates \"{group}\".",
   "server.org.failed.changed": "The context changed after this was asked. Ask again.",
   "server.org.changeTitle": "Change the groups?",
   "server.org.changedTitle": "Groups changed",

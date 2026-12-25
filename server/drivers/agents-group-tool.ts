@@ -15,11 +15,11 @@ export const GROUP_SETUP_TOOL = {
 
 /** Answered, not listed: what a call without operations hands over. */
 export const GROUP_OPERATIONS_SCHEMA = { type: "array", minItems: 1, maxItems: 40, items: { type: "object", additionalProperties: false, properties: {
-  op: { type: "string", enum: ["create_group", "change_group", "archive_group", "add_person", "remove_person", "move_bot", "get_group_context", "set_group_context"] },
+  op: { type: "string", enum: ["create_group", "change_group", "archive_group", "add_person", "remove_person", "move_bot", "set_coordinator", "get_group_context", "set_group_context"] },
   group: { type: "string", description: "Group id or name; none takes a bot out." }, name: { type: "string" },
   parent: { type: "string", description: "Group to sit inside, or top." }, label: { type: "string" }, level: { type: "string", enum: ["view", "chat"] },
   person: { type: "string", description: "Email or id." }, role: { type: "string", enum: ["member", "responsible"] },
-  bot: { type: "string" }, subgroups: { type: "boolean" },
+  bot: { type: "string", description: "Name or id; set_coordinator takes a bot of the group, or none." }, subgroups: { type: "boolean" },
   text: { type: "string", description: "set_group_context: the whole new context of the group; empty clears it." },
 }, required: ["op"] } };
 const HOW = "Send reason and operations, applied together. Giving access or archiving waits for the person's yes. A group's context is read by every bot in it and below: get_group_context first, then set_group_context, each alone in its call; the person confirms the whole text.";

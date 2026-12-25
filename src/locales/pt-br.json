@@ -8918,6 +8918,8 @@
   "server.org.contextNone": "(nenhum)",
   "server.org.contextNow": "Texto atual:",
   "server.org.contextSet": "Trocar o contexto de \"{name}\" ({bytes} bytes). Todos os bots deste grupo e dos grupos abaixo leem isto.",
+  "server.org.coordinatorCleared": "\"{group}\" fica sem coordenador.",
+  "server.org.coordinatorSet": "{bot} passa a coordenar \"{group}\".",
   "server.org.failed.changed": "O contexto mudou depois deste pedido. Peça de novo.",
   "server.org.changeTitle": "Mudar os grupos?",
   "server.org.changedTitle": "Grupos alterados",
