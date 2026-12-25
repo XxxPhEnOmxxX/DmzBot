@@ -10,6 +10,7 @@ import { persistableInstanceConfigs, type AppConfig } from "../config.ts";
 import { declarationProblem, declaredProvider, hasOwnAddress, usableDeclaration } from "../credential-declaration.ts";
 import { userError } from "../user-errors.ts";
 import type { InstanceConfigMap } from "../contracts.ts";
+import { released, targetOf } from "../internal-addresses.ts";
 import type { AuditEntry } from "../identity/audit.ts";
 import { destinationOf, type ProviderCredentialStore } from "../provider-credential-store.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
@@ -68,21 +69,21 @@ export function forgetProviderCredentials(deps: ProviderCredentialDeps | undefin
   if (declaration?.internal) deps.record({ actor: actorOf(auth) ?? "system", event: "agents.internal-endpoint-removed", details: { resource: instanceId, address: audited(declaration.baseUrl) } });
 }
 
-/** Whether an internal address may be declared: never cloud metadata, link-local or a reserved address, and on this
- * machine never the server's port or the box's own. */
-async function internalRefusal(baseUrl: string, deps: ProviderCredentialDeps): Promise<string | null> {
+/** Why an internal address may not be declared: never cloud metadata, link-local or a reserved address, on this
+ * machine never the server's port or the box's own, and only once released on the providers list (ADR 0025). */
+async function internalRefusal(baseUrl: string, deps: ProviderCredentialDeps): Promise<{ error: string } | null> {
   const url = new URL(baseUrl);
   const host = url.hostname.replace(/^\[|\]$/g, "");
   const addresses = isIP(host) ? [{ address: host }] : await deps.resolve(host).catch(() => []);
-  if (!addresses.length) return "That address was not found.";
+  if (!addresses.length) return { error: "That address was not found." };
   const port = Number(url.port) || (url.protocol === "https:" ? 443 : 80);
   const reserved = [deps.port, BOX_BROKER_PORT, BOX_EGRESS_PORT];
   for (const { address } of addresses) {
     const kind = addressClass(address);
-    if (kind === "metadata" || kind === "link-local" || kind === "reserved") return "That address can never be released.";
-    if ((kind === "loopback" || kind === "this-machine") && reserved.includes(port)) return "That port belongs to this server.";
+    if (kind === "metadata" || kind === "link-local" || kind === "reserved") return { error: "That address can never be released." };
+    if ((kind === "loopback" || kind === "this-machine") && reserved.includes(port)) return { error: "That port belongs to this server." };
   }
-  return null;
+  return released("provider", targetOf(url), addresses.map(({ address }) => address)) ? null : userError("serverError.addresses.providerNotReleased");
 }
 
 export async function providerCredentialRoute(ctx: RouteContext, deps: ProviderCredentialDeps | undefined, host: ProviderCredentialHost): Promise<typeof PASS | void> {
@@ -129,7 +130,7 @@ export async function providerCredentialRoute(ctx: RouteContext, deps: ProviderC
     if (problem) return json(res, 400, userError(problem));
     if (!next) return json(res, 400, { error: "Check the key's variable, the header and the address." });
     const refusal = next.internal ? await internalRefusal(next.baseUrl, deps) : null;
-    if (refusal) return json(res, 400, { error: refusal });
+    if (refusal) return json(res, 400, { ...refusal });
   }
   if (host.busy.get()) return json(res, 409, { error: "provider settings are already being updated" });
   if (host.inUse(instanceId)) return json(res, 409, { error: "Wait for bots using this engine to finish before changing its settings." });

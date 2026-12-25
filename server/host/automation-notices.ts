@@ -33,8 +33,21 @@ export function createAutomationReport(deps: AutomationReportDeps): (event: Auto
       });
     }
   };
+  /** Restored from a backup: only its author turns one on, so only they are told, once for all of theirs. */
+  const awaiting = (items: AutomationEvent["items"]) => {
+    for (const person of new Set(items.flatMap((item) => (item.author && deps.people.isActive(item.author) ? [item.author] : [])))) {
+      const language = deps.language(person);
+      deps.deliver(person, {
+        kind: "message", from: { name: "DmzBot" }, notify: "incident", title: serverLine(language, "server.automations.pausedTitle"),
+        text: serverLine(language, "server.automations.awaitingNotice", { name: items.filter((item) => item.author === person).map((item) => item.name).join(", ") }),
+      });
+    }
+  };
   /** One notice per person for everything paused at once. */
-  const tell = (items: AutomationEvent["items"]) => {
+  const tell = (all: AutomationEvent["items"]) => {
+    awaiting(all.filter((item) => item.reason === "awaiting-author"));
+    const items = all.filter((item) => item.reason !== "awaiting-author");
+    if (!items.length) return;
     const authors = items.flatMap((item) => (item.author && deps.people.isActive(item.author) ? [item.author] : []));
     for (const person of new Set([...deps.people.managersOfBots(), ...authors])) {
       const language = deps.language(person);

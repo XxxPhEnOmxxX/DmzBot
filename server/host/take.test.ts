@@ -9,10 +9,10 @@ const turn: TakeTurn = { botId: "bot", threadId: "t1", generation: "g", actor: M
 const asks = { kind: "webhook", operation: { action: "take", webhookId: "w1" } } as const;
 
 function fixture(more: Partial<TakeDeps> = {}) {
-  const item = { id: "w1", name: "Leads", botId: "bot", createdBy: ANA, enabled: true, pausedReason: undefined as "author-inactive" | undefined };
+  const item = { id: "w1", name: "Leads", botId: "bot", createdBy: ANA, enabled: true, pausedReason: undefined as "author-inactive" | "awaiting-author" | undefined };
   const messages: any[] = [], changes: unknown[] = [];
   const take = createTake({
-    authority: { item: () => item, subjectOf: () => ({ kind: "webhook", id: "w1" }), mayFire: () => {} },
+    authority: { item: () => item, subjectOf: () => ({ kind: "webhook", id: "w1" }), mustTake: () => {} },
     seen: () => true,
     change: (_kind, _id, patch, by) => { changes.push([patch, by]); item.createdBy = by.person; },
     unattended: () => false, ownLineOf: () => MARTA, askersOf: () => [MARTA], privateTo: () => MARTA, inRoom: () => false,
@@ -63,10 +63,18 @@ describe("taking an automation over by talking", () => {
     expect(made.changes).toEqual([[{ enabled: true }, { person: MARTA, take: true }]]);
   });
 
+  it("leaves off one that waits for its author", async () => {
+    const made = fixture();
+    made.item.pausedReason = "awaiting-author";
+    made.take.fromTool(asks, turn);
+    await made.answer(MARTA);
+    expect(made.changes).toEqual([[{}, { person: MARTA, take: true }]]);
+  });
+
   it("closes the card, changing nothing, when the right is gone by the answer", async () => {
     let may = true;
     const made = fixture({ authority: { item: () => ({ id: "w1", name: "Leads", botId: "bot", createdBy: ANA, enabled: true }), subjectOf: () => ({ kind: "webhook", id: "w1" }),
-      mayFire: () => { if (!may) throw Object.assign(new Error("no"), { status: 403 }); } } });
+      mustTake: () => { if (!may) throw Object.assign(new Error("no"), { status: 403 }); } } });
     made.take.fromTool(asks, turn);
     may = false;
     expect(await made.answer(MARTA)).toMatchObject({ body: { outcome: "rejected" } });

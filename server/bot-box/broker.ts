@@ -15,6 +15,8 @@ import { connectorReleases, isFixedBlock, type Connector } from "../safe-fetch.t
 import { guardedHandler, trimmedHeaderValues, unsendableHeader, unusableCredentialBody } from "./broker-headers.ts";
 import { closedCallAnswer, MAX_REFUSABLE_CALL_BYTES, refusedCallAnswer } from "./broker-mcp-refusal.ts";
 import type { McpServerApp } from "../mcp-server-app.ts";
+import { released, targetOf } from "../internal-addresses.ts";
+import { userError } from "../user-errors.ts";
 
 export const BROKER_TOKEN_PREFIX = "dmz_t0_";
 /** A token minted for a process lives this long at most; the process's exit ends it sooner. */
@@ -224,9 +226,9 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
   };
 
   /** The addresses a request to an internal address may connect to, or why it may not. */
-  const internalUpstream = async (upstream: URL, internal: { host: string; port: number }): Promise<ResolvedAddress[] | "blocked" | "unresolved"> => {
-    const host = upstream.hostname.replace(/^\[|\]$/g, "");
-    const port = Number(upstream.port) || (upstream.protocol === "https:" ? 443 : 80);
+  const internalUpstream = async (upstream: URL, internal: { host: string; port: number }): Promise<ResolvedAddress[] | "blocked" | "unreleased" | "unresolved"> => {
+    const target = targetOf(upstream);
+    const { host, port } = target;
     if (host !== internal.host.toLowerCase() || port !== internal.port || NEVER_PORTS.has(port)) return "blocked";
     const literal = isIP(host);
     const addresses = literal ? [{ address: host, family: literal }] : await resolve(host);
@@ -236,7 +238,9 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
       // Never metadata, link-local, reserved or Fly's private network, as for the released addresses.
       return (kind !== "public" && !openable(address)) || ((kind === "loopback" || kind === "this-machine") && options.serverPorts?.includes(port));
     });
-    return closed ? "blocked" : addresses;
+    if (closed) return "blocked";
+    // Read at each request: withdrawing the release cuts the next one (ADR 0025).
+    return released("provider", target, addresses.map(({ address }) => address)) ? addresses : "unreleased";
   };
 
   const server: Server = createServer(guardedHandler("credential broker", async (req: IncomingMessage, res: ServerResponse) => {
@@ -293,6 +297,13 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
     const checked = verdict.grant.internal ? await internalUpstream(upstream, verdict.grant.internal) : await checkedUpstream(upstream, verdict.grant.connector);
     if (checked === "blocked") { stats.refused += 1; return refuse(403, "blocked_upstream"); }
     if (checked === "unresolved") return refuse(502, "upstream_unreachable");
+    if (checked === "unreleased") {
+      stats.refused += 1;
+      // The engine shows the person the provider's error message, so this one says where to release the address.
+      res.writeHead(403, { "content-type": "application/json", "cache-control": "no-store" })
+        .end(JSON.stringify({ type: "error", error: { type: "blocked_upstream", message: userError("serverError.addresses.providerNotReleased").error } }));
+      return void req.resume();
+    }
     if (req.socket.destroyed) return;
     const headers = forwardableHeaders(req.headers);
     // The token the client sent under another name never goes on to a declared provider.

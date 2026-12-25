@@ -65,7 +65,7 @@ describe("the identity events", () => {
     await mount();
     for (const toggle of [...host.querySelectorAll("button")].filter((button) => button.textContent === "Details")) flushSync(() => toggle.click());
     const shown = [...host.querySelectorAll("dl dd")].map((node) => node.textContent);
-    expect(shown).toEqual(["Apps", "Sites for the bots' browser", "Data", "MCP servers", "Channel polling"]);
+    expect(shown).toEqual(["Apps", "Sites for the bots' browser", "Data", "MCP servers", "Channel polling", "AI providers"]);
   });
 
   it("asks for the next page with the cursor only while there is one", async () => {
