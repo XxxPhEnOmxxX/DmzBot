@@ -122,8 +122,8 @@ export function ExchangeDialog({ link, onClose }: { link: LinkView; onClose: () 
 }
 
 const STATE = { running: "agentLinks.request.running", answered: "agentLinks.request.answered", unanswered: "agentLinks.request.unanswered" } as const;
-const DID = { sent: ["agentLinks.did.sent.one", "agentLinks.did.sent.other"], drafted: ["agentLinks.did.drafted.one", "agentLinks.did.drafted.other"], refused: ["agentLinks.did.refused.one", "agentLinks.did.refused.other"] } as const;
-const did = (entry: LinkRequest) => (["sent", "drafted", "refused"] as const)
+const DID = { sent: ["agentLinks.did.sent.one", "agentLinks.did.sent.other"], drafted: ["agentLinks.did.drafted.one", "agentLinks.did.drafted.other"], events: ["agentLinks.did.events.one", "agentLinks.did.events.other"], refused: ["agentLinks.did.refused.one", "agentLinks.did.refused.other"] } as const;
+const did = (entry: LinkRequest) => (["sent", "drafted", "events", "refused"] as const)
   .flatMap((what) => { const count = entry[what]; return count ? [count === 1 ? t(DID[what][0]) : t(DID[what][1], { count })] : []; }).join(" · ");
 
 export function HistoryDialog({ link, onClose }: { link: LinkView; onClose: () => void }) {

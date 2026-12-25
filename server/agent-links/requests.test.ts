@@ -23,6 +23,10 @@ describe("each request over a link, without what was said", () => {
     expect(of([request(1, true)], true)[0]!.state).toBe("answered");
   });
 
+  it("counts an event made on the calendar for a request", () => {
+    expect(of([request(1, true), notice(2, "chat.notice.linkEventMade")])).toEqual([{ at: 1, from: "Ana", state: "answered", events: 1 }]);
+  });
+
   it("counts what was refused and what was written for each, and carries none of its words", () => {
     const rows = of([
       notice(0, "chat.notice.linkRefused"), request(1, true), notice(2, "chat.notice.linkRefused"), notice(3, "chat.notice.linkRefused"), notice(4, "chat.notice.linkSent"),
