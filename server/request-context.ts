@@ -31,9 +31,27 @@ export function withWritePurpose<T>(purpose: WritePurpose, work: () => T): T {
 
 const logged = new Set<string>();
 
-/** A path without what names a person, a file or a thing: only its plain words stay. Security: a public link's address
- * (/p/) can be letters alone and is hidden whole. */
-const routeOf = (path: string) => path.split("/").map((part, at, all) => (/^[a-z-]{0,30}$/i.test(part) && !(at > 1 && all[1] === "p" && part) ? part : ":id")).join("/");
+/** The areas of the API: the word after `/api/`. Every route's is here (request-context.test.ts). */
+const AREAS = new Set(`
+  admin-activity admin-activity.csv agent-addresses agent-links agent-network announcements app-triggers
+  attachment-storage attachments auth automations boat bot-defaults bot-presets bots box brand browser-engine
+  browser-sites bursts caches calendar-calls capability-profiles check-backs cli-candidates cli-test cloud
+  computers config connectors decider decisions decisions.csv desktop-viewer diagnostics email event-channels
+  events files groups health helpers identity images inbox instances internal keys limit-resets live
+  local-app-files local-apps logins mcp me media needs-you network-connectors notifications opencode org
+  org-library owner-page-files page-files pair paused plan-usage postiz presence profile public-links
+  published-apps published-pages resource-grants routine-runs routines search seats section-context server
+  settings setup-import share side-question sidebar-sections skill-burger-draft skill-burger-summary
+  skill-burgers skills-library stop-line suggested-reply team team-computers team-files team-library team-map
+  team-memory teams testing theme-assets themes threads time-zone today tts turns updates usage usage.csv vault
+  videos web-panels webhooks window-prefs workspace
+`.trim().split(/\s+/));
+const ROOTS = new Set(["api", "p", "hooks"]);
+
+/** A path as a log may write it. Security: a word stays by where it is, never by how it looks: the root, and after
+ * `/api/` the area. Everything further in may identify a thing or be a secret, and is written `:id`. */
+export const routeOf = (path: string) => path.split("/").map((part, at, all) =>
+  (!part || (at === 1 && ROOTS.has(part)) || (at === 2 && all[1] === "api" && AREAS.has(part)) ? part : ":id")).join("/");
 
 /** Says which request the work from here on belongs to. */
 export function enterRequest(method: string, path: string): void {
