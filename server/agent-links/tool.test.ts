@@ -42,6 +42,7 @@ function server(over: Partial<LinkToolDeps> = {}) {
     say: (threadId, key, params) => void lines.push([threadId, key, params]),
     tell: (person, key, params) => void told.push([person, key, params]),
     saySettings: (threadId, params) => void lines.push([threadId, "settings", params]),
+    sayReads: (threadId, params) => void lines.push([threadId, "reads", params]),
     ...over,
   };
   const tool = createLinkTool(deps);
@@ -205,6 +206,48 @@ describe("the agent's link tool", () => {
 
     it("keep the rounds within what one link may name", () => {
       expect(server().as("adm")({ action: "settings", rounds: 101 })).toMatchObject({ ok: false });
+    });
+  });
+
+  describe("releasing an app for reading", () => {
+    const invited = (over: Partial<LinkToolDeps> = {}) => {
+      const at = server(over);
+      at.as("ana")({ action: "invite", with: "bruno@acme.test" });
+      return at;
+    };
+
+    it("happens at the yes, and the conversation says in words what the other side can now read", () => {
+      const at = invited();
+      const answer = at.as("bruno")({ action: "accept", link: "l1", use: ["googlecalendar"] });
+      expect(answer).toMatchObject({ ok: true, text: expect.stringContaining("reads: googlecalendar") });
+      expect(at.store.get("l1")).toMatchObject({ state: "active", mode: "granted", released: { sources: ["app:googlecalendar"] } });
+      expect(at.lines.at(-1)).toEqual(["bruno-chat", "reads", { from: "Ana Souza", apps: ["googlecalendar"] }]);
+    });
+
+    it("is refused for an app the person has not connected, and nothing is accepted", () => {
+      const at = invited();
+      at.at.notHeld.add("bruno:app:gmail");
+      expect(at.as("bruno")({ action: "accept", link: "l1", use: ["gmail"] })).toMatchObject({ ok: false, text: expect.stringMatching(/connect/i) });
+      expect(at.store.get("l1")).toMatchObject({ state: "pending", released: {} });
+    });
+
+    it("is not the asking side's to do, nor a bot link's", () => {
+      const at = invited();
+      at.as("bruno")({ action: "accept", link: "l1" });
+      expect(at.as("ana")({ action: "limit", link: "l1", use: ["googlecalendar"] })).toMatchObject({ ok: false });
+      at.as("ana")({ action: "invite", with: "billing" });
+      expect(at.as("adm")({ action: "accept", link: "l2", use: ["googlecalendar"] })).toMatchObject({ ok: false, text: expect.stringMatching(/own agent/) });
+      expect(at.store.get("l1")).toMatchObject({ released: {} });
+    });
+
+    it("widens only from a clean conversation, and is taken back from any", () => {
+      const at = invited();
+      at.as("bruno")({ action: "accept", link: "l1" });
+      expect(at.as("bruno", { outside: true })({ action: "limit", link: "l1", use: ["googlecalendar"] })).toMatchObject({ ok: false });
+      expect(at.as("bruno")({ action: "limit", link: "l1", use: ["googlecalendar", "gmail"] })).toMatchObject({ ok: true });
+      expect(at.lines.at(-1)).toEqual(["bruno-chat", "reads", { from: "Ana Souza", apps: ["googlecalendar", "gmail"] }]);
+      expect(at.as("bruno", { outside: true })({ action: "limit", link: "l1", use: [] })).toMatchObject({ ok: true });
+      expect(at.store.get("l1")).toMatchObject({ mode: "granted", released: {} });
     });
   });
 });

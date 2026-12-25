@@ -3,12 +3,14 @@
 // bot's own instructions and common memory, no tool, app or person's data —, every request to approve is refused and
 // recorded, never a card, and only the final text goes back.
 import type { AgentLink, LinkAbility } from "../../shared/agent-link.ts";
+import { connectorCallFromFrame } from "../connector-verdict.ts";
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 import type { ServerTextParams } from "../../shared/server-text.ts";
 import type { DecisionRow } from "../decision-log.ts";
 import type { AutomationLog } from "../host/automation-log.ts";
 import { noticeTool } from "../chat-notices.ts";
 import { peerName, type RosterMember } from "../peer-roster.ts";
+import { appsReleased, relayRefusal, type LinkApp } from "./apps.ts";
 import type { Message, TaskRecord } from "../store.ts";
 
 /** How many times one request may go through a link that names no limit, where the installation set none either; as for
@@ -31,6 +33,8 @@ export interface LinkTurnsDeps {
   /** A new conversation of `botId` private to `opener`, at Ask. */
   open(botId: string, title: string, openedBy: OpenedBy, opener: string): TaskRecord | undefined;
   linkOf(linkId: string): AgentLink | null;
+  /** Whether the link is in force now (policy.ts `linkStatus`). Absent: no link releases anything. */
+  standing?(link: AgentLink): boolean;
   /** The installation's own number of rounds, when an admin set one. */
   defaultRounds?(): number | null;
   keyOfPerson(personId: string): string | null;
@@ -61,6 +65,7 @@ export interface LinkSend {
 const ABILITY: Record<LinkSend["mode"], LinkAbility> = { consult: "ask", work: "work", notify: "notify" };
 const REFUSAL = "This work comes through a link: DmzBot refused this. Do not try another way.";
 const ROUNDS_KEPT = 1_000;
+const APPS_ROUTE = "/api/internal/connectors/mcp";
 
 export function createLinkTurns(deps: LinkTurnsDeps) {
   const clock = deps.now ?? Date.now;
@@ -75,9 +80,37 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
     return peerName((owner && deps.nameOfPerson(owner)) || from.name);
   };
 
+  function releases(threadId: string): { person: string; apps: LinkApp[] } | null {
+    const id = linkIdOf(threadId), link = id === null ? null : deps.linkOf(id);
+    if (!link?.grantedBy || link.mode !== "granted" || link.to.kind !== "person" || link.to.id !== link.grantedBy || !deps.standing?.(link)) return null;
+    const person = deps.keyOfPerson(link.grantedBy), apps = appsReleased(link.released);
+    return person && apps.length ? { person, apps } : null;
+  }
+
   return {
     linkIdOf,
     confines: (threadId: string): boolean => linkIdOf(threadId) !== null,
+
+    /** What this conversation may read of the granting person's apps, judged now: only a link to their own agent, in
+     * force and releasing something. Null otherwise. */
+    releases,
+
+    /** The one route a releasing conversation reaches besides a confined turn's own (server/bot-api-fence.ts). */
+    opensRoute: (threadId: string, method: string, path: string): boolean => method === "POST" && path === APPS_ROUTE && releases(threadId) !== null,
+
+    /** Why this frame may not go to the apps; null outside a link's conversation, or for a released read on the granting
+     * person's own bridge. */
+    appRefusal(capability: { threadId: string; botId: string; connectorsFor?: string }, frame: unknown): string | null {
+      if (linkIdOf(capability.threadId) === null) return null;
+      const released = releases(capability.threadId);
+      const refusal = relayRefusal(frame, released && released.person === capability.connectorsFor ? released.apps : []);
+      const call = refusal ? connectorCallFromFrame(frame) : null;
+      if (call && call.kind !== "passthrough") {
+        const tool = call.kind === "tools" ? call.names.join(", ").slice(0, 240) : call.invoked;
+        deps.decide({ threadId: capability.threadId, botId: capability.botId, tool, summary: tool, decision: "auto-denied", source: "link" });
+      }
+      return refusal;
+    },
 
     /** The conversation this work runs in; throws with the sentence for the asking bot when it may not be sent. */
     open(link: AgentLink, send: LinkSend): TaskRecord {

@@ -37,6 +37,7 @@ import { canonicalToolkitSlug } from "../composio-project.ts";
 import { projectApiKey } from "../composio-session.ts";
 import { APP_SLUG, appLabel, asPerson, ConnectionScopes, isProjectAccess, PeopleConnections, personAppOf, SCOPES_FILE, type PersonAppsAccess, type PeopleConnectionsOptions } from "../team-connections.ts";
 import { APP_TOOL_NAMES_ENV, APP_TOOLS_ENV, appToolsFor } from "../connector-app-tools.ts";
+import { grantsFor, type LinkApp } from "../agent-links/apps.ts";
 import type { ConnectorScopes } from "../../shared/connector-scopes.ts";
 import { allowsTool, canUseMcpServer, type ToolScope } from "../../shared/tool-scope.ts";
 
@@ -89,6 +90,9 @@ export interface TeamConnectionsHostDeps {
   audienceOf(threadId: string): Audience;
   /** The person this turn generation acts for (the latest one when none is named), or null: server/host/acting-person.ts. */
   requester(threadId: string, generation?: string): string | null;
+  /** The one turn that uses a person's apps without acting for them: it answers a link they granted, which releases
+   * these apps for reading (agent-links/turn.ts `releases`). Read at every call, so undoing the link cuts it at once. */
+  linkRead?(threadId: string): { person: string; apps: LinkApp[] } | null;
   /** Server mode: whom a turn acts for as the permission gate reads it (turn-actor.ts `turnActorOf`), a routine's author
    * included. It decides what is the company's to change, never whose own connections serve the turn. */
   turnActor?(threadId: string, generation: string): string | null;
@@ -448,11 +452,37 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
       void people.finishRemovals();
     },
 
+    /** Whether this person may release this app to a link: one of each person's own, their installation reachable,
+     * and not known to be disconnected (unread counts as connected: the app service refuses it at the call). */
+    holdsApp(person: string, app: string): boolean {
+      if (rules && (!rules.available() || !rules.active(person) || !rules.mayConnect(person))) return false;
+      const access = personApps().includes(app) ? people.appsAccess(person) : null;
+      if (!access) return false;
+      const known = connectedApps.get(appsKey(access))?.apps;
+      return known === undefined || known === null || known.includes(app);
+    },
+    /** Reads the person's connected apps now, so `holdsApp` judges what is true. */
+    async readApps(person: string): Promise<void> {
+      const access = people.appsAccess(person);
+      if (access) await appsConnected(access);
+    },
+
     /** The connected-apps bridges of a turn: the team's, and in a turn that acts for a member their own beside it.
      * `names`: how the engine spells the app tools' names. */
     async appsIntegrations(bot: Bot, threadId: string, generation: string, names: "dotted" | "plain" = "plain"): Promise<{ composio?: Integration; composioOwn?: Integration }> {
       const cfg = deps.cfg();
       const out: { composio?: Integration; composioOwn?: Integration } = {};
+      const linked = deps.linkRead?.(threadId);
+      if (linked) {
+        // Only the granting person's own bridge, offering only the released reads; never the team's.
+        const access = blocked(linked.person, bot.id) ? null : people.appsAccess(linked.person);
+        if (!access) return out;
+        const reading = { ...bot, connectorTools: grantsFor(bot.connectorTools, linked.apps) };
+        const [ownCfg, as] = via(access);
+        const own = await deps.composio.mcpIntegration(ownCfg, { harnessUrl: deps.harnessUrl, botId: bot.id, threadId, connectorTools: reading.connectorTools, ...(as ? { as } : {}), commsToken: deps.mint({ botId: bot.id, threadId, generation, connectorsFor: linked.person }) });
+        if (own) out.composioOwn = await withAppTools(own, reading, names, access);
+        return out;
+      }
       const base = { harnessUrl: deps.harnessUrl, botId: bot.id, threadId };
       const sandbox = appSandboxAllowed(bot) && deps.fullAccess?.(bot.id, threadId) === true;
       const company = rules && deps.composio.configured(cfg) ? companyApps.narrow(bot, await readTeamApps()) : bot;
@@ -493,7 +523,9 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     relayActor(capability: { botId?: string; threadId: string; generation: string; connectorsFor?: string }): { access?: PersonAppsAccess; refusal?: string } {
       const own = capability.connectorsFor;
       if (!own) return {};
-      if (turnPerson(capability.threadId, capability.generation, capability.botId) !== own) return { refusal: lines.ownOnly(nameOf(own)) };
+      const linked = deps.linkRead?.(capability.threadId);
+      const acts = linked ? linked.person === own && !blocked(own, capability.botId) : turnPerson(capability.threadId, capability.generation, capability.botId) === own;
+      if (!acts) return { refusal: lines.ownOnly(nameOf(own)) };
       const access = people.appsAccess(own);
       return access ? { access } : { refusal: lines.ownGone(own) };
     },

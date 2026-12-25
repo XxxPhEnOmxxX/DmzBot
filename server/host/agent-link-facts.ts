@@ -1,8 +1,10 @@
 // What the rules of the links between agents (server/agent-links/) learn from this server, and the door of reach built
 // over it. Groups arrive with 2026-12-13-11, and what a link releases with the doors of 2026-12-13-13.
+import type { Released } from "../../shared/agent-link.ts";
 import { isPersonKey } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import { defaultBotPerson } from "../../shared/default-bot.ts";
+import { appsReleased } from "../agent-links/apps.ts";
 import type { LinkFacts } from "../agent-links/policy.ts";
 import { createReach, type ReachDeps } from "../agent-links/reach.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
@@ -15,9 +17,11 @@ export interface LinkFactsDeps {
   bot(botId: string): BotRecord | null | undefined;
   /** Who manages a bot by the organisation's groups (server/identity/manages.ts). */
   manages?: { managesBot(personKey: string, bot: { unitId?: string | null; personal: boolean }): boolean };
+  /** Whether this person has this app of their own to release (team-connections `holdsApp`). */
+  appHeld?(personKey: string, app: string): boolean;
 }
 
-export function linkFacts({ people, bot, manages }: LinkFactsDeps) {
+export function linkFacts({ people, bot, manages, appHeld }: LinkFactsDeps) {
   const byId = (id: string) => people.everyone().find((person) => person.id === id);
   /** The id of who a bot names by key or by address. */
   const idOf = (ref: string): string | null => {
@@ -48,7 +52,13 @@ export function linkFacts({ people, bot, manages }: LinkFactsDeps) {
     },
     leadsGroup: (_person: string, _group: string) => false,
     groupHasCoordinator: (_group: string) => false,
-    holds: (_id: string, released: object) => Object.keys(released).length === 0,
+    // Apps to read, each one the person's own now; classes and files are not released yet.
+    holds(id: string, released: Released): boolean {
+      if (released.classes?.length || released.files) return false;
+      const sources = released.sources ?? [], key = byId(id)?.key;
+      const apps = appsReleased(released);
+      return sources.length === apps.length && apps.every((app) => key !== undefined && appHeld?.(key, app) === true);
+    },
   } satisfies LinkFacts & Pick<ReachDeps, "keyOfPerson">;
 }
 
