@@ -115,7 +115,7 @@ export interface EventChannels {
   /** Refused with status 409 when `expected` is not the current revision. Security: whoever changes what a channel does
    * answers for it from then on, so what one person wrote never acts in another's name. */
   revise(id: string, expected: number, revision: NewRevision): Channel;
-  contentAt(id: string, revision: number): Pick<Channel, "flow" | "slots" | "log"> | null;
+  contentAt(id: string, revision: number): Pick<Channel, "flow" | "slots" | "log" | "unit"> | null;
   revisions(id: string): { number: number; by: string; at: number; card: string | null }[];
   /** A pause keeps nobody's data waiting: what had not started is dropped and counted as missed. `by`: who answers for
    * the channel from now on. */
@@ -402,8 +402,8 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
       return channel;
     }),
     revise(id, expectedRevision, revision) {
-      const before = channels.need(id), { flow, slots, log, by } = revision;
-      const takes = by !== before.author && !isDeepStrictEqual([before.flow, before.slots, before.log], [flow, slots, log]);
+      const before = channels.need(id), { flow, slots, log, unit, by } = revision;
+      const takes = by !== before.author && !isDeepStrictEqual([before.flow, before.slots, before.log, before.unit], [flow, slots, log, unit]);
       const after = transaction(() => {
         channels.revise(id, expectedRevision, revision, now());
         const { unpause = false } = (takes && authorship?.taking(before, revision, by)) || {};

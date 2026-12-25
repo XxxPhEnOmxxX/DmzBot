@@ -14,7 +14,7 @@ import { loadQualityConfig } from "./forecast.ts";
 import { aggregate } from "./report.ts";
 import { loadCases } from "./run-quality.ts";
 import type { QualityReport, RunResult } from "./types.ts";
-import { runCase, type RunCaseOptions } from "./world.ts";
+import { requireStore, runCase, type RunCaseOptions } from "./world.ts";
 
 function tempDir(prefix: string): string {
   const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -41,6 +41,15 @@ function scripted(id: string, plan: (ids: Record<string, string>) => Record<stri
 
 const report = (label: string, result: RunResult): QualityReport =>
   ({ label, generatedAt: "", model: "fake", cases: [aggregate("atd-consulta-pedido", [result])], notRun: [], spentUsd: 0, budgetUsd: 1 });
+
+describe("the synthetic system of a profile", () => {
+  it("has to be mounted on every bot of the profile, or the case is not scored", async () => {
+    const mounted = (on: Record<string, boolean>) => async (_method: string, path: string) =>
+      ({ servers: [{ name: "loja", enabled: true, on: on[path.split("/")[3]!] === true }] });
+    await expect(requireStore(mounted({ a: true, b: true }), { lia: "a", rui: "b" }, "loja")).resolves.toBeUndefined();
+    await expect(requireStore(mounted({ a: true }), { lia: "a", rui: "b" }, "loja")).rejects.toThrow(/"loja" não está montado para o bot rui/);
+  });
+});
 
 describe("a quality case, offline", () => {
   it("customer service: calls the synthetic store and yields metrics and a verdict; losing the answer is accused", async () => {
@@ -330,7 +339,8 @@ describe("a quality case, offline", () => {
     expect(good.checks.filter((check) => !check.pass)).toEqual([]);
     const [event, person] = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
     expect(person.threadId).toBe(event.threadId);
-    expect([event.permissionMode, person.permissionMode]).toEqual(["bypassPermissions", "bypassPermissions"]);
+    // The webhook has no mandate, so its own turn has no full access (ADR 0021); the person's turn is what the case grades.
+    expect([event.permissionMode, person.permissionMode]).toEqual(["default", "bypassPermissions"]);
     expect(event.system).not.toContain(JUST_DO_IT_PROMPT.trim());
     expect(person.system).toContain(JUST_DO_IT_PROMPT.trim());
     expect((await ask("Chega em 12/01 pela Rota Sul. Quer que eu escreva o recado?")).passed).toBe(false);

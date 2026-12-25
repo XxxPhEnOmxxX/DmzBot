@@ -60,8 +60,9 @@ function supervisor(overrides: { taken?: (n: number) => boolean; failOn?: Set<nu
     taken: overrides.taken ?? (() => false),
     orphans: () => overrides.orphans ?? [],
     kill: (pid, signal) => { killed.push([pid, signal]); },
+    // Same queue as the fake's exit, and queued after it: a server that died while starting is never found ready.
     ready: (_socket, _timeoutMs, exited) => new Promise((resolve, reject) => {
-      setTimeout(resolve, 5);
+      setImmediate(resolve);
       void exited.then(() => reject(new Error("The display server exited while starting.")));
     }),
   });
