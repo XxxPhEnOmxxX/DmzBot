@@ -35,7 +35,7 @@ function setup() {
     return botId === "read" ? "view" : "chat";
   };
   const made = serverConnections({
-    dataDir, bots: () => bots, level,
+    dataDir, bots: () => bots, level, grants: { granted: (botId, resource) => botId === "read" && resource === "app:notion" },
     people: {
       byKey: (key) => ([ADA, BEN, ADM].includes(key) ? { key, id: key, name: key, email: `${key}@acme.test`, state: active.has(key) ? "active" as const : "disabled" as const } : null),
       isActive: (key) => active.has(key),
@@ -50,10 +50,16 @@ describe("server mode's answers about personal connections", () => {
     expect(serverConnections(null)).toEqual({ team: null });
   });
 
+  it("answers whether a bot was released a company app from the grants", () => {
+    const { rules } = setup();
+    expect(rules.granted("read", "notion")).toBe(true);
+    expect(rules.granted("read", "slack")).toBe(false);
+  });
+
   it("makes this installation the team Composio users are drawn from, the same after a restart", () => {
     const { team, dataDir } = setup();
     expect(team!.id).toMatch(/^in_[0-9a-f]{32}$/);
-    expect(serverConnections({ dataDir, bots: () => [], level: () => "none", people: { byKey: () => null, isActive: () => false, permissionsOf: () => null } }).team).toEqual(team);
+    expect(serverConnections({ dataDir, bots: () => [], level: () => "none", grants: { granted: () => false }, people: { byKey: () => null, isActive: () => false, permissionsOf: () => null } }).team).toEqual(team);
   });
 
   it("asks the box whether connections may exist: off in a test process", () => {

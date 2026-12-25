@@ -62,7 +62,7 @@ async function setup() {
     team: { id: "in_0123", name: "this server" },
     server: {
       available: () => true, manages: () => false, active: (person) => !disabled.has(person), mayConnect: () => true, canChat: () => true,
-      botOwner: (botId) => OWNERS[botId] ?? null, bots: () => [],
+      granted: () => true, botOwner: (botId) => OWNERS[botId] ?? null, bots: () => [],
     },
     dataDir, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
     audienceOf: (threadId) => AUDIENCES[threadId] ?? "team", requester: (threadId) => requester[threadId] ?? null,
@@ -78,7 +78,7 @@ async function setup() {
     store: { messagesFor: () => [], appendMessage: (_thread: string, message: unknown) => { messages.push(message); return { id: "c1" }; } } as never,
     connectorThread: (botId) => ({ bot: { id: botId, name: botId, color: "blue" } }),
     refusal: (capability, slugs) => host.cardRefusal(capability, slugs),
-    decide: () => {}, language: () => undefined, maybeResume: () => {},
+    released: () => true, decide: () => {}, language: () => undefined, maybeResume: () => {},
   });
   const card = (botId: string, threadId: string) =>
     cards.request({ botId, threadId, generation: "g" } as never, { botId, threadId, resumeKey: "resume-key-1", items: ["gmail"] }, () => {});

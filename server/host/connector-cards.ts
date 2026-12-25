@@ -16,6 +16,8 @@ export interface ConnectorCardsDeps {
   connectorThread(botId: string, threadId: string): Owner | null;
   /** Why these apps can't be connected here, by policy or by whose they are on a Team Cloud. */
   refusal(capability: Capability, slugs: readonly string[]): string | null | undefined | Promise<string | null | undefined>;
+  /** Whether the bot may use this app: a company app only once released to it. */
+  released(botId: string, app: string): boolean;
   decide(row: Omit<DecisionRow, "at">): void;
   language(threadId: string): string | undefined;
   maybeResume(threadId: string, resumeKey: string): void;
@@ -48,6 +50,9 @@ export function createConnectorCards(deps: ConnectorCardsDeps) {
     const authConfigNote = await deps.composio.prepareConnectionAuthConfigs(cfg, items);
     const connectionState: Record<string, { connected?: boolean }> = await deps.composio.connectionStatus(cfg, slugs).catch(() => ({}));
     requireActive();
+    // A company app already connected is not offered to a bot it was not released to; one not connected yet may still be.
+    const withheld = slugs.find((slug) => connectionState[slug]?.connected === true && !deps.released(owner.bot.id, slug));
+    if (withheld) return { status: 409, body: { error: `${withheld} isn't released to ${owner.bot.name}. Ask an administrator to release it; no card was shown.` } };
     const messageIds: string[] = [];
     // Every requested app is already connected: no sign-in starts, so nothing waits on these cards and no "connected" update follows.
     const nothingToSignIn = items.every((item) => !item.alias && connectionState[item.slug]?.connected === true);

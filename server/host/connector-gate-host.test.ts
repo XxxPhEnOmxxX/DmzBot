@@ -19,7 +19,7 @@ function fixture(personApps: string[] = []) {
     }),
   } as unknown as ConnectorGateAppsDeps["composio"];
   const ada = { installationId: "inst-ada", token: "t".repeat(64), brokerUrl: "https://broker.example" } as unknown as PersonAppsAccess;
-  const apps = createConnectorGateApps({ cfg: () => ({}), composio, personApps: () => personApps, appsAccess: (person) => (person === "ada" ? ada : null), policyRefusal: () => undefined });
+  const apps = createConnectorGateApps({ cfg: () => ({}), composio, personApps: () => personApps, appsAccess: (person) => (person === "ada" ? ada : null), policyRefusal: () => undefined, released: (_botId, app) => app !== "slack" });
   return { apps, composio, relayed };
 }
 
@@ -32,6 +32,12 @@ describe("the connector gate's installations", () => {
     expect(await shared.connected()).toEqual({ gmail: { connected: true } });
     await shared.relay({ jsonrpc: "2.0" }, undefined, AbortSignal.timeout(1_000));
     expect(relayed).toEqual([{ cfg: {}, as: undefined }]);
+  });
+
+  it("says whether the company released an app to a bot", () => {
+    const { apps } = fixture();
+    expect(apps.released("b1", "gmail")).toBe(true);
+    expect(apps.released("b1", "slack")).toBe(false);
   });
 
   it("sends an app each person connects to the calling person's own, and to nobody's without one", async () => {
