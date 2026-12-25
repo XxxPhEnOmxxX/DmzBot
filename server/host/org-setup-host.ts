@@ -5,6 +5,7 @@ import { botOwner } from "../../shared/bot-owner.ts";
 import { takeImportName } from "../../shared/import-name.ts";
 import { isPersonKey } from "../../shared/bot-access.ts";
 import { chiefLevel, readPersonOrgWith } from "../chief-level.ts";
+import { holdsTeamTools } from "../unit-chief.ts";
 import { appendAdminAction } from "../admin-activity.ts";
 import { appendDecision } from "../decision-log.ts";
 import type { createManages } from "../identity/manages.ts";
@@ -395,7 +396,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
         return {
           botId, thread: threadId, ...(active ? { actor: active } : {}), owner: ownerKey(bot),
           unattended: deps.unattended(threadId, generation) || !call.owns(botId, threadId),
-          chief: Boolean(chiefLevel(bot)),
+          chief: holdsTeamTools(bot),
           ...(store.groupByThread(threadId) ? { from: { botId, name: bot.name, color: bot.color } } : {}),
         };
       };
