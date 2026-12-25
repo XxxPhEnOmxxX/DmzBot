@@ -349,6 +349,32 @@ describe("releasing events on the calendar", () => {
   });
 });
 
+describe("releasing deletion", () => {
+  const at = () => {
+    const made = server();
+    made.as("ana")({ action: "invite", with: "bruno@acme.test" });
+    return made;
+  };
+  const accept = (made: ReturnType<typeof server>, use: string[]) => made.as("bruno")({ action: "accept", link: "l1", use });
+
+  it("is released only when named, and takes no address", () => {
+    const made = at();
+    expect(accept(made, ["gmail", "googlecalendar", "delete"])).toMatchObject({ ok: true, text: expect.stringContaining("writes: delete") });
+    expect(made.store.get("l1")!.released).toEqual({ sources: ["app:googlecalendar", "app:gmail"], classes: ["delete"] });
+    expect(made.as("bruno")({ action: "limit", link: "l1", use: ["gmail", "write", "carla@example.com"] })).toMatchObject({ ok: true });
+    expect(made.store.get("l1")!.released.classes).toEqual(["write"]);
+  });
+
+  it.each([
+    ["delete with no app of it", ["memory", "delete"], /Calendar/],
+    ["an address nothing would use", ["gmail", "delete", "carla@example.com"], /address/i],
+  ])("refuses %s", (_what, use, why) => {
+    const made = at();
+    expect(accept(made, use)).toMatchObject({ ok: false, text: expect.stringMatching(why) });
+    expect(made.store.get("l1")!.released).toEqual({});
+  });
+});
+
 describe("letting a group's people ask", () => {
   const invite = { action: "invite", from_group: "sales", with: "billing" };
 
