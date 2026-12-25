@@ -11,7 +11,7 @@ import { writeFileAtomic } from "./atomic.ts";
 import { eventOrigin, type WorkOrigin } from "./peer-provenance.ts";
 
 /** `link`: text that arrived through a link between agents (ADR 0023). `unknown`: the mark could not be read. */
-const KINDS = ["connector", "mcp", "email", "browser", "data", "web-search", "attachment", "event", "link", "unknown"] as const;
+const KINDS = ["connector", "mcp", "email", "browser", "data", "web-search", "attachment", "event", "script", "link", "unknown"] as const;
 const sourceSchema = z.object({ kind: z.enum(KINDS), name: z.string().optional() });
 export type OutsideSource = z.infer<typeof sourceSchema>;
 
@@ -111,16 +111,19 @@ export function createTurnTaint({ file, onRead }: { file: string; /** Each read,
   return {
     inherit,
     markRead: read,
-    /** A turn mounts MCP servers of the person's own. An engine that doesn't say which server a call ran on can't mark at
-     * the call, so mounting marks. */
+    /** A turn mounts MCP servers of the person's own. Behind the door (`behindDoor`) each call, resource and request of
+     * the server marks there. With no door, an engine that doesn't say which server a call ran on can't mark at the
+     * call, so mounting marks. */
     mcpMounted(threadId: string, servers: readonly string[], engineNamesCalls: boolean | undefined, behindDoor?: boolean): void {
       if (behindDoor) guarded.set(threadId, new Set(servers)); else guarded.delete(threadId);
-      if (engineNamesCalls) return;
+      if (engineNamesCalls || behindDoor) return;
       for (const name of servers) add(threadId, [{ kind: "mcp", name }]);
     },
-    /** An outside event's run is itself outside content: a webhook, an app event, a channel, an outside agent. */
-    turnStarted(threadId: string, origin: WorkOrigin | undefined): void {
-      if (eventOrigin(origin)) read(threadId, { kind: "event" });
+    /** An outside event's run is itself outside content: a webhook, an app event, a channel, an outside agent.
+     * `born` is what the conversation's run had read before the turn (host/outside-lineage.ts). */
+    turnStarted(threadId: string, origin: WorkOrigin | undefined, born?: OutsideSource | null): void {
+      const source = born ?? (eventOrigin(origin) ? { kind: "event" as const } : null);
+      if (source) read(threadId, source);
     },
     /** What the conversation store records: files that came in, a note posted from another conversation, Start fresh and
      * a conversation deleted. Subscribed to the store, so every door that writes there is covered. */
