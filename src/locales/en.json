@@ -10940,7 +10940,7 @@
   "org.coordinatorNone": "None",
   "org.coordinatorHint": "This bot reaches the group and the groups below it, and speaks for it to other groups.",
   "org.defaultsTitle": "New bot defaults",
-  "org.defaultsUnreadable": "The server's answer could not be read.",
+  "org.defaultsUnreadable": "The server's answer could not be read. Try again.",
   "org.defaultsHint": "A bot created in this group, or in a group below it, starts with these. They do not change bots that already exist, or one moved into the group.",
   "org.defaultsUnset": "Not set here",
   "org.defaultsInherited": "Inherited: {value}",
