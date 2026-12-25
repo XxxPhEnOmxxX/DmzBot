@@ -2,8 +2,8 @@
 // and the server applies it again, to what it has saved, before it checks the whole flow: only the server's answer counts.
 import { FLOW_FORMAT, type FlowDocument, type FlowLink, type FlowNode } from "./event-channel.ts";
 
-/** Who fills a slot: bots by id, a department by its key, or a group by its id (ADR 0014). */
-export type SlotFilling = { bots: readonly string[] } | { team: string } | { unit: string };
+/** Who fills a slot: bots by id, or a group by its id (ADR 0014). */
+export type SlotFilling = { bots: readonly string[] } | { unit: string };
 
 export interface ChannelContent {
   flow: FlowDocument;

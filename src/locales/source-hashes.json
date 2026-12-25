@@ -10552,7 +10552,6 @@
       "eventChannels.edit.unknownType": "bcd20e5d30adbd7b428b893c253e0605632ea59d4168dfab828ccf5d4e8d34d6",
       "eventChannels.edit.removeStep": "0e31c0819a7f551dbeb90865a69ac8da20a90cf1b52529b7dd022413b6a49ad6",
       "eventChannels.edit.otherBot": "6f5a63989e61b458ec4d7d2c5375b7c1102d516e384528ab1830c7a9c28d80ce",
-      "eventChannels.edit.department": "ae527d75fdaad44f03d2eac609d9d1b1cea38cc778f31bd35c75cb717bcc595b",
       "eventChannels.edit.takeOut": "e6a3c4a1250a6ad3f10faa22333e5e50a6ba78e5b28a3b26f5743d9f8c7ede93",
       "eventChannels.edit.anotherBot": "c429252a18e607e94321de283b9615040f4ef9c7307bd1eed325916f9570f7fd",
       "eventChannels.edit.who": "508a1b00ccd32222ddca6a9114beba10838fb27f9450258de8647d7c724837e2",
@@ -11417,7 +11416,12 @@
       "agentLinks.writes.event": "f8f68d619f3ec2962e772187ff8800f0643d5021f68d73e0d2e00d9564dc4809",
       "agentLinks.writes.invite": "3a191e951f25669ed0a8be5f672bfc345dc5861fa04cb7e6b8414f029efe2dd2",
       "agentLinks.writesTo": "9ecfdb1cd15550fd3d0e91f9d0f82ca07ef1039ca0460cc47d1ff653d9332c4b",
-      "agentLinks.writesChange": "62c961583bd5bc6e4b4fde690096626f04a0bfdcff2ddc09b67f2630838dae29"
+      "agentLinks.writesChange": "62c961583bd5bc6e4b4fde690096626f04a0bfdcff2ddc09b67f2630838dae29",
+      "server.automations.peerNotice": "5b508e9bc5bc3ccab0b54b2f0413993a5bd872a11e773a0f33d131cb5ab21798",
+      "automations.mandate.mayAsk": "324b33eb7f32f8f907bfcbaab03a1508a14fce17d0ae97bab846e6db409b360c",
+      "automations.mandate.mayAskWhy": "896cd3a219b983b4355fc1c65b146985ee99477f38dd203e9528845e878ebe97",
+      "server.automations.mandate.mayAsk": "c3b1b29b9980ad905b508a91229f62f1c64ece032bfaba6ee0f58929110bb211",
+      "automations.event.peer-asked": "629f8e22bf69c2a4888d8b996dd85e7372563de02a6a9779eac476bc75fbcccc"
     }
   }
 }

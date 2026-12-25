@@ -80,10 +80,12 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps): RouteHandl
   };
 
   const refusals = (linkId: string) => {
-    const lines = deps.events().filter((one) => one.type === "gate-refused" && one.subject.kind === "link" && one.subject.id === linkId);
+    // What the link's own conversation refused, and what an automation's mandate did not let it ask over the link.
+    const lines = deps.events().filter((one) => one.link === linkId
+      || (one.type === "gate-refused" && one.subject.kind === "link" && one.subject.id === linkId));
     if (!lines.length) return null;
     const last = lines.reduce((a, b) => (b.at > a.at ? b : a));
-    return { count: lines.reduce((sum, one) => sum + one.count, 0), lastAt: last.at, ...(last.tool ? { tool: last.tool } : {}) };
+    return { count: lines.reduce((sum, one) => sum + one.count, 0), lastAt: last.at, ...(last.tool && !last.link ? { tool: last.tool } : {}) };
   };
 
   const ops = agentLinks({ store: deps.store, facts });
@@ -105,6 +107,15 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps): RouteHandl
   const told = (personId: string, link: AgentLink, news: Parameters<AgentLinkViewHostDeps["announce"]>[2]) => {
     deps.announce(personId, link, news);
     deps.changed?.();
+  };
+
+  /** Who manages a shared bot takes a released file off its link; `at` and `name` must still be what they saw. */
+  const dropFile = (auth: RequestAuth, linkId: string, { at, name }: { at: number; name: string }): boolean => {
+    const may = offered(auth, linkId, "end"), files = may?.link.released.files;
+    if (!may || may.link.to.kind !== "bot" || files?.[at]?.name !== name) return false;
+    const result = ops.change(may.viewer, may.link.id, { released: { ...may.link.released, files: files.filter((_, index) => index !== at) } });
+    if (result.ok) told(may.viewer, result.link, "changed");
+    return result.ok;
   };
 
   /** Security invariant: only who manages a shared bot chooses who asks it, and only among what they already see. */
@@ -148,6 +159,7 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps): RouteHandl
       return result.ok;
     },
     limit(auth, linkId, change) {
+      if (change.dropFile) return dropFile(auth, linkId, change.dropFile);
       const may = offered(auth, linkId, "limit");
       if (!may) return false;
       const result = ops.change(may.viewer, may.link.id, termsOf(change));

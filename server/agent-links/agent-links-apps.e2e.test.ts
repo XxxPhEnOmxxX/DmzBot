@@ -94,7 +94,7 @@ describe("a link that releases the calendar for reading", () => {
     ].join("\n"), { mode: 0o700 });
     expect((await server.answer("PATCH", "/api/instances/claude", owner, {}, { cli: wrapper })).status).toBeLessThan(300);
     expect((await server.answer("PATCH", "/api/config", owner, {}, { composio: { apiKey: "ak_fake_project" } })).status).toBe(200);
-    ana = server.cookieFor(["bots.create", "connections.own"]);
+    ana = server.cookieFor(["bots.create", "connections.own", "routines.create", "bots.trust"]);
     bruno = server.cookieFor(["bots.create", "connections.own"]);
     anas = await dmzBot(ana);
     brunos = await dmzBot(bruno);
@@ -204,6 +204,45 @@ describe("a link that releases the calendar for reading", () => {
     expect(await send("carla@example.com")).not.toContain("CALENDAR_MARKER");
     expect(ran().slice(before)).toHaveLength(2);
     again.finish();
+  }, 300_000);
+
+  // Story (c) with writing: what an automation asks by a link is also held to that automation's mandate.
+  it("lets an automation's request write by the link only the classes its own mandate names", async () => {
+    const anaNew = await fresh(ana, anas);
+    const brunoNew = await fresh(bruno, brunos);
+    const brunoEmail = server.database((db) => String(db.prepare("SELECT email FROM people ORDER BY created_at DESC, rowid DESC LIMIT 1").get()!.email));
+    const inviting = await asks(ana, anaNew, "Link with Bruno for the runs");
+    expect((await inviting.link({ action: "invite", with: brunoEmail })).status).toBe(200);
+    inviting.finish();
+    const accepting = await asks(bruno, brunoNew, "Accept Ana, drafts and sending to Carla");
+    const id = /([\w-]{36}): /.exec((await accepting.link({ action: "list" })).text)![1]!;
+    expect((await accepting.link({ action: "accept", link: id, use: ["gmail", "write", "send-pay", "carla@example.com"] })).status).toBe(200);
+    accepting.finish();
+
+    const made = await server.answer("POST", "/api/routines", ana, {}, { name: "Late notes", prompt: "AUTOMATION-RUN: tell Bruno", botId: anas.id, enabled: true, schedule: { type: "once", at: Date.now() + 86_400_000 } });
+    const routine = (made.body.routine as { id: string }).id;
+    for (const [classes, ran_] of [[[], []], [["write"], ["GMAIL_CREATE_EMAIL_DRAFT"]]] as const) {
+      expect((await server.answer("PUT", `/api/automations/${routine}/mandate`, ana, {}, { classes, native: "refused", outside: "refuse", mayAsk: [{ kind: "bot", id: brunos.id }] })).status).toBe(200);
+      writeFileSync(gate, "");
+      await vi.waitFor(async () => {
+        expect([...await botsOf(ana), ...await botsOf(bruno)].flatMap((one) => (one.tasks ?? []).filter((task) => task.busy))).toEqual([]);
+      }, { timeout: 40_000, interval: 200 });
+      rmSync(gate, { force: true });
+      for (const name of readdirSync(dir)) if (name.startsWith("spawn.json.")) rmSync(join(dir, name), { force: true });
+      expect((await server.answer("POST", `/api/routines/${routine}/run`, ana)).status).toBeLessThan(300);
+      const env = (await turnWith("AUTOMATION-RUN")).mcpConfig!.mcpServers.agents!.env;
+      const marker = `RUN-REQUEST-${classes.length}`;
+      const handed = await fetch(`${env.DMZ_HARNESS_URL}/api/internal/coordinate-bots`, { method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ botIds: [brunos.id], message: `${marker}: tell Carla I am late`, consult: true }) });
+      expect(handed.status, await handed.clone().text()).toBeLessThan(300);
+      const bridge = (await turnWith(marker, (one) => !JSON.stringify(one.prompt).includes("AUTOMATION-RUN"))).mcpConfig!.mcpServers.own_apps!;
+      const before = fake.toolCalls.flatMap((done) => done.slugs).length;
+      for (const slug of ["GMAIL_CREATE_EMAIL_DRAFT", "GMAIL_SEND_EMAIL"]) {
+        await call(bridge, "COMPOSIO_MULTI_EXECUTE_TOOL", { tools: [{ tool_slug: slug, arguments: { user_id: "me", recipient_email: "carla@example.com", subject: "Late", body: "I am late." } }] });
+      }
+      expect(fake.toolCalls.flatMap((done) => done.slugs).slice(before), String(classes)).toEqual(ran_);
+      writeFileSync(gate, "");
+    }
+    server.database((db) => db.prepare("UPDATE agent_links SET state = 'ended', ended_at = 1, ended_by = granted_by WHERE id = ?").run(id));
   }, 300_000);
 
   // An event on the calendar (L6b): write creates it; a guest gets an email, so it takes send-pay and a listed address.

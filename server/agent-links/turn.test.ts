@@ -172,6 +172,24 @@ describe("a refusal in a shared bot's link", () => {
   });
 });
 
+describe("the files of a shared bot's link", () => {
+  const files = [{ name: "terms.txt", path: "/billing/terms.txt" }];
+  const record = () => link({ to: { kind: "bot", id: "billing" }, grantedBy: "gina", mode: "granted", released: { files } });
+  const opened = (standing = () => true) => {
+    const at = world({ linkOf: record, standing });
+    return { ...at, thread: at.turns.open(record(), { ...ask, target: { id: "billing", name: "Billing" } }).threadId };
+  };
+
+  it("go to the turn that answers, with no apps and no memory, only while the link stands", () => {
+    let standing = true;
+    const at = opened(() => standing);
+    expect(at.turns.releasedFiles(at.thread)).toEqual(files);
+    expect(at.turns.releases(at.thread)).toBeNull();
+    standing = false;
+    expect(at.turns.releasedFiles(at.thread)).toEqual([]);
+  });
+});
+
 describe("what goes back", () => {
   it("is only the final text, marked as outside content in the asking conversation", () => {
     const at = world();
@@ -236,7 +254,7 @@ describe("the apps a link's conversation may read", () => {
   it("are the only thing its bridge may reach, and a refusal is on record", () => {
     let stands = true;
     const at = releasing(() => released(), () => stands);
-    const capability = { threadId: "t1", botId: "bruno-bot", connectorsFor: "p_bruno" };
+    const capability = { threadId: "t1", botId: "bruno-bot", generation: "g", connectorsFor: "p_bruno" };
     const read = (slug: string) => ({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: slug }] } } });
     expect(at.turns.appRefusal(capability, read("GOOGLECALENDAR_EVENTS_LIST"))).toBeNull();
     expect(at.turns.appRefusal({ ...capability, threadId: "mine" }, read("GOOGLECALENDAR_CREATE_EVENT")), "not a link's conversation").toBeNull();
@@ -264,10 +282,10 @@ describe("what a link's conversation may write", () => {
     made.turns.open(current(), ask);
     return made;
   };
-  const capability = { threadId: "t1", botId: "bruno-bot", connectorsFor: "p_bruno" };
+  const capability = { threadId: "t1", botId: "bruno-bot", generation: "g", connectorsFor: "p_bruno" };
   const turn = { botId: "bruno-bot", threadId: "t1", generation: "g" };
 
-  const turnCapability = { threadId: "t1", botId: "bruno-bot", connectorsFor: "p_bruno" };
+  const turnCapability = { threadId: "t1", botId: "bruno-bot", generation: "g", connectorsFor: "p_bruno" };
 
   it("invites nobody when the answering bot always asks before sending", () => {
     const events = link({ mode: "granted", released: { sources: ["app:googlecalendar"], classes: ["write", "send-pay"], recipients: ["carla@example.com"] } });

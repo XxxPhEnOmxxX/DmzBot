@@ -101,6 +101,8 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
       ...(refused ? { refusals: { count: refused.count, lastAt: refused.lastAt, ...(granted && refused.tool ? { tool: refused.tool } : {}) } } : {}),
       ...(granted && conversation ? { conversation: { botId: conversation.botId, threadId: conversation.threadId } } : {}),
       ...(actions.length ? { actions } : {}),
+      // The names are for who manages the bot; a path leaves the server for nobody.
+      ...(actions.length && link.to.kind === "bot" && link.released.files ? { files: link.released.files.map((file) => file.name) } : {}),
       ...(readsExchange(link, viewer, facts) ? { exchange: true as const } : {}),
       ...(requestReader(link, viewer, facts) ? { history: true as const } : {}),
       ...(running ? { running } : {}),

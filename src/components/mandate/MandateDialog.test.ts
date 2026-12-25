@@ -122,6 +122,31 @@ describe("the step that asks what an automation may do by itself", () => {
     await expect(answer).resolves.toBe(false);
   });
 
+  it("offers the agents the bot has a link to, and saves whom it may ask", async () => {
+    fixture.view = view({ able: { classes: true, native: true, botAsksFirst: false, peers: [{ id: "stock", name: "Stock" }] } });
+    const answer = askMandate("r1", "Digest");
+    await tick();
+    press(control("Stock"));
+    press(button("Confirm"));
+    await expect(answer).resolves.toBe(true);
+    expect(sent()[0]![1]).toMatchObject({ mayAsk: [{ kind: "bot", id: "stock" }] });
+  });
+
+  it("keeps a name whose link is gone on the screen, to take it out, and says nothing where there is none", async () => {
+    fixture.view = view({ mandate: { classes: [], native: "refused", outside: "refuse", mayAsk: [{ kind: "bot", id: "old" }] }, able: { classes: true, native: true, botAsksFirst: false, peers: [{ id: "old", name: "old" }] } });
+    const { chooseMandate } = await import("./MandateDialog");
+    const answer = chooseMandate("r1", "Digest", fixture.view as never);
+    await tick();
+    press(control("old"));
+    press(button("Confirm"));
+    await answer;
+    expect(sent()[0]![1]).not.toHaveProperty("mayAsk");
+    fixture.view = view();
+    void askMandate("r2", "Other");
+    await tick();
+    expect(dialog()!.textContent).not.toContain("May ask");
+  });
+
   it("keeps what this screen does not show when it saves", async () => {
     const hidden = { publicPages: [{ bot: "bot", source: "site", days: 7 }], mayAsk: [{ kind: "bot", id: "other" }], overrides: [{ tool: "send", cls: "read" }] };
     fixture.view = view({ mandate: { classes: ["write"], native: "refused", outside: "refuse", ...hidden } });

@@ -37,7 +37,7 @@ async function world() {
     ...lent.deps, dataDir: dir, ingress: () => ({ available: true, baseUrl: "https://bots.example.com" }),
     visible: (auth) => ({ level: () => level(keyOf(auth)), thread: () => true }),
     people: { permissionsOf: () => new Set<Permission>(["webhooks.create"]) }, level,
-    bot: (id) => ({ name: id, ready: true, owner: null, open: false }), team: () => null,
+    bot: (id) => ({ name: id, ready: true, owner: null, open: false }),
   });
   cleanup.push(() => host.close());
   const { channels } = host;

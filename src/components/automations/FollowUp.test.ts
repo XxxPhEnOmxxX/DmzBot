@@ -51,3 +51,17 @@ describe("the wait for a public page", () => {
     flushSync(() => root.unmount());
   });
 });
+
+describe("a request to another agent", () => {
+  it("says whom it asked, and whom it could not ask and why", async () => {
+    const { FollowUp } = await import("./FollowUp");
+    const root = createRoot(document.body.appendChild(document.createElement("div")));
+    const event = (type: string, more: object) => ({ type, subject: { kind: "routine", id: "r1" }, tool: "coordinate_bots", source: "Stock", at: 1, count: 1, needsAttention: false, ...more });
+    const followUp = { events: [event("peer-asked", {}), event("mandate-refused", { reason: "outside-mandate" })], responsible: { name: "Marta", you: true }, pendings: [] };
+    flushSync(() => root.render(createElement(FollowUp, { automation: { id: "r1" }, followUp, reload: () => {} } as never)));
+    expect(document.body.textContent).toContain("Asked another agent · Stock");
+    expect(document.body.textContent).toContain("Refused · Stock · outside the mandate");
+    expect(document.body.textContent).not.toContain("coordinate_bots");
+    flushSync(() => root.unmount());
+  });
+});
