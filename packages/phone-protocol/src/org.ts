@@ -54,6 +54,7 @@ export type OrgOperation =
   | { op: "set_group_defaults"; group: string; defaults: UnitDefaults; before?: string }
   | { op: "set_group_context"; group: string; text: string; before?: string }
   /** `group` is where the bot goes, or "none" to take it out; `subgroups` opens it to the groups under that one. */
+  | { op: "set_coordinator"; group: string; bot: string }
   | { op: "move_bot"; bot: string; group: string; subgroups?: boolean };
 
 /** A bot's card about the groups: waiting for the yes of who asked, or the receipt of what applied at once. */

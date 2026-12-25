@@ -18,6 +18,7 @@ import type { Message, Store } from "./store.ts";
 const MAX_OPERATIONS = 40;
 /** `parent` for the top of the tree: a blank string means "not given" to strict engines. */
 const TOP = "top";
+const COORDINATOR_REACH = { open: "server.org.coordinatorReach.open", coordinators: "server.org.coordinatorReach.coordinators", closed: "server.org.coordinatorReach.closed" } as const;
 /** `group` of a bot taken out of its group. */
 const NONE = "none";
 const group = z.string().trim().min(1).max(ORG_LIMITS.name * 4);
@@ -29,6 +30,7 @@ const operationSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("add_person"), group, person: z.string().trim().min(1).max(254), role: z.enum(["member", "responsible"]).optional() }).strict(),
   z.object({ op: z.literal("remove_person"), group, person: z.string().trim().min(1).max(254) }).strict(),
   z.object({ op: z.literal("set_group_context"), group, text: z.string().refine((value) => Buffer.byteLength(value, "utf8") <= UNIT_CONTEXT_MAX_BYTES, `at most ${UNIT_CONTEXT_MAX_BYTES} bytes`) }).strict(),
+  z.object({ op: z.literal("set_coordinator"), group, bot: z.string().trim().min(1).max(128) }).strict(),
   z.object({ op: z.literal("undo_group_context"), group }).strict(),
   z.object({ op: z.literal("set_group_defaults"), group, defaults: unitDefaultsSchema }).strict(),
   z.object({ op: z.literal("move_bot"), bot: z.string().trim().min(1).max(128), group, subgroups: z.boolean().optional() }).strict(),
@@ -186,6 +188,19 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
           continue;
         }
         const unit = find(operation.group);
+        if (operation.op === "set_coordinator") {
+          const to = operation.bot === NONE ? null : botOf(operation.bot);
+          const before = org.view(person).units.find((one) => one.id === unit.id)?.coordinatorId ?? null;
+          org.setCoordinator(person, unit.id, to?.id ?? null);
+          if ((to?.id ?? null) === before) continue;
+          lines.push(to ? say("server.org.coordinatorSet", { bot: to.name, group: unit.name }) : say("server.org.coordinatorCleared", { group: unit.name }));
+          // What the yes gives, as the installation's setting stands (unit-wall.ts).
+          if (to) lines.push(say(COORDINATOR_REACH[org.view(person).reach], { bot: to.name }));
+          // Coordinating widens whom the bot reaches.
+          confirm ||= to !== null;
+          undo.unshift({ op: "set_coordinator", group: unit.id, bot: before ?? NONE });
+          continue;
+        }
         if (operation.op === "set_group_defaults") {
           const current = org.defaults(person, unit.id).own;
           if (operation.before !== undefined && operation.before !== seenMark(operation.op, JSON.stringify(current), null)) throw new OrgSetupError("the group's defaults changed", 409, "server.org.failed.defaultsChanged");
