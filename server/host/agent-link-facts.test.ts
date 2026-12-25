@@ -55,3 +55,39 @@ describe("what the link rules learn from the server", () => {
     expect(facts.holds("ana", { sources: ["calendar"] })).toBe(false);
   });
 });
+
+describe("what the link rules learn about groups", () => {
+  const unit = (id: string, parentId: string | null = null, archived = false) => [id, { id, parentId, name: id, label: "", defaultLevel: "chat" as const, archived }] as const;
+  const units = new Map([unit("sales"), unit("north", "sales"), unit("old", null, true)]);
+  const members = new Map([
+    ["sales", new Map([["ana", "member" as const], ["gina", "responsible" as const]])],
+    ["north", new Map([["bruno", "member" as const]])],
+    ["old", new Map([["ana", "member" as const]])],
+  ]);
+  const asked: string[] = [];
+  const grouped = linkFacts({
+    people, bot: (id) => bots[id] as never, org: { read: () => ({ units, people: members }) },
+    manages: { managesBot: () => false, managesUnit: (key, unitId) => { asked.push(unitId); return key === everyone[2]!.key; } },
+  });
+
+  it("puts a person in the living groups that list them, and in none above or below (the one place of that rule)", () => {
+    expect(grouped.groupsOf("ana")).toEqual(["sales"]);
+    expect(grouped.groupsOf("bruno")).toEqual(["north"]);
+    expect(grouped.groupsOf("gina")).toEqual(["sales"]);
+    expect(grouped.groupsOf("nobody")).toEqual([]);
+    expect(facts.groupsOf("ana")).toEqual([]);
+  });
+
+  it("knows which groups live, and leaves who leads one to the server's one answer", () => {
+    expect([grouped.groupLives("sales"), grouped.groupLives("old"), grouped.groupLives("gone"), facts.groupLives("sales")]).toEqual([true, false, false, false]);
+    expect(grouped.leadsGroup("gina", "sales")).toBe(true);
+    expect(grouped.leadsGroup("ana", "sales")).toBe(false);
+    expect(asked).toEqual(["sales", "sales"]);
+    expect(facts.leadsGroup("gina", "sales")).toBe(false);
+  });
+
+  // Passing the responsibles to the rules widens nothing for who manages nothing.
+  it("answers who manages a bot as before for anyone the groups do not name", () => {
+    for (const bot of ["billing", "stock", "mine", "gone"]) for (const id of ["ana", "bruno", "gina"]) expect(grouped.managesBot(id, bot), `${id} ${bot}`).toBe(facts.managesBot(id, bot));
+  });
+});
