@@ -16,12 +16,14 @@ import { may, type RequestAuth } from "../request-auth.ts";
 import { permissionRefusal } from "../identity/trust-fields.ts";
 import type { NewBotUnit } from "../routes/bots-create.ts";
 import { createBotUnitRoutes, mayMoveBot } from "../routes/bot-unit.ts";
-import { createInternalOrgRoutes, orgCatalog, type OrgTurn } from "../routes/internal-org.ts";
+import { createInternalOrgRoutes, NO_PERSON, orgCatalog, type OrgTurn } from "../routes/internal-org.ts";
+import type { TeamSetupGroup } from "../../shared/team-setup.ts";
 import { createOrgRoutes } from "../routes/org.ts";
 import { PASS, type RouteContext } from "../routes/pass.ts";
 import { serverLine } from "../server-lines.ts";
 import type { BotRecord, Store } from "../store.ts";
-import { configureUnitAccess } from "../unit-access.ts";
+import { configureUnitAccess, unitReaders } from "../unit-access.ts";
+import { createUnitRooms } from "../unit-rooms.ts";
 import type { ResourceGrants } from "../identity/resource-grants.ts";
 import { unitLine } from "../unit-grants.ts";
 import { createUnitReach, readUnitReachWith } from "../unit-reach.ts";
@@ -44,7 +46,7 @@ export interface OrgSetupHostDeps {
     onPersonChanged(listener: (personIds: string[]) => void): () => void;
     resourceGrants: ResourceGrants;
   };
-  store(): Pick<Store, "bot" | "bots" | "patchBot" | "groupByThread" | "messagesFor" | "appendMessage" | "patchMessage">;
+  store(): Pick<Store, "bot" | "bots" | "groups" | "createGroup" | "patchGroup" | "patchBot" | "groupByThread" | "messagesFor" | "appendMessage" | "patchMessage">;
   log: AutomationLog;
   denials: Pick<AgentDenials, "deny">;
   unattended(threadId: string, generation: string): boolean;
@@ -84,6 +86,12 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   const defaults = createUnitDefaults();
   configureUnitContext({ contexts, units: () => deps.identity.org.read().units });
   const reach = createUnitReach();
+  const rooms = createUnitRooms({ store: deps.store, units: () => deps.identity.org.read().units });
+  /** The rooms follow their groups before anyone's view is built again. */
+  const accessChanged = () => {
+    rooms.sync();
+    deps.accessChanged();
+  };
   setUnitWall(createUnitWall({ reach: () => reach.read(), units: () => deps.identity.org.read().units, coordinators: () => deps.identity.org.read().coordinators }));
   // The company's releases to groups (2026-12-13-12 F8): who is in which group is read here, live.
   const grants = deps.identity.resourceGrants;
@@ -115,6 +123,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     people: deps.identity.people,
     reach,
     botUnit: (botId) => deps.store().bot(botId)?.unitId,
+    roomFor: (person, unitId) => unitReaders(unitId).includes(person) && deps.identity.people.permissionsOf(person)?.has("rooms.create") === true && deps.store().bots.some((bot) => bot.unitId === unitId && !bot.hidden && !bot.defaultBot),
     botsIn: (unitId) => deps.store().bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unitId).length,
     movable: (person) => {
       const every = holdsEveryBot(person);
@@ -167,14 +176,16 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   readPeople();
   deps.identity.onPersonChanged(() => {
     readPeople();
-    deps.accessChanged();
+    accessChanged();
     host.noticeOrphans();
   });
   /** A check of a plan runs and rolls back (org-setup-requests.ts): only a version that moved changed anything. */
   let version = host.version();
   const changed = () => {
+    // A plan may move a bot, which the structure's version does not count.
+    const moved = rooms.sync();
     settleReleases();
-    if (host.version() === version) return;
+    if (host.version() === version && !moved) return;
     version = host.version();
     announce();
     deps.accessChanged();
@@ -185,7 +196,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     settleReleases();
     version = host.version();
     announce();
-    deps.accessChanged();
+    accessChanged();
   };
 
   const ownerKey = (bot: BotRecord): string | null => {
@@ -215,6 +226,38 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       host.moveBot(personKey(auth.session), bot, unitId, null);
       record(auth, { category: "visibility", action: "unit.update", target: { kind: "bot", id: bot.id, name: bot.name }, before: { unitId: null, subgroups: false }, after: { unitId, subgroups: false } });
       told();
+    },
+  };
+
+  /** Who may put a new bot in the group, asked for each person it rests on (ADR 0012). */
+  const refusedFor = ({ unitId, by }: { unitId: string; by: readonly string[] }): string | null => {
+    if (!host.units().some((unit) => unit.id === unitId)) return "There is no such group.";
+    if (!deps.identity.org.read().people.get(unitId)?.size) return "A group with bots and no members needs a responsible.";
+    const may = by.every((key) => holdsEveryBot(key) && deps.identity.manages.managesUnit(key, unitId));
+    return may ? null : "Putting a new bot in this group takes permission to manage every bot, for who asks and for this bot's owner.";
+  };
+  const groupedCreation = {
+    groupRefusal: refusedFor,
+    groupPlaced({ unitId, by }: TeamSetupGroup, bot: { id: string; name: string }) {
+      host.moveBot(by[0]!, bot, unitId, null);
+      told();
+    },
+    /** For the Chief's create-bot call: the group it names, or why not. Nobody in the conversation: refused and told. */
+    forChief(capability: Parameters<AgentDenials["deny"]>[0] & { generation: string; actor?: string }, reference: unknown) {
+      const bot = deps.store().bot(capability.botId)!, actor = capability.actor;
+      if (!actor || !deps.identity.people.isActive(actor) || deps.unattended(capability.threadId, capability.generation)) {
+        deps.denials.deny(capability, "org.manage", "actor-lacks", "POST /api/internal/create-bot");
+        return { status: 403, error: NO_PERSON };
+      }
+      const wanted = String(reference).trim();
+      const named = host.units().filter((unit) => unit.name.toLocaleLowerCase() === wanted.toLocaleLowerCase());
+      const unit = host.units().find((each) => each.id === wanted) ?? (named.length === 1 ? named[0] : undefined);
+      if (!unit) return { status: 404, error: "There is no such group, or more than one has that name: use its id." };
+      const owner = ownerKey(bot), by = owner && owner !== actor ? [actor, owner] : [actor];
+      const error = refusedFor({ unitId: unit.id, by });
+      if (error) return { status: 403, error };
+      const { modelSelection, approvalMode, capabilityProfile } = host.startsWith(unit.id);
+      return { modelSelection, group: { unitId: unit.id, name: unit.name, by, ...(approvalMode ? { approvalMode } : {}), ...(capabilityProfile ? { capabilityProfile } : {}) } };
     },
   };
 
@@ -261,11 +304,25 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     };
   };
 
+  /** Beside a teammate in list_bots, for a bot that is in a group itself. */
+  const peerGroup = (sender: { unitId?: string }, peer: { id: string; unitId?: string }): { group?: string; coordinator?: true } => {
+    if (!sender.unitId || !peer.unitId) return {};
+    const org = deps.identity.org.read(), name = org.units.get(peer.unitId)?.name;
+    if (name === undefined) return {};
+    return { group: name, ...(org.coordinators.get(peer.unitId) === peer.id ? { coordinator: true as const } : {}) };
+  };
+
   return {
+    peerGroup,
     templateGroup,
     newBot,
     /** Once, when everything that listens to the releases is up: from here on, a change of group is news. */
     settleReleases,
+    groupedCreation,
+    /** Puts every group's room back in step with its group; asked at boot. */
+    syncRooms: () => void rooms.sync(),
+    openRoom: rooms.open,
+    mayOpenRoom: (auth: RequestAuth, unitId: string): boolean => auth.kind === "session" && unitReaders(unitId).includes(personKey(auth.session)),
     routes: async (ctx: RouteContext) => {
       const answered = await unitRoutes(ctx);
       return answered === PASS ? orgRoutes(ctx) : answered;

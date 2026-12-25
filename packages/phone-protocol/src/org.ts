@@ -23,6 +23,8 @@ export interface OrgUnitView {
   people?: OrgPerson[];
   /** The bot that coordinates it, for who manages the group or the structure. */
   coordinatorId?: string;
+  /** This person may open the group\'s room. */
+  room?: true;
 }
 
 export interface OrgView {
@@ -49,6 +51,7 @@ export type OrgOperation =
   /** Back to the text the last change of a group's context replaced. */
   | { op: "undo_group_context"; group: string; before?: string }
   /** A group's whole context (Q788); `before` marks the text the card showed, set by the server. */
+  | { op: "set_group_defaults"; group: string; defaults: UnitDefaults; before?: string }
   | { op: "set_group_context"; group: string; text: string; before?: string }
   /** `group` is where the bot goes, or "none" to take it out; `subgroups` opens it to the groups under that one. */
   | { op: "move_bot"; bot: string; group: string; subgroups?: boolean };

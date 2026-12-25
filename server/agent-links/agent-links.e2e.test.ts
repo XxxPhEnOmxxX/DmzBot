@@ -17,7 +17,7 @@ import { linkRecord } from "./fixtures.ts";
 
 type Task = { threadId: string; title: string; busy?: boolean; openedBy?: { kind?: string; linkId?: string } };
 type Bot = { id: string; threadId: string; name: string; defaultBot?: { person?: string }; tasks?: Task[] };
-type Dump = { prompt: unknown; systemPrompt?: string; askSocket?: string; mcpConfig: { mcpServers: Record<string, { env: Record<string, string> }> } };
+type Dump = { prompt: unknown; systemPrompt?: string; askSocket?: string; argv: string[]; cwd: string; mcpConfig: { mcpServers: Record<string, { env: Record<string, string> }> } };
 
 const COMMON = "COMMON-FACT: the shop opens at nine.";
 const PRIVATE = "PRIVATE-FACT: Bruno's diary.";
@@ -138,6 +138,14 @@ describe("one person's agent asking another's through a link", () => {
     expect(given).not.toContain(PRIVATE);
     expect(given).not.toContain(PROFILE);
     expect(Object.keys(attendant.mcpConfig?.mcpServers ?? {}).filter((name) => name !== "ogb")).toEqual([]);
+    // No way to open a topic note: no session_search (no server of ours), and no read outside the turn's own empty folder.
+    expect(attendant.argv).toContain("--restricted");
+    expect(attendant.argv).not.toContain("--add-dir");
+    expect(JSON.parse(readFileSync(attendant.argv[attendant.argv.indexOf("--settings") + 1]!, "utf8"))).toMatchObject({ permissions: { blockReadsOutsideWorkingDirectories: true } });
+    expect(readdirSync(attendant.cwd)).toEqual([]);
+    // So its prompt names none.
+    expect(given).not.toContain("common-topic-name");
+    expect(given).not.toContain("topic notes");
 
     // A request to approve is refused at once, with no card for anyone.
     const answered = await new Promise<string>((resolve, reject) => {
