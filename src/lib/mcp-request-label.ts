@@ -5,6 +5,8 @@ const ACTION_KEY = {
   enable: "mcp.turnOn",
   update: "mcp.request.change",
   remove: "mcp.request.remove",
+  release: "mcp.request.release",
+  release_address: "mcp.request.release",
 } as const;
 
 export function mcpRequestActionLabel(action: McpChangeRequest["action"]): string {

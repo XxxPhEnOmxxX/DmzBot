@@ -54,6 +54,13 @@ describe("the notice of paused automations", () => {
     expect(audit).toEqual([{ actor: "id-Ana", event: "agents.work-taken", target: "id-Diego", details: { kind: "routine", item: "1" } }]);
   });
 
+  it("tells whoever has it back that it is theirs again, and tells no one it was taken", () => {
+    const { report, delivered, to } = setup();
+    report({ type: "taken", returned: true, by: DIEGO, items: [item("1", "Morning", { author: DIEGO, previous: ANA })] });
+    expect(delivered.map((one) => one.to)).toEqual([DIEGO]);
+    expect(to(DIEGO)).toEqual([expect.stringMatching(/Morning.*yours again/s)]);
+  });
+
   it("says nothing of a change of hands to who made it, or to who is gone", () => {
     const { report, delivered } = setup();
     report({ type: "taken", by: DIEGO, items: [item("1", "Morning", { author: DIEGO })] });
