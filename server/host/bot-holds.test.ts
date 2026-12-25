@@ -109,7 +109,7 @@ describe("the pause routes", () => {
     const holds = make();
     const stop = vi.fn(async (ids: readonly string[]) => ids.length);
     const audit = vi.fn();
-    const routes = createBotHoldRoutes({ holds, stop, audit, bots: () => ["ada", "bo"],
+    const routes = createBotHoldRoutes({ groups: { name: () => null, manages: () => false }, holds, stop, audit, bots: () => ["ada", "bo"],
       named: (kind, id) => (kind === "bot" ? ({ ada: "Ada", bo: "Bo" } as Record<string, string>)[id] ?? null : id === "Sales" ? "Sales" : null) });
 
     expect(await call(routes, "POST", { kind: "bot", id: "ada", paused: true })).toMatchObject({ status: 200, body: { bots: ["ada"], heldBots: ["ada"], stopped: 1 } });
@@ -134,7 +134,7 @@ describe("the pause routes", () => {
     const stop = vi.fn(async (ids: readonly string[]) => ids.length);
     const audit = vi.fn();
     const named = vi.fn(() => null);
-    const routes = createBotHoldRoutes({ holds, stop, audit, named, bots: () => ["ada", "bo", "cy", "di"] });
+    const routes = createBotHoldRoutes({ groups: { name: () => null, manages: () => false }, holds, stop, audit, named, bots: () => ["ada", "bo", "cy", "di"] });
 
     expect(await call(routes, "POST", { kind: "all", paused: true })).toMatchObject({ status: 200, body: { all: true, bots: ["ada"], heldBots: ["ada", "bo", "cy", "di"], stopped: 3 } });
     expect(stop.mock.calls).toEqual([[["bo", "cy", "di"]]]);
@@ -156,7 +156,7 @@ describe("the pause routes", () => {
     const holds = make();
     const stop = vi.fn(async (ids: readonly string[]) => ids.length * 2);
     const audit = vi.fn();
-    const routes = createBotHoldRoutes({ holds, stop, audit, bots: () => ["ada", "bo"],
+    const routes = createBotHoldRoutes({ groups: { name: () => null, manages: () => false }, holds, stop, audit, bots: () => ["ada", "bo"],
       named: (kind, id) => (kind === "bot" ? ({ ada: "Ada", bo: "Bo" } as Record<string, string>)[id] ?? null : null) });
 
     expect(await call(routes, "POST", { all: true }, "/api/turns/stop")).toEqual({ status: 200, body: { botIds: ["ada", "bo"], stopped: 4 } });

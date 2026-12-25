@@ -21,7 +21,7 @@ export function GroupMemory({ unitId, name }: { unitId: string; name: string }) 
           <button type="button" data-group-memory className={button} onClick={() => setOpen(true)}>{t("org.memoryOpen")}</button>
         </div>
       </SettingsRows>
-      {open && <TeamMemoryDialog unit={unitId} label={name} onClose={() => setOpen(false)} />}
+      {open && <TeamMemoryDialog section="" unit={unitId} label={name} onClose={() => setOpen(false)} />}
     </SettingsGroup>
   );
 }

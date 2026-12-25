@@ -69,7 +69,7 @@ describe("pausing a group", () => {
     const answer = await pause(gina, south, true);
     expect(answer.status, JSON.stringify(answer.body)).toBe(200);
     expect(answer.body.units).toEqual([south]);
-    expect([...answer.body.heldBots].sort()).toEqual([caixa.id, colega.id, filial.id].sort());
+    expect([...answer.body.heldBots as string[]].sort()).toEqual([caixa.id, colega.id, filial.id].sort());
 
     for (const bot of [caixa, filial]) {
       const refused = await send(bot, "Hello.");

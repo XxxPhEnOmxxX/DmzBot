@@ -93,7 +93,7 @@ export function createBotHolds(deps: {
     if (!state.units || !from) return null;
     const units = deps.units?.();
     for (let id: string | null = from, steps = 0; id && steps <= (units?.size ?? 0); steps++) {
-      const unit = units?.get(id);
+      const unit: { parentId: string | null; name: string } | undefined = units?.get(id);
       if (!unit) return null;
       if (state.units.includes(id)) return unit.name;
       id = unit.parentId;
