@@ -53,6 +53,48 @@ it("waits for the responsible, across a restart, and runs only what they allow, 
   } finally { await server.close(); }
 }, 240_000);
 
+it("answers a wait from the responsible's own conversation: a yes only by their card, a no at once", async () => {
+  const server = await launchRestartableServer({ scripted: true });
+  try {
+    const api = (path: string, body?: unknown, method?: string): Promise<any> => server.api(method ?? (body === undefined ? "GET" : "POST"), path, body).then((answer: any) => answer.body);
+    const bot = (await api("/api/bots", { name: "Clive" })).bot;
+    const plan = (turns: unknown[]) => {
+      writeFileSync(join(server.dataDir, "room-plan.json.evidence.jsonl"), "");
+      writeFileSync(server.planPath, JSON.stringify({ [bot.id]: { turns } }));
+    };
+    const routine = (await api("/api/routines", { name: "Queue", botId: bot.id, prompt: "Summarize the queue.", schedule: { type: "once", at: Date.now() + 86_400_000 }, enabled: true })).routine;
+    await api(`/api/automations/${routine.id}/mandate`, { classes: [], native: "refused", outside: "wait" }, "PUT");
+    const notes = () => JSON.stringify(readdirSync(server.dataDir, { recursive: true, encoding: "utf8" }).filter((path) => path.endsWith(".md") && path.includes(bot.id)).map((path) => readFileSync(join(server.dataDir, path), "utf8")));
+    const run = async () => ((await api("/api/routines")).runs as Array<any>).filter((one) => one.routineId === routine.id).sort((a, b) => b.createdAt - a.createdAt)[0];
+    const status = async (wanted: string) => expect.poll(async () => (await run())?.status, { timeout: 60_000 }).toBe(wanted);
+    const activity = () => api(`/api/automations/${routine.id}/activity`);
+    const launch = async () => { await api(`/api/routines/${routine.id}/run`, {}); await status("waiting"); return (await activity()).pendings[0]; };
+    const lines = async () => (await api(`/api/threads/${bot.threadId}/messages?limit=100`)).messages as Array<any>;
+    const say = async (text: string) => { await api(`/api/bots/${bot.id}/messages`, { text, threadId: bot.threadId }); };
+    const answering = (action: "allow" | "deny", id: string) => ({ tool: "trigger", arguments: { action, trigger_id: id } });
+
+    plan([{ steps: [{ ...note("First note."), expectError: true }] }]);
+    const first = await launch();
+    plan([{ steps: [answering("allow", first.id)] }, { steps: [note("First note.")] }]);
+    await say("Allow what the Queue routine is waiting for.");
+    const card = async () => (await lines()).find((one) => one.card?.pendingRequest)?.card;
+    await expect.poll(card, { timeout: 60_000 }).toBeTruthy();
+    // The model's say-so changes nothing: the action waits until the person presses the card.
+    expect((await activity()).pendings.map((one: any) => one.id)).toEqual([first.id]);
+    await api(`/api/threads/${bot.threadId}/respond`, { requestId: (await card()).requestId, behavior: "allow" });
+    await status("completed");
+    expect(notes()).toContain("First note.");
+
+    plan([{ steps: [{ ...note("Second note."), expectError: true }] }]);
+    const second = await launch();
+    plan([{ steps: [answering("deny", second.id)] }, { steps: [{ ...note("Second note."), expectError: true }] }]);
+    await say("Refuse what the Queue routine is waiting for.");
+    await status("completed");
+    expect(notes()).not.toContain("Second note.");
+    expect((await activity()).pendings).toEqual([]);
+  } finally { await server.close(); }
+}, 240_000);
+
 it("keeps the turn that continues a routine's run the automation's, not a person's", async () => {
   const server = await launchRestartableServer({ scripted: true });
   try {

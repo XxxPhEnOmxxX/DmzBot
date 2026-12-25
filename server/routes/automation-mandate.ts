@@ -38,6 +38,6 @@ export function createAutomationMandateRoutes(deps: AutomationMandateRouteDeps):
     }
     const responsible = { name: item.createdBy ? deps.nameOf(item.createdBy) : null, you: Boolean(person) && item.createdBy === person };
     if (!responsible.you && deps.summary(auth, id)) return json(res, 200, { responsible });
-    return json(res, 200, { mandate: deps.mandates.get(id) ?? null, responsible, able: deps.mandates.able(id) });
+    return json(res, 200, { mandate: deps.mandates.get(id) ?? null, bot: item.botId, responsible, able: deps.mandates.able(id) });
   };
 }
