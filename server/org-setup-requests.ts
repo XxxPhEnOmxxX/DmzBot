@@ -18,6 +18,7 @@ import type { Message, Store } from "./store.ts";
 const MAX_OPERATIONS = 40;
 /** `parent` for the top of the tree: a blank string means "not given" to strict engines. */
 const TOP = "top";
+const COORDINATOR_REACH = { open: "server.org.coordinatorReach.open", coordinators: "server.org.coordinatorReach.coordinators", closed: "server.org.coordinatorReach.closed" } as const;
 /** `group` of a bot taken out of its group. */
 const NONE = "none";
 const group = z.string().trim().min(1).max(ORG_LIMITS.name * 4);
@@ -194,7 +195,7 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
           if ((to?.id ?? null) === before) continue;
           lines.push(to ? say("server.org.coordinatorSet", { bot: to.name, group: unit.name }) : say("server.org.coordinatorCleared", { group: unit.name }));
           // What the yes gives, as the installation's setting stands (unit-wall.ts).
-          if (to) lines.push(say(`server.org.coordinatorReach.${org.view(person).reach}`, { bot: to.name }));
+          if (to) lines.push(say(COORDINATOR_REACH[org.view(person).reach], { bot: to.name }));
           // Coordinating widens whom the bot reaches.
           confirm ||= to !== null;
           undo.unshift({ op: "set_coordinator", group: unit.id, bot: before ?? NONE });
