@@ -11038,7 +11038,7 @@
       "agentLinks.yours": "219ee7d1ee3f648afd81a93448f82a714c3b615b34f8573d43bd164db2748e1f",
       "agentLinks.others": "f41659069ed233657f198e45d6fa492abc916156c0b69618cc68375d6e3ed990",
       "agentLinks.empty": "065b2bedd7849801ac95b210037c9bd5332ce6e4b1618d064be90a7676d0d3a0",
-      "agentLinks.note": "b6b1c3cd580ec0db3ece5414905089852c0becf7eb7c4cd0d68dec96fdc4d52f",
+      "agentLinks.note": "1d13bf245582778554c1f0d6e0f780c30146cda35e5e081f6a86272fbad86aa1",
       "agentLinks.loadFailed": "f5539d4040846ba7f08c1e87cde26c57cdb4e6e50b34184b5d82451b601c129d",
       "agentLinks.you": "08b041935798fbf6fd6ff51099ffedb140a475889986d14f5559ff8e7fc571dd",
       "agentLinks.can": "929c23369eae597f9e5186751bd9e207ba86aabff32f93fa18dc66cb82071f86",
@@ -11116,7 +11116,25 @@
       "server.mcp.card.releaseAll": "d84798572be232df1c053d41ee4a9cee3adb9f35770e9a4b99ef878e03dc7d97",
       "server.mcp.card.releaseAddress": "ac9a9f83cb48c2a95f7bfa3a377fb5ead57f261332f9e72eeefb2d2118202992",
       "server.mcp.card.release": "f3c6f76da2cc01383372d767cdb4a65eebfb3b783038e68fad6cd209bf6be8e2",
-      "mcp.request.release": "e020e3c67bd0c31227720bd8eb2c3a777d162e0987e8fd8438b007c170266476"
+      "mcp.request.release": "e020e3c67bd0c31227720bd8eb2c3a777d162e0987e8fd8438b007c170266476",
+      "agentLinks.pause": "858e4ba7a29fd38b630ed73a79e2738333b3fc6778fafa90252f5556c1262fdc",
+      "agentLinks.resume": "d640c7421da066618a39daf4266da5f61f66a9b1afcd626481b831a17064965d",
+      "agentLinks.undo": "a8283ade31856f71220db0e6f60a257c6889dc4dad0f275f66ad44b9ed9bf8d5",
+      "agentLinks.undoTitle": "2fa15c5421b6e58ecd58eb5919f53e9febee4f3cb0f496c0f6e5989fa3528637",
+      "agentLinks.undoBody": "c061bfef61fe636e0ee4e5ccbcfc240da36481be3caa2b8a2352bce0bbedf130",
+      "agentLinks.undoConfirm": "bcda5ac285b774eca3171f0a3ffdc64e58ddee43499653d9f81f63ea6b1c1483",
+      "agentLinks.actionFailed": "969dd8cc30abc64e096bd0bf22d36198b8b082d004e31ceb4ece3261d05bf747",
+      "agentLinks.settings.title": "fa63b9e9f90eedd3173a399030432a8189d81e85b7740282a27918db2bf209b9",
+      "agentLinks.settings.policy": "165139e3fb4deec3b2961f2a49692a8c79eecc687a6b906db18b56c535316274",
+      "agentLinks.settings.policy.owners": "58f5df9b241ae8a86b73810120a7f6ce9faf55564a77c8c437a95aa5f41a4b7d",
+      "agentLinks.settings.policy.admin": "d75ca9cfe19a3d498b5cdc59619e6e8639ea398af412f7e599f8771020d5b68b",
+      "agentLinks.settings.policy.nobody": "3fad99b521aa8f8e70334722965ebbbcee4b889b12bbd96588a67110f5397cb9",
+      "agentLinks.settings.policy.ownersHelp": "bcba93009bdc97b8c48f8c84f01643f1256d94d3978f0ee9bc7e2477ab1504a1",
+      "agentLinks.settings.policy.adminHelp": "38e384e889482264b56655ec7c76cc456a56271251e8e8face0cb77ed3c52cfa",
+      "agentLinks.settings.policy.nobodyHelp": "1e638592ae23c2f548f3dc316a66d35f544df5b1c0fd271dc5d32af051bc5821",
+      "agentLinks.settings.rounds": "0a69b539711dd0b68ca2143f5cefbd276305670b5bb14d24fa6455fe177105f7",
+      "agentLinks.settings.roundsHelp": "215aa3036bfa9a2711d7419d4da8902fcefd36c8a8526687ab064ca57f9d6842",
+      "agentLinks.settings.roundsError": "e19214dd174e5e1c1cab52092a1197ebb449ac916685d5ba005fd7785a409c72"
     }
   }
 }
