@@ -8,10 +8,8 @@ import { t } from "@/lib/i18n";
 import { useMinuteTick } from "@/lib/minute-tick";
 import { api } from "@/state/store";
 import type { FollowUpPending } from "../../../shared/automation-follow-up";
-import { TakeButton } from "./TakeButton";
+import { AUTHORITY_PAUSES, TakeButton } from "./TakeButton";
 
-/** Paused for want of authority; "awaiting-author" is a restored one, which has its own words. */
-const AUTHORITY = new Set(["no-author", "author-inactive", "author-lacks-permission", "author-lacks-access"]);
 const EVENTS_SHOWN = 10;
 /** A tool's name; the route of a refused permission says nothing to a person. */
 const toolName = (tool: string | undefined) => (tool && !tool.includes("/") ? tool : undefined);
@@ -26,7 +24,7 @@ export function FollowUp({ automation }: { automation: Automation }) {
   const { responsible, pendings } = followUp;
   const who = responsible.you ? t("automations.followUp.you") : responsible.name ?? t("automations.followUp.nobody");
   const events = followUp.events.filter((event) => event.type !== "mandate-waiting").slice(0, EVENTS_SHOWN);
-  const paused = automation.pausedReason && AUTHORITY.has(automation.pausedReason) ? automation.pausedReason : null;
+  const paused = automation.pausedReason && AUTHORITY_PAUSES.has(automation.pausedReason) ? automation.pausedReason : null;
 
   const answer = async (pending: FollowUpPending, allow: boolean) => {
     // The ref, not `busy`: a second click before the page has drawn still sees `busy` false.
@@ -47,7 +45,7 @@ export function FollowUp({ automation }: { automation: Automation }) {
       {paused && (
         <div className="space-y-1.5 rounded-xl border border-warning/40 bg-warning/10 p-3">
           <p className="text-ink">{codeText("automations.pausedReason", paused)}</p>
-          {!responsible.you && <TakeButton automation={automation} label={t("automations.take.reactivate")} onTaken={reload} />}
+          {!responsible.you && !automation.contentHidden && <TakeButton automation={automation} label={t("automations.take.reactivate")} onTaken={reload} />}
         </div>
       )}
       {pendings.map((pending) => (
