@@ -31,10 +31,11 @@ Quem gerencia um bot deixa de ler as instruções que outra pessoa escreveu para
 - O calendário não mostra rotina desligada, então “aguarda o autor” aparece na lista e no painel.
 - Na tela, um só botão que confirma assume; religar uma rotina alheia pausada não aparece, porque o servidor a assumiria sem perguntar.
 
-## Aberto
+## Decisão aberta com o usuário
 
-- **Q897 (com o usuário):** “Rodar agora” por quem vê só o resumo e pode assumir roda com a autoridade do autor; a spec e a ADR 0027 não falam. Recomendação: tirar. O ponto na tela é `runNowOffered`; no servidor, `mayFire`.
-- A tela do mandato é da 2026-12-14-28; nada desta mudança depende dela.
+**Q897.** Quem vê uma rotina só em resumo e pode assumi-la tem “Rodar agora”, e a execução roda com a autoridade do autor. A spec e a ADR 0027 não falam disso, então não é critério desta entrega. Recomendação: tirar o botão e recusar na rota; assumir resolve. Se o usuário aceitar, vira correção: na tela, `runNowOffered`; no servidor, `mayFire`.
+
+A tela do mandato é da 2026-12-14-28 (na `main`, #493); nada desta mudança depende dela.
 
 ## Limites conhecidos
 
@@ -44,4 +45,9 @@ Quem gerencia um bot deixa de ler as instruções que outra pessoa escreveu para
 
 ## Não rodado
 
-Gate completo (pede o sim do usuário; no goal, o do fim), a suíte inteira e o teste do usuário no ambiente funcional.
+- **Gate completo.** Não rodou por mudança: no goal de 25/12 há um só, no fim da fila, e pede o sim do usuário. A suíte inteira também não rodou; só os testes dos arquivos tocados, os e2e das rotas e as catracas.
+- **Prova no ambiente funcional.** Não feita por esta entrega; é do orquestrador. A conferência na tela foi em servidor isolado com motor falso.
+
+## Falhas de ambiente em scripts/testing
+
+Três casos falharam nesta máquina, em arquivos que a mudança não toca: dois de `update-runner.test.ts` e o de `app-frame-shell-ui.e2e.test.ts` (“Chrome did not start”). A classificação da suíte feita no goal atribui os três a rodar como root: os dois primeiros supõem um usuário comum, e o Chrome recusa root sem `--no-sandbox`.
