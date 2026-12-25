@@ -10975,7 +10975,7 @@
       "settings.addresses.data": "cec3a9b89b2e391393d0f68e4bc12a9fa6cf358b3cdf79496dc442d52b8dd528",
       "settings.addresses.mcp": "22a7559f09bf8f82c510280f934bf50db4c45cc611fd4dd47d7cbf7c7d4f5b82",
       "settings.addresses.poll": "455a002cfe87f4af624abf791b42332cec754fabbacf14d67581d0ddc464234d",
-      "settings.addresses.dataHint": "1d465b6b952066e3193499e6bf3c59d0989fb0e02b0adb5939e4c2ab3dcdb1c2",
+      "settings.addresses.dataHint": "c93c422473564f39297672008595b3ad88be2c1c82e09bf510cdb835903b1714",
       "settings.addresses.mcpHint": "6e3e6d6d72c0ceade71d4612c24b78f6cdef4a42565ca8940b5d76ae6baa17b0",
       "settings.addresses.pollHint": "9c65985c85d8aab942af4e381d60b4f78a55b0304ace5e6434418860c1ca7df6",
       "settings.addresses.appsPlaceholder": "03065e1f5472d74613219c51f238ef33197d848661d8902168e2e1a7456db46b",
@@ -11141,7 +11141,9 @@
       "server.org.contextNone": "552e423045fcbd949252397b4bee754f0b8f99b1bbbe41edc9b25dbfc81b146a",
       "server.org.contextNow": "85856ed575513a9588157f6b9f5efe9d62d5daf09b3394d57990a71d030862fb",
       "server.org.contextSet": "c7a271a015a4d5d38f02236cd317784b6709bad76a3cabc26e99d3a7c9b2a171",
-      "server.org.failed.changed": "caf801846d07bd2ea3b85db191bd942b44b1cb4dd44a7b0af3060d6485f6cf9b"
+      "server.org.failed.changed": "caf801846d07bd2ea3b85db191bd942b44b1cb4dd44a7b0af3060d6485f6cf9b",
+      "server.automations.internalAddressNotice": "65484c6d3d150e72fed04eb535e3443e68d92f7fd99145489927c498e2d04739",
+      "settings.addresses.suggested": "615fc7e8b9d66fa68568b876707b44560741a3e6617ea450e184a2520d24ea83"
     }
   }
 }
