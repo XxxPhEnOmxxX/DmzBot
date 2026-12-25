@@ -32,12 +32,23 @@ export function sentPrompt(instructions: string, sent: string): string {
   return `${instructions.trim()}\n\nThe automation's script checked and found something for you:\n${recordsText(SCRIPT_RECORDS_SOURCE, sent, SEND_CHARS + 64)}`;
 }
 
+/** The run's tools, telling when one that brings text from outside was called: an app, fetch or the browser, whatever
+ * came of it. A command is not one, as in a turn's own shell (2026-12-13-13). */
+function watched(tools: ScriptTools, read: () => void): ScriptTools {
+  return {
+    ...tools,
+    app: (input) => { read(); return tools.app(input); },
+    browser: (...args) => { read(); return tools.browser(...args); },
+    fetch: (input) => { read(); return tools.fetch(input); },
+  };
+}
+
 const joined = (...parts: Array<string | undefined>) => boundedOutput(parts.filter(Boolean).join("\n"));
 
 /** A script's outcome, read against the contract: quiet, state kept, done, one send; a send held back keeps nothing. */
-export function scriptResult(routine: Pick<Routine, "prompt" | "scriptRun" | "schedule">, outcome: ScriptOutcome, hold: CheckHold | undefined, at: number): RoutineCheckResult {
+export function scriptResult(routine: Pick<Routine, "prompt" | "scriptRun" | "schedule">, outcome: ScriptOutcome, hold: CheckHold | undefined, at: number, read = false): RoutineCheckResult {
   const before = routine.scriptRun;
-  const kept: Pick<RoutineScriptRun, "state" | "runs" | "failures"> = { ...(before?.state === undefined ? {} : { state: before.state }), runs: before?.runs ?? 0, failures: before?.failures ?? 0 };
+  const kept: Pick<RoutineScriptRun, "state" | "read" | "runs" | "failures"> = { ...(before?.state === undefined ? {} : { state: before.state }), ...(before?.read ? { read: true as const } : {}), runs: before?.runs ?? 0, failures: before?.failures ?? 0 };
   if (!outcome.ok) {
     const failure = outcome.error.slice(0, 280);
     return {
@@ -51,13 +62,15 @@ export function scriptResult(routine: Pick<Routine, "prompt" | "scriptRun" | "sc
     const held = routineLine(key);
     return { script: { ...kept, outcome: "held", output: joined(held, outcome.output), at }, quiet: { output: held, outputCode: key } };
   }
+  // Saved state can hold what an earlier run read, so it carries the mark for as long as it is kept.
+  const outside = read || Boolean(before?.read);
   const run: RoutineScriptRun = {
-    ...kept, ...(outcome.state === undefined ? {} : { state: outcome.state }), runs: kept.runs + 1, failures: 0,
+    ...kept, ...(outcome.state === undefined ? {} : { state: outcome.state }), ...(outside && (outcome.state ?? kept.state) !== undefined ? { read: true as const } : {}), runs: kept.runs + 1, failures: 0,
     outcome: outcome.send ? "sent" : outcome.done ? "done" : "quiet", ...(outcome.output ? { output: outcome.output } : {}), at,
   };
   return {
     script: run, ...(outcome.done ? { done: true as const } : {}),
-    ...(outcome.send ? { run: { prompt: sentPrompt(routine.prompt, outcome.send.prompt), key: `${KEY}${randomUUID()}` } } : { quiet: { output: routineLine("routines.server.scriptQuiet"), outputCode: "routines.server.scriptQuiet" as const } }),
+    ...(outcome.send ? { run: { prompt: sentPrompt(routine.prompt, outcome.send.prompt), key: `${KEY}${randomUUID()}`, ...(outside ? { outside: true as const } : {}) } } : { quiet: { output: routineLine("routines.server.scriptQuiet"), outputCode: "routines.server.scriptQuiet" as const } }),
   };
 }
 
@@ -70,11 +83,12 @@ export function createRoutineScripts(deps: RoutineScriptsDeps): Pick<RoutineChec
       if (scriptSha256(script.code) !== script.sha256) {
         return scriptResult(routine, { ok: false, error: "The script's code no longer matches what was approved, so it did not run. Save it again to approve it." }, context.hold, at);
       }
+      let read = false;
       const outcome = await runScript({
         code: script.code, ...(script.args === undefined ? {} : { args: script.args }), uses: script.uses, state: routine.scriptRun?.state ?? null,
-        now: at, runs: routine.scriptRun?.runs ?? 0, tools: deps.tools(routine), ...(deps.timeoutMs ? { timeoutMs: deps.timeoutMs } : {}),
+        now: at, runs: routine.scriptRun?.runs ?? 0, tools: watched(deps.tools(routine), () => { read = true; }), ...(deps.timeoutMs ? { timeoutMs: deps.timeoutMs } : {}),
       });
-      return scriptResult(routine, outcome, context.hold, now());
+      return scriptResult(routine, outcome, context.hold, now(), read);
     },
   };
 }
