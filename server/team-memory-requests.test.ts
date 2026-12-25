@@ -41,7 +41,6 @@ beforeEach(() => {
       bot: (id) => (id === scout.id ? scout : null),
       botByThread: () => scout,
     },
-    sectionKey: (section) => section ?? "",
     language: () => undefined,
     decide: (row) => decisions.push(row),
   });
@@ -135,7 +134,7 @@ describe("forget", () => {
     expect(missing.status).toBe(404);
     expect(String(missing.body.error)).toContain('No accepted team memory entry has the key "term:kpi", so nothing was removed. Find it with session_search scope=team');
     expect(String(missing.body.error)).toContain('{"action":"forget","kind":"term","name":"OKR","detail":"Saved in the wrong team."}');
-    expect(requests.forget({ ...scout, section: "Other team" }, "t1", false, { kind: "term", name: "OKR" }, "", "level").status).toBe(404);
+    expect(requests.forget({ ...scout, unitId: "other-group" }, "t1", false, { kind: "term", name: "OKR" }, "", "level").status).toBe(404);
     expect(accepted()).toEqual(["OKR"]);
   });
 });

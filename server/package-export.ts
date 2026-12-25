@@ -1,4 +1,5 @@
 import type { SkillFile } from "../shared/skill-files.ts";
+import { commonCoordinator } from "./unit-chief.ts";
 import { parseBotPackage, type BotPackageDefinition, type BotPackagePlaybook, type BotPackageSkill, type ParsedBotPackage } from "./bot-package.ts";
 import { productName } from "./brand.ts";
 import type { DefaultsPreset, PublishedLibrary } from "./presets.ts";
@@ -248,7 +249,7 @@ export function createBotPackageExport(input: {
     requirements: { apps: [...requirements.values()], capabilities: [] },
     agents,
   };
-  const chief = bots.find((bot) => bot.chiefOfStaff);
+  const chief = bots.find((bot) => bot.chiefOfStaff) ?? commonCoordinator(bots, bots.map((bot) => bot.id));
   if (chief) definition.chiefOfStaff = idToKey.get(chief.id)!;
   if (rooms.length) definition.rooms = rooms;
   if (routines.length) definition.routines = routines;
@@ -668,7 +669,7 @@ export function createTeamPackageExport(input: TeamExportInput): TeamExportResul
     }];
   });
 
-  const chief = bots.find((bot) => bot.chiefOfStaff);
+  const chief = bots.find((bot) => bot.chiefOfStaff) ?? commonCoordinator(bots, bots.map((bot) => bot.id));
   const brief = input.brief?.trim() ? input.brief : undefined;
   const definition: PackageDefinition = {
     id: packageId,

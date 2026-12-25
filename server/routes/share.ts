@@ -155,10 +155,10 @@ export function addTemplate(folder: ShareFolder, deps: PackageImportDeps, view: 
   const team = folder.kind === "package" && folder.scope !== "bot" ? folder.document.package.team : undefined;
   checkConfirmed(confirmed, team, Boolean(inGroup));
   /** A team import: in a new group when there is one for it, and never in a department. */
-  const run = (name: string, work: (options: { mode: "add"; loose: true }) => PackageImportResult): PackageImportResult => {
+  const run = (name: string, work: (options: { mode: "add" }) => PackageImportResult): PackageImportResult => {
     group = inGroup?.(name);
     try {
-      const result = work({ mode: "add", loose: true });
+      const result = work({ mode: "add" });
       if (group) intoGroup(group, result.bots, confirmed);
       return result;
     } catch (error) {
@@ -168,13 +168,13 @@ export function addTemplate(folder: ShareFolder, deps: PackageImportDeps, view: 
   };
   let apps = 0;
   if (folder.kind === "package") {
-    const add = (options: { mode: "add"; loose: true }) => {
+    const add = (options: { mode: "add" }) => {
       const result = importPackageDocument(folder.document, { trust: "file", ...options }, deps);
       if (result.alreadyAdded) throw new ShareError("This template is already added.", 409);
       return result;
     };
     const pkg = folder.document.package;
-    imported = folder.scope === "bot" ? add({ mode: "add", loose: true }) : run(pkg.team?.name ?? pkg.name, add);
+    imported = folder.scope === "bot" ? add({ mode: "add" }) : run(pkg.team?.name ?? pkg.name, add);
     apps = folder.document.package.requirements.apps.length + (folder.document.package.connections?.length ?? 0);
   } else {
     let manifest;
@@ -190,7 +190,7 @@ export function addTemplate(folder: ShareFolder, deps: PackageImportDeps, view: 
   for (const bot of bots) view.broadcast({ kind: "bot", bot });
   for (const group of groups) view.broadcast({ kind: "group", group });
   return {
-    name: imported.name, section: imported.section, ...(group ? { group: group.name } : {}), bots, groups, routines: imported.routines, offeredSkills: imported.offeredSkills,
+    name: imported.name, ...(group ? { group: group.name } : {}), bots, groups, routines: imported.routines, offeredSkills: imported.offeredSkills,
     connections: imported.connections, skipped: imported.skipped, brief: confirmed.brief !== undefined, appsToConnect: apps,
     ...(!group && !(folder.kind === "package" && folder.scope === "bot") ? { loose: true as const } : {}),
     ...(team?.brief?.trim() && confirmed.brief === undefined ? { briefLeftOut: true as const } : {}),

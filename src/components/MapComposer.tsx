@@ -5,6 +5,7 @@ import { openBot, type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { mentionChoicesForQuery, mentionQueryAt } from "@/lib/mentions";
+import { useViewerEmail } from "@/lib/default-bot";
 import { mapDelivery, mapMessageTargets, sentToSummary } from "@/lib/map-composer";
 import { api } from "@/state/api";
 import { imeComposing, sendsMessage, useSendKey } from "@/lib/send-key";
@@ -24,6 +25,7 @@ export function MapComposer({ bots, teams, onTagged, onSent }: {
   onSent: (botIds: string[]) => void;
 }) {
   const dispatch = useStoreDispatch();
+  const viewer = useViewerEmail();
   const showThreads = useShowThreads();
   const sendKey = useSendKey();
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -37,7 +39,7 @@ export function MapComposer({ bots, teams, onTagged, onSent }: {
   const visible = useMemo(() => bots.filter((bot) => !bot.hidden), [bots]);
   const targets = useMemo(() => mapMessageTargets(text, visible, teams), [text, visible, teams]);
   // Before sending, a line is taken for what it says; only the server knows a stop when it sees one.
-  const preview = useMemo(() => mapDelivery(targets, visible, false), [targets, visible]);
+  const preview = useMemo(() => mapDelivery(targets, visible, false, viewer), [targets, visible, viewer]);
   const targetKey = preview.botIds.join(",");
   useEffect(() => { onTagged(targetKey ? targetKey.split(",") : []); }, [targetKey, onTagged]);
   useEffect(() => () => onTagged([]), [onTagged]);
@@ -84,7 +86,7 @@ export function MapComposer({ bots, teams, onTagged, onSent }: {
     const stop = preview.chief
       ? await api<{ stop?: unknown }>("/api/stop-line", { method: "POST", body: JSON.stringify({ text: typed.words }) }).then((answer) => answer.stop === true, () => null)
       : false;
-    const delivery = stop === null ? { botIds: typed.botIds } : mapDelivery(typed, visible, stop);
+    const delivery = stop === null ? { botIds: typed.botIds } : mapDelivery(typed, visible, stop, viewer);
     // Only what the server took is shown as sent; a refused one has its own error, and the text comes back if none was.
     const taken = await Promise.all(delivery.botIds.map((botId) => new Promise<string[]>((done) =>
       dispatch({ type: "send", botId, text: delivery.text || message, sendId: randomUuid(), onSent: () => done([botId]), onError: () => done([]) }))));
