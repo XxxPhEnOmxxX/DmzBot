@@ -663,7 +663,7 @@ it("tells a scoped bot its multi-execute arguments were unreadable, not that it 
   expect(text).toContain("tools: [{ tool_slug, arguments }]");
   expect(relayed).toHaveLength(before);
   const resent = await relay(token, "COMPOSIO_MULTI_EXECUTE_TOOL", { tools: [{ tool_slug: "GMAIL_FETCH_EMAILS", arguments: {} }] });
-  expect(resent.body.result.content[0].text).toBe("relay-ok");
+  expect(resent.body.result.content[1].text).toBe("relay-ok");
   expect(relayed).toHaveLength(before + 1);
 });
 
@@ -793,6 +793,10 @@ it("preserves accounts referenced by a fallback chain before delete or credentia
   expect((await api("DELETE", `/api/instances/${instanceId}`)).status).toBe(200);
 });
 
+/** Only the file sends of these tests. Restarting the server resumes turns earlier tests left, the reminder routine's
+ * bot's among them, whose plan sends its own email whenever it gets there. */
+const boardSends = () => relayed.filter((frame: any) => frame.params?.arguments?.to === "board@fixture.test");
+
 // `reach` is how far an allowed upload gets: whole with the upload stand-in; without it only Composio's upload request, for the link it
 // answers is on loopback, which the server refuses. That request is what shows a revoked send started no upload.
 async function revokedUpload(revocation: string, reach: "file" | "request") {
@@ -801,7 +805,7 @@ async function revokedUpload(revocation: string, reach: "file" | "request") {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, "%PDF-1.4 deck");
   const token = await mint(b.id, b.threadId);
-  const before = relayed.length, uploaded = uploads.length;
+  const before = boardSends().length, uploaded = uploads.length;
   const send = () => relay(token, "GMAIL_SEND_EMAIL", { to: "board@fixture.test", body: "y".repeat(600), attachment: file });
   const held = send();
   const card = await pending(b.threadId);
@@ -820,7 +824,7 @@ async function revokedUpload(revocation: string, reach: "file" | "request") {
   if (revocation === "scope") expect(result.body.result.isError).toBe(true);
   else expect(result.status).toBe(401);
   expect(uploads, "a revoked send uploads nothing").toHaveLength(uploaded);
-  expect(relayed).toHaveLength(before);
+  expect(boardSends()).toHaveLength(before);
   if (revocation === "turn") return;
   await api("PATCH", `/api/bots/${b.id}`, { connectorScopes: null });
   const allowed = send();
@@ -828,14 +832,14 @@ async function revokedUpload(revocation: string, reach: "file" | "request") {
   if (reach === "request") {
     expect((await allowed).body.result.content[0].text).toContain("uploading board deck.pdf for Gmail failed");
     expect(uploads).toHaveLength(uploaded + 1);
-    expect(relayed).toHaveLength(before);
+    expect(boardSends()).toHaveLength(before);
     return;
   }
   const redone = (await allowed).body;
   expect(redone.result.isError, JSON.stringify(redone)).not.toBe(true);
   expect(uploads).toHaveLength(uploaded + 1);
   expect(uploads.at(-1)).toMatchObject({ request: { toolkit_slug: "gmail", tool_slug: "GMAIL_SEND_EMAIL", filename: "board deck.pdf", mimetype: "application/pdf" }, bytes: "%PDF-1.4 deck" });
-  expect((relayed.at(-1) as any).params.arguments.attachment).toEqual({ name: "board deck.pdf", mimetype: "application/pdf", s3key: `fixture-files/${uploaded + 1}` });
+  expect((boardSends().at(-1) as any).params.arguments.attachment).toEqual({ name: "board deck.pdf", mimetype: "application/pdf", s3key: `fixture-files/${uploaded + 1}` });
 }
 
 it.each(["scope", "turn"])("lists a send's file on its card and uploads nothing when %s revocation lands before the send", (revocation) => revokedUpload(revocation, "request"));
@@ -857,7 +861,7 @@ describe("with uploads to Composio's storage, server mode", () => {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, "%PDF-1.4 deck");
     const token = await mint(b.id, b.threadId);
-    const before = relayed.length, uploaded = uploads.length;
+    const before = boardSends().length, uploaded = uploads.length;
     const sent = relay(token, "GMAIL_SEND_EMAIL", { to: "board@fixture.test", body: "y".repeat(600), attachment: file });
     const card = await pending(b.threadId);
     expect(uploads, "nothing is uploaded while the card waits").toHaveLength(uploaded);
@@ -869,7 +873,7 @@ describe("with uploads to Composio's storage, server mode", () => {
       request: { toolkit_slug: "gmail", tool_slug: "GMAIL_SEND_EMAIL", filename: "board deck.pdf", mimetype: "application/pdf" },
       bytes: "%PDF-1.4 deck", type: "application/pdf", linkHost: "storage.composio.dev",
     });
-    expect(relayed).toHaveLength(before + 1);
-    expect((relayed.at(-1) as any).params.arguments.attachment).toEqual({ name: "board deck.pdf", mimetype: "application/pdf", s3key: `fixture-files/${uploaded + 1}` });
+    expect(boardSends()).toHaveLength(before + 1);
+    expect((boardSends().at(-1) as any).params.arguments.attachment).toEqual({ name: "board deck.pdf", mimetype: "application/pdf", s3key: `fixture-files/${uploaded + 1}` });
   });
 });

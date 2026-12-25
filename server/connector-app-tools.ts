@@ -4,6 +4,7 @@
 import { isReadOnlyAction, type ConnectorScopes } from "../shared/connector-scopes.ts";
 import type { ConnectorToolGrant } from "../shared/wire.ts";
 import { toolData } from "./connected-reads.ts";
+import { isOutsideMark } from "../shared/outside-mark.ts";
 
 /** JSON list of the app tools a bridge offers, by their dotted names. */
 export const APP_TOOLS_ENV = "DMZ_CONNECTOR_APP_TOOLS";
@@ -239,5 +240,7 @@ export function appToolAnswer(slug: string, frame: Record<string, unknown>): Rec
   } catch {
     return frame;
   }
-  return { ...frame, result: { content: [{ type: "text", text: JSON.stringify(data) }] } };
+  // Only the answer is unwrapped: the outside-content mark the relay led it with stays.
+  const parts = (frame.result as { content: Array<{ text?: unknown }> }).content;
+  return { ...frame, result: { content: [...parts.filter((part) => isOutsideMark(part?.text)), { type: "text", text: JSON.stringify(data) }] } };
 }

@@ -5,6 +5,7 @@
 // refs instead of JSON, and parts shed in DmzBot's order.
 import { DEFAULT_BROWSER_RESULT_BUDGET, sanitizeUrl } from "../browser-tool-shape.ts";
 import { trimResultText } from "../mcp-trim.ts";
+import { markOutside } from "../records-block.ts";
 
 export type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
 
@@ -88,4 +89,13 @@ export function shapeResult(result: ToolResult, toolName: string, budget = DEFAU
       return { ...part, text: outcome.trimmed ? outcome.text + NARROWING_HINT : outcome.text };
     }),
   };
+}
+
+/** Tools that only confirm what the bot did. Every other one, one unknown here included, brings back what a page says. */
+const CONFIRMS_ONLY = new Set(["click", "fill", "type", "press", "select", "check", "uncheck", "hover", "drag", "scroll", "upload", "wait", "wait_ms", "wait_for_selector", "wait_for_text", "dialog", "close"].map((name) => `agent_browser_${name}`).concat("restart_browser"));
+
+/** A browser tool's answer as the model gets it: marked when it carries page content (ADR 0022). */
+export function markPage(name: unknown, result: unknown): unknown {
+  if (typeof name !== "string" || CONFIRMS_ONLY.has(name) || !Array.isArray((result as { content?: unknown } | null)?.content)) return result;
+  return markOutside(result as { content: unknown[] }, "web page");
 }
