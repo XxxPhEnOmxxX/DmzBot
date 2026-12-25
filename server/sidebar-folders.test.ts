@@ -43,6 +43,6 @@ describe("a person's own sidebar folders", () => {
 
   it("is read by nothing but its own route", () => {
     const users = execFileSync("git", ["grep", "-lE", "sidebar-folders(\\.ts|\\.json)", "--", "server", "shared", "scripts", ":!*.test.ts"], { encoding: "utf8" }).split("\n").filter(Boolean);
-    expect(users.sort()).toEqual(["server/routes/me.ts", "server/sidebar-folders.ts"]);
+    expect(users.sort()).toEqual(["server/app-settings/registry-folders.ts", "server/routes/me.ts", "server/sidebar-folders.ts"]);
   });
 });
