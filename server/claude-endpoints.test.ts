@@ -48,7 +48,7 @@ describe("custom Claude endpoint", () => {
       access: "custom",
       config: {
         cli: "claude-wrapper",
-        configDir: join(DATA_DIR, "providers", instanceId),
+        configDir: join(DATA_DIR, "engine-accounts", instanceId),
         requireApiKey: true,
         endpointModels: ["deepseek-chat", "deepseek-reasoner"],
       },

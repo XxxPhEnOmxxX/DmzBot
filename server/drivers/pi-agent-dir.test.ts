@@ -41,7 +41,7 @@ describe("DmzBot's own Pi agent folder", () => {
 
   it("carries the login, providers and model settings over, and none of the person's instructions, extensions or MCP servers", () => {
     const own = ownPiAgentDir(env(), "pi-1", dataDir, false)!;
-    expect(own.startsWith(join(dataDir, "providers", "pi-own"))).toBe(true);
+    expect(own.startsWith(join(dataDir, "engine-accounts", "pi-own"))).toBe(true);
     expect(readdirSync(own).filter((name) => !name.startsWith(".")).sort()).toEqual(["auth.json", "bin", "models.json", "settings.json"]);
     expect(same(join(own, "auth.json"), join(person, "auth.json"))).toBe(true);
     expect(same(join(own, "bin"), join(person, "bin"))).toBe(true);
