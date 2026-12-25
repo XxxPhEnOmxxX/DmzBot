@@ -638,4 +638,25 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
     }
     expect((await get(blind, `/api/automations/${routineId}/mandate`)).mandate).toBeNull();
   }, 90_000);
+
+  // 13-10: run now is the author's authority, so who does not hold the area is refused, and nobody runs what has none.
+  it("run now: refused to who could not take it over, and to everyone once its author is gone", async () => {
+    const { routine } = await made(author, "/api/routines", { name: "NAME-RUN", prompt: "PROMPT-RUN", botId, runOn: "computer", schedule: later() });
+    const { webhook } = await made(author, "/api/webhooks", { name: "NAME-RUN", prompt: "PROMPT-RUN", botId });
+    expect((await author.api("POST", "/api/app-triggers/app-shared/take")).status).toBe(200);
+    const runs = [["routine", `/api/routines/${routine.id}/run`], ["webhook", `/api/webhooks/${webhook.id}/test`], ["app event", "/api/app-triggers/app-shared/test"]] as const;
+    for (const [kind, path] of runs) expect((await manager.api("POST", path, {})).status, `${kind} by who only manages bots`).toBe(403);
+    // The author leaves: what they made is nobody's to run until someone takes it over.
+    await fixture.stop();
+    for (const [file, list, ids] of [["routines.json", "routines", [routine.id]], ["webhooks.json", "webhooks", [webhook.id]], ["app-triggers.json", "triggers", ["app-shared"]]] as const) {
+      const saved = JSON.parse(readFileSync(join(fixture.dataDir, file), "utf8"));
+      for (const one of saved[list]) if ((ids as readonly string[]).includes(one.id)) one.createdBy = "p_removedperson000000000";
+      writeFileSync(join(fixture.dataDir, file), JSON.stringify(saved));
+    }
+    await fixture.start();
+    const refused: Record<string, number> = {};
+    for (const [kind, path] of runs) refused[kind] = (await blind.api("POST", path, {})).status;
+    expect(refused).toEqual({ routine: 403, webhook: 409, "app event": 403 });
+    expect((await get(blind, "/api/routines")).routines.find((one: any) => one.id === routine.id)).toMatchObject({ enabled: false, pausedReason: "author-inactive" });
+  }, 90_000);
 });
