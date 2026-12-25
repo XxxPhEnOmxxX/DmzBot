@@ -172,15 +172,18 @@ describe("templates on a throwaway server", () => {
     expect(Object.values(files).join("\n")).not.toMatch(/mcp\.example|https:\/\/[^\s]*crm|enabledAfterInstall: true/);
     const preview = (await api("POST", "/api/share/import?preview=1", { path: saved.body.path })).body.details;
     expect(preview).toEqual(before);
-    const added = await api("POST", "/api/share/import", { path: saved.body.path });
+    const read = (await api("POST", "/api/share/import?preview=1", { path: saved.body.path })).body.team;
+    expect(read).toMatchObject({ creates: true, brief: expect.any(String), leader: { name: expect.any(String) } });
+    const added = await api("POST", "/api/share/import", { path: saved.body.path, brief: read.brief, leader: read.leader.key });
     expect(added.status, JSON.stringify(added.body)).toBe(201);
-    expect(added.body.section).toBe(`${section} 2`);
+    // It comes back as a group, not as a department, with what the person read and agreed to (ADR 0033).
+    expect(added.body).toMatchObject({ section: "", group: section, brief: true });
     expect(added.body.bots).toHaveLength(3);
-    expect(added.body.brief).toBe(true);
     expect(added.body.groups.map((group: { name: string }) => group.name)).toEqual(before.groupChats.map((group: { name: string }) => group.name));
     expect(added.body.routines.every((routine: { enabled: boolean }) => !routine.enabled)).toBe(true);
-    const bots = (await api("GET", "/api/bots")).body.bots as Array<{ name: string; section?: string; chiefOfStaff?: boolean }>;
-    const lead = before.bots.find((each: { lead?: boolean }) => each.lead).name;
-    expect(bots.find((each) => each.section === `${section} 2` && each.name.startsWith(lead))?.chiefOfStaff).toBe(true);
+    const org = (await api("GET", "/api/org")).body;
+    const made = org.units.find((unit: { name: string }) => unit.name === added.body.group);
+    expect((await api("GET", `/api/org/units/${made.id}/context`)).body.text).toBe(read.brief);
+    expect(added.body.bots.find((each: { id: string }) => each.id === made.coordinatorId).name.startsWith(read.leader.name)).toBe(true);
   }, 120_000);
 });
