@@ -52,6 +52,17 @@ describe("the author of an automation on a server", () => {
     expect(routines.runNow(made.id, undefined, { person: ANA })!.createdBy).toBe(ANA);
   });
 
+  // Q897: running it spends the author's authority, so who only sees its summary takes it over first. A room's goal or
+  // webhook is whole to who reads the room.
+  it("is not run by another who could take it over, unless it is a room's", () => {
+    const authority = createAutomationAuthority({ people: { permissionsOf: () => new Set(["routines.create", "webhooks.create"] as const) }, level: () => "edit" });
+    const item = { id: "a", botId: "bot", createdBy: DIEGO, enabled: true } as AutomationItem & { botId: string };
+    for (const kind of ["routine", "webhook", "app"] as const) expect(() => authority.mayFire(kind, item, { person: ANA })).toThrow(/author/);
+    expect(() => authority.mayFire("routine", { ...item, groupId: "room" } as never, { person: ANA })).not.toThrow();
+    expect(() => authority.mayFire("routine", item, { person: DIEGO })).not.toThrow();
+    expect(() => authority.mayFire("routine", item, undefined)).not.toThrow();
+  });
+
   it("is kept across a restart, and a saved value that is no person key is dropped", () => {
     const { authority, routines, file } = setup();
     routines.create(input, undefined, { person: DIEGO });
@@ -311,10 +322,10 @@ describe("changing an automation that is someone else's", () => {
     expect(routines.update(routine.id, { enabled: true })).toMatchObject({ enabled: false });
   });
 
-  it("runs now for another only if they could take it over, and stays its author's", () => {
+  it("does not run now for another, who could take it over or not, and stays its author's", () => {
     const { editors, routines, webhooks, mine, made } = team();
     const routine = mine(), trigger = made();
-    expect(routines.runNow(routine.id, undefined, ana)).not.toBeNull();
+    expect(() => routines.runNow(routine.id, undefined, ana)).toThrow(/author/);
     editors.delete(ANA);
     expect(() => routines.runNow(routine.id, undefined, ana)).toThrow(/author/);
     expect(() => webhooks.test(trigger.id, {}, ana)).toThrow(/author/);

@@ -76,13 +76,12 @@ describe("the person a routine's run may use the connections of", () => {
     expect(w.own("no-such-run")).toBeNull();
   });
 
-  it("is nobody when someone else pressed Run now, and the run keeps who did", async () => {
+  it("is nobody for a run someone else fired, which another may no longer do here", async () => {
     const w = world();
     const routine = w.make();
-    const byBia = await w.fire(routine.id, BIA);
-    expect(byBia.run.firedBy).toBe(BIA);
-    expect(w.own(byBia.run.id)).toBeNull();
-    w.manager.handleRuntimeEvent({ eventId: "done", provider: "fake", threadId: byBia.threadId, createdAt: new Date().toISOString(), type: "turn.completed", ok: true });
+    await expect(w.fire(routine.id, BIA)).rejects.toThrow(/author/);
+    // A run recorded as fired by another (a room's, or one saved before Q897) still lends nothing.
+    expect(w.own.ofRoutine(w.manager.routineById(routine.id), BIA)).toBeNull();
     const byAna = await w.fire(routine.id);
     expect(w.own(byAna.run.id)).toBe(ANA);
   });
