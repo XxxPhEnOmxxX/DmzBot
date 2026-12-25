@@ -65,7 +65,7 @@ export const slotsNamed = (flow: FlowDocument): { node: string; slot: string; va
 /** The channel with this flow in it. The slots the flow no longer names go, with who was in them. */
 export function importedContent(before: ChannelContent | null, flow: FlowDocument): ChannelContent {
   const named = new Set(slotsNamed(flow).map(({ slot }) => slot));
-  return { flow, slots: Object.fromEntries(Object.entries(before?.slots ?? {}).filter(([slot]) => named.has(slot))), log: before?.log ?? true };
+  return { flow, slots: Object.fromEntries(Object.entries(before?.slots ?? {}).filter(([slot]) => named.has(slot))), log: before?.log ?? true, ...(before?.unit === undefined ? {} : { unit: before.unit }) };
 }
 
 /** What a bot or the server would follow word for word, whole, for a person to read before it is taken. */

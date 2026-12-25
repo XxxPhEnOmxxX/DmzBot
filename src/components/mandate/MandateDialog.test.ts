@@ -122,12 +122,12 @@ describe("the step that asks what an automation may do by itself", () => {
     expect(sent()[0]![1]).toMatchObject(hidden);
   });
 
-  it("says what refusing commands, files and the browser costs, and that waiting does not run the action yet", async () => {
+  it("says what refusing commands, files and the browser costs, and nothing that waiting leaves the action undone", async () => {
     void askMandate("r1", "Digest");
     await tick();
     expect(dialog()!.textContent).toContain("opens no page and runs no skill that clicks");
-    expect(dialog()!.textContent).not.toContain("not done on that run");
     press(control("Waits for my approval"));
-    expect(dialog()!.textContent).toContain("not done on that run");
+    expect(dialog()!.textContent).toContain("Hours to wait");
+    expect(dialog()!.textContent).not.toContain("not done on that run");
   });
 });

@@ -21,7 +21,7 @@ function isEdit(edit: unknown): edit is ChannelEdit {
   if ("remove" in edit) return typeof edit.remove === "string";
   if ("link" in edit) return link(edit.link);
   if ("unlink" in edit) return link(edit.unlink);
-  if ("slot" in edit) return typeof edit.slot === "string" && (edit.to === null || (record(edit.to) && (Array.isArray(edit.to.bots) || typeof edit.to.team === "string")));
+  if ("slot" in edit) return typeof edit.slot === "string" && (edit.to === null || (record(edit.to) && (Array.isArray(edit.to.bots) || typeof edit.to.team === "string" || typeof edit.to.unit === "string")));
   return record(edit.channel);
 }
 
