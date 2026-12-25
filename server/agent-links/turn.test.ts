@@ -60,6 +60,17 @@ describe("the conversation that answers a link", () => {
     expect(at.marks).toEqual([[first.threadId, { kind: "link", name: "Ana" }], [first.threadId, { kind: "link", name: "Ana" }]]);
   });
 
+  it("is one per agent that asks, so one person's request is never in the context of another's", () => {
+    const at = world();
+    const people = link({ from: { kind: "group", id: "sales", scope: "people" }, to: { kind: "bot", id: "bruno-bot" } });
+    const carla: RosterMember = { id: "carla-bot", name: "DmzBot" };
+    const first = at.turns.open(people, ask);
+    const other = at.turns.open(people, { ...ask, from: carla, fromThreadId: "carlas", generation: "g2" });
+    expect(other.threadId).not.toBe(first.threadId);
+    expect(at.turns.open(people, { ...ask, generation: "g3" }).threadId).toBe(first.threadId);
+    expect(at.turns.open(people, { ...ask, from: carla, fromThreadId: "carlas", generation: "g4" }).threadId).toBe(other.threadId);
+  });
+
   it("opens a new one when the live one was closed", () => {
     const at = world();
     at.turns.open(link(), ask);

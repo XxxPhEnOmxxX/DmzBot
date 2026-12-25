@@ -65,4 +65,4 @@ export interface AgentLink extends LinkTerms {
 export type LinkStanding =
   | { status: "active" | "expired" | "ended" }
   | { status: "pending"; reason: "awaiting-grant" | "awaiting-admin" }
-  | { status: "paused"; reason: "policy" | "paused" | "no-coordinator" | "grantor" };
+  | { status: "paused"; reason: "policy" | "paused" | "no-coordinator" | "no-group" | "grantor" };

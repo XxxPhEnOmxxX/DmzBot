@@ -163,6 +163,35 @@ describe("groups on the server", () => {
     expect(log.events.map((event) => event.type)).toContain("mandate-refused");
   }, 120_000);
 
+  it("lets a bot reach another group's bot as the installation and the coordinators say", async () => {
+    const made = async (name: string, group: string) => {
+      const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name })).body.bot as { id: string }).id;
+      expect((await server.answer("PUT", `/api/bots/${bot}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
+      expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: group })).status).toBe(200);
+      return bot;
+    };
+    const east = (await server.answer("POST", "/api/org/units", owner, {}, { name: "Leste" })).body.unit as { id: string };
+    expect((await server.answer("PUT", `/api/org/units/${east.id}/people/${(await me(gina)).id}`, owner, {}, { role: "responsible" })).status).toBe(200);
+    const asking = await made("Norte um", south), answering = await made("Leste um", east.id);
+    const reached = async (marker: string) => {
+      const turn = await say(owner, asking, marker);
+      const ids = ((await call(turn, "GET", "agents")).body.bots as { id: string }[]).map((one) => one.id);
+      await settle(turn);
+      return ids.includes(answering);
+    };
+    expect(await reached("only coordinators cross")).toBe(false);
+    expect((await server.answer("PUT", "/api/org/reach", gina, {}, { reach: "open" })).status).toBe(403);
+    expect((await server.answer("PUT", "/api/org/reach", owner, {}, { reach: "open" })).status).toBe(200);
+    expect(await reached("any group now")).toBe(true);
+    expect((await server.answer("PUT", "/api/org/reach", owner, {}, { reach: "coordinators" })).status).toBe(200);
+    for (const [unit, botId] of [[south, asking], [east.id, answering]]) {
+      expect((await server.answer("PUT", `/api/org/units/${unit}/coordinator`, owner, {}, { botId })).status).toBe(200);
+    }
+    expect(await reached("both coordinate")).toBe(true);
+    expect((await server.answer("PUT", "/api/org/reach", owner, {}, { reach: "closed" })).status).toBe(200);
+    expect(await reached("closed to coordinators too")).toBe(false);
+  }, 120_000);
+
   it("tells the open screens of every change, with the structure's version, and never a script's stream", async () => {
     const { token } = seedIdentity({ dataDir: dirname(server.dumpPath), people: [{ profile: "owner", email: "owner@example.test" }] })[0]!;
     type Frame = { version: number; unitId?: string };
@@ -209,6 +238,18 @@ describe("groups on the server", () => {
     expect((await server.answer("POST", "/api/org/units", caio, {}, { name: "Oeste" })).status).toBe(403);
     await expect(screen.waitFor((one) => one.event === "org", 1_000)).rejects.toThrow();
   }, 180_000);
+
+  it("tells the open screens when a bot changes what bots of different groups reach", async () => {
+    const dmzBot = await dmzBotOf(owner);
+    const turn = await say(owner, dmzBot, "let every group talk");
+    const screen = server.stream(owner);
+    await screen.waitFor((one) => one.event === "hello");
+    const answer = await call(turn, "POST", "app-settings", { fromBotId: dmzBot, fromThreadId: turn.threadId, action: "set", id: "org.botReach", value: "open" });
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+    expect((await screen.waitFor((one) => one.event === "org", 5_000)).data).toHaveProperty("version");
+    screen.close();
+    await settle(turn);
+  }, 120_000);
 
   it("starts a person's stream over when their profile changes", async () => {
     const stream = server.stream(caio);

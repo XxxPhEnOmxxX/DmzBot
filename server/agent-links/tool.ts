@@ -38,6 +38,8 @@ export interface LinkToolDeps {
   /** Everyone active. */
   people(): readonly Person[];
   bot(botId: string): { id: string; name: string } | null;
+  /** The living groups. Their names are no secret: everyone sees the structure (ADR 0014, item 6.2). */
+  groups(): readonly { id: string; name: string }[];
   sees(personId: string, botId: string): boolean;
   say(threadId: string, said: LinkSaid, params: { from: string; to: string; can: readonly LinkAbility[] }): void;
   tell(personId: string, news: LinkNews, params: { name: string; can?: readonly LinkAbility[] }): void;
@@ -49,6 +51,7 @@ export interface LinkToolDeps {
 const argsSchema = z.object({
   action: z.enum(["list", "invite", "accept", "refuse", "limit", "pause", "resume", "end", "settings"]),
   with: z.string().trim().min(1).max(254).optional(),
+  from_group: z.string().trim().min(1).max(100).optional(),
   link: z.string().trim().min(1).max(100).optional(),
   can: z.array(z.enum(LINK_ABILITIES)).min(1).optional(),
   days: z.number().int().min(1).max(3650).optional(),
@@ -65,6 +68,7 @@ const CANT_LINK = "That can't be linked from here. Nothing was sent.";
 const NO_LINK = "There is no such link here. Use list to see the links. Nothing changed.";
 const REFUSALS: Record<LinkRefusal, string> = {
   "no-person": NOT_HERE, invalid: "Those terms aren't valid. Nothing changed.", unknown: NO_LINK, "not-yours": NO_LINK,
+  "group-asks-only": "A group's people can only be who asks, never who is asked. Nothing changed.",
   "not-held": "That app can't be released: the person has to connect it, under Apps, first. Nothing changed.", inactive: CANT_LINK, policy: CANT_LINK,
   exists: "There is already a link in that direction. Use list to see it.", "not-pending": "That link is not waiting for this answer. Nothing changed.",
   "not-paused": "That link was not paused by this side. Nothing changed.", ended: "That link was already undone.",
@@ -77,7 +81,10 @@ export function createLinkTool(deps: LinkToolDeps) {
   const clock = () => deps.now?.() ?? Date.now();
   const ops = agentLinks({ store: deps.store, facts: deps.facts, now: deps.now, newId: deps.newId });
   const personName = (id: string) => peerName(deps.people().find((person) => person.id === id)?.name ?? "Someone");
-  const endName = (end: LinkEnd) => (end.kind === "person" ? personName(end.id) : peerName(deps.bot(end.id)?.name ?? end.id));
+  const endName = (end: LinkEnd) => (end.kind === "person" ? personName(end.id)
+    : peerName((end.kind === "group" ? deps.groups().find((one) => one.id === end.id) : deps.bot(end.id))?.name ?? end.id));
+  /** Whether the person is one of the people of the group that asks through this link. */
+  const asksThrough = (person: string, link: AgentLink) => link.from.kind === "group" && link.from.scope === "people" && deps.facts.groupsOf(person).includes(link.from.id);
 
   /** The person this turn speaks for: theirs is the request and the conversation. */
   const speaker = (turn: LinkTurn): string | null => {
@@ -89,17 +96,23 @@ export function createLinkTool(deps: LinkToolDeps) {
 
   /** Who can say yes or no for the answering end. */
   const granters = (link: Pick<AgentLink, "from" | "to">) => deps.people().filter((person) => grants(deps.facts, person.id, link.to)).map((person) => person.id);
+  /** The end `person` acts for. Who grants a group's link may lead that group too: they act as who answers. */
+  const actsFor = (link: AgentLink, person: string): LinkEnd => {
+    if (link.from.kind === "group") return grants(deps.facts, person, link.to) ? link.to : link.from;
+    return controls(deps.facts, person, link.from) ? link.from : link.to;
+  };
   /** The people on the side of the link `person` is not on. */
   const others = (link: AgentLink, person: string): string[] => {
-    const mine = controls(deps.facts, person, link.from) ? link.to : link.from;
-    const owner = ownerOf(deps.facts, mine);
-    const ids = owner ? [owner] : deps.people().filter((one) => controls(deps.facts, one.id, mine)).map((one) => one.id);
+    const theirs = actsFor(link, person) === link.from ? link.to : link.from;
+    const owner = ownerOf(deps.facts, theirs);
+    const ids = owner ? [owner] : deps.people().filter((one) => controls(deps.facts, one.id, theirs)).map((one) => one.id);
     return ids.filter((id) => id !== person);
   };
   /** What the other side calls this one. */
-  const nameFor = (link: AgentLink, person: string) => (controls(deps.facts, person, link.from) && ownerOf(deps.facts, link.from) === person) || (ownerOf(deps.facts, link.to) === person)
-    ? personName(person)
-    : endName(controls(deps.facts, person, link.from) ? link.from : link.to);
+  const nameFor = (link: AgentLink, person: string) => {
+    const mine = actsFor(link, person);
+    return ownerOf(deps.facts, mine) === person ? personName(person) : endName(mine);
+  };
 
   const shown = (link: AgentLink) => ({ from: endName(link.from), to: endName(link.to), can: link.can });
   const standing = (link: AgentLink, me: string): string => {
@@ -120,7 +133,7 @@ export function createLinkTool(deps: LinkToolDeps) {
     const owner = deps.facts.personalOwner(turn.botId);
     const me = speaker(turn) ?? (deps.requester(turn) === null && owner !== null && deps.privateTo(turn.threadId) === owner && !deps.answersLink(turn.threadId) ? owner : null);
     if (me === null) return { ok: false, text: NOT_HERE };
-    const mine = deps.store.list().filter((link) => link.state !== "ended" && (controls(deps.facts, me, link.from) || controls(deps.facts, me, link.to) || grants(deps.facts, me, link.to)
+    const mine = deps.store.list().filter((link) => link.state !== "ended" && (asksThrough(me, link) || controls(deps.facts, me, link.from) || controls(deps.facts, me, link.to) || grants(deps.facts, me, link.to)
       || (deps.facts.isAdmin(me) && linkStatus(link, deps.facts, deps.store.policy(), clock()).status === "pending")));
     return { ok: true, text: mine.length ? mine.map((link) => line(link, me)).join("\n") : "No links." };
   }
@@ -133,10 +146,18 @@ export function createLinkTool(deps: LinkToolDeps) {
     if (found.length > 1) return { ok: false, text: "More than one person has that name. Ask the person for the email address." };
     const bot = found.length ? null : deps.bot(args.with);
     const owner = bot && deps.facts.personalOwner(bot.id);
+    const named = (name: string) => deps.groups().filter((one) => one.id === name || one.name.toLowerCase() === name.toLowerCase());
+    if (!found.length && !bot && named(args.with).length) return { ok: false, text: REFUSALS["group-asks-only"] };
     const to: LinkEnd | null = found.length ? { kind: "person", id: found[0]!.id }
       : owner ? { kind: "person", id: owner } : bot && deps.sees(me, bot.id) ? { kind: "bot", id: bot.id } : null;
     if (!to) return { ok: false, text: CANT_LINK };
-    const from: LinkEnd = deps.facts.personalOwner(turn.botId) === me ? { kind: "person", id: me } : { kind: "bot", id: turn.botId };
+    let from: LinkEnd = deps.facts.personalOwner(turn.botId) === me ? { kind: "person", id: me } : { kind: "bot", id: turn.botId };
+    if (args.from_group) {
+      const groups = named(args.from_group);
+      if (groups.length > 1) return { ok: false, text: `More than one group has that name. Use the id of the one meant: ${groups.map((one) => one.id).join(", ")}.` };
+      if (!groups.length) return { ok: false, text: CANT_LINK };
+      from = { kind: "group", id: groups[0]!.id, scope: "people" };
+    }
     const result = ops.request(me, {
       from, to, can: args.can ?? ["ask"], maxRounds: args.rounds ?? null,
       expiresAt: args.days === undefined ? null : clock() + args.days * DAY,

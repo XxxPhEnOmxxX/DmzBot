@@ -8,7 +8,7 @@ import type { AgentLinkStore } from "../identity/agent-links.ts";
 import { controls, grants, isGoverned, linkStatus, onlyNarrows, ownerOf, sameDirection, type LinkFacts } from "./policy.ts";
 
 export type LinkRefusal =
-  | "no-person" | "invalid" | "unknown" | "not-yours" | "not-held" | "inactive" | "policy"
+  | "no-person" | "invalid" | "group-asks-only" | "unknown" | "not-yours" | "not-held" | "inactive" | "policy"
   | "exists" | "not-pending" | "not-paused" | "ended";
 export type LinkResult = { ok: true; link: AgentLink } | { ok: false; reason: LinkRefusal };
 
@@ -61,6 +61,8 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
       if (!from.success || !to.success || !terms) return no("invalid");
       const ends = { from: from.data, to: to.data };
       if (sameDirection({ ...ends, to: ends.from } as AgentLink, ends.from, ends.to)) return no("invalid");
+      // Its responsible would otherwise be granting other people's own agents (ADR 0023, item 2.1).
+      if (ends.to.kind === "group" && ends.to.scope === "people") return no("group-asks-only");
       return store.transaction(() => {
         const granting = grants(facts, actor, ends.to);
         if (!granting && !controls(facts, actor, ends.from)) return no("not-yours");
