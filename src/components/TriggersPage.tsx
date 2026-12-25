@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { askMandate } from "@/components/mandate/MandateDialog";
 import { Pause, Play, Plus, Search, Zap } from "lucide-react";
 
 import { automationsFrom, automationSentence, automationStatus, orderAutomations, runLine, statusLine, type Automation } from "@/lib/automations";
@@ -102,8 +103,9 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const openChannel = view === "list" ? entry.channels.find(({ id }) => id === openId) ?? null : null;
   const mayCreate = useCan("webhooks.create") === true, [flow, setFlow] = useState<{ channel: string | null; created?: boolean; testing?: boolean } | null>(null);
   const [asked, setAsked] = useState<{ id: string; to: ChannelTarget } | null>(null);
-  const switchChannel = async ({ id, state: now, wasOn, revision }: ChannelView) => {
+  const switchChannel = async ({ id, name, state: now, wasOn, revision }: ChannelView) => {
     const to = now !== "paused" ? "paused" : wasOn ? "on" : "watching";
+    if (to !== "paused" && !(await askMandate(id, name))) return;
     // The panel asks again, and shows what the server answers: something to confirm, or what is missing.
     try { await api(`/api/event-channels/${id}/state`, { method: "POST", body: JSON.stringify({ to, revision }) }); }
     catch { setOpenId(id); setAsked({ id, to }); }

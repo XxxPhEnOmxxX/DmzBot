@@ -66,6 +66,15 @@ describe("giving a class by conversation", () => {
     expect(mandates.get("r1")).toEqual(NONE);
   });
 
+  it("names on the card what widens, when the automation already had something", () => {
+    const { tool, messages, answer } = setup();
+    tool.request(turn(), "r1", { ...NONE, classes: ["send-pay"] });
+    expect(messages.at(-1)!.card!.subtitle).not.toContain("New:");
+    answer("allow");
+    tool.request(turn(), "r1", { ...NONE, classes: ["send-pay", "delete"], native: "free" });
+    expect(messages.at(-1)!.card!.subtitle).toContain("New: delete, run commands, change files and use the browser");
+  });
+
   it("keeps the mandate on a no", () => {
     const { tool, mandates, answer, messages } = setup();
     tool.request(turn(), "r1", SEND);

@@ -641,6 +641,7 @@ const TOOL_DEFINITIONS = [
         account: { type: "string", description: "app_event: only when the app has several accounts." },
         engine: { type: "string", description: "limit_reset: e.g. claude or codex; omit for your own." },
         repeat: { type: "string", enum: ["once", "every_reset"] },
+        mandate: { type: "object", description: "Unattended rights, proposed with reasons: classes [send-pay|write|delete|grant-access], native free|refused (commands), outside refuse|wait." },
         for_bot_id: { type: "string", description: "Only for ANOTHER bot's trigger in your section, from list_bots; it keeps that bot's permissions." },
       },
       required: ["action"],

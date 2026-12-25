@@ -246,10 +246,10 @@ export function listTriggers(input: {
 
 const source = { fromBotId: z.string().min(1).max(128), fromThreadId: z.string().min(1).max(128), forBotId: z.unknown().optional() };
 const triggerRequestSchema = z.union([
-  z.object({ ...source, action: z.literal("create"), kind: z.literal("schedule"), routine: z.unknown() }).strict(),
-  z.object({ ...source, action: z.literal("create"), kind: z.literal("webhook"), webhook: z.unknown() }).strict(),
-  z.object({ ...source, action: z.literal("create"), kind: z.literal("app"), trigger: z.unknown() }).strict(),
-  z.object({ ...source, action: z.literal("update"), triggerId: z.string().min(1).max(200), changes: z.record(z.string(), z.unknown()) }).strict(),
+  z.object({ ...source, action: z.literal("create"), kind: z.literal("schedule"), routine: z.unknown(), mandate: z.unknown().optional() }).strict(),
+  z.object({ ...source, action: z.literal("create"), kind: z.literal("webhook"), webhook: z.unknown(), mandate: z.unknown().optional() }).strict(),
+  z.object({ ...source, action: z.literal("create"), kind: z.literal("app"), trigger: z.unknown(), mandate: z.unknown().optional() }).strict(),
+  z.object({ ...source, action: z.literal("update"), triggerId: z.string().min(1).max(200), changes: z.record(z.string(), z.unknown()), mandate: z.unknown().optional() }).strict(),
   z.object({ ...source, action: z.enum(["pause", "resume", "run_now", "delete", "take"]), triggerId: z.string().min(1).max(200) }).strict(),
 ]);
 
@@ -258,15 +258,22 @@ const APP_FIELDS = new Set(["name", "instructions", "runOn", "filter", "config",
 
 export type ParsedTriggerRequest =
   | { ok: false; error: string }
-  | { ok: true; kind: "schedule"; forBotId: unknown; proposal: { action: string; routine?: unknown; routineId?: string; changes?: unknown } }
-  | { ok: true; kind: "webhook"; forBotId: unknown; operation: { action: string; webhook?: unknown; webhookId?: string; changes?: unknown } }
-  | { ok: true; kind: "app"; forBotId: unknown; operation: { action: string; trigger?: unknown; triggerId?: string; changes?: unknown } };
+  | ({ mandate?: unknown } & (
+    | { ok: true; kind: "schedule"; forBotId: unknown; proposal: { action: string; routine?: unknown; routineId?: string; changes?: unknown } }
+    | { ok: true; kind: "webhook"; forBotId: unknown; operation: { action: string; webhook?: unknown; webhookId?: string; changes?: unknown } }
+    | { ok: true; kind: "app"; forBotId: unknown; operation: { action: string; trigger?: unknown; triggerId?: string; changes?: unknown } }));
 
 /** A create names its kind; a change finds it from the trigger id (routine, webhook and app-event ids never collide). */
 export function parseTriggerRequest(body: unknown, kindOf: (id: string) => "schedule" | "app" | "webhook"): ParsedTriggerRequest {
   const parsed = triggerRequestSchema.safeParse(body);
   if (!parsed.success) return { ok: false, error: "invalid trigger request" };
   const request = parsed.data;
+  const chosen = "mandate" in request && request.mandate !== undefined ? { mandate: request.mandate } : {};
+  const read = readRequest(request, kindOf);
+  return read.ok ? { ...read, ...chosen } : read;
+}
+
+function readRequest(request: z.infer<typeof triggerRequestSchema>, kindOf: (id: string) => "schedule" | "app" | "webhook"): ParsedTriggerRequest {
   if (request.action === "create") {
     if (request.kind === "app") return { ok: true, kind: "app", forBotId: request.forBotId, operation: { action: "create", trigger: request.trigger } };
     return request.kind === "schedule"
