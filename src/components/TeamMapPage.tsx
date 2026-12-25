@@ -450,7 +450,7 @@ export function TeamMapPage() {
       {chatBots.length > 0 && <MapComposer bots={chatBots} teams={composerTeams} onTagged={setTaggedBotIds} onSent={acknowledgeSent} />}
       </>}
       </div>
-      <CanvasComputers open={computersOpen} createRequest={createComputerRequest} drop={computerDrop} sections={sections}
+      <CanvasComputers open={computersOpen} createRequest={createComputerRequest} drop={computerDrop} sections={sections.filter((section) => !section.key)}
         onClose={() => setComputersOpen(false)} onDropHandled={clearComputerDrop} onChange={setComputers} />
       </div>
       {edges.length > 0 && <details className="shrink-0 border-t border-hairline/40 bg-panel px-6 py-3">

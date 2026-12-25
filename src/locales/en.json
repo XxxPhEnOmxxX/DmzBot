@@ -9073,7 +9073,6 @@
   "serverError.department.missing": "no such department",
   "serverError.department.nameLength": "Department name must be 1 to 60 characters",
   "serverError.department.nameRule": "Department name must be 1 to 60 characters without control characters",
-  "serverError.department.unassignComputer": "Unassign this department's computer before deleting the department",
   "serverError.department.oneChief": "A department can have only one Chief of Staff. Choose one Chief or use a department without one.",
   "serverError.department.memoryChanged": "This department memory changed. Reload it before saving or approving.",
   "serverError.department.shareTooLarge": "This department is too large to share (4 MB). Leave out pictures, starter notes or some skills and try again.",

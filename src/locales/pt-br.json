@@ -8654,7 +8654,6 @@
   "serverError.department.missing": "Essa equipe não existe.",
   "serverError.department.nameLength": "O nome da equipe precisa ter de 1 a 60 caracteres.",
   "serverError.department.nameRule": "O nome da equipe precisa ter de 1 a 60 caracteres, sem caracteres de controle.",
-  "serverError.department.unassignComputer": "Desvincule o desktop desta equipe antes de excluí-la.",
   "serverError.department.oneChief": "Uma equipe só pode ter um chefe de gabinete. Escolha um chefe ou use uma equipe sem chefe.",
   "serverError.department.memoryChanged": "A memória desta equipe mudou. Recarregue antes de salvar ou aprovar.",
   "serverError.department.shareTooLarge": "Esta equipe é grande demais para compartilhar (4 MB). Deixe de fora imagens, notas iniciais ou algumas habilidades e tente novamente.",

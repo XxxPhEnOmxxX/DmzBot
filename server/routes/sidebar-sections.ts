@@ -6,7 +6,6 @@ import type { VisibleSet } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { readDepartmentCoordination, readDepartmentMeta, writeDepartmentCoordination } from "../section-context.ts";
 import type { BotRecord, Store } from "../store.ts";
-import type { TeamComputers } from "../team-computers.ts";
 import { USER_ERROR, userError, type UserErrorKey } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -29,7 +28,6 @@ export function storeRefusal(error: string): { error: string; errorKey?: UserErr
 
 export interface SidebarSectionRouteDeps {
   store: Store;
-  teamComputers: TeamComputers;
   maxBots: number;
   assertTeamComputerChangeIdle(before: BotRecord, after: BotRecord): void;
   wireBot(bot: BotRecord): WireBot;
@@ -58,7 +56,7 @@ const departmentMetaFor = (deps: SidebarSectionRouteDeps, auth: RequestAuth): De
 };
 
 export function createSidebarSectionRoutes(deps: SidebarSectionRouteDeps): RouteHandler {
-  const { store, teamComputers, assertTeamComputerChangeIdle, wireBot } = deps;
+  const { store, assertTeamComputerChangeIdle, wireBot } = deps;
   const MAX_WORKSPACE_BOTS = deps.maxBots;
   const createSidebarSectionSchema = z.object({
     name: z.string(),
@@ -101,14 +99,13 @@ export function createSidebarSectionRoutes(deps: SidebarSectionRouteDeps): Route
     if (path === "/api/sidebar-sections" && (method === "PATCH" || method === "DELETE")) {
       const section = url.searchParams.get("section")?.trim();
       if (!section) return json(res, 400, { error: "Choose a named department" });
-      if (method === "DELETE" && teamComputers.forSection(section)) return json(res, 409, userError("serverError.department.unassignComputer"));
       let nextName: string | null = null;
       if (method === "PATCH") {
         const parsed = z.object({ name: z.string().trim().min(1).max(60) }).strict().safeParse(await readBody(req));
         if (!parsed.success) return json(res, 400, userError("serverError.department.nameLength"));
         nextName = parsed.data.name;
       }
-      const error = nextName === null ? store.deleteSection(section) : store.renameSection(section, nextName, teamComputers);
+      const error = nextName === null ? store.deleteSection(section) : store.renameSection(section, nextName);
       if (error) return json(res, error === "No such department" ? 404 : 409, storeRefusal(error));
       deps.renamed?.(section, nextName);
       deps.broadcastDepartmentMeta?.();

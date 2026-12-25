@@ -53,7 +53,6 @@ describe("changing a department takes bots.manage", () => {
   const editable = new Set<string>(), moves: Array<[string, string[], string[]]> = [];
   const deps = (): SidebarSectionRouteDeps => ({
     store: { sections: ["Sales", "Support"], bot: () => undefined, updateTeamMembers: (section: string, add: string[], remove: string[]) => { moves.push([section, add, remove]); return { ok: true, bots: [] }; } } as unknown as SidebarSectionRouteDeps["store"],
-    teamComputers: {} as SidebarSectionRouteDeps["teamComputers"],
     maxBots: 100,
     assertTeamComputerChangeIdle: () => {},
     wireBot: (record) => record as never,
