@@ -125,4 +125,4 @@ Ficam com a sessão que coordena, no ambiente funcional.
 
 ## O que falta
 
-O teste do Skill Burger entrar na `main` (em junção); a marca no texto do resultado de MCP próprio e três testes (exec-p1); e as capturas.
+A marca no texto do resultado de MCP próprio e três testes (exec-p1); e as capturas.

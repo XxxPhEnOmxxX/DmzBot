@@ -27,5 +27,5 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-conteudo-de-fora.
 | Q879 em `mcp_server` | entra junto com este fechamento, exec-c4 | | 2026-12-25 |
 | Q882, fatia A: marca no texto que passa entre conversas | na `main` | #548 | 2026-12-25 |
 | Q882, fatia B: automação acordada por roteiro nasce marcada | na `main` | #552 | 2026-12-25 |
-| Q882, teste das duas rotas do Skill Burger | em junção, exec-c4 (`38f8b4a20a`) | | 2026-12-25 |
+| Q882, teste das duas rotas do Skill Burger | na `main` | #555 | 2026-12-25 |
 | F9, fechamento | documentos, testes e [relatório](report.md) feitos; falta o que está pendente acima | | |
