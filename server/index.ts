@@ -406,7 +406,7 @@ import { BrowserUploadRefusal, uploadableFiles } from "./browser-upload.ts";
 import { listSignedInSites, signOutOfSites } from "./browser-sites.ts";
 import { HeldSecrets, TEAM_READER, VaultStore } from "./vault-store.ts";
 import { OnePasswordLogins, onePasswordUnavailable, sdkOnePasswordClient, type OnePasswordSdk } from "./onepassword.ts";
-import { nativeRequire } from "./data/engine.ts";
+import { nativeRequire } from "./data/engine.ts"; import { dataCleanupOn } from "./data/cleanup.ts";
 import { createFillLoginTurn } from "./host/fill-login-turn.ts";
 import { BotLogins, cardLoginPlace, cardSignInElsewhere, observeSignInPage, type ObservedPage } from "./bot-logins.ts";
 import { browserEvidence, stepContext } from "./browser-steps.ts";
@@ -1338,7 +1338,7 @@ const MAX_WORKSPACE_BOTS = 100;
 const researchAvailability = createResearchAvailability({ credential: () => researchCredential(cfg.treg?.key) }); researchAvailability.available();
 // Only advertises the tools; the routes behind them refuse regardless.
 const agentsHostFacts = (speaking: BotRecord | null | undefined) => ({ skillAuthoring: skillAuthoringEnabled(cfg), skillBurger: skillBurgerEnabled(cfg), sharedComputers: false, team: false,
-    voiceNotes: tts.voiceReady(cfg, speaking?.voice) && speaking?.voiceNotes !== false, speech: tts.speechReady(cfg, speaking?.voice), x: Boolean(researchCredential(cfg.treg?.key)), research: researchAvailability.available(), imageGeneration: true, videoGeneration: true, meetings: boat.boatConfigured(cfg), appHosting: hostingCredential() !== null, localVm: false, teammateSkills: liveTeammateSkillsMode() });
+    voiceNotes: tts.voiceReady(cfg, speaking?.voice) && speaking?.voiceNotes !== false, speech: tts.speechReady(cfg, speaking?.voice), x: Boolean(researchCredential(cfg.treg?.key)), research: researchAvailability.available(), imageGeneration: true, videoGeneration: true, meetings: boat.boatConfigured(cfg), appHosting: hostingCredential() !== null, localVm: false, teammateSkills: liveTeammateSkillsMode(), mcpServers: cfg.mcpServers });
 function agentsIntegration(
   asked: BotRecord,
   threadId: string,
@@ -9859,7 +9859,7 @@ function configStatus() {
       ...(eventLogRetentionDays !== null ? { eventLogRetentionDays } : {}),
     },
     features: {
-      skillAuthoring: skillAuthoringEnabled(cfg),
+      skillAuthoring: skillAuthoringEnabled(cfg), dataCleanup: dataCleanupOn(),
       skillReview: cfg.features?.skillReview === true,
       skillReviewSteps: skillReviewSteps(cfg),
       skillsLibrary: skillsLibraryEnabled(cfg),

@@ -9,6 +9,7 @@ import { mayRunCommands, permissionRefusal } from "../identity/trust-fields.ts";
 import { toolBudgetOf } from "../tool-budgets.ts";
 import { isLoopbackHost, isProxied, provesSameOrigin, requestOrigin } from "../request-auth.ts";
 import { sessionPerson } from "./team-connections.ts";
+import { createMcpToolClassRoutes } from "./mcp-tool-classes.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import type { json } from "../harness/http.ts";
 
@@ -75,10 +76,20 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
     mcpServerResponse, savedCustomDomain, config,
   } = deps;
   const ownsVault = () => deps.ownsVault?.() === true;
+  const testAs = (auth: RequestAuth, name: string) => ({
+    person: (url: string) => {
+      const who = sessionPerson(auth);
+      return who ? deps.teamConnections.people.connection(who.person, name, url) : null;
+    },
+    lender: deps.lender?.(auth) ?? null,
+  });
+  const toolClasses = createMcpToolClassRoutes({ cfg, config, testAs });
   const answer = (res: Parameters<typeof json>[0], send: typeof json, result: McpConfigResult) => "body" in result
     ? send(res, result.status, withServerDetails(result.body))
     : send(res, result.status, { error: result.error, ...userErrorFields(result), ...(result.code ? { code: result.code } : {}) });
-  return async ({ req, res, path, method, auth, json, readBody }) => {
+  return async (ctx) => {
+    if (await toolClasses(ctx) !== PASS) return;
+    const { req, res, path, method, auth, json, readBody } = ctx;
     if (method === "GET" && path === "/api/mcp/servers") {
       return json(res, 200, withServerDetails(mcpServerResponse()));
     }
@@ -105,14 +116,7 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
       res.once("close", disconnect);
       try {
         const name = mcpTest[1]!;
-        const result = await config.test(name, {
-          signal: controller.signal,
-          person: (url) => {
-            const who = sessionPerson(auth);
-            return who ? deps.teamConnections.people.connection(who.person, name, url) : null;
-          },
-          lender: deps.lender?.(auth) ?? null,
-        });
+        const result = await config.test(name, { signal: controller.signal, ...testAs(auth, name) });
         if ("body" in result && result.status === 200) void deps.connectionHealth?.tested(name, result.body as McpProbeResult).catch(() => {});
         return answer(res, json, result);
       } finally {

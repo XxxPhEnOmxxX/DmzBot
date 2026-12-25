@@ -55,6 +55,13 @@ describe("each rule against each caller", () => {
     }
   });
 
+  it("asks for connectors.manage to see or change how a server's tools count", () => {
+    for (const [method, path] of [["POST", "/api/mcp/servers/notes/tools"], ["PUT", "/api/mcp/servers/notes/tool-classes"]] as const) {
+      expect(status(method, path, MEMBER), `${method} ${path}`).toBe(403);
+      expect(status(method, path, person(["connectors.manage"])), `${method} ${path}`).toBe("allow");
+    }
+  });
+
   it("takes any one of a list, and holds the others to the stricter permission", () => {
     expect(status("GET", "/api/identity/profiles", person(["people.manage"]))).toBe("allow");
     expect(status("GET", "/api/identity/profiles", person(["profiles.manage"]))).toBe("allow");
