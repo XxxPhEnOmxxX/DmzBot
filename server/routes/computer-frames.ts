@@ -31,12 +31,12 @@ type MapBot = Pick<BotRecord, "id" | "name" | "section" | "unitId" | "computer" 
 /** Auto bots of a department or group use its computer; a bot set to its own cloud computer, or one that already has one, gets its own. */
 export function mapComputers(input: {
   bots: readonly MapBot[];
-  teamComputers: readonly Pick<TeamComputerRecord, "id" | "name" | "section" | "unit">[];
+  teamComputers: readonly Pick<TeamComputerRecord, "id" | "name" | "general" | "unit">[];
   machine(owner: string): FrameMachine | undefined;
   working(owner: string): boolean;
 }): Omit<MapComputer, "frame">[] {
   const bots = input.bots.filter((bot) => !bot.hidden);
-  const teams = input.teamComputers.filter((computer) => computer.section !== null || computer.unit !== undefined);
+  const teams = input.teamComputers.filter((computer) => computer.general || computer.unit !== undefined);
   const sharedBy = (computer: (typeof teams)[number]) => bots.filter((bot) =>
     bot.computer === undefined && bot.cloudBackend !== "vps" && belongsToComputer(bot, computer));
   const usesTeam = new Set(teams.flatMap((computer) => sharedBy(computer).map((bot) => bot.id)));
@@ -49,7 +49,7 @@ export function mapComputers(input: {
     ...teams.map((computer) => {
       const owner = teamComputerOwner(computer.id);
       return {
-        id: owner, kind: "team" as const, name: computer.name, ...(computer.section === null ? {} : { section: computer.section }), botIds: sharedBy(computer).map((bot) => bot.id),
+        id: owner, kind: "team" as const, name: computer.name, ...(computer.general ? { general: true } : {}), botIds: sharedBy(computer).map((bot) => bot.id),
         state: mapComputerState(input.machine(owner), input.working(owner)),
       };
     }),
