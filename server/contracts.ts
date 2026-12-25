@@ -211,6 +211,8 @@ export interface SendTurnInput {
     };
     /** Loopback URL and turn-scoped bearer for the engine's hook helper; hooks observe and inject context, never decide state. */
     hooks?: { url: string; token: string };
+    /** Where the server is asked before a person's own MCP server is called (mcp-door.ts), with a bearer good for that alone. */
+    mcpDoor?: { url: string; token: string };
     /** Peer-agent MCP proxy (list_bots / coordinate_bots); the harness owns turns, permissions and recursion limits. */
     agents?: { command: string; args: string[]; env: Record<string, string> };
     /** The built-in browser's MCP proxy: one tab per bot, in its own persistent partition. */
