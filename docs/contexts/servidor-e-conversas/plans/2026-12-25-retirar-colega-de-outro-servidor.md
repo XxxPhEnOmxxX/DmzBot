@@ -1,6 +1,6 @@
 # Plano — Retirar o colega de outro servidor (2026-12-25-04)
 
-Spec: [2026-12-25-retirar-colega-de-outro-servidor](../specs/2026-12-25-retirar-colega-de-outro-servidor.md) · ADR: [0029](../../../architecture/decisions/0029-uma-instalacao-nao-fala-com-outra.md). **Aguarda aprovação; nada se implementa antes.**
+Spec: [2026-12-25-retirar-colega-de-outro-servidor](../specs/2026-12-25-retirar-colega-de-outro-servidor.md) · ADR: [0029](../../../architecture/decisions/0029-uma-instalacao-nao-fala-com-outra.md). **Aprovado pelo usuário em 2026-12-25** (Q869, “Sim”, relatado pelo Chefe).
 
 Branch `dev/2026-12-25-04-retirar-colega-de-fora`, sobre a emenda da 13-14. **Restrições:** TDD; `server/index.ts` só diminui; um dono por vez em `server/index.ts`, `route-permissions.ts` e `src/locales`; sem dependência nova, sem migração, sem serviço real. Entra antes da L7b da 13-14.
 

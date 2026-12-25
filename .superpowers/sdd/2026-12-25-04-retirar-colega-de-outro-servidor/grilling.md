@@ -22,4 +22,4 @@ API do bot, runtime externo, webhooks, canais de entrada, MCP próprio e filtro 
 
 ## Confirmação
 
-2026-12-25 — o usuário, depois de ler os fatos: “Todas recomendações” (relatado pelo Chefe). **A spec e o plano abaixo ainda não foram aprovados.**
+2026-12-25 — o usuário, depois de ler os fatos: “Todas recomendações” (relatado pelo Chefe). Spec e plano aprovados em seguida: à pergunta Q869, com o resumo do plano, o usuário respondeu “Sim” (2026-12-25, relatado pelo Chefe).

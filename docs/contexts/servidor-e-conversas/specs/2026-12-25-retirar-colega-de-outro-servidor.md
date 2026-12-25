@@ -1,6 +1,6 @@
 # Spec — Retirar o colega de outro servidor (2026-12-25-04)
 
-> Fontes: [grilling](../../../../.superpowers/sdd/2026-12-25-04-retirar-colega-de-outro-servidor/grilling.md) e [ADR 0029](../../../architecture/decisions/0029-uma-instalacao-nao-fala-com-outra.md). Aguarda aprovação.
+> Fontes: [grilling](../../../../.superpowers/sdd/2026-12-25-04-retirar-colega-de-outro-servidor/grilling.md) e [ADR 0029](../../../architecture/decisions/0029-uma-instalacao-nao-fala-com-outra.md). Aprovada pelo usuário em 2026-12-25 (Q869, “Sim”).
 
 ## Objetivo e experiência
 
