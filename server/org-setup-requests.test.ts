@@ -324,3 +324,39 @@ describe("going back to a group's earlier context", () => {
     expect(() => submit(boss, [undo, { op: "create_group", name: "Y" }])).toThrow();
   });
 });
+
+describe("a group's defaults the agent sets", () => {
+  const set = (defaults: object, group = "Sul") => ({ op: "set_group_defaults", group, defaults });
+  const setUp = () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
+    const south = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, south, gina.id, "responsible");
+    host.setDefaults(gina.key, south, { soul: "Old words." });
+    return { boss, gina, south, own: () => host.defaults(boss.key, south).own };
+  };
+  const yes = (who: { key: string }, requestId: string) => requests.respond({ threadId: "t1", requestId, behavior: "allow", person: who.key });
+
+  it("always waits for the person's yes, showing the new and the current ones whole, and writes what was shown", () => {
+    const { gina, own } = setUp();
+    const asked = submit(gina, [set({ soul: "New words.", approvalMode: "auto" })]);
+    expect(asked.state).toBe("pending");
+    for (const text of ["New words.", "Old words."]) expect(card().subtitle).toContain(text);
+    expect(asked.detail).not.toContain("words");
+    expect(own()).toEqual({ soul: "Old words." });
+    yes(gina, asked.requestId);
+    expect(own()).toEqual({ soul: "New words.", approvalMode: "auto" });
+  });
+
+  it("refuses at the yes defaults changed meanwhile, and company, strangers and tools in the plan", () => {
+    const { boss, gina, south, own } = setUp();
+    const asked = submit(gina, [set({ soul: "Mine." })]).requestId;
+    host.setDefaults(boss.key, south, { soul: "Screen." });
+    yes(gina, asked);
+    expect(card().held).toContain("changed");
+    expect(own()).toEqual({ soul: "Screen." });
+    const ana = person("ana@x.test");
+    expect(() => submit(gina, [set({})], ana.key)).toThrow();
+    expect(() => submit(gina, [set({ mcpServers: ["x"] })])).toThrow();
+    expect(() => submit(boss, [set({}), { op: "create_group", name: "Y" }])).toThrow();
+  });
+});

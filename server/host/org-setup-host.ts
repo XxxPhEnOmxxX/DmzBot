@@ -16,7 +16,8 @@ import { may, type RequestAuth } from "../request-auth.ts";
 import { permissionRefusal } from "../identity/trust-fields.ts";
 import type { NewBotUnit } from "../routes/bots-create.ts";
 import { createBotUnitRoutes, mayMoveBot } from "../routes/bot-unit.ts";
-import { createInternalOrgRoutes, orgCatalog, type OrgTurn } from "../routes/internal-org.ts";
+import { createInternalOrgRoutes, NO_PERSON, orgCatalog, type OrgTurn } from "../routes/internal-org.ts";
+import type { TeamSetupGroup } from "../../shared/team-setup.ts";
 import { createOrgRoutes } from "../routes/org.ts";
 import { PASS, type RouteContext } from "../routes/pass.ts";
 import { serverLine } from "../server-lines.ts";
@@ -218,6 +219,38 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     },
   };
 
+  /** Who may put a new bot in the group, asked for each person it rests on (ADR 0012). */
+  const refusedFor = ({ unitId, by }: { unitId: string; by: readonly string[] }): string | null => {
+    if (!host.units().some((unit) => unit.id === unitId)) return "There is no such group.";
+    if (!deps.identity.org.read().people.get(unitId)?.size) return "A group with bots and no members needs a responsible.";
+    const may = by.every((key) => holdsEveryBot(key) && deps.identity.manages.managesUnit(key, unitId));
+    return may ? null : "Putting a new bot in this group takes permission to manage every bot, for who asks and for this bot's owner.";
+  };
+  const groupedCreation = {
+    groupRefusal: refusedFor,
+    groupPlaced({ unitId, by }: TeamSetupGroup, bot: { id: string; name: string }) {
+      host.moveBot(by[0]!, bot, unitId, null);
+      told();
+    },
+    /** For the Chief's create-bot call: the group it names, or why not. Nobody in the conversation: refused and told. */
+    forChief(capability: Parameters<AgentDenials["deny"]>[0] & { generation: string; actor?: string }, reference: unknown) {
+      const bot = deps.store().bot(capability.botId)!, actor = capability.actor;
+      if (!actor || !deps.identity.people.isActive(actor) || deps.unattended(capability.threadId, capability.generation)) {
+        deps.denials.deny(capability, "org.manage", "actor-lacks", "POST /api/internal/create-bot");
+        return { status: 403, error: NO_PERSON };
+      }
+      const wanted = String(reference).trim();
+      const named = host.units().filter((unit) => unit.name.toLocaleLowerCase() === wanted.toLocaleLowerCase());
+      const unit = host.units().find((each) => each.id === wanted) ?? (named.length === 1 ? named[0] : undefined);
+      if (!unit) return { status: 404, error: "There is no such group, or more than one has that name: use its id." };
+      const owner = ownerKey(bot), by = owner && owner !== actor ? [actor, owner] : [actor];
+      const error = refusedFor({ unitId: unit.id, by });
+      if (error) return { status: 403, error };
+      const { modelSelection, approvalMode, capabilityProfile } = host.startsWith(unit.id);
+      return { modelSelection, group: { unitId: unit.id, name: unit.name, by, ...(approvalMode ? { approvalMode } : {}), ...(capabilityProfile ? { capabilityProfile } : {}) } };
+    },
+  };
+
   const orgRoutes = createOrgRoutes({ org: host, changed });
   const unitRoutes = createBotUnitRoutes({
     bot: (id) => deps.store().bot(id),
@@ -266,6 +299,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     newBot,
     /** Once, when everything that listens to the releases is up: from here on, a change of group is news. */
     settleReleases,
+    groupedCreation,
     routes: async (ctx: RouteContext) => {
       const answered = await unitRoutes(ctx);
       return answered === PASS ? orgRoutes(ctx) : answered;
