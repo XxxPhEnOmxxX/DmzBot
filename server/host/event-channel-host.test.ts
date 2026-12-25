@@ -165,7 +165,7 @@ describe("the entry channels of a server", () => {
   });
 
   it("take a hidden bot for one that does not work", () => {
-    const parties = channelParties({ bot: (id) => ({ name: id, hidden: id === "h" }), bots: [] }, () => new Map());
+    const parties = channelParties({ bot: (id) => ({ name: id, hidden: id === "h" }), bots: [] });
     expect([parties.bot("a")!.ready, parties.bot("h")!.ready]).toEqual([true, false]);
   });
 

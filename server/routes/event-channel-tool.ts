@@ -157,7 +157,7 @@ export function createEventChannelTool({ channels, requests, views, cards }: Eve
       case "list": {
         const lines = channels.list().filter((channel) => views.sees(who, channel)).map((channel) => {
           const { id, name, revision, state, canChange, slots, unit: owner } = views.view(who, channel);
-          return `${id} · ${name} · ${state} · revision ${revision}${owner ? ` · group ${owner.name}` : ""} · ${slots.map(({ slot, bots, team, unit, name: called }) => `${slot}: ${bots?.join(", ") || called || team || unit || "empty"}`).join("; ") || "no slots filled"}${canChange ? "" : " · can't be changed by who asked"}`;
+          return `${id} · ${name} · ${state} · revision ${revision}${owner ? ` · group ${owner.name}` : ""} · ${slots.map(({ slot, bots, unit, name: called }) => `${slot}: ${bots?.join(", ") || called || unit || "empty"}`).join("; ") || "no slots filled"}${canChange ? "" : " · can't be changed by who asked"}`;
         });
         return lines.join("\n") || "There are no channels yet. Use action=guide to make one.";
       }

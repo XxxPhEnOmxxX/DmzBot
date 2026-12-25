@@ -57,6 +57,11 @@ describe("a group saved as a template", () => {
     expect(written).not.toContain("example.test");
   }, 60_000);
 
+  it("offers the server's groups to whoever fills a slot of an entry channel", async () => {
+    const { groups } = await ok(owner, "GET", "/api/event-channels");
+    expect((groups as Json[]).map((group) => group.name)).toContain("Sul");
+  }, 60_000);
+
   it("is refused for a group that is not there, or one without bots", async () => {
     expect((await call(owner, "POST", "/api/share/export", { group: "nope" })).status).toBe(404);
     const empty = ((await ok(owner, "POST", "/api/org/units", { name: "Vazio" })).unit as Json).id as string;

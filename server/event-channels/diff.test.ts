@@ -8,7 +8,7 @@ import type { ChannelLists } from "./registry/contract.ts";
 import { channelLists } from "./registry/index.ts";
 
 const load = (name: string): FlowDocument => JSON.parse(readFileSync(new URL(`../testing/fixtures/event-flows/format-1/${name}.json`, import.meta.url), "utf8")) as FlowDocument;
-const revision = (flow: FlowDocument, more: Partial<ChannelRevision> = {}): ChannelRevision => ({ flow, connected: true, log: true, slots: { "north-team": { bots: ["a"] }, "south-team": { team: "south" } }, ...more });
+const revision = (flow: FlowDocument, more: Partial<ChannelRevision> = {}): ChannelRevision => ({ flow, connected: true, log: true, slots: { "north-team": { bots: ["a"] }, "south-team": { unit: "south" } }, ...more });
 type Edit = (node: (id: string) => FlowNode & Record<string, any>, flow: FlowDocument, revision: ChannelRevision) => void;
 
 function change(name: string, edit: Edit, lists?: ChannelLists): ApprovalLine[] {
@@ -25,7 +25,7 @@ const asks: Row[] = [
   ["another argument in the poll's call", "poll-orders", (node) => { node("in").poll.call.args = { all: true }; }, { case: "connect", node: "in", option: "poll.call" }],
   ["another bot's access in the poll", "poll-orders", (node) => { node("in").poll.as = "other"; }, { case: "connect", node: "in", option: "poll.as" }],
   ["another bot in a slot", "work-orders", (_node, _flow, after) => { after.slots["north-team"] = { bots: ["a", "b"] }; }, { case: "destination", name: "north-team" }],
-  ["another team in a slot", "work-orders", (_node, _flow, after) => { after.slots["south-team"] = { team: "west" }; }, { case: "destination", name: "south-team" }],
+  ["another group in a slot", "work-orders", (_node, _flow, after) => { after.slots["south-team"] = { unit: "west" }; }, { case: "destination", name: "south-team" }],
   ["another path for the field that picks the destination", "work-orders", (node) => { node("in").fields.region.path["*"] = "order.area"; }, { case: "destination", node: "in", option: "fields", name: "region" }],
   ["another reading for it", "work-orders", (node) => { node("in").fields.region.read = ["trim", "lowercase"]; }, { case: "destination", node: "in", option: "fields", name: "region" }],
   ["another field to pick by", "work-orders", (node) => { node("call").by = "assignee"; }, { case: "destination", node: "call", option: "by" }],
