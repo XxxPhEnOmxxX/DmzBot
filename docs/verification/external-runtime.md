@@ -5,6 +5,7 @@ Run against disposable servers and repository-owned fake engines only:
 ```sh
 pnpm exec vitest run server/external-runtime.test.ts server/external-runtime.e2e.test.ts server/external-runtime-timeout.e2e.test.ts
 pnpm exec vitest run server/runtime-paths.e2e.test.ts -t "external runtime"
+pnpm exec vitest run server/host/external-agents.test.ts server/routes/external-runtimes.test.ts server/app-settings/registry-external-agents.test.ts server/identity/external-agents.e2e.test.ts
 pnpm exec vitest run server/comms.test.ts server/routine-delegation.e2e.test.ts server/drivers/agents-proxy.test.ts
 ```
 
@@ -51,6 +52,14 @@ directory and the fake Claude engine. They prove:
   starts a turn on the bot's own engine in the pinned thread.
 - Backup export omits credentials, restore preserves destination credentials,
   and archives containing those credential paths are rejected.
+
+Agents registered on the server (`external-agents.json`, server mode) are proved
+by `server/identity/external-agents.e2e.test.ts`: only `server.manage` registers;
+the key never comes back in an answer, the Audit log, the file or the server's
+output; the administrator does not read the agent's conversation; its work is the
+responsible's unattended work; it stops and tells them once while they can't
+reach the bot; a change of responsible moves it to a new conversation and hands
+none of the old work to the next one; revoking stops the key.
 
 The shared fixture retains its server log; the main fixture prints an adjacent
 `.external-runtime.json` request/status record. The busy fixture retains
