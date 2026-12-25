@@ -30,6 +30,7 @@ import { configEntries } from "./registry-config.ts";
 import { declarationActions, declareChange, DECLARE_ALLOWED, type DeclarationDeps, type DeclarationKeep } from "./registry-declarations.ts";
 import { externalAgentEntries, type ExternalAgentSettingsDeps } from "./registry-external-agents.ts";
 import { networkEntries, type NetworkSettingsDeps } from "./registry-network.ts";
+import { orgEntries } from "./registry-org.ts";
 import { pictureEntries } from "./registry-pictures.ts";
 import { windowEntries } from "./registry-window.ts";
 
@@ -374,7 +375,7 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       ["domain", "custom domain", "dns", "public url"], () => cfg().customDomain ?? ""),
   ];
 
-  return [...safe, ...providers, engines, ...botEntries(deps, writable), ...pictureEntries(deps, writable), ...configEntries(deps, writable), ...windowEntries(windowPref, (id) => deps.window.read(id)), ...(deps.network ? networkEntries(deps.network, writable) : []), ...(deps.externalAgents ? externalAgentEntries(deps.externalAgents, writable) : []), ...secret, ...owner];
+  return [...safe, ...providers, engines, ...botEntries(deps, writable), ...pictureEntries(deps, writable), ...configEntries(deps, writable), ...windowEntries(windowPref, (id) => deps.window.read(id)), ...orgEntries(writable), ...(deps.network ? networkEntries(deps.network, writable) : []), ...(deps.externalAgents ? externalAgentEntries(deps.externalAgents, writable) : []), ...secret, ...owner];
 }
 
 export function findSettings(entries: readonly SettingEntry[], query: string, limit = 8): SettingEntry[] {

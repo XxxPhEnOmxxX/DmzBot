@@ -42,6 +42,12 @@ describe("the page tools' internal routes", () => {
     expect(publisher.publish).toHaveBeenCalledTimes(1);
   });
 
+  it("reads past arguments publish_page does not advertise: none of them says who, where or what is renewed", async () => {
+    const publisher = fakePublisher(), handler = createPagesInternalRoutes(publisher);
+    await internal(handler, { alone: true, body: { path: "site", title: "Sales", person: "p_evil", botId: "bot-9", threadId: "thread-9", renewPublic: true, roots: ["/"] } });
+    expect(publisher.publish).toHaveBeenLastCalledWith(expect.objectContaining({ person: ANA, botId: "bot-1", threadId: "thread-1", roots: ["/work/bot-1"], renewPublic: false }));
+  });
+
   it("publishes and unpublishes nothing for a turn with nobody behind it", async () => {
     const publisher = fakePublisher(), handler = createPagesInternalRoutes(publisher);
     expect(await internal(handler, { actor: null, body: { path: "site", title: "Sales" } })).toMatchObject({ status: 403 });

@@ -146,7 +146,7 @@ describe("the mandate of an agent from outside", () => {
     const { id } = register(agents);
     const turns = createTurnActors({
       lines: () => [], root: () => undefined, handedFor: () => undefined,
-      externalOfWork: () => agents.responsibleOfRun(agents.runId({ botId: "gateway", threadId: "", agentId: id })),
+      externalOfWork: () => { const found = agents.responsibleOfRun(agents.runId({ botId: "gateway", threadId: "", agentId: id })); return found && { ...found, beyond: [] }; },
       externalPerson: (one) => (authority.blocked("external-agent", authority.item(one)!) ? undefined : authority.item(one)!.createdBy),
     });
     turns.directTurn("dst", "g1", undefined, { workId: "w1" });
