@@ -7,6 +7,9 @@ A bot or a whole department can be shared as a **template**: a small folder anyo
   folder, takes personal details out of it, and shows one card with **Save folder…** and **Details**.
 - **A department.** The department's **…** → **Share** shows its card at once, with **Add to <team>'s templates**
   on a team and **Save folder…**. A Chief can also be asked in chat to share its department.
+- **A group.** On the Groups page, who manages the group uses **Save group as template**: the group's own bots (not
+  those of the groups below), its context, shown on the card before it is published, and its coordinator as the lead.
+  Never its people. A group's coordinator can also be asked in chat to share its group.
 - **Adding one.** **+** → **Import…**: paste a GitHub link or choose a folder, look at what it brings, then **Add**.
   A bot can also add one when you paste the link or folder path in your own message ("import <link>"). A link to a
   private repository works once GitHub is connected in Apps (below).
