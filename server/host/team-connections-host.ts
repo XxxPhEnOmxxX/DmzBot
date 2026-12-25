@@ -19,6 +19,8 @@ import type { CloudTeam, TeamRole } from "../cloud-team.ts";
 import type * as Composio from "../composio.ts";
 import type { AppConfig } from "../config.ts";
 import type { McpServerSpec } from "../contracts.ts";
+import { composioSystemPrompt } from "../system-prompt.ts";
+import { describeConnectorScopes } from "../../shared/connector-scopes.ts";
 import { createCompanyApps } from "../company-apps.ts";
 import { advertisedGrants } from "../connector-advertisement.ts";
 import { appSandboxAllowed, serviceSlugFor } from "../connector-verdict.ts";
@@ -388,6 +390,13 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     link,
     turnPerson,
     appReleased,
+    /** The connected-apps part of a turn's prompt. `own`: the person's own bridge is mounted too. */
+    appsPrompt(bot: Pick<Bot, "id" | "connectorTools" | "connectorScopes">, own = false): string {
+      const view = rules && deps.composio.configured(deps.cfg())
+        ? companyApps.promptView(bot, connectedApps.get(appsKey())?.apps ?? null, own ? personApps() : [])
+        : bot;
+      return composioSystemPrompt(view.connectorTools) + describeConnectorScopes(view.connectorScopes);
+    },
     /** Just before a call goes out: whether the bot still has every company app it reaches. */
     releaseStill(capability: { botId?: string; connectorsFor?: string }, calls: ReadonlyArray<{ slug: string }>): boolean {
       if (!rules || capability.connectorsFor || !calls.length) return true;

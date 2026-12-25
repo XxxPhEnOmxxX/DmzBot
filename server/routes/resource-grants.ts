@@ -17,6 +17,8 @@ export interface ResourceGrantRouteDeps {
   mcpServers(): Record<string, unknown>;
   /** The apps the company connected, one connection for everyone's bots; `[]` when apps aren't set up. */
   connectedApps(): Promise<readonly string[]>;
+  /** The answer every path to an app asks (company-apps.ts). */
+  appReleased(botId: string, slug: string): boolean;
   /** The apps each person connects for themselves: theirs, never released by the company. */
   personApps(): readonly string[];
   bot(id: string): { id: string; name?: string; mcpServers?: readonly string[] | null } | null;
@@ -109,7 +111,7 @@ export function createResourceGrantRoutes(deps: ResourceGrantRouteDeps): RouteHa
       }));
       // A connector that cannot be read right now leaves the servers standing.
       const apps = await companyApps().catch(() => [] as string[]);
-      return json(res, 200, { mcp, apps: apps.map((slug) => ({ slug, released: deps.grants.granted(bot.id, appResource(slug)) })) });
+      return json(res, 200, { mcp, apps: apps.map((slug) => ({ slug, released: deps.appReleased(bot.id, slug) })) });
     }
     return PASS;
   };

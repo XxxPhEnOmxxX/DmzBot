@@ -369,7 +369,7 @@ import {
   buildSystemPrompt,
   userProfileSystemPrompt,
   computerPrompt,
-  composioSystemPrompt, appMentionPrompt,
+  appMentionPrompt,
   customMcpPrompt,
   CREDENTIAL_PROMPT,
   LONG_COMMANDS_PROMPT,
@@ -443,7 +443,7 @@ import { describeTool } from "./activity.ts";
 import { OutboundRequestService } from "./outbound-requests.ts";
 import { createOutboundHold, OUTBOUND_HOLD_MS, type OutboundHoldAnswer } from "./outbound-hold.ts";
 import { connectorCallsIn, outboundCallsIn } from "../shared/outbound.ts";
-import { connectorAccessDecision, describeConnectorScopes } from "../shared/connector-scopes.ts";
+import { connectorAccessDecision } from "../shared/connector-scopes.ts";
 import { bindThreadLogCapProvider, threadLogCapOrDefault } from "./thread-log-rotation.ts";
 import { listenWebhookIngress, type WebhookIngress } from "./webhook-ingress.ts"; import { firstDoor } from "./event-channels/ingress.ts"; import { channelParties, createEventChannelHost } from "./host/event-channel-host.ts"; import { createChannelNeeds } from "./host/channel-needs.ts"; import { createChannelNews } from "./host/event-channel-news.ts"; import { createBotApiHost } from "./bot-api-host.ts"; import { BotApiManager } from "./bot-api.ts"; import { BOT_API_PARTS, BOT_API_REFUSAL, BOT_API_TOOLS, botApiRouteRefused } from "./bot-api-fence.ts";
 import { addressFor } from "./webhook-address.ts";
@@ -2431,7 +2431,7 @@ function previewSystemPrompt(bot: BotRecord, seen = (parts: PromptPart[]) => par
       browser: previewPlan.computer === undefined ? false : previewPlan.browser,
     }, { note: previewPlan.note }) }, { id: "computer-selection", label: "Choosing a computer", text: agentsMounted && !botOff(bot) && !inheritedTeamComputer(bot) ? computerSelectionPrompt() : "" },
 
-    { id: "composio", label: "Connected apps", text: caps?.composioMcp && bot.composio !== false && composio.configured(cfg) ? composioSystemPrompt(bot.connectorTools) + describeConnectorScopes(bot.connectorScopes) : "" },
+    { id: "composio", label: "Connected apps", text: caps?.composioMcp && bot.composio !== false && composio.configured(cfg) ? teamConnections.appsPrompt(bot) : "" },
     { id: "email", label: "Email", text: caps?.emailMcp === true ? emailHost.prompt(bot) : "" }, { id: "meetings", label: "Meetings", text: meetingsUnavailablePrompt({ agentsTools: agentsMounted }) }, toolsOffPart(bot, instance?.driverKind), engineImages.part(instance, { model: bot.modelSelection.model, toolScope: toolScopeForTurn(bot.id), toolsOff: bot.toolsOff }, agentsMounted),
     { id: "mcp", label: "MCP servers", text: caps?.customMcp ? customMcpPrompt(Object.keys(engineMcpServers(bot)).filter(can.uses), mcpServersHost.off(bot), toolGrants.ownOf(bot).filter(can.uses)) : "" },
     { id: "browser", label: "Browser", text: previewPlan.browser ? browserPromptFor(bot, agentsMounted) : "" },
@@ -6849,7 +6849,7 @@ async function beginTurn(
         { id: "team-computer", label: "Team computer", text: teamComputerPrompt(teamComputer) },
         { id: "plan", label: "Surface", text: surfacePrompt({ computer: mountedComputer, browser: Boolean(integrations.browser) }, { pinned: plan.pinned, note: plan.note + vpsUnavailableNote + (computerSkipped && plan.computer !== "off" ? computerSkippedNote(redactSecretsInText(computerSkipped, bot.id)) : "") + (computerSelectionTurns.get(threadId)?.handoff && !integrations.browser ? HANDOFF_BROWSER_NOTE : ""), canSelect: can.allows("select_computer") && computerSelectionTurns.has(threadId) && !computerSelectionTurns.get(threadId)?.handoff, selectionRules: !selectionRulesStable, botOpened: plan.botOpened, ownFiles: botPlace(bot) !== "off" && !inheritedTeamComputer(bot) ? { platform: process.platform } : undefined }) }, { id: "computer-selection", label: "Choosing a computer", text: selectionRulesStable ? computerSelectionPrompt() : "" },
 
-        { id: "composio", label: "Connected apps", text: integrations.composio || (confined && integrations.composioOwn) ? composioSystemPrompt(liveBot?.connectorTools ?? bot.connectorTools) + describeConnectorScopes((liveBot ?? bot).connectorScopes) + (integrations.composio ? "" : OWN_APPS_RUN_LINE) : "" },
+        { id: "composio", label: "Connected apps", text: integrations.composio || (confined && integrations.composioOwn) ? teamConnections.appsPrompt({ ...bot, ...liveBot }, Boolean(integrations.composioOwn)) + (integrations.composio ? "" : OWN_APPS_RUN_LINE) : "" },
         { id: "mcp", label: "MCP servers", text: customMcpPrompt(Object.keys(integrations.custom ?? {}).filter(can.uses), mcpServersHost.off(bot)) }, { id: "to-connect", label: "Connections to make", text: teamConnections.prompt(threadId, dispatchClaimId, integrations, bot.id) },
         { id: "browser", label: "Browser", text: integrations.browser ? browserPromptFor(bot, Boolean(integrations.agents), threadId) : "" },
         { id: "data", label: "Data", text: integrations.data ? dataPrompt(bot.id, threadId, requestWords(coordinationNode, providerText)) : "" },
@@ -8469,7 +8469,7 @@ async function runClaimedGroupMemberTurn(
     { id: "computer", label: "Computer", text: computerPrompt(roomComputerPromptKind) },
     { id: "team-computer", label: "Team computer", text: teamComputerPrompt(roomTeamComputer) },
     { id: "plan", label: "Surface", text: surfacePrompt({ computer: roomTeamComputer ? "cloud" : surfaceOfComputerKind(roomComputerKind), browser: Boolean(integrations.browser) }, { note: roomPlan.note }) },
-    { id: "composio", label: "Connected apps", text: integrations.composio ? composioSystemPrompt(readyBot.connectorTools) + describeConnectorScopes(readyBot.connectorScopes) : "" },
+    { id: "composio", label: "Connected apps", text: integrations.composio ? teamConnections.appsPrompt(readyBot, Boolean(integrations.composioOwn)) : "" },
     { id: "browser", label: "Browser", text: integrations.browser ? browserPromptFor(bot, Boolean(integrations.agents), threadId) : "" },
     { id: "data", label: "Data", text: integrations.data ? dataPrompt(readyBot.id, threadId, `${roomContext}\n${latestUser?.text ?? ""}`) : "" },
     { id: "email", label: "Email", text: instance.adapter.capabilities.emailMcp === true ? emailHost.prompt({ ...readyBot, toolsOff: asked.toolsOff }, { threadId, generation: internalGeneration }) : "" }, toolsOffPart(asked, instance.driverKind), engineImages.part(instance, { model: readyBot.modelSelection.model, toolScope: toolScopeForTurn(readyBot.id), toolsOff: asked.toolsOff }, Boolean(integrations.agents)),
@@ -10432,7 +10432,7 @@ ROUTES.push(createMcpServerRoutes({
   cfg, bot: (id) => store.bot(id), sessions, mcpOAuth, teamConnections,
   fallbackPublicUrl: FALLBACK_PUBLIC_URL,
   mcpServerResponse, savedCustomDomain, appCatalog: chatAppsMcp, config: mcpConfig, connectionHealth, ownsVault: () => true, released: mcpServersHost.released }));
-ROUTES.push(createSetupUploadRoutes({ store, cfg, mcp: mcpConfig, sessions, mcpPolicyRefusal })); ROUTES.push(createResourceGrantRoutes({ grants: identity.resourceGrants, mcpServers: () => cfg.mcpServers ?? {}, connectedApps: async () => (composio.configured(cfg) ? composio.connectedServiceSlugs(cfg) : []), personApps: () => teamConnections.personApps(), bot: (id) => store.bot(id), cutTakesEffect: mcpServersHost.cutTakesEffect }));
+ROUTES.push(createSetupUploadRoutes({ store, cfg, mcp: mcpConfig, sessions, mcpPolicyRefusal })); ROUTES.push(createResourceGrantRoutes({ grants: identity.resourceGrants, mcpServers: () => cfg.mcpServers ?? {}, connectedApps: async () => (composio.configured(cfg) ? composio.connectedServiceSlugs(cfg) : []), personApps: () => teamConnections.personApps(), appReleased: teamConnections.appReleased, bot: (id) => store.bot(id), cutTakesEffect: mcpServersHost.cutTakesEffect }));
 ROUTES.push(createComputerRoutes({
   store, cfg, sessions, teamComputers, computerControl,
   routines: () => routines,

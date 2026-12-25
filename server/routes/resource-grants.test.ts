@@ -36,6 +36,7 @@ async function serve(overrides: Partial<ResourceGrantRouteDeps> = {}) {
     mcpServers: () => STORED,
     connectedApps: async () => ["gmail", "slack", "notion"],
     personApps: () => ["notion"],
+    appReleased: (botId, slug) => grants.granted(botId, appResource(slug)),
     bot: (id) => BOTS.find((bot) => bot.id === id) ?? null,
     cutTakesEffect: (name) => (name === "crm" ? "now" : "next-turn"),
     ...overrides,

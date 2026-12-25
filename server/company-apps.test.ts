@@ -54,4 +54,23 @@ describe("a company's connected apps", () => {
     expect(apps({ b1: ["notion"] }).refusedCall("b1", code, ["notion", "stripe"])).toEqual({ app: "stripe" });
     expect(apps({ b1: ["notion"] }).refusedCall("b1", code, null)).toEqual({ app: null });
   });
+
+  it("shows the bot's prompt only the released apps, choice and limits alike", () => {
+    const company = apps({ b1: ["notion"] });
+    const unchosen = company.promptView({ id: "b1" }, ["notion", "stripe"]);
+    expect(unchosen.connectorTools).toEqual({ notion: { tools: "*" } });
+    const limited = company.promptView({
+      id: "b1", connectorTools: { notion: { tools: "*" }, stripe: { tools: "*" } },
+      connectorScopes: { apps: { notion: "read", stripe: "write" }, accounts: { stripe: ["ca_1"] } },
+    }, ["notion", "stripe"]);
+    expect(limited.connectorTools).toEqual({ notion: { tools: "*" } });
+    expect(limited.connectorScopes).toEqual({ apps: { notion: "read" }, accounts: {} });
+    expect(company.promptView({ id: "b2" }, ["notion"]).connectorTools).toEqual({});
+  });
+
+  it("names a person's own apps only where their own connections reach the turn", () => {
+    const company = apps({}, ["gmail"]);
+    expect(company.promptView({ id: "b1" }, ["stripe"]).connectorTools).toEqual({});
+    expect(company.promptView({ id: "b1" }, ["stripe"], ["gmail"]).connectorTools).toEqual({ gmail: { tools: "*" } });
+  });
 });

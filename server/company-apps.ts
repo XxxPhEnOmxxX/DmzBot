@@ -1,5 +1,6 @@
 // Which connected apps of the company a bot gets (ADR 0025): the one answer every path to them asks. An app each person
 // connects for themselves is theirs, not the company's, and is never held back here. What cannot be read is no.
+import type { ConnectorScopes } from "../shared/connector-scopes.ts";
 import type { ConnectorToolGrant } from "../shared/wire.ts";
 import { canonicalToolkitSlug } from "./composio-project.ts";
 import { serviceSlugFor, serviceSlugForCandidates } from "./connector-verdict.ts";
@@ -21,9 +22,23 @@ export function createCompanyApps(deps: CompanyAppsDeps) {
   };
   const withholds = (botId: string, connected: Connected): boolean => !connected || connected.some((app) => !released(botId, app));
 
+  /** What a bot's prompt may say it has: its choice and its limits, without the apps withheld from it. `own`: the apps
+   * the person's own connections bring to this turn. */
+  const promptView = (bot: { id: string; connectorTools?: Record<string, ConnectorToolGrant>; connectorScopes?: ConnectorScopes }, connected: Connected, own: readonly string[] = []) => {
+    if (!withholds(bot.id, connected)) return { connectorTools: bot.connectorTools, connectorScopes: bot.connectorScopes };
+    const kept = <T,>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([app]) => released(bot.id, app)));
+    const chosen = bot.connectorTools ?? Object.fromEntries([...(connected ?? []), ...own].map((app) => [app, { tools: "*" as const }]));
+    const scopes = bot.connectorScopes;
+    return {
+      connectorTools: kept(chosen),
+      connectorScopes: scopes && { apps: kept(scopes.apps), ...(scopes.accounts ? { accounts: kept(scopes.accounts) } : {}) },
+    };
+  };
+
   return {
     released,
     withholds,
+    promptView,
     /** The bot with its tool choice cut to the released apps; the same bot when nothing connected is withheld. */
     narrow<T extends { id: string; connectorTools?: Record<string, ConnectorToolGrant> }>(bot: T, connected: Connected): T {
       if (!withholds(bot.id, connected)) return bot;
