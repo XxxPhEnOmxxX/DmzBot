@@ -11,6 +11,7 @@ import { openExternalLink } from "@/lib/app-links";
 import type { Bot } from "@/state/store";
 import { connectAppFromBot } from "../AppGrantPrompt";
 import { ServiceIcon } from "../ServiceIcon";
+import { BotLinksPage } from "../agent-links/AgentLinks";
 import { useWorkingFolder } from "../bot-settings/AccessSection";
 import { useBotEditor } from "../bot-settings/BotEditorContext";
 import { OrgSkillsCard } from "../bot-settings/OrgSkillsCard";
@@ -324,6 +325,8 @@ export function PageBody({ page, popup = null, onPopup, addingRoutine, onAddingR
       return <MemoryPage {...context} />;
     case "skills":
       return <SkillsPage {...context} />;
+    case "links":
+      return <BotLinksPage bot={context.bot} />;
     case "folder":
       return <FolderPage {...context} />;
 

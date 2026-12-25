@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+
+import type { AgentLink } from "../../shared/agent-link.ts";
+import { factsOf, linkRecord, world } from "./fixtures.ts";
+import { linkViews, type LinkViewDeps } from "./view.ts";
+
+const NAMES: Record<string, string> = { ana: "Ana", bruno: "Bruno", gina: "Gina", sam: "Sam", adm: "Ada" };
+const BOTS: Record<string, string> = { "ana-bot": "Ana helper", "bruno-bot": "Bruno helper", billing: "Billing", stock: "Stock" };
+
+const deps = (over: Partial<LinkViewDeps> = {}): LinkViewDeps => ({
+  facts: factsOf(world()), policy: "owners", rounds: 4, now: 100,
+  nameOfPerson: (id) => NAMES[id] ?? null,
+  botName: (id) => BOTS[id] ?? null,
+  conversation: () => ({ botId: "bruno-bot", threadId: "t-link", lastAt: 90 }),
+  refusals: () => ({ count: 2, lastAt: 80, tool: "Bash" }),
+  ...over,
+});
+const ofBruno = linkRecord();
+const toBilling: AgentLink = linkRecord({ id: "l2", to: { kind: "bot", id: "billing" }, grantedBy: "gina", released: {} });
+const views = (viewer: string, links = [ofBruno, toBilling], over: Partial<LinkViewDeps> = {}) => linkViews(links, viewer, deps(over));
+
+describe("who sees which links, and what of them", () => {
+  it("shows each person the links they are a side of, and nothing else", () => {
+    expect(views("bruno").map((view) => view.id)).toEqual(["l1"]);
+    expect(views("ana").map((view) => view.id)).toEqual(["l1", "l2"]);
+    expect(views("gina").map((view) => view.id)).toEqual(["l2"]);
+    expect(views("sam")).toEqual([]);
+  });
+
+  it("gives who granted the way into the conversation and the refused tool, and the asker neither", () => {
+    expect(views("bruno")[0]).toMatchObject({ lastUsedAt: 90, refusals: { count: 2, lastAt: 80, tool: "Bash" }, conversation: { botId: "bruno-bot", threadId: "t-link" } });
+    const asker = views("ana")[0]!;
+    expect(asker).toMatchObject({ lastUsedAt: 90, refusals: { count: 2, lastAt: 80 } });
+    expect(asker.conversation).toBeUndefined();
+    expect(JSON.stringify(asker)).not.toMatch(/t-link|Bash|bruno-bot|Bruno helper/);
+  });
+
+  it("shows who administers the whole network's structure, never a conversation or a tool of others' links", () => {
+    const all = views("adm", [ofBruno]);
+    expect(all).toEqual([expect.objectContaining({ id: "l1", side: "network", lastUsedAt: 90, refusals: { count: 2, lastAt: 80 } })]);
+    expect(JSON.stringify(all)).not.toMatch(/t-link|Bash|helper|bot-/);
+    expect(views("adm", [toBilling])[0]).toMatchObject({ side: "mine" });
+  });
+
+  it("names a person's own agent as the person, without its bot", () => {
+    const [view] = views("gina", [linkRecord({ id: "l3", from: { kind: "bot", id: "ana-bot" }, to: { kind: "bot", id: "billing" } })]);
+    expect(view!.from).toEqual({ kind: "person", name: "Ana", mine: false });
+    expect(view!.to).toEqual({ kind: "bot", name: "Billing", botId: "billing", mine: true });
+  });
+
+  it("says the terms and how the link stands, and leaves out what was undone", () => {
+    const released = linkRecord({ mode: "granted", released: { sources: ["app:gmail"] }, maxRounds: 7, expiresAt: 500 });
+    expect(views("ana", [released])[0]).toMatchObject({ can: ["ask"], reads: ["gmail"], rounds: 7, expiresAt: 500, standing: { status: "active" } });
+    expect(views("ana", [linkRecord()])[0]).toMatchObject({ reads: [], rounds: 4, expiresAt: null });
+    expect(views("ana", [linkRecord({ grantedBy: null, state: "pending" })])[0]!.standing).toEqual({ status: "pending", reason: "awaiting-grant" });
+    expect(views("ana", [linkRecord({ expiresAt: 50 })])[0]!.standing).toEqual({ status: "expired" });
+    expect(views("ana", [linkRecord({ state: "ended" })])).toEqual([]);
+  });
+
+  it("says nothing of use where there was none", () => {
+    const [view] = views("bruno", [ofBruno], { conversation: () => null, refusals: () => null });
+    expect(view).not.toHaveProperty("lastUsedAt");
+    expect(view).not.toHaveProperty("refusals");
+    expect(view).not.toHaveProperty("conversation");
+  });
+});
