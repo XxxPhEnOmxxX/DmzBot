@@ -11436,7 +11436,12 @@
       "agentLinks.writes.event": "f8f68d619f3ec2962e772187ff8800f0643d5021f68d73e0d2e00d9564dc4809",
       "agentLinks.writes.invite": "3a191e951f25669ed0a8be5f672bfc345dc5861fa04cb7e6b8414f029efe2dd2",
       "agentLinks.writesTo": "9ecfdb1cd15550fd3d0e91f9d0f82ca07ef1039ca0460cc47d1ff653d9332c4b",
-      "agentLinks.writesChange": "62c961583bd5bc6e4b4fde690096626f04a0bfdcff2ddc09b67f2630838dae29"
+      "agentLinks.writesChange": "62c961583bd5bc6e4b4fde690096626f04a0bfdcff2ddc09b67f2630838dae29",
+      "server.automations.peerNotice": "5b508e9bc5bc3ccab0b54b2f0413993a5bd872a11e773a0f33d131cb5ab21798",
+      "automations.mandate.mayAsk": "324b33eb7f32f8f907bfcbaab03a1508a14fce17d0ae97bab846e6db409b360c",
+      "automations.mandate.mayAskWhy": "896cd3a219b983b4355fc1c65b146985ee99477f38dd203e9528845e878ebe97",
+      "server.automations.mandate.mayAsk": "c3b1b29b9980ad905b508a91229f62f1c64ece032bfaba6ee0f58929110bb211",
+      "automations.event.peer-asked": "629f8e22bf69c2a4888d8b996dd85e7372563de02a6a9779eac476bc75fbcccc"
     }
   }
 }

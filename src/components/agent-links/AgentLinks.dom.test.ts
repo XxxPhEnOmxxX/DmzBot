@@ -71,6 +71,14 @@ describe("the list of links", () => {
     expect(host.querySelector("button")).toBeNull();
   });
 
+  it("keeps the keyboard on the button when pausing turns it into resuming", () => {
+    show([link({ actions: ["pause", "end"] })]);
+    const named = (text: string) => [...host.querySelectorAll("button")].find((button) => button.textContent === text)!;
+    named("Pause").focus();
+    show([link({ actions: ["resume", "end"], standing: { status: "paused", reason: "paused" } })]);
+    expect(document.activeElement).toBe(named("Resume"));
+  });
+
   it("names a group as a group, shows it on a member's own agent, and says why an archived one stopped", () => {
     const group = link({ id: "g1", from: { kind: "group", name: "Sales", mine: false, member: true, scope: "people" }, to: { kind: "bot", name: "Invoices", botId: "billing", mine: false }, conversation: undefined, refusals: undefined, lastUsedAt: undefined });
     expect(show([group])).toContain("People of Sales → Invoices");

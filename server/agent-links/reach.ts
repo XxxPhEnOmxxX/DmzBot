@@ -18,6 +18,8 @@ export interface ReachDeps {
   privateTo(threadId: string): string | null;
   /** No routine, webhook, relay or guest drives this conversation now. */
   personBehind(botId: string, threadId: string): boolean;
+  /** With no person behind: the automation's mandate names this agent (host/mandate.ts `askPeer`). Absent: it never does. */
+  mayAsk?(botId: string, threadId: string, target: { id: string; name: string }): boolean;
   /** The link a conversation answers, when it is one of turn.ts. */
   linkIdOf(threadId: string): string | null;
   now?: () => number;
@@ -51,13 +53,14 @@ export function createReach(personal: PersonalReach, deps: ReachDeps) {
     const owner = deps.facts.personalOwner(from.id);
     return !owner || deps.privateTo(threadId) === deps.keyOfPerson(owner);
   };
-  /** A registered link that lets this turn ask `target` for `ability` (any of them when unnamed). None is used without a
-   * person behind the turn, nor from a conversation that answers a link (ADR 0023, item 1.5). */
-  const covering = (from: RosterMember, target: RosterMember, threadId: string, ability?: LinkAbility): AgentLink | null => {
+  /** A registered link that would let `from` ask `target` for `ability` (any of them when unnamed), whoever asks. None
+   * from a conversation that answers a link (ADR 0023, item 1.5). */
+  const registered = (from: RosterMember, target: RosterMember, threadId: string | null, ability?: LinkAbility): AgentLink | null => {
     if (from.id === target.id || target.hidden) return null;
     const links = deps.links();
-    if (!links.length || !deps.personBehind(from.id, threadId) || teamRuleRefusal(from, target) || !speaksHere(from, threadId)) return null;
-    const policy = deps.policy(), now = clock(), servingLink = deps.linkIdOf(threadId) !== null;
+    // No conversation: what the bot could ask at all, for the mandate's screen.
+    if (!links.length || teamRuleRefusal(from, target) || (threadId !== null && !speaksHere(from, threadId))) return null;
+    const policy = deps.policy(), now = clock(), servingLink = threadId !== null && deps.linkIdOf(threadId) !== null;
     for (const asking of askingEnds(from)) {
       for (const answering of answeringEnds(target)) {
         for (const wanted of ability ? [ability] : LINK_ABILITIES) {
@@ -67,6 +70,11 @@ export function createReach(personal: PersonalReach, deps: ReachDeps) {
       }
     }
     return null;
+  };
+  /** The link this turn may use: a person is behind it, or the automation's mandate names the other agent. */
+  const covering = (from: RosterMember, target: RosterMember, threadId: string, ability?: LinkAbility): AgentLink | null => {
+    const link = registered(from, target, threadId, ability);
+    return link && (deps.personBehind(from.id, threadId) || deps.mayAsk?.(from.id, threadId, target) === true) ? link : null;
   };
   const linked = (from: RosterMember, target: RosterMember, threadId: string): boolean => covering(from, target, threadId) !== null;
   /** Reached by a registered link and by nothing else. */
@@ -79,6 +87,9 @@ export function createReach(personal: PersonalReach, deps: ReachDeps) {
     ...personal,
     byLink,
     listed,
+    linkable: <T extends RosterMember>(from: RosterMember, bots: readonly T[]): T[] =>
+      bots.filter((bot) => !canReach(from, bot) && registered(from, bot, null) !== null),
+    linkTo: (from: RosterMember, target: RosterMember, threadId: string): AgentLink | null => registered(from, target, threadId),
     /** The link this work goes through when nothing else reaches `target`: the one that lets this kind of request
      * through, else any, so the refusal names what is not allowed. */
     linkFor(from: RosterMember, target: RosterMember, threadId: string, mode: "consult" | "work" | "notify"): AgentLink | null {

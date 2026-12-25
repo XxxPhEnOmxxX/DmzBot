@@ -38,7 +38,7 @@ function setup(over: Partial<MandateHostDeps> = {}) {
     runOf: (_thread, generation) => (generation.startsWith("run") || generation === "waited" ? generation : undefined),
     run: (id) => (id === "waited" && waits.has("waited") ? { waitSetBy: "person", target: "bot", botId: "bot", threadId: "t1" } : undefined),
     routine: (id) => routines.get(id) as never,
-    denials: { log, refused: () => {}, waiting: () => {} },
+    denials: { log, refused: () => {}, waiting: () => {}, peerRefused: () => {} },
     audit: () => {},
     ...over,
   });
