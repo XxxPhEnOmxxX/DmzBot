@@ -193,7 +193,7 @@
     },
     {
       "name": "publish_page",
-      "description": "Publish a page you made to a link only the person can open, on a device signed in to this server, when they ask to publish or keep it: an .html file, or a folder with an index.html (static files and data, up to 5 MB). Publishing the same path again, or passing page_id, updates it. For others to open it, use their own hosting, such as Netlify. For a data dashboard, follow the data-dashboards skill.",
+      "description": "Publish a page you made to a link only the person can open, on a device signed in to this server, when they ask to publish or keep it: an .html file, or a folder with an index.html (static files and data, up to 5 MB). Publishing the same path again, or passing page_id, updates it. For someone without an account, visibility public asks for a public link, which the person confirms. For a data dashboard, follow the data-dashboards skill.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -214,6 +214,17 @@
           "live": {
             "type": "boolean",
             "description": "True republishes it when its folder changes; open copies reload."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "public"
+            ]
+          },
+          "days": {
+            "type": "integer",
+            "description": "How long the public link lasts."
           }
         },
         "required": [
@@ -737,7 +748,7 @@
     },
     {
       "name": "find_tool",
-      "description": "Find a DmzBot tool that is not in your tool list. Say what you want to do in a few words, or give the tool's name. Each match comes back with its description and exact input schema; run one with use_tool. Tools reached this way: assignment_status, usage_limits, list_threads, close_thread, rename_thread, set_main_thread, chat_folders, run_workflow, workflow_edit, start_thread, burst, list_models, vm_exec, show_widget, show_draft, show_html, unpublish_page, create_bot, list_team_setup, list_team_library, propose_team_setup, propose_bot_deletion, manage_room, x_search, research_search, research_endpoint, research_call, decide, extract, what_changed, edit_image, generate_image, generate_video, generate_speech, check_app_hosting, retry_thread, memory_log, session_search, trigger_info, trigger, delete_trigger, wait_until, list_waits, cancel_wait, check_back, event_flow, propose_profile, propose_model, propose_team_memory, skill_read, skills_list, mcp_server, app_settings.",
+      "description": "Find a DmzBot tool that is not in your tool list. Say what you want to do in a few words, or give the tool's name. Each match comes back with its description and exact input schema; run one with use_tool. Tools reached this way: assignment_status, usage_limits, list_threads, close_thread, rename_thread, set_main_thread, chat_folders, run_workflow, workflow_edit, start_thread, burst, list_models, vm_exec, show_widget, show_draft, show_html, unpublish_page, page_links, create_bot, list_team_setup, list_team_library, propose_team_setup, propose_bot_deletion, manage_room, x_search, research_search, research_endpoint, research_call, decide, extract, what_changed, edit_image, generate_image, generate_video, generate_speech, check_app_hosting, retry_thread, memory_log, session_search, trigger_info, trigger, delete_trigger, wait_until, list_waits, cancel_wait, check_back, event_flow, propose_profile, propose_model, propose_team_memory, skill_read, skills_list, mcp_server, app_settings.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
