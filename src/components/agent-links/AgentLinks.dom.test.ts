@@ -10,6 +10,9 @@ import { setLocale } from "@/lib/i18n";
 import { linksOfBot } from "@/lib/agent-links";
 import { AgentLinksList, OutsideEntries } from "./AgentLinksList";
 
+const api = vi.hoisted(() => vi.fn());
+vi.mock("@/state/api", () => ({ api }));
+
 const link = (over: Partial<LinkView> = {}): LinkView => ({
   id: "l1", from: { kind: "person", name: "Ana", mine: false }, to: { kind: "person", name: "Bruno", mine: true },
   side: "mine", can: ["ask", "work"], reads: ["googlecalendar", "gmail"], rounds: 4, expiresAt: Date.UTC(2027, 0, 5, 12),
@@ -183,3 +186,37 @@ describe("the entries from outside", () => {
   });
 });
 
+
+describe("each request over a link", () => {
+  const named = (name: string) => [...document.querySelectorAll("button")].find((one) => one.textContent?.trim() === name);
+
+  it("says on the row how many are under way and since when", () => {
+    const since = new Date().setHours(14, 3, 0, 0);
+    expect(show([link({ running: { count: 1, since } })])).toContain("1 request in progress since 2:03 PM");
+    expect(show([link({ running: { count: 2, since } })])).toContain("2 requests in progress since 2:03 PM");
+  });
+
+  it("opens them one by one for who the server says may, with what was done and no text", async () => {
+    api.mockResolvedValue({ requests: [
+      { at: Date.UTC(2026, 11, 25, 12), from: "Ana", state: "answered", sent: 1, drafted: 2, refused: 3 },
+      { at: Date.UTC(2026, 11, 25, 13), from: "Bia", state: "running" },
+      { at: Date.UTC(2026, 11, 25, 14), from: "Ana", state: "unanswered" },
+    ] });
+    show([link()]);
+    expect(named("History")).toBeUndefined();
+    show([link({ history: true })]);
+    flushSync(() => named("History")!.click());
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Bia"));
+    expect(api).toHaveBeenCalledWith("/api/agent-links/l1/requests");
+    for (const words of ["Answered", "In progress", "No answer", "1 email sent", "2 drafts created", "3 actions refused", "never what was said"]) expect(document.body.textContent).toContain(words);
+  });
+
+  it("says when there is none yet, and offers to try again when they can't be read", async () => {
+    api.mockRejectedValueOnce(new Error("no")).mockResolvedValue({ requests: [] });
+    show([link({ history: true })]);
+    flushSync(() => named("History")!.click());
+    await vi.waitFor(() => expect(named("Try again")).toBeDefined());
+    flushSync(() => named("Try again")!.click());
+    await vi.waitFor(() => expect(document.body.textContent).toContain("No request has come over this link yet."));
+  });
+});
