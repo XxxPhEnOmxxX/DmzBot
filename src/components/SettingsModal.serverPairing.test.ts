@@ -15,7 +15,7 @@ vi.mock("@/identity/use-identity", async (original) => {
 beforeAll(() => preloadSettingsPage("devices"));
 
 // These pin the card as always offered; the server decides who may act.
-const fixture = vi.hoisted(() => ({ section: "phone" as AppSettingsSection, config: undefined as { cloudHome?: boolean } | undefined }));
+const fixture = vi.hoisted(() => ({ section: "phone" as AppSettingsSection, config: undefined as object | undefined }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvancedMode: () => {} }));
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
 

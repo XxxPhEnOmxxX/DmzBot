@@ -15,6 +15,15 @@ const bots: Record<string, object> = {
 const facts = linkFacts({ people, bot: (id) => bots[id] as never });
 
 describe("what the link rules learn from the server", () => {
+  it("holds a release only of the apps the person has to read, never a class or files", () => {
+    const holding = linkFacts({ people, bot: (id) => bots[id] as never, appHeld: (key, app) => key === everyone[0]!.key && app === "googlecalendar" });
+    expect(holding.holds("ana", {})).toBe(true);
+    expect(holding.holds("ana", { sources: ["app:googlecalendar"] })).toBe(true);
+    expect(holding.holds("gina", { sources: ["app:googlecalendar"] })).toBe(false);
+    for (const released of [{ sources: ["app:gmail"] }, { sources: ["app:slack"] }, { classes: ["write" as const] }, { files: true as const }]) expect(holding.holds("ana", released)).toBe(false);
+    expect(facts.holds("ana", { sources: ["app:googlecalendar"] })).toBe(false);
+  });
+
   it("knows who is active and who manages bots", () => {
     expect(facts.personActive("ana")).toBe(true);
     expect(facts.personActive("bruno")).toBe(false);

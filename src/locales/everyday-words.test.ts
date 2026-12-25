@@ -20,7 +20,7 @@ const EVERYDAY_PREFIXES: Record<string, readonly string[]> = {
     "vm.cloud.", "browser.",
   ],
   "DmzBot Cloud: buying it, setting it up, moving to it and sharing with it": [
-    "cloudBuy.", "cloudSetup.", "cloudSignIn.", "cloudAccount.", "botLimit.",
+    "cloudBuy.", "cloudSignIn.", "cloudAccount.", "botLimit.",
   ],
   "routines and automations": ["routines.", "automations."],
   "the team map": ["canvas.", "mapComputer.", "canvasComputers."],
@@ -41,7 +41,7 @@ const EVERYDAY_KEYS: Record<string, readonly string[]> = {
     "computer.chooseCloudOpen", "computer.chooseCloudManage", "computer.autoChooseCloudOpen",
     "computer.err.emptyFrame", "computer.err.frameTimeout", "computer.err.noDesktopLink",
     "computer.worksOnHint",
-    "computer.worksOnHintCloudHome", "vm.dest.vm",
+    "vm.dest.vm",
   ],
   "the bot panel": [
     "botOverview.line.computer", "botOverview.line.privateWorkspace", "botOverview.preference.cloud", "botOverview.preference.vm",

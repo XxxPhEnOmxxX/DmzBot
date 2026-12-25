@@ -390,6 +390,28 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
     expect(card.subtitle).toContain("PROMPT-OWNDEL-END");
     expect((await author.api("POST", `/api/threads/${thread}/undo`, { requestId: card.requestId })).status).toBe(200);
   }, 90_000);
+
+  it("take over by talking: a card first, answered only by who asked, and never from a room", async () => {
+    await ok(author, "POST", "/api/routines", { name: "NAME-TAKEN-END", prompt: "PROMPT-TAKEN-END", botId, runOn: "computer", schedule: { type: "once", at: Date.now() + 86_400_000 } });
+    const read = async () => (await ok(managerWriter, "GET", "/api/routines")).routines.find((one: any) => one.name === "NAME-TAKEN-END");
+    const id = (await read()).id;
+    const take = [{ tool: "trigger", arguments: { action: "take", trigger_id: id } }];
+    const inRoom = await turn(managerWriter, `/api/groups/${openRoom.id}`, openRoom.threadId, take);
+    expect(toolText(inRoom, "trigger")).toContain("did not apply");
+    chats.set(managerWriter, (await ok(managerWriter, "POST", `/api/bots/${botId}/tasks`, { title: "Take" })).task.threadId);
+    const thread = chats.get(managerWriter)!;
+    const asked = await botTurn(managerWriter, take);
+    expect(toolText(asked, "trigger")).toContain("card");
+    const card = (await ok(managerWriter, "GET", `/api/threads/${thread}/messages?limit=50`)).messages.findLast((line: any) => line.card?.takeRequest).card;
+    expect(card).toMatchObject({ takeRequest: { automation: id }, options: ["Confirm", "Cancel"] });
+    expect(JSON.stringify(card)).not.toContain("PROMPT-TAKEN-END");
+    expect((await read()).createdBy).toBe(personKeyOf(author.person.id));
+    const answer = (who: FixturePerson) => who.api("POST", `/api/bots/${botId}/respond`, { requestId: card.requestId, behavior: "allow", threadId: thread });
+    expect((await answer(author)).status).toBeGreaterThanOrEqual(400);
+    expect((await read()).createdBy).toBe(personKeyOf(author.person.id));
+    expect((await answer(managerWriter)).status).toBe(200);
+    expect(await read()).toMatchObject({ createdBy: personKeyOf(managerWriter.person.id), prompt: "PROMPT-TAKEN-END" });
+  }, 120_000);
 });
 
 // 2026-12-13-10, F0: what who only manages bots is handed of each automation's content, what stays out already, and what
@@ -415,7 +437,7 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
     fixture = await launchRestartableServer({ scripted: true });
     const person = (name: string, permissions: Parameters<typeof seedFixturePerson>[2]["permissions"]) =>
       seedFixturePerson(fixture.dataDir, fixture.url, { email: `${name}@acme.test`, name, permissions });
-    author = person("ana", ["routines.create", "bots.manage", "webhooks.create", "bots.create"]);
+    author = person("ana", ["routines.create", "bots.manage", "webhooks.create", "bots.create", "bots.trust"]);
     manager = person("marta", ["bots.manage"]);
     blind = person("bia", ["bots.manage", "routines.create", "webhooks.create"]);
     botId = ((await fixture.api("POST", "/api/bots", { name: "Helper", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).body as any).bot.id;
@@ -515,5 +537,29 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
     expect(after.runs.filter((run: any) => run.routineId === routine.id)).toEqual([]);
     expect((await blind.api("GET", `/api/threads/${mine.lastReportedThreadId}/messages`)).status).toBe(404);
     expect(JSON.stringify(await get(manager, "/api/inbox"))).not.toContain("OUTPUT-BLIND");
+  }, 90_000);
+
+  it("take over: only with the permission and the bot, the author hears it once, and their mandate does not come along", async () => {
+    const found = async (who: FixturePerson, path: string, list: string) => (await get(who, path))[list].find((one: any) => one.botId === botId && one.name === "NAME-SHARED");
+    const items = [["routines", "/api/routines", "routines"], ["webhooks", "/api/webhooks", "webhooks"], ["app-triggers", "/api/app-triggers", "triggers"]] as const;
+    const notices = async () => ((JSON.stringify(await get(author, "/api/inbox")).match(/took over your automation/g)) ?? []).length;
+    const routineId = (await found(author, "/api/routines", "routines")).id;
+    const given = await author.api("PUT", `/api/automations/${routineId}/mandate`, { classes: ["write"], native: "refused", outside: "refuse" });
+    expect(given.status, JSON.stringify(given.body)).toBe(200);
+    expect((await manager.api("POST", `/api/routines/${routineId}/take`)).status, "without the permission to make one").toBe(403);
+    expect((await found(author, "/api/routines", "routines")).createdBy).toBe(personKeyOf(author.person.id));
+    const ownRoutine = (await get(author, "/api/routines")).routines.find((one: any) => one.botId === ownBotId).id;
+    expect((await blind.api("POST", `/api/routines/${ownRoutine}/take`)).status, "not seen").toBe(404);
+    expect(await notices()).toBe(0);
+    for (const [kind, path, list] of items) {
+      const before = await notices(), id = (await found(author, path, list)).id;
+      expect((await blind.api("POST", `/api/${kind}/${id}/take`)).status, kind).toBe(200);
+      expect((await blind.api("POST", `/api/${kind}/${id}/take`)).status, `${kind} again`).toBe(200);
+      const now = await found(blind, path, list);
+      expect(now, kind).toMatchObject({ createdBy: personKeyOf(blind.person.id), enabled: true });
+      expect(now.contentHidden, kind).toBeUndefined();
+      expect(await notices(), `${kind}: told once`).toBe(before + 1);
+    }
+    expect((await get(blind, `/api/automations/${routineId}/mandate`)).mandate).toBeNull();
   }, 90_000);
 });

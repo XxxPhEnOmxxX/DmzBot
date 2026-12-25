@@ -28,16 +28,14 @@ export function setupAction(step: SetupStep): Action {
 
 /** What is left to set up, under DmzBot's intro on a new install (Advanced mode). */
 export function HelperSetup() {
-  const { aiReady, ownBots, onCloud } = useStoreSelector((s) => ({
+  const { aiReady, ownBots } = useStoreSelector((s) => ({
     aiReady: s.instances.some(engineReady),
     ownBots: s.bots.filter((bot) => !bot.hidden && !bot.defaultBot).length,
-    onCloud: s.config?.cloudHome === true,
   }), sameFields);
   const dispatch = useStoreDispatch();
   const steps = setupSteps({
     aiReady,
     ownBots,
-    onCloud,
     remote: false,
   });
   if (!steps.length) return null;

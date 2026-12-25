@@ -371,7 +371,6 @@ describe("SavedSteps.requestSettled", () => {
   });
 
   it.each([
-    ["Local VM", { localVmTarget: { kind: "vm" } }],
     ["Cloud Boat", { boxId: "bx_1" }],
     ["Cloud Boat not created yet", { boxId: null }],
     ["team computer", { teamComputerId: "tc_1" }],
@@ -386,7 +385,6 @@ describe("SavedSteps.requestSettled", () => {
   it("a Skill Burger's replay call leaves the request saveable, uncounted", async () => {
     await sentThrough();
     steps.gateChecked({ botId: "b1", threadId: "t1", generation: "g1", kind: "computer", replay: true });
-    steps.gateChecked({ botId: "b1", threadId: "t1", generation: "g1", kind: "computer", localVmTarget: { kind: "vm" }, replay: true });
     record(textEditJournal().calls);
     steps.requestSettled(settled());
     expect(saved()?.steps).toHaveLength(2);

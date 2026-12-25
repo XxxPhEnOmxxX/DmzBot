@@ -37,6 +37,7 @@ function world(over: Partial<LinkTurnsDeps> = {}) {
     log,
     markOutside: (threadId, source) => void marks.push([threadId, source]),
     linkOf: () => link(),
+    standing: () => true,
     now: () => 100,
     ...over,
   };
@@ -125,5 +126,49 @@ describe("what goes back", () => {
       .toEqual({ ok: true, text: "Tuesday works." });
     expect(at.marks).toEqual([["mine", { kind: "link", name: "Bruno's helper" }]]);
     expect(at.turns.handBack("mine", "mine", { ok: true, text: "x" }, "Bo")).toBeNull();
+  });
+});
+
+describe("the apps a link's conversation may read", () => {
+  const released = (over: Partial<AgentLink> = {}) => link({ mode: "granted", released: { sources: ["app:googlecalendar"] }, ...over });
+  const releasing = (current: () => AgentLink, standing = () => true) => {
+    const at = world({ linkOf: () => current(), standing });
+    at.turns.open(current(), ask);
+    return at;
+  };
+
+  it("are the granting person's released ones, read again at each call", () => {
+    let now = released();
+    let stands = true;
+    const at = releasing(() => now, () => stands);
+    expect(at.turns.releases("t1")).toEqual({ person: "p_bruno", apps: ["googlecalendar"] });
+    expect(at.turns.releases("mine")).toBeNull();
+    stands = false;
+    expect(at.turns.releases("t1")).toBeNull();
+    stands = true;
+    now = released({ released: {} });
+    expect(at.turns.releases("t1")).toBeNull();
+  });
+
+  it("are the only thing its bridge may reach, and a refusal is on record", () => {
+    let stands = true;
+    const at = releasing(() => released(), () => stands);
+    const capability = { threadId: "t1", botId: "bruno-bot", connectorsFor: "p_bruno" };
+    const read = (slug: string) => ({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: slug }] } } });
+    expect(at.turns.appRefusal(capability, read("GOOGLECALENDAR_EVENTS_LIST"))).toBeNull();
+    expect(at.turns.appRefusal({ ...capability, threadId: "mine" }, read("GOOGLECALENDAR_CREATE_EVENT")), "not a link's conversation").toBeNull();
+    expect(at.turns.appRefusal(capability, read("GOOGLECALENDAR_CREATE_EVENT"))).toEqual(expect.any(String));
+    expect(at.decisions).toEqual([expect.objectContaining({ source: "link", decision: "auto-denied", tool: "GOOGLECALENDAR_CREATE_EVENT" })]);
+    expect(at.turns.appRefusal({ ...capability, connectorsFor: undefined }, read("GOOGLECALENDAR_EVENTS_LIST")), "never the team's bridge").toEqual(expect.any(String));
+    expect(at.turns.opensRoute("t1", "POST", "/api/internal/connectors/mcp")).toBe(true);
+    expect(at.turns.opensRoute("t1", "POST", "/api/internal/connectors/request")).toBe(false);
+    stands = false;
+    expect(at.turns.appRefusal(capability, read("GOOGLECALENDAR_EVENTS_LIST"))).toEqual(expect.any(String));
+    expect(at.turns.opensRoute("t1", "POST", "/api/internal/connectors/mcp")).toBe(false);
+  });
+
+  it("are none in the other mode, or through a bot that is not the granting person's own agent", () => {
+    expect(releasing(() => released({ mode: "requester", released: {} })).turns.releases("t1")).toBeNull();
+    expect(releasing(() => released({ to: { kind: "bot", id: "billing" } })).turns.releases("t1")).toBeNull();
   });
 });

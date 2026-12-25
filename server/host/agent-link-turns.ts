@@ -1,17 +1,18 @@
 // What the conversation that answers a link (server/agent-links/turn.ts) takes from this server.
 import { createLinkTurns, type LinkTurns, type LinkTurnsDeps } from "../agent-links/turn.ts";
+import { linkStatus } from "../agent-links/policy.ts";
 import { appendDecision } from "../decision-log.ts";
 import { serverLine } from "../server-lines.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
 import type { BotRecord, Store } from "../store.ts";
-import { linkFacts } from "./agent-link-facts.ts";
+import { linkFacts, type LinkFactsDeps } from "./agent-link-facts.ts";
 
 export interface LinkTurnsHostDeps {
   dataDir: string;
   store: Pick<Store, "bot" | "botByThread" | "taskByThread" | "tasks" | "createTask">;
-  links: Pick<AgentLinkStore, "list" | "rounds">;
+  links: Pick<AgentLinkStore, "list" | "rounds" | "policy">;
   people: Pick<PeopleDirectory, "everyone" | "canManageBots">;
   registry: Pick<ProviderRegistry, "get">;
   starters: { set(threadId: string, person: string): unknown };
@@ -19,10 +20,11 @@ export interface LinkTurnsHostDeps {
   release(threadId: string): void;
   log: LinkTurnsDeps["log"];
   markOutside?: LinkTurnsDeps["markOutside"];
+  appHeld?: LinkFactsDeps["appHeld"];
 }
 
 export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurns {
-  const facts = linkFacts({ people: deps.people, bot: (id) => deps.store.bot(id) });
+  const facts = linkFacts({ people: deps.people, bot: (id) => deps.store.bot(id), appHeld: deps.appHeld });
   return createLinkTurns({
     tasks: (botId) => deps.store.tasks(botId),
     taskOf: (threadId) => {
@@ -33,6 +35,7 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurns {
       deps.store.createTask(botId, title, false, undefined, openedBy, "ask", undefined, undefined,
         (created) => deps.starters.set(created.threadId, opener)) ?? undefined,
     linkOf: (id) => deps.links.list().find((link) => link.id === id) ?? null,
+    standing: (link) => linkStatus(link, facts, deps.links.policy(), Date.now()).status === "active",
     defaultRounds: () => deps.links.rounds(),
     keyOfPerson: facts.keyOfPerson,
     nameOfPerson: (id) => deps.people.everyone().find((person) => person.id === id)?.name ?? null,

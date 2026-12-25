@@ -95,7 +95,6 @@ export interface BotMessageRouteDeps {
   engineSteersImages(instance: RunningInstance | undefined): boolean;
   resolveReplyTarget(threadId: string, value: unknown): Message | undefined;
   turnSelection(botId: string, threadId: string): ModelSelection | undefined;
-  policyModelRefusal(instance: { instanceId: string; driverKind: string }): string | undefined;
   clearUnattended(threadId: string): void;
   drainQueuedSends(): void;
   answeringCardAs(auth: RequestAuth, threadId: string, requestId: string, work: () => Promise<unknown>): Promise<void>;
@@ -104,7 +103,7 @@ export interface BotMessageRouteDeps {
   resolveAndSendMcp(res: ServerResponse, args: McpCardAnswer): Promise<boolean>;
   /** A card about an entry channel; null when it is another kind. */
   answerChannelCard: EventChannelCards["respond"];
-  answerOrgCard?(args: { threadId: string; requestId: string; behavior: string; auth: RequestAuth }): { status: number; body: Record<string, unknown> } | null;
+  answerOrgCard?(args: { threadId: string; requestId: string; behavior: string; auth: RequestAuth }): { status: number; body: Record<string, unknown> } | Promise<{ status: number; body: Record<string, unknown> }> | null;
   resolveAndSendRoutine(res: ServerResponse, args: CardAnswer): boolean;
   resolveAndSendProfile(res: ServerResponse, args: CardAnswer): boolean;
   resolveAndSendModel(res: ServerResponse, args: CardAnswer): boolean;
@@ -169,7 +168,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
     acceptDirectSend, directSendRefusal, startTurn, usageTriggerFor, messageSender,
     cardAnswerRefusal, commandRememberRefusal, requestBehavior, requestedTaskBot, botForThread, threadBusy,
     activeGroupTurnForBot, runningTurnInstance, engineSteersImages, resolveReplyTarget,
-    turnSelection, policyModelRefusal, clearUnattended, drainQueuedSends, answeringCardAs, resolveAndSendTrust, resolveAndSendTeamSetup, resolveAndSendMcp, answerChannelCard, answerOrgCard,
+    turnSelection, clearUnattended, drainQueuedSends, answeringCardAs, resolveAndSendTrust, resolveAndSendTeamSetup, resolveAndSendMcp, answerChannelCard, answerOrgCard,
     resolveAndSendRoutine, resolveAndSendProfile, resolveAndSendModel, resolveSkillRequest, sendSkillResolution, answerRequest,
     deliverLateQuestionAnswer, stopThreadForPerson, cancelDirectTurnDispatch, revokeInternalCapabilitiesForThread,
     cancelGroupTurnOperations, closeOpenApprovals, harnessCardOutcome, pressRecords, serverPress, answeredIn, goals,
@@ -555,9 +554,6 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
           error: `provider instance "${rerunSelection.instanceId}" is unavailable — pick another model in settings`,
         });
       }
-      const rerunInstance = registry.get(rerunSelection.instanceId)!;
-      const rerunRefusal = policyModelRefusal(rerunInstance);
-      if (rerunRefusal) return json(res, 409, { error: rerunRefusal });
       // The same words again on a caller's line: the caller's message again, never the person's own.
       const apiRetry = source.via === "api" && text === source.text?.trim() ? await deps.botApiRetry?.(bot.id, bot.threadId, source, sendId) : null;
       if (apiRetry) return json(res, 202, { ok: true, message: apiRetry });
@@ -603,7 +599,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         const answer = { botId: bot.id, threadId: bot.threadId, requestId: String(body.requestId), behavior, manages: may(auth, "connectors.manage") };
         if (await resolveAndSendTeamSetup(res, answer, teamReview(auth))) return;
         if (await resolveAndSendMcp(res, answer)) return;
-        const groups = answerOrgCard?.({ ...answer, auth });
+        const groups = await answerOrgCard?.({ ...answer, auth });
         if (groups) return json(res, groups.status, groups.body);
         const channel = channelCard(bot.threadId, answer.requestId) ? await answerChannelCard({ ...answer, auth }) : null;
         if (channel) return json(res, channel.status, channel.body);
@@ -715,7 +711,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
           if (!setupBotId) return json(res, 400, { error: "This team setup has no valid owner" });
           if (await resolveAndSendTeamSetup(res, { botId: setupBotId, threadId, requestId, behavior }, teamReview(auth))) return;
         }
-        const groupCard = answerOrgCard?.({ threadId, requestId, behavior, auth });
+        const groupCard = await answerOrgCard?.({ threadId, requestId, behavior, auth });
         if (groupCard) return json(res, groupCard.status, groupCard.body);
         const channel = channelCard(threadId, requestId) ? await answerChannelCard({ threadId, requestId, behavior, auth }) : null;
         if (channel) return json(res, channel.status, channel.body);

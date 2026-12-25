@@ -1,16 +1,17 @@
 // @vitest-environment happy-dom
 // The Room panel in a real DOM, where effects run and focus moves: each row's value and write, its pages and Escape.
-import { createElement } from "react";
+import { createElement, StrictMode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppState, Bot, ConfigStatus, Group } from "@/state/store";
 
-const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), config: null as ConfigStatus | null }));
+const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), config: null as ConfigStatus | null, api: vi.fn() }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return {
     ...original,
+    api: fixture.api,
     useStore: () => ({ state: { ...original.initialState, bots: fixtureBots, config: fixture.config } as AppState, dispatch: fixture.dispatch }),
   };
 });
@@ -25,7 +26,7 @@ const bot = (id: string, name: string): Bot => ({
 const fixtureBots = [bot("lead", "Desk Manager"), bot("bench", "Vendor Bench"), bot("paper", "Paperwork"), bot("match", "Matcher")];
 
 const { RoomPanel } = await import("./RoomPanel");
-const { closeRoomPanel, openRoomPanel, useRoomPanel } = await import("@/lib/room-panel");
+const { closeRoomData, closeRoomPanel, openRoomData, openRoomPanel, useRoomData, useRoomPanel } = await import("@/lib/room-panel");
 
 const room = (patch: Partial<Group> = {}): Group => ({
   id: "desk", threadId: "desk-thread", name: "Desk HQ", description: "The recruiting desk", memberIds: fixtureBots.map((b) => b.id),
@@ -38,9 +39,10 @@ const jev = (enabled: boolean) => ({ rooms: { turnTimeoutMinutes: 5 }, decider: 
 let host: HTMLDivElement;
 let root: Root;
 let opener: HTMLButtonElement;
-const seen = { open: null as string | null };
+const seen = { open: null as string | null, data: null as unknown };
 function Probe() {
   seen.open = useRoomPanel();
+  seen.data = useRoomData();
   return null;
 }
 const render = (group: Group) => flushSync(() => root.render([
@@ -71,6 +73,7 @@ const patches = () => fixture.dispatch.mock.calls.map(([action]) => action).filt
 
 beforeEach(() => {
   fixture.dispatch.mockReset();
+  fixture.api.mockReset().mockResolvedValue({ bots: [] });
   fixture.config = jev(true);
   document.documentElement.dataset.reducedMotion = "true";
   vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
@@ -254,5 +257,36 @@ describe("Escape", () => {
     click($('[aria-label="Close settings"]'));
     expect(seen.open).toBeNull();
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe("the Room panel's Data row", () => {
+  it("shows only once a bot of the room has data, and opens the data panel", async () => {
+    render(room());
+    await settle();
+    expect($('[data-panel-row="data"]')).toBeNull();
+    fixture.api.mockResolvedValue({ bots: ["lead"] });
+    render(room({ id: "other" }));
+    await settle();
+    click($('[data-panel-row="data"]'));
+    expect(seen.data).toMatchObject({ threadId: "desk-thread", fromPanel: true });
+  });
+
+  it("stays out when the list fails", async () => {
+    fixture.api.mockRejectedValue(new Error("offline"));
+    render(room());
+    await settle();
+    expect($('[data-panel-row="data"]')).toBeNull();
+  });
+});
+
+describe("coming back from the Data panel", () => {
+  it("hands focus to the Data row, also when effects run twice", async () => {
+    fixture.api.mockResolvedValue({ bots: ["lead"] });
+    flushSync(() => openRoomData("desk", { threadId: "desk-thread", fromPanel: true }));
+    flushSync(() => closeRoomData());
+    flushSync(() => root.render(createElement(StrictMode, null, createElement(RoomPanel, { group: room() }))));
+    await settle();
+    expect(document.activeElement?.getAttribute("data-panel-row")).toBe("data");
   });
 });

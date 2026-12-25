@@ -16,7 +16,9 @@ const fixture = vi.hoisted(() => ({
   api: vi.fn(),
   opened: [] as string[],
   previews: [] as unknown[],
+  manages: false,
 }));
+vi.mock("@/lib/use-permission", () => ({ useCan: () => true, useServerGrants: () => fixture.manages }));
 class FakeApiError extends Error {
   status: number; body?: Record<string, unknown>;
   constructor(message: string, status: number, body?: Record<string, unknown>) { super(message); this.status = status; this.body = body; }
@@ -35,7 +37,7 @@ const SITE: PublishedApp = {
 };
 const PAGE: PublishedApp = {
   id: "page-abcdefghijklmnopqrstuvwxyz", source: "page", title: "Sales report", url: "https://abcdefghijklmnopqrstuvwxyz.dmzbot-pages.example/", bot: { id: "mira", name: "Mira" }, threadId: "main",
-  publishedAt: NOW - 3 * 86_400_000, access: "link", canDelete: true,
+  publishedAt: NOW - 3 * 86_400_000, access: "owner", canDelete: true,
 };
 const TEAM_ONLY: PublishedApp = { ...SITE, id: "netlify-mira-s2", title: "Staff rota", url: "https://staff-rota.netlify.app/", access: "netlify-team", canDelete: false, threadId: "room-thread" };
 const ORPHAN: PublishedApp = { ...PAGE, id: "page-orphan00000000000000000", title: "Old page", bot: { id: "gone", name: "" }, threadId: "gone-thread" };
@@ -53,6 +55,7 @@ const deletes: string[] = [];
 
 beforeEach(() => {
   saved = [];
+  fixture.manages = false;
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   apps = [SITE, PAGE, TEAM_ONLY, ORPHAN];
   included = undefined;
@@ -73,6 +76,8 @@ beforeEach(() => {
       return answer;
     }
     if (path.startsWith("/api/published-apps/framing")) return { framing: "allowed" };
+    if (path === "/api/public-links/abcdefghijklmnopqrstuvwxyz") return { enabled: true, validity: { days: [30], defaultDays: 30, maxDays: null }, link: null };
+    if (path === "/api/server/public-links") return { enabled: true, validity: { days: [30], defaultDays: 30, maxDays: null }, links: [] };
     throw new Error(`unexpected ${path}`);
   });
   host = document.createElement("div");
@@ -113,15 +118,42 @@ describe("the Published apps page", () => {
     expect(card(SITE.id).textContent).toContain("Mira · 2 hr ago");
     expect(card(SITE.id).querySelector("[data-app-access]")?.textContent).toBe("Public");
     expect(card(TEAM_ONLY.id).querySelector("[data-app-access]")?.textContent).toBe("Only your Netlify team");
-    expect(card(PAGE.id).querySelector("[data-app-access]")?.textContent).toBe("Anyone with the link");
+    expect(card(PAGE.id).querySelector("[data-app-access]")?.textContent).toBe("Only you");
     expect(card(PAGE.id).textContent).toContain("Mira · 3 days ago");
+  });
+
+  it("offers a public link on the person's own page, and nowhere else", async () => {
+    await show();
+    expect(button(card(PAGE.id), "Create public link")).toBeDefined();
+    expect(button(card(SITE.id), "Create public link")).toBeUndefined();
+  });
+
+  it("no longer says only you on a page anyone may open", async () => {
+    const real = fixture.api.getMockImplementation()!;
+    fixture.api.mockImplementation(async (path: string, init?: { method?: string; body?: string }) => path === "/api/public-links/abcdefghijklmnopqrstuvwxyz"
+      ? { enabled: true, validity: { days: [30], defaultDays: 30, maxDays: null }, link: { pageId: "abcdefghijklmnopqrstuvwxyz", state: "public", title: "Sales report", path: "/p/AAAAAAAAAAAAAAAAAAAAAA/", expiresAt: null, visits: 0 } }
+      : real(path, init));
+    await show();
+    expect(card(PAGE.id).textContent).toContain("Public, with no end date");
+    expect(card(PAGE.id).querySelector("[data-app-access]")).toBeNull();
+  });
+
+  it("lists every public link only to who manages the server", async () => {
+    await show();
+    expect(host.querySelector("[data-public-links]")).toBeNull();
+    expect(fixture.api.mock.calls.some(([path]) => String(path).startsWith("/api/server/public-links"))).toBe(false);
+    act(() => root.unmount());
+    root = createRoot(host);
+    fixture.manages = true;
+    await show();
+    expect(host.querySelector("[data-public-links]")?.textContent).toContain("No page is public.");
   });
 
   it("offers Manage on Netlify only for a Netlify site, Delete only where the viewer may, and no chat for a bot that is gone", async () => {
     await show();
     const labels = (id: string) => [...card(id).querySelectorAll("button")].map((one) => one.getAttribute("aria-label") ?? one.textContent);
     expect(labels(SITE.id)).toEqual(["Preview Bakery order page", "Preview", "Open", "Copy link", "Ask Mira to change it", "Manage on Netlify", "Delete Bakery order page"]);
-    expect(labels(PAGE.id)).toEqual(["Preview Sales report", "Preview", "Open", "Copy link", "Ask Mira to change it", "Delete Sales report"]);
+    expect(labels(PAGE.id)).toEqual(["Preview Sales report", "Create public link", "Preview", "Open", "Copy link", "Ask Mira to change it", "Delete Sales report"]);
     expect(labels(TEAM_ONLY.id)).toEqual(["Preview Staff rota", "Preview", "Open", "Copy link", "Ask Mira to change it", "Manage on Netlify"]);
     expect(labels(ORPHAN.id)).toEqual(["Preview Old page", "Preview", "Open", "Copy link", "Delete Old page"]);
   });

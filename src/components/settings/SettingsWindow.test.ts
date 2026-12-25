@@ -56,11 +56,11 @@ const render = (section: AppSettingsSection = fixture.section) => { fixture.sect
 const navPages = (html: string) => [...html.matchAll(/data-settings-page="([a-z]+)"/g)].map((match) => match[1]);
 
 describe("the Settings window", () => {
-  const SIMPLE_NAV = ["overview", "devices", "ai", "vault", "usage", "transfer", "groups", "features", "account", "app", "appearance", "privacy"];
+  const SIMPLE_NAV = ["overview", "devices", "ai", "vault", "usage", "transfer", "groups", "security", "features", "account", "app", "appearance", "privacy"];
   const SIMPLE_PEOPLE: Array<[string, () => void]> = [
-    ["My Cloud in a browser", () => { vi.stubGlobal("window", {}); fixture.config = { cloudHome: true }; }],
+    ["a person in a browser", () => { vi.stubGlobal("window", {}); }],
   ];
-  it.each(SIMPLE_PEOPLE)("shows Simple's twelve entries for %s", (_who, set) => {
+  it.each(SIMPLE_PEOPLE)("shows Simple's thirteen entries for %s", (_who, set) => {
     set();
     fixture.advanced = false;
     expect(navPages(render("overview"))).toEqual(SIMPLE_NAV);
@@ -108,9 +108,8 @@ describe("the Settings window", () => {
       expect(render("import")).toMatch(/data-settings-page-open="transfer"/);
     });
 
-    it("shows on My Cloud in a browser", () => {
+    it("shows in a browser", () => {
       vi.stubGlobal("window", {});
-      fixture.config = { cloudHome: true };
       expect(render("transfer")).toContain('data-import-section="apps"');
     });
 
@@ -143,7 +142,6 @@ describe("the Settings window", () => {
   it("in a browser: This browser, saved in this browser, with no startup or window rows", () => {
     vi.stubGlobal("window", {});
     fixture.advanced = true;
-    fixture.config = { cloudHome: true };
     const general = render("general");
     expect(general).toContain("This browser");
     expect(general).toContain("Saved in this browser");
@@ -260,7 +258,7 @@ describe("Settings → Features", () => {
   });
 
   it("shows no Board switch on a Team Cloud, even from an older server that still reports one", () => {
-    fixture.config = { cloudHome: true, team: { name: "Acme" }, features: { skillBurger: true, threadTabs: false, teamBoard: false } };
+    fixture.config = { team: { name: "Acme" }, features: { skillBurger: true, threadTabs: false, teamBoard: false } };
     expect(render("features")).not.toContain("Board");
     expect(featureSwitches()).toEqual({ skillBurger: true, threadTabs: false });
   });

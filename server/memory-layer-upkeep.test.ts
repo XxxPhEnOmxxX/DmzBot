@@ -147,7 +147,7 @@ describe("the daily tidy-up of a bot's layers", () => {
     const instance = { instanceId: "claude", driverKind: "claudeAgent", enabled: true, models: { default: "m", options: [] }, adapter: { capabilities: {} },
       generateText: async (prompt: string) => { prompts.push(prompt); return '{"pairs": [], "moves": []}'; } } as unknown as SideJobInstance;
     const jobs = createSideJobs({
-      bot: (id) => ({ id, name: "Shared", threadId: "t", modelSelection: { instanceId: "claude" } }), instance: () => instance, refusal: () => undefined, helper: () => null,
+      bot: (id) => ({ id, name: "Shared", threadId: "t", modelSelection: { instanceId: "claude" } }), instance: () => instance, helper: () => null,
       smallModels: { refused: () => new Set(), remember: () => {} }, book: () => {},
       assertWithinBudget: () => { if (over) throw new Error("this workspace has reached its monthly spend limit"); },
     });

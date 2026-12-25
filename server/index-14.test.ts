@@ -390,9 +390,9 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("keeps avatar providers and externally stored image credentials separate", async () => {
+  it("keeps avatar providers and their image credentials separate", async () => {
     try {
-      const saved = await api("PUT", "/api/config?secretStorage=external", {
+      const saved = await api("PUT", "/api/config", {
         imageGen: { provider: "custom", key: "openai-avatar-fixture", customApiKey: "custom-avatar-fixture",
           customUrl: "http://127.0.0.1:4321/v1/images/generations", customModel: "local/image" },
       });
@@ -404,10 +404,9 @@ describe("harness HTTP API", () => {
         connections: { openai: false, gemini: false, openrouter: false, xai: false, modelgo: false } });
       for (const secret of ["openai-avatar-fixture", "custom-avatar-fixture"]) {
         expect(JSON.stringify(saved.body)).not.toContain(secret);
-        expect(readFileSync(join(home, ".dmzbot", "config.json"), "utf8")).not.toContain(secret);
       }
       const disk = JSON.parse(readFileSync(join(home, ".dmzbot", "config.json"), "utf8"));
-      expect(disk.imageGen).toMatchObject({ key: "", customApiKey: "", primary: { provider: "custom" }, customModel: "local/image" });
+      expect(disk.imageGen).toMatchObject({ primary: { provider: "custom" }, customModel: "local/image" });
 
       const preset = await api("PUT", "/api/config", { imageGen: { provider: "openai" } });
       expect(preset.body.imageGen).toMatchObject({ provider: "openai", configured: true, customKeyConfigured: true });

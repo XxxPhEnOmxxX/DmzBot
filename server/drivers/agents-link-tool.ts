@@ -13,17 +13,18 @@ export async function callLinkTool(args: Json, context: ToolCallContext): Promis
 export const LINK_TOOL_DEFINITIONS = [
   {
     name: "agent_link",
-    description: "Links with others' agents/bots, only as the person asks. list gives ids.",
+    description: "Agent links, as the person asks. use: googlecalendar, gmail.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
       properties: {
         action: { type: "string", enum: ["list", "invite", "accept", "refuse", "limit", "pause", "resume", "end", "settings"] },
-        with: { type: "string", description: "invite: name, email or bot_id." },
+        with: { type: "string", description: "name, email, bot_id" },
         link: { type: "string" },
         can: { type: "array", items: { type: "string", enum: ["ask", "work", "notify"] } },
-        days: { type: "integer", description: "Expiry." },
+        days: { type: "integer" },
         rounds: { type: "integer" },
+        use: { type: "array", items: { type: "string" } },
         policy: { type: "string", enum: ["owners", "admin", "nobody"] },
       },
       required: ["action"],

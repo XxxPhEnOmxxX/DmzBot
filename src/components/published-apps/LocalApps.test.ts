@@ -98,7 +98,7 @@ describe("saved apps on the apps page", () => {
   it("says how to get one when nothing is saved, above the published apps", async () => {
     saved = [];
     published = [{ id: "page-a", source: "page", title: "Bakery", url: "https://abcdefghijklmnopqrstuvwxyz.dmzbot-pages.example/", bot: { id: "mira", name: "Mira" },
-      threadId: "main", publishedAt: NOW, access: "link", canDelete: true }];
+      threadId: "main", publishedAt: NOW, access: "owner", canDelete: true }];
     await show();
     const headings = [...host.querySelectorAll("h2")].map((heading) => heading.textContent);
     expect(headings.slice(0, 2)).toEqual(["On this computer", "Published"]);
@@ -111,12 +111,6 @@ describe("saved apps on the apps page", () => {
     expect(host.querySelector("[data-apps-empty]")?.textContent).toBe("No apps yetAsk a bot to build a page, then save it as an app or publish it.");
     expect(host.querySelector("[data-local-apps-empty]")).toBeNull();
     expect(host.textContent).not.toContain("Nothing published yet");
-  });
-
-  it("words the place as this Cloud on a Cloud", async () => {
-    fixture.state.config = { cloudHome: true };
-    await show();
-    expect(host.querySelector("h2")?.textContent).toBe("In this Cloud");
   });
 
   it("shows a card for each app with its name, its bot and when it changed", async () => {

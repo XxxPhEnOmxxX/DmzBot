@@ -106,7 +106,7 @@ it("shows an image made from a reference attached in the chat once, on the gener
   let status = 0;
   await routes.internal({
     method: "POST", path: "/api/internal/images/generate", res: new ServerResponse(new IncomingMessage(new Socket())), json: (_res, sent) => { status = sent; },
-    readBody: async () => ({ prompt: "orb gladiators in the colosseum", references: [orb] }), folders: async () => ({ roots: [], vmWorkspace: null }),
+    readBody: async () => ({ prompt: "orb gladiators in the colosseum", references: [orb] }), folders: async () => ({ roots: [] }),
     threadId: turn.threadId, requireActive: () => {}, personTurn: true,
   });
   expect(status).toBe(201);

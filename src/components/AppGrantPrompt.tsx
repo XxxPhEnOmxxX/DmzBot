@@ -86,7 +86,6 @@ export function useAppGrants({ status, emailConnected, inventoryReady }: { statu
   const dispatch = useStoreDispatch();
   const everyBot = useStoreSelector((state) => state.bots);
   const instances = useStoreSelector((state) => state.instances);
-  const allowed = useStoreSelector((state) => state.config?.managedPolicy?.apps);
   const admin = useCan("connectors.manage");
   const [startingBot, setStartingBot] = useState(takeConnectingBot);
   const handedBot = useSyncExternalStore(subscribe, () => connectingFromBot, () => null);
@@ -112,8 +111,8 @@ export function useAppGrants({ status, emailConnected, inventoryReady }: { statu
     const patch = appSwitchPatch(bot, connectedAppSlugs(status, emailConnected), slug, on);
     if (Object.keys(patch).length > 0) dispatch({ type: "updateBot", botId: bot.id, patch });
   };
-  const latest = useRef({ admin, bots, allowed, startingBot, write });
-  latest.current = { admin, bots, allowed, startingBot, write };
+  const latest = useRef({ admin, bots, startingBot, write });
+  latest.current = { admin, bots, startingBot, write };
 
   const appConnected = useCallback((slug: string, app: string) => {
     const now = latest.current;
@@ -121,7 +120,6 @@ export function useAppGrants({ status, emailConnected, inventoryReady }: { statu
     now.startingBot = null;
     setStartingBot(null);
     if (now.admin !== true || !now.bots.length) return;
-    if (now.allowed && !now.allowed.allowAll && !now.allowed.allowlist.includes(slug)) return;
     let using = 0;
     for (const bot of now.bots) {
       if (botAppScope(bot, slug) !== null) using += 1;

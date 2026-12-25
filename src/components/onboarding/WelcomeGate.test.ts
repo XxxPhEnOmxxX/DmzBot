@@ -121,10 +121,6 @@ describe("who gets the welcome flow", () => {
     expect(tree?.props.hosted).toBe(true);
   });
 
-  it("leaves a DMZ Cloud home's first run to its engine sign-in", () => {
-    expect(gate({ hosted: false, canSave: true, cloudHome: true }).tree).toBeNull();
-  });
-
   it("gives a hosted member a note instead, and nothing that writes the workspace config", async () => {
     const { tree, html } = gate({ hosted: true, canSave: false });
     expect(tree?.type).toBe(SharedWorkspaceHint);

@@ -50,16 +50,16 @@ export function OverviewPage() {
     {note && (
       <SettingsRows>
         <div className="flex min-h-11 items-center gap-6 py-2 pl-4 pr-2" data-settings-grouped-note="">
-          <p className="min-w-0 flex-1 text-[14px] leading-5 text-ink">{t(ctx.desktop ? "settings.overview.grouped" : "settings.overview.groupedBrowser", { place: place.name })}</p>
+          <p className="min-w-0 flex-1 text-[14px] leading-5 text-ink">{t("settings.overview.groupedBrowser", { place: place.name })}</p>
           <button type="button" aria-label={t("settings.dismiss")} onClick={dismiss} className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-secondary hover:bg-menu-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"><X size={14} aria-hidden="true" /></button>
         </div>
       </SettingsRows>
     )}
-    {place.kind === "server" && !ctx.client && <SettingsGroup label={t("settings.updates.title")} block="version"><SettingsRows><ServerUpdateRow title={versionLine()} />{ctx.can("server.manage") && <BotSandboxRow />}</SettingsRows></SettingsGroup>}
+    {place.kind === "server" && <SettingsGroup label={t("settings.updates.title")} block="version"><SettingsRows><ServerUpdateRow title={versionLine()} />{ctx.can("server.manage") && <BotSandboxRow />}</SettingsRows></SettingsGroup>}
     <SettingsGroup label={t("settings.overview.glance")} block="glance">
       <SettingsRows>
-        {!ctx.client && ctx.can("server.manage") && <SettingsLinkRow title={t("settings.page.devices")} onClick={() => go("devices", "phones")} data={{ "data-glance": "devices" }} />}
-        {!ctx.client && ctx.can("providers.manage") && <SettingsLinkRow title={t("settings.group.ai")} onClick={() => go("ai", "providers")} data={{ "data-glance": "ai" }}
+        {ctx.can("server.manage") && <SettingsLinkRow title={t("settings.page.devices")} onClick={() => go("devices", "phones")} data={{ "data-glance": "devices" }} />}
+        {ctx.can("providers.manage") && <SettingsLinkRow title={t("settings.group.ai")} onClick={() => go("ai", "providers")} data={{ "data-glance": "ai" }}
           value={engines > 0 ? t("settings.glance.aiReady", { count: engines }) : t("settings.glance.aiStart")} />}
         {/* Simple's sidebar footer has Connect apps right beside the avatar, so Simple's Overview leaves the jump out and
             stays one window tall at 900 px even while the grouped note shows. */}
@@ -72,7 +72,7 @@ export function OverviewPage() {
     </SettingsGroup>
     {/* Address: a self-hosted server's own web address, Advanced only. A Cloud's address is DmzBot's to manage, so it
         has none here (no administrator or proxy steps for a person who has no server to set up). */}
-    {place.kind === "server" && !ctx.client && admin && <AdvancedSection anchor="address"><CustomDomainSettings /></AdvancedSection>}
+    {place.kind === "server" && admin && <AdvancedSection anchor="address"><CustomDomainSettings /></AdvancedSection>}
   </>;
 }
 

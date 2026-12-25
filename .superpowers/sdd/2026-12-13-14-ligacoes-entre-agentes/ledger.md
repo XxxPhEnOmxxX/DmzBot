@@ -31,3 +31,7 @@
 ## Ajustes (antes da L6a)
 
 - Ação `settings` do `agent_link` (política e rodadas), e2e em `server/agent-links/agent-links.e2e.test.ts`. Vermelho antes: 4 testes em `tool.test.ts` e `turn.test.ts`.
+
+## L6a (ler app liberado)
+
+- `server/agent-links/apps.ts` (lista do que passa), `releases`/`appRefusal`/`opensRoute` em `turn.ts`, exceção `linkRead` no host das conexões, ação `use` do `agent_link`. E2e: `server/agent-links/agent-links-apps.e2e.test.ts`.

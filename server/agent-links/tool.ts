@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { LINK_ABILITIES, type AgentLink, type LinkAbility, type LinkEnd, type LinkPolicy } from "../../shared/agent-link.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
+import { appsReleased, LINK_APPS, sourcesOf, type LinkApp } from "./apps.ts";
 import { peerName } from "../peer-roster.ts";
 import { agentLinks, type LinkRefusal, type LinkResult } from "./links.ts";
 import { controls, grants, linkStatus, onlyNarrows, ownerOf, type LinkFacts } from "./policy.ts";
@@ -40,6 +41,8 @@ export interface LinkToolDeps {
   sees(personId: string, botId: string): boolean;
   say(threadId: string, said: LinkSaid, params: { from: string; to: string; can: readonly LinkAbility[] }): void;
   tell(personId: string, news: LinkNews, params: { name: string; can?: readonly LinkAbility[] }): void;
+  /** The line that says in words what the other side can now read. */
+  sayReads(threadId: string, params: { from: string; apps: LinkApp[] }): void;
   saySettings(threadId: string, settings: { rounds: number; policy: LinkPolicy }): void;
 }
 
@@ -51,6 +54,7 @@ const argsSchema = z.object({
   days: z.number().int().min(1).max(3650).optional(),
   rounds: z.number().int().min(1).max(100).optional(),
   policy: z.enum(["owners", "admin", "nobody"]).optional(),
+  use: z.array(z.enum(LINK_APPS)).max(LINK_APPS.length).optional(),
 });
 
 export type LinkAnswer = { ok: boolean; text: string };
@@ -61,11 +65,12 @@ const CANT_LINK = "That can't be linked from here. Nothing was sent.";
 const NO_LINK = "There is no such link here. Use list to see the links. Nothing changed.";
 const REFUSALS: Record<LinkRefusal, string> = {
   "no-person": NOT_HERE, invalid: "Those terms aren't valid. Nothing changed.", unknown: NO_LINK, "not-yours": NO_LINK,
-  "not-held": "What would be released is not the person's to give. Nothing changed.", inactive: CANT_LINK, policy: CANT_LINK,
+  "not-held": "That app can't be released: the person has to connect it, under Apps, first. Nothing changed.", inactive: CANT_LINK, policy: CANT_LINK,
   exists: "There is already a link in that direction. Use list to see it.", "not-pending": "That link is not waiting for this answer. Nothing changed.",
   "not-paused": "That link was not paused by this side. Nothing changed.", ended: "That link was already undone.",
 };
 const NOT_ADMIN = "Only who administers this installation reads or changes these settings. Nothing changed.";
+const OWN_ONLY = "Apps are released only on a link to the person's own agent, by that person. Nothing changed.";
 const DAY = 86_400_000;
 
 export function createLinkTool(deps: LinkToolDeps) {
@@ -106,7 +111,8 @@ export function createLinkTool(deps: LinkToolDeps) {
     const mine = (end: LinkEnd) => (ownerOf(deps.facts, end) === me ? "you" : endName(end));
     return `${link.id}: ${mine(link.from)} asks ${mine(link.to)} | can: ${link.can.join(", ")} | ${standing(link, me)}`
       + (link.expiresAt === null ? "" : ` | until ${new Date(link.expiresAt).toISOString().slice(0, 10)}`)
-      + (link.maxRounds === null ? "" : ` | rounds ${link.maxRounds}`);
+      + (link.maxRounds === null ? "" : ` | rounds ${link.maxRounds}`)
+      + (appsReleased(link.released).length ? ` | reads: ${appsReleased(link.released).join(", ")}` : "");
   };
 
   function list(turn: LinkTurn): LinkAnswer {
@@ -148,7 +154,13 @@ export function createLinkTool(deps: LinkToolDeps) {
     const involved = link && (controls(deps.facts, me, link.from) || controls(deps.facts, me, link.to) || grants(deps.facts, me, link.from, link.to)
       || (deps.facts.isAdmin(me) && linkStatus(link, deps.facts, deps.store.policy(), clock()).status === "pending"));
     if (!link || !involved) return { ok: false, text: NO_LINK };
+    // Only the person's own agent releases their own apps: a bot others use would read them into its answers.
+    if (args.use?.length && !(link.to.kind === "person" && link.to.id === me && grants(deps.facts, me, link.from, link.to))) return { ok: false, text: OWN_ONLY };
+    const release = args.use !== undefined && (args.use.length > 0 || link.mode === "granted")
+      ? { mode: "granted" as const, released: args.use.length ? { sources: sourcesOf(args.use) } : {} }
+      : {};
     const over = {
+      ...release,
       ...(args.can ? { can: args.can } : {}),
       ...(args.rounds !== undefined ? { maxRounds: args.rounds } : {}),
       ...(args.days !== undefined ? { expiresAt: clock() + args.days * DAY } : {}),
@@ -166,7 +178,7 @@ export function createLinkTool(deps: LinkToolDeps) {
       news = "refused";
       result = ops.end(me, link.id);
     } else if (args.action === "limit") {
-      if (!Object.keys(over).length) return { ok: false, text: "limit needs can, days or rounds." };
+      if (!Object.keys(over).length) return { ok: false, text: "limit needs can, days, rounds or use." };
       if (!onlyNarrows(link, { ...link, ...over }) && !clean(turn.threadId)) return { ok: false, text: OUTSIDE };
       said = "limit";
       news = "changed";
@@ -184,6 +196,8 @@ export function createLinkTool(deps: LinkToolDeps) {
     if (!result.ok) return { ok: false, text: REFUSALS[result.reason] };
     const after = result.link, waitsAdmin = said === "accept" && after.state === "pending";
     deps.say(turn.threadId, said, shown(after));
+    const apps = args.use?.length && (said === "accept" || said === "limit") ? appsReleased(after.released) : [];
+    if (apps.length) deps.sayReads(turn.threadId, { from: endName(after.from), apps });
     // Undoing tells the other side and nothing of why.
     const name = nameFor(after, me);
     for (const person of others(after, me)) deps.tell(person, waitsAdmin ? "awaitingAdmin" : news, news === "ended" || news === "refused" || news === "paused" ? { name } : { name, can: after.can });

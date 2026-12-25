@@ -39,6 +39,7 @@ async function serve(overrides: Partial<DataRouteDeps> = {}) {
     bot: (id) => (id === "bot-1" ? { id, cwd: join(dir, "work") } : undefined),
     engine: { unavailable: () => null, forBot: async () => database },
     sheets, conversation: (_auth, botId, threadId) => (threadId === "thread-a" ? { id: botId, audience: "member:a", scope: "member" } : null),
+    room: () => null, hasData: () => false,
     compileChart: (spec, _columns, from) => ({ sql: `SELECT ${spec.x} AS x, count(*) AS y FROM ${from} GROUP BY ALL`, vegaLite: { mark: spec.type }, reduction: { method: "group" } }),
     validateVegaLite: async (spec) => spec as Record<string, unknown>,
     renderer: { svg: async (_s, rows) => `<svg>${rows.length}</svg>`, png: async (_s, rows, _c, options) => Buffer.from(`png ${rows.length} ${options.theme} ${options.width ?? "-"} ${options.scale ?? "-"}`) },
@@ -410,5 +411,34 @@ describe("the Data routes", () => {
     expect(svg.type).toContain("image/svg+xml");
     expect((svg.body as Buffer).toString()).toBe("<svg>3</svg>");
     expect((await call("GET", "/api/bots/bot-1/data/cards/c_9/image")).status).toBe(404);
+  });
+});
+
+describe("which bots of a room have data", () => {
+  const room = { threadId: "room-thread", memberIds: ["with", "empty", "unseen", "gone"] };
+  const ask = async (overrides: Partial<DataRouteDeps> = {}, path = "/api/groups/r1/data") => {
+    const asked: string[] = [];
+    const served = await serve({
+      bot: (id) => (id === "gone" ? undefined : { id }),
+      engine: { unavailable: () => "no engine", forBot: async (id) => { throw new Error(`opened ${id}`); } },
+      room: (_auth, id) => (id === "r1" ? room : null),
+      conversation: (_auth, botId, threadId) => (threadId === room.threadId && botId !== "unseen" ? { id: `layer-${botId}`, audience: "room:r1", scope: "room:r1" } : null),
+      hasData: (layer) => { asked.push(layer); return layer !== "layer-empty"; },
+      ...overrides,
+    });
+    const answer = await served.raw("GET", path);
+    return { answer, asked };
+  };
+
+  it("names only the members with data that the person reaches in the room, and opens no database", async () => {
+    const { answer, asked } = await ask();
+    expect([answer.status, answer.body]).toEqual([200, { bots: ["with"] }]);
+    expect(asked).toEqual(["layer-with", "layer-empty"]);
+  });
+
+  it("answers a room the person does not see as one that is not there", async () => {
+    const { answer, asked } = await ask({}, "/api/groups/other/data");
+    expect([answer.status, answer.body]).toEqual([404, { error: "no such channel" }]);
+    expect(asked).toEqual([]);
   });
 });

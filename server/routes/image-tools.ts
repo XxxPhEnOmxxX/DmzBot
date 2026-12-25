@@ -70,8 +70,8 @@ export async function readEditImage(file: string, folders: BotFolders, attached?
   let target: string, root: string | undefined;
   try {
     target = await botFileSource(file, folders);
-    const { roots, vmWorkspace } = await folders();
-    root = (await canonicalRoots(vmWorkspace ? [vmWorkspace, ...roots] : roots)).find((each) => containedBy(each, target));
+    const { roots } = await folders();
+    root = (await canonicalRoots(roots)).find((each) => containedBy(each, target));
   } catch (error) {
     if (!(error instanceof PageBundleError)) throw error;
     if (error.status !== 403) return `Nothing was found at ${file.slice(0, 200)}.`;

@@ -1298,11 +1298,6 @@ describe("the Where it works page", () => {
     expect(where(makeBot({ computer })).html).not.toContain("Self-hosted VPS");
   });
 
-  it("does not offer a hosted backend on a Cloud home", () => {
-    fixture.storeState = { ...fixture.storeState, config: { cloudHome: true } };
-    expect(where(makeBot()).html).not.toContain("Self-hosted VPS");
-  });
-
   it("offers Let it choose, the bot's browser and the Cloud desktop, with the chosen one checked", () => {
     expect(choices(where(makeBot()))).toEqual([
       ["auto", "Let it choose", false, true], ["browser", "Browser", false, false], ["cloud", "Cloud desktop", false, false],
@@ -1332,14 +1327,11 @@ describe("the Where it works page", () => {
     expect(patch).toHaveBeenLastCalledWith({ computer: null });
   });
 
-  it("holds a place the bot cannot use with the reason as its hint, and leaves out the Cloud desktop when none is offered", () => {
+  it("holds a place the bot cannot use with the reason as its hint", () => {
     fixture.places.cloud = [true, false, "Not ready"];
     expect(find(where(makeBot()), "data-panel-choice", "cloud").props).toMatchObject({ disabled: true, hint: "Not ready." });
-    fixture.places.cloud = [false, false, "Not offered"];
-    expect(choices(where(makeBot())).map(([value]) => value)).toEqual(["auto", "browser"]);
     fixture.places.browser = [false, false, "Not offered"];
-    expect(choices(where(makeBot())).map(([value]) => value)).toEqual(["auto"]);
-    expect(choices(where(makeBot({ computer: "browser" }))).map(([value, , disabled]) => [value, disabled])).toEqual([["auto", false], ["browser", true]]);
+    expect(choices(where(makeBot({ computer: "browser" }))).map(([value, , disabled]) => [value, disabled])).toEqual([["auto", false], ["browser", true], ["cloud", true]]);
   });
 
   it("names the browser My Chrome when the bot's profile is the person's own Chrome", () => {

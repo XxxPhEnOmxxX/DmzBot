@@ -124,7 +124,7 @@ export function forgetClaudeUserSkillsDir(dataDir: string): void {
 }
 
 /** The fields of an engine turn that come from Settings. */
-export function settingsTurnFields(cfg: AppConfig, dataDir: string, restrictsMcp: boolean, home = homedir(), cwd?: string): {
+export function settingsTurnFields(cfg: AppConfig, dataDir: string, home = homedir(), cwd?: string): {
   mcpFromUserConfig: boolean;
   userSkillsDir?: string;
   mcpCallTimeoutMs: number;
@@ -133,7 +133,7 @@ export function settingsTurnFields(cfg: AppConfig, dataDir: string, restrictsMcp
   const userSkillsDir = claudeUserSkillsEnabled(cfg) ? claudeUserSkillsDir(dataDir, home, cwd) : null;
   if (!claudeUserSkillsEnabled(cfg)) forgetClaudeUserSkillsDir(dataDir);
   return {
-    mcpFromUserConfig: claudeUserMcpEnabled(cfg) && !restrictsMcp,
+    mcpFromUserConfig: claudeUserMcpEnabled(cfg),
     ...(userSkillsDir ? { userSkillsDir } : {}),
     mcpCallTimeoutMs: mcpCallTimeoutMinutes(cfg) * 60_000,
     toolErrorCorrectiveRounds: correctiveRounds(cfg),

@@ -26,13 +26,12 @@ export function DataPage() {
 }
 
 export function PeoplePage() {
-  const { ctx } = useSettingsShell();
   const identity = useIdentity();
   const team = useStoreSelector((state) => Boolean(state.config?.team));
   if (identity.status === "server") return <IdentityPeople selfId={identity.me.person.id} />;
   return <>
     {team && <SettingsGroup label={t("settings.section.botAccess")} block="bot-access"
-      footnote={!ctx.desktop ? t("settings.people.activityIn") : undefined}><AccessOverview /></SettingsGroup>}
+      footnote={t("settings.people.activityIn")}><AccessOverview /></SettingsGroup>}
   </>;
 }
 
