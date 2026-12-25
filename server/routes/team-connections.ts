@@ -1,4 +1,4 @@
-import { userError } from "../user-errors.ts";
+import { userError, userErrorFields } from "../user-errors.ts";
 // A Team Cloud's connections, the team's or each person's.
 //   PUT /api/team/connection-scopes { kind: "app" | "mcp", id, scope: "team" | "person" }   an admin: who connects it
 //   GET /api/team/my-connections                                                           the person's own, and what is theirs to connect
@@ -217,7 +217,7 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
           return json(res, 200, { auth: await deps.host.people.oauth(person).completeCallback(name, flowId!, body.callbackUrl, auth.session.id) });
         } catch (error) {
           if (error instanceof McpSignInError) return json(res, error.status, { error: error.message });
-          if (error instanceof McpOAuthError) return json(res, 400, { error: error.message, code: error.code });
+          if (error instanceof McpOAuthError) return json(res, 400, { error: error.message, code: error.code, ...userErrorFields(error) });
           throw error;
         }
       }
@@ -230,7 +230,7 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
           return json(res, 200, { auth: await deps.host.people.oauth(person).start(name, at.signIn, undefined, auth.session.id, { remote: origin !== null, origin, person }) });
         } catch (error) {
           if (error instanceof McpOAuthError && error.code === "not-oauth") return json(res, 400, { error: "This server doesn't offer a sign-in. Add your own key instead.", code: error.code });
-          if (error instanceof McpOAuthError) return json(res, 400, { error: error.message, code: error.code });
+          if (error instanceof McpOAuthError) return json(res, 400, { error: error.message, code: error.code, ...userErrorFields(error) });
           if (error instanceof McpSignInError) return json(res, error.status, { error: error.message });
           return json(res, 502, { error: error instanceof Error ? error.message : "Sign-in could not start." });
         }

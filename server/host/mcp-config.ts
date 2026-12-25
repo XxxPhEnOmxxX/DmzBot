@@ -69,7 +69,7 @@ export interface McpConfig {
 
 /** Where turns are boxed, a URL server is tested the way bots reach it: through the broker. If that fails but the server
  * answers directly, the fault is ours, never the person's settings, and the test says so instead of "Connected". */
-async function probeAsBots(path: BrokerPath, name: string, target: StoredRemoteMcpServer, signal: AbortSignal, options: McpProbeOptions): Promise<McpProbeResult> {
+export async function probeAsBots(path: BrokerPath, name: string, target: StoredRemoteMcpServer, signal: AbortSignal, options: McpProbeOptions): Promise<McpProbeResult> {
   const brokered = brokeredServer(path, name, target);
   let result: McpProbeResult;
   try {
@@ -79,6 +79,8 @@ async function probeAsBots(path: BrokerPath, name: string, target: StoredRemoteM
   }
   if (result.ok || result.auth === "required" || signal.aborted) return result;
   const direct = await probeMcpServer(target, undefined, signal, { connector: options.connector });
+  // The broker's refusal of a closed address reads as a refused key; the direct test says what it is.
+  if (!direct.ok && direct.error === userError("serverError.addresses.mcpNotReleased").error) return direct;
   return direct.ok
     ? { ok: false, reason: "unreachable", error: `Your bots can't reach this server: ${result.error.replace(/ Check [^.]*\.$/, "")} It answers when tested directly, so the fault is on our side, not in your settings.` }
     : result;
