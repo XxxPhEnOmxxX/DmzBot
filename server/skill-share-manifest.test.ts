@@ -20,8 +20,8 @@ const SKILL = "---\nname: rough-cut\ndescription: Cuts a rough edit.\n---\n\n# r
 describe("sharing when the private manifest changed meanwhile", () => {
   it("completes the share and assigns the team", () => {
     const root = mkdtempSync(join(tmpdir(), "dmz-skill-share-manifest-lib-"));
-    const author = { id: "author-m", name: "Cutter", section: "Editing", assignedSkills: [] as string[] };
-    const mate = { id: "mate-m", name: "Colorist", section: "Editing", assignedSkills: [] as string[] };
+    const author = { id: "author-m", name: "Cutter", unitId: "Editing", assignedSkills: [] as string[] };
+    const mate = { id: "mate-m", name: "Colorist", unitId: "Editing", assignedSkills: [] as string[] };
     const bots = [author, mate];
     const staged = skills.stageSkillWrite(author.id, { action: "create", files: [{ path: "SKILL.md", content: SKILL }], source: learnSource("conversation") });
     if ("error" in staged) throw new Error(staged.error);
