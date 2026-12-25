@@ -10,6 +10,7 @@ import { Select } from "@/components/Select";
 import { Segmented, SettingsEmptyRow, SettingsGroup, SettingsRows } from "@/components/SettingsPrimitives";
 import { TextField } from "@/components/TextField";
 import { t } from "@/lib/i18n";
+import { useCan } from "@/lib/use-permission";
 import { useOrgChanges } from "@/lib/org-events";
 import { archiveUnit, changeUnit, createUnit, loadGroupGains, loadOrg, orgErrorText, removePerson, setPerson, setReach, type UnitDraft } from "@/lib/org-api";
 import type { OrgReach, OrgRole, OrgUnitView, OrgView } from "../../shared/org";
@@ -23,6 +24,7 @@ import { GroupSkills } from "./GroupSkills";
 import { GroupTemplate } from "./GroupTemplate";
 import { GroupDefaults } from "./GroupDefaults";
 import { OpenRoom } from "./GroupRoom";
+import { UngroupedBots } from "./UngroupedBots";
 import type { Result } from "./identity-api";
 
 /** The `open` value for a group that does not exist yet. */
@@ -45,6 +47,8 @@ export function GroupsPage() {
   const [seen, setSeen] = useState<OrgView | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  // Their routes are for whoever manages bots, and so is the block.
+  const managesBots = useCan("bots.manage") === true;
   const load = useCallback(async () => {
     setFailed(null);
     const result = await loadOrg();
@@ -85,6 +89,7 @@ export function GroupsPage() {
       </SettingsRows>
     </SettingsGroup>
     {seen?.structure && seen.units.length > 0 && <ReachSetting reach={seen.reach} onChanged={load} />}
+    {managesBots && <UngroupedBots />}
   </>;
 }
 
