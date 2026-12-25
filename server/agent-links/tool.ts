@@ -17,7 +17,7 @@ import { LINK_ROUNDS } from "./turn.ts";
 /** A line in the conversation of who acted, by what they did. */
 export type LinkSaid = "invite" | "accept" | "approve" | "refuse" | "limit" | "pause" | "resume" | "end";
 /** News for the other side. */
-export type LinkNews = "invited" | "accepted" | "awaitingAdmin" | "refused" | "changed" | "paused" | "resumed" | "ended";
+export type LinkNews = "invited" | "accepted" | "added" | "awaitingAdmin" | "refused" | "changed" | "paused" | "resumed" | "ended";
 
 export interface LinkTurn { botId: string; threadId: string; generation: string }
 export interface Person { id: string; name: string; email: string }
@@ -294,7 +294,7 @@ export function createLinkTool(deps: LinkToolDeps) {
 
   /** Tells the other side of a change made outside a conversation (the web's): nothing of why. A yes that still waits
    * for the admin is told as that. */
-  function announce(me: string, link: AgentLink, news: "invited" | "accepted" | "changed" | "paused" | "resumed" | "ended"): void {
+  function announce(me: string, link: AgentLink, news: "invited" | "accepted" | "added" | "changed" | "paused" | "resumed" | "ended"): void {
     const name = nameFor(link, me);
     const said = news === "accepted" && link.state === "pending" ? "awaitingAdmin" : news;
     const people = said === "invited" ? granters(link).filter((person) => person !== me) : others(link, me);

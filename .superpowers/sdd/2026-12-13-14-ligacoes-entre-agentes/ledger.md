@@ -84,6 +84,13 @@
 - Sobre o cadastro da 14-28 F6 (branch `dev/2026-12-14-28-f6`): junta depois dela.
 - Fora: ligação com ponta de fora, escolha de bots, ferramenta, qualquer mudança de alcance.
 
+## L6h — quem pode pedir, pela web
+
+- Desenho aprovado pelo Chefe com três condições: candidatos só do que quem gerencia já vê; incluir o agente de uma pessoa só dá a ela o direito de pedir; a pessoa incluída é avisada.
+- Vermelho antes: rotas (2), e2e (1) e `BotAskers.dom.test.ts`.
+- `askersOf` em `server/host/agent-link-view.ts` é a porta única: serve a lista e recusa o POST.
+- Aviso novo `added` (frase combinada com a exec-x1).
+
 ## L6b — rascunho e envio no Gmail por ligação (2026-12-25)
 
 - Regras em `server/agent-links/{recipients,apps,tool,turn,policy}.ts`; porta em `decideLink` (`server/host/mandate.ts`), registrada por `createLinkTurnsHost`.

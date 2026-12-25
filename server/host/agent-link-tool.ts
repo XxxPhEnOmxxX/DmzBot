@@ -60,7 +60,7 @@ const SAID: Record<LinkSaid, ChatNoticeKey> = {
 };
 const CAN: Record<LinkAbility, ServerLineKey> = { ask: "server.links.can.ask", work: "server.links.can.work", notify: "server.links.can.notify" };
 const NEWS: Record<LinkNews, ServerLineKey> = {
-  invited: "server.links.news.invited", accepted: "server.links.news.accepted", awaitingAdmin: "server.links.news.awaitingAdmin",
+  invited: "server.links.news.invited", accepted: "server.links.news.accepted", awaitingAdmin: "server.links.news.awaitingAdmin", added: "server.links.news.added",
   refused: "server.links.news.refused", changed: "server.links.news.changed", paused: "server.links.news.paused",
   resumed: "server.links.news.resumed", ended: "server.links.news.ended",
 };
