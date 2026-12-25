@@ -43,7 +43,7 @@ import { LAUNCHER_SECCOMP_FD, browserLanguage, launcherBoxed, type LauncherBox }
 import type { HostKind } from "../browser/chrome/flags.ts";
 import { agentBrowserRefusedField, browserEngineKind, chromeEngineBoxed, cloudDisplayWanted, noteAgentBrowserRefusal, type AgentBrowserAsked, type BrowserEngineKind } from "../browser/config.ts";
 import { parseSocks5Proxy } from "../browser/egress/policy.ts";
-import { ChromeEngine, chromeTarget, LiveRouter, profileKey, RuntimeRouter } from "../browser/engines.ts";
+import { ChromeEngine, chromeTarget, LiveRouter, profileKey, RuntimeRouter, type RuntimeRouterOptions } from "../browser/engines.ts";
 import { agentBrowserLoginFrames } from "../browser/login-frames.ts";
 import { ceilingLines, createBrowserCeiling, killChrome, startCeilingLoop, statmBytes } from "../browser/memory-ceiling.ts";
 import { BROWSER_CGROUP_ENV, browserCgroupDir, containInGroup, groupOomKills } from "../browser/memory-cgroup.ts";
@@ -65,6 +65,8 @@ import type { Store } from "../store.ts";
 import type { TurnResources } from "../turn-resources.ts";
 
 export interface BrowserHostDeps {
+  /** RuntimeRouterOptions.opened. */
+  opened?: RuntimeRouterOptions["opened"];
   cfg: AppConfig;
   /** Current application language for every built-in browser launch. */
   language?(): string | undefined;
@@ -190,6 +192,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
       ? Promise.resolve(null) : processRoom.enter(session)),
     annotate: (spec, result) => passkeyAnnotation("server")(spec, result),
     afterCall: async (session, _spec, answer) => withCeilingNote(session, answer),
+    ...(deps.opened ? { opened: deps.opened } : {}),
   });
   const browserLive = new LiveRouter(agentBrowserLive, chromeEngine);
   const usedBrowserSessions = new Map<string, Spec>();
