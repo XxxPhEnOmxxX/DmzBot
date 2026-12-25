@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 
 import type { ApprovalLine, FlowProblem } from "../../shared/event-channel.ts";
 import type { Channel } from "./channels.ts";
+import type { ChannelContent } from "../../shared/event-channel-edits.ts";
 import { approvalCases } from "./diff.ts";
 import { applyEdits, NEW_CHANNEL } from "./edits.ts";
 import type { ChannelRequest, RequestedChange, TurnOnMode } from "./request-rows.ts";
@@ -36,10 +37,12 @@ export interface ChannelRequests {
   answer(request: string, person: string, approved: boolean): RequestOutcome;
 }
 
+const contentOf = ({ flow, slots, log, unit }: ChannelContent): ChannelContent => ({ flow, slots, log, ...(unit === undefined ? {} : { unit }) });
+
 /** What a person confirms before `change` happens; nothing when it applies at once. A channel that was never on nor
  * watching is edited freely, its address already out or not (Q576): it wakes nobody, and turning it on shows everything. */
 export function needsCard(channel: Channel, change: RequestedChange): ApprovalLine[] {
-  const now = { flow: channel.flow, slots: channel.slots, log: channel.log, connected: channel.connected };
+  const now = { ...contentOf(channel), connected: channel.connected };
   if ("delete" in change) return approvalCases(now, change);
   if ("change" in change) return channel.state === "draft" ? [] : approvalCases(now, { to: { ...change.change, connected: channel.connected } });
   if (change.turnOn === "collect") return channel.connected ? [] : [{ case: "connect" }];
@@ -62,7 +65,7 @@ function moves(channel: Channel, mode: TurnOnMode): boolean {
   return channel.state !== (mode === "on" ? "on" : "watching");
 }
 
-export function createChannelRequests(store: EventChannels, { readiness, now = Date.now }: { /** Of a channel as it is, or as a change would leave it. */ readiness(channel: Pick<Channel, "id" | "flow" | "slots">, author: string, to: "on" | "watching"): Unready[]; now?: () => number }): ChannelRequests {
+export function createChannelRequests(store: EventChannels, { readiness, now = Date.now }: { /** Of a channel as it is, or as a change would leave it. */ readiness(channel: Pick<Channel, "id" | "flow" | "slots" | "unit">, author: string, to: "on" | "watching"): Unready[]; now?: () => number }): ChannelRequests {
   const done = (channel: string, revision: number, cancelled: string[] = []): RequestOutcome => ({ is: "done", channel, revision, cancelled });
 
   function apply(channel: Channel, asks: RequestedChange, person: string, card?: string): RequestOutcome {
@@ -107,12 +110,12 @@ export function createChannelRequests(store: EventChannels, { readiness, now = D
   return {
     change(asker, { channel, revision, edits }) {
       if (channel !== undefined) {
-        return ask(asker, channel, revision ?? 0, (current) => { const edited = applyEdits(current, edits); return edited.ok ? { change: { flow: edited.flow, slots: edited.slots, log: edited.log } } : edited.problems; });
+        return ask(asker, channel, revision ?? 0, (current) => { const edited = applyEdits(current, edits); return edited.ok ? { change: contentOf(edited) } : edited.problems; });
       }
       if (asker.outside) return refused("outside");
       const made = applyEdits(NEW_CHANNEL, edits);
       if (!made.ok) return refused("invalid", { problems: made.problems });
-      const { id, revision: first } = store.create({ flow: made.flow, slots: made.slots, log: made.log, by: asker.person });
+      const { id, revision: first } = store.create({ ...contentOf(made), by: asker.person });
       return done(id, first);
     },
     turnOn: (asker, channel, revision, mode) => ask(asker, channel, revision, () => ({ turnOn: mode })),

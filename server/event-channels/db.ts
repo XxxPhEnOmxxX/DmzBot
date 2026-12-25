@@ -152,6 +152,8 @@ export function openChannelsDb(dataDir: string) {
       // Nothing of the old file stays in the journal.
       if (old !== 0) { erased(); console.warn(`event channels: ${CHANNELS_DB_FILE} was of an earlier version and was started over; ${lost} channel${lost === 1 ? "" : "s"} lost`); }
     }
+    // Added without a new SCHEMA_VERSION, which would start the file over: the group a channel belongs to.
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('revisions') WHERE name = 'unit'").get()) db.exec("ALTER TABLE revisions ADD COLUMN unit TEXT");
   } catch (error) {
     db.close();
     throw error;

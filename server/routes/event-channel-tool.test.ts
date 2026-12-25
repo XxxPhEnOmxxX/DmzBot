@@ -31,7 +31,9 @@ const EDITS = [{ channel: { name: "Orders" } }, ...flow.nodes.map((add) => ({ ad
 /** Renamed since: its key stayed, and another took its old name. */
 const DEPARTMENTS = new Map([["Field support", "Support"], ["Support", "Support-2"]]);
 
-function world() {
+/** By the address of who asks. "Night" is a name two groups have. */
+const UNITS: [string, string][] = [["u_desk", "Desk"], ["u_desk_night", "Desk / Night"], ["u_other", "Other"], ["u_other_night", "Other / Night"]];
+function world(responds: Record<string, string[]> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-tool-")), lent = fakeChannelHost(["a", "b", "c"]), names: Record<string, string> = { a: "Ana", b: "Bia", c: "Caio" };
   const lines: { id: string; at: number; card?: OptionCardData }[] = [], parked: string[] = [], trusted = new Set<string>();
   const store = Object.assign(lent.deps.store, {
@@ -47,6 +49,7 @@ function world() {
     bot: (id) => (names[id] ? { name: names[id], ready: true, owner: null, open: false } : null), departments: () => DEPARTMENTS,
     team: (key) => { const name = [...DEPARTMENTS].find(([, one]) => one === key)?.[0]; return name === undefined ? null : { name, open: true }; },
     parked: (_thread, _message, text) => { parked.push(text); return true; },
+    units: () => new Map(UNITS), respondsFor: (who, unit) => (responds[who] ?? []).includes(unit), members: (filling) => ("bots" in filling ? filling.bots : "unit" in filling ? ["a"] : []),
   });
   cleanup.push(async () => { host.close(); await flushDecisionLog(dir); rmSync(dir, { recursive: true, force: true }); });
   const mandates: unknown[][] = [];
@@ -438,5 +441,47 @@ describe("whoever changes a channel answers for it from then on", () => {
     revise.mockRestore();
     expect(await one.say("allow")).toMatchObject({ status: 200, body: { result: { state: "applied" } } });
     expect(one.only().revision).toBe(3);
+  });
+});
+
+describe("a bot and the channel of a group", () => {
+  const desk = () => world({ [keyOf(ana)]: ["u_desk", "u_desk_night"] });
+  const owned = [...EDITS.slice(0, -2), { channel: { unit: "Desk" } }, { slot: "north-team", to: { unit: "Desk / Night" } }, { slot: "south-team", to: { bots: ["b"] } }];
+
+  it("names groups by their path, or by a name only one of them has, and keeps their ids", async () => {
+    const one = desk();
+    expect(await one.call({ action: "change", edits: owned })).toMatchObject({ status: 200 });
+    expect(one.only()).toMatchObject({ unit: "u_desk", slots: { "north-team": { unit: "u_desk_night" } } });
+    const id = one.only().id;
+    expect((await one.call({ action: "read", channel_id: id })).text).toContain('"north-team":{"unit":"Desk / Night"}');
+    expect((await one.call({ action: "list" })).text).toContain("group Desk");
+    // "Night" is one group among those she responds for, and two among all of them.
+    expect((await one.call(change(id, 1, { slot: "north-team", to: { unit: "Night" } }))).status).toBe(200);
+    expect(await one.call(change(id, 1, { slot: "north-team", to: { unit: "Night" } }), { by: boss })).toMatchObject({ status: 400, text: expect.stringContaining("Desk / Night") });
+  });
+
+  it("refuses a group the person does not respond for as one that does not exist", async () => {
+    const one = desk();
+    const answers = await Promise.all(["Other", "Nowhere"].map((unit) => one.call({ action: "change", edits: [...EDITS, { channel: { unit } }] })));
+    expect(answers.map(({ status, text }) => [status, text.replace(/"[^"]*"/, "X")])).toEqual([[400, expect.stringContaining("no group")], [400, expect.stringContaining("no group")]]);
+    expect(answers[0]!.text.replace("Other", "X")).toBe(answers[1]!.text.replace("Nowhere", "X"));
+    expect(one.host.channels.list()).toEqual([]);
+  });
+
+  it("is not for who responds for a sibling group", async () => {
+    const one = world({ [keyOf(ana)]: ["u_desk"], [keyOf(reader)]: ["u_other"] });
+    await one.call({ action: "change", edits: [...EDITS, { channel: { unit: "Desk" } }] });
+    const id = one.only().id;
+    for (const action of ["read", "pause"]) expect((await one.call({ action, channel_id: id }, { by: reader })).status).toBe(404);
+  });
+
+  it("asks a yes before a channel in use changes hands, saying from whom to whom", async () => {
+    const one = desk(), id = await one.on();
+    const asked = await one.ask(change(id, 1, { channel: { unit: "Desk" } }));
+    expect(asked.text).toContain("A card is now visible");
+    expect(one.only().unit).toBeUndefined();
+    expect(asked.card!.channelRequest!.confirm!.asks).toEqual([{ key: "eventChannel.card.case.destination.owner", values: { after: "Desk" }, labels: { before: "eventChannels.owner.organization" } }]);
+    await one.say("allow");
+    expect(one.only()).toMatchObject({ unit: "u_desk", revision: 2 });
   });
 });
