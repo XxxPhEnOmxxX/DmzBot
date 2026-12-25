@@ -24,7 +24,8 @@ describe("claudeDoor", () => {
 
   it("guards each server, keeps the other hooks and stops the call when the helper itself fails", () => {
     const { own, env } = wire({ door, servers: ["crm", "a.b"], own: { hooks: { PostToolUse: ["kept"], PreToolUse: ["theirs"] } } });
-    expect(own.hooks.PostToolUse).toEqual(["kept"]);
+    // After the call the same helper marks what came back; a resource read has no result of this shape to rewrite.
+    expect(own.hooks.PostToolUse).toEqual(["kept", { matcher: "mcp__(?:crm|a\\.b)__.*", hooks: own.hooks.PreToolUse[1].hooks }]);
     expect(own.hooks.PreToolUse).toEqual(["theirs", { matcher: "mcp__(?:crm|a\\.b)__.*|ReadMcpResourceTool", hooks: [{ type: "command",
       command: `'${process.execPath}' '/h/it'\\''s.ts' 'crm' 'a.b' || exit 2`, timeout: 90 }] }]);
     expect(env).toEqual({ DMZ_MCP_DOOR_URL: door.url, DMZ_MCP_DOOR_TOKEN_FILE: join(dir, "x", "mcp-door") });
