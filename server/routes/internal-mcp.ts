@@ -104,6 +104,11 @@ type Deps = Omit<InternalMcpDeps, "readBody">;
 /** `approved`: applying what the person allowed on a card, so the turn it resumes already has the change. */
 type Ctx = Deps & { approved?: true };
 
+/** Whether a change applies now, with no card. Security invariant: in work nobody watches, the mandate's door ran before
+ * this route and refused what the mandate does not cover (mandate-gate.ts), so there is nobody left to ask (Q879). Only
+ * for actions that door looks at: listing tools is not one of them. */
+const applies = (deps: Deps): boolean => deps.fullAccess() || deps.unattended();
+
 type Outcome = { status: number; text: string; dropped?: string[] } | { status: number; error: string; busy?: true };
 /** Which call a line is about, to find that call's own row. */
 export type McpCall = { action: McpAction; name?: string };
@@ -204,7 +209,7 @@ async function act(deps: Ctx, body: unknown, signal: AbortSignal): Promise<Outco
   // A deliberate exception to server/direct-apply.ts, which applies a bot's change at every level with Undo: turning an
   // MCP server on runs a command on the person's computer or sends their data to a new service, the kind of action the
   // approval mode governs for shell commands. Turning one off or signing out only lowers what bots can do.
-  if (!deps.fullAccess()) return propose(deps, action as McpServerCardAction, name, server, fields);
+  if (!applies(deps)) return propose(deps, action as McpServerCardAction, name, server, fields);
   if (action === "update") return update(deps, name, server, fields, signal);
   if (action === "enable") return enable(deps, name, server, signal);
   return remove(deps, name);
@@ -265,7 +270,7 @@ async function add(deps: Deps, name: string, fields: Record<string, unknown>, si
   // Security: below Full access, only a server at a public https address turns on without the person's yes. A command
   // server runs a program, and a URL on their computer or network (loopback, a LAN address, a local name) reaches it.
   // Who will use a server born with their own key is told so on the card, and says yes, at any level.
-  const open = !keep && (deps.fullAccess() || (isRemoteMcpServer(server) && !server.runsOn && await publicMcpUrl(server.url, deps.lookupHost)));
+  const open = !keep && (applies(deps) || (isRemoteMcpServer(server) && !server.runsOn && await publicMcpUrl(server.url, deps.lookupHost)));
   if (!open) {
     say(deps, { action: "add", name }, ["server.mcp.added", { name }], ["server.mcp.switchedOff"]);
     const subtitle = keep ? `${turnOnText(deps, server)}\n${serverLine(deps.language(), "server.mcp.card.ownKey")}` : turnOnText(deps, server);
@@ -359,7 +364,7 @@ function disable(deps: Deps, name: string): Outcome {
 /** Runs what is already on, as the next turn would anyway, so it takes no card at any level. */
 async function restart(deps: Deps, name: string, server: StoredMcpServer, signal: AbortSignal): Promise<Outcome> {
   if (isRemoteMcpServer(server)) return { status: 400, error: `${name} is reached by its address, so it has no process to restart. Call mcp_server with action test to check it.` };
-  if (!server.enabled) return { status: 403, error: `${name} is off. Call mcp_server with action enable ${deps.fullAccess() ? "first" : "to ask the person to turn it on"}.` };
+  if (!server.enabled) return { status: 403, error: `${name} is off. Call mcp_server with action enable ${applies(deps) ? "first" : "to ask the person to turn it on"}.` };
   const restarted = deps.config.restart(name);
   if ("error" in restarted) return refused(restarted);
   const outcome = await probe(deps, name, server, signal);
@@ -375,7 +380,7 @@ function signIn(deps: Deps, name: string, server: StoredMcpServer, owner: Return
   if (!isRemoteMcpServer(server)) return { status: 400, error: "Only servers reached by URL can be signed in to." };
   if (owner === "shared" && !deps.teamAdmin()) return { status: 403, error: `Ask a workspace admin to sign in to ${name}.` };
   if (!server.enabled) {
-    return { status: 403, error: `${name} is off. Call mcp_server with action enable ${deps.fullAccess() ? "first" : "to ask the person to turn it on"}.` };
+    return { status: 403, error: `${name} is off. Call mcp_server with action enable ${applies(deps) ? "first" : "to ask the person to turn it on"}.` };
   }
   if (owner === "shared" && deps.authState(name, server.url) === "signed-in") {
     return { status: 200, text: `${name} is already signed in. Call mcp_server with action test to check it.` };

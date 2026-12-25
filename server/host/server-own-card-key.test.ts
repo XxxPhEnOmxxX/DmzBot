@@ -78,7 +78,7 @@ function setup(options: { fullAccess?: boolean; servers?: Record<string, unknown
     secretCards: () => cards, mcpConfig: () => config, threadLanguage: () => undefined,
     answerCardNode: () => true, followCard: () => {}, fullAccessForSource: () => options.fullAccess ?? false,
     liveTurnByThread: new Map(), broadcast: () => {}, publicOrigins: () => [], threadVisible: () => true,
-    identity: {} as never, mandates: () => ({}) as never, readOutside: () => false,
+    identity: {} as never, mandates: () => ({ unattended: () => null }) as never, readOutside: () => false,
   });
   /** The key typed into a card in this chat; the secretRef the bot resumes with. */
   const typed = async (threadId = "ada-chat", value = KEY) => {
