@@ -227,6 +227,27 @@ describe("one person's agent asking another's through a link", () => {
     expect(JSON.stringify(resumed.prompt)).not.toContain("reply to:");
   }, 120_000);
 
+  it("gives a turn whose link releases no memory the same prompt, byte for byte, whatever topic notes the person has", async () => {
+    setLink({ mode: "granted", released: {} });
+    const promptOf = async (ask: string, request: string) => {
+      const turn = await anaAsks(ask);
+      expect((await turn.hand(`${request}: what are your hours?`)).status).toBeLessThan(300);
+      const attendant = await turnWith(request, (one) => !JSON.stringify(one.prompt).includes(ask));
+      turn.finish();
+      await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes(request));
+      return attendant.systemPrompt ?? "";
+    };
+    const before = await promptOf("Ask the hours", "LINK-REQUEST-PLAIN");
+    await server.restart((dataDir) => {
+      const layer = layerId(brunos.id, memberAudience(server.database((db) => createPeopleDirectory(db).everyone().find((person) => person.id === ids.bruno)!.key)));
+      writeFileSync(join(dataDir, "workspaces", layer, "memory", "new-topic-name.md"), "# Topic\n\n- NOTE-FACT\n");
+    });
+    const after = await promptOf("Ask the hours again", "LINK-REQUEST-PLAIN-TWO");
+    expect(before.length).toBeGreaterThan(0);
+    expect(after).toBe(before);
+    setLink({ state: "ended", endedAt: 2, endedBy: ids.bruno });
+  }, 180_000);
+
   it("lets the answer use the granting person's memory with that agent, and nothing else of anyone, writing nothing", async () => {
     setLink({ mode: "granted", released: { sources: ["memory"] } });
     let layers: string[] = [], before: string[] = [], root = "";
@@ -241,7 +262,10 @@ describe("one person's agent asking another's through a link", () => {
     const given = `${attendant.systemPrompt ?? ""}\n${JSON.stringify(attendant.prompt)}`;
     expect(given).toContain(COMMON);
     expect(given).toContain(PRIVATE);
-    for (const never of [PROFILE, OTHERS, ROOMS, "owner-topic-name", "common-topic-name"]) expect(given, never).not.toContain(never);
+    // The person's topic notes with that agent come with its MEMORY.md; the common ones stay out.
+    expect(given).toContain("memory/owner-topic-name.md");
+    expect(given).toContain("NOTE-FACT");
+    for (const never of [PROFILE, OTHERS, ROOMS, "common-topic-name"]) expect(given, never).not.toContain(never);
     turn.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-MEMORY"));
     await server.restart(() => expect(layers.map((file) => readFileSync(file, "utf8"))).toEqual(before));
