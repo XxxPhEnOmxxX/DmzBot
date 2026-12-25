@@ -49,6 +49,7 @@ const fixture = vi.hoisted(() => {
     places: {} as Record<string, [boolean, boolean, string]>,
     mcp: { servers: null as McpServerSummary[] | null, error: false },
     slackUrl: null as string | null,
+    links: { status: "ready", links: [] as unknown[], outside: [] as unknown[] },
   };
 });
 vi.mock("react", async (original) => ({
@@ -95,6 +96,7 @@ vi.mock("./bot-panel/SettingPopup", async (importOriginal) => ({
   SettingPopup:({ title, children, ...rest }: { title: string; children: ReactNode; "data-setting-popup"?: string }) =>
     createElement("div", { "data-stub-popup": rest["data-setting-popup"], "data-popup-title": title }, children),
 }));
+vi.mock("./agent-links/AgentLinks", () => ({ useBotLinks: () => fixture.links, BotLinksPage: () => createElement("div", { "data-panel-links": true }) }));
 vi.mock("./bot-settings/useSlackManagement", () => ({ useSlackManagementUrl: () => fixture.slackUrl }));
 vi.mock("./bot-settings/useBotSettingsDerived", () => ({ useBotSettingsDerived: () => fixture.derived }));
 vi.mock("./Avatar", async (importOriginal) => ({
@@ -297,6 +299,7 @@ beforeEach(() => {
   fixture.canUse = false;
   fixture.permissions = null;
   fixture.slackUrl = null;
+  fixture.links = { status: "ready", links: [], outside: [] };
   fresh();
   fixture.index = 0;
   fixture.dispatch = vi.fn();
@@ -455,7 +458,7 @@ describe("the bot panel in Simple mode", () => {
     ["soul", "details", "settings"], ["skills", "details", "skills"], ["memory", "details", "memory"],
     ["routines", "details", "routines"], ["access", "details", "settings"], ["model", "details", "settings"],
     ["permissions", "details", "settings"], ["voice", "details", "settings"], ["visibility", "details", "settings"],
-    ["history", "details", undefined], ["usage", "details", undefined],
+    ["history", "details", undefined], ["usage", "details", undefined], ["links", "details", "settings"],
   ] as const)("lands a deep link to %s on %s › %s", (section, tab, page) => {
     expect([sectionTarget(section).tab, sectionTarget(section).page]).toEqual([tab, page]);
     const rendered = panel(makeBot(), section);
@@ -465,7 +468,7 @@ describe("the bot panel in Simple mode", () => {
   });
 
   it.each([
-    ["soul", "instructions"], ["model", "model"], ["voice", "voice"], ["permissions", "access"], ["visibility", "access"], ["slack", "connect"],
+    ["soul", "instructions"], ["model", "model"], ["voice", "voice"], ["permissions", "access"], ["visibility", "access"], ["slack", "connect"], ["links", "links"],
   ] as const)("opens Bot settings with the pop-up that holds a %s link's settings: %s", (section, popup) => {
     expect(ofType(panel(makeBot(), section), PageBody)!.props).toMatchObject({ page: "settings", popup });
   });
@@ -1037,6 +1040,22 @@ describe("the Bot settings page", () => {
     fixture.advanced = true;
     fresh();
     expect(has(dialog(makeBot()), "data-bot-settings-section", "visibility")).toBe(offered);
+  });
+
+  // Advanced mode has the simple panel's Links page too, offered by the same rule (2026-12-13-14, L5b and L6h).
+  it.each([
+    ["to who manages a shared bot with none yet", true, {}, [], true],
+    ["to anyone who sees a link of the bot", false, {}, [{ id: "l1" }], true],
+    ["not to who neither manages it nor sees one", false, {}, [], false],
+    ["not on a person's own agent with none", true, { defaultBot: {} }, [], false],
+  ] as const)("in Advanced mode, offers Links %s", (_name, manages, over, links, offered) => {
+    fixture.advanced = true;
+    fixture.canUse = manages;
+    fixture.links = { status: "ready", links: [...links], outside: [] };
+    fixture.storeState = { ...fixture.storeState, botSettingsSection: "links", botSettingsExpandAccordion: true };
+    const rendered = dialog(makeBot(over));
+    expect(has(rendered, "data-bot-settings-section", "links")).toBe(offered);
+    expect(rendered.html.includes("data-panel-links")).toBe(offered);
   });
 
   it("links to the bot's own Slack app once it has one, in the Connect pop-up under Manage bot", () => {
