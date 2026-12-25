@@ -66,6 +66,21 @@ describe("an agent from outside", () => {
     expect((await server.answer("GET", "/api/automations/external-agents", bia)).body).toEqual({ agents: [] });
   }, 30_000);
 
+  it("appears in the network to who manages the bot, with the Bot API, and nothing of the key or the conversation", async () => {
+    const outside = async (who: string) => (await server.answer("GET", "/api/agent-links", who)).body;
+    const agentEntry = { kind: "agent", botId: desk, bot: "Desk", name: "Help desk", responsible: expect.any(String) };
+    expect((await outside(owner)).outside).toEqual([agentEntry]);
+    // Its responsible does not manage the bot.
+    expect((await outside(ana)).outside).toBeUndefined();
+    const on = await server.answer("POST", `/api/bots/${peer}/bot-api`, owner, {}, { enabled: true });
+    expect(on.status, JSON.stringify(on.body)).toBe(200);
+    const seen = await outside(owner);
+    expect(seen.outside).toEqual(expect.arrayContaining([agentEntry, { kind: "api", botId: peer, bot: "Peer" }]));
+    for (const secret of [KEY, firstThread, String(on.body.key), "tokenHash"]) expect(JSON.stringify(seen)).not.toContain(secret);
+    expect((await server.answer("POST", `/api/bots/${peer}/bot-api`, owner, {}, { enabled: false })).status).toBe(200);
+    expect((await outside(owner)).outside).toEqual([agentEntry]);
+  }, 60_000);
+
   it("hands work on as unattended work of its responsible, which the mandate decides", async () => {
     expect((await server.answer("GET", "/api/internal/agents", undefined, agent)).status).toBe(200);
     expect((await server.answer("GET", `/api/automations/${agentId}/mandate`, ana)).status).toBe(200);
@@ -141,5 +156,6 @@ describe("an agent from outside", () => {
   it("is gone once revoked", async () => {
     expect((await server.answer("DELETE", `/api/external-agents/${agentId}`, owner)).status).toBe(200);
     expect((await server.answer("GET", "/api/internal/agents", undefined, agent)).status).toBe(401);
+    expect((await server.answer("GET", "/api/agent-links", owner)).body.outside).toBeUndefined();
   });
 });

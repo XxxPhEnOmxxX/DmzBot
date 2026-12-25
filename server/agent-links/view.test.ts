@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { AgentLink } from "../../shared/agent-link.ts";
 import { factsOf, linkRecord, world } from "./fixtures.ts";
-import { linkViews, webActions, type LinkViewDeps } from "./view.ts";
+import { linkViews, outsideEntries, webActions, type LinkViewDeps } from "./view.ts";
 
 const NAMES: Record<string, string> = { ana: "Ana", bruno: "Bruno", gina: "Gina", sam: "Sam", adm: "Ada" };
 const BOTS: Record<string, string> = { "ana-bot": "Ana helper", "bruno-bot": "Bruno helper", billing: "Billing", stock: "Stock" };
@@ -112,3 +112,30 @@ describe("a link from a group's people", () => {
     expect(views("bruno", [grouped])).toEqual([]);
   });
 });
+
+// Q866: what enters from outside is only shown, to who manages the bot it enters by. It is not a link.
+describe("what enters from outside", () => {
+  const entries = (viewer: string, api = ["billing", "ana-bot"], agents = [
+    { botId: "billing", name: "Help desk", responsible: { key: "p_secret", name: "Sam" }, stopped: true, threadId: "t-secret", tokenHash: "hash-secret" },
+    { botId: "stock", name: "Scanner", responsible: null },
+  ]) => outsideEntries(viewer, { facts: factsOf(world()), botName: (id) => BOTS[id] ?? null, nameOfPerson: (id) => NAMES[id] ?? null, apiOn: (id) => api.includes(id), botIds: Object.keys(BOTS), agents });
+
+  it("shows who manages a bot its API and its agents from outside, with who answers and whether one is stopped, never why", () => {
+    expect(entries("gina")).toEqual([
+      { kind: "api", botId: "billing", bot: "Billing" },
+      { kind: "agent", botId: "billing", bot: "Billing", name: "Help desk", responsible: "Sam", stopped: true },
+      { kind: "agent", botId: "stock", bot: "Stock", name: "Scanner", responsible: null },
+    ]);
+    expect(JSON.stringify(entries("gina"))).not.toMatch(/secret/);
+  });
+
+  it("shows a person their own agent's, and nobody else who does not manage the bot", () => {
+    expect(entries("ana")).toEqual([{ kind: "api", botId: "ana-bot", bot: "Ana" }]);
+    for (const viewer of ["bruno", "sam"]) expect(entries(viewer), viewer).toEqual([]);
+  });
+
+  it("drops an API turned off and an agent revoked", () => {
+    expect(entries("gina", [], [])).toEqual([]);
+  });
+});
+

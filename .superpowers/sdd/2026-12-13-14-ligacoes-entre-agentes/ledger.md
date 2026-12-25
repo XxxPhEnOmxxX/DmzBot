@@ -51,3 +51,9 @@
 - Teste vermelho antes: 15 casos de unidade; 1 de dom; e2e em `agent-links.e2e.test.ts` que parava em “No bot with id” depois de a ferramenta dizer “It holds now” (a porta sem `manages`).
 - Fora da L9: bots do grupo como ponta, grupo→grupo e sala (L10); criar pela tela (L6h); painel do grupo.
 
+
+## L7 (L7b e L7c) — entradas de fora, só visualização (2026-12-25)
+
+- `outsideEntries` em `server/agent-links/view.ts`, `OutsideEntry` em `shared/agent-link-view.ts`, `OutsideEntries` em `src/components/agent-links/`. Vermelho antes: 3 casos de view, 1 de dom e 1 de e2e (`server/identity/external-agents.e2e.test.ts`).
+- Sobre o cadastro da 14-28 F6 (branch `dev/2026-12-14-28-f6`): junta depois dela.
+- Fora: ligação com ponta de fora, escolha de bots, ferramenta, qualquer mudança de alcance.

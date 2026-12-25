@@ -4,12 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import { useIdentity } from "@/identity/use-identity";
 import { api } from "@/state/api";
 import type { LocaleKey } from "@/locales";
-import type { LinkView, LinkViewEnd, LinkViews } from "../../shared/agent-link-view";
+import type { LinkView, LinkViewEnd, LinkViews, OutsideEntry } from "../../shared/agent-link-view";
 import { intlLocale, t } from "./i18n";
 import { relativeTime } from "./memory";
 
 export interface AgentLinksState {
   links: LinkView[];
+  outside?: OutsideEntry[];
   settings?: LinkViews["settings"];
   status: "off" | "loading" | "ready" | "failed";
   reload(): void;
@@ -20,11 +21,11 @@ export interface AgentLinksState {
 /** Only a server with accounts has links; `wanted` false asks nothing. */
 export function useAgentLinks(wanted = true): AgentLinksState {
   const on = useIdentity().status === "server" && wanted;
-  const [state, setState] = useState<Pick<AgentLinksState, "links" | "status" | "settings">>({ links: [], status: "loading" });
+  const [state, setState] = useState<Pick<AgentLinksState, "links" | "status" | "settings" | "outside">>({ links: [], status: "loading" });
   const load = useCallback(async () => {
     try {
-      const { links, settings } = await api<LinkViews>("/api/agent-links");
-      setState({ links, settings, status: "ready" });
+      const { links, settings, outside } = await api<LinkViews>("/api/agent-links");
+      setState({ links, settings, outside, status: "ready" });
     } catch {
       setState({ links: [], status: "failed" });
     }
