@@ -1,10 +1,11 @@
 // The groups as the other contexts use them: every question is asked by a person's key, and what identity.db does not know
 // (how many bots a group holds) comes in from outside. The rules of the structure itself are server/identity/org.ts.
-import type { OrgBot, OrgRole, OrgUnitView, OrgView } from "../../shared/org.ts";
+import type { OrgBot, OrgReach, OrgRole, OrgUnitView, OrgView } from "../../shared/org.ts";
 import type { createManages } from "../identity/manages.ts";
 import { OrgError, type Org, type Unit, type UnitInput } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { UNIT_CONTEXT_MAX_BYTES, type UnitContexts } from "../unit-context.ts";
+import type { UnitReachStore } from "../unit-reach.ts";
 import type { AutomationLog } from "./automation-log.ts";
 
 export interface OrgHostDeps {
@@ -15,6 +16,10 @@ export interface OrgHostDeps {
   contexts: UnitContexts;
   /** Bots live in the bot registry, outside identity.db. */
   botsIn(unitId: string): number;
+  /** The group this bot is in. */
+  botUnit(botId: string): string | undefined;
+  /** What bots of different groups may do (unit-reach.ts). */
+  reach: UnitReachStore;
   /** The bots this person may move between groups. */
   movable?(person: string): OrgBot[];
   log: AutomationLog;
@@ -47,8 +52,10 @@ export function createOrgHost(deps: OrgHostDeps) {
     const units = living().map((unit): OrgUnitView => {
       const list = snapshot.people.get(unit.id) ?? new Map<string, OrgRole>();
       const mine = manages.managesUnit(key, unit.id);
+      const coordinator = mine || hasStructure(key) ? snapshot.coordinators.get(unit.id) : undefined;
       return {
         id: unit.id, parentId: unit.parentId, name: unit.name, label: unit.label, defaultLevel: unit.defaultLevel, manages: mine,
+        ...(coordinator ? { coordinatorId: coordinator } : {}),
         ...(mine || list.has(me) ? {
           people: [...list].map(([id, role]) => ({ id, role, name: byId.get(id)?.name ?? "", active: byId.get(id)?.state === "active" })),
         } : {}),
@@ -56,7 +63,7 @@ export function createOrgHost(deps: OrgHostDeps) {
     });
     const structure = hasStructure(key);
     return {
-      version: snapshot.version, structure, units,
+      version: snapshot.version, structure, units, reach: deps.reach.read(),
       ...(structure || units.some((unit) => unit.manages)
         ? { candidates: people.active().map(({ id, name, email }) => ({ id, name, email })), movable: deps.movable?.(key) ?? [] } : {}),
     };
@@ -99,6 +106,15 @@ export function createOrgHost(deps: OrgHostDeps) {
         deps.contexts.write(id, text, deps.now?.());
         return { bytes: Buffer.byteLength(deps.contexts.read(id)?.text ?? "", "utf8") };
       }, deps.now?.());
+    },
+    reach: (): OrgReach => deps.reach.read(),
+    setReach(key: string, reach: OrgReach): void {
+      if (reach === deps.reach.read()) return;
+      org.reachChange(idOf(key), reach, () => deps.reach.write(reach), deps.now?.());
+    },
+    /** `null` takes the coordinator away. */
+    setCoordinator(key: string, unitId: string, botId: string | null): void {
+      org.setCoordinator(idOf(key), unitId, botId, { botUnitId: botId === null ? null : deps.botUnit(botId) ?? null }, deps.now?.());
     },
     setPerson(key: string, unitId: string, personId: string, role: OrgRole): void {
       org.transaction(() => {

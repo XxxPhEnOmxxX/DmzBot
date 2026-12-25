@@ -2,7 +2,7 @@
 import { identityDelete, identityGet, identityPatch, identityPost, identityPut, type Refusal } from "@/identity/identity-api";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import type { OrgLevel, OrgRole, OrgView } from "../../shared/org";
+import type { OrgLevel, OrgReach, OrgRole, OrgView } from "../../shared/org";
 
 export interface UnitDraft { name: string; label: string; parentId: string | null; defaultLevel: OrgLevel }
 
@@ -21,6 +21,8 @@ export const createUnit = (draft: UnitDraft) => identityPost<{ unit: { id: strin
 export const changeUnit = (id: string, draft: UnitDraft) => identityPatch(unit(id), draft);
 export const archiveUnit = (id: string) => identityDelete(unit(id));
 export const setPerson = (id: string, personId: string, role: OrgRole) => identityPut(`${unit(id)}/people/${personId}`, { role });
+export const setReach = (reach: OrgReach) => identityPut("/api/org/reach", { reach });
+export const setCoordinator = (id: string, botId: string | null) => identityPut(`${unit(id)}/coordinator`, { botId });
 export const removePerson = (id: string, personId: string) => identityDelete(`${unit(id)}/people/${personId}`);
 /** `unit`: null takes the bot out of its group. `subgroups` left out keeps what a bot staying in its group has. */
 export const setBotUnit = (botId: string, unitId: string | null, subgroups?: boolean) => identityPut(`/api/bots/${botId}/unit`, { unitId, ...(subgroups === undefined ? {} : { subgroups }) });

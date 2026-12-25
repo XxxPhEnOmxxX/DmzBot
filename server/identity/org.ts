@@ -201,6 +201,15 @@ export function createOrg(db: DatabaseSync) {
       });
     },
 
+    /** Runs `write`, the installation's setting about bots of different groups, only for `org.manage`. */
+    reachChange(actor: string, reach: string, write: () => void, now: number = Date.now()): void {
+      withTransaction(db, () => {
+        structure(actor);
+        write();
+        record(actor, "org.reach-changed", "org", { reach }, now);
+      });
+    },
+
     /** Runs `write`, the group's context, only for who manages the living group in this same transaction. The text stays
      * out of the audit, and the structure's version does not move. */
     contextChange(actor: string, unitId: string, write: () => { bytes: number }, now: number = Date.now()): void {

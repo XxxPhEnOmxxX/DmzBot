@@ -1,7 +1,7 @@
 import { departmentChiefs, departmentWall, inChargeOf, speaksForDepartment, stricterReach, teamRuleWall, worksAlsoWith, type ReachBot, type TeamCoordinationRules } from "../shared/department-reach.ts";
 import { botOwner } from "../shared/bot-owner.ts";
 import type { DepartmentCoordination, DepartmentReach } from "../shared/departments.ts";
-import { peerName, reachablePeers, setDepartmentWall } from "./peer-roster.ts";
+import { peerName, reachablePeers, setDepartmentWall, unitLine } from "./peer-roster.ts";
 import { setTeamRoster, teamCoordinationRules, type TeamRoster } from "./team-coordination-rules.ts";
 
 export interface WallBot extends ReachBot { name: string }
@@ -39,6 +39,14 @@ export function createDepartmentWall<T extends WallBot>(deps: DepartmentWallDeps
   const teamChief = (): string | null => {
     const hub = deps.bots().find((bot) => !bot.hidden && bot.chiefOfStaff === true && !bot.section?.trim() && !botOwner(bot));
     return hub ? peerName(hub.name) : null;
+  };
+  const departmentLine = (bot: T): string => {
+    const rule = reach(), department = bot.section?.trim() || "";
+    if (rule === "open" || !department || bot.defaultBot) return "";
+    if (rule === "closed") return `This team's departments don't hand work to each other: work with the bots in ${departmentName(bot)}, and tell the person when something needs another department.`;
+    if (speaksForDepartment(bot, deps.bots())) return `Departments on this team reach each other through their Chiefs: you speak for ${departmentName(bot)}, so hand work for another department to its Chief.`;
+    const chief = chiefOf(department);
+    return `Departments on this team reach each other through their Chiefs: hand work for another department to ${chief ?? "your department's Chief"}, who is in charge of ${departmentName(bot)}, and say what you need.`;
   };
   return {
     reach,
@@ -78,14 +86,10 @@ export function createDepartmentWall<T extends WallBot>(deps: DepartmentWallDeps
       const across = reachablePeers(deps.bots(), bot).filter((peer) => (peer.section?.trim() || "") !== department && peer.section?.trim()).map((peer) => peerName(peer.name));
       return { reach: rule, across, through: speaksForDepartment(bot, deps.bots()) ? null : chiefOf(department) };
     },
-    /** One line for a bot's system prompt saying how its department reaches the others; empty when nothing limits it. */
-    prompt(bot: WallBot): string {
-      const rule = reach(), department = bot.section?.trim() || "";
-      if (rule === "open" || !department || bot.defaultBot) return "";
-      if (rule === "closed") return `This team's departments don't hand work to each other: work with the bots in ${departmentName(bot)}, and tell the person when something needs another department.`;
-      if (speaksForDepartment(bot, deps.bots())) return `Departments on this team reach each other through their Chiefs: you speak for ${departmentName(bot)}, so hand work for another department to its Chief.`;
-      const chief = chiefOf(department);
-      return `Departments on this team reach each other through their Chiefs: hand work for another department to ${chief ?? "your department's Chief"}, who is in charge of ${departmentName(bot)}, and say what you need.`;
+    /** The lines of a bot's system prompt saying how its department and its group reach the others; empty when nothing
+     * limits it. */
+    prompt(bot: T): string {
+      return [departmentLine(bot), unitLine(bot)].filter(Boolean).join("\n");
     },
   };
 }

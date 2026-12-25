@@ -16,7 +16,7 @@ import { GroupsPage } from "./GroupsPage";
 
 const PEOPLE = [{ id: "p1", name: "Gina", email: "gina@acme.test" }, { id: "p2", name: "Caio", email: "caio@acme.test" }];
 const view = (over: Partial<OrgView> = {}, unit: Partial<OrgView["units"][number]> = {}): OrgView => ({
-  version: 1, structure: false, candidates: PEOPLE,
+  version: 1, structure: false, candidates: PEOPLE, reach: "coordinators",
   units: [
     { id: "u1", parentId: null, name: "Sul", label: "Store", defaultLevel: "chat", manages: true, people: [{ id: "p1", name: "Gina", role: "responsible", active: true }], ...unit },
     { id: "u2", parentId: "u1", name: "Caixa", label: "", defaultLevel: "view", manages: false },
@@ -253,5 +253,33 @@ describe("a group's context", () => {
     await open("Caixa");
     expect(host.querySelector("textarea")).toBeNull();
     expect(sent.some((call) => String(JSON.stringify(call)).includes("/context"))).toBe(false);
+  });
+});
+
+describe("whom the bots of different groups reach, and a group's coordinator", () => {
+  const BOTS = [{ id: "kiwi", name: "Kiwi", unitId: "u1" }, { id: "clive", name: "Clive", unitId: null }];
+
+  it("lets only the structure's holder choose what bots of different groups do", async () => {
+    serve(view({ reach: "coordinators", structure: true }), [{ match: "/api/org/reach", method: "PUT", body: { ok: true } }]);
+    await mount();
+    await choose("Bots of different groups", "closed");
+    expect(writes()).toEqual([expect.objectContaining({ method: "PUT", path: "/api/org/reach", body: { reach: "closed" } })]);
+  });
+
+  it("shows a responsible no such choice", async () => {
+    serve(view({ reach: "coordinators" }));
+    await mount();
+    expect(host.querySelector('select[aria-label="Bots of different groups"]')).toBeNull();
+  });
+
+  it("lets who manages the group pick its coordinator among its own bots, or none", async () => {
+    serve(view({ reach: "coordinators", movable: BOTS }, { coordinatorId: "kiwi" }), [{ match: "/api/org/units/u1/coordinator", method: "PUT", body: { ok: true } }]);
+    await mount();
+    await open("Sul");
+    const select = host.querySelector<HTMLSelectElement>('select[aria-label="Coordinator"]')!;
+    expect(select.value).toBe("kiwi");
+    expect([...select.options].map((option) => option.textContent)).toEqual(["None", "Kiwi"]);
+    await choose("Coordinator", "");
+    expect(writes()).toEqual([expect.objectContaining({ method: "PUT", path: "/api/org/units/u1/coordinator", body: { botId: null } })]);
   });
 });

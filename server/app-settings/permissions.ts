@@ -16,6 +16,7 @@ const AREAS = new Map<string, Permission>([
       "minimaxApiKey", "cerebrasApiKey", "groqApiKey", "greenferenceApiKey", "modelgoApiKey", "metaApiKey", "deepseekApiKey"].map((key) => `keys.${key}`)]),
   ...of("agents.network", ["agents.network.mode", "agents.network.destinations", "agents.network.reached", "bots.network"]),
   ...of("connectors.manage", ["mcp.callTimeoutMinutes", "keys.composioApiKey"]),
+  ...of("org.manage", ["org.botReach"]),
 ]);
 
 /** The rows the owner of a bot also sets by asking it, about their own bots and without `server.manage` (2026-12-17-32);
@@ -31,6 +32,10 @@ export const SELF_SETTINGS: ReadonlySet<string> = new Set(["profile.name", "prof
 /** The agents' internet access, asked like a key: by the person themself in their own private conversation, with
  * `agents.network` and no `server.manage` (2026-12-14-28). */
 export const NETWORK_SETTINGS: ReadonlySet<string> = new Set(["agents.network.mode", "agents.network.destinations", "agents.network.reached", "bots.network"]);
+
+/** The rows asked like the agents' internet access: by the person themself in their own private conversation, with their
+ * area's permission and no `server.manage`; the screen asks no more for the same change. */
+export const AREA_SETTINGS: ReadonlySet<string> = new Set([...NETWORK_SETTINGS, "org.botReach"]);
 
 export const settingPermission = (id: string): Permission => AREAS.get(id) ?? "server.manage";
 
