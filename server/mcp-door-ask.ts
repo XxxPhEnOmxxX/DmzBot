@@ -28,9 +28,10 @@ export const doorEnv = (door: { url: string; token: string }, server: string): R
 export function takeDoor(env: NodeJS.ProcessEnv = process.env) {
   const { DMZ_MCP_DOOR_URL: url, DMZ_MCP_TOKEN_DOOR: token, DMZ_MCP_DOOR_SERVER: server } = env;
   for (const name of ["DMZ_MCP_DOOR_URL", "DMZ_MCP_TOKEN_DOOR", "DMZ_MCP_DOOR_SERVER"]) delete env[name];
-  if (!server) return undefined;
+  // Security: any part of a door is a door. A server name lost on the way here is asked about, and refused.
+  if (url === undefined && token === undefined && server === undefined) return undefined;
   return async (tool: string, args: unknown, signal?: AbortSignal) => {
-    const refusal = await askMcpDoor({ url: url ?? "", token: token ?? "" }, { server, tool, arguments: args ?? {} }, signal);
+    const refusal = await askMcpDoor({ url: url ?? "", token: token ?? "" }, { server: server ?? "", tool, arguments: args ?? {} }, signal);
     return refusal === null ? null : { content: [{ type: "text", text: refusal }], isError: true };
   };
 }
