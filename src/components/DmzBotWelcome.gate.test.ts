@@ -50,9 +50,9 @@ it("opens once the welcome is done and a bot has answered, though the app tour w
   expect(opened()).toBe(true);
 });
 
-it("says it has a Chief of Staff's powers, off a team", async () => {
+it("says it can manage the other bots, off a team", async () => {
   await show();
-  expect(document.body.textContent).toContain("Has a Chief of Staff's powers over your bots.");
+  expect(document.body.textContent).toContain("Can manage your other bots.");
 });
 
 it("claims the launch when it opens, so the Cloud Pro popup and the updates question wait for a later one", async () => {

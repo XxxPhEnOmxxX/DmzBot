@@ -407,7 +407,7 @@ describe("whom the bots of different groups reach, and a group's coordinator", (
 describe("a group's computer on its page", () => {
   it("gives a free computer to the group after a yes", async () => {
     serve(view(), [
-      { match: "/api/team-computers", method: "GET", body: { configured: true, computers: [{ id: "c1", name: "Desk", section: null, state: "idle", held: false }, { id: "c2", name: "Taken", section: "Ops", state: "idle", held: false }] } },
+      { match: "/api/team-computers", method: "GET", body: { configured: true, computers: [{ id: "c1", name: "Desk", general: false, state: "idle", held: false }, { id: "c2", name: "Taken", section: "Ops", state: "idle", held: false }] } },
       { match: "/api/team-computers/c1", method: "PATCH", body: { ok: true } },
     ]);
     await mount();
