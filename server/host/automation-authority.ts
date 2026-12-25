@@ -128,6 +128,8 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
     /** Restored routines that wait for their authors (team-backup.ts). */
     awaiting(items: readonly AutomationItem[], kind: AutomationKind = "routine"): void { tell(items.map((item) => about(kind, item, "awaiting-author"))); },
     register(source: AutomationSource): void { sources.push(source); },
+    /** Every automation the sources have. */
+    items: (): { kind: AutomationKind; item: AutomationItem }[] => sources.flatMap((source) => source.list().map((item) => ({ kind: source.kind, item }))),
     blocked,
     /** Running it, or reading its address, is its author's, or someone's who could take it over. It stays the author's. */
     mayFire(kind: AutomationKind, item: AutomationItem & { botId: string }, by: Editor | undefined): void {
