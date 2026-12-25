@@ -33,7 +33,7 @@ describe("the guard", () => {
     const save = () => writeFileAtomic(join(dir, "saved.json"), "{}");
     const insert = () => db.prepare("INSERT INTO settings (key, value) VALUES (?, ?)").run(String(Math.random()), "1");
     await expect(during("GET", save)).rejects.toThrow("GET wrote");
-    await expect(during("GET", insert)).rejects.toThrow("GET wrote: /api/identity/people/:id -> identity.db INSERT INTO settings");
+    await expect(during("GET", insert)).rejects.toThrow("GET wrote: /api/identity/:id/:id -> identity.db INSERT INTO settings");
     await during("POST", () => { save(); insert(); });
     save();
     db.close();
@@ -54,7 +54,7 @@ describe("the guard", () => {
     const save = () => writeFileAtomic(join(dir, "saved.json"), "{}");
     const insert = () => db.prepare("INSERT INTO settings (key, value) VALUES (?, ?)").run(String(Math.random()), "1");
     await during("GET", () => withWritePurpose("own-dmzbot", save));
-    await expect(during("GET", () => withWritePurpose("own-dmzbot", insert))).rejects.toThrow("GET wrote: /api/identity/people/:id -> identity.db INSERT INTO settings");
+    await expect(during("GET", () => withWritePurpose("own-dmzbot", insert))).rejects.toThrow("GET wrote: /api/identity/:id/:id -> identity.db INSERT INTO settings");
     await expect(during("GET", save), "outside the purpose").rejects.toThrow("GET wrote");
     await expect(during("GET", () => { withWritePurpose("own-dmzbot", () => {}); save(); }), "the purpose ends with the call").rejects.toThrow("GET wrote");
     db.close();
@@ -66,7 +66,7 @@ describe("the guard", () => {
     const save = () => writeFileAtomic(join(dir, "synthetic-name.json"), "{}");
     await during("GET", save);
     await during("GET", save);
-    expect(warn.mock.calls).toEqual([["GET wrote: /api/identity/people/:id -> a file"]]);
+    expect(warn.mock.calls).toEqual([["GET wrote: /api/identity/:id/:id -> a file"]]);
   });
 });
 
