@@ -578,3 +578,23 @@ describe("moving a whole group inside another", () => {
   });
 });
 
+
+describe("bots in no group", () => {
+  const offered = () => [...host.querySelectorAll("button")].map((button) => button.textContent).filter((text) => text?.includes("General"));
+
+  it("gives who manages bots their shared instructions and memory, outside any department card", async () => {
+    serve(view(), [me(["bots.manage"]), { match: /\/api\/section-context/, method: "GET", body: { section: "", label: "General", text: "Open at nine.", updatedAt: 1, maxBytes: 24_000 } }]);
+    await mount();
+    expect(offered()).toEqual(["Edit General shared instructions", "Open General memory"]);
+
+    await click([...host.querySelectorAll("button")].find((button) => button.textContent === "Edit General shared instructions")!);
+    expect(sent.some((call) => call.path === "/api/section-context?section=")).toBe(true);
+    expect(document.body.querySelector("textarea")?.value).toBe("Open at nine.");
+  });
+
+  it("shows nothing of it to anyone else", async () => {
+    serve(view(), [me([])]);
+    await mount();
+    expect(offered()).toEqual([]);
+  });
+});

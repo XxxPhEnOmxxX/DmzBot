@@ -11139,6 +11139,8 @@
   "serverError.agents.invalidDestination": "{destination} não é um destino público da internet. Use um nome como api.exemplo.com, *.exemplo.com ou um endereço público.",
   "settings.page.groups": "Grupos",
   "org.new": "Novo grupo",
+  "org.ungrouped": "Bots sem grupo",
+  "org.ungroupedMemory": "Abrir a memória Geral",
   "org.newerVersion": "Isto mudou enquanto você editava. O que você digitou foi mantido, e salvar substitui a versão mais nova.",
   "org.openRoom": "Abrir sala",
   "org.openRoomHint": "Quem entrar no grupo depois lê todo o histórico da sala.",
