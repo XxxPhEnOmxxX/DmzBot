@@ -12,6 +12,7 @@ import { ORG_LIMITS, type Org } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { createOrgSetupRequests } from "../org-setup-requests.ts";
 import { personKey } from "../person-key.ts";
+import { teamBackupStructure } from "../team-backup-structure.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import { permissionRefusal } from "../identity/trust-fields.ts";
 import type { NewBotUnit } from "../routes/bots-create.ts";
@@ -296,13 +297,16 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
         id: unit.id,
         name: unit.name,
         /** Moves the imported bots in, once they are all here. */
-        take(botIds: readonly string[]): void {
+        take(botIds: readonly string[], agreed: { context?: string; coordinator?: string }): void {
           host.setPerson(person, unit.id, deps.identity.people.byKey(person)!.id, "responsible");
           for (const botId of botIds) {
             const bot = deps.store().bot(botId)!;
             host.moveBot(person, bot, unit.id, bot.unitId ?? null);
             place(botId, { unitId: unit.id, subgroups: false });
           }
+          // Only what the person read and sent back (ADR 0033).
+          if (agreed.context !== undefined) host.setContext(person, unit.id, agreed.context);
+          if (agreed.coordinator !== undefined) host.setCoordinator(person, unit.id, agreed.coordinator);
           changed();
         },
         /** The import failed: the group leaves as it was born, nobody having reached it meanwhile. */
@@ -311,6 +315,29 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
           changed();
         },
       };
+    };
+  };
+
+  /** The groups a team backup carries and restores (2026-12-13-11 R1c): only for who may change the structure. */
+  const backupStructure = (auth: RequestAuth) => {
+    if (auth.kind !== "session" || !may(auth, "org.manage")) return null;
+    const person = personKey(auth.session);
+    const structure = teamBackupStructure({
+      host, person, personId: deps.identity.people.byKey(person)!.id,
+      bot: (id) => deps.store().bot(id),
+      place(botId, unitId, subgroups) {
+        const bot = deps.store().bot(botId)!;
+        host.moveBot(person, bot, unitId, bot.unitId ?? null);
+        place(botId, { unitId, subgroups });
+      },
+    });
+    return {
+      read: structure.read,
+      write(...args: Parameters<typeof structure.write>) {
+        const answersFor = structure.write(...args);
+        changed();
+        return answersFor;
+      },
     };
   };
 
@@ -325,6 +352,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   return {
     peerGroup,
     templateGroup,
+    backupStructure,
     newBot,
     /** Once, when everything that listens to the releases is up: from here on, a change of group is news. */
     settleReleases,

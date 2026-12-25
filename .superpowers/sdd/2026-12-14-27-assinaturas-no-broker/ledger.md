@@ -18,7 +18,7 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-provedores-pelo-b
 | F7, IA recusada visível | por fazer | | |
 | F8, Claude por token | espera a E2 | | |
 | F9, plano ChatGPT | espera a E1 | | |
-| F10, tela do provedor | por fazer | | |
+| F10, tela do provedor | entregue ao orquestrador; sozinha sobre a main | | |
 | F12, ligar | por fazer | | |
 | F13, retiradas | por fazer (Q832) | | |
 | F14, fechamento | por fazer | | |
