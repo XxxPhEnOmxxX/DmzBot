@@ -24,6 +24,8 @@ const CLASSES = ["send-pay", "write", "delete", "grant-access"] as const;
 const NONE: Mandate = { classes: [], native: "refused", outside: "refuse" };
 const mandate = (more: Partial<Mandate> = {}): Mandate => ({ ...NONE, ...more });
 
+const LINKED = ["stock", "other"].map((id) => ({ id, name: id }));
+
 function setup(over: Partial<MandateDeps> = {}, at = ++files) {
   const items = new Map<string, AutomationItem>([["r1", { id: "r1", name: "Digest", botId: "bot", createdBy: MARCOS, enabled: true }]]);
   const permissions = new Map<string, Set<Permission>>([[MARCOS, new Set(["routines.create", "bots.trust", "mandate.own"])], [ANA, new Set(["routines.create", "mandate.own"])]]);
@@ -56,6 +58,7 @@ function setup(over: Partial<MandateDeps> = {}, at = ++files) {
     refused: (turn, run, cls, tool) => { refused.push({ generation: turn.generation, ...run, cls, tool }); },
     waiting: (person, news) => { waiting.push({ person, ...news }); },
     personId: (key) => `id-${key.slice(2, 3)}`,
+    peersOf: () => LINKED,
     audit: (entry) => { audits.push(entry); },
     ...over,
   });
@@ -434,15 +437,12 @@ describe("the named extension points", () => {
 });
 
 describe("asking another agent through a link (2026-12-13-14 L8)", () => {
-  const stock = { id: "stock", name: "Stock", groupId: "ops" };
+  const stock = { id: "stock", name: "Stock" };
   const asks = (mayAsk: Mandate["mayAsk"]) => mandate({ mayAsk });
 
-  it.each([
-    ["the bot is named", [{ kind: "bot" as const, id: "stock" }]],
-    ["its group is named", [{ kind: "group" as const, id: "ops" }]],
-  ])("is allowed when %s", (_name, mayAsk) => {
+  it("is allowed when the bot is named", () => {
     const { mandates } = setup();
-    mandates.give("r1", asks(mayAsk), marcos);
+    mandates.give("r1", asks([{ kind: "bot", id: "stock" }]), marcos);
     expect(mandates.askPeer(turn(), stock)).toEqual({ kind: "allow" });
   });
 
@@ -459,6 +459,18 @@ describe("asking another agent through a link (2026-12-13-14 L8)", () => {
     permissions.set(MARCOS, new Set(["routines.create", "bots.trust"]));
     mandates.registerLinkSource(() => ({ kind: "link", id: "l1" }));
     expect(mandates.askPeer(turn(), stock)).toMatchObject({ reason: "outside-link" });
+  });
+
+  it("offers the agents its bot has a link to, and takes no other new name", () => {
+    const { mandates } = setup({ peersOf: (bots) => (bots.includes("bot") ? [{ id: "stock", name: "Stock" }] : []) });
+    expect(mandates.able("r1").peers).toEqual([{ id: "stock", name: "Stock" }]);
+    expect(() => mandates.give("r1", asks([{ kind: "bot", id: "payroll" }]), marcos)).toThrow(/link to/);
+    expect(() => mandates.give("r1", asks([{ kind: "group", id: "ops" }]), marcos)).toThrow(/link to/);
+    mandates.give("r1", asks([{ kind: "bot", id: "stock" }]), marcos);
+    // One already saved stays, though its link is gone.
+    const gone = setup({ peersOf: () => [] }, files);
+    gone.mandates.give("r1", { ...asks([{ kind: "bot", id: "stock" }]), classes: ["write"] }, marcos);
+    expect(gone.mandates.get("r1")?.mayAsk).toEqual([{ kind: "bot", id: "stock" }]);
   });
 
   it("naming whom to ask takes what giving a class takes, and nothing nobody watches adds a name", () => {
@@ -501,7 +513,7 @@ describe("what the responsible may give", () => {
 
   it("follows their permissions and the bot's rules", () => {
     const { mandates, permissions } = setup({ botAsksBeforeSending: () => true });
-    expect(mandates.able("r1")).toEqual({ classes: true, native: true, botAsksFirst: true, wait: true, pages: false });
+    expect(mandates.able("r1")).toMatchObject({ classes: true, native: true, botAsksFirst: true, wait: true, pages: false });
     permissions.set(MARCOS, new Set(["routines.create"]));
     expect(mandates.able("r1")).toMatchObject({ classes: false, native: false });
   });

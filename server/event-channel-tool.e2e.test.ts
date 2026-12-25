@@ -7,6 +7,9 @@ import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../shared/event-channel.ts";
+import { linkRecord } from "./agent-links/fixtures.ts";
+import { agentLinkStore } from "./identity/agent-links.ts";
+import { createPeopleDirectory } from "./identity/people-directory.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
@@ -28,6 +31,7 @@ const post = (route: string, token: string) => async (body: object) => {
   return { status: response.status, body: await response.json() as { text?: string; error?: string; [field: string]: unknown } };
 };
 let token = "";
+const threadOfTurn = () => (JSON.parse(readFileSync(dumped, "utf8")) as { cwd: string }).cwd.split("/").pop()!;
 const turnSaying = (words: string) => until(() => {
   const dump = JSON.parse(readFileSync(dumped, "utf8")), content = dump.prompt?.message?.content;
   const prompt = Array.isArray(content) ? content.map((block: { text?: string }) => block.text ?? "").join("\n") : String(content ?? "");
@@ -86,6 +90,9 @@ it("makes a channel, tries it, has it turned on by a person, and is woken by it"
   await settled();
   finish(false);
 
+  // The event's turn may ask another agent through a link only once the channel's mandate names it (2026-12-13-14 L8).
+  const stock = ((await ok("POST", "/api/bots", { name: "Stock", visibility: { people: [] } })).bot as { id: string }).id;
+  server.database((db) => { const by = createPeopleDirectory(db).everyone()[0]!.id; agentLinkStore(db).insert(linkRecord({ id: "support-stock", from: { kind: "bot", id: bot.id }, to: { kind: "bot", id: stock }, requestedBy: by, grantedBy: by })); });
   await ok("PUT", `/api/automations/${id}/mandate`, { classes: ["write"], native: "refused", outside: "refuse" }); // the channel's own rule still refuses
   const { secret } = await ok("GET", `/api/event-channels/${id}/address`) as { secret: string };
   expect((await fetch(`http://127.0.0.1:${port() + 1}/hooks/${id}`, { method: "POST", headers: { "x-dmzbot-secret": secret, "content-type": "application/json" }, body: JSON.stringify(event("e1", "mango-1")) })).status).toBe(202);
@@ -93,5 +100,20 @@ it("makes a channel, tries it, has it turned on by a person, and is woken by it"
   expect((await woken({ action: "read", channel_id: id })).status).toBe(200);
   for (const body of [{ action: "pause", channel_id: id }, { action: "change", channel_id: id, revision: 1, edits: [{ set: "gather", options: { ms: 1 } }] }]) expect((await woken(body)).status).toBe(403);
   expect((await ok("GET", `/api/event-channels/${id}`)).channel).toMatchObject({ state: "on", revision: 1 });
+  const wokenToken = token, ask = () => post("/api/internal/coordinate-bots", wokenToken)({ fromBotId: bot.id, fromThreadId: threadOfTurn(), botIds: [stock], message: "count the crates", consult: true });
+  expect((await ask()).status).toBeGreaterThanOrEqual(400);
+  await ok("PUT", `/api/automations/${id}/mandate`, { classes: ["write"], native: "refused", outside: "refuse", mayAsk: [{ kind: "bot", id: stock }] });
+  const allowed = await ask();
+  expect(allowed.status, JSON.stringify(allowed.body)).toBe(200);
+  // The run goes on with the answer: the other agent finishes and the asking conversation is resumed with it.
+  const runThread = threadOfTurn();
+  finish(true);
+  await until(async () => {
+    const lines = JSON.stringify((await ok("GET", `/api/threads/${runThread}/messages`)).messages);
+    expect(lines).toContain('"phase":"result"');
+  });
+  expect((await ok("GET", `/api/automations/${id}/activity`)).events).toEqual(expect.arrayContaining([
+    expect.objectContaining({ type: "mandate-refused", reason: "outside-mandate", source: "Stock" }), expect.objectContaining({ type: "peer-asked", source: "Stock" }),
+  ]));
   expect(JSON.stringify(await ok("GET", `/api/threads/${bot.threadId}/messages`)) + server.output()).not.toContain(secret);
 }, 180_000);

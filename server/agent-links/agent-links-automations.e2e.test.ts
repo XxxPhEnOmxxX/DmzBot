@@ -1,7 +1,7 @@
 // Two agents that work alone asking each other through a link (2026-12-13-14 L8, the spec's story c), on a real server
 // with a fake engine: a run asks another agent only with a link and a mandate that names it; without either it is
 // refused, noted on the automation and its responsible told once, and no card is opened for anyone.
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -61,9 +61,12 @@ beforeAll(async () => {
 }, 180_000);
 afterAll(async () => { await server?.stop(); await removeTempDir(folder); });
 
-const link = () => server.database((db) => agentLinkStore(db).insert(linkRecord({
-  id: "purchases-stock", from: { kind: "bot", id: purchases }, to: { kind: "bot", id: stock }, can: ["ask"], requestedBy: ownerId, grantedBy: ownerId,
-})));
+const link = (over: Parameters<typeof linkRecord>[0] = {}) => server.database((db) => {
+  const store = agentLinkStore(db);
+  const record = linkRecord({ id: "purchases-stock", from: { kind: "bot", id: purchases }, to: { kind: "bot", id: stock }, can: ["ask"], requestedBy: ownerId, grantedBy: ownerId, ...over });
+  if (store.get(record.id)) store.save(record);
+  else store.insert(record);
+});
 
 describe("an automation asking another agent", () => {
   let routine: string, webhook: string;
@@ -72,15 +75,32 @@ describe("an automation asking another agent", () => {
     routine = (made.body.routine as { id: string }).id;
     const hook = await server.answer("POST", "/api/webhooks", owner, {}, { name: "Events", prompt: "Work on events.", botId: purchases });
     webhook = (hook.body.webhook as { id: string }).id;
-  });
+    const email = ((await server.answer("GET", "/api/identity/me", owner)).body.person as { email: string }).email;
+    const key = ((await server.answer("GET", "/api/team/people", owner)).body.people as { key: string; email: string }[]).find((one) => one.email === email)!.key;
+    const now = Date.now(), trigger = {
+      id: "app-mail", name: "Mail", prompt: "Work on mail.", botId: purchases, runOn: "computer", enabled: true, app: "gmail", appName: "Gmail",
+      event: "GMAIL_NEW_GMAIL_MESSAGE", eventName: "New message", delivery: "instant", accountId: "account", config: {}, remote: { state: "error", error: "no event service here" },
+      createdBy: key, received: 0, filtered: 0, createdAt: now, updatedAt: now,
+    };
+    await server.restart((dataDir) => writeFileSync(join(dataDir, "app-triggers.json"), JSON.stringify({ version: 1, pollerId: "poller-0000000001", cursor: 0, triggers: [trigger], attempts: [] })));
+  }, 60_000);
   const runs = () => [
     ["routine", () => routine, () => server.answer("POST", `/api/routines/${routine}/run`, owner), "Work on orders."],
     ["webhook", () => webhook, () => server.answer("POST", `/api/webhooks/${webhook}/test`, owner, {}, { note: "an order" }), "Work on events."],
+    ["app event", () => "app-mail", () => server.answer("POST", "/api/app-triggers/app-mail/test", owner, {}, {}), "Work on mail."],
   ] as const;
 
-  it("is refused without a link, though its mandate names the agent, and told once", async () => {
+  it("names an agent only while its bot has a link to it", async () => {
+    const answer = await server.answer("PUT", `/api/automations/${routine}/mandate`, owner, {}, { classes: [], native: "refused", outside: "refuse", mayAsk: [{ kind: "bot", id: stock }] });
+    expect(answer.status).toBe(403);
+    link();
+    expect((await server.answer("GET", `/api/automations/${routine}/mandate`, owner)).body.able).toMatchObject({ peers: [{ id: stock, name: "Stock" }] });
+    for (const [, id] of runs()) await give(id(), true);
+  });
+
+  it("is refused once the link ends, though its mandate names the agent, and told once", async () => {
+    link({ state: "ended", endedAt: Date.now() });
     for (const [name, id, start, marker] of runs()) {
-      await give(id(), true);
       const before = await notices();
       const { first, again } = await runAsks(start, marker);
       expect(first.status, name).toBeGreaterThanOrEqual(400);
@@ -91,7 +111,7 @@ describe("an automation asking another agent", () => {
   }, 180_000);
 
   it("is refused with a link when the mandate does not name the agent", async () => {
-    link();
+    link({ state: "active" });
     for (const [name, id, start, marker] of runs()) {
       await give(id(), false);
       const { first } = await runAsks(start, marker);

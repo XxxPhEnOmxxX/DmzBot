@@ -11397,7 +11397,11 @@
       "agentLinks.outsideNote": "1c9b62ec4856dc89fd0d8177060b05482d6eb834a023a5c6a29f805718abe405",
       "agentLinks.outsideApi": "b5b9a30456382cbc64dcd0eaeafa131023151f5d5d8993a67b4fe8ca7d44cf50",
       "agentLinks.outsideStopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b",
-      "server.automations.peerNotice": "5b508e9bc5bc3ccab0b54b2f0413993a5bd872a11e773a0f33d131cb5ab21798"
+      "server.automations.peerNotice": "5b508e9bc5bc3ccab0b54b2f0413993a5bd872a11e773a0f33d131cb5ab21798",
+      "automations.mandate.mayAsk": "324b33eb7f32f8f907bfcbaab03a1508a14fce17d0ae97bab846e6db409b360c",
+      "automations.mandate.mayAskWhy": "896cd3a219b983b4355fc1c65b146985ee99477f38dd203e9528845e878ebe97",
+      "server.automations.mandate.mayAsk": "c3b1b29b9980ad905b508a91229f62f1c64ece032bfaba6ee0f58929110bb211",
+      "automations.event.peer-asked": "629f8e22bf69c2a4888d8b996dd85e7372563de02a6a9779eac476bc75fbcccc"
     }
   }
 }

@@ -359,6 +359,11 @@ describe("an automation asks through a link only when its mandate names the othe
     expect(alone({ links: [] }).hasLink(sales, payroll, "shared")).toBe(false);
   });
 
+  it("lists whom a bot could name: only the agents a link alone reaches", () => {
+    expect(alone().linkable(sales, bots).map((bot) => bot.id)).toEqual(["payroll"]);
+    expect(alone({ links: [] }).linkable(sales, bots)).toEqual([]);
+  });
+
   it("never passes on from a conversation that answers a link", () => {
     const onward = link({ id: "n", from: { kind: "bot", id: "payroll" }, to: { kind: "bot", id: "stock" }, grantedBy: "gina" });
     const reach = alone({ links: [toPayroll, onward], mayAsk: ["stock"] });
