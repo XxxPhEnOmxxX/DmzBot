@@ -649,7 +649,8 @@ const SUBJECT_MEMORY_NOTE =
 export const isSubjectLayer = (id: string): boolean => audienceSubject(layerAudience(id)) !== null;
 
 /** `noWrites`: the bot's tool selection leaves out memory_update, so no way of writing memory is offered. */
-type MemoryPromptOptions = { managedWrites?: boolean; fileTools?: boolean; enabled?: boolean; noWrites?: boolean };
+/** `topics: false`: the turn can open no topic note, so their names stay out. */
+type MemoryPromptOptions = { managedWrites?: boolean; fileTools?: boolean; enabled?: boolean; noWrites?: boolean; topics?: false };
 
 const memoryReadOnly = (opts: MemoryPromptOptions): boolean => Boolean(opts.noWrites) || (opts.fileTools === false && !opts.managedWrites);
 
@@ -676,7 +677,7 @@ export function memoryRulesPrompt(botId: string, opts: MemoryPromptOptions = {})
 export function memoryNotesPrompt(botId: string, opts: MemoryPromptOptions = {}): string {
   if (opts.enabled === false) return "";
   const memory = loadMemory(botId);
-  const index = topicIndexBlock(botId, opts.fileTools !== false);
+  const index = opts.topics === false ? "" : topicIndexBlock(botId, opts.fileTools !== false);
   if (memoryReadOnly(opts)) {
     const lead = " Your saved memory is supplied as context; this turn has no memory editing tools.";
     if (!memory) return opts.noWrites ? index : "";

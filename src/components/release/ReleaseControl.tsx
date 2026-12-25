@@ -5,11 +5,15 @@ import { t } from "@/lib/i18n";
 import { saveRelease, useResourceGrants, type ReleaseChoice, type ReleaseState } from "@/lib/resource-grants";
 import { useStoreSelector } from "@/state/store-select";
 import type { ResourceKey } from "../../../shared/resource-grants";
-import { choiceOf, ReleaseChoiceFields } from "./ReleaseChoice";
+import { choiceOf, ReleaseChoiceFields, useGroups } from "./ReleaseChoice";
 
-export function releaseSummary(state: ReleaseState | undefined, bots: ReadonlyArray<{ id: string; name: string }>): string {
+export function releaseSummary(state: ReleaseState | undefined, bots: ReadonlyArray<{ id: string; name: string }>, groups: ReadonlyArray<{ id: string; name: string }> = []): string {
   if (state?.all) return t("release.usedByAll");
-  const named = state?.bots.length ?? 0;
+  const named = state?.bots.length ?? 0, grouped = state?.groups?.length ?? 0;
+  if (grouped) {
+    const sole = grouped === 1 && !named ? groups.find((group) => group.id === state!.groups![0]) : undefined;
+    return sole ? t("release.usedByGroup", { name: sole.name }) : t("release.usedByMixed", { bots: named, groups: grouped });
+  }
   if (named === 0) return t("release.usedByNone");
   const only = named === 1 ? bots.find((bot) => bot.id === state!.bots[0]) : undefined;
   return only ? t("release.usedByOne", { name: only.name }) : t("release.usedByCount", { count: named });
@@ -19,6 +23,7 @@ export function ReleaseControl({ resource, name }: { resource: ResourceKey; name
   const { grants, error: unread, refresh } = useResourceGrants();
   const everyBot = useStoreSelector((state) => state.bots) ?? [];
   const bots = everyBot.filter((bot) => !bot.hidden);
+  const groups = useGroups();
   const [draft, setDraft] = useState<ReleaseChoice | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +57,7 @@ export function ReleaseControl({ resource, name }: { resource: ResourceKey; name
   return (
     <div data-release={resource} className="mt-1.5 min-w-0">
       <div className="flex min-w-0 items-center gap-2 text-[12px] leading-5 text-ink-secondary">
-        <span className="min-w-0 truncate">{releaseSummary(state, everyBot)}</span>
+        <span className="min-w-0 truncate">{releaseSummary(state, everyBot, groups)}</span>
         <button type="button" aria-expanded={draft !== null} aria-controls={panel} aria-label={t("release.changeAria", { name })}
           onClick={() => { setError(null); setNextTurn(false); setDraft((current) => (current ? null : choiceOf(state))); }}
           className="ms-auto shrink-0 rounded-full px-2 text-[12px] font-medium leading-5 text-accent-text transition-colors hover:bg-raised-hover">

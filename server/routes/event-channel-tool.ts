@@ -37,13 +37,15 @@ export interface EventChannelToolTurn {
   /** Whether it is still running. */
   active(): boolean;
   readBody(): Promise<unknown>;
+  /** What the channel may do by itself (host/mandate-choice.ts). */
+  mandate?: { said(channel: string, chosen: unknown): string; of(channel: string): unknown };
 }
 
 const shape = z.strictObject({
   action: z.enum(["guide", "list", "read", "change", "test", "sample", "turn_on", "pause", "delete"]),
   topic: z.string().optional(), channel_id: z.string().optional(), revision: z.number().int().optional(),
   edits: z.array(z.unknown()).optional(), events: z.array(z.unknown()).max(MAX_TESTED).optional(),
-  mode: z.enum(["collect", "watch", "on", "channel", "history"]).optional(),
+  mode: z.enum(["collect", "watch", "on", "channel", "history"]).optional(), mandate: z.unknown().optional(),
 });
 
 class Refused extends Error {
@@ -167,7 +169,7 @@ export function createEventChannelTool({ channels, requests, views, cards, depar
       }
       case "read": {
         const channel = needed(), { slots: told, requests: waiting, unit: owner, ...view } = views.view(who, channel);
-        return hide(JSON.stringify({ ...view, ...(owner ? { unit: owner.name } : {}), waitingForAnswer: waiting.length, slots: named(channel.slots, told), flow: channel.flow }), channel);
+        return hide(JSON.stringify({ ...view, ...(owner ? { unit: owner.name } : {}), mandate: turn.mandate?.of(channel.id), waitingForAnswer: waiting.length, slots: named(channel.slots, told), flow: channel.flow }), channel);
       }
       case "sample": {
         if (events.length) return JSON.stringify(examples().map((event) => { try { return sampleOf(JSON.parse(bodyOf(event))); } catch { throw new Refused(400, "An example in events is not JSON."); } }).reduce((one: Sample, other) => joinSamples(one, other)));
@@ -204,8 +206,10 @@ export function createEventChannelTool({ channels, requests, views, cards, depar
         const channel = needed(), { mode } = sent;
         changes(channel);
         if (mode !== "collect" && mode !== "watch" && mode !== "on") throw new Refused(400, "action=turn_on needs mode: collect, watch or on.");
-        const revision = at(channel);
-        return told(await cards.ask(asker, channel.id, { turnOn: mode }, () => requests.turnOn(asker, channel.id, revision, mode)), "Done, without a card: a person had approved this channel before.");
+        const revision = at(channel), chosen = () => turn.mandate?.said(channel.id, sent.mandate) ?? "";
+        if (sent.mandate !== undefined && channel.state === mode) return chosen();
+        const answer = told(await cards.ask(asker, channel.id, { turnOn: mode }, () => requests.turnOn(asker, channel.id, revision, mode)), "Done, without a card: a person had approved this channel before.");
+        return [answer, chosen()].filter(Boolean).join("\n");
       }
       case "pause": {
         const channel = needed();

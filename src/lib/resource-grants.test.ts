@@ -30,6 +30,14 @@ describe("who may use each resource, on the screens", () => {
     expect(releasedTo(grants, "mcp:erp", "a")).toBe(false);
   });
 
+  it("counts a bot the server says gets it through a group", async () => {
+    answers.next = [{ grants: {} }, { resource: "mcp:crm", all: false, bots: [], groups: ["g"], through: ["b"] }];
+    await loadGrants();
+    await saveRelease("mcp:crm", { scope: "bots", bots: [], groups: ["g"] });
+    expect(releasedTo(snapshotGrants().grants, "mcp:crm", "b")).toBe(true);
+    expect(snapshotGrants().grants!["mcp:crm"]).toMatchObject({ groups: ["g"], through: ["b"] });
+  });
+
   it("sends the choice, keeps what the server answered and passes on when a withdrawal takes effect", async () => {
     answers.next = [{ grants: {} }, { resource: "mcp:crm", all: false, bots: ["a"], takesEffect: "next-turn" }];
     await loadGrants();

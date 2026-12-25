@@ -151,10 +151,10 @@ export function useAppGrants({ status, emailConnected, inventoryReady }: { statu
   /** Releases as chosen, then turns the app on in the bots that just got it and have it off in their own lists. */
   const done = async (choice: ReleaseChoice) => {
     if (!changing) return;
-    await saveRelease(appResourceOf(changing), choice);
+    const { through = [] } = await saveRelease(appResourceOf(changing), choice);
     const question = asked.current?.slug === changing ? asked.current : null;
     const fromBot = question?.fromBot ?? null;
-    const released = choice.scope === "all" ? bots : choice.scope === "bots" ? bots.filter((bot) => choice.bots.includes(bot.id)) : [];
+    const released = choice.scope === "all" ? bots : choice.scope === "bots" ? bots.filter((bot) => choice.bots.includes(bot.id) || through.includes(bot.id)) : [];
     let using = 0;
     for (const bot of released) {
       if (botAppScope(bot, changing) !== null) using += 1;

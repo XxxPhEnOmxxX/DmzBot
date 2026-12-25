@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, Plus } from "lucide-react";
 
+import { GroupLinks } from "@/components/agent-links/GroupLinks";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DataList, type DataListRow } from "@/components/DataList";
 import { Select } from "@/components/Select";
@@ -10,13 +11,18 @@ import { Segmented, SettingsEmptyRow, SettingsGroup, SettingsRows } from "@/comp
 import { TextField } from "@/components/TextField";
 import { t } from "@/lib/i18n";
 import { useOrgChanges } from "@/lib/org-events";
-import { archiveUnit, changeUnit, createUnit, loadOrg, orgErrorText, removePerson, setPerson, setReach, type UnitDraft } from "@/lib/org-api";
+import { archiveUnit, changeUnit, createUnit, loadGroupGains, loadOrg, orgErrorText, removePerson, setPerson, setReach, type UnitDraft } from "@/lib/org-api";
 import type { OrgReach, OrgRole, OrgUnitView, OrgView } from "../../shared/org";
 import { GroupBots, GroupCoordinator } from "./BotGroups";
+import { GroupComputer } from "./GroupComputer";
 import { GroupContext } from "./GroupContext";
 import { GroupMemory } from "./GroupMemory";
 import { GroupPause } from "./GroupPause";
+import { GroupResources } from "./GroupResources";
 import { GroupSkills } from "./GroupSkills";
+import { GroupTemplate } from "./GroupTemplate";
+import { GroupDefaults } from "./GroupDefaults";
+import { OpenRoom } from "./GroupRoom";
 import type { Result } from "./identity-api";
 
 /** The `open` value for a group that does not exist yet. */
@@ -136,6 +142,8 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** What the group's bots would get by the move being saved; asked about before it is. */
+  const [gaining, setGaining] = useState<string[] | null>(null);
   const changed = keys(saved).some((key) => saved[key] !== draft[key]);
   const run = async (send: () => Promise<Result<unknown>>, after = onChanged) => {
     setBusy(true);
@@ -144,6 +152,17 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
     setBusy(false);
     if (!result.ok) return setError(orgErrorText(result.refusal));
     await after();
+  };
+  const save = () => run(() => (unit ? changeUnit(unit.id, draft) : createUnit(draft)), unit ? onChanged : onGone);
+  const submit = async () => {
+    if (!unit || !draft.parentId || draft.parentId === saved.parentId) return save();
+    setBusy(true);
+    setError(null);
+    const result = await loadGroupGains(unit.id, draft.parentId);
+    setBusy(false);
+    // A question that could not name what the move brings is not asked, and nothing moves.
+    if (!result.ok) return setError(orgErrorText(result.refusal));
+    if (result.data.gains.length) setGaining(result.data.gains); else await save();
   };
   const away = unit ? below(view.units, unit.id) : new Set<string>();
   const people = unit?.people;
@@ -178,6 +197,7 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
     </div>
     {error && <p role="alert" className="px-4 text-[13px] text-danger">{error}</p>}
     {overtaken && changed && <p role="status" className="px-4 text-[13px] text-warning">{t("org.newerVersion")}</p>}
+    {unit?.room && <OpenRoom unitId={unit.id} />}
 
     {view.structure && (
       <SettingsGroup block="group">
@@ -185,7 +205,7 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
           <form className="flex flex-col gap-3 px-4 py-3" onSubmit={(event) => {
             event.preventDefault();
             if (!draft.name.trim() || busy) return;
-            void run(() => (unit ? changeUnit(unit.id, draft) : createUnit(draft)), unit ? onChanged : onGone);
+            void submit();
           }}>
             <TextField label={t("org.name")} value={draft.name} onChange={(name) => setDraft({ ...draft, name })} maxLength={80} required />
             <TextField label={t("org.label")} help={t("org.labelHelp")} value={draft.label} onChange={(label) => setDraft({ ...draft, label })} maxLength={40} />
@@ -238,12 +258,22 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
     {unit && <GroupBots view={view} unit={unit} onChanged={onChanged} />}
 
     {unit && <GroupCoordinator view={view} unit={unit} onChanged={onChanged} />}
+    {unit?.manages && <GroupLinks key={`links-${unit.id}`} unitId={unit.id} units={view.units} />}
+
+    {unit && <GroupResources key={`resources-${unit.id}`} units={view.units} unit={unit} />}
 
     {unit?.manages && <GroupContext key={unit.id} unitId={unit.id} />}
     {unit?.manages && <GroupPause key={`pause-${unit.id}`} unitId={unit.id} />}
     {unit?.manages && <GroupMemory key={`memory-${unit.id}`} unitId={unit.id} name={unit.name} />}
+    {unit?.manages && <GroupComputer key={`computer-${unit.id}`} unitId={unit.id} />}
     {unit?.manages && <GroupSkills key={`skills-${unit.id}`} unitId={unit.id} />}
+    {unit?.manages && <GroupTemplate key={`template-${unit.id}`} unitId={unit.id} name={unit.name} />}
+    {unit?.manages && <GroupDefaults key={`defaults-${unit.id}`} unitId={unit.id} />}
 
+    <ConfirmDialog open={gaining !== null} tone="neutral"
+      title={t("org.move.title", { group: unit?.name ?? "", parent: view.units.find((one) => one.id === draft.parentId)?.name ?? "" })}
+      body={<span className="block break-words">{t("org.move.gains", { resources: gaining?.join(", ") ?? "" })}</span>} confirmLabel={t("org.move.confirm")}
+      onCancel={() => setGaining(null)} onConfirm={() => { setGaining(null); void save(); }} />
     <ConfirmDialog open={asking} title={t("org.archiveTitle", { name: unit?.name ?? "" })} body={t("org.archiveBody")} confirmLabel={t("org.archive")}
       onCancel={() => setAsking(false)} onConfirm={() => { setAsking(false); void run(() => archiveUnit(unit!.id), onGone); }} />
   </>;

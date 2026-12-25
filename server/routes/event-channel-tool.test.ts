@@ -52,9 +52,11 @@ function world(responds: Record<string, string[]> = {}) {
     units: () => new Map(UNITS), respondsFor: (who, unit) => (responds[who] ?? []).includes(unit), members: (filling) => ("bots" in filling ? filling.bots : "unit" in filling ? ["a"] : []),
   });
   cleanup.push(async () => { host.close(); await flushDecisionLog(dir); rmSync(dir, { recursive: true, force: true }); });
+  const mandates: unknown[][] = [];
+  const mandate = { said: (id: string, chosen: unknown) => { mandates.push([id, chosen]); return "MANDATE"; }, of: () => ({ classes: ["write"] }) };
   const call = async (body: object, turn: { by?: RequestAuth; outside?: boolean; active?: boolean; thread?: string } = {}) => {
     let sent = { status: 0, body: {} as { text?: string; error?: string } };
-    await host.tool({ person: keyOf(turn.by ?? ana), bot: { id: "a", name: "Ana", color: "red" }, thread: turn.thread ?? "t1", room: false, outside: turn.outside ?? false, active: () => turn.active ?? true, readBody: async () => body })(
+    await host.tool({ person: keyOf(turn.by ?? ana), bot: { id: "a", name: "Ana", color: "red" }, thread: turn.thread ?? "t1", room: false, outside: turn.outside ?? false, active: () => turn.active ?? true, readBody: async () => body, mandate })(
       { path: "/api/internal/event-channel", method: "POST", res: {}, json: (_res: unknown, status: number, answer: object) => { sent = { status, body: answer }; } } as never);
     return { status: sent.status, text: sent.body.text ?? sent.body.error ?? "" };
   };
@@ -65,7 +67,7 @@ function world(responds: Record<string, string[]> = {}) {
   const ask = async (body: object) => { const answer = await call(body); return { ...answer, card: lines.at(-1)?.card }; };
   /** On, by Ana's yes. */
   const on = async (...more: object[]) => { const id = await make(...more); await call({ action: "turn_on", channel_id: id, revision: 1, mode: "on" }); await say("allow"); expect(only().state).toBe("on"); return id; };
-  return { host, lent, lines, parked, trusted, call, only, make, card, say, ask, on, store };
+  return { mandates, host, lent, lines, parked, trusted, call, only, make, card, say, ask, on, store };
 }
 const change = (id: string, revision: number, ...edits: object[]) => ({ action: "change", channel_id: id, revision, edits });
 
@@ -152,6 +154,15 @@ describe("a bot setting up a channel", () => {
 });
 
 describe("the card a change waits on", () => {
+  it("hands the mandate of turn_on over, and alone once the channel is already there", async () => {
+    const one = world(), id = await one.make(), chosen = { classes: ["write"] };
+    expect((await one.call({ action: "turn_on", channel_id: id, revision: 1, mode: "on", mandate: chosen })).text).toMatch(/card[\s\S]*MANDATE/);
+    await one.say("allow");
+    expect((await one.call({ action: "turn_on", channel_id: id, revision: 1, mode: "on", mandate: chosen })).text).toBe("MANDATE");
+    expect(one.mandates).toEqual([[id, chosen], [id, chosen]]);
+    expect((await one.call({ action: "read", channel_id: id })).text).toContain('"mandate":{"classes":["write"]}');
+  });
+
   it("turns the channel on only with a person's yes, who is then its author", async () => {
     const one = world(), id = await one.make(), { text, card } = await one.ask({ action: "turn_on", channel_id: id, revision: 1, mode: "on" });
     expect(text).toMatch(/card/i);

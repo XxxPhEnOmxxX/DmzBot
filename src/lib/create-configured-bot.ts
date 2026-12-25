@@ -34,6 +34,8 @@ export async function createConfiguredBot(
   update: typeof persistBotUpdate = persistBotUpdate,
   visibility?: BotVisibility,
   reportsTo?: string,
+  /** The group the bot is made in; the server checks it before making anything. */
+  unitId?: string,
 ): Promise<{ bot: Bot; warnings: string[]; paused?: true }> {
   const template = await preparedBotTemplate(draft);
   const { chiefOfStaff, managedSections, toolScope, modelSelection, section, avatarId: chosenAvatar, ...look } = template.profile;
@@ -47,7 +49,7 @@ export async function createConfiguredBot(
   const response = await request<{ bot: Bot; paused?: true }>("/api/bots", {
     method: "POST", body: JSON.stringify({ name: profile.name, title: profile.title,
       description: profile.description, ...chosenAi, section: profile.section,
-      useDefaults: false, ...(visibility !== undefined ? { visibility } : {}), ...(reportsTo ? { reportsTo } : {}),
+      useDefaults: false, ...(visibility !== undefined ? { visibility } : {}), ...(reportsTo ? { reportsTo } : {}), ...(unitId ? { unitId } : {}),
       ...(avatarId || setToolScope ? { settings: {
         ...(setToolScope ? { toolScope } : {}), ...(avatarId ? { avatarId } : {}) } } : {}),
       ...(preset ? { preset: preset.id } : {}) }),

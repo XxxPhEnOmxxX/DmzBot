@@ -628,7 +628,7 @@ describe("a bot asking for a public link with publish_page", () => {
     await f.pages.internal({ method: "POST", path: "/api/internal/pages/publish", res: {} as never, botId: "bot-1", threadId: "thread-1", actor: options.actor ?? ANA,
       json: ((_res: unknown, status: number, answer: { text?: string; error?: string }) => { sent.status = status; sent.body = answer; }) as never,
       readBody: async () => ({ path: "other", title: "Proposal", visibility: "public", ...body }), folders: async () => ({ roots: [work] }), post,
-      unattended: () => options.unattended === true, requireActive: () => {}, signal: new AbortController().signal });
+      generation: "g", unattended: () => options.unattended === true, requireActive: () => {}, signal: new AbortController().signal });
     return { ...sent, post };
   }
   async function ready() {

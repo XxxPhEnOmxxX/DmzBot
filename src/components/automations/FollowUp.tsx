@@ -2,23 +2,36 @@
 // person's yes or no, and what was refused. The server says who may answer; this only hides what they may not do.
 import { useRef, useState } from "react";
 
-import { codeText, useFollowUp } from "@/lib/automation-activity";
-import { lastWhen, type Automation } from "@/lib/automations";
+import { codeText, type FollowUp as Followed } from "@/lib/automation-activity";
+import { lastWhen, runLine, type Automation } from "@/lib/automations";
 import { t } from "@/lib/i18n";
-import { useMinuteTick } from "@/lib/minute-tick";
 import { api } from "@/state/store";
-import type { FollowUpPending } from "../../../shared/automation-follow-up";
-import { TakeButton } from "./TakeButton";
+import type { RoutineRun } from "@/lib/routines";
+import type { FollowUpPending, FollowUpResult } from "../../../shared/automation-follow-up";
+import { AUTHORITY_PAUSES, TakeButton } from "./TakeButton";
 
-/** Paused for want of authority; "awaiting-author" is a restored one, which has its own words. */
-const AUTHORITY = new Set(["no-author", "author-inactive", "author-lacks-permission", "author-lacks-access"]);
 const EVENTS_SHOWN = 10;
 /** A tool's name; the route of a refused permission says nothing to a person. */
 const toolName = (tool: string | undefined) => (tool && !tool.includes("/") ? tool : undefined);
 
-export function FollowUp({ automation }: { automation: Automation }) {
-  const minute = useMinuteTick();
-  const { followUp, reload } = useFollowUp(automation.id, [automation.runs, automation.pausedReason, minute]);
+/** The runs their author can't open (Q758): when each ran, how it went and what it answered. */
+export function RunResults({ runs }: { runs: FollowUpResult[] }) {
+  return (
+    <ul className="space-y-2">
+      {runs.map((run) => {
+        const line = runLine({ status: run.status, output: run.answer, scheduledFor: run.at, finishedAt: run.at } as RoutineRun);
+        return (
+          <li key={run.id} data-run-result={run.id} className="px-2 text-[13px]">
+            <p className="text-ink-secondary">{line.when} <span className={line.mark === "✓" ? "text-success" : line.mark === "✗" ? "text-danger" : "text-warning"}>{line.mark}</span></p>
+            <p className="max-h-40 overflow-auto whitespace-pre-wrap break-words text-ink">{run.answer ?? line.text}</p>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function FollowUp({ automation, followUp, reload }: { automation: Automation; followUp: Followed | null; reload(): void }) {
   const [error, setError] = useState("");
   const answering = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -26,7 +39,7 @@ export function FollowUp({ automation }: { automation: Automation }) {
   const { responsible, pendings } = followUp;
   const who = responsible.you ? t("automations.followUp.you") : responsible.name ?? t("automations.followUp.nobody");
   const events = followUp.events.filter((event) => event.type !== "mandate-waiting").slice(0, EVENTS_SHOWN);
-  const paused = automation.pausedReason && AUTHORITY.has(automation.pausedReason) ? automation.pausedReason : null;
+  const paused = automation.pausedReason && AUTHORITY_PAUSES.has(automation.pausedReason) ? automation.pausedReason : null;
 
   const answer = async (pending: FollowUpPending, allow: boolean) => {
     // The ref, not `busy`: a second click before the page has drawn still sees `busy` false.
@@ -44,10 +57,13 @@ export function FollowUp({ automation }: { automation: Automation }) {
     <section data-automation-follow-up="" className="space-y-2.5 text-[13px]">
       <h3 className="text-[12px] font-semibold uppercase tracking-wider text-ink-tertiary">{t("automations.followUp.title")}</h3>
       <p className="text-ink-secondary">{t("automations.followUp.responsible", { name: who })}</p>
+      {followUp.summary && (
+        <p className="text-ink-secondary">{[t("automations.followUp.summaryWaiting", { count: followUp.waiting ?? 0 }), t("automations.followUp.summaryRefused", { count: followUp.refused ?? 0 })].join(" · ")}</p>
+      )}
       {paused && (
         <div className="space-y-1.5 rounded-xl border border-warning/40 bg-warning/10 p-3">
           <p className="text-ink">{codeText("automations.pausedReason", paused)}</p>
-          {!responsible.you && <TakeButton automation={automation} label={t("automations.take.reactivate")} onTaken={reload} />}
+          {!responsible.you && !automation.contentHidden && <TakeButton automation={automation} label={t("automations.take.reactivate")} onTaken={reload} />}
         </div>
       )}
       {pendings.map((pending) => (
