@@ -80,7 +80,8 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
   const openComputer = useOpenComputer(bot);
   const places = usePlaceChoices(bot);
   const showsVault = useShowsBotVault();
-  const links = useBotLinks(bot).links;
+  const agentLinks = useBotLinks(bot);
+  const linkCount = agentLinks.links.length + (agentLinks.outside?.length ?? 0);
   const profileOff = useProfileOff(bot, popup === "capabilities", flushBotPatches);
   const [jobDraft, setJobDraft] = useState<string | null>(null);
   const { patch, approvalMode, engine } = derived;
@@ -325,7 +326,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
           value={enabledApps.length > 0 ? enabledApps.join(", ") : t("botPanel.appsNoneYet")}
           onClick={() => open("apps")}
         />
-        {links.length > 0 && <NavRow data-panel-row="links" icon={Link2} title={t("agentLinks.title")} value={String(links.length)} onClick={() => open("links")} />}
+        {linkCount > 0 && <NavRow data-panel-row="links" icon={Link2} title={t("agentLinks.title")} value={String(linkCount)} onClick={() => open("links")} />}
         <NavRow
           data-panel-row="capabilities"
           icon={Blocks}
