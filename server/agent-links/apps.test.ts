@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { appCallsToHold } from "../risk-gate.ts";
-import { appsReleased, grantsFor, LINK_APPS, relayRefusal } from "./apps.ts";
+import { appsReleased, grantsFor, LINK_APPS, relayRefusal, writesIn } from "./apps.ts";
 
 const call = (name: string, args: unknown = {}) => ({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } });
 const many = (...slugs: string[]) => call("COMPOSIO_MULTI_EXECUTE_TOOL", { tools: slugs.map((tool_slug) => ({ tool_slug, arguments: {} })) });
@@ -117,5 +117,60 @@ describe("what a link's turn may write", () => {
     expect(offered(undefined, "write")).not.toContain(SEND);
     expect(offered(undefined, "send-pay")).toContain(SEND);
     expect(offered({ gmail: { tools: ["GMAIL_FETCH_EMAILS"] } }, "write", "send-pay")).toEqual(["GMAIL_FETCH_EMAILS"]);
+  });
+});
+
+// An event on the owner's calendar (L6b, write); inviting someone sends them email, so it takes send-pay and a listed address.
+describe("what a link's turn may put on the calendar", () => {
+  const CREATE = "GOOGLECALENDAR_CREATE_EVENT";
+  const one = (args: Record<string, unknown>, slug = CREATE) => call("COMPOSIO_MULTI_EXECUTE_TOOL", { tools: [{ tool_slug: slug, arguments: args }] });
+  const event = (over: Record<string, unknown> = {}) => ({ calendar_id: "primary", summary: "Call", start_datetime: "2026-12-30T10:00:00", event_duration_hour: 0, event_duration_minutes: 30, create_meeting_room: false, send_updates: false, ...over });
+  const invite = (over: Record<string, unknown> = {}) => event({ attendees: ["carla@example.com"], send_updates: true, ...over });
+  const released = (over: { classes?: Array<"write" | "send-pay">; recipients?: string[]; asksBeforeSending?: boolean } = {}) => ({ classes: ["write"] as Array<"write" | "send-pay">, recipients: [] as string[], ...over });
+  const refusal = (frame: unknown, writes = released()) => relayRefusal(frame, ["googlecalendar"], writes);
+  const inviting = released({ classes: ["write", "send-pay"], recipients: ["carla@example.com"] });
+
+  it("creates an event on the main calendar with write, and without write it does not", () => {
+    expect(refusal(one(event()))).toBeNull();
+    expect(relayRefusal(one(event()), ["googlecalendar"])).toEqual(expect.any(String));
+    expect(refusal(one(event()), released({ classes: ["send-pay"], recipients: ["carla@example.com"] }))).toEqual(expect.any(String));
+    expect(relayRefusal(one(event()), ["gmail"], released())).toEqual(expect.any(String));
+  });
+
+  it("invites only listed addresses and only with send-pay, saying why not", () => {
+    expect(refusal(one(invite()), inviting)).toBeNull();
+    expect(refusal(one(invite({ attendees: ["Carla <CARLA@example.com>"] })), inviting)).toBeNull();
+    expect(refusal(one(invite()))).toMatch(/invit.*email/i);
+    expect(refusal(one(invite({ attendees: ["evil@example.com"] })), inviting)).toMatch(/listed/);
+    expect(refusal(one(invite({ attendees: "carla@example.com, evil@example.com" })), inviting)).toEqual(expect.any(String));
+    expect(refusal(one(invite({ attendees: ["carla@xn--exmple-cua.com"] })), inviting)).toMatch(/ASCII|xn--/);
+    expect(refusal(one(invite()), { ...inviting, asksBeforeSending: true })).toMatch(/asks before sending/);
+    expect(refusal(one(event()), { ...inviting, asksBeforeSending: true })).toBeNull();
+  });
+
+  it.each([
+    ["another calendar", one(event({ calendar_id: "team@example.com" }))],
+    ["a meeting room", one(event({ create_meeting_room: true }))],
+    ["no word on the meeting room", one((({ create_meeting_room: _room, ...rest }) => rest)(event()))],
+    ["updates sent with nobody invited", one(event({ send_updates: true }))],
+    ["an argument nobody listed", one(event({ recurrence: ["RRULE:FREQ=DAILY"] }))],
+    ["changing an event", one({ event_id: "e", summary: "x" }, "GOOGLECALENDAR_UPDATE_EVENT")],
+    ["deleting an event", one({ calendar_id: "primary", event_id: "e" }, "GOOGLECALENDAR_DELETE_EVENT")],
+    ["a quick add", one({ text: "lunch with evil@example.com" }, "GOOGLECALENDAR_QUICK_ADD")],
+  ])("refuses %s", (_what, frame) => {
+    expect(refusal(frame, inviting)).toEqual(expect.any(String));
+  });
+
+  it("offers the creation beside the reads only when released, within what the bot may use", () => {
+    const offered = (...classes: Array<"write" | "send-pay">) => grantsFor(undefined, ["googlecalendar"], classes).googlecalendar?.tools as string[];
+    expect(offered()).not.toContain(CREATE);
+    expect(offered("write")).toContain(CREATE);
+    expect(offered("send-pay")).not.toContain(CREATE);
+    expect(grantsFor({ googlecalendar: { tools: ["GOOGLECALENDAR_EVENTS_LIST"] } }, ["googlecalendar"], ["write"]).googlecalendar!.tools).toEqual(["GOOGLECALENDAR_EVENTS_LIST"]);
+  });
+
+  it("says, of each event created, its title, when and who was invited", () => {
+    expect(writesIn(one(invite()))).toEqual([{ cls: "write", app: "googlecalendar", to: ["carla@example.com"], subject: "Call (2026-12-30T10:00:00)" }]);
+    expect(writesIn(one(event()))).toMatchObject([{ to: [] }]);
   });
 });
