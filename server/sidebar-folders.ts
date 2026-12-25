@@ -1,5 +1,6 @@
 // Each person's own folders of the sidebar (2026-12-13-11, D1): how that person arranges bots and rooms on their screen.
-// It gives no access and reaches no prompt: only GET/PUT /api/me/folders reads it, and only for the person asking.
+// It gives no access and reaches no prompt: it is read by GET/PUT /api/me/folders and by that person asking a bot
+// (app-settings/registry-folders.ts), and only for them.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";

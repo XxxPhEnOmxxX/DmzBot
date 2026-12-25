@@ -50,12 +50,12 @@ export interface LinkTurnsDeps {
   release(threadId: string): void;
   decide(row: Omit<DecisionRow, "at">): void;
   log: Pick<AutomationLog, "record" | "claimNotice">;
+  /** Tells who granted a shared bot's link that a request needed something the link does not release. */
+  tellRefused?(person: string, params: { name: string; botId: string; what: string }): void;
   /** The line that tells the owner, in the link's conversation, what was just written through it. */
   sayWrote(threadId: string, said: { from: string; cls: LinkClass; to: string; subject: string }): void;
   /** The record of a write, without who it went to or what it said. */
   audit(entry: { actor: string; event: "agents.link-wrote"; target: string; details: Record<string, string | number> }): void;
-  /** Tells who granted a shared bot's link that a request needed something the link does not release. */
-  tellRefused?(person: string, params: { name: string; botId: string; what: string }): void;
   /** Text from the other end of a link is outside content in the conversation it lands in. */
   markOutside?(threadId: string, source: { kind: "link"; name: string }): void;
   now?(): number;

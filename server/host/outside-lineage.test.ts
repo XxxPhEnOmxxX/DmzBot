@@ -95,3 +95,16 @@ describe("a conversation born outside", () => {
     expect(born({ chat: { sideOf: "other" }, other: { sideOf: "chat" } })).toBe(false);
   });
 });
+
+// What the conversation of a run is born having read (2026-12-13-13): its event, or what its script was woken with.
+describe("what a run's conversation is born having read", () => {
+  it("names the event or the script, and nothing for a clock run", () => {
+    const w = world();
+    w.runs.set("hook-run", webhookRun("hook-run"));
+    w.runs.set("script-run", webhookRun("script-run", { triggerSource: "schedule", outside: true }));
+    w.runs.set("clock-run", webhookRun("clock-run", { triggerSource: "schedule" }));
+    expect(["hook-run", "script-run", "clock-run", "chat"].map((threadId) => w.lineage.bornRead(threadId)))
+      .toEqual([{ kind: "event" }, { kind: "script" }, null, null]);
+  });
+});
+
