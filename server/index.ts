@@ -10550,7 +10550,7 @@ sessions.onSessionRevoked((sessionId) => liveCalls.sessionRevoked(sessionId));
 ROUTES.push(createDataRoutes({
   bot: (id) => store.bot(id), conversation: (auth, botId, threadId) => {
     const visible = visibleTo(viewerFor(auth)), layer = connectorThread(botId, threadId) && (auth.kind !== "session" || sessions.isLive(auth.session.id)) && visible.thread(threadId) ? dataLayers.of(botId, threadId) : null; return layer && visible.seesAudience(botId, layer.audience) ? layer : null; }, engine: dataEngine,
-  sheets: dataSheets,
+  sheets: dataSheets, hasData: layerHasData, room: (auth, groupId) => { const group = store.group(groupId); return group && (auth.kind !== "session" || sessions.isLive(auth.session.id)) && visibleTo(viewerFor(auth)).group(group.id) ? group : null; },
   compileChart, validateVegaLite, renderer: chartRenderer,
 }));
 ROUTES.push(threadPages.routes);
