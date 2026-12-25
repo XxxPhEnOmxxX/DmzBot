@@ -343,10 +343,9 @@ import {
 import { canCoordinateAcrossDepartments } from "../shared/departments.ts"; import { createCrossDepartmentGroup, ensureDepartmentDefaultGroup, ensureTeamDefaultGroup, syncExistingDefaultGroups, type DefaultGroupsDeps } from "./default-groups.ts"; import { audienceOf, mayManageDepartment } from "./department-access.ts";
 import { startDepartmentWall } from "./department-wall.ts"; import { NETWORK_CONNECTORS_FILE, NetworkConnectorStore, NetworkLinks, networkSitesPrompt } from "./network-connectors.ts"; import { networkConnectorScript } from "./network-connector-script.ts"; import { createNetworkConnectorRoutes } from "./routes/network-connectors.ts"; import { departmentDirectoryPrompt, departmentRulePrompt, readDepartmentCoordination, writeDepartmentCoordination, readDepartmentMeta, readSections,
   sectionContextKey,
-  sectionContextSystemPrompt,
   readSectionContext, writeSectionContext,
   readDepartmentDefaults,
-} from "./section-context.ts";
+} from "./section-context.ts"; import { teamContextPrompt } from "./unit-context.ts";
 import { applyStagedSkillWrite, applySkillWriteWithReceipt, getStagedSkillWrite, installOrgSkill, installSkill, parseSkillMd, scanSkillTextWarnings, listSkills, listStagedSkillWrites, readSkillFile, removeSkill, rejectStagedSkillWrite, setSkillEnabled, skillPackageStamps, stageSkillWrite, undoSkillWrite, enabledSkillFile } from "./skills.ts";
 import { setSkillOwnerView } from "./skills-owner-view.ts";
 import { fetchSkillFromSource, skillImportToken } from "./skill-fetch.ts"; import { readScriptSkill } from "./skill-burger/script/skill.ts";
@@ -2401,7 +2400,7 @@ function previewSystemPrompt(bot: BotRecord, seen = (parts: PromptPart[]) => par
     { id: "credential", label: "Credentials", text: agentsMounted ? CREDENTIAL_PROMPT + (can.allows("request_credential") ? botLogins.secretsPrompt(bot.id, TEAM_READER) : "") : "" },
     { id: "routine", label: "Triggers", text: agentsMounted ? TRIGGER_PROMPT : "" },
     { id: "profile", label: "Profile changes", text: agentsMounted ? PROFILE_PROMPT : "" },
-    { id: "section-context", label: "Section context", text: sectionContextSystemPrompt(bot.section) },
+    { id: "section-context", label: "Section context", text: teamContextPrompt(bot) },
     { id: "team-memory", label: "Team memory", text: teamMemory.systemPrompt(bot.section) + (agentsMounted ? TEAM_MEMORY_PROMPT : "") },
     teamAvailabilityPart(agentsMounted && coordination ? peers : []),
     { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(bot.id, memoryOpts) }, { id: "memory", label: "Memory", text: memoryNotesPrompt(bot.id, memoryOpts) },
@@ -5725,7 +5724,7 @@ function peerReplayText(m: Message, name: string, text: string): string {
 }
 const { lineLabels, personPrompt, routineRunNote } = createLineLabels({ sharedChat: (threadId) => sharedMembership() && !store.groupByThread(threadId) && audienceMember(teamHost.audienceOf(threadId)) === null, userName: userNameFor, routineName: (threadId) => { const run = routines?.runForThread(threadId); return run ? routines?.routineHeld(run.routineId)?.name : undefined; } });
 
-const { replayInputs, sessionConfigFor, nextTurnResumes } = createResumeCheck({ store, directContext, latestCompaction, context: () => cfg.context, everyBotRules: () => cfg.everyBotRules, sectionPrompt: sectionContextSystemPrompt,
+const { replayInputs, sessionConfigFor, nextTurnResumes } = createResumeCheck({ store, directContext, latestCompaction, context: () => cfg.context, everyBotRules: () => cfg.everyBotRules, sectionPrompt: teamContextPrompt,
   folderToFollow: (bot, threadId, task, driverKind) => folderToFollow(bot, threadId, task.cwd, { worksInFolders: supportsWorkspaceFiles(driverKind), keepsPrivateFolder: keepsPrivateFolder(threadId) }),
   externalMarker: (lastInstanceId) => isExternalContextMarker(lastInstanceId) ? lastInstanceId : undefined, strictResume: (instanceId) => registry.get(instanceId)?.adapter.capabilities.strictResume === true, currentBot: (botId, threadId) => store.projectBotForTask(botId, threadId) });
 const compactConversation = createConversationCompaction({
@@ -6820,7 +6819,7 @@ async function beginTurn(
         { id: "routine-execution", label: "Routine execution", text: opts?.automationSource === "schedule" || opts?.automationSource === "manual" || opts?.automationSource === "startup" ? (confined ? READ_ONLY_ROUTINE_EXECUTION_PROMPT : ROUTINE_EXECUTION_PROMPT) : "" },
         { id: "profile", label: "Profile changes", text: profilePrompt },
         { id: "learn", label: "Skill authoring", text: learnPrompt },
-        { id: "section-context", label: "Section context", text: sectionContextSystemPrompt(bot.section) },
+        { id: "section-context", label: "Section context", text: teamContextPrompt(bot) },
         { id: "team-memory", label: "Team memory", text: teamMemory.systemPrompt(bot.section) + (integrations.agents ? TEAM_MEMORY_PROMPT : "") },
         // Volatile, so a teammate starting or finishing never changes the stable half.
         teamAvailabilityPart(coordinationPrompt ? sectionPeers : []),
@@ -8422,7 +8421,7 @@ async function runClaimedGroupMemberTurn(
     { id: "recall", label: "Recall", text: integrations.agents && asked.memoryEnabled !== false ? SESSION_SEARCH_SYSTEM_PROMPT : "" }, { id: "tool-cues", label: "When to use tools", text: integrations.agents ? can.cues(integrations.agents.env) : "" }, { id: "just-do-it", label: "Full access", text: preparedApprovalMode === "full" && !isUnattended(bot.id, threadId) ? JUST_DO_IT_PROMPT : "" },
     teamAvailabilityPart(outsideRoom),
     { id: "recent", label: "Recent work", text: recentWorkPrompt(recentLines) },
-    { id: "section-context", label: "Section context", text: sectionContextSystemPrompt(bot.section) },
+    { id: "section-context", label: "Section context", text: teamContextPrompt(bot) },
     { id: "team-memory", label: "Team memory", text: teamMemory.systemPrompt(bot.section) + (integrations.agents ? TEAM_MEMORY_PROMPT : "") },
     { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(teamHost.layer(bot.id, threadId), roomMemoryOpts) }, { id: "memory", label: "Memory", text: roomMemory ? `\n${roomMemory.trim()}` : "" },
     { id: "skills", label: "Skills index", text: can.skillsIndex(Boolean(workspace), Boolean(integrations.agents),
