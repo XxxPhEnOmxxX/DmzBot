@@ -4499,7 +4499,7 @@ function isUnattended(botId?: string | null, threadId?: string): boolean {
 const reviewAnswerThreads = new Set<string>();
 
 let routines: RoutineManager | null = null;
-const automationReports = createAutomationReports({ store, routines: () => routines, busy: threadBusy, wrote: markTaskContextExternallyUpdated, brief: (run, turnId) => proactive.runSettled(run, turnId), threadLanguage,
+const automationReports = createAutomationReports({ store, routines: () => routines, busy: threadBusy, wrote: markTaskContextExternallyUpdated, handOver: (from, to) => turnTaint.inherit(from, to), brief: (run, turnId) => proactive.runSettled(run, turnId), threadLanguage,
   notify: (kind, bot, threadId, detail, run) => notify(buildNotification(kind, bot, threadId, detail, { avatarUrl: bot.avatarUrl, routine: isScheduledRun(run) }), { routine: true }) });
 const proactive = createProactive({ store, cfg, composio, own: { person: ownRoutine.ofRoutine, apps: (person: string, botId: string) => { const access = teamConnections.serves(person, botId) ? teamConnections.people.appsAccess(person) : null; if (!access) return null; const [own, as] = teamConnections.via(access); return { cfg: own, ...(as ? { as } : {}) }; } }, registry, dataDir: DATA_DIR, ideas: (botId) => memoryUpkeep.ideas(botId), routines: () => routines, routineModel: (routine) => routineRunModel(routine, { ...routineModelChecks, threadModel: turnSelection, givesWay: modelGivesWay, continued: (r) => { const thread = previousEventThread(routines?.listRuns() ?? [], { id: "", routineId: r.id, botId: r.botId, createdBy: r.createdBy }); return thread && store.taskByThread(r.botId, thread) ? thread : null; } }), mainThread: botMainThread, threadBusy, notify, helpers: { decider, extractor },
   engineName: (instanceId) => engineName(instanceId), hostTimeZone: () => hostTimeZone(), decide: (row) => appendDecision(DATA_DIR, row), stale: shouldIgnoreProviderEvent, release: (threadId) => watchdog.setWaitingOnHuman(threadId, false),
@@ -10238,7 +10238,7 @@ ROUTES.push(createTeamRoutes({
   groupWithThread,
   defaultSelection,
   packageImportDeps,
-  structure: orgSetup.backupStructure, awaitingAuthors: (items, kind) => automationAuthority.awaiting(items, kind), threadShown, effective: capabilityProfiles.effective, botShown: (auth) => (botId) => visibleTo(viewerFor(auth)).bot(botId), routineShown: (auth) => (routine) => routineWhole(routine, visibleTo(viewerFor(auth))),
+  structure: orgSetup.backupStructure, templateGroup: orgSetup.templateGroup, personOf: (auth) => (auth.kind === "session" ? personKey(auth.session) : null), awaitingAuthors: (items, kind) => automationAuthority.awaiting(items, kind), threadShown, effective: capabilityProfiles.effective, botShown: (auth) => (botId) => visibleTo(viewerFor(auth)).bot(botId), routineShown: (auth) => (routine) => routineWhole(routine, visibleTo(viewerFor(auth))),
 }));
 const share = createShareWiring({ dataDir: DATA_DIR, templateGroup: orgSetup.templateGroup, effective: capabilityProfiles.effective, bots: () => store.bots, groups: () => store.groups, routines: () => routines?.listRoutines() ?? [], brief: (section) => readSectionContext(section)?.text, botFolder: workspaceDir, collectTeamSkills: skillExport(skillsHost).collectTeamSkills, skillFiles: skillsHost.readBotSkillFiles, access: () => null, selfHosted: true, localFolders: true,
   visibleBot: (auth) => (botId) => visibleTo(viewerFor(auth)).bot(botId), visibleRoutine: (auth) => (routine) => routineCarry(routine, visibleTo(viewerFor(auth))), routinesShownTo: (person) => (routine) => routineCarry(routine, viewOf(person)), patchMessage: (threadId, messageId, patch) => void store.patchMessage(threadId, messageId, patch), importDeps: async () => packageImportDeps(await defaultSelection()), publicBot, publicGroup: publicGroupState, broadcast, personOf: (auth) => ((auth.kind === "session") ? personKey(auth.session) : null), who: (auth) => (auth.kind === "session" ? teamHost.personName(personKey(auth.session)) ?? auth.session.email ?? undefined : undefined), github: { cfg: () => cfg, composio, personApps: () => teamConnections.personApps(), appsAccess: (person) => teamConnections.people.appsAccess(person) } }); ROUTES.push(share.routes);
@@ -11235,7 +11235,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (inRoom) {
           discloseRecall(from, fromThreadId, hits.filter((hit) => hit.crossed).map((hit) => hit.threadId));
         }
-        return json(res, 200, { hits, memoryHits, teamHits: scope === "conversations" ? [] : teamMemory.search(teamScopeOf(from), q, limit, range) });
+        for (const hit of hits) turnTaint.inherit(hit.threadId, fromThreadId); return json(res, 200, { hits, memoryHits, teamHits: scope === "conversations" ? [] : teamMemory.search(teamScopeOf(from), q, limit, range) });
       }
       // Reading one message: an id from another bot's thread reads as missing, not forbidden, so the id space leaks nothing.
       if (method === "GET" && path === "/api/internal/session-read") {
@@ -11255,7 +11255,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (!message) return json(res, 404, { error: "no such message in your conversations" });
         const readInRoom = Boolean(store.groupByThread(fromThreadId));
         const readCrossed = readInRoom && threadId !== fromThreadId && !recall.roomByThread.has(threadId);
-        if (readCrossed) discloseRecall(from, fromThreadId, [threadId]);
+        if (readCrossed) discloseRecall(from, fromThreadId, [threadId]); turnTaint.inherit(threadId, fromThreadId);
         return json(res, 200, {
           ...message,
           crossed: readCrossed,

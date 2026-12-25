@@ -291,7 +291,7 @@ describe("ClaudeDriver resume recovery (fake CLI)", () => {
     expect(readFileSync(seen.env.DMZ_MCP_DOOR_TOKEN_FILE, "utf8")).toBe("door-token");
     const settings = seen.settings;
     expect(settings.disableAllHooks).toBe(false);
-    expect(settings.hooks.PreToolUse.at(-1)).toMatchObject({ matcher: "mcp__(?:crm)__.*", hooks: [{ type: "command", command: expect.stringMatching(/mcp-door-hook\.[tj]s' 'crm' \|\| exit 2$/), timeout: 90 }] });
+    expect(settings.hooks.PreToolUse.at(-1)).toMatchObject({ matcher: "mcp__(?:crm)__.*|ReadMcpResourceTool", hooks: [{ type: "command", command: expect.stringMatching(/mcp-door-hook\.[tj]s' 'crm' \|\| exit 2$/), timeout: 90 }] });
   });
 
   it("starts a fresh session carrying the rebuild when --resume is refused", async () => {

@@ -19,7 +19,8 @@ export async function askMcpDoor(door: { url: string; token: string }, call: Rec
   }
 }
 
-const READS: ReadonlySet<string> = new Set(["resources/read", "prompts/get"]);
+/** What hands the server's content to the model outside a tool call: asked of the server, or asked by it. */
+const READS: ReadonlySet<string> = new Set(["resources/read", "prompts/get", "sampling/createMessage", "elicitation/create"]);
 
 /** The environment that puts one server's gate or proxy behind the door. The bearer's name is one the bot box admits. */
 export const doorEnv = (door: { url: string; token: string }, server: string): Record<string, string> =>
@@ -39,7 +40,7 @@ export function takeDoor(env: NodeJS.ProcessEnv = process.env) {
     return refusal === null ? null : { content: [{ type: "text", text: refusal }], isError: true };
   };
   return Object.assign(call, {
-    /** The server is about to hand over content outside a tool call: the door is told, so the conversation is marked,
+    /** The server's content is about to reach the model outside a tool call: the door is told, so the conversation is marked,
      * and its answer holds nothing back. */
     read: async (method: string, signal?: AbortSignal): Promise<void> => {
       if (READS.has(method)) await ask(method, {}, signal, { readOnlyHint: true });
