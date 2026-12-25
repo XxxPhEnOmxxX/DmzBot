@@ -43,7 +43,7 @@ describe("who leads a team goal run when the room names nobody", () => {
 describe("who sits in Everyone past eight bots", () => {
   it("is the coordinators where there is no Chief", () => {
     const many = [boss, lead, clerk, field, ops, loose, bot("m1", "ops"), bot("m2", "ops"), bot("m3", "ops")].map((one) => ({ ...one, visibility: "everyone" }));
-    expect(teamWideBots({ bots: many } as never).map((one) => one.id)).toEqual(["boss", "lead"]);
+    expect(teamWideBots({ bots: many } as never).map((one) => one.id)).toEqual(["boss", "lead", "ops"]);
   });
 });
 
