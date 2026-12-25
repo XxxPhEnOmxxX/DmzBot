@@ -12,6 +12,7 @@ import { VaultStore } from "../vault-store.ts";
 import { createMcpKeys } from "../vault/mcp-keys.ts";
 import { EVERY_SERVER_RELEASED } from "../testing/mcp-release.ts";
 import { claimedNotice, createMcpServersHost } from "./mcp-servers-host.ts";
+import { createChannelNeeds } from "./channel-needs.ts";
 import { openIdentityDb } from "../identity/db.ts";
 import { createResourceGrants } from "../identity/resource-grants.ts";
 import { botTarget, mcpResource } from "../../shared/resource-grants.ts";
@@ -503,4 +504,12 @@ it("gives a copy of a bot nothing that was released to the bot it copies, only w
   const list = ["notes", "broken"];
   expect(host.given({ ...IRIS, mcpServers: list } as never).sort()).toEqual(["broken", "notes"]);
   expect(host.given({ id: "copy", name: "Iris 2", mcpServers: list } as never)).toEqual(["broken"]);
+});
+
+it("leaves an entry channel pending once its server is taken from the bot", () => {
+  const { host, grants } = setup();
+  const need = createChannelNeeds({ bot: () => ({ id: "paul", modelSelection: { instanceId: "claude" } }), servers: () => host.declared(PAUL), ownOf: () => [], mode: () => "full" });
+  expect(need("paul", "mcp:notes")).toBe("by-trust");
+  grants.setTargets(mcpResource("notes"), [], "cli");
+  expect(need("paul", "mcp:notes")).toBe("missing");
 });

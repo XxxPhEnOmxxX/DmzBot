@@ -9,7 +9,7 @@ import { writeFileAtomic } from "../atomic.ts";
 
 const eventSchema = z.object({
   at: z.number(),
-  type: z.enum(["mandate-refused", "mandate-waiting", "mandate-answered", "gate-refused", "outside-content-read", "data-egress", "group-without-responsible"]),
+  type: z.enum(["mandate-refused", "mandate-waiting", "mandate-answered", "gate-refused", "outside-content-read", "data-egress", "group-without-responsible", "resource-revoked"]),
   subject: z.object({ kind: z.enum(["routine", "webhook", "app", "channel", "external-agent", "group", "link"]), id: z.string() }),
   responsible: z.string().optional(),
   runId: z.string().optional(),
@@ -29,6 +29,8 @@ const fileSchema = z.object({ v: z.literal(1), events: z.array(eventSchema.exten
 const KEPT = 5_000;
 
 const sameAs = (event: WorkEvent) => JSON.stringify([event.type, event.subject.kind, event.subject.id, event.runId, event.cls, event.tool, event.source, event.reason]);
+/** A resource taken is one line per automation and resource, however it was taken and however often. */
+const sameResource = (event: WorkEvent) => JSON.stringify([event.type, event.subject.kind, event.subject.id, event.source]);
 
 export function createAutomationLog({ file, max = KEPT }: { file: string; max?: number }) {
   let events: WorkLine[] = [];
@@ -43,8 +45,9 @@ export function createAutomationLog({ file, max = KEPT }: { file: string; max?: 
   return {
     record(event: WorkEvent): void {
       const clean = eventSchema.parse(event);
-      const line = clean.runId ? events.find((one) => sameAs(one) === sameAs(clean)) : undefined;
-      if (line) Object.assign(line, { at: clean.at, needsAttention: clean.needsAttention, count: line.count + 1 });
+      const line = clean.type === "resource-revoked" ? events.find((one) => sameResource(one) === sameResource(clean))
+        : clean.runId ? events.find((one) => sameAs(one) === sameAs(clean)) : undefined;
+      if (line) Object.assign(line, { at: clean.at, needsAttention: clean.needsAttention, count: line.count + 1, ...(clean.type === "resource-revoked" ? { reason: clean.reason, responsible: clean.responsible } : {}) });
       else events = [...events, { ...clean, count: 1 }].slice(-max);
       save();
     },
