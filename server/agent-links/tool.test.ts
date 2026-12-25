@@ -429,7 +429,7 @@ describe("linking two groups' bots", () => {
 
 describe("releasing files of the person's own (2026-12-13-14, L6d)", () => {
   const POINTED = { name: "prices.txt", path: "/own/prices.txt" };
-  const pointing = () => server({ pointFile: async (_turn, path) => (path === "prices.txt" ? POINTED : null) });
+  const pointing = () => server({ pointFile: (_turn, path) => (path === "prices.txt" ? POINTED : null) });
   async function asked(s: ReturnType<typeof server>) {
     await s.as("bruno")({ action: "invite", with: "Ana Souza", can: ["ask"] });
     return (args: Record<string, unknown>) => s.as("ana")({ link: "l1", ...args });
@@ -442,6 +442,16 @@ describe("releasing files of the person's own (2026-12-13-14, L6d)", () => {
     expect(JSON.stringify(s.told)).not.toContain("prices");
     expect((await ana({ action: "limit", use: [] })).ok).toBe(true);
     expect(s.store.list()[0]!.released.files).toBeUndefined();
+  });
+
+  it("tells the owner the names, and takes a file only from their own agent's conversation", async () => {
+    const s = pointing(), ana = await asked(s);
+    expect((await ana({ action: "accept", use: ["file:prices.txt"] })).ok).toBe(true);
+    expect((await s.as("ana")({ action: "list" })).text).toContain("files: prices.txt");
+    expect((await s.as("bruno")({ action: "list" })).text).not.toContain("prices");
+    expect(s.lines.find(([, key]) => key === "reads")![2]).toMatchObject({ files: ["prices.txt"] });
+    s.at.personalBots.clear();
+    expect((await ana({ action: "limit", use: ["file:prices.txt"] })).ok).toBe(false);
   });
 
   it("changes nothing when the file cannot be released", async () => {

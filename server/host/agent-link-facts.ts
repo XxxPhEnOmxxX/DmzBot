@@ -89,9 +89,8 @@ export function linkFacts({ people, bot, manages, org, appHeld }: LinkFactsDeps)
       return coordinator !== undefined && botGroup(coordinator)?.id === groupId;
     },
     // Apps to read, each one the person's own now, and their memory; the two Gmail writes, with Gmail and the addresses
-    // they may go to. Deleting and files are not released yet.
+    // they may go to. Deleting is not released yet; files are judged when pointed and when copied (agent-links/files.ts).
     holds(id: string, released: Released): boolean {
-      if (released.files) return false;
       const classes = released.classes ?? [], recipients = released.recipients ?? [];
       if (classes.length || recipients.length) {
         const read = recipientsOf(recipients);

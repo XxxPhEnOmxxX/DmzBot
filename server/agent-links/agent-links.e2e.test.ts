@@ -233,6 +233,28 @@ describe("one person's agent asking another's through a link", () => {
     setLink({ state: "ended", endedAt: 2, endedBy: ids.bruno });
   }, 180_000);
 
+  it("copies the pointed file, and no other, into the answering turn's folder, and takes it away after", async () => {
+    let path = "";
+    await server.restart((dataDir) => {
+      path = join(dataDir, "workspaces", brunos.id, "prices.txt");
+      writeFileSync(path, "bread 2");
+      writeFileSync(join(dataDir, "workspaces", brunos.id, "diary.txt"), "not pointed");
+    });
+    setLink({ mode: "granted", released: { files: [{ name: "prices.txt", path }] } });
+    const turn = await anaAsks("Ask with a file");
+    expect((await turn.hand("LINK-REQUEST-FILE: how much is bread?")).status).toBeLessThan(300);
+    const attendant = await turnWith("LINK-REQUEST-FILE", (one) => !JSON.stringify(one.prompt).includes("Ask with a file"));
+    const folder = join(attendant.cwd, readdirSync(attendant.cwd).find((name) => name.startsWith("link-turn-"))!);
+    expect(readdirSync(folder, { recursive: true }).map(String).sort()).toEqual(["1", join("1", "prices.txt")]);
+    expect(readFileSync(join(folder, "1", "prices.txt"), "utf8")).toBe("bread 2");
+    expect(attendant.systemPrompt).toContain("1/prices.txt");
+    expect(attendant.systemPrompt).not.toContain(path);
+    turn.finish();
+    await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-FILE"));
+    await vi.waitFor(() => expect(existsSync(folder)).toBe(false), { timeout: 20_000, interval: 100 });
+    setLink({ state: "ended", endedAt: 2, endedBy: ids.bruno });
+  }, 180_000);
+
   it("sends nothing by a link that does not allow the kind of request, or with no link", async () => {
     setLink({ state: "active", endedAt: null, endedBy: null });
     const turn = await anaAsks("Hand them a job");
