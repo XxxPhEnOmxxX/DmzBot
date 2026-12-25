@@ -4814,6 +4814,7 @@
   "automations.calls.refused": "Recusada",
   "automations.newBox.title": "O que deve acontecer?",
   "automations.external.title": "Agentes de fora por sua conta",
+  "automations.external.reach": "O mandato não vale num bot com que você não pode conversar: ali, o que esses agentes pedirem não muda nem envia nada.",
   "automations.external.stopped": "Parado",
   "automations.mandate.title": "O que “{name}” pode fazer sozinha?",
   "automations.mandate.intro": "Sem ninguém olhando, ela só lê e responde, a menos que você permita mais.",

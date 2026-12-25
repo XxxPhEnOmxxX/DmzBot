@@ -40,6 +40,7 @@ describe("the outside agents a person answers for", () => {
     expect(container.textContent).toContain("Desk bridge");
     expect(container.textContent).toContain("Gateway");
     expect(container.textContent).toContain("Stopped");
+    expect(container.textContent).toContain("a bot you can't chat with");
     expect(fixture.asked).toEqual(["/api/automations/external-agents", "/api/automations/xa_1/mandate", "/api/automations/xa_f_b2/mandate"]);
     expect(container.querySelectorAll("[data-mandate]")).toHaveLength(2);
   });

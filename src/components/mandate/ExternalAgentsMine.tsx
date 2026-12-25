@@ -17,6 +17,7 @@ export function ExternalAgentsMine() {
   return (
     <section aria-label={t("automations.external.title")} className="mt-6">
       <h3 className="mb-2 text-[12px] font-semibold uppercase tracking-wider text-ink-tertiary">{t("automations.external.title")}</h3>
+      <p className="mb-2 text-[12px] leading-relaxed text-ink-secondary">{t("automations.external.reach")}</p>
       <ul className="space-y-2">
         {agents.map((agent) => (
           <li key={agent.id} className="rounded-xl border border-hairline/45 bg-inset/50 px-3.5 py-3">

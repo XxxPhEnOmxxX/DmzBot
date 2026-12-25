@@ -4949,6 +4949,7 @@
   "automations.calls.refused": "Turned away",
   "automations.newBox.title": "What should happen?",
   "automations.external.title": "Outside agents on your account",
+  "automations.external.reach": "The mandate doesn't hold on a bot you can't chat with: there, what these agents ask for changes and sends nothing.",
   "automations.external.stopped": "Stopped",
   "automations.mandate.title": "What may “{name}” do by itself?",
   "automations.mandate.intro": "With nobody watching, it only reads and replies unless you allow more.",
