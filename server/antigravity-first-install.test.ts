@@ -62,7 +62,7 @@ function classicComputer() {
     chmodSync(join(pinnedDir, file.name), 0o755);
   }
   writeFileSync(join(pinnedDir, ".install-complete.json"), JSON.stringify({ sha256: pinned!.sha256, version: pinned!.version, executable: pinned!.executable, harness: pinned!.harness }));
-  const token = join(baseDir, "providers", "antigravity", "acp_token.json");
+  const token = join(baseDir, "engine-accounts", "antigravity", "acp_token.json");
   mkdirSync(join(token, ".."), { recursive: true });
   writeFileSync(token, "{}");
   return { baseDir, pinnedDir, token };
