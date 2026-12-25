@@ -69,3 +69,9 @@ export const PAGE_FILE_TYPES: Readonly<Record<string, string>> = {
 export const PAGE_FILE_EXTENSIONS: ReadonlySet<string> = new Set(Object.keys(PAGE_FILE_TYPES));
 export const PAGE_MAX_BYTES = 5 * 1024 * 1024;
 export const PAGE_MAX_FILES = 200;
+
+/** A card a bot posted to widen a public link, as the person asked (server host/page-link-tool.ts). */
+export interface PublicLinkCardField {
+  /** Only who asked answers it. */
+  publicLinkRequest?: { action: "switch_on" | "set_validity" };
+}

@@ -31,7 +31,7 @@ import type { GroupGoalRunCardData } from "./group-goal-run.ts"; import type { B
 import type { NotificationLogEntry } from "./notification.ts";
 import type { Routine, RoutineRun } from "./routines.ts";
 import type { WebhookAttempt, WebhookTrigger } from "./webhooks.ts";
-import type { PublishedPageCard } from "./published-page.ts";
+import type { PublicLinkCardField, PublishedPageCard } from "./published-page.ts";
 import type { InboxItem, InboxTask } from "./inbox.ts";
 import type { BotLiveOverride, LiveCallRecord, LiveCallState, LiveCodexProgressFrame } from "./live-call-wire.ts";
 import type { TaskClosedBy, TaskCreation, TaskOpenedBy } from "./task-provenance.ts"; import type { RoomThreadCloser, RoomThreadOwner } from "./room-threads.ts";
@@ -621,7 +621,7 @@ export const movesThreadToTop = (message: Pick<WireMessage, "role" | "kind" | "p
 
 export { inMainList, isSnoozed, nextOpenThread, orderedThreadList } from "./thread-list.ts";
 
-export interface OptionCardData extends WaitCardField, ComputerAskField, AccessRequestCardField, AppSettingCardField {
+export interface OptionCardData extends WaitCardField, ComputerAskField, AccessRequestCardField, AppSettingCardField, PublicLinkCardField {
   /** The harness asks the owner to let this line of theirs use the lent computer (server/host/lending-lifts.ts). */ lendingLift?: { requestMessageId: string; memoryToken?: string; outside?: true; botOpened?: true; allowedAt?: number; checkBack?: { id: string; ownerLine: string } };
   /** calls: one per outbound call the card covers, in subtitle order. */
   outboundRequest?: { tool: string; app: string | null; /** Held for writing, deleting or giving access, not for sending. */ change?: true; calls?: Array<{ app: string | null; label: string }> };
@@ -691,8 +691,6 @@ export interface OptionCardData extends WaitCardField, ComputerAskField, AccessR
   mandateRequest?: { automation: string };
   /** Asks to take an automation over (server host/take.ts). */
   takeRequest?: { automation: string };
-  /** A widening of a public link the person asked their bot for; only they answer it. */
-  publicLinkRequest?: { action: "switch_on" | "set_validity" };
   /** A durable learned-skill proposal. */
   skillRequest?: SkillRequestCardData;
   /** A learned-skill set reviewed together, with a decision per item. */

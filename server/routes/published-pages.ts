@@ -80,7 +80,7 @@ export function createPagesInternalRoutes(publisher: PagePublisher, links?: Pick
       // Security: the request is the person's to confirm, so a turn with nobody there changes nothing at all.
       if (asksLink && (!links || ctx.unattended())) return void ctx.json(ctx.res, 403, { error: NO_ONE_TO_CONFIRM });
       const askLink = asksLink ? (pageId: string) => {
-        const asked = links!.request(pageId, person, { ...(body.data.days !== undefined ? { days: body.data.days } : {}) });
+        const asked = links!.request(pageId, person, body.data.days !== undefined ? { days: body.data.days } : {});
         note = asked.ok
           ? "A public link is waiting for the person to confirm it on the card in the chat, which shows the files and how long it stays. Nothing is public until they do, and only they can copy its address."
           : `No public link was asked for: ${LINK_REFUSALS[asked.reason]}`;
