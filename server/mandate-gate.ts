@@ -86,7 +86,7 @@ export function createMandateGate(deps: {
       const call = body && typeof body === "object" && !Array.isArray(body) ? body as Body : {};
       let what: { tool: string; args: Body } | null = null;
       try {
-        if (typeof rule === "function") what = rule(call, turn, deps);
+        if (typeof rule === "function") what = rule(call, turn, { ...deps, ownLook: () => false }); // a turn with nobody has no look of its own
         // A routine change is described here: the held rule above passes it to its own card.
         if (!what && own) what = { tool: own === "trigger" && call.action === "delete" ? "delete_trigger" : own, args: call };
       } catch {
