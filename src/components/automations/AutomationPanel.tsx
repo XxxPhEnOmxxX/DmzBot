@@ -9,6 +9,7 @@ import { isRoutineProblemRun } from "@/lib/routines";
 import { loadWebhookCredentials, webhookCredentialStore } from "@/lib/webhook-credentials";
 import { AppEventsSection } from "./AppEventsSection";
 import { type AutomationActions, useAllAutomationActions } from "./app-actions";
+import { FollowUp } from "./FollowUp";
 import { FixButton, StatusMark } from "./parts";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useMinuteTick } from "@/lib/minute-tick";
@@ -73,6 +74,7 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
           {reason && <span className="min-w-0 text-ink-secondary">{reason}</span>}
           <FixButton automation={automation} status={status} actions={actions} onEdit={onEdit} />
         </div>
+        <FollowUp key={automation.id} automation={automation} />
         {automation.useLentComputer && <p className="flex items-center gap-1.5 text-[12px] text-ink-secondary" data-automation-lent=""><Laptop size={12} aria-hidden="true" />{t("routines.lentComputer.card")}</p>}
 
         {webhook && (

@@ -141,4 +141,17 @@ describe("createTeamRoutines", () => {
     delete rooms.launch;
     expect(where.filter((threadId) => host.inTurn(goal as never, threadId))).toEqual(["ana-chat"]);
   });
+
+  it("says whose follow-up this turn may be told: the person's own, where the follow-up reaches them", () => {
+    const views: Record<string, unknown> = { ana: { followedUp: (item: { createdBy?: string }) => item.createdBy === "ana" } };
+    const host = createTeamRoutines({
+      team: false, privateTo: (threadId) => (threadId === "ana-chat" ? "ana" : null), task: () => undefined, routines: () => null,
+      authors: null, withWriter: (_writer, work) => work(), tasks: () => [], openChat: () => undefined, threadRefusal: () => null,
+      roomThread: () => undefined, readsThread: () => false, viewOf: (person) => views[person!] as never,
+    });
+    expect(host.follows("ana-chat", { createdBy: "ana" })).toBe("ana");
+    expect(host.follows("ana-chat", { createdBy: "bob" })).toBeNull();
+    // Nobody behind the turn: there is no one to tell it to.
+    expect(host.follows("hall", { createdBy: "ana" })).toBeNull();
+  });
 });

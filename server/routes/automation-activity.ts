@@ -45,7 +45,8 @@ export function createAutomationActivityRoutes(deps: AutomationActivityRouteDeps
     if (match[2]) {
       const pending = deps.mandates.pendings().find((one) => one.id === match[2] && one.subject.id === id);
       if (!pending) return json(res, 404, { error: "no such wait" });
-      if (!person || pending.responsible !== person) return json(res, 403, { error: "Only the person responsible for this automation answers this." });
+      // Still the responsible's, as of now: the automation may have changed hands, or been lost, since the screen read it.
+      if (!person || pending.responsible !== person || !own || !deps.sees(auth, id)) return json(res, 403, { error: "Only the person responsible for this automation answers this." });
       const { allow } = (await readBody(req) ?? {}) as { allow?: unknown };
       if (typeof allow !== "boolean") return json(res, 400, { error: "Answer with allow: true or false." });
       return deps.mandates.answer(pending.id, allow, person) ? json(res, 200, { ok: true }) : json(res, 409, { error: "This was already answered, or waited too long." });

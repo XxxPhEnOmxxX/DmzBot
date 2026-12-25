@@ -8,6 +8,7 @@ import { createAutomationMandateRoutes } from "../routes/automation-mandate.ts";
 import { conversationLanguage } from "../server-lines.ts";
 import type { Store } from "../store.ts";
 import { type AutomationAuthority, editorOf } from "./automation-authority.ts";
+import { followUpOf } from "./automation-followup.ts";
 import type { AutomationLog } from "./automation-log.ts";
 import type { MandateHost } from "./mandate.ts";
 import { createMandateTool } from "./mandate-tool.ts";
@@ -62,7 +63,15 @@ export function createMandateSurface(deps: MandateSurfaceDeps) {
     authority: deps.authority, seen: listed, change: deps.change, unattended: (turn) => deps.mandates.unattended(turn) !== null, ownLineOf: deps.turns.ownLineOf, askersOf: deps.turns.askersOf,
     privateTo: deps.privateTo, inRoom: (threadId) => Boolean(deps.store.groupByThread(threadId)), nameOf: deps.nameOf, language: conversationLanguage, personOf, store: deps.store,
   });
+  /** What a turn's trigger_info says of one automation's unattended work; `follows` answers whom to tell (team-routines.ts). */
+  function followUp(id: string, follows: (item: Parameters<VisibleSet["followedUp"]>[0]) => string | null) {
+    const item = byId(deps.routines(), id) ?? byId(deps.webhooks(), id) ?? deps.apps(id);
+    const person = item && follows(item as Parameters<VisibleSet["followedUp"]>[0]);
+    return person ? followUpOf(id, person, { events: deps.log.events(), pendings: deps.mandates.pendings() }) : null;
+  }
+
   return {
+    followUp,
     sees,
     take,
     routes: [

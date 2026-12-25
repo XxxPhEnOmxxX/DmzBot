@@ -17,11 +17,11 @@ const pending = (id: string, item: string, more: Partial<PendingAction> = {}): P
   subject: { kind: "routine", id: item }, responsible: MARCOS, reason: "outside-mandate", state: "waiting", at: 5, expiresAt: 100, ...more,
 });
 
-function setup() {
+function setup(now: { author?: string; blind?: boolean } = {}) {
   const pendings = [pending("p1", "r1"), pending("p2", "r2"), pending("p0", "r1", { state: "refused" })];
   const handler = createAutomationActivityRoutes({
-    item: (id) => (id === "r1" || id === "r2" ? { id, name: "Digest", botId: "bot", createdBy: MARCOS, enabled: true } : undefined),
-    sees: (auth, id) => { const person = (auth as { person?: string }).person; return person === MARCOS || (person === ANA && id === "r1"); },
+    item: (id) => (id === "r1" || id === "r2" ? { id, name: "Digest", botId: "bot", createdBy: now.author ?? MARCOS, enabled: true } : undefined),
+    sees: (auth, id) => { const person = (auth as { person?: string }).person; if (now.blind) return false; return person === MARCOS || (person === ANA && id === "r1"); },
     personOf: (auth) => (auth as { person?: string }).person,
     events: () => [event("r1", 1), event("r1", 3, { type: "mandate-answered", needsAttention: false }), event("r2", 2)],
     mandates: {
@@ -85,6 +85,14 @@ describe("answering what waits", () => {
     expect((await call("POST", path, MARCOS, { allow: true })).status).toBe(200);
     expect((await call("POST", path, MARCOS, { allow: false })).status).toBe(409);
     expect(pendings[0]!.state).toBe("allowed");
+  });
+
+  it("is refused to one who is no longer the responsible, or lost the automation, between reading it and clicking", async () => {
+    const taken = setup({ author: ANA });
+    expect((await taken.call("POST", path, MARCOS, { allow: true })).status).toBe(403);
+    const lost = setup({ blind: true });
+    expect((await lost.call("POST", path, MARCOS, { allow: true })).status).toBe(403);
+    expect([...taken.pendings, ...lost.pendings].filter((one) => one.state === "allowed")).toEqual([]);
   });
 
   it("takes only a yes or a no, of a wait of that automation", async () => {

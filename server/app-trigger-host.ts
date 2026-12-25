@@ -2,6 +2,7 @@
 // receipts. No event service is connected, so they are unavailable. index.ts builds it once and hands it what it needs.
 import { automationForViewer, type VisibleSet } from "./bot-visibility.ts";
 import { AUTHOR_ONLY, editorOf, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
+import type { FollowUpSummary } from "./host/automation-followup.ts";
 import type { ServerResponse } from "node:http";
 
 import { botMayWatchApp, type AppEventCatalog } from "../shared/app-triggers.ts";
@@ -17,7 +18,7 @@ import type { RosterMember } from "./peer-roster.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import type { Routine, RoutineManager, RoutineRun } from "./routines.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./routes/table.ts";
-import { listTriggers, triggerTarget } from "./trigger-tools.ts";
+import { listTriggers, triggerTarget, withFollowUp } from "./trigger-tools.ts";
 import { addressFor } from "./webhook-address.ts";
 import type { WebhookManager } from "./webhooks.ts";
 
@@ -62,6 +63,8 @@ export interface InternalTriggerContext {
   /** Whether this turn may know of the routine: on a Team Cloud one that lives in someone's private chat only in theirs. */
   routineShown?: (routine: Routine) => boolean;
   automationKnown: (item: { createdBy?: string; groupId?: string }) => boolean;
+  /** What was refused or waits on an automation, for this turn's person; null when it is not theirs to follow. */
+  followUp?(id: string): FollowUpSummary | null;
   /** Server mode: which runs this turn may be told of, and each item without what is its author's alone. */
   seen: {
     routine<T extends Routine>(routine: T): T;
@@ -206,11 +209,11 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     const target = triggerTarget(context.from, url.searchParams.get("forBotId") ?? undefined, (id) => deps.store.bot(id));
     if ("error" in target) return json(res, target.status, { error: target.error });
     const ownerId = target.forBot?.botId ?? context.from.id;
-    const listing = listTriggers({
+    const listing = withFollowUp(listTriggers({
       botId: ownerId, triggerId: url.searchParams.get("triggerId") ?? undefined, routines: deps.routines().listRoutines().filter((routine) => context.routineShown?.(routine) ?? true).map((routine) => context.seen.routine(routine)),
       webhooks: deps.webhooks.list().filter(context.automationKnown).map((webhook) => context.seen.automation(webhook)), appTriggers: manager.list().filter(context.automationKnown).map((trigger) => context.seen.automation(trigger)),
       runs: deps.routines().listRuns().filter((run) => context.seen.run(run)), timeZone: deps.timeZone(), now: Date.now(),
-    });
+    }), context.followUp);
     const shown = listing.trigger;
     if (url.searchParams.get("includeAddress") !== "1" || !shown) return json(res, 200, listing);
     if (shown.kind !== "webhook") return json(res, 200, { ...listing, trigger: { ...shown, addressRefused: "Only an automation another app sends to (a webhook) has an address." } });
