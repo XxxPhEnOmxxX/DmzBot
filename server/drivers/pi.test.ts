@@ -347,7 +347,7 @@ describe("PiDriver catalog (fake CLI)", () => {
       await instance.refreshModels?.();
       const rows = readFileSync(dump, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { agentDir?: string | null });
       const own = rows.at(-1)!.agentDir!;
-      expect(own.startsWith(join(DATA_DIR, "providers", "pi-own"))).toBe(true);
+      expect(own.startsWith(join(DATA_DIR, "engine-accounts", "pi-own"))).toBe(true);
       expect(statSync(join(own, "auth.json"), { bigint: true }).ino).toBe(statSync(join(home, ".pi", "agent", "auth.json"), { bigint: true }).ino);
     } finally {
       await instance.dispose();
@@ -1330,7 +1330,7 @@ describe("PiDriver turns (fake CLI)", () => {
     const agentDirs = new Set(dumps.map((row) => (row as { agentDir?: string | null }).agentDir).filter((dir) => dir !== undefined));
     expect(agentDirs.size).toBe(1);
     const own = [...agentDirs][0]!;
-    expect(own.startsWith(join(DATA_DIR, "providers", "pi-own"))).toBe(true);
+    expect(own.startsWith(join(DATA_DIR, "engine-accounts", "pi-own"))).toBe(true);
     expect(readdirSync(own).filter((name) => !name.startsWith(".")).sort()).toEqual(["auth.json", "models.json", "settings.json"]);
     expect(statSync(join(own, "auth.json"), { bigint: true }).ino).toBe(statSync(join(person, "auth.json"), { bigint: true }).ino);
     expect(JSON.parse(readFileSync(join(own, "settings.json"), "utf8"))).toEqual({ defaultProvider: "openai", defaultModel: "gpt-4o" });

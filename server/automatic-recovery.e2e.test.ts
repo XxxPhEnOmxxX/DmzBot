@@ -13,7 +13,7 @@ const jsonLines = (path: string): any[] => existsSync(path)
   ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
 // At boot OpenCode lists its models by opening one ACP session in this
 // folder. Those calls are catalog discovery, not the turns under test.
-const CATALOG_PROBE_FOLDER = ["", "providers", "opencode", "discovery"].join(sep);
+const CATALOG_PROBE_FOLDER = ["", "engine-accounts", "opencode", "discovery"].join(sep);
 const turnCalls = (path: string) => jsonLines(path).filter((call) => !String(call.cwd ?? "").endsWith(CATALOG_PROBE_FOLDER));
 
 async function withRecoveryFixture(
