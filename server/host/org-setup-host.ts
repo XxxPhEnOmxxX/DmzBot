@@ -294,7 +294,16 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     };
   };
 
+  /** Beside a teammate in list_bots, for a bot that is in a group itself. */
+  const peerGroup = (sender: { unitId?: string }, peer: { id: string; unitId?: string }): { group?: string; coordinator?: true } => {
+    if (!sender.unitId || !peer.unitId) return {};
+    const org = deps.identity.org.read(), name = org.units.get(peer.unitId)?.name;
+    if (name === undefined) return {};
+    return { group: name, ...(org.coordinators.get(peer.unitId) === peer.id ? { coordinator: true as const } : {}) };
+  };
+
   return {
+    peerGroup,
     templateGroup,
     newBot,
     /** Once, when everything that listens to the releases is up: from here on, a change of group is news. */

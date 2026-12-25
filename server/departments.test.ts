@@ -193,6 +193,32 @@ describe("per-department people & coordination helpers", () => {
     for (const absent of ["FigmaBot", "Head of Design", "Designer", "Bea"]) expect(prompt).not.toContain(absent);
   });
 
+  it("tells a bot in a group only how many other groups it reaches, and stops counting their bots by department", () => {
+    writeDepartmentMembers("Engineering", [{ name: "Maya" }]);
+    writeDepartmentCoordination({ enabled: true, mode: "all" });
+    const sections = ["Engineering", "Design", "Ops"];
+    const self = fakeBot({ id: "me", name: "me", section: "Engineering", unitId: "u1" });
+    const peers = [
+      fakeBot({ id: "same", name: "same", section: "Engineering", unitId: "u1" }), fakeBot({ id: "a", name: "a", section: "Design", unitId: "u2" }),
+      fakeBot({ id: "b", name: "b", section: "Design", unitId: "u2" }), fakeBot({ id: "c", name: "c", section: "Ops", unitId: "u3" }),
+      fakeBot({ id: "loose", name: "loose", section: "Ops" }), fakeBot({ id: "gone", name: "gone", section: "Ops", unitId: "u4", hidden: true }),
+    ];
+    const prompt = departmentDirectoryPrompt(self, [self, ...peers], sections);
+    expect(prompt.endsWith("\n\nYou can reach 2 other groups; list_bots shows them.")).toBe(true);
+    // Design's bots are all in another group: the department says nothing of them, not even that it has none.
+    expect(prompt).not.toContain("Design");
+    expect(prompt).toContain("\n- Ops: 1 bot");
+    expect(departmentDirectoryPrompt(self, [self, peers[1]!], ["Engineering", "Design"]))
+      .toBe("\n\nDepartment & inter-department directory (user-managed reference):\nPeople in your department (Engineering): Maya.\n\nYou can reach 1 other group; list_bots shows it.");
+    expect(departmentDirectoryPrompt(fakeBot({ id: "me", name: "me", unitId: "u1" }), [peers[1]!], [])).toBe("\n\nYou can reach 1 other group; list_bots shows it.");
+    // With no list_bots to call, nothing sends the bot to it.
+    expect(departmentDirectoryPrompt(self, [self, ...peers], sections, false)).not.toContain("other group");
+    // A bot in no group reads byte for byte what it read before groups existed.
+    const loose = fakeBot({ id: "me", name: "me", section: "Engineering" });
+    const ungrouped = peers.map(({ unitId: _unit, ...peer }) => peer as (typeof peers)[number]);
+    expect(departmentDirectoryPrompt(loose, [loose, ...peers], sections)).toBe(departmentDirectoryPrompt(loose, [loose, ...ungrouped], sections));
+  });
+
   it("fits ten departments of 25 bots in under 1.5 KB", () => {
     const sections = Array.from({ length: 10 }, (_, d) => `Department ${d + 1}`);
     for (const section of sections) writeDepartmentMembers(section, [{ name: `Lead of ${section}`, lead: true }, { name: `Member of ${section}` }]);
