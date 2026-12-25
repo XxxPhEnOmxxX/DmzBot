@@ -56,6 +56,14 @@ describe("the door of a turn nobody watches", () => {
     expect(f.ask).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves a public page to its route, which knows the pages the mandate names", () => {
+    const f = gate({ answer: refused });
+    expect(f.gate.route(turn, "/api/internal/pages/publish", { path: "site", visibility: "public" })).toBeNull();
+    expect(f.ask).not.toHaveBeenCalled();
+    expect(f.gate.route(turn, "/api/internal/pages/publish", { path: "site" })).toBe("Not allowed.");
+    expect(f.gate.route(turn, "/api/internal/pages/publish", { path: "site", visibility: "owner" })).toBe("Not allowed.");
+  });
+
   it("refuses what could only go on with a card, whatever the mandate says", () => {
     const f = gate();
     expect(f.gate.route(turn, "/api/internal/bot-deletion-requests", {})).toContain("needs a person");
