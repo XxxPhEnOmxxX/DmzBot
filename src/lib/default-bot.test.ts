@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { chiefFor, meetsDmzBot, createChiefPatch, hiddenFromSidebar, INTRO_CHIPS, introChips, myDefaultBot, setupSteps, someoneElsesDefaultBot } from "./default-bot";
+import { chiefFor, meetsDmzBot, welcomePatch, hiddenFromSidebar, INTRO_CHIPS, introChips, myDefaultBot, setupSteps, someoneElsesDefaultBot } from "./default-bot";
 import { partitionSidebarBots } from "./sidebar-layout";
 import type { DefaultBotFields } from "../../shared/default-bot";
 
@@ -115,9 +115,8 @@ describe("who becomes the Chief of Staff on the first run", () => {
     expect(chiefFor([{ ...maus, chiefOfStaff: false }, { id: "old", chiefOfStaff: true, hidden: true }], maus)).toBeUndefined();
   });
 
-  it("the first run makes DmzBot the Chief only where there is none, and never takes the role from a Chief someone has", () => {
-    expect(createChiefPatch({ defaultBot: {} }, undefined)).toEqual({ welcomed: true, chiefOfStaff: true });
-    expect(createChiefPatch({ defaultBot: {} }, maus)).toEqual({ welcomed: true });
-    expect(createChiefPatch({ defaultBot: {}, sidebarHidden: true }, maus), "back in the sidebar").toEqual({ welcomed: true, sidebarHidden: false });
+  it("the first run appoints nobody, and puts a hidden DmzBot back in the sidebar", () => {
+    expect(welcomePatch({ defaultBot: {} })).toEqual({ welcomed: true });
+    expect(welcomePatch({ defaultBot: {}, sidebarHidden: true })).toEqual({ welcomed: true, sidebarHidden: false });
   });
 });
