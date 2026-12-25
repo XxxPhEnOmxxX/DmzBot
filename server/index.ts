@@ -4027,7 +4027,7 @@ const memoryRowsByThread = new Map<string, MemoryJournalEntry[]>();
 bus.subscribe((event: RuntimeEvent) => {
   if (shouldIgnoreProviderEvent(event)) return;
   if (event.type === "turn.completed" || event.type === "session.exited") {
-    runningTurnEngines.delete(event.threadId);
+    runningTurnEngines.delete(event.threadId); if (event.type === "turn.completed") linkTurns.closeFolder(event.threadId);
     const speaker = groupSpeakers.get(event.threadId), rows = endMemoryTurn(event.threadId, speaker && { layer: layerId(speaker.botId, teamHost.audienceOf(event.threadId)), by: turnActors.endedRequester(event.threadId, event.turnId) });
     if (rows.length && (store.botByThread(event.threadId) || store.groupByThread(event.threadId))) {
       memoryRowsByThread.set(event.threadId, rows);
@@ -6540,7 +6540,7 @@ async function beginTurn(
         privateWorkspace
           ? store.pinTaskCwd(bot.id, threadId, privateWorkspace, { privateOnly: botApiThread(threadId) })
           : null;
-      const cwd = pinnedCwd ?? undefined;
+      const cwd = pinnedCwd ?? undefined; linkTurns.openFolder(threadId, cwd);
       const checkpointCwd = cwd && cwd !== privateWorkspace ? cwd : undefined;
       const dwebUrl = process.env.DWEB_URL?.trim();
       if (dwebUrl) integrations.dweb = { url: dwebUrl };
