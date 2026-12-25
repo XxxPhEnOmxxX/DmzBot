@@ -9,7 +9,7 @@ import { applyEdits } from "./edits.ts";
 import type { RequestedChange } from "./request-rows.ts";
 
 const load = (name: string): FlowDocument => JSON.parse(readFileSync(new URL(`../testing/fixtures/event-flows/format-1/${name}.json`, import.meta.url), "utf8")) as FlowDocument;
-const names: CardNames = { who: (one) => (one ? ("team" in one ? `team ${one.team}` : one.bots.join(", ")) : "nobody"), openToAll: (one) => one !== undefined && "bots" in one && one.bots.includes("open") };
+const names: CardNames = { who: (one) => (one ? ("team" in one ? `team ${one.team}` : "bots" in one ? one.bots.join(", ") : `group ${one.unit}`) : "nobody"), openToAll: (one) => one !== undefined && "bots" in one && one.bots.includes("open") };
 const channel = { flow: load("contact-form"), slots: { sales: { bots: ["ana-bot"] }, press: { bots: ["open"] } } as ChannelRevision["slots"], log: true };
 const keys = ({ title, says, asks }: ChannelCard) => [title, ...says, ...asks].map(({ key }) => key);
 

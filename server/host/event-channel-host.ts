@@ -15,6 +15,7 @@ import { createChannelEvent, listsChannelEvent } from "../routes/channel-event.t
 import { createEventChannelTool } from "../routes/event-channel-tool.ts";
 import { createEventChannelRoutes } from "../routes/event-channels.ts";
 import { isRestricted } from "../bot-visibility.ts";
+import type { OrgSnapshot } from "../identity/org.ts";
 import { departmentKeys, readSections } from "../section-context.ts";
 import type { AutomationAuthority } from "./automation-authority.ts";
 import { createEventChannelCards, type EventChannelCardsDeps } from "./event-channel-cards.ts";
@@ -28,7 +29,7 @@ import { createEventChannelWake, type EventChannelWakeDeps } from "./event-chann
 
 const STOPPING_MS = 10_000, LOOK_MS = 50;
 
-export interface EventChannelHostDeps extends Pick<EventChannelWakeDeps, "runs" | "check" | "conversation" | "members" | "tell">, Pick<QuestionHost, "waits" | "stopTurn">, Pick<ReadinessDeps, "need">, Pick<EventChannelCardsDeps, "parked">, Pick<ChannelPollDeps, "tools"> {
+export interface EventChannelHostDeps extends Pick<EventChannelWakeDeps, "runs" | "check" | "conversation" | "members" | "tell">, Pick<QuestionHost, "waits" | "stopTurn">, Pick<ReadinessDeps, "need">, Pick<EventChannelCardsDeps, "parked">, Pick<ChannelPollDeps, "tools">, Pick<ReadinessDeps, "units" | "respondsFor"> {
   dataDir: string;
   mcp: ChannelMcp;
   ingress(): { available: boolean; baseUrl: string };
@@ -51,7 +52,7 @@ export interface EventChannelHostDeps extends Pick<EventChannelWakeDeps, "runs" 
   deleteTasks(botId: string, threadIds: string[]): unknown;
 }
 
-interface ServerBot { id: string; section?: string; hidden?: boolean; defaultBot?: { person?: string } }
+interface ServerBot { id: string; section?: string; unitId?: string; hidden?: boolean; defaultBot?: { person?: string } }
 interface ServerBots {
   bot(id: string): (Omit<ServerBot, "id"> & { name: string; visibility?: unknown }) | null | undefined;
   readonly bots: readonly ServerBot[];
@@ -59,20 +60,34 @@ interface ServerBots {
 /** Each department's key by its name. One with no key yet gets its own name for it (ensureSectionMemoryKey). */
 const serverDepartments = (): Map<string, string> => { const keys = departmentKeys(); return new Map(readSections().map((name) => [name, keys.get(name) ?? name])); };
 
-/** The server's own bots and departments, as a channel asks about them. A department's readers are not worked out here, so
- * it counts as open. */
-export function channelParties(bots: ServerBots, departments: () => GroupWorld["departments"] = serverDepartments): Pick<EventChannelHostDeps, "bot" | "team" | "departments" | "members"> {
+/** The groups of this server (ADR 0014), as a channel asks about them. */
+export interface ChannelOrg { org: { read(): OrgSnapshot }; manages: { respondsFor(person: string, unit: string): boolean } }
+/** Each group that is not archived, by its path of names: a name is only unique among its siblings. */
+function livingUnits({ units }: OrgSnapshot): Map<string, string> {
+  const path = (id: string): string => { const { name, parentId } = units.get(id)!; return parentId === null ? name : `${path(parentId)} / ${name}`; };
+  return new Map([...units.values()].filter(({ archived }) => !archived).map(({ id }) => [id, path(id)]));
+}
+
+/** The server's own bots, departments and groups, as a channel asks about them. The readers of a department or a group are
+ * not worked out here, so it counts as open. */
+export function channelParties(bots: ServerBots, departments: () => GroupWorld["departments"] = serverDepartments, org?: ChannelOrg): Pick<EventChannelHostDeps, "bot" | "team" | "departments" | "units" | "respondsFor" | "members"> {
+  const units = (): Map<string, string> => (org ? livingUnits(org.org.read()) : new Map());
   return {
     bot: (id) => { const found = bots.bot(id); return found ? { name: found.name, ready: !found.hidden, owner: found.defaultBot?.person ?? null, open: !isRestricted(found.visibility) } : null; },
     team: (key) => { const name = [...departments()].find(([, one]) => one === key)?.[0]; return name === undefined ? null : { name, open: true }; },
     departments,
-    members: (filling) => membersOf(filling, { departments: "team" in filling ? departments() : new Map(), bots: bots.bots.map(({ id, section, hidden, defaultBot }) => ({ id, section, hidden, owner: defaultBot?.person ?? null })) }),
+    units,
+    respondsFor: (person, unit) => org?.manages.respondsFor(person, unit) === true,
+    members: (filling) => membersOf(filling, {
+      departments: "team" in filling ? departments() : new Map(), units: "unit" in filling ? units() : new Map(),
+      bots: bots.bots.map(({ id, section, unitId, hidden, defaultBot }) => ({ id, section, unitId, hidden, owner: defaultBot?.person ?? null })),
+    }),
   };
 }
 
 export type EventChannelHost = ReturnType<typeof createEventChannelHost>;
 
-export function createEventChannelHost({ dataDir, ingress, visible, people, level, bot, team, departments, need, tools, mcp, store, busy, botState, spent, waits, stopTurn, deleteTasks, authority, parked, ...lent }: EventChannelHostDeps) {
+export function createEventChannelHost({ dataDir, ingress, visible, people, level, bot, team, departments, units, respondsFor, need, tools, mcp, store, busy, botState, spent, waits, stopTurn, deleteTasks, authority, parked, ...lent }: EventChannelHostDeps) {
   const channels = openEventChannels(dataDir, { authorship: {
     taking(channel, { slots }, by) {
       // The bots named and still there; who may put a team in it is asked by whoever takes the change.
@@ -87,9 +102,9 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
     const filling = channel.slots[slot];
     return filling !== undefined && lent.members(filling).some((id) => botState(id) !== "missing" && !spent(id) && takes(id, channel, slot));
   } }), threads = createEventChannelThreads({ channels, store });
-  const { lacks: ready, leftOut, takes } = createChannelReadiness({ channels, people, level, bot, need, tool: mcp.state, members: lent.members });
+  const { lacks: ready, ownerLacks, leftOut, takes } = createChannelReadiness({ channels, people, level, bot, need, tool: mcp.state, members: lent.members, units, respondsFor });
   const wake = createEventChannelWake({
-    channels, threads, ready, ...lent, questions: { store, waits, stopTurn },
+    channels, threads, ready, ownerLacks, ...lent, questions: { store, waits, stopTurn },
     botNow: (id, channel, slot) => { const state = botState(id); return state === "missing" || !takes(id, channel, slot) ? "off" : state === "ready" ? "free" : "busy"; },
   });
   const intake = createIntake(channels, { stored: (_channel, applied) => { void wake.applied(applied); } }), { door, refused } = createChannelIngress(channels, intake);
@@ -122,7 +137,8 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
     if (free.length < going.length) throw new Error("A conversation is still working.");
   }
 
-  const names = createCardNames({ bot, team }), views = createChannelViews({ channels, refused, visible, people, level, bot, team, departments });
+  const unit = (id: string): CardParty | null => { const name = units().get(id); return name === undefined ? null : { name, open: true }; };
+  const names = createCardNames({ bot, team, unit }), views = createChannelViews({ channels, refused, visible, people, level, bot, team, departments, units, respondsFor, members: lent.members });
   const requests = createChannelRequests(channels, {
     // Approving its first turning on is what gives it a secret.
     readiness: (channel, author, to) => ready(channel, author, to).filter(({ code }) => code !== "no-secret" || channels.get(channel.id)?.connected !== false),

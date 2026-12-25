@@ -38,7 +38,7 @@ export function assigning({ batches, subjects, members, conversations }: AssignR
     const key = JSON.stringify([channel.id, slot]), known = teams.get(key);
     if (known !== undefined) return known;
     const found = groups.members(channel, slot), filling = channel.slots[slot];
-    if (found && filling && "team" in filling) {
+    if (found && filling && !("bots" in filling)) {
       const bots = members.meet(channel.id, slot, found, (bot) => now(bot, channel, slot) !== "off");
       if (bots.length) joined.push({ channel: channel.id, slot, bots });
     }
