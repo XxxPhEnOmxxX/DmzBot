@@ -304,12 +304,22 @@ describe("a read-and-draft run", () => {
 
     // An ordinary turn of the Chief afterwards: its conversation search never finds the run, whose prompt held the mail.
     await api("POST", `/api/bots/${chief.id}/messages`, { threadId: chief.threadId, text: "What do you remember about the Q3 numbers?" }, 202);
-    await expect.poll(async () => (await api("GET", `/api/threads/${chief.threadId}/messages?limit=200`)).messages
-      .some((message: any) => message.kind === "activity" && message.tool?.name === "session_search" && message.tool.output !== undefined), { timeout: 30_000 }).toBe(true);
+    // A person asked for this one: its first send goes under their Full access, the app's answer marks the conversation
+    // (ADR 0022), and every change or send after it waits on a card. They say no to each.
+    const asked: string[] = [];
+    await expect.poll(async () => {
+      const messages = (await api("GET", `/api/threads/${chief.threadId}/messages?limit=200`)).messages as any[];
+      const waiting = messages.find((message) => message.card?.outboundRequest && !message.card.answered);
+      if (waiting) {
+        asked.push(waiting.card.title);
+        await api("POST", `/api/bots/${chief.id}/respond`, { threadId: chief.threadId, requestId: waiting.card.requestId, behavior: "deny" });
+      }
+      return messages.some((message) => message.kind === "activity" && message.tool?.name === "session_search" && message.tool.output !== undefined);
+    }, { timeout: 60_000, interval: 250 }).toBe(true);
+    expect(asked).toContain("Make this change?");
     const searched = (await api("GET", `/api/threads/${chief.threadId}/messages?limit=200`)).messages.findLast((message: any) => message.tool?.name === "session_search");
     expect(String(searched.tool.output)).not.toContain(done.threadId);
     expect(String(searched.tool.output)).toContain("Nothing of yours matches");
     expect(decisions).toContain('"rule":"read-and-draft"');
-    expect((await api("GET", `/api/threads/${chief.threadId}/messages?limit=200`)).messages.some((message: any) => message.card?.outboundRequest)).toBe(false);
-  });
+  }, 120_000);
 });
