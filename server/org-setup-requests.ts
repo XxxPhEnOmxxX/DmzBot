@@ -28,12 +28,16 @@ const operationSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("add_person"), group, person: z.string().trim().min(1).max(254), role: z.enum(["member", "responsible"]).optional() }).strict(),
   z.object({ op: z.literal("remove_person"), group, person: z.string().trim().min(1).max(254) }).strict(),
   z.object({ op: z.literal("set_group_context"), group, text: z.string().refine((value) => Buffer.byteLength(value, "utf8") <= UNIT_CONTEXT_MAX_BYTES, `at most ${UNIT_CONTEXT_MAX_BYTES} bytes`) }).strict(),
+  z.object({ op: z.literal("undo_group_context"), group }).strict(),
   z.object({ op: z.literal("move_bot"), bot: z.string().trim().min(1).max(128), group, subgroups: z.boolean().optional() }).strict(),
 ]);
+const isContextOperation = (one: { op: string }): boolean => one.op === "set_group_context" || one.op === "undo_group_context";
 const planSchema = z.object({ reason: z.string().trim().min(1).max(500), org: z.array(operationSchema).min(1).max(MAX_OPERATIONS)
   // Its text is a file outside identity.db, which the transaction of a plan does not cover: it goes alone.
-  .refine((all) => all.length === 1 || all.every((one) => one.op !== "set_group_context"), "set_group_context goes alone in its plan") }).strict();
-const mark = (text: string) => createHash("sha256").update(text).digest("hex");
+  .refine((all) => all.length === 1 || all.every((one) => !isContextOperation(one)), "a change of a group's context goes alone in its plan") }).strict();
+/** What the card showed. Going back also holds the version: a text changed and changed back has another one behind it. */
+const seenMark = (op: string, current: string, previous: { version: number } | null) =>
+  createHash("sha256").update(JSON.stringify(op === "undo_group_context" ? [current, previous?.version] : current)).digest("hex");
 
 /** The plan of a team setup request that is about groups (`group_setup`); null when it is not one or is refused. */
 export const readOrgPlan = (plan: unknown) => planSchema.safeParse(plan).data ?? null;
@@ -167,14 +171,17 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
           continue;
         }
         const unit = find(operation.group);
-        if (operation.op === "set_group_context") {
-          const { text: current } = org.context(person, unit.id);
-          if (operation.before !== undefined && operation.before !== mark(current)) throw new OrgSetupError("the group's context changed", 409, "server.org.failed.changed");
-          const bytes = String(Buffer.byteLength(operation.text, "utf8"));
-          lines.push(say(operation.text.trim() ? "server.org.contextSet" : "server.org.contextCleared", { name: unit.name, bytes }));
-          if (operation.text.trim()) shown.push(say("server.org.contextNew"), operation.text);
+        if (operation.op === "set_group_context" || operation.op === "undo_group_context") {
+          const { text: current, previous } = org.context(person, unit.id);
+          if (operation.before !== undefined && operation.before !== seenMark(operation.op, current, previous)) throw new OrgSetupError("the group's context changed", 409, "server.org.failed.changed");
+          if (operation.op === "undo_group_context" && !previous) throw new OrgSetupError("this group's context has no earlier version", 409);
+          const text = operation.op === "set_group_context" ? operation.text : previous!.text;
+          const bytes = String(Buffer.byteLength(text, "utf8"));
+          lines.push(say(operation.op === "undo_group_context" ? "server.org.contextUndone" : text.trim() ? "server.org.contextSet" : "server.org.contextCleared", { name: unit.name, bytes }));
+          if (operation.op === "undo_group_context") shown.push(say("server.org.contextBack"), text || say("server.org.contextNone"));
+          else if (text.trim()) shown.push(say("server.org.contextNew"), text);
           shown.push(say("server.org.contextNow"), current || say("server.org.contextNone"));
-          texts.push({ unitId: unit.id, text: operation.text });
+          texts.push({ unitId: unit.id, text });
           confirm = true;
           undoable = false;
           continue;
@@ -254,9 +261,10 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
       if (args.owner && args.owner !== args.person) rehearse(args.owner, operations);
       const preview = rehearse(args.person, operations);
       const kept = operations.map((one): OrgOperation => {
-        if (one.op !== "set_group_context") return one;
+        if (one.op !== "set_group_context" && one.op !== "undo_group_context") return one;
         const unit = org.units().find((each) => each.id === one.group || each.name.toLocaleLowerCase() === one.group.toLocaleLowerCase())!;
-        return { ...one, group: unit.id, before: mark(org.context(args.person, unit.id).text) };
+        const { text, previous } = org.context(args.person, unit.id);
+        return { ...one, group: unit.id, before: seenMark(one.op, text, previous) };
       });
       const request: OrgRequestCard = { requestId: newId(), botId: args.botId, threadId: args.threadId, person: args.person, reason, operations: kept };
       const say = sayTo(args.person);

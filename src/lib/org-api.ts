@@ -14,9 +14,10 @@ export const orgErrorText = (refusal: Refusal): string =>
 
 const unit = (id: string) => `/api/org/units/${id}`;
 export const loadOrg = () => identityGet<OrgView>("/api/org");
-export interface UnitContext { text: string; updatedAt: number | null; inheritedBytes: number; maxBytes: number }
+export interface UnitContext { text: string; updatedAt: number | null; previous: { version: number; text: string } | null; inheritedBytes: number; maxBytes: number }
 export const loadContext = (id: string) => identityGet<UnitContext>(`${unit(id)}/context`);
 export const saveContext = (id: string, text: string) => identityPut<UnitContext>(`${unit(id)}/context`, { text });
+export const undoContext = (id: string, version: number) => identityPut<UnitContext>(`${unit(id)}/context`, { undo: version });
 export const createUnit = (draft: UnitDraft) => identityPost<{ unit: { id: string } }>("/api/org/units", draft);
 export const changeUnit = (id: string, draft: UnitDraft) => identityPatch(unit(id), draft);
 export const archiveUnit = (id: string) => identityDelete(unit(id));
