@@ -285,6 +285,7 @@ export const USER_ERROR = {
   "serverError.addresses.dmz": "This port belongs to DmzBot and can never be released.",
   "serverError.addresses.exists": "This address is already on the list.",
   "serverError.addresses.missing": "This address is no longer on the list.",
+  "serverError.addresses.providerNotReleased": "This provider's internal address is not released. Someone who manages the agents' internet access can release it in Settings → Security → Released internal addresses, under AI providers.",
   "serverError.addresses.tooMany": "The list is full. Remove an address first.",
   "serverError.postiz.adminOnly": "Only the owner or an admin can manage the Postiz connection.",
   "serverError.postiz.keyAlone": "Paste the Postiz API key alone.",
