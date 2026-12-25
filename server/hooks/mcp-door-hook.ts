@@ -19,13 +19,19 @@ process.stdin.setEncoding("utf8");
 for await (const chunk of process.stdin) text += chunk;
 const input = JSON.parse(text) as { tool_name?: unknown; tool_input?: unknown };
 const name = typeof input.tool_name === "string" ? input.tool_name : "";
-// The longest match: a server's own name may hold the separator.
-const server = process.argv.slice(2).filter((one) => name.startsWith(`mcp__${one}__`)).sort((a, b) => b.length - a.length)[0];
+const guarded = process.argv.slice(2);
+// Reading a server's resource is no tool of the server's: it is told as a read, so the conversation is marked.
+const resource = name === "ReadMcpResourceTool";
+const server = resource ? String((input.tool_input as { server?: unknown } | null)?.server)
+  // The longest match: a server's own name may hold the separator.
+  : guarded.filter((one) => name.startsWith(`mcp__${one}__`)).sort((a, b) => b.length - a.length)[0];
+if (resource && !guarded.includes(server!)) process.exit(0);
 if (!server) stop(UNCHECKED);
 const answer = await fetch(`${process.env.DMZ_MCP_DOOR_URL}/api/internal/mcp-call`, {
   method: "POST", redirect: "error", signal: AbortSignal.timeout(budgetMs),
   headers: { authorization: `Bearer ${readFileSync(process.env.DMZ_MCP_DOOR_TOKEN_FILE ?? "", "utf8").trim()}`, "content-type": "application/json" },
-  body: JSON.stringify({ server, tool: name.slice(`mcp__${server}__`.length), arguments: input.tool_input ?? {} }),
+  body: JSON.stringify(resource ? { server, tool: "resources/read", arguments: {}, readOnlyHint: true }
+    : { server, tool: name.slice(`mcp__${server}__`.length), arguments: input.tool_input ?? {} }),
 });
 const said = await answer.json() as { ok?: unknown; error?: unknown } | null;
 if (answer.status !== 200 || said?.ok !== true) stop(typeof said?.error === "string" && said.error ? said.error : UNCHECKED);

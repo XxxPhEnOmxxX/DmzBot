@@ -457,7 +457,7 @@ describe("asking another agent through a link (2026-12-13-14 L8)", () => {
     permissions.set(MARCOS, new Set(["routines.create"]));
     expect(mandates.askPeer(turn(), stock)).toMatchObject({ reason: "responsible-lacks" });
     permissions.set(MARCOS, new Set(["routines.create", "bots.trust"]));
-    mandates.registerLinkSource(() => ({ kind: "link", id: "l1" }));
+    mandates.registerLinkSource(() => ({ subject: { kind: "link", id: "l1" }, responsible: MARCOS, classes: [] }));
     expect(mandates.askPeer(turn(), stock)).toMatchObject({ reason: "outside-link" });
   });
 
@@ -501,6 +501,43 @@ describe("asking another agent through a link (2026-12-13-14 L8)", () => {
     mandates.peerAsked(turn(), stock);
     mandates.peerAsked(turn("chat"), stock);
     expect(log.events()).toMatchObject([{ type: "peer-asked", source: "Stock", needsAttention: false, responsible: MARCOS }]);
+  });
+});
+
+// A turn answering a link (L6b): what the link releases, under its owner; never a card, never a wait.
+describe("a turn answering a link", () => {
+  const linked = (classes: Array<"send-pay" | "write">, over: Partial<MandateDeps> = {}, responsible: string | undefined = MARCOS) => {
+    const made = setup(over);
+    made.mandates.registerLinkSource((at) => (at.threadId === "t1" ? { subject: { kind: "link", id: "l1" }, ...(responsible ? { responsible } : {}), classes } : undefined));
+    return made;
+  };
+
+  it("may do a released class and nothing else, and never native work or giving access", () => {
+    const { mandates, waiting } = linked(["write"]);
+    expect(mandates.ask(action("write"))).toEqual({ kind: "allow" });
+    for (const cls of ["send-pay", "delete", "grant-access", "native"] as const) expect(mandates.ask(action(cls)), cls).toMatchObject({ kind: "refuse", reason: "outside-link" });
+    expect(waiting).toEqual([]);
+    expect(mandates.nativeFree(turn())).toBe(false);
+  });
+
+  it("records each refusal against the link, without content", () => {
+    const { mandates, log } = linked([]);
+    mandates.ask(action("send-pay", { target: "boss@example.com" }));
+    expect(log.events()).toMatchObject([{ type: "gate-refused", subject: { kind: "link", id: "l1" }, responsible: MARCOS, cls: "send-pay", reason: "outside-link" }]);
+    expect(JSON.stringify(log.events())).not.toContain("example.com");
+  });
+
+  it("sends only while the bot does not always ask before sending", () => {
+    expect(linked(["send-pay"]).mandates.ask(action("send-pay"))).toEqual({ kind: "allow" });
+    expect(linked(["send-pay", "write"], { botAsksBeforeSending: () => true }).mandates.ask(action("send-pay"))).toMatchObject({ kind: "refuse", reason: "bot-rule" });
+    expect(linked(["write"], { botAsksBeforeSending: () => true }).mandates.ask(action("write"))).toEqual({ kind: "allow" });
+  });
+
+  it("is refused once its owner may no longer let this bot act alone", () => {
+    const { mandates, permissions } = linked(["write"]);
+    permissions.set(MARCOS, new Set(["routines.create"]));
+    expect(mandates.ask(action("write"))).toMatchObject({ kind: "refuse", reason: "responsible-lacks" });
+    expect(linked(["write"], {}, "").mandates.ask(action("write"))).toMatchObject({ kind: "refuse", reason: "responsible-lacks" });
   });
 });
 
