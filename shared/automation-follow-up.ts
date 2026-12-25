@@ -1,0 +1,22 @@
+/** What GET /api/automations/:id/activity answers (server/routes/automation-activity.ts), as the screen reads it. */
+export interface FollowUpEvent {
+  at: number;
+  /** A code the screen translates, like `reason`. */
+  type: string;
+  cls?: string;
+  tool?: string;
+  source?: string;
+  reason?: string;
+  count: number;
+}
+
+export interface FollowUpPending {
+  id: string;
+  cls: string;
+  tool: string;
+  target?: string;
+  reason: string;
+  at: number;
+  expiresAt: number;
+  mine: boolean;
+}

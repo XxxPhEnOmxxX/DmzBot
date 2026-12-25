@@ -152,12 +152,26 @@ export interface DescriptionLevel { parameters: number; tools: number; annotatio
 
 export const FULL_DESCRIPTIONS: DescriptionLevel = { parameters: Infinity, tools: Infinity };
 
-export function withDescriptionLevel<T extends ListedTool>(tools: readonly T[], level: DescriptionLevel): T[] {
+/** Which tools may lose the `additionalProperties: false` of their schemas at the shortest level: a hint to the model that
+ * no engine holds it to. Only for our own lists whose calls refuse or read past an argument they do not advertise
+ * (unadvertised-arguments.test.ts); a connected app's schemas are never opened. */
+export type Opens = (tool: ListedTool) => boolean;
+const NONE: Opens = () => false;
+
+function withoutClosedMarker(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(withoutClosedMarker);
+  if (!isObject(node)) return node;
+  return Object.fromEntries(Object.entries(node).filter(([key, value]) => key !== "additionalProperties" || value !== false)
+    .map(([key, value]) => [key, withoutClosedMarker(value)]));
+}
+
+export function withDescriptionLevel<T extends ListedTool>(tools: readonly T[], level: DescriptionLevel, opens: Opens = NONE): T[] {
   const annotations = level.annotations === true;
   return tools.map((tool) => {
     const description = typeof tool.description === "string" ? cutText(tool.description, level.tools) ?? "" : tool.description;
     let inputSchema = level.parameters === Infinity && !annotations ? tool.inputSchema : withSchemaLevel(tool.inputSchema, level.parameters, annotations);
     if (level.topLevelOnly && !PROTECTED_TOOLS.includes(tool.name)) inputSchema = withTopLevelFields(inputSchema);
+    if (level.topLevelOnly && opens(tool)) inputSchema = withoutClosedMarker(inputSchema);
     return description === tool.description && inputSchema === tool.inputSchema ? tool : { ...tool, description, inputSchema };
   });
 }
@@ -197,8 +211,8 @@ function largestFitting(low: number, high: number, fits: (value: number) => bool
 /** The least cut that brings `tools` (already compacted) to `budget` bytes, each step only when the one before is not
  * enough: schema annotations; parameter descriptions; tool descriptions down to TOOL_DESCRIPTION_FLOOR, then down to
  * TOOL_DESCRIPTION_MIN; then nested fields, PROTECTED_TOOLS aside. `fits` is false when even that is over. */
-export function descriptionLevelFor(tools: readonly ListedTool[], budget: number): { level: DescriptionLevel; fits: boolean } {
-  const bytesAt = (level: DescriptionLevel) => definitionListBytes(withDescriptionLevel(tools, level));
+export function descriptionLevelFor(tools: readonly ListedTool[], budget: number, opens: Opens = NONE): { level: DescriptionLevel; fits: boolean } {
+  const bytesAt = (level: DescriptionLevel) => definitionListBytes(withDescriptionLevel(tools, level, opens));
   if (bytesAt(FULL_DESCRIPTIONS) <= budget) return { level: FULL_DESCRIPTIONS, fits: true };
   const plain = { parameters: Infinity, tools: Infinity, annotations: true };
   if (bytesAt(plain) <= budget) return { level: plain, fits: true };
@@ -226,8 +240,8 @@ function smallest<T extends ListedTool>(tool: T): T {
 }
 
 /** What `tools` come to at the deepest cut there is, protected tools kept whole. */
-export function toolListFloorBytes(tools: readonly ListedTool[]): number {
-  return definitionListBytes(withDescriptionLevel(withCompactSchemas(tools), { parameters: 0, tools: TOOL_DESCRIPTION_MIN, annotations: true, topLevelOnly: true }));
+export function toolListFloorBytes(tools: readonly ListedTool[], open = false): number {
+  return definitionListBytes(withDescriptionLevel(withCompactSchemas(tools), { parameters: 0, tools: TOOL_DESCRIPTION_MIN, annotations: true, topLevelOnly: true }, () => open));
 }
 
 /** `left`: the tools left out to fit, largest first; `fits`: whether the list fit without leaving any out. */
@@ -236,15 +250,20 @@ export interface FittedToolList<T> { tools: T[]; bytes: number; from: number; le
 /** `tools` as this engine is shown them within `share` bytes. A list that cannot fit takes every tool to its shortest,
  * with PROTECTED_TOOLS shrunk further, then leaves out its largest other tools until it fits. Protected tools stay even
  * when they alone are over the share. */
-export function fitToolListToShare<T extends ListedTool>(tools: readonly T[], share: number): FittedToolList<T> {
+export function fitToolListToShare<T extends ListedTool>(tools: readonly T[], share: number, open = false): FittedToolList<T> {
+  const opens = () => open;
   const compacted = withCompactSchemas(tools);
   const from = definitionListBytes(compacted);
-  const { level, fits } = descriptionLevelFor(compacted, share);
-  let fitted = withDescriptionLevel(compacted, level);
+  const { level, fits } = descriptionLevelFor(compacted, share, opens);
+  let fitted = withDescriptionLevel(compacted, level, opens);
   const left: string[] = [];
   if (!fits) {
     const nested = withDescriptionLevel(compacted, { ...level, topLevelOnly: false });
-    fitted = fitted.map((tool, index) => (PROTECTED_TOOLS.includes(tool.name) ? smallest(nested[index]!) : tool));
+    fitted = fitted.map((tool, index) => {
+      if (!PROTECTED_TOOLS.includes(tool.name)) return tool;
+      const small = smallest(nested[index]!);
+      return open ? { ...small, inputSchema: withoutClosedMarker(small.inputSchema) } : small;
+    });
     let bytes = definitionListBytes(fitted);
     const largestFirst = fitted.filter((tool) => !PROTECTED_TOOLS.includes(tool.name)).sort((a, b) => definitionBytes(b) - definitionBytes(a));
     for (const tool of largestFirst) {
@@ -264,14 +283,14 @@ export function unfitNote(fitted: Pick<FittedToolList<unknown>, "bytes" | "left"
 }
 
 /** A tools/list `tools` array under DMZ_TOOL_SCHEMA_PROFILE `profile`: fitted when the profile is a share, else as it came. */
-export function toolsForShareProfile<T extends ListedTool>(tools: readonly T[], profile: unknown, log?: (line: string) => void): readonly T[] {
+export function toolsForShareProfile<T extends ListedTool>(tools: readonly T[], profile: unknown, log?: (line: string) => void, open = false): readonly T[] {
   const share = toolListShare(profile);
   if (share === undefined) return tools;
   // The agents server is built for every request of a turn, its calls included: a list already fitted is reused.
-  const key = `${share}\0${JSON.stringify(tools)}`;
+  const key = `${share}\0${open}\0${JSON.stringify(tools)}`;
   const known = FITTED.get(key);
   if (known) return known as T[];
-  const fitted = fitToolListToShare(tools, share);
+  const fitted = fitToolListToShare(tools, share, open);
   if (!fitted.fits) log?.(unfitNote(fitted, share));
   if (FITTED.size >= FITTED_KEPT) FITTED.delete(FITTED.keys().next().value!);
   FITTED.set(key, fitted.tools);
@@ -282,8 +301,8 @@ const FITTED_KEPT = 32;
 const FITTED = new Map<string, readonly ListedTool[]>();
 
 /** A tools/list result with its tools fitted the same way; anything else as it came. */
-export function toolsListResultForShareProfile(result: unknown, profile: unknown, log?: (line: string) => void): unknown {
+export function toolsListResultForShareProfile(result: unknown, profile: unknown, log?: (line: string) => void, open = false): unknown {
   if (toolListShare(profile) === undefined || !isObject(result) || !Array.isArray(result.tools)) return result;
   const tools = result.tools.filter((tool): tool is ListedTool => isObject(tool) && typeof tool.name === "string");
-  return tools.length === result.tools.length ? { ...result, tools: toolsForShareProfile(tools, profile, log) } : result;
+  return tools.length === result.tools.length ? { ...result, tools: toolsForShareProfile(tools, profile, log, open) } : result;
 }
