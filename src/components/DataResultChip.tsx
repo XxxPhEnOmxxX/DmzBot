@@ -3,10 +3,12 @@ import { ArrowUpRight, ChartNoAxesCombined, ChevronRight, Table2 } from "lucide-
 import type { Message } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { t } from "@/lib/i18n";
+import { openRoomData } from "@/lib/room-panel";
 import { InlineDataChart } from "./data/InlineDataChart";
 
-/** `threadId`: the conversation the message is in, whose data the chart reads. A room has no Data tab to open. */
-export function DataResultChip({ message, threadId, room = false }: { message: Message; threadId: string; room?: boolean }) {
+/** `threadId`: the conversation the message is in, whose data the chart reads. In a room (`roomId`) the result opens in the
+ * room's own Data panel, which leaves the selection where it is. */
+export function DataResultChip({ message, threadId, roomId }: { message: Message; threadId: string; roomId?: string }) {
   const dispatch = useStoreDispatch();
   const [expanded, setExpanded] = useState(false);
   const queryId = useId();
@@ -24,14 +26,17 @@ export function DataResultChip({ message, threadId, room = false }: { message: M
           <span className="truncate" title={result.title}>{result.title}</span>
           <ChevronRight size={13} className={`shrink-0 text-ink-tertiary ${expanded ? "rotate-90" : ""}`} aria-hidden="true" />
         </button> : <span className="min-w-0 truncate text-ink" title={result.title}>{result.title}</span>}
-        {!room && <button
+        <button
           type="button"
           disabled={!available}
-          onClick={() => dispatch({ type: "openDataResult", botId: result.botId, cardId: result.cardId })}
+          onClick={(event) => {
+            if (!roomId) return dispatch({ type: "openDataResult", botId: result.botId, cardId: result.cardId });
+            openRoomData(roomId, { threadId, botId: result.botId, cardId: result.cardId }, event.currentTarget);
+          }}
           className={`ml-auto flex shrink-0 items-center gap-1 text-xs hover:underline disabled:opacity-40 ${chart ? "text-ink-tertiary hover:text-accent" : "text-accent"}`}
         >
           {t("data.openResult")}<ArrowUpRight size={13} aria-hidden="true" />
-        </button>}
+        </button>
       </div>
       {result.sql && expanded && <div id={queryId} className="border-t border-hairline/40 px-3 py-2">
         <div className="mb-1 text-[11px] font-medium text-ink-secondary">{t("data.card.sql")}</div>

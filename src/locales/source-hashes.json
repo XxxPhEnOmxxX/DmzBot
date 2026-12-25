@@ -11027,7 +11027,11 @@
       "publicLink.settings.default": "eef1d424e7469cd0ac6f7fe65d1dc6a31e0094d9fd1402a426eda464029a5b64",
       "publicLink.settings.longest": "a52d9cec4010fd0b08759735730e4cb5e0c4e244806c907d7228a38f493223fe",
       "publicLink.settings.longestHelp": "c9ab302666edd16d442f1213d77bb50c63f86d9334cbe14d2b935579d95db53a",
-      "publicLink.title": "178b790b1cb2c176238ef7d178b2922fa1c5d6e4181143c0fac501b97cd06d79"
+      "publicLink.title": "178b790b1cb2c176238ef7d178b2922fa1c5d6e4181143c0fac501b97cd06d79",
+      "room.data.bot": "41e35ba1a1fd8b4cdc7f899b3b8f9442a7542f445170e8782e219732cc25c10f",
+      "room.data.empty": "b2509c5aa55360f55c0bac5037d42bfbc96bf929d4efbfd4b52fcf3cecdb8cac",
+      "room.data.retry": "d8b8392e2c542950ca64867168e4ef87d4ad606882d5898f826b51c6d553988f",
+      "room.panel.data": "cec3a9b89b2e391393d0f68e4bc12a9fa6cf358b3cdf79496dc442d52b8dd528"
     }
   }
 }
