@@ -22,7 +22,7 @@ export interface Capability {
 export const CAPABILITIES: Readonly<Record<CapabilityId, Capability>> = {
   memory: { label: "Memory", tools: ["memory_update", "memory_log"] },
   data: { label: "Data and extraction", tools: ["extract", "decide"], servers: ["data"], weakens: ["pages"] },
-  pages: { label: "Pages and apps", tools: ["show_html", "publish_page", "unpublish_page", "publish_app", "check_app_hosting", "share"], weakens: ["data"] },
+  pages: { label: "Pages and apps", tools: ["show_html", "publish_page", "unpublish_page", "page_links", "publish_app", "check_app_hosting", "share"], weakens: ["data"] },
   automations: { label: "Routines and waits", tools: ["trigger_info", "trigger", "delete_trigger", "wait_until", "list_waits", "cancel_wait", "check_back", "event_flow"] },
   teamwork: {
     label: "Work between bots",

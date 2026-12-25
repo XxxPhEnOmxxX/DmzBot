@@ -95,7 +95,7 @@ import { chartRenderer, compileChart, dataEngine, validateVegaLite } from "./dat
 import { DATA_INTERNAL_MCP_PATH, dataRpc, dataToolsList, isDataToolsList } from "./data/rpc.ts";
 import { removeRetiredAppFiles } from "./retired-apps.ts"; import { createEmailRoutes } from "./routes/email.ts"; import { createPersonEmail } from "./email/people.ts"; import { cardMailbox } from "./email/cards.ts"; import { createEmailHost, EMAIL_INTERNAL_MCP_PATH } from "./email/host.ts"; import { createEmailService } from "./email/service.ts"; import { createEmailSendHold } from "./email/send-hold.ts"; import { callerGone } from "./caller-gone.ts"; import { createPostizRoutes } from "./routes/postiz.ts"; import { createPostiz } from "./postiz/service.ts"; import { createInternalAddressHost } from "./host/internal-addresses.ts";
 import { createCloudRoutineAuthors } from "./cloud-lending.ts";
-import { dataFiles } from "./data/files.ts"; import { createDataRoutes } from "./data/routes.ts";
+import { dataFiles } from "./data/files.ts"; import { createDataRoutes } from "./data/routes.ts"; import { roomViewing } from "./data/room-viewing.ts";
 import { DataSheetRegistry } from "./data/sheet.ts"; import { createDataLayer } from "./data/layer.ts"; import { dataFolders } from "./data/folders.ts";
 import { DataFailure } from "./data/types.ts";
 import { TeamComputers, teamComputerOwner, type TeamComputerRecord } from "./team-computers.ts";
@@ -247,7 +247,7 @@ import {
   drainChannelMessages,
   restoreChannelMessages,
   type ChannelQueueItem,
-} from "./channel-queue.ts"; import { copyRoomPick, pointedResponders, roomPickBots, takeRoomPick, undeliveredPickBots, type RoomPick } from "./room-pointed.ts";
+} from "./channel-queue.ts"; import { copyRoomPick, pointedResponders, queuedRoomPick, roomPickBots, takeRoomPick, undeliveredPickBots, type RoomPick } from "./room-pointed.ts";
 import {
   acceptedSendMatch,
   sendFingerprint,
@@ -343,10 +343,9 @@ import {
 import { canCoordinateAcrossDepartments } from "../shared/departments.ts"; import { createCrossDepartmentGroup, ensureDepartmentDefaultGroup, ensureTeamDefaultGroup, syncExistingDefaultGroups, type DefaultGroupsDeps } from "./default-groups.ts"; import { audienceOf, mayManageDepartment } from "./department-access.ts";
 import { startDepartmentWall } from "./department-wall.ts"; import { NETWORK_CONNECTORS_FILE, NetworkConnectorStore, NetworkLinks, networkSitesPrompt } from "./network-connectors.ts"; import { networkConnectorScript } from "./network-connector-script.ts"; import { createNetworkConnectorRoutes } from "./routes/network-connectors.ts"; import { departmentDirectoryPrompt, departmentRulePrompt, readDepartmentCoordination, writeDepartmentCoordination, readDepartmentMeta, readSections,
   sectionContextKey,
-  sectionContextSystemPrompt,
   readSectionContext, writeSectionContext,
   readDepartmentDefaults,
-} from "./section-context.ts";
+} from "./section-context.ts"; import { teamContextPrompt } from "./unit-context.ts";
 import { applyStagedSkillWrite, applySkillWriteWithReceipt, getStagedSkillWrite, installOrgSkill, installSkill, parseSkillMd, scanSkillTextWarnings, listSkills, listStagedSkillWrites, readSkillFile, removeSkill, rejectStagedSkillWrite, setSkillEnabled, skillPackageStamps, stageSkillWrite, undoSkillWrite, enabledSkillFile } from "./skills.ts";
 import { setSkillOwnerView } from "./skills-owner-view.ts";
 import { fetchSkillFromSource, skillImportToken } from "./skill-fetch.ts"; import { readScriptSkill } from "./skill-burger/script/skill.ts";
@@ -531,7 +530,7 @@ import { createBotFrames, takesFrame, type BotFrameForm } from "./host/bot-frame
 // Keep these two last, so loading the route table leaves module start-up order as is.
 import { gzipTunnelReplies, json, onJsonBody, parsedBodyOf, readBody } from "./harness/http.ts";
 
-import { PASS, ROUTES, dispatchRoutes } from "./routes/table.ts"; import { createSecretCards } from "./host/secret-cards.ts"; import { createInternalCredentialRequestRoutes, createSecretCardRoutes } from "./routes/secret-cards.ts"; import { createPublishedPages } from "./pages/service.ts"; import { createPublicLinkHost } from "./routes/public-links.ts"; import { createInternalToolRoutes } from "./routes/internal-tools.ts"; import { readsExactCaps } from "./routes/bot-usage.ts"; import { createHelperSuggestionRoutes } from "./routes/helper-suggestion.ts"; import { createXConnectorRoutes } from "./routes/x-connector.ts"; import { createRestartHold } from "./restart-hold.ts"; import { installConfigReloadSignal } from "./config-reload.ts";
+import { PASS, ROUTES, dispatchRoutes } from "./routes/table.ts"; import { createSecretCards } from "./host/secret-cards.ts"; import { createInternalCredentialRequestRoutes, createSecretCardRoutes } from "./routes/secret-cards.ts"; import { createPublishedPages } from "./pages/service.ts"; import { browserPerson, createPublicLinkHost } from "./routes/public-links.ts"; import { createPageLinkTool } from "./host/page-link-tool.ts"; import { createInternalToolRoutes } from "./routes/internal-tools.ts"; import { readsExactCaps } from "./routes/bot-usage.ts"; import { createHelperSuggestionRoutes } from "./routes/helper-suggestion.ts"; import { createXConnectorRoutes } from "./routes/x-connector.ts"; import { createRestartHold } from "./restart-hold.ts"; import { installConfigReloadSignal } from "./config-reload.ts";
 import { createBotPresetRoutes } from "./routes/bot-presets.ts"; import { createWorkspaceBannerRoutes, workspaceBannerStore, workspaceBannerSummary } from "./routes/workspace-banner.ts";
 import { createBotMemoryRoutes } from "./routes/bot-memory.ts"; import { createMemoryHistoryRoutes } from "./routes/memory-history.ts"; import { createBotLibraryRoutes } from "./routes/bot-library.ts";
 import { createCalendarCallRoutes } from "./routes/calendar-calls.ts"; import { createCallReaders } from "./host/call-readers.ts";
@@ -2401,7 +2400,7 @@ function previewSystemPrompt(bot: BotRecord, seen = (parts: PromptPart[]) => par
     { id: "credential", label: "Credentials", text: agentsMounted ? CREDENTIAL_PROMPT + (can.allows("request_credential") ? botLogins.secretsPrompt(bot.id, TEAM_READER) : "") : "" },
     { id: "routine", label: "Triggers", text: agentsMounted ? TRIGGER_PROMPT : "" },
     { id: "profile", label: "Profile changes", text: agentsMounted ? PROFILE_PROMPT : "" },
-    { id: "section-context", label: "Section context", text: sectionContextSystemPrompt(bot.section) },
+    { id: "section-context", label: "Section context", text: teamContextPrompt(bot) },
     { id: "team-memory", label: "Team memory", text: teamMemory.systemPrompt(bot.section) + (agentsMounted ? TEAM_MEMORY_PROMPT : "") },
     teamAvailabilityPart(agentsMounted && coordination ? peers : []),
     { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(bot.id, memoryOpts) }, { id: "memory", label: "Memory", text: memoryNotesPrompt(bot.id, memoryOpts) },
@@ -5725,7 +5724,7 @@ function peerReplayText(m: Message, name: string, text: string): string {
 }
 const { lineLabels, personPrompt, routineRunNote } = createLineLabels({ sharedChat: (threadId) => sharedMembership() && !store.groupByThread(threadId) && audienceMember(teamHost.audienceOf(threadId)) === null, userName: userNameFor, routineName: (threadId) => { const run = routines?.runForThread(threadId); return run ? routines?.routineHeld(run.routineId)?.name : undefined; } });
 
-const { replayInputs, sessionConfigFor, nextTurnResumes } = createResumeCheck({ store, directContext, latestCompaction, context: () => cfg.context, everyBotRules: () => cfg.everyBotRules, sectionPrompt: sectionContextSystemPrompt,
+const { replayInputs, sessionConfigFor, nextTurnResumes } = createResumeCheck({ store, directContext, latestCompaction, context: () => cfg.context, everyBotRules: () => cfg.everyBotRules, sectionPrompt: teamContextPrompt,
   folderToFollow: (bot, threadId, task, driverKind) => folderToFollow(bot, threadId, task.cwd, { worksInFolders: supportsWorkspaceFiles(driverKind), keepsPrivateFolder: keepsPrivateFolder(threadId) }),
   externalMarker: (lastInstanceId) => isExternalContextMarker(lastInstanceId) ? lastInstanceId : undefined, strictResume: (instanceId) => registry.get(instanceId)?.adapter.capabilities.strictResume === true, currentBot: (botId, threadId) => store.projectBotForTask(botId, threadId) });
 const compactConversation = createConversationCompaction({
@@ -6820,7 +6819,7 @@ async function beginTurn(
         { id: "routine-execution", label: "Routine execution", text: opts?.automationSource === "schedule" || opts?.automationSource === "manual" || opts?.automationSource === "startup" ? (confined ? READ_ONLY_ROUTINE_EXECUTION_PROMPT : ROUTINE_EXECUTION_PROMPT) : "" },
         { id: "profile", label: "Profile changes", text: profilePrompt },
         { id: "learn", label: "Skill authoring", text: learnPrompt },
-        { id: "section-context", label: "Section context", text: sectionContextSystemPrompt(bot.section) },
+        { id: "section-context", label: "Section context", text: teamContextPrompt(bot) },
         { id: "team-memory", label: "Team memory", text: teamMemory.systemPrompt(bot.section) + (integrations.agents ? TEAM_MEMORY_PROMPT : "") },
         // Volatile, so a teammate starting or finishing never changes the stable half.
         teamAvailabilityPart(coordinationPrompt ? sectionPeers : []),
@@ -8422,7 +8421,7 @@ async function runClaimedGroupMemberTurn(
     { id: "recall", label: "Recall", text: integrations.agents && asked.memoryEnabled !== false ? SESSION_SEARCH_SYSTEM_PROMPT : "" }, { id: "tool-cues", label: "When to use tools", text: integrations.agents ? can.cues(integrations.agents.env) : "" }, { id: "just-do-it", label: "Full access", text: preparedApprovalMode === "full" && !isUnattended(bot.id, threadId) ? JUST_DO_IT_PROMPT : "" },
     teamAvailabilityPart(outsideRoom),
     { id: "recent", label: "Recent work", text: recentWorkPrompt(recentLines) },
-    { id: "section-context", label: "Section context", text: sectionContextSystemPrompt(bot.section) },
+    { id: "section-context", label: "Section context", text: teamContextPrompt(bot) },
     { id: "team-memory", label: "Team memory", text: teamMemory.systemPrompt(bot.section) + (integrations.agents ? TEAM_MEMORY_PROMPT : "") },
     { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(teamHost.layer(bot.id, threadId), roomMemoryOpts) }, { id: "memory", label: "Memory", text: roomMemory ? `\n${roomMemory.trim()}` : "" },
     { id: "skills", label: "Skills index", text: can.skillsIndex(Boolean(workspace), Boolean(integrations.agents),
@@ -9019,7 +9018,7 @@ function startGroupTurn(
             channelMode: item.mode,
             queueId: item.id,
             via: item.via,
-            sender: item.sender, ...(item.pointed ? { pointed: item.pointed.refs } : {}),
+            sender: item.sender, ...(item.pointed?.refs.length ? { pointed: item.pointed.refs } : {}),
           });
         }
         const last = queuedGroup[queuedGroup.length - 1]!;
@@ -9033,7 +9032,7 @@ function startGroupTurn(
           channelMode: last.mode,
           queueId: last.id,
           via: last.via,
-          sender: last.sender, ...(last.pointed ? { pointed: last.pointed.refs } : {}),
+          sender: last.sender, ...(last.pointed?.refs.length ? { pointed: last.pointed.refs } : {}),
         });
       })()
     : store.appendMessage(threadId, {
@@ -9046,7 +9045,7 @@ function startGroupTurn(
         channelMode,
         queueId,
         via: options.via,
-        sender: options.sender, ...(options.pointed ? { pointed: options.pointed.refs } : {}),
+        sender: options.sender, ...(options.pointed?.refs.length ? { pointed: options.pointed.refs } : {}),
       });
   if (options.trigger) turnTriggers.set(threadId, options.trigger);
   const titleText = extractTurnImages(text).text, titled = group.dm ? null : store.titleGroupTaskFromFirstMessage(group.id, titleText, threadId);
@@ -9238,7 +9237,7 @@ function drainQueuedChannelSendsNow(): void {
           threadId,
           sender: head.sender,
           trigger: queuedTurnTrigger({ trigger: head.trigger, sender: head.sender }),
-          queuedGroup: items, mentions: items.flatMap((item) => item.mentions ?? []), pointed: items.find((item) => item.pointed)?.pointed,
+          queuedGroup: items, mentions: items.flatMap((item) => item.mentions ?? []), pointed: queuedRoomPick(items),
         });
       } catch (error) {
         for (const item of items) {
@@ -10076,7 +10075,7 @@ ROUTES.push(createBotMessageRoutes({
   acceptDirectSend, directSendRefusal, startTurn, botApiRetry: botApi.retry, usageTriggerFor, messageSender, runOwners, runActor,
   skipBotForPersonMention: undefined, cardAnswerRefusal, commandRememberRefusal, requestBehavior, requestedTaskBot, botForThread, threadBusy,
   activeGroupTurnForBot, runningTurnInstance, engineSteersImages, resolveReplyTarget,
-  turnSelection, clearUnattended, drainQueuedSends, answeringCardAs, resolveAndSendTrust, resolveAndSendTeamSetup, resolveAndSendMcp, answerChannelCard: eventChannels.cards.respond, answerOrgCard: (args) => mandateSurface.tool.answer(args) ?? mandateSurface.take.answer(args) ?? orgSetup.answer(args),
+  turnSelection, clearUnattended, drainQueuedSends, answeringCardAs, resolveAndSendTrust, resolveAndSendTeamSetup, resolveAndSendMcp, answerChannelCard: eventChannels.cards.respond, answerOrgCard: (args) => mandateSurface.tool.answer(args) ?? mandateSurface.take.answer(args) ?? pageLinkTool.answer(args) ?? orgSetup.answer(args),
   resolveAndSendRoutine, resolveAndSendProfile, resolveAndSendModel, resolveSkillRequest, sendSkillResolution, answerRequest,
   deliverLateQuestionAnswer, stopThreadForPerson, cancelDirectTurnDispatch, revokeInternalCapabilitiesForThread,
   cancelGroupTurnOperations, closeOpenApprovals, harnessCardOutcome, answeredIn: (threadId, requestId) => automationReports.answeredIn(teamMessages.inbox.answeredIn(threadId, requestId), requestId), pressRecords: proactive.pressRecords, serverPress: (bot, threadId, messageId, action, auth) => proactive.serverPress(bot, threadId, messageId, action, auth),
@@ -10089,7 +10088,7 @@ const roomReactionNotes = createRoomReactionNotes({ store }), { react } = create
   store, noted: roomReactionNotes.noted, inboxAnswer: (input) => teamMessages.reactedIn(input.auth, input.threadId, input.target.id, input.answer, { sendId: input.sendId, sender: messageSender(input.auth) }), reply: (input) => personReplies.deliver({ ...input, about: "message" }),
   answerCard: (input) => respondToCard({ ...input, via: "reaction" }), withdraw: personReplies.withdraw,
 });
-const publicLinkHost = createPublicLinkHost({ settings: () => cfg.publicLinks, save: (publicLinks) => { saveConfig({ publicLinks }); Object.assign(cfg, loadConfig()); }, people: identity.people, record: (entry) => identity.recordAudit(entry), botName: (id) => store.bot(id)?.name }); const publishedPages = createPublishedPages({ dataDir: DATA_DIR, publicLinks: publicLinkHost.rules, patch: (threadId, messageId, text, publishedPage) => void store.patchMessage(threadId, messageId, { text, publishedPage }), liveRoots: (botId, threadId) => liveRoots(threadId, botId), pageOrigin: () => publicUrl() ?? `http://127.0.0.1:${PORT}`, sessionLive: (id) => sessions.isLive(id), apps: { chat: chatApps, store } }); ROUTES.push(createReactionRoutes({ react, reactorFor }), publishedPages.routes, publicLinkHost.routes(publishedPages), createBotLibraryRoutes({ bot: (id) => store.bot(id), visibleFor: (auth) => visibleTo(viewerFor(auth)), pages: () => publishedPages.store.list() }), savedSteps.routes);
+const publicLinkHost = createPublicLinkHost({ settings: () => cfg.publicLinks, save: (publicLinks) => { saveConfig({ publicLinks }); Object.assign(cfg, loadConfig()); }, people: identity.people, record: (entry) => identity.recordAudit(entry), botName: (id) => store.bot(id)?.name }); const publishedPages = createPublishedPages({ dataDir: DATA_DIR, publicLinks: publicLinkHost.rules, patch: (threadId, messageId, text, publishedPage) => void store.patchMessage(threadId, messageId, { text, publishedPage }), liveRoots: (botId, threadId) => liveRoots(threadId, botId), pageOrigin: () => publicUrl() ?? `http://127.0.0.1:${PORT}`, sessionLive: (id) => sessions.isLive(id), apps: { chat: chatApps, store } }); const pageLinkTool = createPageLinkTool({ links: publishedPages.publicLinks, switchLinks: publicLinkHost.switchLinks, permissionsOf: (person) => identity.people.permissionsOf(person), personOf: browserPerson, botName: (id) => store.bot(id)?.name, language: (threadId) => threadLanguage(threadId), store }); ROUTES.push(createReactionRoutes({ react, reactorFor }), publishedPages.routes, publicLinkHost.routes(publishedPages), createBotLibraryRoutes({ bot: (id) => store.bot(id), visibleFor: (auth) => visibleTo(viewerFor(auth)), pages: () => publishedPages.store.list() }), savedSteps.routes);
 // `let` slots are read per request.
 const engineEnvironments = () => [process.env, ...Object.values(providerConfigs()).map((instance) => instanceEnvironment(process.env, instance))].flatMap((env) => engineHomes.everyHome(env)); const engineFolders = () => engineSessionFolders(DATA_DIR, engineEnvironments()); const keptAttachments = () => { const routineFiles = routines?.attachmentPaths(); return routineFiles && calendarCalls ? keptAttachmentNames([...store.bots.map((bot) => bot.avatarUrl), ...teamHost.memberPictures(), cfg.profile?.avatarUrl], [workspaceBannerStore.current()?.name, ...routineFiles, ...calendarCalls.list().flatMap((call) => call.attachments?.map((file) => file.path) ?? []), ...[...turnAttachmentsByTurn.values()].flat().map((file) => file.path)]) : null; }; createDeleteLeftovers({ dataDir: DATA_DIR, store, checkpointsQuiet: checkpoints.quiet, references: attachmentReferences, keptAttachments, deleteAttachments: (names) => deleteAttachments(names.map((name) => join(ATTACHMENTS_DIR, name))), engineFolders, layers: memoryLayerRecords, data: { engine: dataEngine, sheets: dataSheets }, closeData: async (layer) => { if (dataEngine.unavailable() === null) await dataEngine.deleteBot(layer); }, keepSignIns: (audience) => engineHomes.keepSignIns(audience, engineEnvironments()), ...createConversationCleanup({ dataDir: DATA_DIR, env: process.env, store, settings: () => routines ? JSON.stringify([cfg, routines.listRoutines()]) : null, engineFolders, turnsRunning: () => store.bots.some((bot) => botHasActiveTurn(bot.id)) || store.groups.some(groupIsWorking) || Boolean(routines?.hasActiveRuns()) }) });
 deletedOwners.install(store); ROUTES.push(createThreadRoutes({
@@ -10167,7 +10166,7 @@ ROUTES.push(createGroupRoutes({
   groupFor: personRooms.groupForAuth, ensureDefaultGroup: (target, admits) => target.kind === "team" ? ensureTeamDefaultGroup(defaultGroupsDeps) : ensureDepartmentDefaultGroup(defaultGroupsDeps, target.section, admits), createCrossDepartmentGroup: (input, admits) => createCrossDepartmentGroup(defaultGroupsDeps, input, admits),
 }));
 ROUTES.push(createChannelRoutes({
-  store, threadRead: teamMessages.seen, runOwners, runActor,
+  store, threadRead: teamMessages.seen, runOwners, runActor, roomViewing: (auth, room, threadId, value) => roomViewing(dataAccess, auth, room, threadId, value),
   personMarkRoom: personRooms.personMarkRoom, restarting: () => restartHold.refusal(),
   groupFor: personRooms.groupForAuth, threadShown: (auth: RequestAuth, threadId: string) => visibleTo(viewerFor(auth)).thread(threadId),
   cfg,
@@ -10435,12 +10434,12 @@ const liveCalls = new LiveCallController({
   log: (line) => console.log(line),
 });
 sessions.onSessionRevoked((sessionId) => liveCalls.sessionRevoked(sessionId));
-ROUTES.push(createDataRoutes({
+const dataAccess: Parameters<typeof createDataRoutes>[0] = {
   bot: (id) => store.bot(id), conversation: (auth, botId, threadId) => {
     const visible = visibleTo(viewerFor(auth)), layer = connectorThread(botId, threadId) && (auth.kind !== "session" || sessions.isLive(auth.session.id)) && visible.thread(threadId) ? dataLayers.of(botId, threadId) : null; return layer && visible.seesAudience(botId, layer.audience) ? layer : null; }, engine: dataEngine,
   sheets: dataSheets, hasData: layerHasData, room: (auth, groupId) => { const group = store.group(groupId); return group && (auth.kind !== "session" || sessions.isLive(auth.session.id)) && visibleTo(viewerFor(auth)).group(group.id) ? group : null; },
   compileChart, validateVegaLite, renderer: chartRenderer,
-}));
+}; ROUTES.push(createDataRoutes(dataAccess));
 ROUTES.push(threadPages.routes);
 ROUTES.push(createLiveRoutes({
   calls: liveCalls, refusal: voiceAccess.callRefusal,
@@ -10717,8 +10716,8 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           throw Object.assign(new Error(TURN_ENDED_REFUSAL), { status: 401 });
         }
       };
-      const botFolders = async () => ({ roots: messageFileRootsForThread(internalSender.id, internalCapability.threadId).filter((root) => root !== ATTACHMENTS_DIR) }); const mediaToolTurn = { method, path, res, json, readBody: readInternalBody, folders: botFolders, threadId: internalCapability.threadId, requireActive: requireActiveInternalCapability, speaker: store.groupByThread(internalCapability.threadId) ? { botId: internalSender.id, name: internalSender.name, color: internalSender.color } : undefined, show: async (saved: string) => { const { attachment } = await saveTurnFile(internalCapability, internalSender.id, saved, undefined, false); return attachment.kind === "file" ? attachment : null; }, personTurn: turnOrigin(internalCapability).kind === "user" || (Boolean(roomRun(internalCapability.generation)?.requestMessageId) && guestDrivenTurns.get(internalCapability.threadId) !== internalCapability.generation) };
-      if (await internalToolRoutes({ method, path, url, res, json, botId: internalSender.id, threadId: internalCapability.threadId, turn: { actor: internalCapability.actor, holds: internalTurnGate.holds(internalCapability) }, readBody: readInternalBody, folders: botFolders, requireActive: requireActiveInternalCapability }) !== PASS || await waitRoutes({ method, path, res, json, botId: internalSender.id, threadId: internalCapability.threadId, readBody: readInternalBody, ...waitTurnChecks(internalCapability, internalSender) }) !== PASS || await teamMessages.internal({ method, path, res, json, botId: internalSender.id, threadId: internalCapability.threadId, readBody: readInternalBody }) !== PASS || await agentLinkTool.internal({ method, path, res, json, turn: { botId: internalSender.id, threadId: internalCapability.threadId, generation: internalCapability.generation }, readBody: readInternalBody }) !== PASS || await cloudComputerResets.internal({ method, path, res, json, sender: internalSender, threadId: internalCapability.threadId, readBody: readInternalBody }) !== PASS || await imageTools.internal(mediaToolTurn) !== PASS || await videoTools.internal(mediaToolTurn) !== PASS || await speechTools.internal({ ...mediaToolTurn, bot: () => botForThread(internalSender.id, internalCapability.threadId) ?? internalSender }) !== PASS || await share.tool({ actor: internalCapability.actor, method, path, res, json, readBody: readInternalBody, bot: internalSender, threadId: internalCapability.threadId, roots: messageFileRootsForThread(internalSender.id, internalCapability.threadId).filter((root) => root !== ATTACHMENTS_DIR), actsForAdmin: teamConnections.actsForAdmin(internalCapability.threadId, internalCapability.generation), githubPerson: teamConnections.turnPerson(internalCapability.threadId, internalCapability.generation, internalSender.id), personMessage: turnOrigin(internalCapability).kind === "user" ? store.messagesFor(internalCapability.threadId).find((line) => line.role === "user" && line.id === (directRequestOwners.get(internalCapability.threadId)?.messageId ?? roomRun(internalCapability.generation)?.requestMessageId))?.text ?? null : null, post: (text, template) => { const source = connectorThread(internalSender.id, internalCapability.threadId); return source ? store.appendMessage(internalCapability.threadId, { role: "bot", kind: "text", text, template, ...(source.group ? { from: { botId: internalSender.id, name: internalSender.name, color: internalSender.color } } : {}) }).id : null; } }) !== PASS) return; const callSignal = turnCallSignals.signal(internalCapability, res); if (await publishedPages.internal({ method, path, res, json, actor: internalCapability.actor, botId: internalSender.id, threadId: internalCapability.threadId, readBody: readInternalBody, requireActive: requireActiveInternalCapability, signal: callSignal, folders: botFolders, post: (text, publishedPage, bundle) => { const source = connectorThread(internalSender.id, internalCapability.threadId); return !source ? null : (bundle && publishedPages.show({ threadId: internalCapability.threadId, card: publishedPage, bundle, bot: internalSender })) || store.appendMessage(internalCapability.threadId, { role: "bot", kind: "text", text, publishedPage, ...(source.group ? { from: { botId: internalSender.id, name: internalSender.name, color: internalSender.color } } : {}) }).id; } }) !== PASS) return;
+      const turnAlone = () => Boolean(mandates.unattended({ botId: internalSender.id, threadId: internalCapability.threadId, generation: internalCapability.generation })); const botFolders = async () => ({ roots: messageFileRootsForThread(internalSender.id, internalCapability.threadId).filter((root) => root !== ATTACHMENTS_DIR) }); const mediaToolTurn = { method, path, res, json, readBody: readInternalBody, folders: botFolders, threadId: internalCapability.threadId, requireActive: requireActiveInternalCapability, speaker: store.groupByThread(internalCapability.threadId) ? { botId: internalSender.id, name: internalSender.name, color: internalSender.color } : undefined, show: async (saved: string) => { const { attachment } = await saveTurnFile(internalCapability, internalSender.id, saved, undefined, false); return attachment.kind === "file" ? attachment : null; }, personTurn: turnOrigin(internalCapability).kind === "user" || (Boolean(roomRun(internalCapability.generation)?.requestMessageId) && guestDrivenTurns.get(internalCapability.threadId) !== internalCapability.generation) };
+      if (await internalToolRoutes({ method, path, url, res, json, botId: internalSender.id, threadId: internalCapability.threadId, turn: { actor: internalCapability.actor, holds: internalTurnGate.holds(internalCapability) }, readBody: readInternalBody, folders: botFolders, requireActive: requireActiveInternalCapability }) !== PASS || await waitRoutes({ method, path, res, json, botId: internalSender.id, threadId: internalCapability.threadId, readBody: readInternalBody, ...waitTurnChecks(internalCapability, internalSender) }) !== PASS || await teamMessages.internal({ method, path, res, json, botId: internalSender.id, threadId: internalCapability.threadId, readBody: readInternalBody }) !== PASS || await agentLinkTool.internal({ method, path, res, json, turn: { botId: internalSender.id, threadId: internalCapability.threadId, generation: internalCapability.generation }, readBody: readInternalBody }) !== PASS || await cloudComputerResets.internal({ method, path, res, json, sender: internalSender, threadId: internalCapability.threadId, readBody: readInternalBody }) !== PASS || await imageTools.internal(mediaToolTurn) !== PASS || await videoTools.internal(mediaToolTurn) !== PASS || await speechTools.internal({ ...mediaToolTurn, bot: () => botForThread(internalSender.id, internalCapability.threadId) ?? internalSender }) !== PASS || await share.tool({ actor: internalCapability.actor, method, path, res, json, readBody: readInternalBody, bot: internalSender, threadId: internalCapability.threadId, roots: messageFileRootsForThread(internalSender.id, internalCapability.threadId).filter((root) => root !== ATTACHMENTS_DIR), actsForAdmin: teamConnections.actsForAdmin(internalCapability.threadId, internalCapability.generation), githubPerson: teamConnections.turnPerson(internalCapability.threadId, internalCapability.generation, internalSender.id), personMessage: turnOrigin(internalCapability).kind === "user" ? store.messagesFor(internalCapability.threadId).find((line) => line.role === "user" && line.id === (directRequestOwners.get(internalCapability.threadId)?.messageId ?? roomRun(internalCapability.generation)?.requestMessageId))?.text ?? null : null, post: (text, template) => { const source = connectorThread(internalSender.id, internalCapability.threadId); return source ? store.appendMessage(internalCapability.threadId, { role: "bot", kind: "text", text, template, ...(source.group ? { from: { botId: internalSender.id, name: internalSender.name, color: internalSender.color } } : {}) }).id : null; } }) !== PASS) return; const callSignal = turnCallSignals.signal(internalCapability, res); if (await pageLinkTool.internal({ method, path, res, json, turn: { botId: internalSender.id, threadId: internalCapability.threadId, actor: internalCapability.actor, unattended: turnAlone(), holds: internalTurnGate.holds(internalCapability) }, readBody: readInternalBody }) !== PASS || await publishedPages.internal({ method, path, res, json, unattended: turnAlone, actor: internalCapability.actor, botId: internalSender.id, threadId: internalCapability.threadId, readBody: readInternalBody, requireActive: requireActiveInternalCapability, signal: callSignal, folders: botFolders, post: (text, publishedPage, bundle) => { const source = connectorThread(internalSender.id, internalCapability.threadId); return !source ? null : (bundle && publishedPages.show({ threadId: internalCapability.threadId, card: publishedPage, bundle, bot: internalSender })) || store.appendMessage(internalCapability.threadId, { role: "bot", kind: "text", text, publishedPage, ...(source.group ? { from: { botId: internalSender.id, name: internalSender.name, color: internalSender.color } } : {}) }).id; } }) !== PASS) return;
       const delegatedThisTurn = (taskId: string) => {
         (internalCapability.delegatedThisTurn ??= new Set()).add(taskId);
       };

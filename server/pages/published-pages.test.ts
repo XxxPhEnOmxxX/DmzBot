@@ -186,7 +186,7 @@ describe("a page tool call whose turn ends", () => {
       readBody: async () => body,
       // Stop ends the turn while the tool's folders are being resolved.
       folders: async () => { turn.active = false; return { roots: [f.work] }; },
-      requireActive: () => { if (!turn.active) throw Object.assign(new Error("the internal turn capability has expired"), { status: 401 }); },
+      unattended: () => false, requireActive: () => { if (!turn.active) throw Object.assign(new Error("the internal turn capability has expired"), { status: 401 }); },
       signal: new AbortController().signal,
       post: () => "m1" });
     return { call, sent };

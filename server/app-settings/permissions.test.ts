@@ -11,7 +11,7 @@ const nothing = async () => null;
 const entries = createSettingsRegistry({
   cfg: () => ({}) as AppConfig, saveConfig: async (patch) => { saved = patch; return null; }, bots: () => [], sections: () => [], reorderBots: nothing, groupBots: nothing,
   pinBot: nothing, patchBot: nothing, call: nothing, read: nothing, credentials: () => ({}) as never, window: { read: () => undefined, write: () => null },
-  engines: () => [], addEngine: nothing, removeEngine: nothing, restoreThreadMode: () => {},
+  engines: () => [], addEngine: nothing, removeEngine: nothing, declarations: { state: () => "missing", save: nothing }, restoreThreadMode: () => {},
 });
 
 /** Settings whose current value, given back, reaches the settings file: what they save says their area. */
