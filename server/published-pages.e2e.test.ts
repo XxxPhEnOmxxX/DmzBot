@@ -117,6 +117,37 @@ it("asks for a public link that only the person puts up, and lengthens it only o
   expect((await api("GET", link)).body.link.expiresAt).toBeGreaterThan(before + 80 * 24 * 60 * 60_000);
 }, 120_000);
 
+it("renews an updating public link from the person's turn, and never from a routine's", async () => {
+  const api = fixture.api!;
+  expect((await api("PUT", "/api/server/public-links/settings", { enabled: true })).status).toBe(200);
+  const bot = (await api("POST", "/api/bots", { name: "Renewer" })).body.bot;
+  const threadId = bot.threadId ?? bot.activeTaskId;
+  const site = join(fixture.info.dataDir, "workspaces", bot.id, "renew-site");
+  mkdirSync(site, { recursive: true });
+  const write = (text: string) => writeFileSync(join(site, "index.html"), `<!doctype html><h1>${text}</h1>`);
+  const publish = { tool: "publish_page", arguments: { path: "renew-site", title: "Renew" } };
+  write("first");
+  await sendTo(bot.id, threadId, "Publish the renew page.", [{ key: "first", match: ["renew page"], steps: [publish], reply: "Done.", timeoutMs: 20_000 }]);
+  const pageId = ((await api("GET", `/api/threads/${threadId}/messages?limit=50`)).body.messages as any[]).find((message) => message.publishedPage).publishedPage.pageId;
+  const link = `/api/public-links/${pageId}`;
+  const asked = await api("POST", link, { days: 7, live: true });
+  const confirmed = await api("POST", `${link}/confirm`, { requestId: asked.body.requestId });
+  const visit = async () => (await fixtureFetch(`${fixture.info.url}${confirmed.body.link.path}`, {}, null)).text();
+
+  write("second");
+  await sendTo(bot.id, threadId, "Publish the renew page again.", [{ key: "second", match: ["again"], steps: [publish], reply: "Done.", timeoutMs: 20_000 }]);
+  expect(await visit()).toContain("second");
+
+  write("by-routine");
+  const planPath = join(fixture.info.dataDir, "room-plan.json");
+  writeFileSync(planPath, JSON.stringify({ [bot.id]: { script: [{ key: "nightly", match: ["nightly renew"], steps: [publish], reply: "Done.", timeoutMs: 20_000 }] } }));
+  const made = await api("POST", "/api/routines", { name: "Renew", prompt: "Run the nightly renew.", botId: bot.id, schedule: { type: "once", at: Date.now() + 1_000 } });
+  expect(made.status, JSON.stringify(made.body)).toBe(201);
+  const pageCopy = async () => (await fixtureFetch(`${fixture.info.url}/api/published-pages/${pageId}/`, {}, fixture.auth!)).text();
+  await expect.poll(pageCopy, { timeout: 45_000 }).toContain("by-routine");
+  expect(await visit()).toContain("second");
+}, 120_000);
+
 it("refuses a public link to a routine's turn, where nobody could confirm it, and publishes nothing", async () => {
   const api = fixture.api!;
   const bot = (await api("POST", "/api/bots", { name: "Nightly publisher" })).body.bot;

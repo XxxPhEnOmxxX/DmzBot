@@ -88,7 +88,7 @@ export function createPagesInternalRoutes(publisher: PagePublisher, links?: Pick
       } : undefined;
       outcome = await publisher.publish({ botId: ctx.botId, threadId: ctx.threadId, path: body.data.path, title: body.data.title,
         ...(body.data.page_id ? { pageId: body.data.page_id } : {}), ...(body.data.live !== undefined ? { live: body.data.live } : {}),
-        person, ...(askLink ? { askLink } : {}),
+        person, ...(askLink ? { askLink } : {}), renewPublic: !ctx.unattended(),
         roots, post: ctx.post, call });
     } else {
       const body = unpublishBody.safeParse(raw ?? {});
@@ -162,7 +162,7 @@ export function createPublishedPageRoutes(publisher: PagePublisher, apps?: AppPa
     const pageId = apps.published(threadId, messageId);
     const outcome = await publisher.publishFiles({
       botId: bot.id, threadId, source: built.folder ?? appPageSource(threadId, messageId), title: built.title, files: built.files,
-      ...(pageId ? { pageId } : {}), person: personKey(auth.session),
+      ...(pageId ? { pageId } : {}), person: personKey(auth.session), renewPublic: true,
       post: (_text, card) => (card.state === "live" ? apps.show(threadId, messageId, card) : null),
     });
     json(res, outcome.status, outcome.status === 200 ? { ok: true, card: outcome.card } : { error: outcome.text });
