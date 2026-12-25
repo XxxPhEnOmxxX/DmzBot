@@ -15,7 +15,7 @@ export interface OrgTurn {
   owner: string | null;
   /** Started by a routine, webhook or channel: no person reads or answers. */
   unattended: boolean;
-  /** A Chief's catalog carries the groups itself (internal-chief-team.ts). */
+  /** The catalog of a Chief, or of a group's coordinator, carries the groups itself (internal-chief-team.ts). */
   chief: boolean;
   from?: { botId: string; name: string; color: string };
 }
