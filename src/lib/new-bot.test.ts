@@ -13,6 +13,9 @@ import { setTeamPeople, type TeamPeople } from "@/state/team-people";
 import { botLimitReason, closeBotLimit, createdPausedBot } from "./bot-limit";
 import { makeNewBot, setNewBotNameAsker, type BotDefaultsAnswer, type NewBotAnswer } from "./new-bot";
 
+const mandate = vi.hoisted(() => ({ ask: async (_id: string, _name: string): Promise<boolean> => true }));
+vi.mock("@/components/mandate/MandateDialog", () => ({ askMandate: (id: string, name: string) => mandate.ask(id, name) }));
+
 const ME = { email: "ada@acme.test", name: "Ada", role: "member", you: true as const };
 const BOB = { email: "bob@acme.test", name: "Bob", role: "admin" };
 const team: TeamPeople = { people: [ME, BOB], me: ME, admin: true, needsYou: [] };
@@ -49,6 +52,21 @@ beforeEach(() => { fixture.denied = []; fixture.track.mockReset(); fixture.openB
 afterEach(() => { vi.unstubAllGlobals(); setTeamPeople(null); setTeamChats(null); closeBotLimit(); setNewBotNameAsker(null); });
 
 describe("New bot", () => {
+  it("asks each arriving routine's mandate before turning it on, when the server applied the defaults", async () => {
+    const asked: string[] = [];
+    mandate.ask = async (id, name) => { asked.push(`${id} ${name}`); return id === "r1"; };
+    fixture.denied = ["bots.manage"];
+    const patched: string[] = [];
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === "/api/bots") return { bot: { id: "created", threadId: "t" }, routinesToTurnOn: [{ id: "r1", name: "Morning" }, { id: "r2", name: "Night" }] };
+      if (init?.method === "PATCH") patched.push(path);
+      return {};
+    });
+    await newBot(request as never);
+    expect(asked).toEqual(["r1 Morning", "r2 Night"]);
+    expect(patched).toEqual(["/api/routines/r1"]);
+  });
+
   it("leaves an older server's refusal of a sixth Starter bot to the popup: no error line beside it, and no onError", async () => {
     const onError = vi.fn();
     const request = vi.fn(async (path: string, init?: RequestInit) => {
