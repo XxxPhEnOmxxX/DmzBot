@@ -5,9 +5,10 @@
 // server cannot tell. Cutting (refuse, pause, undo, narrower terms) stays possible there: it is the only off switch.
 import { z } from "zod";
 
-import { LINK_ABILITIES, type AgentLink, type LinkAbility, type LinkEnd, type LinkPolicy, type Released } from "../../shared/agent-link.ts";
+import { LINK_ABILITIES, MAX_RELEASED_FILES, type AgentLink, type LinkAbility, type LinkEnd, type LinkPolicy, type Released } from "../../shared/agent-link.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
-import { appsReleased, classesReleased, LINK_CLASSES, LINK_USES, memoryReleased, sourcesOf, usesReleased, type LinkApp, type LinkUse, type LinkWrites } from "./apps.ts";
+import { appsReleased, classesReleased, LINK_CLASSES, needsAddresses, LINK_USES, memoryReleased, sourcesOf, usesReleased, type LinkApp, type LinkUse, type LinkWrites } from "./apps.ts";
+import type { PointedFile } from "./files.ts";
 import { MAX_RECIPIENTS, recipientsOf, type RecipientRefusal } from "./recipients.ts";
 import { peerName } from "../peer-roster.ts";
 import { agentLinks, type LinkRefusal, type LinkResult } from "./links.ts";
@@ -45,8 +46,10 @@ export interface LinkToolDeps {
   say(threadId: string, said: LinkSaid, params: { from: string; to: string; can: readonly LinkAbility[] }): void;
   tell(personId: string, news: LinkNews, params: { name: string; can?: readonly LinkAbility[] }): void;
   /** The line that says in words what the other side can now read. */
-  sayReads(threadId: string, params: { from: string; apps: LinkApp[]; memory?: true; writes?: LinkWrites }): void;
+  sayReads(threadId: string, params: { from: string; apps: LinkApp[]; memory?: true; writes?: LinkWrites; files?: string[] }): void;
   saySettings(threadId: string, settings: { rounds: number; policy: LinkPolicy }): void;
+  /** A file of this conversation's folders, checked; null when it may not be released. */
+  pointFile?(turn: LinkTurn, path: string): PointedFile | null;
 }
 
 const argsSchema = z.object({
@@ -80,8 +83,8 @@ const NEEDS_FROM_GROUP = "A group is asked only by another group's bots: give fr
 const ALL_BOTS_ONLY = "all_bots is only for a link from one group to another. Nothing changed.";
 const NOT_ADMIN = "Only who administers this installation reads or changes these settings. Nothing changed.";
 const OWN_ONLY = "Apps and memory are released only on a link to the person's own agent, by that person. Nothing changed.";
-const WRITE_NEEDS_GMAIL = "write and send-pay are of Gmail: give gmail in use too. Nothing changed.";
-const WRITE_NEEDS_TO = "write and send-pay go only to addresses the person lists: ask which, and give each address in use too. Nothing changed.";
+const WRITE_NEEDS_APP = "write is of Gmail or Google Calendar; send-pay is of Gmail, or of the invitations to calendar events with write. Give the app in use too. Nothing changed.";
+const WRITE_NEEDS_TO = "Gmail writes and calendar invitations (send-pay) go only to addresses the person lists: ask which, and give each address in use too. Events with no invitation take no address. Nothing changed.";
 const BAD_USE = `use takes ${[...LINK_USES, ...LINK_CLASSES].join(", ")} or an email address. Nothing changed.`;
 const BAD_TO: Record<RecipientRefusal | "many", string> = {
   format: "Each address is one email address, like name@example.com. Nothing changed.",
@@ -89,20 +92,28 @@ const BAD_TO: Record<RecipientRefusal | "many", string> = {
   many: `A link lists at most ${MAX_RECIPIENTS} addresses. Nothing changed.`,
 };
 
-/** What the link would release after this call, or why it may not. Names replace what is released, addresses the ones
- * listed; a list of addresses alone keeps what is released. */
-function releasedBy(current: Released, use: readonly string[]): { released: Released } | { refused: string } {
-  const to = use.filter((one) => one.includes("@")), names = use.filter((one) => !one.includes("@"));
+const FILE = "file:";
+const BAD_FILE = `A file is released only from your own agent's conversation: a plain file of its folders or one attached there, at most ${MAX_RELEASED_FILES}. Nothing changed.`;
+
+/** What the link would release after this call, or why it may not. Names and files replace what is released, addresses
+ * the ones listed; a list of addresses alone keeps what is released. */
+function releasedBy(current: Released, use: readonly string[], point: (path: string) => PointedFile | null): { released: Released } | { refused: string } {
+  const paths = use.filter((one) => one.startsWith(FILE)), rest = use.filter((one) => !one.startsWith(FILE));
+  const to = rest.filter((one) => one.includes("@")), names = rest.filter((one) => !one.includes("@"));
   const known: readonly string[] = [...LINK_USES, ...LINK_CLASSES];
   if (!names.every((one) => known.includes(one))) return { refused: BAD_USE };
-  const keep = to.length > 0 && names.length === 0;
+  const keep = to.length > 0 && names.length === 0 && paths.length === 0;
+  const pointed = paths.map((one) => point(one.slice(FILE.length)));
+  if (pointed.length > MAX_RELEASED_FILES || pointed.includes(null)) return { refused: BAD_FILE };
+  const files = keep ? current.files ?? [] : pointed as PointedFile[];
   const sources = keep ? current.sources ?? [] : sourcesOf(names as LinkUse[]);
   const classes = keep ? current.classes ?? [] : LINK_CLASSES.filter((one) => names.includes(one));
-  if (classes.length && classesReleased({ sources, classes }).length !== classes.length) return { refused: WRITE_NEEDS_GMAIL };
-  const listed = recipientsOf(to.length ? to : classes.length ? current.recipients ?? [] : []);
+  if (classes.length && classesReleased({ sources, classes }).length !== classes.length) return { refused: WRITE_NEEDS_APP };
+  const needed = needsAddresses({ sources, classes });
+  const listed = recipientsOf(to.length ? to : needed ? current.recipients ?? [] : []);
   if ("refused" in listed) return { refused: BAD_TO[listed.refused] };
-  if (Boolean(classes.length) !== Boolean(listed.addresses.length)) return { refused: WRITE_NEEDS_TO };
-  return { released: { ...(sources.length ? { sources } : {}), ...(classes.length ? { classes, recipients: listed.addresses } : {}) } };
+  if (needed !== Boolean(listed.addresses.length)) return { refused: WRITE_NEEDS_TO };
+  return { released: { ...(sources.length ? { sources } : {}), ...(classes.length ? { classes } : {}), ...(needed ? { recipients: listed.addresses } : {}), ...(files.length ? { files } : {}) } };
 }
 
 const DAY = 86_400_000;
@@ -161,7 +172,9 @@ export function createLinkTool(deps: LinkToolDeps) {
       + (usesReleased(link.released).length ? ` | reads: ${usesReleased(link.released).join(", ")}` : "")
       + (classesReleased(link.released).length ? ` | writes: ${classesReleased(link.released).join(", ")}` : "")
       // The addresses are the owner's: who asks is not told them.
-      + (link.grantedBy === me && link.released.recipients ? ` | to: ${link.released.recipients.join(", ")}` : "");
+      + (link.grantedBy === me && link.released.recipients ? ` | to: ${link.released.recipients.join(", ")}` : "")
+      // So are the files' names; their paths are told to nobody.
+      + (link.grantedBy === me && link.released.files ? ` | files: ${link.released.files.map((file) => file.name).join(", ")}` : "");
   };
 
   function list(turn: LinkTurn): LinkAnswer {
@@ -221,7 +234,8 @@ export function createLinkTool(deps: LinkToolDeps) {
     if (releasing && !(link.to.kind === "person" && link.to.id === me && grants(deps.facts, me, link.to))) return { ok: false, text: OWN_ONLY };
     let release: { mode?: "granted"; released?: Released } = {};
     if (args.use !== undefined) {
-      const next = releasedBy(link.released, args.use);
+      // Only what the person's own agent holds: that is the agent that answers the link.
+      const next = releasedBy(link.released, args.use, (path) => (deps.facts.personalOwner(turn.botId) === me ? deps.pointFile?.(turn, path) ?? null : null));
       if ("refused" in next) return { ok: false, text: next.refused };
       if (releasing || link.mode === "granted") release = { mode: "granted", released: next.released };
     }
@@ -262,11 +276,12 @@ export function createLinkTool(deps: LinkToolDeps) {
     if (!result.ok) return { ok: false, text: REFUSALS[result.reason] };
     const after = result.link, waitsAdmin = said === "accept" && after.state === "pending";
     deps.say(turn.threadId, said, shown(after));
-    if (releasing && (said === "accept" || said === "limit") && usesReleased(after.released).length) {
+    if (releasing && (said === "accept" || said === "limit") && (usesReleased(after.released).length || after.released.files)) {
       const classes = classesReleased(after.released);
       deps.sayReads(turn.threadId, {
         from: endName(after.from), apps: appsReleased(after.released), ...(memoryReleased(after.released) ? { memory: true as const } : {}),
         ...(classes.length ? { writes: { classes, recipients: after.released.recipients ?? [] } } : {}),
+        ...(after.released.files ? { files: after.released.files.map((file) => file.name) } : {}),
       });
     }
     // Undoing tells the other side and nothing of why.

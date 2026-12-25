@@ -3,6 +3,7 @@
 // Security invariant: its turns are confined as an outside request's are (server/bot-api-fence.ts) — the
 // bot's own instructions and common memory, no tool, app or person's data —, every request to approve is refused and
 // recorded, never a card, and only the final text goes back.
+import type { PointedFile } from "./files.ts";
 import type { AgentLink, LinkAbility, Released } from "../../shared/agent-link.ts";
 import { connectorCallFromFrame } from "../connector-verdict.ts";
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
@@ -52,13 +53,15 @@ export interface LinkTurnsDeps {
   /** Tells who granted a shared bot's link that a request needed something the link does not release. */
   tellRefused?(person: string, params: { name: string; botId: string; what: string }): void;
   /** The line that tells the owner, in the link's conversation, what was just written through it. */
-  sayWrote(threadId: string, said: { from: string; cls: LinkClass; to: string; subject: string }): void;
+  sayWrote(threadId: string, said: { from: string; cls: LinkClass; app: LinkApp; to: string; guests: number; subject: string }): void;
+  /** Whether this bot confirms every send, which a link cannot answer. */
+  asksBeforeSending?(botId: string): boolean;
   /** The record of a write, without who it went to or what it said. */
   audit(entry: { actor: string; event: "agents.link-wrote"; target: string; details: Record<string, string | number> }): void;
   /** Text from the other end of a link is outside content in the conversation it lands in. */
   markOutside?(threadId: string, source: { kind: "link"; name: string }): void;
   now?(): number;
-  /** What a person's own MEMORY.md with this bot holds now. */
+  /** What a person's own memory with this bot holds now (memory.ts). */
   memoryOf?(botId: string, person: string): string | null;
   /** Keeps on a request line of a link's conversation that its answer reached who asked. */
   markDelivered?(threadId: string, requestId: string): void;
@@ -108,6 +111,8 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
     return { person: from.person, apps, ...(classes.length ? { writes: { classes, recipients: from.released.recipients ?? [] } } : {}) };
   }
 
+  const releasedFiles = (threadId: string): PointedFile[] => granting(threadId)?.released.files ?? [];
+
   const releasesMemory = (threadId: string): string | null => {
     const from = granting(threadId);
     return from && memoryReleased(from.released) ? from.person : null;
@@ -142,8 +147,11 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
      * force and releasing something. Null otherwise. */
     releases,
 
+    /** The files the granting person pointed for who asks, judged now like the apps. */
+    releasedFiles,
+
     /** The block that puts the granting person's memory with this bot in the prompt; "" unless the link releases it.
-     * Only MEMORY.md: a confined turn can open no topic note, so not even their names go in. */
+     * The topic notes come inside it: a confined turn can open none. */
     ownerMemory(botId: string, threadId: string, enabled?: boolean): string {
       const person = enabled === false ? null : releasesMemory(threadId);
       const text = person === null ? null : deps.memoryOf?.(botId, person);
@@ -159,7 +167,8 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
       if (linkIdOf(capability.threadId) === null) return null;
       const released = releases(capability.threadId);
       const own = released && released.person === capability.connectorsFor ? released : null;
-      const refusal = relayRefusal(frame, own?.apps ?? [], own?.writes);
+      const asks = own?.writes && deps.asksBeforeSending?.(capability.botId);
+      const refusal = relayRefusal(frame, own?.apps ?? [], own?.writes && asks ? { ...own.writes, asksBeforeSending: true } : own?.writes);
       const call = refusal ? connectorCallFromFrame(frame) : null;
       if (call && call.kind !== "passthrough") {
         const tool = call.kind === "tools" ? call.names.join(", ").slice(0, 240) : call.invoked;
@@ -173,9 +182,9 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
       const linkId = linkIdOf(capability.threadId), opened = deps.taskOf(capability.threadId)?.openedBy;
       if (linkId === null || !opened) return;
       const from = askedBy({ id: opened.botId, name: opened.name } as RosterMember);
-      for (const { cls, to, subject } of writesIn(frame)) {
-        deps.sayWrote(capability.threadId, { from, cls, to: to.join(", "), subject });
-        deps.audit({ actor: "system", event: "agents.link-wrote", target: linkId, details: { asker: opened.botId, action: cls, recipients: to.length } });
+      for (const { cls, app, to, subject } of writesIn(frame)) {
+        deps.sayWrote(capability.threadId, { from, cls, app, to: to.join(", "), guests: to.length, subject });
+        deps.audit({ actor: "system", event: "agents.link-wrote", target: linkId, details: { asker: opened.botId, action: cls, app, recipients: to.length } });
       }
     },
 

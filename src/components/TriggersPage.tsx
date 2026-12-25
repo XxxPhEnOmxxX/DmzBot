@@ -86,7 +86,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
     group.choose("all");
     setBotFilter("all");
   }, [group.gone, group.choose]);
-  const departmentBots = visibleBots.filter((bot) => inGroup(bot.id));
+  const shownBots = visibleBots.filter((bot) => inGroup(bot.id));
   const showFilter = all.length >= FILTER_FROM && new Set(all.map((automation) => automation.botId)).size > 1;
   const showSearch = all.length >= FILTER_FROM;
   const query = showSearch ? search.trim() : "";
@@ -135,7 +135,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
             {showFilter && view === "list" && (
               <Select size="sm" aria-label={t("automations.allBots")} value={botFilter} onChange={(event) => setBotFilter(event.target.value)} className="max-w-[180px]">
                 <option value="all">{t("automations.allBots")}</option>
-                {departmentBots.map((bot) => <option key={bot.id} value={bot.id}>{bot.name}</option>)}
+                {shownBots.map((bot) => <option key={bot.id} value={bot.id}>{bot.name}</option>)}
               </Select>
             )}
             {view === "list" && needsMe.length > 0 && (
@@ -248,7 +248,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
       </div>
 
       {newText !== null && (
-        <NewAutomation initialText={newText} preferredBotId={group.within ? departmentBots[0]?.id : undefined} onClose={() => setNewText(null)} onSetUpYourself={(kind, botId) => { setNewText(null); setEditing({ kind, botId }); }} />
+        <NewAutomation initialText={newText} preferredBotId={group.within ? shownBots[0]?.id : undefined} onClose={() => setNewText(null)} onSetUpYourself={(kind, botId) => { setNewText(null); setEditing({ kind, botId }); }} />
       )}
       {editing?.kind === "schedule" && (editRoutine || !editing.id) && <RoutineEditor routine={editRoutine} bots={schedulableBots(editorBots, null, editRoutine?.botId)} initialBotId={editing.botId} plain onClose={() => setEditing(null)} />}
       {editing?.kind === "webhook" && (editWebhook || !editing.id) && (

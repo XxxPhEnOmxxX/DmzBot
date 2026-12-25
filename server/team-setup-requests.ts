@@ -13,6 +13,7 @@ import { harnessCapabilityLines, type DriverCapabilities } from "./harness-capab
 import { MAX_MCP_SERVERS_TOTAL, mcpServerNameError } from "./mcp-registry.ts";
 import { redactSecretsInText } from "./redact.ts"; import { chiefLevel } from "./chief-level.ts"; import { defaultBotRefusal } from "./default-bot.ts";
 import type { BotRecord, OptionCardData } from "./store.ts"; import { outsideDepartmentReason, setupChangeCovered } from "./peer-roster.ts";
+import { holdsTeamTools, manages, OUTSIDE_BRANCH } from "./unit-chief.ts";
 import { dataCleanupOn } from "./data/cleanup.ts";
 import type { TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupGroup, TeamSetupResult, TeamSetupUndo } from "../shared/team-setup.ts";
 
@@ -147,8 +148,17 @@ export class TeamSetupRequestService {
 
   private chief(botId: string): BotRecord {
     const chief = this.options.store.bot(botId);
-    if (!chief || chief.hidden || !chiefLevel(chief)) throw new TeamSetupError("Only an active Chief of Staff can propose team setup", 403);
+    if (!chief || chief.hidden || !holdsTeamTools(chief)) throw new TeamSetupError("Only an active Chief of Staff can propose team setup", 403);
     return chief;
+  }
+
+  /** A Chief's rule over `target`, and for a group's coordinator its branch (unit-chief.ts). */
+  private may(chief: BotRecord, target: BotRecord): boolean {
+    return manages(chief, target, (from, to) => this.options.hasTeamAuthority(from, to.section));
+  }
+
+  private outside(chief: BotRecord, target: BotRecord): TeamSetupError {
+    return new TeamSetupError(chiefLevel(chief) ? outsideDepartmentReason(chief, target) : OUTSIDE_BRANCH, 403);
   }
 
   private requesterScope(request: TeamSetupRequest): TeamSetupFields | undefined {
@@ -217,7 +227,7 @@ export class TeamSetupRequestService {
         if (!operation.fields.name?.trim() || !operation.fields.title?.trim() || !operation.fields.soul?.trim() || !operation.fields.modelSelection) throw new TeamSetupError("Each new bot needs a name, title, soul instructions, and exact model selection");
       } else {
         if (!target || target.hidden) throw new TeamSetupError("A target bot is outside this Chief's authorized team", 403);
-        if (!this.options.hasTeamAuthority(chief, target.section)) throw new TeamSetupError(outsideDepartmentReason(chief, target), 403);
+        if (!this.may(chief, target)) throw this.outside(chief, target);
         if (teamSetupRevision(target, operation.fields) !== operation.expectedRevision) throw new TeamSetupError(`@${target.name} changed. This setup was cancelled; review a new proposal.`, 409);
         const sourceThreadId = immediate && target.id === chief.id ? request.threadId : undefined;
         if (this.options.targetBusy(target.id, sourceThreadId) && (confirming || target.id !== chief.id)) throw new TeamSetupError(`Stop @${target.name}'s work before changing its setup`, 409);
@@ -226,6 +236,11 @@ export class TeamSetupRequestService {
       if (fields.chiefOfStaff !== undefined && !chief.chiefOfStaff) throw new TeamSetupError(`Only the Chief of Staff changes who the Chief is; ${chief.name} doesn't.`, 403);
       if (confirming && target) this.options.validateChange?.(target, fields);
       const destination = fields.section ?? target?.section ?? chief.section;
+      // A coordinator that is no Chief keeps each bot where it is, and puts a new one in its own group and section (ADR 0033).
+      if (!chiefLevel(chief)) {
+        if (request.newTeams.length || section(destination) !== section(target ? target.section : chief.section)) throw new TeamSetupError("A group's coordinator adds no team and moves no bot between teams.", 403);
+        if (!target && request.group?.unitId !== chief.unitId) throw new TeamSetupError("A new bot goes in your group.", 403);
+      }
       if (!allowed(destination)) throw new TeamSetupError(outsideDepartmentReason(chief, { section: destination }), 403);
       if (!request.newTeams.includes(section(destination)) && !existingTeams.has(section(destination))) throw new TeamSetupError("The destination team no longer exists", 409);
       const next = { id: operation.botId, name: fields.name ?? target!.name, section: section(destination), chiefOfStaff: fields.chiefOfStaff ?? target?.chiefOfStaff, hidden: false,
@@ -244,7 +259,7 @@ export class TeamSetupRequestService {
     if (request.deletion) {
       const target = this.options.store.bot(request.deletion.botId);
       if (!target || target.hidden || target.id === chief.id) throw new TeamSetupError("This deletion target is no longer an authorized teammate", 403);
-      if (!this.options.hasTeamAuthority(chief, target.section)) throw new TeamSetupError(outsideDepartmentReason(chief, target), 403);
+      if (!this.may(chief, target)) throw this.outside(chief, target);
       if (target.defaultBot) throw new TeamSetupError(defaultBotRefusal(target.name), 409);
       if (teamSetupRevision(target) !== request.deletion.expectedRevision || this.options.targetBusy(target.id)) throw new TeamSetupError("The deletion target changed or is working. Review a new deletion proposal.", 409);
     }
@@ -272,7 +287,7 @@ export class TeamSetupRequestService {
         if (operation.action === "create") throw new TeamSetupError("soulAppend only adds to an existing bot's instructions; give a new bot its full soul");
         if (requested.soul !== undefined) throw new TeamSetupError("Use either soul or soulAppend for a bot, not both");
         // A bot this Chief may not change is never read here; validate() refuses it.
-        if (target && !target.hidden && this.options.hasTeamAuthority(chief, target.section)) {
+        if (target && !target.hidden && this.may(chief, target)) {
           // Re-saving runs the whole text through redaction; never let an added rule rewrite what the bot already had.
           // Check the joined text: an added rule can complete a pattern that starts in the existing instructions.
           const kept = (target.soul ?? "").trimEnd();

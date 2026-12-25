@@ -1,16 +1,9 @@
-import type { DepartmentBotDefaults, DepartmentCoordination, DepartmentMetaSnapshot, DepartmentPerson } from "../../shared/departments";
+import type { DepartmentBotDefaults, DepartmentCoordination, DepartmentMetaSnapshot } from "../../shared/departments";
 import { api } from "../state/api";
 import type { Group } from "../state/store";
 
 export async function fetchDepartmentMeta(): Promise<DepartmentMetaSnapshot> {
   return api<DepartmentMetaSnapshot>("/api/sidebar-sections/meta");
-}
-
-export async function saveDepartmentMembers(
-  section: string,
-  people: Array<Partial<DepartmentPerson> & { name: string }>,
-): Promise<{ section: string; people: DepartmentPerson[]; departmentMeta: DepartmentMetaSnapshot }> {
-  return api(`/api/sidebar-sections/members?section=${encodeURIComponent(section)}`, { method: "PUT", body: JSON.stringify({ people }) });
 }
 
 export async function saveDepartmentDefaults(

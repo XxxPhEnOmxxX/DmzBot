@@ -320,6 +320,35 @@ describe("releasing writes", () => {
   });
 });
 
+describe("releasing events on the calendar", () => {
+  const at = () => {
+    const made = server();
+    made.as("ana")({ action: "invite", with: "bruno@acme.test" });
+    return made;
+  };
+  const accept = (made: ReturnType<typeof server>, use: string[]) => made.as("bruno")({ action: "accept", link: "l1", use });
+
+  it("needs no address to create events, and keeps one with send-pay for the invitations", () => {
+    const made = at();
+    expect(accept(made, ["googlecalendar", "write"])).toMatchObject({ ok: true, text: expect.stringContaining("writes: write") });
+    expect(made.store.get("l1")!.released).toEqual({ sources: ["app:googlecalendar"], classes: ["write"] });
+    expect(made.lines).toContainEqual(["bruno-chat", "reads", { from: "Ana Souza", apps: ["googlecalendar"], writes: { classes: ["write"], recipients: [] } }]);
+    expect(made.as("bruno")({ action: "limit", link: "l1", use: ["googlecalendar", "write", "send-pay", "carla@example.com"] })).toMatchObject({ ok: true });
+    expect(made.store.get("l1")!.released).toEqual({ sources: ["app:googlecalendar"], classes: ["write", "send-pay"], recipients: ["carla@example.com"] });
+  });
+
+  it.each([
+    ["send-pay with nothing to send with", ["googlecalendar", "send-pay", "carla@example.com"], /write/],
+    ["send-pay without an address", ["googlecalendar", "write", "send-pay"], /address/i],
+    ["an address that nothing would use", ["googlecalendar", "write", "carla@example.com"], /address/i],
+    ["write with no app of it", ["memory", "write"], /Calendar/],
+  ])("refuses %s", (_what, use, why) => {
+    const made = at();
+    expect(accept(made, use)).toMatchObject({ ok: false, text: expect.stringMatching(why) });
+    expect(made.store.get("l1")!.released).toEqual({});
+  });
+});
+
 describe("letting a group's people ask", () => {
   const invite = { action: "invite", from_group: "sales", with: "billing" };
 
@@ -426,3 +455,40 @@ describe("linking two groups' bots", () => {
     expect(at.as("ana")({ ...invite, from_group: "finance", with: "sales" })).toMatchObject({ ok: false });
   });
 });
+
+describe("releasing files of the person's own (2026-12-13-14, L6d)", () => {
+  const POINTED = { name: "prices.txt", path: "/own/prices.txt" };
+  const pointing = () => server({ pointFile: (_turn, path) => (path === "prices.txt" ? POINTED : null) });
+  async function asked(s: ReturnType<typeof server>) {
+    await s.as("bruno")({ action: "invite", with: "Ana Souza", can: ["ask"] });
+    return (args: Record<string, unknown>) => s.as("ana")({ link: "l1", ...args });
+  }
+
+  it("keeps the pointed file on accept and drops it when use leaves it out, without telling the other side its path", async () => {
+    const s = pointing(), ana = await asked(s);
+    expect((await ana({ action: "accept", use: ["file:prices.txt"] })).ok).toBe(true);
+    expect(s.store.list()[0]).toMatchObject({ mode: "granted", released: { files: [POINTED] } });
+    expect(JSON.stringify(s.told)).not.toContain("prices");
+    expect((await ana({ action: "limit", use: [] })).ok).toBe(true);
+    expect(s.store.list()[0]!.released.files).toBeUndefined();
+  });
+
+  it("tells the owner the names, and takes a file only from their own agent's conversation", async () => {
+    const s = pointing(), ana = await asked(s);
+    expect((await ana({ action: "accept", use: ["file:prices.txt"] })).ok).toBe(true);
+    expect((await s.as("ana")({ action: "list" })).text).toContain("files: prices.txt");
+    expect((await s.as("bruno")({ action: "list" })).text).not.toContain("prices");
+    expect(s.lines.find(([, key]) => key === "reads")![2]).toMatchObject({ files: ["prices.txt"] });
+    s.at.personalBots.clear();
+    expect((await ana({ action: "limit", use: ["file:prices.txt"] })).ok).toBe(false);
+  });
+
+  it("changes nothing when the file cannot be released", async () => {
+    const s = pointing(), ana = await asked(s);
+    const refused = await ana({ action: "accept", use: ["file:/etc/passwd"] });
+    expect(refused).toMatchObject({ ok: false });
+    expect(refused.text).toMatch(/file/i);
+    expect(s.store.list()[0]).toMatchObject({ grantedBy: null, released: {} });
+  });
+});
+

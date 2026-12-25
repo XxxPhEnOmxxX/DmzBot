@@ -1,12 +1,19 @@
 // What the conversation that answers a link (server/agent-links/turn.ts) takes from this server.
+import { mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+import { copyPointed } from "../agent-links/files.ts";
+import { ATTACHMENTS_DIR } from "../attachments.ts";
 import { createLinkTurns, type LinkTurns, type LinkTurnsDeps } from "../agent-links/turn.ts";
 import { linkStatus } from "../agent-links/policy.ts";
 import { appendDecision } from "../decision-log.ts";
 import { layerId, memberAudience } from "../audience.ts";
 import type { MandateHost } from "./mandate.ts";
-import { loadMemory } from "../workspace.ts";
+import { linkMemory } from "../agent-links/memory.ts";
+import { workspaceDir } from "../workspace.ts";
 import { serverLine } from "../server-lines.ts";
 import { noticeTool } from "../chat-notices.ts";
+import { sendsWithoutAsking } from "../outbound-hold.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
@@ -39,6 +46,8 @@ export interface LinkTurnsHost extends LinkTurns {
   openFolder(threadId: string, workspace: string | undefined): string | null;
   folder(threadId: string): string | null;
   closeFolder(threadId: string): void;
+  /** Copies what the link releases of the person's files into the turn's folder; before the engine starts. */
+  fillFolder(threadId: string): Promise<void>;
 }
 
 export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
@@ -74,20 +83,49 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
       deps.deliver(person, { botId, title: serverLine(language, "server.links.news.title"), text: serverLine(language, "server.links.news.refusedUse", { name, bot: deps.store.bot(botId)?.name ?? "", what }) });
     },
     markOutside: deps.markOutside,
-    sayWrote: (threadId, { from, cls, to, subject }) => {
-      deps.store.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool(cls === "send-pay" ? "chat.notice.linkSent" : "chat.notice.linkDrafted", { from, to: to || "—", why: subject || "—" }, { ok: true }) });
+    sayWrote: (threadId, { from, cls, app, to, guests, subject }) => {
+      const why = subject || "—", tool = app === "googlecalendar" ? noticeTool("chat.notice.linkEventMade", { from, why, count: guests }, { ok: true })
+        : noticeTool(cls === "send-pay" ? "chat.notice.linkSent" : "chat.notice.linkDrafted", { from, to: to || "—", why }, { ok: true });
+      deps.store.appendMessage(threadId, { role: "bot", kind: "activity", tool });
     },
+    asksBeforeSending: (botId) => !sendsWithoutAsking(deps.store.bot(botId)?.outbound, true, false),
     audit: (entry) => deps.links.transaction(() => deps.links.audit(entry, Date.now())),
     markDelivered: (threadId, requestId) => {
       const line = deps.store.messagesFor(threadId).find((one) => one.roomRequest?.id === requestId && one.roomRequest.phase === "request");
       if (line) deps.store.patchMessage(threadId, line.id, { deliveredBack: true });
     },
-    memoryOf: (botId, person) => loadMemory(layerId(botId, memberAudience(person)))?.text ?? null,
+    memoryOf: (botId, person) => linkMemory(layerId(botId, memberAudience(person))),
   });
   deps.mandates.registerLinkSource(turns.mandateSource);
+  /** Where a file of this agent may have been pointed from; an attached one is allowed by its own path alone. */
+  const fileRoots = (botId: string, path: string): string[] => {
+    const cwd = deps.store.bot(botId)?.cwd;
+    return [workspaceDir(botId), join(deps.dataDir, "task-workspaces", botId), ...(cwd ? [cwd] : []), ...(dirname(path) === ATTACHMENTS_DIR ? [path] : [])];
+  };
+  const copied = new Map<string, string[]>();
+  async function fillFolder(threadId: string): Promise<void> {
+    copied.delete(threadId);
+    const folder = folders.of(threadId), botId = deps.store.botByThread(threadId)?.id;
+    if (!folder || !botId) return;
+    const names: string[] = [];
+    for (const [at, file] of turns.releasedFiles(threadId).entries()) {
+      // One folder each, so that two files of one name both arrive.
+      const into = join(folder, String(at + 1));
+      mkdirSync(into, { mode: 0o700 });
+      names.push(...(await copyPointed([file], into, fileRoots(botId, file.path))).map((name) => `${at + 1}/${name}`));
+    }
+    if (names.length) copied.set(threadId, names);
+  }
+  const ownerMemory = turns.ownerMemory;
+  const note = (threadId: string): string => {
+    const folder = folders.of(threadId), names = copied.get(threadId);
+    return folder && names ? `\n\nFiles your person released for this request, copied to ${folder}: ${names.join(", ")}.` : "";
+  };
   return Object.assign(turns, {
     openFolder: (threadId: string, workspace: string | undefined) => (workspace && turns.confines(threadId) ? folders.open(threadId, workspace) : null),
     folder: folders.of,
     closeFolder: folders.close,
+    fillFolder,
+    ownerMemory: (botId: string, threadId: string, enabled?: boolean) => ownerMemory(botId, threadId, enabled) + note(threadId),
   });
 }

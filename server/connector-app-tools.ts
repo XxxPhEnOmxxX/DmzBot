@@ -23,6 +23,8 @@ interface AppTool {
   description: string;
   properties: Record<string, Record<string, unknown>>;
   required?: string[];
+  /** Offered only to a link's turn whose grant names it: no other turn pays for its definition. */
+  linkOnly?: true;
   args(input: Input): Record<string, unknown>;
 }
 
@@ -169,6 +171,32 @@ export const APP_TOOLS: readonly AppTool[] = [
     }),
   },
   {
+    name: "googlecalendar.create_event",
+    slug: "GOOGLECALENDAR_CREATE_EVENT",
+    linkOnly: true,
+    description: "Create an event on the person's main Google Calendar. Guests get an email invitation: only listed addresses, and only if the link releases sending.",
+    properties: {
+      title: { type: "string" },
+      start: { type: "string", description: "Local time, e.g. 2026-10-28T09:00:00." },
+      duration_minutes: { type: "integer", minimum: 1, maximum: 1440, description: "Default 30." },
+      timezone: { type: "string", description: "IANA name, e.g. Europe/Lisbon." },
+      description: { type: "string" },
+      location: { type: "string" },
+      guests: { type: "string", description: "Addresses to invite, separated by commas." },
+    },
+    required: ["title", "start"],
+    args: (input) => {
+      const minutes = count(input.duration_minutes, 30, 1440), guests = addresses(input.guests);
+      return {
+        calendar_id: "primary", summary: String(input.title ?? ""), start_datetime: text(input.start) ?? "",
+        event_duration_hour: Math.floor(minutes / 60), event_duration_minutes: minutes % 60,
+        ...(text(input.timezone) ? { timezone: text(input.timezone) } : {}), ...(text(input.description) ? { description: text(input.description) } : {}),
+        ...(text(input.location) ? { location: text(input.location) } : {}), ...(guests ? { attendees: guests } : {}),
+        create_meeting_room: false, send_updates: Boolean(guests),
+      };
+    },
+  },
+  {
     name: "googlecalendar.list_calendars",
     slug: "GOOGLECALENDAR_LIST_CALENDARS",
     description: "List the person's Google calendars, with each one's id.",
@@ -197,12 +225,13 @@ function plainName(name: string): string {
 const appOf = (tool: AppTool) => tool.name.slice(0, tool.name.indexOf("."));
 
 /** The app tools a bot gets: those of its connected apps whose tool its grants allow, and only reads where it may only read. */
-export function appToolsFor(bot: { connectorTools?: Record<string, ConnectorToolGrant>; connectorScopes?: ConnectorScopes }, connected: readonly string[]): string[] {
+export function appToolsFor(bot: { connectorTools?: Record<string, ConnectorToolGrant>; connectorScopes?: ConnectorScopes }, connected: readonly string[], link = false): string[] {
   return APP_TOOLS.filter((tool) => {
     const app = appOf(tool);
     if (!connected.includes(app)) return false;
     const grant = bot.connectorTools === undefined ? { tools: "*" as const } : Object.hasOwn(bot.connectorTools, app) ? bot.connectorTools[app] : undefined;
     if (!grant || (grant.tools !== "*" && !grant.tools.includes(tool.slug))) return false;
+    if (tool.linkOnly && !(link && grant.tools !== "*")) return false;
     if (!bot.connectorScopes) return true;
     const scope = Object.hasOwn(bot.connectorScopes.apps, app) ? bot.connectorScopes.apps[app] : undefined;
     return scope === "write" || (scope === "read" && isReadOnlyAction(tool.slug, app));

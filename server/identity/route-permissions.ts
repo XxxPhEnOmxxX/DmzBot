@@ -83,6 +83,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // to judge: by responsibility, not by a permission.
   base(["POST"], "/api/agent-links"),
   base(["GET"], "/api/agent-links/:id/exchange"),
+  base(["GET"], "/api/agent-links/:id/requests"),
   base(["GET"], "/api/agent-links/askers/:id"),
   base(["POST"], "/api/agent-links/:id/accept"),
   base(["POST"], "/api/agent-links/:id/approve"),
@@ -262,7 +263,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["DELETE"], "/api/side-question/:id"),
   base(["PUT"], "/api/sidebar-sections/bots"),
   base(["PUT"], "/api/sidebar-sections/defaults"),
-  base(["PUT"], "/api/sidebar-sections/members"),
   base(["GET"], "/api/sidebar-sections/meta"),
   base(["POST"], "/api/skill-burger-summary"),
   base(["GET", "POST"], "/api/skill-burgers"),

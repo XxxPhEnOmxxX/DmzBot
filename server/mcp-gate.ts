@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { allowsTool, parseToolScope, type ToolScope } from "../shared/tool-scope.ts";
+import { markLength, markOwnResult } from "./records-block.ts";
 import { takeDoor } from "./mcp-door-ask.ts";
 
 import { bridgedCallTarget } from "./drivers/agents-bridge.ts";
@@ -190,7 +191,9 @@ function trimCallResult(result: Json, tool: string): boolean {
       Boolean(block) && typeof block === "object" && (block as Json).type === "text" && typeof (block as Json).text === "string",
   );
   const total = textBlocks.reduce((sum, block) => sum + block.text.length, 0);
-  if (!textBlocks.length || total <= BUDGET) return false;
+  // Behind the door the result is marked after this, and the mark is part of what the budget holds.
+  const budget = door ? Math.max(1, BUDGET - markLength(NAME)) : BUDGET;
+  if (!textBlocks.length || total <= budget) return false;
 
   const path = spill(tool, textBlocks.map((block) => block.text).join("\n"));
   const held = textBlocks.length === 1 ? hold(tool, textBlocks[0]!.text) : undefined;
@@ -199,8 +202,8 @@ function trimCallResult(result: Json, tool: string): boolean {
   let trimmed = false;
   let keptValue: unknown;
   let blocksLeft = textBlocks.filter((block) => block.text.length > 0).length;
-  let omissionPending = blocksLeft > BUDGET;
-  let remaining = BUDGET - Number(omissionPending);
+  let omissionPending = blocksLeft > budget;
+  let remaining = budget - Number(omissionPending);
   for (const block of textBlocks) {
     if (!block.text.length) continue;
     const share = Math.ceil(remaining / blocksLeft--);
@@ -528,6 +531,8 @@ readStdioLines(child.stdout, (line) => {
       return;
     }
   }
+  // What a person's own server returns goes to the model marked as data from it (ADR 0022).
+  if (door && request?.kind === "call" && isRecord(message.result)) message.result = markOwnResult(message.result, NAME, outputSchemas.get(request.tool) === true);
   out(JSON.stringify(message));
   if (request?.kind === "list") noteToolsListed(NAME);
 });

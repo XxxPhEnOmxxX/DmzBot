@@ -133,6 +133,21 @@ describe("one person's agent asking another's through a link", () => {
     expect(handed.status, handed.text).toBeLessThan(300);
 
     const attendant = await turnWith("LINK-REQUEST-ONE", (one) => !JSON.stringify(one.prompt).includes("Find out when"));
+    // Under way (L12a). Each side follows the request; who administers without being a side gets the count alone.
+    const listed = async (cookie: string) => ((await ok(cookie, "GET", "/api/agent-links")).links as { id: string; history?: true; running?: { count: number; since: number } }[])[0]!;
+    const followed = (cookie: string, id: string) => server.answer("GET", `/api/agent-links/${id}/requests`, cookie);
+    const { id: linkId } = await listed(ana);
+    for (const cookie of [ana, bruno]) {
+      expect(await listed(cookie)).toMatchObject({ history: true, running: { count: 1, since: expect.any(Number) } });
+      const answer = await followed(cookie, linkId);
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+      expect(answer.body.requests).toEqual([{ at: expect.any(Number), from: expect.any(String), state: "running" }]);
+      expect(JSON.stringify(answer.body)).not.toContain("when do you open");
+    }
+    const administering = await listed(owner);
+    expect(administering).toMatchObject({ running: { count: 1 } });
+    expect(administering).not.toHaveProperty("history");
+    expect(await followed(owner, linkId)).toMatchObject({ status: 403, body: { error: "forbidden" } });
     const given = `${attendant.systemPrompt ?? ""}\n${JSON.stringify(attendant.prompt)}`;
     expect(given).toContain(COMMON);
     expect(given).not.toContain(PRIVATE);
@@ -212,6 +227,27 @@ describe("one person's agent asking another's through a link", () => {
     expect(JSON.stringify(resumed.prompt)).not.toContain("reply to:");
   }, 120_000);
 
+  it("gives a turn whose link releases no memory the same prompt, byte for byte, whatever topic notes the person has", async () => {
+    setLink({ mode: "granted", released: {} });
+    const promptOf = async (ask: string, request: string) => {
+      const turn = await anaAsks(ask);
+      expect((await turn.hand(`${request}: what are your hours?`)).status).toBeLessThan(300);
+      const attendant = await turnWith(request, (one) => !JSON.stringify(one.prompt).includes(ask));
+      turn.finish();
+      await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes(request));
+      return attendant.systemPrompt ?? "";
+    };
+    const before = await promptOf("Ask the hours", "LINK-REQUEST-PLAIN");
+    await server.restart((dataDir) => {
+      const layer = layerId(brunos.id, memberAudience(server.database((db) => createPeopleDirectory(db).everyone().find((person) => person.id === ids.bruno)!.key)));
+      writeFileSync(join(dataDir, "workspaces", layer, "memory", "new-topic-name.md"), "# Topic\n\n- NOTE-FACT\n");
+    });
+    const after = await promptOf("Ask the hours again", "LINK-REQUEST-PLAIN-TWO");
+    expect(before.length).toBeGreaterThan(0);
+    expect(after).toBe(before);
+    setLink({ state: "ended", endedAt: 2, endedBy: ids.bruno });
+  }, 180_000);
+
   it("lets the answer use the granting person's memory with that agent, and nothing else of anyone, writing nothing", async () => {
     setLink({ mode: "granted", released: { sources: ["memory"] } });
     let layers: string[] = [], before: string[] = [], root = "";
@@ -226,10 +262,35 @@ describe("one person's agent asking another's through a link", () => {
     const given = `${attendant.systemPrompt ?? ""}\n${JSON.stringify(attendant.prompt)}`;
     expect(given).toContain(COMMON);
     expect(given).toContain(PRIVATE);
-    for (const never of [PROFILE, OTHERS, ROOMS, "owner-topic-name", "common-topic-name"]) expect(given, never).not.toContain(never);
+    // The person's topic notes with that agent come with its MEMORY.md; the common ones stay out.
+    expect(given).toContain("memory/owner-topic-name.md");
+    expect(given).toContain("NOTE-FACT");
+    for (const never of [PROFILE, OTHERS, ROOMS, "common-topic-name"]) expect(given, never).not.toContain(never);
     turn.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-MEMORY"));
     await server.restart(() => expect(layers.map((file) => readFileSync(file, "utf8"))).toEqual(before));
+    setLink({ state: "ended", endedAt: 2, endedBy: ids.bruno });
+  }, 180_000);
+
+  it("copies the pointed file, and no other, into the answering turn's folder, and takes it away after", async () => {
+    let path = "";
+    await server.restart((dataDir) => {
+      path = join(dataDir, "workspaces", brunos.id, "prices.txt");
+      writeFileSync(path, "bread 2");
+      writeFileSync(join(dataDir, "workspaces", brunos.id, "diary.txt"), "not pointed");
+    });
+    setLink({ mode: "granted", released: { files: [{ name: "prices.txt", path }] } });
+    const turn = await anaAsks("Ask with a file");
+    expect((await turn.hand("LINK-REQUEST-FILE: how much is bread?")).status).toBeLessThan(300);
+    const attendant = await turnWith("LINK-REQUEST-FILE", (one) => !JSON.stringify(one.prompt).includes("Ask with a file"));
+    const folder = join(attendant.cwd, readdirSync(attendant.cwd).find((name) => name.startsWith("link-turn-"))!);
+    expect(readdirSync(folder, { recursive: true }).map(String).sort()).toEqual(["1", join("1", "prices.txt")]);
+    expect(readFileSync(join(folder, "1", "prices.txt"), "utf8")).toBe("bread 2");
+    expect(attendant.systemPrompt).toContain("1/prices.txt");
+    expect(attendant.systemPrompt).not.toContain(path);
+    turn.finish();
+    await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-FILE"));
+    await vi.waitFor(() => expect(existsSync(folder)).toBe(false), { timeout: 20_000, interval: 100 });
     setLink({ state: "ended", endedAt: 2, endedBy: ids.bruno });
   }, 180_000);
 
@@ -396,6 +457,21 @@ describe("one person's agent asking another's through a link", () => {
     expect(threads).toHaveLength(2);
     for (const thread of threads) for (const cookie of [ana, bia]) expect((await server.answer("GET", `/api/threads/${thread.threadId}/messages`, cookie)).status).toBeGreaterThanOrEqual(400);
     const [seen] = ((await ok(ana, "GET", "/api/agent-links")) as { links: Record<string, unknown>[] }).links.filter((link) => (link.from as { kind: string }).kind === "group");
+    // Request by request (L12a): who answers for the bot has all of them, each member only their own, who is no side
+    // nothing; and no reader is given a word of what was asked or answered.
+    const rows = (cookie: string) => server.answer("GET", `/api/agent-links/${String(seen!.id)}/requests`, cookie);
+    const names = async (cookie: string) => {
+      const answer = await rows(cookie);
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+      expect(JSON.stringify(answer.body)).not.toMatch(/GROUP-REQUEST|PLANTED|reply to|@/);
+      return (answer.body.requests as { from: string; state: string; refused?: number }[]);
+    };
+    const all = await names(gina), anaRows = await names(ana), biaRows = await names(bia);
+    expect(all.map((one) => one.state)).toEqual(["answered", "answered"]);
+    expect(all[1]).toMatchObject({ refused: 2 });
+    expect(anaRows).toEqual([all[0]]);
+    expect(biaRows).toEqual([all[1]]);
+    expect(await rows(bruno)).toMatchObject({ status: 403, body: { error: "forbidden" } });
     expect(seen).toMatchObject({ side: "mine", from: { kind: "group", name: "Sales", member: true }, standing: { status: "active" } });
     expect(seen).not.toHaveProperty("lastUsedAt");
 
@@ -405,6 +481,7 @@ describe("one person's agent asking another's through a link", () => {
     await ok(owner, "DELETE", `/api/org/units/${sales}/people/${await id(ana)}`);
     leaving.finish();
     await turnWith("no longer allows");
+    expect((await rows(ana)).status).toBe(403);
     const gone = await asks(ana, await chat(ana, anas, "Gone"), "Ana asks after leaving");
     expect((await gone.hand("GROUP-REQUEST-FOUR", toInvoices)).text).toMatch(/No bot with id/);
     gone.finish();
