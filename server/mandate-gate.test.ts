@@ -31,7 +31,7 @@ describe("the door of a turn nobody watches", () => {
     const f = gate({ answer: refused });
     expect(f.gate.calls(turn, [read])).toEqual({ ok: true });
     for (const path of ["tool-result", "notifications/read", "thread-title"]) expect(f.gate.route(turn, `/api/internal/${path}`, {})).toBeNull();
-    expect(f.gate.route(turn, "/api/internal/post-to-room", { group_id: "room" })).toBeNull();
+    expect(f.gate.route(turn, "/api/internal/post-to-room", { groupId: "room" })).toBeNull();
     expect(f.ask).not.toHaveBeenCalled();
   });
 
