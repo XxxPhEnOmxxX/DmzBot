@@ -1,0 +1,242 @@
+// The mcp_server actions that say which bots may use a resource of the company (ADR 0025) and open an internal address to
+// MCP servers (ADR 0012): giving waits on a person, taking back is at once.
+import { afterEach, describe, expect, it } from "vitest";
+
+import { appResource, botTarget, mcpResource } from "../../shared/resource-grants.ts";
+import type { MandateAnswer } from "../../shared/mandate.ts";
+import { createResourceGrants } from "../identity/resource-grants.ts";
+import { temporaryIdentity } from "../identity/test-fixtures.ts";
+import { createResourceRelease } from "../resource-release.ts";
+import { createAddressList } from "./internal-addresses.ts";
+import type { InternalAddress } from "../internal-addresses.ts";
+import { createMcpShare, type McpShareDeps, type ShareProposal } from "./internal-mcp-release.ts";
+
+const closes: (() => void)[] = [];
+afterEach(() => { for (const close of closes.splice(0)) close(); });
+
+const BOTS = [{ id: "b-kiwi", name: "Kiwi" }, { id: "b-fig", name: "Fig" }, { id: "b-twin1", name: "Twin" }, { id: "b-twin2", name: "Twin" }];
+const http = (url: string, extra: object = {}) => ({ type: "http", url, headers: {}, enabled: true, ...extra });
+
+interface Options {
+  unattended?: { responsible?: string };
+  mandate?: MandateAnswer;
+  lacks?: string[];
+  readOutside?: boolean;
+  soloMachine?: boolean;
+}
+
+function fixture(options: Options = {}) {
+  const { db, close } = temporaryIdentity();
+  closes.push(close);
+  const grants = createResourceGrants(db);
+  const servers: Record<string, unknown> = { erp: http("https://erp.example/mcp"), gmail: http("https://mail.example/mcp"), mine: http("https://mine.example/mcp", { bot: "b-kiwi" }) };
+  let entries: InternalAddress[] = [];
+  const dns: Record<string, string[]> = { "erp.lan": ["10.0.0.5"], "meta.lan": ["169.254.169.254"] };
+  const audit: string[] = [];
+  const asked: string[] = [];
+  const cards: ShareProposal[] = [];
+  const addresses = createAddressList({
+    entries: () => entries,
+    save: (next) => { entries = next; },
+    record: (actor, event, details) => audit.push(`${actor} ${event} ${details.list} ${details.address}`),
+    changed: () => {},
+    ownPort: () => false,
+    resolve: async (host) => (dns[host] ?? []).map((address) => ({ address })),
+  });
+  const deps: McpShareDeps = {
+    release: createResourceRelease({
+      grants,
+      mcpServers: () => servers,
+      connectedApps: async () => ["gmail", "notion"],
+      personApps: () => ["notion"],
+      bot: (id) => BOTS.find((bot) => bot.id === id) ?? null,
+      cutTakesEffect: () => "next-turn",
+    }),
+    bots: () => BOTS,
+    unattended: () => options.unattended ?? null,
+    askMandate: (target) => { asked.push(target); return options.mandate ?? { kind: "not-unattended" }; },
+    may: (_person, permission) => !options.lacks?.includes(permission),
+    readOutside: () => options.readOutside ?? false,
+    addresses: () => (options.soloMachine ? null : addresses),
+    actor: () => "person-ada",
+    propose: (proposal) => { cards.push(proposal); return { text: "A card is now visible to the person." }; },
+    language: () => undefined,
+  };
+  const share = createMcpShare(deps);
+  return { share, grants, servers, cards, audit, asked, dns, entries: () => entries };
+}
+
+describe("release", () => {
+  it("shows a card and grants nothing until the person says yes", async () => {
+    const t = fixture();
+    const out = await t.share.act("release", { name: "erp", bots: ["kiwi"] });
+    expect(out).toMatchObject({ status: 202 });
+    expect(t.grants.list()).toEqual([]);
+    expect(t.cards).toEqual([expect.objectContaining({ action: "release", name: "erp", bots: ["b-kiwi"] })]);
+    expect(t.cards[0]!.subtitle).toContain("Kiwi");
+    expect(t.cards[0]!.subtitle).toContain("MCP server at https://erp.example/mcp");
+
+    await expect(t.share.apply(t.cards[0]!, "person-bo")).resolves.toMatchObject({ state: "applied" });
+    expect(t.grants.list().map((row) => [row.resource, row.target, row.grantedBy])).toEqual([["mcp:erp", "bot:b-kiwi", "person-bo"]]);
+  });
+
+  it("adds to who already has it, and asks nothing when nothing changes", async () => {
+    const t = fixture();
+    t.grants.grant(mcpResource("erp"), botTarget("b-fig"), "cli");
+    await t.share.act("release", { name: "erp", bots: ["Kiwi"] });
+    await t.share.apply(t.cards[0]!, "person-bo");
+    expect(t.grants.list().map((row) => row.target)).toEqual(["bot:b-fig", "bot:b-kiwi"]);
+
+    await expect(t.share.act("release", { name: "erp", bots: ["fig"] })).resolves.toMatchObject({ status: 200 });
+    expect(t.cards).toHaveLength(1);
+  });
+
+  it("releases a connected app of the company as app:<slug>, apart from a server of the same name", async () => {
+    const t = fixture();
+    await t.share.act("release", { name: "app:gmail", bots: ["all"] });
+    expect(t.cards[0]!.subtitle).toContain("Connected app of the company: gmail");
+    await t.share.apply(t.cards[0]!, "person-bo");
+    expect(t.grants.list().map((row) => [row.resource, row.target])).toEqual([["app:gmail", "all"]]);
+    expect(t.grants.granted("b-kiwi", mcpResource("gmail"))).toBe(false);
+  });
+
+  it("refuses what is not the company's and bots it cannot tell apart", async () => {
+    const t = fixture();
+    for (const name of ["mine", "app:notion", "nothing"]) {
+      await expect(t.share.act("release", { name, bots: ["all"] })).resolves.toMatchObject({ status: 404 });
+    }
+    await expect(t.share.act("release", { name: "erp", bots: ["Nobody"] })).resolves.toMatchObject({ status: 404 });
+    await expect(t.share.act("release", { name: "erp", bots: ["Twin"] })).resolves.toMatchObject({ status: 409 });
+    await expect(t.share.act("release", { name: "erp" })).resolves.toMatchObject({ status: 400 });
+    expect(t.cards).toEqual([]);
+  });
+
+  it("does not apply a card whose server now reaches somewhere else", async () => {
+    const t = fixture();
+    await t.share.act("release", { name: "erp", bots: ["Kiwi"] });
+    t.servers.erp = http("https://elsewhere.example/mcp");
+    await expect(t.share.apply(t.cards[0]!, "person-bo")).resolves.toMatchObject({ state: "failed" });
+    expect(t.grants.list()).toEqual([]);
+  });
+
+  it("is refused in a conversation that read outside content, pointing to the screen", async () => {
+    const t = fixture({ readOutside: true });
+    const out = await t.share.act("release", { name: "erp", bots: ["all"] });
+    expect(out).toMatchObject({ status: 403, error: expect.stringContaining("themselves in Apps") });
+    expect(t.cards).toEqual([]);
+  });
+});
+
+describe("release with nobody watching", () => {
+  const unattended = { responsible: "key-ada" };
+
+  it("is refused without Give access in the mandate", async () => {
+    const t = fixture({ unattended, mandate: { kind: "refuse", reason: "outside-mandate", message: "Not authorised." } });
+    await expect(t.share.act("release", { name: "erp", bots: ["all"] })).resolves.toEqual({ status: 403, error: "Not authorised." });
+    expect(t.asked).toEqual(["erp"]);
+    expect(t.grants.list()).toEqual([]);
+    expect(t.cards).toEqual([]);
+  });
+
+  it("releases at once when the mandate allows it and the responsible manages connections", async () => {
+    const t = fixture({ unattended, mandate: { kind: "allow" } });
+    await expect(t.share.act("release", { name: "erp", bots: ["all"] })).resolves.toMatchObject({ status: 200 });
+    expect(t.grants.list().map((row) => [row.target, row.grantedBy])).toEqual([["all", "person-ada"]]);
+  });
+
+  it("is refused when the responsible does not manage connections, and while it waits for an answer", async () => {
+    for (const options of [{ unattended, mandate: { kind: "allow" }, lacks: ["connectors.manage"] }, { unattended, mandate: { kind: "wait", pendingId: "p" } }] as const) {
+      const t = fixture(options as Options);
+      await expect(t.share.act("release", { name: "erp", bots: ["all"] })).resolves.toMatchObject({ status: 403 });
+      expect(t.grants.list()).toEqual([]);
+    }
+  });
+});
+
+describe("withdraw", () => {
+  it("takes the release back at once, without a card, even in a conversation that read outside content", async () => {
+    const t = fixture({ readOutside: true });
+    t.grants.setTargets(mcpResource("erp"), [botTarget("b-kiwi"), botTarget("b-fig")], "cli");
+    const out = await t.share.act("withdraw", { name: "erp", bots: ["Kiwi"] });
+    expect(out).toMatchObject({ status: 200, text: expect.stringContaining("next turn") });
+    expect(t.grants.list().map((row) => row.target)).toEqual(["bot:b-fig"]);
+    expect(t.cards).toEqual([]);
+  });
+
+  it("says the bot keeps a resource every bot has, instead of claiming it was taken", async () => {
+    const t = fixture();
+    t.grants.grant(appResource("gmail"), "all", "cli");
+    const out = await t.share.act("withdraw", { name: "app:gmail", bots: ["Kiwi"] });
+    expect(out).toMatchObject({ status: 409, error: expect.stringContaining("every bot") });
+    expect(t.grants.granted("b-kiwi", appResource("gmail"))).toBe(true);
+
+    await expect(t.share.act("withdraw", { name: "app:gmail", bots: ["all"] })).resolves.toMatchObject({ status: 200 });
+    expect(t.grants.list()).toEqual([]);
+  });
+});
+
+describe("internal addresses", () => {
+  const address = "http://erp.lan:8000";
+
+  it("shows the checked IPs on a card and opens the address to MCP servers only after the yes", async () => {
+    const t = fixture();
+    await expect(t.share.act("release_address", { address })).resolves.toMatchObject({ status: 202 });
+    expect(t.entries()).toEqual([]);
+    expect(t.cards[0]).toMatchObject({ action: "release_address", name: address });
+    expect(t.cards[0]!.subtitle).toContain("10.0.0.5");
+
+    await expect(t.share.apply(t.cards[0]!, "person-bo")).resolves.toMatchObject({ state: "applied" });
+    expect(t.entries()).toMatchObject([{ use: "mcp", host: "erp.lan", port: 8000, addresses: ["10.0.0.5"] }]);
+    expect(t.audit).toEqual([`person-bo agents.address-added mcp ${address}`]);
+  });
+
+  it("does not open an address that now leads elsewhere", async () => {
+    const t = fixture();
+    await t.share.act("release_address", { address });
+    t.dns["erp.lan"] = ["10.0.0.9"];
+    await expect(t.share.apply(t.cards[0]!, "person-bo")).resolves.toMatchObject({ state: "failed" });
+    expect(t.entries()).toEqual([]);
+  });
+
+  it("never makes a card for an address that can't be released", async () => {
+    const t = fixture();
+    for (const bad of ["http://meta.lan:80", "http://unknown.lan:80", "not an address"]) {
+      await expect(t.share.act("release_address", { address: bad })).resolves.toMatchObject({ status: 400 });
+    }
+    expect(t.cards).toEqual([]);
+  });
+
+  it("is never opened by an automation, whatever its mandate, nor after outside content", async () => {
+    for (const options of [{ unattended: { responsible: "key-ada" }, mandate: { kind: "allow" } as const }, { readOutside: true }]) {
+      const t = fixture(options);
+      await expect(t.share.act("release_address", { address })).resolves.toMatchObject({ status: 403 });
+      expect(t.cards).toEqual([]);
+      expect(t.entries()).toEqual([]);
+    }
+  });
+
+  it("closes an address at once", async () => {
+    const t = fixture();
+    await t.share.act("release_address", { address });
+    await t.share.apply(t.cards[0]!, "person-bo");
+    await expect(t.share.act("withdraw_address", { address })).resolves.toMatchObject({ status: 200 });
+    expect(t.entries()).toEqual([]);
+    await expect(t.share.act("withdraw_address", { address })).resolves.toMatchObject({ status: 404 });
+  });
+
+  it("does not exist on a server used on one computer", async () => {
+    const t = fixture({ soloMachine: true });
+    await expect(t.share.act("release_address", { address })).resolves.toMatchObject({ status: 409 });
+  });
+});
+
+describe("who may use each resource", () => {
+  it("says it for a server and lists the company's apps", async () => {
+    const t = fixture();
+    t.grants.grant(mcpResource("erp"), botTarget("b-kiwi"), "cli");
+    t.grants.grant(appResource("gmail"), "all", "cli");
+    expect(t.share.releasedTo("erp")).toEqual(["Kiwi"]);
+    expect(t.share.releasedTo("gmail")).toEqual([]);
+    await expect(t.share.apps()).resolves.toEqual([{ name: "app:gmail", releasedTo: ["all"] }]);
+  });
+});

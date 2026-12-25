@@ -5,7 +5,7 @@ import { browserEgress, OwnListeners } from "../browser/egress/registry.ts";
 import type { AppConfig } from "../config.ts";
 import { setReleaseSource, type InternalAddress } from "../internal-addresses.ts";
 import { setPostizReleaseConfig } from "../postiz/release.ts";
-import { createInternalAddressRoutes, type AddressAuditEvent } from "../routes/internal-addresses.ts";
+import { createAddressList, createInternalAddressRoutes, type AddressAuditEvent, type AddressList, type InternalAddressRouteDeps } from "../routes/internal-addresses.ts";
 import type { RouteHandler } from "../routes/pass.ts";
 
 export interface InternalAddressHostDeps {
@@ -14,18 +14,24 @@ export interface InternalAddressHostDeps {
   record(entry: { actor: string; event: AddressAuditEvent; details: Record<string, string> }): void;
 }
 
+let list: AddressList | null = null;
+/** The saved lists, for the mcp_server tool; null off server mode, where nothing is released. */
+export const releasedAddressList = (): AddressList | null => list;
+
 export function createInternalAddressHost(deps: InternalAddressHostDeps): RouteHandler[] {
   const listeners = new OwnListeners();
   const entries = () => deps.config().internalAddresses ?? [];
   const ownPort = (port: number) => listeners.has(port);
   setReleaseSource({ entries, ownPort });
   setPostizReleaseConfig(deps.config);
-  return [createInternalAddressRoutes({
+  const lists: InternalAddressRouteDeps = {
     entries,
     ownPort,
     resolve: resolveTarget,
     save: (internalAddresses) => deps.save({ internalAddresses }),
     record: (actor, event, details) => deps.record({ actor, event, details }),
     changed: () => browserEgress.dropConnections(),
-  })];
+  };
+  list = createAddressList(lists);
+  return [createInternalAddressRoutes(lists)];
 }

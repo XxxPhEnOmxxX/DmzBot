@@ -14,13 +14,14 @@ import { applyMcpChange, otherBotsGiven, showMcpActivity, type InternalMcpDeps }
 import type { BotRecord, Store } from "../store.ts";
 import { workspaceDir } from "../workspace.ts";
 import type { McpConfig } from "./mcp-config.ts";
+import { createMcpShareHost, type McpShareHostDeps } from "./mcp-share-host.ts";
 import { McpRequestService, type McpCardAnswer } from "./mcp-requests.ts";
 import type { McpServersHost } from "./mcp-servers-host.ts";
 import { createMcpSignInCards } from "./mcp-sign-in-cards.ts";
 import type { SecretCards } from "./secret-cards.ts";
 import type { TeamConnectionsHost } from "./team-connections-host.ts";
 
-export interface McpChatDeps {
+export interface McpChatDeps extends Pick<McpShareHostDeps, "identity" | "mandates" | "readOutside"> {
   store: Store;
   cfg: AppConfig;
   mcpOAuth: McpOAuthManager;
@@ -42,12 +43,13 @@ export interface McpChatDeps {
 
 export function createMcpChat(deps: McpChatDeps) {
   const { store, cfg, mcpOAuth, teamConnections, mcpServersHost, threadLanguage, answerCardNode, fullAccessForSource, liveTurnByThread, broadcast } = deps;
+  const shareFor = createMcpShareHost(deps);
   const mcpRequests = new McpRequestService({
     store, language: threadLanguage,
     needsManager: () => true,
-    apply: async (request, fields) => {
+    apply: async (request, fields, person) => {
       const bot = store.bot(request.botId);
-      return bot ? applyMcpChange(mcpServerDeps(bot, request.threadId), request, fields) : { state: "failed", text: "This bot no longer exists." };
+      return bot ? applyMcpChange(mcpServerDeps(bot, request.threadId), request, fields, person) : { state: "failed", text: "This bot no longer exists." };
     },
     answer: answerCardNode,
     decide: (row) => appendDecision(DATA_DIR, { ...row, botName: store.bot(row.botId)?.name, tool: "mcp_server", source: row.decision === "card-shown" ? "no-grant" : "user" }),
@@ -87,6 +89,10 @@ export function createMcpChat(deps: McpChatDeps) {
       teamAdmin: () => teamConnections.actsForAdmin(threadId, generation),
       canUse: (name) => canUseMcpServer(sender.toolScope, name),
       released: (name) => mcpServersHost.released(sender.id, name),
+      share: shareFor(sender, threadId, generation, {
+        language: () => threadLanguage(threadId),
+        propose: ({ subtitle, ...proposal }) => mcpRequests.propose({ ...proposal, botId: sender.id, threadId }, subtitle, undefined, from),
+      }),
       config: deps.mcpConfig(), cfg: () => cfg, personal: () => teamConnections.personMcp(),
       authState: (name, url) => mcpOAuth.authState(name, url),
       signOut: async (name, url) => { await mcpOAuth.signOut(name, url); broadcast({ kind: "mcp.changed" }); },

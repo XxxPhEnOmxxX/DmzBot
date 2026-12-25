@@ -47,7 +47,7 @@ export function mountMcpServer(
 /** In the bot box the network is reached only through the box's proxy (bot-box/box.ts), and Codex starts an MCP server with
  * just a few env names plus env_vars: a person's own stdio server would otherwise look hosts up itself and fail. */
 export function boxProxyEnvNames(boxed: boolean = botBox.enabled()): string[] {
-  return boxed ? [...BOX_PROXY_ENV, ...BOX_NO_PROXY_ENV] : [];
+  return boxed ? [...BOX_PROXY_ENV, ...BOX_NO_PROXY_ENV, "NODE_USE_ENV_PROXY"] : [];
 }
 
 /** Codex's own bubblewrap needs mount(), which the bot box's seccomp filter refuses: there the box is the sandbox. */

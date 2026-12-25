@@ -48,6 +48,8 @@ interface Options {
   boxed?: boolean;
   usedBy?: Record<string, string[]>;
   signInRefusal?: { status: number; error: string };
+  /** The release actions (internal-mcp-release.ts), when the test has them. */
+  share?: InternalMcpDeps["share"];
   /** Lending: how a server on another computer is tested there, whose computers this turn may use, and where an added
    * server that needs the person's computer runs. */
   testElsewhere?: McpConfigDeps["testElsewhere"];
@@ -121,6 +123,7 @@ function fixture(options: Options = {}) {
       signIns.push({ name, url: server.url });
       return { posted: true };
     },
+    ...(options.share ? { share: options.share } : {}),
     ...(options.lender !== undefined ? { lender: () => options.lender ?? null } : {}),
     ...(options.place ? { place: options.place } : {}),
     lookupHost: async (host) => {
@@ -1172,5 +1175,35 @@ describe("which other bots a server notice names", () => {
     const bots = [sender, bot("b"), bot("secret", { visibility: "admins" }), bot("few", { visibility: { people: ["x@example.com", "y@example.com"] } })];
     expect(otherBotsGiven(bots, sender, everyone)).toEqual(["B", "FEW"]);
     expect(otherBotsGiven(bots, bot("admin", { visibility: "admins" }), everyone)).toEqual(["A", "B", "SECRET", "FEW"]);
+  });
+});
+
+describe("who may use a server", () => {
+  const acted: Array<[string, Record<string, unknown>]> = [];
+  const share: NonNullable<InternalMcpDeps["share"]> = {
+    act: async (action, body) => { acted.push([action, body]); return { status: 202, text: "A card is now visible to the person." }; },
+    releasedTo: (name) => (name === "linear" ? ["Kiwi"] : []),
+    apps: async () => [{ name: "app:gmail", releasedTo: ["all"] }],
+    apply: async () => ({ state: "applied", text: "Released linear." }),
+  };
+
+  it("hands the release actions on, without asking for a server of the configuration", async () => {
+    const t = fixture({ share });
+    for (const action of ["release", "withdraw", "release_address", "withdraw_address"]) {
+      await expect(t.post({ action, name: "app:gmail" })).resolves.toMatchObject({ status: 202 });
+    }
+    expect(acted.map(([action]) => action)).toEqual(["release", "withdraw", "release_address", "withdraw_address"]);
+  });
+
+  it("lists who may use each server and the company's apps", async () => {
+    const t = fixture({ share, servers: { linear } });
+    const { body } = await t.call("GET");
+    expect(body.text).toContain('"releasedTo":["Kiwi"]');
+    expect(body.text).toContain("app:gmail");
+  });
+
+  it("applies an allowed release card through the release actions", async () => {
+    await expect(applyMcpChange({ language: () => undefined, share } as unknown as InternalMcpDeps, { action: "release", name: "linear", targetHash: "h" }, undefined, "person-bo"))
+      .resolves.toMatchObject({ state: "applied" });
   });
 });

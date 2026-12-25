@@ -94,6 +94,7 @@ const RESEARCH_TOOLS = ["x_search", "research_search", "research_endpoint", "res
 const FULL = "skills+shared+voice+x+team+images+hosting+video";
 
 /** Bytes when the budget was last set; a profile may move at most 2% either way (lower it to lock in a win). */
+// 2026-12-13-12, F5: mcp_server's release actions, 439 bytes of the 500 its spec allows, raised where 2% had no room left.
 const BUDGET_BASELINE: Record<string, number> = {
   "default": 64797,
   "voice": 66025,
@@ -103,24 +104,24 @@ const BUDGET_BASELINE: Record<string, number> = {
   "skills+voice": 70652,
   "skills+shared": 69424,
   "skills+shared+voice": 70652,
-  "non-chief": 56263,
-  "voice+non-chief": 57491,
-  "shared+non-chief": 56263,
-  "shared+voice+non-chief": 57491,
+  "non-chief": 57418,
+  "voice+non-chief": 58646,
+  "shared+non-chief": 57418,
+  "shared+voice+non-chief": 58646,
   "skills+non-chief": 60502,
   "skills+voice+non-chief": 61730,
   "skills+shared+non-chief": 60502,
   "skills+shared+voice+non-chief": 61730,
   "default+legacy-switches": 64797,
   "default+dmzbot": 66804,
-  "skills+shared+voice+dmzbot": 71303,
+  "skills+shared+voice+dmzbot": 73098,
   "skills+shared+voice+x": 74491,
   "skills+shared+voice+x+team": 74491,
   "default+no-computer-pick": 63660,
   "default+channel": 63949,
-  "non-chief+channel": 55415,
+  "non-chief+channel": 56629,
   "default+room": 59053,
-  "non-chief+room": 50519,
+  "non-chief+room": 51674,
   "skills+shared+voice+x+team+images": 76809,
   "default+images": 67115,
   "skills+shared+voice+x+team+images+hosting": 78733,
@@ -132,7 +133,7 @@ const BUDGET_BASELINE: Record<string, number> = {
   "skills+shared+voice+x+team+images+hosting+video": 80658,
   "default+video": 66722,
   "default+org": 65428,
-  "non-chief+org": 57449,
+  "non-chief+org": 58751,
 };
 
 const RPC_PREFIX = '{"jsonrpc":"2.0","id":1,"result":';

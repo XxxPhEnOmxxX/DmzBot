@@ -70,3 +70,7 @@ Cada item com teste: só o dono aceita, e só na própria conversa privada; turn
 ## Verificação e mudança
 
 e2e em servidor isolado com motor falso nas três histórias, mais as recusas; teste de que o alcance passa por uma função só; golden do catálogo. Atualiza os `context.md` de Servidor e conversas, Identidade e acesso, Provedores e ferramentas e Interface e desktop, e aceita a ADR 0023. Sem migração.
+
+## Emenda de 2026-12-25
+
+Por decisão do usuário ([ADR 0029](../../../architecture/decisions/0029-uma-instalacao-nao-fala-com-outra.md)), uma instalação não fala diretamente com outra: sai o que esta spec diz sobre agentes de outro servidor (Q784 e Q792) e sobre escolher quais bots enxergam cada agente de fora (Q794). “Agente de fora” passa a ser só um programa que entra pela API do bot ou pelo runtime externo, mostrado na visualização. Respostas a Q859 a Q864, Q866 a Q868: [emenda do plano](../plans/2026-12-24-ligacoes-entre-agentes.md#emenda-de-2026-12-25--o-que-falta).
