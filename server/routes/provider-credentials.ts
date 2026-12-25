@@ -1,4 +1,5 @@
 // A provider's declaration and key (change 2026-12-14-27), for whoever holds providers.manage: written, never read back.
+// A Claude subscription's token is kept the same way, bound to Anthropic with no declaration to make (claude-token.ts).
 // A change of destination removes the saved key, and every change goes to the Audit without it.
 import { isIP } from "node:net";
 import { z } from "zod";
@@ -8,6 +9,7 @@ import type { ProviderCredentialStatus, ProviderDeclaration } from "../../shared
 import { BOX_BROKER_PORT, BOX_EGRESS_PORT } from "../bot-box/box.ts";
 import { persistableInstanceConfigs, type AppConfig } from "../config.ts";
 import { declarationProblem, declaredProvider, hasOwnAddress, usableDeclaration } from "../credential-declaration.ts";
+import { CLAUDE_TOKEN_DESTINATION, takesClaudeToken } from "../drivers/claude-token.ts";
 import { userError } from "../user-errors.ts";
 import type { InstanceConfigMap } from "../contracts.ts";
 import { released, targetOf } from "../internal-addresses.ts";
@@ -51,7 +53,10 @@ export function withProviderCredentials(described: unknown, configs: InstanceCon
   if (!Array.isArray(described)) return described;
   return described.map((instance: Record<string, unknown>) => {
     const id = String(instance.instanceId), declared = declaredProvider(configs[id]);
-    if (!declared) return instance;
+    if (!declared) {
+      const held = configs[id] && takesClaudeToken(configs[id]);
+      return held ? { ...instance, credential: { state: store.state(id, CLAUDE_TOKEN_DESTINATION) } satisfies ProviderCredentialStatus } : instance;
+    }
     const credential: ProviderCredentialStatus = { state: store.state(id, declared.declaration) };
     return { ...instance, credential, ...(declared.declaration ? { declaration: declared.declaration } : {}) };
   });
@@ -106,7 +111,8 @@ export async function providerCredentialRoute(ctx: RouteContext, deps: ProviderC
   const entry = Object.hasOwn(instances, instanceId) ? instances[instanceId] : undefined;
   if (!entry) return json(res, 404, { error: "unknown instance" });
   const declared = declaredProvider(entry);
-  if (!declared) return json(res, 400, hasOwnAddress(entry) ? userError("serverError.provider.codexOwnAddress") : { error: "This engine does not take a declared provider." });
+  const token = !declared && what === "credential" && takesClaudeToken(entry);
+  if (!declared && !token) return json(res, 400, hasOwnAddress(entry) ? userError("serverError.provider.codexOwnAddress") : { error: "This engine does not take a declared provider." });
 
   if (what === "credential") {
     if (method === "DELETE") {
@@ -119,8 +125,9 @@ export async function providerCredentialRoute(ctx: RouteContext, deps: ProviderC
     }
     const parsed = credentialBody.safeParse(body);
     if (!parsed.success) return json(res, 400, { error: "Enter the key on one line, without spaces." });
-    if (!declared.declaration) return json(res, 409, { error: "Declare the provider's address before saving its key." });
-    deps.store.set(instanceId, parsed.data.secret, declared.declaration);
+    const destination = token ? CLAUDE_TOKEN_DESTINATION : declared!.declaration;
+    if (!destination) return json(res, 409, { error: "Declare the provider's address before saving its key." });
+    deps.store.set(instanceId, parsed.data.secret, destination);
     record("agents.provider-key-saved");
     deps.refusals?.credentialChanged(instanceId);
     host.changed();

@@ -7,6 +7,7 @@ import { declaredGrantName, type DeclaredCredential } from "../bot-box/broker-en
 import { botBox } from "../bot-box/box.ts";
 import { SandboxNeededError } from "../bot-box/brokered-spawn.ts";
 import { DATA_DIR } from "../config.ts";
+import { providerAnswered } from "../host/provider-refusals.ts";
 import { engineAccountDir } from "../engine-accounts.ts";
 import { createProviderCredentialStore } from "../provider-credential-store.ts";
 import type { ProviderDeclaration } from "../../shared/provider-credential.ts";
@@ -36,7 +37,7 @@ export function claudeTokenRoute(instanceId: string, config: unknown, environmen
     box: () => {
       if (!saved()) return {};
       if (!botBox.enabled()) throw new SandboxNeededError();
-      return { declared: [{ ...CLAUDE_TOKEN_DESTINATION, name: declaredGrantName(instanceId), current: (sentTo) => store.current(instanceId, sentTo) }] };
+      return { declared: [{ ...CLAUDE_TOKEN_DESTINATION, name: declaredGrantName(instanceId), current: (sentTo) => store.current(instanceId, sentTo), answered: providerAnswered(instanceId) }] };
     },
   };
 }

@@ -33,7 +33,7 @@ export interface ProviderRefusalsDeps {
   boxed(): boolean;
   loginFilePresent(driver: string): boolean;
   /** Whether the server holds this instance's subscription credential itself (credential-declaration.ts). */
-  serverSubscription?(instance: { driver: string; instanceId: string; config?: unknown }): boolean;
+  serverSubscription?(instance: { driver: string; instanceId: string; config?: unknown; environment?: Record<string, string> }): boolean;
   keyState(instanceId: string, declaration: ProviderDeclaration): "missing" | "configured" | "refused" | "expired";
   tell(instanceId: string, reason: ProviderRefusalReason): void;
 }
@@ -67,8 +67,9 @@ export function createProviderRefusals(deps: ProviderRefusalsDeps) {
       if (refusal && !onKey) return { reason: SERVER_MODE[refusal], blocks: true };
     }
     const declaration = declaredProvider(instance)?.declaration;
-    if (!declaration) return null;
-    if (deps.keyState(instanceId, declaration) === "missing") return { reason: "no-key", blocks: true };
+    // A subscription the server holds is a credential it can see refused, as a declared provider's key is.
+    if (!declaration && !deps.serverSubscription?.({ ...instance, instanceId, environment: instance.environment ?? {} })) return null;
+    if (declaration && deps.keyState(instanceId, declaration) === "missing") return { reason: "no-key", blocks: true };
     const strikes = state.strikes[instanceId] ?? 0;
     return strikes ? { reason: "key-refused", blocks: strikes >= KEY_REFUSALS_TO_STOP } : null;
   };

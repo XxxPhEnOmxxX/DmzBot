@@ -16,6 +16,7 @@ import { FAKE_CLI } from "../testing/claude-driver-turns.ts";
 import { recordEvents, type EventRecorder } from "../testing/events.ts";
 import { serverBoxOn } from "../testing/server-box.ts";
 import { serverModeRefusalOf } from "../credential-declaration.ts";
+import { onProviderAnswer } from "../host/provider-refusals.ts";
 import { CLAUDE_TOKEN_DESTINATION, claudeTokenHeld, takesClaudeToken } from "./claude-token.ts";
 import { ClaudeDriver } from "./claude.ts";
 
@@ -92,6 +93,19 @@ describe("Claude by token in the bots' sandbox", () => {
     await start();
     expect(await turn()).toMatchObject({ ok: true });
     await expectBrokered(read("dump.json"));
+  });
+
+  it("tells the broker's answer to whoever keeps the refusals", async () => {
+    const answers: Array<[string, number]> = [];
+    onProviderAnswer((instanceId, status) => answers.push([instanceId, status]));
+    try {
+      await start();
+      await turn();
+      (await expectBrokered(read("dump.json"))).answered!(401, "t-token");
+      expect(answers).toEqual([[ID, 401]]);
+    } finally {
+      onProviderAnswer(undefined);
+    }
   });
 
   it("a background call does too", async () => {

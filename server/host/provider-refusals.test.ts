@@ -30,6 +30,23 @@ const deps = (): ProviderRefusalsDeps => ({
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "refusals-")); told = []; keys = new Set(["declared"]); boxed = true; signedIn = false; });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+describe("a subscription the server holds", () => {
+  const holding = () => createProviderRefusals({ ...deps(), serverSubscription: (instance) => instance.instanceId === "cli" && keys.has("cli") });
+
+  it("is not refused, until the provider keeps refusing it", () => {
+    keys.add("cli");
+    const refusals = holding();
+    expect(refusals.of("cli")).toBeNull();
+    for (let turn = 1; turn <= KEY_REFUSALS_TO_STOP; turn++) {
+      refusals.turnStarted(`t${turn}`);
+      refusals.answered("cli", 401, `t${turn}`);
+    }
+    expect(refusals.of("cli")).toEqual({ reason: "key-refused", blocks: true });
+    refusals.credentialChanged("cli");
+    expect(refusals.of("cli")).toBeNull();
+  });
+});
+
 describe("which AI is refused and why", () => {
   it("refuses a sign-in only inside the bots' sandbox", () => {
     const refusals = createProviderRefusals(deps());

@@ -10,6 +10,7 @@ import type { EngineCliReasonCode } from "../../shared/engine-cli-reason.ts";
 import { botBox } from "../bot-box/box.ts";
 import { signInFilePresent } from "../bot-box/sign-in-masks.ts";
 import { TurnNotStartedError, type InstanceConfigMap, type ProviderSnapshot } from "../contracts.ts";
+import { claudeTokenHeld } from "../drivers/claude-token.ts";
 import { createProviderCredentialStore } from "../provider-credential-store.ts";
 import { serverLine } from "../server-lines.ts";
 import { userError, userErrorFields } from "../user-errors.ts";
@@ -55,6 +56,7 @@ export function createProviderRefusalsHost(deps: ProviderRefusalsHostDeps) {
     instances: deps.instances,
     boxed: () => botBox.enabled(),
     loginFilePresent: (driver) => signInFilePresent(driver, homedir()),
+    serverSubscription: (instance) => claudeTokenHeld(instance, deps.dataDir),
     keyState: (instanceId, declaration) => store.state(instanceId, declaration),
     tell: (instanceId, reason) => attempt(() => { for (const person of deps.people().managersOfProviders()) notify(person, instanceId, reason); }),
   });
