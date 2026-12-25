@@ -131,7 +131,7 @@ O ponto de decisão é a publicação, e o padrão é **não renovar**:
 
 ### F6a — Só turno com pessoa renova o link
 
-**Espera a resposta à Q852; não codar antes.** A regra muda o que a spec aprovada promete: a pasta "ao vivo" deixa de alimentar o link "atualizar sozinho" mesmo em conversa da própria pessoa.
+**Q852 (25/12):** o link público deixa de acompanhar a pasta "ao vivo", mesmo quando a mudança vem de conversa da própria pessoa; o usuário respondeu “A recomendação” (transmitida pelo Chefe).
 
 Primeira parte da F6, sem depender da 2026-12-14-28 nem da 13-13: entra logo depois da F5.
 

@@ -14,7 +14,7 @@
 | Remoção do publicador externo (Q800) | #394 | 2026-12-24 | na main |
 | F4 tela | #413 | 2026-12-24 | na main |
 | F5 ferramenta do agente | — | 2026-12-25 | em junção (branch `dev/2026-12-21-03-f5`) |
-| F6a só turno com pessoa renova o link (Q837) | — | — | falta; espera a Q852 |
+| F6a só turno com pessoa renova o link (Q837) | — | — | falta (Q852 respondida) |
 | F6 automação e mandato | — | — | falta |
 | F8 log da borda | — | — | falta |
 | F7 fechamento | — | — | falta |
