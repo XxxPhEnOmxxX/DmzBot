@@ -38,6 +38,9 @@ export interface PublishInput {
   live?: boolean;
   /** Asks for the page's public link once it is saved; the request's id, or undefined when it was refused. */
   askLink?: (pageId: string) => string | undefined;
+  /** Whether this publish renews a public link that updates: only one a person is behind (their turn, or the screen).
+   * Left out, it does not, so a routine and the live folder's own republish change the page and not the public copy. */
+  renewPublic?: boolean;
 }
 
 const reaches = (record: { botId: string; person?: string }, scope: PageScope) =>
@@ -55,7 +58,7 @@ export function cardText(card: PublishedPageCard): string {
 }
 
 /** A publish, with the folder's fingerprint when a live republish took it before reading the files. */
-type LivePublish = Pick<PublishInput, "botId" | "threadId" | "title" | "pageId" | "post" | "call" | "live" | "person" | "askLink"> & { signature?: string | null; refresh?: true };
+type LivePublish = Pick<PublishInput, "botId" | "threadId" | "title" | "pageId" | "post" | "call" | "live" | "person" | "askLink" | "renewPublic"> & { signature?: string | null; refresh?: true };
 
 /** A page is kept on this server and opened under its person's sign-in; someone without an account reads it only through
  * its public link (public-links.ts). */
@@ -84,7 +87,7 @@ export function createPagePublisher(deps: {
   liveRoots?(botId: string, threadId: string): readonly string[] | null;
   /** True while the workspace is being backed up, restored or moved: live pages wait. */
   paused?(): boolean;
-  /** The pages' public links: an approved "live" one follows each publish, and unpublishing a page kills its link. */
+  /** The pages' public links: an approved "live" one follows each publish a person is behind, and unpublishing a page kills its link. */
   links?: Pick<PublicLinks, "refresh" | "revoke">;
 }) {
   const { store } = deps;
@@ -135,7 +138,7 @@ export function createPagePublisher(deps: {
 
     /** A page built here rather than read from a folder (a chat page the person publishes from the preview); `source`
      * keeps its link across publishes. */
-    async publishFiles(input: Pick<PublishInput, "botId" | "threadId" | "title" | "pageId" | "post" | "person"> & { source: string; files: PageBundle["files"] }): Promise<PageOutcome> {
+    async publishFiles(input: Pick<PublishInput, "botId" | "threadId" | "title" | "pageId" | "post" | "person" | "renewPublic"> & { source: string; files: PageBundle["files"] }): Promise<PageOutcome> {
       // The card's link may be another person's, or of a page since taken down: this one then gets a link of its own.
       const held = input.pageId ? store.get(input.pageId) : null;
       const { pageId, ...fresh } = input;
@@ -186,7 +189,7 @@ export function createPagePublisher(deps: {
     // A page waiting for its link's confirmation is shown by the link's own card, not drawn inline.
     const messageId = input.post(cardText(card), card, card.linkRequest ? undefined : bundle);
     store.published({ ...record, card: messageId ? { threadId: input.threadId, messageId } : null });
-    deps.links?.refresh(pageId);
+    if (input.renewPublic) deps.links?.refresh(pageId);
     const lines = [
       remembered ? `Updated “${title}” at the same link: ${url}` : `Published “${title}” for you only: ${url}`,
       "Only you can open it, on a device signed in to this server; anyone else who asks finds nothing. It is not on the public web.",

@@ -37,7 +37,7 @@ async function setup(options: { live?: boolean } = {}) {
   });
   write("site", { "index.html": "<p>v1</p>", "data/a.csv": "a\n1\n" });
   const publish = (person = ANA, path = "site") => pages.publisher.publish({ botId: "bot-1", threadId: "thread-1", path, title: "Status", person, roots: [work], post: () => "m1",
-    ...(options.live ? { live: true } : {}) });
+    renewPublic: true, ...(options.live ? { live: true } : {}) });
   await publish();
   const pageId = pages.store.list()[0]!.pageId;
   const links = pages.publicLinks;
@@ -221,12 +221,24 @@ describe("a public link", () => {
     expect(f.read(token)).toBe("<p>v2</p>");
   });
 
-  it("follows a live folder's refresh too", async () => {
+  it("never renews the public copy from a live folder's own republish, where no turn says who wrote", async () => {
     const f = await setup({ live: true });
     const token = f.approve(30, true);
     write("site", { "index.html": "<p>refreshed by itself</p>" });
     expect(await f.pages.publisher.refreshLive(Date.now() + 61_000)).toBe(1);
+    expect(f.read(token)).toContain("<p>v1</p>");
+    await f.publish();
     expect(f.read(token)).toContain("<p>refreshed by itself</p>");
+  });
+
+  it("renews the public copy only for a publish that says so, and the page changes either way", async () => {
+    const f = await setup();
+    const token = f.approve(30, true);
+    write("site", { "index.html": "<p>from a routine</p>" });
+    const published = await f.pages.publisher.publish({ botId: "bot-1", threadId: "thread-1", path: "site", title: "Status", person: ANA, roots: [work], post: () => "m1" });
+    expect(published.status).toBe(200);
+    expect(f.read(token)).toBe("<p>v1</p>");
+    expect(f.links.status(f.pageId)).toMatchObject({ state: "public", live: true });
   });
 
   it("does not follow while links are off", async () => {

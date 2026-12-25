@@ -177,7 +177,7 @@ describe("a page's public link, for its person", () => {
   it("asks for a new public version keeping how the link follows the page", async () => {
     status = { enabled: true, validity, link: link("public", { live: true }) };
     await render();
-    expect(container.textContent).toContain("Follows the page");
+    expect(container.textContent).toContain("Updates when published with you");
     await press("Update public version");
     expect(writes()).toEqual([["POST", "", { live: true }]]);
   });
