@@ -71,7 +71,7 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
   ...["connectors/mcp", "email/mcp", "team-memory", "bot-deletion-requests", "team-setup-requests", "profile-requests", "model-requests",
     "skills/stage", "agent-links"].map((path): [string, Rule] => [path, OWN]),
   ["people/message", as("message_person")],
-  // Posting where the turn already speaks is answering (and the route refuses it). The tool sends `groupId`.
+  // Posting where the turn already speaks is answering (and the route refuses it).
   ["post-to-room", (body, turn, deps) => {
     const room = deps.roomOf(turn.threadId);
     return room && body.groupId === room ? null : { tool: "post_to_room", args: body };
