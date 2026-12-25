@@ -2845,6 +2845,21 @@ describe("restoring the open conversation", () => {
       expect(seen.notice).toMatchObject({ kind: "note", text: expect.stringContaining("Nothing was stopped"), threadId: "room-thread" });
     });
 
+    it("a room send carries the viewed Data result for its bot", async () => {
+      const { stream } = await boot();
+      stream.send(hello());
+      await settle();
+      const bodies: string[] = [];
+      vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
+        if (path.startsWith("/api/groups/room-1/messages") && init?.method === "POST") bodies.push(String(init.body));
+        return Promise.resolve(new Response(JSON.stringify({})));
+      });
+      const dataContext = { botId: "bot-1", cardId: "c_1" };
+      flushSync(() => dispatch({ type: "sendGroup", groupId: "room-1", text: "by month", sendId: "s-view", dataContext }));
+      await settle();
+      expect(bodies.map((body) => JSON.parse(body).dataContext)).toEqual([dataContext]);
+    });
+
     it("a room send with the steer follow-up hands its fresh queue head to the running turn", async () => {
       const { stream } = await boot();
       stream.send(hello());

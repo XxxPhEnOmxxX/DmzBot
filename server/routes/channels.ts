@@ -19,7 +19,7 @@ import { cancelledChatFollowup } from "../message-db.ts";
 import { roomThreadSummaries } from "../message-db-thread-summaries.ts";
 import type { RoomThreadCloser, RoomThreadOwner, RoomThreadSummariesResponse } from "../../shared/room-threads.ts";
 import { messageTextRefusal } from "../message-text.ts";
-import { prepareRoomPointed, roomPickBots, type RoomPick } from "../room-pointed.ts";
+import { prepareRoomPointed, queuedRoomPick, roomPickBots, takeRoomPick, type RoomPick } from "../room-pointed.ts";
 import { refusalBody, userErrorFields } from "../user-errors.ts";
 import { personOf, promptWithReply, type PersonName } from "../replies.ts";
 import { clientGroupPatchViolation, may, type RequestAuth } from "../request-auth.ts";
@@ -107,6 +107,8 @@ export interface ChannelRouteDeps {
     queueId: undefined,
     options: { sender?: ResolvedSender; trigger?: UsageTrigger; threadId?: string; mentions?: string[]; pointed?: RoomPick },
   ): Message;
+  /** The Data result the sender was looking at, for its bot's turn alone (data/room-viewing.ts). */
+  roomViewing?(auth: RequestAuth, room: GroupRecord, threadId: string, value: unknown): Record<string, string> | undefined;
   applyRoomHoldsFromMessage(groupId: string, text: string, mentions?: readonly string[]): void;
   /** `by`: the person stopping; what others have waiting there goes on (host/room-stop.ts), and its cards are returned. */
   cancelGroupTurnOperations(groupId: string, threadId: string, outcome: undefined, by: Actor): ReadonlySet<string> | undefined;
@@ -464,7 +466,8 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       if (pointing && channelMode === "goal") return json(res, 400, { error: "a goal is a plain typed message" });
       const pointed = pointing ? prepareRoomPointed(store, threadId, body.pointed) : null;
       if (pointed && !pointed.ok) return json(res, pointed.status, refusalBody(pointed));
-      const pick = pointed?.pick;
+      const hints = channelMode === "chat" ? deps.roomViewing?.(auth, group, threadId, body.dataContext) : undefined;
+      const pick: RoomPick | undefined = hints ? { refs: [], blocks: {}, ...pointed?.pick, hints } : pointed?.pick;
       const sendId = parseSendId(body.sendId);
       const replyTo = resolveReplyTarget(threadId, body.replyToId);
       const receipt = await sendSequencer.run(
@@ -604,7 +607,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
         restoreHeldChannelQueue(held);
         return json(res, 409, { error: "only the first queued message can steer" });
       }
-      if (decision.action === "queue" || !steerInput || headGroup.some((item) => item.pointed)) {
+      if (decision.action === "queue" || !steerInput || headGroup.some((item) => roomPickBots(item.pointed).length)) {
         restoreHeldChannelQueue(held);
         return json(res, 200, {
           ok: true,
@@ -634,6 +637,8 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
         restoreHeldChannelQueue(held);
         throw error;
       }
+      // A viewed result goes along only into its own bot's turn.
+      if (speakerBotId) foldedPrompt = takeRoomPick({ pick: queuedRoomPick(headGroup) }, speakerBotId) + foldedPrompt;
       const steered: SteerOutcome = instance?.adapter.steer
         ? await (steerInput.images.length > 0
             ? instance.adapter.steer(targetThreadId, foldedPrompt, steerInput.images)
