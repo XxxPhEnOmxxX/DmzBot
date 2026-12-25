@@ -10,6 +10,8 @@ import type { AppConfig } from "../config.ts";
 import { flushDecisionLog, readDecisions } from "../decision-log.ts";
 import { UNDO_STALE } from "../direct-apply.ts";
 import type { BotRecord } from "../store.ts";
+import { createSidebarFolders } from "../sidebar-folders.ts";
+import type { FolderSettingDeps } from "./registry-folders.ts";
 import { createAppSettings, WRITE_BUDGET, type TurnOwnerRefusal } from "./host.ts";
 import { createSettingsRegistry } from "./registry.ts";
 import { suggestedAddresses } from "../address-suggestions.ts";
@@ -21,7 +23,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
-function fixture(options: { profileOff?: string[]; owner?: boolean; ownerRefusal?: TurnOwnerRefusal; group?: boolean; window?: boolean; pictureRefusal?: string; patchRefusal?: string; patchRefusalFor?: (botId: string) => string | null; emptyRegistryBots?: boolean; tts?: AppConfig["tts"]; server?: { refusal: string | null; asker: string | null }; readOutside?: boolean } = {}) {
+function fixture(options: { profileOff?: string[]; owner?: boolean; ownerRefusal?: TurnOwnerRefusal; group?: boolean; window?: boolean; pictureRefusal?: string; patchRefusal?: string; patchRefusalFor?: (botId: string) => string | null; emptyRegistryBots?: boolean; tts?: AppConfig["tts"]; server?: { refusal: string | null; asker: string | null; person?: string }; readOutside?: boolean; folders?: FolderSettingDeps } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "app-settings-"));
   dirs.push(dataDir);
   const bots: BotRecord[] = [
@@ -87,12 +89,13 @@ function fixture(options: { profileOff?: string[]; owner?: boolean; ownerRefusal
     },
     removeEngine: async (instanceId) => { engineCalls.push({ remove: instanceId }); engines.splice(engines.findIndex((engine) => engine.instanceId === instanceId), 1); return null; },
     declarations: { state: () => "missing", save: async () => null },
+    ...(options.folders ? { folders: options.folders } : {}),
   });
   const host = createAppSettings({
     store: store as never, dataDir, entries,
     turnOwner: () => (options.owner === false ? null : "owner"),
     ownerRefusal: () => (options.owner === false ? (options.ownerRefusal ?? null) : null),
-    ...(options.server ? { server: { refusal: () => options.server!.refusal, asker: () => options.server!.asker, shows: () => true, decidedBy: () => undefined, ownBot: () => null, person: () => options.server!.asker } as never } : {}),
+    ...(options.server ? { server: { refusal: () => options.server!.refusal, asker: () => options.server!.asker, shows: () => true, decidedBy: () => undefined, ownBot: () => null, person: () => options.server!.person ?? options.server!.asker } as never } : {}),
     requestCredential: async (_bot, _threadId, body) => { credentialCards.push(body); return { status: 201, body: { messageId: "secret-1", label: "OpenAI API key" } }; },
     connectorThread: () => ({ group: options.group ? { id: "g", name: "Room" } as never : undefined }),
     language: () => undefined,
@@ -1274,5 +1277,65 @@ describe("what bots of different groups may do, asked through a bot", () => {
     expect(world.reach()).toBe("coordinators");
     expect((await set("org.botReach", "closed", "gen-2")).status).toBe(200);
     expect(world.reach()).toBe("closed");
+  });
+});
+
+describe("a person's own sidebar folders, arranged by asking", () => {
+  const ANA = "p_aaaaaaaaaaaaaaaaaaaaaa", BIA = "p_bbbbbbbbbbbbbbbbbbbbbb";
+  const stored = () => {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-folders-"));
+    const sees: Record<string, { bots: { id: string; name: string }[]; rooms: { id: string; name: string }[] }> = {
+      [ANA]: { bots: [{ id: "kiwi", name: "Kiwi" }, { id: "fern", name: "Fern" }], rooms: [{ id: "r1", name: "Launch" }] },
+      [BIA]: { bots: [{ id: "kiwi", name: "Kiwi" }], rooms: [] },
+    };
+    const store = createSidebarFolders(dir);
+    return { store, deps: { of: store.of, save: store.save, seen: (person: string) => sees[person] ?? { bots: [], rooms: [] } } };
+  };
+  const as = (folders: FolderSettingDeps, asker: string | null, person?: string, refusal: string | null = null) =>
+    fixture({ folders, server: { refusal, asker, ...(person ? { person } : {}) } });
+  const value = [{ name: "Work", bots: ["kiwi", "fern"], rooms: ["r1"] }];
+
+  it("saves the asking person's own, says it by name on the card, and undoes it", async () => {
+    const { store, deps } = stored();
+    const fx = as(deps, ANA, undefined, "server-permission");
+    expect(fx.host.needs({ action: "set", id: "sidebar.folders", value }, fx.turn)).toEqual([]);
+    expect(await fx.set("sidebar.folders", value)).toMatchObject({ status: 200 });
+    expect(store.of(ANA)).toEqual(value);
+    expect(store.of(BIA)).toEqual([]);
+    expect(JSON.stringify(fx.cards()[0]!.card)).toContain("Work (Kiwi, Fern, Launch)");
+    await fx.host.undo({ threadId: fx.turn.threadId, requestId: String(fx.cards()[0]!.card.requestId), person: ANA });
+    expect(store.of(ANA)).toEqual([]);
+  });
+
+  it("reads each person only their own", async () => {
+    const { store, deps } = stored();
+    store.save(ANA, value);
+    const got = async (person: string) => {
+      const fx = as(deps, person);
+      return String((await fx.host.handle({ action: "get", id: "sidebar.folders" }, fx.turn)).body.text);
+    };
+    expect(JSON.parse(JSON.parse(await got(ANA)).value)).toEqual(value);
+    expect(JSON.parse(JSON.parse(await got(BIA)).value)).toEqual([]);
+  });
+
+  it("refuses an id the person does not see in the words it uses for one that does not exist", async () => {
+    const { store, deps } = stored();
+    const fx = as(deps, BIA);
+    const hidden = await fx.set("sidebar.folders", [{ name: "Work", bots: ["fern"] }]);
+    const missing = await fx.set("sidebar.folders", [{ name: "Work", bots: ["nope"] }]);
+    expect(hidden.status).toBe(409);
+    expect(String(hidden.body.error).replace("fern", "X")).toBe(String(missing.body.error).replace("nope", "X"));
+    expect(store.of(BIA)).toEqual([]);
+  });
+
+  it("neither reads nor writes for a turn nobody asked in their own conversation", async () => {
+    const { store, deps } = stored();
+    store.save(ANA, value);
+    for (const fx of [as(deps, null, ANA, "server-request"), as(deps, null)]) {
+      expect(String((await fx.host.handle({ action: "get", id: "sidebar.folders" }, fx.turn)).body.text)).not.toContain("Work");
+      expect(String((await fx.host.handle({ action: "find", query: "my folders" }, fx.turn)).body.text)).not.toContain("Work");
+      expect((await fx.set("sidebar.folders", [])).status).toBe(403);
+    }
+    expect(store.of(ANA)).toEqual(value);
   });
 });

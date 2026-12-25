@@ -83,3 +83,34 @@
 - `outsideEntries` em `server/agent-links/view.ts`, `OutsideEntry` em `shared/agent-link-view.ts`, `OutsideEntries` em `src/components/agent-links/`. Vermelho antes: 3 casos de view, 1 de dom e 1 de e2e (`server/identity/external-agents.e2e.test.ts`).
 - Sobre o cadastro da 14-28 F6 (branch `dev/2026-12-14-28-f6`): junta depois dela.
 - Fora: ligação com ponta de fora, escolha de bots, ferramenta, qualquer mudança de alcance.
+
+## L6h — quem pode pedir, pela web
+
+- Desenho aprovado pelo Chefe com três condições: candidatos só do que quem gerencia já vê; incluir o agente de uma pessoa só dá a ela o direito de pedir; a pessoa incluída é avisada.
+- Vermelho antes: rotas (2), e2e (1) e `BotAskers.dom.test.ts`.
+- `askersOf` em `server/host/agent-link-view.ts` é a porta única: serve a lista e recusa o POST.
+- Aviso novo `added` (frase combinada com a exec-x1).
+
+## L6g, parte 1: aviso de recusa (exec-g4, branch `dev/2026-12-13-14-l6g`, 2026-12-25)
+
+- Vermelho antes: 2 casos em `turn.test.ts` e o e2e de grupo em `agent-links.e2e.test.ts`.
+- `claimNotice` do registro das automações dá o “uma vez”; sem estado novo.
+- Faltam: apps (Q908), arquivos (depende da L6d) e classes (depende da L6b).
+
+## L6b — rascunho e envio no Gmail por ligação (2026-12-25)
+
+- Regras em `server/agent-links/{recipients,apps,tool,turn,policy}.ts`; porta em `decideLink` (`server/host/mandate.ts`), registrada por `createLinkTurnsHost`.
+- Vermelho antes: endereços, escrita na ponte, estreitar/alargar, ferramenta, mandato e auditoria. E2e em `agent-links-apps.e2e.test.ts`.
+- Não conferido: motor Codex (se pedir aprovação para a escrita, a conversa da ligação recusa).
+- Fora: Agenda (criar evento), revisão de rascunho, anexo, tela na web (L6b2).
+
+## L6c — a pasta do turno atendido (primeiro passo, 2026-12-25)
+
+- `server/host/agent-link-folder.ts`: pasta nova e vazia `link-turn-<id>` dentro da pasta privada da conversa da ligação, feita antes do motor começar (`linkTurns.openFolder`), lida por `linkTurns.folder`, apagada no fim do turno (`turn.completed`), na abertura do turno seguinte e, as sobras, quando o servidor sobe.
+- Ainda não muda o que o turno pode fazer: nada escreve nela sem pedir.
+
+## L6d — arquivos da própria pessoa numa ligação (2026-12-25)
+
+- Só o dono do agente, na conversa privada com o próprio agente, sem leitura externa: `use: ["file:<caminho>"]` no aceitar ou limitar; `use` sem o arquivo o tira. No máximo 10; cada um até o teto de anexo (25 MB).
+- `server/agent-links/files.ts`: confere o caminho real ao apontar e de novo na cópia (nunca segue atalho). A cópia vai para a pasta do turno (uma subpasta por arquivo) e some com ela. O caminho fica no servidor; o dono vê os nomes.
+- Fora: pasta inteira; arquivos na tela web; devolução do arquivo como anexo (é da L6c).

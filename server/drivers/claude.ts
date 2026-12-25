@@ -15,7 +15,7 @@ import { claudeSignIn, readClaudeAccount, type ClaudeAccountRead } from "./claud
 import { CLAUDE_SESSION_TITLE, ClaudeInput, claudeSpawner, loadClaudeSdk, runClaudeOnce, withoutCanUseToolShadowedWarning, type ClaudeChild, type ClaudeQuery, type ClaudeQueryOptions, type SDKUserMessage } from "./claude-sdk.ts";
 import { ASK_SERVER, ASK_TOOL, claudeAskServer, claudeAsks, claudeCanUseTool, type Ask, type ClaudeAsks } from "./claude-asks.ts";
 import { projectMcpServers } from "./claude-project-mcp.ts";
-import { botSettingsFor, folderSettingsEnv, withBotSettings } from "./claude-bot-settings.ts"; import { withoutSessionNaming } from "./claude-session-naming.ts"; import { claudeHookSettings, resolveClaudeConfigDir, withUserClaudeHooks } from "./claude-hooks.ts";
+import { botSettingsFor, folderSettingsEnv, withBotSettings } from "./claude-bot-settings.ts"; import { withoutSessionNaming } from "./claude-session-naming.ts"; import { claudeDoor, claudeHookSettings, resolveClaudeConfigDir, withUserClaudeHooks } from "./claude-hooks.ts";
 import { claudeBilling, claudeCallUsage } from "./claude-billing.ts";
 import { claudeAuthFailure, claudeAuthRecovery, claudeOAuthExpired, readRefusalFrame, refusedSignedOut, type RefusalRead } from "./claude-auth-recovery.ts"; import { sumNativeTurnResults, type NativeTurnResult } from "./claude-turn-result.ts"; import { AWS_CREDENTIAL_ENV_KEYS, bedrockResultError, withBedrockCredentialError } from "./claude-bedrock-aws.ts";
 import { CLAUDE_MODEL_ID, STATIC_CLAUDE_MODELS, claudeModelExtras, currentEngineCatalog, endpointContextWindowsField, endpointModelCatalog, withCliVersionGate } from "./claude-model-extras.ts";
@@ -802,6 +802,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       // Project-only settings still find the personal memory and rules via ancestors when the bot lives under HOME.
       if (isolated) Object.assign(own, { claudeMdExcludes: [join(homedir(), ".claude", "CLAUDE.md"), join(homedir(), ".claude", "rules", "**")], skillOverrides: { ...CLAUDE_BUNDLED_SKILL_LISTING } });
       if (hooks) own.hooks = claudeHookSettings(HOOK_HELPER_PATH);
+      claudeDoor({ own, env, door: turn.integrations?.mcpDoor, servers: Object.keys(turn.integrations?.custom ?? {}).filter((name) => botOwned.has(name) && Object.hasOwn(mcpServers, name)), tokenFile: join(dirname(hookTokenFile(threadId, botId)), "mcp-door"), spare: Boolean(spare), helperPath: SPAWNED_PROXIES.mcpDoorHook });
       // DMZ_CLAUDE_USER_HOOKS=1: the user's own hooks reach a turn whose setting sources would exclude them. A hook is
       // a command, so only this process's own environment turns it on (never an engine's saved environment), a confined
       // guest never gains it, and the setting sources stay project.
@@ -1664,7 +1665,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
           guestTurns: "confined",
           agentsMcp: true,
         customMcp: true,
-        namesMcpCalls: true,
+        namesMcpCalls: true, asksMcpDoor: true,
           computerMcp: true,
           composioMcp: true, mcpToolsFoundByName: true,
           browserMcp: true,

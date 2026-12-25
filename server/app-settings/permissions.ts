@@ -27,7 +27,7 @@ export const OWNER_SETTINGS: ReadonlySet<string> = new Set(["bots.order", "bots.
 /** The rows each person sets about themself by asking, in their own private conversation, with no permission beyond being
  * signed in (2026-12-18-07, item 11): the screen asks nothing more for the same change. The address is the account's and
  * is only read; it is listed so that the refusal says so, not that a permission is missing. */
-export const SELF_SETTINGS: ReadonlySet<string> = new Set(["profile.name", "profile.email", "profile.aboutMe", "profile.photo"]);
+export const SELF_SETTINGS: ReadonlySet<string> = new Set(["profile.name", "profile.email", "profile.aboutMe", "profile.photo", "sidebar.folders"]);
 
 /** The agents' internet access, asked like a key: by the person themself in their own private conversation, with
  * `agents.network` and no `server.manage` (2026-12-14-28). */

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
 import type { BotRecord } from "../store.ts";
+import { configureUnitAccess } from "../unit-access.ts";
 import type { LibraryTeamRoles } from "../team-library.ts";
 import { createInternalChiefTeamRoutes } from "./internal-chief-team.ts";
 import { dispatchRoutes } from "./table.ts";
@@ -68,6 +69,21 @@ describe("what a Chief of Staff reads about its team", () => {
     expect(library).not.toHaveBeenCalled();
     const hidden = await serve(bot("archived", { chiefOfStaff: true, hidden: true }), library);
     expect((await hidden.get("/api/internal/team-library")).status).toBe(403);
+  });
+
+  it("gives a group's coordinator the bots of its branch and no other team (ADR 0033)", async () => {
+    const lead = bot("lead", { unitId: "u1" }), mine = bot("mine", { unitId: "u1" }), sibling = bot("sibling", { unitId: "u2" });
+    const unit = { parentId: null, defaultLevel: "chat" as const, archived: false };
+    configureUnitAccess({ read: () => ({ units: new Map([["u1", unit], ["u2", unit]]), people: new Map(), coordinators: new Map([["u1", "lead"]]) }), active: () => new Set() });
+    try {
+      const { get } = await serve(lead, async () => TEAMS, { teams: ["", "Ops"], bots: [lead, mine, sibling] });
+      const answer = await get("/api/internal/team-setup-catalog");
+      expect(answer.status).toBe(200);
+      expect((answer.body.bots as Array<{ id: string }>).map((one) => one.id)).toEqual(["lead", "mine"]);
+      expect(answer.body.teams).toEqual([]);
+    } finally {
+      configureUnitAccess(null);
+    }
   });
 
   it("says plainly when the library can't be reached", async () => {

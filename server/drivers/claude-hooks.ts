@@ -1,6 +1,8 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, normalize } from "node:path";
+import { dirname, isAbsolute, join, normalize } from "node:path";
+
+import { writeFileAtomicIfChanged } from "../atomic.ts";
 
 /** Hooks for the private --settings file. Claude Code runs each command with the event JSON on
  * stdin and applies any hookSpecificOutput it prints. */
@@ -20,6 +22,33 @@ export function claudeHookSettings(helperPath: string, platform: NodeJS.Platform
     PreCompact: [{ matcher: "", hooks: [hook] }],
     SessionStart: [{ matcher: "compact", hooks: [hook] }],
   };
+}
+
+const shellWord = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`;
+
+/** The door before the person's own MCP servers (hooks/mcp-door-hook.ts), written into a turn's private settings.
+ * Security: Claude Code lets a call run when its hook crashes, is missing or passes its timeout, so the line ends in
+ * `|| exit 2` and the helper gives up long before the timeout; `disableAllHooks` is set back here because the bot can
+ * write its folder's settings, which would turn every hook off. */
+export function claudeDoor(input: {
+  own: Record<string, unknown>; env: NodeJS.ProcessEnv; door: { url: string; token: string } | undefined; servers: readonly string[];
+  tokenFile: string; spare: boolean; helperPath: string; platform?: NodeJS.Platform;
+}): void {
+  const { own, env, door, servers, tokenFile, spare, helperPath, platform = process.platform } = input;
+  if (!door || !servers.length) return;
+  mkdirSync(dirname(tokenFile), { recursive: true, mode: 0o700 });
+  if (!spare) writeFileAtomicIfChanged(tokenFile, door.token, { mode: 0o600, durable: false });
+  env.DMZ_MCP_DOOR_URL = door.url;
+  env.DMZ_MCP_DOOR_TOKEN_FILE = tokenFile;
+  // in the packaged app process.execPath is Electron — run the helper as node
+  if (process.versions.electron) env.ELECTRON_RUN_AS_NODE = "1";
+  const hook = platform === "win32"
+    ? { type: "command", command: process.execPath, args: [helperPath, ...servers], timeout: 90 }
+    : { type: "command", command: `${[process.execPath, helperPath, ...servers].map(shellWord).join(" ")} || exit 2`, timeout: 90 };
+  const hooks = (own.hooks ?? {}) as Record<string, unknown[]>;
+  const matcher = `mcp__(?:${servers.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})__.*|ReadMcpResourceTool`;
+  own.hooks = { ...hooks, PreToolUse: [...(hooks.PreToolUse ?? []), { matcher, hooks: [hook] }] };
+  own.disableAllHooks = false;
 }
 
 export function resolveClaudeConfigDir(configDir?: string, env: NodeJS.ProcessEnv = process.env): string {

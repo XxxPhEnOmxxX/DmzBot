@@ -381,7 +381,7 @@ and use it everywhere, rather than styling a one-off.
 | A keyboard shortcut hint | `ShortcutHint` |
 | Copy to clipboard | `copyText` from `src/lib/copy-text.ts` |
 | A text field with a label | `TextField` from `src/components/TextField.tsx`: a visible label, help and an error tied to the input, and the `password` (show or hide) and `code` (six digits, one-time) variants. Never a bare `<input>` with a placeholder as its label |
-| Rows of a title, meta and actions | `DataList` from `src/components/DataList.tsx`: a one-line empty state, space kept while it loads, and each row stacks on a narrow screen |
+| Rows of a title, meta and actions | `DataList` from `src/components/DataList.tsx`: a one-line empty state, space kept while it loads, and each row stacks on a narrow screen. A row with more than two actions passes `stacked`, so they go under the text at any width instead of squeezing the title |
 
 ## 10. Motion
 
@@ -481,6 +481,8 @@ on. Simple is the default for new installs.
   hover. A second: Advanced mode's composer puts
   the field on its own line with a footer row under it, and the model and
   effort picker sits in that footer, next to the + menu both modes share.
+- **A bot panel's page is reachable in both.** A page the Simple panel offers is also a section of the Advanced
+  one, under the same rule for when it shows.
 - **Switching modes never loses data.**
 
 ## 14. Accessibility

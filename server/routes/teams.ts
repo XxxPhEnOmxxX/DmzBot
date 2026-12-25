@@ -25,6 +25,7 @@ import type { Routine, RoutineManager } from "../routines.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
 import { createTeamBackup, importTeamBackup } from "../team-backup.ts";
 import { restoreAutomations, type WaysIn } from "../team-backup-automations.ts";
+import type { BackupStructure } from "../team-backup-structure.ts";
 import { fetchGithubTeam, fetchLibraryTeam, fetchTeamCatalog } from "../team-library.ts";
 import { withCatalogPictures } from "../team-library-pictures.ts";
 import { parseTeamManifest } from "../team-manifest.ts";
@@ -32,8 +33,13 @@ import { requireSender, type RequestAuth } from "../request-auth.ts";
 import { may } from "../request-auth.ts";
 import { mayRunCommands, permissionRefusal } from "../identity/trust-fields.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+import { checkConfirmed, confirmedOf, intoGroup, type ShareRouteDeps } from "./share.ts";
+import { ShareError } from "../share.ts";
 
 export interface TeamRouteDeps {
+  /** A request's person, and the group a team they add from the shelf lands in (ADR 0033). */
+  personOf?(auth: RequestAuth): string | null;
+  templateGroup?: ShareRouteDeps["templateGroup"];
   store: Store;
   /** A bot with what its capability profile turns off too. */
   effective?(bot: BotRecord): BotRecord;
@@ -57,6 +63,8 @@ export interface TeamRouteDeps {
   routineShown?(auth: RequestAuth): (routine: Routine) => boolean;
   /** Webhooks and app events, carried by the backup as routines are. */
   automations?(): WaysIn;
+  /** The groups of a team backup, for who may change the structure; null for anyone else. */
+  structure?(auth: RequestAuth): BackupStructure | null;
   /** Tells the authors of restored routines that theirs wait for them. */
   awaitingAuthors?(items: readonly (Routine | WebhookTrigger | AppTrigger)[], kind?: "webhook" | "app"): void;
 }
@@ -68,7 +76,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
     // Who administers the server backs up every routine, a copy to restore from; a route's answer still doesn't show them.
     return shown && !may(auth, "server.manage") ? all.filter(shown) : all;
   };
-  const { store, broadcast, publicBot, publicGroupState, groupWithThread, defaultSelection, packageImportDeps, serverPeople, routineShown, awaitingAuthors, automations } = deps;
+  const { store, broadcast, publicBot, publicGroupState, groupWithThread, defaultSelection, packageImportDeps, serverPeople, routineShown, awaitingAuthors, automations, structure } = deps;
   const waysInFor = (auth: RequestAuth) => {
     const ways = automations?.();
     if (!ways) return undefined;
@@ -81,6 +89,10 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
     let m: RegExpMatchArray | null = null;
     const routines = deps.routines();
     const orgLibrary = deps.orgLibrary();
+    const inGroupFor = () => {
+      const person = deps.personOf?.(auth);
+      return person ? deps.templateGroup?.(person) ?? undefined : undefined;
+    };
     if (method === "POST" && path === "/api/teams/export") {
       const body = await readBody(req, 8 * 1024 * 1024);
       if (body?.format !== "backup") return json(res, 400, { error: "Only backups are exported here. Share a bot or a department as a template instead." });
@@ -89,7 +101,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
       const name = typeof body.name === "string" && body.name.trim() ? body.name.trim() : profileName ? `${profileName}'s Team` : "My DmzBot Team";
       if (exportable.length === 0) return json(res, 400, { error: "Create a bot before exporting your team" });
       try {
-        return json(res, 200, createTeamBackup(store, routinesFor(auth), name, deps.threadShown?.(auth), deps.effective, waysInFor(auth)));
+        return json(res, 200, createTeamBackup(store, routinesFor(auth), name, deps.threadShown?.(auth), deps.effective, waysInFor(auth), structure?.(auth)));
       } catch (error) {
         return json(res, 400, { error: error instanceof Error ? error.message : "Team could not be exported" });
       }
@@ -129,18 +141,40 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
     if (m && method === "GET") {
       const outcome = orgLibrary?.preview(m[1]!);
       if (!outcome) return json(res, 404, { error: "This package is not in your organization's library.", code: "not_listed" });
-      return outcome.ok ? json(res, 200, outcome.value) : json(res, outcome.status, { error: outcome.error, code: outcome.code });
+      return outcome.ok ? json(res, 200, { ...outcome.value, creates: Boolean(inGroupFor()) }) : json(res, outcome.status, { error: outcome.error, code: outcome.code });
     }
     if (method === "POST" && path === "/api/org-library/add") {
       const body = await readBody(req);
       const packageId = typeof body?.packageId === "string" && /^[a-f0-9-]{36}$/.test(body.packageId) ? body.packageId : null;
       if (!packageId) return json(res, 400, { error: "Choose a package from your organization's library." });
       if (!orgLibrary) return json(res, 404, { error: "This package is not in your organization's library.", code: "not_listed" });
-      const outcome = orgLibrary.add(packageId, { ...packageImportDeps(await defaultSelection()), ...teamCreator(auth), author: editorOf(auth) });
+      const shelf = orgLibrary.preview(packageId), team = shelf.ok ? shelf.value.document.package.team : undefined;
+      const inGroup = team ? inGroupFor() : undefined;
+      let confirmed: ReturnType<typeof confirmedOf>;
+      try {
+        confirmed = confirmedOf(body);
+        checkConfirmed(confirmed, team, Boolean(inGroup));
+      } catch (error) {
+        if (error instanceof ShareError) return json(res, error.status, { error: error.message });
+        throw error;
+      }
+      const outcome = orgLibrary.add(packageId, { ...packageImportDeps(await defaultSelection()), ...teamCreator(auth), author: editorOf(auth) }, team ? { loose: true } : {});
       if (!outcome.ok) return json(res, outcome.status, { error: outcome.error, code: outcome.code });
       if (outcome.value.alreadyAdded) return json(res, 200, outcome.value);
       const imported = outcome.value.result;
+      // After the add, which may find the package already here: a group made before would be left empty.
+      let group: string | undefined;
+      const made = inGroup?.(team!.name);
+      try {
+        if (made) intoGroup(made, imported.bots, confirmed);
+        group = made?.name;
+      } catch (error) {
+        made!.drop();
+        console.error(`[org-library] the group for ${imported.name} could not be made: ${error instanceof Error ? error.message : String(error)}`);
+      }
       return json(res, 201, {
+        ...(group ? { group } : {}), ...(team && !group ? { loose: true } : {}),
+        ...(team?.brief?.trim() && !(group && confirmed.brief !== undefined) ? { briefLeftOut: true } : {}),
         alreadyAdded: false,
         installId: imported.installId,
         name: imported.name,
@@ -151,7 +185,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
         offeredSkills: imported.offeredSkills,
         connections: imported.connections,
         skipped: imported.skipped,
-        brief: imported.brief,
+        brief: Boolean(group && confirmed.brief !== undefined),
         notes: imported.notes,
         presets: imported.presets ?? [],
       });
@@ -211,7 +245,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
       if (body?.format === "dmzbot.backup") {
         if (importMode !== "add") return json(res, 400, { error: "Import backups alongside your existing bots; project mode is only for templates" });
         try {
-          const imported = importTeamBackup(store, routines!, body, await defaultSelection(), { visibility: importVisibility, ...teamCreator(auth), author: editorOf(auth), awaiting: awaitingAuthors });
+          const imported = importTeamBackup(store, routines!, body, await defaultSelection(), { visibility: importVisibility, ...teamCreator(auth), author: editorOf(auth), awaiting: awaitingAuthors, structure: structure?.(auth) });
           // A restore writes transcripts without store events: these frames carry the restored pages to other clients.
           const bots = imported.bots.map((bot) => publicBot(bot));
           const groups = imported.groups.map((group) => groupWithThread(group));
@@ -223,8 +257,8 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
           const keys = (entries: readonly { key: string }[], made: readonly { id: string }[]) => new Map(entries.map((entry, i) => [entry.key, made[i]!.id]));
           const restored = ways && (file.webhooks || file.appEvents) ? await restoreAutomations(ways, file, keys(file.bots, imported.bots), keys(file.groups, imported.groups), editorOf(auth)) : undefined;
           for (const { kind, items } of restored?.held ?? []) awaitingAuthors?.(items, kind);
-          const warnings = restored ? [TEAM_BACKUP_WAYS_IN, ...(restored.refused ? [`${restored.refused} webhook(s) or app event(s) in this file could not be restored.`] : [])] : [];
-          return json(res, 201, { ...imported, bots, groups, ...(restored ? { webhooks: restored.restored, warnings } : {}), routines: imported.routines.map((routine) => (!shown || shown(routine) ? routine : automationSummary(routine))) });
+          const warnings = [...imported.warnings, ...(restored ? [TEAM_BACKUP_WAYS_IN, ...(restored.refused ? [`${restored.refused} webhook(s) or app event(s) in this file could not be restored.`] : [])] : [])];
+          return json(res, 201, { ...imported, bots, groups, warnings, ...(restored ? { webhooks: restored.restored } : {}), routines: imported.routines.map((routine) => (!shown || shown(routine) ? routine : automationSummary(routine))) });
         } catch (error) {
           return json(res, 400, { error: error instanceof Error ? error.message : "Backup could not be imported" });
         }

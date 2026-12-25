@@ -35,3 +35,4 @@ ADRs que valem para mais de um contexto ou para a plataforma inteira. ADRs inter
 - A [0030](0030-aparencia-da-propria-pessoa.md), aceita em 2026-12-25, emenda a `0022`: trocar a aparência da própria pessoa não pede confirmação, salvo tema com folha de estilo própria além do fundo do chat.
 - A [0031](0031-enderecos-internos-na-carga-de-dados.md), aceita em 2026-12-25, complementa a `0012` e a `0025`: a carga de dados alcança só o endereço interno liberado para dados e obedece ao acesso à internet dos agentes.
 - A [0032](0032-ligacao-entre-grupos-um-sentido-e-leitura-na-tela.md), aceita em 2026-12-25, emenda a `0023`: a ligação entre os bots de dois grupos tem um sentido, e os responsáveis leem pedido e resposta na tela da ligação.
+- A [0033](0033-coordenador-herda-o-chefe-e-importacao-com-confirmacao.md), aceita em 2026-12-25, emenda a `0014`: o coordenador do grupo herda os poderes do Chefe de departamento, e a importação grava contexto só com confirmação.

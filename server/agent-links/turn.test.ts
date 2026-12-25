@@ -17,7 +17,10 @@ function world(over: Partial<LinkTurnsDeps> = {}) {
   const respond = vi.fn(async () => "answered" as const);
   const marks: Array<[string, unknown]> = [];
   const decisions: unknown[] = [];
+  const wrote: unknown[] = [], audits: unknown[] = [];
   const deps: LinkTurnsDeps = {
+    sayWrote: (threadId, said) => void wrote.push([threadId, said]),
+    audit: (entry) => void audits.push(entry),
     tasks: () => tasks as never,
     taskOf: (threadId) => tasks.find((task) => task.threadId === threadId) as never,
     open: (botId, title, openedBy, opener) => {
@@ -41,7 +44,7 @@ function world(over: Partial<LinkTurnsDeps> = {}) {
     now: () => 100,
     ...over,
   };
-  return { turns: createLinkTurns(deps), tasks, started, log, respond, marks, decisions };
+  return { turns: createLinkTurns(deps), tasks, started, log, respond, marks, decisions, wrote, audits };
 }
 
 const ask = { from: ana, target: bruno, fromThreadId: "mine", generation: "g1", mode: "consult" as const, room: false, files: 0 };
@@ -128,6 +131,46 @@ describe("a request inside it", () => {
   });
 });
 
+// Story (b) of the spec: what a shared bot's link does not release is refused, and whoever granted the link is told.
+describe("a refusal in a shared bot's link", () => {
+  const event = (over: object = {}) => ({ type: "request.opened", threadId: "t1", turnId: "turn", requestId: "r1", requestType: "permission", tool: "Bash", summary: "cat client-list.txt", providerInstanceId: "claude", ...over }) as never;
+  const bot = { id: "bruno-bot", name: "Cobranças", modelSelection: { instanceId: "claude" } };
+  const shared = (over: Partial<AgentLink> = {}) => link({ from: { kind: "group", id: "sales", scope: "people" }, to: { kind: "bot", id: "bruno-bot" }, updatedAt: 7, ...over });
+  const told = (record: () => AgentLink) => {
+    const claimed = new Set<string>(), tellRefused = vi.fn();
+    const at = world({ linkOf: record, tellRefused, log: { record: vi.fn(), claimNotice: (key) => !claimed.has(key) && Boolean(claimed.add(key)) } });
+    at.turns.open(record(), ask);
+    return { ...at, tellRefused };
+  };
+
+  it("tells who granted it, once for each thing refused, with the tool and nothing of what was asked", () => {
+    const at = told(() => shared());
+    for (const one of [event(), event({ requestId: "r2", summary: "other" }), event({ requestId: "r3", tool: "Write" })]) at.turns.answers(one, bot, () => {});
+    expect(at.tellRefused.mock.calls).toEqual([
+      ["p_bruno", { name: "Ana", botId: "bruno-bot", what: "Bash" }],
+      ["p_bruno", { name: "Ana", botId: "bruno-bot", what: "Write" }],
+    ]);
+  });
+
+  it("tells again once the link's terms changed", () => {
+    let record = shared();
+    const at = told(() => record);
+    at.turns.answers(event(), bot, () => {});
+    record = shared({ updatedAt: 8 });
+    at.turns.answers(event(), bot, () => {});
+    expect(at.tellRefused).toHaveBeenCalledTimes(2);
+  });
+
+  it("says nothing for a question, nor on a link to a person's own agent", () => {
+    const question = told(() => shared());
+    question.turns.answers(event({ requestType: "question" }), bot, () => {});
+    expect(question.tellRefused).not.toHaveBeenCalled();
+    const personal = told(() => link());
+    personal.turns.answers(event(), bot, () => {});
+    expect(personal.tellRefused).not.toHaveBeenCalled();
+  });
+});
+
 describe("what goes back", () => {
   it("is only the final text, marked as outside content in the asking conversation", () => {
     const at = world();
@@ -192,6 +235,48 @@ describe("the apps a link's conversation may read", () => {
   it("are none in the other mode, or through a bot that is not the granting person's own agent", () => {
     expect(releasing(() => released({ mode: "requester", released: {} })).turns.releases("t1")).toBeNull();
     expect(releasing(() => released({ to: { kind: "bot", id: "billing" } })).turns.releases("t1")).toBeNull();
+  });
+});
+
+describe("what a link's conversation may write", () => {
+  const writing = (over: Partial<AgentLink> = {}) => link({ mode: "granted", released: { sources: ["app:gmail"], classes: ["send-pay"], recipients: ["carla@example.com"] }, ...over });
+  const send = (address: string) => ({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: "GMAIL_SEND_EMAIL", arguments: { user_id: "me", recipient_email: address, subject: "s", body: "b" } }] } } });
+  const at = (current: () => AgentLink, standing = () => true) => {
+    const made = world({ linkOf: () => current(), standing });
+    made.turns.open(current(), ask);
+    return made;
+  };
+  const capability = { threadId: "t1", botId: "bruno-bot", connectorsFor: "p_bruno" };
+  const turn = { botId: "bruno-bot", threadId: "t1", generation: "g" };
+
+  it("is what the link releases, to the listed addresses, judged at each call", () => {
+    let stands = true;
+    const made = at(() => writing(), () => stands);
+    expect(made.turns.releases("t1")).toEqual({ person: "p_bruno", apps: ["gmail"], writes: { classes: ["send-pay"], recipients: ["carla@example.com"] } });
+    expect(made.turns.appRefusal(capability, send("carla@example.com"))).toBeNull();
+    expect(made.turns.appRefusal(capability, send("evil@example.com"))).toEqual(expect.any(String));
+    expect(made.decisions.at(-1)).toMatchObject({ source: "link", decision: "auto-denied", tool: "GMAIL_SEND_EMAIL" });
+    stands = false;
+    expect(made.turns.appRefusal(capability, send("carla@example.com"))).toEqual(expect.any(String));
+  });
+
+  it("tells the owner each send in that conversation, and records it without the address or the subject", () => {
+    const made = at(() => writing());
+    made.turns.wrote(capability, send("Carla <carla@example.com>"));
+    expect(made.wrote).toEqual([["t1", { from: "Ana", cls: "send-pay", to: "carla@example.com", subject: "s" }]]);
+    expect(made.audits).toEqual([{ actor: "system", event: "agents.link-wrote", target: "l1", details: { asker: "ana-bot", action: "send-pay", recipients: 1 } }]);
+    made.turns.wrote({ ...capability, threadId: "mine" }, send("carla@example.com"));
+    made.turns.wrote(capability, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+    expect(made.wrote).toHaveLength(1);
+  });
+
+  it("tells the mandate door who answers for it and which classes hold now", () => {
+    let stands = true;
+    const made = at(() => writing(), () => stands);
+    expect(made.turns.mandateSource(turn)).toEqual({ subject: { kind: "link", id: "l1" }, responsible: "p_bruno", classes: ["send-pay"] });
+    expect(made.turns.mandateSource({ ...turn, threadId: "mine" })).toBeUndefined();
+    stands = false;
+    expect(made.turns.mandateSource(turn)).toEqual({ subject: { kind: "link", id: "l1" }, classes: [] });
   });
 });
 

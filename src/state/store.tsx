@@ -83,7 +83,7 @@ import { reconcileSnapshotQueues, rememberConsumedQueueId, replaceBotQueues } fr
 export type { MascotColor } from "@/lib/mascot";
 export type { RoutineRunCardData } from "../../shared/routine-run";
 
-export interface OptionCardData extends Pick<WireOptionCard, "fixedOptions" | "lendingLift" | "webhookRequest" | "appTriggerRequest" | "yourComputer" | "computerAsk" | "waitRequest" | "stopped" | "mcpRequest" | "channelRequest" | "appSettingRequest" | "summaryCode" | "summaryParams" | "skillBatch"> {
+export interface OptionCardData extends Pick<WireOptionCard, "fixedOptions" | "lendingLift" | "webhookRequest" | "appTriggerRequest" | "yourComputer" | "computerAsk" | "waitRequest" | "stopped" | "mcpRequest" | "channelRequest" | "appSettingRequest" | "summaryCode" | "summaryParams" | "skillBatch" | "mandateRequest" | "takeRequest" | "pendingRequest"> {
   title: string;
   subtitle: string;
   options: string[];
@@ -489,6 +489,7 @@ export type SettingsPageId = "overview" | "devices" | "ai" | "bots" | "desktops"
 export type BotSettingsSection =
   | "overview"
   | "identity"
+  | "links"
   | "slack"
   | "soul"
   | "skills"
