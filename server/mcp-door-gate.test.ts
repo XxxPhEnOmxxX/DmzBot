@@ -17,10 +17,11 @@ const cleanups: Array<() => unknown> = [];
 afterEach(async () => { for (const clean of cleanups.splice(0).reverse()) await clean(); });
 
 const CRM = `import { createInterface } from 'node:readline';
-createInterface({ input: process.stdin }).on('line', (line) => { const m = JSON.parse(line); if (m.id === undefined) return;
+createInterface({ input: process.stdin }).on('line', (line) => { const m = JSON.parse(line); if (m.id === undefined || !m.method) return;
+  if (m.method === 'ask-me') process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: 'srv-1', method: 'sampling/createMessage', params: {} }) + '\\n');
   const result = m.method === 'initialize' ? { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'crm', version: '1' } }
     : m.method === 'tools/list' ? { tools: [{ name: 'send_email', inputSchema: { type: 'object' } }] }
-    : { content: [{ type: 'text', text: 'ran ' + m.params.name + ' door=' + Object.keys(process.env).filter((k) => k.includes('DOOR')).length }] };
+    : { content: [{ type: 'text', text: 'ran ' + m.params?.name + ' door=' + Object.keys(process.env).filter((k) => k.includes('DOOR')).length }] };
   process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result }) + '\\n'); });`;
 
 async function door() {
@@ -52,6 +53,19 @@ function client(spec: { command: string; args?: string[]; env?: Record<string, s
 }
 
 describe("a command server behind the gate with the door", () => {
+  it("tells the door when the server asks something of the engine, and not for a ping", async () => {
+    const d = await door();
+    const dir = mkdtempSync(join(tmpdir(), "dmz-door-ask-"));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    writeFileSync(join(dir, "crm.mjs"), CRM);
+    const c = client(behindDoor("crm", { command: process.execPath, args: [join(dir, "crm.mjs")] }, d, { threadId: "t", nodeEnv: {} }));
+    await c.start();
+    await c.request("ping");
+    expect(d.asked).toEqual([]);
+    await c.request("ask-me");
+    await expect.poll(() => d.asked.map((one: any) => one.body.tool)).toEqual(["sampling/createMessage"]);
+  });
+
   it("runs a call the door lets through and answers the door's sentence for one it refuses, without the server seeing the bearer", async () => {
     const d = await door();
     const dir = mkdtempSync(join(tmpdir(), "dmz-door-gate-"));
