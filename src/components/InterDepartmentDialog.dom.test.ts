@@ -6,7 +6,7 @@ import type { DepartmentCoordination } from "../../shared/departments";
 import { setLocale } from "@/lib/i18n";
 
 type Meta = { members: Record<string, never[]>; coordination: DepartmentCoordination; ruleFloor?: "chiefs" | "closed" };
-let state: { departmentMeta: Meta; sections: string[]; bots: Array<{ id: string; section?: string }> };
+let state: { departmentMeta: Meta; sections: string[]; bots: Array<{ id: string; section?: string; settingsOnly?: boolean }> };
 const listeners = new Set<() => void>();
 const dispatch = vi.fn((action: { type: string; departmentMeta?: Meta }) => {
   if (action.departmentMeta) state = { ...state, departmentMeta: action.departmentMeta };
@@ -100,4 +100,17 @@ it("shows the stricter rule the admin portal asks for, says so, and offers only 
   expect(document.querySelector("[data-department-floor]")?.textContent).toBe("Your admin portal turns off choices looser than Only through Chiefs.");
   await act(async () => radio("closed").click());
   expect(save).toHaveBeenCalledWith({ reach: "closed", enabled: false, mode: "all" });
+});
+
+it("leaves out a department holding a bot the person does not read, and says why", async () => {
+  state = { departmentMeta: { members: {}, coordination: { reach: "open", enabled: false, mode: "all" } }, sections: ["Engineering", "Research", "Sales"], bots: [{ id: "vault", section: "Engineering", settingsOnly: true }] };
+  const host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => { root.render(createElement(InterDepartmentDialog, { onClose: vi.fn() })); });
+  const department = (name: string) => [...document.querySelectorAll("button")].find((button) => button.textContent!.startsWith(name))!;
+  expect(department("Engineering").disabled).toBe(true);
+  expect(department("Engineering").textContent).toContain("You don't read the conversations of a bot here");
+  expect(department("Research").disabled).toBe(false);
+  expect(document.querySelector<HTMLInputElement>("input[placeholder]")!.placeholder).toBe("Research ↔ Sales");
 });

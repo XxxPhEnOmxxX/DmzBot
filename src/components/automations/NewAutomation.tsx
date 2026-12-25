@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { AppWindow, CalendarClock, Send, Share2, X } from "lucide-react";
 
 import { useModalDialog } from "@/hooks/use-modal-dialog";
+import { canChat } from "@/lib/can-chat";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { imeComposing } from "@/lib/send-key";
@@ -33,7 +34,7 @@ export function NewAutomation({ initialText = "", preferredBotId, onClose, onSet
   onSetUpYourself: (kind: SetUpKind, botId: string) => void;
 }) {
   const state = useStoreSelector((s) => ({ bots: s.bots, selectedId: s.selectedId }), sameFields), dispatch = useStoreDispatch();
-  const bots = state.bots.filter((bot) => !bot.hidden);
+  const bots = state.bots.filter((bot) => !bot.hidden && canChat(bot));
   const [text, setText] = useState(initialText);
   const [botId, setBotId] = useState(() => defaultBot(bots, state.selectedId, preferredBotId)?.id ?? "");
   const [yourself, setYourself] = useState(false);

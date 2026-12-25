@@ -8,6 +8,7 @@ import type { LocaleKey } from "@/locales";
 
 export const REACH_LABEL: Record<DepartmentReach, LocaleKey> = { open: "team.coordination.reachOpen", chiefs: "team.coordination.reachChiefs", closed: "team.coordination.reachClosed" };
 const REACH_HINT: Record<DepartmentReach, LocaleKey> = { open: "team.coordination.reachOpenHint", chiefs: "team.coordination.reachChiefsHint", closed: "team.coordination.reachClosedHint" };
+import { readsChats } from "@/lib/can-chat";
 import { cn } from "@/lib/cn";
 import { createCrossDepartmentRoom, ensureDefaultGroup, saveDepartmentCoordination } from "@/lib/department-api";
 import { t } from "@/lib/i18n";
@@ -32,7 +33,10 @@ export function InterDepartmentDialog({ onClose }: { onClose: () => void }) {
   }, [state.sections, state.bots]);
 
   const [saving, setSaving] = useState<string | null>(null);
-  const [syncSections, setSyncSections] = useState<string[]>(() => departments.slice(0, 2));
+  // The server makes no room holding a bot the person doesn't read, so its department can't be picked.
+  const unread = (section: string) => state.bots.some((b) => !b.hidden && !b.defaultBot && (b.section?.trim() ?? "") === section && !readsChats(b));
+  const [chosen, setSyncSections] = useState<string[]>(() => departments.filter((name) => !unread(name)).slice(0, 2));
+  const syncSections = chosen.filter((name) => !unread(name));
   const [syncName, setSyncName] = useState("");
   const [creatingSync, setCreatingSync] = useState(false);
   const [openingHub, setOpeningHub] = useState(false);
@@ -264,7 +268,7 @@ export function InterDepartmentDialog({ onClose }: { onClose: () => void }) {
                     <button
                       key={dept}
                       type="button"
-                      disabled={creatingSync}
+                      disabled={creatingSync || unread(dept)}
                       onClick={() => toggleSyncDepartment(dept)}
                       className={cn(
                         "flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors",
@@ -277,6 +281,7 @@ export function InterDepartmentDialog({ onClose }: { onClose: () => void }) {
                           {bots} {bots === 1 ? "bot" : "bots"}
                           {peopleCount > 0 ? ` · ${peopleCount === 1 ? t("team.people.countOne") : t("team.people.countMany", { count: peopleCount })}` : ""}
                         </div>
+                        {unread(dept) && <div className="text-[11px] text-ink-secondary">{t("team.coordination.unreadBot")}</div>}
                       </div>
                       <span className={cn("flex size-4 shrink-0 items-center justify-center rounded border", picked ? "border-accent bg-accent text-white" : "border-hairline")}>
                         {picked && <Check size={11} />}
