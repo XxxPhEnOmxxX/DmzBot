@@ -4,6 +4,7 @@ import { narrowestAudience, sameAudience } from "./bot-visibility.ts";
 import { audienceOf } from "./department-access.ts";
 import { readDepartmentCoordination } from "./section-context.ts";
 import type { BotRecord, GroupRecord, Store } from "./store.ts";
+import { coordinatesGroup } from "./unit-access.ts";
 
 export interface DefaultGroupsDeps {
   store: Store;
@@ -115,15 +116,17 @@ export function ensureDepartmentDefaultGroup(
 }
 
 /** The bots everyone on the team can see, the only ones "Everyone" seats: a room is seen only by people who see every
- * bot in it, so one restricted bot would narrow it. Past 8, each department's Chiefs (else its first two). */
-function teamWideBots(store: Store): BotRecord[] {
+ * bot in it, so one restricted bot would narrow it. Past 8, each department's Chiefs, else its coordinators, else its
+ * first two. */
+export function teamWideBots(store: Store): BotRecord[] {
   const open = eligibleTeamBots(store).filter((bot) => audienceOf(bot) === "everyone");
   if (open.length <= 8) return open;
   const bySection = new Map<string, BotRecord[]>();
   for (const bot of open) bySection.set(departmentSectionKey(bot.section), [...(bySection.get(departmentSectionKey(bot.section)) ?? []), bot]);
   return [...bySection.values()].flatMap((list) => {
     const chiefs = list.filter((bot) => bot.chiefOfStaff);
-    return chiefs.length > 0 ? chiefs : list.slice(0, 2);
+    const leads = chiefs.length > 0 ? chiefs : list.filter(coordinatesGroup);
+    return leads.length > 0 ? leads : list.slice(0, 2);
   });
 }
 

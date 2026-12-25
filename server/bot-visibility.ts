@@ -3,6 +3,7 @@
 // bots.manage gives every bot's settings and no conversation (audience.ts, ADR 0011). A member sees a room
 // only when they can see every bot in it, and bots reach each other only with the same audience (sameAudience): a room
 // transcript or a delegation would otherwise carry a restricted bot's words to people who cannot see it.
+import { leadIds } from "./unit-chief.ts";
 import { z } from "zod";
 
 import { accessFromVisibility, entryMatches, higherLevel, isPersonKey, personEntry, type BotAccess, type BotAccessLevel } from "../shared/bot-access.ts";
@@ -625,7 +626,8 @@ function withLevel<T extends object>(bot: T, visible: VisibleSet): T {
   const yourAccess = visible.level(record.id);
   const { access: _access, ...rest } = record;
   const unitId = visible.groupOf(record.id);
-  const audience = { ...(unitId ? { unitId } : {}), ...(visible.responsibleFor(record.id) ? { yourManage: true as const } : {}), ...(visible.reads(record.id) ? {} : { settingsOnly: true as const }), ...(isRestricted(record.visibility) ? { onlyPeopleAdded: true as const } : {}), ...(visible.departmentShared(record.id) ? { departmentShared: true as const } : {}), ...(visible.departmentPlusPeople(record.id) ? { departmentPlusPeople: true as const } : {}) };
+  const leads = leadIds(unitId);
+  const audience = { ...(unitId ? { unitId } : {}), ...(leads.length ? { leadIds: leads } : {}), ...(visible.responsibleFor(record.id) ? { yourManage: true as const } : {}), ...(visible.reads(record.id) ? {} : { settingsOnly: true as const }), ...(isRestricted(record.visibility) ? { onlyPeopleAdded: true as const } : {}), ...(visible.departmentShared(record.id) ? { departmentShared: true as const } : {}), ...(visible.departmentPlusPeople(record.id) ? { departmentPlusPeople: true as const } : {}) };
   return (yourAccess === "edit" ? { ...rest, access: accessOf(record), yourAccess, ...audience } : { ...rest, yourAccess, ...audience }) as T;
 }
 

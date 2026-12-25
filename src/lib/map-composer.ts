@@ -1,7 +1,10 @@
+import { viewersDefaultBot, type DefaultBotFields } from "../../shared/default-bot";
 import { EVERYONE_TAGS } from "../../shared/everyone-mention";
 import { isMentionBoundary, isMentionNameContinuation } from "../../shared/mention-boundary";
 
-export interface MapComposerBot {
+export interface MapComposerBot extends DefaultBotFields {
+  /** The coordinators over its group, nearest first (server/unit-chief.ts). */
+  leadIds?: string[];
   id: string;
   name: string;
   section?: string;
@@ -59,17 +62,18 @@ export function mapMessageTargets(text: string, bots: readonly MapComposerBot[],
   return { botIds: [...new Set(tags.flatMap((tag) => tag.botIds))], tags, unknown, words };
 }
 
-/** Who a message from the Team map is delivered to. `@everyone` goes to the team's Chief alone, which hands it to the bots it
- * concerns, so a bot it doesn't concern takes no turn. A stop goes to every bot, as its own words without the tags, so each
- * bot's own send path stops it at once. A bot or team named directly always gets it. With no Chief, everyone gets it. */
-export function mapDelivery(targets: ReturnType<typeof mapMessageTargets>, bots: readonly MapComposerBot[], stop: boolean): {
+/** Who a message from the Team map is delivered to. `@everyone` goes to one bot alone, which hands it to the bots it
+ * concerns, so a bot it doesn't concern takes no turn: the team's Chief, else the coordinator over them all, else the
+ * writer's DmzBot. A stop goes to every bot, as its own words without the tags, so each
+ * bot's own send path stops it at once. A bot or team named directly always gets it. With none of the three, everyone gets it. */
+export function mapDelivery(targets: ReturnType<typeof mapMessageTargets>, bots: readonly MapComposerBot[], stop: boolean, viewer?: string | null): {
   botIds: string[];
   text?: string;
   chief?: MapComposerBot;
 } {
   if (!targets.tags.some((tag) => tag.kind === "everyone")) return { botIds: targets.botIds };
   if (stop) return { botIds: targets.botIds, text: targets.words };
-  const chief = everyoneChief(bots);
+  const chief = everyoneChief(bots) ?? commonLead(bots) ?? (viewer == null ? undefined : viewersDefaultBot(bots, viewer));
   if (!chief) return { botIds: targets.botIds };
   const named = targets.tags.filter((tag) => tag.kind !== "everyone").flatMap((tag) => tag.botIds);
   return { botIds: [...new Set([chief.id, ...named])], chief };
@@ -79,6 +83,13 @@ export function mapDelivery(targets: ReturnType<typeof mapMessageTargets>, bots:
 export function everyoneChief<T extends MapComposerBot>(bots: readonly T[]): T | undefined {
   const chiefs = bots.filter((bot) => bot.chiefOfStaff && !bot.hidden);
   return chiefs.find((bot) => !bot.section?.trim()) ?? chiefs[0];
+}
+
+/** The coordinator nearest all the bots that have one over them; DmzBots, which work for a person, are not counted. */
+function commonLead<T extends MapComposerBot>(bots: readonly T[]): T | undefined {
+  const [first, ...others] = bots.filter((bot) => !bot.hidden && !bot.defaultBot).map((bot) => bot.leadIds ?? []);
+  const lead = first?.find((id) => others.every((line) => line.includes(id)));
+  return bots.find((bot) => bot.id === lead && !bot.hidden);
 }
 
 /** "Maya, Theo and 18 more": the first names, then a count. */
