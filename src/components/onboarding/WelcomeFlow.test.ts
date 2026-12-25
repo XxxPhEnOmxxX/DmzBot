@@ -99,10 +99,10 @@ describe("a new install with an AI working", () => {
     expect(f.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "configStatus", config: expect.objectContaining({ profile: expect.anything() }) }));
   });
 
-  it("makes DmzBot the Chief where there is none, and puts it back in the sidebar", async () => {
+  it("appoints nobody, and puts DmzBot back in the sidebar", async () => {
     f.state = { ...f.state, bots: [{ ...maus, chiefOfStaff: false, sidebarHidden: true }] };
     await show();
-    expect(f.dispatch).toHaveBeenCalledWith({ type: "updateBot", botId: "maus", patch: { welcomed: true, sidebarHidden: false, chiefOfStaff: true } });
+    expect(f.dispatch).toHaveBeenCalledWith({ type: "updateBot", botId: "maus", patch: { welcomed: true, sidebarHidden: false } });
   });
 
   it("waits for the bots, the AIs and who is signed in before it decides anything", async () => {
