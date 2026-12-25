@@ -17,7 +17,6 @@ type Bot = { id: string; name: string; modelSelection: { instanceId: string } };
 
 const UNSURE = "Not done: DmzBot could not check what this automation may do by itself.";
 const WAITING = "Not done: this is waiting for the person responsible for the automation. Do not try it again in this run.";
-const PERSON = "Not done: this needs a person to answer, and nobody is watching this run.";
 const LEVEL = "Not done: at this bot's approval level this needs a person's yes, and nobody is watching this run.";
 
 /** DmzBot's bridges whose calls the server sees again, at their route or relay. */
@@ -53,7 +52,6 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
   function refusal(event: RequestOpened, asker: Bot): string | null {
     const turn = { botId: asker.id, threadId: event.threadId, generation: deps.generationOf(event.threadId) ?? "" };
     const unattended = deps.mandates.unattended(turn)!;
-    if (event.requestType === "question") return PERSON;
     const named = providerRequestTool(event.tool, event.summary, deps.ownServers(asker.id));
     if (named && ROUTED.has(named.server)) return null;
     const computer = named?.server === "computer";
@@ -74,6 +72,8 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
     engineLevel,
     /** True when the turn is nobody's to watch, and the request was answered here. */
     answers(event: RequestOpened, asker: Bot, say: Say): boolean {
+      // A question keeps its own card: its answer is words for the bot, and whatever it does next meets the doors.
+      if (event.requestType === "question" || event.questions?.length) return false;
       let message: string | null;
       try {
         const generation = deps.generationOf(event.threadId) ?? "";
@@ -84,7 +84,7 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
       }
       if (message) say({ role: "bot", kind: "activity", tool: { name: `Refused (nobody is watching): ${event.summary.slice(0, 120)}`, ok: false } });
       deps.decide({ threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name, tool: event.tool, summary: event.summary, decision: message ? "auto-denied" : "auto-approved", source: "routine" });
-      const decision = message ? { behavior: event.requestType === "question" ? "answer" as const : "deny" as const, message } : { behavior: "allow" as const };
+      const decision = message ? { behavior: "deny" as const, message } : { behavior: "allow" as const };
       const adapter = deps.adapter(event.providerInstanceId ?? asker.modelSelection.instanceId);
       // A never-list command is denied in place of any allow.
       if (!message && event.requestId && denyAtSafetyFloor({ event, requestId: event.requestId, bot: asker, adapter, isCurrent: () => !deps.stale(event), say, release: () => deps.release(event.threadId) })) return true;

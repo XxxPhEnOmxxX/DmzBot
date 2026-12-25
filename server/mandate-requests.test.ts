@@ -72,9 +72,11 @@ describe("a permission request in a turn nobody watches", () => {
     expect(asked).toEqual([{ cls: "native", tool: "click", server: "computer" }]);
   });
 
-  it("refuses a question, which nobody is there to answer", async () => {
-    const { send } = door();
-    expect((await send("ask_user", { requestType: "question" })).answer).toBe("answer");
+  it("leaves a question to the person's answer, as before: answering one is not an action", async () => {
+    const { send, asked } = door();
+    expect(await send("ask_user", { requestType: "question" })).toEqual({ taken: false, answer: undefined });
+    expect((await send("AskUserQuestion", { questions: [{ question: "Which?" }] })).taken).toBe(false);
+    expect(asked).toEqual([]);
   });
 
   it("refuses when it cannot decide", async () => {
