@@ -9,7 +9,7 @@ export const SHARE_TOOL_DEFINITIONS = [
   {
     name: "share",
     description:
-      "Share yourself (or, as Chief, your department) as a template, no chats, memory or keys: export shows a card; publish to the community GitHub, publish_to_repo to repo (path: its folder); import a link the person gave.",
+      "Share yourself (or, as Chief, your group or department) as a template, no chats, memory or keys: export shows a card; publish to the community GitHub, publish_to_repo to repo (path: its folder); import a link the person gave.",
     inputSchema: {
       type: "object",
       additionalProperties: false,

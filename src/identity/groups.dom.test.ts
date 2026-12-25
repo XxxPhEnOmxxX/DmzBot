@@ -332,3 +332,19 @@ describe("whom the bots of different groups reach, and a group's coordinator", (
     expect(writes()).toEqual([expect.objectContaining({ method: "PUT", path: "/api/org/units/u1/coordinator", body: { botId: null } })]);
   });
 });
+
+describe("a group's computer on its page", () => {
+  it("gives a free computer to the group after a yes", async () => {
+    serve(view(), [
+      { match: "/api/team-computers", method: "GET", body: { configured: true, computers: [{ id: "c1", name: "Desk", section: null, state: "idle", held: false }, { id: "c2", name: "Taken", section: "Ops", state: "idle", held: false }] } },
+      { match: "/api/team-computers/c1", method: "PATCH", body: { ok: true } },
+    ]);
+    await mount();
+    await open("Sul");
+    await choose("Choose a computer", "c1");
+    await click(buttonText(host, "Assign desktop"));
+    expect(writes()).toEqual([]);
+    await click([...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button, [role="alertdialog"] button')].find((button) => button.textContent === "Assign desktop" && !host.querySelector('[data-settings-block="group-computer"]')?.contains(button))!);
+    expect(writes()).toEqual([{ method: "PATCH", path: "/api/team-computers/c1", body: { unit: "u1", acknowledgeSharedAccess: true } }]);
+  });
+});

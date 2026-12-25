@@ -48,6 +48,16 @@ export class ShareError extends Error {
   }
 }
 
+/** What a template is made of: one bot, or a team (a department's bots, or a group's own, never those of the groups
+ * below it). `section` is the team's name. */
+export type TemplateExport = { scope: "bot"; bot: BotRecord } | { scope: "department"; section: string; unit?: string; bots: readonly BotRecord[] };
+
+/** The bots a team template is made of. */
+const teamBots = (target: Extract<TemplateExport, { scope: "department" }>): BotRecord[] => target.unit === undefined
+  ? target.bots.filter((bot) => !bot.hidden && (bot.section?.trim() ?? "") === target.section)
+  // The template knows teams by name alone: the group's bots travel as one team of its name.
+  : target.bots.filter((bot) => !bot.hidden && bot.unitId === target.unit).map((bot) => ({ ...bot, section: target.section }));
+
 export interface ShareHostDeps {
   dataDir: string;
   bots(): readonly BotRecord[];
@@ -81,6 +91,8 @@ const recordSchema = z.object({
   scope: z.enum(["bot", "department"]),
   botId: z.string().optional(),
   section: z.string().optional(),
+  /** The group it was made of, when not a department: `section` then holds the group's name. */
+  unit: z.string().optional(),
   /** Who exported it; none where no person is behind it. Each person has their own. */
   owner: z.string().optional(),
   dir: z.string(),
@@ -410,11 +422,11 @@ export function createShareHost(deps: ShareHostDeps) {
   const namesFor = (credit: string | undefined, more: ReadonlyArray<string | undefined> = []) =>
     personalNames([...(deps.personNames?.() ?? []), ...more], credit);
 
-  function build(target: { scope: "bot"; bot: BotRecord } | { scope: "department"; section: string; bots: readonly BotRecord[] }, routines: readonly Routine[], names: readonly string[]) {
+  function build(target: TemplateExport, routines: readonly Routine[], names: readonly string[]) {
     const bots = target.scope === "bot"
       ? [{ ...target.bot, section: undefined, chiefOfStaff: false }]
-      : target.bots.filter((bot) => !bot.hidden && (bot.section?.trim() ?? "") === target.section);
-    if (!bots.length) throw new ShareError("This department has no bots to share.");
+      : teamBots(target);
+    if (!bots.length) throw new ShareError(target.scope === "department" && target.unit !== undefined ? "This group has no bots to share." : "This department has no bots to share.");
     const skills = deps.collectTeamSkills(bots, "all");
     if (!skills.ok) throw new ShareError(skills.error);
     const skipped = [...skills.skipped];
@@ -442,7 +454,8 @@ export function createShareHost(deps: ShareHostDeps) {
       const picture = deps.picture(bot);
       if (picture) avatars[bot.id] = picture;
     }
-    const brief = target.scope === "department" ? deps.brief(target.section)?.trim() : undefined;
+    // A group's context never leaves with its template (ADR 0014, item 3.6).
+    const brief = target.scope === "department" && target.unit === undefined ? deps.brief(target.section)?.trim() : undefined;
     const lead = target.scope === "bot" ? target.bot : undefined;
     let credential = false;
     let exported;
@@ -492,12 +505,13 @@ export function createShareHost(deps: ShareHostDeps) {
     /** Makes (or makes again) the template of a bot or a department. With `turn`, the folder is written in the folder of
      * the bot that asked (the bot itself, or the Chief that shares its department) until that turn ends; the page's Share
      * writes the server's own. */
-    export(target: { scope: "bot"; bot: BotRecord } | { scope: "department"; section: string; bots: readonly BotRecord[] }, routines: readonly Routine[], turn?: { bot: BotRecord; threadId: string }, owner?: string, leftOut: readonly Routine[] = []): { card: TemplateCard; dir: string; document: PackageDocument } {
+    export(target: TemplateExport, routines: readonly Routine[], turn?: { bot: BotRecord; threadId: string }, owner?: string, leftOut: readonly Routine[] = []): { card: TemplateCard; dir: string; document: PackageDocument } {
       const writer = turn?.bot;
       const botId = target.scope === "bot" ? target.bot.id : writer?.id;
       const section = target.scope === "department" ? target.section : undefined;
+      const unit = target.scope === "department" ? target.unit : undefined;
       const existing = [...records.values()].find((record) => record.status !== "gone" && record.scope === target.scope && record.owner === owner &&
-        (target.scope === "bot" ? record.botId === botId : record.section === section && record.botId === botId));
+        (target.scope === "bot" ? record.botId === botId : record.unit === unit && (unit !== undefined || record.section === section) && record.botId === botId));
       const built = build(target, routines, namesFor(existing?.author ?? deps.suggestedCredit?.()));
       const id = existing?.id ?? randomBytes(8).toString("hex");
       const slug = built.document.package.id;
@@ -511,12 +525,12 @@ export function createShareHost(deps: ShareHostDeps) {
       try {
         writeFolder(dir, writeShareFolder(built.document, target.scope));
         const record: TemplateRecord = existing ?? {
-          id, scope: target.scope, ...(botId ? { botId } : {}), ...(owner ? { owner } : {}), ...(section !== undefined ? { section } : {}), dir, slug, status: "draft",
+          id, scope: target.scope, ...(botId ? { botId } : {}), ...(owner ? { owner } : {}), ...(section !== undefined ? { section } : {}), ...(unit !== undefined ? { unit } : {}), dir, slug, status: "draft",
           redacted: 0, skipped: [], avatars: [], cards: [], updatedAt: Date.now(),
         };
         records.set(id, record);
         // Only those of the bots this template is made of.
-        const shared = new Set(target.scope === "bot" ? [target.bot.id] : target.bots.filter((bot) => !bot.hidden && (bot.section?.trim() ?? "") === target.section).map((bot) => bot.id));
+        const shared = new Set((target.scope === "bot" ? [target.bot] : teamBots(target)).map((bot) => bot.id));
         const leftOutRoutines = leftOut.filter((routine) => shared.has(routine.botId)).length || undefined;
         const card = update(record, {
           leftOutRoutines,

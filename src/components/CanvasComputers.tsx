@@ -85,9 +85,9 @@ export function CanvasComputers({ open, createRequest, drop, sections, onClose, 
     }).catch(() => {});
   }, []);
   const requestAssignment = useCallback((computer: TeamComputer, section: string | null) => {
-    if (pending.current || computer.section === section) return;
-    if (computer.section !== null && section !== null) {
-       setError(t("canvasComputers.unassignBeforeMove", { computer: computer.name, team: computer.section || t("settings.section.general") }));
+    if (pending.current || (computer.section === section && !(section === null && computer.unit))) return;
+    if ((computer.section !== null || computer.unit) && section !== null) {
+       setError(t("canvasComputers.unassignBeforeMove", { computer: computer.name, team: computer.unit ? computer.unitName ?? "" : computer.section || t("settings.section.general") }));
       return;
     }
     setError("");
@@ -246,12 +246,13 @@ export function CanvasComputers({ open, createRequest, drop, sections, onClose, 
           </div>
           {computer.problem && <p className="mt-2 text-[11px] text-danger">{computer.problem}</p>}
           <label className="sr-only" htmlFor={`computer-team-${computer.id}`}>{t("canvasComputers.teamFor", { name: computer.name })}</label>
-          <Select id={`computer-team-${computer.id}`} className="mt-3 w-full" disabled={busy !== null} value={computer.section === null ? "unassigned" : `team:${computer.section}`}
+          <Select id={`computer-team-${computer.id}`} className="mt-3 w-full" disabled={busy !== null} value={computer.unit ? "group" : computer.section === null ? "unassigned" : `team:${computer.section}`}
             onChange={(event) => requestAssignment(computer, event.target.value === "unassigned" ? null : event.target.value.slice(5))}>
             <option value="unassigned">{t("canvasComputers.unassigned")}</option>
-            {sections.filter((section) => computer.section === null || section.key === computer.section).map((section) => <option key={section.key} value={`team:${section.key}`}>{section.name}</option>)}
+            {computer.unit && <option value="group">{t("canvasComputers.group", { name: computer.unitName ?? "" })}</option>}
+            {!computer.unit && sections.filter((section) => computer.section === null || section.key === computer.section).map((section) => <option key={section.key} value={`team:${section.key}`}>{section.name}</option>)}
           </Select>
-          {computer.section !== null && <p className="mt-1.5 text-[10px] text-ink-secondary">{t("canvasComputers.unassignHint")}</p>}
+          {(computer.section !== null || computer.unit) && <p className="mt-1.5 text-[10px] text-ink-secondary">{t("canvasComputers.unassignHint")}</p>}
           <div className="mt-2 flex flex-wrap gap-1">
             {!ready && !starting && <button className={control} title={t("canvasComputers.startTitle")} disabled={busy !== null || held} onClick={() => void mutate(computer.id, () => post(computer.id, "provision", { acknowledgeCost: true }))}>{t("canvasComputers.startRetry")}</button>}
             {ready && !held && <button className={control} disabled={busy !== null} onClick={() => void mutate(computer.id, () => post(computer.id, "sleep"))}>{t("canvasComputers.sleep")}</button>}

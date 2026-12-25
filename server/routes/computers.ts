@@ -6,7 +6,7 @@ import { isValidSshAlias, type AppConfig } from "../config.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { RoutineManager } from "../routines.ts";
 import type { SessionDirectory } from "../identity/session-record.ts";
-import { sectionKey, type BotRecord, type Store } from "../store.ts";
+import type { BotRecord, Store } from "../store.ts";
 import { belongsToComputer, teamComputerAssignment, teamComputerCreate, teamComputerOwner, type TeamComputerRecord, type TeamComputers } from "../team-computers.ts";
 import { unitName } from "../unit-access.ts";
 import * as vps from "../vps-computer.ts";

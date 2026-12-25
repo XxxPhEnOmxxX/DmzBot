@@ -1,4 +1,5 @@
 // Templates over HTTP (the department Share modal, the chat card, Import) and behind the bots' `share` tool.
+import { unitName } from "../unit-access.ts";
 import { botEditor, editorOf } from "../host/automation-authority.ts";
 import type { ServerResponse } from "node:http";
 import { realpathSync } from "node:fs";
@@ -185,6 +186,11 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
           if (!bot) return json(res, 404, { error: "That bot no longer exists." });
           return json(res, 201, host.export({ scope: "bot", bot }, deps.routines(auth), undefined, owner, deps.leftOut?.(auth)).card);
         }
+        if (typeof body?.group === "string") {
+          const name = unitName(body.group);
+          if (name === null) return json(res, 404, { error: "There is no such group." });
+          return json(res, 201, host.export({ scope: "department", section: name, unit: body.group, bots }, deps.routines(auth), undefined, owner, deps.leftOut?.(auth)).card);
+        }
         if (typeof body?.department !== "string" || !body.department.trim()) return json(res, 400, { error: "Choose a department to share." });
         const section = body.department.trim();
         return json(res, 201, host.export({ scope: "department", section, bots }, deps.routines(auth), undefined, owner, deps.leftOut?.(auth)).card);
@@ -302,10 +308,13 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots" | "routin
     const reply = (status: number, text: string) => ctx.json(ctx.res, status, status < 300 ? { text } : { error: text });
     const department = body.department === true;
     const section = ctx.bot.section?.trim() ?? "";
-    if (department && (!ctx.bot.chiefOfStaff || !section)) return reply(403, "Only a department's Chief of Staff can share the department. Share yourself instead, or ask the person to use the department's Share.");
+    const group = ctx.bot.unitId;
+    if (department && (!ctx.bot.chiefOfStaff || (!section && !group))) return reply(403, "Only a department's Chief of Staff can share the department. Share yourself instead, or ask the person to use the department's Share.");
     try {
       if (body.action === "export") {
-        const target = department ? { scope: "department" as const, section, bots: deps.bots() } : { scope: "bot" as const, bot: ctx.bot };
+        // A Chief in a group shares that group's bots, as a Chief outside one shares the department's.
+        const team = group ? { section: unitName(group) ?? "", unit: group } : { section };
+        const target = department ? { scope: "department" as const, ...team, bots: deps.bots() } : { scope: "bot" as const, bot: ctx.bot };
         const made = host.export(target, deps.routines(ctx.actor), { bot: ctx.bot, threadId: ctx.threadId }, ctx.actor, deps.leftOut?.(ctx.actor));
         shown(ctx, made.card);
         const counts = made.card.counts;
