@@ -23,7 +23,7 @@ const sectionKey = (section?: string): string => section?.trim() || "";
 
 export const PEER_ACCESS_HELP = "Every bot can reach every other bot, in any department, and list_bots shows each one with its exact id. A bot it does not show is archived or shared with different people, so it cannot be reached. Never use computer control to get around this.";
 
-// Authority (supervising, incidents, setup changes, automations, a person's brief) follows departments,
+// Authority (supervising, incidents, setup changes, automations, a person's brief) follows the team,
 // a Chief's managedSections and Team Cloud ownership; two ordinary bots need the same group as well (hasAuthority). Reach
 // below never widens it.
 
@@ -74,8 +74,8 @@ export function hasAuthority(from: RosterMember, target: RosterMember): boolean 
   if (chiefOf) return botOwner(target) === chiefOf;
   const targetChiefOf = ownedChief(target);
   if (targetChiefOf) return botOwner(from) === targetChiefOf;
-  // Between two ordinary bots the group counts too: without it, departments going away would give every bot authority
-  // over every other. A Chief of Staff and a person's own DmzBot keep their rule.
+  // Between two ordinary bots the group counts too, so that dropping the older rule below never gives every bot authority
+  // over every other. A Chief of Staff and a person's own DmzBot keep theirs.
   if (!from.chiefOfStaff && !from.defaultBot && (from.unitId ?? "") !== (target.unitId ?? "")) return false;
   return hasTeamAuthority(from, target.section);
 }
