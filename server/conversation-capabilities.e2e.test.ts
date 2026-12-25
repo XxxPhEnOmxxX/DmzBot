@@ -8,6 +8,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { releaseMcpServers } from "./testing/mcp-release.ts";
 
 const FAKE_MCP = fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url));
 const PAGES = ["show_html", "publish_page", "unpublish_page", "share"];
@@ -17,6 +18,7 @@ beforeAll(async () => {
   session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
   await api("/api/mcp/servers/import", { json: JSON.stringify({ mcpServers: { notes: { command: process.execPath, args: ["--experimental-strip-types", FAKE_MCP] } } }) });
   await api("/api/mcp/servers/notes", { enabled: true }, "PATCH");
+  releaseMcpServers(session.info.dataDir, ["notes"]);
 }, 120_000);
 afterAll(async () => { await session?.close(); });
 

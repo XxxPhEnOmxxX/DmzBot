@@ -90,6 +90,7 @@ export function createMcpChat(deps: McpChatDeps) {
       fullAccess: () => fullAccessForSource(sender.id, threadId),
       teamAdmin: () => teamConnections.actsForAdmin(threadId, generation),
       canUse: (name) => canUseMcpServer(sender.toolScope, name),
+      released: (name) => mcpServersHost.released(sender.id, name),
       config: deps.mcpConfig(), cfg: () => cfg, personal: () => teamConnections.personMcp(),
       authState: (name, url) => mcpOAuth.authState(name, url),
       managedBy: mcpManagedBy, policyRefusal: mcpPolicyRefusal, addRefusal: () => managedPolicy.botMcpRefusal(),

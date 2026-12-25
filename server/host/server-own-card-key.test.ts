@@ -74,7 +74,7 @@ function setup(options: { fullAccess?: boolean; servers?: Record<string, unknown
   });
   const chat = createMcpChat({
     store: store as never, cfg, mcpOAuth, teamConnections: host,
-    mcpServersHost: { botAdd: (_current: unknown, body: any) => { const { name, ...rest } = body; const parsed = parseMcpServerMutation(name, { type: "http", ...rest }); return parsed.ok ? { ok: true, server: parsed.server } : { ok: false, status: 400, error: parsed.error }; }, given: () => [] } as never,
+    mcpServersHost: { released: () => true, botAdd: (_current: unknown, body: any) => { const { name, ...rest } = body; const parsed = parseMcpServerMutation(name, { type: "http", ...rest }); return parsed.ok ? { ok: true, server: parsed.server } : { ok: false, status: 400, error: parsed.error }; }, given: () => [] } as never,
     managedPolicy: { current: () => null, mcpRefusal: () => undefined, mcpAllowed: () => true, botMcpRefusal: () => undefined } as never,
     secretCards: () => cards, mcpConfig: () => config, threadLanguage: () => undefined,
     answerCardNode: () => true, followCard: () => {}, fullAccessForSource: () => options.fullAccess ?? false,

@@ -9,6 +9,7 @@ import { launchVerificationServer, runControlDmz, verificationServerEnvironment 
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { seedFixturePerson } from "./testing/server-fixture.ts";
 import { personKeyOf } from "./person-key.ts";
+import { releaseMcpServers } from "./testing/mcp-release.ts";
 
 async function withFixture(mode: "happy" | "hang", run: (helpers: {
   api(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<{ status: number; body: any }>;
@@ -173,10 +174,11 @@ it("saves selection changes during direct and room turns, narrowing and widening
 }, 60_000);
 
 it("carries the latest original tool selection into fresh direct and room MCP connections", async () => {
-  await withFixture("happy", async ({ api, control, dump }) => {
+  await withFixture("happy", async ({ api, control, dump, dataDir }) => {
     const server = { name: "notes", command: process.execPath, args: ["--experimental-strip-types", fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url))], enabled: true };
     expect((await api("POST", "/api/mcp/servers", server)).status).toBe(201);
     expect((await api("PATCH", "/api/mcp/servers/notes", { enabled: true })).status).toBe(200);
+    releaseMcpServers(dataDir, ["notes"]);
     const { bot } = await control(["new-bot", "--name", "Scope dispatch fixture"]);
     const direct = { allow: ["native:*", "mcp:notes:read_notes"] };
     expect((await api("PATCH", `/api/bots/${bot.id}`, { toolScope: direct })).status).toBe(200);
