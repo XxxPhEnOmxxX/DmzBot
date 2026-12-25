@@ -11152,6 +11152,7 @@
       "org.coordinatorNone": "dc937b59892604f5a86ac96936cd7ff09e25f18ae6b758e8014a24c7fa039e91",
       "org.coordinatorHint": "ace3cac8dd0a6a8bf6f6a41dbdc8a2939036cc96e1bd1231733acf31043a202c",
       "org.openRoom": "560c35295718504fbf90798263f32e79d89768bcf6ecb88539f48219e0f26e46",
+      "org.openRoomHint": "08d94257d0aecd91f9aac44dcadb4807a1aebdd68e49b5e7eff00335d2712abc",
       "server.org.coordinatorCleared": "66119a0a15cb07130ab28189565cf9db9ffc99177730ce7b5cb616c34bb3c59f",
       "server.org.coordinatorSet": "6de1adec13e3a3f5127ada95df953162f7305ee34fc9e734eac3f47c98a24969",
       "server.automations.internalAddressNotice": "65484c6d3d150e72fed04eb535e3443e68d92f7fd99145489927c498e2d04739",
