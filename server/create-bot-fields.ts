@@ -2,6 +2,7 @@
 import { BOT_PROFILE_LIMITS } from "../shared/bot-profile.ts";
 import type { ModelSelection } from "./contracts.ts";
 import { canManage, type RosterMember } from "./peer-roster.ts";
+import { manages } from "./unit-chief.ts";
 
 export interface CopySource extends RosterMember {
   soul?: string;
@@ -20,7 +21,7 @@ export function createBotFields(body: Record<string, unknown>, chief: RosterMemb
   if (body.copyFromBotId === undefined) return { name, role, instructions, soul: instructions };
   const id = typeof body.copyFromBotId === "string" ? body.copyFromBotId.trim() : "";
   const source = bots.find((bot) => bot.id === id);
-  if (!source || !canManage(chief, source)) {
+  if (!source || !manages(chief, source as RosterMember, canManage)) {
     return { status: 404, error: "copy_from_bot_id must be the exact id of a bot you look after; use list_bots" };
   }
   // Extra instructions come after the copied ones, so a handover note can add to them.
