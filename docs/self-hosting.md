@@ -1023,7 +1023,8 @@ Muse Code and the ACP agents) keep their own limits, which this does not change.
 
 ## Lead bots and teammates' skills
 
-A lead bot (Chief of Staff) can turn its teammates' skills on or off in one
+A lead bot (a Chief of Staff, or a group's coordinator for the bots of its
+group and of those below) can turn its teammates' skills on or off in one
 call. Set `teammateSkills` in `config.json` to decide how:
 
 - `"apply"` (the default): the change applies as the lead bot's approval level

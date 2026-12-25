@@ -152,6 +152,6 @@ O registro da mudança tem o texto de cada uma.
 
 ## L11 — provas e fechamento (exec-k1)
 
-- E2e das histórias (a), (c) e do teclado na `main` (#591, #594); a (b) completa, com o anexo, na fila.
+- E2e das histórias (a), (c) e do teclado na `main` (#591, #594); a (b) completa, com o anexo, também (#597).
 - Fechamento: Q910 e Q912 decididas, spec emendada, limites reunidos no registro. O estado não mudou: a prova no funcional é da sessão Chefe.
 
