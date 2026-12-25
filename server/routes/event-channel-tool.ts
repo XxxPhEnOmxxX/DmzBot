@@ -23,8 +23,6 @@ export interface EventChannelToolDeps {
   requests: ChannelRequests;
   views: ChannelViews;
   cards: Pick<EventChannelCards, "ask" | "receipt">;
-  /** The key of each department, by its name: a bot knows only names, and a slot keeps the key. */
-  departments(): ReadonlyMap<string, string>;
 }
 /** The turn that calls, from the server's own records. */
 export interface EventChannelToolTurn {
@@ -85,7 +83,7 @@ function touched(edits: readonly unknown[]): string {
   return [...new Set(names)].join(", ").slice(0, 300);
 }
 
-export function createEventChannelTool({ channels, requests, views, cards, departments }: EventChannelToolDeps) {
+export function createEventChannelTool({ channels, requests, views, cards }: EventChannelToolDeps) {
   /** A group by its path, or by a name only one has, among those this person may name: any other is as one that is not there. */
   function unitId(name: string, who: ChannelAsker): string {
     const offered = views.groups(who), exact = offered.filter((one) => one.name === name), found = exact.length ? exact : offered.filter((one) => one.name.split(" / ").at(-1) === name);
@@ -93,22 +91,18 @@ export function createEventChannelTool({ channels, requests, views, cards, depar
     if (found.length > 1) throw new Refused(400, `More than one group is named ${JSON.stringify(name)}: say which by its path, one of ${found.map((one) => JSON.stringify(one.name)).join(", ")}. Nothing was saved.`);
     return found[0]!.id;
   }
-  /** The same edits, with each department by its key and each group by its id. */
+  /** The same edits, with each group by its id. */
   function keyed(edits: readonly unknown[], who: ChannelAsker): unknown[] {
     return edits.map((edit) => {
-      const sent = edit as { slot?: unknown; to?: { team?: unknown; unit?: unknown } | null; channel?: { unit?: unknown } | null } | null;
-      const owner = sent?.channel?.unit, team = sent?.to?.team, unit = sent?.to?.unit;
+      const sent = edit as { slot?: unknown; to?: { unit?: unknown } | null; channel?: { unit?: unknown } | null } | null;
+      const owner = sent?.channel?.unit, unit = sent?.to?.unit;
       if (typeof owner === "string") return { ...sent, channel: { ...sent!.channel, unit: unitId(owner, who) } };
       if (typeof unit === "string") return { ...sent, to: { ...sent!.to, unit: unitId(unit, who) } };
-      if (typeof team !== "string") return edit;
-      const key = departments().get(team);
-      // Whoever may put no department in a channel is refused below, without being told which there are.
-      if (key === undefined && views.departments(who).length) throw new Refused(400, `There is no department named ${JSON.stringify(team)}. Nothing was saved.`);
-      return { ...(edit as object), to: { team: key ?? team } };
+      return edit;
     });
   }
   const named = (slots: Channel["slots"], told: ChannelView["slots"]) => Object.fromEntries(Object.entries(slots).map(([slot, one]) => [slot,
-    "team" in one ? { team: [...departments()].find(([, key]) => key === one.team)?.[0] ?? one.team } : "unit" in one ? { unit: told.find((each) => each.slot === slot)?.name ?? one.unit } : one]));
+    "unit" in one ? { unit: told.find((each) => each.slot === slot)?.name ?? one.unit } : one]));
 
   /** Security: a secret someone also wrote inside the flow must not leave by it. */
   function hide(text: string, { id }: Channel): string {

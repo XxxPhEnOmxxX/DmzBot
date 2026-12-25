@@ -107,7 +107,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const groups = groupByBot(listed, botName);
   const open = all.find((automation) => automation.id === openId) ?? null;
   const entry = useEventChannels(view === "list"), advanced = useAdvancedMode();
-  const wakes = (channel: ChannelView, chosen: (botId: string) => boolean) => channel.slots.some(({ bots: ids, name, unit }) => ids?.some(chosen) || (unit !== undefined && visibleBots.some((bot) => bot.unitId === unit && chosen(bot.id))) || (unit === undefined && name !== undefined && visibleBots.some((bot) => bot.section?.trim() === name && chosen(bot.id))));
+  const wakes = (channel: ChannelView, chosen: (botId: string) => boolean) => channel.slots.some(({ bots: ids, unit }) => ids?.some(chosen) || (unit !== undefined && visibleBots.some((bot) => bot.unitId === unit && chosen(bot.id))));
   const channels = entry.channels.filter((channel) => (activeDepartment === "all" || wakes(channel, inDepartment)) && (!group.within || wakes(channel, group.within)) && (!showFilter || botFilter === "all" || wakes(channel, (id) => id === botFilter))
     && matchesSearch(query, channel.name, channelWho(channel, channelBotName), ""));
   const openChannel = view === "list" ? entry.channels.find(({ id }) => id === openId) ?? null : null;
@@ -128,7 +128,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const editApp = editing?.kind === "app" ? appTriggers.triggers.find((trigger) => trigger.id === editing.id) : undefined;
 
   if (flow) return (
-    <FlowEditor key={flow.channel ?? "new"} channel={flow.channel} created={flow.created} testing={flow.testing} bots={visibleBots.map(({ id, name, defaultBot }) => ({ id, name, ...(defaultBot?.person ? { personal: true } : {}) }))} teams={entry.departments.filter(({ name }) => visibleBots.some((bot) => bot.section?.trim() === name))} groups={entry.groups} onClose={() => setFlow(null)}
+    <FlowEditor key={flow.channel ?? "new"} channel={flow.channel} created={flow.created} testing={flow.testing} bots={visibleBots.map(({ id, name, defaultBot }) => ({ id, name, ...(defaultBot?.person ? { personal: true } : {}) }))} groups={entry.groups} onClose={() => setFlow(null)}
       onSaved={({ id }, testing) => { setOpenId(id); if (flow.channel === null) setFlow({ channel: id, created: true, testing }); void entry.reload(); }} />
   );
   return (

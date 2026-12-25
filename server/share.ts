@@ -53,10 +53,10 @@ export class ShareError extends Error {
 export type TemplateExport = { scope: "bot"; bot: BotRecord } | { scope: "department"; section: string; unit?: string; bots: readonly BotRecord[] };
 
 /** The bots a team template is made of. */
-const teamBots = (target: Extract<TemplateExport, { scope: "department" }>): BotRecord[] => target.unit === undefined
+const teamBots = (target: Extract<TemplateExport, { scope: "department" }>, coordinator?: string): BotRecord[] => target.unit === undefined
   ? target.bots.filter((bot) => !bot.hidden && (bot.section?.trim() ?? "") === target.section)
   // The template knows teams by name alone: the group's bots travel as one team of its name.
-  : target.bots.filter((bot) => !bot.hidden && bot.unitId === target.unit).map((bot) => ({ ...bot, section: target.section, chiefOfStaff: false }));
+  : target.bots.filter((bot) => !bot.hidden && bot.unitId === target.unit).map((bot) => ({ ...bot, section: target.section, chiefOfStaff: bot.id === coordinator }));
 
 export interface ShareHostDeps {
   dataDir: string;
@@ -66,6 +66,9 @@ export interface ShareHostDeps {
   groups(): readonly GroupRecord[];
   routines(): readonly Routine[];
   brief(section: string): string | undefined;
+  /** What a group gives its template: its coordinator, who travels as the team's leader, and its context, only for a
+   * person who manages the group. Never its people. */
+  group?(unitId: string, person: string | undefined): { context?: string; coordinator?: string };
   collectTeamSkills(bots: readonly BotRecord[], selection: "all"):
     | { ok: true; skillsByBot: Map<string, ExportablePackageSkill[]>; skipped: TeamExportSkip[] }
     | { ok: false; error: string };
@@ -422,10 +425,11 @@ export function createShareHost(deps: ShareHostDeps) {
   const namesFor = (credit: string | undefined, more: ReadonlyArray<string | undefined> = []) =>
     personalNames([...(deps.personNames?.() ?? []), ...more], credit);
 
-  function build(target: TemplateExport, routines: readonly Routine[], names: readonly string[]) {
+  function build(target: TemplateExport, routines: readonly Routine[], names: readonly string[], person?: string) {
+    const group = target.scope === "department" && target.unit !== undefined ? deps.group?.(target.unit, person) : undefined;
     const bots = target.scope === "bot"
       ? [{ ...target.bot, section: undefined, chiefOfStaff: false }]
-      : teamBots(target);
+      : teamBots(target, group?.coordinator);
     if (!bots.length) throw new ShareError(target.scope === "department" && target.unit !== undefined ? "This group has no bots to share." : "This department has no bots to share.");
     const skills = deps.collectTeamSkills(bots, "all");
     if (!skills.ok) throw new ShareError(skills.error);
@@ -454,8 +458,8 @@ export function createShareHost(deps: ShareHostDeps) {
       const picture = deps.picture(bot);
       if (picture) avatars[bot.id] = picture;
     }
-    // A group's context never leaves with its template (ADR 0014, item 3.6).
-    const brief = target.scope === "department" && target.unit === undefined ? deps.brief(target.section)?.trim() : undefined;
+    // Shown whole on the card before anything is published; importing it asks again (ADR 0033).
+    const brief = target.scope !== "department" ? undefined : (target.unit === undefined ? deps.brief(target.section) : group?.context)?.trim();
     const lead = target.scope === "bot" ? target.bot : undefined;
     let credential = false;
     let exported;
@@ -512,7 +516,7 @@ export function createShareHost(deps: ShareHostDeps) {
       const unit = target.scope === "department" ? target.unit : undefined;
       const existing = [...records.values()].find((record) => record.status !== "gone" && record.scope === target.scope && record.owner === owner &&
         (target.scope === "bot" ? record.botId === botId : record.unit === unit && (unit !== undefined || record.section === section) && record.botId === botId));
-      const built = build(target, routines, namesFor(existing?.author ?? deps.suggestedCredit?.()));
+      const built = build(target, routines, namesFor(existing?.author ?? deps.suggestedCredit?.()), owner);
       const id = existing?.id ?? randomBytes(8).toString("hex");
       const slug = built.document.package.id;
       const dir = writer ? join(deps.botFolder(writer.id), "templates", id, slug) : join(privateRoot, id, slug);

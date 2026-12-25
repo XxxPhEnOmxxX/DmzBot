@@ -725,7 +725,6 @@
   "eventChannels.edit.unknownType": "This server doesn't know the step type “{type}”.",
   "eventChannels.edit.removeStep": "Delete step",
   "eventChannels.edit.otherBot": "A bot you don't see",
-  "eventChannels.edit.department": "{name} department",
   "eventChannels.owner.organization": "Organization",
   "eventChannels.edit.owner": "Owner",
   "eventChannels.edit.ownerHint": "Who is responsible for the group sees and changes the channel.",

@@ -783,7 +783,6 @@
   "eventChannels.edit.unknownType": "Este servidor não conhece o tipo de passo “{type}”.",
   "eventChannels.edit.removeStep": "Apagar passo",
   "eventChannels.edit.otherBot": "Um bot que você não vê",
-  "eventChannels.edit.department": "Departamento {name}",
   "eventChannels.owner.organization": "Organização",
   "eventChannels.edit.owner": "Dono",
   "eventChannels.edit.ownerHint": "Quem responde pelo grupo vê e muda o canal.",
