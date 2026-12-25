@@ -90,6 +90,8 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("org.manage", "/api/org/units/:id", ["PATCH", "DELETE"]),
   base(["PUT", "DELETE"], "/api/org/units/:id/people/:id"),
   base(["GET", "PUT"], "/api/org/units/:id/context"),
+  base(["PUT"], "/api/org/units/:id/coordinator"),
+  need("org.manage", "/api/org/reach", ["PUT"]),
 
   need("people.manage", "/api/identity/people/*"),
   need("people.manage", "/api/identity/invites/*"),
@@ -359,7 +361,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("agents.network", "/api/agent-network/*"),
   need("connections.own", "/api/email/*", ALL, "a person's own mailboxes"),
   need("connectors.manage", "/api/logins/*"),
-  need("connectors.manage", "/api/remote-teammates/*"),
   need("usage.manage", "/api/usage/*"),
   need("usage.manage", "/api/usage.csv"),
   need("usage.manage", "/api/seats"),

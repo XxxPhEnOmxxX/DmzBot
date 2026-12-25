@@ -121,6 +121,26 @@ describe("groups on the server", () => {
     await settle(second);
   }, 120_000);
 
+  it("writes a group's context a bot proposed only on the person's yes, and the group's bots read it next", async () => {
+    const dmzBot = await dmzBotOf(gina);
+    const bot = ((await server.answer("GET", "/api/org", owner)).body.movable as { id: string; name: string }[]).find((one) => one.name === "Balcão")!.id;
+    expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: south })).status).toBe(200);
+    const turn = await say(gina, dmzBot, "tell the south bots when we open");
+    expect((await call(turn, "GET", `team-setup-catalog?context_of=${south}`)).body).toMatchObject({ context: "" });
+    const asked = await propose(turn, dmzBot, { op: "set_group_context", group: "Sul", text: "The south opens at nine." });
+    expect(asked, JSON.stringify(asked.body)).toMatchObject({ status: 201, body: { state: "pending" } });
+    expect(JSON.stringify(asked.body)).not.toContain("opens at nine");
+    expect((await server.answer("GET", `/api/org/units/${south}/context`, owner)).body).toMatchObject({ text: "" });
+    await settle(turn);
+    const card = (await messages(gina, turn.threadId)).find((message) => message.card?.orgRequest)!.card!;
+    expect(card.subtitle).toContain("The south opens at nine.");
+    expect((await server.answer("POST", `/api/threads/${turn.threadId}/respond`, gina, {}, { requestId: card.requestId, behavior: "allow" })).status).toBe(200);
+    const next = await say(owner, bot, "when do we open");
+    expect((JSON.parse(readFileSync(dump, "utf8")) as { systemPrompt: string }).systemPrompt).toContain("The south opens at nine.");
+    await settle(next);
+    expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: null })).status).toBe(200);
+  }, 120_000);
+
   it("refuses a routine's run without a card, records it and tells its author", async () => {
     const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Nova", visibility: "everyone" })).body.bot as { id: string }).id;
     const made = await server.answer("POST", "/api/routines", owner, {}, { name: "GROUPS", prompt: "GROUPS now", botId: bot, enabled: true, schedule: LATER() });
@@ -135,5 +155,34 @@ describe("groups on the server", () => {
     expect((await messages(owner, turn.threadId)).some((message) => message.card?.orgRequest)).toBe(false);
     const log = JSON.parse(readFileSync(join(dirname(server.dumpPath), "automation-log.json"), "utf8")) as { events: { type: string }[] };
     expect(log.events.map((event) => event.type)).toContain("mandate-refused");
+  }, 120_000);
+
+  it("lets a bot reach another group's bot as the installation and the coordinators say", async () => {
+    const made = async (name: string, group: string) => {
+      const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name })).body.bot as { id: string }).id;
+      expect((await server.answer("PUT", `/api/bots/${bot}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
+      expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: group })).status).toBe(200);
+      return bot;
+    };
+    const east = (await server.answer("POST", "/api/org/units", owner, {}, { name: "Leste" })).body.unit as { id: string };
+    expect((await server.answer("PUT", `/api/org/units/${east.id}/people/${(await me(gina)).id}`, owner, {}, { role: "responsible" })).status).toBe(200);
+    const asking = await made("Norte um", south), answering = await made("Leste um", east.id);
+    const reached = async (marker: string) => {
+      const turn = await say(owner, asking, marker);
+      const ids = ((await call(turn, "GET", "agents")).body.bots as { id: string }[]).map((one) => one.id);
+      await settle(turn);
+      return ids.includes(answering);
+    };
+    expect(await reached("only coordinators cross")).toBe(false);
+    expect((await server.answer("PUT", "/api/org/reach", gina, {}, { reach: "open" })).status).toBe(403);
+    expect((await server.answer("PUT", "/api/org/reach", owner, {}, { reach: "open" })).status).toBe(200);
+    expect(await reached("any group now")).toBe(true);
+    expect((await server.answer("PUT", "/api/org/reach", owner, {}, { reach: "coordinators" })).status).toBe(200);
+    for (const [unit, botId] of [[south, asking], [east.id, answering]]) {
+      expect((await server.answer("PUT", `/api/org/units/${unit}/coordinator`, owner, {}, { botId })).status).toBe(200);
+    }
+    expect(await reached("both coordinate")).toBe(true);
+    expect((await server.answer("PUT", "/api/org/reach", owner, {}, { reach: "closed" })).status).toBe(200);
+    expect(await reached("closed to coordinators too")).toBe(false);
   }, 120_000);
 });

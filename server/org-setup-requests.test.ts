@@ -8,6 +8,7 @@ import { createOrg } from "./identity/org.ts";
 import { createPeopleDirectory } from "./identity/people-directory.ts";
 import { activePerson, temporaryIdentity } from "./identity/test-fixtures.ts";
 import { createAutomationLog } from "./host/automation-log.ts";
+import { createUnitReach } from "./unit-reach.ts";
 import { createUnitContexts } from "./unit-context.ts";
 import { createOrgHost } from "./host/org-host.ts";
 import { createOrgSetupRequests } from "./org-setup-requests.ts";
@@ -39,7 +40,7 @@ beforeEach(() => {
   bots = [{ id: "till", name: "Caixa" }, { id: "locked", name: "Cofre" }, { id: "own", name: "DmzBot", defaultBot: { person: "x" } }];
   staged.clear();
   const org = createOrg(identity.db);
-  host = createOrgHost({ contexts: createUnitContexts(join(dir, "unit-contexts.json")), org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botsIn: (unit) => bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unit).length, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
+  host = createOrgHost({ contexts: createUnitContexts(join(dir, "unit-contexts.json")), org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botUnit: () => undefined, reach: createUnitReach(join(dir, "unit-reach.json")), botsIn: (unit) => bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unit).length, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
   const store = {
     messagesFor: () => messages,
     appendMessage: (_threadId: string, message: Partial<Message>) => { const made = { id: `m${messages.length}`, ...message } as Message; messages.push(made); return made; },
@@ -208,5 +209,64 @@ describe("a bot's group", () => {
     expect(caixa().unitId).toBe(sul);
     submit(boss, [move("none"), { op: "archive_group", group: "Sul" }]);
     expect(caixa().unitId).toBe(sul);
+  });
+});
+
+describe("a group's context proposed by a bot (Q788)", () => {
+  const set = (text: string, group = "Sul") => ({ op: "set_group_context", group, text });
+  const setUp = () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
+    const south = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, south, gina.id, "responsible");
+    host.setContext(gina.key, south, "Opens at nine.");
+    return { boss, gina, south, text: () => host.context(boss.key, south).text };
+  };
+  const yes = (who: { key: string }, requestId: string) => requests.respond({ threadId: "t1", requestId, behavior: "allow", person: who.key });
+
+  it("always waits for the person's yes, shows the new and the current text whole, and writes exactly what was shown", () => {
+    const { gina, text } = setUp();
+    const next = `Opens at ten.\n${"long line ".repeat(400)}the end`;
+    const asked = submit(gina, [set(next)]);
+    expect(asked).toMatchObject({ applied: false, state: "pending" });
+    expect(card().subtitle).toContain(next);
+    expect(card().subtitle).toContain("Opens at nine.");
+    expect(asked.detail).not.toContain("Opens at");
+    expect(text()).toBe("Opens at nine.");
+    expect(yes(gina, asked.requestId)).toMatchObject({ body: { outcome: "allowed-once" } });
+    expect(text()).toBe(next);
+    expect(card().orgRequest).not.toHaveProperty("undo");
+  });
+
+  it("clears it with an empty text", () => {
+    const { gina, text } = setUp();
+    yes(gina, submit(gina, [set("")]).requestId);
+    expect(text()).toBe("");
+  });
+
+  it("refuses at the yes a person who has lost the group, and a text someone changed meanwhile", () => {
+    const { boss, gina, south, text } = setUp();
+    const first = submit(gina, [set("Mine.")]).requestId;
+    host.setContext(boss.key, south, "Written on the screen.");
+    yes(gina, first);
+    expect(card().held).toContain("changed");
+    expect(text()).toBe("Written on the screen.");
+    const second = submit(gina, [set("Mine.")]).requestId;
+    host.removePerson(boss.key, south, gina.id);
+    yes(gina, second);
+    expect(card().held).toBeTruthy();
+    expect(text()).toBe("Written on the screen.");
+  });
+
+  it("refuses a group the person or the bot's owner does not manage, a text over the limit, and company in the plan", () => {
+    const { boss, gina, text } = setUp();
+    host.createUnit(boss.key, { name: "Norte" });
+    const ana = person("ana@x.test");
+    expect(() => submit(gina, [set("x", "Norte")])).toThrow();
+    expect(() => submit(gina, [set("x")], ana.key)).toThrow();
+    expect(() => submit(gina, [set("x".repeat(24_001))])).toThrow();
+    expect(() => submit(boss, [set("x"), { op: "create_group", name: "Y" }])).toThrow();
+    expect(() => submit(gina, [{ ...set("x"), before: "forged" }])).toThrow();
+    expect(messages).toEqual([]);
+    expect(text()).toBe("Opens at nine.");
   });
 });

@@ -31,16 +31,21 @@ export function isFixedBlock(address: string, own: BlockList = ownAddresses()): 
 
 /** The address a server that may be released is configured at now, read at each connection, and the one list of released
  * addresses that may open it (server/postiz/release.ts). */
-export type Connector = (() => string | null) & { readonly use: "apps" | "mcp" };
+export type Connector = (() => string | null) & { readonly use: "apps" | "mcp"; readonly signIn?: true };
 
 /** A connector on `use`, at the address `address` answers. */
 export const connectorOn = (use: Connector["use"], address: () => string | null): Connector => Object.assign(address, { use });
 
+/** The same server's sign-in requests (discovery, authorization, token, refresh), whose authorization server may live
+ * at another internal address: an MCP server's also reach any address released under MCP servers. Never for its calls. */
+export const forSignIn = (connector: Connector | undefined): Connector | undefined =>
+  connector?.use === "mcp" ? Object.assign(() => connector(), { use: connector.use, signIn: true as const }) : connector;
+
 /** Security: whether the connector's list opens the fixed blocks for this request: only at the scheme, host and port it
- * is configured at, so a redirect anywhere else stays closed. */
+ * is configured at, so a redirect anywhere else stays closed; a sign-in's (forSignIn) at any address on the list. */
 export function connectorReleases(connector: Connector | undefined, url: URL, addresses: readonly ResolvedAddress[]): boolean {
   const configured = connector?.();
-  if (!configured || !URL.canParse(configured) || new URL(configured).origin !== url.origin) return false;
+  if (!configured || !URL.canParse(configured) || (!connector!.signIn && new URL(configured).origin !== url.origin)) return false;
   const scheme = url.protocol === "https:" ? "https" : "http";
   return released(connector!.use, { scheme, host: url.hostname, port: Number(url.port) || (scheme === "https" ? 443 : 80) }, addresses.map(({ address }) => address));
 }
@@ -48,7 +53,10 @@ export function connectorReleases(connector: Connector | undefined, url: URL, ad
 /** Security: whether an administrator released this exact address, asked at every hop with what the name resolved to. */
 export type Release = (url: URL, addresses: readonly ResolvedAddress[]) => boolean;
 
-export type SafeFetchInit = RequestInit & { maxRedirects?: number; connector?: Connector; release?: Release };
+/** A caller's own say on each hop, after the blocks: it can only refuse, by throwing. A name with no address comes too. */
+export type Admit = (url: URL, addresses: readonly ResolvedAddress[]) => void;
+
+export type SafeFetchInit = RequestInit & { maxRedirects?: number; connector?: Connector; release?: Release; admit?: Admit };
 export type SafeFetch = (input: string | URL | Request, init?: SafeFetchInit) => Promise<Response>;
 
 export interface SafeFetchOptions {
@@ -88,12 +96,16 @@ export function createSafeFetch(options: SafeFetchOptions = {}): SafeFetch {
   const resolve = options.resolve ?? resolveName;
   const isBlocked = options.isBlocked ?? ((address: string) => isFixedBlock(address));
 
-  const checked = async (url: URL, { connector, release }: SafeFetchInit): Promise<ResolvedAddress[]> => {
+  const checked = async (url: URL, { connector, release, admit }: SafeFetchInit): Promise<ResolvedAddress[]> => {
     const host = url.hostname.replace(/^\[|\]$/g, "");
     const literal = isIP(host);
     const addresses = literal ? [{ address: host, family: literal }] : await resolve(host);
-    if (!addresses.length) throw failed(`${host} could not be found.`, "ENOTFOUND");
+    if (!addresses.length) {
+      admit?.(url, addresses);
+      throw failed(`${host} could not be found.`, "ENOTFOUND");
+    }
     if (addresses.some(({ address }) => isBlocked(address)) && !release?.(url, addresses) && !connectorReleases(connector, url, addresses)) throw failed(`${host} is on this machine, a private network or a reserved address, which server mode never reaches.`, FIXED_BLOCK_CODE);
+    admit?.(url, addresses);
     return addresses;
   };
 

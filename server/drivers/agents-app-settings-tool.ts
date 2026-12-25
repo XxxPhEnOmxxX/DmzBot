@@ -17,7 +17,7 @@ export const APP_SETTINGS_TOOL_DEFINITION = {
       id: { type: "string", maxLength: 80, description: "get, set: the id from find." },
       value: { type: "string", maxLength: 4000, description: "set: the new value as text; numbers, true/false and JSON are read from it." },
       reason: { type: "string", maxLength: 240, description: "set on a secret: why, for the card." },
-      card: { type: "string", enum: [...SETTINGS_CARD_IDS], description: `show_card: ${SETTINGS_CARD_IDS.map((id) => `${id} ${SETTINGS_CARDS[id].when}`).join("; ")}.` },
+      card: { type: "string", enum: [...SETTINGS_CARD_IDS], description: `show_card: ${SETTINGS_CARD_IDS.flatMap((id) => (SETTINGS_CARDS[id].when ? [`${id} ${SETTINGS_CARDS[id].when}`] : [])).join("; ")}.` },
       theme: { type: "string", maxLength: 120000, description: "set_theme: theme JSON." },
       path: { type: "string", maxLength: 1024, description: "add_theme_asset: a file of yours or an attachment; left out: the latest picture." },
       steps: { type: "integer", description: "undo_theme: changes back, default 1." },

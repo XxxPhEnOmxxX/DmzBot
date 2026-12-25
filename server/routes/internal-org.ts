@@ -1,5 +1,5 @@
 // The groups over the internal team setup routes, for the person a bot's turn acts for (ADR 0014, item 4.2). The plan
-// about groups is its own: `propose_team_setup` with `org`; the bot plans of a Chief pass through. Security: with nobody in
+// about groups is its own: `group_setup` sends it with `org`; the bot plans of a Chief pass through. Security: with nobody in
 // the conversation nothing is applied and no card is shown (ADR 0014, item 4.3; Q771).
 import { isOrgPlan, OrgSetupError, type OrgSetupRequests } from "../org-setup-requests.ts";
 import type { OrgHost } from "../host/org-host.ts";
@@ -51,9 +51,29 @@ export function orgCatalog(org: OrgHost, person: string, bots: readonly { id: st
 }
 
 export function createInternalOrgRoutes({ org, requests, turn, deny, changed, decided, readBody, bots }: InternalOrgDeps): RouteHandler {
-  return async ({ res, path, method, json }: RouteContext) => {
+  /** One group's current text, for a bot about to propose another (Q788). The bot's owner bounds it too (ADR 0012). */
+  function readContext(now: OrgTurn, reference: string, res: RouteContext["res"], json: RouteContext["json"]) {
+    if (!now.actor || now.unattended) {
+      deny(now);
+      return json(res, 403, { error: NO_PERSON });
+    }
+    const named = org.units().filter((one) => one.name.toLocaleLowerCase() === reference.toLocaleLowerCase());
+    const unit = org.units().find((one) => one.id === reference) ?? (named.length === 1 ? named[0] : undefined);
+    if (!unit) return json(res, 404, { error: "There is no such group, or more than one has that name: use its id." });
+    try {
+      if (now.owner && now.owner !== now.actor) org.context(now.owner, unit.id);
+      return json(res, 200, { group: { id: unit.id, name: unit.name }, context: org.context(now.actor, unit.id).text });
+    } catch (error) {
+      if (!(error instanceof OrgError)) throw error;
+      return json(res, error.code === "denied" ? 403 : 404, { error: error.message });
+    }
+  }
+
+  return async ({ res, path, method, json, url }: RouteContext) => {
     if (method === "GET" && path === "/api/internal/team-setup-catalog") {
+      const about = url.searchParams.get("context_of");
       const now = turn();
+      if (about !== null) return void readContext(now, about, res, json);
       if (now.chief) return PASS;
       return now.actor && org.managesAny(now.actor) ? void json(res, 200, { groups: orgCatalog(org, now.actor, bots()) }) : void json(res, 403, { error: NOT_MANAGER });
     }

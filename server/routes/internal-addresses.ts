@@ -7,6 +7,8 @@
 // Every change is a line of the Audit log.
 import { z } from "zod";
 
+import { suggestedAddresses } from "../address-suggestions.ts";
+import { personKey } from "../person-key.ts";
 import { ADDRESS_USES, addressText, checkInternalAddress, parseInternalAddress, type AddressUse, type CheckDeps, type InternalAddress } from "../internal-addresses.ts";
 import { may } from "../request-auth.ts";
 import { userError } from "../user-errors.ts";
@@ -77,7 +79,10 @@ export function createInternalAddressRoutes(deps: InternalAddressRouteDeps): Rou
     const actor = auth.kind === "session" && !auth.session.token ? auth.session.userId : undefined;
     if (!actor || !may(auth, "agents.network")) return json(res, 403, { ...userError("serverError.addresses.forbidden") });
     res.setHeader("Cache-Control", "no-store");
-    if (method === "GET") return json(res, 200, view());
+    if (method === "GET") {
+      const suggested = auth.kind === "session" ? suggestedAddresses(personKey(auth.session)) : {};
+      return json(res, 200, { ...view(), ...(Object.keys(suggested).length ? { suggested } : {}) });
+    }
     if (method !== "POST" && method !== "PUT" && method !== "DELETE") return json(res, 405, { error: "method not allowed" });
     if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return json(res, 415, { error: "content-type must be application/json" });
     const body = bodySchema.safeParse(await readBody(req, 2_048));
