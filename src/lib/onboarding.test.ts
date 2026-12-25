@@ -76,13 +76,11 @@ describe("welcomeViewer", () => {
     expect(welcomeViewer({ kind: "session", hosted: true }, true)).toEqual({ hosted: true, canSave: true });
     expect(welcomeViewer({ kind: "session", hosted: true }, false)).toEqual({ hosted: true, canSave: false });
     expect(welcomeViewer({ kind: "session" }, false)).toEqual({ hosted: false, canSave: false });
-    expect(welcomeViewer({ kind: "session", cloudHome: true, team: { id: "t", name: "Acme", role: "admin" } }, true))
-      .toEqual({ hosted: false, canSave: true, cloudHome: true, teamRole: "admin" });
+    expect(welcomeViewer({ kind: "session", team: { id: "t", name: "Acme", role: "admin" } }, true))
+      .toEqual({ hosted: false, canSave: true, teamRole: "admin" });
     expect(welcomeViewer({}, true)).toEqual(LOCAL_VIEWER);
     expect(welcomeViewer(null, true)).toEqual(LOCAL_VIEWER);
     expect(welcomeViewer({ hosted: "yes" }, true)).toEqual({ hosted: false, canSave: true });
-    expect(welcomeViewer({ kind: "session", cloudHome: true }, true)).toEqual({ hosted: false, canSave: true, cloudHome: true });
-    expect(welcomeViewer({ kind: "session", cloudHome: "yes" }, true)).toEqual({ hosted: false, canSave: true });
   });
 
   it("calls only a hosted session that cannot save a hosted member", () => {
@@ -98,11 +96,8 @@ describe("welcomeViewer", () => {
   });
 });
 
-describe("first run on a DMZ Cloud home", () => {
-  const connected = welcomeViewer({ kind: "session", via: "cookie", cloudHome: true }, true);
-
-  it("never shows the welcome flow there, and shows it anywhere else", () => {
-    expect(welcomeDue({ onboarding: EMPTY_ONBOARDING }, { remoteClient: false, legacyDone: false, ...connected })).toBe(false);
+describe("first run in a browser", () => {
+  it("shows the welcome flow to the local, a hosted and a signed-in viewer", () => {
     for (const viewer of [LOCAL_VIEWER, { hosted: true, canSave: true }, welcomeViewer({ kind: "session" }, true)]) {
       expect(welcomeDue({ onboarding: EMPTY_ONBOARDING }, { remoteClient: false, legacyDone: false, ...viewer })).toBe(true);
     }

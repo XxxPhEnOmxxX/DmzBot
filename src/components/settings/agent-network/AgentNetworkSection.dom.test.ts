@@ -74,7 +74,7 @@ const policyPut: Handler = (call) => call.method === "PUT" && call.path === "/ap
 
 async function mount(held: Permission[]) {
   identity.held = held;
-  const shell = { ctx: fullContext({ desktop: false, here: false, can: (permission: Permission) => held.includes(permission) }), place: { name: "Acme" }, page: "security", anchor: null, go: () => {} } as unknown as SettingsShell;
+  const shell = { ctx: fullContext({ can: (permission: Permission) => held.includes(permission) }), place: { name: "Acme" }, page: "security", anchor: null, go: () => {} } as unknown as SettingsShell;
   flushSync(() => root.render(createElement(SettingsShellContext.Provider, { value: shell }, createElement(SettingsLook.Provider, { value: true }, createElement(SecurityPage)))));
   await settle();
 }

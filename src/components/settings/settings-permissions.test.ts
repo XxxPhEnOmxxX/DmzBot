@@ -9,7 +9,7 @@ beforeEach(() => setLocale("en"));
 
 /** A server-mode person who holds exactly these permissions. */
 const person = (held: Permission[], over: Partial<SettingsContext> = {}): SettingsContext => fullContext({
-  desktop: false, here: false, environments: false, storage: true,
+  storage: true,
   can: (permission) => held.includes(permission), ...over,
 });
 const ids = (ctx: SettingsContext): SettingsPageId[] => visiblePages(ctx).map((page) => page.id);
@@ -47,13 +47,13 @@ describe("the pages by permission, in server mode", () => {
     for (const [page] of PAGE_BY_PERMISSION) expect(shown).not.toContain(page);
   });
 
-  it.each(["security.manage", "agents.network"] as const)("shows Security to who holds %s, in Simple too", (permission) => {
+  it.each(["security.manage", "agents.network", "server.manage"] as const)("shows Security to who holds %s, in Simple too", (permission) => {
     expect(ids(person([permission], { advanced: false }))).toContain("security");
     expect(deniedByPermission("security", person([permission]))).toBe(false);
   });
 
   it("keeps Security from who holds neither", () => {
-    const neither = person(ADMINISTRATIVE_PERMISSIONS.filter((p) => p !== "security.manage" && p !== "agents.network"));
+    const neither = person(ADMINISTRATIVE_PERMISSIONS.filter((p) => p !== "security.manage" && p !== "agents.network" && p !== "server.manage"));
     expect(ids(neither)).not.toContain("security");
     expect(deniedByPermission("security", neither)).toBe(true);
   });
@@ -219,7 +219,4 @@ describe("a person with no organization is not sent to Your account by its words
     expect(where(query)).toEqual([]);
   });
 
-  it("finds the Organization row, by its own name, where the place has one", () => {
-    expect(where("organization", { organization: true })).toContain("organization");
-  });
 });

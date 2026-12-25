@@ -55,7 +55,6 @@ export interface PeerLimitResendDeps<Opts, Outcome> {
   turnStops: Pick<TurnStops, "read" | "failureCause">;
   providerConfigs(): InstanceConfigMap;
   quotaSwitchEnabled(): boolean;
-  policyModelRefusal(instance: { instanceId: string; driverKind: string }): string | undefined;
   checkedTaskModelSwitch(
     current: BotRecord, raw: unknown, updateBotDefault: boolean, resetApprovalToAsk: boolean, requireAvailableModel?: boolean,
   ): ReturnType<QuotaSwitchDeps["gate"]>;
@@ -202,9 +201,9 @@ export function createPeerLimitResend<Opts extends PeerTurnOpts<Outcome>, Outcom
       const target = checked.ok ? registry.get(checked.selection.instanceId) : null;
       const refusal = !checked.ok ? checked.error : !target || !target.enabled ? "The backup AI is unavailable."
         : !store.taskByThread(turn.botId, threadId)?.cwd ? "This older thread has no pinned working folder. Choose its backup manually."
-        : deps.policyModelRefusal(target) ?? (instance ? recoveryCapabilityError(
+        : instance ? recoveryCapabilityError(
           { driverKind: instance.driverKind, capabilities: instance.adapter.capabilities },
-          { driverKind: target.driverKind, capabilities: target.adapter.capabilities }) : undefined);
+          { driverKind: target.driverKind, capabilities: target.adapter.capabilities }) : undefined;
       if (refusal || !checked.ok) return giveUp(refusal);
       try {
         deps.assertWithinBudget();

@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { remoteAccessPaths } from "../cloud-team-policy.ts";
-import { findRoute } from "./route-gate.ts";
 import { startRefusal } from "./server-mode.ts";
 
 const good = { DMZ_PUBLIC_URL: "https://dmz.example.test" };
@@ -41,7 +39,4 @@ describe("the start of a server", () => {
     expect(startRefusal({})).toContain("DMZ_PUBLIC_URL");
   });
 
-  it("refuses every path that would open a remote-access session (pairing, email, member code, CLI login)", () => {
-    expect(remoteAccessPaths().filter((path) => findRoute("POST", path)?.rule !== "off")).toEqual([]);
-  });
 });

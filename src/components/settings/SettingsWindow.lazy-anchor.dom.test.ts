@@ -28,7 +28,7 @@ const CONFIG = {
   rooms: { turnTimeoutMinutes: 10 }, localVm: { mode: "shared", maxInstances: 1 },
   profile: { name: "Ada", email: "ada@example.com" }, features: { savedSteps: false },
   onboarding: { completedAt: "2026-01-01", version: 1, reelSeen: true, hintsSeen: [] },
-  browserProfiles: [], managedPolicy: null,
+  browserProfiles: [],
   signIn: { admins: [], members: [] }, membership: { authority: "local", pairingCodes: true },
 };
 const ADMIN = { kind: "session", id: "s1", label: "Chrome on Mac", email: "ada@example.com", expiresAt: 0 };

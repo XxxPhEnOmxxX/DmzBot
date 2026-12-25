@@ -13,21 +13,9 @@ export type SettingsOwner = "place" | "account" | "app";
 
 /** What this page can show, read once per render from the bridge, the server's config and the session. */
 export interface SettingsContext {
-  /** the desktop app's own window (any place in it), not a browser tab */
-  desktop: boolean;
-  /** this computer's own page */
-  here: boolean;
-  /** main says this page is the app's home (home:page): This computer's page, or My Cloud's own page once it is home.
-   * The one source for whether This app's rows (Open at login, Logs and diagnostics) and the account live here. */
-  home: boolean;
   /** a DmzBot Cloud's page, personal or a team's */
-  cloud: boolean;
-  /** this app drives another computer (paired-client mode) */
-  client: boolean;
   /** Whether the person may use what `permission` opens, by their profile; false until /api/identity/me has answered. */
   can: (permission: Permission) => boolean;
-  organization: boolean;
-  environments: boolean;
   installations: boolean;
   skills: boolean;
   advanced: boolean;
@@ -47,9 +35,8 @@ export interface SettingsPage {
   when: (ctx: SettingsContext) => boolean;
 }
 
-const notClient = (ctx: SettingsContext) => !ctx.client;
 /** What a permission opens. */
-const byPermission = (permission: Permission) => (ctx: SettingsContext) => !ctx.client && ctx.can(permission);
+const byPermission = (permission: Permission) => (ctx: SettingsContext) => ctx.can(permission);
 /** A page Simple mode leaves out: its everyday rows show elsewhere in Simple (Overview, This app, Plan & billing). */
 const advancedOnly = (when: (ctx: SettingsContext) => boolean) => (ctx: SettingsContext) => ctx.advanced && when(ctx);
 /** Simple mode's eleven entries: the place (Overview, Devices, AI, Vault, Spending, Import & export, Storage,
@@ -65,17 +52,17 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
       "office network", "on-prem", "on premises", "network connector", "connector", "intranet", "internal sites"] },
   { id: "ai", owner: "place", labelKey: "settings.group.ai", icon: Sparkles, when: byPermission("providers.manage"),
     synonyms: ["ai", "models", "model providers", "providers", "engines", "api keys", "keys", "key", "claude", "codex", "openai", "anthropic", "ollama", "lm studio", "local model"] },
-  { id: "bots", owner: "place", labelKey: "settings.page.bots", icon: Bot, when: advancedOnly(notClient),
+  { id: "bots", owner: "place", labelKey: "settings.page.bots", icon: Bot, when: advancedOnly(() => true),
     synonyms: ["all bots", "bots", "about you", "about me", "profile", "rules"] },
   { id: "desktops", owner: "place", labelKey: "settings.page.desktops", icon: Monitor, when: advancedOnly(byPermission("bots.trust")),
     synonyms: ["bot desktops", "computer", "desktop", "desktops", "browser", "built-in browser", "proxy", "socks5", "vps", "own server", "cloud desktops"] },
-  { id: "vault", owner: "place", labelKey: "settings.section.vault", icon: LockKeyhole, when: notClient,
+  { id: "vault", owner: "place", labelKey: "settings.section.vault", icon: LockKeyhole, when: () => true,
     synonyms: ["vault", "password", "passwords", "login", "logins", "secrets", "1password", "2fa"] },
   { id: "usage", owner: "place", labelKey: "settings.page.spending", icon: Coins, when: byPermission("usage.manage"),
     synonyms: ["spending", "usage", "cost", "costs", "tokens", "money", "runs", "export csv"] },
   { id: "transfer", owner: "place", labelKey: "settings.page.importExport", icon: ArrowLeftRight,
     // Only what brings a person's own AI apps in, for everyone; the server's backup is made outside the app.
-    when: notClient, synonyms: ["import", "bring"] },
+    when: () => true, synonyms: ["import", "bring"] },
   { id: "storage", owner: "place", labelKey: "settings.page.storage", icon: HardDrive, when: (ctx) => ctx.storage === true && byPermission("server.manage")(ctx),
     synonyms: ["storage", "disk", "disk space", "space", "full", "free space", "volume", "what uses space", "cache", "downloads"] },
   { id: "data", owner: "place", labelKey: "settings.page.data", icon: Archive, when: advancedOnly(byPermission("server.manage")),
@@ -83,18 +70,18 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "people", owner: "place", labelKey: "settings.section.people", icon: Users,
     when: byPermission("people.manage"),
     synonyms: ["people", "members", "invite", "roles", "bot access", "sharing", "team"] },
-  { id: "groups", owner: "place", labelKey: "settings.page.groups", icon: Building2, when: notClient,
+  { id: "groups", owner: "place", labelKey: "settings.page.groups", icon: Building2, when: () => true,
     synonyms: ["groups", "group", "departments", "stores", "branches", "structure", "responsible", "members of a group"] },
   { id: "security", owner: "place", labelKey: "identity.security.page", icon: ShieldCheck,
-    when: (ctx) => (ctx.can("security.manage") || ctx.can("agents.network")) && !ctx.client,
-    synonyms: ["security", "mail server", "smtp", "email server", "code", "two-step", "verification", "invite domain", "policy"] },
+    when: (ctx) => ctx.can("security.manage") || ctx.can("agents.network") || ctx.can("server.manage"),
+    synonyms: ["security", "mail server", "smtp", "email server", "code", "two-step", "verification", "invite domain", "policy", "public link", "public links"] },
   { id: "profiles", owner: "place", labelKey: "settings.page.profiles", icon: IdCard,
     when: byPermission("profiles.manage"),
     synonyms: ["profiles", "profile", "permissions", "roles", "role", "access", "who can", "admin", "member"] },
   { id: "audit", owner: "place", labelKey: "settings.page.audit", icon: ScrollText,
     when: byPermission("audit.view"),
     synonyms: ["audit", "audit log", "activity", "history", "who did what", "export", "csv", "sign-ins"] },
-  { id: "installations", owner: "place", labelKey: "settings.section.workspaces", icon: Server, when: (ctx) => !ctx.client && ctx.installations,
+  { id: "installations", owner: "place", labelKey: "settings.section.workspaces", icon: Server, when: (ctx) => ctx.installations,
     synonyms: ["installations", "fleet", "clients", "tenants"] },
   { id: "features", owner: "place", labelKey: "settings.page.features", icon: ToggleRight, when: byPermission("server.manage"),
     synonyms: ["features", "turn off", "turn on", "hide", "skill burger", "skill burgers", "tabs", "thread tabs"] },
@@ -117,7 +104,7 @@ export const pageById = (id: SettingsPageId): SettingsPage => SETTINGS_PAGES.fin
 
 /** Any one of a list opens its page. */
 const PAGE_PERMISSION: Partial<Record<SettingsPageId, Permission | readonly Permission[]>> = {
-  people: "people.manage", profiles: "profiles.manage", security: ["security.manage", "agents.network"], audit: "audit.view",
+  people: "people.manage", profiles: "profiles.manage", security: ["security.manage", "agents.network", "server.manage"], audit: "audit.view",
   ai: "providers.manage", usage: "usage.manage", devices: "server.manage", storage: "server.manage",
   data: "server.manage", features: "server.manage", desktops: "bots.trust",
 };
@@ -125,7 +112,7 @@ const PAGE_PERMISSION: Partial<Record<SettingsPageId, Permission | readonly Perm
 /** Whether a page is missing for this person only because of a permission; a page this place does not have is not. */
 export function deniedByPermission(page: SettingsPageId, ctx: SettingsContext): boolean {
   const permission = PAGE_PERMISSION[page];
-  return !ctx.client && permission !== undefined && ![permission].flat().some((each) => ctx.can(each));
+  return permission !== undefined && ![permission].flat().some((each) => ctx.can(each));
 }
 
 export function visiblePages(ctx: SettingsContext): SettingsPage[] {
@@ -140,7 +127,7 @@ export interface SettingsTarget {
 /** Every older page name, as notices, links and the native menu still send them, and where it now lives. */
 export const LEGACY_SETTINGS: Record<Exclude<AppSettingsSection, SettingsPageId>, (ctx: SettingsContext) => SettingsTarget> = {
   desktopWorkspaces: () => ({ page: "app", anchor: "your-computers" }),
-  organization: () => ({ page: "account", anchor: "organization" }),
+  organization: () => ({ page: "account" }),
   cloudAccount: () => ({ page: "account" }),
   experimental: () => ({ page: "bots", anchor: "early" }),
   connections: () => ({ page: "ai", anchor: "ai-keys" }),
@@ -149,7 +136,7 @@ export const LEGACY_SETTINGS: Record<Exclude<AppSettingsSection, SettingsPageId>
   engines: () => ({ page: "ai", anchor: "providers" }),
   phone: () => ({ page: "devices" }),
   companion: () => ({ page: "devices" }),
-  remote: (ctx) => (ctx.client ? { page: "app", anchor: "your-computers" } : { page: "devices" }),
+  remote: () => ({ page: "devices" }),
   computer: () => ({ page: "desktops" }),
   logins: () => ({ page: "vault" }),
   botAccess: () => ({ page: "people", anchor: "bot-access" }),
@@ -158,7 +145,7 @@ export const LEGACY_SETTINGS: Record<Exclude<AppSettingsSection, SettingsPageId>
   workspaces: () => ({ page: "installations" }),
   skills: (ctx) => (ctx.skills && ctx.can("server.manage") ? { page: "bots", anchor: "skills" } : { page: "bots" }),
   import: () => ({ page: "transfer", anchor: "bring-in" }),
-  updates: (ctx) => (ctx.desktop ? { page: "app", anchor: "updates" } : { page: "overview" }),
+  updates: () => ({ page: "overview" }),
   notifications: (ctx) => ({ page: ctx.advanced ? "general" : "app", anchor: "notification-status" }),
 };
 
@@ -185,8 +172,7 @@ export function resolveSettingsTarget(requested: AppSettingsSection, ctx: Settin
 
 /** A context with every page showing (Advanced mode), for tests and previews to narrow down. */
 export const fullContext = (over: Partial<SettingsContext> = {}): SettingsContext => ({
-  desktop: true, here: true, home: true, cloud: false, client: false,
-  organization: false, environments: true, installations: false, skills: false, advanced: true, savedSteps: true,
+  installations: false, skills: false, advanced: true, savedSteps: true,
   can: () => true, ...over,
 });
 
@@ -214,7 +200,7 @@ export interface SettingsIndexEntry {
 const server = (ctx: SettingsContext) => ctx.can("server.manage");
 
 export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
-  { id: "domain", page: "overview", anchor: "address", labelKey: "settings.overview.address", advanced: true, when: (ctx) => !ctx.here && !ctx.client && server(ctx), synonyms: ["domain", "dns", "https", "custom domain"] },
+  { id: "domain", page: "overview", anchor: "address", labelKey: "settings.overview.address", advanced: true, when: server, synonyms: ["domain", "dns", "https", "custom domain"] },
   { id: "sidebar-picture", page: "overview", anchor: "sidebar", labelKey: "placeLook.sidebarPicture", sectionKey: "settings.overview.sidebar", when: server, topFor: ["wallpaper", "background", "sidebar image"], synonyms: ["picture", "banner", "image"] },
   { id: "show-helper", page: "overview", anchor: "sidebar", labelKey: "settings.search.showHelper", sectionKey: "settings.overview.sidebar", synonyms: ["helper", "starter", "default bot"] },
   { id: "providers", page: "ai", anchor: "providers", labelKey: "settings.ai.providers", topFor: ["ollama", "lm studio", "local model", "model providers"], synonyms: ["models", "engines", "claude", "codex", "sign in", "subscription", "cli", "kimi", "cursor", "hidden providers", "unhide"] },
@@ -248,6 +234,8 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "ai-apps", page: "transfer", anchor: "bring-in", labelKey: "settings.import.appsTitle", sectionKey: "settings.data.bringIn", synonyms: ["import", "bring", "skills", "mcp", "claude code", "codex", "cursor", "gemini", "hermes", "openclaw"] },
   { id: "bring-in", page: "transfer", anchor: "bring-in", labelKey: "settings.data.bringIn", synonyms: ["import", "move from", "bring"] },
   { id: "storage", page: "data", anchor: "storage", labelKey: "settings.data.storage", synonyms: ["attachments", "clear attachments", "event log", "cleanup", "retention"] },
+  { id: "public-links", page: "security", anchor: "public-links", labelKey: "publicLink.admin.title", when: (ctx) => ctx.can("server.manage"),
+    synonyms: ["public link", "public links", "share a page", "anonymous link", "link validity"] },
   { id: "agent-network", page: "security", anchor: "agent-network", labelKey: "agentNetwork.title", when: (ctx) => ctx.can("agents.network"),
     synonyms: ["internet", "internet access", "agents network", "allowed destinations", "allowlist", "domains", "destinations"] },
   { id: "addresses", page: "security", anchor: "addresses", labelKey: "settings.addresses.title", when: (ctx) => ctx.can("agents.network"),
@@ -255,7 +243,6 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "members", page: "people", anchor: "members", labelKey: "settings.people.members", synonyms: ["invite", "roles", "admins"] },
   { id: "bot-access", page: "people", anchor: "bot-access", labelKey: "settings.section.botAccess", synonyms: ["who can", "share", "permissions"] },
   { id: "account", page: "account", labelKey: "settings.page.account", topFor: ["sign in", "log in", "log out", "sign out", "email"], synonyms: ["account", "lost phone", "lost device", "sign out other devices"] },
-  { id: "organization", page: "account", anchor: "organization", labelKey: "settings.section.organization", when: (ctx) => ctx.organization, synonyms: ["company", "organisation", "managed"] },
   { id: "help", page: "app", anchor: "help", labelKey: "sidebar.menu.helpShort", synonyms: ["help center", "feedback", "diagnostics", "logs", "tour", "welcome tour"] },
   { id: "language", page: "general", anchor: "typing", labelKey: "settings.language.title", simple: { page: "app", anchor: "typing" }, synonyms: ["language", "translate"] },
   { id: "send-key", page: "general", anchor: "typing", labelKey: "settings.sendKey.title", synonyms: ["enter", "return", "shift+enter", "new line", "keyboard"] },

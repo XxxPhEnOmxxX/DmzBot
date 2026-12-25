@@ -32,10 +32,6 @@ export interface PlaceSeat {
   mode: "simple" | "advanced";
 }
 
-export function serverKind(config: Pick<ConfigStatus, "cloudHome"> | null | undefined): ServerKind {
-  return config?.cloudHome ? "my-cloud" : "linux";
-}
-
 function engineFacts(instance: InstanceInfo | undefined, model: string | undefined): PlaceFacts["engine"] {
   const label = instance?.models?.options?.find((option) => option.id === model)?.label;
   return {
@@ -100,10 +96,10 @@ export function placeHasIssue(view: PlaceView): boolean {
  * and Boat key, and the plan. The seat is an Admin's only where all of them are held. */
 const PLACE_ACTION_PERMISSIONS: readonly Permission[] = ["providers.manage", "bots.trust", "bots.manage", "server.manage", "usage.manage"];
 
-export function usePlaceSeat(config: Pick<ConfigStatus, "cloudHome"> | null | undefined): PlaceSeat {
+export function usePlaceSeat(): PlaceSeat {
   const holdsAll = useCan(...PLACE_ACTION_PERMISSIONS);
   const advanced = useAdvancedMode();
-  return { server: serverKind(config), plan: false, role: holdsAll === true ? "admin" : "user", mode: advanced ? "advanced" : "simple" };
+  return { server: "linux", plan: false, role: holdsAll === true ? "admin" : "user", mode: advanced ? "advanced" : "simple" };
 }
 
 export function openPlaceAction(

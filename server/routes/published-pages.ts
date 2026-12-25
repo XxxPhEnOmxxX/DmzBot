@@ -7,8 +7,6 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import type { PublishedPageCard } from "../../shared/published-page.ts";
 import type { PublishablePage } from "../chat-apps.ts";
-import { guestWorkspaceToHost } from "../bot-attachment.ts";
-import { VM_WORKSPACE_GUEST } from "../container-computer.ts";
 import type { json as sendJson } from "../harness/http.ts";
 import type { PageBundle } from "../pages/bundle.ts";
 import type { OwnerPageViewer } from "../pages/owner-links.ts";
@@ -33,8 +31,8 @@ export interface PagesInternalContext {
   requireActive: () => void;
   /** Aborts once the turn that owns the capability ends or the tool call's request is gone. */
   signal: AbortSignal;
-  /** The bot's own folders for this turn, and its Local VM's workspace on this computer when it has one. */
-  folders: () => Promise<{ roots: readonly string[]; vmWorkspace: string | null }>;
+  /** The bot's own folders for this turn. */
+  folders: () => Promise<{ roots: readonly string[] }>;
   /** Puts a card in the conversation the tool was called from; null when that conversation is gone. A live card comes
    * with the files published, so it can show the page itself. */
   post: (text: string, card: PublishedPageCard, bundle?: PageBundle) => string | null;
@@ -54,17 +52,13 @@ const pageId = z.string().max(63).optional();
 const publishBody = z.object({ path: z.string().max(4096), title: z.string().max(1000), page_id: pageId, live: z.boolean().optional(), visibility });
 const unpublishBody = z.object({ page_id: pageId, path: z.string().max(4096).optional() });
 
-/** A path inside the bot's Local VM workspace means the same file on this computer. */
-const hostPath = (path: string, vmWorkspace: string | null) => vmWorkspace ? guestWorkspaceToHost(path, VM_WORKSPACE_GUEST, vmWorkspace) ?? path : path;
-
 export function createPagesInternalRoutes(publisher: PagePublisher) {
   return async (ctx: PagesInternalContext): Promise<typeof PASS | void> => {
     if (ctx.method !== "POST" || (ctx.path !== PUBLISH && ctx.path !== UNPUBLISH)) return PASS;
     const raw = await ctx.readBody();
     const person = ctx.actor;
     if (!person) return void ctx.json(ctx.res, 403, { error: NOBODY_ASKED });
-    const { roots, vmWorkspace } = await ctx.folders();
-    const folders = vmWorkspace ? [vmWorkspace, ...roots] : roots;
+    const { roots } = await ctx.folders();
     ctx.requireActive();
     const call = { assertActive: ctx.requireActive, signal: ctx.signal };
     let outcome;
@@ -72,15 +66,15 @@ export function createPagesInternalRoutes(publisher: PagePublisher) {
       const body = publishBody.safeParse(raw ?? {});
       if (!body.success) return void ctx.json(ctx.res, 400, { error: "publish_page takes path, title and optionally page_id (text), live (true or false) and visibility (owner)." });
       if (body.data.visibility === "public") return void ctx.json(ctx.res, 400, { error: NO_PUBLIC_LINK });
-      outcome = await publisher.publish({ botId: ctx.botId, threadId: ctx.threadId, path: hostPath(body.data.path, vmWorkspace), title: body.data.title,
+      outcome = await publisher.publish({ botId: ctx.botId, threadId: ctx.threadId, path: body.data.path, title: body.data.title,
         ...(body.data.page_id ? { pageId: body.data.page_id } : {}), ...(body.data.live !== undefined ? { live: body.data.live } : {}),
         person,
-        roots: folders, post: ctx.post, call });
+        roots, post: ctx.post, call });
     } else {
       const body = unpublishBody.safeParse(raw ?? {});
       if (!body.success) return void ctx.json(ctx.res, 400, { error: "unpublish_page takes page_id, or the path the page was published from." });
       outcome = await publisher.unpublish({ ...(body.data.page_id ? { pageId: body.data.page_id } : {}),
-        ...(body.data.path ? { path: hostPath(body.data.path, vmWorkspace) } : {}), botId: ctx.botId, roots: folders, scope: { botId: ctx.botId, person }, call });
+        ...(body.data.path ? { path: body.data.path } : {}), botId: ctx.botId, roots, scope: { botId: ctx.botId, person }, call });
     }
     ctx.json(ctx.res, outcome.status, outcome.status === 200 ? { ok: true, text: outcome.text } : { error: outcome.text });
   };

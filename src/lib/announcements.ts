@@ -6,7 +6,6 @@ import { useEffect, useSyncExternalStore } from "react";
 import { track } from "@/lib/analytics";
 import { hintSeen, type OnboardingStatus } from "@/lib/onboarding";
 import { localDay } from "@/lib/notices";
-import type { ManagedPolicySummary } from "@/state/config-status";
 import { api, type AppState } from "@/state/store";
 import {
   ADMIN_PLACES, audienceMatches, cardPlaces, parseAnnouncementCard, type AnnouncementCard, type AnnouncementFacts, type AnnouncementKind,
@@ -138,12 +137,6 @@ export function announcementPlatform(userAgent: string | undefined): Announcemen
   return null;
 }
 
-/** The desktop app's own page, a DmzBot Cloud's page, or any other server's. */
-export function announcementSurface(local: boolean, cloudHome: boolean): AnnouncementSurface {
-  return local ? "desktop" : cloudHome ? "cloud" : "server";
-}
-
-/** On a Cloud's page, that Cloud's plan; elsewhere unknown. */
 export function announcementPlan(surface: AnnouncementSurface): AnnouncementPlan | undefined {
   return surface !== "cloud" ? undefined : "cloud";
 }
@@ -157,12 +150,6 @@ export function announcementConditions(state: Pick<AppState, "config" | "bots" |
     one_bot_only: state.bots.filter((bot) => !bot.hidden).length === 1,
     no_routine: state.routinesLoadState === "ready" && state.routines.length === 0,
   };
-}
-
-/** An organization's policy that limits the providers people may use: no sponsor's card there. A Team Cloud's own rules
- * are not that. */
-export function providersRestricted(policy: ManagedPolicySummary | null | undefined): boolean {
-  return Boolean(policy && !policy.team && (policy.companyModelsOnly || policy.allowedEngines !== "all"));
 }
 
 // ---- Who has seen what: this browser's storage and the workspace's own record.

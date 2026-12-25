@@ -16,7 +16,7 @@ describe("who the turn may read mail as", () => {
       dataDir: mkdtempSync(join(tmpdir(), "dmz-mail-codes-bot-")), cfg: () => ({}) as AppConfig,
       composio: { configured: () => true, connectedServices: async () => ({}), relayMcp: async () => { throw new Error("no read expected"); } },
       personApps: () => ["gmail"], turnPerson: (_thread, _generation, botId) => { asked.push(botId); return null; },
-      appsAccess: () => null, appAllowed: () => true, imapAccounts: () => [], imapGuard: async ({ host }) => ({ host }), unattended: () => false,
+      appsAccess: () => null, imapAccounts: () => [], imapGuard: async ({ host }) => ({ host }), unattended: () => false,
       connectCard: async () => ({ status: 409, body: { error: "no" } }),
     });
     const bot = { id: "b1", name: "Ada" };

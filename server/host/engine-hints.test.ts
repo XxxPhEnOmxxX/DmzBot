@@ -45,8 +45,6 @@ describe("engineHint", () => {
     // A key engine with its own program is installed first, then given the key.
     expect(hint({ name: "DeepSeek Harness", driverKind: "deepseekAgent", access: "subscription", install: driver("deepseekAgent").install, snapshot: notInstalled }).connect)
       .toBe(`install it in ${PROVIDERS}, then save its API key in ${KEYS} (use is billed to that key)`);
-    // A company's key is the company's: no key of the person's own is asked for.
-    expect(hint({ ...mistral, managed: true, snapshot: { state: "available", authenticated: false } }).connect).not.toMatch(/API key/u);
   });
 
   it("names the account and the terminal step of an engine signed in outside the app", () => {
@@ -62,8 +60,6 @@ describe("engineHint", () => {
   it("gives each other reason its own line", () => {
     const cases: Array<[Partial<EngineHintInput>, EngineHint]> = [
       [{ enabled: false, snapshot: signedOut }, { why: "turned off", connect: `turn it on in ${PROVIDERS}` }],
-      [{ policy: "Acme does not allow the Engine engine on this computer. Choose another model for this bot." },
-        { why: "not allowed by the organization", connect: "Acme does not allow the Engine engine on this computer. Choose another model for this bot." }],
       [{ snapshot: { ...notInstalled, installing: true } }, { why: "being installed now", connect: "nothing to do: it is ready in a few minutes" }],
       [{ snapshot: { state: "available", notEngineCli: true } }, { why: "its program path runs another program", connect: `reset the path in ${PROVIDERS}` }],
       [{ snapshot: { state: "unavailable", ollama: { state: "not-running", url: "http://127.0.0.1:11434" } } },
@@ -149,7 +145,7 @@ describe("list_models on a fresh install with nothing set up", () => {
         get: (id) => byId.get(id) ?? null, knownSnapshot: (id) => snapshot(byId.get(id)!.driverKind),
         connection: (id) => ({ install: byId.get(id)!.install, signIn: byId.get(id)!.signIn, account: byId.get(id)!.account }), entries: () => [],
       },
-      access: (id) => byId.get(id)?.access, managed: () => false, policy: () => undefined,
+      access: (id) => byId.get(id)?.access,
     });
     return { live: live as unknown as MenuEngine[], hints };
   };

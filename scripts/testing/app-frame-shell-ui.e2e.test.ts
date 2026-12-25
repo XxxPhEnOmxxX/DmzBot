@@ -561,7 +561,7 @@ describe.skipIf(!enabled)("a bot's page in Chrome, framed through the shell", ()
     writeFileSync(join(folder, "app.js"), `addEventListener("load", () => parent.postMessage({ probe: { folder: { color: getComputedStyle(document.body).color, image: document.getElementById("pic").naturalWidth } } }, "*"));`);
     const shown = await apps.createAppCard({
       bot: { id: "bot-e2e", name: "Probe", color: "blue" as never }, threadId: "t-e2e",
-      input: { tool: "show_html", path: folder, title: "Folder" }, folders: async () => ({ roots: [folder], vmWorkspace: null }),
+      input: { tool: "show_html", path: folder, title: "Folder" }, folders: async () => ({ roots: [folder] }),
     });
     expect(shown).toMatchObject({ ok: true });
     const made = apps.appDocument("t-e2e", (shown as { messageId: string }).messageId, undefined, origin)!;

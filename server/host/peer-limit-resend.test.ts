@@ -54,7 +54,6 @@ function fixture(rows: Message[] = [], overrides: Partial<PeerLimitResendDeps<Op
     turnStops: { read: () => ({ error: `Claude says: ${LIMIT}`, flags: { limit: "engine" } }), failureCause: () => `Claude says: ${LIMIT}` },
     providerConfigs: () => ({}),
     quotaSwitchEnabled: () => true,
-    policyModelRefusal: () => undefined,
     checkedTaskModelSwitch: (_bot: unknown, selection: unknown) => ({ ok: true, selection }),
     assertWithinBudget: () => undefined,
     handedOff: (id: string) => id === "child",

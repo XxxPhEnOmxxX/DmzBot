@@ -4,7 +4,7 @@ import type { PublishedApp } from "../../shared/published-apps";
 import { knownPublishedApp, rememberPublishedApps } from "./published-apps";
 
 function app(url: string): PublishedApp {
-  return { id: "a1", source: "page", title: "Invoices", url, bot: { id: "b1", name: "Ada" }, publishedAt: 1, access: "link", canDelete: true };
+  return { id: "a1", source: "page", title: "Invoices", url, bot: { id: "b1", name: "Ada" }, publishedAt: 1, access: "owner", canDelete: true };
 }
 
 afterEach(() => rememberPublishedApps([]));

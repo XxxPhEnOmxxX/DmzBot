@@ -283,10 +283,9 @@ describe("the ModelGo option", () => {
     expect(events().at(-1)).toEqual({ action: "add_key", place: "onboarding" });
   });
 
-  it("is not added on a white-label build, a desktop whose organization refuses it, or a hosted workspace; nor once connected", async () => {
+  it("is not added on a white-label build or a hosted workspace; nor once connected", async () => {
     f.brand = "file"; await show(); expect(option()).toBeNull();
-    f.brand = "default"; f.config = { managedPolicy: { companyModelsOnly: false, allowedEngines: ["codex"] } }; await show(); expect(option()).toBeNull();
-    f.config = {}; await show({ hosted: true }); expect(option()).toBeNull();
+    f.brand = "default"; await show({ hosted: true }); expect(option()).toBeNull();
     f.instances.push(provider(true)); await show(); expect(option()).toBeNull();
   });
 });

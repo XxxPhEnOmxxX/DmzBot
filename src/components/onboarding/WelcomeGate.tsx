@@ -20,7 +20,7 @@ export function WelcomeGate({ viewer }: { viewer: WelcomeViewer | null }) {
   const [dismissed, setDismissed] = useState(false);
   // No welcome here, or one already finished: nothing waits for its usage-data question.
   const passed = Boolean(viewer && state.config) && (hostedMember(viewer!) || !welcomeDue(state.config, {
-    remoteClient: false, legacyDone: emailGateDone(), hosted: viewer!.hosted, canSave: viewer!.canSave, cloudHome: viewer!.cloudHome }));
+    remoteClient: false, legacyDone: emailGateDone(), hosted: viewer!.hosted, canSave: viewer!.canSave }));
   useEffect(() => { if (passed) analyticsOnboardingPassed(); }, [passed]);
   if (!viewer) return null;
   if (hostedMember(viewer)) {
@@ -40,7 +40,6 @@ export function WelcomeGate({ viewer }: { viewer: WelcomeViewer | null }) {
       legacyDone: emailGateDone(),
       hosted: viewer.hosted,
       canSave: viewer.canSave,
-      cloudHome: viewer.cloudHome,
     });
   if (state.appSettingsOpen && ["desktopWorkspaces", "organization"].includes(state.appSettingsSection)) return null;
   if (!due) return null;

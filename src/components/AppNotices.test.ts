@@ -154,11 +154,8 @@ describe("the Simple mode popup after the update", () => {
     expect(prompts()).toEqual([{ action: "shown", mode: "simple" }]);
   });
 
-  it("asks on the Cloud's own page and on a hosted page alike", async () => {
-    viewer = { hosted: false, canSave: true, cloudHome: true }; f.state.config.cloudHome = true;
-    f.state.config.onboarding.hintsSeen = [...withTourFinished(undefined), "cloud-setup-hidden"];
-    expect(await launch()).toContain(TITLE);
-    viewer = { hosted: true, canSave: true }; f.state.config.cloudHome = false;
+  it("asks on a hosted page too", async () => {
+    viewer = { hosted: true, canSave: true };
     expect(await launch()).toContain(TITLE);
   });
 
@@ -342,10 +339,5 @@ describe("cards from the announcements file", () => {
       expect(await relaunch()).toContain("Title of sponsor-two");
     });
 
-    it("never where an organization restricts providers", async () => {
-      feed = [sponsor("sponsor-one"), card("product-news")];
-      f.state.config.managedPolicy = { organizationName: "Acme", companyModelsOnly: false, allowedEngines: ["claudeAgent"] };
-      expect(await launch()).toContain("Title of product-news");
-    });
   });
 });

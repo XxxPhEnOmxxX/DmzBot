@@ -120,7 +120,7 @@ describe("the calendar asked whether a person is busy", () => {
 
 describe("sending or saving an e-mail draft from a card", () => {
   const connection = (serves: () => boolean) => createDraftConnection({
-    bot: () => ({ id: "bens", name: "Ben's" }) as never, cfg: () => ({}) as AppConfig, rules: { appsCallRefusal: () => undefined },
+    bot: () => ({ id: "bens", name: "Ben's" }) as never, cfg: () => ({}) as AppConfig,
     person: () => ADA,
     teamConnections: { rules: {} as never, serves, personApps: () => ["gmail"], via: () => [{} as AppConfig, undefined], people: { appsAccess: () => ({ url: "u", token: "t" }) } as never },
   });
