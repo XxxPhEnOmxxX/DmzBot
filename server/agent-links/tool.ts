@@ -10,7 +10,7 @@ import type { AgentLinkStore } from "../identity/agent-links.ts";
 import { appsReleased, LINK_USES, memoryReleased, sourcesOf, usesReleased, type LinkApp } from "./apps.ts";
 import { peerName } from "../peer-roster.ts";
 import { agentLinks, type LinkRefusal, type LinkResult } from "./links.ts";
-import { controls, grants, linkStatus, onlyNarrows, ownerOf, type LinkFacts } from "./policy.ts";
+import { groupPair, controls, grants, linkStatus, onlyNarrows, ownerOf, type LinkFacts } from "./policy.ts";
 import { LINK_ROUNDS } from "./turn.ts";
 
 /** A line in the conversation of who acted, by what they did. */
@@ -158,18 +158,16 @@ export function createLinkTool(deps: LinkToolDeps) {
     if (asked.length && !args.from_group) return { ok: false, text: NEEDS_FROM_GROUP };
     if (asked.length > 1) return several(asked);
     if (args.all_bots && !asked.length) return { ok: false, text: ALL_BOTS_ONLY };
-    // One direction: the group named asks the group named; the other way round is another invitation.
-    const scope = args.all_bots ? "bots-all" as const : "bots-coordinator" as const;
     const to: LinkEnd | null = found.length ? { kind: "person", id: found[0]!.id }
       : owner ? { kind: "person", id: owner } : bot && deps.sees(me, bot.id) ? { kind: "bot", id: bot.id }
-      : asked.length ? { kind: "group", id: asked[0]!.id, scope } : null;
+      : asked.length ? groupPair("", asked[0]!.id, args.all_bots).to : null;
     if (!to) return { ok: false, text: CANT_LINK };
     let from: LinkEnd = deps.facts.personalOwner(turn.botId) === me ? { kind: "person", id: me } : { kind: "bot", id: turn.botId };
     if (args.from_group) {
       const groups = named(args.from_group);
       if (groups.length > 1) return several(groups);
       if (!groups.length) return { ok: false, text: CANT_LINK };
-      from = { kind: "group", id: groups[0]!.id, scope: to.kind === "group" ? scope : "people" };
+      from = to.kind === "group" ? groupPair(groups[0]!.id, to.id, args.all_bots).from : { kind: "group", id: groups[0]!.id, scope: "people" };
     }
     const result = ops.request(me, {
       from, to, can: args.can ?? ["ask"], maxRounds: args.rounds ?? null,
@@ -256,10 +254,13 @@ export function createLinkTool(deps: LinkToolDeps) {
     return { ok: true, text: said() };
   }
 
-  /** Tells the other side of a change made outside a conversation (the web's pause, resume and undo): nothing of why. */
-  function announce(me: string, link: AgentLink, news: "paused" | "resumed" | "ended"): void {
+  /** Tells the other side of a change made outside a conversation (the web's): nothing of why. A yes that still waits
+   * for the admin is told as that. */
+  function announce(me: string, link: AgentLink, news: "invited" | "accepted" | "changed" | "paused" | "resumed" | "ended"): void {
     const name = nameFor(link, me);
-    for (const person of others(link, me)) deps.tell(person, news, news === "resumed" ? { name, can: link.can } : { name });
+    const said = news === "accepted" && link.state === "pending" ? "awaitingAdmin" : news;
+    const people = said === "invited" ? granters(link).filter((person) => person !== me) : others(link, me);
+    for (const person of people) deps.tell(person, said, said === "paused" || said === "ended" ? { name } : { name, can: link.can });
   }
 
   return {
