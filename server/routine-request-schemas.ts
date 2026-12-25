@@ -166,6 +166,7 @@ export const storedUndoSchema = z.object({
   schedule: storedScheduleSchema.optional(),
   appliedUpdatedAt: z.number().int().nonnegative().optional(),
   before: storedSnapshotSchema.optional(),
+  kept: z.literal(true).optional(),
   ownersBefore: z.boolean().optional(),
 }).strict();
 export const routineRequestCardDataSchema = z.object({

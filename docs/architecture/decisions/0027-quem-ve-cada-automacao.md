@@ -26,6 +26,11 @@ Rotina, webhook e evento de app têm um autor e agem por ele. Quem gerencia o bo
 6. Execuções continuam só do autor. Quem gerencia um bot sem ler as conversas dele pode criar automação e vê o resultado das próprias no acompanhamento.
 7. Forma nova de disparo entra com os mesmos três níveis. O canal de entrada fica como a [ADR 0020](0020-canal-de-entrada.md) o define.
 
+## Emenda de 2026-12-25
+
+- **Backup (Q803, decisão do usuário):** quem tem `server.manage` leva no backup de time o conteúdo de todas as rotinas dos bots exportados. É a exceção aos itens 3 e 5: a leitura acontece pelo arquivo, sem assumir. Webhooks e eventos de app seguem a mesma regra quando entrarem no backup (Q839). Na restauração cada uma volta ao autor, desligada.
+- **Desfazer:** desfazer uma mudança que tomou a automação de outra pessoa a devolve ao autor anterior. O servidor guarda o conteúdo anterior fora do cartão; isso não dá a quem desfaz leitura alguma.
+
 ## Alternativas
 
 - **Manter:** quem gerencia lê tudo. Simples, mas a instrução de qualquer processo fica legível a quem só administra.
