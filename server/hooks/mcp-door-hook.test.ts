@@ -84,4 +84,14 @@ describe("the door hook of a person's own MCP server", () => {
     expect((await run(d.url, call("mcp__other__read"))).code).toBe(2);
     expect(d.asked).toEqual([]);
   });
+
+  it("tells the door of a resource read from a guarded server, as a read, and stops it when the door cannot be told", async () => {
+    const d = await door(yes);
+    const read = (server: string) => ({ tool_name: "ReadMcpResourceTool", tool_input: { server, uri: "crm://notes" } });
+    expect((await run(d.url, read("crm"))).code).toBe(0);
+    expect(d.asked.map((one) => one.body)).toEqual([{ server: "crm", tool: "resources/read", arguments: {}, readOnlyHint: true }]);
+    expect((await run("http://127.0.0.1:1", read("crm"))).code).toBe(2);
+    // A server that is not the person's own is no business of the door.
+    expect((await run("http://127.0.0.1:1", read("agents"))).code).toBe(0);
+  });
 });
