@@ -28,7 +28,7 @@ import { SidebarThreadLabels, ThreadFoldChevron, useFillOnLabel } from "./Sideba
 import { RoomMark, StackedMascots } from "./StackedMascots";
 import { nextRename } from "@/lib/rename";
 import { MIN_QUERY } from "@/lib/search-hit";
-import { useDepartmentManageCheck, useDepartmentOpenCheck } from "@/lib/use-department-lead"; import { departmentRoomShown, mayOpenDepartmentRoom, openDepartmentRoom, SidebarDepartmentDialogs, TeamHubDefaultRow, type DefaultGroupRowDraw } from "./DefaultGroupRow"; import { ImportDialog, ShareTemplateDialog, TeamDialog, TeamLibraryPanel, TeamSettingsDialog } from "./lazy-screens";
+import { departmentRoomShown, mayOpenDepartmentRoom, openDepartmentRoom, SidebarDepartmentDialogs, TeamHubDefaultRow, type DefaultGroupRowDraw } from "./DefaultGroupRow"; import { ImportDialog, ShareTemplateDialog, TeamDialog, TeamLibraryPanel, TeamSettingsDialog } from "./lazy-screens";
 import { SidebarNewChatPanel } from "./SidebarNewChatPanel";
 import { openCommandPalette } from "./CommandPalette";
 import { RenameTitle } from "./RenameTitle";
@@ -894,7 +894,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const [newTeam, setNewTeam] = useState(false);
   const [teamMenu, setTeamMenu] = useState<{ name: string; x: number; y: number } | null>(null);
   const [teamSettings, setTeamSettings] = useState<string | null>(null);
-  const canManageBots = useCan("bots.manage") === true, canImportBots = useCan("bots.create") === true, canManageDepartment = useDepartmentManageCheck(), canOpenDepartment = useDepartmentOpenCheck();
+  const canManageBots = useCan("bots.manage") === true, canImportBots = useCan("bots.create") === true;
   const { showNewBot, showTemplateLibrary, canCustomizeNewBot } = useNewBotMenus();
   const teamMotion = useHeldMenuMotion(teamMenu);
   const teamMenuReturn = useRef<HTMLElement | null>(null);
@@ -1339,7 +1339,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                         listItem={BotListItem}
                       />
                     ) : sectionBotItems.map((bot) => <BotListItem key={bot.id} {...botRow(bot)} />)}
-                    {editable && !personal && canManageDepartment(editable) && layoutInteractive && !drops.naming(sectionName) && (!simple || sectionChiefItems.length + sectionGroupItems.length + sectionBotItems.length === 0) && (
+                    {editable && !personal && canManageBots && layoutInteractive && !drops.naming(sectionName) && (!simple || sectionChiefItems.length + sectionGroupItems.length + sectionBotItems.length === 0) && (
                       <button onClick={() => setMoveToTeam(editable)} aria-label={t(state.bots.some(bot => !bot.hidden && bot.section?.trim() === sectionName) ? "team.manageBotsIn" : "team.addBotsTo", { name: editable })}
                         className="mx-3 my-1 flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink">
                         <Plus size={13} /> {t(state.bots.some(bot => !bot.hidden && bot.section?.trim() === sectionName) ? "team.manageBots" : "team.addBots")}
@@ -1413,8 +1413,8 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             navigateThreadMenu(event);
           }}>
           <TeamMenuItems
-            folder={folderNameOf(teamMotion.value!.name) !== null} department={folderNameOf(teamMotion.value!.name) === null ? teamMotion.value!.name : undefined} onRead={closeTeamMenu} onGroupChat={folderNameOf(teamMotion.value!.name) === null && canOpenDepartment(teamMotion.value!.name) && mayOpenDepartmentRoom(state.bots, state.groups, teamMotion.value!.name) ? () => { closeTeamMenu(); void openDepartmentRoom(dispatch, teamMotion.value!.name, state.groups); if (phone) onClose?.(); } : undefined} onAddBots={folderNameOf(teamMotion.value!.name) === null && canManageDepartment(teamMotion.value!.name) ? () => { closeTeamMenu(); const name = teamMotion.value!.name; setMoveToTeam(name); } : undefined}
-            onManagePeople={folderNameOf(teamMotion.value!.name) === null && canManageDepartment(teamMotion.value!.name) ? () => { closeTeamMenu(); setPeopleDepartment(teamMotion.value!.name); } : undefined}
+            folder={folderNameOf(teamMotion.value!.name) !== null} department={folderNameOf(teamMotion.value!.name) === null ? teamMotion.value!.name : undefined} onRead={closeTeamMenu} onGroupChat={folderNameOf(teamMotion.value!.name) === null && canManageBots && mayOpenDepartmentRoom(state.bots, state.groups, teamMotion.value!.name) ? () => { closeTeamMenu(); void openDepartmentRoom(dispatch, teamMotion.value!.name, state.groups); if (phone) onClose?.(); } : undefined} onAddBots={folderNameOf(teamMotion.value!.name) === null && canManageBots ? () => { closeTeamMenu(); const name = teamMotion.value!.name; setMoveToTeam(name); } : undefined}
+            onManagePeople={folderNameOf(teamMotion.value!.name) === null && canManageBots ? () => { closeTeamMenu(); setPeopleDepartment(teamMotion.value!.name); } : undefined}
             onMoveUp={phone && sections.interactive ? () => { layout.header(userSectionId(teamMotion.value!.name)).onMove(-1); } : undefined}
             onMoveDown={phone && sections.interactive ? () => { layout.header(userSectionId(teamMotion.value!.name)).onMove(1); } : undefined}
             onRename={canManageBots || folderNameOf(teamMotion.value!.name) !== null ? () => { closeTeamMenu(); (advanced && folderNameOf(teamMotion.value!.name) === null ? setRenameTeam : botDrag.startRename)(teamMotion.value!.name); } : undefined}

@@ -25,7 +25,6 @@ import { useOrgView } from "@/lib/use-org-view";
 import { useOpenTreeBot } from "./SidebarGroups";
 import { AgentLinksDialog } from "./agent-links/AgentLinks";
 import { useIdentity } from "@/identity/use-identity";
-import { useDepartmentManageCheck } from "@/lib/use-department-lead";
 import { DepartmentDefaultsDialog } from "./DepartmentDefaultsDialog";
 import { DepartmentPeopleDialog } from "./DepartmentPeopleDialog";
 import { InterDepartmentDialog, REACH_LABEL } from "./InterDepartmentDialog";
@@ -292,7 +291,7 @@ export function TeamMapPage() {
     selectedId: store.selectedId,
     settingsOpen: store.settingsOpen,
   }), sameFields);
-  const admin = useCan("bots.manage"), canManageSection = useDepartmentManageCheck();
+  const admin = useCan("bots.manage");
   const [snapshot, setSnapshot] = useState<TeamMapSnapshot>(EMPTY_TEAM_MAP_SNAPSHOT);
   const [error, setError] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
@@ -452,7 +451,6 @@ export function TeamMapPage() {
         onEditTeam={(section, rename) => setTeamEditor({ section, rename })}
         onPeople={(section) => setPeopleEditor(section)}
         onDefaults={(section) => setDefaultsEditor(section)}
-        leads={canManageSection}
         onDeleteTeam={setDeletingTeam}
         isEmpty={(key) => ![...state.bots, ...state.groups].some((record) => record.section?.trim() === key)} />
       {chatBots.length > 0 && <MapComposer bots={chatBots} teams={composerTeams} onTagged={setTaggedBotIds} onSent={acknowledgeSent} />}

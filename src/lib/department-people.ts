@@ -62,30 +62,3 @@ export function withChange(people: readonly DepartmentPerson[], key: string, cha
     return { ...rest, ...(role ? { role } : {}), ...(lead ? { lead: true } : {}) };
   });
 }
-
-/** Whether this address is on a department's people list, a Lead or not. */
-export function onDepartmentList(people: readonly DepartmentPerson[] | undefined, email: string | null | undefined): boolean {
-  const address = addressOf(email ?? undefined);
-  return Boolean(address && people?.some((person) => addressOf(person.email) === address));
-}
-
-/** Whether this address is a Lead on a department's people list: a Lead manages those people and the brief. */
-export function leadsDepartment(people: readonly DepartmentPerson[] | undefined, email: string | null | undefined): boolean {
-  const address = addressOf(email ?? undefined);
-  return Boolean(address && people?.some((person) => person.lead === true && addressOf(person.email) === address));
-}
-
-/** Named departments whose member roster includes this email address. */
-export function departmentsForEmail(
-  meta: { members?: Record<string, readonly DepartmentPerson[]> } | null | undefined,
-  email: string | null | undefined,
-): string[] {
-  const address = addressOf(email ?? undefined);
-  if (!address || !meta?.members) return [];
-  const out: string[] = [];
-  for (const [section, people] of Object.entries(meta.members)) {
-    if (!section.trim()) continue;
-    if (people.some((person) => addressOf(person.email) === address)) out.push(section);
-  }
-  return out;
-}

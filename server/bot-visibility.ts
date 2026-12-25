@@ -224,8 +224,6 @@ export interface DepartmentRule {
   audience(bot: VisibilityBot): BotVisibility;
   /** What the bot's department gives this address: none, chat, or edit for a Lead. */
   level(bot: VisibilityBot, email: string | undefined, person?: string): BotAccessLevel;
-  /** Whether this address is on the department's list. */
-  member(email: string | undefined, section: string | undefined): boolean;
   /** Whether the bot's department gives it to anyone but whoever looks after it. */
   shares(bot: VisibilityBot): boolean;
   /** Whether individual people outside the bot's department were also added to it. */
@@ -366,7 +364,7 @@ export class VisibleSet {
     // "Everyone" with no bot everyone sees is a room for people alone; any other room without a bot it knows stays hidden.
     if (members.length === 0 ? group.defaultKind !== "team" || group.memberIds.length > 0 : !memberMatch) return false;
     // A department's own group is its people's: they see every bot in it, whatever the room's older floor says.
-    return viewerSees(this.viewer, group.audienceFloor) || (group.defaultKind === "department" && this.department?.member(this.viewer.email, group.section) === true);
+    return viewerSees(this.viewer, group.audienceFloor);
   }
 
   /** A conversation's unread mark and read line as this viewer read it; the task as it is where everyone reads alike. */

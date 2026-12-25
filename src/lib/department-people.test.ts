@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { DepartmentPerson } from "../../shared/departments";
-import { departmentsForEmail, leadsDepartment, nameFromEmail, onDepartmentList, personForEmail, suggestPeople, withChange, withoutPerson, withPerson } from "./department-people";
+import { nameFromEmail, personForEmail, suggestPeople, withChange, withoutPerson, withPerson } from "./department-people";
 
 const MEMBERS = [{ email: "Maya@Example.com", name: "Maya Chen" }, { email: "leo@example.com", name: "Leo Okafor" }];
 const SAVED: DepartmentPerson[] = [
@@ -36,31 +36,8 @@ describe("a department's people dialog", () => {
     expect(withChange(SAVED, "person:priya-agency", { role: "" })[1]).toEqual({ id: "person:priya-agency", name: "Priya (agency)" });
   });
 
-  it("knows a Lead by their address", () => {
-    expect(leadsDepartment(SAVED, " MAYA@example.com ")).toBe(true);
-    expect(leadsDepartment(SAVED, "sam@elsewhere.example")).toBe(false);
-    expect(leadsDepartment(SAVED, null)).toBe(false);
-    expect(leadsDepartment(undefined, "maya@example.com")).toBe(false);
-  });
 
-  it("lists every department an email is assigned to", () => {
-    expect(departmentsForEmail({
-      members: {
-        Sales: [{ id: "maya@example.com", name: "Maya", email: "maya@example.com" }],
-        Support: [{ id: "leo@example.com", name: "Leo", email: "leo@example.com" }],
-        Design: [{ id: "maya@example.com", name: "Maya", email: "MAYA@Example.com" }],
-      },
-    }, "maya@example.com")).toEqual(["Sales", "Design"]);
-    expect(departmentsForEmail(undefined, "maya@example.com")).toEqual([]);
-  });
 });
 
 describe("who is on a department's list", () => {
-  it("counts every listed address, a Lead or not, and nobody else", () => {
-    expect(onDepartmentList(SAVED, " MAYA@example.com ")).toBe(true);
-    expect(onDepartmentList(SAVED, "sam@elsewhere.example")).toBe(true);
-    expect(onDepartmentList(SAVED, "leo@example.com")).toBe(false);
-    expect(onDepartmentList(undefined, "maya@example.com")).toBe(false);
-    expect(onDepartmentList(SAVED, null)).toBe(false);
-  });
 });
