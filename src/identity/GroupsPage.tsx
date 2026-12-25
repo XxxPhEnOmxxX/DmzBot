@@ -17,6 +17,7 @@ import { GroupComputer } from "./GroupComputer";
 import { GroupContext } from "./GroupContext";
 import { GroupMemory } from "./GroupMemory";
 import { GroupPause } from "./GroupPause";
+import { GroupResources } from "./GroupResources";
 import { GroupSkills } from "./GroupSkills";
 import { GroupTemplate } from "./GroupTemplate";
 import { GroupDefaults } from "./GroupDefaults";
@@ -241,6 +242,8 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
     {unit && <GroupBots view={view} unit={unit} onChanged={onChanged} />}
 
     {unit && <GroupCoordinator view={view} unit={unit} onChanged={onChanged} />}
+
+    {unit && <GroupResources key={`resources-${unit.id}`} units={view.units} unit={unit} />}
 
     {unit?.manages && <GroupContext key={unit.id} unitId={unit.id} />}
     {unit?.manages && <GroupPause key={`pause-${unit.id}`} unitId={unit.id} />}

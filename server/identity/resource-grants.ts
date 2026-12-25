@@ -166,6 +166,11 @@ export function createResourceGrants(db: DatabaseSync, now: () => number = Date.
     groups(): string[] {
       return [...new Set(list().flatMap((row) => (row.target.startsWith("group:") ? [row.target.slice("group:".length)] : [])))];
     },
+    /** The bots that get `resource` through a group they are in. */
+    through(resource: ResourceKey): string[] {
+      const targets = new Set(list(resource).map((row) => row.target));
+      return groups ? groups.botIds().filter((botId) => groups!.lineOf(botId).some((id) => targets.has(groupTarget(id)))) : [];
+    },
     /** For an archived group. */
     forgetGroup(groupId: string, actor: string): void {
       commit(actor, {}, (changes) => {

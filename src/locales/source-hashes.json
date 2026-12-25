@@ -11240,7 +11240,17 @@
       "audit.event.agents.resource-granted.group": "88303e88a90f5d92a25841778973315df2dbe9353a323ecf4a455e5d0bf704f7",
       "audit.event.agents.resource-revoked.group": "a4e898e1ac08e20398a0c0e9d8fb33641e2d88c2809fba4ea7d176fcec7afa26",
       "server.org.botGains": "7a55819ad0db6f4344c5bc2cc8b1dcf44412825c791d1fe0dc5beaddaeca4fa0",
-      "server.mcp.card.group": "d11b8a36b8c0e41bd9cb50a3e0902426db611776600e78bf3586c700b66ab0e6"
+      "server.mcp.card.group": "d11b8a36b8c0e41bd9cb50a3e0902426db611776600e78bf3586c700b66ab0e6",
+      "org.bots.gains": "7a55819ad0db6f4344c5bc2cc8b1dcf44412825c791d1fe0dc5beaddaeca4fa0",
+      "org.resources.title": "c5e47b9dd507424b64129f48a5c2b7b2612d0977eb0d3b334535e679c43bf1f2",
+      "org.resources.hint": "79142d7655926fefa5da4e6400f490e4fb5dce5affa43072dfebb0d1570bdf29",
+      "org.resources.none": "c8e3acd9133085864885f05fa30c867a4712db5a6edc8d3b893e1b5b520cfe12",
+      "org.resources.from": "fe25493f12729f804ac708a73af91c17a6cf97dd4c9f3fe38574fb6bb8a611c1",
+      "org.resources.app": "2bbd1ec2197d09c25bbe09ee11f1d6e7d84e3bc37acf4f57478ec1133a9ed6d0",
+      "org.resources.server": "d938c8168e3acbba8c9bc7f55dfec4cc5a3cd2a5891778b6605112f43167c8dd",
+      "release.theseAndGroups": "109dd4a7273e458e153d6a488615022a35c97cd6331ca63bce6d27d912312d69",
+      "release.usedByGroup": "ca2cf270ee141795cc1e983a6a365110a6aec794acc311725da1f9bafa6a1b87",
+      "release.usedByMixed": "738fefd01506009fb1e8e58261b60003cd5cace1c78938ffd40cf3c50d39687d"
     }
   }
 }
