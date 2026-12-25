@@ -35,6 +35,11 @@ export function configureUnitAccess(next: UnitAccessSource | null): void {
 /** The structure as it is now; null before the server set it. */
 export const unitStructure = () => source?.read() ?? null;
 
+/** Whether this bot is the coordinator of the group it is in. */
+export function coordinatesGroup(bot: { id?: string; unitId?: string; hidden?: boolean }): boolean {
+  return !bot.hidden && Boolean(bot.unitId) && source?.read().coordinators?.get(bot.unitId!) === bot.id;
+}
+
 /** The name of a group that is there now; null otherwise. */
 export function unitName(unitId: string): string | null {
   const unit = source?.read().units.get(unitId);
