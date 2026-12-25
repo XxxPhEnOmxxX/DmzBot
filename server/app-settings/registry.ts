@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { credentialIsConfigured, CREDENTIAL_TARGETS, PROVIDER_CREDENTIAL_TARGETS, type CredentialConfig, type CredentialTargetId } from "../../shared/credential-request.ts";
 import { COMPOSER_BUTTONS, WINDOW_PREFS, type WindowPrefId } from "../../shared/app-settings.ts";
+import { botBox } from "../bot-box/box.ts";
 import { adminActorScope, appendAdminAction, botAuditSnapshot, botChangeRows, namedBotFields, scopedPerson } from "../admin-activity.ts";
 import { defaultBotThreads, MAX_CONCURRENT_BOT_THREADS } from "../bot-thread-limits.ts";
 import { isClaudeBedrock } from "../claude-bedrock.ts";
@@ -373,9 +374,18 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       "members", ["people", "members", "invite", "roles", "admins", "sign in access"], () => "managed in Settings"),
     ownerOnly("remote.domain", "Custom domain", "The web address this self-hosted server answers on. Changing it can cut off the address the person is using right now.", "domain",
       ["domain", "custom domain", "dns", "public url"], () => cfg().customDomain ?? ""),
+    ownerOnly("server.botSandbox", "Bots' sandbox", "Whether bots' own programs run isolated from the server's settings and keys, and why not. Only whoever runs the server switches it, with DMZ_BOT_BOX.",
+      "page:overview", ["sandbox", "isolation", "bot box", "bubblewrap"], botSandboxValue),
   ];
 
   return [...safe, ...providers, engines, ...botEntries(deps, writable), ...pictureEntries(deps, writable), ...configEntries(deps, writable), ...windowEntries(windowPref, (id) => deps.window.read(id)), ...orgEntries(writable), ...(deps.network ? networkEntries(deps.network, writable) : []), ...(deps.externalAgents ? externalAgentEntries(deps.externalAgents, writable) : []), ...secret, ...owner];
+}
+
+function botSandboxValue(): string {
+  const status = botBox.sandboxStatus();
+  if (!status) return "not reported on this server";
+  if (status.state === "off") return "off (DMZ_BOT_BOX=0): bots can read this server's settings and keys";
+  return status.state === "on" ? "on" : `refusing (${status.reason}): bots' own programs are not run`;
 }
 
 export function findSettings(entries: readonly SettingEntry[], query: string, limit = 8): SettingEntry[] {

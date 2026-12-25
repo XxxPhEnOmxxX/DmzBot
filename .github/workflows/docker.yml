@@ -161,8 +161,8 @@ jobs:
           grep -q error <<<"$(body -X POST $H/hooks/wh_nope)"                      # hooks reach the receiver's socket again
           docker compose -f deploy/docker-compose.yml down -v
       - name: The bots' sandbox in the server image, on a stock host and on a host prepared by deploy/box
-        # A stock Docker host does not let a container build the sandbox: the image then runs as before and says so, and
-        # with DMZ_BOT_BOX=required (the installer's compose.box.yaml) it refuses bots' commands instead. On a host
+        # A stock Docker host does not let a container build the sandbox: the server starts and refuses bots' commands,
+        # with no variable as with DMZ_BOT_BOX=required (the installer's compose.box.yaml). On a host
         # prepared with deploy/box/prepare-host.sh, with compose.box.yaml's four security settings, the real box runs: one
         # command confined as a bot's turn is, in the server's own layout, cannot read a file in the server's data folder
         # or reach the host's Docker socket mounted into the server's container, while the server itself can (the controls).
@@ -182,11 +182,11 @@ jobs:
           }
           engines() { docker exec "$1" curl -sf http://127.0.0.1:8799/api/health/engines; }
 
-          # A stock host, the image as published: the server starts as before, the box is off, and the log says why.
+          # A stock host, the image as published: the server starts, refuses every bot's command, and the log says why.
           docker run -d --name dmz-stock -e DMZ_PUBLIC_URL=https://dmz.example.test dmzbot:ci >/dev/null
           healthy dmz-stock
-          docker logs dmz-stock 2>&1 | grep -F "bot box: off (userns-refused): bots run beside the server"
-          jq -e '.sandbox == null' <<<"$(engines dmz-stock)"
+          docker logs dmz-stock 2>&1 | grep -F "bot box: it could not start (userns-refused)"
+          jq -e '.engines == 0 and .sandbox == "refusing"' <<<"$(engines dmz-stock)"
           docker stop -t 30 dmz-stock >/dev/null && docker rm dmz-stock >/dev/null
 
           # A stock host told the box is required: the server starts, refuses every bot's command, and counts no engine.

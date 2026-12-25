@@ -14,7 +14,7 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-provedores-pelo-b
 | F11, ferramenta do agente | na `main` | #422 | 2026-12-25 |
 | F2b, proteger `providers/` | na `main` | #450 | 2026-12-25 |
 | Provas E2 e E1 | programas entregues; quem roda é o usuário; sem resultado | | |
-| F6, caixa obrigatória | por fazer | | |
+| F6, caixa obrigatória | entregue ao orquestrador; entra na junção | | |
 | F7, IA recusada visível | por fazer | | |
 | F8, Claude por token | motor preparado (`dev/2026-12-14-27-f8`); faltam rota e tela; não entra sem a E2 | | |
 | F9, plano ChatGPT | espera a E1 | | |

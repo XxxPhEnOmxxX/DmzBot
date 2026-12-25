@@ -100,6 +100,8 @@ export interface DeclaredCredential extends ProviderDeclaration {
   name: string;
   /** The key saved for `sentTo`, the destination the grant sends to (provider-credential-store.ts `current`). */
   current(sentTo: ProviderDeclaration): Promise<string | null>;
+  /** The provider's status for one request (broker.ts `answered`). */
+  answered?(status: number, threadId: string): void;
 }
 
 /** A declared provider's grant name, in the broker's address and in an engine's settings: one per instance, since
@@ -121,8 +123,8 @@ export function declaredRewrite(env: Record<string, string>, declared: readonly 
     taken.add(one.name);
     const upstream = usableUpstream(one.baseUrl, "");
     if (!upstream) throw new Error(`The address declared for ${one.keyEnv} is not one the broker can use.`);
-    const { name: _name, current, ...sentTo } = one;
-    grants[one.name] = { upstream, headers: {}, header: one.header.toLowerCase(), current: () => current(sentTo), ...(one.internal ? { internal: internalTarget(new URL(upstream)) } : {}) };
+    const { name: _name, current, answered, ...sentTo } = one;
+    grants[one.name] = { upstream, headers: {}, header: one.header.toLowerCase(), current: () => current(sentTo), ...(answered ? { answered } : {}), ...(one.internal ? { internal: internalTarget(new URL(upstream)) } : {}) };
     out[one.keyEnv] = token;
     if (one.baseUrlEnv) out[one.baseUrlEnv] = brokerUrl(port, token, one.name);
   }

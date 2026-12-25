@@ -112,7 +112,7 @@ test("offers Copilot models' efforts through OpenCode 2 and sends each turn's ch
     HERMES_HOME: join(dataDir, ".hermes"),
     TEMP: join(dataDir, "tmp"), TMP: join(dataDir, "tmp"), TMPDIR: join(dataDir, "tmp"),
     DMZ_PORT: new URL(url).port, DMZ_WEBHOOK_PORT: String(Number(new URL(url).port) + 1),
-    PATH: dirname(process.execPath), FAKE_CLAUDE_MODE: "happy",
+    PATH: dirname(process.execPath), FAKE_CLAUDE_MODE: "happy", DMZ_BOT_BOX: "0",
   };
   for (const key of ["SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "LANG", "LC_ALL", "TZ"]) {
     if (process.env[key]) isolatedEnv[key] = process.env[key];

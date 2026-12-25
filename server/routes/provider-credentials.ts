@@ -23,6 +23,8 @@ export interface ProviderCredentialDeps {
   port: number;
   /** How an internal address' name is looked up. */
   resolve(host: string): Promise<ReadonlyArray<{ address: string }>>;
+  /** Told of a key saved or removed, of a destination declared with no key lost, and of an instance removed. */
+  refusals?: { credentialChanged(instanceId: string): void; declared(instanceId: string): void; forgotten(instanceId: string): void };
 }
 
 export interface ProviderCredentialHost {
@@ -65,6 +67,7 @@ const audited = (baseUrl: string) => {
 export function forgetProviderCredentials(deps: ProviderCredentialDeps | undefined, auth: RequestAuth, instanceId: string, entry: InstanceConfigMap[string]): void {
   if (!deps) return;
   deps.store.remove(instanceId);
+  deps.refusals?.forgotten(instanceId);
   const declaration = declaredProvider(entry)?.declaration;
   if (declaration?.internal) deps.record({ actor: actorOf(auth) ?? "system", event: "agents.internal-endpoint-removed", details: { resource: instanceId, address: audited(declaration.baseUrl) } });
 }
@@ -109,6 +112,7 @@ export async function providerCredentialRoute(ctx: RouteContext, deps: ProviderC
     if (method === "DELETE") {
       if (deps.store.remove(instanceId)) {
         record("agents.provider-key-removed");
+        deps.refusals?.credentialChanged(instanceId);
         host.changed();
       }
       return json(res, 200, { state: "missing" });
@@ -118,6 +122,7 @@ export async function providerCredentialRoute(ctx: RouteContext, deps: ProviderC
     if (!declared.declaration) return json(res, 409, { error: "Declare the provider's address before saving its key." });
     deps.store.set(instanceId, parsed.data.secret, declared.declaration);
     record("agents.provider-key-saved");
+    deps.refusals?.credentialChanged(instanceId);
     host.changed();
     return json(res, 200, { state: "configured" });
   }
@@ -150,6 +155,8 @@ export async function providerCredentialRoute(ctx: RouteContext, deps: ProviderC
     const internalBefore = before?.internal ? audited(before.baseUrl) : null, internalNow = next?.internal ? audited(next.baseUrl) : null;
     if (internalBefore && internalBefore !== internalNow) record("agents.internal-endpoint-removed", { address: internalBefore });
     if (internalNow && internalNow !== internalBefore) record("agents.internal-endpoint-declared", { address: internalNow });
+    if (removed) deps.refusals?.credentialChanged(instanceId);
+    else deps.refusals?.declared(instanceId);
     host.changed();
     return json(res, 200, { ...(next ? { declaration: next } : {}), credential: { state: deps.store.state(instanceId, next) }, credentialRemoved: removed });
   } finally {
