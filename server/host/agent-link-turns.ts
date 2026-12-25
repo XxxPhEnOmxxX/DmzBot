@@ -12,6 +12,7 @@ import type { PeopleDirectory } from "../identity/people-directory.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { linkFacts, type LinkFactsDeps } from "./agent-link-facts.ts";
+import { createLinkTurnFolders } from "./agent-link-folder.ts";
 
 export interface LinkTurnsHostDeps {
   dataDir: string;
@@ -30,7 +31,16 @@ export interface LinkTurnsHostDeps {
   org: LinkFactsDeps["org"];
 }
 
-export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurns {
+export interface LinkTurnsHost extends LinkTurns {
+  /** The new folder of the attended turn about to start (agent-link-folder.ts), to be filled before the engine starts;
+   * null outside a link's conversation. */
+  openFolder(threadId: string, workspace: string | undefined): string | null;
+  folder(threadId: string): string | null;
+  closeFolder(threadId: string): void;
+}
+
+export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
+  const folders = createLinkTurnFolders(deps.dataDir);
   const facts = linkFacts({ people: deps.people, bot: (id) => deps.store.bot(id), manages: deps.manages, org: deps.org, appHeld: deps.appHeld });
   const turns = createLinkTurns({
     tasks: (botId) => deps.store.tasks(botId),
@@ -69,5 +79,9 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurns {
     memoryOf: (botId, person) => loadMemory(layerId(botId, memberAudience(person)))?.text ?? null,
   });
   deps.mandates.registerLinkSource(turns.mandateSource);
-  return turns;
+  return Object.assign(turns, {
+    openFolder: (threadId: string, workspace: string | undefined) => (workspace && turns.confines(threadId) ? folders.open(threadId, workspace) : null),
+    folder: folders.of,
+    closeFolder: folders.close,
+  });
 }
