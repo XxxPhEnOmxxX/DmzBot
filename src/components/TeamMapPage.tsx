@@ -306,7 +306,6 @@ export function TeamMapPage() {
   const asGroups = view === "groups" && !!org?.units.length;
   const openTreeBot = useOpenTreeBot();
   const reach = state.departmentMeta.coordination.reach ?? "open", coordinationSet = reach !== "open" || state.departmentMeta.coordination.enabled;
-  const mapCoordination = useMemo(() => ({ ...state.departmentMeta.coordination, reach }), [state.departmentMeta.coordination, reach]);
   const [deletingTeam, setDeletingTeam] = useState<string | null>(null);
   const [computersOpen, setComputersOpen] = useState(false);
   const [createComputerRequest, setCreateComputerRequest] = useState(0);
@@ -434,7 +433,7 @@ export function TeamMapPage() {
       {asGroups ? <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3"><div className="max-w-xl">
         <GroupTree nodes={orgTree(org!.units, bots)} label={t("canvas.view.groups")} onOpen={openTreeBot} />
       </div></div> : <>
-      <TeamCanvas sections={sections} edges={edges} coordination={mapCoordination} canManage={admin === true} onMove={requestMove} taggedBotIds={taggedBotIds} browsingSites={browsingSites} sent={sent} bottomInset={chatBots.length ? 96 : 0}
+      <TeamCanvas sections={sections} edges={edges} canManage={admin === true} onMove={requestMove} taggedBotIds={taggedBotIds} browsingSites={browsingSites} sent={sent} bottomInset={chatBots.length ? 96 : 0}
         settling={!computersChoiceLoaded || (showComputers && !mapComputers.answered)}
         connectedBotIds={state.settingsOpen ? edges.flatMap((edge) => edge.sourceBotId === state.selectedId ? [edge.targetBotId] : edge.targetBotId === state.selectedId ? [edge.sourceBotId] : []) : []}
         onComputer={(bot) => openBotSettings(dispatch, "access", { botId: bot.id })}
