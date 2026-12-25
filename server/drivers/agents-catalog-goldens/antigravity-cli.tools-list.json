@@ -1253,7 +1253,8 @@
               "update",
               "pause",
               "resume",
-              "run_now"
+              "run_now",
+              "take"
             ]
           },
           "trigger_id": {

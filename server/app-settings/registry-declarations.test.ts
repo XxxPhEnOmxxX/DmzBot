@@ -180,12 +180,11 @@ describe("declaring an AI's provider by asking", () => {
     expect(store.state("qwen", declaration("qwen") as never)).toBe("configured");
   });
 
-  // Needs the administrator's list for providers (branch dev/2026-12-14-27-provedor-pela-lista): turn on once it is in main.
-  it.skip("asks the route for an internal address, and relays that it is not released", async () => {
+  it("asks the route for an internal address, and relays that it is not released", async () => {
     const { set, declaration } = fixture();
     const reply = await set(declare({ baseUrl: "https://10.1.2.3/v1", internal: true }));
     expect(reply.status).toBe(409);
-    expect(String(reply.body.error)).toContain("Released internal addresses");
+    expect(String(reply.body.error)).toContain("Released internal addresses, under AI providers");
     expect(declaration("qwen")).toBeUndefined();
   });
 });

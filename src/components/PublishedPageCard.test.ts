@@ -11,6 +11,9 @@ vi.mock("@/state/store", async () => {
   const { createContext } = await import("react");
   return { StoreContext: createContext(null), useStore: () => ({ state: {}, dispatch }), api: (path: string, init?: RequestInit) => api(path, init) };
 });
+const linkStatus = vi.fn(async (_path: string): Promise<unknown> => { throw new Error("Not found."); });
+vi.mock("@/state/api", async (original) => ({ ...await original<typeof import("@/state/api")>(), api: (path: string) => linkStatus(path) }));
+vi.mock("@/lib/use-permission", () => ({ useCan: () => true }));
 const openExternalLink = vi.fn(async (_url: string) => {});
 vi.mock("@/lib/app-links", () => ({ openExternalLink: (url: string) => openExternalLink(url) }));
 import { StoreContext } from "@/state/store";
@@ -53,11 +56,22 @@ describe("a published page's card", () => {
   });
 
   it("marks the page as only you", () => {
-    const { container, root } = render(page({ ...live.publishedPage!, visibility: "owner" }));
+    const { container, root } = render(live);
     try {
       expect(container.textContent).toContain("Bake sale");
       expect(container.querySelector("[data-page-owner-only]")?.textContent).toBe("Only you");
       expect(buttons(container).map((button) => button.textContent)).toEqual(["Copy link", "Open", "Unpublish"]);
+    } finally { root.unmount(); }
+  });
+
+  it("carries the page's public link for its person, and no longer says only you once anyone may open it", async () => {
+    linkStatus.mockResolvedValue({ enabled: true, validity: { days: [30], defaultDays: 30, maxDays: null },
+      link: { pageId: "abcdefghijklmnopqrstuvwxyz", state: "public", title: "Bake sale", path: "/p/AAAAAAAAAAAAAAAAAAAAAA/", expiresAt: null, visits: 0 } });
+    const { container, root } = render(live);
+    try {
+      await vi.waitFor(() => expect(container.textContent).toContain("Public, with no end date"));
+      expect(linkStatus).toHaveBeenCalledWith("/api/public-links/abcdefghijklmnopqrstuvwxyz");
+      expect(container.querySelector("[data-page-owner-only]")).toBeNull();
     } finally { root.unmount(); }
   });
 
@@ -66,6 +80,7 @@ describe("a published page's card", () => {
     try {
       expect(container.textContent).toContain("Unpublished. The link no longer opens.");
       expect(container.querySelectorAll("button")).toHaveLength(0);
+      expect(linkStatus).not.toHaveBeenCalled();
     } finally { root.unmount(); }
   });
 });

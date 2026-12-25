@@ -98,7 +98,7 @@ describe("saved apps on the apps page", () => {
   it("says how to get one when nothing is saved, above the published apps", async () => {
     saved = [];
     published = [{ id: "page-a", source: "page", title: "Bakery", url: "https://abcdefghijklmnopqrstuvwxyz.dmzbot-pages.example/", bot: { id: "mira", name: "Mira" },
-      threadId: "main", publishedAt: NOW, access: "link", canDelete: true }];
+      threadId: "main", publishedAt: NOW, access: "owner", canDelete: true }];
     await show();
     const headings = [...host.querySelectorAll("h2")].map((heading) => heading.textContent);
     expect(headings.slice(0, 2)).toEqual(["On this computer", "Published"]);

@@ -152,6 +152,23 @@ describe("changing an automation that is someone else's", () => {
     expect(webhooks.update(made().id, { prompt: "Something else." }, ana)).toMatchObject({ createdBy: ANA });
   });
 
+  it("passes to whoever takes it over, changing nothing else, and never on a bot's own say", () => {
+    const { editors, homes, routines, webhooks, mine, made } = team();
+    const routine = mine(), trigger = made(), take = { person: ANA, take: true as const };
+    expect(routines.update(routine.id, {}, undefined, take)).toMatchObject({ createdBy: ANA, enabled: true, prompt: routine.prompt });
+    expect(webhooks.update(trigger.id, {}, take)).toMatchObject({ createdBy: ANA, enabled: true, prompt: trigger.prompt });
+    const off = mine();
+    routines.update(off.id, { enabled: false }, undefined, { person: DIEGO });
+    expect(routines.update(off.id, {}, undefined, take)).toMatchObject({ createdBy: ANA, enabled: false });
+    const theirs = mine();
+    homes.set(theirs.id, DIEGO);
+    expect(() => routines.update(theirs.id, {}, undefined, take)).toThrow(/author/);
+    homes.delete(theirs.id);
+    editors.delete(ANA);
+    expect(() => routines.update(theirs.id, {}, undefined, take)).toThrow(/author/);
+    expect(routines.listRoutines().find((one) => one.id === theirs.id)).toMatchObject({ createdBy: DIEGO });
+  });
+
   it("is refused, and nothing changes, without the permission or the bot", () => {
     const { held, editors, routines, webhooks, mine, made } = team();
     const routine = mine(), trigger = made();

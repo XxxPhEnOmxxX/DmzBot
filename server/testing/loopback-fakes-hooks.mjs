@@ -26,8 +26,13 @@ registerHooks({
         const at = new URL(input instanceof Request ? input.url : String(input));
         return at.hostname === "127.0.0.1" && ports().includes(at.port) ? globalThis.fetch(input, init) : real.safeFetch(input, init);
       };
-      // A connector's own fetch (the managed Postiz) is the real one; any other name goes through the hole above.
-      export const connectorFetch = (connector) => connector ? real.connectorFetch(connector) : serverFetch();
+      // The managed Postiz' own fetch (\`apps\`) is the real one. A company MCP server's requests carry an \`mcp\` connector
+      // and, at a listed port, go through the hole above like any other.
+      export const connectorFetch = (connector) => !connector ? serverFetch() : (input, init) => {
+        const at = new URL(input instanceof Request ? input.url : String(input));
+        return connector.use === "mcp" && at.hostname === "127.0.0.1" && ports().includes(at.port)
+          ? globalThis.fetch(input, init) : real.connectorFetch(connector)(input, init);
+      };
     ` };
   },
 });
