@@ -10236,6 +10236,7 @@
   "team.coordination.linksAll": "Todas as equipes podem coordenar entre si",
   "team.coordination.linksCustom": "Só os pares de equipes escolhidos",
   "team.coordination.syncTitle": "Criar um grupo de sincronização entre equipes",
+  "team.coordination.unreadBot": "Você não lê as conversas de um bot daqui.",
   "team.coordination.syncIntro": "Escolha duas ou mais equipes para abrir uma conversa em grupo com os bots delas.",
   "team.coordination.syncNamePlaceholder": "Nome do grupo (opcional)",
   "team.coordination.syncCreate": "Criar grupo de sincronização",

@@ -91,16 +91,18 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       onSelect: () => dispatch({ type: "toggleComputer" }),
     },
   ] : [];
+  // A bot this person cannot talk to and that shows no message has nothing to search, copy or download.
+  const readable = canChat(profile) || hasMessages;
   const items: SidebarMenuItem[] = [
     ...phoneItems,
-    {
+    ...(readable ? [{
       key: "find",
       label: t("chat.find"),
       icon: <Search size={16} />,
       active: findOpen,
       trailing: <ShortcutHint id="find-conversation" />,
       onSelect: () => requestChatFind(bot.threadId),
-    },
+    } satisfies SidebarMenuItem] : []),
     ...phoneScreen,
     ...(showThreads || !canChat(profile) ? [] : [{
       key: "new-thread",
@@ -154,7 +156,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       onSelect: () => threadRowActions(profile.id, dispatch).onSetMain({ threadId: bot.threadId }),
     } satisfies SidebarMenuItem] : []),
     ...shareItems,
-    {
+    ...(readable ? [{
       key: "copy",
       heading: t("chat.export.heading"),
       separatorBefore: true,
@@ -176,7 +178,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
         if (typeof content === "string") save(content);
         else void content.then(save).catch((cause) => dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }));
       },
-    },
+    } satisfies SidebarMenuItem] : []),
     ...(usage ? [{
       key: "usage",
       label: t("chat.usage.menu"),

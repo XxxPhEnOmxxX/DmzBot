@@ -14,6 +14,7 @@ import {
   type TeamMapEdge,
   type TeamMapSnapshot,
 } from "@/lib/team-map";
+import { canChat } from "@/lib/can-chat";
 import { cn } from "@/lib/cn";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { TeamCanvas } from "./TeamCanvas";
@@ -328,7 +329,9 @@ export function TeamMapPage() {
     sentTimer.current = window.setTimeout(() => setSent(null), SENT_HIGHLIGHT_MS);
   }, []);
   useEffect(() => () => window.clearTimeout(sentTimer.current), []);
-  const composerTeams = useMemo(() => sections.map((section) => ({ key: section.key, name: section.name, count: section.chiefs.length + section.members.length })), [sections]);
+  // The composer writes, so it offers and counts only the bots this person may talk to; the cards show them all.
+  const chatBots = useMemo(() => bots.filter(canChat), [bots]);
+  const composerTeams = useMemo(() => sections.map((section) => ({ key: section.key, name: section.name, count: [...section.chiefs, ...section.members].filter(canChat).length })), [sections]);
 
   // `background`: the 3-second poll, which never wakes a Cloud home that went to sleep.
   const refresh = useCallback(async (background = false) => {
@@ -414,7 +417,7 @@ export function TeamMapPage() {
       </div>}
       <div className="relative flex min-h-0 flex-1">
       <div className="relative flex min-h-0 min-w-0 flex-1">
-      <TeamCanvas sections={sections} edges={edges} coordination={mapCoordination} canManage={admin === true} onMove={requestMove} taggedBotIds={taggedBotIds} browsingSites={browsingSites} sent={sent} bottomInset={bots.length ? 96 : 0}
+      <TeamCanvas sections={sections} edges={edges} coordination={mapCoordination} canManage={admin === true} onMove={requestMove} taggedBotIds={taggedBotIds} browsingSites={browsingSites} sent={sent} bottomInset={chatBots.length ? 96 : 0}
         settling={!computersChoiceLoaded || (showComputers && !mapComputers.answered)}
         connectedBotIds={state.settingsOpen ? edges.flatMap((edge) => edge.sourceBotId === state.selectedId ? [edge.targetBotId] : edge.targetBotId === state.selectedId ? [edge.sourceBotId] : []) : []}
         onComputer={(bot) => openBotSettings(dispatch, "access", { botId: bot.id })}
@@ -431,7 +434,7 @@ export function TeamMapPage() {
         leads={canManageSection}
         onDeleteTeam={setDeletingTeam}
         isEmpty={(key) => ![...state.bots, ...state.groups].some((record) => record.section?.trim() === key)} />
-      {bots.length > 0 && <MapComposer bots={bots} teams={composerTeams} onTagged={setTaggedBotIds} onSent={acknowledgeSent} />}
+      {chatBots.length > 0 && <MapComposer bots={chatBots} teams={composerTeams} onTagged={setTaggedBotIds} onSent={acknowledgeSent} />}
       </div>
       <CanvasComputers open={computersOpen} createRequest={createComputerRequest} drop={computerDrop} sections={sections}
         onClose={() => setComputersOpen(false)} onDropHandled={clearComputerDrop} onChange={setComputers} />
