@@ -198,12 +198,18 @@ describe("an agent from outside", () => {
   });
   it("asks another agent through a link only when its mandate names that agent", async () => {
     const stock = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Stock", visibility: { people: [] } })).body.bot as { id: string }).id;
-    server.database((db) => { const by = createPeopleDirectory(db).everyone()[0]!.id; agentLinkStore(db).insert(linkRecord({ id: "desk-stock", from: { kind: "bot", id: desk }, to: { kind: "bot", id: stock }, requestedBy: by, grantedBy: by })); });
     const first = "clerk-agent-key-0123456789abcdefghij";
     const clerk = await server.answer("POST", "/api/external-agents", owner, {}, { botId: desk, name: "Clerk", key: first, responsible: biaKey });
     expect(clerk.status, JSON.stringify(clerk.body)).toBe(201);
     const agentId = clerk.body.id as string;
     const ask = () => server.answer("POST", "/api/internal/coordinate-bots", undefined, { authorization: `Bearer ${first}` }, { botIds: [stock], message: "count the crates", consult: true });
+    const notices = async (who: string) => JSON.stringify((await server.answer("GET", "/api/inbox", who)).body).split("could not ask").length - 1;
+    const told = await notices(bia);
+    // No link yet: refused, noted on the agent from outside, and its responsible told.
+    expect((await ask()).status).toBeGreaterThanOrEqual(400);
+    expect((await server.answer("GET", `/api/automations/${agentId}/activity`, bia)).body.events).toContainEqual(expect.objectContaining({ type: "mandate-refused", reason: "outside-link", source: "Stock" }));
+    expect(await notices(bia)).toBe(told + 1);
+    server.database((db) => { const by = createPeopleDirectory(db).everyone()[0]!.id; agentLinkStore(db).insert(linkRecord({ id: "desk-stock", from: { kind: "bot", id: desk }, to: { kind: "bot", id: stock }, requestedBy: by, grantedBy: by })); });
     const refused = await ask();
     expect(refused.status, JSON.stringify(refused.body)).toBeGreaterThanOrEqual(400);
     const path = `/api/automations/${agentId}/mandate`, none = { classes: [], native: "refused", outside: "refuse" };
