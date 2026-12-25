@@ -110,6 +110,8 @@ describe("groups on the server", () => {
     const card = (await messages(owner, turn.threadId)).find((message) => message.card?.orgRequest)!.card!;
     expect((await server.answer("POST", `/api/threads/${turn.threadId}/respond`, owner, {}, { requestId: card.requestId, behavior: "allow" })).status).toBe(200);
     expect(await seen()).toBe(true);
+    // Its overview names the group to who now has it (F9: what it said of a department).
+    expect(((await server.answer("GET", `/api/bots/${bot}/overview`, caio)).body as { reaches: string[] }).reaches).toContain("In the group Sul.");
     const movable = async (cookie: string) => ((await server.answer("GET", "/api/org", cookie)).body.movable ?? []) as { id: string; unitId: string | null }[];
     expect((await movable(owner)).find((one) => one.id === bot)).toMatchObject({ name: "Balcão", unitId: south });
     expect((await movable(owner)).some((one) => one.id === dmzBot)).toBe(false);

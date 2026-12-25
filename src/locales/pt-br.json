@@ -6722,6 +6722,7 @@
   "botOverview.line.worksOnlyDepartment": "Trabalha só com o próprio departamento.",
   "botOverview.line.talksToChosen": "Fala apenas com os bots escolhidos para ele.",
   "botOverview.line.allDepartments": "Responsável por todas as equipes, incluindo as novas.",
+  "botOverview.line.group": "No grupo {name}.",
   "botOverview.line.alsoInCharge": "Também é responsável por estas equipes: {departments}.",
   "botOverview.preference.auto": "Auto; a disponibilidade é verificada quando uma tarefa começa",
   "botOverview.preference.cloud": "desktop na nuvem",

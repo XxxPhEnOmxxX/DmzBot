@@ -2439,7 +2439,7 @@ async function botOverview(bot: BotRecord, shown: { routine(routine: Routine): b
       connectorTools: bot.connectorTools,
       browser: bot.browser,
       chiefOfStaff: bot.chiefOfStaff,
-      managedSections: bot.managedSections,
+      managedSections: bot.managedSections, unitId: bot.unitId,
     },
     routines: routines!.listRoutines()
       .filter((routine) => routine.botId === bot.id && shown.routine(routine))
