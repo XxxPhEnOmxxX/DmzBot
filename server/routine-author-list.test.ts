@@ -54,7 +54,7 @@ describe("which routines a bot's turn knows of on a server", () => {
     team: false, privateTo: (threadId: string) => private_[threadId] ?? null, managesBots: (person: string) => person === "boss",
     task: () => undefined, routines: () => null, authors: null,
     roomThread: () => "hall", readsThread: (from: string) => from === "hall",
-    viewOf: (person: string) => ({ group: () => person === "bia", hides: () => false }),
+    viewOf: (person: string) => Object.assign(see(member(person, person === "boss" || undefined)), { group: () => person === "bia" }),
   } as never);
   const known = (routine: object) => ["bia-chat", "carla-chat", "boss-chat", "hall"].filter((threadId) => team.inTurn(routine as never, threadId));
 

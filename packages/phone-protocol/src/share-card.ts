@@ -22,6 +22,8 @@ export interface TemplateCard {
   tagline: string;
   avatars: TemplateAvatar[];
   counts: { bots: number; skills: number; routines: number; apps: number };
+  /** Routines of other people this person only sees in summary, which the template leaves out (ADR 0027). */
+  leftOutRoutines?: number;
   /** How many key- or password-shaped values were replaced before the folder was written. */
   redacted: number;
   /** What was taken out of its text before it left this computer: home and data folders, email addresses, phone numbers

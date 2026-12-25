@@ -912,6 +912,13 @@ export function routineWhole(value: RoutineRef, visible: VisibleSet): boolean {
   return routineVisible(value, visible) && (visible.everything || visible.automationLevel(value) === "full");
 }
 
+/** For a template: the routine goes in whole, stays out and is counted (seen only in summary), or isn't theirs. */
+export type RoutineCarry = "whole" | "left-out" | null;
+export function routineCarry(value: RoutineRef, visible: VisibleSet): RoutineCarry {
+  if (!routineVisible(value, visible)) return null;
+  return routineWhole(value, visible) ? "whole" : "left-out";
+}
+
 export function routineVisible(value: RoutineRef, visible: VisibleSet): boolean {
   if (visible.everything) return true;
   if (!visible.routineShown(value)) return false;
