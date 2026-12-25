@@ -2,7 +2,7 @@
 // receipts. No event service is connected, so they are unavailable. index.ts builds it once and hands it what it needs.
 import { automationForViewer, type VisibleSet } from "./bot-visibility.ts";
 import { AUTHOR_ONLY, editorOf, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
-import type { FollowUpSummary } from "./host/automation-followup.ts";
+import type { FollowUpCounts, FollowUpSummary } from "./host/automation-followup.ts";
 import type { ServerResponse } from "node:http";
 
 import { botMayWatchApp, type AppEventCatalog } from "../shared/app-triggers.ts";
@@ -66,7 +66,7 @@ export interface InternalTriggerContext {
   routineShown?: (routine: Routine) => boolean;
   automationKnown: (item: { createdBy?: string; groupId?: string }) => boolean;
   /** What was refused or waits on an automation, for this turn's person; null when it is not theirs to follow. */
-  followUp?(id: string): FollowUpSummary | null;
+  followUp?(id: string): FollowUpSummary | FollowUpCounts | null;
   /** Server mode: which runs this turn may be told of, and each item without what is its author's alone. */
   seen: {
     routine<T extends Routine>(routine: T): T;

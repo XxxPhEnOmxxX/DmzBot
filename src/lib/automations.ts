@@ -58,6 +58,11 @@ const whose = ({ contentHidden, authorName }: { contentHidden?: true; authorName
 /** Restored from a backup: it waits for its author, and only they turn it on. */
 export const waitsForAuthor = (automation: Pick<Automation, "pausedReason">) => automation.pausedReason === "awaiting-author";
 
+/** Whether the panel offers Run now: not where the server refuses it (no responsible, or another's that waits for its
+ * author). Who may do it is the server's (host/automation-authority.ts, mayFire). */
+export const runNowOffered = (automation: Pick<Automation, "pausedReason" | "contentHidden">) =>
+  !automation.pausedReason || (waitsForAuthor(automation) && !automation.contentHidden);
+
 /** With `bots`, an automation whose bot no longer exists is left out: it can never run, so it is never shown. */
 export function automationsFrom(sources: { routines: readonly Routine[]; webhooks: readonly WebhookTrigger[]; appTriggers?: readonly AppTrigger[]; runs: readonly RoutineRun[]; bots?: readonly { id: string }[] }): Automation[] {
   const runsOf = (id: string) => sources.runs.filter((run) => run.routineId === id).sort(newestFirst);

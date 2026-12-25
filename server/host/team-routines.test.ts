@@ -142,15 +142,17 @@ describe("createTeamRoutines", () => {
     expect(where.filter((threadId) => host.inTurn(goal as never, threadId))).toEqual(["ana-chat"]);
   });
 
-  it("says whose follow-up this turn may be told: the person's own, where the follow-up reaches them", () => {
-    const views: Record<string, unknown> = { ana: { followedUp: (item: { createdBy?: string }) => item.createdBy === "ana" } };
+  it("says whose follow-up this turn may be told: the person's own, at the level they see the automation", () => {
+    const levels: Record<string, string> = { ana: "full", bob: "summary", eve: "none" };
+    const views: Record<string, unknown> = { ana: { automationLevel: (item: { createdBy?: string }) => levels[item.createdBy!], botVisible: () => true, hides: () => false, everything: true } };
     const host = createTeamRoutines({
       team: false, privateTo: (threadId) => (threadId === "ana-chat" ? "ana" : null), task: () => undefined, routines: () => null,
       authors: null, withWriter: (_writer, work) => work(), tasks: () => [], openChat: () => undefined, threadRefusal: () => null,
       roomThread: () => undefined, readsThread: () => false, viewOf: (person) => views[person!] as never,
     });
-    expect(host.follows("ana-chat", { createdBy: "ana" })).toBe("ana");
-    expect(host.follows("ana-chat", { createdBy: "bob" })).toBeNull();
+    expect(host.follows("ana-chat", { createdBy: "ana" })).toMatchObject({ person: "ana", summary: false });
+    expect(host.follows("ana-chat", { createdBy: "bob" })).toMatchObject({ person: "ana", summary: true });
+    expect(host.follows("ana-chat", { createdBy: "eve" })).toBeNull();
     // Nobody behind the turn: there is no one to tell it to.
     expect(host.follows("hall", { createdBy: "ana" })).toBeNull();
   });

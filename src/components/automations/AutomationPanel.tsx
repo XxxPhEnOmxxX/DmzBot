@@ -2,15 +2,16 @@ import { useEffect, useState } from "react";
 import { MandateLine } from "../mandate/MandateDialog";
 import { Check, Copy, Laptop, Pause, Pencil, Play, RotateCw, Trash2, X } from "lucide-react";
 
-import { automationStatus, automationSubtitle, capital, lastReceived, lastWhen, runLine, scriptRunText, scriptUsesText, instructionsAre, statusWordKey, waitsForAuthor, webhookCalls, type Automation } from "@/lib/automations";
+import { automationStatus, automationSubtitle, capital, lastReceived, lastWhen, runLine, scriptRunText, scriptUsesText, instructionsAre, runNowOffered, statusWordKey, waitsForAuthor, webhookCalls, type Automation } from "@/lib/automations";
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
+import { useFollowUp } from "@/lib/automation-activity";
 import { isRoutineProblemRun } from "@/lib/routines";
 import { loadWebhookCredentials, webhookCredentialStore } from "@/lib/webhook-credentials";
 import { AppEventsSection } from "./AppEventsSection";
 import { type AutomationActions, useAllAutomationActions } from "./app-actions";
-import { FollowUp } from "./FollowUp";
+import { FollowUp, RunResults } from "./FollowUp";
 import { AUTHORITY_PAUSES, TakeButton } from "./TakeButton";
 import { FixButton, StatusMark } from "./parts";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -29,7 +30,8 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
   /** The Automations list's actions, so the list and this panel show one latest refusal between them. */
   actions?: AutomationActions;
 }) {
-  useMinuteTick();
+  const minute = useMinuteTick();
+  const follow = useFollowUp(automation.id, [automation.runs, automation.pausedReason, minute]);
   const state = useStoreSelector((s) => ({ bots: s.bots, config: s.config, webhookAttempts: s.webhookAttempts, webhookIngress: s.webhookIngress, webhooks: s.webhooks }), sameFields), dispatch = useStoreDispatch();
   const [unseenRunIds] = useState(() => new Set(automation.runs.filter((run) => isRoutineProblemRun(run) && !run.seenAt).map((run) => run.id)));
   const visibleRuns = automation.runs.filter((run, index) => index < RECENT || unseenRunIds.has(run.id) || (isRoutineProblemRun(run) && !run.seenAt));
@@ -83,7 +85,7 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
             <TakeButton automation={automation} label={t(automation.pausedReason && AUTHORITY_PAUSES.has(automation.pausedReason) ? "automations.take.reactivate" : "automations.take.button")} onTaken={() => {}} />
           </div>
         )}
-        <FollowUp key={automation.id} automation={automation} />
+        <FollowUp key={automation.id} automation={automation} followUp={follow.followUp} reload={follow.reload} />
         {automation.useLentComputer && <p className="flex items-center gap-1.5 text-[12px] text-ink-secondary" data-automation-lent=""><Laptop size={12} aria-hidden="true" />{t("routines.lentComputer.card")}</p>}
 
         {webhook && !automation.contentHidden && (
@@ -158,8 +160,9 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
 
         <section>
           <h3 className="mb-2 text-[12px] font-semibold uppercase tracking-wider text-ink-tertiary">{t("automations.panel.recent")}</h3>
+          {follow.followUp?.runs && <RunResults runs={follow.followUp.runs} />}
           {automation.runs.length === 0
-            ? <p className="text-[13px] text-ink-secondary">{t("automations.panel.noRuns")}</p>
+            ? !follow.followUp?.runs && <p className="text-[13px] text-ink-secondary">{t("automations.panel.noRuns")}</p>
             : <ul className="space-y-1">{visibleRuns.map((run) => {
               const line = runLine(run);
               return (
@@ -178,7 +181,7 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
       </div>
 
       <div className="grid grid-cols-2 gap-2 border-t border-hairline/40 px-5 py-3.5">
-        <button type="button" disabled={Boolean(actions.busy)} onClick={() => void actions.runNow(automation)} className={cn(BUTTON, "bg-accent text-accent-ink hover:brightness-110")}><Play size={14} />{actions.busy === `run:${automation.id}` ? t("automations.starting") : t("automations.runNow")}</button>
+        {runNowOffered(automation) && <button type="button" disabled={Boolean(actions.busy)} onClick={() => void actions.runNow(automation)} className={cn(BUTTON, "bg-accent text-accent-ink hover:brightness-110")}><Play size={14} />{actions.busy === `run:${automation.id}` ? t("automations.starting") : t("automations.runNow")}</button>}
         {status.state !== "done" && !(automation.contentHidden && automation.pausedReason) && <button type="button" disabled={Boolean(actions.busy)} onClick={() => void actions.toggle(automation)} className={cn(BUTTON, "border border-hairline/50 bg-control text-ink hover:bg-raised-hover")}>{automation.enabled ? <Pause size={14} /> : <Play size={14} />}{automation.enabled ? t("automations.pause") : t(waitsForAuthor(automation) ? "automations.turnOn" : "automations.resume")}</button>}
         {!automation.contentHidden && <button type="button" onClick={onEdit} className={cn(BUTTON, "text-ink hover:bg-raised")}><Pencil size={14} />{t("automations.edit")}</button>}
         <button type="button" disabled={Boolean(actions.busy)} onClick={() => void actions.remove(automation, t("automations.deleteConfirm", { sentence })).then((gone) => { if (gone) onDeleted(); })} className={cn(BUTTON, "text-danger hover:bg-danger/10")}><Trash2 size={14} />{t("automations.delete")}</button>
