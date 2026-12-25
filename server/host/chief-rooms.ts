@@ -69,12 +69,12 @@ export function createChiefRooms(deps: ChiefRoomsDeps) {
   }
 
   return {
-    /** The new coordinator takes over the rooms the former one led, and leads its group's room when nobody was chosen. */
+    /** The new coordinator takes over the rooms the former one led, and leads its group's room when nobody ever chose who answers there. */
     coordinatorChanged(unitId: string, former: BotRecord | undefined, next: BotRecord | undefined): void {
       for (const room of store.groups) {
         if (room.dm) continue;
         let updated = next && former && ledBy(room, former.id) ? retarget(room, former, next, "coordinator") : null;
-        const unchosen = room.defaultResponder.kind === "auto" && !room.defaultResponder.fallbackBotId;
+        const unchosen = !room.responderChosen && room.defaultResponder.kind === "auto";
         if (!updated && next && unchosen && room.defaultKind === "unit" && room.unitId === unitId && room.memberIds.includes(next.id)) {
           updated = deps.updateRoom(room.id, { defaultResponder: { kind: "member", botId: next.id } });
         }

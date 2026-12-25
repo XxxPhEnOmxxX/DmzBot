@@ -126,6 +126,10 @@
 - `withheld` em `server/index.ts`: o resultado de uma ligação atravessa entre conversas privadas enquanto a ligação vale.
 - O aviso de onde escrever vai no texto do turno, não no prompt de sistema.
 - Não conferido: Claude Code real; Codex sem anexo (limite declarado).
+## L6b2 — o que a ligação escreve, na web (2026-12-25)
+
+- `LinkView.writes` (ações e endereços) só para quem concedeu (`server/agent-links/view.ts`); texto na linha da lista (`src/lib/agent-links.ts`). Sem botão (Q793); envios ficam no histórico da L12b.
+- Não conferido: aparência em Midnight e Daylight, larga e estreita.
 
 ## L8 — automação pede por ligação (exec-m2, 2026-12-25)
 
