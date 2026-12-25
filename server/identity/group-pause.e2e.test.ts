@@ -11,7 +11,9 @@ import { startIdentityServer, type IdentityServer } from "../testing/identity-se
 
 type Json = Record<string, any>;
 const folder = mkdtempSync(join(tmpdir(), "dmz-group-pause-"));
-const dump = join(folder, "spawn.json");
+const dump = join(folder, "spawn.json"), prompts = join(folder, "prompts.jsonl");
+const prompted = () => (existsSync(prompts) ? readFileSync(prompts, "utf8") : "");
+const flow = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as { nodes: Json[]; links: Json[] };
 const MODEL = { instanceId: "claude", model: "claude-sonnet-5-5" };
 let server: IdentityServer;
 let owner: string, gina: string, rui: string, plain: string;
@@ -30,7 +32,7 @@ const pause = (who: string, unit: string, paused: boolean) => call(who, "PUT", `
 const interrupt = (bot: Json) => call(owner, "POST", `/api/bots/${bot.id}/interrupt`, { threadId: bot.threadId });
 
 beforeAll(async () => {
-  server = await startIdentityServer({ FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_MODE: "hang" });
+  server = await startIdentityServer({ FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_PROMPTS: prompts, FAKE_CLAUDE_MODE: "hang" });
   owner = server.ownerCookie();
   [gina, rui, plain] = [server.cookieFor([]), server.cookieFor([]), server.cookieFor([])];
   const unit = async (name: string, parentId?: string) => ((await ok(owner, "POST", "/api/org/units", { name, ...(parentId ? { parentId } : {}) })).unit as Json).id as string;
@@ -125,4 +127,34 @@ describe("pausing a group", () => {
     expect(JSON.stringify(handed.body)).toContain("its Balcão group is paused");
     await interrupt(above);
   }, 90_000);
+});
+
+describe("an entry channel and a paused group", () => {
+  it("wakes no bot of the group or of a group below while it is paused, and wakes them again after", async () => {
+    const nodes = flow.nodes.map((node) => { const { needs: _needs, ...rest } = node; return rest.type === "wait" ? { ...rest, ms: 500 } : rest; });
+    const edits = [{ channel: { name: "Orders" } }, ...nodes.map((node) => ({ add: node })), ...flow.links.map((link) => ({ link })),
+      { slot: "north-team", to: { bots: [caixa.id] } }, { slot: "south-team", to: { bots: [filial.id] } }];
+    const { id } = (await ok(owner, "POST", "/api/event-channels", { edits })).channel as Json;
+    const { secret } = await ok(owner, "POST", `/api/event-channels/${id}/secret`, { revision: 1, confirmed: true });
+    await ok(owner, "POST", `/api/event-channels/${id}/state`, { to: "on", revision: 1, confirmed: true });
+    let minute = 0;
+    const post = async (order: string, region: "north" | "south") => {
+      const port = Number(/dmzbot server on http:\/\/127\.0\.0\.1:(\d+)/.exec(server.output())![1]) + 1;
+      const body = { event: "OrderChanged", eventId: order, sentAt: "2026-12-23T12:00:00Z", order: { id: order, status: "new", assigneeId: null, region, updatedAt: new Date(Date.UTC(2026, 11, 23, 12, ++minute)).toISOString() } };
+      expect((await fetch(`http://127.0.0.1:${port}/hooks/${id}`, { method: "POST", headers: { "x-dmzbot-secret": secret as string, "content-type": "application/json" }, body: JSON.stringify(body) })).status).toBe(202);
+    };
+    expect((await pause(gina, desk, false)).status).toBe(200);
+    for (const bot of [caixa, filial]) await interrupt(bot);
+
+    expect((await pause(gina, south, true)).status).toBe(200);
+    await post("heldorder-north", "north");
+    await post("heldorder-south", "south");
+    await new Promise((done) => setTimeout(done, 5_000));
+    expect(prompted()).not.toContain("heldorder");
+
+    expect((await pause(gina, south, false)).status).toBe(200);
+    await post("freeorder-north", "north");
+    await post("freeorder-south", "south");
+    await vi.waitFor(() => { for (const order of ["freeorder-north", "freeorder-south"]) expect(prompted()).toContain(order); }, { timeout: 60_000, interval: 250 });
+  }, 150_000);
 });

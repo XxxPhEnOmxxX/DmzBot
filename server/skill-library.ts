@@ -499,11 +499,7 @@ export function setLibrarySkillDepartments(
   return result;
 }
 
-export function setLibrarySkillGroups(
-  name: string,
-  groups: readonly string[],
-  root: string = skillsLibraryRoot(),
-): { groups: string[] } | { absent: true } | { error: string } {
+export function setLibrarySkillGroups(name: string, groups: readonly string[], root: string = skillsLibraryRoot()): { groups: string[] } | { absent: true } | { error: string } {
   if (!readSkillLibraryIndex(root)[name]) return { absent: true };
   const result = setSkillGroups(name, groups, root, (unitId) => unitName(unitId) !== null);
   if (!("error" in result)) skillLibraryEvents.emit("invalidate", { kind: "departments", name });
