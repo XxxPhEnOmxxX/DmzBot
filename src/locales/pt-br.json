@@ -11454,6 +11454,8 @@
   "agentLinks.did.sent.other": "{count} e-mails enviados",
   "agentLinks.did.drafted.one": "1 rascunho criado",
   "agentLinks.did.drafted.other": "{count} rascunhos criados",
+  "agentLinks.did.events.one": "1 evento criado na agenda",
+  "agentLinks.did.events.other": "{count} eventos criados na agenda",
   "agentLinks.did.refused.one": "1 ação recusada",
   "agentLinks.did.refused.other": "{count} ações recusadas",
   "agentLinks.groupReaders": "Os responsáveis dos dois grupos leem o que os bots enviaram um ao outro, nunca a conversa por trás.",
