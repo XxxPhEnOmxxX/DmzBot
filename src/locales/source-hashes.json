@@ -8171,7 +8171,7 @@
       "botSandbox.refusingDetail": "a852c46035f2eae609375059f9da809d101665b88390d8534eaaa310f18334c2",
       "botSandbox.reason.switchedOff": "017e30ac72e98baaa80023899d110192f110f55ed0a19bb719c4b1a06f943435",
       "botSandbox.reason.notPrepared": "8a75019685f544518ea6735d884aec19ac4b14c74d240d83a152f128f6d3b521",
-      "botSandbox.reason.noBwrap": "7ab2b2fe5ac4adc4e005881e43ae1c02008fd56acdfc3ff19066770d16a9d908",
+      "botSandbox.reason.noBwrap": "e3bd1013bcb01e11e0d93aa1dec45d7e9efa83f4ff15552fe6402e406c84b5f9",
       "botSandbox.reason.notLinux": "af37f64c5316a4c11c4d6088dc4f1b0b98745c3b021a7c2dfff021785a27edd6",
       "botSandbox.reason.podman": "96f5c22cafdd3eb64d4d6aefd6f9e6beb4e8783d1e4df7fd12886cc8fca73f14",
       "botSandbox.reason.startFailed": "9ff77c5e883fffc87c22de5e56f2aee0d0c051e1526f28e4e0ca9db58d98fbf6",

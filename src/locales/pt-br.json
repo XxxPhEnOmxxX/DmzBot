@@ -9206,7 +9206,7 @@
   "botSandbox.refusingDetail": "Este servidor exige a sandbox e ela não está funcionando com segurança, então os comandos dos bots são recusados até que esteja.",
   "botSandbox.reason.switchedOff": "Ela foi desligada neste servidor (o --no-sandbox do instalador, ou DMZ_BOT_BOX=0).",
   "botSandbox.reason.notPrepared": "O host deste servidor não está preparado para ela.",
-  "botSandbox.reason.noBwrap": "A imagem deste servidor não tem o bubblewrap.",
+  "botSandbox.reason.noBwrap": "Este servidor não tem o bubblewrap. Instale-o e reinicie o servidor.",
   "botSandbox.reason.notLinux": "Este servidor não roda em Linux.",
   "botSandbox.reason.podman": "No Podman ela não é ligada sozinha: a autoverificação e as configurações dela só foram comprovadas no Docker. Para testar, adicione DMZ_BOT_BOX=1 ao server.env do servidor e reinicie o servidor; esta linha então mostra a autoverificação.",
   "botSandbox.reason.startFailed": "Ela não conseguiu iniciar quando o servidor iniciou; o log do servidor diz por quê. Reinicie o servidor depois de corrigir isso.",

@@ -1,9 +1,9 @@
 // The bot box runtime: one per server. Decides once at boot whether turns are boxed (detect.ts), opens the two gates the
 // boxes reach through unix sockets (egress-gate.ts, harness-gate.ts), and wraps each bot spawn (server/procs.ts spawnCli
 // with owner "bot") in bubblewrap by the plan (plan.ts). Nothing here changes a spawn when the box is off: the command,
-// its arguments and its environment go through untouched, so every host that is not a Cloud home behaves as before.
-// Security: with DMZ_BOT_BOX=required a box that could not start refuses each spawn it would have wrapped (wrap throws
-// BoxRequiredError), so a bot never runs unconfined on a server that asked for the box. In server mode
+// its arguments and its environment go through untouched.
+// Security: the box is mandatory. Where it could not start and the operator did not switch it off (DMZ_BOT_BOX=0), wrap
+// refuses each spawn it would have wrapped (BoxRequiredError), so a bot never runs unconfined. In server mode
 // a spawn that would hold a credential is refused too (brokered-spawn.ts, CredentialRefusedError).
 import { randomBytes } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
@@ -18,7 +18,7 @@ import { GITHUB_GRANT, boxGithubGit } from "../github/git-access.ts";
 import { brokerRewrite, declaredRewrite } from "./broker-env.ts";
 import { openCredentialBroker, type BrokerGrant, type CredentialBroker, type CredentialBrokerOptions } from "./broker.ts";
 import { assertProcessPlanIsBrokered } from "./brokered-spawn.ts";
-import { boxWanted, detectBox, podmanContainer, serverImage, type BoxDetection, type BoxKind } from "./detect.ts";
+import { boxWanted, cloudRole, detectBox, podmanContainer, type BoxDetection, type BoxKind } from "./detect.ts";
 import { BOX_WARN_ONLY_CHECKS, mustPassFailures, type BotSandboxReason, type BotSandboxStatus } from "../../shared/bot-sandbox.ts";
 import { openBoxEgressGate, type BoxAgentNetwork, type BoxEgressGate, type EgressGateOptions } from "./egress-gate.ts";
 import { boxEnvironment } from "./env.ts";
@@ -288,11 +288,10 @@ const REFUSAL_WHY: Record<BotSandboxReason, string> = {
   "switched-off": "it is switched off",
   "start-failed": "it could not open its gates when the server started (the server's log says why)",
   "self-check-failed": "its self-check failed a check that must pass, so bots may not be separated from the server",
-  "not-linux": "this server is not running on Linux",
-  "no-bwrap": "bubblewrap is not installed in this server's image",
-  "userns-refused": "this host does not let the server's container make the sandbox's namespaces (prepare it by running the install command again)",
-  "not-cloud": "it is not on here",
-  podman: "under Podman it is only tried when DMZ_BOT_BOX says so",
+  "not-linux": "this server is not running on Linux (run the server on a Linux machine)",
+  "no-bwrap": "bubblewrap is not installed on this server (install it and restart the server)",
+  "userns-refused": "this host does not let the server make the sandbox's namespaces (allow unprivileged user namespaces, or run the install command again)",
+  podman: "under Podman it is only tried when DMZ_BOT_BOX=1 is set",
 };
 
 /** A bot spawn refused because the box is required (DMZ_BOT_BOX=required) and could not start. `code` lets callers tell
@@ -304,7 +303,7 @@ export class BoxRequiredError extends Error {
   constructor(reason: BotSandboxReason | null) {
     super(reason === "self-check-failed"
       ? `This server requires the bots' sandbox, and ${REFUSAL_WHY[reason]}. The bot's command was not run. An admin sees which check in Settings, under Updates.`
-      : `This server requires the bots' sandbox, and it could not start: ${REFUSAL_WHY[reason ?? "not-cloud"]}. The bot's command was not run. An admin sees why in Settings, under Updates.`);
+      : `This server requires the bots' sandbox, and it could not start: ${REFUSAL_WHY[reason ?? "start-failed"]}. The bot's command was not run. An admin sees why in Settings, under Updates.`);
     this.reason = reason;
   }
 }
@@ -393,7 +392,7 @@ function stopRunningBoxes(log: (line: string) => void): void {
 const memoryKey = (audience: BoxAudience): [string, boolean] | "off" | null => (audience.memoryOff ? "off" : audience.memory ? [audience.memory.source, audience.memory.write] : null);
 
 export class BotBox {
-  private detection: BoxDetection = { box: "off", reason: "not-cloud", tools: null };
+  private detection: BoxDetection = { box: "off", reason: null, tools: null };
   private runner: BoxRunner | null = null;
   private egress: BoxEgressGate | null = null;
   private harness: HarnessGate | null = null;
@@ -406,23 +405,24 @@ export class BotBox {
   private audiences: BoxAudienceScope | null = null;
   private turnBearers: TurnBearerLookup | null = null;
   private agentNetwork: BoxAgentNetwork | null = null;
-  /** DMZ_BOT_BOX=required, and the server image (DMZ_SERVER_IMAGE=1): what start() was told. */
+  /** Every server but one switched off with DMZ_BOT_BOX=0 runs bots only in the box. */
+  private mandatory = false;
+  /** DMZ_BOT_BOX=required (the installer's), and whether the Admin shows the line (every server but a Cloud home). */
   private required = false;
   private shown = false;
-  /** With `required`: the self-check failed these must-pass checks (or gave no answer), so every spawn is refused until
-   * the server starts again and its self-check passes. */
+  /** The self-check failed these must-pass checks (or gave no answer), so every spawn is refused until the server starts
+   * again and its self-check passes. */
   private checkRefusal: string[] | null = null;
-  /** The server image found the box but could not open its gates: every spawn is refused, as with `required`. */
-  private startFailed = false;
 
   /** Detects, and when the box is on opens the gates. Safe to call once; returns what it decided. */
   async start(options: StartOptions): Promise<BoxDetection> {
     this.started = options;
     this.checkRefusal = null;
-    this.startFailed = false;
     const env = options.env ?? process.env;
-    this.required = boxWanted(env) === "required";
-    this.shown = this.required || serverImage(env);
+    const wanted = boxWanted(env);
+    this.mandatory = wanted !== "off";
+    this.required = wanted === "required";
+    this.shown = this.required || !cloudRole(env);
     this.detection = (options.detect ?? ((e) => detectBox({ env: e })))(env);
     const log = options.log ?? ((line: string) => console.log(line));
     if (this.detection.box !== "bwrap" || !this.detection.tools) {
@@ -433,13 +433,9 @@ export class BotBox {
       await this.open(options, env, log);
     } catch (error) {
       // Security: a box that was found but could not open its gates never leaves the server half-boxed, and never lets
-      // bots run unconfined where the box was meant to hold. With `required` or in the server image every spawn is
-      // refused and the server keeps serving rather than crash-looping. Everywhere else (a Cloud home above all) the
-      // error goes on and stops the server's start, as it always did.
+      // bots run unconfined: every spawn is refused, and the server keeps serving rather than crash-looping.
       await this.stop();
       log(`bot box: could not start: ${error instanceof Error ? error.message : String(error)}`);
-      if (!this.required && !serverImage(env)) throw error;
-      this.startFailed = true;
       this.detection = { box: "off", reason: "start-failed", tools: null };
       this.logOff(log);
     }
@@ -448,10 +444,8 @@ export class BotBox {
 
   private logOff(log: (line: string) => void): void {
     const reason = this.detection.reason;
-    if (this.required || this.startFailed) log(`bot box: ${this.required ? "REQUIRED" : "found"} but it could not start (${reason}): every bot's command is refused until it can, because ${REFUSAL_WHY[reason ?? "not-cloud"]}.`);
-    else if (this.shown && reason === "podman") log("bot box: off (podman): bots run beside the server, able to read its settings and keys. Under Podman the sandbox is tried only with DMZ_BOT_BOX=1 in server.env.");
-    else if (this.shown && reason !== "switched-off") log(`bot box: off (${reason}): bots run beside the server, able to read its settings and keys. On a server installed with deploy/install.sh, run the install command again to turn the sandbox on.`);
-    else log(`bot box: off (${reason})`);
+    if (this.mandatory) log(`bot box: ${this.required ? "REQUIRED but it" : "it"} could not start (${reason}): every bot's command is refused until it can, because ${REFUSAL_WHY[reason ?? "start-failed"]}.`);
+    else log(`bot box: off (${reason}): bots run beside the server, able to read its settings and keys. Remove DMZ_BOT_BOX=0 (or run the install command again) to turn the sandbox on.`);
   }
 
   private async open(options: StartOptions, env: Record<string, string | undefined>, log: (line: string) => void): Promise<void> {
@@ -514,25 +508,24 @@ export class BotBox {
 
   enabled(): boolean { return this.runner !== null; }
 
-  /** A self-hosted server (DMZ_BOT_BOX=required or the server image) whose box is on or refusing: there a boxed bot shares
+  /** A self-hosted server whose box is on or refusing: there a boxed bot shares
    * the server's HOME, so the server's own engine reads leave what a bot may have planted there out. A Cloud home is not
    * one: its engines' own config stays as it was. */
   hardensServerReads(): boolean { return this.shown && (this.runner !== null || this.refusing()); }
 
-  /** The box is required (DMZ_BOT_BOX=required) and not running, or its self-check failed a must-pass check: every spawn
-   * it would wrap is refused. */
-  refusing(): boolean { return this.startFailed || (this.required && this.started !== null && (this.runner === null || this.checkRefusal !== null)); }
+  /** The box is mandatory and not running, or its self-check failed a must-pass check: every spawn it would wrap is
+   * refused. False before the server starts it, and where the operator switched it off. */
+  refusing(): boolean { return this.mandatory && this.started !== null && (this.runner === null || this.checkRefusal !== null); }
 
-  /** What a self-hosted server's admin sees in Settings; null where nobody asked for the box this way (the desktop app,
-   * a Cloud, a server run from source), so those show nothing new. */
+  /** What a self-hosted server's admin sees in Settings; null before the start and on a Cloud home. */
   sandboxStatus(): BotSandboxStatus | null {
     if (!this.started || !this.shown) return null;
     const podman = podmanContainer(this.started.env ?? process.env) ? { podman: true } : {};
     const checks = this.runner && this.checks
       ? { passed: this.checks.passed, total: this.checks.total, failed: [...this.checks.failed], warned: this.checks.failed.filter((id) => BOX_WARN_ONLY_CHECKS.includes(id)) }
       : null;
-    if (this.checkRefusal) return { state: "refusing", reason: "self-check-failed", required: true, checks, ...podman };
-    return { state: this.runner ? "on" : this.required || this.startFailed ? "refusing" : "off", reason: this.runner ? null : this.detection.reason, required: this.required, checks, ...podman };
+    if (this.checkRefusal) return { state: "refusing", reason: "self-check-failed", required: this.required, checks, ...podman };
+    return { state: this.runner ? "on" : this.refusing() ? "refusing" : "off", reason: this.runner ? null : this.detection.reason, required: this.required, checks, ...podman };
   }
 
   /** A relay for one boxed spawn (BoxRequest.relay), or null when bot spawns are not boxed here. */
@@ -585,15 +578,15 @@ export class BotBox {
 
   tools(): { bwrap: string; socat: string | null } | null { return this.detection.tools; }
 
-  /** The self-check's result. With `required`, a failed must-pass check, or a self-check that gave no answer, refuses
+  /** The self-check's result. A failed must-pass check, or a self-check that gave no answer, refuses
    * every spawn from now on (BoxRequiredError "self-check-failed"); a check that only warns never does. */
   noteChecks(checks: BoxChecks, log: (line: string) => void = (line) => console.log(line)): void {
     this.checks = checks;
-    if (!this.required || !this.runner) return;
+    if (!this.mandatory || !this.runner) return;
     const failing = checks.error ? ["no-answer"] : mustPassFailures(checks.failed);
     if (!failing.length) return;
     this.checkRefusal = failing;
-    log(`bot box: REQUIRED and its self-check failed (${failing.join(", ")}): every bot's command is refused until the server starts again with a self-check that passes.`);
+    log(`bot box: ${this.required ? "REQUIRED and its" : "its"} self-check failed (${failing.join(", ")}): every bot's command is refused until the server starts again with a self-check that passes.`);
     // What started before the check answered (an engine kept warm, a shared app-server) stops too, so no later turn
     // reaches a box that may not hold through a process that is already running.
     stopRunningBoxes(log);

@@ -1,9 +1,8 @@
-// Whether this machine can run the bot box, decided once at boot: on by default on a Cloud home, tried by default in the
-// self-hosted server image (DMZ_SERVER_IMAGE=1), off everywhere else unless DMZ_BOT_BOX=1, and never on without a working
-// unprivileged bubblewrap (a kernel that refuses user namespaces, or an image without bwrap, reports `off` with its
-// reason rather than running turns unboxed by surprise: the report says so, and the Admin shows it).
-// DMZ_BOT_BOX=required (the installer's compose.box.yaml) is on with no way down: when the box cannot start, bot spawns
-// are refused (box.ts BotBox.wrap) instead of running unboxed.
+// Whether this machine can run the bot box, decided once at boot: tried on every server, run from the image, the installer
+// or source (ADR 0024, 4), and never on without a working unprivileged bubblewrap. Where it is off for any reason but
+// the operator's DMZ_BOT_BOX=0, bot spawns are refused (box.ts BotBox.wrap) instead of running unboxed, and the report
+// says why. DMZ_BOT_BOX=required (the installer's compose.box.yaml) is on with no way down; the server image under
+// Podman is not tried unless DMZ_BOT_BOX says so.
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
@@ -13,7 +12,7 @@ export type BoxKind = "bwrap" | "gvisor" | "user" | "off";
 export interface BoxDetection {
   box: BoxKind;
   /** Why the box is off, as a fixed code; never free text from a tool. */
-  reason: "switched-off" | "not-linux" | "no-bwrap" | "userns-refused" | "not-cloud" | "start-failed" | "podman" | null;
+  reason: "switched-off" | "not-linux" | "no-bwrap" | "userns-refused" | "start-failed" | "podman" | null;
   /** The found tools, when the box is on. */
   tools: { bwrap: string; socat: string | null } | null;
 }
@@ -26,7 +25,7 @@ export interface DetectInput {
   which?: (name: string) => string | null;
 }
 
-/** A Cloud home (`home`, or the Team Cloud role `team`) boxes turns unless told not to. */
+/** A Cloud home (`home`, or the Team Cloud role `team`). */
 export function cloudRole(env: Record<string, string | undefined>): boolean {
   return env.DMZ_CLOUD_ROLE === "home" || env.DMZ_CLOUD_ROLE === "team";
 }
@@ -35,7 +34,7 @@ export function cloudRole(env: Record<string, string | undefined>): boolean {
  * DMZ_IMAGE, and a Compose file that loads .env into the container (`env_file: .env`) would replace the marker. */
 export const SERVER_IMAGE_ENV = "DMZ_SERVER_IMAGE";
 
-/** The self-hosted server image: a server, never someone's own computer, so it tries the box by default. Builds of this
+/** The self-hosted server image. Builds of this
  * branch before the rename said DMZ_IMAGE=server, which still counts when it is exactly that. */
 export function serverImage(env: Record<string, string | undefined>): boolean {
   return env[SERVER_IMAGE_ENV] === "1" || env.DMZ_IMAGE === "server";
@@ -47,7 +46,7 @@ export function podmanContainer(env: Record<string, string | undefined>): boolea
   return env.container === "podman";
 }
 
-/** `DMZ_BOT_BOX`: unset (Cloud homes on, the server image tries, others off), 0/off, 1/on/bwrap, required. */
+/** `DMZ_BOT_BOX`: unset (tried), 0/off (the only way to run without the box), 1/on/bwrap, required. */
 export function boxWanted(env: Record<string, string | undefined>): "on" | "off" | "default" | "required" {
   const raw = (env.DMZ_BOT_BOX ?? "").trim().toLowerCase();
   if (raw === "0" || raw === "off" || raw === "false" || raw === "no") return "off";
@@ -82,8 +81,7 @@ export function probeBwrap(bwrap: string): boolean {
 export function detectBox(input: DetectInput): BoxDetection {
   const wanted = boxWanted(input.env);
   if (wanted === "off") return { box: "off", reason: "switched-off", tools: null };
-  if (wanted === "default" && !cloudRole(input.env) && !serverImage(input.env)) return { box: "off", reason: "not-cloud", tools: null };
-  if (wanted === "default" && !cloudRole(input.env) && podmanContainer(input.env)) return { box: "off", reason: "podman", tools: null };
+  if (wanted === "default" && !cloudRole(input.env) && serverImage(input.env) && podmanContainer(input.env)) return { box: "off", reason: "podman", tools: null };
   if ((input.platform ?? process.platform) !== "linux") return { box: "off", reason: "not-linux", tools: null };
   const which = input.which ?? ((name) => whichOnPath(name, input.env));
   const bwrap = which("bwrap");
