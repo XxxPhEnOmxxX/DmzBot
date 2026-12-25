@@ -77,3 +77,10 @@
 - ADR 0032 como proposta.
 - Pedido do Chefe: resposta que não voltou não aparece. `delivered` no host do coordenador, `deliveredBack` na linha do pedido; teste vermelho antes em `exchange.test.ts`, `turn.test.ts` e `runtime-coordinator.test.ts`; o caso de pausa no meio entrou no e2e.
 - Capturas (pt-br, dois temas, 1440 e 390) mostraram os botões espremendo o título da linha; `DataList` ganhou `stacked`, usado quando a linha tem mais de dois botões, com teste vermelho antes.
+
+## L6b — rascunho e envio no Gmail por ligação (2026-12-25)
+
+- Regras em `server/agent-links/{recipients,apps,tool,turn,policy}.ts`; porta em `decideLink` (`server/host/mandate.ts`), registrada por `createLinkTurnsHost`.
+- Vermelho antes: endereços, escrita na ponte, estreitar/alargar, ferramenta, mandato e auditoria. E2e em `agent-links-apps.e2e.test.ts`.
+- Não conferido: motor Codex (se pedir aprovação para a escrita, a conversa da ligação recusa).
+- Fora: Agenda (criar evento), revisão de rascunho, anexo, tela na web (L6b2).

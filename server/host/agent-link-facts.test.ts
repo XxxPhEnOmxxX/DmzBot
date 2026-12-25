@@ -26,6 +26,18 @@ describe("what the link rules learn from the server", () => {
     expect(facts.holds("ana", { sources: ["app:googlecalendar"] })).toBe(false);
   });
 
+  it("holds a release of writes only with Gmail of their own and the addresses it may write to (L6b)", () => {
+    const holding = linkFacts({ people, bot: (id) => bots[id] as never, appHeld: (key, app) => key === everyone[0]!.key && app === "gmail" });
+    const writes = { sources: ["app:gmail"], classes: ["write" as const, "send-pay" as const], recipients: ["carla@example.com"] };
+    expect(holding.holds("ana", writes)).toBe(true);
+    expect(holding.holds("gina", writes), "no Gmail of their own").toBe(false);
+    for (const released of [
+      { ...writes, recipients: undefined }, { ...writes, sources: undefined }, { ...writes, sources: ["memory"] },
+      { ...writes, classes: ["delete" as const] }, { ...writes, classes: undefined }, { ...writes, files: true as const },
+      { ...writes, recipients: ["carla@xn--p1ai.com"] }, { ...writes, recipients: Array.from({ length: 11 }, (_, n) => `p${n}@example.com`) },
+    ]) expect(holding.holds("ana", released), JSON.stringify(released)).toBe(false);
+  });
+
   it("knows who is active and who manages bots", () => {
     expect(facts.personActive("ana")).toBe(true);
     expect(facts.personActive("bruno")).toBe(false);
