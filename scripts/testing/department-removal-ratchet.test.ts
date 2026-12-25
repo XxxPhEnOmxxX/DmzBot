@@ -178,7 +178,7 @@ const ALLOWED: Record<string, number> = {
   "src/components/TeamMapPage.tsx": 28,
   "src/components/TeamMemoryDialog.tsx": 1,
   "src/components/TemplateCard.tsx": 3,
-  "src/components/TriggersPage.tsx": 6,
+  "src/components/TriggersPage.tsx": 2,
   "src/components/automations/NewAutomation.tsx": 2,
   "src/components/automations/paused-by-all.ts": 1,
   "src/components/bot-access/ShareBotDialog.tsx": 20,
