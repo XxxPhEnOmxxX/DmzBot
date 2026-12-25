@@ -4685,6 +4685,8 @@
   "automations.needsMe": "Precisa de mim ({count})",
   "automations.waitingYou.one": "{count} esperando você",
   "automations.waitingYou.other": "{count} esperando você",
+  "automations.followUp.summaryWaiting": "Aguardando resposta: {count}",
+  "automations.followUp.summaryRefused": "Recusadas: {count}",
   "automations.followUp.title": "Acompanhamento",
   "automations.followUp.responsible": "Responsável: {name}",
   "automations.followUp.you": "você",
