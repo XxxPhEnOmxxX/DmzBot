@@ -1,5 +1,6 @@
 import { useMemo, useRef, type ReactNode } from "react";
 
+import { readsChats } from "@/lib/can-chat";
 import { ensureDefaultGroup } from "@/lib/department-api";
 import { DepartmentPeopleDialog } from "./DepartmentPeopleDialog";
 import { InterDepartmentDialog } from "./InterDepartmentDialog";
@@ -65,6 +66,13 @@ export function departmentGroupBots(bots: readonly Bot[], section: string | null
 export function SidebarDepartmentDialogs({ peopleDepartment, onClosePeople, interDeptOpen, onCloseInterDept }: { peopleDepartment: string | null; onClosePeople: () => void; interDeptOpen: boolean; onCloseInterDept: () => void }) {
   return (<>{peopleDepartment && <DepartmentPeopleDialog section={peopleDepartment} onClose={onClosePeople} />}{interDeptOpen && <InterDepartmentDialog onClose={onCloseInterDept} />}</>);
 }
+
+/** Whether to offer a department's group: one that exists, or one this person may make, which takes reading every bot in it. */
+export const mayOpenDepartmentRoom = (bots: readonly Bot[], groups: readonly Group[], section: string): boolean => {
+  if (groups.some((group) => !group.dm && group.defaultKind === "department" && group.section === section)) return true;
+  const members = new Set(departmentGroupBots(bots, section));
+  return bots.every((bot) => !members.has(bot.id) || readsChats(bot));
+};
 
 /** A department's own group that nobody has used yet stays out of the list: a row saying nothing under every folder is
  * noise. It shows once it holds a message, a second thread, work under way, or is the conversation open now. */

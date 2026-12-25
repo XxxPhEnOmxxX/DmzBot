@@ -13,6 +13,9 @@ const OTHER_QUESTIONS = new Set([
   "lib/own-team-bot.ts", // whether the bot is shared with others
 ]);
 
+/** The rules themselves, the line that names why there is no composer, and the store that carries the flag. */
+const SETTINGS_ONLY_OWNERS = new Set(["lib/can-chat.ts", "components/NewConversationInstead.tsx", "state/store.tsx"]);
+
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
@@ -27,6 +30,14 @@ describe("who may open a conversation with a bot", () => {
       .filter((path) => /yourAccess\s*[!=]==\s*["']view["']/u.test(readFileSync(path, "utf8")))
       .map((path) => relative(src, path).split(sep).join("/"))
       .filter((path) => !OTHER_QUESTIONS.has(path));
+    expect(asking).toEqual([]);
+  });
+
+  it("asks canChat or readsChats about a bot managed without reading, never the flag itself", () => {
+    const asking = sources(src)
+      .filter((path) => /\.settingsOnly\b/u.test(readFileSync(path, "utf8")))
+      .map((path) => relative(src, path).split(sep).join("/"))
+      .filter((path) => !SETTINGS_ONLY_OWNERS.has(path));
     expect(asking).toEqual([]);
   });
 });
