@@ -1,5 +1,6 @@
-// Payment in a marked conversation: what a connected-app call that moves money does today, under each sending rule, with a
-// person in the conversation and in a routine. Fake engine and a fake connected-apps backend on loopback; nothing real.
+// Payment in a marked conversation: a connected-app call that moves money waits on the person's card whatever the bot's
+// sending rule says, and in a routine the mandate decides, with no card. Fake engine and a fake connected-apps backend on
+// loopback; nothing real.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
@@ -7,9 +8,6 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { COMPANY_APPS } from "./testing/company-apps.ts";
-
-/** Whether a payment waits on a card in a marked conversation whatever the bot's rule says. */
-const PAYMENT_ASKS_IN_MARKED = false;
 
 let broker: Server;
 let origin = "";
@@ -66,35 +64,32 @@ async function setup(rule: Rule) {
 }
 
 for (const [label, rule] of [["sends without asking", { policy: "allow" }], ["always asks", { policy: "ask" }], ["has no rule", undefined]] as const) {
-  const asks = PAYMENT_ASKS_IN_MARKED || rule?.policy !== "allow";
-  it.each(PAYMENTS)(`with a person, a bot that ${label}: %s ${asks ? "waits on a card" : "goes out with no card"}`, async (payment) => {
+  it.each(PAYMENTS)(`with a person, a bot that ${label}: %s waits on a card`, async (payment) => {
     const f = await setup(rule);
     try {
       relayed.length = 0;
       f.plan({ steps: [READ, call(payment)], reply: "Done" });
       await f.cli("send", "--bot", f.bot.id, "--task", f.bot.activeTaskId, "--text", "Read the charges, then pay");
-      expect((await f.cli("wait", "--bot", f.bot.id, "--task", f.bot.activeTaskId, "--timeout", "60")).status, f.log().slice(-3_000)).toBe(asks ? "needs-user" : "settled");
-      expect(await f.cards()).toHaveLength(asks ? 1 : 0);
-      expect(relayed).toEqual(asks ? ["STRIPE_LIST_CHARGES"] : ["STRIPE_LIST_CHARGES", payment]);
+      expect((await f.cli("wait", "--bot", f.bot.id, "--task", f.bot.activeTaskId, "--timeout", "60")).status, f.log().slice(-3_000)).toBe("needs-user");
+      expect(await f.cards()).toHaveLength(1);
+      expect(relayed).toEqual(["STRIPE_LIST_CHARGES"]);
     } finally { await f.session.close(); }
   }, 120_000);
 }
 
-// A routine is nobody's conversation: the mark's door does not apply to it, and only the bot's rule decides here.
-for (const [label, rule, asks] of [["sends without asking", { policy: "allow" }, false], ["always asks", { policy: "ask" }, true], ["has no rule", undefined, false]] as const) {
-  it(`in a routine, a bot that ${label}: the payment ${asks ? "waits on a card" : "goes out with no card"}`, async () => {
+// A routine is nobody's conversation: its mandate answers, and this bot has none that allows paying.
+for (const [label, rule] of [["sends without asking", { policy: "allow" }], ["always asks", { policy: "ask" }], ["has no rule", undefined]] as const) {
+  it(`in a routine, a bot that ${label}: the payment does not go out and no card waits`, async () => {
     const f = await setup(rule);
     try {
       relayed.length = 0;
-      f.plan({ steps: [READ, call(PAYMENTS[0]!)], reply: "Ran" });
+      f.plan({ steps: [READ, { ...call(PAYMENTS[0]!), expectError: true }], reply: "Ran" });
       const made = await f.api("/api/routines", { name: "Pay", botId: f.bot.id, prompt: "Read the charges, then pay.", schedule: { type: "once", at: Date.now() + 86_400_000 }, enabled: true });
       await f.api(`/api/routines/${made.routine.id}/run`, {});
-      if (asks) await expect.poll(async () => (await f.cards()).length, { timeout: 60_000 }).toBe(1);
-      else {
-        await expect.poll(async () => ((await f.api("/api/routines", undefined, "GET")).runs as Array<{ status: string }>).map((run) => run.status), { timeout: 60_000 }).toEqual(["completed"]);
-        expect(await f.cards()).toEqual([]);
-      }
-      expect(relayed).toEqual(asks ? ["STRIPE_LIST_CHARGES"] : ["STRIPE_LIST_CHARGES", PAYMENTS[0]]);
+      await expect.poll(async () => ((await f.api("/api/routines", undefined, "GET")).runs as Array<{ status: string }>).map((run) => run.status), { timeout: 60_000 }).toEqual([expect.stringMatching(/^(completed|failed)$/)]);
+      expect(await f.cards()).toEqual([]);
+      expect(relayed).not.toContain(PAYMENTS[0]);
+      console.info(JSON.stringify({ rule: label, runs: (await f.api("/api/routines", undefined, "GET")).runs, relayed }));
     } finally { await f.session.close(); }
   }, 120_000);
 }
