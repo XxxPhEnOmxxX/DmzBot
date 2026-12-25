@@ -9449,6 +9449,7 @@
   "server.links.news.accepted": "{name} accepted the link ({can}). To undo it, tell your agent.",
   "server.links.news.awaitingAdmin": "The link with {name} ({can}) waits for an admin's yes, given by telling their agent.",
   "server.links.news.refused": "{name} refused the link.",
+  "server.links.news.refusedUse": "{name} asked {bot} for something the link does not release ({what}). It was refused.",
   "server.links.news.changed": "{name} changed the link: {can}.",
   "server.links.news.paused": "{name} paused the link.",
   "server.links.news.resumed": "{name} resumed the link ({can}).",
