@@ -9790,6 +9790,7 @@
       "identity.audit.group.agents": "7c207ee62997146242d91e3ca0a9f419bfcbae0699607c4acfe86f629561ae85",
       "server.automations.pausedTitle": "c3227057ef742dde6a7ae43e9371a91fa2830da6035244f0cc76dc5a33c2679a",
       "server.automations.pausedNotice": "ddf0d2f6addfab04d5f2a676da58f6021f2e248f964ea131ac5a1ab54dddcce5",
+      "server.automations.awaitingNotice": "db669459f2e83c3d8de00f1452887d514c658ed3bccb34db5316f9c137b99fa5",
       "server.automations.noAuthorNotice": "5b58179026d9c0ad6de6b66d7d2abecd42c3d7db20dcc819032dbdc7aeaa20af",
       "server.automations.privatePausedNotice": "ac0880fcdfad44ea54c6928d20e948939fb3fc4338d3425b07eaa1874ef4d1d6",
       "approvalMode.customNeedsAdmin": "c63df80f197283a3eb92c18f52f34b136d2a356f9d6084d86de6ed7be3020643",
