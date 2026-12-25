@@ -69,8 +69,8 @@ describe("changing a department takes bots.manage", () => {
   });
 
   it("lets any signed-in person reach the brief, whose handler decides", () => {
-    expect(routeRule("PUT", "/api/section-context")).toBe("base");
-    expect(routeRule("GET", "/api/section-context")).toBe("base");
+    expect(routeRule("PUT", "/api/general-context")).toBe("base");
+    expect(routeRule("GET", "/api/general-context")).toBe("base");
     for (const [method, path] of [["PATCH", "/api/sidebar-sections"], ["DELETE", "/api/sidebar-sections"], ["PUT", "/api/sidebar-sections/coordination"],
       ["POST", "/api/sidebar-sections"], ["PUT", "/api/sidebar-sections"], ["POST", "/api/team-memory"]] as const) {
       expect(routeRule(method, path), `${method} ${path}`).toBe("bots.manage");
@@ -96,12 +96,11 @@ describe("changing a department takes bots.manage", () => {
     expect(moves).toEqual([["Sales", ["quoter"], []]]);
   });
 
-  it("gives no department a context, and the General one only to bots.manage", async () => {
+  it("gives the General context only to bots.manage", async () => {
     const routes = createTeamContextRoutes({ teamMemory: {} as never, mayManage: mayManageDepartment });
-    const brief = (auth: RequestAuth, method = "PUT", section = "") => callRoute(routes, { method, path: `/api/section-context?section=${section}`, auth, body: { text: "Close the quarter." } });
+    const brief = (auth: RequestAuth, method = "PUT") => callRoute(routes, { method, path: "/api/general-context", auth, body: { text: "Close the quarter." } });
     expect((await brief(session(MAYA))).status).toBe(404);
     expect((await brief(session(MAYA), "GET")).status).toBe(404);
-    expect((await brief(session(LEO, "admin"), "PUT", "Sales")).status).toBe(404);
     expect((await brief(session(LEO, "admin"))).status).toBe(200);
     expect(readGeneralContext()?.text).toBe("Close the quarter.");
   });

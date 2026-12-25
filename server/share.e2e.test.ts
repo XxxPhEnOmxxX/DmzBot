@@ -163,8 +163,6 @@ describe("templates on a throwaway server", () => {
     const section = "Sales desk", lead = seeded.body.bots.find((bot: { name: string }) => bot.name.startsWith("Morgan"));
     for (const bot of seeded.body.bots) expect((await api("PATCH", `/api/bots/${bot.id}`, { section })).status).toBe(200);
     for (const room of seeded.body.groups) expect((await api("PATCH", `/api/groups/${room.id}`, { section })).status).toBe(200);
-    // A department has no brief of its own any more (only a group has a context).
-    expect((await api("PUT", `/api/section-context?section=${encodeURIComponent(section)}`, { text: "We sell a seat at 49." })).status).toBe(404);
     expect((await api("PATCH", `/api/bots/${lead.id}`, { chiefOfStaff: true })).status).toBe(200);
     const card = await api("POST", "/api/share/export", { department: section });
     expect(card.status, JSON.stringify(card.body)).toBe(201);
