@@ -14,13 +14,15 @@ const asked = z.strictObject({
   waitMinutes: z.number().int().min(1).max(7 * 24 * 60).optional(),
 });
 
-const NOT_A_MANDATE = "That is not a mandate, so none was given: classes is a list of send-pay, write, delete and grant-access; native is free or refused; outside is refuse or wait.";
+/** How one is written: told in the answers, so the tool definitions carry only the field (they ride every turn). */
+const HOW = "mandate is {classes: any of send-pay (send and pay), write (save and change), delete, grant-access (give access); native: free|refused (commands, files, browser); outside: refuse|wait}.";
+const NOT_A_MANDATE = `That is not a mandate, so none was given. ${HOW}`;
 const CARD = "A card asks the person to confirm what it may do by itself. That is not given yet: do not say it is.";
 const NOW = "What it may do by itself is set now.";
 const LATER = "Its mandate was not set: the change still waits for the person. After they confirm it, call trigger action=update with its trigger_id and mandate.";
-const NONE = "It has no mandate, so by itself it may only read and reply. Ask the person what it may do, explaining each class, then call trigger action=update with its trigger_id and mandate.";
+const NONE = `Created with no mandate: by itself it may only read and reply. Ask the responsible which classes to allow, explaining each from the task, then call trigger action=update with its trigger_id and mandate. ${HOW}`;
 
-const CHANNEL_NONE = "It has no mandate, so by itself it may only read and reply. Ask the person what it may do, explaining each class, then call event_flow action=turn_on again with mandate.";
+const CHANNEL_NONE = `It has no mandate: by itself it may only read and reply. Ask the responsible which classes to allow, explaining each from the task, then call event_flow action=turn_on again with mandate. ${HOW}`;
 
 type Turn = Omit<MandateTurn, "unattended">;
 /** A trigger request as parsed (trigger-tools.ts). */

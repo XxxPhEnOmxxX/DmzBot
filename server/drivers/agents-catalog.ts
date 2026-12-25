@@ -609,7 +609,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "trigger_info",
     description:
-      "Read this bot's triggers (was list_triggers / list_trigger_events). list: its routines (schedules), app events and webhooks: ids, when they fire, on or paused, next run or last fire, problems, and the computer's authoritative current time and timezone; trigger_id gives one trigger with its last 10 fires, and with include_address a webhook's private address, to paste into the setup of the app that sends to it. Before reporting completion, inspect related monitors and verify enabled=false and nextRunAt=null after stopping them with trigger. events: before a when=app_event trigger, the connected apps you may use, with their accounts and events, and popular apps not connected yet. script: how to write a schedule's script.",
+      "Read this bot's triggers. list: its routines (schedules), app events and webhooks: ids, when they fire, on or paused, next run or last fire, problems, and the computer's authoritative current time and timezone; trigger_id gives one trigger with its last 10 fires, and with include_address a webhook's private address, to paste into the setup of the app that sends to it. Before reporting completion, inspect related monitors and verify enabled=false and nextRunAt=null after stopping them with trigger. events: before a when=app_event trigger, the connected apps you may use, with their accounts and events, and popular apps not connected yet. script: how to write a schedule's script.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -641,7 +641,7 @@ const TOOL_DEFINITIONS = [
         account: { type: "string", description: "app_event: only when the app has several accounts." },
         engine: { type: "string", description: "limit_reset: e.g. claude or codex; omit for your own." },
         repeat: { type: "string", enum: ["once", "every_reset"] },
-        mandate: { type: "object", description: "Unattended rights, proposed with reasons: classes [send-pay|write|delete|grant-access], native free|refused (commands), outside refuse|wait." },
+        mandate: { type: "object" },
         for_bot_id: { type: "string", description: "Only for ANOTHER bot's trigger in your section, from list_bots; it keeps that bot's permissions." },
       },
       required: ["action"],

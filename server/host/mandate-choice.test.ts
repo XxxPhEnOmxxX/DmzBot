@@ -55,7 +55,7 @@ describe("the mandate a bot's automation call asks for", () => {
 
   it("says an automation made without one may only read, where automations have mandates", () => {
     const made = fixture();
-    expect(made.say({}, 201, { state: "applied", resultId: "mine" }).mandateNote).toMatch(/only read.*ask/i);
+    expect(made.say({}, 201, { state: "applied", resultId: "mine" }).mandateNote).toMatch(/only read.*ask.*send-pay.*write.*delete.*grant-access/i);
     expect(made.say({}, 201, { state: "applied", resultId: "no-author" }).mandateNote).toBeUndefined();
     expect(made.say({ action: "pause", id: "mine" }, 201, { state: "applied", resultId: "mine" }).mandateNote).toBeUndefined();
     expect(made.say({}, 409, { error: "no" })).toEqual({ error: "no" });

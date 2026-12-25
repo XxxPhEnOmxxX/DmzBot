@@ -30,6 +30,7 @@ import { usePausedByAll } from "./automations/paused-by-all";
 import { FlowEditor } from "./event-channels/FlowEditor";
 import { ChannelPanel } from "./event-channels/ChannelPanel";
 import { ChannelsSection } from "./event-channels/ChannelsSection";
+import { ExternalAgentsMine } from "./mandate/ExternalAgentsMine";
 import { RoutineEditor } from "./RoutineCalendarPage";
 import { Select } from "./Select";
 import { Switch } from "./SettingsPrimitives";
@@ -227,6 +228,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
               )}
               {!open && actions.error && !listed.some((automation) => actions.errorFor?.endsWith(`:${automation.id}`)) && <p role="alert" className="mt-3 text-[12px] text-danger">{actions.error}</p>}
               <ChannelsSection channels={channels} status={entry.status} openId={openId} botName={channelBotName} onRetry={() => void entry.reload()} onOpen={setOpenId} onSwitch={(channel) => void switchChannel(channel)} onNew={mayCreate ? () => setFlow({ channel: null }) : undefined} onImported={({ id }) => { setOpenId(id); void entry.reload(); }} />
+              <ExternalAgentsMine />
             </div>
           </div>
         )}
