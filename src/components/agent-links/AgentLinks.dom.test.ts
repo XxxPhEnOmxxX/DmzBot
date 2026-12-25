@@ -49,6 +49,18 @@ describe("the list of links", () => {
     expect(text).toContain("Refused: Bash");
   });
 
+  it("says what the link may write, to whom, and that one's own agent changes it, with nothing to press", () => {
+    const text = show([link({ conversation: undefined, writes: { actions: ["draft", "send"], recipients: ["rui@acme.test", "eva@acme.test"] } })]);
+    expect(text).toContain("May write: create Gmail drafts, send email");
+    expect(text).toContain("Only to rui@acme.test, eva@acme.test");
+    expect(text).toContain("To change this, ask your agent");
+    expect(host.querySelector("button")).toBeNull();
+    const calendar = show([link({ writes: { actions: ["event"], recipients: [] } })]);
+    expect(calendar).toContain("May write: create calendar events");
+    expect(calendar).not.toContain("Only to");
+    expect(show([link()])).not.toContain("May write");
+  });
+
   it("opens the conversation that answers only where one is given, and offers no other action", () => {
     show([link()]);
     const buttons = [...host.querySelectorAll("button")];
