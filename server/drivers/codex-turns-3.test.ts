@@ -892,7 +892,7 @@ describe("CodexDriver turns (fake app-server)", () => {
       expect(JSON.stringify({ argv: seen.argv, calls: seen.calls })).not.toContain("synthetic-chatgpt-token");
       expect(seen.argv.includes("features.image_generation=false")).toBe(plan);
       if (plan) {
-        expect(seen.env.CODEX_HOME.startsWith(join(DATA_DIR, "providers", "chatgpt-plan") + sep)).toBe(true);
+        expect(seen.env.CODEX_HOME.startsWith(join(DATA_DIR, "engine-accounts", "chatgpt-plan") + sep)).toBe(true);
         expect(seen.env.CODEX_HOME).not.toBe(join(fx.scratch, ".codex"));
         // The plan signs in on its own home; the person's Codex skills and settings are linked in, never their chats.
         expect(realpathSync(join(seen.env.CODEX_HOME, "skills"))).toBe(realpathSync(join(fx.scratch, ".codex", "skills")));
@@ -900,7 +900,7 @@ describe("CodexDriver turns (fake app-server)", () => {
       } else if (Object.keys(opts).length) expect(seen.env.CODEX_HOME).toBe(join(fx.scratch, ".codex"));
       else {
         // A turn on the person's own login keeps its chats in DmzBot's own Codex home, with their login linked in.
-        expect(seen.env.CODEX_HOME.startsWith(join(DATA_DIR, "providers", "codex-own") + sep)).toBe(true);
+        expect(seen.env.CODEX_HOME.startsWith(join(DATA_DIR, "engine-accounts", "codex-own") + sep)).toBe(true);
         expect(realpathSync(join(seen.env.CODEX_HOME, "skills"))).toBe(realpathSync(join(fx.scratch, ".codex", "skills")));
       }
       const threadCalls = seen.calls.filter((call: { method: string }) => ["thread/start", "thread/resume"].includes(call.method));

@@ -1,13 +1,15 @@
 // The lasting calls of a bot's own tools that have no card of their own, in a conversation that holds them
-// (risk-gate.ts): the route refuses at once, posts a card, and the person's yes lets that same call through once. Nothing
+// (risk-gate.ts), and what it publishes under an "ask before sending" rule of its own: the route refuses at once, posts a card, and the person's yes lets that same call through once. Nothing
 // waits inside a call, so no engine's time limit matters.
 // Security invariants: a yes is for one route and body, one conversation, one bot and whoever the turn acts for, once, for
 // nine minutes; a card nobody here remembers runs nothing.
 import { createHash, randomUUID } from "node:crypto";
 
+import type { OutboundPolicy } from "../../shared/outbound.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
 import { classOf } from "../action-class.ts";
 import { HELD_NOTE } from "../auto-approve.ts";
+import { sendsWithoutAsking } from "../outbound-hold.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { conversationLanguage, serverLine } from "../server-lines.ts";
 import type { Store } from "../store.ts";
@@ -21,12 +23,16 @@ export interface HeldTurn { botId: string; threadId: string; generation: string 
 export interface HeldActionsDeps {
   store: Pick<Store, "appendMessage" | "messagesFor" | "patchMessage">;
   holds(botId: string, threadId: string): boolean;
+  /** An app_settings call that changes only the person's own look (themes/tool.ts `ownLook`). */
+  ownLook(turn: HeldTurn, body: Record<string, unknown>): boolean;
   /** Whoever the turn acts for (host/turn-actor.ts). */
   actorOf(threadId: string, generation: string): string | null;
   triggerKind(id: string): "schedule" | "app" | "webhook";
   /** The room this conversation belongs to: posting there is answering. */
   roomOf(threadId: string): string | undefined;
-  bot(id: string): { name: string; color: string } | null | undefined;
+  bot(id: string): { name: string; color: string; outbound?: OutboundPolicy } | null | undefined;
+  /** Nobody is in this turn's conversation: its mandate answers there, never a card. */
+  unattended(turn: HeldTurn): boolean;
   /** Hands the answer to the turn parked on the card; false when none is parked yet. */
   answered(threadId: string, messageId: string, text: string): boolean;
   posted?(turn: HeldTurn, title: string): void;
@@ -73,12 +79,13 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
   ["pages/unpublish", as("unpublish_page")],
   // What widens a link has a card of its own (page-link-tool.ts) and what only narrows asks nothing.
   ["page-links", (body) => (body.action === "new_address" ? { tool: "page_links", args: body } : null)],
-  ["apps/publish", as("publish_app")],
+  // The route publishes when the action is left out; looking up what is hosted is reading.
+  ["apps/publish", (body) => (body.action === "status" ? null : { tool: "publish_app", args: { ...body, action: body.action ?? "publish" } })],
   ["share", as("share")],
   ["mcp-servers", as("mcp_server")],
   // Declaring where an AI's key goes is refused outright in such a conversation (app-settings/registry-declarations.ts):
   // a card here would ask for a yes that changes nothing.
-  ["app-settings", (body, turn, deps) => (declaresProvider(body) ? null : as("app_settings")(body, turn, deps))],
+  ["app-settings", (body, turn, deps) => (declaresProvider(body) || deps.ownLook(turn, body) ? null : as("app_settings")(body, turn, deps))],
   ["event-channel", as("event_flow")],
   ["skill-burgers/edit", as("workflow_edit", { action: "set_when" })],
   ["skill-burgers/undo", as("workflow_edit", { action: "undo" })],
@@ -98,6 +105,11 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
 ];
 export const HELD_ROUTES: Readonly<Record<string, Rule>> = Object.fromEntries(RULES.map(([path, rule]) => [`/api/internal/${path}`, rule]));
 
+/** What puts the bot's work where others reach it, and so follows its "Send on your behalf" rule. */
+const publishes = (path: string, { action }: Body): boolean =>
+  (path === "/api/internal/apps/publish" && (action ?? "publish") === "publish")
+  || (path === "/api/internal/share" && (action === "publish" || action === "publish_to_repo"));
+
 /** Whether a call of this route is looked at. Only then may the door read its body: the engine's hooks read the
  * request stream themselves, and a second reader waits forever. */
 export const describesCall = (path: string): boolean => typeof HELD_ROUTES[path] === "function";
@@ -110,7 +122,11 @@ const ANSWERS = {
   denied: (tool: string) => `The person said no to what was waiting on their card (${tool}). Do not try it again; go on without it.`,
   expired: (tool: string) => `Nobody answered the card for ${tool} in time, so it was not done.`,
 };
-const REFUSAL = "Not done yet: this conversation read content from outside, so this needs the person's yes. A card was posted for them. You will be told their answer; only then call this again with exactly the same arguments.";
+const AFTER = "A card was posted for them. You will be told their answer; only then call this again with exactly the same arguments.";
+const REFUSAL = {
+  "approval.held.outsideContent": `Not done yet: this conversation read content from outside, so this needs the person's yes. ${AFTER}`,
+  "approval.held.outbound": `Not done yet: this bot asks before sending on a person's behalf, so this needs their yes. ${AFTER}`,
+};
 
 export function createHeldActions(deps: HeldActionsDeps) {
   // ponytail: kept in memory, so a restart closes the open cards on their answer; the bot asks again.
@@ -143,8 +159,15 @@ export function createHeldActions(deps: HeldActionsDeps) {
     /** Null lets the call through; else the sentence it is refused with. */
     check(turn: HeldTurn, path: string, body: unknown): string | null {
       const rule = HELD_ROUTES[path];
-      if (typeof rule !== "function" || !deps.holds(turn.botId, turn.threadId)) return null;
+      if (typeof rule !== "function") return null;
       const call = body && typeof body === "object" && !Array.isArray(body) ? body as Body : {};
+      const bot = deps.bot(turn.botId);
+      // A rule a person chose for the bot was given beforehand: "allow" publishes even after outside content.
+      const chosen = publishes(path, call) ? bot?.outbound : undefined;
+      if (chosen && sendsWithoutAsking(chosen, true, false)) return null;
+      const held = deps.holds(turn.botId, turn.threadId);
+      if (!held && !(chosen && !deps.unattended(turn))) return null;
+      const why = held ? "approval.held.outsideContent" : "approval.held.outbound";
       const what = rule(call, turn, deps);
       if (!what) return null;
       const cls = classOf({ tool: what.tool, server: "agents", args: what.args, threadId: turn.threadId });
@@ -153,22 +176,22 @@ export function createHeldActions(deps: HeldActionsDeps) {
       const until = grants.get(key);
       grants.delete(key);
       if (until !== undefined && Date.now() < until) return null;
-      if ([...open.values()].some((one) => one.key === key)) return REFUSAL;
-      const requestId = randomUUID(), bot = deps.bot(turn.botId);
+      if ([...open.values()].some((one) => one.key === key)) return REFUSAL[why];
+      const requestId = randomUUID();
       const title = serverLine(conversationLanguage(turn.threadId), cls === "send-pay" ? "server.outsideContent.send.title" : "server.outsideContent.change.title");
       deps.store.appendMessage(turn.threadId, {
         role: "bot", kind: "options",
         ...(bot && deps.roomOf(turn.threadId) ? { from: { botId: turn.botId, name: bot.name, color: bot.color } } : {}),
         card: {
           title, subtitle: redactSecretsInText(`${what.tool}\n${JSON.stringify(call, null, 2)}`).slice(0, SHOWN_MAX), options: ["Allow", "Deny"], requestId, tool: what.tool,
-          held: HELD_NOTE["approval.held.outsideContent"], heldCode: "approval.held.outsideContent", heldAction: { tool: what.tool },
+          held: HELD_NOTE[why], heldCode: why, heldAction: { tool: what.tool },
         },
       });
       const clock = setTimeout(() => settle(turn.threadId, requestId, "expired", { expired: true, options: [] }), WAIT_MS);
       clock.unref?.();
       open.set(requestId, { key, threadId: turn.threadId, clock });
       deps.posted?.(turn, title);
-      return REFUSAL;
+      return REFUSAL[why];
     },
     /** The person's answer; null when the card is not one of these. */
     resolve(threadId: string, requestId: string, behavior: string): { ok: true; outcome: "allowed-once" | "rejected" | "unavailable" } | null {

@@ -98,7 +98,8 @@ const storedSchema = z.object({
   event: z.string().min(1),
   eventName: z.string(),
   delivery: z.enum(["instant", "poll"]),
-  accountId: z.string().min(1),
+  /** Empty on one a backup brought, until it is turned on. */
+  accountId: z.string(),
   accountLabel: z.string().optional(),
   config: z.record(z.string(), z.unknown()),
   filter: filterSchema.optional().catch(undefined),
@@ -280,21 +281,8 @@ export class AppTriggerManager {
   /** Validated against the event type and the person's connected accounts, then saved and copied to the service. A
    *  service that cannot be reached leaves it pending; reconciliation finishes it. */
   async create(input: AppTriggerInput, by?: Editor): Promise<AppTrigger> {
-    this.assertWritable();
-    this.assertAvailable();
-    const name = input.name.trim().slice(0, NAME_MAX);
-    const prompt = input.prompt.trim();
-    if (!name) throw new AppTriggerError("An automation needs a name.");
-    if (prompt.length > PROMPT_MAX) throw new AppTriggerError(`Instructions can be at most ${PROMPT_MAX} characters.`);
-    if (this.options.botState(input.botId) === "missing") throw new AppTriggerError("That bot no longer exists.", 404);
-    this.options.authority?.mayWire("app", [input.botId], by);
-    const app = input.app.trim().toLowerCase();
-    const type = await this.remote(() => this.options.broker.triggerType(input.event.trim()));
-    if (!type) throw new AppTriggerError(`${input.event} is not an event DmzBot can watch. Call trigger_info action=events to see the events this app offers.`, 404);
-    if (type.toolkit !== app) throw new AppTriggerError(`${type.slug} is a ${appLabel(type.toolkit)} event, not ${appLabel(app)}.`);
+    const { name, prompt, app, type, filter, config } = await this.checked(input, by);
     const account = await this.resolveAccount(input.botId, app, input.account);
-    const filter = cleanFilter(input.filter);
-    const config = triggerConfig(type, input.config ?? {}, filter);
     const now = this.now();
     const trigger: StoredTrigger = {
       id: input.id ?? randomUUID(), name, prompt, botId: input.botId, runOn: input.runOn ?? "computer", enabled: input.enabled ?? true,
@@ -323,6 +311,42 @@ export class AppTriggerManager {
     this.emitTrigger(trigger);
     this.wake();
     return publicTrigger(trigger);
+  }
+
+  /** One a backup brought: kept off and with no account, so nothing watches it until it is turned on. */
+  async restoreFromFile(input: AppTriggerInput & { accountLabel?: string }, by?: Editor): Promise<AppTrigger> {
+    const { name, prompt, app, type, filter, config } = await this.checked(input, by);
+    const now = this.now();
+    const trigger: StoredTrigger = {
+      id: randomUUID(), name, prompt, botId: input.botId, runOn: input.runOn ?? "computer", app, appName: appLabel(app), event: type.slug, eventName: type.name || type.slug,
+      delivery: type.type === "poll" ? "poll" : "instant", accountId: "", ...(input.accountLabel ? { accountLabel: input.accountLabel.slice(0, NAME_MAX) } : {}), config,
+      ...(filter ? { filter } : {}), remote: { state: "pending" }, ...(input.sameConversation ? { sameConversation: true } : {}),
+      received: 0, filtered: 0, createdAt: now, updatedAt: now, enabled: false, ...this.options.authority?.born("app", by),
+    };
+    await this.exclusive(async () => {
+      this.triggers.unshift(trigger);
+      this.save();
+    });
+    this.emitTrigger(trigger);
+    return publicTrigger(trigger);
+  }
+
+  /** What any new automation is held to. */
+  private async checked(input: AppTriggerInput, by: Editor | undefined) {
+    this.assertWritable();
+    this.assertAvailable();
+    const name = input.name.trim().slice(0, NAME_MAX);
+    const prompt = input.prompt.trim();
+    if (!name) throw new AppTriggerError("An automation needs a name.");
+    if (prompt.length > PROMPT_MAX) throw new AppTriggerError(`Instructions can be at most ${PROMPT_MAX} characters.`);
+    if (this.options.botState(input.botId) === "missing") throw new AppTriggerError("That bot no longer exists.", 404);
+    this.options.authority?.mayWire("app", [input.botId], by);
+    const app = input.app.trim().toLowerCase();
+    const type = await this.remote(() => this.options.broker.triggerType(input.event.trim()));
+    if (!type) throw new AppTriggerError(`${input.event} is not an event DmzBot can watch. Call trigger_info action=events to see the events this app offers.`, 404);
+    if (type.toolkit !== app) throw new AppTriggerError(`${type.slug} is a ${appLabel(type.toolkit)} event, not ${appLabel(app)}.`);
+    const filter = cleanFilter(input.filter);
+    return { name, prompt, app, type, filter, config: triggerConfig(type, input.config ?? {}, filter) };
   }
 
   /** Another server's automation under its own id, against the same connected account: a new one starts switched off;
@@ -379,6 +403,8 @@ export class AppTriggerManager {
     }
     const next = { ...patch, config: patch.restoreConfig ?? (patch.config === undefined ? trigger.config : config) };
     const was = trigger.createdBy, claimed = this.options.authority?.editing("app", trigger, { botIds: [trigger.botId], enabled: patch.enabled, changed: differs(trigger, { ...trigger, ...next }, ["prompt", "runOn", "filter", "config", "sameConversation", "preferredThreadId"].filter((key) => (next as Record<string, unknown>)[key] !== undefined)) }, by);
+    // One a backup brought takes its account as it is turned on, by the name the file gave.
+    const account = patch.enabled === true && !trigger.accountId ? await this.resolveAccount(trigger.botId, trigger.app, trigger.accountLabel) : undefined;
     await this.exclusive(async () => {
       if (options.protectInstructions) {
         const refusal = instructionsUpdateRefusal(trigger.prompt, patch.prompt);
@@ -404,7 +430,8 @@ export class AppTriggerManager {
       else if (patch.sameConversation === false) delete trigger.sameConversation;
       if (patch.enabled === false) this.options.runs.cancelQueued(trigger.id, "The automation was paused before this event's run started");
       try {
-        if (reconfigure && (!previous || JSON.stringify(config) !== previousConfig)) {
+        if (account) trigger.accountId = account.id;
+        if (account || (reconfigure && (!previous || JSON.stringify(config) !== previousConfig))) {
           trigger.remote = { state: "pending" };
           await this.bind(trigger);
           await this.release(previous);
@@ -706,6 +733,7 @@ export class AppTriggerManager {
   private async reconcileOne(trigger: StoredTrigger, bindings: Map<string, BrokerInventory["triggers"][number]>, accounts: ConnectedApps | null): Promise<void> {
     // Its bot is gone: paused here, so Composio stops sending what no one would run.
     if (trigger.enabled && this.options.botState(trigger.botId) === "missing") trigger.enabled = false;
+    if (!trigger.accountId) return;
     const allowed = this.botMayUse(trigger.botId, trigger.app, trigger.accountId);
     if (!allowed) this.options.runs.cancelQueued(trigger.id, QUEUED_RUN_REFUSED);
     const account = accounts?.[trigger.app]?.accounts.find((candidate) => candidate.id === trigger.accountId);
@@ -781,7 +809,7 @@ export class AppTriggerManager {
   }
 
   private async bind(trigger: StoredTrigger): Promise<void> {
-    if (this.serviceOutOfReach()) return;
+    if (this.serviceOutOfReach() || !trigger.accountId) return;
     const { triggerId } = await this.options.broker.create({ slug: trigger.event, connectedAccountId: trigger.accountId, config: trigger.config });
     trigger.remote = { triggerId, state: "active", syncedAt: this.now() };
     if (trigger.problem?.kind === "error") delete trigger.problem;

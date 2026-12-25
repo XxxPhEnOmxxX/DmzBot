@@ -50,7 +50,7 @@ describe("app_settings show_card", () => {
     for (const card of ["phone-pairing", "keep-awake", "vault", "", undefined, 7, { id: "ai-sign-in" }, "other-computers", "__proto__", "constructor"]) {
       const answer = await show(card);
       expect(answer.status, String(card)).toBe(404);
-      expect(String(answer.body.error)).toContain("Cards: ai-sign-in.");
+      expect(String(answer.body.error)).toContain("Cards: ai-sign-in, released-addresses.");
     }
     expect(messages).toEqual([]);
   });

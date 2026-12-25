@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { seedIdentity } from "../testing/server-fixture.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-org-e2e-"));
 const dump = join(folder, "spawn.json");
@@ -121,6 +122,31 @@ describe("groups on the server", () => {
     await settle(second);
   }, 120_000);
 
+  it("writes a group's context a bot proposed only on the person's yes, and the group's bots read it next", async () => {
+    const dmzBot = await dmzBotOf(gina);
+    const bot = ((await server.answer("GET", "/api/org", owner)).body.movable as { id: string; name: string }[]).find((one) => one.name === "Balcão")!.id;
+    expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: south })).status).toBe(200);
+    const turn = await say(gina, dmzBot, "tell the south bots when we open");
+    expect((await call(turn, "GET", `team-setup-catalog?context_of=${south}`)).body).toMatchObject({ context: "" });
+    const asked = await propose(turn, dmzBot, { op: "set_group_context", group: "Sul", text: "The south opens at nine." });
+    expect(asked, JSON.stringify(asked.body)).toMatchObject({ status: 201, body: { state: "pending" } });
+    expect(JSON.stringify(asked.body)).not.toContain("opens at nine");
+    expect((await server.answer("GET", `/api/org/units/${south}/context`, owner)).body).toMatchObject({ text: "" });
+    await settle(turn);
+    const card = (await messages(gina, turn.threadId)).find((message) => message.card?.orgRequest)!.card!;
+    expect(card.subtitle).toContain("The south opens at nine.");
+    const screen = server.stream(gina);
+    await screen.waitFor((one) => one.event === "hello");
+    expect((await server.answer("POST", `/api/threads/${turn.threadId}/respond`, gina, {}, { requestId: card.requestId, behavior: "allow" })).status).toBe(200);
+    // The other windows hear of the text the yes wrote, though the structure did not move.
+    expect((await screen.waitFor((one) => one.event === "org")).data).toMatchObject({ unitId: south });
+    screen.close();
+    const next = await say(owner, bot, "when do we open");
+    expect((JSON.parse(readFileSync(dump, "utf8")) as { systemPrompt: string }).systemPrompt).toContain("The south opens at nine.");
+    await settle(next);
+    expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: null })).status).toBe(200);
+  }, 120_000);
+
   it("refuses a routine's run without a card, records it and tells its author", async () => {
     const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Nova", visibility: "everyone" })).body.bot as { id: string }).id;
     const made = await server.answer("POST", "/api/routines", owner, {}, { name: "GROUPS", prompt: "GROUPS now", botId: bot, enabled: true, schedule: LATER() });
@@ -136,4 +162,102 @@ describe("groups on the server", () => {
     const log = JSON.parse(readFileSync(join(dirname(server.dumpPath), "automation-log.json"), "utf8")) as { events: { type: string }[] };
     expect(log.events.map((event) => event.type)).toContain("mandate-refused");
   }, 120_000);
+
+  it("lets a bot reach another group's bot as the installation and the coordinators say", async () => {
+    const made = async (name: string, group: string) => {
+      const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name })).body.bot as { id: string }).id;
+      expect((await server.answer("PUT", `/api/bots/${bot}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
+      expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: group })).status).toBe(200);
+      return bot;
+    };
+    const east = (await server.answer("POST", "/api/org/units", owner, {}, { name: "Leste" })).body.unit as { id: string };
+    expect((await server.answer("PUT", `/api/org/units/${east.id}/people/${(await me(gina)).id}`, owner, {}, { role: "responsible" })).status).toBe(200);
+    const asking = await made("Norte um", south), answering = await made("Leste um", east.id);
+    const reached = async (marker: string) => {
+      const turn = await say(owner, asking, marker);
+      const ids = ((await call(turn, "GET", "agents")).body.bots as { id: string }[]).map((one) => one.id);
+      await settle(turn);
+      return ids.includes(answering);
+    };
+    expect(await reached("only coordinators cross")).toBe(false);
+    expect((await server.answer("PUT", "/api/org/reach", gina, {}, { reach: "open" })).status).toBe(403);
+    expect((await server.answer("PUT", "/api/org/reach", owner, {}, { reach: "open" })).status).toBe(200);
+    expect(await reached("any group now")).toBe(true);
+    expect((await server.answer("PUT", "/api/org/reach", owner, {}, { reach: "coordinators" })).status).toBe(200);
+    for (const [unit, botId] of [[south, asking], [east.id, answering]]) {
+      expect((await server.answer("PUT", `/api/org/units/${unit}/coordinator`, owner, {}, { botId })).status).toBe(200);
+    }
+    expect(await reached("both coordinate")).toBe(true);
+    expect((await server.answer("PUT", "/api/org/reach", owner, {}, { reach: "closed" })).status).toBe(200);
+    expect(await reached("closed to coordinators too")).toBe(false);
+  }, 120_000);
+
+  it("tells the open screens of every change, with the structure's version, and never a script's stream", async () => {
+    const { token } = seedIdentity({ dataDir: dirname(server.dumpPath), people: [{ profile: "owner", email: "owner@example.test" }] })[0]!;
+    type Frame = { version: number; unitId?: string };
+    const version = async () => (await server.answer("GET", "/api/org", owner)).body.version as number;
+    const open = async () => {
+      const screen = server.stream(gina), script = server.stream("", "", { authorization: `Bearer ${token}` });
+      for (const stream of [screen, script]) await stream.waitFor((one) => one.event === "hello");
+      return { screen, script };
+    };
+    /** What a person's open screen hears of one write; a script's stream, opened beside it, hears nothing. */
+    const heard = async (method: string, path: string, body: unknown, restarts = true): Promise<Frame> => {
+      const { screen, script } = await open();
+      const answer = await server.answer(method, path, owner, {}, body);
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+      const frame = (await screen.waitFor((one) => one.event === "org")).data as Frame;
+      // A change of the structure also starts every stream over, so it is read again with what each may see now.
+      if (restarts) for (const stream of [screen, script]) await stream.closed();
+      expect(script.events.map((one) => one.event)).toContain("hello");
+      expect(script.events.filter((one) => one.event === "org")).toEqual([]);
+      screen.close();
+      script.close();
+      return frame;
+    };
+
+    const made = await heard("POST", "/api/org/units", { name: "Norte" });
+    expect(made.version).toBe(await version());
+    const north = ((await units(owner)).find((unit) => unit.name === "Norte"))!.id;
+    const renamed = await heard("PATCH", `/api/org/units/${north}`, { label: "Loja" });
+    expect(renamed.version).toBeGreaterThan(made.version);
+    expect(await heard("PUT", `/api/org/units/${north}/context`, { text: "Abre às nove." }, false))
+      .toMatchObject({ unitId: north, version: renamed.version });
+    const manned = await heard("PUT", `/api/org/units/${north}/people/${(await me(gina)).id}`, { role: "responsible" });
+    expect(manned.version).toBeGreaterThan(renamed.version);
+
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Vitrine" })).body.bot as { id: string }).id;
+    const moved = await heard("PUT", `/api/bots/${bot}/unit`, { unitId: north });
+    expect(moved.version).toBeGreaterThan(manned.version);
+    // Opening it to the subgroups moves nothing in the structure, and the screens that show the switch still follow.
+    await heard("PUT", `/api/bots/${bot}/unit`, { unitId: north, subgroups: true });
+
+    // A refused write changes nothing and tells nothing.
+    const { screen } = await open();
+    expect((await server.answer("PUT", `/api/org/units/${north}/context`, caio, {}, { text: "x" })).status).toBe(403);
+    expect((await server.answer("POST", "/api/org/units", caio, {}, { name: "Oeste" })).status).toBe(403);
+    await expect(screen.waitFor((one) => one.event === "org", 1_000)).rejects.toThrow();
+  }, 180_000);
+
+  it("tells the open screens when a bot changes what bots of different groups reach", async () => {
+    const dmzBot = await dmzBotOf(owner);
+    const turn = await say(owner, dmzBot, "let every group talk");
+    const screen = server.stream(owner);
+    await screen.waitFor((one) => one.event === "hello");
+    const answer = await call(turn, "POST", "app-settings", { fromBotId: dmzBot, fromThreadId: turn.threadId, action: "set", id: "org.botReach", value: "open" });
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+    expect((await screen.waitFor((one) => one.event === "org", 5_000)).data).toHaveProperty("version");
+    screen.close();
+    await settle(turn);
+  }, 120_000);
+
+  it("starts a person's stream over when their profile changes", async () => {
+    const stream = server.stream(caio);
+    await stream.waitFor((one) => one.event === "hello");
+    const profiles = (await server.answer("GET", "/api/identity/profiles", owner)).body.profiles as { id: string; name: string; requiresCode: boolean; updatedAt: number }[];
+    const { id, name, requiresCode, updatedAt } = profiles.find((one) => one.id === server.profileOf(caio))!;
+    const changed = await server.answer("PATCH", `/api/identity/profiles/${id}`, owner, {}, { name, requiresCode, updatedAt, permissions: ["audit.view"] });
+    expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+    await stream.closed();
+  }, 60_000);
 });

@@ -30,6 +30,7 @@ import { botEntries } from "./registry-bots.ts";
 import { configEntries } from "./registry-config.ts";
 import { declarationActions, declareChange, DECLARE_ALLOWED, type DeclarationDeps, type DeclarationKeep } from "./registry-declarations.ts";
 import { networkEntries, type NetworkSettingsDeps } from "./registry-network.ts";
+import { orgEntries } from "./registry-org.ts";
 import { pictureEntries } from "./registry-pictures.ts";
 import { windowEntries } from "./registry-window.ts";
 
@@ -374,7 +375,7 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       "page:overview", ["sandbox", "isolation", "bot box", "bubblewrap"], botSandboxValue),
   ];
 
-  return [...safe, ...providers, engines, ...botEntries(deps, writable), ...pictureEntries(deps, writable), ...configEntries(deps, writable), ...windowEntries(windowPref, (id) => deps.window.read(id)), ...(deps.network ? networkEntries(deps.network, writable) : []), ...secret, ...owner];
+  return [...safe, ...providers, engines, ...botEntries(deps, writable), ...pictureEntries(deps, writable), ...configEntries(deps, writable), ...windowEntries(windowPref, (id) => deps.window.read(id)), ...orgEntries(writable), ...(deps.network ? networkEntries(deps.network, writable) : []), ...secret, ...owner];
 }
 
 function botSandboxValue(): string {

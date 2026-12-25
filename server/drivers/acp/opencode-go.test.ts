@@ -1764,7 +1764,7 @@ describe("OpenCode one-off calls (connection checks, memory upkeep)", () => {
       await instance.generateMemoryText!("This is a connection check. Reply with the single word OK.").catch(() => "");
       const folders = readFileSync(requests, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as { method: string; cwd: string });
       const opened = folders.find((request) => request.method === "session/new")!;
-      const project = realpathSync(join(DATA_DIR, "providers", "opencode", "discovery"));
+      const project = realpathSync(join(DATA_DIR, "engine-accounts", "opencode", "discovery"));
       expect(relative(project, opened.cwd).startsWith("..")).toBe(false);
       expect(existsSync(join(project, ".git"))).toBe(true);
       // The one-off's own folder inside it is gone again.
