@@ -56,11 +56,11 @@ describe("retrying a teammate's thread", () => {
 
   it("is the coordinator's over its own group, and not over another's", async () => {
     const asLead = await turnOf(lead, "LEAD-ASK status");
-    // Past the gate: the only thing left is that the thread has nothing to retry.
-    const mine = await asLead("/api/internal/retry-thread", retry(clerk));
-    expect(mine.status, JSON.stringify(mine.body)).not.toBe(403);
+    ok(await asLead("/api/internal/retry-thread", retry(clerk)));
     const sibling = await asLead("/api/internal/retry-thread", retry(outsider));
     expect(sibling.status, JSON.stringify(sibling.body)).toBe(403);
+    // The retry started the teammate's turn: stopped, so the next test's message opens one of its own.
+    for (const bot of [clerk, lead]) ok(await server.answer("POST", `/api/bots/${bot.id}/interrupt`, owner, {}, { threadId: bot.threadId }));
   }, 180_000);
 
   it("is nobody's who coordinates nothing", async () => {

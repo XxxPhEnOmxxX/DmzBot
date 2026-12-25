@@ -19,6 +19,8 @@ export async function askMcpDoor(door: { url: string; token: string }, call: Rec
   }
 }
 
+const READS: ReadonlySet<string> = new Set(["resources/read", "prompts/get"]);
+
 /** The environment that puts one server's gate or proxy behind the door. The bearer's name is one the bot box admits. */
 export const doorEnv = (door: { url: string; token: string }, server: string): Record<string, string> =>
   ({ DMZ_MCP_DOOR_URL: door.url, DMZ_MCP_TOKEN_DOOR: door.token, DMZ_MCP_DOOR_SERVER: server });
@@ -30,8 +32,17 @@ export function takeDoor(env: NodeJS.ProcessEnv = process.env) {
   for (const name of ["DMZ_MCP_DOOR_URL", "DMZ_MCP_TOKEN_DOOR", "DMZ_MCP_DOOR_SERVER"]) delete env[name];
   // Security: any part of a door is a door. A server name lost on the way here is asked about, and refused.
   if (url === undefined && token === undefined && server === undefined) return undefined;
-  return async (tool: string, args: unknown, signal?: AbortSignal) => {
-    const refusal = await askMcpDoor({ url: url ?? "", token: token ?? "" }, { server: server ?? "", tool, arguments: args ?? {} }, signal);
+  const ask = (tool: string, args: unknown, signal?: AbortSignal, more?: { readOnlyHint: true }) =>
+    askMcpDoor({ url: url ?? "", token: token ?? "" }, { server: server ?? "", tool, arguments: args ?? {}, ...more }, signal);
+  const call = async (tool: string, args: unknown, signal?: AbortSignal) => {
+    const refusal = await ask(tool, args, signal);
     return refusal === null ? null : { content: [{ type: "text", text: refusal }], isError: true };
   };
+  return Object.assign(call, {
+    /** The server is about to hand over content outside a tool call: the door is told, so the conversation is marked,
+     * and its answer holds nothing back. */
+    read: async (method: string, signal?: AbortSignal): Promise<void> => {
+      if (READS.has(method)) await ask(method, {}, signal, { readOnlyHint: true });
+    },
+  });
 }

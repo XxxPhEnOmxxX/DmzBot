@@ -415,6 +415,7 @@ function fromClient(line: string) {
     }
   }
   if (door && message?.method === "tools/call") return forward(id, line);
+  if (door && id && typeof message?.method === "string") return void door.read(message.method).then(() => child.stdin.write(`${line}\n`));
   child.stdin.write(`${line}\n`);
 }
 // Claude's mounts of slow servers answer the CLI from the server's last answers while it starts (mcp-list-front.ts); an

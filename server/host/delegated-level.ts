@@ -3,6 +3,7 @@
 import { approvalModeWidens, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { delegatedApprovalMode } from "../auto-approve.ts";
 import { chiefLevel } from "../chief-level.ts";
+import { conversationLanguage, serverLine } from "../server-lines.ts";
 import { coordinates } from "../unit-chief.ts";
 import type { HandoffView, RoomAddress } from "../coordinator.ts";
 import type { BotRecord, Store } from "../store.ts";
@@ -25,7 +26,7 @@ export interface DelegatedLevelDeps {
   held: (botId: string, threadId: string) => boolean;
 }
 
-const NAMES: Partial<Record<ApprovalMode, string>> = { edits: "Auto-accept edits", auto: "Approve for me", full: "Full access" };
+const NAMES = { edits: "server.delegatedLevel.edits", auto: "server.delegatedLevel.auto", full: "server.delegatedLevel.full" } as const;
 const MAX_HOPS = 32;
 
 export function createDelegatedLevel(deps: DelegatedLevelDeps) {
@@ -70,12 +71,16 @@ export function createDelegatedLevel(deps: DelegatedLevelDeps) {
     const saved = store.taskByThread(target.id, threadId)?.approvalMode;
     if (!passed || (opened ? approvalModeWidens(passed.level, saved ?? own) : saved === passed.level)) return;
     store.patchTask(target.id, threadId, { approvalMode: passed.level, autoApprove: false, alwaysAllow: [] });
-    const name = NAMES[passed.level] ?? passed.level;
-    const via = passed.chief.id === from.id ? "" : `from ${passed.chief.name}, `;
+    const language = conversationLanguage(threadId);
+    const key = passed.level === "edits" || passed.level === "auto" || passed.level === "full" ? NAMES[passed.level] : null;
+    const level = key ? serverLine(language, key) : passed.level;
+    const direct = passed.chief.id === from.id;
+    const line = chiefLevel(passed.chief) ? (direct ? "server.delegatedLevel.chief" : "server.delegatedLevel.chiefVia")
+      : direct ? "server.delegatedLevel.coordinator" : "server.delegatedLevel.coordinatorVia";
     store.appendMessage(threadId, {
       role: "bot",
       kind: "activity",
-      tool: { name: `${name} — handed on by ${from.name}, ${via}${chiefLevel(passed.chief) ? "a Chief of Staff" : "the group's coordinator"} on ${name}`, ok: true },
+      tool: { name: serverLine(language, line, { level, from: from.name, chief: passed.chief.name }), ok: true },
     });
   }
 

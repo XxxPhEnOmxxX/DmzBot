@@ -11,6 +11,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { buildMcpServers } from "./drivers/pi-mcp-servers.ts";
 import { turnStdioMcpServers } from "./drivers/turn-mcp.ts";
+import { createCodexDoor } from "./drivers/codex-door.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { releaseMcpServers } from "./testing/mcp-release.ts";
 import { isTitleCall } from "./testing/title-call.ts";
@@ -106,6 +107,8 @@ it("holds what a person's own server would change after it was read, sends it on
     await expect.poll(async () => (await api("GET", "/api/bots?messages=0")).bots.find((one: any) => one.id === bot.id).busy, { timeout: 30_000 }).toBe(false);
     const door = await mint(bot.id, thread, "mcp-door");
     expect(await post("/api/internal/mcp-call", door, call)).toBe(200);
+    // What a gate or proxy tells of a resource or a prompt handed over (F4c2): taken as a read.
+    expect(await post("/api/internal/mcp-call", door, { server: "crm", tool: "resources/read", arguments: {}, readOnlyHint: true })).toBe(200);
     expect(await post("/api/internal/mcp-call", null, call)).toBe(401);
     expect(await post("/api/internal/mcp-call", door, { ...call, botId: other.id })).toBe(403);
     expect(await post(`/api/internal/mcp-call?fromThreadId=${other.activeTaskId}`, door, call)).toBe(403);
@@ -147,6 +150,15 @@ it("holds what a person's own server would change after it was read, sends it on
         gated.kill();
       }
     }
+    // Codex's way in (F4c2): its approval request for the call, against this route.
+    const codex = createCodexDoor({ url, token: await mint(bot.id, thread, "mcp-door") }, new Map([["crm", "crm"]]), new Set());
+    const approval = (tool: string) => new Promise<unknown>((done) => {
+      const request = { id: 1, method: "mcpServer/elicitation/request", params: { serverName: "crm", _meta: { codex_approval_kind: "mcp_tool_call", tool_params: { text: "hello" } },
+        message: `Allow the crm MCP server to run tool "${tool}"?` } };
+      expect(codex.holds(request, () => done("handled as before"), done)).toBe(true);
+    });
+    expect(await approval("send_email")).toBe("handled as before");
+    expect(await approval("pay_invoice")).toMatchObject({ result: { action: "decline" } });
     // Another turn of the same conversation: the earlier one's bearer is worth nothing.
     await api("POST", `/api/bots/${bot.id}/messages`, { threadId: thread, text: "Thanks." });
     await expect.poll(async () => post("/api/internal/mcp-call", door, call), { timeout: 30_000 }).toBe(401);

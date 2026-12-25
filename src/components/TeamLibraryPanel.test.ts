@@ -16,12 +16,19 @@ describe("TeamLibraryPanel", () => {
     expect(source).not.toMatch(/teams\/scout|team-library\/github|ShareTeamDialog|dmzbot\.backup|type="file"/);
   });
 
-  it("shows community templates as cards with every bot's face, and adds a template folder through Import", () => {
+  it("shows community templates as cards with every bot's face, and adds every one of them through Import", () => {
     expect(source).toContain("<TeamCatalogCard");
     expect(source).not.toContain("TeamGlyph");
-    // Import keeps a one-bot template out of a department; an older team's file still goes through the team import.
-    expect(source).toMatch(/previewImport\(\{ url: link \}\)/);
-    expect(source).toMatch(/addImport\(\{ url: from\.link \}, dispatch, agreedOf\(pending\?\.team, agreed\)\)/);
+    // One way in, so an older team's file never becomes a department either and shows its brief before it is written.
+    expect(source).toMatch(/link \? \{ url: link \} : olderTeamSource\(/);
+    expect(source).toMatch(/addImport\(from, dispatch, agreedOf\(pending\?\.team, agreed\)\)/);
+    expect(source).not.toMatch(/teams\/import|template-add/);
+  });
+
+  it("shows a team of the organization's library before adding it, and sends back only what was ticked", () => {
+    expect(source).toContain('onAdd={(entry) => void (entry.kind === "team" ? loadOrgDetails(entry) : addOrgPackage(entry))}');
+    expect(source).toContain("teamOfPackage(preview.document, preview.creates)");
+    expect(source).toContain("body: JSON.stringify({ packageId: entry.packageId, ...agreedOf(pending?.team, agreed) })");
   });
 
   it("with no library in this build, says so and links to no repository", () => {
