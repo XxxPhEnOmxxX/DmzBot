@@ -40,7 +40,7 @@ const snapshot = () => Object.fromEntries(readdirSync(plan).sort().map(name => [
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "dmz-codex-shared-home-"));
   shared = join(root, "person", ".codex");
-  plan = join(root, "data", "providers", "chatgpt-plan", "abc", "codex");
+  plan = join(root, "data", "engine-accounts", "chatgpt-plan", "abc", "codex");
   refusedFileLinks.on = false;
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -291,7 +291,7 @@ describe("linkSharedCodexHome", () => {
 
 describe("keepChatsOutOfCodexHistory", () => {
   const data = () => join(root, "data");
-  const mausHome = (instanceId: string) => join(data(), "providers", "codex-own", createHash("sha256").update(instanceId).digest("hex"), "codex");
+  const mausHome = (instanceId: string) => join(data(), "engine-accounts", "codex-own", createHash("sha256").update(instanceId).digest("hex"), "codex");
   const turn = (extra: Record<string, string> = {}, teamCloud = false, managed: string[] = []) => {
     const env: Record<string, string | undefined> = { HOME: join(root, "person"), ...extra };
     const placement = keepChatsOutOfCodexHistory(env, "codex", data(), teamCloud, managed);
@@ -390,7 +390,7 @@ describe("keepChatsOutOfCodexHistory", () => {
 
   it("keeps the person's home, and the turn going, when DmzBot's Codex home cannot be made", () => {
     write(join(shared, "auth.json"), "person's sign-in");
-    write(join(data(), "providers", "codex-own"), "a file where a folder should be");
+    write(join(data(), "engine-accounts", "codex-own"), "a file where a folder should be");
     let env: Record<string, string | undefined> = {};
     expect(() => { ({ env } = turn()); }).not.toThrow();
     expect(env.CODEX_HOME).toBeUndefined();
