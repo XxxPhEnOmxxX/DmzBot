@@ -49,14 +49,14 @@ export interface ShareRouteDeps {
 export interface Confirmed { brief?: string; leader?: string }
 
 /** A team template's brief and leader, whole, for the person to read before importing. */
-function teamShown(folder: ShareFolder, creates: boolean) {
+export function teamShown(folder: ShareFolder, creates: boolean) {
   if (folder.kind === "package" && folder.scope === "bot") return undefined;
   const pkg = folder.kind === "package" ? folder.document.package : null;
   const leader = pkg?.agents.find((agent) => agent.key === pkg.team?.leader);
   return { creates, ...(pkg?.team?.brief?.trim() ? { brief: pkg.team.brief } : {}), ...(leader ? { leader: { key: leader.key, name: leader.name } } : {}) };
 }
 
-function confirmedOf(body: unknown): Confirmed {
+export function confirmedOf(body: unknown): Confirmed {
   const { brief, leader } = (body ?? {}) as Record<string, unknown>;
   if ((brief !== undefined && typeof brief !== "string") || (leader !== undefined && typeof leader !== "string")) throw new ShareError("brief and leader are the texts the preview showed.");
   return { ...(brief !== undefined ? { brief } : {}), ...(leader !== undefined ? { leader } : {}) };
@@ -132,26 +132,34 @@ export async function readImport(source: ImportSource, readers: ImportReaders): 
   return readShareFolder(source.files);
 }
 
+/** Everything confirmed is checked before anything is made: the person may, and it is what the file holds. */
+export function checkConfirmed(confirmed: Confirmed, team: { brief?: string; leader?: string } | undefined, mayGroup: boolean): void {
+  if (confirmed.brief === undefined && confirmed.leader === undefined) return;
+  if (!mayGroup) throw new ShareError("Only someone who may manage groups can set a group's context or coordinator.", 403);
+  if ((confirmed.brief !== undefined && confirmed.brief !== team?.brief) || (confirmed.leader !== undefined && confirmed.leader !== team?.leader)) {
+    throw new ShareError("This template changed since you read it. Open it again.", 409);
+  }
+}
+
+/** Puts a team's imported bots in its new group, with what the person confirmed. */
+export function intoGroup(group: TemplateGroup, bots: readonly BotRecord[], confirmed: Confirmed): void {
+  const coordinator = confirmed.leader === undefined ? undefined : bots.find((bot) => bot.installedPackage?.agentKey === confirmed.leader)?.id;
+  group.take(bots.map((bot) => bot.id), { ...(confirmed.brief !== undefined ? { context: confirmed.brief } : {}), ...(coordinator ? { coordinator } : {}) });
+}
+
 /** Adds a template's bots alongside everything here, never as a department: a team lands in a new group when the
  * person may create one (`inGroup`), else its bots come in loose and the brief stays out (ADR 0033). The answer has the shape `/api/teams/import` has, plus how many apps wait to be connected. */
 export function addTemplate(folder: ShareFolder, deps: PackageImportDeps, view: Pick<ShareRouteDeps, "publicBot" | "publicGroup" | "broadcast">, inGroup?: (name: string) => TemplateGroup, confirmed: Confirmed = {}) {
   let imported: PackageImportResult;
   let group: TemplateGroup | undefined;
   const team = folder.kind === "package" && folder.scope !== "bot" ? folder.document.package.team : undefined;
-  // Everything confirmed is checked before anything is made.
-  if (confirmed.brief !== undefined || confirmed.leader !== undefined) {
-    if (!inGroup) throw new ShareError("Only someone who may manage groups can set a group's context or coordinator.", 403);
-    if ((confirmed.brief !== undefined && confirmed.brief !== team?.brief) || (confirmed.leader !== undefined && confirmed.leader !== team?.leader)) {
-      throw new ShareError("This template changed since you read it. Open it again.", 409);
-    }
-  }
+  checkConfirmed(confirmed, team, Boolean(inGroup));
   /** A team import: in a new group when there is one for it, and never in a department. */
   const run = (name: string, work: (options: { mode: "add"; noDepartment: true }) => PackageImportResult): PackageImportResult => {
     group = inGroup?.(name);
     try {
       const result = work({ mode: "add", noDepartment: true });
-      const coordinator = confirmed.leader === undefined ? undefined : result.bots.find((bot) => bot.installedPackage?.agentKey === confirmed.leader)?.id;
-      group?.take(result.bots.map((bot) => bot.id), { ...(confirmed.brief !== undefined ? { context: confirmed.brief } : {}), ...(coordinator ? { coordinator } : {}) });
+      if (group) intoGroup(group, result.bots, confirmed);
       return result;
     } catch (error) {
       group?.drop();
