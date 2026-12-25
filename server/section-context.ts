@@ -7,17 +7,6 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { reorderNamesIfMoved } from "../shared/bot-order.ts";
-import {
-  DEFAULT_DEPARTMENT_COORDINATION,
-  DEPARTMENT_REACHES,
-  canCoordinateAcrossDepartments,
-  departmentsLinked,
-  filterDepartmentMeta,
-  normalizeDepartmentCoordination,
-  type DepartmentCoordination,
-  type DepartmentMetaSnapshot,
-  type DepartmentReach,
-} from "../shared/departments.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
 import { renamePublishedTeam } from "./published-teams.ts";
@@ -38,23 +27,14 @@ interface SectionContextFile {
   memoryKeys: Record<string, string>;
   /** Someone has set the department order, so a device's first offer of its own order no longer applies. */
   ordered?: true;
-  /** Workspace-level inter-department coordination policy. */
-  coordination?: DepartmentCoordination;
 }
 
 const sectionContextRecordSchema = z.object({ text: z.string(), updatedAt: z.number().finite() });
-const departmentCoordinationSchema = z.object({
-  reach: z.enum(DEPARTMENT_REACHES as [DepartmentReach, ...DepartmentReach[]]).optional(),
-  enabled: z.boolean(),
-  mode: z.enum(["all", "chiefs"]).optional(),
-  links: z.array(z.tuple([z.string().min(1), z.string().min(1)])).optional(),
-});
 const sectionContextFileSchema = z.object({
   version: z.literal(1),
   sections: z.array(z.string()).optional(),
   memoryKeys: z.record(z.string(), z.string().min(1)).optional(),
   ordered: z.literal(true).optional(),
-  coordination: departmentCoordinationSchema.optional(),
   contexts: z.record(
     z.string(),
     sectionContextRecordSchema,
@@ -89,14 +69,10 @@ function loadFile(forWrite = false): SectionContextFile {
     }
     const memoryKeys: Record<string, string> = Object.create(null);
     for (const [name, key] of Object.entries((input as { memoryKeys?: Record<string, string> }).memoryKeys ?? {})) memoryKeys[name] = key;
-    const coordination = candidate.data.coordination
-      ? normalizeDepartmentCoordination(candidate.data.coordination)
-      : undefined;
     return {
       version: 1,
       memoryKeys,
       ...(candidate.data.ordered ? { ordered: true } : {}),
-      ...(coordination ? { coordination } : {}),
       sections: [...new Set([
         ...(candidate.data.sections ?? []),
         ...Object.keys(contexts),
@@ -179,18 +155,6 @@ export function changeEmptySection(name: string, nextName: string | null): void 
   const context = data.contexts[name];
   delete data.contexts[name];
   if (nextName !== null && context) data.contexts[nextName] = context;
-  if (data.coordination?.links?.length) {
-    const updatedLinks: Array<[string, string]> = [];
-    for (const [left, right] of data.coordination.links) {
-      if (nextName === null) {
-        if (left === name || right === name) continue;
-        updatedLinks.push([left, right]);
-      } else {
-        updatedLinks.push([left === name ? nextName : left, right === name ? nextName : right]);
-      }
-    }
-    data.coordination = normalizeDepartmentCoordination({ ...data.coordination, links: updatedLinks });
-  }
   saveFile(data);
   try {
     renamePublishedTeam(name, nextName);
@@ -223,34 +187,6 @@ export function writeSectionContext(section: string | null | undefined, text: st
   return data.contexts[key] ? { ...data.contexts[key] } : null;
 }
 
-/** Reads the workspace's inter-department coordination policy. */
-export function readDepartmentCoordination(): DepartmentCoordination {
-  const file = loadFile();
-  return file.coordination
-    ? normalizeDepartmentCoordination(file.coordination)
-    : { ...DEFAULT_DEPARTMENT_COORDINATION };
-}
-
-/** Persists the workspace's inter-department coordination policy. */
-export function writeDepartmentCoordination(raw: Partial<DepartmentCoordination>): DepartmentCoordination {
-  const data = loadFile(true);
-  const normalized = normalizeDepartmentCoordination(raw);
-  data.coordination = normalized;
-  saveFile(data);
-  return normalized;
-}
-
-/** Full department metadata snapshot, optionally filtered to a caller's visible sections. */
-export function readDepartmentMeta(visibleSections?: readonly string[]): DepartmentMetaSnapshot {
-  const file = loadFile();
-  const snapshot: DepartmentMetaSnapshot = {
-    coordination: file.coordination
-      ? normalizeDepartmentCoordination(file.coordination)
-      : { ...DEFAULT_DEPARTMENT_COORDINATION },
-  };
-  return visibleSections ? filterDepartmentMeta(snapshot, new Set(visibleSections)) : snapshot;
-}
-
 /** Contains no file path, so agents cannot discover or mutate the backing store through this prompt. */
 export function sectionContextSystemPrompt(section?: string | null): string {
   const record = readSectionContext(section);
@@ -280,7 +216,6 @@ export function departmentDirectoryPrompt(
   allSections: readonly string[],
   canList = true,
 ): string {
-  const meta = readDepartmentMeta();
   const ownSection = sectionContextKey(bot.section);
   const lines: string[] = [];
 
@@ -301,11 +236,9 @@ export function departmentDirectoryPrompt(
     // Between bots in groups the group says where they are, so the department does not count them again.
     const deptPeers = bot.unitId ? every.filter((p) => !p.unitId) : every;
     if (every.length > 0 && deptPeers.length === 0) continue;
-    const linked = meta.coordination.enabled && departmentsLinked(meta.coordination, ownSection, dept);
-    // Only expose another department if the bot can actually reach at least one bot in it, or if coordination links them.
-    if (deptPeers.length === 0 && !linked) continue;
+    if (deptPeers.length === 0) continue;
     const chiefs = deptPeers.filter((p) => p.chiefOfStaff).map((p) => p.name);
-    const count = deptPeers.length === 0 ? "no reachable bots" : `${deptPeers.length} ${deptPeers.length === 1 ? "bot" : "bots"}`;
+    const count = `${deptPeers.length} ${deptPeers.length === 1 ? "bot" : "bots"}`;
     const detail = [chiefs.length && `Chief ${chiefs.join(", ")}`, count].filter(Boolean).join("; ");
     otherSummaries.push(`- ${dept}: ${detail}`);
   }
@@ -313,12 +246,6 @@ export function departmentDirectoryPrompt(
   if (otherSummaries.length > 0) {
     lines.push("Other departments you can coordinate with (list_bots gives their bots' names and ids; use coordinate_bots with the exact bot id when work spans departments):");
     lines.push(...otherSummaries);
-    if (meta.coordination.enabled && ownSection) {
-      const canBridge = reachableBots.some((peer) => canCoordinateAcrossDepartments(bot, peer, meta.coordination));
-      if (canBridge) {
-        lines.push("Inter-department coordination is active: share only the request, context, and deliverables needed for the handoff; never expose private transcripts from your department.");
-      }
-    }
   }
 
   // The bots and their groups come with list_bots, when the bot asks; here only who answers for each group, to hand work to.

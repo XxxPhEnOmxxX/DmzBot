@@ -780,7 +780,7 @@ export class Store {
     setup?: {
       bulletin?: string;
       defaultResponder?: GroupDefaultResponder;
-      completed?: boolean; id?: string; threadId?: string; defaultKind?: GroupRecord["defaultKind"]; unitId?: string; crossDepartment?: boolean;
+      completed?: boolean; id?: string; threadId?: string; defaultKind?: GroupRecord["defaultKind"]; unitId?: string;
     },
   ): GroupRecord {
     this.rememberSections([section]);
@@ -799,7 +799,7 @@ export class Store {
       createdAt,
       dm: dm || undefined,
       busyBotId: null,
-      section, ...(setup?.defaultKind ? { defaultKind: setup.defaultKind } : {}), ...(setup?.unitId ? { unitId: setup.unitId } : {}), ...(setup?.crossDepartment ? { crossDepartment: true } : {}),
+      section, ...(setup?.defaultKind ? { defaultKind: setup.defaultKind } : {}), ...(setup?.unitId ? { unitId: setup.unitId } : {}),
     };
     if (!dm) {
       group.tasks = [{ threadId, title: UNTITLED_TASK, createdAt, updatedAt: createdAt }];
@@ -818,7 +818,7 @@ export class Store {
     );
   }
 
-  patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "defaultResponder" | "bulletin" | "description" | "unread" | "lastReadMessageId" | "busyBotId" | "cwd" | "pinnedMessageId" | "section" | "defaultKind" | "crossDepartment" | "setupCompletedAt" | "setupSkippedAt" | "audienceFloor" | "createdBy" | "installedPackage" | "turnTimeoutMinutes" | "turnsPerMember" | "holds" | "heldMessages" | "responderChosen">>): GroupRecord | null {
+  patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "defaultResponder" | "bulletin" | "description" | "unread" | "lastReadMessageId" | "busyBotId" | "cwd" | "pinnedMessageId" | "section" | "defaultKind" | "setupCompletedAt" | "setupSkippedAt" | "audienceFloor" | "createdBy" | "installedPackage" | "turnTimeoutMinutes" | "turnsPerMember" | "holds" | "heldMessages" | "responderChosen">>): GroupRecord | null {
     const group = this.group(id);
     if (!group) return null;
     if (Object.prototype.hasOwnProperty.call(patch, "section")) {

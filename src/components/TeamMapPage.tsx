@@ -1,7 +1,7 @@
 import { isPlaceId } from "../../shared/place-ids";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link2, ArrowRight, BookOpen, Box, Loader2, Monitor, Network, Plus, Save, Users, UsersRound, X } from "lucide-react";
+import { Link2, ArrowRight, BookOpen, Box, Loader2, Monitor, Plus, Save, Users, UsersRound, X } from "lucide-react";
 
 import { api, formatTime, openBot, openThread, type Bot } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
@@ -25,7 +25,6 @@ import { useOrgView } from "@/lib/use-org-view";
 import { useOpenTreeBot } from "./SidebarGroups";
 import { AgentLinksDialog } from "./agent-links/AgentLinks";
 import { useIdentity } from "@/identity/use-identity";
-import { InterDepartmentDialog, REACH_LABEL } from "./InterDepartmentDialog";
 import { TeamDialog } from "./TeamDialog";
 import { TeamMemoryDialog } from "./TeamMemoryDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -280,7 +279,6 @@ const SENT_HIGHLIGHT_MS = 1_400;
 export function TeamMapPage() {
   const dispatch = useStoreDispatch();
   const state = useStoreSelector((store) => ({
-    departmentMeta: store.departmentMeta,
     config: store.config,
     bots: store.bots,
     sections: store.sections,
@@ -295,7 +293,6 @@ export function TeamMapPage() {
   const [contextEditor, setContextEditor] = useState<{ section: string; label: string } | null>(null);
   const [memoryEditor, setMemoryEditor] = useState<{ section: string; label: string } | null>(null);
   const [teamEditor, setTeamEditor] = useState<{ section?: string; rename?: boolean } | null>(null);
-  const [coordinationOpen, setCoordinationOpen] = useState(false);
   const [linksOpen, setLinksOpen] = useState(false);
   const shared = useIdentity().status === "server";
   // With groups there are two readings of the team: the map of departments, and the tree of every group.
@@ -303,7 +300,6 @@ export function TeamMapPage() {
   const [view, setView] = useState<"map" | "groups">("map");
   const asGroups = view === "groups" && !!org?.units.length;
   const openTreeBot = useOpenTreeBot();
-  const reach = state.departmentMeta.coordination.reach ?? "open", coordinationSet = reach !== "open" || state.departmentMeta.coordination.enabled;
   const [deletingTeam, setDeletingTeam] = useState<string | null>(null);
   const [computersOpen, setComputersOpen] = useState(false);
   const [createComputerRequest, setCreateComputerRequest] = useState(0);
@@ -394,10 +390,6 @@ export function TeamMapPage() {
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {!!org?.units.length && <Segmented label={t("canvas.view.label")} value={view} onChange={setView} options={[{ value: "map", label: t("canvas.view.map") }, { value: "groups", label: t("canvas.view.groups") }]} />}
-          <button data-coordination-open onClick={() => setCoordinationOpen(true)} className={cn("flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-2 text-[12px] font-medium transition-colors", coordinationSet ? "border-accent/40 bg-accent/10 text-accent" : "border-hairline/60 bg-panel text-ink-secondary hover:bg-control hover:text-ink")}>
-            <Network size={14} />
-            {coordinationSet ? t("team.coordination.buttonChoice", { choice: t(REACH_LABEL[reach]) }) : t("team.coordination.button")}
-          </button>
           {shared && <button data-links-open onClick={() => setLinksOpen(true)} className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-hairline/60 bg-panel px-3 py-2 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-control hover:text-ink">
             <Link2 size={14} />{t("agentLinks.title")}
           </button>}
@@ -463,7 +455,6 @@ export function TeamMapPage() {
         />
       )}
       {teamEditor && <TeamDialog {...teamEditor} onClose={() => setTeamEditor(null)} />}
-      {coordinationOpen && <InterDepartmentDialog onClose={() => setCoordinationOpen(false)} />}
       {linksOpen && <AgentLinksDialog onClose={() => setLinksOpen(false)} />}
       {memoryEditor && <TeamMemoryDialog key={memoryEditor.section} {...memoryEditor} onClose={() => setMemoryEditor(null)} />}
       <ConfirmDialog open={pendingMove !== null} tone="neutral" title={t("canvas.moveConfirmTitle", { name: pendingMove?.bot.name ?? t("canvas.bot"), team: pendingMove?.destination || t("settings.section.general") })}

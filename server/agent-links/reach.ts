@@ -79,7 +79,7 @@ export function createReach(personal: PersonalReach, deps: ReachDeps) {
   const linked = (from: RosterMember, target: RosterMember, threadId: string): boolean => covering(from, target, threadId) !== null;
   /** Reached by a registered link and by nothing else. */
   const byLink = (from: RosterMember, target: RosterMember, threadId: string): boolean =>
-    linked(from, target, threadId) && !canReach(from, target) && !personal.reaches(from, target, threadId) && !personal.crossDepartment(from, target);
+    linked(from, target, threadId) && !canReach(from, target) && !personal.reaches(from, target, threadId);
   const listed = (from: RosterMember, target: RosterMember, threadId: string): boolean =>
     personal.listed(from, target, threadId) || linked(from, target, threadId);
 
