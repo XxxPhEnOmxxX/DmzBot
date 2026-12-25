@@ -20,7 +20,7 @@ describe("named team computer ownership", () => {
     const { registry, file, environmentId } = fixture();
     const requestId = randomUUID();
     const created = registry.create("Design desktop", requestId);
-    expect(created).toMatchObject({ id: requestId, name: "Design desktop", section: null });
+    expect(created).toMatchObject({ id: requestId, name: "Design desktop", general: false });
     expect(teamComputerOwner(requestId)).toBe(`computer_${requestId}`);
     expect(registry.create("Design desktop", requestId)).toEqual(created);
     expect(() => registry.create("Different name", requestId)).toThrow(/different computer/);
@@ -41,11 +41,11 @@ describe("named team computer ownership", () => {
     const one = registry.create("One");
     const two = registry.create("Two");
     expect(registry.general()).toBeUndefined();
-    registry.assign(one.id, "");
-    expect(() => registry.assign(two.id, "")).toThrow(/already has/);
+    registry.assign(one.id, true);
+    expect(() => registry.assign(two.id, true)).toThrow(/already has/);
     expect(() => registry.assignUnit(one.id, "south")).toThrow(/Unassign/);
-    registry.assign(one.id, null);
-    registry.assign(two.id, "");
+    registry.assign(one.id, false);
+    registry.assign(two.id, true);
     registry.assignUnit(one.id, "south");
     expect(new TeamComputers(file, environmentId).general()?.id).toBe(two.id);
   });
@@ -53,7 +53,7 @@ describe("named team computer ownership", () => {
   it("only Auto without explicit VPS inherits; permission choices and Chief grants do not", () => {
     const { registry } = fixture();
     const computer = registry.create("Shared desktop");
-    registry.assign(computer.id, "");
+    registry.assign(computer.id, true);
     expect(registry.forBot({})?.id).toBe(computer.id);
     expect(registry.forBot({ cloudBackend: "box" })?.id).toBe(computer.id);
     for (const mode of ["cloud", "local", "vm", "off", "browser"]) {
@@ -67,8 +67,8 @@ describe("named team computer ownership", () => {
     expect(teamComputerCreate.safeParse({ requestId: randomUUID(), name: "One" }).success).toBe(false);
     expect(teamComputerCreate.safeParse({ requestId: randomUUID(), name: "One", acknowledgeCost: true, boxId: "foreign" }).success).toBe(false);
     expect(teamComputerCreate.safeParse({ requestId: randomUUID(), name: "One", acknowledgeCost: true }).success).toBe(true);
-    expect(teamComputerAssignment.safeParse({ section: "" }).success).toBe(false);
-    expect(teamComputerAssignment.safeParse({ section: null, acknowledgeSharedAccess: true }).success).toBe(true);
+    expect(teamComputerAssignment.safeParse({ general: true }).success).toBe(false);
+    expect(teamComputerAssignment.safeParse({ general: false, acknowledgeSharedAccess: true }).success).toBe(true);
   });
 
   it.each(["{bad", "[]", JSON.stringify({ version: 2, computers: [] })])("fails closed for malformed durable data %s", contents => {
@@ -88,8 +88,8 @@ describe("named team computer ownership", () => {
     writeFileSync(file, JSON.stringify({ ...saved, computers: [saved.computers[0], saved.computers[0]] }));
     expect(() => new TeamComputers(file, environmentId).list()).toThrow(/duplicate computer/);
     writeFileSync(file, JSON.stringify({ ...saved, computers: [
-      { ...saved.computers[0], section: "Design" },
-      { ...saved.computers[0], id: randomUUID(), section: "Design" },
+      { ...saved.computers[0], general: true },
+      { ...saved.computers[0], id: randomUUID(), general: true },
     ] }));
     expect(() => new TeamComputers(file, environmentId).list()).toThrow(/more than one/);
     writeFileSync(file, JSON.stringify(saved));
@@ -99,8 +99,8 @@ describe("named team computer ownership", () => {
   it("does not follow a registry symlink or return writable internal entries", () => {
     const { file, registry, environmentId } = fixture();
     const original = registry.create("One");
-    registry.list()[0]!.section = "Unconsented";
-    expect(registry.get(original.id)?.section).toBeNull();
+    registry.list()[0]!.general = true;
+    expect(registry.get(original.id)?.general).toBe(false);
     const link = `${file}.link`;
     symlinkSync(file, link);
     expect(() => new TeamComputers(link, environmentId).list()).toThrow(/unsafe registry/);
@@ -112,7 +112,7 @@ describe("a group's computer", () => {
     const { registry, file, environmentId } = fixture();
     const general = registry.create("General desk");
     const group = registry.create("Group desk");
-    registry.assign(general.id, "");
+    registry.assign(general.id, true);
     registry.assignUnit(group.id, "south");
     const reopened = new TeamComputers(file, environmentId);
     expect(reopened.forBot({ unitId: "south" })?.id).toBe(group.id);
@@ -128,17 +128,17 @@ describe("a group's computer", () => {
     registry.assignUnit(one.id, "south");
     expect(() => registry.assignUnit(two.id, "south")).toThrow(/already has/);
     expect(() => registry.assignUnit(one.id, "north")).toThrow(/Unassign/);
-    expect(() => registry.assign(one.id, "")).toThrow(/Unassign/);
-    registry.assign(one.id, null);
-    expect(registry.get(one.id)).toMatchObject({ section: null });
+    expect(() => registry.assign(one.id, true)).toThrow(/Unassign/);
+    registry.assign(one.id, false);
+    expect(registry.get(one.id)).toMatchObject({ general: false });
     expect(registry.get(one.id)?.unit).toBeUndefined();
-    registry.assign(one.id, "");
+    registry.assign(one.id, true);
     expect(() => registry.assignUnit(one.id, "south")).toThrow(/Unassign/);
   });
 
   it("is named by the assignment alone, never beside the General one", () => {
     expect(teamComputerAssignment.safeParse({ unit: "south", acknowledgeSharedAccess: true }).success).toBe(true);
-    expect(teamComputerAssignment.safeParse({ unit: "south", section: "", acknowledgeSharedAccess: true }).success).toBe(false);
+    expect(teamComputerAssignment.safeParse({ unit: "south", general: true, acknowledgeSharedAccess: true }).success).toBe(false);
     expect(teamComputerAssignment.safeParse({ acknowledgeSharedAccess: true }).success).toBe(false);
   });
 });
@@ -146,8 +146,8 @@ describe("a group's computer", () => {
 // A department has no computer of its own any more: the General one serves every bot outside a group.
 describe("a department and the shared computers", () => {
   it("takes no computer by name, and its bots outside a group use the General one", () => {
-    expect(teamComputerAssignment.safeParse({ section: "Design", acknowledgeSharedAccess: true }).success).toBe(false);
-    const general = { section: "" };
+    expect(teamComputerAssignment.safeParse({ section: "", acknowledgeSharedAccess: true }).success).toBe(false);
+    const general = { general: true };
     expect(belongsToComputer({ section: "Design" } as { unitId?: string }, general)).toBe(true);
     expect(belongsToComputer({ unitId: "south" }, general)).toBe(false);
   });
