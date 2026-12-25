@@ -87,9 +87,11 @@ Linhas conferidas contra a árvore desta branch.
 - **F7c:** turno sem execução retomável (colega, objetivo de sala, agente de fora, ligação) não espera: vira recusa. O pendente de link público não segura a execução. O prazo em que um motor real larga um pedido segurado não foi conferido.
 - **Alvo legível da pendência:** sai só de campos de destino e passa por `redactSecretsInText`; um segredo de formato desconhecido escrito dentro de um comando pode aparecer a quem é responsável.
 - **Cartões segurados não sobrevivem a reinício:** a resposta os fecha sem executar.
-- **ADR 0030** é mais estreita que a resposta à Q877 (só o fundo); a diferença ainda não foi levada ao usuário, pelo que os documentos mostram.
+- **ADR 0030** é mais estreita que a resposta à Q877 (só o fundo); o usuário confirmou a opção estreita (Q883).
 
 ## Capturas devidas
+
+Ficam com a sessão que coordena, no ambiente funcional.
 
 | Tela | Situação |
 | --- | --- |
