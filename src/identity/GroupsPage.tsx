@@ -14,6 +14,7 @@ import type { OrgRole, OrgUnitView, OrgView } from "../../shared/org";
 import { GroupBots } from "./BotGroups";
 import { GroupContext } from "./GroupContext";
 import { GroupPause } from "./GroupPause";
+import { GroupSkills } from "./GroupSkills";
 import type { Result } from "./identity-api";
 
 /** The `open` value for a group that does not exist yet. */
@@ -189,6 +190,7 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
 
     {unit?.manages && <GroupContext key={unit.id} unitId={unit.id} />}
     {unit?.manages && <GroupPause key={`pause-${unit.id}`} unitId={unit.id} />}
+    {unit?.manages && <GroupSkills key={`skills-${unit.id}`} unitId={unit.id} />}
 
     <ConfirmDialog open={asking} title={t("org.archiveTitle", { name: unit?.name ?? "" })} body={t("org.archiveBody")} confirmLabel={t("org.archive")}
       onCancel={() => setAsking(false)} onConfirm={() => { setAsking(false); void run(() => archiveUnit(unit!.id), onGone); }} />

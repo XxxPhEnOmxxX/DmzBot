@@ -11,4 +11,6 @@ export interface SkillUsageWire {
 /** A `GET /api/skills-library` row; `usage` is absent until the skill is first used. */
 export interface SkillsLibrarySkillUsageWire extends SkillsLibrarySkillWire {
   usage?: SkillUsageWire;
+  /** The ids of the groups that give it to their bots. */
+  groups?: string[];
 }

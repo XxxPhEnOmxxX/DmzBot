@@ -274,3 +274,16 @@ describe("pausing a group on its page", () => {
     expect(sent.some((call) => call.path.endsWith("/pause"))).toBe(false);
   });
 });
+
+describe("a group's skills on its page", () => {
+  it("gives a library skill to the group, keeping the groups that already had it", async () => {
+    serve(view(), [
+      { match: "/api/skills-library", method: "GET", body: { skills: [{ name: "till", groups: ["u9"] }] } },
+      { match: "/api/skills-library/till", method: "PATCH", body: {} },
+    ]);
+    await mount();
+    await open("Sul");
+    await click(host.querySelector<HTMLButtonElement>('button[aria-label="Give till to this group"]'));
+    expect(writes()).toEqual([{ method: "PATCH", path: "/api/skills-library/till", body: { groups: ["u9", "u1"] } }]);
+  });
+});

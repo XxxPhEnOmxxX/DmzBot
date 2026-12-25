@@ -30,6 +30,12 @@ export function configureUnitAccess(next: UnitAccessSource | null): void {
   built = null;
 }
 
+/** Whether this is a group that is there now. */
+export function unitLives(unitId: string): boolean {
+  const unit = source?.read().units.get(unitId);
+  return Boolean(unit && !unit.archived);
+}
+
 /** By person key, which is what a bot's sharing names on a server. */
 export function unitPeople(bot: Grouped): ReadonlyMap<string, BotAccessLevel> {
   const { unitId } = bot;
