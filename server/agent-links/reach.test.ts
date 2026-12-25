@@ -5,7 +5,8 @@ import type { AgentLink, LinkPolicy } from "../../shared/agent-link.ts";
 import type { BotAccessLevel } from "../../shared/bot-access.ts";
 import { createPersonalReach, type PersonalReach } from "../host/personal-reach.ts";
 import { createRoomAccess } from "../host/room-access.ts";
-import { resolveTeammate, setDepartmentWall, type RosterMember } from "../peer-roster.ts";
+import { resolveTeammate, setDepartmentWall, setUnitWall, type RosterMember } from "../peer-roster.ts";
+import { createUnitWall } from "../unit-wall.ts";
 import { factsOf, linkRecord, world } from "./fixtures.ts";
 import { createReach } from "./reach.ts";
 
@@ -59,7 +60,7 @@ const door = (turn: Turn = {}) => createReach(personal(turn), {
   now: () => 100,
 });
 
-afterEach(() => setDepartmentWall(null));
+afterEach(() => { setDepartmentWall(null); setUnitWall(null); });
 
 const thrown = (run: () => void) => { try { run(); return null; } catch (error) { return (error as Error).message; } };
 /** Everything the server asks about a hand-off, for every pair of bots in every conversation. */
@@ -254,5 +255,84 @@ describe("a link from a group's people", () => {
   it("does not stand for a group's bots, whatever the group", () => {
     const botsOfSales = linkRecord({ id: "g2", from: { kind: "group", id: "sales", scope: "bots-all" }, to: { kind: "bot", id: "payroll" }, grantedBy: "gina" });
     expect(grouped({ mira: ["sales"] }, [botsOfSales]).byLink(mira, payroll, "mine")).toBe(false);
+  });
+});
+
+describe("a link between two groups' bots", () => {
+  // North: Lead coordinates, Clerk does not, Deep sits in a group under it. Money: Boss coordinates, Vault does not.
+  const restricted = { people: [EMAIL.ben!] };
+  const lead: RosterMember = { id: "lead", name: "Lead", unitId: "north" };
+  const clerk: RosterMember = { id: "clerk", name: "Clerk", unitId: "north" };
+  const deep: RosterMember = { id: "deep", name: "Deep", unitId: "north-deep" };
+  const boss: RosterMember = { id: "boss", name: "Boss", unitId: "money", visibility: restricted };
+  const vault: RosterMember = { id: "vault", name: "Vault", unitId: "money", visibility: restricted };
+  const members = [lead, clerk, deep, boss, vault];
+  const between = (scope: "bots-coordinator" | "bots-all", over: Partial<AgentLink> = {}) => linkRecord({
+    id: "gg", from: { kind: "group", id: "north", scope }, to: { kind: "group", id: "money", scope }, requestedBy: "gina", grantedBy: "gina", ...over,
+  });
+  const at = () => {
+    const known = world();
+    known.bots = new Set(members.map((bot) => bot.id));
+    known.leads = new Map([["north", "sam"], ["money", "gina"]]);
+    known.coordinated = new Set(["north", "money"]);
+    known.botGroups = new Map(members.map((bot) => [bot.id, bot.unitId!]));
+    known.coordinators = new Map([["north", "lead"], ["money", "boss"]]);
+    return known;
+  };
+  const opened = (links: AgentLink[], known = at(), policy: LinkPolicy = "owners") => createReach(personal(), {
+    links: () => links, policy: () => policy, facts: factsOf(known), keyOfPerson,
+    privateTo: (threadId) => PRIVATE[threadId] ?? null, personBehind: () => true,
+    linkIdOf: (threadId) => (threadId.startsWith("link-") ? threadId.slice("link-".length) : null), now: () => 100,
+  });
+
+  it("lets only the coordinator ask the other group's coordinator", () => {
+    const reach = opened([between("bots-coordinator")]);
+    expect(reach.byLink(lead, boss, "shared")).toBe(true);
+    expect(reach.byLink(clerk, boss, "shared")).toBe(false);
+    expect(reach.byLink(lead, vault, "shared")).toBe(false);
+    expect(reach.byLink(deep, boss, "shared")).toBe(false);
+    expect(reach.listed(boss, lead, "shared")).toBe(false); // one way
+  });
+
+  it("lets every bot of each group when the link says all, and none from a group under it", () => {
+    const reach = opened([between("bots-all")]);
+    expect(reach.byLink(clerk, vault, "shared")).toBe(true);
+    expect(reach.byLink(lead, boss, "shared")).toBe(true);
+    expect(reach.byLink(deep, boss, "shared")).toBe(false);
+    expect(reach.byLink(mira, boss, "mine")).toBe(false);
+  });
+
+  it("follows the coordinator and the bot's group as they are now", () => {
+    const known = at();
+    const links = [between("bots-coordinator")];
+    known.coordinators.set("north", "clerk");
+    expect(opened(links, known).byLink(lead, boss, "shared")).toBe(false);
+    expect(opened(links, known).byLink(clerk, boss, "shared")).toBe(true);
+    known.coordinators.delete("north");
+    known.coordinated.delete("north");
+    expect(opened(links, known).byLink(clerk, boss, "shared")).toBe(false);
+    const moved = at();
+    moved.botGroups.set("vault", "north");
+    expect(opened([between("bots-all")], moved).byLink(clerk, vault, "shared")).toBe(false);
+  });
+
+  it("passes over groups kept apart, and stops at the installation's nobody", () => {
+    const known = at();
+    const units = new Map([["north", { parentId: null }], ["money", { parentId: null }]]);
+    setUnitWall(createUnitWall({ reach: () => "closed", units: () => units, coordinators: () => known.coordinators }));
+    const open = { ...boss, visibility: undefined };
+    expect(opened([], known).listed(lead, open, "shared")).toBe(false);
+    expect(opened([between("bots-coordinator")], known).byLink(lead, open, "shared")).toBe(true);
+    expect(opened([between("bots-coordinator")], known).refusal(lead, open, "shared")).toBeNull();
+    expect(opened([between("bots-coordinator")], known, "nobody").listed(lead, open, "shared")).toBe(false);
+  });
+
+  it("gives nothing back once undone or once who asked stopped coordinating", () => {
+    const placed = { id: "n1", threadId: "link-gg" };
+    expect(opened([between("bots-coordinator")]).linkProblem(lead, boss, "shared", placed)).toBeNull();
+    expect(opened([between("bots-coordinator", { state: "ended", endedAt: 5 })]).linkProblem(lead, boss, "shared", placed)).toMatch(/no longer allows/);
+    const known = at();
+    known.coordinators.set("north", "clerk");
+    expect(opened([between("bots-coordinator")], known).linkProblem(lead, boss, "shared", placed)).toMatch(/no longer allows/);
   });
 });

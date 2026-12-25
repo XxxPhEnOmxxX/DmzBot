@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { readAudit } from "./identity/audit.ts";
 import { createManages } from "./identity/manages.ts";
 import { createOrg } from "./identity/org.ts";
 import { createPeopleDirectory } from "./identity/people-directory.ts";
@@ -24,6 +25,8 @@ let requests: ReturnType<typeof createOrgSetupRequests>;
 type Bot = { id: string; name: string; unitId?: string; unitSubgroups?: boolean; defaultBot?: unknown };
 let bots: Bot[];
 const staged = new Map<string, string | null>();
+/** What entering each group brings (the server's releases). */
+let gains: (botId: string, from: string | null, to: string) => string[];
 const registry = () => ({
   all: () => bots,
   may: (person: string, botId: string) => person.startsWith("p_") && (botId !== "locked"),
@@ -40,8 +43,9 @@ beforeEach(() => {
   messages = [];
   bots = [{ id: "till", name: "Caixa" }, { id: "locked", name: "Cofre" }, { id: "own", name: "DmzBot", defaultBot: { person: "x" } }];
   staged.clear();
+  gains = () => [];
   const org = createOrg(identity.db);
-  host = createOrgHost({ contexts: createUnitContexts(join(dir, "unit-contexts.json")), defaults: createUnitDefaults(join(dir, "unit-defaults.json")), org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botUnit: () => undefined, reach: createUnitReach(join(dir, "unit-reach.json")), botsIn: (unit) => bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unit).length, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
+  host = createOrgHost({ contexts: createUnitContexts(join(dir, "unit-contexts.json")), defaults: createUnitDefaults(join(dir, "unit-defaults.json")), org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botUnit: () => undefined, gains: (botId, from, to) => gains(botId, from, to), reach: createUnitReach(join(dir, "unit-reach.json")), botsIn: (unit) => bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unit).length, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
   const store = {
     messagesFor: () => messages,
     appendMessage: (_threadId: string, message: Partial<Message>) => { const made = { id: `m${messages.length}`, ...message } as Message; messages.push(made); return made; },
@@ -175,6 +179,17 @@ describe("a bot's group", () => {
     expect(caixa().unitId).toBeUndefined();
     requests.respond({ threadId: "t1", requestId: card().requestId!, behavior: "allow", person: boss.key });
     expect(caixa().unitId).toBe(sul);
+  });
+
+  it("names on the card each resource the bot gets by entering, and records them with who moved it", () => {
+    const { boss, sul } = setUp();
+    gains = (_botId, from, to) => (from === null && to === sul ? ["agenda", "gmail"] : []);
+    submit(boss, [move("Sul")]);
+    expect(card().subtitle).toContain("Caixa also gets: agenda, gmail");
+    expect(readAudit(identity.db, { type: "org" }).events.filter((line) => line.event === "org.bot-moved")).toEqual([]);
+    requests.respond({ threadId: "t1", requestId: card().requestId!, behavior: "allow", person: boss.key });
+    expect(readAudit(identity.db, { type: "org" }).events.find((line) => line.event === "org.bot-moved"))
+      .toMatchObject({ actor: boss.id, target: "till", details: { bot: "Caixa", resources: "agenda, gmail" } });
   });
 
   it("takes a bot out at once, and Undo puts it back where it was", () => {

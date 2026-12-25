@@ -11235,7 +11235,11 @@
       "org.contextUndoTitle": "b8a88a4cc14da9b72d923f95fbea97c61066879c77c5fde869486f957f3916c3",
       "org.contextUndoBody": "97b023a55ac65937e9e6343869183d14db240a0492cc0700f63e4ed7dda05512",
       "org.contextUndoEmpty": "8b98634a7b2bfbd243cbe7f42e7184af91d7ee8131e512cff8e3e44ec3432eeb",
-      "org.contextUndoConfirm": "6aadac2f2b7a6b8e3e01909529190a0c2910592cfb85f5d65901b37c820236fa"
+      "org.contextUndoConfirm": "6aadac2f2b7a6b8e3e01909529190a0c2910592cfb85f5d65901b37c820236fa",
+      "audit.event.org.bot-moved.gained": "2dacb8071cf682db090dbe14c5ca18a2373ab4f2ad5f1a2c9e7ee772f70e1e88",
+      "audit.event.agents.resource-granted.group": "88303e88a90f5d92a25841778973315df2dbe9353a323ecf4a455e5d0bf704f7",
+      "audit.event.agents.resource-revoked.group": "a4e898e1ac08e20398a0c0e9d8fb33641e2d88c2809fba4ea7d176fcec7afa26",
+      "server.org.botGains": "7a55819ad0db6f4344c5bc2cc8b1dcf44412825c791d1fe0dc5beaddaeca4fa0"
     }
   }
 }

@@ -2,7 +2,7 @@
 // MCP servers (ADR 0012): giving waits on a person, taking back is at once.
 import { afterEach, describe, expect, it } from "vitest";
 
-import { appResource, botTarget, mcpResource } from "../../shared/resource-grants.ts";
+import { appResource, botTarget, groupTarget, mcpResource } from "../../shared/resource-grants.ts";
 import type { MandateAnswer } from "../../shared/mandate.ts";
 import { createResourceGrants } from "../identity/resource-grants.ts";
 import { temporaryIdentity } from "../identity/test-fixtures.ts";
@@ -154,6 +154,15 @@ describe("release with nobody watching", () => {
 });
 
 describe("withdraw", () => {
+  it("takes it from the groups too when it is taken from all, and leaves them when it is taken from one bot", async () => {
+    const t = fixture();
+    t.grants.setTargets(mcpResource("erp"), [botTarget("b-kiwi"), botTarget("b-fig"), groupTarget("sales")], "cli");
+    await t.share.act("withdraw", { name: "erp", bots: ["Kiwi"] });
+    expect(t.grants.list().map((row) => row.target)).toEqual(["bot:b-fig", "group:sales"]);
+    await t.share.act("withdraw", { name: "erp", bots: ["all"] });
+    expect(t.grants.list()).toEqual([]);
+  });
+
   it("takes the release back at once, without a card, even in a conversation that read outside content", async () => {
     const t = fixture({ readOutside: true });
     t.grants.setTargets(mcpResource("erp"), [botTarget("b-kiwi"), botTarget("b-fig")], "cli");

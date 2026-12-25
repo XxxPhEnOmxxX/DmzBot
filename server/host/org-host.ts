@@ -23,6 +23,8 @@ export interface OrgHostDeps {
   contextWritten?(unitId: string): void;
   /** The group this bot is in. */
   botUnit(botId: string): string | undefined;
+  /** The names of the company's resources a bot gets by going from one group to another (unit-grants.ts). */
+  gains?(botId: string, from: string | null, to: string): string[];
   /** What bots of different groups may do (unit-reach.ts). */
   reach: UnitReachStore;
   /** The bots this person may move between groups. */
@@ -98,8 +100,11 @@ export function createOrgHost(deps: OrgHostDeps) {
     transaction: org.transaction,
     /** Q769, for a change to where the bots are. */
     answerable: keepAnswerable,
-    moveBot(key: string, bot: { id: string; name: string }, to: string | null): void {
-      org.moveBot(idOf(key), bot, to, deps.now?.());
+    /** Records the move from `from`, and returns what it brings the bot: the one place that asks. */
+    moveBot(key: string, bot: { id: string; name: string }, to: string | null, from: string | null): string[] {
+      const gained = to === null ? [] : deps.gains?.(bot.id, from, to) ?? [];
+      org.moveBot(idOf(key), bot, to, deps.now?.(), gained);
+      return gained;
     },
     createUnit: (key: string, input: UnitInput): Unit => org.createUnit(idOf(key), input, deps.now?.()),
     changeUnit: (key: string, id: string, patch: Partial<UnitInput>): Unit => org.changeUnit(idOf(key), id, patch, deps.now?.()),
