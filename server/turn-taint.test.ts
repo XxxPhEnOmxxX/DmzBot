@@ -27,6 +27,17 @@ describe("turn taint", () => {
     expect(taint.turnReadOutside("t2")).toBe(false);
   });
 
+  it("tells of each read, not only the first of a source, and a listener that fails changes no mark", () => {
+    const seen: string[] = [];
+    const taint = createTurnTaint({ file, onRead: (threadId, source) => { seen.push(`${threadId}:${source.kind}`); throw new Error("no"); } });
+    taint.markRead("t1", { kind: "email" });
+    taint.markRead("t1", { kind: "email" });
+    taint.observe({ type: "item.started", threadId: "t1", itemType: "tool", title: "WebFetch" });
+    taint.turnStarted("t1", { kind: "outside", event: true });
+    expect(seen).toEqual(["t1:email", "t1:email", "t1:web-search", "t1:event"]);
+    expect(taint.readSources("t1").map((source) => source.kind)).toEqual(["email", "web-search", "event"]);
+  });
+
   it("survives a restart", () => {
     open().markRead("t1", { kind: "browser", name: "example.com" });
     expect(open().readSources("t1")).toEqual([{ kind: "browser", name: "example.com" }]);

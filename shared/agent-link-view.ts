@@ -52,7 +52,7 @@ export interface LinkViews {
 export interface LinkExchange {
   at: number;
   request: string;
-  /** Absent while it is being written, or when nothing was. */
+  /** Only one that reached who asked. */
   answer?: string;
 }
 
