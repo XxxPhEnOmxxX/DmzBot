@@ -13,6 +13,7 @@ import { linkMemory } from "../agent-links/memory.ts";
 import { workspaceDir } from "../workspace.ts";
 import { serverLine } from "../server-lines.ts";
 import { noticeTool } from "../chat-notices.ts";
+import { sendsWithoutAsking } from "../outbound-hold.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
@@ -93,9 +94,12 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
       deps.deliver(person, { botId, title: serverLine(language, "server.links.news.title"), text: serverLine(language, "server.links.news.refusedUse", { name, bot: deps.store.bot(botId)?.name ?? "", what }) });
     },
     markOutside: deps.markOutside,
-    sayWrote: (threadId, { from, cls, to, subject }) => {
-      deps.store.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool(cls === "send-pay" ? "chat.notice.linkSent" : "chat.notice.linkDrafted", { from, to: to || "—", why: subject || "—" }, { ok: true }) });
+    sayWrote: (threadId, { from, cls, app, to, guests, subject }) => {
+      const why = subject || "—", tool = app === "googlecalendar" ? noticeTool("chat.notice.linkEventMade", { from, why, count: guests }, { ok: true })
+        : noticeTool(cls === "send-pay" ? "chat.notice.linkSent" : "chat.notice.linkDrafted", { from, to: to || "—", why }, { ok: true });
+      deps.store.appendMessage(threadId, { role: "bot", kind: "activity", tool });
     },
+    asksBeforeSending: (botId) => !sendsWithoutAsking(deps.store.bot(botId)?.outbound, true, false),
     audit: (entry) => deps.links.transaction(() => deps.links.audit(entry, Date.now())),
     markDelivered: (threadId, requestId) => {
       const line = deps.store.messagesFor(threadId).find((one) => one.roomRequest?.id === requestId && one.roomRequest.phase === "request");

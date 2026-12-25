@@ -36,11 +36,11 @@ describe("a problem in a group with no Chief of Staff", () => {
   }));
   afterAll(() => configureUnitAccess(null));
 
-  it("reaches the coordinator of the bot's group, told it cannot retry", () => {
+  it("reaches the coordinator of the bot's group, which may retry it", () => {
     const f = fixture();
     f.fail("clerk");
     expect(f.startTurn.mock.calls.map((call) => call[0])).toEqual(["sales-lead"]);
-    expect(f.startTurn.mock.calls[0]![1]).not.toContain("retry_thread");
+    expect(f.startTurn.mock.calls[0]![1]).toContain("retry_thread");
   });
 
   it("climbs to the group above when its own has none, and never crosses to a sibling", () => {
