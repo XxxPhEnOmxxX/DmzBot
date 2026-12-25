@@ -8,7 +8,8 @@ import type { WorkOrigin } from "../peer-provenance.ts";
  * the automation's, never a person's request. */
 export type TurnOrigin =
   | { kind: "person"; person: string }
-  | { kind: "author"; person: string | null; item?: string }
+  /** `live`: an agent from outside, whose responsible is asked again on every read (host/external-agents.ts). */
+  | { kind: "author"; person: string | null; item?: string; live?: true }
   | { kind: "handoff"; from: TurnOrigin }
   /** `among`: the people whose own lines opened a turn that is no single person's (askersOf). */
   | { kind: "none"; among?: readonly string[] };
@@ -58,6 +59,10 @@ export interface TurnRecords {
   routineOfWork?(workId: string): string | undefined;
   /** Whoever that routine belongs to now. */
   routineAuthor?(routineId: string): string | undefined;
+  /** The agent from outside whose hand-off began this work, with its responsible. */
+  externalOfWork?(workId: string): { id: string; person: string } | undefined;
+  /** That agent's responsible, while they may still act through it. */
+  externalPerson?(id: string): string | undefined;
 }
 
 /** A one-on-one conversation's latest request (index.ts directRequestOwners). */
@@ -86,6 +91,8 @@ export function createTurnActors(records: TurnRecords) {
 
   /** Security invariant: work in a chain acts for whoever the chain's first turn acted for, whatever its own conversation says. */
   function chainOrigin(workId: string): TurnOrigin {
+    const outsider = records.externalOfWork?.(workId);
+    if (outsider) return { kind: "handoff", from: { kind: "author", person: outsider.person, item: outsider.id, live: true } };
     const root = records.root(workId);
     const from = root && turns.get(keyOf(root.threadId, root.id));
     if (!from) {
@@ -111,6 +118,14 @@ export function createTurnActors(records: TurnRecords) {
     return personOrigin([request.messageId, ...joined].map((id) => lines.find((line) => line.id === id)));
   }
 
+  /** Security invariant: a turn never acts with more than its agent's responsible has at this moment. */
+  const actorNow = (origin: TurnOrigin): string | null => {
+    let first = origin;
+    while (first.kind === "handoff") first = first.from;
+    if (first.kind === "author" && first.live && (first.item === undefined || records.externalPerson?.(first.item) !== first.person)) return null;
+    return actorOf(origin);
+  };
+
   /** Once per turn: whoever asked for it never changes while it runs. */
   function registerTurnActor(threadId: string, generation: string, origin: TurnOrigin): void {
     const key = keyOf(threadId, generation);
@@ -123,7 +138,7 @@ export function createTurnActors(records: TurnRecords) {
   return {
     registerTurnActor,
     turnEnded(threadId: string, generation: string, turnId: string): void {
-      const origin = turns.get(keyOf(threadId, generation)), person = origin && actorOf(origin);
+      const origin = turns.get(keyOf(threadId, generation)), person = origin && actorNow(origin);
       if (!person) return;
       ended.set(keyOf(threadId, turnId), { person, automation: beganByAutomation(origin) });
       if (ended.size > MAX_TURNS) ended.delete(ended.keys().next().value!);
@@ -138,7 +153,7 @@ export function createTurnActors(records: TurnRecords) {
     },
     /** Whom this conversation's latest turn acted for; after a restart, whoever wrote its latest line of a person. */
     lastActorOf(threadId: string): string | null {
-      return actorOf(latest.get(threadId) ?? personOrigin([records.lines(threadId).findLast((line) => line.role === "user")]));
+      return actorNow(latest.get(threadId) ?? personOrigin([records.lines(threadId).findLast((line) => line.role === "user")]));
     },
     /** Whom the chain of this handed-on work began with: who may stop it, and nothing else. */
     workActorOf: (workId: string): string | null => actorOf(chainOrigin(workId)),
@@ -159,7 +174,7 @@ export function createTurnActors(records: TurnRecords) {
     },
     turnActorOf(threadId: string, generation: string): string | null {
       const origin = turns.get(keyOf(threadId, generation));
-      return origin ? actorOf(origin) : null;
+      return origin ? actorNow(origin) : null;
     },
     /** A one-on-one turn that has just begun. `joined`: the queued lines it opened with besides its request's own. */
     directTurn(threadId: string, generation: string, request: DirectRequest | undefined, { workId, joined = [] }: { workId?: string; joined?: readonly string[] }): void {

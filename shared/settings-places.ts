@@ -69,6 +69,7 @@ export const SETTINGS_PLACES = [
   {"id":"bring-in","path":"Settings → Import & export → Bring things in","words":["import","move from","bring"]},
   {"id":"storage","path":"Settings → Data → Storage","words":["attachments","clear attachments","event log","cleanup","retention"],"advanced":true},
   {"id":"public-links","path":"Settings → Security → Public links","words":["public link","public links","share a page","anonymous link","link validity"]},
+  {"id":"external-agents","path":"Settings → Security → Agents from outside","words":["external agent","external runtime","outside agent","gateway","bridge"]},
   {"id":"agent-network","path":"Settings → Security → Agents' internet access","words":["internet","internet access","agents network","allowed destinations","allowlist","domains","destinations"],"only":"a self-hosted server's Settings, for admins"},
   {"id":"agent-links","path":"Settings → Security → Links between agents","words":["links between agents","agent links","rounds","who may link"]},
   {"id":"addresses","path":"Settings → Security → Released internal addresses","words":["internal address","internal addresses","internal network","private network","release","intranet","local site","postiz","agents network"],"only":"a self-hosted server's Settings, for admins"},

@@ -1,0 +1,112 @@
+// An agent from outside on the real server (2026-12-14-28): who registers it, whom the work it hands on acts for, and
+// what stops when its responsible loses the bot.
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { personKeyOf } from "../person-key.ts";
+import { removeTempDir } from "../testing/cleanup.ts";
+import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+
+const folder = mkdtempSync(join(tmpdir(), "dmz-external-agents-"));
+const dump = join(folder, "spawn.json");
+const KEY = "external-agents-e2e-key-0123456789abcdef";
+const agent = { authorization: `Bearer ${KEY}` };
+let server: IdentityServer;
+let owner: string, ana: string, bia: string, anaKey: string, biaKey: string;
+let rootId: string, firstThread: string;
+let desk: string, peer: string;
+let agentId: string;
+
+const data = () => dirname(server.dumpPath);
+type AuditLine = { event: string; details: Record<string, unknown> };
+const audit = async () => (await server.answer("GET", "/api/identity/audit?type=agents", owner)).body.events as AuditLine[];
+const inbox = async () => JSON.stringify((await server.answer("GET", "/api/inbox", ana)).body);
+const sharing = (everyone: "view" | "chat") => server.answer("PUT", `/api/bots/${desk}/access`, owner, {}, { everyone, people: {} });
+
+beforeAll(async () => {
+  server = await startIdentityServer({ FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_MODE: "hang" });
+  owner = server.ownerCookie();
+  ana = server.cookieFor(["routines.create"]);
+  const bot = async (name: string) => ((await server.answer("POST", "/api/bots", owner, {}, { name, visibility: "everyone" })).body.bot as { id: string }).id;
+  desk = await bot("Desk");
+  peer = await bot("Peer");
+  expect((await sharing("chat")).status).toBe(200);
+  bia = server.cookieFor(["routines.create"]);
+  const keyOf = async (who: string) => personKeyOf(((await server.answer("GET", "/api/identity/me", who)).body.person as { id: string }).id);
+  [anaKey, biaKey] = [await keyOf(ana), await keyOf(bia)];
+}, 120_000);
+afterAll(async () => { await server?.stop(); await removeTempDir(folder); });
+
+describe("an agent from outside", () => {
+  it("is registered only by who manages the server, and its key never comes back", async () => {
+    const body = { botId: desk, name: "Help desk", key: KEY, responsible: anaKey };
+    for (const [method, path, sent] of [["GET", "/api/external-agents", undefined], ["POST", "/api/external-agents", body], ["DELETE", "/api/external-agents/xa_x", undefined]] as const) {
+      expect((await server.answer(method, path, ana, {}, sent)).status, `${method} ${path}`).toBe(403);
+    }
+    const made = await server.answer("POST", "/api/external-agents", owner, {}, body);
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    agentId = made.body.id as string;
+    const listed = await server.answer("GET", "/api/external-agents", owner);
+    expect(listed.body.agents).toMatchObject([{ id: agentId, botId: desk, responsible: { key: anaKey } }]);
+    for (const seen of [made.body, listed.body, await audit()]) expect(JSON.stringify(seen)).not.toContain(KEY);
+    expect(readFileSync(join(data(), "external-agents.json"), "utf8")).not.toContain(KEY);
+    expect((await audit()).map((line) => line.event)).toContain("agents.external-registered");
+    expect(server.output()).not.toContain(KEY);
+    // The conversation it works in is its responsible's alone: who registered it does not read it.
+    firstThread = made.body.threadId as string;
+    expect((await server.answer("GET", `/api/threads/${firstThread}/messages`, ana)).status).toBe(200);
+    expect((await server.answer("GET", `/api/threads/${firstThread}/messages`, owner)).status).not.toBe(200);
+  }, 60_000);
+
+  it("hands work on as unattended work of its responsible, which the mandate decides", async () => {
+    expect((await server.answer("GET", "/api/internal/agents", undefined, agent)).status).toBe(200);
+    expect((await server.answer("GET", `/api/automations/${agentId}/mandate`, ana)).status).toBe(200);
+    rmSync(dump, { force: true });
+    const handed = await server.answer("POST", "/api/internal/coordinate-bots", undefined, agent, { botIds: [peer], message: "count the chairs" });
+    expect(handed.status, JSON.stringify(handed.body)).toBe(200);
+    rootId = handed.body.rootId as string;
+    let token = "", threadId = "";
+    await vi.waitFor(() => {
+      const raw = existsSync(dump) ? readFileSync(dump, "utf8") : "";
+      expect(raw).toContain("count the chairs");
+      expect(raw).toContain("DMZ_COMMS_TOKEN");
+      const seen = JSON.parse(raw) as { cwd: string; mcpConfig: { mcpServers: { agents: { env: { DMZ_COMMS_TOKEN: string } } } } };
+      token = seen.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
+      threadId = seen.cwd.split("/").pop()!;
+    }, { timeout: 30_000, interval: 100 });
+    // Ana holds routines.create alone: what takes publish.create is refused as unattended work of this agent.
+    expect((await server.answer("POST", "/api/internal/pages/publish", undefined, { authorization: `Bearer ${token}` }, { botId: peer, threadId })).status).toBe(403);
+    await server.answer("POST", `/api/bots/${peer}/interrupt`, ana, {}, { threadId });
+    await vi.waitFor(async () => expect(await inbox()).toContain("action(s) refused"), { timeout: 30_000, interval: 100 });
+    const refused = (await audit()).find((line) => line.event === "agents.denied");
+    expect(refused?.details).toMatchObject({ permission: "publish.create" });
+    expect((refused as AuditLine & { actor: string }).actor).not.toBe("system");
+  }, 90_000);
+
+  it("stops while its responsible can't reach the bot, tells once, and comes back", async () => {
+    expect((await sharing("view")).status).toBe(200);
+    for (let call = 0; call < 2; call += 1) expect((await server.answer("GET", "/api/internal/agents", undefined, agent)).status).toBe(403);
+    await vi.waitFor(async () => expect((await inbox()).match(/Help desk/g)).toHaveLength(1), { timeout: 30_000, interval: 100 });
+    expect((await server.answer("GET", "/api/external-agents", owner)).body.agents).toMatchObject([{ pausedReason: "author-lacks-access" }]);
+    expect((await sharing("chat")).status).toBe(200);
+    expect((await server.answer("GET", "/api/internal/agents", undefined, agent)).status).toBe(200);
+  }, 60_000);
+
+  it("starts over in another conversation when another person takes it, without the earlier work", async () => {
+    expect((await server.answer("GET", `/api/internal/assignment-status?id=${rootId}`, undefined, agent)).status).toBe(200);
+    const moved = await server.answer("PATCH", `/api/external-agents/${agentId}`, owner, {}, { responsible: biaKey });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    expect(moved.body.threadId).not.toBe(firstThread);
+    expect((await server.answer("GET", `/api/threads/${moved.body.threadId as string}/messages`, ana)).status).not.toBe(200);
+    expect((await server.answer("GET", `/api/threads/${firstThread}/messages`, bia)).status).not.toBe(200);
+    expect((await server.answer("GET", `/api/internal/assignment-status?id=${rootId}`, undefined, agent)).status).not.toBe(200);
+    expect((await server.answer("GET", "/api/internal/assignment-status", undefined, agent)).body.outstanding).toEqual([]);
+  }, 60_000);
+
+  it("is gone once revoked", async () => {
+    expect((await server.answer("DELETE", `/api/external-agents/${agentId}`, owner)).status).toBe(200);
+    expect((await server.answer("GET", "/api/internal/agents", undefined, agent)).status).toBe(401);
+  });
+});

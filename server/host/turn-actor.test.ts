@@ -9,7 +9,7 @@ type Line = ReturnType<TurnRecords["lines"]>[number];
 const said = (id: string, person?: string, more: Partial<Line> = {}): Line => ({ id, role: "user", ...(person ? { sender: { id: person } } : {}), ...more });
 const handedFor = (person?: string): WorkOrigin => ({ kind: "user", request: "File the notes", ...(person ? { person } : {}) });
 
-function world(records: { threads?: Record<string, Line[]>; nodes?: Record<string, { id: string; rootId: string; root: string }>; handed?: Record<string, string>; routines?: Record<string, string>; authors?: Record<string, string>; runs?: Record<string, string>; items?: Record<string, string> } = {}) {
+function world(records: { threads?: Record<string, Line[]>; nodes?: Record<string, { id: string; rootId: string; root: string }>; handed?: Record<string, string>; routines?: Record<string, string>; authors?: Record<string, string>; runs?: Record<string, string>; items?: Record<string, string>; external?: Record<string, { id: string; person: string }>; reach?: Record<string, string> } = {}) {
   return createTurnActors({
     lines: (threadId) => records.threads?.[threadId] ?? [],
     root: (workId) => { const node = records.nodes?.[workId]; return node && { id: node.rootId, threadId: node.root }; },
@@ -18,6 +18,8 @@ function world(records: { threads?: Record<string, Line[]>; nodes?: Record<strin
     routineAuthor: (routineId) => records.authors?.[routineId],
     runAuthor: (runId) => records.runs?.[runId],
     runItem: (runId) => records.items?.[runId],
+    externalOfWork: (workId) => records.external?.[workId],
+    externalPerson: (id) => records.reach?.[id],
   });
 }
 const request = (generation: string, more: { messageId?: string; generations?: string[]; automation?: string; automationRunId?: string; origin?: WorkOrigin } = {}) =>
@@ -277,5 +279,33 @@ describe("who wrote the lines that opened this very turn", () => {
     expect([turns.turnActorOf("t", "g2"), turns.ownLineOf("t", "g2")]).toEqual([ANA, null]);
     turns.directTurn("t", "g3", request("g3", { automationRunId: "run1" }), {});
     expect(turns.ownLineOf("t", "g3")).toBeNull();
+  });
+});
+
+describe("work handed on by an agent from outside", () => {
+  const nodes = { child: { id: "child", rootId: "root", root: "src" } };
+  const external = { child: { id: "xa_one", person: ANA } };
+
+  it("acts for its responsible as unattended work, and names the agent", () => {
+    const turns = world({ nodes, external, reach: { xa_one: ANA } });
+    turns.directTurn("t", "g1", undefined, { workId: "child" });
+    expect(turns.turnActorOf("t", "g1")).toBe(ANA);
+    expect(turns.byAutomation("t", "g1")).toBe(true);
+    expect(turns.automationOf("t", "g1")).toBe("xa_one");
+    expect(turns.ownLineOf("t", "g1")).toBeNull();
+    expect(turns.askersOf("t", "g1")).toEqual([]);
+  });
+
+  it("acts for nobody from the moment the responsible can't, or is another", () => {
+    const reach: Record<string, string> = { xa_one: ANA };
+    const turns = world({ nodes, external, reach });
+    turns.directTurn("t", "g1", undefined, { workId: "child" });
+    delete reach.xa_one;
+    expect(turns.turnActorOf("t", "g1")).toBeNull();
+    expect(turns.byAutomation("t", "g1")).toBe(true);
+    reach.xa_one = DIEGO;
+    expect(turns.turnActorOf("t", "g1")).toBeNull();
+    reach.xa_one = ANA;
+    expect(turns.turnActorOf("t", "g1")).toBe(ANA);
   });
 });

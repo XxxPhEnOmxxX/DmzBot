@@ -10,7 +10,9 @@ import type { RequestAuth } from "../request-auth.ts";
 
 /** Who is making or changing an item: a person themselves, or a bot's turn that person asked for ("" for nobody). */
 export interface Editor { person: string; viaBot?: true; /** The server finishing a stopped turn of theirs; never from a request. */ continuation?: true; /** The person taking it over (host/take.ts). */ take?: true; /** Undo of a change that had taken it over: it goes back to this person (kept-changes.ts). */ givesBack?: true }
-export type AutomationKind = "routine" | "webhook" | "app" | "channel";
+/** `external-agent` (host/external-agents.ts) is not made by a person: it takes no permission of an area, only a responsible
+ * who reaches its bot. */
+export type AutomationKind = "routine" | "webhook" | "app" | "channel" | "external-agent";
 export interface AutomationItem { id: string; name: string; botId: string; botIds?: readonly string[]; /** Where any one bot of each group will do, instead of every one of `botIds`. */ botGroups?: readonly (readonly string[])[]; createdBy?: string; enabled: boolean; pausedReason?: AutomationPause; continuation?: true }
 /** How a manager lets its items be paused and resumed. */
 export interface AutomationSource {
@@ -25,7 +27,7 @@ export interface AutomationSource {
   runs?(): ReadonlyArray<{ id: string; routineId: string }>;
 }
 
-const AREA: Record<AutomationKind, Permission> = { routine: "routines.create", webhook: "webhooks.create", app: "webhooks.create", channel: "webhooks.create" };
+const AREA: Record<Exclude<AutomationKind, "external-agent">, Permission> & { "external-agent"?: undefined } = { routine: "routines.create", webhook: "webhooks.create", app: "webhooks.create", channel: "webhooks.create" };
 const PERSON = /^p_[\w-]{22}$/;
 
 export const editorOf = (auth: RequestAuth): Editor | undefined =>
@@ -61,14 +63,18 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
   const sources: AutomationSource[] = [];
   const removed: Array<(id: string) => void> = [];
   const tellRemoved = (id: string) => { for (const listener of removed) listener(id); };
-  const holds = (person: string, kind: AutomationKind) => people.permissionsOf(person)?.has(AREA[kind]) === true;
+  const holds = (person: string, kind: AutomationKind) => {
+    const area = AREA[kind];
+    return area !== undefined && people.permissionsOf(person)?.has(area) === true;
+  };
   /** Why the item may not run now; undefined when it may. */
   const blocked = (kind: AutomationKind, item: { createdBy?: string; botId: string; botIds?: readonly string[]; botGroups?: AutomationItem["botGroups"]; continuation?: true }): AutomationPause | undefined => {
     if (!item.createdBy) return "no-author";
     const permissions = people.permissionsOf(item.createdBy);
     if (!permissions) return "author-inactive";
     // A continuation is the person's own turn going on, not an automation they made.
-    if (!item.continuation && !permissions.has(AREA[kind])) return "author-lacks-permission";
+    const area = AREA[kind];
+    if (!item.continuation && area && !permissions.has(area)) return "author-lacks-permission";
     const author = item.createdBy, reaches = (botId: string) => !level || atLeast(level(author, botId), "chat");
     const talks = item.botGroups ? item.botGroups.every((group) => !group.length || group.some(reaches)) : (item.botIds ?? [item.botId]).every(reaches);
     return talks ? undefined : "author-lacks-access";
