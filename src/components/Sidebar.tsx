@@ -28,7 +28,7 @@ import { SidebarThreadLabels, ThreadFoldChevron, useFillOnLabel } from "./Sideba
 import { RoomMark, StackedMascots } from "./StackedMascots";
 import { nextRename } from "@/lib/rename";
 import { MIN_QUERY } from "@/lib/search-hit";
-import { departmentRoomShown, mayOpenDepartmentRoom, openDepartmentRoom, SidebarDepartmentDialogs, TeamHubDefaultRow, type DefaultGroupRowDraw } from "./DefaultGroupRow"; import { ImportDialog, ShareTemplateDialog, TeamDialog, TeamLibraryPanel, TeamSettingsDialog } from "./lazy-screens";
+import { SidebarDepartmentDialogs, TeamHubDefaultRow, type DefaultGroupRowDraw } from "./DefaultGroupRow"; import { ImportDialog, ShareTemplateDialog, TeamDialog, TeamLibraryPanel, TeamSettingsDialog } from "./lazy-screens";
 import { SidebarNewChatPanel } from "./SidebarNewChatPanel";
 import { openCommandPalette } from "./CommandPalette";
 import { RenameTitle } from "./RenameTitle";
@@ -1268,7 +1268,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                   ? botChats
                   : sectionName
                     ? sectionedRooms.filter((group) => group.section === sectionName)
-                    : [])); const personal = folderNameOf(sectionName ?? "") !== null; const departmentGroup = sectionName && !personal ? sectionGroupItems.find((group) => group.defaultKind === "department") : undefined;
+                    : [])); const personal = folderNameOf(sectionName ?? "") !== null;
             const sectionBotItems =
               id === PINNED_SECTION_ID
                 ? pinnedBots
@@ -1327,9 +1327,9 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                   className="mx-3 mb-1 inline-flex h-7 items-center self-start rounded-full bg-raised/50 px-3 text-[13px] font-medium leading-4 text-ink-secondary hover:text-ink">{t("task.queued")} · {queued.length}</button>}
                 {!collapsed && (
                   <>
-                    {id === BOTS_SECTION_ID && drops.slot}{departmentGroup && departmentRoomShown(departmentGroup, state.selectedId) && roomDrag.wrap(departmentGroup.id, groupRow(departmentGroup))}
+                    {id === BOTS_SECTION_ID && drops.slot}
                     {sectionChiefItems.map((bot) => <BotListItem key={bot.id} {...botRow(bot)} />)}
-                    {sectionGroupItems.map((group) => group !== departmentGroup && roomDrag.wrap(group.id, groupRow(group)))}
+                    {sectionGroupItems.map((group) => roomDrag.wrap(group.id, groupRow(group)))}
                     {id === PINNED_SECTION_ID ? (
                       <PinnedBotRoster
                         bots={sectionBotItems}
@@ -1413,7 +1413,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             navigateThreadMenu(event);
           }}>
           <TeamMenuItems
-            folder={folderNameOf(teamMotion.value!.name) !== null} department={folderNameOf(teamMotion.value!.name) === null ? teamMotion.value!.name : undefined} onRead={closeTeamMenu} onGroupChat={folderNameOf(teamMotion.value!.name) === null && canManageBots && mayOpenDepartmentRoom(state.bots, state.groups, teamMotion.value!.name) ? () => { closeTeamMenu(); void openDepartmentRoom(dispatch, teamMotion.value!.name, state.groups); if (phone) onClose?.(); } : undefined} onAddBots={folderNameOf(teamMotion.value!.name) === null && canManageBots ? () => { closeTeamMenu(); const name = teamMotion.value!.name; setMoveToTeam(name); } : undefined}
+            folder={folderNameOf(teamMotion.value!.name) !== null} department={folderNameOf(teamMotion.value!.name) === null ? teamMotion.value!.name : undefined} onRead={closeTeamMenu} onAddBots={folderNameOf(teamMotion.value!.name) === null && canManageBots ? () => { closeTeamMenu(); const name = teamMotion.value!.name; setMoveToTeam(name); } : undefined}
             onMoveUp={phone && sections.interactive ? () => { layout.header(userSectionId(teamMotion.value!.name)).onMove(-1); } : undefined}
             onMoveDown={phone && sections.interactive ? () => { layout.header(userSectionId(teamMotion.value!.name)).onMove(1); } : undefined}
             onRename={canManageBots || folderNameOf(teamMotion.value!.name) !== null ? () => { closeTeamMenu(); (advanced && folderNameOf(teamMotion.value!.name) === null ? setRenameTeam : botDrag.startRename)(teamMotion.value!.name); } : undefined}
