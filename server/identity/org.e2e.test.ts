@@ -232,6 +232,15 @@ describe("groups on the server", () => {
     // Opening it to the subgroups moves nothing in the structure, and the screens that show the switch still follow.
     await heard("PUT", `/api/bots/${bot}/unit`, { unitId: north, subgroups: true });
 
+    // A group's defaults move no version either, and a bot made straight into the group changes what it holds.
+    expect(await heard("PUT", `/api/org/units/${north}/defaults`, { soul: "Atenda pelo nome." }, false)).toMatchObject({ unitId: north });
+    const creating = await open();
+    expect((await server.answer("POST", "/api/bots", owner, {}, { name: "Caixa novo", unitId: north })).status).toBe(201);
+    expect((await creating.screen.waitFor((one) => one.event === "org")).data).toHaveProperty("version");
+    expect(creating.script.events.filter((one) => one.event === "org")).toEqual([]);
+    creating.screen.close();
+    creating.script.close();
+
     // A refused write changes nothing and tells nothing.
     const { screen } = await open();
     expect((await server.answer("PUT", `/api/org/units/${north}/context`, caio, {}, { text: "x" })).status).toBe(403);
