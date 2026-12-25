@@ -73,12 +73,10 @@ describe("a refused hand-off's row", () => {
     });
   });
 
-  it("says when the team's department rule or its own rules refused it, rather than the bots being shared apart", () => {
+  it("says when the team's department rule refused it, rather than the bots being shared apart", () => {
     const atlas = { id: "atlas", name: "Atlas", color: "green", section: "Engineering" }, finder = { id: "finder", name: "Finder", section: "Research" };
     setDepartmentWall(createDepartmentWall({ bots: () => [atlas, finder], coordination: () => ({ reach: "closed", enabled: false, mode: "all" }) }));
     expect(refusedRow(undefined, atlas, finder).handoffRefused).toEqual({ botId: "finder", name: "Finder", reason: "department" });
-    setDepartmentWall(createDepartmentWall({ bots: () => [atlas, finder], coordination: () => ({ enabled: false, mode: "all" }), rules: () => ({ bots: { atlas: { never: ["finder"] } } }) }));
-    expect(refusedRow(undefined, atlas, finder).handoffRefused).toEqual({ botId: "finder", name: "Finder", reason: "rules" });
     setDepartmentWall(null);
   });
 });

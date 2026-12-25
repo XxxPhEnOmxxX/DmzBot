@@ -147,7 +147,6 @@ export const peerAllowed = (
 export interface DepartmentWallRule {
   allows(from: RosterMember, target: RosterMember): boolean;
   refusal(from: RosterMember, target: RosterMember): string | null;
-  ruleRefusal(from: RosterMember, target: RosterMember): string | null;
   reach(): DepartmentReach;
 }
 let departmentWall: DepartmentWallRule | null = null;
@@ -199,15 +198,9 @@ export function departmentWallRefusal(from: RosterMember, target: RosterMember):
   return from.id === target.id || target.hidden ? null : departmentWall?.refusal(from, target) ?? unitRefusal(from, target);
 }
 
-/** Why the team's own rules stop a hand-off, wherever it goes, a room included; null when they do not. */
-export function teamRuleRefusal(from: RosterMember, target: RosterMember): string | null {
-  return from.id === target.id || target.hidden ? null : departmentWall?.ruleRefusal(from, target) ?? null;
-}
-
-/** Why `from` could not reach `target`, for the people watching: the team's own rules, the department rule, or the bots
- * being shared with different people. */
+/** Why `from` could not reach `target`, for the people watching: the group rule, the department rule, or the bots being
+ * shared with different people. */
 export function refusalReason(from: RosterMember, target: RosterMember): "rules" | "department" | "apart" {
-  if (teamRuleRefusal(from, target)) return "rules";
   if (!peerAllowed(from, target) || !departmentWallRefusal(from, target)) return "apart";
   return departmentWall?.refusal(from, target) ? "department" : "rules";
 }

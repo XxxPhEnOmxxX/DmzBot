@@ -279,12 +279,11 @@ describe("per-department coordination helpers", () => {
         mode: "all",
         links: [["Engineering", "Finance"], ["Engineering", "Design"]],
       }),
-      ruleFloor: "closed",
     };
     const filtered = filterDepartmentMeta(meta, new Set(["Engineering", "Design"]));
     expect(Object.keys(filtered.defaults ?? {})).toEqual(["Engineering"]);
     expect(filtered.coordination.links).toEqual([["Design", "Engineering"]]);
-    expect([filtered.coordination.reach, filtered.ruleFloor], "someone who sees some departments sees the team's rule").toEqual(["chiefs", "closed"]);
+    expect(filtered.coordination.reach, "someone who sees some departments sees the team's reach").toBe("chiefs");
   });
 });
 

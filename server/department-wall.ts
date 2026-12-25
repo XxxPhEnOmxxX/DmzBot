@@ -1,16 +1,13 @@
-import { departmentChiefs, departmentWall, inChargeOf, speaksForDepartment, stricterReach, teamRuleWall, worksAlsoWith, type ReachBot, type TeamCoordinationRules } from "../shared/department-reach.ts";
+import { departmentChiefs, departmentWall, speaksForDepartment, type ReachBot } from "../shared/department-reach.ts";
 import { botOwner } from "../shared/bot-owner.ts";
 import type { DepartmentCoordination, DepartmentReach } from "../shared/departments.ts";
 import { peerName, reachablePeers, setDepartmentWall, unitLine } from "./peer-roster.ts";
-import { setTeamRoster, teamCoordinationRules, type TeamRoster } from "./team-coordination-rules.ts";
 
 export interface WallBot extends ReachBot { name: string }
 
 export interface DepartmentWallDeps<T extends WallBot> {
   bots(): readonly T[];
   coordination(): DepartmentCoordination;
-  /** The team's own rules from its admin portal; none off a Team Cloud. */
-  rules?(): TeamCoordinationRules | null;
 }
 
 export type DepartmentWallHost = ReturnType<typeof createDepartmentWall>;
@@ -18,19 +15,7 @@ export type DepartmentWallHost = ReturnType<typeof createDepartmentWall>;
 const departmentName = (bot: Pick<WallBot, "section">): string => peerName(bot.section?.trim() || "") || "General";
 
 export function createDepartmentWall<T extends WallBot>(deps: DepartmentWallDeps<T>) {
-  const rules = () => deps.rules?.() ?? null;
-  const reach = (): DepartmentReach => stricterReach(deps.coordination().reach, rules()?.reach);
-  /** The department rule and the team's rules, without anyone's "also works with". */
-  const byDepartment = (from: WallBot, target: WallBot): boolean =>
-    teamRuleWall(from, target, rules()) === null && departmentWall(from, target, reach(), deps.bots()) === null;
-  const ruleRefusal = (from: WallBot, target: WallBot): string | null => {
-    const wall = teamRuleWall(from, target, rules());
-    if (!wall) return null;
-    const name = peerName(target.name), ask = "your team's admins set this in the admin portal's Rules";
-    const why = wall === "blocked" ? `your team's rules keep ${departmentName(from)} from handing work to ${departmentName(target)}`
-      : wall === "never" ? `your team's rules keep ${peerName(from.name)} from handing work to ${name}` : `your team's rules let ${peerName(from.name)} hand work only to the bots they name`;
-    return `${name} can't be reached: ${why}, so nothing was sent. Tell the person in one plain sentence: "${name} is out of reach under the team's rules; ${ask}."`;
-  };
+  const reach = (): DepartmentReach => deps.coordination().reach ?? "open";
   const chiefOf = (department: string): string | null => {
     const chief = departmentChiefs(deps.bots(), department)[0];
     return chief ? peerName(chief.name) : null;
@@ -50,21 +35,11 @@ export function createDepartmentWall<T extends WallBot>(deps: DepartmentWallDeps
   };
   return {
     reach,
-    /** The floor the team's admin portal set, for the app to show; null while it sets none. */
-    floor: (): "chiefs" | "closed" | null => rules()?.reach ?? null,
-    allows(from: WallBot, target: WallBot): boolean {
-      return byDepartment(from, target) || (teamRuleWall(from, target, rules()) === null && worksAlsoWith(from, target, rules()));
-    },
-    /** Between bots shared with different people, where "also works with" never reaches. */
-    allowsByDepartment: byDepartment,
-    /** The team's own rules alone, which hold in a room too. */
-    ruleRefusal,
+    allows: (from: WallBot, target: WallBot): boolean => departmentWall(from, target, reach(), deps.bots()) === null,
     /** Why the rule stopped this hand-off, in words for the bot, naming who to hand it to instead; null when it did not. */
     refusal(from: WallBot, target: WallBot): string | null {
-      const ruled = ruleRefusal(from, target);
-      if (ruled) return ruled;
       const wall = departmentWall(from, target, reach(), deps.bots());
-      if (!wall || worksAlsoWith(from, target, rules())) return null;
+      if (!wall) return null;
       const [name, theirs, mine] = [peerName(target.name), departmentName(target), departmentName(from)];
       if (wall === "closed") {
         return `${name} is in ${theirs}, and this team's departments don't hand work to each other, so nothing was sent. Tell the person in one plain sentence: "${name} is in ${theirs}, which ${mine}'s bots can't reach; an admin can change that in the Team map."`;
@@ -110,19 +85,7 @@ export function startDepartmentWall<T extends WallBot>(deps: DepartmentWallDeps<
   const current = deps.coordination();
   const first = deps.teamCloud ? firstDepartmentReach(current, deps.departments()) : null;
   if (first) deps.save({ ...current, reach: first });
-  const host = createDepartmentWall({ rules: teamCoordinationRules, ...deps });
+  const host = createDepartmentWall(deps);
   setDepartmentWall(host);
-  if (deps.teamCloud) setTeamRoster(() => teamRosterOf(deps.bots(), deps.departments()));
   return host;
-}
-
-/** The departments and bots the admin portal's Rules page picks from: no hidden bot, no person's own DmzBot. */
-export function teamRosterOf(bots: readonly WallBot[], departments: readonly string[]): TeamRoster {
-  return {
-    departments: departments.map((name) => name.trim()).filter(Boolean),
-    bots: bots.filter((bot) => !bot.hidden && !bot.defaultBot).map((bot) => {
-      const department = bot.section?.trim() || "";
-      return { id: bot.id, name: bot.name, department, chief: Boolean(department) && inChargeOf(bot, department) };
-    }),
-  };
 }

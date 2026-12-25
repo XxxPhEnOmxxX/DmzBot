@@ -127,7 +127,6 @@ const ALLOWED: Record<string, number> = {
   "server/system-prompt.ts": 3,
   "server/team-backup.ts": 11,
   "server/team-computers.ts": 16,
-  "server/team-coordination-rules.ts": 4,
   "server/team-library.ts": 4,
   "server/team-memory-requests.ts": 6,
   "server/team-memory.ts": 8,

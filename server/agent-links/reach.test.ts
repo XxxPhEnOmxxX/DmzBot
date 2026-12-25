@@ -104,7 +104,7 @@ describe("with no link that applies, the door answers exactly as before", () => 
   });
 
   it("including with departments walled off and the bridge off", () => {
-    setDepartmentWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", ruleRefusal: () => null, reach: () => "closed" });
+    setDepartmentWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", reach: () => "closed" });
     expect(answers(door({ bridge: false }))).toEqual(answers(personal({ bridge: false })));
   });
 });
@@ -183,11 +183,6 @@ describe("an active link between shared bots", () => {
     expect(toStock.byLink(sales, stock, "shared")).toBe(false);
     expect(toStock.handOnProblem(sales, stock, "shared", "turn")).toBeUndefined();
   });
-
-  it("does not pass over the team's own rules", () => {
-    setDepartmentWall({ allows: () => true, refusal: () => null, ruleRefusal: () => "rules", reach: () => "open" });
-    expect(linked().listed(sales, payroll, "shared")).toBe(false);
-  });
 });
 
 describe("the door in a room", () => {
@@ -205,7 +200,7 @@ describe("the door in a room", () => {
   it("lets a link through, apart or walled", () => {
     const link1 = link({ from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "payroll" }, grantedBy: "gina" });
     expect(problem(door({ links: [link1] }), payroll)).toBeUndefined();
-    setDepartmentWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", ruleRefusal: () => null, reach: () => "closed" });
+    setDepartmentWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", reach: () => "closed" });
     const link2 = link({ from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "stock" }, grantedBy: "gina" });
     expect(problem(door({ links: [], bridge: false }), stock)).toBe("walled");
     expect(problem(door({ links: [link2], bridge: false }), stock)).toBeUndefined();

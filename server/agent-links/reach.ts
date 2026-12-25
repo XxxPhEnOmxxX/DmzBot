@@ -6,7 +6,7 @@
 import { LINK_ABILITIES, type AgentLink, type LinkAbility, type LinkEnd, type LinkPolicy } from "../../shared/agent-link.ts";
 import type { HandoffView } from "../coordinator.ts";
 import type { PersonalReach } from "../host/personal-reach.ts";
-import { canReach, peerName, reachablePeers, teamRuleRefusal, type RosterMember } from "../peer-roster.ts";
+import { canReach, peerName, reachablePeers, type RosterMember } from "../peer-roster.ts";
 import { coveringLink, linkStatus, sameEnd, type LinkFacts } from "./policy.ts";
 
 export interface ReachDeps {
@@ -59,7 +59,7 @@ export function createReach(personal: PersonalReach, deps: ReachDeps) {
     if (from.id === target.id || target.hidden) return null;
     const links = deps.links();
     // No conversation: what the bot could ask at all, for the mandate's screen.
-    if (!links.length || teamRuleRefusal(from, target) || (threadId !== null && !speaksHere(from, threadId))) return null;
+    if (!links.length || (threadId !== null && !speaksHere(from, threadId))) return null;
     const policy = deps.policy(), now = clock(), servingLink = threadId !== null && deps.linkIdOf(threadId) !== null;
     for (const asking of askingEnds(from)) {
       for (const answering of answeringEnds(target)) {
@@ -106,7 +106,7 @@ export function createReach(personal: PersonalReach, deps: ReachDeps) {
       const holds = link !== undefined && linkStatus(link, deps.facts, deps.policy(), clock()).status === "active"
         && among(link.from, askingEnds(from))
         && among(link.to, answeringEnds(target))
-        && speaksHere(from, fromThreadId) && !teamRuleRefusal(from, target);
+        && speaksHere(from, fromThreadId);
       return holds ? null : linkOver(target);
     },
     /** A linked bot is named only in the conversation whose link reaches it. */

@@ -27,7 +27,6 @@ import { AgentLinksDialog } from "./agent-links/AgentLinks";
 import { useIdentity } from "@/identity/use-identity";
 import { DepartmentDefaultsDialog } from "./DepartmentDefaultsDialog";
 import { InterDepartmentDialog, REACH_LABEL } from "./InterDepartmentDialog";
-import { stricterReach } from "../../shared/department-reach";
 import { TeamDialog } from "./TeamDialog";
 import { TeamMemoryDialog } from "./TeamMemoryDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -306,7 +305,7 @@ export function TeamMapPage() {
   const [view, setView] = useState<"map" | "groups">("map");
   const asGroups = view === "groups" && !!org?.units.length;
   const openTreeBot = useOpenTreeBot();
-  const reach = stricterReach(state.departmentMeta.coordination.reach, state.departmentMeta.ruleFloor), coordinationSet = reach !== "open" || state.departmentMeta.coordination.enabled;
+  const reach = state.departmentMeta.coordination.reach ?? "open", coordinationSet = reach !== "open" || state.departmentMeta.coordination.enabled;
   const mapCoordination = useMemo(() => ({ ...state.departmentMeta.coordination, reach }), [state.departmentMeta.coordination, reach]);
   const [deletingTeam, setDeletingTeam] = useState<string | null>(null);
   const [computersOpen, setComputersOpen] = useState(false);
