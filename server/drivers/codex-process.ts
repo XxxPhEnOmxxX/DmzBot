@@ -66,6 +66,22 @@ export function spawnHoldingSlot<T extends ChildProcess>(release: () => void, sp
   }
 }
 
+type LaunchRefusalEvent =
+  | { type: "turn.started" }
+  | { type: "runtime.error"; message: string; setup: true }
+  | { type: "turn.completed"; ok: false; stopReason: "setup_required"; cost: null; unsent?: true };
+
+/** What a turn whose launch threw says, so it ends where the person reads it instead of going quiet. `announce`: the
+ * turn has not said it started; `unsent`: the prompt never reached Codex. */
+export function codexLaunchRefusal(error: unknown, announce: boolean, unsent: boolean): LaunchRefusalEvent[] {
+  const message = error instanceof Error ? error.message : String(error);
+  return [
+    ...(announce ? [{ type: "turn.started" as const }] : []),
+    { type: "runtime.error" as const, message, setup: true },
+    { type: "turn.completed" as const, ok: false, stopReason: "setup_required", cost: null, ...(unsent ? { unsent: true } : {}) },
+  ];
+}
+
 const STARTUP_METHODS = new Set(["initialize", "config/read", "thread/start", "thread/resume", "thread/unarchive", "turn/start"]);
 
 /** A loaded host can take minutes to start an app-server and its MCP servers; later calls answer quickly. */

@@ -266,7 +266,7 @@ it("keeps the bot's answer from Gmail when the card can't be written", async () 
     lock.exec("ROLLBACK");
     lock.close();
   }
-  const id = JSON.parse(answer.result.content[0].text).data.results[0].response.data.id as string;
+  const id = JSON.parse(answer.result.content[1].text).data.results[0].response.data.id as string;
   expect(gmail.get(id)?.subject).toBe("Not shown");
   expect(id).toBe(`draft-${draftSeq}`);
   expect(await cardsIn()).toHaveLength(cardsBefore);

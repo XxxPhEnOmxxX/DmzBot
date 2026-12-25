@@ -59,7 +59,7 @@ async function proxy(spec: Mounted) {
   let next = 0;
   const request = (method: string, params: unknown) => new Promise<{ content?: { text?: string }[]; isError?: boolean }>((resolve) => { const id = ++next; replies.set(id, resolve); child.stdin!.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`); });
   await request("initialize", { protocolVersion: "2024-11-05" });
-  return async (tool: string, args: unknown = {}) => { const result = await request("tools/call", { name: tool, arguments: args }); return { text: result.content?.[0]?.text ?? "", isError: result.isError === true }; };
+  return async (tool: string, args: unknown = {}) => { const result = await request("tools/call", { name: tool, arguments: args }); return { text: result.content?.at(-1)?.text ?? "", isError: result.isError === true }; };
 }
 
 beforeAll(async () => {

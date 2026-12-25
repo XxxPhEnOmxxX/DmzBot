@@ -25,7 +25,7 @@ import { chatgptPlanCodexArgs, PLAN_TOKEN_BRIDGE_ENV, planTokenRenewal, startPla
 export { chatgptPlanCodexArgs } from "./codex-plan-token.ts";
 import { boxAudienceKey, captureCliTree, describeSpawnFailure, killCliTree, spawnCli, waitForExit } from "../procs.ts";
 import { cliVersionProbe } from "../cli-version-probe.ts";
-import { codexLaunch, codexLaunchesStarting, codexLaunchSlot, codexRpcTimeoutMs, keepStopping, RELAUNCH_EXIT_WAIT_MS, spawnHoldingSlot, tryCodexLaunchSlot } from "./codex-process.ts";
+import { codexLaunch, codexLaunchesStarting, codexLaunchRefusal, codexLaunchSlot, codexRpcTimeoutMs, keepStopping, RELAUNCH_EXIT_WAIT_MS, spawnHoldingSlot, tryCodexLaunchSlot } from "./codex-process.ts";
 import { perTurnCustomMcp } from "../mcp-registry.ts";
 
 import type {
@@ -411,7 +411,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         return { turnId };
       }
       const retryScale = Number(process.env.FAKE_CODEX_RETRY_SCALE ?? "1"), ownScreen = new Set<string>();
-      let announced = false;
+      let announced = false, watched = false;
       const waitForLaunchSlot = async (attempt: number) => {
         const waiting: Turn = { stop: async () => { stopRequested = true; stopSignal.abort(); return true; }, turnId, asks: new Map() };
         active.set(threadId, waiting);
@@ -426,6 +426,13 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: "interrupted", cost: null });
         }
         return null;
+      };
+      // A launch that throws before this turn has a process to watch, such as a sandbox refusal, still ends the turn.
+      const launchFailed = (attempt: number) => (error: unknown) => {
+        authBridge?.close();
+        if (watched) return;
+        if (active.get(threadId)?.turnId === turnId) active.delete(threadId);
+        for (const event of codexLaunchRefusal(error, attempt === 0 && !announced, !promptSubmitted)) emit({ ...base(threadId, turnId), ...event } as RuntimeEvent);
       };
       const launchAttempt = async (attempt: number): Promise<void> => {
         const env = childEnv();
@@ -674,7 +681,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         const delayMs = quiet ? 0 : computeBackoff(attempt);
         if (quiet) announced = true;
         else emit({ ...base(threadId, turnId), type: "turn.retrying", attempt: ++attempt, delayMs, reason });
-        abandoned = true;
+        abandoned = true; watched = false;
         releaseSlot();
         const exited = child.exitCode !== null || child.signalCode !== null;
         if (!exited && !(await terminate()) && !(await waitForExit(child, RELAUNCH_EXIT_WAIT_MS))) {
@@ -682,7 +689,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           return settle(false, failedStop);
         }
         await interruptibleDelay(Math.max(1, Math.round(delayMs * retryScale)), stopSignal.signal).promise;
-        if (!stopRequested) { try { turnConfigArgs = codexTurnConfigArgs(turn, childEnv()); } catch (error) { emit({ ...base(threadId, turnId), type: "runtime.error", message: error instanceof Error ? error.message : String(error) }); return settle(false, "rpc_error"); } void launchAttempt(attempt).catch(() => authBridge?.close()); }
+        if (!stopRequested) { try { turnConfigArgs = codexTurnConfigArgs(turn, childEnv()); } catch (error) { emit({ ...base(threadId, turnId), type: "runtime.error", message: error instanceof Error ? error.message : String(error) }); return settle(false, "rpc_error"); } void launchAttempt(attempt).catch(launchFailed(attempt)); }
         else await settle(false, "interrupted");
       };
 
@@ -1158,7 +1165,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       };
       connection.attach({ message, error, close });
 
-      active.set(threadId, { stop, turnId, asks, steer: steerActiveTurn, pid: child.pid });
+      active.set(threadId, { stop, turnId, asks, steer: steerActiveTurn, pid: child.pid }); watched = true;
       if (attempt === 0 && !announced) emit({ ...base(threadId, turnId), type: "turn.started" });
 
       try {
@@ -1369,7 +1376,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       }
     };
 
-    void launchAttempt(0).catch(() => authBridge?.close());
+    void launchAttempt(0).catch(launchFailed(0));
     return { turnId };
   };
 

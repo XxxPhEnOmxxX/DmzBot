@@ -75,7 +75,7 @@ it("a bot given Gmail by its app switch reaches gmail.search_emails by name on C
     const onClaude = await ask(claudeDump.mcpConfig.mcpServers.composio, { name: "gmail.search_emails", arguments: { query: "from:ada@example.test" } });
     expect(onClaude.names).toEqual(expect.arrayContaining(["gmail.search_emails", "gmail.read_email", "gmail.read_email_thread", "googlecalendar.list_events"]));
     expect(onClaude.names, "a read-only app offers no tool that writes").not.toContain("gmail.send_email");
-    expect(JSON.parse(onClaude.answer.result.content[0].text).messages[0]).toMatchObject({ messageId: "m-ada", subject: "Q3 numbers" });
+    expect(JSON.parse(onClaude.answer.result.content[1].text).messages[0]).toMatchObject({ messageId: "m-ada", subject: "Q3 numbers" });
     expect(apps.calls.at(-1)).toMatchObject({ tool: "GMAIL_FETCH_EMAILS", arguments: { user_id: "me", query: "from:ada@example.test" } });
     writeFileSync(gate, "");
     await expect.poll(async () => (await api("GET", `/api/threads/${bot.threadId}/messages`)).messages
@@ -90,7 +90,7 @@ it("a bot given Gmail by its app switch reaches gmail.search_emails by name on C
     const plain = (names: string[]) => names.filter((name) => /^(gmail|googlecalendar)[._]/.test(name)).map((name) => name.replace(".", "_")).sort();
     expect(plain(onAcp.names), "the same tools under the same names").toEqual(plain(onClaude.names));
     expect(onAcp.names).toContain("gmail_search_emails");
-    expect(JSON.parse(onAcp.answer.result.content[0].text).messages[0]).toMatchObject({ messageId: "m-ada" });
+    expect(JSON.parse(onAcp.answer.result.content[1].text).messages[0]).toMatchObject({ messageId: "m-ada" });
   } finally {
     await fixture.close();
     await apps.close();
