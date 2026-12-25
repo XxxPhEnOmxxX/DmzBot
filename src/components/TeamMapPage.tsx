@@ -25,7 +25,6 @@ import { useOrgView } from "@/lib/use-org-view";
 import { useOpenTreeBot } from "./SidebarGroups";
 import { AgentLinksDialog } from "./agent-links/AgentLinks";
 import { useIdentity } from "@/identity/use-identity";
-import { DepartmentDefaultsDialog } from "./DepartmentDefaultsDialog";
 import { InterDepartmentDialog, REACH_LABEL } from "./InterDepartmentDialog";
 import { stricterReach } from "../../shared/department-reach";
 import { TeamDialog } from "./TeamDialog";
@@ -297,7 +296,6 @@ export function TeamMapPage() {
   const [contextEditor, setContextEditor] = useState<{ section: string; label: string } | null>(null);
   const [memoryEditor, setMemoryEditor] = useState<{ section: string; label: string } | null>(null);
   const [teamEditor, setTeamEditor] = useState<{ section?: string; rename?: boolean } | null>(null);
-  const [defaultsEditor, setDefaultsEditor] = useState<string | null>(null);
   const [coordinationOpen, setCoordinationOpen] = useState(false);
   const [linksOpen, setLinksOpen] = useState(false);
   const shared = useIdentity().status === "server";
@@ -447,7 +445,6 @@ export function TeamMapPage() {
         onInstructions={(section, label) => setContextEditor({ section, label })}
         onMemory={(section, label) => setMemoryEditor({ section, label })}
         onEditTeam={(section, rename) => setTeamEditor({ section, rename })}
-        onDefaults={(section) => setDefaultsEditor(section)}
         onDeleteTeam={setDeletingTeam}
         isEmpty={(key) => ![...state.bots, ...state.groups].some((record) => record.section?.trim() === key)} />
       {chatBots.length > 0 && <MapComposer bots={chatBots} teams={composerTeams} onTagged={setTaggedBotIds} onSent={acknowledgeSent} />}
@@ -468,7 +465,6 @@ export function TeamMapPage() {
         />
       )}
       {teamEditor && <TeamDialog {...teamEditor} onClose={() => setTeamEditor(null)} />}
-      {defaultsEditor && <DepartmentDefaultsDialog key={defaultsEditor} section={defaultsEditor} onClose={() => setDefaultsEditor((current) => (current === defaultsEditor ? null : current))} />}
       {coordinationOpen && <InterDepartmentDialog onClose={() => setCoordinationOpen(false)} />}
       {linksOpen && <AgentLinksDialog onClose={() => setLinksOpen(false)} />}
       {memoryEditor && <TeamMemoryDialog key={memoryEditor.section} {...memoryEditor} onClose={() => setMemoryEditor(null)} />}

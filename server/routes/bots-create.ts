@@ -13,7 +13,6 @@ import type { AppConfig } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
 import { MAX_MCP_SERVERS_TOTAL, mcpServerNameError } from "../mcp-registry.ts";
 import { journalMemoryWrite } from "../memory-journal.ts";
-import type { DepartmentBotDefaults } from "../../shared/departments.ts";
 import { mergeBotCreationDefaults } from "../department-defaults.ts";
 import { resolveBotCreationDefaults } from "../new-bot-defaults.ts";
 import { PRESET_UNAVAILABLE_MESSAGE, applyPresetToBot, presetOffered, type OrgInstallStatus, type PresetStore } from "../presets.ts";
@@ -48,8 +47,6 @@ export interface BotCreateRouteDeps {
   personaliseSetupCard?(bot: BotRecord): void;
   /** The Chief of Staff of a scope changed: these bots' flags did. */
   chiefChanged?(changed: readonly BotRecord[]): void;
-  /** Optional per-department defaults inherited by newly created bots in that department. */
-  departmentDefaults?(section: string): DepartmentBotDefaults | undefined;
   /** Making a bot straight into a group. */
   units?: NewBotUnit;
 }
@@ -120,9 +117,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         if (refused) return json(res, refused.status, refused.body);
       }
       const group = typeof unitId === "string" ? deps.units!.startsWith(unitId) : undefined;
-      const requestedSection = typeof body.section === "string" ? body.section.trim() : "";
-      // The group's defaults win over the department's.
-      const effectiveDefaults = mergeBotCreationDefaults(mergeBotCreationDefaults(cfg.newBotDefaults, requestedSection ? deps.departmentDefaults?.(requestedSection) : undefined), group);
+      const effectiveDefaults = mergeBotCreationDefaults(cfg.newBotDefaults, group);
       const template = resolveBotCreationDefaults(effectiveDefaults, body);
       const settings = template.profile;
       if (body.preset !== undefined && (typeof body.preset !== "string" || !/^[\w-]{1,64}$/.test(body.preset))) {

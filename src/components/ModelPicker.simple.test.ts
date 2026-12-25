@@ -286,14 +286,6 @@ describe("the model picker in Simple mode", () => {
     expect(group(opened, "claude-home")?.body).toEqual({ kind: "signIn" });
   });
 
-  it("keeps the provider a department's new-bot default names", () => {
-    const home: InstanceInfo = { ...claude(false), instanceId: "claude-home", displayName: "Home" };
-    fixture.instances = [claude(), home];
-    fixture.departmentMeta = { defaults: { Design: { modelSelection: { instanceId: "claude-home", model: "claude-opus-5-5" } } } };
-    const opened = open(bot());
-    expect(group(opened, "claude-home")?.body).toEqual({ kind: "signIn" });
-  });
-
   it("has no More row: the full picker opens only from a provider that needs setting up", () => {
     fixture.instances = [claude(), codex, grok, cursor, openaiKey, local];
     const opened = open(bot());

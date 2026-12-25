@@ -344,7 +344,6 @@ import { canCoordinateAcrossDepartments } from "../shared/departments.ts"; impor
 import { startDepartmentWall } from "./department-wall.ts"; import { NETWORK_CONNECTORS_FILE, NetworkConnectorStore, NetworkLinks, networkSitesPrompt } from "./network-connectors.ts"; import { networkConnectorScript } from "./network-connector-script.ts"; import { createNetworkConnectorRoutes } from "./routes/network-connectors.ts"; import { departmentDirectoryPrompt, departmentRulePrompt, readDepartmentCoordination, writeDepartmentCoordination, readDepartmentMeta, readSections,
   sectionContextKey,
   readSectionContext, writeSectionContext,
-  readDepartmentDefaults,
 } from "./section-context.ts"; import { teamContextPrompt } from "./unit-context.ts";
 import { applyStagedSkillWrite, applySkillWriteWithReceipt, getStagedSkillWrite, installOrgSkill, installSkill, parseSkillMd, scanSkillTextWarnings, listSkills, listStagedSkillWrites, readSkillFile, removeSkill, rejectStagedSkillWrite, setSkillEnabled, skillPackageStamps, stageSkillWrite, undoSkillWrite, enabledSkillFile } from "./skills.ts";
 import { setSkillOwnerView } from "./skills-owner-view.ts";
@@ -10103,7 +10102,7 @@ ROUTES.push(createBotCreateRoutes({
   maxWorkspaceBots: MAX_WORKSPACE_BOTS,
   routines: () => routines,
   storedAvatarExists, defaultSelection, checkedModelSelection, wireBot, serverPeople: identity.people,
-  personaliseSetupCard: (bot) => setupSuggestions.personalise(bot.id), chiefChanged: (changed) => chiefRooms.moved(changed), departmentDefaults: (section) => readDepartmentDefaults(section), units: orgSetup.newBot,
+  personaliseSetupCard: (bot) => setupSuggestions.personalise(bot.id), chiefChanged: (changed) => chiefRooms.moved(changed), units: orgSetup.newBot,
 }), createTeamOwnerRoutes({ directory: identity.people, audienceMoved: (bot) => announceAudience({ store, publicGroupState, broadcast, audienceChanged }, bot), store, presence: teamPresence.of, record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: decisionActorFor(auth) }), sees: (auth, botId) => visibleTo(viewerFor(auth)).bot(botId), publicBot }));
 ROUTES.push(createBotSettingsRoutes({
   store, cfg, registry, commandAllowlist, commandAllowlistDrivers: COMMAND_ALLOWLIST_DRIVERS,

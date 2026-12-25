@@ -1,11 +1,10 @@
 import { z } from "zod";
 
-import { DEPARTMENT_REACHES, departmentSectionKey, type DepartmentCoordination, type DepartmentMetaSnapshot, type DepartmentReach } from "../../shared/departments.ts";
+import { DEPARTMENT_REACHES, type DepartmentCoordination, type DepartmentMetaSnapshot, type DepartmentReach } from "../../shared/departments.ts";
 import type { WireBot } from "../../shared/wire.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import { MAX_MCP_SERVERS_TOTAL } from "../mcp-registry.ts";
-import { readDepartmentCoordination, readDepartmentMeta, writeDepartmentCoordination, writeDepartmentDefaults } from "../section-context.ts";
+import { readDepartmentCoordination, readDepartmentMeta, writeDepartmentCoordination } from "../section-context.ts";
 import type { BotRecord, Store } from "../store.ts";
 import type { TeamComputers } from "../team-computers.ts";
 import { USER_ERROR, userError, type UserErrorKey } from "../user-errors.ts";
@@ -21,17 +20,6 @@ const coordinationBodySchema = z.object({
   enabled: z.boolean(),
   mode: z.enum(["all", "chiefs"]).optional(),
   links: z.array(z.tuple([z.string().min(1), z.string().min(1)])).optional(),
-}).strict();
-
-const defaultsBodySchema = z.object({
-  modelSelection: z.object({
-    instanceId: z.string().min(1).max(120),
-    model: z.string().min(1).max(120),
-    effort: z.enum(["low", "medium", "high", "max", "xhigh"]).optional(),
-  }).strict().nullable().optional(),
-  approvalMode: z.enum(["ask", "auto"]).nullable().optional(),
-  mcpServers: z.array(z.string().min(1).max(80)).max(MAX_MCP_SERVERS_TOTAL).nullable().optional(),
-  soul: z.string().max(12_000).nullable().optional(),
 }).strict();
 
 export function storeRefusal(error: string): { error: string; errorKey?: UserErrorKey } {
@@ -85,22 +73,6 @@ export function createSidebarSectionRoutes(deps: SidebarSectionRouteDeps): Route
     }
     if (path === "/api/sidebar-sections/meta" && method === "GET") {
       return json(res, 200, departmentMetaFor(deps, auth));
-    }
-    if (path === "/api/sidebar-sections/defaults" && method === "PUT") {
-      const section = departmentSectionKey(url.searchParams.get("section"));
-      if (!section) return json(res, 400, { error: "Choose a named department" });
-      if (!store.sections.includes(section) || !deps.mayManage(auth, section)) return json(res, 404, userError("serverError.department.notFound"));
-      const parsed = defaultsBodySchema.safeParse(await readBody(req));
-      if (!parsed.success) return json(res, 400, { error: "invalid department defaults" });
-      const raw = parsed.data;
-      const defaults = writeDepartmentDefaults(section, {
-        ...(raw.modelSelection ? { modelSelection: raw.modelSelection } : {}),
-        ...(raw.approvalMode ? { approvalMode: raw.approvalMode } : {}),
-        ...(raw.mcpServers ? { mcpServers: raw.mcpServers } : {}),
-        ...(raw.soul ? { soul: raw.soul } : {}),
-      });
-      deps.broadcastDepartmentMeta?.();
-      return json(res, 200, { section, defaults, departmentMeta: departmentMetaFor(deps, auth) });
     }
     if (path === "/api/sidebar-sections/coordination" && method === "PUT") {
       const parsed = coordinationBodySchema.safeParse(await readBody(req));

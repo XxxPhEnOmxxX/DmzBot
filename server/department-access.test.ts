@@ -78,6 +78,11 @@ describe("changing a department takes bots.manage", () => {
     }
   });
 
+  it("has no department defaults to save any more: a new bot takes its group's", async () => {
+    const reply = await callRoute(createSidebarSectionRoutes(deps()), { method: "PUT", path: "/api/sidebar-sections/defaults?section=Sales", auth: session(LEO, "admin"), body: { approvalMode: "auto" } });
+    expect(reply.status).toBe(404);
+  });
+
   it("has no people list to save any more, for an admin either", async () => {
     expect((await put(session(LEO, "admin"), "Sales", [])).status).toBe(404);
   });
