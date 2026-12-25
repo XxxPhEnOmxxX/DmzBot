@@ -1413,7 +1413,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             navigateThreadMenu(event);
           }}>
           <TeamMenuItems
-            folder={folderNameOf(teamMotion.value!.name) !== null} department={folderNameOf(teamMotion.value!.name) === null ? teamMotion.value!.name : undefined} onRead={closeTeamMenu} onAddBots={folderNameOf(teamMotion.value!.name) === null && canManageBots ? () => { closeTeamMenu(); const name = teamMotion.value!.name; setMoveToTeam(name); } : undefined}
+            folder={folderNameOf(teamMotion.value!.name) !== null} department={teamMotion.value!.name} onRead={closeTeamMenu} onAddBots={folderNameOf(teamMotion.value!.name) === null && canManageBots ? () => { closeTeamMenu(); const name = teamMotion.value!.name; setMoveToTeam(name); } : undefined}
             onMoveUp={phone && sections.interactive ? () => { layout.header(userSectionId(teamMotion.value!.name)).onMove(-1); } : undefined}
             onMoveDown={phone && sections.interactive ? () => { layout.header(userSectionId(teamMotion.value!.name)).onMove(1); } : undefined}
             onRename={canManageBots || folderNameOf(teamMotion.value!.name) !== null ? () => { closeTeamMenu(); (advanced && folderNameOf(teamMotion.value!.name) === null ? setRenameTeam : botDrag.startRename)(teamMotion.value!.name); } : undefined}

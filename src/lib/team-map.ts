@@ -4,6 +4,7 @@ export interface TeamMapBot {
   id: string;
   name: string;
   hidden?: boolean;
+  unitId?: string;
   section?: string;
   chiefOfStaff?: boolean;
   busy?: boolean;
@@ -57,6 +58,8 @@ export function buildTeamMapSections<T extends TeamMapBot>(bots: T[], names: str
     const key = name.trim();
     if (key && !sections.has(key)) sections.set(key, []);
   }
+  // Bots outside any group read the General context and memory, whose controls are on this card.
+  if (!sections.has("") && bots.some((bot) => !bot.hidden && !bot.unitId)) sections.set("", []);
   return [...sections].map(([key, sectionBots]) => ({
     key,
     name: key || t("teamSettings.general"),

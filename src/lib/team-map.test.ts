@@ -15,6 +15,12 @@ describe("team map projection", () => {
     expect(buildTeamMapSections(bots, ["Empty", "Work"]).map(({ key, members }) => [key, members.length]))
       .toEqual([["Work", 1], ["", 1], ["Empty", 0]]);
   });
+  it("keeps the General card while a bot outside any group reads the General context and memory", () => {
+    const keys = (list: Array<{ id: string; name: string; section?: string; unitId?: string }>) => buildTeamMapSections(list).map(({ key, members }) => [key, members.length]);
+    expect(keys([{ id: "a", name: "A", section: "Work" }])).toEqual([["Work", 1], ["", 0]]);
+    expect(keys([{ id: "a", name: "A", section: "Work", unitId: "u1" }])).toEqual([["Work", 1]]);
+  });
+
   it("groups visible bots by section and separates chiefs", () => {
     expect(buildTeamMapSections(bots)).toEqual([
       { key: "Work", name: "Work", chiefs: [bots[0]], members: [bots[1]] },
