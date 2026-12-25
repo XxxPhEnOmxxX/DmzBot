@@ -44,6 +44,9 @@ import { openKeySettings } from "./keys/key-focus";
 import { lacksAdminScope } from "@/lib/admin-scope";
 import { botAppScope } from "@/lib/bot-app-access";
 import { AppGrantPrompt, botsForApps, useAppGrants } from "./AppGrantPrompt";
+import { choiceOf } from "./release/ReleaseChoice";
+import { releaseSummary } from "./release/ReleaseControl";
+import { appResourceOf, releasedTo } from "@/lib/resource-grants";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ServiceIcon, type ToolkitCard } from "./ServiceIcon"; import { AppsSection } from "./AppsSection";
 import { MyConnections } from "./MyConnections";
@@ -105,9 +108,6 @@ export const APPS_PREVIEW_COUNT = 48;
 export { USED_BY_AVATAR_SIZE } from "./AppTile";
 
 const NO_BOTS: readonly Bot[] = [];
-/** A config frame brings the policy as a new object each time; the tiles get the one they have while it says the same. */
-const sameJson = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
-
 export function botsUsingService(bots: Bot[], instances: InstanceInfo[], slug: string): Bot[] {
   return botsForApps(bots, instances).filter((bot) => botAppScope(bot, slug) !== null);
 }
@@ -116,7 +116,6 @@ export function PluginsPanel() {
   const surface = useStoreSelector((state) => state.pluginsSurface);
   const bots = useStoreSelector((state) => state.bots);
   const instances = useStoreSelector((state) => state.instances);
-  const policy = useStoreSelector((state) => state.config?.managedPolicy, sameJson);
   const teamName = useStoreSelector((state) => state.config?.team?.name ?? null);
   const forYou = useStoreSelector((state) => Boolean(state.config?.composio?.personal && !state.config.composio.personal.held && !state.config.composio.personal.choose));
   const dispatch = useStoreDispatch();
@@ -333,12 +332,12 @@ export function PluginsPanel() {
     }
   };
 
-  const startPolling = (slug: string, before: ConnectorStatus | undefined, firstConnection: boolean) => {
+  const startPolling = (slug: string, before: ConnectorStatus | undefined, firstConnection: boolean, personal = false) => {
     polls.current.get(slug)?.();
     const stop = pollConnector(before, () => refreshStatus([slug]).then((services) => services[slug]), (result) => {
       if (polls.current.get(slug) === stop) polls.current.delete(slug);
       connectorConnect(slug, result);
-      if (result === "connected" && firstConnection) appGrants.appConnected(slug, cards?.find((card) => card.slug === slug)?.label ?? slug);
+      if (result === "connected" && firstConnection) appGrants.appConnected(slug, cards?.find((card) => card.slug === slug)?.label ?? slug, personal);
     });
     polls.current.set(slug, stop);
   };
@@ -356,7 +355,9 @@ export function PluginsPanel() {
     const firstConnection = !reconnecting.current.has(slug) && !hasActiveConnection(status[slug]);
     try {
       const createdAt = Date.now();
-      if (replacing) await api(`/api/connectors/${slug}/accounts/${encodeURIComponent(replacing.id)}`, { method: "DELETE" });
+      // Signing an account in again keeps the app's releases.
+      if (replacing) await api(`/api/connectors/${slug}/accounts/${encodeURIComponent(replacing.id)}?replacing=1`, { method: "DELETE" });
+      const personal = whomFor(slug) && whom === "me";
       if (whomFor(slug)) await api("/api/team/connection-scopes", { method: "PUT", body: JSON.stringify({ kind: "app", id: slug, scope: whom === "me" ? "person" : "team" }) });
       const request: RequestInit = { method: "POST" };
       if (alias) request.body = JSON.stringify({ alias });
@@ -376,7 +377,7 @@ export function PluginsPanel() {
       }));
       setAliasSlug(null);
       setAliasDraft("");
-      startPolling(slug, status[slug], firstConnection);
+      startPolling(slug, status[slug], firstConnection, personal);
       if (!await launch.open(url) && opening.current === launch) {
         setError({ key: "connectors.popupBlockedContinue" });
       }
@@ -471,8 +472,10 @@ export function PluginsPanel() {
       const found = new Map<string, Bot[]>();
       return (slug: string) => found.get(slug) ?? found.set(slug, find(slug)).get(slug)!;
     };
-    return { usedBy: cached((slug) => botsUsingService(bots, instances, slug)), limited: cached((slug) => botsWithLimitedServiceTools(bots, instances, slug)) };
-  }, [bots, instances]);
+    // What a bot's own lists allow counts only once the app is released to it.
+    const released = (slug: string) => (bot: Bot) => releasedTo(appGrants.grants, appResourceOf(slug), bot.id);
+    return { usedBy: cached((slug) => botsUsingService(bots, instances, slug).filter(released(slug))), limited: cached((slug) => botsWithLimitedServiceTools(bots, instances, slug).filter(released(slug))) };
+  }, [bots, instances, appGrants.grants]);
   const tileActions = useTileActions({
     connect: (slug, alias, replacing) => void connect(slug, alias, replacing),
     openUrl: (url) => { setError(null); void openConnectUrl(url).catch((e) => setError(e.message)); },
@@ -773,6 +776,8 @@ export function PluginsPanel() {
             app={cards?.find((card) => card.slug === appGrants.changing)?.label ?? appGrants.changing}
             slug={appGrants.changing}
             bots={appGrants.bots}
+            initial={appGrants.grants ? choiceOf(appGrants.grants[appResourceOf(appGrants.changing)]) : null}
+            seed={appGrants.seed}
             onDone={appGrants.done}
             onDismiss={appGrants.dismiss}
           />
@@ -814,10 +819,10 @@ export function PluginsPanel() {
         configured={configured}
         inventoryPhase={inventoryPhase}
         mode={mode}
-        policy={policy}
         usedBy={standing.connected || standing.included ? botLists.usedBy(card.slug) : NO_BOTS}
         limited={serviceStatus?.connected || standing.included ? botLists.limited(card.slug) : NO_BOTS}
         canChangeBots={appGrants.canChange}
+        releaseLine={!appGrants.canChange ? null : appGrants.grants ? releaseSummary(appGrants.grants[appResourceOf(card.slug)], bots) : t("common.checking")}
         whom={aliasSlug === card.slug && whomFor(card.slug) ? { team: teamName!, choice: whom } : null}
         actions={tileActions}
       />

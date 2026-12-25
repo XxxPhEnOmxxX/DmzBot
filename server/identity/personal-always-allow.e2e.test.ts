@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startFakeHttpMcp, type FakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { releaseMcpServersIn } from "../testing/mcp-release.ts";
 
 type Bot = { id: string; threadId: string; alwaysAllow?: string[]; defaultBot?: { person?: string } };
 type Line = { kind: string; card?: { requestId?: string; allowKey?: string; answered?: unknown } };
@@ -29,6 +30,7 @@ beforeAll(async () => {
   const added = await server.answer("POST", "/api/mcp/servers", owner, {}, { name: "notes", url: notes.url, type: "http" });
   expect(added.status, JSON.stringify(added.body)).toBeLessThan(300);
   expect((await server.answer("PATCH", "/api/mcp/servers/notes", owner, {}, { enabled: true })).status).toBeLessThan(300);
+  server.database((db) => releaseMcpServersIn(db, ["notes"]));
   expect((await server.answer("PUT", "/api/team/connection-scopes", owner, {}, { kind: "mcp", id: "notes", scope: "person" })).status).toBe(200);
   expect((await server.answer("PUT", "/api/team/my-connections/mcp/notes/key", ana, {}, { value: "ana-notes-key-314159265" })).status).toBe(200);
 }, 180_000);

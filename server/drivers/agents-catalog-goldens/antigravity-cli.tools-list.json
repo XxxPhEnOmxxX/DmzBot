@@ -547,6 +547,16 @@
           },
           "live": {
             "type": "boolean"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "public"
+            ]
+          },
+          "days": {
+            "type": "integer"
           }
         },
         "required": [
@@ -569,6 +579,36 @@
             "type": "string"
           }
         }
+      }
+    },
+    {
+      "name": "page_links",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "remove",
+              "new_address",
+              "set_validity",
+              "switch_on",
+              "switch_off"
+            ]
+          },
+          "page_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{20,63}$"
+          },
+          "days": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action"
+        ]
       }
     },
     {
@@ -1253,7 +1293,8 @@
               "update",
               "pause",
               "resume",
-              "run_now"
+              "run_now",
+              "take"
             ]
           },
           "trigger_id": {

@@ -13,6 +13,7 @@ import { CSP_META_PREFIX } from "../shared/app-frame/document.ts";
 import { APP_ONLY_REFUSAL } from "./mcp-app-observer.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { releaseMcpServers } from "./testing/mcp-release.ts";
 
 const FAKE_APP = fileURLToPath(new URL("./testing/fake-stdio-app-server.ts", import.meta.url));
 const BOARD_URI = "ui://fake-app/board.html";
@@ -41,6 +42,7 @@ it("learns a server's apps, observes its tool call into an app row, and runs its
   try {
     await api("POST", "/api/mcp/servers", { name: "board", command: process.execPath, args: ["--experimental-strip-types", "--no-warnings", FAKE_APP], env: { FAKE_APP_LOG: frames } }, 201);
     await api("PATCH", "/api/mcp/servers/board", { enabled: true });
+    releaseMcpServers(fixture.info.dataDir, ["board"]);
     expect(await api("POST", "/api/mcp/servers/board/test")).toMatchObject({ ok: true });
     // The Test button's connection offers the apps extension; the automatic start checks need not.
     expect(logged().filter((frame) => frame.method === "initialize").some((frame) => Object.hasOwn(frame.params.capabilities.extensions ?? {}, APP_EXTENSION_KEY))).toBe(true);

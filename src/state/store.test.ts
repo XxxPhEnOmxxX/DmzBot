@@ -2431,11 +2431,9 @@ describe("live config frames", () => {
     expect(configStatusFromFrame(baseFrame)).not.toHaveProperty("team");
   });
 
-  it("keeps a DMZ Cloud home's flag through live config refreshes, and adds none elsewhere", () => {
-    expect(configStatusFromFrame({ ...baseFrame, cloudHome: true }).cloudHome).toBe(true);
+  it("keeps the awake limit and the paused bots through live config refreshes", () => {
     expect(configStatusFromFrame({ ...baseFrame, awakeLimit: 3, pausedBots: ["scout"] })).toMatchObject({ awakeLimit: 3, pausedBots: ["scout"] });
     expect(configStatusFromFrame(baseFrame)).not.toHaveProperty("pausedBots");
-    expect(configStatusFromFrame(baseFrame)).not.toHaveProperty("cloudHome");
   });
 
   it("preserves budgets and billing through configStatusFromFrame", () => {
@@ -2472,13 +2470,6 @@ describe("live config frames", () => {
       openaiCompat: { configured: true, url: "http://127.0.0.1:1/v1" },
       fleet: { available: true },
     });
-  });
-
-  it("carries the organisation's read-only desktop policy through a config frame", () => {
-    const managedPolicy = { organizationName: "Fixture Agency", version: 2, companyModelsOnly: true, allowedEngines: ["codex"],
-      mcp: { allowCustom: false, allowlist: ["github"] }, computers: { thisComputer: false, localVm: true, box: true, vps: true }, remoteAccess: false };
-    expect(configStatusFromFrame({ ...baseFrame, managedPolicy }).managedPolicy).toEqual(managedPolicy);
-    expect(configStatusFromFrame({ ...baseFrame, managedPolicy: null }).managedPolicy).toBeNull();
   });
 
   it("keeps budgets and billing in state.config after a config SSE frame lands", () => {
@@ -2852,6 +2843,21 @@ describe("restoring the open conversation", () => {
       await settle();
       expect(settled).toHaveBeenCalledTimes(4);
       expect(seen.notice).toMatchObject({ kind: "note", text: expect.stringContaining("Nothing was stopped"), threadId: "room-thread" });
+    });
+
+    it("a room send carries the viewed Data result for its bot", async () => {
+      const { stream } = await boot();
+      stream.send(hello());
+      await settle();
+      const bodies: string[] = [];
+      vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
+        if (path.startsWith("/api/groups/room-1/messages") && init?.method === "POST") bodies.push(String(init.body));
+        return Promise.resolve(new Response(JSON.stringify({})));
+      });
+      const dataContext = { botId: "bot-1", cardId: "c_1" };
+      flushSync(() => dispatch({ type: "sendGroup", groupId: "room-1", text: "by month", sendId: "s-view", dataContext }));
+      await settle();
+      expect(bodies.map((body) => JSON.parse(body).dataContext)).toEqual([dataContext]);
     });
 
     it("a room send with the steer follow-up hands its fresh queue head to the running turn", async () => {

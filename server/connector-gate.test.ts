@@ -45,7 +45,7 @@ function fakeServer(tools: Json[], answer: (tool: string, args: Json) => Json = 
   return { server, calls };
 }
 
-function fixture(options: { bot?: Partial<GateBot>; shared?: ReturnType<typeof installation>; own?: ReturnType<typeof installation> | null; personApps?: string[]; policy?: string; servers?: GateServers; granted?: string[]; callMs?: number } = {}) {
+function fixture(options: { bot?: Partial<GateBot>; shared?: ReturnType<typeof installation>; own?: ReturnType<typeof installation> | null; personApps?: string[]; withheld?: string[]; servers?: GateServers; granted?: string[]; callMs?: number } = {}) {
   const bot: GateBot = { id: "b1", name: "Scout", ...options.bot };
   const bots = new Map([[bot.id, bot]]);
   const rows: Array<Omit<DecisionRow, "at">> = [];
@@ -61,7 +61,7 @@ function fixture(options: { bot?: Partial<GateBot>; shared?: ReturnType<typeof i
         if (!(options.personApps ?? []).includes(toolkit)) return shared.value;
         return person && options.own ? options.own.value : null;
       },
-      policyRefusal: () => options.policy,
+      released: (_botId, app) => !options.withheld?.includes(app),
     },
     ...(options.servers ? { servers: options.servers } : {}),
     granted: (_bot, _threadId, server, tool) => options.granted?.includes(`${server}:${tool}`) === true,
@@ -81,6 +81,19 @@ function caller(over: Partial<ConnectorCaller> = {}): ConnectorCaller {
     audit: { label: `page p${pages}`, key: `t1:p${pages}`, threadId: "t1" }, ...over,
   };
 }
+
+describe("a connected app of the company not released to the bot", () => {
+  it("is refused before anything is sent, whichever app the call names", async () => {
+    const { gate, shared } = fixture({ withheld: ["gmail"] });
+    const answer = await gate.call(caller(), { connector: "gmail", tool: "GMAIL_FETCH_EMAILS" }, {});
+    expect(answer).toMatchObject({ ok: false, reason: "not-granted", status: 403 });
+    // A tool of a withheld app declared under another app's name.
+    const disguised = fixture({ withheld: ["gmail"] });
+    const other = await disguised.gate.call(caller({ declared: [{ connector: "notion", tools: ["GMAIL_FETCH_EMAILS"] }] }), { connector: "notion", tool: "GMAIL_FETCH_EMAILS" }, {});
+    expect(other).toMatchObject({ ok: false, reason: "not-granted" });
+    expect([...shared.calls(), ...disguised.shared.calls()]).toEqual([]);
+  });
+});
 
 describe("a connected app's tool, called outside a turn", () => {
   it("runs a declared read with the account the server chooses, and answers with the tool's data alone", async () => {
@@ -119,8 +132,6 @@ describe("a connected app's tool, called outside a turn", () => {
     expect(await appsOff.gate.call(caller(), tool, {})).toMatchObject({ ok: false, reason: "not-granted", message: "Scout cannot use connected apps." });
     const readScope = fixture({ bot: { connectorScopes: { apps: { gmail: "read" } } } });
     expect(await readScope.gate.call(caller({ engaged: true }), tool, {})).toMatchObject({ ok: false, reason: "not-granted" });
-    const policy = fixture({ policy: "Acme does not allow bots to use Gmail." });
-    expect(await policy.gate.call(caller(), tool, {})).toMatchObject({ ok: false, reason: "not-granted", message: "Acme does not allow bots to use Gmail." });
 
     const unconnected = fixture({ shared: installation("shared", { connected: false }) });
     expect(await unconnected.gate.call(caller(), tool, {})).toEqual({ ok: false, reason: "not-connected", status: 409, message: "Connect Gmail in Apps first." });

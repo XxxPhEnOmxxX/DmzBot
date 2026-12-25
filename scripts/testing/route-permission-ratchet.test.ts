@@ -23,6 +23,8 @@ const OUTSIDE_API = new Set([
   "/api/auth/cli-login/*",
   // No client names them any more (2026-12-14-26, 7-C2a): the lines stay so server mode keeps the routes closed (route-gate and per-person tests).
   "/api/workspace-backup/*", "/api/usb-phones/*", "/api/phones/*",
+  // The same, once the retired remote-access policy that listed the sign-in paths left (2026-12-21-07).
+  "/api/auth/pairing/*", "/api/auth/email/*", "/api/auth/member-code", "/api/shared-computers/*",
 ]);
 
 const server = serverApiRoutes();

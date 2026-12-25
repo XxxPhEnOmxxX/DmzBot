@@ -26,6 +26,7 @@ const fixture = vi.hoisted(() => {
     own: 0,
     dispatch: (() => {}) as (...args: unknown[]) => void,
     holdPanel: vi.fn(),
+    withheld: [] as string[],
     api: (() => Promise.resolve({})) as (...args: unknown[]) => Promise<unknown>,
     storeState: {} as Record<string, unknown>,
     skills: {
@@ -68,6 +69,10 @@ vi.mock("@/lib/interface-mode", () => ({
 vi.mock("@/lib/mcp-servers", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/mcp-servers")>()),
   useMcpServers: () => ({ ...fixture.mcp, refresh: () => Promise.resolve(fixture.mcp.servers ?? []) }),
+}));
+vi.mock("@/lib/resource-grants", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/resource-grants")>()),
+  useBotResources: () => (kind: string, name: string) => fixture.withheld.includes(`${kind}:${name}`),
 }));
 // Always the server mode, with the permissions a test gives (none by default): the identity read stays out of the mocked useState.
 vi.mock("@/identity/use-identity", () => {
@@ -316,6 +321,7 @@ beforeEach(() => {
   };
   fixture.apps = { phase: "ready", apps: [], connectedSlugs: [] };
   fixture.mcp = { servers: [], error: false };
+  fixture.withheld = [];
   fixture.places = {
     cloud: [true, true, "Cloud desktop"], browser: [true, true, "Web pages only"],
   };
@@ -1183,6 +1189,13 @@ describe("the Bot settings page", () => {
     expect(rowValue(settingsPage(makeBot({ mcpServers: [] })), "apps")).toBe("None yet");
   });
 
+  it("leaves out of the Apps row what is not released to the bot", () => {
+    fixture.apps = { phase: "ready", connectedSlugs: ["gmail", "slack"], apps: [app("gmail", "write"), app("slack", "write")] };
+    fixture.mcp.servers = [{ name: "crm", enabled: true }, { name: "linear", enabled: true }, { name: "mine", enabled: true, bot: "scout" }];
+    fixture.withheld = ["app:slack", "mcp:crm", "mcp:mine"];
+    expect(rowValue(settingsPage(makeBot()), "apps")).toBe("Gmail, linear, mine");
+  });
+
   it("edits the bot's job in the Instructions pop-up: saved on blur, Enter leaves the field, Escape puts it back", () => {
     const bot = makeBot();
     openPopup = "instructions";
@@ -1298,11 +1311,6 @@ describe("the Where it works page", () => {
     expect(where(makeBot({ computer })).html).not.toContain("Self-hosted VPS");
   });
 
-  it("does not offer a hosted backend on a Cloud home", () => {
-    fixture.storeState = { ...fixture.storeState, config: { cloudHome: true } };
-    expect(where(makeBot()).html).not.toContain("Self-hosted VPS");
-  });
-
   it("offers Let it choose, the bot's browser and the Cloud desktop, with the chosen one checked", () => {
     expect(choices(where(makeBot()))).toEqual([
       ["auto", "Let it choose", false, true], ["browser", "Browser", false, false], ["cloud", "Cloud desktop", false, false],
@@ -1332,14 +1340,11 @@ describe("the Where it works page", () => {
     expect(patch).toHaveBeenLastCalledWith({ computer: null });
   });
 
-  it("holds a place the bot cannot use with the reason as its hint, and leaves out the Cloud desktop when none is offered", () => {
+  it("holds a place the bot cannot use with the reason as its hint", () => {
     fixture.places.cloud = [true, false, "Not ready"];
     expect(find(where(makeBot()), "data-panel-choice", "cloud").props).toMatchObject({ disabled: true, hint: "Not ready." });
-    fixture.places.cloud = [false, false, "Not offered"];
-    expect(choices(where(makeBot())).map(([value]) => value)).toEqual(["auto", "browser"]);
     fixture.places.browser = [false, false, "Not offered"];
-    expect(choices(where(makeBot())).map(([value]) => value)).toEqual(["auto"]);
-    expect(choices(where(makeBot({ computer: "browser" }))).map(([value, , disabled]) => [value, disabled])).toEqual([["auto", false], ["browser", true]]);
+    expect(choices(where(makeBot({ computer: "browser" }))).map(([value, , disabled]) => [value, disabled])).toEqual([["auto", false], ["browser", true], ["cloud", true]]);
   });
 
   it("names the browser My Chrome when the bot's profile is the person's own Chrome", () => {

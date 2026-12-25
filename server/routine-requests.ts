@@ -1,6 +1,6 @@
 import { botEditor, continuationEditor, type Editor } from "./host/automation-authority.ts";
 import { instructionsUpdateRefusal } from "./automation-instructions.ts";
-import { summaryCard } from "./automation-summary.ts";
+import { summaryCard } from "./automation-summary.ts"; import { givingBack, NOT_ASKER, takenFrom, type KeptChanges } from "./kept-changes.ts";
 import { requestScript, scriptCadenceLine, scriptCardSection, scriptNeedsApproval } from "./routine-request-script.ts";
 import { asSchedule, restorePatch } from "./routine-request-restore.ts";
 import type { RoutineScript } from "../shared/routines.ts";
@@ -118,7 +118,7 @@ export interface RoutineRequestServiceOptions {
   /** Nobody watches the turn (mandate-gate.ts): a change that would wait on a card is refused instead. */
   unattended?: (botId: string, threadId: string) => boolean;
   /** Whether the person of this conversation sees it whole (ADR 0027); absent, everyone does. */
-  whole?: (item: Routine, threadId: string) => boolean;
+  whole?: (item: Routine, threadId: string) => boolean; kept?: KeptChanges;
   cloudReady?: (botId: string) => Promise<{ ready: boolean; reason?: string }>;
   /** Revalidates ownership and capacity synchronously right before the card append, closing races across the cloud probe. */
   canPersist?: (
@@ -639,7 +639,7 @@ function cardCopy(
   const forBot = operation.forBot;
   const forSuffix = forBot ? ` for @${redactSecretsInText(forBot.name)}` : "";
   const title = `${actionLabel} “${name}”${forSuffix}?`;
-  if (definition && hidden) return { title, ...summaryCard(actionCopy.detail, `${actionLabel} “${name}”${forSuffix}`, name, scheduleText(definition.schedule, timeZone, engines, language), operation.action, language),
+  if (definition && hidden) return { title, ...summaryCard(actionCopy.detail, `${actionLabel} “${name}”${forSuffix}`, name, scheduleText(definition.schedule, timeZone, engines, language), language),
     nextRunAt: nextForOperation(operation, manager, now, engines), tool: "manage_routine" };
   if (!definition) {
     return {
@@ -924,7 +924,7 @@ export class RoutineRequestService {
   private readonly cloudReady?: (botId: string) => Promise<{ ready: boolean; reason?: string }>;
   private readonly canPersist?: RoutineRequestServiceOptions["canPersist"];
   private readonly validateTarget?: RoutineRequestServiceOptions["validateTarget"];
-  private readonly autoApply?: RoutineRequestServiceOptions["autoApply"]; private readonly holds?: RoutineRequestServiceOptions["holds"]; private readonly unattended?: RoutineRequestServiceOptions["unattended"]; private readonly whole?: RoutineRequestServiceOptions["whole"];
+  private readonly autoApply?: RoutineRequestServiceOptions["autoApply"]; private readonly holds?: RoutineRequestServiceOptions["holds"]; private readonly unattended?: RoutineRequestServiceOptions["unattended"]; private readonly whole?: RoutineRequestServiceOptions["whole"]; private readonly kept?: KeptChanges;
   private readonly engines?: LimitResetEngines; private readonly chatComputer?: RoutineRequestServiceOptions["chatComputer"];
 
   constructor(options: RoutineRequestServiceOptions) {
@@ -935,7 +935,7 @@ export class RoutineRequestService {
     this.cloudReady = options.cloudReady;
     this.canPersist = options.canPersist;
     this.validateTarget = options.validateTarget;
-    this.autoApply = options.autoApply; this.holds = options.holds; this.unattended = options.unattended; this.whole = options.whole;
+    this.autoApply = options.autoApply; this.holds = options.holds; this.unattended = options.unattended; this.whole = options.whole; this.kept = options.kept;
     this.engines = options.engines; this.chatComputer = options.chatComputer;
   }
 
@@ -1017,6 +1017,7 @@ export class RoutineRequestService {
     const before = !hidden && automatic && operation.action !== "create" && operation.action !== "run_now"
       ? this.snapshotOf(operation.routineId, owner, operation.action === "pause" || operation.action === "resume")
       : undefined;
+    const author = automatic && (operation.action === "update" || operation.action === "delete") ? takenFrom(target, args.by) : undefined, former = author && operation.action !== "create" ? this.snapshotOf(operation.routineId, owner) : undefined;
     if (automatic) {
       messageInput.card.options = [];
       messageInput.card.dismissed = true;
@@ -1039,7 +1040,8 @@ export class RoutineRequestService {
       result = { claimed: true, state: "invalid", error: error instanceof Error ? error.message : String(error), status: error instanceof RoutineRequestError ? error.status : 400 };
     }
     if (result.state === "applied") {
-      this.recordAutoApplied(threadId, message.id, hidden ? null : definition, before);
+      if (former) this.kept?.keep(requestId, { botId: owner, asker: args.by!.person, author: author!, before: former });
+      this.recordAutoApplied(threadId, message.id, hidden ? null : definition, before, Boolean(former && hidden && this.kept));
       return { ...proposal, result, ...(grant ? { appliedBy: grant } : {}) };
     }
     const receipt = this.routines.routineRequestReceipt(requestId);
@@ -1062,7 +1064,7 @@ export class RoutineRequestService {
     threadId: string,
     messageId: string,
     definition: RoutineRequestDefinition | null,
-    before: RoutineRequestSnapshot | undefined,
+    before: RoutineRequestSnapshot | undefined, kept = false,
   ): void {
     try {
       const message = this.store.messagesFor(threadId).find((candidate) => candidate.id === messageId);
@@ -1078,7 +1080,7 @@ export class RoutineRequestService {
           ? { schedule: after ? requestSchedule(after.schedule) : structuredClone(definition?.schedule) }
           : {}),
         ...(after && (action === "update" || action === "pause" || action === "resume") ? { appliedUpdatedAt: after.updatedAt } : {}),
-        ...(before ? { before } : {}),
+        ...(before ? { before } : {}), ...(kept ? { kept: true as const } : {}),
       };
       if (!storedUndoSchema.safeParse(undo).success) delete undo.schedule;
       this.store.patchMessage(threadId, messageId, {
@@ -1106,6 +1108,9 @@ export class RoutineRequestService {
     const operation = payload.operation;
     const owner = operation.forBot?.botId ?? payload.botId;
     const undo = payload.undo;
+    const kept = this.kept?.get(args.requestId), back = kept ? givingBack(kept.author) : args.by;
+    if (kept && args.by?.person !== kept.asker) return cannot(NOT_ASKER, 403);
+    const former = undo?.before ?? (kept?.before as RoutineRequestSnapshot | undefined);
     const stale: UndoRoutineRequestResult = { claimed: true, state: "invalid", error: UNDO_STALE, status: 409, stale: true };
     const now = this.now();
     let routineId: string;
@@ -1124,20 +1129,20 @@ export class RoutineRequestService {
         case "pause":
         case "resume": {
           routineId = operation.routineId;
-          if (undo?.appliedUpdatedAt === undefined || (operation.action === "update" && !undo.before)) {
+          if (undo?.appliedUpdatedAt === undefined || (operation.action === "update" && !former)) {
             return cannot("This change can't be undone here.");
           }
           const current = ownedRoutine(this.routines, routineId, owner);
           if (!current || current.updatedAt !== undo.appliedUpdatedAt) return stale;
           const patch = operation.action === "update"
-            ? restorePatch(undo.before!, now)
+            ? restorePatch(former!, now)
             : { enabled: undo.before?.enabled ?? (operation.action === "pause") };
-          if (!this.routines.update(routineId, patch, undefined, args.by)) return stale;
+          if (!this.routines.update(routineId, patch, undefined, operation.action === "update" ? back : args.by)) return stale;
           break;
         }
         case "delete": {
           routineId = operation.routineId;
-          const before = undo?.before;
+          const before = former;
           if (!before) return cannot("This change can't be undone here.");
           restoredId = this.routines.create({
             name: before.name,
@@ -1153,7 +1158,7 @@ export class RoutineRequestService {
             ...(before.overlap === "queue" ? { overlap: "queue" as const } : {}),
             ...(before.runOnStartup ? { runOnStartup: true } : {}),
             ...(before.resultsThreadId ? { resultsThreadId: before.resultsThreadId } : {}),
-          }, undefined, args.by).id;
+          }, undefined, back).id;
           break;
         }
         default:

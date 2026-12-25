@@ -118,6 +118,7 @@ export interface OptionCardData extends Pick<WireOptionCard, "fixedOptions" | "l
   teamSetupRequest?: import("../../shared/team-setup").TeamSetupRequest;
   questionRequest?: QuestionRequestCardData;
   orgRequest?: import("../../shared/org").OrgRequestCard;
+  publicLinkRequest?: { action: "switch_on" | "set_validity" };
 }
 
 export type ConnectorCardData = import("../../shared/connector-card").ConnectorCardData;
@@ -414,8 +415,8 @@ function openedUnreadDivider(state: AppState, threadId: string, unread: boolean,
   return unread ? unreadDividerFor(threadId, messages, lastReadMessageId, hasMore) : placeUnreadDivider(state.unreadDivider?.threadId === threadId ? state.unreadDivider : null, threadId, messages, Boolean(hasMore));
 }
 
-import type { BrowserEngineSummary, BrowserProfile, ConfigStatus, ManagedPolicySummary, OpenAiCompatCustomHeadersSummary } from "./config-status"; import type { EngineCliReason } from "../../shared/engine-cli-reason";
-export type { BrowserEngineSummary, BrowserProfile, ConfigStatus, ManagedPolicySummary, OpenAiCompatCustomHeadersSummary };
+import type { BrowserEngineSummary, BrowserProfile, ConfigStatus, OpenAiCompatCustomHeadersSummary } from "./config-status"; import type { EngineCliReason } from "../../shared/engine-cli-reason";
+export type { BrowserEngineSummary, BrowserProfile, ConfigStatus, OpenAiCompatCustomHeadersSummary };
 
 import { configStatusFromFrame, type ConfigStatusFrame } from "@/lib/config-status-frame";
 export { configStatusFromFrame, type ConfigStatusFrame };
@@ -429,8 +430,6 @@ export interface InstanceInfo extends InstanceEndpointInfo {
   icon?: import("../../shared/provider-icon").ProviderIcon; /** An OpenAI-compatible server recognised as Ollama. */ serverKind?: "ollama";
   readOnly?: boolean; /** On a Team Cloud: a Claude subscription account each person signs in to with their own (`own-auth`). */ ownSignIn?: boolean;
   trialCredit?: "active" | "used_up" | "ended";
-  managed?: { organizationId: string; organizationName: string };
-  policy?: { organizationName: string; reason: string; team?: boolean };
   snapshot: {
     state: "available" | "unavailable";
     reason?: string; /** `reason` as a code this app translates; absent from older servers and for reasons without one. */ reasonCode?: EngineCliReason;
@@ -638,6 +637,8 @@ export type Action =
       mode?: "chat" | "goal"; mentions?: string[]; pointed?: import("../../shared/app-frame/point").PointedElement[];
       followUp?: import("../../shared/follow-up").FollowUp;
       onError?: () => void;
+      /** The result open in the room's Data panel, for its bot's turn alone. */
+      dataContext?: import("../../shared/data-context").DataContext & { botId: string };
     }
   | {
       type: "patchGroup";
@@ -2409,7 +2410,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 replyToId: action.replyToId,
                 threadId,
                 sendId,
-                mode: action.mode ?? "chat", ...(action.mentions?.length ? { mentions: action.mentions } : {}), ...(action.pointed?.length ? { pointed: action.pointed } : {}),
+                mode: action.mode ?? "chat", ...(action.mentions?.length ? { mentions: action.mentions } : {}), ...(action.pointed?.length ? { pointed: action.pointed } : {}), ...(action.dataContext ? { dataContext: action.dataContext } : {}),
               }),
             }), arrived))
             .then((sent) => {

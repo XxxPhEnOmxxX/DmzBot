@@ -1,11 +1,9 @@
-// Security: where a bot's tool may write a file it made. Only inside the bot's own folders (or its Local VM's workspace), by
+// Security: where a bot's tool may write a file it made. Only inside the bot's own folders, by
 // the real path of the folder written to, so a link on the way cannot lead outside; and never over a file that is there.
 import { createReadStream } from "node:fs";
 import { lstat, mkdir, open, realpath, rm } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 
-import { guestWorkspaceToHost } from "./bot-attachment.ts";
-import { VM_WORKSPACE_GUEST } from "./container-computer.ts";
 import { canonicalRoots, containedBy, type BotFolders } from "./pages/bundle.ts";
 import { inSecretFolder } from "./secret-folder.ts";
 
@@ -31,11 +29,10 @@ export async function saveTarget(requested: string, folders: BotFolders, extensi
   if (!extensions.includes(extension.toLowerCase()) || !FILE_NAME.test(name)) {
     return `save_as must end in a plain file name (letters, digits, spaces, dots, dashes, underscores) with ${extensions.join(" or ")}.`;
   }
-  const { roots, vmWorkspace } = await folders();
+  const { roots } = await folders();
   const [working] = await canonicalRoots(roots);
-  const allowed = await canonicalRoots(vmWorkspace ? [vmWorkspace, ...roots] : roots);
-  const inVm = vmWorkspace ? guestWorkspaceToHost(asked, VM_WORKSPACE_GUEST, vmWorkspace) : null;
-  const path = inVm ?? (isAbsolute(asked) ? resolve(asked) : working ? resolve(working, asked) : null);
+  const allowed = await canonicalRoots(roots);
+  const path = isAbsolute(asked) ? resolve(asked) : working ? resolve(working, asked) : null;
   if (!path) return OUTSIDE;
   const inside = (real: string) => allowed.some((root) => containedBy(root, real)) && !inSecretFolder(real);
 

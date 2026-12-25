@@ -22,6 +22,12 @@ registerHooks({
         const at = new URL(input instanceof Request ? input.url : String(input));
         return ports().includes("*") || ((at.hostname === "127.0.0.1" || at.hostname === "localhost") && open(at.port)) ? globalThis.fetch(input, init) : real.safeFetch(input, init);
       };
+      // A company MCP server's requests carry an \`mcp\` connector: the same hole. Any other connector stays real.
+      export const connectorFetch = (connector) => !connector ? serverFetch() : (input, init) => {
+        const at = new URL(input instanceof Request ? input.url : String(input));
+        return connector.use === "mcp" && (ports().includes("*") || ((at.hostname === "127.0.0.1" || at.hostname === "localhost") && open(at.port)))
+          ? globalThis.fetch(input, init) : real.connectorFetch(connector)(input, init);
+      };
     ` };
   },
 });

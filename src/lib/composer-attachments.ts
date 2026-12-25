@@ -3,7 +3,7 @@ import { randomUuid } from "./random-uuid.ts";
 import { FILE_MAX_BYTES } from "../../shared/upload-limits.ts";
 import { serverFetch } from "./relay-server.ts";
 import type { ServerTextParams } from "../../shared/server-text.ts";
-export { dataContextFor, type DataContext, type DataViewContext } from "../../shared/data-context.ts";
+export { dataContextFor, roomDataContextFor, type DataContext, type DataViewContext } from "../../shared/data-context.ts";
 
 export type PasteAttachment = {
   kind: "paste";

@@ -10,7 +10,6 @@ const OTHER_QUESTIONS = new Set([
   "lib/can-chat.ts", // canChat itself
   "components/bot-access/RoomComposer.tsx", // names the member of a room this person only views
   "components/publish-template.tsx", // publishing the bot as a template
-  "lib/own-team-bot.ts", // whether the bot is shared with others
 ]);
 
 /** The rules themselves, the line that names why there is no composer, and the store that carries the flag. */

@@ -205,8 +205,9 @@ export function createAppSettings(deps: AppSettingsDeps) {
     }
     const parsed = parseValue(entry, body.value);
     if (!parsed.success) return refuse(400, `${entry.label} takes ${entry.allowed}. ${parsed.error.issues.map((issue) => issue.message).join("; ")}`);
-    if (entry.widens?.(parsed.data) && deps.readOutside?.(turn.threadId) !== false) {
-      return refuse(403, `Nothing changed. This conversation read content from outside, so it can narrow the agents' internet access but not widen it. The person can do it themselves in ${placePath(entry.where)}.`);
+    const widened = entry.widens?.(parsed.data);
+    if (widened && deps.readOutside?.(turn.threadId) !== false) {
+      return refuse(403, typeof widened === "string" ? widened : `Nothing changed. This conversation read content from outside, so it can narrow the agents' internet access but not widen it. The person can do it themselves in ${placePath(entry.where)}.`);
     }
     const described = entry.describe?.(parsed.data);
     if (described && "refusal" in described) return refuse(409, described.refusal);

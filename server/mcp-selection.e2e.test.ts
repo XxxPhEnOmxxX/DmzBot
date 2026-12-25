@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { fixtureFetch, proxyHeaders } from "./testing/fixture-fetch.ts";
 import { seedFixturePerson } from "./testing/server-fixture.ts";
+import { releaseMcpServers } from "./testing/mcp-release.ts";
 
 const FAKE_MCP = fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url));
 const command = { command: process.execPath, args: ["--experimental-strip-types", FAKE_MCP] };
@@ -61,7 +62,7 @@ async function withFixture(mode: string, run: (helpers: {
 }
 
 it("imports atomically and mounts the selected MCP servers in fresh direct and room sessions", async () => {
-  await withFixture("happy", async ({ api, control, dump, clearDump }) => {
+  await withFixture("happy", async ({ api, control, dump, clearDump, dataDir }) => {
     const secret = "fixture-only-mcp-secret";
     const imported = await api("POST", "/api/mcp/servers/import", { json: JSON.stringify({ mcpServers: {
       notes: { ...command, enabled: true, env: { TOKEN: secret } },
@@ -93,6 +94,8 @@ it("imports atomically and mounts the selected MCP servers in fresh direct and r
     await turn([]);
     for (const name of ["notes", "constructor"]) expect((await api("PATCH", `/api/mcp/servers/${name}`, { enabled: true })).status).toBe(200);
     await selected(["notes"]);
+    await turn([]); // on and picked for the bot, and still not its own: the company has not released it (ADR 0025)
+    releaseMcpServers(dataDir, ["notes", "constructor"]);
     const first = await turn(["notes"]);
     expect(first.systemPrompt).toContain('an MCP server for you: "notes"');
     await selected([]);

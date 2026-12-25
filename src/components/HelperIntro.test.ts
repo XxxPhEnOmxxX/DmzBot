@@ -14,6 +14,7 @@ const f = vi.hoisted(() => ({
   state: {} as Record<string, unknown>, dispatch: vi.fn(), advanced: false, local: false, reduced: false,
   services: {} as Record<string, { connected: boolean }>, found: null as unknown, detect: vi.fn(),
   followups: [] as unknown[], saves: true, bots: 0, routines: 0,
+  released: [] as Array<{ slug: string; released: boolean }> | null,
 }));
 vi.mock("@/state/store", () => ({
   useStore: () => ({ state: f.state, dispatch: f.dispatch }),
@@ -24,10 +25,14 @@ vi.mock("@/state/store", () => ({
       if (!f.saves) throw new Error("older server");
       return { message: { id: "f", role: "bot", kind: "text", at: 2, text: "", helperFollowup: { ai: body.ai, apps: body.apps, bots: f.bots, routines: f.routines } } };
     }
+    if (path === "/api/bots/maus/resources") {
+      if (!f.released) throw new Error("unreachable");
+      return { mcp: [], apps: f.released };
+    }
     return {};
   },
 }));
-vi.mock("./PluginsPanel", () => ({ preloadConnectedApps: async () => ({ services: f.services, authoritative: true }) }));
+vi.mock("@/lib/connected-apps", () => ({ preloadConnectedApps: async () => ({ services: f.services, authoritative: true }) }));
 vi.mock("./bot-settings/useBotApps", () => ({ loadAppCards: async () => new Map([["gmail", { label: "Gmail" }], ["github", { label: "GitHub" }]]) }));
 vi.mock("./Avatar", () => ({ BotAvatar: () => null }));
 vi.mock("./mascot-clock", () => ({ usePrefersReducedMotion: () => f.reduced }));
@@ -45,8 +50,7 @@ vi.mock("@/lib/setup-import", () => ({
   detectSetupWithin: () => { f.detect(); return { found: Promise.resolve(f.found), cancel: () => {} }; },
 }));
 const { HelperIntro } = await import("./HelperIntro");
-const { followupLine, INTRO_TIMING, introLines, whoConnectsAi } = await import("./SimpleHelperIntro");
-const { setTeamPeople } = await import("@/state/team-people");
+const { followupLine, INTRO_TIMING, introLines } = await import("./SimpleHelperIntro");
 const { chipAction, setupAction } = await import("./HelperSetup");
 const { SIMPLE_BOT_BUBBLE } = await import("./chat-bubble");
 
@@ -86,6 +90,7 @@ beforeEach(() => {
   f.saves = true;
   f.bots = 0;
   f.routines = 0;
+  f.released = [];
   f.state = { bots: [maus()], instances: [claude(true)], config: { profile: { name: "" } } };
   stageIntro(null);
   setWelcomingBot(null);
@@ -127,7 +132,6 @@ describe("what DmzBot says first", () => {
     expect(followupLine({ ai: "own", apps: ["Gmail", "GitHub", "Slack", "Notion", "Linear"], bots: 0, routines: 0 })).toContain("Gmail, GitHub, Slack, and 2 more");
     expect(followupLine({ ai: "none", ...none })).toBe(t("helperIntro.followup.noAi"));
     expect(followupLine({ ai: "backup", ...none })).toContain("free backup model");
-    expect(whoConnectsAi(null), "off a team").toBeUndefined();
     expect(followupLine({ ai: "backup", ...none, connects: "" })).toBe(t("helperIntro.followup.backupTeamOwner"));
     expect(followupLine({ ai: "own", ...none, connects: "Olive" }), "with an AI there is nothing to connect").toContain("nothing's waiting");
   });
@@ -145,23 +149,6 @@ describe("in the chat (Simple mode)", () => {
     expect(chips()).toEqual(["apps"]);
     expect([...host.querySelectorAll("[data-helper-step]")].map((node) => node.textContent)).toEqual(["Connect email & calendar"]);
     expect(f.followups, "only a first run asks for a follow-up").toEqual([]);
-  });
-
-  it("tells a User the team's owner connects the AI, even under a follow-up written before it knew to", async () => {
-    const dana = { email: "dana@acme.test", name: "Dana", role: "member", you: true as const };
-    const olive = { email: "olive@acme.test", name: "Olive", role: "owner" };
-    f.state = { ...f.state, instances: [] };
-    setTeamPeople({ people: [dana, olive], me: dana, admin: false, needsYou: [] });
-    await show(false, saved({ ai: "none", apps: [], bots: 0, routines: 0 }));
-    expect(lines()[3]).toBe(t("helperIntro.followup.noAiOwner", { name: "Olive" }));
-    expect(lines()[3]).not.toMatch(/sign in/i);
-    setTeamPeople({ people: [dana], me: dana, admin: false, needsYou: [] });
-    await show(false, saved({ ai: "none", apps: [], bots: 0, routines: 0 }));
-    expect(lines()[3]).toBe(t("helperIntro.followup.noAiTeamOwner"));
-    setTeamPeople({ people: [{ ...dana, role: "admin" }, olive], me: dana, admin: true, needsYou: [] });
-    await show(false, saved({ ai: "none", apps: [], bots: 0, routines: 0 }));
-    expect(lines()[3], "an admin can connect one").toBe(t("helperIntro.followup.noAi"));
-    setTeamPeople(null);
   });
 
   it("shows AI first, and a chip that was tapped leaves", async () => {
@@ -246,6 +233,26 @@ describe("as a first run lands in the chat", () => {
     expect(chips()).toEqual(["apps"]);
     await show();
     expect(f.followups, "never asked twice").toHaveLength(1);
+  });
+
+  it("says it can use only what was released to DmzBot, and nothing when that can't be read", async () => {
+    f.services = { gmail: { connected: true }, github: { connected: true } };
+    f.released = [{ slug: "github", released: false }];
+    vi.useFakeTimers();
+    stageIntro("maus");
+    await show();
+    await tick(10_000);
+    expect(f.followups).toEqual([{ threadId: "t", ai: "own", apps: ["Gmail"] }]);
+  });
+
+  it("names no app when what is released can't be read", async () => {
+    f.services = { gmail: { connected: true } };
+    f.released = null;
+    vi.useFakeTimers();
+    stageIntro("maus");
+    await show();
+    await tick(10_000);
+    expect(f.followups).toEqual([{ threadId: "t", ai: "own", apps: [] }]);
   });
 
   it("keeps lines the person could already see when the first run lands, and still saves its follow-up once", async () => {

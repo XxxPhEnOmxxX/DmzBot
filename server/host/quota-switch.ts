@@ -9,7 +9,6 @@ import type { UsageTrigger } from "../usage-ledger.ts";
 export interface QuotaSwitchHostDeps extends Pick<QuotaSwitchDeps, "store" | "coordinator" | "turnStops" | "takeover" | "signedOutNotice"> {
   registry: Pick<ProviderRegistry, "instances" | "access">;
   providerConfigs(): InstanceConfigMap;
-  policyModelRefusal(instance: { instanceId: string; driverKind: string }): string | undefined;
   checkedTaskModelSwitch(
     current: BotRecord, raw: unknown, updateBotDefault: boolean, resetApprovalToAsk: boolean, requireAvailableModel?: boolean,
   ): ReturnType<QuotaSwitchDeps["gate"]>;
@@ -25,14 +24,13 @@ export interface QuotaSwitchHostDeps extends Pick<QuotaSwitchDeps, "store" | "co
 
 export function createQuotaSwitchHost(deps: QuotaSwitchHostDeps) {
   const {
-    store, coordinator, registry, turnStops, providerConfigs, policyModelRefusal,
+    store, coordinator, registry, turnStops, providerConfigs,
     checkedTaskModelSwitch, threadBusy, directRequestOwners, startOrQueueDirectMessage, takeover,
   } = deps;
 
   const quotaSwitch = createQuotaSwitch({
     store, coordinator, registry, turnStops, takeover,
     access: instanceId => providerConfigs()[instanceId]?.access ?? registry.access(instanceId),
-    refusal: policyModelRefusal,
     gate: (thread, selection) => checkedTaskModelSwitch(thread, selection, false, false, true),
     busy: threadBusy,
     request: threadId => directRequestOwners.get(threadId),

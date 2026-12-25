@@ -134,7 +134,7 @@ describe("what the snapshot asks this page's app", () => {
   beforeEach(() => { asked.length = 0; });
 
   it("asks nothing in a plain browser", async () => {
-    await draw(ready({ config: { ...ready().config!, cloudHome: true } }));
+    await draw(ready());
     expect(asked).toEqual([]);
     expect(sent()[0]![1]).toMatchObject({ platform: "browser" });
     expect(sent()[0]![1]).not.toHaveProperty("cloud_plan");

@@ -10,6 +10,8 @@ import type { AutomationKind } from "./automation-authority.ts";
 export interface AutomationEvent {
   type: "paused" | "resumed" | "taken";
   items: ReadonlyArray<{ kind: AutomationKind; id: string; name: string; botId: string; author?: string; previous?: string; reason?: AutomationPause }>;
+  /** A change of hands that Undo reversed: its author has it back. */
+  returned?: true;
   /** Who did it; the server itself when absent. */
   by?: string;
 }
@@ -33,8 +35,21 @@ export function createAutomationReport(deps: AutomationReportDeps): (event: Auto
       });
     }
   };
+  /** Restored from a backup: only its author turns one on, so only they are told, once for all of theirs. */
+  const awaiting = (items: AutomationEvent["items"]) => {
+    for (const person of new Set(items.flatMap((item) => (item.author && deps.people.isActive(item.author) ? [item.author] : [])))) {
+      const language = deps.language(person);
+      deps.deliver(person, {
+        kind: "message", from: { name: "DmzBot" }, notify: "incident", title: serverLine(language, "server.automations.pausedTitle"),
+        text: serverLine(language, "server.automations.awaitingNotice", { name: items.filter((item) => item.author === person).map((item) => item.name).join(", ") }),
+      });
+    }
+  };
   /** One notice per person for everything paused at once. */
-  const tell = (items: AutomationEvent["items"]) => {
+  const tell = (all: AutomationEvent["items"]) => {
+    awaiting(all.filter((item) => item.reason === "awaiting-author"));
+    const items = all.filter((item) => item.reason !== "awaiting-author");
+    if (!items.length) return;
     const authors = items.flatMap((item) => (item.author && deps.people.isActive(item.author) ? [item.author] : []));
     for (const person of new Set([...deps.people.managersOfBots(), ...authors])) {
       const language = deps.language(person);
@@ -61,10 +76,33 @@ export function createAutomationReport(deps: AutomationReportDeps): (event: Auto
       });
     }
   };
+  /** The author of one that changed hands hears it, once: a change of author is reported once. */
+  const handedOn = (items: AutomationEvent["items"], by: string | undefined) => {
+    for (const item of items) {
+      if (!item.previous || item.previous === by || !deps.people.isActive(item.previous)) continue;
+      const language = deps.language(item.previous);
+      deps.deliver(item.previous, {
+        kind: "message", from: { name: "DmzBot" }, notify: "incident",
+        title: serverLine(language, "server.automations.takenTitle"),
+        text: serverLine(language, "server.automations.takenNotice", { person: (by && deps.people.byKey(by)?.name) || "", name: item.name }),
+      });
+    }
+  };
+  const givenBack = (items: AutomationEvent["items"]) => {
+    for (const item of items) {
+      if (!item.author || !deps.people.isActive(item.author)) continue;
+      const language = deps.language(item.author);
+      deps.deliver(item.author, {
+        kind: "message", from: { name: "DmzBot" }, notify: "incident",
+        title: serverLine(language, "server.automations.takenTitle"), text: serverLine(language, "server.automations.returnedNotice", { name: item.name }),
+      });
+    }
+  };
   return (event) => {
     try {
       record(event);
       if (event.type === "paused") tell(event.items);
+      if (event.type === "taken") (event.returned ? givenBack : handedOn)(event.items, event.by);
     } catch (error) {
       console.error("automations: could not report", error);
     }

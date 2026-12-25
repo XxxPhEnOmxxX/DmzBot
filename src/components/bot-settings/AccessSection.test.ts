@@ -325,11 +325,8 @@ describe("AccessSection Works on", () => {
     expect(render(makeBot({ computer: "vm" }))).not.toContain("keep-desktop-running");
   });
 
-  it("hides the Boat or VPS choice on My Cloud, whose cloud computers are the plan's", () => {
+  it("offers the Boat or VPS choice", () => {
     expect(render(makeBot())).toContain("Cloud backend");
-    fixture.config = { cloudHome: true } as Partial<ConfigStatus>;
-    expect(render(makeBot())).not.toContain("Cloud backend");
-    expect(render(makeBot({ computer: "cloud" }))).not.toContain("Boat");
   });
 });
 

@@ -34,7 +34,7 @@ afterEach(async () => {
 
 type Bot = { id: string; mcpServers?: string[] };
 
-async function serve(options: { ownsVault?: boolean; keys?: Parameters<typeof createMcpConfig>[0]["keys"]; botsPath?: () => BrokerPath | null; bots?: Bot[]; listed?: Record<string, Record<string, unknown>>; probeAs?: (server: { bot?: string }) => { id?: string; cwd?: string } } = {}) {
+async function serve(options: { ownsVault?: boolean; keys?: Parameters<typeof createMcpConfig>[0]["keys"]; botsPath?: () => BrokerPath | null; bots?: Bot[]; listed?: Record<string, Record<string, unknown>>; unreleased?: string[]; probeAs?: (server: { bot?: string }) => { id?: string; cwd?: string } } = {}) {
   const cfg: Pick<AppConfig, "mcpServers"> = { mcpServers: {} };
   let busy = false;
   const mcpOAuth = new McpOAuthManager({ file: join(DATA_DIR, "mcp-route-oauth.json") });
@@ -46,7 +46,6 @@ async function serve(options: { ownsVault?: boolean; keys?: Parameters<typeof cr
     fallbackPublicUrl: null,
     mcpConfigBusy: { get: () => busy, set: (value) => { busy = value; } },
     mcpServerResponse,
-    mcpPolicyRefusal: () => undefined,
     persistMcpServers: (next) => { cfg.mcpServers = next; },
     savedCustomDomain: () => null,
     changed: () => {},
@@ -57,6 +56,7 @@ async function serve(options: { ownsVault?: boolean; keys?: Parameters<typeof cr
   const route = createMcpServerRoutes({
     cfg, bot: (id) => options.bots?.find((bot) => bot.id === id) ?? null, sessions, mcpOAuth, teamConnections,
     ownsVault: () => options.ownsVault ?? true,
+    released: (_botId, name) => !options.unreleased?.includes(name),
     fallbackPublicUrl: null,
     mcpServerResponse,
     savedCustomDomain: () => null,
@@ -172,8 +172,8 @@ describe("a bot's MCP servers, as a phone reads them", () => {
     },
     archive: { command: "node", args: ["archive.js"], env: {}, enabled: false },
   };
-  async function servers(bot: Bot, listed?: Record<string, Record<string, unknown>>) {
-    const { cfg, base } = await serve({ bots: [bot, { id: "bea" }], ...(listed ? { listed } : {}) });
+  async function servers(bot: Bot, listed?: Record<string, Record<string, unknown>>, unreleased?: string[]) {
+    const { cfg, base } = await serve({ bots: [bot, { id: "bea" }], ...(listed ? { listed } : {}), ...(unreleased ? { unreleased } : {}) });
     cfg.mcpServers = structuredClone(SERVERS);
     return fetch(`${base}/api/bots/${bot.id}/mcp-servers`);
   }
@@ -200,6 +200,11 @@ describe("a bot's MCP servers, as a phone reads them", () => {
     expect(none.servers.map((server) => server.on)).toEqual([false, false, false, false]);
   });
 
+  it("shows a server not released to the bot as off for it", async () => {
+    const { servers: shown } = await (await servers({ id: "ada" }, undefined, ["warehouse"])).json() as { servers: { name: string; on: boolean }[] };
+    expect(shown.map(({ name, on }) => [name, on])).toEqual([["warehouse", false], ["ada_notes", true], ["tickets", true], ["archive", false]]);
+  });
+
   it("marks a server that doesn't start for this bot, and not for the bots it starts for", async () => {
     const listed = { warehouse: { offFor: ["ada"] }, tickets: { offFor: ["bea"] } };
     expect(await (await servers({ id: "ada" }, listed)).json()).toEqual({ servers: [
@@ -210,16 +215,16 @@ describe("a bot's MCP servers, as a phone reads them", () => {
     ] });
   });
 
-  it("gives names and switches only: no command, arguments, environment, address, headers, sign-in or policy", async () => {
+  it("gives names and switches only: no command, arguments, environment, address, headers or sign-in", async () => {
     const response = await servers({ id: "ada" }, {
-      tickets: { auth: "signed-in", managedBy: "Acme", scope: "team", redirectUri: "https://cloud.example.com/cb" },
-      warehouse: { offFor: ["ada"], managedBy: "Acme" },
+      tickets: { auth: "signed-in", scope: "team", redirectUri: "https://cloud.example.com/cb" },
+      warehouse: { offFor: ["ada"] },
     });
     const text = await response.text();
     for (const server of (JSON.parse(text) as { servers: Record<string, unknown>[] }).servers) {
       expect(Object.keys(server).filter((key) => !["name", "enabled", "on", "offFor"].includes(key)), server.name as string).toEqual([]);
     }
-    for (const leaked of ["npx", "wh-arg-secret", "WAREHOUSE_KEY", "wh-env-secret", "tickets.example.com", "url-secret", "header-secret", "Authorization", "tickets-client", "oauth-secret", "Acme", "signed-in", "cloud.example.com"]) {
+    for (const leaked of ["npx", "wh-arg-secret", "WAREHOUSE_KEY", "wh-env-secret", "tickets.example.com", "url-secret", "header-secret", "Authorization", "tickets-client", "oauth-secret", "signed-in", "cloud.example.com"]) {
       expect(text).not.toContain(leaked);
     }
   });

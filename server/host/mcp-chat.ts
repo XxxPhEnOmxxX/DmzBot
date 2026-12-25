@@ -7,7 +7,6 @@ import { canUseMcpServer } from "../../shared/tool-scope.ts";
 import { DATA_DIR, type AppConfig } from "../config.ts";
 import { appendDecision } from "../decision-log.ts";
 import { json } from "../harness/http.ts";
-import type { ManagedDesktopPolicy } from "../managed-policy.ts";
 import { mcpOAuthRedirectUri, type McpOAuthManager } from "../mcp-oauth.ts";
 import { listMcpServers } from "../mcp-registry.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -15,19 +14,19 @@ import { applyMcpChange, otherBotsGiven, showMcpActivity, type InternalMcpDeps }
 import type { BotRecord, Store } from "../store.ts";
 import { workspaceDir } from "../workspace.ts";
 import type { McpConfig } from "./mcp-config.ts";
+import { createMcpShareHost, type McpShareHostDeps } from "./mcp-share-host.ts";
 import { McpRequestService, type McpCardAnswer } from "./mcp-requests.ts";
 import type { McpServersHost } from "./mcp-servers-host.ts";
 import { createMcpSignInCards } from "./mcp-sign-in-cards.ts";
 import type { SecretCards } from "./secret-cards.ts";
 import type { TeamConnectionsHost } from "./team-connections-host.ts";
 
-export interface McpChatDeps {
+export interface McpChatDeps extends Pick<McpShareHostDeps, "identity" | "mandates" | "readOutside"> {
   store: Store;
   cfg: AppConfig;
   mcpOAuth: McpOAuthManager;
   teamConnections: TeamConnectionsHost;
   mcpServersHost: McpServersHost;
-  managedPolicy: ManagedDesktopPolicy;
   /** Built after this module, so read when used. */
   secretCards(): SecretCards;
   /** Built after this module, so read when used. */
@@ -42,16 +41,15 @@ export interface McpChatDeps {
   threadVisible(auth: RequestAuth, threadId: string): boolean;
 }
 
-const mcpServerUrl = (server: object) => ("url" in server && typeof server.url === "string" ? server.url : undefined);
-
 export function createMcpChat(deps: McpChatDeps) {
-  const { store, cfg, mcpOAuth, teamConnections, mcpServersHost, managedPolicy, threadLanguage, answerCardNode, fullAccessForSource, liveTurnByThread, broadcast } = deps;
+  const { store, cfg, mcpOAuth, teamConnections, mcpServersHost, threadLanguage, answerCardNode, fullAccessForSource, liveTurnByThread, broadcast } = deps;
+  const shareFor = createMcpShareHost(deps);
   const mcpRequests = new McpRequestService({
     store, language: threadLanguage,
     needsManager: () => true,
-    apply: async (request, fields) => {
+    apply: async (request, fields, person) => {
       const bot = store.bot(request.botId);
-      return bot ? applyMcpChange(mcpServerDeps(bot, request.threadId), request, fields) : { state: "failed", text: "This bot no longer exists." };
+      return bot ? applyMcpChange(mcpServerDeps(bot, request.threadId), request, fields, person) : { state: "failed", text: "This bot no longer exists." };
     },
     answer: answerCardNode,
     decide: (row) => appendDecision(DATA_DIR, { ...row, botName: store.bot(row.botId)?.name, tool: "mcp_server", source: row.decision === "card-shown" ? "no-grant" : "user" }),
@@ -90,9 +88,13 @@ export function createMcpChat(deps: McpChatDeps) {
       fullAccess: () => fullAccessForSource(sender.id, threadId),
       teamAdmin: () => teamConnections.actsForAdmin(threadId, generation),
       canUse: (name) => canUseMcpServer(sender.toolScope, name),
+      released: (name) => mcpServersHost.released(sender.id, name),
+      share: shareFor(sender, threadId, generation, {
+        language: () => threadLanguage(threadId),
+        propose: ({ subtitle, ...proposal }) => mcpRequests.propose({ ...proposal, botId: sender.id, threadId }, subtitle, undefined, from),
+      }),
       config: deps.mcpConfig(), cfg: () => cfg, personal: () => teamConnections.personMcp(),
       authState: (name, url) => mcpOAuth.authState(name, url),
-      managedBy: mcpManagedBy, policyRefusal: mcpPolicyRefusal, addRefusal: () => managedPolicy.botMcpRefusal(),
       signOut: async (name, url) => { await mcpOAuth.signOut(name, url); broadcast({ kind: "mcp.changed" }); },
       testAs: (name, url) => {
         const person = teamConnections.turnPerson(threadId, generation, sender.id);
@@ -121,25 +123,13 @@ export function createMcpChat(deps: McpChatDeps) {
   }
 
   function mcpServerResponse() {
-    const policy = managedPolicy.current();
     const servers = listMcpServers(cfg.mcpServers).map((server) => {
       if (!("url" in server)) return server;
       const auth = mcpOAuth.authState(server.name, server.url);
       const listed = server.oauth ? { ...server, oauth: { ...server.oauth, redirectUri: server.oauth.redirectUri ?? mcpOAuthRedirectUri(server.url), redirectUriDefault: !server.oauth.redirectUri } } : server;
       return auth === "none" ? listed : { ...listed, auth };
-    }).map(mcpServersHost.listing).map((server) => {
-      const managedBy = mcpManagedBy(server.name, server);
-      return managedBy ? { ...server, managedBy } : server;
-    });
-    return { servers, ...(policy && !policy.mcp.allowCustom ? { managed: { organizationName: policy.organizationName, allowlist: policy.mcp.allowlist } } : {}) };
+    }).map(mcpServersHost.listing);
+    return { servers };
   }
-  function mcpPolicyRefusal(name: string, server: object): string | undefined {
-    return managedPolicy.mcpRefusal(name, mcpServerUrl(server));
-  }
-  /** The organisation whose policy leaves this server out, if one does. */
-  function mcpManagedBy(name: string, server: object): string | undefined {
-    return managedPolicy.mcpAllowed(name, mcpServerUrl(server), "bot" in server && Boolean(server.bot)) ? undefined : managedPolicy.current()?.organizationName;
-  }
-
-  return { mcpRequests, mcpSignInCards, mcpServerDeps, resolveAndSendMcp, mcpServerResponse, mcpPolicyRefusal };
+  return { mcpRequests, mcpSignInCards, mcpServerDeps, resolveAndSendMcp, mcpServerResponse };
 }

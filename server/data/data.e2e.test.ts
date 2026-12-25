@@ -53,7 +53,7 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
       (await api("POST", "/api/internal/data/mcp", { method, params }, 200, { authorization: `Bearer ${token}` })).result;
     const call = async (name: string, args: Record<string, unknown>, token?: string) => {
       const result = await mcp("tools/call", { name, arguments: args }, token);
-      return { isError: result.isError === true, data: result.structuredContent as Record<string, any>, text: result.content?.[0]?.text as string };
+      return { isError: result.isError === true, data: result.structuredContent as Record<string, any>, text: result.content?.at(-1)?.text as string };
     };
 
     const listed = await mcp("tools/list");
@@ -170,6 +170,19 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
     expect(exported.status).toBe(200);
     expect(exported.headers.get("content-disposition")).toBe('attachment; filename="totals.csv"');
     expect((await exported.text()).split("\n")[0]).toBe("region,total");
+
+    // The other four formats the tab offers: each arrives as a file that opens with its own signature.
+    for (const [cardId, format, signature] of [
+      [tableCard.data.id, "parquet", "PAR1"], [tableCard.data.id, "xlsx", "PK"],
+      [chartCard.data.id, "png", "\u0089PNG"], [chartCard.data.id, "svg", "<svg"],
+    ] as const) {
+      const file = await fixtureFetch(url + DATA_ROUTES.export(bot.id, threadId), {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cardId, format }), signal: AbortSignal.timeout(60_000),
+      }, fixture.auth!);
+      expect(file.status, format).toBe(200);
+      expect(file.headers.get("content-disposition"), format).toContain(`.${format}"`);
+      expect(Buffer.from(await file.arrayBuffer()).subarray(0, signature.length).toString("latin1"), format).toBe(signature);
+    }
 
     await api("PATCH", DATA_ROUTES.card(bot.id, threadId, tableCard.data.id), { title: "Totals by region" });
     await api("DELETE", DATA_ROUTES.card(bot.id, threadId, afterRun.cards[2]!.id));

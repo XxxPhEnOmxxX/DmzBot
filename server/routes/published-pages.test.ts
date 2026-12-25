@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { PagePublisher } from "../pages/publisher.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
@@ -25,21 +24,21 @@ function sink() {
 
 const ANA = "p_anaanaanaanaanaanaanaa";
 
-async function internal(handler: ReturnType<typeof createPagesInternalRoutes>, input: { path?: string; method?: string; body?: unknown; vmWorkspace?: string | null; actor?: string | null } = {}) {
+async function internal(handler: ReturnType<typeof createPagesInternalRoutes>, input: { path?: string; method?: string; body?: unknown; actor?: string | null; alone?: boolean } = {}) {
   const { sent, json, res } = sink();
   const post = vi.fn(() => "message-1");
   const out = await handler({ method: input.method ?? "POST", path: input.path ?? "/api/internal/pages/publish", res, json, botId: "bot-1", threadId: "thread-1", ...(input.actor === null ? {} : { actor: input.actor ?? ANA }),
-    readBody: async () => input.body ?? {}, folders: async () => ({ roots: ["/work/bot-1"], vmWorkspace: input.vmWorkspace ?? null }), post,
-    requireActive: () => {}, signal: new AbortController().signal });
+    readBody: async () => input.body ?? {}, folders: async () => ({ roots: ["/work/bot-1"] }), post,
+    unattended: () => input.alone === true, requireActive: () => {}, signal: new AbortController().signal });
   return { out, post, ...sent };
 }
 
 describe("the page tools' internal routes", () => {
-  it("publishes for the person of the turn, for them alone, and refuses a public link", async () => {
+  it("publishes for the person of the turn, for them alone, and asks no link without the links' side", async () => {
     const publisher = fakePublisher(), handler = createPagesInternalRoutes(publisher);
     await internal(handler, { body: { path: "site", title: "Sales" } });
     expect(publisher.publish).toHaveBeenLastCalledWith(expect.objectContaining({ person: ANA }));
-    expect(await internal(handler, { body: { path: "site", title: "Sales", visibility: "public" } })).toMatchObject({ status: 400, body: { error: expect.stringContaining("for you alone") } });
+    expect(await internal(handler, { body: { path: "site", title: "Sales", visibility: "public" } })).toMatchObject({ status: 403 });
     expect(publisher.publish).toHaveBeenCalledTimes(1);
   });
 
@@ -65,6 +64,14 @@ describe("the page tools' internal routes", () => {
       pageId: "abcdefghijklmnopqrstuvwxyz", roots: ["/work/bot-1"], call: expect.objectContaining({ assertActive: expect.any(Function) }) }));
   });
 
+  it("renews a public link only from a turn with a person in it", async () => {
+    const publisher = fakePublisher(), handler = createPagesInternalRoutes(publisher);
+    await internal(handler, { body: { path: "site", title: "Sales" } });
+    expect(publisher.publish).toHaveBeenLastCalledWith(expect.objectContaining({ renewPublic: true }));
+    await internal(handler, { alone: true, body: { path: "site", title: "Sales" } });
+    expect(publisher.publish).toHaveBeenLastCalledWith(expect.objectContaining({ renewPublic: false }));
+  });
+
   it("passes live on, and only when the tool was given it", async () => {
     const publisher = fakePublisher(), handler = createPagesInternalRoutes(publisher);
     await internal(handler, { body: { path: "site", title: "Sales", live: true } });
@@ -72,13 +79,6 @@ describe("the page tools' internal routes", () => {
     await internal(handler, { body: { path: "site", title: "Sales" } });
     expect(publisher.publish).toHaveBeenLastCalledWith(expect.not.objectContaining({ live: expect.anything() }));
     expect(await internal(handler, { body: { path: "site", title: "Sales", live: "yes" } })).toMatchObject({ status: 400 });
-  });
-
-  it("reads a path inside the bot's private desktop as the same file on this computer", async () => {
-    const publisher = fakePublisher(), handler = createPagesInternalRoutes(publisher);
-    await internal(handler, { body: { path: "/home/cua/workspace/site", title: "Site" }, vmWorkspace: "/vm/bot-1" });
-    // The guest path becomes this computer's own path under the private desktop's folder (Windows joins with "\\").
-    expect(publisher.publish).toHaveBeenCalledWith(expect.objectContaining({ path: join("/vm/bot-1", "site"), roots: ["/vm/bot-1", "/work/bot-1"] }));
   });
 
   it("refuses a body that isn't the tool's, and passes on a publisher's refusal as an error", async () => {
@@ -149,6 +149,16 @@ describe("an owner-only page's stable link", () => {
       ["HEAD", PAGE, "/data.csv", "?period=2026-11", "session:s1", true],
       ["GET", PAGE, undefined, "", "session:s1", true],
     ]);
+  });
+
+  it("renews a public link when the person publishes from the screen", async () => {
+    const publisher = fakePublisher();
+    const apps = { botOf: () => ({ id: "bot-1" }), published: () => null, show: () => "m1",
+      page: () => ({ ok: true as const, title: "App", rev: 0, files: [{ path: "index.html", data: Buffer.from("<p>x</p>") }] }) };
+    const url = new URL("/api/threads/thread-1/messages/m1/app/publish", "https://cloud.example.test");
+    await createPublishedPageRoutes(publisher, apps)({ req: {} as never, res: {} as never, url, path: url.pathname, method: "POST", auth: OWNER,
+      json: (() => {}) as never, readBody: async () => ({}) } as RouteContext);
+    expect(publisher.publishFiles).toHaveBeenCalledWith(expect.objectContaining({ renewPublic: true }));
   });
 
   it("ties what it serves to the session that asked, so a signed-out session's copy stops", async () => {

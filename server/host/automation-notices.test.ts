@@ -46,10 +46,33 @@ describe("the notice of paused automations", () => {
     expect(to(OWNER).at(-1)).toContain("no author");
   });
 
-  it("records who took one over, and sends nothing", () => {
-    const { report, delivered, audit } = setup();
+  it("records who took one over and tells the former author, nobody else", () => {
+    const { report, delivered, audit, to } = setup();
     report({ type: "taken", by: ANA, items: [item("1", "Morning", { author: ANA, previous: DIEGO, reason: undefined })] });
-    expect(delivered).toEqual([]);
+    expect(delivered.map((one) => one.to)).toEqual([DIEGO]);
+    expect(to(DIEGO)).toEqual([expect.stringMatching(/Ana took over your automation “Morning”/)]);
     expect(audit).toEqual([{ actor: "id-Ana", event: "agents.work-taken", target: "id-Diego", details: { kind: "routine", item: "1" } }]);
+  });
+
+  it("tells whoever has it back that it is theirs again, and tells no one it was taken", () => {
+    const { report, delivered, to } = setup();
+    report({ type: "taken", returned: true, by: DIEGO, items: [item("1", "Morning", { author: DIEGO, previous: ANA })] });
+    expect(delivered.map((one) => one.to)).toEqual([DIEGO]);
+    expect(to(DIEGO)).toEqual([expect.stringMatching(/Morning.*yours again/s)]);
+  });
+
+  it("says nothing of a change of hands to who made it, or to who is gone", () => {
+    const { report, delivered } = setup();
+    report({ type: "taken", by: DIEGO, items: [item("1", "Morning", { author: DIEGO })] });
+    report({ type: "taken", by: ANA, items: [item("2", "Evening", { author: ANA, previous: GONE })] });
+    expect(delivered).toEqual([]);
+  });
+
+  it("tells only the author of a routine that waits for them, once for all of theirs", () => {
+    const { report, delivered, to, audit } = setup();
+    report({ type: "paused", items: [item("1", "Morning", { reason: "awaiting-author" }), item("2", "Evening", { reason: "awaiting-author" })] });
+    expect(delivered.map((one) => one.to)).toEqual([DIEGO]);
+    expect(to(DIEGO)).toEqual([expect.stringMatching(/Morning, Evening.*turn/s)]);
+    expect(audit).toHaveLength(2);
   });
 });

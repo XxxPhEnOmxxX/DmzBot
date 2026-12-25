@@ -3,11 +3,13 @@
 // - Nothing is public until the page's own person, allowed to publish, confirms a request, with the organization's switch
 //   on. There is no other way in: a turn with nobody behind it has no person to confirm with.
 // - The link serves a frozen copy of the files, taken when the link was asked for, so what is confirmed is what was shown.
-//   A "live" link follows the page's later publishes while its approver keeps the permission.
+//   A "live" link follows the page's later publishes that a person is behind, while its approver keeps the permission.
 // - The address is 128 random bits. It is kept in public-links.json (server alone) and handed to the screen; it is never
 //   written to a log, an event or an error.
 // - The door (`serve`, /p/<address>/) is read-only and ahead of the sign-in gate: it reads no cookie, sets none, runs the
 //   page sandboxed and able to load only its own files, and answers one same "Not found." to everything else.
+// - Before confirming, the person may open the frozen copy at a preview address of the same door: 128 bits, kept in memory
+//   only, gone in ten minutes or as soon as that request is confirmed, replaced or dropped, and closed with the switch off.
 //
 // Copies are bounded by a page's own limits (shared/published-page.ts: PAGE_MAX_BYTES, PAGE_MAX_FILES), plus the few KiB
 // a live page's reload check adds to index.html (live.ts).
@@ -26,6 +28,7 @@ import type { PublishedPageRecord } from "./store.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
 const LIVE_CHECK_BYTES = 4 * 1024;
+const PREVIEW_MS = 10 * 60_000;
 const TOKEN = /^[A-Za-z0-9_-]{22}$/;
 /** PublishedPageFiles takes a path as a URL spells it, percent-decoding it; a file's own name is encoded on the way in. */
 const asUrl = (name: string) => name.split("/").map(encodeURIComponent).join("/");
@@ -175,6 +178,22 @@ export function createPublicLinks(deps: {
   const validity = () => deps.validity?.() ?? DEFAULT_VALIDITY;
   const validDays = (days: number | null) => fits(days, validity());
   const newToken = () => randomBytes(16).toString("base64url");
+  /** Preview address -> the pending request it shows. */
+  const previews = new Map<string, { pageId: string; requestId: string; until: number }>();
+  /** The frozen copy a preview address opens, or null. */
+  const previewOf = (token: string): { pageId: string; read(path: string): Buffer | null } | null => {
+    const shown = previews.get(token);
+    if (!shown || !enabled() || now() >= shown.until) return null;
+    const entry = entryOf(shown.pageId), pending = entry?.pending;
+    if (!entry || pending?.id !== shown.requestId || !theirs(shown.pageId, entry.person)) return null;
+    return {
+      pageId: shown.pageId,
+      read: (path) => {
+        const name = pageFilePath(path);
+        return name !== null && pending.files.includes(name) ? pendingCopies.read(shown.pageId, asUrl(name)) : null;
+      },
+    };
+  };
 
   /** The page's files now, or null when they are more than a page holds. */
   const snapshot = (pageId: string): PageFile[] | null => {
@@ -287,6 +306,20 @@ export function createPublicLinks(deps: {
       return { ok: true, link: viewOf(entry) };
     },
 
+    /** An address where the person sees the copy waiting for their confirmation. Publishes nothing and reports nothing. */
+    preview(pageId: string, person: string | undefined): { ok: true; path: string } | Refused {
+      if (!enabled()) return { ok: false, reason: "off" };
+      const entry = entryOf(pageId);
+      if (!theirs(pageId, person) || (entry && entry.person !== person)) return { ok: false, reason: "not-found" };
+      if (!allowed(person!)) return { ok: false, reason: "not-allowed" };
+      if (!entry?.pending) return { ok: false, reason: "nothing-pending" };
+      // One address a page: asking again closes the one before.
+      for (const [token, shown] of previews) if (shown.pageId === pageId || now() >= shown.until) previews.delete(token);
+      const token = newToken();
+      previews.set(token, { pageId, requestId: entry.pending.id, until: now() + PREVIEW_MS });
+      return { ok: true, path: `${PUBLIC_LINK_PREFIX}${token}/` };
+    },
+
     /** The page was published again: a live link takes the new files. Never fails the publish that called it. */
     refresh(pageId: string): void {
       try {
@@ -361,6 +394,9 @@ export function createPublicLinks(deps: {
       save();
     },
 
+    enabled: () => enabled(),
+    validity: (): PublicLinkValidity => validity(),
+
     status(pageId: string): PublicLinkView | null {
       const entry = entryOf(pageId);
       return entry ? viewOf(entry) : null;
@@ -387,7 +423,8 @@ export function createPublicLinks(deps: {
       try {
         const rest = path.slice(PUBLIC_LINK_PREFIX.length), slash = rest.indexOf("/");
         const token = slash === -1 ? rest : rest.slice(0, slash);
-        const found = links.resolve(token);
+        const linked = links.resolve(token);
+        const found = linked ?? previewOf(token);
         if (!found) return refuseDoor(res, 404);
         if (slash === -1) {
           const at = req.url?.indexOf("?") ?? -1;
@@ -410,7 +447,7 @@ export function createPublicLinks(deps: {
         });
         res.end(method === "HEAD" ? undefined : body);
         // Someone opening the page, not its own live check (a fetch).
-        if (method === "GET" && file === "index.html" && req.headers["sec-fetch-dest"] !== "empty") links.visit(found.pageId);
+        if (linked && method === "GET" && file === "index.html" && req.headers["sec-fetch-dest"] !== "empty") links.visit(found.pageId);
         return true;
       } catch (error) {
         console.error("pages: public link request failed", error);

@@ -50,6 +50,11 @@ vi.mock("./McpServersPanel", async () => {
 });
 // The states below are found by position: the permission check's own identity state must not count among them.
 vi.mock("@/identity/use-identity", () => ({ useIdentity: () => ({ status: "loading" }), currentIdentity: () => ({ status: "loading" }) }));
+// Every app is released to every bot here: who is released is PluginsPanel.grants.test.ts's subject.
+vi.mock("@/lib/resource-grants", async (original) => ({
+  ...await original<typeof import("@/lib/resource-grants")>(),
+  useResourceGrants: () => ({ grants: new Proxy({}, { get: () => ({ all: true, bots: [] }) }), error: false, refresh: async () => {} }),
+}));
 vi.mock("@/lib/analytics", () => ({ track: fixture.track }));
 vi.mock("./Avatar", () => ({ BotAvatar: ({ bot }: { bot: Bot }) => createElement("span", { "data-avatar": bot.id }) }));
 vi.mock("./github/GithubAppCard", () => ({ GITHUB_CARD_SEARCH: "github git", GITHUB_CARD_CATEGORIES: ["Developer tools"], GithubAppCard: () => null }));
@@ -381,7 +386,7 @@ describe("Apps pop-up", () => {
     button.props.onClick!();
     await vi.waitFor(() => expect(page.location.replace).toHaveBeenCalledWith("https://auth.example.test/again"));
     expect(vi.mocked(api).mock.calls).toEqual([
-      ["/api/connectors/gmail/accounts/ca_old", { method: "DELETE" }],
+      ["/api/connectors/gmail/accounts/ca_old?replacing=1", { method: "DELETE" }],
       ["/api/connectors/gmail/authorize", { method: "POST", body: JSON.stringify({ alias: "work" }) }],
     ]);
   });

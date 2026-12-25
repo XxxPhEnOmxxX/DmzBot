@@ -66,17 +66,17 @@ async function setup(options: FakeOAuthOptions = {}) {
   const mcpOAuth: McpOAuthManager = new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json"), isOwnerLive, onSettled: (name, phase, owner) => chat.mcpSignInCards.settled(name, phase, owner) });
   const host = createTeamConnectionsHost({
     team: { id: "in_0123", name: "this server" },
-    server: { available: () => true, manages: () => true, active: () => true, mayConnect: () => true, canChat: () => true, botOwner: () => BIA, bots: () => [] },
+    server: { available: () => true, manages: () => true, active: () => true, mayConnect: () => true, canChat: () => true, granted: () => true, botOwner: () => BIA, bots: () => [] },
     dataDir, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
     audienceOf: () => "team", requester: () => ADA, mint: () => "tok", mcpOAuth, botMcp: () => ({}), isOwnerLive,
     composio: { configured: () => false } as never,
   });
   const chat = createMcpChat({
     store: store as never, cfg, mcpOAuth, teamConnections: host, mcpServersHost: {} as never,
-    managedPolicy: { current: () => null, mcpRefusal: () => undefined, mcpAllowed: () => true, botMcpRefusal: () => undefined } as never,
     secretCards: () => ({}) as never, mcpConfig: () => ({}) as never, threadLanguage: () => undefined,
     answerCardNode: () => true, followCard: () => {}, fullAccessForSource: () => false,
     liveTurnByThread: new Map(), broadcast: () => {}, publicOrigins: () => [PUBLIC], threadVisible: () => true,
+    identity: {} as never, mandates: () => ({}) as never, readOutside: () => false,
   });
   const route = createMcpServerRoutes({
     cfg, bot: () => null, sessions: { isLive: () => true }, mcpOAuth, teamConnections: host,

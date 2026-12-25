@@ -34,11 +34,11 @@ describe("the bot panel's page registry", () => {
   });
 
   it("draws the Simple pages on their tabs: all on Details", () => {
-    expect(SIMPLE_PAGES).toEqual(["settings", "apps", "routines", "threads", "memory", "skills", "folder"]);
+    expect(SIMPLE_PAGES).toEqual(["settings", "apps", "routines", "threads", "memory", "skills", "folder", "links"]);
     const home = Object.fromEntries(SIMPLE_PAGES.map((page) => [page, PAGES[page].home]));
     expect(home).toEqual({
       settings: "details", apps: "details", routines: "details", threads: "details",
-      memory: "details", skills: "details", folder: "details",
+      memory: "details", skills: "details", folder: "details", links: "details",
 
     });
     expect(isSimplePage("mcp")).toBe(false);

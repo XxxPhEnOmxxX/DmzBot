@@ -142,7 +142,7 @@ export interface OrgLibraryReportEntry {
   sha256: string;
   state: "installed" | "failed" | "removed" | "withdrawn";
   reason?: "blob_unavailable" | "invalid_package" | "import_failed" | "newer_app_required"
-    | "connection_refused_by_policy" | "removed_locally" | "withdrawn_by_publisher";
+    | "removed_locally" | "withdrawn_by_publisher";
 }
 
 export interface OrgLibraryStateMessage {

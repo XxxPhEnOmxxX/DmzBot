@@ -19,6 +19,7 @@ import { PASS, type RouteContext } from "../routes/pass.ts";
 import { serverLine } from "../server-lines.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { configureUnitAccess } from "../unit-access.ts";
+import { configureUnitContext, createUnitContexts } from "../unit-context.ts";
 import type { AutomationLog } from "./automation-log.ts";
 import type { AgentDenials } from "./agent-denials.ts";
 import { readBotResponsibilityWith, respondsForBot } from "../bot-responsibility.ts";
@@ -60,7 +61,10 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   const place = (botId: string, at: { unitId: string | null; subgroups: boolean }) =>
     deps.store().patchBot(botId, { unitId: at.unitId ?? undefined, unitSubgroups: at.subgroups || undefined });
   const holdsEveryBot = (person: string) => deps.identity.people.permissionsOf(person)?.has("bots.manage") === true;
+  const contexts = createUnitContexts();
+  configureUnitContext({ contexts, units: () => deps.identity.org.read().units });
   const host = createOrgHost({
+    contexts,
     org: deps.identity.org,
     manages: deps.identity.manages,
     people: deps.identity.people,

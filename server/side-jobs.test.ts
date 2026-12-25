@@ -78,7 +78,6 @@ function setup(options: { helper?: { instanceId: string; model?: string } | null
       ["muse", turnsOnly("muse", "museCode")],
     ]),
     bots: new Map<string, SideJobBot>(["claude", "openrouter", "grok", "codex", "pi", "muse"].map((id) => [id, bot(id, id)])),
-    refused: new Set<string>(),
     overBudget: false,
     cappedBots: new Set<string>(),
     booked: [] as Booked[],
@@ -87,7 +86,6 @@ function setup(options: { helper?: { instanceId: string; model?: string } | null
   const jobs = createSideJobs({
     bot: (id) => state.bots.get(id),
     instance: (id) => state.instances.get(id) ?? null,
-    refusal: (instance) => (state.refused.has(instance.instanceId) ? "the organisation does not allow this engine" : undefined),
     helper: () => state.helper,
     smallModels: options.smallModels ?? { refused: () => new Set(), remember: () => {} },
     assertWithinBudget: (botId) => {
@@ -179,7 +177,6 @@ describe("the setup card's answers", () => {
     const jobs = createSideJobs({
       bot: (id) => ({ ...bot(id, id), modelSelection: { instanceId: id, model: id === "api" ? "x-large" : undefined } }),
       instance: (id) => instances.get(id) ?? null,
-      refusal: () => undefined,
       helper: () => ({ instanceId: "claude" }),
         smallModels: { refused: () => new Set(), remember: (_instance, model) => remembered.push(model) },
       assertWithinBudget: () => {},
@@ -260,13 +257,11 @@ describe("who writes a thread title", () => {
     expect(jobs.text("thread-title", "codex")).toBeNull();
   });
 
-  it("keeps unavailable and policy-refused selections from using another model", () => {
+  it("keeps an unavailable selection from using another model", () => {
     const modelSelection = { instanceId: "claude", model: "company-haiku" };
-    const { jobs, state } = setup();
+    const { jobs } = setup();
     expect(jobs.text("thread-title", "claude", { modelSelection, titleModel })).toBeTruthy();
     expect(jobs.text("thread-title", "claude", { modelSelection, titleModel: { instanceId: "codex", model: titleModel.model } })).toBeNull();
-    state.refused.add("openrouter");
-    expect(jobs.text("thread-title", "claude", { modelSelection, titleModel })).toBeNull();
   });
 });
 
@@ -463,26 +458,13 @@ describe("what a helper call is booked as", () => {
 });
 
 describe("when the helper is not used", () => {
-  it("never takes over from a bot whose own engine is missing or disallowed", () => {
+  it("never takes over from a bot whose own engine is missing", () => {
     const { jobs, state } = setup();
-    state.refused.add("muse");
-    state.refused.add("codex");
     state.instances.delete("pi");
     for (const job of ["compaction", "memory", "skill-review", "setup-suggestions"] as const) {
-      expect(jobs.text(job, "muse"), job).toBeNull();
-      expect(jobs.text(job, "codex"), job).toBeNull();
       expect(jobs.text(job, "pi"), job).toBeNull();
       expect(jobs.text(job, "no-such-bot"), job).toBeNull();
     }
-  });
-
-  it("is never an engine the organisation does not allow", async () => {
-    const { jobs, state, claude } = setup();
-    state.refused.add("claude");
-    for (const job of ["compaction", "memory", "skill-review", "setup-suggestions"] as const) expect(jobs.text(job, "pi"), job).toBeNull();
-    expect(jobs.text("compaction", "codex")).toBeNull();
-    expect(claude.calls).toEqual([]);
-    expect(state.logs).toEqual([expect.stringContaining("the organisation does not allow this engine")]);
   });
 
   it("is skipped when the instance is not connected, switched off, or has no one-off text call of its own", () => {
@@ -511,7 +493,6 @@ describe("when the helper is not used", () => {
       const jobs = createSideJobs({
         bot: (id) => bot(id, id),
         instance: (id) => engines[id] ?? null,
-        refusal: () => undefined,
         helper: () => ({ instanceId: "claude" }),
         smallModels: { refused: () => new Set(), remember: () => {} },
         assertWithinBudget: () => {},
@@ -524,7 +505,6 @@ describe("when the helper is not used", () => {
     const lookups = {
       "the setting": broken({ helper: () => { throw new Error("config.json could not be read"); } }),
       "the instance": broken({ instance: (id) => { if (id === "claude") throw new Error("the registry is reloading"); return turnsOnly("pi", "piAgent"); } }),
-      "the policy": broken({ refusal: (instance) => { if (instance.instanceId === "claude") throw new Error("the policy could not be read"); return undefined; } }),
     };
     for (const [what, { jobs, logs, claude }] of Object.entries(lookups)) {
       for (let i = 0; i < 3; i += 1) {

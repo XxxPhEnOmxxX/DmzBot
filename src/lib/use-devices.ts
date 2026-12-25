@@ -18,8 +18,8 @@ export interface DevicesView {
 }
 
 /** Every device this place knows, read from the sources Settings already uses, again every few seconds while the page
- * is open and shown. `client`: this app drives another computer, which lists its own devices. */
-export function useDevices({ client, name, kind }: { client: boolean; name: string; kind: DeviceSources["here"]["kind"] }): DevicesView {
+ * is open and shown. */
+export function useDevices({ name, kind }: { name: string; kind: DeviceSources["here"]["kind"] }): DevicesView {
   const vpsConfig = useStoreSelector((state) => state.config?.vps);
   const bots = useStoreSelector((state) => state.bots);
   const [botRows, setBotRows] = useState<BotComputerRow[] | null>(null);
@@ -27,7 +27,6 @@ export function useDevices({ client, name, kind }: { client: boolean; name: stri
   const alive = useRef(true);
 
   const read = useCallback(async () => {
-    if (client) { setAnswered(true); return; }
     const canSeeBotComputers = serverGrants("bots.trust");
     await Promise.allSettled([
       // Which computer each bot works on: `bots.trust`, read in the background so a sleeping Cloud stays asleep.
@@ -35,7 +34,7 @@ export function useDevices({ client, name, kind }: { client: boolean; name: stri
         .then((body) => { if (alive.current) setBotRows(Array.isArray(body.rows) ? body.rows : null); }, () => { if (alive.current) setBotRows(null); }) : undefined,
     ]);
     if (alive.current) setAnswered(true);
-  }, [client]);
+  }, []);
 
   useEffect(() => {
     alive.current = true;

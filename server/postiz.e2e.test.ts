@@ -14,6 +14,7 @@ import { CONFIG_BACKUP_PREFIX } from "./config-backup.ts";
 import { FAKE_POSTIZ_KEY, startFakePostiz, type FakePostiz } from "./testing/fake-postiz.ts";
 import { FIXTURE_PUBLIC_URL, fixtureFetch } from "./testing/fixture-fetch.ts";
 import { filesHolding as filesUnderHolding } from "./testing/file-scan.ts";
+import { releaseMcpServers } from "./testing/mcp-release.ts";
 
 type Dump = { prompt?: string; systemPrompt: string | null; mcpConfig: { mcpServers: Record<string, { url?: string; alwaysLoad?: boolean }> } };
 
@@ -67,6 +68,7 @@ beforeAll(async () => {
   fixture = await launchVerificationServer({ ...process.env, DMZ_POSTIZ_CLOUD_URL: cloud.url, FAKE_CLAUDE_TOOL_CALLS_FILE: join(scratch, "tool-calls.json") },
     undefined, undefined, undefined, undefined, undefined, undefined, undefined,
     (config) => { config.internalAddresses = [released(cloud.url), released(own.url)]; });
+    releaseMcpServers(fixture.info.dataDir, ["postiz"]);
 }, 60_000);
 
 afterAll(async () => {
@@ -152,6 +154,7 @@ it("connects a person's own Postiz with an API key, refuses a wrong key or addre
   expect((await api("GET", "/api/postiz")).body).toMatchObject({ state: "connected", how: "key", host: new URL(own.url).host, selfHosted: true, keySaved: true });
   expect((await api("POST", "/api/mcp/servers/postiz/test")).body).toMatchObject({ ok: true });
 
+  releaseMcpServers(fixture.info.dataDir, ["postiz"]); // Disconnect removed it, and its releases with it.
   const bot = await newBot("Buzz with a key");
   const mounted = await turn(bot.id, [{ server: "postiz", name: "schedulePostTool", input: draft }]);
   expect(mounted.mcpConfig.mcpServers.postiz).toMatchObject({ url: `${own.url}/mcp` });

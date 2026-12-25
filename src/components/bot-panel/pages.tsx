@@ -5,12 +5,15 @@ import { appSwitchPatch } from "@/lib/bot-app-access";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { useFeature } from "@/lib/use-feature";
 import { t } from "@/lib/i18n";
+import { useBotResources } from "@/lib/resource-grants";
+import { WithheldHint } from "../release/WithheldHint";
 import { mcpServersForBot, mcpServersOfBot, mcpSwitch, useMcpServers } from "@/lib/mcp-servers";
 import { MEMORY_INDEX, ownMemoryHistory, saveMemoryDoc } from "@/lib/memory";
 import { openExternalLink } from "@/lib/app-links";
 import type { Bot } from "@/state/store";
 import { connectAppFromBot } from "../AppGrantPrompt";
 import { ServiceIcon } from "../ServiceIcon";
+import { BotLinksPage } from "../agent-links/AgentLinks";
 import { useWorkingFolder } from "../bot-settings/AccessSection";
 import { useBotEditor } from "../bot-settings/BotEditorContext";
 import { OrgSkillsCard } from "../bot-settings/OrgSkillsCard";
@@ -48,6 +51,7 @@ export function AppsPage({ bot, derived }: PageContext) {
   const dispatch = useStoreDispatch();
   const apps = useBotApps(bot);
   const { servers: allServers, error: mcpError } = useMcpServers();
+  const withheld = useBotResources(bot.id);
   const { patch, canUseConnectedApps } = derived;
   const servers = allServers ? mcpServersOfBot(allServers, bot.id) : [];
   const mounted = new Set(mcpServersForBot(servers, bot.mcpServers, bot.id).map((server) => server.name));
@@ -77,38 +81,44 @@ export function AppsPage({ bot, derived }: PageContext) {
         {canUseConnectedApps && apps.apps.map((app) => (
           <div key={app.slug} data-simple-app={app.slug} className={rowCls}>
             <ServiceIcon key={`${app.card.logo}:${app.card.domain}`} card={app.card} className="size-7 shrink-0" />
-            <div className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">{app.label}</div>
-            <BotSwitch
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[14px] font-medium text-ink">{app.label}</div>
+              {withheld("app", app.slug) && <div className="text-[12px] text-ink-secondary"><WithheldHint /></div>}
+            </div>
+            {!withheld("app", app.slug) && <BotSwitch
               color={bot.color}
               checked={app.scope !== null}
               aria-label={t("botSettings.simple.appToggle", { name: bot.name, app: app.label })}
               disabled={Boolean(bot.busy)}
               onClick={() => toggle(app)}
               className="disabled:cursor-not-allowed"
-            />
+            />}
           </div>
         ))}
       </Card>
       {(servers.length > 0 || mcpError) && (
         <Card label={t("connectors.tab.mcp")}>
           {mcpError && <NoteRow>{t("botAccess.mcpRefreshError")}</NoteRow>}
-          {servers.map((server) => (
+          {servers.map((server) => {
+            const kept = server.bot !== bot.id && withheld("mcp", server.name);
+            return (
             <div key={server.name} data-simple-mcp={server.name} className={rowCls}>
               <RowIcon icon={Server} />
               <RowText
                 title={<span className="block truncate">{server.name}</span>}
-                hint={!server.enabled ? t("botAccess.mcpDisabled") : server.offFor?.includes(bot.id) ? t("mcp.offFor", { bots: bot.name }) : undefined}
+                hint={kept ? <WithheldHint /> : !server.enabled ? t("botAccess.mcpDisabled") : server.offFor?.includes(bot.id) ? t("mcp.offFor", { bots: bot.name }) : undefined}
               />
-              <BotSwitch
+              {!kept && <BotSwitch
                 color={bot.color}
                 checked={mounted.has(server.name)}
                 aria-label={t("botSettings.simple.appToggle", { name: bot.name, app: server.name })}
                 disabled={!server.enabled || Boolean(bot.busy) || mcpError}
                 onClick={() => toggleServer(server.name)}
                 className="disabled:cursor-not-allowed"
-              />
+              />}
             </div>
-          ))}
+            );
+          })}
         </Card>
       )}
       <Card>
@@ -324,6 +334,8 @@ export function PageBody({ page, popup = null, onPopup, addingRoutine, onAddingR
       return <MemoryPage {...context} />;
     case "skills":
       return <SkillsPage {...context} />;
+    case "links":
+      return <BotLinksPage bot={context.bot} />;
     case "folder":
       return <FolderPage {...context} />;
 

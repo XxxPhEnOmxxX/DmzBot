@@ -1,4 +1,5 @@
-// Which config.json MCP servers each bot's turns start: every bot's and the bot's own, minus any that does not start.
+// Which config.json MCP servers each bot's turns start: those released to it (ADR 0025), among every bot's and the
+// bot's own, minus any that does not start.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -17,6 +18,10 @@ import { startCheckTimeout } from "../mcp-start-time.ts";
 import { isRemoteMcpServer, parseStoredMcpServer, type StoredRemoteMcpServer, type StoredStdioMcpServer } from "../mcp-registry.ts";
 import type { McpKeys } from "../vault/mcp-keys.ts";
 import { canUseMcpServer } from "../../shared/tool-scope.ts";
+import { mcpResource, type ResourceGrantChange } from "../../shared/resource-grants.ts";
+import type { ResourceGrants } from "../identity/resource-grants.ts";
+import { revokeMcpGrantsWhere } from "../bot-box/broker-mcp.ts";
+import { mcpCutTakesEffect, watchMcpGrants } from "./mcp-grants.ts";
 import { brokeredServer, type BrokerPath } from "../bot-box/broker-probe.ts";
 import { createMcpUrlChecks, initializeAnswer, withoutRedirects } from "./mcp-url-checks.ts";
 
@@ -29,8 +34,8 @@ export interface McpServersHostDeps {
   cfg(): AppConfig;
   persist(next: Record<string, unknown>): void;
   bots(): readonly Bot[];
-  /** The organisation's MCP policy over a bot's servers. */
-  policy<T extends object>(servers: Record<string, T>): Record<string, T>;
+  /** Which bots may use each company server (ADR 0025): a server not released to a bot is not the bot's. */
+  grants: Pick<ResourceGrants, "granted" | "grant" | "revoke" | "forgetResource" | "forgetBot" | "subscribe">;
   /** One plain line for the person about `bot`. */
   tell(text: string, bot: { id: string; name: string }): void;
   /** Whether this bot's AI starts config.json servers at all. */
@@ -102,7 +107,9 @@ function withRestarts(servers: Record<string, McpServerSpec>, restarts: Readonly
 }
 
 export function createMcpServersHost(deps: McpServersHostDeps) {
-  const configured = (bot: Bot): Record<string, McpServerSpec> => deps.policy(customMcpServers(deps.cfg(), bot.mcpServers, bot.id));
+  const released = (botId: string, name: string): boolean => deps.grants.granted(botId, mcpResource(name));
+  const configured = (bot: Bot): Record<string, McpServerSpec> => Object.fromEntries(
+    Object.entries(customMcpServers(deps.cfg(), bot.mcpServers, bot.id)).filter(([name]) => released(bot.id, name)));
   /** The bot's servers with their Vault keys read, and those whose key it can't have now, with why. `unread`: those of
    * them that only wait for a turn to read a linked manager, as configured. */
   const keyed = (bot: Bot): { servers: Record<string, McpServerSpec>; off: McpServerOff[]; unread: Record<string, McpServerSpec> } => {
@@ -139,10 +146,9 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
     tell: deps.tell,
   });
   const urls = createMcpUrlChecks({
-    // The organisation's policy first: a server it blocks is never contacted.
     servers: () => {
       const personal = new Set(deps.personMcp?.() ?? []);
-      return deps.policy(Object.fromEntries(Object.entries(enabledUrlServers(deps.cfg())).filter(([name]) => !personal.has(name))));
+      return Object.fromEntries(Object.entries(enabledUrlServers(deps.cfg())).filter(([name]) => !personal.has(name)));
     },
     users: (name) => deps.bots().filter((bot) => started(bot).includes(name)),
     probe: async (name, server) => {
@@ -200,8 +206,25 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
     }
   };
 
+  watchMcpGrants(deps.grants);
+  /** A release came or went: the broker drops the tokens of whoever lost a server, at once, and the server is started and
+   * checked again, so no engine keeps the process it had. */
+  const releasesChanged = (changes: ResourceGrantChange[]): void => {
+    const names = new Set<string>();
+    for (const { resource, reason } of changes) {
+      // A removed server is checked by whoever removed it, once the configuration no longer has it.
+      if (resource.startsWith("mcp:") && reason !== "resource-removed") names.add(resource.slice("mcp:".length));
+    }
+    revokeMcpGrantsWhere((botId, name) => !released(botId, name));
+    queueMicrotask(() => { for (const name of names) health.changed(name); });
+  };
+  deps.grants.subscribe(releasesChanged);
+
   return {
     health,
+    released,
+    /** For whoever takes a release back, to say when it takes effect (mcp-grants.ts). */
+    cutTakesEffect: (name: string): "now" | "next-turn" => mcpCutTakesEffect(name, deps.cfg().mcpServers?.[name], Boolean(deps.botsPath?.())),
     /** How Test starts a command server: as the turns of its bot, or of any bot. */
     probeAs: (server: { bot?: string }) => (server.bot ? asBot(server.bot) : {}),
     mounted,
@@ -213,7 +236,7 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
     prepare: async (bot: Bot): Promise<void> => {
       if (deps.keys) {
         for (const [name, raw] of Object.entries(deps.cfg().mcpServers ?? {})) {
-          const parsed = bot.mcpServers && !bot.mcpServers.includes(name) ? null : parseStoredMcpServer(name, raw);
+          const parsed = !released(bot.id, name) || (bot.mcpServers && !bot.mcpServers.includes(name)) ? null : parseStoredMcpServer(name, raw);
           if (parsed?.ok && parsed.server.enabled) await deps.keys.warm(name, parsed.server);
         }
       }
@@ -233,6 +256,7 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
     botAdd: (current: Record<string, unknown>, body: unknown, botId: string): BotMcpServerAdd => addBotMcpServer(current, body, botId, deps.dataDir, deps.boxed()),
     botKeep: (server: StoredStdioMcpServer, botId: string): BotKept => keepForBot(server, botId, deps.dataDir, deps.boxed()),
     botDeleted(botId: string): void {
+      deps.grants.forgetBot(botId, "system");
       const before = deps.cfg().mcpServers;
       const next = withoutBotMcpServers(before, botId);
       if (!next) return;

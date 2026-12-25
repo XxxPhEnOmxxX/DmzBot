@@ -77,11 +77,14 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("tokens.create", "/api/identity/me/tokens", ["POST"], "a script token is made by a person who may, and never by another token"),
 
   // ── People, profiles, security and audit ─────────────────────────────────────────────────────────────────────────────
+  // The links between agents, read only: each person's own, the whole structure for who administers (the route judges it).
+  base(["GET"], "/api/agent-links"),
   // The groups: every active person reads them; who changes a group's people is the structure's own answer.
   base(["GET"], "/api/org"),
   need("org.manage", "/api/org/units", ["POST"]),
   need("org.manage", "/api/org/units/:id", ["PATCH", "DELETE"]),
   base(["PUT", "DELETE"], "/api/org/units/:id/people/:id"),
+  base(["GET", "PUT"], "/api/org/units/:id/context"),
 
   need("people.manage", "/api/identity/people/*"),
   need("people.manage", "/api/identity/invites/*"),
@@ -131,6 +134,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["POST"], "/api/bots/:id/context"),
   // The route opens only the data of a conversation the person can see (data/routes.ts), whatever they manage.
   base(["GET"], "/api/bots/:id/data"),
+  base(["GET"], "/api/groups/:id/data"),
   base(["POST"], "/api/bots/:id/data/cancel"),
   base(["PATCH", "DELETE"], "/api/bots/:id/data/cards/:id"),
   base(["GET"], "/api/bots/:id/data/cards/:id/image"),
@@ -343,6 +347,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("providers.manage", "/api/plan-usage"),
   need("providers.manage", "/api/tts/voices/add"),
   need("connectors.manage", "/api/connectors/*"),
+  need("connectors.manage", "/api/resource-grants/*"),
   need("connectors.manage", "/api/mcp/servers/*"),
   need("connectors.manage", "/api/postiz/*"),
   need("agents.network", "/api/agent-addresses"),
@@ -414,6 +419,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   ownerToo(["GET"], "system-prompt"),
   ownerToo(["GET"], "overview"),
   ownerToo(["GET"], "capabilities"),
+  ownerToo(["GET"], "resources"),
   ownerToo(["GET"], "history"),
   ownerToo(["POST"], "history/rollback"),
   ownerToo(["GET", "POST"], "skills"),

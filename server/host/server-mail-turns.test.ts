@@ -33,7 +33,7 @@ async function setup(run: EmailHostDeps["run"] = {}) {
   const state = { available: true, mayConnect: true };
   const connections = createTeamConnectionsHost({
     team: { id: "in_0123", name: "this server" },
-    server: { available: () => state.available, manages: () => false, active: () => true, mayConnect: () => state.mayConnect, canChat: () => true, botOwner: (botId) => OWNERS[botId] ?? null, bots: () => [] },
+    server: { available: () => state.available, manages: () => false, active: () => true, mayConnect: () => state.mayConnect, canChat: () => true, granted: () => true, botOwner: (botId) => OWNERS[botId] ?? null, bots: () => [] },
     dataDir, cfg: () => ({}) as AppConfig, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
     audienceOf: (threadId) => AUDIENCES[threadId] ?? "team", requester: (threadId) => requester[threadId] ?? null,
     mint: () => "tok", mcpOAuth: new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json") }), botMcp: () => ({}), isOwnerLive: () => true,
@@ -56,7 +56,7 @@ async function setup(run: EmailHostDeps["run"] = {}) {
 }
 
 const MAILBOXES = { listMailboxes: (async (account: { address: string }) => [{ path: `INBOX-of-${account.address}` }]) as never };
-const text = (result: EmailToolResult) => result.content[0]!.text;
+const text = (result: EmailToolResult) => result.content.at(-1)!.text;
 const SEND = { to: ["cy@example.test"], subject: "Hi", text: "Body" };
 
 describe("a person's mailbox in a turn", () => {

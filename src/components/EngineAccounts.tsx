@@ -385,15 +385,11 @@ export function AccountsCard({ group, accounts, advanced, bare = false }: { grou
   });
   const primary = accounts[0]!;
   const listed = group === "antigravity" || accounts.some((instance) => instance.snapshot.state === "available");
-  const policy = accounts.find((instance) => instance.policy)?.policy;
   // Only the browser sign-in can be refused by a ChatGPT organization; Codex's own device-code sign-in is not.
   const browserAccounts = group === "chatgpt" && accounts.some((instance) => instance.snapshot.chatgptPlan === true || instance.authentication?.method === "browser-pkce");
   const noteId = useId();
   return (
     <EngineCard instance={primary} summary={summaryFor(group, accounts)} bare={bare}>
-      {policy && <p className="mb-3 text-[12px] leading-relaxed text-ink-secondary">
-        <span className="font-medium text-ink">{t("policy.managedBy", { organization: policy.organizationName })}</span> · {policy.reason}
-      </p>}
       {!listed ? <EngineSetup instance={primary} unframed /> : (
         <div className="space-y-2">
           <ul data-accounts={group} className="divide-y divide-hairline/40 rounded-xl border border-hairline/50 bg-panel/40">

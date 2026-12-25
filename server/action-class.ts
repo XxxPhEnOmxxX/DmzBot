@@ -64,15 +64,17 @@ const AGENTS: Record<string, Rule> = {
   ...every("delete", "delete_trigger", "unpublish_page", "propose_bot_deletion", "reset_cloud_computer"),
 
   publish_app: by({ publish: "send-pay", delete: "delete" }),
+  // Public links (ADR 0026): what opens or widens one counts as sending; seeing and taking down ask nothing.
+  page_links: by({ ...actions(null, "list", "remove", "switch_off"), ...actions("send-pay", "switch_on", "set_validity"), new_address: "write" }),
   share: by({ export: null, publish: "send-pay", publish_to_repo: "send-pay", import: "write" }),
   // supersede strikes the old entry through and keeps it, so it changes memory without deleting.
   memory_update: by({ ...actions("write", "append", "replace", "supersede", "prefer"), ...actions("delete", "remove", "forget") }),
   propose_team_memory: by({ save: "write", forget: "delete" }),
-  trigger: by(actions("write", "create", "update", "pause", "resume", "run_now")),
+  trigger: by(actions("write", "create", "update", "pause", "resume", "run_now", "take")),
   event_flow: by({ ...actions(null, "guide", "list", "read", "test", "sample"), ...actions("write", "change", "turn_on", "pause"), delete: "delete" }),
   workflow_edit: by(actions("write", "add_case", "remove_case", "set_when", "undo")),
   skill_manage: by({ ...actions("write", "create", "update", "patch", "rename", "import", "enable", "disable", "batch"), teammates: "grant-access", delete: "delete" }),
-  mcp_server: by({ list: null, ...actions("write", "add", "update", "enable", "disable", "restart", "test", "sign_in", "sign_out"), remove: "delete" }),
+  mcp_server: by({ list: null, ...actions("write", "add", "update", "enable", "disable", "restart", "test", "sign_in", "sign_out"), remove: "delete", ...actions("grant-access", "release", "withdraw", "release_address", "withdraw_address") }),
   app_settings: by({
     ...actions(null, "find", "get", "places", "about", "doctor", "theme", "theme_history", "show_card"),
     ...actions("write", "set", "set_theme", "add_theme_asset", "undo_theme"),
@@ -132,6 +134,8 @@ function groupsClass(operations: unknown[]): ActionClass {
 function ownClass(rule: Rule, tool: string, args: unknown): Answer {
   const groups = tool === "propose_team_setup" ? field(args, "org") : undefined;
   if (Array.isArray(groups)) return groupsClass(groups);
+  // Asking for a public link is asking to send the page out; the person still confirms the link itself.
+  if (tool === "publish_page" && field(args, "visibility") === "public") return "send-pay";
   if (tool === "EMAIL_MOVE_MESSAGES" && field(args, "role") === "trash") return "delete";
   if (rule === null || typeof rule !== "object") return rule;
   const action = field(args, "action");

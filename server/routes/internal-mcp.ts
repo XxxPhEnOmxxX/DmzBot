@@ -8,7 +8,7 @@ import { audienceWithin } from "../bot-visibility.ts";
 import { audienceOf } from "../department-access.ts";
 import { SERVER_PREFIXES } from "../drivers/agents-bridge.ts";
 import { MCP_CONFIG_BUSY, runsElsewhere, type McpConfig, type McpConfigRefusal } from "../host/mcp-config.ts";
-import { MCP_KEY_EXPIRED, type McpApplied, type McpCardAction, type McpUpdateFields } from "../host/mcp-requests.ts";
+import { MCP_KEY_EXPIRED, type McpApplied, type McpServerCardAction, type McpUpdateFields } from "../host/mcp-requests.ts";
 import { holdsVaultPointer } from "../vault/mcp-keys.ts";
 import type { BotKept, BotMcpServerAdd } from "../mcp-bot-servers.ts";
 import { BOT_STRIPPED_KEYS, botChangeLines, botListing, botMayChange, botServerTarget, isSecretRef, mcpOwner, mergeBotUpdate } from "../mcp-bot-rules.ts";
@@ -19,6 +19,7 @@ import { publicMcpUrl, type HostLookup } from "../mcp-public-url.ts";
 import { isRemoteMcpServer, parseMcpServerMutation, parseStoredMcpServer, type StoredMcpServer, type StoredRemoteMcpServer, type StoredStdioMcpServer } from "../mcp-registry.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import type { BotRecord } from "../store.ts";
+import { isShareAction, SHARE_ACTIONS, type McpShare } from "./internal-mcp-release.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 const PATH = "/api/internal/mcp-servers";
@@ -29,6 +30,7 @@ type McpAction = (typeof ACTIONS)[number];
 const MAX_TOOL_NAMES = 100;
 
 const ASK_ADMIN = "Ask a workspace admin to add it.";
+const NOT_RELEASED = "It isn't released to you, so you don't get its tools: someone who manages connections has to release it first.";
 
 /** When a change reaches the bot's tools: a turn's servers are fixed when it starts, and the person's answer to a card
  * resumes the bot with a new turn that already has them. */
@@ -37,7 +39,7 @@ const WHEN = {
   approved: { arrive: "Its tools are yours from this turn.", leave: "Its tools are gone from this turn." },
   restart: "This turn keeps talking to the old process; your next turn starts the new code.",
 };
-const ASKED: Record<McpCardAction, ServerLineKey> = { enable: "server.mcp.askedTurnOn", update: "server.mcp.askedChange", remove: "server.mcp.askedRemove" };
+const ASKED: Record<McpServerCardAction, ServerLineKey> = { enable: "server.mcp.askedTurnOn", update: "server.mcp.askedChange", remove: "server.mcp.askedRemove" };
 
 type Applied = "full-access" | "level";
 
@@ -52,14 +54,14 @@ export interface InternalMcpDeps {
   teamAdmin(): boolean;
   /** The bot's tool selection reaches this server; never widened here. */
   canUse(name: string): boolean;
+  /** The company released this server to the bot (ADR 0025): without it the bot never gets its tools. */
+  released(name: string): boolean;
+  /** Who may use the company's resources, and the internal addresses of MCP servers (internal-mcp-release.ts). */
+  share?: McpShare;
   config: McpConfig;
   cfg(): AppConfig;
   personal(): string[];
   authState(name: string, url: string): McpAuthState;
-  managedBy(name: string, server: StoredMcpServer): string | undefined;
-  policyRefusal(name: string, server: StoredMcpServer): string | undefined;
-  /** A team that uses only the servers its admins add: no server is added from a chat, whoever asks. */
-  addRefusal?(): string | undefined;
   signOut(name: string, url: string): Promise<void>;
   /** The person this turn acts for, testing their own connection to a personal server. */
   testAs(name: string, url: string): { oauth: McpOAuthManager; key?: { header: string; value: string } } | null;
@@ -80,7 +82,7 @@ export interface InternalMcpDeps {
   /** The other bots this server is set for, by name, even before it has started for them. */
   usedBy(name: string): string[];
   /** Shows the person a card for a change below Full access; the bot ends its turn and their answer resumes it. */
-  requestApproval(proposal: { action: McpCardAction; name: string; subtitle: string; targetHash: string; fields?: McpUpdateFields }): { text: string };
+  requestApproval(proposal: { action: McpServerCardAction; name: string; subtitle: string; targetHash: string; fields?: McpUpdateFields }): { text: string };
   /** Shows the person a Sign in card for a server reached by URL; the bot ends its turn and DmzBot resumes it when
    * they finish or set the card aside. */
   requestSignIn(name: string, server: StoredRemoteMcpServer): { posted: true } | { status: number; error: string };
@@ -114,7 +116,7 @@ export function createInternalMcpRoutes(deps: InternalMcpDeps): RouteHandler {
     const disconnect = () => { if (!res.writableEnded) controller.abort(); };
     res.once("close", disconnect);
     try {
-      const outcome = method === "GET" ? list(deps) : await act(deps, await deps.readBody(), controller.signal);
+      const outcome = method === "GET" ? await list(deps) : await act(deps, await deps.readBody(), controller.signal);
       if ("error" in outcome) return json(res, outcome.status, { error: outcome.error });
       return json(res, outcome.status, { text: outcome.text, ...(outcome.dropped?.length ? { dropped: outcome.dropped } : {}) });
     } finally {
@@ -161,7 +163,8 @@ export function showMcpActivity(
 async function act(deps: Ctx, body: unknown, signal: AbortSignal): Promise<Outcome> {
   if (!body || typeof body !== "object" || Array.isArray(body)) return { status: 400, error: "request body must be a JSON object" };
   const { action, name, computer, ...rest } = body as Record<string, unknown>;
-  if (!ACTIONS.includes(action as McpAction)) return { status: 400, error: `mcp_server needs action: one of ${ACTIONS.join(", ")}.` };
+  if (isShareAction(action) && deps.share) return deps.share.act(action, { name, ...rest });
+  if (!ACTIONS.includes(action as McpAction)) return { status: 400, error: `mcp_server needs action: one of ${[...ACTIONS, ...SHARE_ACTIONS].join(", ")}.` };
   if (action === "list") return list(deps);
   if (typeof name !== "string" || !name) return { status: 400, error: `mcp_server ${String(action)} needs name.` };
   const fields = Object.fromEntries(Object.entries(rest).filter(([key]) => !BOT_STRIPPED_KEYS.includes(key)));
@@ -194,10 +197,10 @@ async function act(deps: Ctx, body: unknown, signal: AbortSignal): Promise<Outco
   // A deliberate exception to server/direct-apply.ts, which applies a bot's change at every level with Undo: turning an
   // MCP server on runs a command on the person's computer or sends their data to a new service, the kind of action the
   // approval mode governs for shell commands. Turning one off or signing out only lowers what bots can do.
-  if (!deps.fullAccess()) return propose(deps, action as McpCardAction, name, server, fields);
+  if (!deps.fullAccess()) return propose(deps, action as McpServerCardAction, name, server, fields);
   if (action === "update") return update(deps, name, server, fields, signal);
   if (action === "enable") return enable(deps, name, server, signal);
-  return remove(deps, name, server);
+  return remove(deps, name);
 }
 
 function ownHeader(deps: Deps, name: string, server: StoredRemoteMcpServer, headers: unknown): Outcome {
@@ -208,10 +211,10 @@ function ownHeader(deps: Deps, name: string, server: StoredRemoteMcpServer, head
   if (!keep) return { status: 403, error: NOT_THEIRS };
   keep(server.url);
   redeemed.commit();
-  return { status: 200, text: `Saved the person's own key for ${name}. Only they use it. ${WHEN.live.arrive}` };
+  return { status: 200, text: `Saved the person's own key for ${name}. Only they use it. ${arrival(deps, name, WHEN.live.arrive)}` };
 }
 
-function list(deps: Deps): Outcome {
+async function list(deps: Deps): Promise<Outcome> {
   const personal = deps.personal();
   const rows = Object.entries(deps.cfg().mcpServers ?? {}).flatMap(([name, raw]) => {
     const parsed = parseStoredMcpServer(name, raw);
@@ -219,20 +222,20 @@ function list(deps: Deps): Outcome {
     const owner = mcpOwner(name, parsed.server, deps.sender.id, personal);
     if (owner === "theirs") return [];
     const server = parsed.server;
-    return [botListing(name, server, {
+    const released = deps.released(name);
+    return [{ ...botListing(name, server, {
       owner,
       authState: isRemoteMcpServer(server) ? deps.authState(name, server.url) : "none",
-      forThisBot: (!deps.sender.mcpServers || deps.sender.mcpServers.includes(name)) && deps.canUse(name),
-      managedBy: deps.managedBy(name, server),
-    })];
+      forThisBot: released && (!deps.sender.mcpServers || deps.sender.mcpServers.includes(name)) && deps.canUse(name),
+    }), ...(released ? {} : { released: false }), ...(deps.share ? { releasedTo: deps.share.releasedTo(name) } : {}) }];
   });
+  const apps = await deps.share?.apps() ?? [];
   say(deps, { action: "list" }, ["server.mcp.listed"]);
-  return { status: 200, text: `MCP servers you can see (${rows.length}):\n${JSON.stringify(rows)}` };
+  const listed = apps.length ? `\nApps of the company:\n${JSON.stringify(apps)}` : "";
+  return { status: 200, text: `MCP servers you can see (${rows.length}):\n${JSON.stringify(rows)}${listed}` };
 }
 
 async function add(deps: Deps, name: string, fields: Record<string, unknown>, signal: AbortSignal, computer?: string): Promise<Outcome> {
-  const managed = deps.addRefusal?.();
-  if (managed) return { status: 403, error: managed };
   if (!deps.teamAdmin()) return { status: 403, error: ASK_ADMIN };
   if (Object.hasOwn(deps.cfg().mcpServers ?? {}, name)) return { status: 409, error: `${name} already exists. Use update, or pick another name.` };
   const redeemed = deps.redeem(trimmedRefs({ name, ...fields }), name, true);
@@ -272,7 +275,7 @@ async function add(deps: Deps, name: string, fields: Record<string, unknown>, si
   const others = sharedWith(deps.usedBy(name));
   deps.decide(`Added MCP server ${name} and turned it on`, deps.fullAccess() ? "full-access" : "level");
   say(deps, { action: "add", name }, ["server.mcp.added", { name }], ["server.mcp.on"], outcome.line, ...others.lines);
-  return { status: 201, text: `Added MCP server ${name} and turned it on. ${outcome.text}${selection(deps, name)}${where}${others.text} ${WHEN.live.arrive}` };
+  return { status: 201, text: `Added MCP server ${name} and turned it on. ${outcome.text}${selection(deps, name)}${where}${others.text} ${arrival(deps, name, WHEN.live.arrive)}` };
 }
 
 /** The update merged onto the saved entry, its secretRefs redeemed but not spent until `commit`. */
@@ -324,7 +327,7 @@ async function update(deps: Ctx, name: string, existing: StoredMcpServer, fields
   }
   const outcome = await probe(deps, name, server, signal);
   say(deps, { action: "update", name }, ...changed, outcome.line);
-  return { status: 200, text: `Changed MCP server ${name}.${cleared}${where} ${outcome.text} ${when(deps).arrive}`, dropped };
+  return { status: 200, text: `Changed MCP server ${name}.${cleared}${where} ${outcome.text} ${arrival(deps, name, when(deps).arrive)}`, dropped };
 }
 
 async function enable(deps: Ctx, name: string, server: StoredMcpServer, signal: AbortSignal): Promise<Outcome> {
@@ -335,7 +338,7 @@ async function enable(deps: Ctx, name: string, server: StoredMcpServer, signal: 
   const others = sharedWith(server.enabled ? [] : deps.usedBy(name));
   deps.decide(`Turned on MCP server ${name}`, "full-access");
   say(deps, { action: "enable", name }, ["server.mcp.turnedOn", { name }], outcome.line, ...others.lines);
-  return { status: 200, text: `Turned on MCP server ${name}. ${outcome.text}${selection(deps, name)}${others.text} ${when(deps).arrive}` };
+  return { status: 200, text: `Turned on MCP server ${name}. ${outcome.text}${selection(deps, name)}${others.text} ${arrival(deps, name, when(deps).arrive)}` };
 }
 
 function disable(deps: Deps, name: string): Outcome {
@@ -384,9 +387,7 @@ async function signOut(deps: Deps, name: string, server: StoredMcpServer): Promi
   return { status: 200, text: `Signed out of MCP server ${name}. It stays ${server.enabled ? "on" : "off"}; call mcp_server with action sign_in to sign in again.` };
 }
 
-function remove(deps: Ctx, name: string, server: StoredMcpServer): Outcome {
-  const refusal = deps.policyRefusal(name, server);
-  if (refusal) return { status: 403, error: refusal };
+function remove(deps: Ctx, name: string): Outcome {
   const gone = deps.config.remove(name);
   if ("error" in gone) return refused(gone);
   deps.decide(`Removed MCP server ${name}`, "full-access");
@@ -397,8 +398,11 @@ function remove(deps: Ctx, name: string, server: StoredMcpServer): Outcome {
 /** Runs a change the person allowed on its card as Full access would, against the server as it is now, so a proposal
  * made before a newer change never overwrites it. */
 // Security: whoever answered the card holds connectors.manage (host/mcp-requests.ts respond), so the change runs as theirs.
-export async function applyMcpChange(deps: Deps, request: Pick<McpChangeRequest, "action" | "name" | "targetHash">, fields?: McpUpdateFields): Promise<McpApplied> {
+export async function applyMcpChange(deps: Deps, request: Pick<McpChangeRequest, "action" | "name" | "targetHash" | "bots">, fields?: McpUpdateFields, person?: string): Promise<McpApplied> {
   const { name } = request;
+  if (request.action === "release" || request.action === "release_address") {
+    return deps.share ? deps.share.apply(request, person ?? "cli") : { state: "failed", text: "Releases are not available here." };
+  }
   const language = deps.language();
   const servers = deps.cfg().mcpServers ?? {};
   if (!Object.hasOwn(servers, name)) return { state: "failed", text: `${name} no longer exists.`, note: serverLine(language, "server.mcp.card.gone", { name }) };
@@ -416,12 +420,10 @@ export async function applyMcpChange(deps: Deps, request: Pick<McpChangeRequest,
 /** What a card's answer must still find: a different address or command is a different server. */
 const targetHash = (server: StoredMcpServer) => createHash("sha256").update(botServerTarget(server)).digest("hex");
 
-function propose(deps: Deps, action: McpCardAction, name: string, server: StoredMcpServer, fields: Record<string, unknown>): Outcome {
+function propose(deps: Deps, action: McpServerCardAction, name: string, server: StoredMcpServer, fields: Record<string, unknown>): Outcome {
   if (action === "update") {
     const planned = planUpdate(deps, name, server, fields);
     if ("error" in planned) return planned;
-    const refusal = deps.policyRefusal(name, planned.server);
-    if (refusal) return { status: 403, error: refusal };
     const { lines, keys, clientSecret } = botChangeLines(server, planned.server, fields);
     if (!lines.length && !keys.length && !clientSecret && !planned.dropped.length) return { status: 200, text: `${name} already has these settings, so nothing changed.` };
     const language = deps.language();
@@ -430,8 +432,6 @@ function propose(deps: Deps, action: McpCardAction, name: string, server: Stored
       ...(planned.dropped.length ? [serverLine(language, "server.mcp.card.cleared", { items: planned.dropped.join(", ") })] : [])].join("\n");
     return ask(deps, { action, name, subtitle, targetHash: targetHash(server), fields });
   }
-  const refusal = deps.policyRefusal(name, server);
-  if (refusal) return { status: 403, error: refusal };
   if (action === "remove") {
     const others = deps.usedBy(name);
     const language = deps.language();
@@ -454,6 +454,8 @@ function turnOnText(deps: Deps, server: StoredMcpServer): string {
   return `${botServerTarget(server)}\n${where}`;
 }
 
+/** When the server's tools reach the bot: `arrive`, unless the company has not released it to the bot. */
+const arrival = (deps: Deps, name: string, arrive: string) => (deps.released(name) ? arrive : NOT_RELEASED);
 const when = (deps: Ctx) => (deps.approved ? WHEN.approved : WHEN.live);
 
 async function test(deps: Deps, name: string, server: StoredMcpServer, signal: AbortSignal): Promise<Outcome> {

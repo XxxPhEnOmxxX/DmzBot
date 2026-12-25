@@ -20,9 +20,9 @@ import { useSettingsShell } from "../settings-shell";
 type DevicesView = "list" | "map";
 
 export function DevicesPage() {
-  const { ctx, place, go, anchor } = useSettingsShell();
+  const { place, go, anchor } = useSettingsShell();
   const config = useStoreSelector((state) => state.config);
-  const { devices, loaded, refresh } = useDevices({ client: ctx.client, name: place.name, kind: place.kind });
+  const { devices, loaded, refresh } = useDevices({ name: place.name, kind: place.kind });
   const [view, setView] = useState<DevicesView>(() => (anchor === "map" ? "map" : "list"));
   const [open, setOpen] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);

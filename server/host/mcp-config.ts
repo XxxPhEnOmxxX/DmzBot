@@ -21,7 +21,6 @@ export interface McpConfigDeps {
   mcpConfigBusy: BusyFlag;
   /** Secrets as booleans, sign-in state attached. */
   mcpServerResponse(): Record<string, unknown>;
-  mcpPolicyRefusal(name: string, server: object): string | undefined;
   persistMcpServers(next: Record<string, unknown>): void;
   savedCustomDomain(): string | null;
   appCatalog?: Pick<ChatAppsMcp, "probeOptions" | "serverChanged" | "forgetServer"> & Partial<Pick<ChatAppsMcp, "hasApps">>;
@@ -69,7 +68,7 @@ export interface McpConfig {
 
 /** Where turns are boxed, a URL server is tested the way bots reach it: through the broker. If that fails but the server
  * answers directly, the fault is ours, never the person's settings, and the test says so instead of "Connected". */
-async function probeAsBots(path: BrokerPath, name: string, target: StoredRemoteMcpServer, signal: AbortSignal, options: McpProbeOptions): Promise<McpProbeResult> {
+export async function probeAsBots(path: BrokerPath, name: string, target: StoredRemoteMcpServer, signal: AbortSignal, options: McpProbeOptions): Promise<McpProbeResult> {
   const brokered = brokeredServer(path, name, target);
   let result: McpProbeResult;
   try {
@@ -79,6 +78,8 @@ async function probeAsBots(path: BrokerPath, name: string, target: StoredRemoteM
   }
   if (result.ok || result.auth === "required" || signal.aborted) return result;
   const direct = await probeMcpServer(target, undefined, signal, { connector: options.connector });
+  // The broker's refusal of a closed address reads as a refused key; the direct test says what it is.
+  if (!direct.ok && direct.error === userError("serverError.addresses.mcpNotReleased").error) return direct;
   return direct.ok
     ? { ok: false, reason: "unreachable", error: `Your bots can't reach this server: ${result.error.replace(/ Check [^.]*\.$/, "")} It answers when tested directly, so the fault is on our side, not in your settings.` }
     : result;
@@ -96,7 +97,7 @@ const MAX_CONCURRENT_MCP_PROBES = 2;
 export const MCP_CONFIG_BUSY = "MCP servers are already being updated.";
 
 export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpConfig {
-  const { cfg, mcpOAuth, mcpConfigBusy, mcpServerResponse, mcpPolicyRefusal, persistMcpServers, appCatalog, forgetPeople, health } = deps;
+  const { cfg, mcpOAuth, mcpConfigBusy, mcpServerResponse, persistMcpServers, appCatalog, forgetPeople, health } = deps;
   const personalHeaderRefusal = (name: string, server: StoredMcpServer) => personalHeaderValueRefusal(deps.teamConnections.personMcp(), name, server);
   let mcpProbesInFlight = 0;
 
@@ -131,9 +132,7 @@ export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpC
   };
   const refused = (name: string, server: StoredMcpServer): McpConfigResult | null => {
     const personalRefusal = personalHeaderRefusal(name, server);
-    if (personalRefusal) return { status: 400, ...personalRefusal };
-    const refusal = mcpPolicyRefusal(name, server);
-    return refusal ? { status: 403, error: refusal, code: "managed_policy" } : null;
+    return personalRefusal ? { status: 400, ...personalRefusal } : null;
   };
 
   return {
@@ -166,8 +165,6 @@ export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpC
       if (limit) return { status: 400, error: limit };
       const personalRefusal = names.map((name) => personalHeaderRefusal(name, servers[name]!)).find(Boolean);
       if (personalRefusal) return { status: 400, ...personalRefusal };
-      const blocked = names.filter((name) => mcpPolicyRefusal(name, servers[name] as object));
-      if (blocked.length) return { status: 403, error: `${mcpPolicyRefusal(blocked[0]!, servers[blocked[0]!] as object)} Not approved: ${blocked.join(", ")}.`, code: "managed_policy" };
       persistMcpServers({ ...current, ...servers });
       for (const name of names) deps.teamConnections.serverAdded?.(name, servers[name]!);
       return announced({ status: 201, body: { ...mcpServerResponse(), added: names } });
@@ -200,10 +197,6 @@ export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpC
     setEnabled: (name, enabled) => write(() => {
       const found = stored(name);
       if (!found.existing) return found.result!;
-      if (enabled) {
-        const refusal = mcpPolicyRefusal(name, found.existing);
-        if (refusal) return { status: 403, error: refusal, code: "managed_policy" };
-      }
       persistMcpServers({ ...found.current, [name]: { ...found.existing, enabled } });
       if (enabled) appCatalog?.serverChanged(name);
       health?.changed(name);

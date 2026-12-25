@@ -6,6 +6,7 @@ import { Readable } from "node:stream";
 
 import type { RemoteMcpSpec } from "./contracts.ts";
 import { serverFetch } from "./safe-fetch.ts";
+import { isFixedBlockError } from "./safe-fetch.ts";
 
 export type McpHttpFailure = "network" | "status" | "protocol";
 
@@ -13,6 +14,8 @@ export class McpHttpError extends Error {
   readonly kind: McpHttpFailure;
   readonly status: number | undefined;
   readonly wwwAuthenticate: string | undefined;
+  /** The fixed blocks refused the address: it is internal and nobody released it (safe-fetch.ts). */
+  blocked = false;
 
   constructor(kind: McpHttpFailure, message: string, status?: number, wwwAuthenticate?: string) {
     super(message);
@@ -322,7 +325,9 @@ export class RemoteMcpClient {
       response = await this.fetchImpl(url, { method: "POST", headers, body: JSON.stringify(frame), signal });
     } catch (error) {
       if (signal.aborted) throw error;
-      throw new McpHttpError("network", "request failed");
+      const failure = new McpHttpError("network", "request failed");
+      failure.blocked = isFixedBlockError(error);
+      throw failure;
     }
     if (!response.ok) {
       drain(response);
