@@ -141,6 +141,13 @@ describe("a template's chat card", () => {
     expect(shown(draft)).not.toContain("We removed");
   });
 
+  // A routine seen only in summary is not exported (ADR 0027).
+  it("says how many routines of other people stayed out", () => {
+    expect(shown({ ...draft, leftOutRoutines: 2 })).toContain("2 routines of other people stayed out");
+    expect(shown({ ...draft, leftOutRoutines: 1 })).toContain("1 routine of another person stayed out");
+    expect(shown(draft)).not.toContain("stayed out");
+  });
+
   it("refuses to publish a template with a key in it, in one line", () => {
     const { container, unmount } = render({ ...draft, secret: true, status: "failed", error: "This template holds something that looks like a key or token." });
     try {

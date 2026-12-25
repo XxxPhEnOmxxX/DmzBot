@@ -24,7 +24,7 @@ describe("a bot of the responsible's group", () => {
 
   it("stays a member's copy: no audience list and no server alias", () => {
     const copy = memberBot({ id: "branch", visibility: ["someone@example.test"], vpsAlias: "box", threadId: "t-branch" }, set());
-    expect(copy).toMatchObject({ yourAccess: "edit" });
+    expect(copy).toMatchObject({ yourAccess: "edit", yourManage: true });
     expect(copy).not.toHaveProperty("visibility");
     expect(copy).not.toHaveProperty("vpsAlias");
   });
@@ -34,5 +34,13 @@ describe("a bot of the responsible's group", () => {
     expect(visible.level("branch")).toBe("edit");
     readBotResponsibilityWith((id) => bots.find((bot) => bot.id === id), () => false);
     expect([visible.bot("branch"), visible.level("branch")]).toEqual([false, "none"]);
+  });
+});
+
+describe("the mark of who manages the bot", () => {
+  it("is on the responsible's copy alone: not on another member's, nor for a bot outside the group", () => {
+    expect(memberBot({ id: "outside", threadId: "t-outside" }, set())).not.toHaveProperty("yourManage");
+    const other = new VisibleSet([{ ...bots[0]!, visibility: "everyone" }], [], { kind: "member", email: "bob@example.test", person: "p_bob" }, undefined, { person: "p_bob", of: () => undefined });
+    expect(memberBot({ id: "branch", threadId: "t-branch" }, other)).not.toHaveProperty("yourManage");
   });
 });

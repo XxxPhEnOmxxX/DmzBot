@@ -1,0 +1,137 @@
+// A bot's group on the screen (ADR 0014): the bots of one group on Settings → Groups, and the group of one bot in its
+// panel. Putting a bot in a group, or opening it to the subgroups, gives people its shared conversations, so both say so
+// and ask first. What may be moved comes from the server (`movable`), which also refuses the rest.
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DataList } from "@/components/DataList";
+import { Select } from "@/components/Select";
+import { SettingsGroup, SettingsRows } from "@/components/SettingsPrimitives";
+import { t } from "@/lib/i18n";
+import { loadOrg, orgErrorText, setBotUnit } from "@/lib/org-api";
+import { useCan } from "@/lib/use-permission";
+import type { OrgBot, OrgUnitView, OrgView } from "../../shared/org";
+
+const button = "ui-button ui-button-md rounded-full";
+
+/** One move at a time; `dialog` is the question asked before one that gives access. */
+function useBotMoves(onMoved: () => Promise<void>): { move(bot: OrgBot, unit: OrgUnitView | null, subgroups?: boolean): void; busy: boolean; error: string | null; dialog: ReactNode } {
+  const [asking, setAsking] = useState<{ bot: OrgBot; unit: OrgUnitView; subgroups?: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const send = async (bot: OrgBot, unitId: string | null, subgroups?: boolean) => {
+    setBusy(true);
+    setError(null);
+    const result = await setBotUnit(bot.id, unitId, subgroups);
+    if (result.ok) await onMoved(); else setError(orgErrorText(result.refusal));
+    setBusy(false);
+  };
+  return {
+    busy,
+    error,
+    move(bot, unit, subgroups) {
+      if (unit && (unit.id !== bot.unitId || (subgroups && !bot.subgroups))) setAsking({ bot, unit, subgroups });
+      else void send(bot, unit?.id ?? null, subgroups);
+    },
+    dialog: <ConfirmDialog open={asking !== null} tone="neutral"
+      title={t("org.bots.readTitle", { bot: asking?.bot.name ?? "", group: asking?.unit.name ?? "" })}
+      body={t("org.bots.readBody")} confirmLabel={t("org.bots.confirm")}
+      onCancel={() => setAsking(null)} onConfirm={() => { setAsking(null); void send(asking!.bot, asking!.unit.id, asking!.subgroups); }} />,
+  };
+}
+
+/** The bots of a group whoever reads manages; taking one out of every group is `bots.manage`'s alone. */
+export function GroupBots({ view, unit, onChanged }: { view: OrgView; unit: OrgUnitView; onChanged: () => Promise<void> }) {
+  const everyBot = useCan("bots.manage") === true;
+  const [adding, setAdding] = useState("");
+  const moves = useBotMoves(async () => { setAdding(""); await onChanged(); });
+  if (!unit.manages || !view.movable) return null;
+  const here = view.movable.filter((bot) => bot.unitId === unit.id), others = view.movable.filter((bot) => bot.unitId !== unit.id);
+  const picked = others.find((bot) => bot.id === adding);
+  return (
+    <SettingsGroup label={t("org.bots.title")} block="group-bots">
+      {moves.error && <p role="alert" className="px-4 text-[13px] text-danger">{moves.error}</p>}
+      <SettingsRows>
+        <DataList flush label={t("org.bots.title")} empty={t("org.bots.none")} rows={here.map((bot) => ({
+          id: bot.id,
+          title: bot.name,
+          meta: bot.subgroups ? t("org.bots.subgroupsToo") : "",
+          actions: everyBot && <button type="button" className={button} disabled={moves.busy} onClick={() => moves.move(bot, null)}>{t("org.remove", { name: bot.name })}</button>,
+        }))} />
+        {others.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+            <Select aria-label={t("org.bots.add")} value={adding} onChange={(event) => setAdding(event.target.value)}>
+              <option value="">{t("org.bots.add")}</option>
+              {others.map((bot) => <option key={bot.id} value={bot.id}>{bot.name}</option>)}
+            </Select>
+            <button type="button" className={button} disabled={moves.busy || !picked} onClick={() => moves.move(picked!, unit)}>{t("org.bots.confirm")}</button>
+          </div>
+        )}
+      </SettingsRows>
+      {moves.dialog}
+    </SettingsGroup>
+  );
+}
+
+/** The group of a bot about to be created, for who manages every bot; the caller puts it there once it exists. */
+export function NewBotGroup({ name, onChange }: { name: string; onChange: (unitId: string | null) => void }) {
+  const everyBot = useCan("bots.manage") === true;
+  const [view, setView] = useState<OrgView | null>(null);
+  const [chosen, setChosen] = useState("");
+  const [asking, setAsking] = useState<OrgUnitView | null>(null);
+  useEffect(() => {
+    if (everyBot) void loadOrg().then((result) => { if (result.ok) setView(result.data); });
+  }, [everyBot]);
+  const choices = view?.units.filter((unit) => unit.manages) ?? [];
+  if (!everyBot || !choices.length) return null;
+  const choose = (unitId: string) => { setChosen(unitId); onChange(unitId || null); };
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-3">
+      <span aria-hidden="true" className="text-[13px] text-ink">{t("org.bots.group")}</span>
+      <Select aria-label={t("org.bots.group")} value={chosen} onChange={(event) => {
+        const unit = choices.find((one) => one.id === event.target.value);
+        if (unit) setAsking(unit); else choose("");
+      }}>
+        <option value="">{t("org.bots.noGroup")}</option>
+        {choices.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
+      </Select>
+      <ConfirmDialog open={asking !== null} tone="neutral" layer="z-[80]"
+        title={t("org.bots.readTitle", { bot: name, group: asking?.name ?? "" })} body={t("org.bots.readBody")} confirmLabel={t("org.bots.confirm")}
+        onCancel={() => setAsking(null)} onConfirm={() => { choose(asking!.id); setAsking(null); }} />
+    </div>
+  );
+}
+
+/** The group of one bot, in its panel; nothing for a bot the person may not move, or where there are no groups. */
+export function BotGroup({ botId }: { botId: string }) {
+  const everyBot = useCan("bots.manage") === true;
+  const [view, setView] = useState<OrgView | null>(null);
+  const load = useCallback(async () => {
+    const result = await loadOrg();
+    if (result.ok) setView(result.data);
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  const moves = useBotMoves(load);
+  const bot = view?.movable?.find((one) => one.id === botId);
+  const choices = view?.units.filter((unit) => unit.manages) ?? [];
+  if (!bot || !choices.length) return null;
+  const current = view!.units.find((unit) => unit.id === bot.unitId);
+  return (
+    <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-hairline/40 bg-card p-4" data-bot-group>
+      <span aria-hidden="true" className="text-[13px] font-medium text-ink">{t("org.bots.group")}</span>
+      <Select variant="field" size="md" className="w-full" aria-label={t("org.bots.group")} value={bot.unitId ?? ""} disabled={moves.busy}
+        onChange={(event) => moves.move(bot, choices.find((unit) => unit.id === event.target.value) ?? null)}>
+        {(everyBot || !bot.unitId) && <option value="">{t("org.bots.noGroup")}</option>}
+        {choices.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
+      </Select>
+      {current && view!.units.some((unit) => unit.parentId === current.id) && (
+        <label className="flex min-h-11 items-center gap-2 text-[13px] text-ink sm:min-h-7">
+          <input type="checkbox" checked={bot.subgroups === true} disabled={moves.busy} onChange={(event) => moves.move(bot, current, event.target.checked)} />
+          {t("org.bots.subgroups")}
+        </label>
+      )}
+      {moves.error && <p role="alert" className="text-[12px] text-danger">{moves.error}</p>}
+      {moves.dialog}
+    </div>
+  );
+}
