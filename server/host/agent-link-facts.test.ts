@@ -15,14 +15,14 @@ const bots: Record<string, object> = {
 const facts = linkFacts({ people, bot: (id) => bots[id] as never });
 
 describe("what the link rules learn from the server", () => {
-  it("holds a release only of the apps the person has to read, never a class or files", () => {
+  it("holds a release only of the apps the person has to read, never a class", () => {
     const holding = linkFacts({ people, bot: (id) => bots[id] as never, appHeld: (key, app) => key === everyone[0]!.key && app === "googlecalendar" });
     expect(holding.holds("ana", {})).toBe(true);
     expect(holding.holds("ana", { sources: ["app:googlecalendar"] })).toBe(true);
     expect(holding.holds("gina", { sources: ["app:googlecalendar"] })).toBe(false);
     expect(holding.holds("gina", { sources: ["memory"] }), "memory needs no connection").toBe(true);
     expect(holding.holds("gina", { sources: ["app:googlecalendar", "memory"] })).toBe(false);
-    for (const released of [{ sources: ["app:gmail"] }, { sources: ["app:slack"] }, { classes: ["write" as const] }, { files: true as const }]) expect(holding.holds("ana", released)).toBe(false);
+    for (const released of [{ sources: ["app:gmail"] }, { sources: ["app:slack"] }, { classes: ["write" as const] }]) expect(holding.holds("ana", released)).toBe(false);
     expect(facts.holds("ana", { sources: ["app:googlecalendar"] })).toBe(false);
   });
 
@@ -33,7 +33,7 @@ describe("what the link rules learn from the server", () => {
     expect(holding.holds("gina", writes), "no Gmail of their own").toBe(false);
     for (const released of [
       { ...writes, recipients: undefined }, { ...writes, sources: undefined }, { ...writes, sources: ["memory"] },
-      { ...writes, classes: ["delete" as const] }, { ...writes, classes: undefined }, { ...writes, files: true as const },
+      { ...writes, classes: ["delete" as const] }, { ...writes, classes: undefined },
       { ...writes, recipients: ["carla@xn--p1ai.com"] }, { ...writes, recipients: Array.from({ length: 11 }, (_, n) => `p${n}@example.com`) },
     ]) expect(holding.holds("ana", released), JSON.stringify(released)).toBe(false);
   });
