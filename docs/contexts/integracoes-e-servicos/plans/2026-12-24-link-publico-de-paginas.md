@@ -115,7 +115,11 @@ Detalha a spec aprovada; não decide nada novo. O que depende de decisão está 
 
 **O que não muda:** o caminho com pessoa (pedido, prévia, confirmação); `page_links` em turno sem pessoa (só listar, tirar, desligar); Auditoria sem token nem endereço; a leitura anônima.
 
-**Pendente (Q837): rotina que republica página cujo link "atualizar sozinho" uma pessoa confirmou.** Hoje qualquer republicação leva o conteúdo ao link enquanto quem confirmou tiver `publish.create` (`publisher.ts`, `links.refresh`), e a pasta "ao vivo" republica sozinha em até um minuto, sem chamada de ferramenta. A spec diz que atualizar não pede confirmação com "ao vivo" aprovado, e também que turno sem pessoa sem permissão no mandato não publica. Opções, sem escolha:
+**Pendente (Q837): rotina que republica página cujo link "atualizar sozinho" uma pessoa confirmou.** Hoje qualquer republicação leva o conteúdo ao link enquanto quem confirmou tiver `publish.create` (`publisher.ts`, `links.refresh`), e a pasta "ao vivo" republica sozinha em até um minuto, sem chamada de ferramenta. A spec diz que atualizar não pede confirmação com "ao vivo" aprovado, e também que turno sem pessoa sem permissão no mandato não publica.
+
+**Com a [ADR 0022](../../../architecture/decisions/0022-conteudo-de-fora.md).** Turno com pessoa em conversa marcada: `publish_page` já espera cartão (`server/host/held-actions.ts`, `pages/publish`), que hoje não diz que o link público acompanha. Ficam sem porta a pasta "ao vivo" (republica por relógio, sem chamada) e a rotina (nessa rota não há consulta ao mandato, e a classe é "Gravar e alterar", não "Enviar e pagar"). Na gravação da pasta não há como saber qual turno escreveu; só dá para aproximar (alguma conversa marcada do bot alcança a pasta), e a marca só sai com "Começar do zero".
+
+Opções, sem escolha:
 
 - **a) Vale o "atualizar sozinho".** Nada muda no servidor. A confirmação da pessoa já é a autorização prévia; o que uma rotina ou um turno que leu conteúdo de fora gravar na página vai para fora.
 - **b) Rotina só atualiza o público com a página no mandato dela.** A página interna atualiza; o link fica na versão anterior. Exige saber a origem de cada mudança, e a pasta "ao vivo" não diz quem gravou: nela, ou o link deixa de acompanhar, ou o caso fica como em (a).
@@ -125,15 +129,15 @@ Detalha a spec aprovada; não decide nada novo. O que depende de decisão está 
 
 **Problema.** `deploy/caddy/Caddyfile.template` aplica `import waf On` a `/p/`. Quando uma regra casa, o WAF pode escrever a URI, com o token, no log do Caddy. Não conferido: o `caddy` desta VM (2.6.2) não tem o módulo do WAF.
 
-**Depende de:** nada no código. Precisa do Caddy de `deploy/caddy/Dockerfile`; se construí-lo exigir baixar pacote, pedir ao Chefe antes.
+**Depende de:** nada no código. Construir a imagem de `deploy/caddy/Dockerfile` baixa pacotes e **não está autorizado**: a fatia prova o que dá sem o módulo do WAF.
 
-**O que muda:** `deploy/caddy/Caddyfile.template` (troca de `/p/<token>/` por `/p/<redigido>/` no log) e `scripts/testing/deploy-caddyfile.test.ts`.
+**O que muda:** `deploy/caddy/Caddyfile.template` (formato do log e filtro que troca `/p/<token>/` por `/p/<redigido>/`) e `scripts/testing/deploy-caddyfile.test.ts`.
 
-**Teste vermelho primeiro:** um pedido a `/p/<token>/` que casa uma regra deixa o token no log do Caddy. Se não deixar, a fatia termina aqui: registrar a prova e retirar a pendência do registro.
+**Teste vermelho primeiro:** o filtro do modelo, aplicado a uma entrada de log de mentira com o token na mensagem e na URI, deixa o token passar (hoje não há filtro).
 
-**Critério de aceite:** o mesmo pedido continua bloqueado (403), o log não tem o token em nenhum campo (mensagem, URI do acesso, auditoria do Coraza), e um pedido limpo ao link responde 200.
+**Critério de aceite:** nenhuma das entradas de mentira sai com o token, o resto da entrada fica, e o Caddyfile gerado mantém as regras e o modo do WAF. **Não provado, pede ambiente com a imagem de deploy:** o que o WAF escreve de fato, em que campo, se o filtro o alcança, e se o pedido continua bloqueado (403). A pendência do registro fica aberta até essa prova.
 
-**O que não muda:** as regras e o modo do WAF em `/p/` e nas outras rotas; o limite por IP; o servidor. Se o filtro de log não alcançar a mensagem do WAF (não conferido na documentação), afrouxar o WAF em `/p/` é decisão nova: perguntar, não fazer.
+**O que não muda:** as regras e o modo do WAF em `/p/` e nas outras rotas; o limite por IP; o servidor. Se o filtro não alcançar a mensagem do WAF, afrouxar o WAF em `/p/` é decisão nova: perguntar, não fazer.
 
 ### F7 — Fechamento
 
