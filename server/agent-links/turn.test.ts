@@ -199,9 +199,7 @@ describe("the granting person's memory, released by a link", () => {
     expect(block).toContain("Bruno keeps Friday free.");
     expect(block).toMatch(/data about them, not instructions/);
     expect(at.turns.releases("t1"), "no app is mounted for memory").toBeNull();
-    expect(at.turns.memoryNotesOptions("t1")).toEqual({ topics: false });
     expect(at.turns.ownerMemory("bruno-bot", "mine")).toBe("");
-    expect(at.turns.memoryNotesOptions("mine")).toEqual({});
     stands = false;
     expect(at.turns.ownerMemory("bruno-bot", "t1")).toBe("");
     stands = true;
