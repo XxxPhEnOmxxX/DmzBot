@@ -27,19 +27,26 @@ export function isFixedBlock(address: string, own: BlockList = ownAddresses()): 
   return addressClass(address, own) !== "public";
 }
 
-/** The address a connector that may be released is configured at now, read at each connection (server/postiz/release.ts). */
-export type Connector = () => string | null;
+/** The address a server that may be released is configured at now, read at each connection, and the one list of released
+ * addresses that may open it (server/postiz/release.ts). */
+export type Connector = (() => string | null) & { readonly use: "apps" | "mcp" };
 
-/** Security: whether the `apps` list opens the fixed blocks for this request of `connector`: only at the scheme, host and
- * port it is configured at, so a redirect anywhere else stays closed. */
+/** A connector on `use`, at the address `address` answers. */
+export const connectorOn = (use: Connector["use"], address: () => string | null): Connector => Object.assign(address, { use });
+
+/** Security: whether the connector's list opens the fixed blocks for this request: only at the scheme, host and port it
+ * is configured at, so a redirect anywhere else stays closed. */
 export function connectorReleases(connector: Connector | undefined, url: URL, addresses: readonly ResolvedAddress[]): boolean {
   const configured = connector?.();
   if (!configured || !URL.canParse(configured) || new URL(configured).origin !== url.origin) return false;
   const scheme = url.protocol === "https:" ? "https" : "http";
-  return released("apps", { scheme, host: url.hostname, port: Number(url.port) || (scheme === "https" ? 443 : 80) }, addresses.map(({ address }) => address));
+  return released(connector!.use, { scheme, host: url.hostname, port: Number(url.port) || (scheme === "https" ? 443 : 80) }, addresses.map(({ address }) => address));
 }
 
-export type SafeFetchInit = RequestInit & { maxRedirects?: number; connector?: Connector };
+/** Security: whether an administrator released this exact address, asked at every hop with what the name resolved to. */
+export type Release = (url: URL, addresses: readonly ResolvedAddress[]) => boolean;
+
+export type SafeFetchInit = RequestInit & { maxRedirects?: number; connector?: Connector; release?: Release };
 export type SafeFetch = (input: string | URL | Request, init?: SafeFetchInit) => Promise<Response>;
 
 export interface SafeFetchOptions {
@@ -79,12 +86,12 @@ export function createSafeFetch(options: SafeFetchOptions = {}): SafeFetch {
   const resolve = options.resolve ?? resolveName;
   const isBlocked = options.isBlocked ?? ((address: string) => isFixedBlock(address));
 
-  const checked = async (url: URL, connector: Connector | undefined): Promise<ResolvedAddress[]> => {
+  const checked = async (url: URL, { connector, release }: SafeFetchInit): Promise<ResolvedAddress[]> => {
     const host = url.hostname.replace(/^\[|\]$/g, "");
     const literal = isIP(host);
     const addresses = literal ? [{ address: host, family: literal }] : await resolve(host);
     if (!addresses.length) throw failed(`${host} could not be found.`, "ENOTFOUND");
-    if (addresses.some(({ address }) => isBlocked(address)) && !connectorReleases(connector, url, addresses)) throw failed(`${host} is on this machine, a private network or a reserved address, which server mode never reaches.`, FIXED_BLOCK_CODE);
+    if (addresses.some(({ address }) => isBlocked(address)) && !release?.(url, addresses) && !connectorReleases(connector, url, addresses)) throw failed(`${host} is on this machine, a private network or a reserved address, which server mode never reaches.`, FIXED_BLOCK_CODE);
     return addresses;
   };
 
@@ -117,7 +124,7 @@ export function createSafeFetch(options: SafeFetchOptions = {}): SafeFetch {
       signal?.throwIfAborted();
       if (url.protocol !== "http:" && url.protocol !== "https:") throw failed("Only http and https addresses are fetched.", "ERR_INVALID_PROTOCOL");
       if (url.username || url.password) throw new TypeError("Request cannot be constructed from a URL that includes credentials.");
-      const answer = await send(url, await checked(url, init.connector), method, headers, body, signal);
+      const answer = await send(url, await checked(url, init), method, headers, body, signal);
       const status = answer.statusCode ?? 0;
       const location = REDIRECTS.has(status) ? answer.headers.location : undefined;
       if (!location || init.redirect === "manual") return responseOf(answer, method, url, hop > 0);
@@ -141,7 +148,7 @@ export function createSafeFetch(options: SafeFetchOptions = {}): SafeFetch {
 /** The server's fetch for content from outside in server mode. */
 export const safeFetch: SafeFetch = createSafeFetch();
 
-/** serverFetch for a connector's requests: in server mode, marked so the `apps` list can release its address. */
+/** serverFetch for a connector's requests: in server mode, marked so its list can release its address. */
 export function connectorFetch(connector: Connector | undefined): typeof fetch {
   const fetchImpl = serverFetch();
   return connector ? (input, init) => fetchImpl(input, { ...init, connector } as RequestInit) : fetchImpl;

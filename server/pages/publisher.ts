@@ -1,9 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { PAGE_ID, type PublishedPageCard, type PublishedPageVisibility } from "../../shared/published-page.ts";
+import { PAGE_ID, type PublishedPageCard } from "../../shared/published-page.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
 import { PageBundleError, pageSignature, pageSource, readPageBundle, skippedNote, stillReadable, type PageBundle } from "./bundle.ts";
 import { liveFiles } from "./live.ts";
-import type { PagesCall, PagesClient, PagesFailure, PageUsage } from "./client.ts";
 import type { PublishedPageFiles } from "./owner-files.ts";
 import type { PublicLinks } from "./public-links.ts";
 import type { PagesStore } from "./store.ts";
@@ -13,6 +12,12 @@ export interface PageOutcome { status: number; text: string; card?: PublishedPag
 
 /** Who is asking about a page already published: a page answers only to its own person, and to its own bot when a bot asks. */
 export interface PageScope { person?: string; botId?: string }
+
+/** A bot's tool call: nothing changes once its turn has ended or its request is gone. */
+export interface PagesCall {
+  assertActive?: () => void;
+  signal?: AbortSignal;
+}
 
 export interface PublishInput {
   /** Whom the page is published for (ADR 0012's actor, or the signed-in person). */
@@ -28,12 +33,9 @@ export interface PublishInput {
   /** Puts a card in the conversation the tool was called from; its message id, or null when the conversation is gone. A live
    * card comes with the files published, so it can show the page itself. */
   post: (text: string, card: PublishedPageCard, bundle?: PageBundle) => string | null;
-  /** The bot's tool call: nothing is sent to the pages service once its turn has ended or its request is gone. */
   call?: PagesCall;
   /** Publish it again by itself whenever its folder changes; kept as it was for a page published before when omitted. */
   live?: boolean;
-  /** Who may open it; kept as it was for a page published before when omitted, and the owner alone for a new page. */
-  visibility?: PublishedPageVisibility;
 }
 
 const reaches = (record: { botId: string; person?: string }, scope: PageScope) =>
@@ -43,34 +45,24 @@ const NOT_THEIRS: PageOutcome = { status: 404, text: "There is no page of yours 
 const TITLE_MAX = 200;
 const TITLE_REQUIRED: PageOutcome = { status: 400, text: "title is required: a short name for the page." };
 const pageTitle = (raw: string) => redactSecretsInText(raw.trim()).slice(0, TITLE_MAX);
-const usageWords = (usage: PageUsage) => `${usage.pages} of ${usage.limit} pages`;
 
 /** The message text every client shows, the card's own words for one that doesn't draw it. */
 export function cardText(card: PublishedPageCard): string {
-  if (card.state === "limit") return card.message ?? "This account's pages are used up.";
   if (card.state === "unpublished") return `Unpublished “${card.title}”. Its link no longer opens.`;
-  if (card.uncertain) return `“${card.title}” may be live: ${card.url}. Unpublish it to remove it.`;
-  if (card.visibility === "owner") return `“${card.title}” is published for you: ${card.url}. Only you can open it.`;
-  return `Published “${card.title}”: ${card.url}${card.usage ? ` (${usageWords(card.usage)})` : ""}`;
+  return `“${card.title}” is published for you: ${card.url}. Only you can open it.`;
 }
 
 /** A publish, with the folder's fingerprint when a live republish took it before reading the files. */
-type LivePublish = Pick<PublishInput, "botId" | "threadId" | "title" | "pageId" | "post" | "call" | "live" | "visibility" | "person"> & { signature?: string | null; refresh?: true };
+type LivePublish = Pick<PublishInput, "botId" | "threadId" | "title" | "pageId" | "post" | "call" | "live" | "person"> & { signature?: string | null; refresh?: true };
 
-// The "public" branch below (the pages Worker: upload, plan limit, uncertain upload, the public/owner switch) is dead in
-// production: no caller passes "public" (the routes refuse it) and the server holds no Worker credential. It stays, and
-// client.ts with it, until its removal is approved as a change of its own. A page without an account is read through
-// public-links.ts instead.
-
-/** Owner-only pages are kept on this server, under the owner's sign-in, instead of being uploaded to the pages Worker. */
-const ownerPageId = () => randomBytes(16).toString("hex");
+/** A page is kept on this server and opened under its person's sign-in; someone without an account reads it only through
+ * its public link (public-links.ts). */
+const newPageId = () => randomBytes(16).toString("hex");
 
 /** A live page is published again at most this often, however often its folder changes. */
 const LIVE_MIN_MS = 60_000;
 /** A live page whose folder can't be published as it is (no index.html, over a limit) waits this long before another try. */
 const LIVE_BROKEN_MS = 10 * 60_000;
-
-const failureStatus: Record<PagesFailure["reason"], number> = { limit: 402, rate_limited: 429, gone: 410, refused: 400, unavailable: 503 };
 
 /** The call's turn has ended (Stop, or it settled): nothing local changes. A card's own buttons have no call and always run. */
 function stopped(call: PagesCall | undefined): PageOutcome | null {
@@ -79,11 +71,10 @@ function stopped(call: PagesCall | undefined): PageOutcome | null {
 }
 
 export function createPagePublisher(deps: {
-  client: PagesClient;
   store: PagesStore;
-  /** The owner-only pages' files, kept on this server. */
+  /** The pages' files, kept on this server. */
   files: PublishedPageFiles;
-  /** The address this server answers at, which an owner-only page's link names; a path alone when there is none. */
+  /** The address this server answers at, which a page's link names; a path alone when there is none. */
   pageOrigin?: () => string | null;
   /** Re-draws a card already in a conversation (an unpublished page's). */
   patch: (threadId: string, messageId: string, text: string, card: PublishedPageCard) => void;
@@ -94,9 +85,7 @@ export function createPagePublisher(deps: {
   /** The pages' public links: an approved "live" one follows each publish, and unpublishing a page kills its link. */
   links?: Pick<PublicLinks, "refresh" | "revoke">;
 }) {
-  const { client, store } = deps;
-  // A conversation shows the plan's limit card once: asked again there, the bot is told and passes it on in words.
-  const limitShown = new Set<string>();
+  const { store } = deps;
 
   // One publish at a time per bot and source, so two at once can't both find no page and each create one; an update also
   // queues on its page. An unpublish waits for both, so an update's late answer can't bring back its record. Always the
@@ -112,12 +101,12 @@ export function createPagePublisher(deps: {
     return run;
   };
 
-  const markUnpublished = (pageId: string, usage: PageUsage | null): PublishedPageCard | null => {
-    deps.links?.revoke(pageId);
+  const markUnpublished = (pageId: string, by?: string): PublishedPageCard | null => {
+    deps.links?.revoke(pageId, by);
     const record = store.forget(pageId);
     if (!record) return null;
     const card: PublishedPageCard = { state: "unpublished", title: record.title, pageId, url: record.url,
-      ...(record.visibility ? { visibility: record.visibility } : {}), ...(usage ? { usage } : {}) };
+      ...(record.visibility ? { visibility: record.visibility } : {}) };
     for (const shown of record.cards) {
       try { deps.patch(shown.threadId, shown.messageId, cardText(card), card); } catch { /* A conversation deleted since keeps nothing to re-draw. */ }
     }
@@ -144,11 +133,11 @@ export function createPagePublisher(deps: {
 
     /** A page built here rather than read from a folder (a chat page the person publishes from the preview); `source`
      * keeps its link across publishes. */
-    async publishFiles(input: Pick<PublishInput, "botId" | "threadId" | "title" | "pageId" | "post" | "visibility" | "person"> & { source: string; files: PageBundle["files"] }): Promise<PageOutcome> {
-      // The card's link may be another person's: this one then gets a link of their own.
+    async publishFiles(input: Pick<PublishInput, "botId" | "threadId" | "title" | "pageId" | "post" | "person"> & { source: string; files: PageBundle["files"] }): Promise<PageOutcome> {
+      // The card's link may be another person's, or of a page since taken down: this one then gets a link of its own.
       const held = input.pageId ? store.get(input.pageId) : null;
       const { pageId, ...fresh } = input;
-      return publishBundle(held && !reaches(held, input) ? fresh : { ...fresh, ...(pageId ? { pageId } : {}) }, { source: input.source, files: input.files, bytes: input.files.reduce((sum, file) => sum + file.data.byteLength, 0), skipped: [] });
+      return publishBundle(held && reaches(held, input) ? { ...fresh, pageId } : fresh, { source: input.source, files: input.files, bytes: input.files.reduce((sum, file) => sum + file.data.byteLength, 0), skipped: [] });
     },
 
   };
@@ -167,143 +156,47 @@ export function createPagePublisher(deps: {
     if (!title) return TITLE_REQUIRED;
     // A republish that waited its turn behind an unpublish, or a publish that turned live off, is no longer wanted.
     if (input.refresh && !(input.pageId && store.get(input.pageId)?.live)) return { status: 409, text: "The page is no longer live." };
+    // An id the caller names must be of a page there is: nothing is saved under an id someone chose.
+    if (input.pageId && !store.get(input.pageId)) return NOT_THEIRS;
     const remembered = target ? store.get(target) : null;
     // A live republish is the server's own: it keeps the page's person and names no other.
     if (remembered && !input.refresh && !reaches(remembered, input)) return NOT_THEIRS;
-    // A record without the field is a Worker page's: it lives in the public file.
-    const visibility = input.visibility ?? (remembered ? remembered.visibility ?? "public" : "owner");
     const live = input.live ?? remembered?.live === true;
     const signature = live ? input.signature ?? null : null;
     const files = live ? liveFiles(bundle.files) : bundle.files;
-    const ownerUrl = (pageId: string) => `${(deps.pageOrigin?.() ?? "").replace(/\/+$/, "")}/api/published-pages/${pageId}/`;
-    // A page whose link moved (a visibility switch, or a public page that was replaced) updates every card that shows it.
-    const patchOtherCards = (card: PublishedPageCard, messageId: string | null) => {
-      for (const shown of remembered?.cards ?? []) {
-        if (shown.threadId === input.threadId && shown.messageId === messageId) continue;
-        try { deps.patch(shown.threadId, shown.messageId, cardText(card), card); } catch { /* A conversation deleted since keeps nothing to re-draw. */ }
-      }
-    };
-    if (visibility === "owner") {
-      const pageId = target ?? ownerPageId(), url = ownerUrl(pageId);
-      const halted = stopped(input.call);
-      if (halted) return halted;
-      try {
-        deps.files.save(pageId, files);
-      } catch {
-        return { status: 500, text: "The page couldn't be saved on this server. Check that its data folder has room, then ask again." };
-      }
-      // A public page becomes owner-only only once its public copy is gone; until then the request is refused and the page
-      // stays as it was. An explicit page id may name a public page another device published, which this server has no
-      // record of: its public copy is taken down too, or the request is refused.
-      if (remembered ? remembered.visibility !== "owner" : target !== undefined) {
-        let taken: Awaited<ReturnType<PagesClient["unpublish"]>>;
-        try {
-          taken = await client.unpublish(remembered?.pageId ?? target!, input.call);
-        } catch (error) {
-          deps.files.remove(pageId);
-          throw error;
-        }
-        if (!taken.ok && taken.reason !== "gone") {
-          deps.files.remove(pageId);
-          return { status: failureStatus[taken.reason], text: `The page could not be made owner-only: ${taken.message}` };
-        }
-        if (remembered) store.forgetPublic(remembered.pageId);
-      }
-      const card: PublishedPageCard = { state: "live", title, pageId, url, visibility: "owner" };
-      const messageId = input.post(cardText(card), card, bundle);
-      store.published({ pageId, url, title, botId: remembered?.botId ?? input.botId, source: bundle.source, person: input.person,
-        ...(remembered && remembered.visibility !== "owner" ? { earlierCards: remembered.cards } : {}),
-        card: messageId ? { threadId: input.threadId, messageId } : null, visibility: "owner", live, signature });
-      deps.links?.refresh(pageId);
-      if (remembered?.pageId !== pageId || remembered?.visibility !== "owner") patchOtherCards(card, messageId);
-      const updated = Boolean(target) && remembered?.visibility === "owner";
-      const lines = [
-        updated ? `Updated “${title}” at the same link: ${url}` : `Published “${title}” for you only: ${url}`,
-        "Only you can open it, on a device signed in to this server; anyone else who asks finds nothing. It is not on the public web and doesn't use this account's page limit.",
-        "A card with the link, Copy link and Unpublish is in the chat. Publishing the same file or folder again updates this same link.",
-        ...(live ? ["It is live: when a file in its folder changes, it is published again by itself (at most once a minute)."] : []),
-        skippedNote(bundle.skipped),
-      ];
-      return { status: 200, text: lines.filter(Boolean).join("\n"), card };
+    const pageId = remembered?.pageId ?? newPageId();
+    const url = `${(deps.pageOrigin?.() ?? "").replace(/\/+$/, "")}/api/published-pages/${pageId}/`;
+    const halted = stopped(input.call);
+    if (halted) return halted;
+    try {
+      deps.files.save(pageId, files);
+    } catch {
+      return { status: 500, text: "The page couldn't be saved on this server. Check that its data folder has room, then ask again." };
     }
-    // A page that may be public is recorded before its upload, so it can always be taken down. Its old fingerprint
-    // stays, so a live page whose upload is uncertain is published again.
-    const uncertainRecord = (page: { pageId: string; url: string }, card: { threadId: string; messageId: string } | null) => store.published({
-      ...page, title, botId: remembered?.botId ?? input.botId, source: bundle.source, person: input.person, card, uncertain: true, live, signature: remembered?.signature ?? null });
-    let pending: string | undefined;
-    const beforeUpload = (page: { pageId: string; url: string }) => {
-      if (store.get(page.pageId)) return;
-      uncertainRecord(page, null);
-      pending = page.pageId;
-    };
-    // An owner-only page's id means nothing to the pages Worker: it is a public page from here on, with a new link.
-    const remoteTarget = remembered?.visibility === "owner" ? undefined : target;
-    let result = await client.publish({ title, files, ...(remoteTarget ? { pageId: remoteTarget } : {}), beforeUpload }, input.call);
-    // The page this folder was published to before is gone (unpublished, or taken down): it gets a new link.
-    if (!result.ok && result.reason === "gone" && !input.pageId && remoteTarget) {
-      store.forget(remoteTarget);
-      result = await client.publish({ title, files, beforeUpload }, input.call);
-    }
-    if (!result.ok) {
-      if (result.uncertain) {
-        const card: PublishedPageCard = { state: "live", title, ...result.uncertain, uncertain: true };
-        const messageId = input.post(cardText(card), card);
-        uncertainRecord(result.uncertain, messageId ? { threadId: input.threadId, messageId } : null);
-        return { status: failureStatus[result.reason], text: cardText(card), card };
-      }
-      if (pending) store.forget(pending);
-      if (result.reason === "limit") {
-        const card: PublishedPageCard = { state: "limit", title, message: result.message, ...(result.usage ? { usage: result.usage } : {}), ...(result.upgrade ? { upgrade: true } : {}),
-          ...(result.plan ? { plan: result.plan } : {}) };
-        if (limitShown.has(input.threadId)) return { status: 402, text: `${result.message} This conversation already shows it: give the person the file instead, in one sentence, and do not publish again.`, card };
-        limitShown.add(input.threadId);
-        if (limitShown.size > 500) limitShown.delete(limitShown.values().next().value!);
-        input.post(cardText(card), card);
-        return { status: 402, text: `${result.message} Tell the person this in your reply.`, card };
-      }
-      return { status: failureStatus[result.reason], text: result.message };
-    }
-    const card: PublishedPageCard = { state: "live", title, pageId: result.pageId, url: result.url, usage: result.usage };
+    const card: PublishedPageCard = { state: "live", title, pageId, url, visibility: "owner" };
     const messageId = input.post(cardText(card), card, bundle);
-    const moved = remembered && (remembered.visibility === "owner" || remembered.pageId !== result.pageId);
-    store.published({ pageId: result.pageId, url: result.url, title, botId: remembered?.botId ?? input.botId, source: bundle.source, person: input.person,
-      ...(moved ? { earlierCards: remembered.cards } : {}),
-      card: messageId ? { threadId: input.threadId, messageId } : null, live, signature });
-    // The local copy of a page that was owner-only is gone now that the public page is live.
-    if (remembered?.visibility === "owner" && target) {
-      deps.files.remove(target);
-      store.forgetOwner(target);
-    }
-    if (moved) patchOtherCards(card, messageId);
-    const updated = Boolean(target) && result.pageId === target;
+    store.published({ pageId, url, title, botId: remembered?.botId ?? input.botId, source: bundle.source, person: input.person,
+      card: messageId ? { threadId: input.threadId, messageId } : null, visibility: "owner", live, signature });
+    deps.links?.refresh(pageId);
     const lines = [
-      updated ? `Updated “${title}” at the same link: ${result.url}` : `Published “${title}” at ${result.url}`,
-      `Page id ${result.pageId}. This account now has ${usageWords(result.usage)}.`,
+      remembered ? `Updated “${title}” at the same link: ${url}` : `Published “${title}” for you only: ${url}`,
+      "Only you can open it, on a device signed in to this server; anyone else who asks finds nothing. It is not on the public web.",
       "A card with the link, Copy link and Unpublish is in the chat. Publishing the same file or folder again updates this same link.",
-      ...(live ? ["It is live: when a file in its folder changes, it is published again by itself (at most once a minute) and open copies reload."] : []),
-      ...(result.badge ? ["Free pages carry a small “Made with DmzBot” badge."] : []),
+      ...(live ? ["It is live: when a file in its folder changes, it is published again by itself (at most once a minute)."] : []),
       skippedNote(bundle.skipped),
     ];
     return { status: 200, text: lines.filter(Boolean).join("\n"), card };
   }
 
-  async function unpublishNow(pageId: string, call: PagesCall | undefined, scope?: PageScope): Promise<PageOutcome> {
+  async function unpublishNow(pageId: string, call: PagesCall | undefined, scope?: PageScope, by = scope?.person): Promise<PageOutcome> {
     const record = store.get(pageId);
-    if (scope && (record ? !reaches(record, scope) : deps.files.has(pageId))) return NOT_THEIRS;
-    if (record?.visibility === "owner" || (!record && deps.files.has(pageId))) {
-      const halted = stopped(call);
-      if (halted) return halted;
-      deps.files.remove(pageId);
-      const card = markUnpublished(pageId, null)
-        ?? { state: "unpublished" as const, title: pageId, pageId, visibility: "owner" as const };
-      return { status: 200, text: `Unpublished${record ? ` “${record.title}”` : ""}. Its link no longer opens.`, card };
-    }
-    const title = record?.title;
-    const result = await client.unpublish(pageId, call);
-    if (!result.ok && result.reason !== "gone") return { status: failureStatus[result.reason], text: result.message };
-    const card = markUnpublished(pageId, result.ok ? result.usage : null)
-      ?? { state: "unpublished" as const, title: title ?? pageId, pageId, ...(result.ok && result.usage ? { usage: result.usage } : {}) };
-    return { status: 200, text: result.ok ? `Unpublished${title ? ` “${title}”` : ""}. Its link no longer opens.` : "That page was already taken down.", card };
+    // Files with no record are still this server's to remove, though nobody's to claim.
+    if (scope ? !record || !reaches(record, scope) : !record && !deps.files.has(pageId)) return NOT_THEIRS;
+    const halted = stopped(call);
+    if (halted) return halted;
+    deps.files.remove(pageId);
+    const card = markUnpublished(pageId, by) ?? { state: "unpublished" as const, title: pageId, pageId, visibility: "owner" as const };
+    return { status: 200, text: `Unpublished${record ? ` “${record.title}”` : ""}. Its link no longer opens.`, card };
   }
 
   // When each live page may next be tried: one that fails to publish waits as long as one that changed, and one whose
@@ -344,8 +237,6 @@ export function createPagePublisher(deps: {
           if (deps.paused?.()) { nextTry.delete(record.pageId); break; }
           const outcome = await publishBundle({ botId: record.botId, threadId: "", title: record.title, pageId: record.pageId, post: () => null, live: true, signature, refresh: true }, bundle);
           if (outcome.status === 200) changed++;
-          // Taken down elsewhere: its cards say so, and it stops being published.
-          else if (outcome.status === 410) markUnpublished(record.pageId, null);
         }
       } catch (error) {
         console.error("pages: live page refresh failed", error);
@@ -357,10 +248,12 @@ export function createPagePublisher(deps: {
 
     /** Takes a page down, by its id or the file or folder it came from (with the bot's folders). `scope` is whoever asks;
      * absent, the caller has decided for itself who may (the Published apps page). */
-    async unpublish(input: { pageId?: string; path?: string; botId?: string; roots?: readonly string[]; scope?: PageScope; call?: PagesCall }): Promise<PageOutcome> {
+    async unpublish(input: { pageId?: string; path?: string; botId?: string; roots?: readonly string[]; scope?: PageScope; call?: PagesCall;
+      /** Who clicked, when the caller decided for itself who may. */
+      by?: string }): Promise<PageOutcome> {
       const pageId = input.pageId;
       if (pageId !== undefined && !PAGE_ID.test(pageId)) return { status: 400, text: "page_id must be the id of a page you published, from its link." };
-      const takeDown = (id: string) => serially(pageKey(id), () => unpublishNow(id, input.call, input.scope));
+      const takeDown = (id: string) => serially(pageKey(id), () => unpublishNow(id, input.call, input.scope, input.by ?? input.scope?.person));
       if (!pageId && input.path && input.botId && input.roots) {
         const botId = input.botId;
         const notFound: PageOutcome = { status: 404, text: `No page was published from ${input.path}. Pass the page_id from its link instead.` };

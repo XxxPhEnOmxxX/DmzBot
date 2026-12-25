@@ -7,7 +7,6 @@ import {
   PERMISSIONS,
   PERMISSION_GROUPS,
   TOKEN_PERMISSIONS,
-  effectivePermissions,
   holdsAll,
   isAdministrative,
   permissionSchema,
@@ -45,16 +44,6 @@ describe("permission catalog", () => {
     expect(holdsAll(new Set<Permission>(["people.manage"]), ["people.manage"])).toBe(true);
     expect(holdsAll(new Set<Permission>(["people.manage"]), ["people.manage", "audit.view"])).toBe(false);
     expect(holdsAll(new Set<Permission>(), [])).toBe(true);
-  });
-
-  it("takes away what waits for per-person data when bots.manage is missing, and leaves a member their own connections and bots", () => {
-    const held = new Set<Permission>(PERMISSIONS);
-    expect(effectivePermissions(held).size).toBe(20);
-    held.delete("bots.manage");
-    const effective = effectivePermissions(held);
-    expect(effective.has("webhooks.create")).toBe(false);
-    for (const p of ["connections.own", "bots.create", "rooms.create"] as const) expect(effective.has(p)).toBe(true);
-    expect(effective.size).toBe(18);
   });
 
   it("names and explains every permission and group in both catalogs", () => {

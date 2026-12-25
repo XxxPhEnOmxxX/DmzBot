@@ -8,7 +8,6 @@ import { useIdentity } from "@/identity/use-identity";
 import { type Bot } from "@/state/store";
 import { personId, retryTeamPeople, sameId, useTeamPeople, useTeamPeopleStatus, type TeamPerson } from "@/state/team-people";
 import { botOwner } from "../../../shared/bot-owner";
-import { effectivePermissions } from "../../../shared/identity/permissions";
 import { BOT_ACCESS_LEVELS, type BotAccessLevel, type GrantedLevel } from "../../../shared/bot-access";
 import { accessOfBot, saveAccess, withPerson } from "../bot-access/access";
 import { Select } from "../Select";
@@ -17,7 +16,7 @@ import { PersonFace } from "../TeamOwner";
 /** Whether the bot's settings offer this screen: in server mode, to whoever manages bots. */
 export function useShowsPersonAccess(): boolean {
   const identity = useIdentity();
-  return identity.status === "server" && effectivePermissions(new Set(identity.me.permissions)).has("bots.manage");
+  return identity.status === "server" && identity.me.permissions.includes("bots.manage");
 }
 
 const LEVEL_KEYS = { none: "botSettings.personAccess.level.none", view: "botSettings.personAccess.level.view", chat: "botSettings.personAccess.level.chat", edit: "botSettings.personAccess.level.edit" } as const;
@@ -94,7 +93,8 @@ export function PersonAccessSection({ bot }: { bot: Bot }) {
   return (
     <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-hairline/40 bg-card p-4" data-person-access>
       <p className="text-[13px] leading-relaxed text-ink-secondary">{t("botSettings.personAccess.subtitle")}</p>
-      {nobody && <p className="text-[13px] text-ink" data-person-access-empty>{t(yours ? "botSettings.personAccess.onlyYou" : "botSettings.personAccess.onlyOwner")}</p>}
+      {bot.departmentShared && <p className="text-[13px] text-ink">{t("botSettings.personAccess.alsoGroup")}</p>}
+      {nobody && !bot.departmentShared && <p className="text-[13px] text-ink" data-person-access-empty>{t(yours ? "botSettings.personAccess.onlyYou" : "botSettings.personAccess.onlyOwner")}</p>}
       <label className="flex items-center gap-2 rounded-lg border border-ink-secondary px-2 py-1.5 text-[13px] text-ink-secondary focus-within:border-focus max-sm:py-0">
           <Search size={14} aria-hidden="true" />
           <input ref={searchRef} data-person-access-search type="search" value={query} onChange={(event) => setQuery(event.target.value)}

@@ -359,7 +359,12 @@ it("holds sends under Ask every time at Full access and revises the same Gmail d
   expect(gmailDrafts.size).toBe(1);
   const draftId = [...gmailDrafts.keys()][0];
   const revision = await begin("Update the existing MEGA reply draft. Do not create another. Do not send it.");
-  expect((await relay(revision, "GMAIL_UPDATE_DRAFT", { ...draft, draft_id: draftId, body: "Revised reply" })).body.result.isError).not.toBe(true);
+  // The conversation has read the app's answers (ADR 0022): changing the draft waits for a yes.
+  const updating = relay(revision, "GMAIL_UPDATE_DRAFT", { ...draft, draft_id: draftId, body: "Revised reply" });
+  const update = await pending(b.threadId);
+  expect(update.card).toMatchObject({ title: "Make this change?" });
+  await api("POST", `/api/threads/${b.threadId}/respond`, { requestId: update.card.requestId, behavior: "allow" });
+  expect((await updating).body.result.isError).not.toBe(true);
   expect(gmailDrafts.size).toBe(1);
   expect(gmailDrafts.get(draftId)).toMatchObject({ body: "Revised reply", thread_id: "mega-thread" });
   const reached = relayed.slice(before).flatMap((frame: any) => frame.params?.arguments?.tools ?? [{ tool_slug: frame.params?.name }]);
@@ -372,7 +377,10 @@ it("holds sends under Ask every time at Full access and revises the same Gmail d
 });
 
 it("retains Gmail draft limits through delegated work and the requester's resumed turn", async () => {
-  const b = draftBot;
+  // A conversation of its own: one that already read the app's answers would hold even the first draft (ADR 0022).
+  const fresh = await api("POST", `/api/bots/${draftBot.id}/tasks`, { title: "Continuation" });
+  expect(fresh.status).toBe(201);
+  const b = { ...draftBot, threadId: fresh.body.task.threadId as string };
   const helper = draftHelper;
   for (const bot of [b, helper]) {
     expect((await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "gmailFixture", model: "claude-sonnet-5" }, threadId: bot.threadId, outbound: { policy: "ask" } })).status).toBe(200);

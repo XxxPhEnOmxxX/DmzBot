@@ -6,6 +6,7 @@ import { appendAudit, type AuditEntry } from "./audit.ts";
 import { withTransaction } from "./db.ts";
 
 const POLICY_KEY = "agent_links_policy";
+const ROUNDS_KEY = "agent_links_rounds";
 
 type Row = Record<string, string | number | null>;
 
@@ -87,6 +88,14 @@ export function agentLinkStore(db: DatabaseSync) {
     policy: (): LinkPolicy => (db.prepare("SELECT value FROM settings WHERE key = ?").get(POLICY_KEY)?.value as LinkPolicy | undefined) ?? "owners",
     setPolicy(policy: LinkPolicy): void {
       db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(POLICY_KEY, policy);
+    },
+    /** The installation's rounds per request, for a link that names none; null where nobody set it. */
+    rounds(): number | null {
+      const value = db.prepare("SELECT value FROM settings WHERE key = ?").get(ROUNDS_KEY)?.value;
+      return value === undefined ? null : Number(value);
+    },
+    setRounds(rounds: number): void {
+      db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(ROUNDS_KEY, String(rounds));
     },
     transaction: <T>(run: () => T): T => withTransaction(db, run),
     audit: (entry: AuditEntry, now: number): void => appendAudit(db, entry, now),

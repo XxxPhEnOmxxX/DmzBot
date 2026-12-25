@@ -1,6 +1,7 @@
 // Windows differences for agent CLIs: CreateProcess cannot exec .cmd/.bat shims or shebang scripts (env-path
 // resolves them without a shell), there is no process-group kill (taskkill /T), GUI-spawned consoles flash without
 // windowsHide, and the command line is capped at 32,767 characters (prompts go on stdin or in files).
+import { SandboxNeededError } from "./bot-box/brokered-spawn.ts";
 import {
   spawn,
   execFile,
@@ -332,7 +333,7 @@ export type CliOwner = "bot" | "dmzbot";
 /** The bot box (server/bot-box): a `bot` spawn runs in it where it is on; `box` asks for one for another owner, with more
  * paths or the host's network, and `false` keeps a spawn out of it. */
 export interface BoxSpawnOptions {
-  box?: boolean | Pick<BoxRequest, "rw" | "ro" | "net" | "botId" | "botThreads" | "allowEnv" | "relay" | "configured" | "engine" | "keyByProtocol">;
+  box?: boolean | Pick<BoxRequest, "rw" | "ro" | "net" | "botId" | "botThreads" | "allowEnv" | "relay" | "configured" | "engine" | "keyByProtocol" | "declared">;
   /** On a Team Cloud, runs in its conversation's engine home though it is not a bot's engine (a keep-warm ping). */
   engineHome?: boolean;
   /** A bot's own work that is not its engine (its browser, a helper engine): memory runs out on it first, as on a `bot`
@@ -349,7 +350,10 @@ export function boxedSpawn(resolved: ResolvedSpawn, opts: CliSpawnOptions, owner
   const threadId = engineHomes.thread(), conversationBot = engineHomes.bot();
   const cwd = typeof opts.cwd === "string" ? opts.cwd : undefined;
   const turn = projectFolderTurn(cwd);
-  return botBox.wrap({ command: resolved.command, args: resolved.args, cwd, env: opts.env ?? process.env, ...(threadId ? { threadId } : {}), ...(conversationBot ? { conversationBot } : {}), ...turn, ...request, ...home });
+  const wrapped = botBox.wrap({ command: resolved.command, args: resolved.args, cwd, env: opts.env ?? process.env, ...(threadId ? { threadId } : {}), ...(conversationBot ? { conversationBot } : {}), ...turn, ...request, ...home });
+  // Security: a declared provider never runs beside the server, where no broker would hold its key.
+  if (!wrapped && request.declared?.length) throw new SandboxNeededError();
+  return wrapped;
 }
 
 /** A configured project folder can lie inside another bot's folder, so a turn working there still needs its own bot's

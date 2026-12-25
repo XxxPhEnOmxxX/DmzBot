@@ -60,13 +60,16 @@ describe("someone else's automation", () => {
   });
 });
 
-describe("until the lists send only the summary (F2)", () => {
-  // They send content, so answering for a group does not show another's automation in them yet.
-  it("who only answers for the bot's group is not shown it", () => {
-    expect(set(GINA).automationShown(byAna())).toBe(false);
-    expect(set(GINA).routineShown(byAna())).toBe(false);
-    expect(set(MARTA).automationShown(byAna())).toBe(true);
-    expect(set(MARTA).routineShown(byAna())).toBe(true);
+describe("what a list carries", () => {
+  it("shows who only answers for the bot's group that it is there", () => {
+    expect(set(GINA).automationShown(byAna())).toBe(true);
+    expect(set(GINA).routineShown(byAna())).toBe(true);
+  });
+
+  // The follow-up still carries content, so it stays as it was until it answers each level (F6).
+  it("keeps the follow-up from who only answers for the group", () => {
+    expect(set(GINA).followedUp(byAna())).toBe(false);
+    expect(set(MARTA).followedUp(byAna())).toBe(true);
   });
 
   it("a run stays its author's", () => {

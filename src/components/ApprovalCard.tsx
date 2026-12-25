@@ -4,6 +4,7 @@ import { api, ApiError, StoreContext, type Bot, type Message, type OptionCardDat
 import { shareLearnedSkillsMode } from "@/lib/feature-flags";
 import { cn } from "@/lib/cn";
 import { activeLocale, t, tFromServer } from "@/lib/i18n";
+import { OutsideSourcesNote } from "@/components/OutsideSourcesNote";
 import type { LocaleKey } from "@/locales";
 import { SkillRequestPreview } from "@/components/SkillRequestPreview";
 import { SkillBatchPreview } from "@/components/SkillBatchPreview";
@@ -175,6 +176,11 @@ function plainWhen(schedule: RoutineRequestSchedule): string {
   return scheduleLabel(schedule);
 }
 
+/** An edit or a removal with no Undo says so on the line itself, not only under Details. */
+function automationLine(line: string, canUndo: boolean, action: string): { line: string; canUndo: boolean } {
+  return { line: !canUndo && (action === "update" || action === "delete") ? t("approval.applied.noUndoHere", { line }) : line, canUndo };
+}
+
 export function appliedChange(card: OptionCardData, name: string): { line: string; canUndo: boolean; cancels?: boolean } | undefined {
   const setting = card.appSettingRequest;
   if (setting) return { line: t("approval.applied.appSetting", { name, title: `${setting.label}: ${approvalDetailText(card)}` }), canUndo: true };
@@ -194,14 +200,17 @@ export function appliedChange(card: OptionCardData, name: string): { line: strin
         : operation.action === "pause" || operation.action === "resume" ? undo?.appliedUpdatedAt !== undefined
           : operation.action === "delete" ? Boolean(undo?.before)
             : false;
-    return { line: t(AUTOMATION_APPLIED_LINE[operation.action], { name, title }), canUndo };
+    return automationLine(t(AUTOMATION_APPLIED_LINE[operation.action], { name, title }), canUndo, operation.action);
   }
   const wait = card.waitRequest;
   if (wait) return { line: t(WAIT_APPLIED_LINE[wait.settled ?? "waiting"], { name, title: wait.label }), canUndo: !wait.settled, cancels: true };
   const webhook = card.webhookRequest;
   if (webhook) {
     const target = webhook.operation.forBot ? ` · ${t("approval.applied.forBot", { target: `@${webhook.operation.forBot.name}` })}` : "";
-    return { line: t(AUTOMATION_APPLIED_LINE[webhook.operation.action], { name, title: `${webhook.undo?.name ?? ""}${target}` }), canUndo: webhook.operation.action !== "run_now" };
+    const { action } = webhook.operation;
+    // An edit's receipt with nothing to put back was made by who doesn't see the automation whole (ADR 0027).
+    const canUndo = action !== "run_now" && (action !== "update" || Boolean(webhook.undo?.before));
+    return automationLine(t(AUTOMATION_APPLIED_LINE[action], { name, title: `${webhook.undo?.name ?? ""}${target}` }), canUndo, action);
   }
   const channel = card.channelRequest;
   if (channel) {
@@ -602,6 +611,7 @@ export function ApprovalCard({
       {card.skillRequest && <SkillRequestPreview request={card.skillRequest} />}
       {card.skillBatch && <SkillBatchPreview batch={card.skillBatch} />}
 
+      <OutsideSourcesNote kinds={card.outsideSources} />
       {heldNote && (
         <div className="mt-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[13px] text-warning">
           {heldNote}

@@ -1,5 +1,5 @@
 // Settings → Security, for whoever holds agents.network: the exact internal addresses released in server mode, one list
-// for the company's Postiz and one for the bots' browsers (ADR 0012, 5.5). The server resolves and judges each address.
+// for each use in shared/internal-addresses.ts (ADR 0012, 5.5). The server resolves and judges each address.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { DataList, type DataListRow } from "@/components/DataList";
@@ -8,23 +8,23 @@ import { TextField } from "@/components/TextField";
 import { identityRequest } from "@/identity/identity-api";
 import { Panel } from "@/identity/Panel";
 import { t } from "@/lib/i18n";
+import { ADDRESS_USES, type AddressUse } from "../../../shared/internal-addresses";
 
-type Use = "apps" | "browser";
-interface Released { use: Use; address: string; addresses: string[] }
+interface Released { use: AddressUse; address: string; addresses: string[] }
 interface Answer { entries: Released[] }
 type Method = "POST" | "PUT" | "DELETE";
 
 const PATH = "/api/agent-addresses";
 const rowButton = "ui-button ui-button-sm ui-button-ghost";
 
-function AddressList({ use, entries, onEntries }: { use: Use; entries: Released[] | null; onEntries: (entries: Released[]) => void }) {
+function AddressList({ use, entries, onEntries }: { use: AddressUse; entries: Released[] | null; onEntries: (entries: Released[]) => void }) {
   const [value, setValue] = useState("");
   const [changing, setChanging] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [note, setNote] = useState<{ address: string; text: string; error: boolean } | null>(null);
   const field = useRef<HTMLInputElement>(null);
-  const title = use === "apps" ? t("settings.addresses.apps") : t("settings.addresses.browser");
+  const title = t(`settings.addresses.${use}`);
 
   const send = async (method: Method, body: { address: string; previous?: string }) => {
     setBusy(true); setFormError(null); setNote(null);
@@ -75,13 +75,13 @@ function AddressList({ use, entries, onEntries }: { use: Use; entries: Released[
       <div data-address-list={use} className="flex flex-col gap-3">
         <div className="flex flex-col gap-0.5">
           <h4 className="text-[13px] font-medium text-ink">{title}</h4>
-          <p className="text-[12px] text-ink-secondary">{use === "apps" ? t("settings.addresses.appsHint") : t("settings.addresses.browserHint")}</p>
+          <p className="text-[12px] text-ink-secondary">{t(`settings.addresses.${use}Hint`)}</p>
           {use === "browser" && <p className="text-[12px] text-ink-secondary">{t("settings.addresses.agentPolicyHint")}</p>}
         </div>
         <DataList label={title} rows={rows} loading={entries === null} empty={t("settings.addresses.empty")} />
         <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-2" noValidate>
           <TextField ref={field} label={t("settings.addresses.address")} value={value} onChange={setValue} error={formError}
-            help={t("settings.addresses.example", { example: t("settings.addresses.placeholder") })} disabled={entries === null} />
+            help={t("settings.addresses.example", { example: t(`settings.addresses.${use}Placeholder`) })} disabled={entries === null} />
           <div className="flex items-center gap-2">
             <button type="submit" disabled={busy || !value.trim()} className="ui-button ui-button-md ui-button-primary rounded-full">
               {changing ? t("settings.addresses.saveChange") : t("settings.addresses.add")}
@@ -111,7 +111,7 @@ export function InternalAddresses() {
           <p role="alert" className="text-[13px] text-danger">{error}</p>
           <button type="button" className="ui-button ui-button-md self-start rounded-full" onClick={() => void load()}>{t("common.tryAgain")}</button>
         </Panel>
-        : (["apps", "browser"] as const).map((use) => <AddressList key={use} use={use} entries={entries} onEntries={setEntries} />)}
+        : ADDRESS_USES.map((use) => <AddressList key={use} use={use} entries={entries} onEntries={setEntries} />)}
     </SettingsGroup>
   );
 }

@@ -29,6 +29,8 @@ export interface BodyNeedsDeps {
   /** The person a conversation is theirs alone; null for a room's and for the bot's common one. */
   conversationOwner(threadId: string): string | null;
   section(botId: string): string | undefined;
+  /** Whether an automation began this turn (turn-actor.ts). */
+  automationTurn?(turn: BodyTurn): boolean;
   /** The person asking their own bot in their own conversation (server-turn.ts), else null. */
   ownBot(turn: BodyTurn): string | null;
   /** Whether a skill of this name is the team library's, which reaches other bots. */
@@ -98,15 +100,18 @@ export function createBodyNeeds(deps: BodyNeedsDeps) {
     return [{ edits: target }, ...beyondEditing(asBody(body.changes), target)];
   };
 
+  /** A way in from outside made by tool in an automation's run takes bots.manage as well, until the mandate decides it. */
+  const wiring = (turn: BodyTurn): readonly BodyNeed[] => (deps.automationTurn?.(turn) ? ["webhooks.create", "bots.manage"] : ["webhooks.create"]);
+
   const rules = new Map<string, Rule>(Object.entries({
     "bot-deletion-requests": (body) => [{ manages: named(body.targetBotId) ?? "" }],
-    "trigger-requests": (body) => {
+    "trigger-requests": (body, turn) => {
       const request = parseTriggerRequest(body, deps.triggerKind);
-      return request.ok ? [request.kind === "schedule" ? "routines.create" : "webhooks.create"] : [];
+      return !request.ok ? [] : request.kind === "schedule" ? ["routines.create"] : wiring(turn);
     },
     "app-settings": (body, turn) => deps.settingNeeds(body, turn),
     "mcp-servers": (body) => (body.action === "list" ? [] : ["connectors.manage", ...(runsProgram(body) ? ["bots.trust" as const] : [])]),
-    "event-channel": (body) => (["change", "turn_on", "pause", "delete"].includes(String(body.action)) ? ["webhooks.create"] : []),
+    "event-channel": (body, turn) => (["change", "turn_on", "pause", "delete"].includes(String(body.action)) ? wiring(turn) : []),
     "share": (body) => [SHARE.get(body.action) ?? "bots.manage"],
     "profile-requests": editing,
     "model-requests": editing,

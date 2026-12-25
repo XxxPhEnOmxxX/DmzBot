@@ -249,6 +249,20 @@ describe("routine drawer", () => {
     expect(fixture.api).toHaveBeenCalledWith(`/api/routines/${routine.id}`, { method: "PATCH", body: JSON.stringify({ enabled: false }) });
   });
 
+  // Run now on another person's routine answers only which run and its state (ADR 0027): nothing to draw from it.
+  it("Run now keeps the drawer as it is when the answer is only a receipt", () => {
+    const { tree } = details(routineItem(routine));
+    fixture.values = [];
+    click(buttons(tree).get("Run now"));
+    const { onStarted } = fixture.dispatch.mock.calls.at(-1)![0] as { onStarted: (run: unknown) => void };
+    const receipt = { id: "r-new", routineId: routine.id, botId: bot.id, status: "queued" };
+    onStarted(receipt);
+    expect(fixture.values).not.toContain(receipt);
+    const whole = { ...receipt, scheduledFor: 1 };
+    onStarted(whole);
+    expect(fixture.values).toContain(whole);
+  });
+
   it("offers Resume and a Paused pill for a paused routine", () => {
     const pausedRoutine = { ...routine, enabled: false };
     fixture.state = { ...fixture.state!, routines: [pausedRoutine] };
@@ -287,6 +301,13 @@ describe("routine editor", () => {
     for (const text of hidden) expect(html, text).not.toContain(text);
     expect(html).toMatch(/>Save<\/button>/);
     expect(html).not.toMatch(/routine<\/button>/i);
+  });
+
+  // Saving over a summary would replace another person's content with the empty fields it opened with (ADR 0027).
+  it("cannot save a routine sent as its summary", () => {
+    const html = editor({ ...routine, contentHidden: true });
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Save<\/button>/);
+    expect(editor(routine)).not.toMatch(/<button[^>]*disabled=""[^>]*>Save<\/button>/);
   });
 
   it("marks the routine's repeat choice", () => {

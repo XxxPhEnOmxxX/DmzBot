@@ -6,22 +6,13 @@ export type PublishedPageVisibility = "public" | "owner";
 /** A page a bot published to a link, as its chat card shows it (WireMessage.publishedPage). The message's `text` says the
  * same in words, with the link, for every client that does not draw the card. */
 export interface PublishedPageCard {
-  /** live: the link works, or may work when `uncertain` is true. unpublished: its owner took it down. limit: the plan's
-   * pages are used up, so nothing was published; `message` says so and `upgrade` offers a bigger plan. */
-  state: "live" | "unpublished" | "limit";
-  /** The upload's answer was lost. The page may be live and can still be unpublished. */
-  uncertain?: boolean;
+  /** live: the link works. unpublished: its owner took it down. */
+  state: "live" | "unpublished";
   title: string;
   pageId?: string;
   url?: string;
   /** Absent means public. `owner`: the page is kept on this server and only the owner's signed-in devices can open it. */
   visibility?: PublishedPageVisibility;
-  /** This account's pages and its plan's limit after this publish, as "3 of 5 pages". */
-  usage?: { pages: number; limit: number };
-  message?: string;
-  upgrade?: boolean;
-  /** limit cards: "free" (signed in, no Cloud) or the Cloud plan's tier. */
-  plan?: string;
 }
 
 /** A page's public link on this server (ADR 0026): asked for and waiting for a person's confirmation, open to anyone who
@@ -30,6 +21,34 @@ export type PublicLinkState = "pending" | "public" | "expired" | "off";
 /** The validities a public link may be given, in days; a link may also have none (null). */
 export const PUBLIC_LINK_DAYS: readonly number[] = [7, 30, 90];
 export const PUBLIC_LINK_DEFAULT_DAYS = 30;
+/** The organization's validity rules: the days offered, the one marked, and the longest a link may be given (null: none,
+ * which also allows a link with no date). */
+export interface PublicLinkValidity {
+  days: number[];
+  defaultDays: number | null;
+  maxDays: number | null;
+}
+/** A link as its person or an administrator sees it. `path` is the address: it goes only to who may have it. */
+export interface PublicLinkView {
+  pageId: string;
+  botId: string;
+  person: string;
+  title: string;
+  state: PublicLinkState;
+  path?: string;
+  expiresAt?: number | null;
+  live?: boolean;
+  approvedBy?: string;
+  visits?: number;
+  lastVisitAt?: number;
+  pending?: { requestId: string; days: number | null; live: boolean; files: string[] };
+}
+/** GET /api/server/public-links: the switch, the rules and every link, with names to show. */
+export interface PublicLinksAdmin {
+  enabled: boolean;
+  validity: PublicLinkValidity;
+  links: Array<Omit<PublicLinkView, "pending" | "person"> & { botName: string; approvedByName: string }>;
+}
 
 /** The DmzBot pages Worker's page ids: one DNS label of lowercase letters and digits. */
 export const PAGE_ID = /^[a-z0-9]{20,63}$/;

@@ -1,8 +1,12 @@
 // What of a spawn's environment the broker takes over: each provider key becomes a per-process token, and the provider's
 // base URL points at the broker, which adds the real key for the provider's fixed upstream. Pure, so tests can check the
 // rewrite line by line; the box runtime mints the token and applies the result.
+import { createHash } from "node:crypto";
+
+import type { ProviderDeclaration } from "../credential-declaration.ts";
 import type { BrokerGrant } from "./broker.ts";
 import { brokerUrl } from "./broker.ts";
+import { GITHUB_GRANT } from "../github/git-access.ts";
 
 export interface BrokeredProvider {
   /** The grant name in the broker URL. */
@@ -88,4 +92,39 @@ export function brokerRewrite(env: Record<string, string>, token: string, port: 
   }
   const unbrokered = UNBROKERED_KEY_ENV.filter((name) => out[name] && !isToken(out[name]!));
   return { env: out, grants, unbrokered };
+}
+
+/** A declared provider one spawn uses (ADR 0024): its declaration, the grant's name and where its key is asked. */
+export interface DeclaredCredential extends ProviderDeclaration {
+  /** The grant in the broker URL. An engine that reads its address from a file writes brokerHeaderUrl(port, name). */
+  name: string;
+  /** The key saved for `sentTo`, the destination the grant sends to (provider-credential-store.ts `current`). */
+  current(sentTo: ProviderDeclaration): Promise<string | null>;
+}
+
+/** A declared provider's grant name, in the broker's address and in an engine's settings: one per instance, since
+ * instances of one engine may share a settings file. */
+export const declaredGrantName = (instanceId: string) => `declared-${createHash("sha256").update(instanceId).digest("hex").slice(0, 8)}`;
+
+const internalTarget = (url: URL) => ({ host: url.hostname.replace(/^\[|\]$/g, ""), port: Number(url.port) || (url.protocol === "https:" ? 443 : 80) });
+
+/**
+ * The rewrite for a spawn's declared providers: the token under each key's name and, where the engine reads its address
+ * from the environment, the broker under the address's name. The key itself is never here: the broker asks for it.
+ */
+export function declaredRewrite(env: Record<string, string>, declared: readonly DeclaredCredential[], token: string, port: number): { env: Record<string, string>; grants: Record<string, BrokerGrant> } {
+  const out = { ...env };
+  const grants: Record<string, BrokerGrant> = {};
+  const taken = new Set([...BROKERED_PROVIDERS.map((provider) => provider.name), GITHUB_GRANT]);
+  for (const one of declared) {
+    if (taken.has(one.name)) throw new Error(`The broker already has a grant named ${one.name.slice(0, 40)}.`);
+    taken.add(one.name);
+    const upstream = usableUpstream(one.baseUrl, "");
+    if (!upstream) throw new Error(`The address declared for ${one.keyEnv} is not one the broker can use.`);
+    const { name: _name, current, ...sentTo } = one;
+    grants[one.name] = { upstream, headers: {}, header: one.header.toLowerCase(), current: () => current(sentTo), ...(one.internal ? { internal: internalTarget(new URL(upstream)) } : {}) };
+    out[one.keyEnv] = token;
+    if (one.baseUrlEnv) out[one.baseUrlEnv] = brokerUrl(port, token, one.name);
+  }
+  return { env: out, grants };
 }

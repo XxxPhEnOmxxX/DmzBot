@@ -202,6 +202,8 @@ function formatEpoch(seconds: number, dateOnly: boolean): string {
   return dateOnly ? iso.slice(0, 10) : iso.slice(0, 16).replace("T", " ");
 }
 
+const deleted = () => new DataFailure({ code: "engine_busy", message: "This database is being deleted." });
+
 class BotDb implements BotDatabase, Evictable {
   private state: Promise<Open> | null = null;
   private closing: Promise<DataShut> | null = null;
@@ -214,12 +216,15 @@ class BotDb implements BotDatabase, Evictable {
   private statsRevision = 0;
   private loads: Promise<unknown> = Promise.resolve();
   private stageSwept = false;
+  /** Set while its files are being removed, and for good once they are: an old handle must not create them again. */
+  barred = false;
 
   readonly botId: string;
   private readonly engine: Engine;
   constructor(botId: string, engine: Engine) { this.botId = botId; this.engine = engine; }
 
   private open(): Promise<Open> {
+    if (this.barred) return Promise.reject(deleted());
     if (!this.state) {
       // The file admits one instance per process: a reopen waits for a close that may still be draining, and after a close
       // that could not let go of the instance it goes on with that one.
@@ -843,6 +848,8 @@ FROM ${from} AS dmz_source, dmz_range WHERE ${finite} GROUP BY 1 ORDER BY bin`;
 
 class Engine implements DataEngine {
   private readonly databases = new Map<string, BotDb>();
+  /** The databases held closed, each by its last holder. */
+  private readonly held = new Map<string, Promise<unknown>>();
   private loaded: { binding: Binding } | { reason: string } | null = null;
   /** What installed() answered before anything loaded the binding; null until it is asked. */
   private told: boolean | null = null;
@@ -924,6 +931,7 @@ class Engine implements DataEngine {
   async forBot(botId: string): Promise<BotDatabase> {
     if (!botId || /[\\/]|^\.\.?$/.test(botId)) throw new DataFailure({ code: "invalid_input", message: `Not a bot id: "${botId}".` });
     this.binding();
+    if (this.held.has(botId)) throw deleted();
     let db = this.databases.get(botId);
     if (!db) {
       db = new BotDb(botId, this);
@@ -932,15 +940,39 @@ class Engine implements DataEngine {
     return db;
   }
 
-  async deleteBot(botId: string): Promise<void> {
-    const db = this.databases.get(botId);
-    this.databases.delete(botId);
-    await db?.close();
-    const folder = this.folder(botId);
-    for (const name of [DATA_DB_FILE, `${DATA_DB_FILE}.wal`, DATA_TMP_DIR]) {
-      // Windows keeps a just-closed file busy for a moment; rm retries EBUSY/EPERM.
-      await rm(join(folder, name), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  async withClosed(botId: string, work: () => Promise<void>): Promise<boolean> {
+    const before = this.held.get(botId) ?? Promise.resolve();
+    const turn = before.catch(() => {}).then(async () => {
+      const db = this.databases.get(botId);
+      if (db) db.barred = true;
+      let done = false;
+      try {
+        if (db && !(await db.shut()).closed) return false;
+        await work();
+        done = true;
+        this.databases.delete(botId);
+        return true;
+      } finally {
+        if (db && !done) db.barred = false;
+      }
+    });
+    this.held.set(botId, turn);
+    try {
+      return await turn;
+    } finally {
+      if (this.held.get(botId) === turn) this.held.delete(botId);
     }
+  }
+
+  async deleteBot(botId: string): Promise<void> {
+    const closed = await this.withClosed(botId, async () => {
+      const folder = this.folder(botId);
+      for (const name of [DATA_DB_FILE, `${DATA_DB_FILE}.wal`, DATA_TMP_DIR]) {
+        // Windows keeps a just-closed file busy for a moment; rm retries EBUSY/EPERM.
+        await rm(join(folder, name), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+      }
+    });
+    if (!closed) throw new DataFailure({ code: "engine_busy", message: "The database did not close, so nothing was deleted." });
   }
 
   /** Every bot's database closed and kept, to open again on its next statement; the ones still open, and why. */

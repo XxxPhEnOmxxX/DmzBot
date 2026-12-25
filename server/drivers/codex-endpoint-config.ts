@@ -16,12 +16,21 @@ export function decodeRoutedCodexConfig(raw: object, label = "Company"): CodexEn
   return { url: url.href.replace(/\/$/, ""), models: value.models as string[] };
 }
 
+/** Refuses a turn on the organization's models that would not be billed to it, before anything starts. */
+export function assertCompanyTurn(managed: CodexEndpointConfig, model: string | undefined, environment: Record<string, string>): void {
+  const unavailable = (why: string) => new Error(`Company model access is unavailable: ${why}. Reconnect your organization; personal billing will not be used.`);
+  if (!model) throw unavailable("no model is selected");
+  if (!managed.models.includes(model)) throw unavailable(`${model} is not approved for your organization`);
+  if (!environment.DMZBOT_COMPANY_API_KEY) throw unavailable("DMZBOT_COMPANY_API_KEY is missing");
+  if (!environment.CODEX_HOME) throw unavailable("CODEX_HOME is missing");
+}
+
 export function managedCodexArgs(config: CodexEndpointConfig): string[] {
   return providerCodexArgs(config.url, "dmzbot_company", "Company", "DMZBOT_COMPANY_API_KEY");
 }
 
-export function endpointCodexArgs(config: CodexEndpointConfig): string[] {
-  return [...providerCodexArgs(config.url, "dmzbot_endpoint", "Direct API", "DMZBOT_CODEX_API_KEY"),
+export function endpointCodexArgs(config: CodexEndpointConfig, keyEnv = "DMZBOT_CODEX_API_KEY"): string[] {
+  return [...providerCodexArgs(config.url, "dmzbot_endpoint", "Direct API", keyEnv),
     "-c", "model_providers.dmzbot_endpoint.supports_websockets=false",
     "-c", "features.tool_search=false"];
 }
