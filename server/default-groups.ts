@@ -45,13 +45,13 @@ function compatibleMembers(
   return { memberIds: best.map((b) => b.id), crossDepartment: false };
 }
 
-function defaultResponderFor(bots: readonly BotRecord[]): GroupRecord["defaultResponder"] {
+export function defaultResponderFor(bots: readonly BotRecord[]): GroupRecord["defaultResponder"] {
   const chief = bots.find((b) => b.chiefOfStaff);
   if (chief) return { kind: "member", botId: chief.id };
   return { kind: "auto" };
 }
 
-function uniqueRoomName(store: Store, preferred: string): string {
+export function uniqueRoomName(store: Pick<Store, "groups">, preferred: string): string {
   const existing = new Set(store.groups.filter((g) => !g.dm).map((g) => g.name.trim().toLowerCase()));
   if (!existing.has(preferred.trim().toLowerCase())) return preferred;
   const withSuffix = `${preferred} Group`;
