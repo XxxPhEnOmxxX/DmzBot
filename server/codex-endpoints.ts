@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
+
 import { z } from "zod";
 
 import type { CodexEndpointInfo } from "../shared/claude-endpoint.ts";
@@ -8,6 +8,7 @@ import { claudeEndpointSchema } from "./claude-endpoints.ts";
 import { DATA_DIR, persistableInstanceConfigs, type AppConfig } from "./config.ts";
 import type { InstanceConfig, InstanceConfigMap } from "./contracts.ts";
 import { endpointBaseUrl } from "./openai-compat-endpoints.ts";
+import { engineAccountDir } from "./engine-accounts.ts";
 
 export const codexEndpointSchema = claudeEndpointSchema.pick({ displayName: true, baseUrl: true, token: true, model: true })
   .extend({ model: z.string().trim().min(1).max(160).regex(/^[\w][\w./+-]*$/, "Use the model id the Responses endpoint serves.").optional(), baseUrl: claudeEndpointSchema.shape.baseUrl.refine(value => {
@@ -52,7 +53,7 @@ export function newCodexEndpoint(cfg: AppConfig, body: z.infer<typeof codexEndpo
   instances[instanceId] = {
     driver: "codex", access: "custom", displayName: body.displayName,
     config: { ...(cli ? { cli } : {}), endpoint: { url: endpointBaseUrl(body.baseUrl)!, ...(body.model ? { model: body.model, models: [body.model] } : { models: officialModels(true) }) } },
-    environment: { CODEX_HOME: join(DATA_DIR, "providers", instanceId), DMZBOT_CODEX_API_KEY: body.token },
+    environment: { CODEX_HOME: engineAccountDir(DATA_DIR, instanceId), DMZBOT_CODEX_API_KEY: body.token },
   };
   return { instanceId, instances };
 }
