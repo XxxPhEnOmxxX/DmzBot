@@ -12,7 +12,7 @@ function fixture(answer: "applied" | "asks" | Error = "asks") {
   const given = new Map<string, object>();
   const choice = createMandateChoice({
     tool: { request: (...args: unknown[]) => { asked.push(args); if (answer instanceof Error) throw answer; return { is: answer }; } },
-    item: (id) => (id === "mine" ? { createdBy: MARTA, botId: "bot" } : id === "theirs" ? { createdBy: "p_ana" } : undefined),
+    item: (id) => (id === "mine" || id === "theirs" ? { createdBy: id === "mine" ? MARTA : "p_ana", botId: "bot" } : undefined),
     get: (id) => given.get(id) as never,
     unattended: () => false,
   });
