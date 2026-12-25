@@ -331,7 +331,6 @@ export interface LoadPlan {
   readerWithFilename?: (column: string | false) => string;
   extensions?: DataExtension[];
   attach?: { type: "postgres" | "mysql" | "sqlite"; connection: string; table?: string };
-  /** Records the remote destination, once the load got to it (load-address.ts). */
   reached?(): void;
   warnings: string[];
 }
@@ -610,8 +609,7 @@ async function loadPlans(ctx: DataContext, input: LoadInput, plans: LoadPlan[], 
         if (plan.attach) return loadDatabase(loader, plan, plan.attach);
         const { relation, withFilename } = await readersFor(loader, plan);
         await create(loader, unique(plan.stem), relation, plan, recordedOptions(plan), withFilename);
-      });
-      if (!plan.attach) plan.reached?.();
+      }); if (!plan.attach) plan.reached?.();
     } catch (error) {
       throw namingSource(error, staged, plan.source);
     }
