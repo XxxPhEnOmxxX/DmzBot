@@ -81,6 +81,14 @@ it("lists to a person who manages only their branch, and passes a Chief's catalo
   expect((await ask({ actor: boss.key })("POST", "/api/internal/team-setup-requests", { plan: { reason: "r", org: [], operations: [] } }) as any).status).toBe(400);
 });
 
+it("moves no bot into a group with nobody watching, whatever the group would bring it", async () => {
+  const { host, person, ask } = fixture();
+  const boss = person("admin@x.test", "admin");
+  const south = host.createUnit(boss.key, { name: "Sul" }).id;
+  const answer = await ask({ actor: boss.key, unattended: true })("POST", "/api/internal/team-setup-requests", plan({ op: "move_bot", bot: "Caixa", group: south })) as any;
+  expect(answer.status).toBe(403);
+});
+
 it("reads one group's current text to who manages it, with the bot's owner under the same limit, and to nobody unattended", async () => {
   const { host, person, ask, messages } = fixture();
   const boss = person("admin@x.test", "admin"), gina = person("gina@x.test"), ana = person("ana@x.test");

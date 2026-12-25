@@ -159,12 +159,14 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
           if (to === before.unitId && subgroups === before.subgroups) continue;
           places.set(bot.id, { unitId: to, subgroups });
           bots.stage(bot.id, to);
+          let gained: string[] = [];
           if (to !== before.unitId) {
             if (to !== null) org.answerable(to);
-            org.moveBot(person, bot, to);
+            gained = org.moveBot(person, bot, to, before.unitId);
           }
           lines.push(to === null ? say("server.org.botOut", { bot: bot.name })
             : say(to === before.unitId ? "server.org.botUnder" : "server.org.botIn", { bot: bot.name, group: nameOf(to) }));
+          if (gained.length) lines.push(say("server.org.botGains", { bot: bot.name, resources: gained.join(", ") }));
           // Giving a group the bot gives its people the bot's shared conversations (Q773).
           confirm ||= to !== null && (to !== before.unitId || (subgroups && !before.subgroups));
           undo.unshift({ op: "move_bot", bot: bot.id, group: before.unitId ?? NONE, subgroups: before.subgroups });
