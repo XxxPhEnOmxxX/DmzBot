@@ -10,9 +10,10 @@ import {
   parseUsageRange,
   readUsage,
   summarizeUsage,
+  usageCsv,
+  usageGroupOf,
   triggerKey,
   triggerLabel,
-  usageCsv,
   usageFileFor,
   usageLedgerParses,
   USAGE_GROUPINGS,
@@ -489,5 +490,16 @@ describe("usage summaries", () => {
     expect(clerk).toMatchObject({ costUsd: 0.2, estimatedUsd: 0.2 });
     expect(summary.groups.find((g) => g.label === "Scout")!.estimatedUsd).toBeNull();
     expect(summarizeUsage([rows[1]!], "bot").total).toMatchObject({ costUsd: null, estimatedUsd: null, unpriced: 1 });
+  });
+});
+
+describe("a row spent for a group", () => {
+  it("is counted and exported under the group, never mixed with a department of the same name", () => {
+    const rows = [
+      { at: "2026-12-25T00:00:00.000Z", ...row({ unit: "u1", unitName: "Sales" }) },
+      { at: "2026-12-25T00:01:00.000Z", ...row({ section: "Sales", threadId: "t2" }) },
+    ] as UsageRow[];
+    expect(rows.map((one) => usageGroupOf(one, "department"))).toEqual([{ key: "unit:u1", label: "Sales" }, { key: "department:Sales", label: "Sales" }]);
+    expect(usageCsv([rows[0]!]).split("\n")[1]).toContain(",Sales,");
   });
 });

@@ -2,6 +2,7 @@
 import { identityDelete, identityGet, identityPatch, identityPost, identityPut, type Refusal } from "@/identity/identity-api";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
+import type { TeamComputersPayload } from "../../shared/team-computer";
 import type { OrgLevel, OrgReach, OrgRole, OrgView, UnitDefaults } from "../../shared/org";
 
 export interface UnitDraft { name: string; label: string; parentId: string | null; defaultLevel: OrgLevel }
@@ -24,6 +25,8 @@ export interface GroupSkillRow { name: string; groups?: string[] }
 export const loadLibrarySkills = () => identityGet<{ skills: GroupSkillRow[] }>("/api/skills-library");
 export const saveSkillGroups = (name: string, groups: string[]) => identityPatch(`/api/skills-library/${encodeURIComponent(name)}`, { groups });
 export const loadGroupMemory = (id: string) => identityGet<{ entries: unknown[] }>(`/api/team-memory?unit=${id}`);
+export const loadTeamComputers = () => identityGet<TeamComputersPayload>("/api/team-computers");
+export const assignGroupComputer = (id: string, to: { unit: string } | { section: null }) => identityPatch(`/api/team-computers/${id}`, { ...to, acknowledgeSharedAccess: true });
 export interface GroupDefaultsView { own: UnitDefaults; effective: UnitDefaults }
 export const loadDefaults = (id: string) => identityGet<GroupDefaultsView>(`${unit(id)}/defaults`);
 export const saveDefaults = (id: string, value: UnitDefaults) => identityPut<GroupDefaultsView>(`${unit(id)}/defaults`, value);

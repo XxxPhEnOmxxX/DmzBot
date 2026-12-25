@@ -11,7 +11,7 @@ import type { PagesAccess } from "../pages/access.ts";
 import type { RoutineCarry } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { Routine } from "../routines.ts";
-import { createShareRoutes, createShareToolRoute } from "../routes/share.ts";
+import { createShareRoutes, createShareToolRoute, type ShareRouteDeps } from "../routes/share.ts";
 import { createShareHost, type ShareHostDeps } from "../share.ts";
 import { createCommunityPublisher } from "../share-publish.ts";
 import type { BotRecord, GroupRecord } from "../store.ts";
@@ -35,6 +35,8 @@ export interface ShareWiringDeps extends Pick<ShareHostDeps, "dataDir" | "groups
   publicGroup(group: GroupRecord): WireGroup;
   broadcast(payload: Record<string, unknown>): void;
   /** A request's person in server mode. */
+  /** Where an imported team template lands for who may change the structure. */
+  templateGroup?: ShareRouteDeps["templateGroup"];
   personOf(auth: RequestAuth): string | null;
   who(auth: RequestAuth): string | undefined;
   github: ShareGithubAccessDeps;
@@ -73,7 +75,7 @@ export function createShareWiring(deps: ShareWiringDeps) {
   const carried = (auth: RequestAuth, as: "whole" | "left-out") => { const carry = deps.visibleRoutine?.(auth); return carry ? deps.routines().filter((routine) => carry(routine) === as) : as === "whole" ? deps.routines() : []; };
   const askedFor = (person: string | undefined, as: "whole" | "left-out") => (person ? deps.routines().filter((routine) => deps.routinesShownTo(person)(routine) === as) : []);
   const routes = createShareRoutes({
-    host, localFolders: deps.localFolders, ...view, github, personOf: deps.personOf, who: deps.who,
+    host, localFolders: deps.localFolders, ...view, github, personOf: deps.personOf, who: deps.who, templateGroup: deps.templateGroup,
     bots: (auth) => { const shown = deps.visibleBot?.(auth); return shown ? deps.bots().filter((bot) => shown(bot.id)) : deps.bots(); },
     routines: (auth) => carried(auth, "whole"), leftOut: (auth) => carried(auth, "left-out"),
     importDeps: async (auth) => ({ ...await deps.importDeps(), ...(auth ? teamCreator(auth) : {}) }),

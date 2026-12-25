@@ -364,6 +364,22 @@ describe("whom the bots of different groups reach, and a group's coordinator", (
   });
 });
 
+describe("a group's computer on its page", () => {
+  it("gives a free computer to the group after a yes", async () => {
+    serve(view(), [
+      { match: "/api/team-computers", method: "GET", body: { configured: true, computers: [{ id: "c1", name: "Desk", section: null, state: "idle", held: false }, { id: "c2", name: "Taken", section: "Ops", state: "idle", held: false }] } },
+      { match: "/api/team-computers/c1", method: "PATCH", body: { ok: true } },
+    ]);
+    await mount();
+    await open("Sul");
+    await choose("Choose a computer", "c1");
+    await click(buttonText(host, "Assign desktop"));
+    expect(writes()).toEqual([]);
+    await click([...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button, [role="alertdialog"] button')].find((button) => button.textContent === "Assign desktop" && !host.querySelector('[data-settings-block="group-computer"]')?.contains(button))!);
+    expect(writes()).toEqual([{ method: "PATCH", path: "/api/team-computers/c1", body: { unit: "u1", acknowledgeSharedAccess: true } }]);
+  });
+});
+
 describe("changes made elsewhere", () => {
   const CONTEXT = "/api/org/units/u1/context";
   /** The frame, then the burst window of the reader. */
@@ -430,5 +446,17 @@ describe("changes made elsewhere", () => {
     await elsewhere({ kind: "org", version: 1, unitId: "u1" });
     expect(box().value).toBe("Opens at noon.");
     expect(host.textContent).toContain("changed while you were editing");
+  });
+});
+
+describe("a group's team memory", () => {
+  it("names the group, not a department", async () => {
+    serve(view(), [{ match: "/api/team-memory?unit=u1", method: "GET", body: { entries: [], loadedIds: [] } }]);
+    await mount();
+    await open("Sul");
+    await click(host.querySelector<HTMLButtonElement>("[data-group-memory]")!);
+    expect(document.body.textContent).toContain("Sul group memory");
+    expect(document.body.textContent).toContain("every bot in this group shares");
+    expect(document.body.textContent).not.toContain("department");
   });
 });

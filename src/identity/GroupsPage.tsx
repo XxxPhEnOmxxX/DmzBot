@@ -13,10 +13,12 @@ import { useOrgChanges } from "@/lib/org-events";
 import { archiveUnit, changeUnit, createUnit, loadOrg, orgErrorText, removePerson, setPerson, setReach, type UnitDraft } from "@/lib/org-api";
 import type { OrgReach, OrgRole, OrgUnitView, OrgView } from "../../shared/org";
 import { GroupBots, GroupCoordinator } from "./BotGroups";
+import { GroupComputer } from "./GroupComputer";
 import { GroupContext } from "./GroupContext";
 import { GroupMemory } from "./GroupMemory";
 import { GroupPause } from "./GroupPause";
 import { GroupSkills } from "./GroupSkills";
+import { GroupTemplate } from "./GroupTemplate";
 import { GroupDefaults } from "./GroupDefaults";
 import type { Result } from "./identity-api";
 
@@ -243,7 +245,9 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
     {unit?.manages && <GroupContext key={unit.id} unitId={unit.id} />}
     {unit?.manages && <GroupPause key={`pause-${unit.id}`} unitId={unit.id} />}
     {unit?.manages && <GroupMemory key={`memory-${unit.id}`} unitId={unit.id} name={unit.name} />}
+    {unit?.manages && <GroupComputer key={`computer-${unit.id}`} unitId={unit.id} />}
     {unit?.manages && <GroupSkills key={`skills-${unit.id}`} unitId={unit.id} />}
+    {unit?.manages && <GroupTemplate key={`template-${unit.id}`} unitId={unit.id} name={unit.name} />}
     {unit?.manages && <GroupDefaults key={`defaults-${unit.id}`} unitId={unit.id} />}
 
     <ConfirmDialog open={asking} title={t("org.archiveTitle", { name: unit?.name ?? "" })} body={t("org.archiveBody")} confirmLabel={t("org.archive")}
