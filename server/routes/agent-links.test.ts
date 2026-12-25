@@ -29,7 +29,7 @@ describe("the links between agents, for the web", () => {
 
   it("refuses anyone who is not a person in their own browser", async () => {
     const { call, asked } = setup();
-    for (const auth of [session("ana@example.test", { scopes: [] }), { kind: "loopback" } as unknown as RequestAuth]) {
+    for (const auth of [session("ana@example.test", { scopes: [] }), { kind: "turn" } as unknown as RequestAuth]) {
       expect(await call("GET", "/api/agent-links", auth)).toMatchObject({ status: 403 });
     }
     expect(asked).toEqual([]);
