@@ -7,7 +7,7 @@ import type { Routine, RoutineRun } from "@/lib/routines";
 
 const dispatch = vi.hoisted(() => vi.fn());
 vi.mock("@/state/store", () => ({
-  api: vi.fn(),
+  api: vi.fn(async () => undefined),
   useStore: () => ({ state: { routinesLoadState: "ready" }, dispatch }),
 }));
 
