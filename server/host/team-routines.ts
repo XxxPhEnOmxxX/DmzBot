@@ -6,7 +6,7 @@
 import { basename } from "node:path";
 
 import { RESULTS_JUST_ME } from "../../shared/routines.ts";
-import { automationForViewer, routineForViewer, type RoutineRef, type VisibleSet } from "../bot-visibility.ts";
+import { automationForViewer, routineForViewer, routineRunVisible, type RoutineRef, type VisibleSet } from "../bot-visibility.ts";
 import { isOwnResultsChat } from "../automation-destinations.ts";
 import type { createCloudRoutineAuthors } from "../cloud-lending.ts";
 import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "../cloud-sharing.ts";
@@ -114,10 +114,13 @@ export function createTeamRoutines(deps: TeamRoutinesDeps) {
     if (routine?.resultsThreadId && deps.privateTo(routine.resultsThreadId) === left) deps.withWriter(writer, () => deps.routines()!.update(id, { resultsThreadId: null }));
   };
   const field = (body: unknown, key: "botId" | "resultsThreadId" | "name" | "target"): unknown => (body && typeof body === "object" ? (body as Record<string, unknown>)[key] : undefined);
-  /** The person this turn may tell the follow-up of this automation to, or null. */
-  const follows = (threadId: string, item: RoutineRef): string | null => {
+  /** Whom this turn may tell the follow-up of this automation to, or null: in summary only how many, and `sees` says
+   * which runs their lists already show. */
+  const follows = (threadId: string, item: RoutineRef) => {
     const at = deps.privateTo(threadId);
-    return at !== null && deps.viewOf && view(at).followedUp(item) ? at : null;
+    if (at === null || !deps.viewOf) return null;
+    const seen = view(at), level = seen.automationLevel(item);
+    return level === "none" ? null : { person: at, summary: level === "summary", sees: (run: Parameters<typeof routineRunVisible>[0]) => routineRunVisible(run, seen) };
   };
   return {
     home,

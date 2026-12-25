@@ -4811,6 +4811,8 @@
   "automations.needsMe": "Needs me ({count})",
   "automations.waitingYou.one": "{count} waiting for you",
   "automations.waitingYou.other": "{count} waiting for you",
+  "automations.followUp.summaryWaiting": "Waiting for an answer: {count}",
+  "automations.followUp.summaryRefused": "Refused: {count}",
   "automations.followUp.title": "Follow-up",
   "automations.followUp.responsible": "Responsible: {name}",
   "automations.followUp.you": "you",
