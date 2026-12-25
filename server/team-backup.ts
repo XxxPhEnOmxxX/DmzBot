@@ -2,11 +2,14 @@ import { resolveAvatarId } from "../shared/ipe-avatar.ts";
 import { newId, type ModelSelection } from "./contracts.ts";
 import { botBodyId } from "../shared/bot-body.ts";
 import { takeImportName } from "../shared/import-name.ts";
-import { MAX_TEAM_BACKUP_BYTES, parseTeamBackup, type BackupTask, type TeamBackup } from "../shared/team-backup.ts";
+import { MAX_TEAM_BACKUP_BYTES, parseTeamBackup, TEAM_BACKUP_WAYS_IN, type BackupTask, type TeamBackup } from "../shared/team-backup.ts";
 import { helperModelAllowed, type BotVisibility } from "../shared/wire.ts";
 import type { BotRecord, GroupRecord, Message, Store, TaskRecord } from "./store.ts";
 import type { Routine, RoutineManager } from "./routines.ts";
 import { savedAuthor, type Editor } from "./host/automation-authority.ts";
+import { exportAutomations } from "./team-backup-automations.ts";
+import type { AppTrigger } from "../shared/app-triggers.ts";
+import type { WebhookTrigger } from "../shared/webhooks.ts";
 import { redactSecretsInText } from "./redact.ts";
 import { exportedGoalWords, restoredGoalWords } from "./team-backup-words.ts";
 import {
@@ -55,7 +58,7 @@ function messageText(message: Message) {
 }
 
 /** `shown`: on a Team Cloud someone else's private chat is never in the exporting person's backup. */
-export function createTeamBackup(store: Store, routines: Routine[], name: string, shown: (threadId: string) => boolean = () => true, effective: (bot: BotRecord) => BotRecord = (bot) => bot): TeamBackup {
+export function createTeamBackup(store: Store, routines: Routine[], name: string, shown: (threadId: string) => boolean = () => true, effective: (bot: BotRecord) => BotRecord = (bot) => bot, ways?: { webhooks: readonly WebhookTrigger[]; apps: readonly AppTrigger[] }): TeamBackup {
   const warnings: string[] = [];
   const history = (record: BotRecord | GroupRecord): BackupTask[] => {
     const tasks = record.tasks?.length ? record.tasks : [{ threadId: record.threadId, title: "Conversation", createdAt: record.createdAt }];
@@ -114,6 +117,9 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
     else if (!valid) warnings.push(`Routine “${routine.name}” is not included because its bot, room or coordinator was deleted.`);
     return valid;
   });
+  const automations = exportAutomations(ways?.webhooks ?? [], ways?.apps ?? [], botIds, new Set(groups.map((group) => group.key)));
+  if (automations.elsewhere) warnings.push(`${automations.elsewhere} webhook(s) or app event(s) are not included because their bot or room is not in this backup.`);
+  if (automations.webhooks || automations.appEvents) warnings.push(TEAM_BACKUP_WAYS_IN);
   if (elsewhere) warnings.push(`${elsewhere} routine(s) are not included because their bot or room is not in this backup: its conversations are not yours to read.`);
   const document = parseTeamBackup({
     format: "dmzbot.backup", version: 1, name, exportedAt: Date.now(),
@@ -137,6 +143,7 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
       ...((tasks) => ({ activeTask: tasks.some((task) => task.key === bot.threadId) ? bot.threadId : tasks[0]?.key ?? bot.threadId, tasks }))(histories.get(bot.id)!),
     })),
     groups,
+    webhooks: automations.webhooks, appEvents: automations.appEvents,
     // A routine's `accounts` name this installation's connected accounts, so a backup leaves them out.
     routines: validRoutines.map((routine) => ({
       name: routine.name, prompt: routine.prompt, target: routine.target, botId: routine.botId,

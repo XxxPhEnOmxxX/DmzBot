@@ -143,6 +143,32 @@ describe("changing an automation that is someone else's", () => {
   }
   const ana = { person: ANA }, anaBot = { person: ANA, viaBot: true as const };
 
+  it("restores a way in only off and waiting, for an author who need not edit the bot", () => {
+    const { webhooks } = team();
+    // Diego doesn't edit the bot: only the server's restore makes this, and what it makes cannot run.
+    expect(() => webhooks.create(hook, { person: DIEGO })).toThrow(/edit access/);
+    const made = webhooks.create({ ...hook, enabled: true }, { person: DIEGO, restored: true }).webhook;
+    expect(made).toMatchObject({ createdBy: DIEGO, enabled: false, pausedReason: "awaiting-author" });
+    expect(() => webhooks.update(made.id, { name: "Renamed" }, { person: DIEGO, restored: true })).toThrow();
+  });
+
+  it("turns on a restored way in only for its author who edits the bot, or by taking it over", () => {
+    const { editors, webhooks, routines, mine } = team();
+    const restored = () => webhooks.create(hook, { person: DIEGO, restored: true }).webhook;
+    const first = restored();
+    expect(() => webhooks.update(first.id, { enabled: true }, { person: DIEGO })).toThrow(/edit access/);
+    expect(() => webhooks.test(first.id, undefined, { person: DIEGO })).toThrow(/edit access/);
+    expect(() => webhooks.update(first.id, { enabled: true }, ana)).toThrow(/author/);
+    editors.add(DIEGO);
+    expect(webhooks.update(first.id, { enabled: true }, { person: DIEGO })).toMatchObject({ enabled: true, createdBy: DIEGO });
+    expect(webhooks.update(restored().id, {}, { person: ANA, take: true })).toMatchObject({ createdBy: ANA, enabled: false });
+    // A routine is no way in from outside, and one of their own that no backup brought is as before.
+    editors.delete(DIEGO);
+    const routine = mine();
+    routines.pauseForAuthority(routine.id, "awaiting-author");
+    expect(routines.update(routine.id, { enabled: true }, undefined, { person: DIEGO })).toMatchObject({ enabled: true });
+  });
+
   it("makes whoever changes what it does the author", () => {
     const { routines, webhooks, mine, made } = team();
     const routine = mine();
