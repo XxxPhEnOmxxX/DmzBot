@@ -142,11 +142,16 @@ describe("a routine on a shared bot, on the screens", () => {
     await managed(id, "after it reports into the author's chat");
   }, 90_000);
 
-  it("stays in the backup of who manages bots", async () => {
+  it("is left out of the backup of who manages bots, which carries their own", async () => {
     const backup = async (who: string) => JSON.stringify((await server.answer("POST", "/api/teams/export", who, {}, { format: "backup" })).body);
     // A backup carries a bot only with a conversation its maker may read, so who manages bots opens one.
     expect((await server.answer("POST", `/api/bots/${bot}/tasks`, admin)).status).toBeLessThan(300);
-    expect(await backup(admin)).toContain("LEDGER");
+    // Its instructions are its author's (ADR 0027); who manages bots still backs up what they see whole.
+    const own = await make(admin, "ADMINOWN");
+    const carried = await backup(admin);
+    expect(carried).toContain("ADMINOWN");
+    expect(carried).not.toContain("LEDGER");
+    expect((await server.answer("DELETE", `/api/routines/${own}`, admin)).status).toBe(200);
   }, 60_000);
 });
 
