@@ -248,18 +248,15 @@ describe("an automation seen only in summary", () => {
     expect(container.querySelector('[data-automation="h1"] [role="switch"]')).toBeNull();
   });
 
-  it("offers Run now where the server runs it: not without a responsible, nor another's that waits for its author", async () => {
+  // Q897: it would run with the author's authority. Whoever only sees the summary takes it over first.
+  it("offers no Run now to who only sees the summary, whatever its state", async () => {
     await summaryPanel();
-    // Asked to the user: take it away from every summary (13-10); the one place is runNowOffered.
-    expect(buttons("Run now")).toHaveLength(1);
-    for (const pausedReason of ["no-author", "author-inactive", "author-lacks-permission", "author-lacks-access", "awaiting-author"]) {
-      root!.unmount(); document.body.innerHTML = "";
-      await summaryPanel({ enabled: false, pausedReason });
-      expect(buttons("Run now"), pausedReason).toHaveLength(0);
-    }
+    expect(buttons("Run now")).toHaveLength(0);
+    expect(buttons("Take over")).toHaveLength(1);
+    root!.unmount(); document.body.innerHTML = "";
+    await summaryPanel({ enabled: false, pausedReason: "awaiting-author" });
+    expect(buttons("Run now")).toHaveLength(0);
   });
-
-  it.todo("has no Run now at all, if the user says whoever only sees the summary must take it over first");
 
   it("can't be turned on by another while it waits for its author, only taken over", async () => {
     await summaryPanel({ enabled: false, pausedReason: "awaiting-author" });
