@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildBotOverview, connectedAppsFacts, grantsSummary, setupSteps, soulLead, type OverviewFacts } from "./bot-overview.ts";
+import { configureUnitAccess } from "./unit-access.ts";
 
 function baseFacts(overrides: Partial<OverviewFacts> = {}): OverviewFacts {
   return {
@@ -68,6 +69,16 @@ describe("buildBotOverview", () => {
     expect(walled({ reach: "closed", across: [], through: null })).toContain("Works only with its department.");
     expect(walled({ reach: "chiefs", across: [], through: "Atlas" }).join(" ")).not.toContain("in any department");
   });
+  // 2026-12-13-11 F9: what the department lines say of a department, a grouped bot says of its group.
+  it("names the group a bot is in, and nothing for a bot in none or in an archived one", () => {
+    configureUnitAccess({ read: () => ({ units: new Map([["u1", { parentId: null, defaultLevel: "chat", archived: false, name: "Front desk" }], ["u2", { parentId: null, defaultLevel: "chat", archived: true, name: "Old" }]]), people: new Map() }), active: () => new Set() });
+    const reaches = (unitId?: string) => buildBotOverview(baseFacts({ bot: { ...baseFacts().bot, unitId } })).reaches.join(" ");
+    expect(reaches("u1")).toContain("In the group Front desk.");
+    expect(reaches("u2")).not.toContain("In the group");
+    expect(reaches()).not.toContain("In the group");
+    configureUnitAccess(null);
+  });
+
   it("yields all five wont lines in order and no does lines for a bot on Ask", () => {
     const overview = buildBotOverview(baseFacts({ bot: { ...baseFacts().bot, approvalMode: "ask" } }));
     expect(overview.wont).toEqual(WONT_ORDER);
