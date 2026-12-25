@@ -96,7 +96,7 @@ export function TeamMapPage() {
   const [snapshot, setSnapshot] = useState<TeamMapSnapshot>(EMPTY_TEAM_MAP_SNAPSHOT);
   const [error, setError] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
-  const [contextEditor, setContextEditor] = useState<{ section: string; label: string } | null>(null);
+  const [contextEditor, setContextEditor] = useState<string | null>(null);
   const [memoryEditor, setMemoryEditor] = useState<{ section: string; label: string } | null>(null);
   const [teamEditor, setTeamEditor] = useState<{ section?: string; rename?: boolean } | null>(null);
   const [coordinationOpen, setCoordinationOpen] = useState(false);
@@ -245,7 +245,7 @@ export function TeamMapPage() {
         teamComputers={Object.fromEntries(computers.filter((computer) => computer.general).map((computer) => ["", { name: computer.name, state: computer.state }]))}
         onTeamComputer={() => setComputersOpen(true)}
         onComputerDrop={(id, section) => { setComputersOpen(true); setComputerDrop({ id, section }); }}
-        onInstructions={(section, label) => setContextEditor({ section, label })}
+        onInstructions={setContextEditor}
         onMemory={(section, label) => setMemoryEditor({ section, label })}
         onEditTeam={(section, rename) => setTeamEditor({ section, rename })}
         onDeleteTeam={setDeletingTeam}
@@ -260,13 +260,7 @@ export function TeamMapPage() {
         <summary className="cursor-pointer text-[12px] text-ink-secondary">{t("canvas.whoHandsOn")} · {edges.length}</summary>
         <div className="mt-3 max-h-48 space-y-2 overflow-y-auto">{edges.slice(0, 12).map((edge) => <EdgeRow key={`${edge.sourceBotId}:${edge.targetBotId}`} edge={edge} bots={bots} />)}</div>
       </details>}
-      {contextEditor && (
-        <GeneralContextDialog
-          section={contextEditor.section}
-          label={contextEditor.label}
-          onClose={() => setContextEditor(null)}
-        />
-      )}
+      {contextEditor !== null && <GeneralContextDialog label={contextEditor} onClose={() => setContextEditor(null)} />}
       {teamEditor && <TeamDialog {...teamEditor} onClose={() => setTeamEditor(null)} />}
       {coordinationOpen && <InterDepartmentDialog onClose={() => setCoordinationOpen(false)} />}
       {linksOpen && <AgentLinksDialog onClose={() => setLinksOpen(false)} />}

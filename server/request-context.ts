@@ -37,10 +37,10 @@ const AREAS = new Set(`
   attachment-storage attachments auth automations boat bot-defaults bot-presets bots box brand browser-engine
   browser-sites bursts caches calendar-calls capability-profiles check-backs cli-candidates cli-test cloud
   computers config connectors decider decisions decisions.csv desktop-viewer diagnostics email event-channels
-  events external-agents files groups health helpers identity images inbox instances internal keys limit-resets live
+  events external-agents files general-context groups health helpers identity images inbox instances internal keys limit-resets live
   local-app-files local-apps logins mcp me media needs-you network-connectors notifications opencode org
   org-library owner-page-files page-files pair paused plan-usage postiz presence profile public-links
-  published-apps published-pages resource-grants routine-runs routines search seats section-context server
+  published-apps published-pages resource-grants routine-runs routines search seats server
   settings setup-import share side-question sidebar-sections skill-burger-draft skill-burger-summary
   skill-burgers skills-library stop-line suggested-reply team team-computers team-files team-library team-map
   team-memory teams testing theme-assets themes threads time-zone today tts turns updates usage usage.csv vault
