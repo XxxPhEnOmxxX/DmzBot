@@ -12,6 +12,7 @@ import { useStoreDispatch } from "@/state/store-select";
 import type { Bot } from "@/state/store";
 import type { LinkLimit, LinkWebAction } from "../../../shared/agent-link-view";
 import { AgentLinksList, OutsideEntries, type LinkConversation } from "./AgentLinksList";
+import { BotAskers } from "./BotAskers";
 
 /** The links of this bot's panel; none until read, so the row that opens them only appears when there are some. */
 export function useBotLinks(bot: Bot): AgentLinksState {
@@ -65,6 +66,7 @@ export function BotLinksPage({ bot }: { bot: Bot }) {
     <div data-panel-links className="-mx-4 flex flex-col gap-2">
       <p className="px-4 text-[12px] text-ink-secondary">{t("agentLinks.note")}</p>
       <LinksBody state={state} />
+      {!bot.defaultBot && state.status === "ready" && <BotAskers botId={bot.id} onAdded={state.refresh} />}
     </div>
   );
 }
