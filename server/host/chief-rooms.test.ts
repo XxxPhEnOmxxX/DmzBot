@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { GroupDefaultResponder } from "../../shared/wire.ts";
 import type { BotRecord, GroupRecord } from "../store.ts";
+import { configureUnitAccess } from "../unit-access.ts";
 import { chiefAbsentFrom, createChiefRooms, type ChiefRoomsDeps } from "./chief-rooms.ts";
 
 const bot = (id: string, chief = false, section = "Ops") => ({ id, name: id.toUpperCase(), section, chiefOfStaff: chief }) as unknown as BotRecord;
@@ -93,5 +94,53 @@ describe("a room without its department's Chief", () => {
     expect(chiefAbsentFrom(general(["lead"]), [global, { ...teamChief, hidden: true } as BotRecord])).toEqual({ botId: "global", name: "GLOBAL" });
     // A department's room with another department's Chief among its members is quiet too.
     expect(chiefAbsentFrom(room("r", ["mira", "lead"], { kind: "mentions" }), [chief, teamChief])).toBeUndefined();
+  });
+});
+
+describe("rooms follow their group's coordinator", () => {
+  const member = (id: string, unitId?: string, more: object = {}) => ({ id, name: id.toUpperCase(), unitId, ...more }) as unknown as BotRecord;
+  const old = member("old", "sales"), lead = member("new", "sales");
+
+  it("hands over the rooms the former coordinator led, with a line, and leads the group's own room", () => {
+    const common = room("common", ["old", "mira"], { kind: "member", botId: "old" });
+    const own = room("own", ["old", "new"], { kind: "auto" }, { defaultKind: "unit", unitId: "sales" });
+    const chosen = room("chosen", ["new", "mira"], { kind: "member", botId: "mira" }, { defaultKind: "unit", unitId: "sales" });
+    const other = room("other", ["new"], { kind: "auto" }, { defaultKind: "unit", unitId: "ops" });
+    const w = world([common, own, chosen, other]);
+    w.rooms.coordinatorChanged("sales", old, lead);
+    expect(common).toMatchObject({ memberIds: ["old", "mira", "new"], defaultResponder: { kind: "member", botId: "new" } });
+    expect(own.defaultResponder).toEqual({ kind: "member", botId: "new" });
+    expect([chosen.defaultResponder, other.defaultResponder]).toEqual([{ kind: "member", botId: "mira" }, { kind: "auto" }]);
+    expect(w.lines).toEqual([{ threadId: "common-thread", name: "notice: NEW coordinates the group now, so it leads this room in place of OLD." }]);
+  });
+
+  it("never changes who is in another group's room", () => {
+    const theirs = room("theirs", ["old"], { kind: "member", botId: "old" }, { defaultKind: "unit", unitId: "ops" });
+    const w = world([theirs]);
+    w.rooms.coordinatorChanged("sales", old, lead);
+    expect(w.updates).toEqual([]);
+  });
+
+  describe("and the line about who is missing", () => {
+    afterEach(() => configureUnitAccess(null));
+    const node = (parentId: string | null) => ({ parentId, defaultLevel: "chat" as const, archived: false, name: "g" });
+    const structure = () => configureUnitAccess({
+      read: () => ({ units: new Map([["company", node(null)], ["sales", node("company")], ["field", node("sales")], ["ops", node("company")], ["apart", node(null)]]), people: new Map(), coordinators: new Map([["sales", "boss"], ["company", "head"]]) }),
+      active: () => new Set(),
+    });
+    const bots = [member("boss", "sales"), member("head", "company"), member("a", "sales"), member("b", "field"), member("c", "ops"), member("d", "apart"), member("loose")];
+    const absent = (members: string[]) => chiefAbsentFrom(room("r", members, { kind: "mentions" }, { section: undefined }), bots);
+
+    it("names the coordinator of the nearest group all the room's bots are under", () => {
+      structure();
+      expect(absent(["a", "b"])).toEqual({ botId: "boss", name: "BOSS" });
+      expect(absent(["b", "c"])).toEqual({ botId: "head", name: "HEAD" });
+      expect(absent(["a", "boss"])).toBeUndefined();
+    });
+
+    it("names nobody when a bot has no group or sits in another tree", () => {
+      structure();
+      expect([absent(["a", "loose"]), absent(["a", "d"])]).toEqual([undefined, undefined]);
+    });
   });
 });

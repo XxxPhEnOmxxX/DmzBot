@@ -49,6 +49,7 @@ export interface OrgSetupHostDeps {
   };
   store(): Pick<Store, "bot" | "bots" | "groups" | "createGroup" | "patchGroup" | "patchBot" | "groupByThread" | "messagesFor" | "appendMessage" | "patchMessage">;
   log: AutomationLog;
+  coordinatorChanged?(unitId: string, former: string | null, next: string | null): void;
   denials: Pick<AgentDenials, "deny">;
   unattended(threadId: string, generation: string): boolean;
   inbox(): { deliver(to: string, delivery: { kind: "message"; from: { name: string }; text: string; title: string; notify: "incident" }): unknown };
@@ -127,6 +128,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     contexts,
     defaults,
     contextWritten: announce,
+    coordinatorChanged: deps.coordinatorChanged,
     org: deps.identity.org,
     manages: deps.identity.manages,
     people: deps.identity.people,
