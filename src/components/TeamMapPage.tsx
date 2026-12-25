@@ -18,6 +18,11 @@ import { canChat } from "@/lib/can-chat";
 import { cn } from "@/lib/cn";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { TeamCanvas } from "./TeamCanvas";
+import { GroupTree } from "./GroupTree";
+import { Segmented } from "./SettingsPrimitives";
+import { orgTree } from "@/lib/org-tree";
+import { useOrgView } from "@/lib/use-org-view";
+import { useOpenTreeBot } from "./SidebarGroups";
 import { AgentLinksDialog } from "./agent-links/AgentLinks";
 import { useIdentity } from "@/identity/use-identity";
 import { useDepartmentManageCheck } from "@/lib/use-department-lead";
@@ -299,6 +304,11 @@ export function TeamMapPage() {
   const [coordinationOpen, setCoordinationOpen] = useState(false);
   const [linksOpen, setLinksOpen] = useState(false);
   const shared = useIdentity().status === "server";
+  // With groups there are two readings of the team: the map of departments, and the tree of every group.
+  const org = useOrgView();
+  const [view, setView] = useState<"map" | "groups">("map");
+  const asGroups = view === "groups" && !!org?.units.length;
+  const openTreeBot = useOpenTreeBot();
   const reach = stricterReach(state.departmentMeta.coordination.reach, state.departmentMeta.ruleFloor), coordinationSet = reach !== "open" || state.departmentMeta.coordination.enabled;
   const mapCoordination = useMemo(() => ({ ...state.departmentMeta.coordination, reach }), [state.departmentMeta.coordination, reach]);
   const [deletingTeam, setDeletingTeam] = useState<string | null>(null);
@@ -390,6 +400,7 @@ export function TeamMapPage() {
           <p className="mt-1 text-[12px] text-ink-secondary">{t("canvas.description")}</p>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {!!org?.units.length && <Segmented label={t("canvas.view.label")} value={view} onChange={setView} options={[{ value: "map", label: t("canvas.view.map") }, { value: "groups", label: t("canvas.view.groups") }]} />}
           <button data-coordination-open onClick={() => setCoordinationOpen(true)} className={cn("flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-2 text-[12px] font-medium transition-colors", coordinationSet ? "border-accent/40 bg-accent/10 text-accent" : "border-hairline/60 bg-panel text-ink-secondary hover:bg-control hover:text-ink")}>
             <Network size={14} />
             {coordinationSet ? t("team.coordination.buttonChoice", { choice: t(REACH_LABEL[reach]) }) : t("team.coordination.button")}
@@ -397,13 +408,13 @@ export function TeamMapPage() {
           {shared && <button data-links-open onClick={() => setLinksOpen(true)} className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-hairline/60 bg-panel px-3 py-2 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-control hover:text-ink">
             <Link2 size={14} />{t("agentLinks.title")}
           </button>}
-          <button onClick={() => setShowComputers(!showComputers)} aria-pressed={showComputers} title={t("canvas.showComputersHint")}
+          {!asGroups && <button onClick={() => setShowComputers(!showComputers)} aria-pressed={showComputers} title={t("canvas.showComputersHint")}
             className={cn("flex items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2 text-[12px] font-medium transition-colors", showComputers ? "border-accent/40 bg-accent/10 text-ink" : "border-hairline/60 bg-panel text-ink-secondary hover:bg-control hover:text-ink")}>
             <span aria-hidden className={cn("relative h-4 w-7 shrink-0 rounded-full transition-colors", showComputers ? "bg-accent" : "bg-control")}>
               <span className={cn("absolute top-0.5 size-3 rounded-full bg-white shadow-sm transition-[left]", showComputers ? "left-3.5" : "left-0.5")} />
             </span>
             {t("canvas.showComputers")}
-          </button>
+          </button>}
           <button onClick={() => setComputersOpen((value) => !value)} aria-label={t("canvas.computers")} aria-expanded={computersOpen} className="rounded-lg p-2 text-ink-secondary hover:bg-control hover:text-ink"><Monitor size={17} /></button>
           {admin === true && <details className="relative max-md:static" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.removeAttribute("open"); }} onKeyDown={(event) => {
             if (event.key === "Escape") { event.currentTarget.removeAttribute("open"); event.currentTarget.querySelector("summary")?.focus(); }
@@ -424,6 +435,9 @@ export function TeamMapPage() {
       </div>}
       <div className="relative flex min-h-0 flex-1">
       <div className="relative flex min-h-0 min-w-0 flex-1">
+      {asGroups ? <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3"><div className="max-w-xl">
+        <GroupTree nodes={orgTree(org!.units, bots)} label={t("canvas.view.groups")} onOpen={openTreeBot} />
+      </div></div> : <>
       <TeamCanvas sections={sections} edges={edges} coordination={mapCoordination} canManage={admin === true} onMove={requestMove} taggedBotIds={taggedBotIds} browsingSites={browsingSites} sent={sent} bottomInset={chatBots.length ? 96 : 0}
         settling={!computersChoiceLoaded || (showComputers && !mapComputers.answered)}
         connectedBotIds={state.settingsOpen ? edges.flatMap((edge) => edge.sourceBotId === state.selectedId ? [edge.targetBotId] : edge.targetBotId === state.selectedId ? [edge.sourceBotId] : []) : []}
@@ -442,6 +456,7 @@ export function TeamMapPage() {
         onDeleteTeam={setDeletingTeam}
         isEmpty={(key) => ![...state.bots, ...state.groups].some((record) => record.section?.trim() === key)} />
       {chatBots.length > 0 && <MapComposer bots={chatBots} teams={composerTeams} onTagged={setTaggedBotIds} onSent={acknowledgeSent} />}
+      </>}
       </div>
       <CanvasComputers open={computersOpen} createRequest={createComputerRequest} drop={computerDrop} sections={sections}
         onClose={() => setComputersOpen(false)} onDropHandled={clearComputerDrop} onChange={setComputers} />
