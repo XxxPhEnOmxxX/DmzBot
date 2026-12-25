@@ -90,7 +90,6 @@ describe("saving config and the engines' status", () => {
       managedBoatOwners: () => [],
       providerOperationConflict: () => null,
       checkedModelSelection: () => ({ ok: false, status: 400, error: "no engines here" }),
-      policyModelRefusal: () => undefined,
       browserSessionSpec: () => ({ command: "", env: {} }),
       configStatus: () => ({}),
       configForAccess: (status: unknown) => status,

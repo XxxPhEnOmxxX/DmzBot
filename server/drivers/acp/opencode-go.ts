@@ -359,17 +359,15 @@ export function resetOpenCodeModelCache() {
 
 export const resetOpenCodeGoModelCache = resetOpenCodeModelCache;
 
-/** Provider keys come from the server's env only when it is the person's own shell: never on a managed desktop or
+/** Provider keys come from the server's env only when it is the person's own shell: never on an
  * open sign-in list, where every bot would bill the operator's key. */
 export function openCodeProviderKeysAllowed(state: {
-  organisationManaged: boolean;
   sharedSignIn: boolean;
 }): boolean {
-  return !state.organisationManaged && !state.sharedSignIn;
+  return !state.sharedSignIn;
 }
 
 let providerKeysAllowed = (): boolean => openCodeProviderKeysAllowed({
-  organisationManaged: false,
   sharedSignIn: false,
 });
 

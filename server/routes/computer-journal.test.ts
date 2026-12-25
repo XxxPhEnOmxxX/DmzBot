@@ -62,7 +62,7 @@ describe(`POST ${COMPUTER_JOURNAL_PATH}`, () => {
   });
 
   it("refuses a Local VM or cloud turn with 403", async () => {
-    for (const capability of [{ ...HOST, localVmTarget: {} }, { ...HOST, boxId: null }, { ...HOST, boxId: "box1" }, { ...HOST, kind: "browser" }]) {
+    for (const capability of [{ ...HOST, boxId: null }, { ...HOST, boxId: "box1" }, { ...HOST, kind: "browser" }]) {
       const { recorded, send } = await fixture(capability);
       expect((await send(ENTRY)).status).toBe(403);
       expect(recorded).toEqual([]);
@@ -76,7 +76,7 @@ describe(`POST ${COMPUTER_JOURNAL_PATH}`, () => {
     const deskOnly = await fixture(HOST, true, true);
     expect((await deskOnly.send(ENTRY, "POST", `${COMPUTER_JOURNAL_PATH}?for=desk`)).status).toBe(200);
     expect(deskOnly.recorded).toEqual([]);
-    const vm = await fixture({ ...HOST, localVmTarget: {} }, false, true);
+    const vm = await fixture(HOST, false, true);
     expect((await vm.send(ENTRY, "POST", `${COMPUTER_JOURNAL_PATH}?for=desk&place=vm`)).status).toBe(200);
     expect(vm.recorded).toEqual([]);
     for (const { desk } of [both, deskOnly]) desk.gateChecked(HOST);

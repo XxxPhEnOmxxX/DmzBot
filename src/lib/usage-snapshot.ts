@@ -27,7 +27,6 @@ export interface UsageInput {
   /** null while webhooks are not loaded. */
   webhooks: number | null;
   apps: { services: Record<string, ConnectorStatus>; authoritative: boolean } | null;
-  companionDevices: number | null;
   computers: { cloudComputers: unknown; teamComputers: unknown } | null;
   platform: "desktop" | "browser";
 }
@@ -125,9 +124,6 @@ export function buildUsageSnapshot(input: UsageInput): EventProps {
     decider: config.decider?.enabled ? allow(config.decider.provider, DECIDER) : "off",
     decider_included: config.decider?.included === true,
     live_calls: config.live?.configured === true,
-    phones_paired: count(input.companionDevices),
-    cloud_home: config.cloudHome === true,
-    org_managed: Boolean(config.managedPolicy),
     onboarded: Boolean(config.onboarding?.completedAt),
     first_turn: Boolean(config.onboarding?.firstTurnAt),
     platform: input.platform,
@@ -146,7 +142,6 @@ export function snapshotReady(
 export interface UsageSources {
   request<T>(path: string): Promise<T>;
   connectedApps(): Promise<{ services: Record<string, ConnectorStatus>; authoritative: boolean }>;
-  companion: { state(): Promise<{ devices?: unknown }> } | null;
   platform: "desktop" | "browser";
 }
 
@@ -184,10 +179,8 @@ export async function sendDailySnapshot(state: SnapshotState, sources: UsageSour
   gathering = true;
   try {
     const config = state.config;
-    const { companion } = sources;
-    const [apps, companionDevices, computers] = await Promise.all([
+    const [apps, computers] = await Promise.all([
       settle(() => sources.connectedApps()),
-      companion ? settle(() => companion.state()) : null,
       config.box?.configured
         ? settle(() => sources.request<{ cloudComputers?: unknown; teamComputers?: unknown }>("/api/computers/usage"))
         : { cloudComputers: 0, teamComputers: 0 },
@@ -201,7 +194,6 @@ export async function sendDailySnapshot(state: SnapshotState, sources: UsageSour
       routines: state.routinesLoadState === "ready" ? state.routines : null,
       webhooks: state.webhookIngress ? state.webhooks.length : null,
       apps,
-      companionDevices: Array.isArray(companionDevices?.devices) ? companionDevices.devices.length : null,
       computers: computers ? { cloudComputers: computers.cloudComputers, teamComputers: computers.teamComputers } : null,
       platform: sources.platform,
     }));

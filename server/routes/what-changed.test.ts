@@ -32,7 +32,7 @@ const attachedText = (name: string) => `Improve the dialogue\n\n<attached-file p
 async function call(body: unknown, deps: Partial<WhatChangedDeps> = {}) {
   const route = createWhatChangedRoutes({ dataDir, attachmentsDir: store, messages: () => [{ text: attachedText(UPLOAD) }], compare: compareInWorker, ...deps });
   const json = vi.fn();
-  const outcome = await route({ method: "POST", path: WHAT_CHANGED_PATH, res: {} as never, json, botId: "bot", threadId: "thread", readBody: async () => body, folders: async () => ({ roots: [work], vmWorkspace: null }) });
+  const outcome = await route({ method: "POST", path: WHAT_CHANGED_PATH, res: {} as never, json, botId: "bot", threadId: "thread", readBody: async () => body, folders: async () => ({ roots: [work] }) });
   const [, status, payload] = json.mock.calls[0] ?? [];
   return { outcome, status: status as number | undefined, payload: payload as { text?: string; error?: string } | undefined };
 }
@@ -40,7 +40,7 @@ async function call(body: unknown, deps: Partial<WhatChangedDeps> = {}) {
 describe("what_changed route", () => {
   it("passes other paths on", async () => {
     const route = createWhatChangedRoutes({ dataDir, attachmentsDir: store, messages: () => [] });
-    expect(await route({ method: "POST", path: "/api/internal/helpers/decide", res: {} as never, json: vi.fn(), botId: "b", threadId: "t", readBody: async () => ({}), folders: async () => ({ roots: [], vmWorkspace: null }) })).toBe(PASS);
+    expect(await route({ method: "POST", path: "/api/internal/helpers/decide", res: {} as never, json: vi.fn(), botId: "b", threadId: "t", readBody: async () => ({}), folders: async () => ({ roots: [] }) })).toBe(PASS);
   });
 
   it("compares the person's attachment with the bot's edit in its working folder, in a worker thread", async () => {

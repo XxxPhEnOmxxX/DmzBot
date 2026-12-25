@@ -30,7 +30,7 @@ beforeEach(() => {
   forgetSharedSession();
   requests = [];
   botRows = [];
-  config = { profile: { email: "ada@example.com" }, managedPolicy: null };
+  config = { profile: { email: "ada@example.com" } };
   vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
     const path = new URL(input, "http://127.0.0.1").pathname;
     requests.push(`${init?.method ?? "GET"} ${path}`);
@@ -70,7 +70,7 @@ function WithHeader({ shell }: { shell: SettingsShell }) {
     createElement("header", { "data-settings-header": "" }, action), createElement(DevicesPage));
 }
 async function render(over: Partial<SettingsShell["ctx"]> = {}, shellOver: Partial<SettingsShell> = {}, header = true) {
-  const shell: SettingsShell = { ctx: fullContext({ advanced: false, here: false, ...over }), place: { name: "This computer", kind: "computer", color: null, named: false }, page: "devices", anchor: null, go, ...shellOver };
+  const shell: SettingsShell = { ctx: fullContext({ advanced: false, ...over }), place: { name: "This computer", kind: "computer", color: null, named: false }, page: "devices", anchor: null, go, ...shellOver };
   const state = { ...initialState, config: config as never, bots: BOTS as never };
   dispatch = vi.fn();
   act(() => root.render(createElement(StoreContext.Provider, { value: { state, dispatch } as never },
@@ -143,7 +143,7 @@ describe("Settings sends the old phone address to Devices", () => {
 
 describe("what is left of the page", () => {
   it("offers no private network, tabs, sharing or pairing, and asks no route that is off", async () => {
-    await render({ here: true, advanced: true, can: () => true });
+    await render({ advanced: true, can: () => true });
     expect($("[data-private-network], [data-devices-tab], [data-share-open], [data-add-device], [data-phone-pairing-action], [data-computer-name], [data-settings-block=reach], [data-settings-block=access]")).toBeNull();
     expect($("[data-device-row='place:box']")).toBeNull();
     expect(requests.filter((request) => /\/api\/(phones|shared-computers|auth\/pairing|share)/.test(request))).toEqual([]);

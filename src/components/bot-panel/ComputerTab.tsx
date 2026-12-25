@@ -52,8 +52,8 @@ export function usePlaceChoices(bot: Bot) {
   };
   const options: PlaceOption[] = [
     { value: "auto", label: t("computer.simple.dest.letItChoose") },
-    ...(placeViews.browser.policy || current === "browser" ? [choice("browser")] : []),
-    ...(placeViews.cloud.policy ? [choice("cloud")] : []),
+    choice("browser"),
+    choice("cloud"),
     ...(current === "off" ? [{ value: current, label: OFF_LABEL(), disabled: true }] : []),
   ];
   const surface = bot.tasks?.find((task) => task.threadId === bot.threadId)?.surface;

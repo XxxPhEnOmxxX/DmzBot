@@ -9,8 +9,6 @@ vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOrig
 
 const { BotEditorStore, initialState } = await import("@/state/store");
 const { PermissionsSection } = await import("./PermissionsSection");
-const { setTeamPeople } = await import("@/state/team-people");
-const { t } = await import("@/lib/i18n");
 type Derived = Parameters<typeof PermissionsSection>[0]["derived"];
 
 const base: Bot = {
@@ -123,28 +121,6 @@ describe("Full access in bot settings", () => {
     choose("Approve for me");
     expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: "updateBot", botId: "pepper", patch: { approvalMode: "auto" } });
     expect(dialogs()).toBe(0);
-  });
-});
-
-describe("on a team", () => {
-  const chief: Bot = { ...base, chiefOfStaff: true, managedSections: ["Sales"] };
-  afterEach(() => setTeamPeople(null));
-
-  it("offers the Chief of Staff card to an admin for a team bot, never to a member or for a person's own DmzBot", () => {
-    render(chief);
-    expect(host.textContent).toContain(t("permissions.chief.title"));
-    expect(host.textContent).toContain(t("botAccess.teams.title"));
-    setTeamPeople({ people: [], me: null, admin: true, needsYou: [] });
-    render(chief);
-    expect(host.textContent).toContain(t("permissions.chief.title"));
-    expect(host.textContent).toContain(t("botAccess.teams.title"));
-    render({ ...chief, defaultBot: { person: "ada@acme.test" } } as Bot);
-    expect(host.textContent).not.toContain(t("permissions.chief.title"));
-    expect(host.textContent).not.toContain(t("botAccess.teams.title"));
-    setTeamPeople({ people: [], me: null, admin: false, needsYou: [] });
-    render(chief);
-    expect(host.textContent).not.toContain(t("permissions.chief.title"));
-    expect(host.textContent).not.toContain(t("botAccess.teams.title"));
   });
 });
 

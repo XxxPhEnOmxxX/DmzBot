@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 async function render({ team, ...over }: Partial<SettingsContext> & { team: boolean }) {
-  const shell: SettingsShell = { ctx: fullContext({ cloud: true, here: false, desktop: false, ...over }), place: { name: "Acme", kind: "cloud", color: null, named: true }, page: "devices", anchor: null, go: vi.fn() };
+  const shell: SettingsShell = { ctx: fullContext({ ...over }), place: { name: "Acme", kind: "cloud", color: null, named: true }, page: "devices", anchor: null, go: vi.fn() };
   await act(async () => { root.render(createElement(SettingsShellContext.Provider, { value: shell }, createElement(OfficeNetworkSection, { team }))); });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }

@@ -39,7 +39,7 @@ async function setup(options: { cfg?: VideoCredentials; personTurn?: boolean } =
     clips: new Map(),
     threadId: "thread",
     daily: createVideoDailyCap(dataDir),
-    folders: async () => ({ roots: [folder], vmWorkspace: null }),
+    folders: async () => ({ roots: [folder] }),
     tempDir: join(dataDir, "video-tmp"),
     signal: stop.signal,
     clock: { now: () => time, sleep: async (ms) => { slept.push(ms); time += ms; } },

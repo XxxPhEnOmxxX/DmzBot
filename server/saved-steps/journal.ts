@@ -2,10 +2,10 @@ import type { JournalEntry } from "./driver-wire.ts";
 
 export interface JournalScope { botId: string; threadId: string; generation: string }
 /** `replay`: minted by the server for a Skill Burger's own replay of the turn's computer; never handed to an engine. */
-export type JournalCapability = JournalScope & { kind: string; localVmTarget?: unknown; boxId?: string | null; teamComputerId?: string; replay?: boolean };
+export type JournalCapability = JournalScope & { kind: string; boxId?: string | null; teamComputerId?: string; replay?: boolean };
 
 export function hostScope(capability: JournalCapability): JournalScope | null {
-  if (capability.kind !== "computer" || capability.localVmTarget || capability.boxId !== undefined || capability.teamComputerId) return null;
+  if (capability.kind !== "computer" || capability.boxId !== undefined || capability.teamComputerId) return null;
   return { botId: capability.botId, threadId: capability.threadId, generation: capability.generation };
 }
 

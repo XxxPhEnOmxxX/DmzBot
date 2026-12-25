@@ -11,7 +11,6 @@ function browserSources(): UsageSources {
     // Background reads: the daily snapshot is nobody using a Cloud home (src/state/api.ts).
     request: (path) => api(path, { background: true }),
     connectedApps: () => preloadConnectedApps(false, true),
-    companion: null,
     platform: navigator.userAgent.includes("Electron") ? "desktop" : "browser",
   };
 }

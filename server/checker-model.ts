@@ -10,7 +10,7 @@ export function otherProviderSelection(
   context: DefaultSelectionContext = {},
 ): ModelSelection | null {
   const own = instances.find((instance) => instance.instanceId === current.instanceId)?.driverKind;
-  const others = instances.filter((instance) => instance.driverKind !== own && !freeFallback(instance) && readyToRun(instance, context));
+  const others = instances.filter((instance) => instance.driverKind !== own && !freeFallback(instance) && readyToRun(instance));
   const pick = selectDefaultModelSelection(others, undefined, context);
   return pick.instanceId && pick.model ? pick : null;
 }
