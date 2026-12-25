@@ -10,6 +10,10 @@ export interface LinkFacts {
   /** Who manages a shared bot that exists. */
   managesBot(personId: string, botId: string): boolean;
   leadsGroup(personId: string, groupId: string): boolean;
+  /** The group exists and is not archived. */
+  groupLives(groupId: string): boolean;
+  /** The groups whose people this person is one of, now. */
+  groupsOf(personId: string): readonly string[];
   groupHasCoordinator(groupId: string): boolean;
   /** Whether the person still has everything released in their name. */
   holds(personId: string, released: Released): boolean;
@@ -33,6 +37,8 @@ export function isGoverned(facts: LinkFacts, from: LinkEnd, to: LinkEnd): boolea
   if (from.kind === "group" && to.kind === "group") return true;
   const asking = ownerOf(facts, from);
   const answering = ownerOf(facts, to);
+  // A group's people are other people's agents, whoever's agent they ask.
+  if (from.kind === "group" && from.scope === "people") return answering !== null;
   return asking !== null && answering !== null && asking !== answering;
 }
 
@@ -45,6 +51,7 @@ export function linkStatus(link: AgentLink, facts: LinkFacts, policy: LinkPolicy
     if (policy === "admin" && link.adminBy === null) return { status: "pending", reason: "awaiting-admin" };
   }
   if (link.fromPausedBy !== null || link.toPausedBy !== null) return { status: "paused", reason: "paused" };
+  if ([link.from, link.to].some((end) => end.kind === "group" && !facts.groupLives(end.id))) return { status: "paused", reason: "no-group" };
   const idle = [link.from, link.to].some((end) => end.kind === "group" && end.scope === "bots-coordinator" && !facts.groupHasCoordinator(end.id));
   if (idle) return { status: "paused", reason: "no-coordinator" };
   const by = link.grantedBy;
@@ -66,7 +73,7 @@ export function onlyNarrows(current: AgentLink, next: AgentLink): boolean {
     && noHigher(next.expiresAt, current.expiresAt);
 }
 
-const sameEnd = (a: LinkEnd, b: LinkEnd) => a.kind === b.kind && a.id === b.id && (a.kind !== "group" || (b.kind === "group" && a.scope === b.scope));
+export const sameEnd = (a: LinkEnd, b: LinkEnd) => a.kind === b.kind && a.id === b.id && (a.kind !== "group" || (b.kind === "group" && a.scope === b.scope));
 export const sameDirection = (link: AgentLink, from: LinkEnd, to: LinkEnd) => sameEnd(link.from, from) && sameEnd(link.to, to);
 
 /** The active link that lets `from` ask `to` for this, matched on the ends as registered. A turn that is itself answering

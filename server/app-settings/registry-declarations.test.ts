@@ -136,7 +136,7 @@ describe("declaring an AI's provider by asking", () => {
     const { set, declaration, messages, host, turn, rows } = fixture({ readOutside: true });
     const held = createHeldActions({
       store: rows as never, holds: () => true, ownLook: () => false, actorOf: () => null, triggerKind: () => "schedule", roomOf: () => undefined,
-      bot: () => ({ name: "Kiwi", color: "green" }), answered: () => true,
+      bot: () => ({ name: "Kiwi", color: "green" }), answered: () => true, unattended: () => false,
     });
     for (const value of [declare(), JSON.stringify(declare())]) {
       expect(held.check(turn, "/api/internal/app-settings", { action: "set", id: "engines", value })).toBeNull();

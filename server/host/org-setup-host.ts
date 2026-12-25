@@ -19,6 +19,9 @@ import { PASS, type RouteContext } from "../routes/pass.ts";
 import { serverLine } from "../server-lines.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { configureUnitAccess } from "../unit-access.ts";
+import { createUnitReach, readUnitReachWith } from "../unit-reach.ts";
+import { createUnitWall } from "../unit-wall.ts";
+import { setUnitWall } from "../peer-roster.ts";
 import { configureUnitContext, createUnitContexts } from "../unit-context.ts";
 import type { AutomationLog } from "./automation-log.ts";
 import type { AgentDenials } from "./agent-denials.ts";
@@ -63,11 +66,15 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   const holdsEveryBot = (person: string) => deps.identity.people.permissionsOf(person)?.has("bots.manage") === true;
   const contexts = createUnitContexts();
   configureUnitContext({ contexts, units: () => deps.identity.org.read().units });
+  const reach = createUnitReach();
+  setUnitWall(createUnitWall({ reach: () => reach.read(), units: () => deps.identity.org.read().units, coordinators: () => deps.identity.org.read().coordinators }));
   const host = createOrgHost({
     contexts,
     org: deps.identity.org,
     manages: deps.identity.manages,
     people: deps.identity.people,
+    reach,
+    botUnit: (botId) => deps.store().bot(botId)?.unitId,
     botsIn: (unitId) => deps.store().bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unitId).length,
     movable: (person) => {
       const every = holdsEveryBot(person);
@@ -84,6 +91,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       });
     },
   });
+  readUnitReachWith({ read: () => reach.read(), write: (person, next) => { host.setReach(person, next); deps.accessChanged(); } });
   const requests = createOrgSetupRequests({
     org: host,
     bots: {
