@@ -5,6 +5,8 @@ import type { AutomationPause, RoutineRunOn } from "./routines.ts";
 export interface WebhookTrigger {
   /** Server mode: another person's automation sent as its summary; every content field is absent (ADR 0027). */
   contentHidden?: true;
+  /** With contentHidden: the name the author chose, when they chose one. */
+  authorName?: string;
   /** Server mode: the key of the person it belongs to. */
   createdBy?: string;
   pausedReason?: AutomationPause;

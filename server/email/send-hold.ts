@@ -1,6 +1,7 @@
 // A send from a connected mailbox is a send on the person's behalf (2026-12-24-29): it follows the bot's "Send on your
 // behalf" rule through the same hold as the connected apps (outbound-hold.ts). The card shows the whole message; the
 // decision log and the notification get only how many it goes to.
+import type { GateVerdict } from "../mandate-gate.ts";
 import type { OutboundHold, OutboundHoldBot } from "../outbound-hold.ts";
 import { EmailError, type SendInput } from "./client.ts";
 import { EMAIL_SEND_TOOL } from "./send-tool.ts";
@@ -10,7 +11,7 @@ export interface EmailSendRequest { botId: string; threadId: string; from: strin
 /** Answers once the send may go. `dispatch` is called right before it goes out and throws if it no longer may. */
 export type EmailSendHold = ((send: EmailSendRequest, assertActive: () => void, gone?: AbortSignal) => Promise<{ ok: true; dispatch(): void } | { ok: false; text: string }>) & {
   /** Any other change to the mailbox (a draft, a move): free unless the conversation holds lasting changes. */
-  change(asked: { botId: string; threadId: string; tool: string; detail: string; brief: string }, assertActive: () => void, gone?: AbortSignal): Promise<{ ok: true } | { ok: false; text: string }>;
+  change(asked: { botId: string; threadId: string; tool: string; detail: string; brief: string; args?: Record<string, unknown> }, assertActive: () => void, gone?: AbortSignal): Promise<{ ok: true } | { ok: false; text: string }>;
 };
 
 export interface EmailSendHoldDeps {
@@ -20,6 +21,8 @@ export interface EmailSendHoldDeps {
   fullAccess(botId: string, threadId: string): boolean;
   /** The conversation holds lasting changes (risk-gate.ts). */
   holds(botId: string, threadId: string): boolean;
+  /** The door of a turn nobody watches (mandate-gate.ts): it decides there, and no card follows. */
+  mandate?(botId: string, threadId: string, tool: string, args: Record<string, unknown>): GateVerdict;
 }
 
 const size = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
@@ -45,6 +48,12 @@ export function createEmailSendHold(deps: EmailSendHoldDeps): EmailSendHold {
   const send = async ({ botId, threadId, from, input }: EmailSendRequest, assertActive: () => void, gone?: AbortSignal): ReturnType<EmailSendHold> => {
     const bot = deps.bot(botId);
     if (!bot) return { ok: false, text: "DmzBot did not send this: this bot no longer exists." };
+    const mandated = () => deps.mandate?.(botId, threadId, EMAIL_SEND_TOOL, {}) ?? null;
+    const first = mandated();
+    if (first) {
+      // Asked again right before it goes: what was taken away meanwhile still wins.
+      return first.ok ? { ok: true, dispatch() { const again = mandated(); if (again && !again.ok) throw new EmailError("refused", again.text); } } : first;
+    }
     const recipients = input.to.length + (input.cc?.length ?? 0) + (input.bcc?.length ?? 0);
     const fullAccess = deps.fullAccess(botId, threadId);
     const held = deps.holds(botId, threadId) ? "send" as const : undefined;
@@ -66,7 +75,9 @@ export function createEmailSendHold(deps: EmailSendHoldDeps): EmailSendHold {
     };
   };
   return Object.assign(send, {
-    async change({ botId, threadId, tool, detail, brief }: Parameters<EmailSendHold["change"]>[0], assertActive: () => void, gone?: AbortSignal) {
+    async change({ botId, threadId, tool, detail, brief, args }: Parameters<EmailSendHold["change"]>[0], assertActive: () => void, gone?: AbortSignal) {
+      const mandated = deps.mandate?.(botId, threadId, tool, args ?? {});
+      if (mandated) return mandated;
       if (!deps.holds(botId, threadId)) return { ok: true as const };
       const bot = deps.bot(botId);
       if (!bot) return { ok: false as const, text: "DmzBot did not do this: this bot no longer exists." };

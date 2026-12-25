@@ -12,6 +12,8 @@ export interface AutomationMandateRouteDeps {
   /** Whether this person's Automations list shows it. */
   sees(auth: RequestAuth, id: string): boolean;
   /** The person key of a signed-in person. */
+  /** Whether this person sees it only in summary (ADR 0027): who answers for it, and not what it may do. */
+  summary(auth: RequestAuth, id: string): boolean;
   personOf(auth: RequestAuth): string | undefined;
   nameOf(key: string): string | null;
   mandates: Pick<MandateHost, "get" | "able" | "give">;
@@ -34,10 +36,8 @@ export function createAutomationMandateRoutes(deps: AutomationMandateRouteDeps):
         throw error;
       }
     }
-    return json(res, 200, {
-      mandate: deps.mandates.get(id) ?? null,
-      responsible: { name: item.createdBy ? deps.nameOf(item.createdBy) : null, you: Boolean(person) && item.createdBy === person },
-      able: deps.mandates.able(id),
-    });
+    const responsible = { name: item.createdBy ? deps.nameOf(item.createdBy) : null, you: Boolean(person) && item.createdBy === person };
+    if (!responsible.you && deps.summary(auth, id)) return json(res, 200, { responsible });
+    return json(res, 200, { mandate: deps.mandates.get(id) ?? null, responsible, able: deps.mandates.able(id) });
   };
 }

@@ -188,9 +188,15 @@ and on My Cloud a turn a guest or a webhook drove still waits for the owner. Inv
 writes return errors, not a request to approve again. An expired native
 permission request is not turned into another Allow/Deny card.
 
-A turn a webhook, a routine, or another bot started runs in the bot's level
-like any other turn. The decision log records that nobody was at the keyboard
-when such a turn asked.
+Work a bot hands on from a person's own request runs in the bot's level like
+any other turn. A turn a routine, a webhook, an app event, a channel or an agent
+from outside started, and the work it hands on, has nobody watching: it never
+shows an approval card. What it may send, save, delete or give access to, and
+whether it may run commands and change files, is decided beforehand by that
+automation's mandate ([ADR 0021](architecture/decisions/0021-mandato-das-automacoes.md)),
+which only narrows what its responsible may do. With no mandate it reads and
+replies. Refusing the engine's own commands depends on the engine asking for
+permission; Antigravity does not ask.
 
 ### Approvals relayed by another bot, a webhook or an outside page
 
@@ -215,8 +221,8 @@ The supported ways to have a bot act on your approval:
   client.
 - **Set the work up as that bot's own automation.** A routine, or a webhook
   automation whose instructions you write ("when an approved deploy arrives,
-  run the deploy checklist"), runs *on their behalf at your level*: the
-  instructions are your own set-up, and only the event it carries is
+  run the deploy checklist"), runs *on their behalf, within the mandate you
+  give it*: the instructions are your own set-up, and only the event it carries is
   information only (`server/webhooks.ts`). Keep the webhook's private address
   secret: anyone who has it can send a call. Narrow the instructions to the
   work you mean, and use its event-type or payload filter so calls of another

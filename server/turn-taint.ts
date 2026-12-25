@@ -49,7 +49,7 @@ export interface StoreNews {
 
 const same = (a: OutsideSource, b: OutsideSource): boolean => a.kind === b.kind && a.name === b.name;
 
-export function createTurnTaint({ file }: { file: string }) {
+export function createTurnTaint({ file, onRead }: { file: string; /** Each read, repeats included (host/work-events.ts). */ onRead?(threadId: string, source: OutsideSource): void }) {
   const threads = new Map<string, OutsideSource[]>();
   let fresh: Set<string> | undefined;
   try {
@@ -80,6 +80,12 @@ export function createTurnTaint({ file }: { file: string }) {
     save();
   };
 
+  /** A read as it happens: marked, then told. Telling never touches the mark. */
+  const read = (threadId: string, source: OutsideSource): void => {
+    add(threadId, [source]);
+    try { onRead?.(threadId, source); } catch (error) { console.error("turn taint: could not tell of a read", error); }
+  };
+
   const freshStart = (threadId: string): void => {
     const had = threads.delete(threadId);
     const cleared = fresh !== undefined && !fresh.has(threadId);
@@ -98,7 +104,7 @@ export function createTurnTaint({ file }: { file: string }) {
 
   return {
     inherit,
-    markRead: (threadId: string, source: OutsideSource): void => add(threadId, [source]),
+    markRead: read,
     /** A turn mounts MCP servers of the person's own. An engine that doesn't say which server a call ran on can't mark at
      * the call, so mounting marks. */
     mcpMounted(threadId: string, servers: readonly string[], engineNamesCalls: boolean | undefined): void {
@@ -107,7 +113,7 @@ export function createTurnTaint({ file }: { file: string }) {
     },
     /** An outside event's run is itself outside content: a webhook, an app event, a channel, an outside agent. */
     turnStarted(threadId: string, origin: WorkOrigin | undefined): void {
-      if (eventOrigin(origin)) add(threadId, [{ kind: "event" }]);
+      if (eventOrigin(origin)) read(threadId, { kind: "event" });
     },
     /** What the conversation store records: files that came in, a note posted from another conversation, Start fresh and
      * a conversation deleted. Subscribed to the store, so every door that writes there is covered. */
@@ -123,7 +129,7 @@ export function createTurnTaint({ file }: { file: string }) {
     observe(event: { type: string; threadId: string; itemType?: string; title?: string; mcpServer?: string }): void {
       if (event.type !== "item.started") return;
       const source = sourceOfToolStart({ itemType: event.itemType ?? "", title: event.title, mcpServer: event.mcpServer });
-      if (source) add(event.threadId, [source]);
+      if (source) read(event.threadId, source);
     },
     freshStart,
     forget,

@@ -155,7 +155,7 @@ describe("groups on the server", () => {
     expect((await server.answer("POST", `/api/routines/${(made.body.routine as { id: string }).id}/run`, owner)).status).toBe(201);
     const turn = await launched("GROUPS now");
     const answer = await propose(turn, bot, { op: "create_group", name: "Rotina" });
-    expect(answer, JSON.stringify(answer.body)).toMatchObject({ status: 403 });
+    expect(answer, JSON.stringify(answer.body)).toMatchObject({ status: 409 }); // no mandate: refused at the door
     await settle(turn);
     expect((await units(owner)).map((unit) => unit.name)).toEqual(["Sul"]);
     expect((await messages(owner, turn.threadId)).some((message) => message.card?.orgRequest)).toBe(false);
@@ -223,6 +223,10 @@ describe("groups on the server", () => {
     expect(renamed.version).toBeGreaterThan(made.version);
     expect(await heard("PUT", `/api/org/units/${north}/context`, { text: "Abre às nove." }, false))
       .toMatchObject({ unitId: north, version: renamed.version });
+    expect((await server.answer("PUT", `/api/org/units/${north}/context`, owner, {}, { text: "Abre às dez." })).status).toBe(200);
+    const { previous } = (await server.answer("GET", `/api/org/units/${north}/context`, owner)).body as { previous: { version: number } };
+    expect(await heard("PUT", `/api/org/units/${north}/context`, { undo: previous.version }, false))
+      .toMatchObject({ unitId: north, version: renamed.version });
     const manned = await heard("PUT", `/api/org/units/${north}/people/${(await me(gina)).id}`, { role: "responsible" });
     expect(manned.version).toBeGreaterThan(renamed.version);
 
@@ -232,11 +236,52 @@ describe("groups on the server", () => {
     // Opening it to the subgroups moves nothing in the structure, and the screens that show the switch still follow.
     await heard("PUT", `/api/bots/${bot}/unit`, { unitId: north, subgroups: true });
 
+    // A group's defaults move no version either, and a bot made straight into the group changes what it holds.
+    expect(await heard("PUT", `/api/org/units/${north}/defaults`, { soul: "Atenda pelo nome." }, false)).toMatchObject({ unitId: north });
+    const creating = await open();
+    expect((await server.answer("POST", "/api/bots", owner, {}, { name: "Caixa novo", unitId: north })).status).toBe(201);
+    expect((await creating.screen.waitFor((one) => one.event === "org")).data).toHaveProperty("version");
+    expect(creating.script.events.filter((one) => one.event === "org")).toEqual([]);
+    creating.screen.close();
+    creating.script.close();
+
     // A refused write changes nothing and tells nothing.
     const { screen } = await open();
     expect((await server.answer("PUT", `/api/org/units/${north}/context`, caio, {}, { text: "x" })).status).toBe(403);
     expect((await server.answer("POST", "/api/org/units", caio, {}, { name: "Oeste" })).status).toBe(403);
     await expect(screen.waitFor((one) => one.event === "org", 1_000)).rejects.toThrow();
+  }, 180_000);
+
+  it("tells a coordinator how many other groups it reaches, and names each teammate's group only in list_bots", async () => {
+    const made = async (name: string) => {
+      const unit = ((await server.answer("POST", "/api/org/units", owner, {}, { name })).body.unit as Unit).id;
+      expect((await server.answer("PUT", `/api/org/units/${unit}/people/${(await me(gina)).id}`, owner, {}, { role: "member" })).status).toBe(200);
+      const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: `${name} bot`, visibility: "everyone", unitId: unit })).body.bot as { id: string }).id;
+      return { unit, bot };
+    };
+    expect((await server.answer("PUT", "/api/org/reach", owner, {}, { reach: "coordinators" })).status).toBe(200);
+    const east = await made("East"), west = await made("West");
+    for (const one of [east, west]) expect((await server.answer("PUT", `/api/org/units/${one.unit}/coordinator`, owner, {}, { botId: one.bot })).status).toBe(200);
+    const promptOf = () => (JSON.parse(readFileSync(dump, "utf8")) as { systemPrompt: string }).systemPrompt;
+    const listOf = async (botId: string) => {
+      const turn = await say(owner, botId, "who is there");
+      const prompt = promptOf();
+      const answer = await call(turn, "GET", `agents?self=${botId}`);
+      await settle(turn);
+      return { prompt, peers: answer.body.bots as { id: string; group?: string; coordinator?: boolean }[] };
+    };
+    const inside = await listOf(east.bot);
+    const line = /\n\nYou can reach \d+ other groups?; list_bots shows (?:it|them)\./u.exec(inside.prompt)?.[0];
+    expect(line, "the coordinator's prompt carries the count").toBeDefined();
+    expect(Buffer.byteLength(line!, "utf8")).toBeLessThan(64);
+    expect(line).not.toContain("West");
+    expect(inside.peers.find((peer) => peer.id === west.bot)).toMatchObject({ group: "West", coordinator: true });
+
+    const loose = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Loose", visibility: "everyone" })).body.bot as { id: string }).id;
+    const outside = await listOf(loose);
+    expect(outside.prompt).not.toContain("other group");
+    expect(outside.peers.length).toBeGreaterThan(0);
+    expect(outside.peers.filter((peer) => peer.group !== undefined)).toEqual([]);
   }, 180_000);
 
   it("tells the open screens when a bot changes what bots of different groups reach", async () => {
@@ -251,6 +296,23 @@ describe("groups on the server", () => {
     await settle(turn);
   }, 120_000);
 
+  it("says which group a bot is in only to a signed-in person who sees the bot", async () => {
+    const { token } = seedIdentity({ dataDir: dirname(server.dumpPath), people: [{ profile: "owner", email: "owner@example.test" }] })[0]!;
+    const unit = ((await server.answer("POST", "/api/org/units", owner, {}, { name: "Oficina" })).body.unit as { id: string }).id;
+    expect((await server.answer("PUT", `/api/org/units/${unit}/people/${(await me(gina)).id}`, owner, {}, { role: "member" })).status).toBe(200);
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Bancada" })).body.bot as { id: string }).id;
+    expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: unit })).status).toBe(200);
+    const found = async (cookie: string, headers: Record<string, string> = {}) => ((await server.answer("GET", "/api/bots?messages=0", cookie, headers)).body.bots as { id: string; unitId?: string; unitSubgroups?: true }[]).find((one) => one.id === bot);
+    expect(await found(gina)).toMatchObject({ unitId: unit });
+    expect(await found(gina)).not.toHaveProperty("unitSubgroups");
+    // Caio is in no group that has it, so sees neither the bot nor where it is.
+    expect(await found(caio)).toBeUndefined();
+    expect(await found("", { authorization: `Bearer ${token}` })).not.toHaveProperty("unitId");
+    // Taken out, the person's copy drops it.
+    expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: null })).status).toBe(200);
+    expect(await found(owner)).not.toHaveProperty("unitId");
+  }, 120_000);
+
   it("starts a person's stream over when their profile changes", async () => {
     const stream = server.stream(caio);
     await stream.waitFor((one) => one.event === "hello");
@@ -260,4 +322,67 @@ describe("groups on the server", () => {
     expect(changed.status, JSON.stringify(changed.body)).toBe(200);
     await stream.closed();
   }, 60_000);
+  it("opens the group's room to its people, and closes it to who leaves", async () => {
+    const rita = server.cookieFor(["rooms.create", "bots.manage"]), caio = server.cookieFor([]);
+    const west = ((await server.answer("POST", "/api/org/units", owner, {}, { name: "Oeste" })).body.unit as { id: string }).id;
+    const put = async (cookie: string, role: string) => server.answer("PUT", `/api/org/units/${west}/people/${(await me(cookie)).id}`, owner, {}, { role });
+    expect((await put(rita, "responsible")).status).toBe(200);
+    expect((await put(caio, "member")).status).toBe(200);
+    const open = (cookie: string) => server.answer("POST", "/api/groups/default", cookie, {}, { kind: "unit", unitId: west });
+    expect((await open(rita)).status).toBe(400);
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Oeste um" })).body.bot as { id: string }).id;
+    expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: west })).status).toBe(200);
+    // Managing the structure is not being in the group.
+    expect((await open(owner)).status).toBe(404);
+    const made = await open(rita);
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const room = made.body.group as { id: string; threadId: string; memberIds: string[] };
+    expect(room.memberIds).toEqual([bot]);
+    const listed = async (cookie: string) => ((await server.answer("GET", "/api/bots", cookie)).body.groups as { id: string }[]).some((one) => one.id === room.id);
+    const read = async (cookie: string) => (await server.answer("GET", `/api/threads/${room.threadId}/messages`, cookie)).status;
+    const offered = async (cookie: string) => ((await server.answer("GET", "/api/org", cookie)).body.units as { id: string; room?: true }[]).find((one) => one.id === west)?.room === true;
+    // Offered only where opening would be taken: of the group, and able to make rooms.
+    expect([await offered(rita), await offered(caio), await offered(owner)]).toEqual([true, false, false]);
+    expect([await listed(rita), await listed(caio), await listed(owner)]).toEqual([true, true, false]);
+    expect([await read(caio), await read(owner)]).toEqual([200, 404]);
+    expect((await server.answer("PATCH", `/api/groups/${room.id}`, rita, {}, { memberIds: [] })).status).toBe(409);
+    const found = async (cookie: string) => JSON.stringify((await server.answer("GET", "/api/search?q=zebrafish", cookie)).body).includes(room.threadId);
+    rmSync(dump, { force: true });
+    expect((await server.answer("POST", `/api/groups/${room.id}/messages`, rita, {}, { text: "count the zebrafish" })).status).toBeLessThan(300);
+    await settle(await launched("zebrafish"));
+    expect([await found(caio), await found(owner)]).toEqual([true, false]);
+    const stream = server.stream(caio);
+    await stream.waitFor(() => true);
+    expect((await server.answer("DELETE", `/api/org/units/${west}/people/${(await me(caio)).id}`, owner)).status).toBe(200);
+    await stream.closed();
+    expect(await found(caio)).toBe(false);
+    expect([await listed(caio), await read(caio), await listed(rita)]).toEqual([false, 404, true]);
+    expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: null })).status).toBe(200);
+    expect(await listed(rita)).toBe(false);
+  }, 120_000);
+
+  it("sets a group's coordinator through the group tool on the person's yes, and tells the open screens", async () => {
+    const east = ((await server.answer("POST", "/api/org/units", owner, {}, { name: "Coordena" })).body.unit as { id: string }).id;
+    expect((await server.answer("PUT", `/api/org/units/${east}/people/${(await me(gina)).id}`, owner, {}, { role: "responsible" })).status).toBe(200);
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Chefe do turno" })).body.bot as { id: string }).id;
+    expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: east })).status).toBe(200);
+    const coordinator = async () => ((await server.answer("GET", "/api/org", owner)).body.units as { id: string; coordinatorId?: string }[]).find((one) => one.id === east)?.coordinatorId ?? null;
+    expect((await server.answer("PUT", "/api/org/reach", owner, {}, { reach: "coordinators" })).status).toBe(200);
+    const dmzBot = await dmzBotOf(owner);
+    // The card is asked whatever the bot's approval level: a change that widens reach is never applied by a level.
+    expect((await server.answer("PATCH", `/api/bots/${dmzBot}`, owner, {}, { approvalMode: "auto" })).status).toBe(200);
+    const turn = await say(owner, dmzBot, "make the shift bot coordinate");
+    const asked = await propose(turn, dmzBot, { op: "set_coordinator", group: "Coordena", bot: "Chefe do turno" });
+    expect(asked, JSON.stringify(asked.body)).toMatchObject({ status: 201, body: { state: "pending" } });
+    expect(await coordinator()).toBeNull();
+    await settle(turn);
+    const card = (await messages(owner, turn.threadId)).find((message) => message.card?.orgRequest)!.card!;
+    expect(card.subtitle).toContain("Chefe do turno will reach the bots of this group");
+    const screen = server.stream(owner);
+    await screen.waitFor((one) => one.event === "hello");
+    expect((await server.answer("POST", `/api/threads/${turn.threadId}/respond`, owner, {}, { requestId: card.requestId, behavior: "allow" })).status).toBe(200);
+    expect((await screen.waitFor((one) => one.event === "org")).data).toHaveProperty("version");
+    screen.close();
+    expect(await coordinator()).toBe(bot);
+  }, 120_000);
 });

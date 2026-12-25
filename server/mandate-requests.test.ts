@@ -1,0 +1,132 @@
+import { describe, expect, it, vi } from "vitest";
+
+import type { RuntimeEvent } from "./contracts.ts";
+import { createMandateRequests } from "./mandate-requests.ts";
+
+type Asked = { cls: string; tool: string; server?: string };
+
+function door(opts: { person?: boolean; level?: "full" | "ask"; native?: "free" | "refused"; classes?: string[]; fails?: boolean; noServers?: boolean; waits?: { settled: Promise<unknown>; again: "allow" | "refuse" }; gone?: () => boolean } = {}) {
+  const asked: Asked[] = [], answered: Array<{ behavior: string; message?: string }> = [], said: string[] = [], interrupted: string[] = [], held: string[] = [];
+  const requests = createMandateRequests({
+    mandates: {
+      unattended: () => (opts.person ? null : { override: () => undefined }),
+      nativeFree: () => (opts.person ? null : opts.native === "free"),
+      ask: (action) => {
+        if (opts.fails) throw new Error("no");
+        if (opts.waits) {
+          if (action.pendingId === undefined) return { kind: "wait", pendingId: "p1" };
+          return opts.waits.again === "allow" ? { kind: "allow" } : { kind: "refuse", reason: "no-answer", message: "Nobody approved this." };
+        }
+        asked.push({ cls: action.cls, tool: action.tool, ...(action.server ? { server: action.server } : {}) });
+        const allowed = action.cls === "native" ? opts.native === "free" : (opts.classes ?? []).includes(action.cls);
+        return allowed ? { kind: "allow" } : { kind: "refuse", reason: "outside-mandate", message: "Not authorised." };
+      },
+    },
+    settled: () => (opts.waits?.settled ?? Promise.resolve()) as Promise<never>,
+    told: (id) => { held.push(`told ${id}`); },
+    claim: (id) => { held.push(`claim ${id}`); return () => { held.push(`release ${id}`); }; },
+    generationOf: () => "g1",
+    level: () => opts.level ?? "full",
+    ownServers: () => (opts.noServers ? {} : { crm: {} }),
+    adapter: () => ({ respondToRequest: async (_thread, _request, decision) => { answered.push(decision); return "allowed-once"; }, interruptTurn: async (thread) => { interrupted.push(thread); } }),
+    stale: () => opts.gone?.() ?? false,
+    release: () => { held.push("watchdog released"); },
+    decide: () => {},
+  });
+  const send = async (tool: string, more: Partial<Record<string, unknown>> = {}) => {
+    const event = { type: "request.opened", requestType: "permission", requestId: "r1", threadId: "t1", turnId: "u1", tool, summary: tool, ...more } as unknown as Extract<RuntimeEvent, { type: "request.opened" }>;
+    const taken = requests.answers(event, { id: "b1", name: "Clive", modelSelection: { instanceId: "claude" } }, (line) => said.push(line.tool.name));
+    if (taken) await vi.waitFor(() => expect(answered.length + interrupted.length).toBeGreaterThan(0));
+    return { taken, answer: answered.pop()?.behavior };
+  };
+  const open = async (tool: string) => requests.answers({ type: "request.opened", requestType: "permission", requestId: "r1", threadId: "t1", turnId: "u1", tool, summary: tool } as never, { id: "b1", name: "Clive", modelSelection: { instanceId: "claude" } }, () => {});
+  return { send, open, held, answered, asked, level: () => requests.engineLevel("b1", "t1", opts.level ?? "full") };
+}
+
+describe("a permission request in a turn nobody watches", () => {
+  it("leaves a person's turn alone", async () => {
+    const { send, asked } = door({ person: true });
+    expect(await send("Bash")).toEqual({ taken: false, answer: undefined });
+    expect(asked).toEqual([]);
+  });
+
+  it("treats a command, a file and anything it does not know as native, refused unless the mandate frees it", async () => {
+    const { send, asked } = door();
+    for (const tool of ["Bash", "Write", "something_new"]) expect((await send(tool)).answer).toBe("deny");
+    expect((await send("odd", { requestType: "a-kind-nobody-knows" })).answer).toBe("deny");
+    expect(asked.map((one) => one.cls)).toEqual(["native", "native", "native", "native"]);
+  });
+
+  it("with native free, lets through only what the bot's level would approve without a card", async () => {
+    expect((await door({ native: "free", level: "full" }).send("Bash")).answer).toBe("allow");
+    expect((await door({ native: "free", level: "ask" }).send("Bash")).answer).toBe("deny");
+  });
+
+  it("asks the mandate for the person's own MCP server, and reading is free", async () => {
+    const { send, asked } = door({ classes: ["write"] });
+    expect((await send("mcp__crm__list_leads")).answer).toBe("allow");
+    expect((await send("mcp__crm__update_lead")).answer).toBe("allow");
+    expect((await send("mcp__crm__delete_lead")).answer).toBe("deny");
+    expect(asked).toEqual([{ cls: "write", tool: "update_lead", server: "crm" }, { cls: "delete", tool: "delete_lead", server: "crm" }]);
+  });
+
+  it("leaves DmzBot's own tools to their routes, and reads the computer freely", async () => {
+    const { send, asked } = door();
+    expect((await send("mcp__agents__memory_log")).answer).toBe("allow");
+    expect((await send("mcp__browser__agent_browser_click")).answer).toBe("allow");
+    expect((await send("mcp__computer__screenshot")).answer).toBe("allow");
+    expect(asked).toEqual([]);
+    expect((await send("mcp__computer__click")).answer).toBe("deny");
+    expect(asked).toEqual([{ cls: "native", tool: "click", server: "computer" }]);
+  });
+
+  it("leaves a question to the person's answer, as before: answering one is not an action", async () => {
+    const { send, asked } = door();
+    expect(await send("ask_user", { requestType: "question" })).toEqual({ taken: false, answer: undefined });
+    expect((await send("AskUserQuestion", { questions: [{ question: "Which?" }] })).taken).toBe(false);
+    expect(asked).toEqual([]);
+  });
+
+  it("refuses when it cannot decide", async () => {
+    expect((await door({ fails: true, native: "free" }).send("Bash")).answer).toBe("deny");
+  });
+});
+
+describe("a request that waits for the responsible", () => {
+  const later = () => { let go!: () => void; const settled = new Promise<void>((resolve) => { go = resolve; }); return { settled, go }; };
+
+  it("is left unanswered until they answer, then allowed or refused, with the watchdog told it waits", async () => {
+    for (const again of ["allow", "refuse"] as const) {
+      const { settled, go } = later();
+      const f = door({ waits: { settled, again } });
+      expect(await f.open("Bash")).toBe(true);
+      expect(f.answered).toEqual([]);
+      expect(f.held).toEqual(["claim p1"]);
+      go();
+      await vi.waitFor(() => expect(f.held).toContain("release p1"));
+      expect(f.answered.map((one) => one.behavior)).toEqual([again === "allow" ? "allow" : "deny"]);
+      expect(f.held).toEqual(["claim p1", "watchdog released", "told p1", "release p1"]);
+    }
+  });
+
+  it("answers nothing to a turn that is gone, and leaves the answer to be told later", async () => {
+    const { settled, go } = later();
+    let gone = false;
+    const f = door({ waits: { settled, again: "allow" }, gone: () => gone });
+    await f.open("Bash");
+    gone = true;
+    go();
+    await vi.waitFor(() => expect(f.held).toContain("release p1"));
+    expect(f.answered).toEqual([]);
+    expect(f.held).toEqual(["claim p1", "release p1"]);
+  });
+});
+
+describe("the level the engine runs at", () => {
+  it("is Ask where the server has to see each request, and the bot's own otherwise", () => {
+    expect(door().level()).toBe("ask");
+    expect(door({ native: "free" }).level()).toBe("ask"); // an own MCP server still has to ask
+    expect(door({ native: "free", noServers: true }).level()).toBe("full");
+    expect(door({ person: true }).level()).toBe("full");
+  });
+});

@@ -70,3 +70,23 @@ describe("GET /api/computers/frames", () => {
     expect(frames.watching()).toBe(false);
   });
 });
+
+describe("a group's computer on the map", () => {
+  it("is shared by the group's own Auto bots, and a grouped bot leaves its department's", () => {
+    const rows = mapComputers({
+      bots: [
+        { id: "ada", name: "Ada", section: "Design", unitId: "south" },
+        { id: "ben", name: "Ben", unitId: "desk" },
+        { id: "cy", name: "Cy", section: "Design" },
+      ],
+      teamComputers: [
+        { id: "33333333-3333-4333-8333-333333333333", name: "Design desktop", section: "Design" },
+        { id: "44444444-4444-4444-8444-444444444444", name: "South desktop", section: null, unit: "south" },
+      ],
+      machine: () => undefined,
+      working: () => false,
+    });
+    expect(rows.map((row) => [row.name, row.botIds])).toEqual([["Design desktop", ["cy"]], ["South desktop", ["ada"]]]);
+    expect(rows[1]).not.toHaveProperty("section");
+  });
+});

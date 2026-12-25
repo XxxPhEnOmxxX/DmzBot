@@ -7,10 +7,10 @@ import { z } from "zod";
 
 import { LINK_ABILITIES, type AgentLink, type LinkAbility, type LinkEnd, type LinkPolicy } from "../../shared/agent-link.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
-import { appsReleased, LINK_APPS, sourcesOf, type LinkApp } from "./apps.ts";
+import { appsReleased, LINK_USES, memoryReleased, sourcesOf, usesReleased, type LinkApp } from "./apps.ts";
 import { peerName } from "../peer-roster.ts";
 import { agentLinks, type LinkRefusal, type LinkResult } from "./links.ts";
-import { controls, grants, linkStatus, onlyNarrows, ownerOf, type LinkFacts } from "./policy.ts";
+import { groupPair, controls, grants, linkStatus, onlyNarrows, ownerOf, type LinkFacts } from "./policy.ts";
 import { LINK_ROUNDS } from "./turn.ts";
 
 /** A line in the conversation of who acted, by what they did. */
@@ -44,7 +44,7 @@ export interface LinkToolDeps {
   say(threadId: string, said: LinkSaid, params: { from: string; to: string; can: readonly LinkAbility[] }): void;
   tell(personId: string, news: LinkNews, params: { name: string; can?: readonly LinkAbility[] }): void;
   /** The line that says in words what the other side can now read. */
-  sayReads(threadId: string, params: { from: string; apps: LinkApp[] }): void;
+  sayReads(threadId: string, params: { from: string; apps: LinkApp[]; memory?: true }): void;
   saySettings(threadId: string, settings: { rounds: number; policy: LinkPolicy }): void;
 }
 
@@ -52,12 +52,13 @@ const argsSchema = z.object({
   action: z.enum(["list", "invite", "accept", "refuse", "limit", "pause", "resume", "end", "settings"]),
   with: z.string().trim().min(1).max(254).optional(),
   from_group: z.string().trim().min(1).max(100).optional(),
+  all_bots: z.boolean().optional(),
   link: z.string().trim().min(1).max(100).optional(),
   can: z.array(z.enum(LINK_ABILITIES)).min(1).optional(),
   days: z.number().int().min(1).max(3650).optional(),
   rounds: z.number().int().min(1).max(100).optional(),
   policy: z.enum(["owners", "admin", "nobody"]).optional(),
-  use: z.array(z.enum(LINK_APPS)).max(LINK_APPS.length).optional(),
+  use: z.array(z.enum(LINK_USES)).max(LINK_USES.length).optional(),
 });
 
 export type LinkAnswer = { ok: boolean; text: string };
@@ -73,8 +74,10 @@ const REFUSALS: Record<LinkRefusal, string> = {
   exists: "There is already a link in that direction. Use list to see it.", "not-pending": "That link is not waiting for this answer. Nothing changed.",
   "not-paused": "That link was not paused by this side. Nothing changed.", ended: "That link was already undone.",
 };
+const NEEDS_FROM_GROUP = "A group is asked only by another group's bots: give from_group too. Nothing changed.";
+const ALL_BOTS_ONLY = "all_bots is only for a link from one group to another. Nothing changed.";
 const NOT_ADMIN = "Only who administers this installation reads or changes these settings. Nothing changed.";
-const OWN_ONLY = "Apps are released only on a link to the person's own agent, by that person. Nothing changed.";
+const OWN_ONLY = "Apps and memory are released only on a link to the person's own agent, by that person. Nothing changed.";
 const DAY = 86_400_000;
 
 export function createLinkTool(deps: LinkToolDeps) {
@@ -83,6 +86,9 @@ export function createLinkTool(deps: LinkToolDeps) {
   const personName = (id: string) => peerName(deps.people().find((person) => person.id === id)?.name ?? "Someone");
   const endName = (end: LinkEnd) => (end.kind === "person" ? personName(end.id)
     : peerName((end.kind === "group" ? deps.groups().find((one) => one.id === end.id) : deps.bot(end.id))?.name ?? end.id));
+  /** As `endName`, saying which of a group's bots. */
+  const listedName = (end: LinkEnd) => (end.kind === "group" && end.scope !== "people"
+    ? `${endName(end)} (${end.scope === "bots-all" ? "all bots" : "coordinator"})` : endName(end));
   /** Whether the person is one of the people of the group that asks through this link. */
   const asksThrough = (person: string, link: AgentLink) => link.from.kind === "group" && link.from.scope === "people" && deps.facts.groupsOf(person).includes(link.from.id);
 
@@ -121,11 +127,11 @@ export function createLinkTool(deps: LinkToolDeps) {
     return at.status === "paused" ? `paused (${at.reason})` : at.status;
   };
   const line = (link: AgentLink, me: string): string => {
-    const mine = (end: LinkEnd) => (ownerOf(deps.facts, end) === me ? "you" : endName(end));
+    const mine = (end: LinkEnd) => (ownerOf(deps.facts, end) === me ? "you" : listedName(end));
     return `${link.id}: ${mine(link.from)} asks ${mine(link.to)} | can: ${link.can.join(", ")} | ${standing(link, me)}`
       + (link.expiresAt === null ? "" : ` | until ${new Date(link.expiresAt).toISOString().slice(0, 10)}`)
       + (link.maxRounds === null ? "" : ` | rounds ${link.maxRounds}`)
-      + (appsReleased(link.released).length ? ` | reads: ${appsReleased(link.released).join(", ")}` : "");
+      + (usesReleased(link.released).length ? ` | reads: ${usesReleased(link.released).join(", ")}` : "");
   };
 
   function list(turn: LinkTurn): LinkAnswer {
@@ -147,16 +153,21 @@ export function createLinkTool(deps: LinkToolDeps) {
     const bot = found.length ? null : deps.bot(args.with);
     const owner = bot && deps.facts.personalOwner(bot.id);
     const named = (name: string) => deps.groups().filter((one) => one.id === name || one.name.toLowerCase() === name.toLowerCase());
-    if (!found.length && !bot && named(args.with).length) return { ok: false, text: REFUSALS["group-asks-only"] };
+    const several = (groups: readonly { id: string }[]) => ({ ok: false, text: `More than one group has that name. Use the id of the one meant: ${groups.map((one) => one.id).join(", ")}.` });
+    const asked = found.length || bot ? [] : named(args.with);
+    if (asked.length && !args.from_group) return { ok: false, text: NEEDS_FROM_GROUP };
+    if (asked.length > 1) return several(asked);
+    if (args.all_bots && !asked.length) return { ok: false, text: ALL_BOTS_ONLY };
     const to: LinkEnd | null = found.length ? { kind: "person", id: found[0]!.id }
-      : owner ? { kind: "person", id: owner } : bot && deps.sees(me, bot.id) ? { kind: "bot", id: bot.id } : null;
+      : owner ? { kind: "person", id: owner } : bot && deps.sees(me, bot.id) ? { kind: "bot", id: bot.id }
+      : asked.length ? groupPair("", asked[0]!.id, args.all_bots).to : null;
     if (!to) return { ok: false, text: CANT_LINK };
     let from: LinkEnd = deps.facts.personalOwner(turn.botId) === me ? { kind: "person", id: me } : { kind: "bot", id: turn.botId };
     if (args.from_group) {
       const groups = named(args.from_group);
-      if (groups.length > 1) return { ok: false, text: `More than one group has that name. Use the id of the one meant: ${groups.map((one) => one.id).join(", ")}.` };
+      if (groups.length > 1) return several(groups);
       if (!groups.length) return { ok: false, text: CANT_LINK };
-      from = { kind: "group", id: groups[0]!.id, scope: "people" };
+      from = to.kind === "group" ? groupPair(groups[0]!.id, to.id, args.all_bots).from : { kind: "group", id: groups[0]!.id, scope: "people" };
     }
     const result = ops.request(me, {
       from, to, can: args.can ?? ["ask"], maxRounds: args.rounds ?? null,
@@ -217,8 +228,9 @@ export function createLinkTool(deps: LinkToolDeps) {
     if (!result.ok) return { ok: false, text: REFUSALS[result.reason] };
     const after = result.link, waitsAdmin = said === "accept" && after.state === "pending";
     deps.say(turn.threadId, said, shown(after));
-    const apps = args.use?.length && (said === "accept" || said === "limit") ? appsReleased(after.released) : [];
-    if (apps.length) deps.sayReads(turn.threadId, { from: endName(after.from), apps });
+    if (args.use?.length && (said === "accept" || said === "limit") && usesReleased(after.released).length) {
+      deps.sayReads(turn.threadId, { from: endName(after.from), apps: appsReleased(after.released), ...(memoryReleased(after.released) ? { memory: true as const } : {}) });
+    }
     // Undoing tells the other side and nothing of why.
     const name = nameFor(after, me);
     for (const person of others(after, me)) deps.tell(person, waitsAdmin ? "awaitingAdmin" : news, news === "ended" || news === "refused" || news === "paused" ? { name } : { name, can: after.can });
@@ -242,10 +254,13 @@ export function createLinkTool(deps: LinkToolDeps) {
     return { ok: true, text: said() };
   }
 
-  /** Tells the other side of a change made outside a conversation (the web's pause, resume and undo): nothing of why. */
-  function announce(me: string, link: AgentLink, news: "paused" | "resumed" | "ended"): void {
+  /** Tells the other side of a change made outside a conversation (the web's): nothing of why. A yes that still waits
+   * for the admin is told as that. */
+  function announce(me: string, link: AgentLink, news: "invited" | "accepted" | "changed" | "paused" | "resumed" | "ended"): void {
     const name = nameFor(link, me);
-    for (const person of others(link, me)) deps.tell(person, news, news === "resumed" ? { name, can: link.can } : { name });
+    const said = news === "accepted" && link.state === "pending" ? "awaitingAdmin" : news;
+    const people = said === "invited" ? granters(link).filter((person) => person !== me) : others(link, me);
+    for (const person of people) deps.tell(person, said, said === "paused" || said === "ended" ? { name } : { name, can: link.can });
   }
 
   return {
