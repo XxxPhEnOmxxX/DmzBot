@@ -1,6 +1,7 @@
 // The groups, wired into the server (ADR 0014): the screen's routes, a bot's group, the bot's two tools, the answer and
 // Undo of their cards, what the groups give each person, and the notice for a group left with no responsible.
 
+import { personKeyOf } from "../person-key.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import { takeImportName } from "../../shared/import-name.ts";
 import { isPersonKey } from "../../shared/bot-access.ts";
@@ -181,6 +182,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   const readPeople = () => configureUnitAccess({
     read: () => deps.identity.org.read(),
     active: () => new Set(deps.identity.people.active().map((person) => person.id)),
+    name: (id) => deps.identity.people.chosenNameOf(personKeyOf(id)),
   });
   readPeople();
   deps.identity.onPersonChanged(() => {

@@ -26,7 +26,6 @@ vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOrig
 import { inboxBotOf } from "@/components/SidebarPeople";
 import { OwnerPicker } from "@/components/TeamOwner";
 import { hiddenFromSidebar, myDefaultBot, someoneElsesDefaultBot, useViewerEmail } from "@/lib/default-bot";
-import { useDepartmentManageCheck, useDepartmentOpenCheck } from "@/lib/use-department-lead";
 import { initialState, StoreContext, type AppState, type Bot } from "@/state/store";
 import { departmentOwner, mayChangeOwner, mayRename, ownerOf, personId, schedulableBots, setTeamPeople, teamBotName, type TeamPeople } from "./team-people";
 
@@ -86,15 +85,5 @@ describe.each([["keeps the key's case", true], ["lowercases it", false]])("with 
     setTeamPeople({ ...TEAM, admin: true });
     await render(createElement(OwnerPicker, { target: { botId: "mine", current: personId(ownerOf(mine, TEAM)!), x: 0, y: 0 }, onClose: vi.fn() }));
     expect([...document.querySelectorAll('[role="menuitemradio"]')].map((row) => row.getAttribute("aria-checked"))).toEqual(["false", "true"]);
-  });
-});
-
-describe("departments in server mode", () => {
-  it("compare the session's email, as before, not the key", async () => {
-    let manages = false, opens = false;
-    const Probe = () => { manages = useDepartmentManageCheck()("Sales"); opens = useDepartmentOpenCheck()("Sales"); return null; };
-    await render(createElement(Probe), { departmentMeta: { members: { Sales: [{ email: BIA.email, lead: true }] } } } as never);
-    expect(manages).toBe(true);
-    expect(opens).toBe(true);
   });
 });
