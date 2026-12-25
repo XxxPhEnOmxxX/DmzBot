@@ -1,6 +1,6 @@
 # Plano — Ligações entre agentes (2026-12-13-14)
 
-Spec: [2026-12-24-ligacoes-entre-agentes](../specs/2026-12-24-ligacoes-entre-agentes.md) · ADR: [0023](../../../architecture/decisions/0023-ligacoes-entre-agentes.md). **Aprovado pelo usuário em 2026-12-24** (“Prossiga com as recomendações”), com as Q778 a Q786 e Q791 a Q794.
+Spec: [2026-12-24-ligacoes-entre-agentes](../specs/2026-12-24-ligacoes-entre-agentes.md) · ADR: [0023](../../../architecture/decisions/0023-ligacoes-entre-agentes.md). **Aprovado pelo usuário em 2026-12-24** (“Prossiga com as recomendações”), com as Q778 a Q786 e Q791 a Q794. O que falta está detalhado na [emenda de 2026-12-25](#emenda-de-2026-12-25--o-que-falta), que prevalece sobre o texto das fatias acima dela onde for mais precisa.
 
 **Arquitetura:** um objeto (ligação, numa tabela genérica com tipo e id nas duas pontas) e uma porta única de alcance, `podePedir`, as duas desta mudança. A porta nasce da regra de hoje (mesmos leitores) com os caminhos à parte virados ligações; a 2026-12-13-11 (F5) depois só soma a regra de grupo dentro dela. **Stack:** a do projeto. **Restrições:** `server/index.ts` não cresce; TDD; sem limite de gasto.
 
@@ -109,3 +109,100 @@ Tabela nova no `identity.db` (aditiva). Sem conversão de dados, dependência no
 ## Verificação e entrega
 
 Testes focados por fatia, `pnpm typecheck`, `pnpm lint`, `pnpm i18n:check` nas fatias com texto e `verify-dmz` com motor falso, conforme o fluxo provisório do `AGENTS.md`. Ledger e relatório em `.superpowers/sdd/2026-12-13-14-ligacoes-entre-agentes/`.
+
+## Emenda de 2026-12-25 — o que falta
+
+Detalha a spec aprovada; não a muda. O que pede decisão está marcado como **P1 a P8** e não se implementa antes da resposta.
+
+### Entregue
+
+L1 (#350), L2 (#356), L3 (#358), L4 (#378), ajustes da rede (#387), L6a (#404), de 2026-12-24; L5a (#431), de 2026-12-25. A L5b está implementada e esperando a junção. O ajuste da instalação, que a L4 previa também por `app_settings`, entrou como ação `settings` do `agent_link` (#387).
+
+### L5b — como ficou
+
+- **Contrato** (`shared/agent-link-view.ts`): `LinkView.actions?: ("pause"|"resume"|"end")[]` e `LinkViews.settings?: { policy: "owners"|"admin"|"nobody", rounds }`, este só para `bots.manage`.
+- **Rotas** (`server/routes/agent-links.ts`, sessão de pessoa): `PUT /api/agent-links/settings` (`{ policy?, rounds? }`, 1 a 100, só `bots.manage`) e `POST /api/agent-links/:id/{pause,resume,end}`, só em ligação cujo destino é bot compartilhado, por quem o gerencia; 403 no resto.
+- **Aceite:** pessoa↔pessoa não tem botão nem rota para ninguém; nenhuma rota cria, convida, aceita, aprova ou muda termos.
+- **Não muda:** quem alcança quem; a ferramenta.
+- **Fora dela:** “quem pode pedir a este agente” pela web num bot de grupo ou de organização, que a Q794 lista como estrutura (**P1**).
+
+### L6 — o resto, em partes
+
+Vale para todas: **não muda** o modo `requester` (só o conhecimento comum), a leitura da L6a, a regra de quem concede, o não repasse e o “nunca abre cartão”. Entre agentes de pessoas não há tela. Liberar é dar acesso (conversa sem leitura de fora); tirar vale de qualquer conversa e corta na chamada seguinte.
+
+| Parte | Em uma linha | Depende |
+| --- | --- | --- |
+| L6b | Classes de ação (enviar e pagar, gravar e alterar, apagar) nos apps liberados | L6a; 13-13 F7 |
+| L6c | Arquivos anexados à resposta voltam a quem pediu | L3 |
+| L6d | Liberar os arquivos do dono | L6c; 13-13 F7; P2 |
+| L6e | Liberar a memória do dono, só leitura | L6a; P3 |
+| L6f | Outros apps | L6a; P4 |
+| L6g | Ligação para bot de grupo ou de organização libera algo | L6b; P5 |
+
+**L6b — classes de ação.** É aqui que a ligação entra no mandato.
+- **Arquivos:** `server/host/mandate.ts` (`registerLinkSource` passa a devolver, além do assunto, o que a ligação libera; hoje `ask` recusa todo assunto `link` com `outside-link`), `server/host/agent-link-turns.ts`, `server/agent-links/{apps,turn,tool}.ts`, `server/drivers/agents-link-tool.ts` (golden).
+- **Vermelho primeiro:** e2e em `agent-links-apps.e2e.test.ts`: criar evento por ligação sem `write` liberado é recusado, registrado com `outside-link` e sem cartão; com `write`, roda; `delete` não vem junto; desfazer corta a chamada seguinte; automação, webhook e turno confinado seguem sem usar ligação.
+- **Aceite:** o dono diz ao agente o que liberar; o colega pede e a ação acontece na agenda do dono; o que não foi liberado aparece como recusa na lista da rede e no registro.
+- **Não muda:** `grant-access` nunca é liberável; `askPeer` segue recusando (L8).
+
+**L6c — anexos na resposta.**
+- **Arquivos:** `server/agent-links/turn.ts`, `server/host/agent-link-turns.ts`, o caminho de anexos do repasse entre bots.
+- **Vermelho primeiro:** o anexo da resposta chega à conversa de quem pediu e é lido só pelo público dela; ligação desfeita no meio não entrega anexo; o turno atendido não anexa arquivo de fora da pasta dele.
+- **Aceite:** quem pede abre o arquivo na própria conversa, marcada como “leu conteúdo de fora”.
+- **Não muda:** nenhum arquivo do dono passa a ser legível.
+
+**L6d — arquivos do dono** (`released.files`, “arquivos do dono do destino”, L1).
+- **Arquivos:** `server/agent-links/{turn,tool}.ts`, a cerca em `server/bot-api-fence.ts`, `server/host/agent-link-turns.ts`.
+- **Vermelho primeiro:** sem `files`, ler fora da pasta do turno é recusado; com `files`, lê só o conjunto definido na P2; nunca grava; nunca arquivo de outra pessoa.
+- **Aceite:** o colega pergunta o que está num documento do dono e recebe a resposta.
+- **Não muda:** o turno atendido segue sem shell.
+
+**L6e — memória do dono.**
+- **Arquivos:** `server/agent-links/{turn,tool}.ts`, `server/host/cloud-team-host.ts` (a composição `commonOnly`), goldens.
+- **Vermelho primeiro:** sem liberar, nada da memória privada no prompt nem na busca; liberada, só a do escopo da P3; o turno não grava memória de ninguém.
+- **Aceite:** o agente responde usando algo que o dono só disse a ele.
+- **Não muda:** a conversa da ligação não grava na memória privada nem na comum (ADR 0023, item 4).
+
+**L6f — outros apps.** Hoje só os com ferramentas próprias de leitura (`LINK_APPS`: agenda e Gmail). Cada app novo precisa de ferramentas em `server/connector-app-tools.ts` e entra em `LINK_APPS`.
+- **Vermelho primeiro:** o app novo lê por ligação; ferramenta de escrita, busca e código dele são recusadas.
+- **Aceite:** o mesmo da L6a, para o app escolhido.
+- **Não muda:** app da instalação não se libera (limite registrado na L6a; **P6**).
+
+**L6g — ligação para bot compartilhado.** Hoje `use` é recusado fora do agente pessoal (`server/agent-links/tool.ts`), porque o que o bot lê entra em respostas a outros. Com a P5 respondida: mesmo conjunto das partes anteriores, concedido por quem gerencia o bot, pela conversa e pela tela (o plano da L6 a põe na tela da L5b).
+- **Vermelho primeiro:** quem não gerencia não libera; o liberado não vale para quem conversa com o bot sem ligação.
+- **Aceite:** um pedido por ligação usa o que o responsável liberou; a recusa do resto avisa o responsável.
+
+### L7 — agentes de fora
+
+São três caminhos, e a fatia se divide por eles:
+
+- **L7a, bot de outro servidor (saída).** Hoje todo bot enxerga todo colega de fora cadastrado. Passa a ser ligação com ponta `{ kind: "external" }`: quem gerencia escolhe os bots.
+  - **Arquivos:** `server/{remote-teammates,agent-links/reach}.ts`, `server/host/{remote-teammate-handoff,agent-link-facts}.ts`, `server/routes/{remote-teammates,agent-links}.ts`, `route-permissions.ts`, `src/components/RemoteTeammatesSettings.tsx`, `server/agent-links/tool.ts` (lista as pontas de fora).
+  - **Vermelho primeiro:** bot não escolhido não vê o colega em `list_bots` e o envio é recusado e registrado; o escolhido envia como hoje; a resposta segue marcada como de fora (`remote-teammate-outside.e2e.test.ts`).
+  - **Aceite:** tirar um bot da escolha corta o próximo envio. **Não muda:** o protocolo, a chave e o cadastro do colega. Bot sem nenhuma escolha feita: **P7**.
+  - **Depende:** L2 e 14-28 F1. Não toca `server/external-runtime.ts`.
+- **L7b, API do bot (entrada)** (**P8**). A chave já é por bot e desligada por padrão. Proposta: a ligação não soma permissão, e a entrada só aparece na visualização, como ponta de fora do bot.
+  - **Arquivos:** `server/bot-api.ts` (só leitura do estado), `server/agent-links/view.ts`, `src/components/agent-links/`.
+  - **Vermelho primeiro:** bot com a API ligada aparece na lista de quem o gerencia, sem chave nem conteúdo; para os outros não aparece.
+  - **Aceite:** a rede mostra o que entra de fora. **Não muda:** a rota, a chave, a cerca.
+- **L7c, runtime externo (entrada)** (**P8**). O mesmo que a L7b, sobre o cadastro da **14-28 F6**.
+  - **Ordem:** a 14-28 F6 entra antes (cria o registro com responsável, a tela e a mudança em `server/external-runtime.ts`); a L7c só lê esse registro. Um dono por vez no arquivo.
+  - **Vermelho primeiro:** agente de fora registrado aparece na lista de quem gerencia o bot; revogado, some.
+
+### L8 a L11 — critério e limite
+
+| Fatia | Aceite observável | O que não muda |
+| --- | --- | --- |
+| L8 | Uma rotina com ligação e `mayAsk` pede a outro agente e a execução continua com a resposta; sem um dos dois, recusa, registro e um aviso ao responsável, sem cartão. `askPeer` deixa de recusar sempre; a tela do mandato ganha “pode pedir a” e a lista da rede, as recusas | Turno de pessoa presente; o caminho calculado do DmzBot; quem concede. Depende também de L6b |
+| L9 | A responsável liga “os agentes das pessoas” de um grupo a um agente; quem entra no grupo passa a poder pedir e quem sai deixa, sem refazer a ligação; as duas telas mostram o grupo como ponta | Ligações entre duas pessoas; o alcance padrão por grupo (13-11) |
+| L10 | Uma ligação grupo→grupo criada pela tela ou pela conversa, com a sala lida só pelos responsáveis; sem coordenador, no padrão, fica parada e a tela diz por quê | As salas dos grupos (13-11 F5); ligações de pessoas |
+| L11 | As três histórias da spec passam em e2e com motor falso, mais as recusas; os quatro `context.md` atualizados | Nenhum comportamento |
+
+### Testes que chamam rota ou ferramenta sem importar o módulo
+
+Rodar junto, além dos ao lado do arquivo mexido:
+
+- **`agent_link`, `/api/agent-links`, rota interna:** `server/agent-links/agent-links.e2e.test.ts`, `server/agent-links/agent-links-apps.e2e.test.ts`, `server/action-class.test.ts`, `server/drivers/agents-catalog-wire.test.ts`, `server/identity/db.test.ts`, `server/identity/route-gate.test.ts`.
+- **Mandato (L6b, L8):** `server/host/mandate.test.ts`, `server/automation-mandate.e2e.test.ts`.
+- **API do bot, runtime e colegas de fora (L7):** `server/bot-api*.test.ts`, `server/external-runtime*.test.ts`, `server/remote-teammate*.test.ts`, `server/bot-access.test.ts`, `server/runtime-paths.e2e.test.ts`, `server/usage-caps.e2e.test.ts`, `server/identity/webhook-permission.e2e.test.ts`, `server/bot-box/credential-ratchet.test.ts`, `server/host/spawn-level.test.ts`.
+- **Em toda junção:** catracas de `scripts/testing/`, `server/user-errors.test.ts`, `scripts/changes.test.ts`.
