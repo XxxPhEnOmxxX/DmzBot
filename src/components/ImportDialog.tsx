@@ -5,16 +5,13 @@ import { FolderOpen, Loader2 } from "lucide-react";
 import type { TemplateDetails } from "../../shared/share-card";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { addImport, addedLine, folderFiles, previewImport, type ImportSource, type ImportTeam } from "@/lib/template-share";
+import { addImport, addedLine, agreedOf, folderFiles, NOTHING_AGREED, previewImport, type Agreed, type ImportSource, type ImportTeam } from "@/lib/template-share";
 
 import { SETTINGS_INPUT } from "./SettingsPrimitives";
 import { TemplateDetailsBody, TemplateModal } from "./TemplateCard";
 
-type Agreed = { brief: boolean; leader: boolean };
-const NOTHING: Agreed = { brief: false, leader: false };
-
 /** Where a team lands and what of it is written there: the brief whole, and nothing ticked until the person ticks it. */
-function TeamChoice({ team, agreed, onChange, disabled }: { team: ImportTeam; agreed: Agreed; onChange: (next: Agreed) => void; disabled: boolean }) {
+export function TeamChoice({ team, agreed, onChange, disabled }: { team: ImportTeam; agreed: Agreed; onChange: (next: Agreed) => void; disabled: boolean }) {
   const tick = (key: keyof Agreed, label: string) => (
     <label className="mt-2 flex items-start gap-2 text-[13px] leading-snug text-ink">
       <input type="checkbox" className="mt-0.5 shrink-0 accent-accent" checked={agreed[key]} disabled={disabled} onChange={(event) => onChange({ ...agreed, [key]: event.target.checked })} />
@@ -41,7 +38,7 @@ export function ImportDialog({ initialUrl, onClose, onAdded }: { initialUrl?: st
   const [source, setSource] = useState<ImportSource | null>(null);
   const [details, setDetails] = useState<TemplateDetails | null>(null);
   const [team, setTeam] = useState<ImportTeam | null>(null);
-  const [agreed, setAgreed] = useState<Agreed>(NOTHING);
+  const [agreed, setAgreed] = useState<Agreed>(NOTHING_AGREED);
   const [busy, setBusy] = useState<"preview" | "add" | null>(null);
   const [error, setError] = useState("");
   const folderInput = useRef<HTMLInputElement>(null);
@@ -55,7 +52,7 @@ export function ImportDialog({ initialUrl, onClose, onAdded }: { initialUrl?: st
       const read = await previewImport(next);
       setDetails(read.details);
       setTeam(read.team ?? null);
-      setAgreed(NOTHING);
+      setAgreed(NOTHING_AGREED);
       setSource(next);
     } catch (cause) {
       setError(cause instanceof Error && cause.message ? cause.message : t("templateImport.failed"));
@@ -77,10 +74,7 @@ export function ImportDialog({ initialUrl, onClose, onAdded }: { initialUrl?: st
     setBusy("add");
     setError("");
     try {
-      onAdded(addedLine(await addImport(source, dispatch, {
-        ...(agreed.brief && team?.brief ? { brief: team.brief } : {}),
-        ...(agreed.leader && team?.leader ? { leader: team.leader.key } : {}),
-      })));
+      onAdded(addedLine(await addImport(source, dispatch, agreedOf(team, agreed))));
     } catch (cause) {
       setError(cause instanceof Error && cause.message ? cause.message : t("templateImport.failed"));
     } finally {

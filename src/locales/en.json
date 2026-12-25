@@ -10220,7 +10220,7 @@
   "templateImport.notATemplate": "This isn't a template. Choose another one.",
   "templateImport.newGroup": "The bots will come in as a new group.",
   "templateImport.noGroup": "The bots will come in with no group. Whoever manages groups can group them.",
-  "templateImport.brief": "Team brief",
+  "templateImport.brief": "Template brief",
   "templateImport.useBrief": "Use this text as the group’s context, which every bot in it reads",
   "templateImport.briefLeftOut": "The brief is left out: only someone who manages groups can add it.",
   "templateImport.makeCoordinator": "Make {name} the group’s coordinator",

@@ -9821,7 +9821,7 @@
   "templateImport.notATemplate": "Isto não é um modelo. Escolha outro.",
   "templateImport.newGroup": "Os bots entram como um grupo novo.",
   "templateImport.noGroup": "Os bots entram sem grupo. Quem gerencia grupos pode agrupá-los.",
-  "templateImport.brief": "Instruções do modelo",
+  "templateImport.brief": "Texto do modelo",
   "templateImport.useBrief": "Usar este texto como contexto do grupo, que todos os bots dele leem",
   "templateImport.briefLeftOut": "O texto fica de fora: só quem gerencia grupos pode incluí-lo.",
   "templateImport.makeCoordinator": "Fazer de {name} o coordenador do grupo",

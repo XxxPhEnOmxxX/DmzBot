@@ -51,6 +51,14 @@ export const publishToRepo = (id: string, target: { repo: string; folder?: strin
 /** A team template's brief and leader, and whether this person may have them written to a new group (ADR 0033). */
 export interface ImportTeam { creates: boolean; brief?: string; leader?: { key: string; name: string } }
 
+export type Agreed = { brief: boolean; leader: boolean };
+export const NOTHING_AGREED: Agreed = { brief: false, leader: false };
+/** What goes back with the import: only what was ticked, as it was shown. */
+export const agreedOf = (team: ImportTeam | null | undefined, agreed: Agreed) => ({
+  ...(agreed.brief && team?.brief ? { brief: team.brief } : {}),
+  ...(agreed.leader && team?.leader ? { leader: team.leader.key } : {}),
+});
+
 export const previewImport = (source: ImportSource) =>
   api<{ details: TemplateDetails; team?: ImportTeam }>("/api/share/import?preview=1", post(source));
 
