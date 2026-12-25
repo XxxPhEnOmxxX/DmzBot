@@ -117,7 +117,4 @@
 - 2026-12-25 L12a (pedidos por ligação e contagem em andamento, só servidor): branch dev/2026-12-13-14-l12 (exec-g3). Falta a L12b (tela).
 
 - [2026-12-25] L6b agenda: criar evento por ligação (branch `dev/2026-12-13-14-agenda`, a integrar).
-<<<<<<< HEAD
 - [2026-12-25] L6b apagar: classe delete por ligação, só o reversível (branch `dev/2026-12-13-14-apagar`, a integrar).
-=======
->>>>>>> origin/main
