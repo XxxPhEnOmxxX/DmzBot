@@ -25,7 +25,6 @@ export interface AgentLinkViewHostDeps {
   /** A link changed: the screens that show the groups read again. */
   changed?(): void;
   messages(threadId: string): readonly ExchangeLine[];
-  busy(botId: string, threadId: string): boolean;
   people: Pick<PeopleDirectory, "everyone" | "canManageBots">;
   manages?: LinkFactsDeps["manages"];
   org?: LinkFactsDeps["org"];
@@ -117,9 +116,7 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps): RouteHandl
       if (!viewer || !link || !readsExchange(link, viewer.id, facts)) return null;
       return deps.bots().flatMap((bot) => deps.tasks(bot.id)
         .filter((task) => task.openedBy?.kind === "link" && task.openedBy.linkId === link.id)
-        .flatMap((task) => exchangeOf(deps.messages(task.threadId), {
-          busy: deps.busy(bot.id, task.threadId), redact: (text) => redactSecretsInText(text, bot.id),
-        })))
+        .flatMap((task) => exchangeOf(deps.messages(task.threadId), (text) => redactSecretsInText(text, bot.id))))
         .sort((a, b) => a.at - b.at);
     },
     settings(auth, change) {
