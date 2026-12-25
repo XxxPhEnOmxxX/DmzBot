@@ -9,7 +9,8 @@ import { linkStatus } from "../agent-links/policy.ts";
 import { appendDecision } from "../decision-log.ts";
 import { layerId, memberAudience } from "../audience.ts";
 import type { MandateHost } from "./mandate.ts";
-import { loadMemory, workspaceDir } from "../workspace.ts";
+import { linkMemory } from "../agent-links/memory.ts";
+import { workspaceDir } from "../workspace.ts";
 import { serverLine } from "../server-lines.ts";
 import { noticeTool } from "../chat-notices.ts";
 import { sendsWithoutAsking } from "../outbound-hold.ts";
@@ -94,7 +95,7 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
       const line = deps.store.messagesFor(threadId).find((one) => one.roomRequest?.id === requestId && one.roomRequest.phase === "request");
       if (line) deps.store.patchMessage(threadId, line.id, { deliveredBack: true });
     },
-    memoryOf: (botId, person) => loadMemory(layerId(botId, memberAudience(person)))?.text ?? null,
+    memoryOf: (botId, person) => linkMemory(layerId(botId, memberAudience(person))),
   });
   deps.mandates.registerLinkSource(turns.mandateSource);
   /** Where a file of this agent may have been pointed from; an attached one is allowed by its own path alone. */
