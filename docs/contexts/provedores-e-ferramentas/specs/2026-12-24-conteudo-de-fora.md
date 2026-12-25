@@ -98,7 +98,7 @@ Abrir um endereço ou baixar dele não pede cartão. Fica registrado (seção Ev
 | Porta de risco | Consulta o mandato; recusa vira registro e aviso ao responsável; nunca fica um cartão esperando quem não vem, salvo na automação que escolheu esperar. |
 | Saídas no acesso total | A mesma pergunta ao mandato, para envio e publicação. |
 | Classificação de MCP | Vale a classe salva ou o padrão; nenhuma pergunta durante o turno. |
-| Skill importada | O mandato não basta para aplicar texto de fora: fica recusada (ou pendente, na automação que escolheu esperar) e a automação segue sem ela. |
+| Skill importada | O mandato não basta para aplicar texto de fora: é sempre recusada, também na automação que escolheu esperar; a recusa é registrada, a automação segue sem ela e o responsável importa pela conversa (Q881, 2026-12-25). |
 | Eventos | Gravados sozinhos; o responsável os vê na tela de Automações (2026-12-14-28). |
 
 ## Eventos emitidos para o acompanhamento
