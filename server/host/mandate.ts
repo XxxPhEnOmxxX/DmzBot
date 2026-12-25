@@ -254,6 +254,14 @@ export function createMandate(deps: MandateDeps) {
   return {
     unattended,
     ask,
+    /** Whether commands, files and the browser are free to this turn's automation; null when a person asked for it.
+     * Records nothing: a turn's level is chosen with it, before anything is asked. */
+    nativeFree(turn: TurnRef): boolean | null {
+      const found = behind(turn);
+      if (!found) return null;
+      const { item, subject } = found;
+      return Boolean(item && subject && subject.kind !== "link" && !outside(item, subject, { ...turn, cls: "native", tool: "native" }));
+    },
     settled(pendingId: string): Promise<SettledAnswer> {
       const pending = pendings.get(pendingId);
       if (!pending) return Promise.resolve(refuse("unknown-mandate"));
