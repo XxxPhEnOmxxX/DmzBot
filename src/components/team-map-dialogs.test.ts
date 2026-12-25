@@ -13,7 +13,7 @@ let root: Root;
 let host: HTMLDivElement;
 beforeEach(() => {
   request.mockReset();
-  request.mockImplementation(async (path: string) => path.startsWith("/api/section-context")
+  request.mockImplementation(async (path: string) => path.startsWith("/api/general-context")
     ? { text: "Be brief.", updatedAt: 1, maxBytes: 24_000 }
     : { entries: [] });
   host = document.createElement("div");
@@ -27,7 +27,7 @@ it.each([
   ["shared instructions", GeneralContextDialog],
   ["department memory", TeamMemoryDialog],
 ])("keeps the %s dialog's backdrop free of blur over the team map", async (_name, Dialog) => {
-  flushSync(() => root.render(createElement(Dialog, { section: "General", label: "General", onClose: () => undefined })));
+  flushSync(() => root.render(createElement(Dialog, { label: "General", onClose: () => undefined })));
   const dialog = document.querySelector('[role="dialog"]');
   expect(dialog).not.toBeNull();
   const overlay = dialog!.parentElement!;
