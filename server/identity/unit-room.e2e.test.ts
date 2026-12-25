@@ -102,3 +102,24 @@ describe("leaving a group", () => {
     still.close();
   }, 180_000);
 });
+
+describe("a group's coordinator", () => {
+  it("leads the group's room, and whoever replaces it takes its place there", async () => {
+    const north = ((await server.answer("POST", "/api/org/units", owner, {}, { name: "Norte" })).body.unit as { id: string }).id;
+    expect((await server.answer("PUT", `/api/org/units/${north}/people/${(await me(rita)).id}`, owner, {}, { role: "responsible" })).status).toBe(200);
+    const bot = async (name: string) => {
+      const id = ((await server.answer("POST", "/api/bots", rita, {}, { name })).body.bot as { id: string }).id;
+      expect((await server.answer("PUT", `/api/bots/${id}/unit`, rita, {}, { unitId: north })).status).toBe(200);
+      return id;
+    };
+    const first = await bot("Norte um"), second = await bot("Norte dois");
+    const coordinate = async (botId: string) => expect((await server.answer("PUT", `/api/org/units/${north}/coordinator`, rita, {}, { botId })).status).toBe(200);
+    const opened = async () => (await server.answer("POST", "/api/groups/default", rita, {}, { kind: "unit", unitId: north })).body.group as { threadId: string; defaultResponder: unknown };
+    await coordinate(first);
+    expect((await opened()).defaultResponder).toEqual({ kind: "member", botId: first });
+    await coordinate(second);
+    const room = await opened();
+    expect(room.defaultResponder).toEqual({ kind: "member", botId: second });
+    expect(JSON.stringify(await messages(rita, room.threadId))).toContain("Norte dois coordinates the group now");
+  }, 120_000);
+});

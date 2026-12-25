@@ -12,6 +12,7 @@ import type { AuditEntry } from "../identity/audit.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import type { AutomationItem } from "./automation-authority.ts";
 import { createAutomationLog } from "./automation-log.ts";
+import { createMandateGate } from "../mandate-gate.ts";
 import { createMandate, type MandateDeps } from "./mandate.ts";
 
 const ANA = `p_${"a".repeat(22)}`, MARCOS = `p_${"m".repeat(22)}`;
@@ -88,6 +89,19 @@ describe("an automation with no mandate", () => {
     ]);
     expect(JSON.stringify(log.events())).not.toContain("example.com");
     expect(refused).toHaveLength(3);
+  });
+});
+
+// An invitation reaches a third party: putting a guest on an event is sending, whatever the tool is called.
+describe("an app call that invites someone, with a mandate to write only", () => {
+  const call = (args: Record<string, unknown>) => ({ tool: "GOOGLECALENDAR_CREATE_EVENT", server: "composio", args });
+
+  it("is refused as a send, while the same event with nobody invited goes", () => {
+    const { mandates } = setup();
+    mandates.give("r1", mandate({ classes: ["write"] }), marcos);
+    const door = createMandateGate({ mandates, generationOf: () => "auto", roomOf: () => undefined, triggerKind: () => "webhook" });
+    expect(door.calls(turn(), [call({ summary: "s" })])).toEqual({ ok: true });
+    expect(door.calls(turn(), [call({ summary: "s", attendees: ["carla@example.com"] })])).toMatchObject({ ok: false });
   });
 });
 
