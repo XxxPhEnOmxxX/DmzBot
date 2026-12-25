@@ -66,6 +66,21 @@ describe("an agent from outside", () => {
     expect((await server.answer("GET", "/api/automations/external-agents", bia)).body).toEqual({ agents: [] });
   }, 30_000);
 
+  it("appears in the network to who manages the bot, with the Bot API, and nothing of the key or the conversation", async () => {
+    const outside = async (who: string) => (await server.answer("GET", "/api/agent-links", who)).body;
+    const agentEntry = { kind: "agent", botId: desk, bot: "Desk", name: "Help desk", responsible: expect.any(String) };
+    expect((await outside(owner)).outside).toEqual([agentEntry]);
+    // Its responsible does not manage the bot.
+    expect((await outside(ana)).outside).toBeUndefined();
+    const on = await server.answer("POST", `/api/bots/${peer}/bot-api`, owner, {}, { enabled: true });
+    expect(on.status, JSON.stringify(on.body)).toBe(200);
+    const seen = await outside(owner);
+    expect(seen.outside).toEqual(expect.arrayContaining([agentEntry, { kind: "api", botId: peer, bot: "Peer" }]));
+    for (const secret of [KEY, firstThread, String(on.body.key), "tokenHash"]) expect(JSON.stringify(seen)).not.toContain(secret);
+    expect((await server.answer("POST", `/api/bots/${peer}/bot-api`, owner, {}, { enabled: false })).status).toBe(200);
+    expect((await outside(owner)).outside).toEqual([agentEntry]);
+  }, 60_000);
+
   it("takes its mandate from its responsible alone, within what they may give", async () => {
     const path = `/api/automations/${agentId}/mandate`;
     const none = { classes: [], native: "refused", outside: "refuse" };
@@ -175,5 +190,7 @@ describe("an agent from outside", () => {
   it("is gone once revoked", async () => {
     expect((await server.answer("DELETE", `/api/external-agents/${agentId}`, owner)).status).toBe(200);
     expect((await server.answer("GET", "/api/internal/agents", undefined, agent)).status).toBe(401);
+    // The operator's file agent stays, with nobody responsible; the revoked one does not.
+    expect((await server.answer("GET", "/api/agent-links", owner)).body.outside).toMatchObject([{ kind: "agent", name: "Legacy gateway", responsible: null }]);
   });
 });

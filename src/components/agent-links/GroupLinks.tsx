@@ -13,7 +13,7 @@ import { LinksBody } from "./AgentLinks";
 export function GroupLinks({ unitId, units }: { unitId: string; units: ReadonlyArray<{ id: string; name: string }> }) {
   const all = useAgentLinks();
   useOrgChanges(() => void all.refresh());
-  const state = { ...all, links: all.links.filter((link) => link.from.groupId === unitId || link.to.groupId === unitId) };
+  const state = { ...all, links: all.links.filter((link) => link.from.groupId === unitId || link.to.groupId === unitId), outside: [] };
   const [to, setTo] = useState("");
   const [allBots, setAllBots] = useState(false);
   const [busy, setBusy] = useState(false);
