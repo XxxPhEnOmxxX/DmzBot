@@ -56,7 +56,7 @@ describe("the author of an automation on a server", () => {
   // webhook is whole to who reads the room.
   it("is not run by another who could take it over, unless it is a room's", () => {
     const authority = createAutomationAuthority({ people: { permissionsOf: () => new Set(["routines.create", "webhooks.create"] as const) }, level: () => "edit" });
-    const item = { id: "a", botId: "bot", createdBy: DIEGO, enabled: true };
+    const item = { id: "a", botId: "bot", createdBy: DIEGO, enabled: true } as AutomationItem & { botId: string };
     for (const kind of ["routine", "webhook", "app"] as const) expect(() => authority.mayFire(kind, item, { person: ANA })).toThrow(/author/);
     expect(() => authority.mayFire("routine", { ...item, groupId: "room" } as never, { person: ANA })).not.toThrow();
     expect(() => authority.mayFire("routine", item, { person: DIEGO })).not.toThrow();
