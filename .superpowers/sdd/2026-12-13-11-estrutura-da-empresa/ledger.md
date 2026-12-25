@@ -14,3 +14,4 @@ Fatias entregues na `main`:
 | F6a2 ferramenta única de grupos e contexto do grupo pelo agente | #453 | 2026-12-25 |
 
 - 2026-12-25 F5a (alcance e coordenador): implementada na branch dev/2026-12-13-11-f5; desenho aprovado pelo Chefe (P1=A, P2=A → Q884/Q885). Faltam F5b (sala) e F5c (set_coordinator).
+- 2026-12-25 F5b (sala do grupo): implementada na branch dev/2026-12-13-11-f5b, sobre a F5a. Falta F5c (set_coordinator em group_setup).
