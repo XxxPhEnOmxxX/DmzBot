@@ -166,6 +166,19 @@ describe("team apply", () => {
     expect(writes).toEqual(["DELETE /api/bots/old"]);
   });
 
+  it("says a pruned bot or room takes its data tables, on a server that deletes them", async () => {
+    const { client, state } = workspace();
+    await reconcile(client, file(), options());
+    state.config.features = { dataCleanup: true };
+    state.bots.push({ id: "old", name: "Old visitor", section: "Launch Room", busy: false });
+    state.groups.push({ id: "stale", name: "Old room", section: "Launch Room", memberIds: ["old"] });
+    const pruned = await reconcile(client, file(), options({ prune: true }));
+    expect(pruned.lines).toEqual([
+      'bot "Old visitor": delete (not in file), with the Data tables only it could reach',
+      'room "Old room": delete (not in file), with the Data tables only it could reach',
+    ]);
+  });
+
   it("replaces a skill whose SKILL.md changed and turns one on or off, keeping skills the file does not list", async () => {
     const { client, writes, state } = workspace();
     await reconcile(client, file(), options());

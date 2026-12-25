@@ -6,9 +6,9 @@ import { purgeImportedSkill, readImportedSkills, removeImportedSkillForBot, setI
 import { setNativeSkillEnabled } from "../native-skill-choices.ts";
 import { botSkillTemplateSchema } from "../new-bot-defaults.ts";
 import { fetchSkillFromSource, skillImportToken } from "../skill-fetch.ts";
-import { readDepartmentSkills } from "../department-skills.ts";
+import { readDepartmentSkills, readGroupSkills } from "../department-skills.ts";
 import { skillImportSummary } from "../skill-folder.ts";
-import { installLibrarySkill, libraryGrantFor, listLibrarySkills, readLibrarySkillFile, readSkillLibraryIndex, setLibrarySkillDepartments, setLibrarySkillEveryBot, setLibrarySkillOptOut, setLibrarySkillReviewState, renameLibrarySkill, skillsLibraryEnabled, skillsLibraryRoot, unassignLibrarySkill } from "../skill-library.ts";
+import { installLibrarySkill, libraryGrantFor, listLibrarySkills, readLibrarySkillFile, readSkillLibraryIndex, setLibrarySkillDepartments, setLibrarySkillEveryBot, setLibrarySkillGroups, setLibrarySkillOptOut, setLibrarySkillReviewState, renameLibrarySkill, skillsLibraryEnabled, skillsLibraryRoot, unassignLibrarySkill } from "../skill-library.ts";
 import { formatSkillScanWarning, installSkill, listBotSkillsWithOrigin, listSkills, listStagedSkillWrites, parseSkillMd, removeSkill, scanSkillText, setSkillEnabled, type SkillListing, type StagedSkillWrite } from "../skills.ts";
 import { type SkillViewContext } from "../skills-owner-view.ts";
 import type { BotRecord, Store } from "../store.ts";
@@ -151,6 +151,7 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
       const index = readSkillLibraryIndex();
       const usage = skillUsageFor();
       const departments = readDepartmentSkills(skillsLibraryRoot());
+      const groups = readGroupSkills(skillsLibraryRoot());
       const grants = store.bots.map((bot) => ({ bot, grant: libraryGrantFor(bot, bot.assignedSkills ?? [], { departments }) }));
       const skills: SkillsLibrarySkillUsageWire[] = listLibrarySkills()
         .map((listing): SkillsLibrarySkillUsageWire => ({
@@ -160,6 +161,7 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
           enabled: listing.enabled,
           everyBot: index[listing.name]?.everyBot === true,
           departments: departments.withSkill(listing.name),
+          groups: groups.withSkill(listing.name),
           tags: listing.tags ?? [],
           version: index[listing.name]?.package?.release ?? null,
           importedAt: listing.importedAt,
@@ -206,16 +208,23 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
         enabled: z.boolean().optional(),
         everyBot: z.boolean().optional(),
         departments: z.array(z.string().min(1).max(60)).max(200).optional(),
+        groups: z.array(z.string().min(1).max(64)).max(200).optional(),
         rename: z.string().min(1).max(64).optional(),
         sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
       }).safeParse(await readBody(req));
-      const oneOf = "send exactly one of enabled, everyBot, departments or rename";
+      const oneOf = "send exactly one of enabled, everyBot, departments, groups or rename";
       if (!parsed.success) return json(res, 400, { error: oneOf });
       const body = parsed.data;
-      const set = [body.enabled !== undefined, body.everyBot !== undefined, body.departments !== undefined, body.rename !== undefined];
+      const set = [body.enabled !== undefined, body.everyBot !== undefined, body.departments !== undefined, body.groups !== undefined, body.rename !== undefined];
       if (set.filter(Boolean).length !== 1) return json(res, 400, { error: oneOf });
       if (body.departments !== undefined) {
         const given = setLibrarySkillDepartments(m[1]!, body.departments);
+        if ("absent" in given) return json(res, 404, { error: `no library skill named "${m[1]}"` });
+        if ("error" in given) return json(res, 422, { error: given.error });
+        return json(res, 200, given);
+      }
+      if (body.groups !== undefined) {
+        const given = setLibrarySkillGroups(m[1]!, body.groups);
         if ("absent" in given) return json(res, 404, { error: `no library skill named "${m[1]}"` });
         if ("error" in given) return json(res, 422, { error: given.error });
         return json(res, 200, given);

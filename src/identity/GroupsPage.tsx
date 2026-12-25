@@ -14,6 +14,9 @@ import { archiveUnit, changeUnit, createUnit, loadOrg, orgErrorText, removePerso
 import type { OrgReach, OrgRole, OrgUnitView, OrgView } from "../../shared/org";
 import { GroupBots, GroupCoordinator } from "./BotGroups";
 import { GroupContext } from "./GroupContext";
+import { GroupMemory } from "./GroupMemory";
+import { GroupPause } from "./GroupPause";
+import { GroupSkills } from "./GroupSkills";
 import { GroupDefaults } from "./GroupDefaults";
 import type { Result } from "./identity-api";
 
@@ -238,6 +241,9 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
     {unit && <GroupCoordinator view={view} unit={unit} onChanged={onChanged} />}
 
     {unit?.manages && <GroupContext key={unit.id} unitId={unit.id} />}
+    {unit?.manages && <GroupPause key={`pause-${unit.id}`} unitId={unit.id} />}
+    {unit?.manages && <GroupMemory key={`memory-${unit.id}`} unitId={unit.id} name={unit.name} />}
+    {unit?.manages && <GroupSkills key={`skills-${unit.id}`} unitId={unit.id} />}
     {unit?.manages && <GroupDefaults key={`defaults-${unit.id}`} unitId={unit.id} />}
 
     <ConfirmDialog open={asking} title={t("org.archiveTitle", { name: unit?.name ?? "" })} body={t("org.archiveBody")} confirmLabel={t("org.archive")}
