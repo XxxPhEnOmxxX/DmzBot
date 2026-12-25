@@ -165,9 +165,32 @@ A saída está decidida (Q705) e o sim foi **antecipado** (Q831), com duas condi
 
 - **O que muda:** saem `server/department-*.ts`, `server/routes/sidebar-sections.ts`, `shared/{departments,department-*}.ts`, diálogos `Department*` e `InterDepartment*`, catálogos, o `section` do `propose_team_setup`.
 - **Teste vermelho:** o teste item por item acima; um varredor que falha com `department`/`section` restante fora das exceções listadas com motivo.
-- **Chefe de departamento (Q856):** vira o coordenador do grupo, sem papel próprio.
+- **Chefe de departamento (Q856, relida pela D4):** vira o coordenador do grupo, que herda as ferramentas de Chefe, os incidentes e o nível delegado no próprio grupo e nos de baixo ([ADR 0033](../../../architecture/decisions/0033-coordenador-herda-o-chefe-e-importacao-com-confirmacao.md)).
 - **Depende:** 13-14 L10 (liga grupo→grupo com a sala dos responsáveis), sem a qual a coordenação entre departamentos não sai.
 - **Aceite:** nenhuma tela nem ferramenta cita departamento, e a lista item por item passa. **Não muda:** nada do que os grupos já fazem.
+
+#### Emenda de 2026-12-25: fatias da F9 (D1 a D9)
+
+Retirada não perde funcionalidade: primeiro se fecham as lacunas, depois se retira. Toda lacuna com teste vermelho antes; o teste de um departamento só é apagado na fatia que apaga o código dele.
+
+| Fatia | Entrega | Teste por item |
+| --- | --- | --- |
+| R0 (entregue) | varredor `scripts/testing/department-removal-ratchet.test.ts`, que só diminui | o próprio varredor; sala com bots de dois grupos |
+| R1a (entregue) | a visão geral e o cartão de configuração falam do grupo | `org.e2e`, `bot-overview.test`, `setup-suggestions.test` |
+| R1b | `@Grupo` na sala (D6) | roteamento e desenho da menção |
+| R1c | o backup de time leva grupos (D9) | ida e volta, sem pessoas, só `org.manage` |
+| R1d | filtros por grupo; arquivos por departamento viram pastas comuns (D8) | DOM por tela |
+| R1e | importação de modelo (D2, D3) | os três perfis de quem importa; nada gravado sem confirmação |
+| R1f | `team apply` da linha de comando cria e usa grupo | e2e da linha de comando |
+| R1g | pastas pessoais na barra lateral (D1) | uma pessoa não vê nem muda as pastas de outra; acesso e alcance não mudam |
+| R1h | coordenador herda o Chefe (D4), ainda convivendo com ele | um por poder, mais recusa fora do ramo e sem pessoa |
+| R2 | retira pessoas e Lead por e-mail e o diálogo | `org-access.e2e`; rota antiga 404 |
+| R3 | retira padrões, memória, habilidades, computador, pausa e uso por departamento | os da F6, mais “bot sem grupo não herda nada” |
+| R4 | canal, modelos, biblioteca, publicação e backup param de falar departamento | R1c, R1e e os da F6c |
+| R5 | retira a parede, o ajuste de coordenação, a sala entre departamentos e a sala de departamento; “também responsável por” sai (D5, **depois da 13-14 L8**) | os três valores do alcance só com grupos |
+| R6 | o Chefe de departamento sai; o DmzBot pessoal fica intacto | R1h sem `section` |
+| R7 | telas: barra, mapa, filtros, diálogos | DOM por item; 1440 e 390 px, dois temas |
+| R8 | `section` do bot e da sala, rotas, fio, textos, prompts, catálogo e skill de docs | varredor só com exceções justificadas; goldens com bytes; `i18n:check` |
 
 ### F10 — Provas e documentos
 
