@@ -175,3 +175,19 @@ it("reads a plan about groups by what it does to people and access", () => {
   expect(of({ op: "archive_group", group: "Sul" })).toBe("delete");
   expect(classOf({ tool: "propose_team_setup", server: "agents", args: { operations: [] }, threadId: "t" })).toBe("write");
 });
+
+describe("public links", () => {
+  const of = (tool: string, args: Record<string, unknown>) => classOf({ tool, server: "agents", args, threadId: "t" });
+
+  it("counts asking for a public link as sending, unlike a page for the person alone", () => {
+    expect(of("publish_page", { visibility: "public" })).toBe("send-pay");
+    expect(of("publish_page", {})).toBe("write");
+    expect(of("publish_page", { visibility: "owner" })).toBe("write");
+  });
+
+  it("counts what widens a link as sending, and asks nothing to see or cut one", () => {
+    for (const action of ["list", "remove", "switch_off"]) expect(of("page_links", { action }), action).toBeNull();
+    for (const action of ["switch_on", "set_validity"]) expect(of("page_links", { action }), action).toBe("send-pay");
+    expect(of("page_links", { action: "new_address" })).toBe("write");
+  });
+});

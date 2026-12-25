@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PAGE_MAX_BYTES, PAGE_MAX_FILES } from "../../shared/published-page.ts";
+import { PAGE_MAX_BYTES, PAGE_MAX_FILES, type PublishedPageCard } from "../../shared/published-page.ts";
 import { createPublicLinks, usableValidity, type PublicLinkEvent } from "./public-links.ts";
 import { createPublishedPages } from "./service.ts";
 
@@ -524,5 +524,158 @@ describe("the public door", () => {
       await ask(`/p/${token}/data/a.csv`);
     });
     expect(f.links.status(f.pageId)).toMatchObject({ visits: 2 });
+  });
+});
+
+describe("the preview of what a person is about to confirm", () => {
+  const read = (f: Awaited<ReturnType<typeof setup>>, path: string) => new Promise<{ status: number; headers: IncomingHttpHeaders; body: string }>((resolve, reject) => {
+    const server = createServer((req, res) => { if (!f.pages.serveFile(req, res, new URL(req.url ?? "/", "http://localhost").pathname, "GET")) res.writeHead(299).end(); });
+    server.listen(0, "127.0.0.1", () => {
+      const req = request({ host: "127.0.0.1", port: (server.address() as AddressInfo).port, path }, (res) => {
+        let body = "";
+        res.on("data", (chunk) => (body += chunk));
+        res.on("end", () => server.close(() => resolve({ status: res.statusCode!, headers: res.headers, body })));
+      });
+      req.on("error", reject);
+      req.end();
+    });
+  });
+  async function asked() {
+    const f = await setup();
+    const requested = f.links.request(f.pageId, ANA, {});
+    const requestId = requested.ok ? requested.requestId : "";
+    const shown = f.links.preview(f.pageId, ANA);
+    if (!shown.ok) throw new Error(`preview refused: ${shown.reason}`);
+    return { f, requestId, path: shown.path };
+  }
+
+  it("serves the frozen copy, not the page as it is now, sandboxed like the public link, without a cookie or a visit", async () => {
+    const { f, path } = await asked();
+    write("site", { "index.html": "<p>changed since</p>" });
+    await f.publish();
+    const answered = await read(f, path);
+    expect(answered).toMatchObject({ status: 200, body: "<p>v1</p>" });
+    expect(answered.headers["content-security-policy"]).toContain("sandbox allow-scripts allow-downloads");
+    expect(answered.headers).toMatchObject({ "x-frame-options": "DENY", "x-robots-tag": "noindex, nofollow", "cache-control": "no-store", "referrer-policy": "no-referrer" });
+    expect(answered.headers).not.toHaveProperty("set-cookie");
+    expect((await read(f, `${path}data/a.csv`)).body).toBe("a\n1\n");
+    expect(f.events).toEqual([]);
+    expect(f.links.status(f.pageId)).not.toHaveProperty("path");
+    expect(readFileSync(join(data, "public-links.json"), "utf8")).not.toContain(path.split("/")[2]);
+  });
+
+  it("counts no visit", async () => {
+    const f = await setup();
+    f.approve();
+    f.links.request(f.pageId, ANA, {});
+    const shown = f.links.preview(f.pageId, ANA);
+    await read(f, shown.ok ? shown.path : "");
+    expect(f.links.status(f.pageId)).toMatchObject({ visits: 0 });
+  });
+
+  it("is gone after ten minutes", async () => {
+    const { f, path } = await asked();
+    f.state.now += 10 * 60_000 - 1;
+    expect((await read(f, path)).status).toBe(200);
+    f.state.now += 1;
+    expect(await read(f, path)).toMatchObject({ status: 404, body: "Not found." });
+  });
+
+  it.each([
+    ["the confirmation", (f: Awaited<ReturnType<typeof setup>>, requestId: string) => f.links.approve(f.pageId, ANA, requestId)],
+    ["a refusal of the request", (f: Awaited<ReturnType<typeof setup>>) => f.links.revoke(f.pageId, ANA)],
+    ["a newer request", (f: Awaited<ReturnType<typeof setup>>) => f.links.request(f.pageId, ANA, {})],
+  ])("is gone after %s", async (_name, act) => {
+    const { f, requestId, path } = await asked();
+    act(f, requestId);
+    expect((await read(f, path)).status).toBe(404);
+  });
+
+  it("does not work while the organization has public links off", async () => {
+    const { f, path } = await asked();
+    f.state.on = false;
+    expect((await read(f, path)).status).toBe(404);
+    expect(f.links.preview(f.pageId, ANA)).toEqual({ ok: false, reason: "off" });
+  });
+
+  it("is only for the page's own person, allowed to publish, with something waiting", async () => {
+    const { f } = await asked();
+    expect(f.links.preview(f.pageId, BIA)).toEqual({ ok: false, reason: "not-found" });
+    f.state.publishers.delete(ANA);
+    expect(f.links.preview(f.pageId, ANA)).toEqual({ ok: false, reason: "not-allowed" });
+    f.state.publishers.add(ANA);
+    f.links.revoke(f.pageId, ANA);
+    expect(f.links.preview(f.pageId, ANA)).toEqual({ ok: false, reason: "nothing-pending" });
+  });
+});
+
+describe("a bot asking for a public link with publish_page", () => {
+  async function call(f: Awaited<ReturnType<typeof setup>>, body: Record<string, unknown>, options: { unattended?: boolean; actor?: string } = {}) {
+    const sent: { status?: number; body?: { text?: string; error?: string } } = {};
+    const post = vi.fn((_text: string, _card: PublishedPageCard, _bundle?: unknown) => "m2");
+    await f.pages.internal({ method: "POST", path: "/api/internal/pages/publish", res: {} as never, botId: "bot-1", threadId: "thread-1", actor: options.actor ?? ANA,
+      json: ((_res: unknown, status: number, answer: { text?: string; error?: string }) => { sent.status = status; sent.body = answer; }) as never,
+      readBody: async () => ({ path: "other", title: "Proposal", visibility: "public", ...body }), folders: async () => ({ roots: [work] }), post,
+      unattended: () => options.unattended === true, requireActive: () => {}, signal: new AbortController().signal });
+    return { ...sent, post };
+  }
+  async function ready() {
+    const f = await setup();
+    write("other", { "index.html": "<p>proposal</p>" });
+    return f;
+  }
+  const newPage = (f: Awaited<ReturnType<typeof setup>>) => f.pages.store.list().find((page) => page.title === "Proposal");
+
+  it("publishes for the person, asks for the link and posts the card that confirms it, without any address", async () => {
+    const f = await ready();
+    const answer = await call(f, { days: 7 });
+    expect(answer.status).toBe(200);
+    const pageId = newPage(f)!.pageId;
+    const view = f.links.status(pageId)!;
+    expect(view).toMatchObject({ state: "pending", pending: { days: 7, live: false } });
+    expect(answer.body!.text).toContain("waiting for the person to confirm");
+    expect(answer.body!.text).not.toContain("/p/");
+    // The link's own card, not the page drawn inline, so the confirmation is in sight.
+    expect(answer.post).toHaveBeenCalledTimes(1);
+    const [text, card, bundle] = answer.post.mock.calls[0]!;
+    expect(card).toMatchObject({ state: "live", pageId, visibility: "owner", linkRequest: view.pending!.requestId });
+    expect(text).toContain("waiting for your confirmation");
+    expect(bundle).toBeUndefined();
+    expect(newPage(f)!.cards).toEqual([{ threadId: "thread-1", messageId: "m2" }]);
+    expect(f.events).toEqual([]);
+  });
+
+  it("never tells the address of a link already up", async () => {
+    const f = await ready();
+    await call(f, {});
+    const pageId = newPage(f)!.pageId;
+    const approved = f.links.approve(pageId, ANA, f.links.status(pageId)!.pending!.requestId);
+    const token = approved.ok ? approved.link.path!.split("/")[2]! : "";
+    const again = await call(f, { page_id: pageId });
+    expect(again.status).toBe(200);
+    expect(JSON.stringify([again.body, again.post.mock.calls])).not.toContain(token);
+  });
+
+  it("refuses the whole call, publishing nothing, when nobody is there to confirm", async () => {
+    const f = await ready();
+    const answer = await call(f, {}, { unattended: true });
+    expect(answer).toMatchObject({ status: 403, body: { error: expect.stringContaining("without visibility") } });
+    expect(newPage(f)).toBeUndefined();
+    expect(answer.post).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["switched off", (f: Awaited<ReturnType<typeof setup>>) => { f.state.on = false; }, {}, "switched off"],
+    ["without the permission", (f: Awaited<ReturnType<typeof setup>>) => { f.state.publishers.clear(); }, {}, "permission"],
+    ["for days not offered", () => {}, { days: 12 }, "days"],
+  ])("publishes for the person only and says why when the link is %s", async (_name, arrange, body, why) => {
+    const f = await ready();
+    arrange(f);
+    const answer = await call(f, body);
+    expect(answer.status).toBe(200);
+    expect(answer.body!.text).toContain("No public link was asked for");
+    expect(answer.body!.text).toContain(why);
+    expect(f.links.status(newPage(f)!.pageId)).toBeNull();
+    expect(answer.post.mock.calls[0]![1]).not.toHaveProperty("linkRequest");
   });
 });
