@@ -52,6 +52,8 @@ export interface LinkTurnsDeps {
   now?(): number;
   /** What a person's own MEMORY.md with this bot holds now. */
   memoryOf?(botId: string, person: string): string | null;
+  /** Keeps on a request line of a link's conversation that its answer reached who asked. */
+  markDelivered?(threadId: string, requestId: string): void;
 }
 
 export interface LinkSend {
@@ -103,6 +105,9 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
 
   return {
     linkIdOf,
+    delivered(threadId: string, requestId: string): void {
+      if (linkIdOf(threadId) !== null) deps.markDelivered?.(threadId, requestId);
+    },
     confines: (threadId: string): boolean => linkIdOf(threadId) !== null,
 
     /** What this conversation may read of the granting person's apps, judged now: only a link to their own agent, in

@@ -20,7 +20,7 @@ function viewer(hidden: ReadonlySet<string> = new Set()): VisibleSet {
     thread: (threadId: string) => !hidden.has(threadId),
     hides: (threadId: string) => hidden.has(threadId),
     ownTask: <T,>(wired: T) => wired,
-    level: () => "edit", reads: () => true, responsibleFor: () => false, departmentShared: () => false, departmentPlusPeople: () => false,
+    level: () => "edit", reads: () => true, responsibleFor: () => false, groupOf: () => undefined, departmentShared: () => false, departmentPlusPeople: () => false,
   } as unknown as VisibleSet;
 }
 

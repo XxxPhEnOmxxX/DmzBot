@@ -726,7 +726,7 @@ export class RuntimeCoordinator implements Coordinator {
     })));
     const body = resumed
       ? composeResume(a, this.host.names(node, parent && this.project(parent)),
-        settled.map(child => composeReport(this.readable(child, a, node), this.host.names(view(child, a), node))),
+        settled.map(child => composeReport(this.delivering(child, a, node), this.host.names(view(child, a), node))),
         asked.map(child => composeQuestion(this.readable(child, a, node), this.host.names(view(child, a), node))),
         settled.flatMap(child => child.status === "failed" && child.fault ? [{ fault: child.fault, who: this.host.names(view(child, a), node).assignee }] : []),
         limits)
@@ -813,6 +813,13 @@ export class RuntimeCoordinator implements Coordinator {
 
   private direct(a: Assignment, threadId: string): boolean {
     return a.assignee.destination.groupId === undefined && a.assignee.destination.threadId === threadId;
+  }
+
+  /** `readable`, telling the host when what a completed child wrote is what travels. */
+  private delivering(child: Assignment, parent: Assignment, parentView: HandoffView): Assignment {
+    const read = this.readable(child, parent, parentView);
+    if (read === child && child.status === "completed") this.host.delivered?.(view(child, parent));
+    return read;
   }
 
   /** A route or membership that no longer admits the child withholds its words; only the reason travels. */
