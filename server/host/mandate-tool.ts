@@ -33,6 +33,7 @@ export interface MandateToolDeps {
   personOf(auth: RequestAuth): string | undefined;
   store: Pick<Store, "messagesFor" | "appendMessage" | "patchMessage">;
 }
+import { dataCleanupOn } from "../data/cleanup.ts";
 
 const NOTHING: Mandate = { classes: [], native: "refused", outside: "refuse" };
 const CLASS_LINES = {
@@ -52,7 +53,8 @@ export function createMandateTool(deps: MandateToolDeps) {
     const may = [...mandate.classes.map((cls) => line(CLASS_LINES[cls])), ...(mandate.native === "free" ? [line("server.automations.mandate.native")] : [])];
     const wait = mandate.outside === "wait" ? `. ${line("server.automations.mandate.wait", { hours: Math.ceil((mandate.waitMinutes ?? 24 * 60) / 60) })}` : "";
     const what = may.join(", ") || line("server.automations.mandate.nothing");
-    return { title: line("server.automations.mandate.title", { name }), subtitle: `${line("server.automations.mandate.allows", { name, what })}${wait}` };
+    const tables = mandate.classes.includes("delete") && dataCleanupOn() ? ` ${line("server.automations.mandate.deleteTables")}` : "";
+    return { title: line("server.automations.mandate.title", { name }), subtitle: `${line("server.automations.mandate.allows", { name, what })}${wait}${tables && `.${tables}`}` };
   }
 
   /** The card of `requestId` can no longer be answered. */

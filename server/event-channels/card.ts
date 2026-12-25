@@ -1,5 +1,6 @@
 // What a person reads before a channel's change happens, on a card in the chat or on the page. Phrases are translation
 // keys, so both say the same in the person's language. Security: a flow's own words only fill values, never a phrase.
+import { dataCleanupOn } from "../data/cleanup.ts";
 import { APPROVAL_CASES, type ApprovalLine, entryLabelKey, optionLabelKey, wayLabelKey, wayRules } from "../../shared/event-channel.ts";
 import type { ChannelPhrase } from "../../shared/channel-request.ts";
 import type { ChannelLack, ChannelStepName } from "../../shared/event-channel-view.ts";
@@ -35,7 +36,7 @@ export const CARD_KEYS: readonly string[] = [
   ...["on", "watch", "collect", "change", "delete.channel", "delete.history"].map((name) => `${PREFIX}.title.${name}`),
   ...["wakes", "wakesBy", "later", "tells", "limits", "limitsSubject", "limitsInside", "inside", "insideQuestion", "group", "readers", "readersAll", "watches", "collects", "address", "asksSystem", "takesTurns"].map((name) => `${PREFIX}.${name}`),
   ...channelLists.calls.filter(({ card }) => card).map(({ name }) => `${PREFIX}.calls.${name}`),
-  ...APPROVAL_CASES.map((name) => `${PREFIX}.case.${name}`), ...["destination.slot", "destination.way", "loosen.way"].map((name) => `${PREFIX}.case.${name}`), ...["changed", "changed.name", "changed.only"].map((name) => `${PREFIX}.case.${name}`), `${PREFIX}.case.perDay`, `${PREFIX}.case.log`, `${PREFIX}.case.delete.history`,
+  ...APPROVAL_CASES.map((name) => `${PREFIX}.case.${name}`), ...["destination.slot", "destination.way", "loosen.way"].map((name) => `${PREFIX}.case.${name}`), ...["changed", "changed.name", "changed.only"].map((name) => `${PREFIX}.case.${name}`), `${PREFIX}.case.perDay`, `${PREFIX}.case.log`, `${PREFIX}.case.delete.history`, `${PREFIX}.case.delete.history.tables`,
 ];
 const text = (name: string, values?: CardText["values"], labels?: CardText["labels"]): CardText => ({ key: `${PREFIX}.${name}`, ...(values ? { values } : {}), ...(labels ? { labels } : {}) });
 
@@ -71,7 +72,7 @@ export function approvalTexts(lines: readonly ApprovalLine[], before: Content, a
   const was = graphOf(before.flow, channelLists).nodes, is = graphOf(after.flow, channelLists).nodes;
   return lines.map(({ case: which, node, option, name }): CardText => {
     if (which === "connect" && !node) return text("case.connect");
-    if (which === "delete") return text(name === "history" ? "case.delete.history" : "case.delete");
+    if (which === "delete") return text(name !== "history" ? "case.delete" : dataCleanupOn() ? "case.delete.history.tables" : "case.delete.history");
     if (which === "personal" && name) return text("case.personal", { name });
     if (!node && option === "perDay") return text("case.perDay", { before: before.flow.perDay ?? DEFAULT_PER_DAY, after: after.flow.perDay ?? DEFAULT_PER_DAY });
     if (!node && option === "log") return text("case.log");

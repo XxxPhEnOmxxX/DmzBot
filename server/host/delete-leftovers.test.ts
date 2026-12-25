@@ -491,7 +491,7 @@ describe("the tables of a deleted bot, room or subject", () => {
     const left = () => LAYERS.filter((layer) => existsSync(join(dataDir, "bots", layer)));
     return { bots, rooms, left, forgotten, leftovers, say: (change: Parameters<typeof listener>[0]) => { listener(change); return leftovers.flush(); } };
   }
-  const on = { DMZ_DATA_CLEANUP: "on" };
+  const on = {};
 
   it("goes for a deleted room, of every bot", async () => {
     const one = tables(on);
@@ -522,7 +522,7 @@ describe("the tables of a deleted bot, room or subject", () => {
   });
 
   it("stays, every one of them, while the switch is off", async () => {
-    const one = tables({}, ["scout--room-r1"], []);
+    const one = tables({ DMZ_DATA_CLEANUP: "off" }, ["scout--room-r1"], []);
     one.bots.splice(0);
     await one.say({ type: "group.deleted", groupId: "r1" });
     await one.say({ type: "bot.deleted", botId: "scout" });

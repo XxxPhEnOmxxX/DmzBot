@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
 import type { ChannelLack } from "../../shared/event-channel-view.ts";
@@ -208,5 +208,15 @@ describe("the card of a channel", () => {
 
   it("says what it can of a step that is gone", () => {
     expect(approvalTexts([{ case: "loosen", node: "gone" }], channel, channel, names)[0]!.key).toBe("eventChannel.card.case.loosen");
+  });
+});
+
+describe("deleting a channel's history", () => {
+  it("says the data tables of its subjects go too, only while the server deletes them", () => {
+    const said = () => approvalTexts([{ case: "delete", name: "history" }], channel, channel, names)[0]!.key;
+    expect(said()).toBe("eventChannel.card.case.delete.history.tables");
+    vi.stubEnv("DMZ_DATA_CLEANUP", "off");
+    expect(said()).toBe("eventChannel.card.case.delete.history");
+    vi.unstubAllEnvs();
   });
 });

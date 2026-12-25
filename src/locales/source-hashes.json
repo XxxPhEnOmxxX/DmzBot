@@ -11134,7 +11134,11 @@
       "agentLinks.settings.policy.nobodyHelp": "1e638592ae23c2f548f3dc316a66d35f544df5b1c0fd271dc5d32af051bc5821",
       "agentLinks.settings.rounds": "0a69b539711dd0b68ca2143f5cefbd276305670b5bb14d24fa6455fe177105f7",
       "agentLinks.settings.roundsHelp": "215aa3036bfa9a2711d7419d4da8902fcefd36c8a8526687ab064ca57f9d6842",
-      "agentLinks.settings.roundsError": "e19214dd174e5e1c1cab52092a1197ebb449ac916685d5ba005fd7785a409c72"
+      "agentLinks.settings.roundsError": "e19214dd174e5e1c1cab52092a1197ebb449ac916685d5ba005fd7785a409c72",
+      "eventChannel.card.case.delete.history.tables": "cd5caccbae0aa6a359b50779ec6fdc839f7fbbbcb12e231a7ccef8a1529a88cb",
+      "sidebar.confirm.tablesToo": "4c30cf21464cc6bb20dced4ccc0a6da791a254da4d2b32a0401b31f74b656f6d",
+      "server.automations.mandate.deleteTables": "5b0b084b2e8fecef8aafcc821c9a757c18f3ca96c1923cbd290fcdfe7dc600be",
+      "automations.mandate.deleteTables": "5b0b084b2e8fecef8aafcc821c9a757c18f3ca96c1923cbd290fcdfe7dc600be"
     }
   }
 }

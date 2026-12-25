@@ -16,9 +16,10 @@ export const DATA_CLEANUP_ENV = "DMZ_DATA_CLEANUP";
 export const DATA_CLEANUP_FILE = "data-cleanup.json";
 const NAME = /^[\w-]{1,500}$/;
 
-/** A release switch, not a setting: removing data cannot be undone, so it does nothing until it is turned on. */
-export function dataCleanupOn(env: NodeJS.ProcessEnv): boolean {
-  return ["1", "on", "true", "yes"].includes(env[DATA_CLEANUP_ENV]?.trim().toLowerCase() ?? "");
+/** On unless whoever runs the server turns it off. Removing data cannot be undone, so a value nobody knows turns it off
+ * too: a mistyped "off" keeps the data. */
+export function dataCleanupOn(env: NodeJS.ProcessEnv = process.env): boolean {
+  return ["", "1", "on", "true", "yes"].includes(env[DATA_CLEANUP_ENV]?.trim().toLowerCase() ?? "");
 }
 
 export interface DataCleanupDeps {
@@ -86,6 +87,8 @@ export function createDataCleanup(deps: DataCleanupDeps): DataCleanup {
 
   async function remove(layer: string): Promise<void> {
     const bot = NAME.test(layer) ? baseBotId(layer) : null;
+    // A hand-made or damaged line: never followed, and not repeated in the log.
+    if (!bot) warn(`data cleanup: a line of ${DATA_CLEANUP_FILE} is not a layer; it is ignored`);
     if (!bot || !orphaned(layer)) return void save((layers) => layers.delete(layer));
     try {
       deps.sheets.forget(layer);

@@ -326,6 +326,7 @@ describe("reviewed Chief team setup", () => {
     expect(() => h.service.proposeDeletion({ botId: h.chief.id, threadId: h.chief.threadId, targetBotId: h.chief.id, reason: "remove" })).toThrow(/authorized/);
     const request = h.service.proposeDeletion({ botId: h.chief.id, threadId: h.chief.threadId, targetBotId: h.peer.id, reason: "User asked to remove Ada" });
     expect(request.detail).toContain("Permanently removes this bot");
+    expect(request.detail).toContain("The Data tables only it could reach are deleted too.");
     expect(h.deleteBot).not.toHaveBeenCalled();
     expect((await h.resolve(request.requestId))?.result.bots).toEqual([{ id: h.peer.id, name: "Ada", action: "deleted" }]);
     await h.resolve(request.requestId); expect(h.deleteBot).toHaveBeenCalledTimes(1);
@@ -416,6 +417,25 @@ describe("reviewed Chief team setup", () => {
     expect(await h.service.undo({ botId: h.chief.id, threadId: h.chief.threadId, requestId: response.requestId })).toMatchObject({ state: "undone" });
     expect(h.peer.soul).toBe("Verify sources.\n");
     expect(blank.soul).toBe("");
+  });
+
+  // Deleting a bot takes its data tables (2026-12-22-08), so Undo may only delete what the undone setup made.
+  it("deletes on Undo only the bot the setup created, never one that was already there", async () => {
+    const h = harness(); h.autoApply.mockReturnValue("level");
+    const response = await h.submit([specialist("Mira", "Work"), { action: "update", botId: h.peer.id, fields: { title: "Research lead" } }]);
+    const created = h.store.bots.find((bot) => bot.name === "Mira")!.id;
+    expect(await h.service.undo({ botId: h.chief.id, threadId: h.chief.threadId, requestId: response.requestId })).toMatchObject({ state: "undone" });
+    expect(h.deleteBot.mock.calls.map(([id]) => id)).toEqual([created]);
+    expect(h.store.bot(h.peer.id)).toBeDefined();
+  });
+
+  it("does not promise on the deletion card what a server that keeps data tables will not do", () => {
+    vi.stubEnv("DMZ_DATA_CLEANUP", "off");
+    const h = harness();
+    const request = h.service.proposeDeletion({ botId: h.chief.id, threadId: h.chief.threadId, targetBotId: h.peer.id, reason: "remove" });
+    expect(request.detail).toContain("Permanently removes this bot");
+    expect(request.detail).not.toContain("Data tables");
+    vi.unstubAllEnvs();
   });
 
   it("refuses an added rule on a new bot, beside replacement instructions, or where re-saving would redact existing text", () => {

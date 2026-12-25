@@ -14,7 +14,12 @@ import { ConfirmDialog } from "./ConfirmDialog";
 export type BotConfirmKind = "archive" | "delete";
 
 /** `chief`: deleting a Chief of Staff, whose chats hold the team's whole setup, which archiving it would keep. */
-export function botConfirmCopy(kind: BotConfirmKind, name: string, chief = false) {
+/** `tables`: the server deletes the data tables too, and the confirmation says so (data-cleanup). */
+export const withTables = (body: string, tables: boolean) => (tables ? `${body} ${t("sidebar.confirm.tablesToo")}` : body);
+
+export const useTablesGo = () => useStoreSelector((s) => s.config?.features?.dataCleanup === true);
+
+export function botConfirmCopy(kind: BotConfirmKind, name: string, chief = false, tables = false) {
   return kind === "archive"
     ? {
         title: t("sidebar.confirm.archiveTitle", { name }),
@@ -24,7 +29,7 @@ export function botConfirmCopy(kind: BotConfirmKind, name: string, chief = false
       }
     : {
         title: t("sidebar.confirm.deleteTitle", { name }),
-        body: t(chief ? "sidebar.confirm.deleteChiefBody" : "sidebar.confirm.deleteBody", { name }),
+        body: withTables(t(chief ? "sidebar.confirm.deleteChiefBody" : "sidebar.confirm.deleteBody", { name }), tables),
         confirmLabel: t("common.delete"),
         tone: "danger" as const,
       };
@@ -35,11 +40,11 @@ export function botConfirmProps(confirm: { kind: BotConfirmKind; bot: Bot } | nu
   archive: (bot: Bot) => void;
   remove: (bot: Bot) => void;
   archiveInstead: (chief: Bot) => void;
-}) {
+}, tables = false) {
   const chief = confirm?.kind === "delete" ? archivableChief(bots, confirm.bot.id) : undefined;
   return {
     open: confirm !== null,
-    ...(confirm ? botConfirmCopy(confirm.kind, confirm.bot.name, Boolean(chief)) : botConfirmCopy("archive", "")),
+    ...(confirm ? botConfirmCopy(confirm.kind, confirm.bot.name, Boolean(chief), tables) : botConfirmCopy("archive", "")),
     icon: confirm?.kind === "delete" ? <Trash2 size={18} /> : <Archive size={18} />,
     alternative: chief ? { label: t("sidebar.confirm.archiveInstead"), onClick: () => act.archiveInstead(chief) } : undefined,
     onConfirm: () => {
@@ -50,10 +55,10 @@ export function botConfirmProps(confirm: { kind: BotConfirmKind; bot: Bot } | nu
   };
 }
 
-export function archivedDeleteAllCopy() {
+export function archivedDeleteAllCopy(tables = false) {
   return {
     title: t("sidebar.archived.deleteAllTitle"),
-    body: t("sidebar.archived.deleteAllBody"),
+    body: withTables(t("sidebar.archived.deleteAllBody"), tables),
     confirmLabel: t("sidebar.archived.deleteAll"),
     tone: "danger" as const,
   };
@@ -114,7 +119,7 @@ export function ArchivedBotsPanel({
   onClose: () => void;
   onRestored: (message: string) => void;
 }) {
-  const deletingBots = useStoreSelector((s) => s.deletingBots);
+  const deletingBots = useStoreSelector((s) => s.deletingBots), tables = useTablesGo();
   const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -256,8 +261,8 @@ export function ArchivedBotsPanel({
       <ConfirmDialog
         open={pendingDelete !== null}
         {...(pendingDelete === "all"
-          ? archivedDeleteAllCopy()
-          : botConfirmCopy("delete", pendingDelete?.name ?? ""))}
+          ? archivedDeleteAllCopy(tables)
+          : botConfirmCopy("delete", pendingDelete?.name ?? "", false, tables))}
         icon={<Trash2 size={18} />}
         onCancel={() => setPendingDelete(null)}
         onConfirm={() => {
