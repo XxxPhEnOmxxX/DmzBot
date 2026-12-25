@@ -25,10 +25,15 @@ interface Options {
   soloMachine?: boolean;
 }
 
+const GROUPS = [{ id: "g-sales", name: "Sales" }, { id: "g-desk", name: "Desk" }, { id: "g-ops1", name: "Ops" }, { id: "g-ops2", name: "Ops" }];
+/** Kiwi sits in Desk, inside Sales. */
+const LINES: Record<string, string[]> = { "b-kiwi": ["g-desk", "g-sales"] };
+
 function fixture(options: Options = {}) {
   const { db, close } = temporaryIdentity();
   closes.push(close);
   const grants = createResourceGrants(db);
+  grants.readGroupsWith({ botIds: () => BOTS.map((bot) => bot.id), lineOf: (id) => LINES[id] ?? [], nameOf: (id) => GROUPS.find((one) => one.id === id)?.name });
   const servers: Record<string, unknown> = { erp: http("https://erp.example/mcp"), gmail: http("https://mail.example/mcp"), mine: http("https://mine.example/mcp", { bot: "b-kiwi" }) };
   let entries: InternalAddress[] = [];
   const dns: Record<string, string[]> = { "erp.lan": ["10.0.0.5"], "meta.lan": ["169.254.169.254"] };
@@ -53,6 +58,8 @@ function fixture(options: Options = {}) {
       cutTakesEffect: () => "next-turn",
     }),
     bots: () => BOTS,
+    groups: () => GROUPS,
+    lineOf: (botId) => LINES[botId] ?? [],
     unattended: () => options.unattended ?? null,
     askMandate: (target) => { asked.push(target); return options.mandate ?? { kind: "not-unattended" }; },
     may: (_person, permission) => !options.lacks?.includes(permission),
@@ -249,3 +256,63 @@ describe("who may use each resource", () => {
     await expect(t.share.apps()).resolves.toEqual([{ name: "app:gmail", releasedTo: ["all"] }]);
   });
 });
+
+describe("release to a group", () => {
+  const targets = (t: ReturnType<typeof fixture>) => t.grants.list().map((row) => row.target);
+
+  it("names the group on the card, and grants it only on the yes", async () => {
+    const t = fixture();
+    await expect(t.share.act("release", { name: "erp", bots: ["group:sales", "Fig"] })).resolves.toMatchObject({ status: 202 });
+    expect(t.cards[0]!.subtitle).toContain("Fig, the group Sales");
+    expect(targets(t)).toEqual([]);
+    await expect(t.share.apply(t.cards[0]!, "person-bo")).resolves.toMatchObject({ state: "applied" });
+    expect(targets(t)).toEqual(["bot:b-fig", "group:g-sales"]);
+    await expect(t.share.act("release", { name: "erp", bots: ["group:Sales"] })).resolves.toMatchObject({ status: 200 });
+    expect(t.cards).toHaveLength(1);
+    expect(t.share.releasedTo("erp")).toEqual(["Fig", "group:Sales"]);
+  });
+
+  it("refuses a group it does not know or cannot tell apart, and a card whose group is gone", async () => {
+    const t = fixture();
+    await expect(t.share.act("release", { name: "erp", bots: ["group:Nobody"] })).resolves.toMatchObject({ status: 404 });
+    await expect(t.share.act("release", { name: "erp", bots: ["group:Ops"] })).resolves.toMatchObject({ status: 409 });
+    expect(t.cards).toEqual([]);
+    await expect(t.share.apply({ ...(await cardFor(t, "group:Sales")), bots: ["group:g-removed"] }, "person-bo")).resolves.toMatchObject({ state: "failed" });
+    expect(targets(t)).toEqual([]);
+  });
+
+  it("is refused with nobody watching and no Give access, and applied when the mandate allows it", async () => {
+    const unattended = { responsible: "key-ada" };
+    const refused = fixture({ unattended, mandate: { kind: "refuse", reason: "outside-mandate", message: "Not authorised." } });
+    await expect(refused.share.act("release", { name: "erp", bots: ["group:Sales"] })).resolves.toMatchObject({ status: 403 });
+    expect(targets(refused)).toEqual([]);
+    const allowed = fixture({ unattended, mandate: { kind: "allow" } as MandateAnswer });
+    await expect(allowed.share.act("release", { name: "erp", bots: ["group:Sales"] })).resolves.toMatchObject({ status: 200 });
+    expect(targets(allowed)).toEqual(["group:g-sales"]);
+  });
+
+  it("takes it from a group, and says when a bot has it through one instead of claiming it was taken", async () => {
+    const t = fixture();
+    t.grants.setTargets(mcpResource("erp"), [botTarget("b-fig"), groupTarget("g-sales")], "cli");
+    const out = await t.share.act("withdraw", { name: "erp", bots: ["Kiwi"] });
+    expect(out).toMatchObject({ status: 200, text: expect.stringContaining("Kiwi has it through group:Sales") });
+    expect((out as { text: string }).text).not.toContain("Withdrew");
+    expect(targets(t)).toEqual(["bot:b-fig", "group:g-sales"]);
+    t.grants.grant(mcpResource("erp"), botTarget("b-kiwi"), "cli");
+    await expect(t.share.act("withdraw", { name: "erp", bots: ["Kiwi"] })).resolves.toMatchObject({ text: expect.stringMatching(/Withdrew erp.*Kiwi has it through group:Sales/) });
+    expect(targets(t)).toEqual(["bot:b-fig", "group:g-sales"]);
+    await expect(t.share.act("withdraw", { name: "erp", bots: ["group:Sales"] })).resolves.toMatchObject({ text: expect.stringContaining("Withdrew erp") });
+    expect(targets(t)).toEqual(["bot:b-fig"]);
+  });
+
+  it("teaches the group form only where there are groups", () => {
+    expect(fixture().share.groupsHint()).toContain('bots ["group:<name>"]');
+    expect(fixture().share.groupsHint()).toContain("Sales, Desk");
+  });
+});
+
+async function cardFor(t: ReturnType<typeof fixture>, group: string) {
+  await t.share.act("release", { name: "erp", bots: [group] });
+  return t.cards.at(-1)!;
+}
+
