@@ -5,14 +5,13 @@ import { useCallback, useEffect, useState } from "react";
 import { t } from "@/lib/i18n";
 import { en, type LocaleKey } from "@/locales";
 import { api } from "@/state/store";
-import type { WorkLine } from "../../server/host/automation-log";
+import type { FollowUpEvent, FollowUpPending } from "../../shared/automation-follow-up";
 
 export interface Waiting { waiting: number; mine: number }
-export interface Pending { id: string; cls: string; tool: string; target?: string; reason: string; at: number; expiresAt: number; mine: boolean }
 export interface FollowUp {
   responsible: { name: string | null; you: boolean };
-  events: Array<Omit<WorkLine, "threadId">>;
-  pendings: Pending[];
+  events: FollowUpEvent[];
+  pendings: FollowUpPending[];
 }
 
 /** How many waits each automation has, and how many of them are this person's. `changed` reads it again. */

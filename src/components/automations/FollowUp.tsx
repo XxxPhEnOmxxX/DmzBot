@@ -2,11 +2,12 @@
 // person's yes or no, and what was refused. The server says who may answer; this only hides what they may not do.
 import { useRef, useState } from "react";
 
-import { codeText, useFollowUp, type Pending } from "@/lib/automation-activity";
+import { codeText, useFollowUp } from "@/lib/automation-activity";
 import { lastWhen, type Automation } from "@/lib/automations";
 import { t } from "@/lib/i18n";
 import { useMinuteTick } from "@/lib/minute-tick";
 import { api } from "@/state/store";
+import type { FollowUpPending } from "../../../shared/automation-follow-up";
 import { TakeButton } from "./TakeButton";
 
 /** Paused for want of authority; "awaiting-author" is a restored one, which has its own words. */
@@ -27,7 +28,7 @@ export function FollowUp({ automation }: { automation: Automation }) {
   const events = followUp.events.filter((event) => event.type !== "mandate-waiting").slice(0, EVENTS_SHOWN);
   const paused = automation.pausedReason && AUTHORITY.has(automation.pausedReason) ? automation.pausedReason : null;
 
-  const answer = async (pending: Pending, allow: boolean) => {
+  const answer = async (pending: FollowUpPending, allow: boolean) => {
     // The ref, not `busy`: a second click before the page has drawn still sees `busy` false.
     if (answering.current) return;
     answering.current = true;
