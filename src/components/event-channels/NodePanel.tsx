@@ -24,10 +24,10 @@ export interface NodePanelProps extends Omit<StepForm, "onEdit"> {
 const nothing = () => {};
 
 /** One step of the flow: its name, its options as the catalog lists them, where it leads, and taking it away. */
-export function NodePanel({ catalog, content, bots, teams, groups, problems, node, onEdit, onOpen, onClose }: NodePanelProps) {
+export function NodePanel({ catalog, content, bots, groups, problems, node, onEdit, onOpen, onClose }: NodePanelProps) {
   const panel = useRef<HTMLElement>(null), entry = stepEntry(catalog, node), type = typeName(catalog, node.type), name = stepName(catalog, content.flow, node, useContext(SlotNames)), help = tFromServer(entry?.help, "");
   const here = problems.filter((problem) => problem.node === node.id), whole = [...new Set(here.filter(({ option }) => !option).map(problemText))];
-  const form: StepForm = { catalog, content, node, bots, teams, groups, problems: here, onEdit: onEdit ?? nothing };
+  const form: StepForm = { catalog, content, node, bots, groups, problems: here, onEdit: onEdit ?? nothing };
   const set = (options: Record<string, unknown>, ...more: ChannelEdit[]) => form.onEdit({ set: node.id, options }, ...more);
   // Opened with the keyboard, the keyboard goes to it; with the mouse, the board keeps its own keys.
   useEffect(() => { if (document.activeElement?.matches(":focus-visible")) panel.current?.focus({ preventScroll: true }); }, [node.id]);

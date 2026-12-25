@@ -176,7 +176,7 @@ describe("taking control never waits for the screen preview", () => {
     await apiOk("POST", "/api/team-computers", { requestId, name: "Ops desktop", acknowledgeCost: true });
     const box = rows.at(-1)!.id;
     const ada = await newBot("Ada", { section: "Ops" });
-    await apiOk("PATCH", `/api/team-computers/${requestId}`, { section: "Ops", acknowledgeSharedAccess: true });
+    await apiOk("PATCH", `/api/team-computers/${requestId}`, { section: "", acknowledgeSharedAccess: true });
     shots.length = 0;
     hold();
     const first = api("POST", `/api/bots/${ada.id}/computer/screenshot?threadId=${ada.threadId}`, {});

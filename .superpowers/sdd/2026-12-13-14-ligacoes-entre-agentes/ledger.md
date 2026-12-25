@@ -136,3 +136,22 @@
 - `server/host/peer-asks.ts`, `server/agent-links/reach.ts`, `server/host/mandate.ts` (`askPeer`, `mayAsk`), tela e ferramenta com "pode pedir a".
 - Corte pelo mandato da origem: `originClasses` no mandato, usado em `server/agent-links/turn.ts` (`mandateSource` e `appRefusal`). Vermelho: `agent-links-apps.e2e` com mandato sem classes deixava rascunho e envio passarem.
 - Quem acrescentar classe de gravação por ligação passa as classes por `held` antes de usá-las.
+## L6g parte 2: arquivos de bot compartilhado (2026-12-25, exec-g4)
+
+- Entregue: liberar pela conversa com o bot, copiar no turno, ver nomes e retirar na lista de ligações.
+- Apps e classes: sem o que liberar em modo servidor; Q910 volta ao usuário. Rascunho na branch `dev/2026-12-13-14-l6g-apps` (não juntar).
+
+## Fatias sem seção própria acima
+
+O registro da mudança tem o texto de cada uma.
+
+- L12a e L12b, pedidos um a um e a tela do histórico (#565, #572).
+- L6b, criar evento na Agenda; e apagar por ligação (#570, #579).
+- Convite conta como envio, no mandato e no cartão (#580, #588).
+- Recusa de app conta na ligação (#577).
+
+## L11 — provas e fechamento (exec-k1)
+
+- E2e das histórias (a), (c) e do teclado na `main` (#591, #594); a (b) completa, com o anexo, na fila.
+- Fechamento: Q910 e Q912 decididas, spec emendada, limites reunidos no registro. O estado não mudou: a prova no funcional é da sessão Chefe.
+

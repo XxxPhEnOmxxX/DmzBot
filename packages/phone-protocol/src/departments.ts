@@ -37,8 +37,6 @@ export interface DepartmentBotDefaults {
 export interface DepartmentMetaSnapshot {
   /** Workspace-level inter-department coordination policy. */
   coordination: DepartmentCoordination;
-  /** Per-department defaults inherited by newly created bots, keyed by department name. */
-  defaults?: Record<string, DepartmentBotDefaults>;
   /** The strictest department rule the team's admin portal allows; the team runs the stricter of it and `coordination.reach`. */
   ruleFloor?: "chiefs" | "closed";
 }
@@ -156,10 +154,6 @@ export function filterDepartmentMeta(
   visibleSections: ReadonlySet<string>,
 ): DepartmentMetaSnapshot {
   const links = meta.coordination.links?.filter(([a, b]) => visibleSections.has(a) && visibleSections.has(b));
-  const defaults: Record<string, DepartmentBotDefaults> = Object.create(null);
-  for (const [section, entry] of Object.entries(meta.defaults ?? {})) {
-    if (visibleSections.has(section)) defaults[section] = entry;
-  }
   return {
     coordination: {
       ...(meta.coordination.reach ? { reach: meta.coordination.reach } : {}),
@@ -167,7 +161,6 @@ export function filterDepartmentMeta(
       mode: meta.coordination.mode,
       ...(links && links.length > 0 ? { links } : {}),
     },
-    ...(Object.keys(defaults).length > 0 ? { defaults } : {}),
     ...(meta.ruleFloor ? { ruleFloor: meta.ruleFloor } : {}),
   };
 }

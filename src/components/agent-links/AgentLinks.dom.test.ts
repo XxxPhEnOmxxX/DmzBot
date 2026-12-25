@@ -240,3 +240,16 @@ describe("each request over a link", () => {
     await vi.waitFor(() => expect(document.body.textContent).toContain("No request has come over this link yet."));
   });
 });
+
+describe("the files a shared bot's link releases", () => {
+  it("names them to who manages it, and takes one away", () => {
+    show([link({ to: { kind: "bot", name: "Billing", botId: "billing", mine: true }, files: ["terms.txt", "prices.txt"], actions: ["pause", "end"] })]);
+    const open = [...host.querySelectorAll("button")].find((button) => button.textContent === "Files")!;
+    flushSync(() => open.click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("terms.txt");
+    flushSync(() => dialog.querySelector<HTMLButtonElement>('button[aria-label="Stop releasing prices.txt"]')!.click());
+    expect(act).toHaveBeenCalledWith("l1", "limit", { dropFile: { at: 1, name: "prices.txt" } });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+});
