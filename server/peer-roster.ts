@@ -16,6 +16,7 @@ export interface RosterMember extends Pick<DefaultBotFields, "defaultBot"> {
   reportsTo?: string;
   activity?: BotActivity;
   visibility?: unknown;
+  unitId?: string;
 }
 
 const sectionKey = (section?: string): string => section?.trim() || "";
@@ -147,12 +148,28 @@ export interface DepartmentWallRule {
 let departmentWall: DepartmentWallRule | null = null;
 export function setDepartmentWall(rule: DepartmentWallRule | null): void { departmentWall = rule; }
 
+/** The rule between groups (server/unit-wall.ts), once the server has the structure. */
+export interface UnitWallRule {
+  allows(from: RosterMember, target: RosterMember): boolean;
+  refusal(from: RosterMember, target: RosterMember, name: string): string | null;
+  /** One line for this bot's system prompt saying whom its group lets it reach; empty when nothing limits it. */
+  line(bot: RosterMember): string;
+}
+let unitWallRule: UnitWallRule | null = null;
+export function setUnitWall(rule: UnitWallRule | null): void { unitWallRule = rule; }
+const unitRefusal = (from: RosterMember, target: RosterMember): string | null =>
+  from.id === target.id || target.hidden ? null : unitWallRule?.refusal(from, target, peerName(target.name)) ?? null;
+
+/** Whether the group rule alone lets `from` reach `target`, for what reaches past the audiences. */
+export const unitAllows = (from: RosterMember, target: RosterMember): boolean => unitWallRule?.allows(from, target) ?? true;
+export const unitLine = (bot: RosterMember): string => unitWallRule?.line(bot) ?? "";
+
 const WALLED_ACCESS_HELP = "Bots reach the bots in their own department, and other departments through their Chiefs; list_bots shows each bot you can reach with its exact id. A bot it does not show is archived, shared with different people or in a department you reach through its Chief. Never use computer control to get around this.";
 const peerAccessHelp = (): string => (departmentWall && departmentWall.reach() !== "open" ? WALLED_ACCESS_HELP : PEER_ACCESS_HELP);
 
 /** Security: the bots' audiences, then the team's department rule, decide reach; reaching a bot grants no authority over it. */
 export function canReach(from: RosterMember, target: RosterMember): boolean {
-  return from.id !== target.id && !target.hidden && peerAllowed(from, target) && (departmentWall?.allows(from, target) ?? true);
+  return from.id !== target.id && !target.hidden && peerAllowed(from, target) && (departmentWall?.allows(from, target) ?? true) && (unitWallRule?.allows(from, target) ?? true);
 }
 
 /** The name of the person who looks after a bot, or null when nobody does. */
@@ -161,7 +178,7 @@ export type LookedAfterBy = (bot: RosterMember) => string | null;
 /** Why `from` cannot reach `target`, in words for the bot: null when it can. */
 export function reachRefusal(from: RosterMember, target: RosterMember, lookedAfterBy?: LookedAfterBy): string | null {
   if (canReach(from, target)) return null;
-  const walled = !target.hidden && from.id !== target.id && peerAllowed(from, target) ? departmentWall?.refusal(from, target) : null;
+  const walled = !target.hidden && from.id !== target.id && peerAllowed(from, target) ? departmentWall?.refusal(from, target) ?? unitRefusal(from, target) : null;
   if (walled) return walled;
   if (!target.hidden && !sameAudience(audienceOf(from), audienceOf(target))) {
     const name = peerName(target.name);
@@ -174,7 +191,7 @@ export function reachRefusal(from: RosterMember, target: RosterMember, lookedAft
 
 /** Why a hand-off that rooms play no part in stops at the department rule; null when it does not. */
 export function departmentWallRefusal(from: RosterMember, target: RosterMember): string | null {
-  return from.id === target.id || target.hidden ? null : departmentWall?.refusal(from, target) ?? null;
+  return from.id === target.id || target.hidden ? null : departmentWall?.refusal(from, target) ?? unitRefusal(from, target);
 }
 
 /** Why the team's own rules stop a hand-off, wherever it goes, a room included; null when they do not. */
@@ -186,7 +203,8 @@ export function teamRuleRefusal(from: RosterMember, target: RosterMember): strin
  * being shared with different people. */
 export function refusalReason(from: RosterMember, target: RosterMember): "rules" | "department" | "apart" {
   if (teamRuleRefusal(from, target)) return "rules";
-  return peerAllowed(from, target) && departmentWallRefusal(from, target) ? "department" : "apart";
+  if (!peerAllowed(from, target) || !departmentWallRefusal(from, target)) return "apart";
+  return departmentWall?.refusal(from, target) ? "department" : "rules";
 }
 
 /** What a bot is told about its team can never be wider than what the comms endpoints allow. Its own department comes
@@ -208,7 +226,7 @@ const looseName = (value: string) => foldedName(value.replace(/[-_]+/g, " "));
 export const ID_PREFIX_MIN = 8;
 
 /** Whether a spelling can be the start of an id at all. */
-export const isIdStart = (value: string): boolean => value.length >= ID_PREFIX_MIN && !/\s/u.test(value);
+const isIdStart = (value: string): boolean => value.length >= ID_PREFIX_MIN && !/\s/u.test(value);
 
 /** Whether `raw` is this id in any case, or its first 8 characters or more. */
 const startsId = (id: string, raw: string): boolean => isIdStart(raw) && id.toLowerCase().startsWith(raw.toLowerCase());

@@ -300,15 +300,15 @@ describe("data_load of object storage and database parameters", () => {
 
 describe("who is told where a load goes (2026-12-13-13)", () => {
   it("is told of a remote source once its address passed, never of a refused one or a local file", async () => {
-    const reached = vi.fn();
-    const network = { resolve: async () => [{ address: "93.184.216.34", family: 4 }], reached };
+    const opening = vi.fn();
+    const network = { resolve: async () => [{ address: "93.184.216.34", family: 4 }], opening };
     const { ctx } = context({ network });
     await refusalOf(ctx, { source: "s3://bucket/a.parquet" });
-    expect(reached.mock.calls).toEqual([["s3://bucket/a.parquet"]]);
-    reached.mockClear();
+    expect(opening.mock.calls).toEqual([["s3://bucket/a.parquet"]]);
+    opening.mockClear();
     await refusalOf(ctx, { source: "postgres://bob:hunter2@10.1.2.3:5432/shop" });
-    await refusalOf(context({ network: { reached, resolve: async () => [{ address: "10.0.0.5", family: 4 }] } }).ctx, { source: "https://inside.example/a.csv" });
+    await refusalOf(context({ network: { opening, resolve: async () => [{ address: "10.0.0.5", family: 4 }] } }).ctx, { source: "https://inside.example/a.csv" });
     await refusalOf(context({ network }).ctx, { source: "a.csv" });
-    expect(reached).not.toHaveBeenCalled();
+    expect(opening).not.toHaveBeenCalled();
   });
 });
