@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Permission } from "../../shared/identity/permissions.ts";
-import { takesWholeFrame, type StreamAuthority } from "./stream-authority.ts";
+import { receivesFrame, takesWholeFrame, type StreamAuthority } from "./stream-authority.ts";
 
 const holding = (permissions: readonly Permission[], admin = false): StreamAuthority => ({ admin, may: (permission) => permissions.includes(permission) });
 
@@ -20,5 +20,12 @@ describe("what a stream is shown", () => {
   it("sends a frame of one area whole to whoever passed it, and the admin scope takes every frame whole", () => {
     expect(takesWholeFrame(onlyBots, "notify", "usage.manage")).toBe(true);
     expect(takesWholeFrame(holding([], true), "group", undefined)).toBe(true);
+  });
+
+  it("tells of a change to the groups only the streams of who may read them: a signed-in person, never a script", () => {
+    expect(receivesFrame({ person: {} }, "org")).toBe(true);
+    expect(receivesFrame({ person: { token: true } }, "org")).toBe(false);
+    expect(receivesFrame({}, "org")).toBe(false);
+    expect(receivesFrame({ person: { token: true } }, "bot")).toBe(true);
   });
 });

@@ -9,6 +9,7 @@ import { Select } from "@/components/Select";
 import { SettingsGroup, SettingsRows } from "@/components/SettingsPrimitives";
 import { t } from "@/lib/i18n";
 import { loadOrg, orgErrorText, setBotUnit, setCoordinator } from "@/lib/org-api";
+import { useOrgChanges } from "@/lib/org-events";
 import { useCan } from "@/lib/use-permission";
 import type { OrgBot, OrgUnitView, OrgView } from "../../shared/org";
 
@@ -108,9 +109,13 @@ export function NewBotGroup({ name, onChange }: { name: string; onChange: (unitI
   const [view, setView] = useState<OrgView | null>(null);
   const [chosen, setChosen] = useState("");
   const [asking, setAsking] = useState<OrgUnitView | null>(null);
-  useEffect(() => {
-    if (everyBot) void loadOrg().then((result) => { if (result.ok) setView(result.data); });
+  const load = useCallback(async () => {
+    if (!everyBot) return;
+    const result = await loadOrg();
+    if (result.ok) setView(result.data);
   }, [everyBot]);
+  useEffect(() => { void load(); }, [load]);
+  useOrgChanges(() => void load());
   const choices = view?.units.filter((unit) => unit.manages) ?? [];
   if (!everyBot || !choices.length) return null;
   const choose = (unitId: string) => { setChosen(unitId); onChange(unitId || null); };
@@ -140,6 +145,7 @@ export function BotGroup({ botId }: { botId: string }) {
     if (result.ok) setView(result.data);
   }, []);
   useEffect(() => { void load(); }, [load]);
+  useOrgChanges(() => void load());
   const moves = useBotMoves(load);
   const bot = view?.movable?.find((one) => one.id === botId);
   const choices = view?.units.filter((unit) => unit.manages) ?? [];
