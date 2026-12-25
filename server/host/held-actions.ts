@@ -71,6 +71,8 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
   ["manage-room", as("manage_room")],
   ["pages/publish", as("publish_page")],
   ["pages/unpublish", as("unpublish_page")],
+  // What widens a link has a card of its own (page-link-tool.ts) and what only narrows asks nothing.
+  ["page-links", (body) => (body.action === "new_address" ? { tool: "page_links", args: body } : null)],
   ["apps/publish", as("publish_app")],
   ["share", as("share")],
   ["mcp-servers", as("mcp_server")],

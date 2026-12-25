@@ -1,5 +1,5 @@
-// End-to-end: a bot on a real server and a real agents proxy publishes a page for its owner alone. This server offers no
-// public link (server/pages/client.ts refuses it; server/pages/published-pages.test.ts proves the refusal).
+// End-to-end: a bot on a real server and a real agents proxy publishes a page for its owner alone, asks for its public link,
+// which only the person confirms, and manages it with page_links.
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -86,4 +86,49 @@ it("serves the stable link to the signed-in owner themself", async () => {
   const opened = await fixtureFetch(`${fixture.info.url}${new URL(card.url).pathname}`, {}, fixture.auth!);
   expect(opened.status).toBe(200);
   expect(await opened.text()).toContain("<h1>Link</h1>");
+}, 120_000);
+
+it("asks for a public link that only the person puts up, and lengthens it only on their answer to the bot's card", async () => {
+  const api = fixture.api!;
+  expect((await api("PUT", "/api/server/public-links/settings", { enabled: true })).status).toBe(200);
+  const bot = (await api("POST", "/api/bots", { name: "Public publisher" })).body.bot;
+  const threadId = bot.threadId ?? bot.activeTaskId;
+  const site = join(fixture.info.dataDir, "workspaces", bot.id, "status-site");
+  mkdirSync(site, { recursive: true });
+  writeFileSync(join(site, "index.html"), "<!doctype html><h1>Status</h1>");
+  const messages = async () => (await api("GET", `/api/threads/${threadId}/messages?limit=50`)).body.messages as any[];
+  const asked = await sendTo(bot.id, threadId, "Give me a public link for the status page.", [{ key: "ask", match: ["public link"],
+    steps: [{ tool: "publish_page", arguments: { path: "status-site", title: "Status", visibility: "public", days: 7 } }], reply: "Done.", timeoutMs: 20_000 }]);
+  expect(JSON.stringify(asked)).toContain("waiting for the person to confirm");
+  const card = (await messages()).find((message) => message.publishedPage?.linkRequest).publishedPage;
+  const link = `/api/public-links/${card.pageId}`;
+  expect((await api("GET", link)).body.link).toMatchObject({ state: "pending", pending: { requestId: card.linkRequest, days: 7 } });
+  const confirmed = await api("POST", `${link}/confirm`, { requestId: card.linkRequest });
+  expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(200);
+  const token = (confirmed.body.link.path as string).split("/")[2]!;
+
+  const managed = await sendTo(bot.id, threadId, "Keep that link for longer.", [{ key: "longer", match: ["longer"],
+    steps: [{ tool: "page_links", arguments: { action: "list" } }, { tool: "page_links", arguments: { action: "set_validity", page_id: card.pageId, days: 90 } }], reply: "Done.", timeoutMs: 20_000 }]);
+  expect(JSON.stringify([asked, managed, await messages()])).not.toContain(token);
+  const widening = (await messages()).find((message) => message.card?.publicLinkRequest)!.card;
+  const before = (await api("GET", link)).body.link.expiresAt as number;
+  const answered = await api("POST", `/api/threads/${threadId}/respond`, { requestId: widening.requestId, behavior: "allow" });
+  expect(answered.body, JSON.stringify(answered.body)).toMatchObject({ outcome: "allowed-once" });
+  expect((await api("GET", link)).body.link.expiresAt).toBeGreaterThan(before + 80 * 24 * 60 * 60_000);
+}, 120_000);
+
+it("refuses a public link to a routine's turn, where nobody could confirm it, and publishes nothing", async () => {
+  const api = fixture.api!;
+  const bot = (await api("POST", "/api/bots", { name: "Nightly publisher" })).body.bot;
+  const site = join(fixture.info.dataDir, "workspaces", bot.id, "night-site");
+  mkdirSync(site, { recursive: true });
+  writeFileSync(join(site, "index.html"), "<!doctype html><h1>Night</h1>");
+  const planPath = join(fixture.info.dataDir, "room-plan.json");
+  writeFileSync(planPath, JSON.stringify({ [bot.id]: { script: [{ key: "nightly", match: ["nightly public page"],
+    steps: [{ tool: "publish_page", arguments: { path: "night-site", title: "Night", visibility: "public" } }], reply: "Done.", timeoutMs: 20_000 }] } }));
+  const made = await api("POST", "/api/routines", { name: "Night", prompt: "Publish the nightly public page.", botId: bot.id, schedule: { type: "once", at: Date.now() + 1_000 } });
+  expect(made.status, JSON.stringify(made.body)).toBe(201);
+  const evidence = () => (existsSync(`${planPath}.evidence.jsonl`) ? readFileSync(`${planPath}.evidence.jsonl`, "utf8") : "").split("\n").filter((line) => line.includes(bot.id)).join("\n");
+  await expect.poll(evidence, { timeout: 45_000 }).toContain("nobody is in this turn");
+  expect(existsSync(join(fixture.info.dataDir, "owner-pages.json")) ? readFileSync(join(fixture.info.dataDir, "owner-pages.json"), "utf8") : "").not.toContain('"Night"');
 }, 120_000);
