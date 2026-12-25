@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chiefTidies } from "./chief-of-staff.ts";
 import { teamWideBots } from "./default-groups.ts";
 import { selectGroupGoalCoordinator } from "./group-goal-run.ts";
+import { memberBot } from "./bot-visibility.ts";
 import { proactiveOwner, readServerOwnerWith } from "./host/proactive-owner.ts";
 import { createBotPackageExport } from "./package-export.ts";
 import { configureUnitAccess } from "./unit-access.ts";
@@ -16,7 +17,7 @@ const node = (parentId: string | null) => ({ parentId, defaultLevel: "chat" as c
 beforeAll(() => configureUnitAccess({
   read: () => ({
     units: new Map([["company", node(null)], ["sales", node("company")], ["field", node("sales")], ["ops", node("company")]]),
-    people: new Map(), coordinators: new Map([["company", "boss"], ["sales", "lead"]]),
+    people: new Map(), coordinators: new Map([["company", "boss"], ["sales", "lead"], ["ops", "ops"]]),
   }),
   active: () => new Set(),
 }));
@@ -81,5 +82,19 @@ describe("the watch over the day", () => {
     expect(proactiveOwner(store(theirs, owners))?.id).toBe("b");
     expect(proactiveOwner(store(theirs))).toBeNull();
     expect(proactiveOwner(store(owners, { id: "place", defaultBot: {} }))?.id).toBe("place");
+  });
+});
+
+describe("a person's copy of a bot", () => {
+  it("names no bot but the coordinators over it", () => {
+    const visible = {
+      everything: false, member: true, filtersThreads: true, thread: () => true, ownTask: (task: unknown) => task,
+      level: () => "chat", groupOf: () => "field", responsibleFor: () => false, reads: () => true,
+      departmentShared: () => false, departmentPlusPeople: () => false,
+    } as never;
+    const copy = memberBot({ ...field, tasks: [] }, visible) as { leadIds?: string[] };
+    // Not the coordinator of a sibling branch, nor any teammate.
+    expect(copy.leadIds).toEqual(["lead", "boss"]);
+    expect(JSON.stringify(copy)).not.toMatch(/"(clerk|ops|loose)"/);
   });
 });
