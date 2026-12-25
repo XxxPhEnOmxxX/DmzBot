@@ -6381,7 +6381,7 @@ async function beginTurn(
   directTurnDispatchClaims.set(threadId, { id: dispatchClaimId, botId, threadId, phase: "setup" }); liveTurns.dispatchStarted(threadId);
   directTurnBots.set(threadId, bot);
   beginInternalCapabilityGeneration(threadId, dispatchClaimId);
-  turnActors.directTurn(threadId, dispatchClaimId, directRequestOwners.get(threadId), { workId: opts?.coordination?.id, joined: opts?.excludeMessageIds }); beginMemoryPolicy(bot.id, threadId, dispatchClaimId); turnTaint.turnStarted(threadId, requestOrigin); // after the generation and its actor: the record needs both
+  turnActors.directTurn(threadId, dispatchClaimId, directRequestOwners.get(threadId), { workId: opts?.coordination?.id, joined: opts?.excludeMessageIds }); beginMemoryPolicy(bot.id, threadId, dispatchClaimId); turnTaint.turnStarted(threadId, requestOrigin, outsideLineage.bornRead(threadId)); // after the generation and its actor: the record needs both
   if (!opts?.coordination && !opts?.compactOnly && (!opts?.cardContinuation || opts.goalRunId || opts.ownRoot)) {
     const opener = handoffOpener({ botId: bot.id, threadId }, threadId);
     coordinator.beginTurn({ id: dispatchClaimId, address: { botId: bot.id, threadId }, brief: resolvedImages.text,

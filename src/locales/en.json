@@ -1639,6 +1639,7 @@
   "approval.outsideKind.data": "a database",
   "approval.outsideKind.email": "e-mail",
   "approval.outsideKind.event": "an outside event",
+  "approval.outsideKind.script": "what an automation's script read",
   "approval.outsideKind.link": "another agent",
   "approval.outsideKind.mcp": "an MCP server",
   "approval.outsideKind.unknown": "an unknown source",
