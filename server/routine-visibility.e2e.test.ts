@@ -293,6 +293,12 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
     expect((await other.api("POST", "/api/share/export", { botId })).status).toBe(403);
     expect(await exportedByTool(other)).toContain("needs the permission bots.manage");
   }, 60_000);
+  it("export: a department leaves them out too, and says how many", async () => {
+    expect((await fixture.api("PATCH", `/api/bots/${botId}`, { section: "Ops" })).status).toBe(200);
+    const page = await manager.api("POST", "/api/share/export", { department: "Ops" });
+    expect([page.status, (page.body as any).counts.routines, (page.body as any).leftOutRoutines]).toEqual([201, 0, 2]);
+  }, 60_000);
+
   // 2026-12-24-34. The second manager wrote none of them, and a summary is not exported.
   it("export: the bot's share tool carries what the page would, for whoever asks", async () => {
     expect(await exportedByTool(webhookWriter)).toEqual([]);
@@ -557,8 +563,9 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
       const hookId = (await get(author, "/api/webhooks")).webhooks.find((one: any) => one.botId === botId).id;
       expect((await author.api("PATCH", `/api/routines/${routineId}`, { prompt: "PROMPT-SHARED-EDITED" })).status).toBe(200);
       expect((await author.api("PATCH", `/api/webhooks/${hookId}`, { prompt: "PROMPT-SHARED-HOOK-EDITED" })).status).toBe(200);
-      for (const [kind, id, edited] of [["routine", routineId, "PROMPT-SHARED-EDITED"], ["webhook", hookId, "PROMPT-SHARED-HOOK-EDITED"]] as const) {
-        const about = (frame: any) => frame.kind === kind && frame[kind].id === id;
+      expect((await author.api("PATCH", "/api/app-triggers/app-shared", { prompt: "PROMPT-SHARED-APP-EDITED" })).status).toBe(200);
+      for (const [kind, key, id, edited] of [["routine", "routine", routineId, "PROMPT-SHARED-EDITED"], ["webhook", "webhook", hookId, "PROMPT-SHARED-HOOK-EDITED"], ["app-trigger", "trigger", "app-shared", "PROMPT-SHARED-APP-EDITED"]] as const) {
+        const about = (frame: any) => frame.kind === kind && frame[key]?.id === id;
         expect(JSON.stringify(await own.until(about))).toContain(edited);
         const sent = JSON.stringify(await events.until(about));
         expect(sent).toContain('"contentHidden":true');
