@@ -242,6 +242,23 @@ describe("RuntimeCoordinator: the requesting turn and its tree", () => {
     expect(w.host.reports).toHaveLength(1);
   });
 
+  // The host records what actually reached who asked: a link's responsibles read only that (2026-12-13-14, L10b).
+  it.each([["a result the requester may read", undefined], ["a result that is withheld", "The link no longer allows this"]] as const)("tells the host of %s only when its words travel", async (_name, problem) => {
+    const w = world((node) => (node.botId === "builder" ? { ok: true, text: "Built it." } : undefined));
+    const delivered: string[] = [];
+    w.host.delivered = (child) => void delivered.push(child.id);
+    const { node } = send(w, chief, "gen-1", undefined, builder, "Build it");
+    w.coordinator.tick();
+    await flush();
+    expect(delivered).toEqual([]);
+    w.host.validate = (one) => (one.id === node.id ? problem : undefined);
+    ended(w, "gen-1");
+    w.coordinator.tick();
+    await flush();
+    expect(w.host.runs.at(-1)!.resumed).toBe(true);
+    expect(delivered).toEqual(problem ? [] : [node.id]);
+  });
+
   it("hands the host the requester's node, whose parents lead up the chain, and records the Chief level it passes on", () => {
     const w = world(hold);
     w.host.chiefs.add("chief-chat");

@@ -39,8 +39,10 @@ export interface ActionAsk extends TurnRef {
   tool: string;
   /** The MCP server or connected app, when there is one. */
   server?: string;
-  /** A short name of what is acted on, never the content. */
+  /** A short name of what is acted on, never the content. Derived from `args` when absent. */
   target?: string;
+  /** The call's arguments: never kept, only a keyed hash that tells this call from another and a short readable target. */
+  args?: unknown;
   /** Asking again after a wait: the answer is never "wait". */
   pendingId?: string;
 }

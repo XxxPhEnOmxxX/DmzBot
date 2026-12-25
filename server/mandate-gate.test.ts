@@ -39,9 +39,14 @@ describe("the door of a turn nobody watches", () => {
   it("asks per call before anything runs, and the first refusal refuses the batch", () => {
     const f = gate({ answer: refused });
     expect(f.gate.calls(turn, [read, send])).toEqual({ ok: false, text: "Not allowed." });
-    expect(f.ask).toHaveBeenCalledWith({ ...turn, cls: "send-pay", tool: "GMAIL_SEND_EMAIL", server: "composio" });
+    expect(f.ask).toHaveBeenCalledWith({ ...turn, cls: "send-pay", tool: "GMAIL_SEND_EMAIL", server: "composio", args: {} });
     expect(f.gate.route(turn, "/api/internal/memory/log", { text: "x" })).toBe("Not allowed.");
     expect(f.gate.route(turn, "/api/internal/profile-requests", {})).toBe("Not allowed.");
+  });
+
+  it("asks the mandate for a look change too: nobody asked for this turn, so there is no own look", () => {
+    const f = gate({ answer: refused });
+    expect(f.gate.route(turn, "/api/internal/app-settings", { action: "set", id: "theme", value: "x" })).toBe("Not allowed.");
   });
 
   it("lets through what the mandate allows", () => {
@@ -125,5 +130,47 @@ describe("commands, files and the browser that reach the server", () => {
     const f = gate({ attended: true });
     expect(f.gate.route(turn, "/api/internal/vm-exec", { command: "ls" })).toBeNull();
     expect(f.ask).not.toHaveBeenCalled();
+  });
+});
+
+describe("what the door tells of its own refusals (2026-12-13-13)", () => {
+  function heard(options: { attended?: boolean; answer?: MandateAnswer; broken?: boolean; deaf?: boolean } = {}) {
+    const refused = vi.fn((..._told: unknown[]) => { if (options.deaf) throw new Error("no"); });
+    const unattended = () => {
+      if (options.broken) throw new Error("boom");
+      return options.attended ? null : { override: () => undefined };
+    };
+    return { refused, gate: createMandateGate({ mandates: { unattended, ask: () => options.answer ?? { kind: "allow" } }, generationOf: () => "g", roomOf: () => "room", triggerKind: () => "webhook", refused }) };
+  }
+  const deletion = ["/api/internal/bot-deletion-requests", { botId: "x" }] as const;
+
+  it("a bot deletion the mandate allows is its own refusal", () => {
+    const { gate, refused } = heard();
+    expect(gate.route(turn, ...deletion)).toMatch(/needs a person/);
+    expect(refused).toHaveBeenCalledWith(turn, "propose_bot_deletion", "delete", "needs-person");
+  });
+
+  it("a check that fails is told as unchecked, and the call stays refused even when nothing can be told", () => {
+    const { gate, refused } = heard({ broken: true });
+    expect(gate.calls(turn, [send])).toMatchObject({ ok: false });
+    expect(refused).toHaveBeenCalledWith(turn, "GMAIL_SEND_EMAIL", undefined, "unchecked");
+    expect(heard({ broken: true, deaf: true }).gate.calls(turn, [send])).toMatchObject({ ok: false });
+    expect(heard({ deaf: true }).gate.route(turn, ...deletion)).toMatch(/needs a person/);
+  });
+
+  it("says nothing of what the mandate refused or allowed, of a person's turn, or of a skill import", () => {
+    for (const made of [heard({ answer: refused }), heard(), heard({ attended: true })]) {
+      made.gate.calls(turn, [send, read]);
+      expect(made.refused).not.toHaveBeenCalled();
+    }
+    const { gate, refused: told } = heard();
+    expect(gate.route(turn, "/api/internal/skills/stage", { action: "import" })).toMatch(/needs a person/);
+    expect(told).not.toHaveBeenCalled();
+  });
+
+  it("a click or a command it could not check is told too, and stays refused", () => {
+    const { gate, refused } = heard({ broken: true });
+    expect(gate.route(turn, "/api/internal/vm-exec", { command: "ls" })).toEqual(expect.any(String));
+    expect(refused.mock.calls).toEqual([[turn, "vm_exec", undefined, "unchecked"]]);
   });
 });

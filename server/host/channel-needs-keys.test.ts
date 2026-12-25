@@ -39,7 +39,7 @@ function world() {
     const servers = () => host.grantSpecs(host.declared(BOT));
     const need = createChannelNeeds({ bot: () => BOT, servers, ownOf: () => [], mode: () => "ask" });
     const mcp = createChannelMcp({ bot: () => BOT as never, servers, ownOf: () => [], full: () => false, saved: () => true, prepare: async () => {}, open: () => { throw new Error("not asked here"); }, decide: () => {} });
-    const { takes } = createChannelReadiness({ channels: { secret: () => "s", callSecret: () => null }, people: { permissionsOf: () => new Set() }, level: () => "chat", bot: () => ({ ready: true, owner: null }), need, tool: mcp.state, members: () => [] });
+    const { takes } = createChannelReadiness({ channels: { secret: () => "s", callSecret: () => null }, people: { permissionsOf: () => new Set() }, level: () => "chat", bot: () => ({ ready: true, owner: null }), need, tool: mcp.state, members: () => [], units: () => new Map(), respondsFor: () => false });
     return { host, need: () => need(BOT.id, "mcp:orders"), tool: () => mcp.state(BOT.id, "orders", "read"), takes: () => takes(BOT.id, channel, "main") };
   }
   return { run, read, item, clock, vault, cfg };
