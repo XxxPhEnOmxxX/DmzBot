@@ -22,6 +22,8 @@ async function fakeApi(path: string) {
   return {};
 }
 
+vi.mock("@/lib/use-org-view", () => ({ useOrgView: () => orgView }));
+const orgView = vi.hoisted(() => ({ version: 1, structure: false, reach: "open", movable: [] as unknown[], units: ["Sales", "Ops"].map((id) => ({ id, parentId: null, name: id, label: "", defaultLevel: "chat", manages: true })) }));
 vi.mock("@/state/store", async (original) => {
   const actual = await original<typeof import("@/state/store")>();
   const { useSyncExternalStore } = await import("react");
@@ -35,7 +37,7 @@ const { TeamMapPage } = await import("./TeamMapPage");
 
 const bot = (id: string, section: string): Bot => ({
   id, threadId: `thread-${id}`, name: id, title: "", description: "", notifications: false, color: "green", unread: false,
-  modelSelection: { instanceId: "fixture", model: "model" }, tasks: [{ threadId: `thread-${id}`, title: "Task", createdAt: 1 }], messages: [], section,
+  modelSelection: { instanceId: "fixture", model: "model" }, tasks: [{ threadId: `thread-${id}`, title: "Task", createdAt: 1 }], messages: [], unitId: section,
 } as Bot);
 
 const LAYOUT = "dmz-team-canvas:fixture";
