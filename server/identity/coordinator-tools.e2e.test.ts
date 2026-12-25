@@ -26,7 +26,9 @@ async function turnOf(bot: Made, text: string) {
     expect(raw).toBeDefined();
     token = (JSON.parse(raw!) as { mcpConfig: { mcpServers: { agents: { env: { DMZ_COMMS_TOKEN: string } } } } }).mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
   }, { timeout: 150_000, interval: 300 });
-  return (path: string, body: object) => server.answer("POST", path, undefined, { authorization: `Bearer ${token}` }, { fromBotId: bot.id, fromThreadId: bot.threadId, ...body });
+  const headers = { authorization: `Bearer ${token}` };
+  return Object.assign((path: string, body: object) => server.answer("POST", path, undefined, headers, { fromBotId: bot.id, fromThreadId: bot.threadId, ...body }),
+    { get: (path: string) => server.answer("GET", path, undefined, headers), bare: (path: string, body: object) => server.answer("POST", path, undefined, headers, body) });
 }
 
 beforeAll(async () => {
@@ -104,4 +106,67 @@ describe("creating bots and rooms", () => {
     }
     await stop(clerk);
   }, 180_000);
+});
+
+// One case per route the coordinator was let into (ADR 0033): in its branch, and refused outside it.
+describe("looking after another bot", () => {
+  const stop = async (bot: Made) => ok(await server.answer("POST", `/api/bots/${bot.id}/interrupt`, owner, {}, { threadId: bot.threadId }));
+  const answered = (reply: { status: number; body: unknown }) => `${reply.status} ${JSON.stringify(reply.body)}`;
+  const OUTSIDE = "not in your group or in one below it";
+
+  it("changes the profile and the default model of a bot in its branch, and of no other", async () => {
+    const asLead = await turnOf(lead, "LEAD-CARES for the team");
+    const profile = (to: Made) => ({ forBotId: to.id, changes: { title: "Ledger clerk" }, reason: "Say what it does." });
+    const model = (to: Made) => ({ forBotId: to.id, modelSelection: { instanceId: "claude", model: "claude-opus-5-5" }, reason: "Harder work." });
+    for (const [path, body] of [["/api/internal/profile-requests", profile], ["/api/internal/model-requests", model]] as const) {
+      ok(await asLead(path, body(clerk)));
+      const refused = await asLead(path, body(outsider));
+      expect(answered(refused)).toContain(OUTSIDE);
+      expect(refused.status).toBeGreaterThanOrEqual(400);
+    }
+    await stop(lead);
+  }, 180_000);
+
+  it("asks to reset the cloud computer of a bot in its branch, and of no other", async () => {
+    const asLead = await turnOf(lead, "LEAD-RESETS a computer");
+    const reset = (to: Made) => asLead.bare("/api/internal/cloud-computer/reset", { targetBotId: to.id, why: "The desktop froze." });
+    const refused = await reset(outsider);
+    expect(answered(refused)).toMatch(/^403 .*You can ask to reset only/);
+    // Past the rule: what answers is that the clerk has no cloud computer to reset.
+    expect(answered(await reset(clerk))).not.toMatch(/You can ask to reset only/);
+    await stop(lead);
+  }, 180_000);
+
+  it("reads the catalog of its branch only, with no team to add to", async () => {
+    const asLead = await turnOf(lead, "LEAD-LISTS the team");
+    const catalog = await asLead.get("/api/internal/team-setup-catalog");
+    ok(catalog);
+    expect(catalog.body, JSON.stringify(catalog.body).slice(0, 300)).toHaveProperty("bots");
+    expect((catalog.body.bots as Array<{ id: string }>).map((one) => one.id).sort()).toEqual(expect.arrayContaining([lead.id, clerk.id].sort()));
+    expect((catalog.body.bots as Array<{ id: string }>).some((one) => one.id === outsider.id)).toBe(false);
+    expect(catalog.body.teams).toEqual([]);
+    await stop(lead);
+    const asClerk = await turnOf(clerk, "CLERK-LISTS the team");
+    // The person manages groups, so any of their bots reads those; the team's bots and models stay with who looks after it.
+    expect((await asClerk.get("/api/internal/team-setup-catalog")).body).not.toHaveProperty("bots");
+    await stop(clerk);
+  }, 180_000);
+
+  it("gets the address of a webhook of a bot in its branch, and of no other", async () => {
+    const hook = async (bot: Made, turn: Awaited<ReturnType<typeof turnOf>>) => {
+      const made = await turn("/api/internal/trigger-requests", { action: "create", kind: "webhook", webhook: { name: `${bot.id} leads`, instructions: "Note the lead." } });
+      ok(made);
+      await stop(bot);
+      return made.body.resultId as string;
+    };
+    const mine = await hook(clerk, await turnOf(clerk, "CLERK-HOOKS a form"));
+    const theirs = await hook(outsider, await turnOf(outsider, "OUTSIDER-HOOKS a form"));
+    const asLead = await turnOf(lead, "LEAD-WANTS the addresses");
+    const read = (bot: Made, triggerId: string) => asLead.get(`/api/internal/triggers?forBotId=${bot.id}&triggerId=${triggerId}&includeAddress=1`);
+    const reached = await read(clerk, mine);
+    expect(reached.body.trigger, answered(reached)).toHaveProperty("address");
+    const refused = await read(outsider, theirs);
+    expect(refused.status, answered(refused)).toBe(403);
+    await stop(lead);
+  }, 240_000);
 });

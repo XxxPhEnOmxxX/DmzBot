@@ -14,8 +14,8 @@ export interface RequestLine {
   tool?: { nameCode?: string; name?: string };
 }
 
-const COUNTED: Record<string, "refused" | "sent" | "drafted"> = {
-  "chat.notice.linkRefused": "refused", "chat.notice.linkSent": "sent", "chat.notice.linkDrafted": "drafted",
+const COUNTED: Record<string, "refused" | "sent" | "drafted" | "events"> = {
+  "chat.notice.linkRefused": "refused", "chat.notice.linkSent": "sent", "chat.notice.linkDrafted": "drafted", "chat.notice.linkEventMade": "events",
 };
 
 /** `busy`: the conversation is working, which only its last request can be the reason of. */

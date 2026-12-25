@@ -52,6 +52,8 @@ export interface LinkTurnsDeps {
   log: Pick<AutomationLog, "record" | "claimNotice">;
   /** Tells who granted a shared bot's link that a request needed something the link does not release. */
   tellRefused?(person: string, params: { name: string; botId: string; what: string }): void;
+  /** The line, in the link's conversation, that an app use was refused: the tool's name, nothing of the call. */
+  sayRefused?(threadId: string, what: string): void;
   /** The line that tells the owner, in the link's conversation, what was just written through it. */
   sayWrote(threadId: string, said: { from: string; cls: LinkClass; app: LinkApp; to: string; guests: number; subject: string }): void;
   /** Whether this bot confirms every send, which a link cannot answer. */
@@ -128,6 +130,16 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
     deps.tellRefused?.(person, { name: askedBy({ id: opened.botId, name: opened.name }), botId, what });
   }
 
+  /** An app use the link does not release counts on it and on the request's history, as a refused approval does. */
+  function refusedUse(linkId: string, capability: { threadId: string; generation?: string }, tool: string): void {
+    const granter = deps.linkOf(linkId)?.grantedBy, responsible = granter ? deps.keyOfPerson(granter) : null;
+    deps.sayRefused?.(capability.threadId, tool);
+    deps.log.record({
+      at: clock(), type: "gate-refused", subject: { kind: "link", id: linkId }, ...(responsible ? { responsible } : {}),
+      ...(capability.generation ? { runId: capability.generation } : {}), threadId: capability.threadId, tool, reason: "outside-link", needsAttention: true,
+    });
+  }
+
   return {
     linkIdOf,
     delivered(threadId: string, requestId: string): void {
@@ -168,8 +180,9 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
 
     /** Why this frame may not go to the apps; null outside a link's conversation, or for a released read on the granting
      * person's own bridge. */
-    appRefusal(capability: { threadId: string; botId: string; connectorsFor?: string }, frame: unknown): string | null {
-      if (linkIdOf(capability.threadId) === null) return null;
+    appRefusal(capability: { threadId: string; botId: string; generation?: string; connectorsFor?: string }, frame: unknown): string | null {
+      const linkId = linkIdOf(capability.threadId);
+      if (linkId === null) return null;
       const released = releases(capability.threadId);
       const own = released && released.person === capability.connectorsFor ? released : null;
       const asks = own?.writes && deps.asksBeforeSending?.(capability.botId);
@@ -178,6 +191,7 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
       if (call && call.kind !== "passthrough") {
         const tool = call.kind === "tools" ? call.names.join(", ").slice(0, 240) : call.invoked;
         deps.decide({ threadId: capability.threadId, botId: capability.botId, tool, summary: tool, decision: "auto-denied", source: "link" });
+        refusedUse(linkId, capability, tool);
       }
       return refusal;
     },
