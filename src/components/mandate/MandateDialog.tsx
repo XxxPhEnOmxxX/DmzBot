@@ -16,7 +16,7 @@ import { NO_DRAFT, PublicPages, withDraft } from "./PublicPages";
 export interface MandateView {
   mandate: Mandate | null;
   responsible: { name: string | null; you: boolean };
-  able: { classes: boolean; native: boolean; botAsksFirst: boolean; pages?: boolean };
+  able: { classes: boolean; native: boolean; botAsksFirst: boolean; wait?: boolean; pages?: boolean };
   /** The automation's bot, whose pages a mandate names. */
   bot?: string;
 }
@@ -45,7 +45,9 @@ function MandateDialog({ name, view, tables, onSave, onClose }: { name: string; 
   const [draft, setDraft] = useState(NO_DRAFT);
   const ref = useRef<HTMLDivElement>(null);
   useModalDialog(ref, onClose);
-  const now: Mandate = chosen ?? { classes: [], native: "refused", outside: "refuse" };
+  const waits = able.wait !== false;
+  const picked: Mandate = chosen ?? { classes: [], native: "refused", outside: "refuse" };
+  const now: Mandate = waits ? picked : { ...picked, outside: "refuse" };
   const change = (more: Partial<Mandate>) => setChosen({ ...now, ...more });
   const bot = view.bot ?? "", pages = now.publicPages ?? [];
   // No list is sent once none is left.
@@ -107,12 +109,11 @@ function MandateDialog({ name, view, tables, onSave, onClose }: { name: string; 
           </fieldset>
           <fieldset className="space-y-2">
             <legend className="mb-1.5 text-[12px] font-semibold uppercase tracking-wider text-ink-tertiary">{t("automations.mandate.outside")}</legend>
-            {(["refuse", "wait"] as const).map((outside) => (
+            {(waits ? (["refuse", "wait"] as const) : (["refuse"] as const)).map((outside) => (
               <label key={outside} className={row}>
                 <input type="radio" name="mandate-outside" checked={now.outside === outside} onChange={() => change({ outside })} className="mt-0.5" />{t(outside === "wait" ? "automations.mandate.wait" : "automations.mandate.refuse")}
               </label>
             ))}
-            {now.outside === "wait" && <p className={why}>{t("automations.mandate.waitNotYet")}</p>}
             {now.outside === "wait" && (
               <label className="flex items-center gap-2 text-[13px] text-ink-secondary">{t("automations.mandate.hours")}
                 <input type="number" min={1} max={168} value={Math.ceil((now.waitMinutes ?? 24 * 60) / 60)} onChange={(event) => change({ waitMinutes: Math.min(168, Math.max(1, Math.round(Number(event.target.value) || 1))) * 60 })} className="w-20 rounded-lg border border-hairline/60 bg-inset px-2 py-1 text-ink" />

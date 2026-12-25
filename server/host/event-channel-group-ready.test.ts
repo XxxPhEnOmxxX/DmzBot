@@ -10,9 +10,9 @@ const AUTHOR = `p_${"a".repeat(22)}`;
 const flow = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
 
 function world(team: readonly string[], needs: Record<string, NeedState>) {
-  const { lacks, leftOut } = createChannelReadiness({
+  const { lacks, leftOut } = createChannelReadiness({ units: () => new Map(), respondsFor: () => false,
     channels: { secret: () => "x", callSecret: () => null }, people: { permissionsOf: () => new Set(["webhooks.create"]) }, level: (_person, id) => (id === "far" ? "none" : "chat"),
-    bot: (): ChannelBot => ({ ready: true, owner: null }), need: (id) => needs[id] ?? "allowed", tool: () => "allowed", members: (one) => ("team" in one ? team : one.bots),
+    bot: (): ChannelBot => ({ ready: true, owner: null }), need: (id) => needs[id] ?? "allowed", tool: () => "allowed", members: (one) => ("bots" in one ? one.bots : team),
   } satisfies ReadinessDeps);
   const channel = { id: "ch", flow, slots: { "north-team": { team: "sales" }, "south-team": { bots: ["s"] } } as Record<string, SlotFilling> };
   return { lacks: () => lacks(channel, AUTHOR), leftOut: () => leftOut(channel, AUTHOR) };

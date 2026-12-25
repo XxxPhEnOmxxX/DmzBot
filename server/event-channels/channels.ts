@@ -23,12 +23,15 @@ export interface Channel {
   flow: FlowDocument;
   slots: ChannelRevision["slots"];
   log: boolean;
+  /** The group it belongs to; absent: the organisation's. */
+  unit?: string;
 }
 
 export interface NewRevision {
   flow: FlowDocument;
   slots: ChannelRevision["slots"];
   log: boolean;
+  unit?: string | undefined;
   by: string;
   /** The approval card it came from. */
   card?: string;
@@ -46,7 +49,8 @@ function frozen<T>(value: T): T {
 }
 
 type ChannelRow = { id: string; author: string; state: ChannelState; paused_reason: string | null; connected: number; was_on: number; revision: number };
-type RevisionRow = { flow: string; slots: string; log: number };
+type RevisionRow = { flow: string; slots: string; log: number; unit: string | null };
+const ownedBy = (unit: string | null): { unit?: string } => (unit === null ? {} : { unit });
 
 /** The channels as set up. Every write runs inside the store's transaction. */
 export function channelRows(db: DatabaseSync) {
@@ -54,8 +58,8 @@ export function channelRows(db: DatabaseSync) {
     all: db.prepare("SELECT id FROM channels ORDER BY created_at, id"),
     one: db.prepare("SELECT id, author, state, paused_reason, connected, was_on, revision FROM channels WHERE id = ?"),
     add: db.prepare("INSERT INTO channels (id, author, state, revision, created_at) VALUES (?, ?, 'draft', 1, ?)"),
-    revision: db.prepare("SELECT flow, slots, log FROM revisions WHERE channel = ? AND number = ?"),
-    addRevision: db.prepare("INSERT INTO revisions (channel, number, flow, slots, log, by, card, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"),
+    revision: db.prepare("SELECT flow, slots, log, unit FROM revisions WHERE channel = ? AND number = ?"),
+    addRevision: db.prepare("INSERT INTO revisions (channel, number, flow, slots, log, unit, by, card, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"),
     revisions: db.prepare("SELECT number, by, at, card FROM revisions WHERE channel = ? ORDER BY number DESC"),
     current: db.prepare("UPDATE channels SET revision = ? WHERE id = ?"),
     prune: db.prepare("DELETE FROM revisions WHERE channel = ? AND number <= ?"),
@@ -67,25 +71,25 @@ export function channelRows(db: DatabaseSync) {
     setSecret: db.prepare("UPDATE channels SET secret = ?, connected = 1 WHERE id = ?"),
     setToken: db.prepare("UPDATE channels SET token = ? WHERE id = ?"),
   };
-  const current = new Map<string, Pick<Channel, "revision" | "flow" | "slots" | "log">>();
+  const current = new Map<string, Pick<Channel, "revision" | "flow" | "slots" | "log" | "unit">>();
 
   function get(id: string): Channel | null {
     const row = rows.one.get(id) as ChannelRow | undefined;
     if (!row) return null;
     let kept = current.get(id);
     if (kept?.revision !== row.revision) {
-      const { flow, slots, log } = rows.revision.get(id, row.revision) as RevisionRow;
-      kept = { revision: row.revision, flow: frozen(JSON.parse(flow) as FlowDocument), slots: frozen(JSON.parse(slots) as Channel["slots"]), log: log === 1 };
+      const { flow, slots, log, unit } = rows.revision.get(id, row.revision) as RevisionRow;
+      kept = { revision: row.revision, flow: frozen(JSON.parse(flow) as FlowDocument), slots: frozen(JSON.parse(slots) as Channel["slots"]), log: log === 1, ...ownedBy(unit) };
       current.set(id, kept);
     }
     return { id, author: row.author, state: row.state, pausedReason: row.paused_reason, connected: row.connected === 1, wasOn: row.was_on === 1, ...kept };
   }
   const need = (id: string): Channel => get(id) ?? refuse(404, "There is no such channel.");
 
-  function write(id: string, number: number, { flow, slots, log, by, card }: NewRevision, now: number): void {
+  function write(id: string, number: number, { flow, slots, log, unit, by, card }: NewRevision, now: number): void {
     const checked = validateFlow(flow);
     if (!checked.ok) refuse(400, checked.problems[0]?.message ?? "This flow is not valid.");
-    rows.addRevision.run(id, number, JSON.stringify(flow), JSON.stringify(slots), log ? 1 : 0, by, card ?? null, now);
+    rows.addRevision.run(id, number, JSON.stringify(flow), JSON.stringify(slots), log ? 1 : 0, unit ?? null, by, card ?? null, now);
   }
 
   return {
@@ -104,9 +108,9 @@ export function channelRows(db: DatabaseSync) {
       rows.prune.run(id, expected + 1 - KEPT_REVISIONS);
     },
     /** As it was at this revision, while it is still kept. */
-    contentAt(id: string, number: number): Pick<Channel, "flow" | "slots" | "log"> | null {
+    contentAt(id: string, number: number): Pick<Channel, "flow" | "slots" | "log" | "unit"> | null {
       const row = rows.revision.get(id, number) as RevisionRow | undefined;
-      return row ? { flow: JSON.parse(row.flow) as FlowDocument, slots: JSON.parse(row.slots) as Channel["slots"], log: row.log === 1 } : null;
+      return row ? { flow: JSON.parse(row.flow) as FlowDocument, slots: JSON.parse(row.slots) as Channel["slots"], log: row.log === 1, ...ownedBy(row.unit) } : null;
     },
     revisions: (id: string) => (rows.revisions.all(id) as { number: number; by: string; at: number; card: string | null }[]).map((row) => ({ ...row })),
     setState: (id: string, state: ChannelState, reason: string | null) => { rows.state.run(state, reason, id); },

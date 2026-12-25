@@ -434,9 +434,15 @@ describe("the named extension points", () => {
 });
 
 describe("what the responsible may give", () => {
+  it("offers waiting only where a run goes on after the answer: an agent from outside has none", () => {
+    expect(setup().mandates.able("r1").wait).toBe(true);
+    const outside = setup({ authority: { item: () => ({ id: "xa_1", name: "Desk", botId: "bot", createdBy: MARCOS, enabled: true }), subjectOf: (id) => ({ kind: "external-agent", id }), blocked: () => undefined } });
+    expect(outside.mandates.able("xa_1").wait).toBe(false);
+  });
+
   it("follows their permissions and the bot's rules", () => {
     const { mandates, permissions } = setup({ botAsksBeforeSending: () => true });
-    expect(mandates.able("r1")).toEqual({ classes: true, native: true, botAsksFirst: true, pages: false });
+    expect(mandates.able("r1")).toEqual({ classes: true, native: true, botAsksFirst: true, wait: true, pages: false });
     permissions.set(MARCOS, new Set(["routines.create"]));
     expect(mandates.able("r1")).toMatchObject({ classes: false, native: false });
   });

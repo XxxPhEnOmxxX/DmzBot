@@ -76,7 +76,7 @@ async function world(of = flowWith()) {
       capText: () => (at.capped ? "The cap is reached" : null),
       interruptTurn: async (_bot, thread) => { interrupted.push(thread); requests.clear(); at.midway?.(); },
     });
-    const wake = createEventChannelWake({
+    const wake = createEventChannelWake({ ownerLacks: () => [],
       channels, threads, check: () => undefined, tell: (one) => { news.push(one); },
       runs: { enqueueWebhook: (input) => routines.enqueueWebhook(input), cancelRun: (id, reason) => routines.cancelRun(id, reason), runById: (id) => routines.runById(id) },
       conversation: (thread) => ({ messages: rows(thread), said: () => true }),
@@ -414,7 +414,7 @@ describe("a turn that does not end well", () => {
 
   it("waits for the clock when it is told of before", async () => {
     const one = await world(), run = one.box.routines.listRuns()[0]!;
-    const news: ChannelNews[] = [], late = createEventChannelWake({
+    const news: ChannelNews[] = [], late = createEventChannelWake({ ownerLacks: () => [],
       channels: one.box.channels, threads: one.box.threads, check: () => undefined, tell: (told) => { news.push(told); }, conversation: () => ({ messages: [], said: () => false }),
       runs: { enqueueWebhook: () => ({ id: "" }), cancelRun: async () => {}, runById: () => ({ ...run, status: "failed" }) }, members: () => [], ready: () => [], botNow: () => "free",
       questions: { store: { activePath: () => [], messagesFor: () => [], patchMessage: () => null, onChange: () => () => {} }, waits: () => false, stopTurn: async () => {} },
