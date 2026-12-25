@@ -68,6 +68,15 @@ function Controls({ pageId, status: { enabled, validity, link }, className }: { 
     else await send("/expiry", "PUT", { days: what.days });
     setAsked(null);
   };
+  const preview = async () => {
+    setProblem("");
+    try {
+      const shown = await api<{ path: string }>(`/api/public-links/${pageId}/preview`, { method: "POST" });
+      await openExternalLink(linkAddress(shown.path));
+    } catch (error) {
+      setProblem(serverErrorText(error instanceof ApiError ? error.body : null, t("publicLink.failed")));
+    }
+  };
   const changeExpiry = (days: number | null) => {
     const longer = link?.expiresAt != null && (days === null || Date.now() + days * 86_400_000 > link.expiresAt);
     if (longer) setAsked({ kind: "expiry", days });
@@ -89,16 +98,21 @@ function Controls({ pageId, status: { enabled, validity, link }, className }: { 
         </div>
       ) : (
         <>
-          <div className="flex min-w-0 items-start gap-2">
-            <Globe size={14} className="mt-0.5 shrink-0 text-ink-tertiary" aria-hidden="true" />
-            <div className="min-w-0">
-              <p className="text-[12px] text-ink-secondary">{t("publicLink.title")}</p>
-              <p className="flex flex-wrap items-baseline gap-x-2 text-ink-secondary">
-                <span className="font-medium text-ink">{statusLine(link)}</span>
-                {approved && <span>{t("publicLink.visits", { count: approved.visits ?? 0 })}</span>}
-                {approved?.live && <span>{t("publicLink.follows")}</span>}
-              </p>
-            </div>
+          <p className="flex min-w-0 flex-wrap items-center gap-x-2 text-[12px] text-ink-secondary">
+            <Globe size={14} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
+            <span>{t("publicLink.title")}</span>
+            {approved && <span>{t("publicLink.visits", { count: approved.visits ?? 0 })}</span>}
+            {approved?.live && <span>{t("publicLink.follows")}</span>}
+          </p>
+          <div data-public-link-status className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-medium text-ink">{statusLine(link)}</span>
+            {mayChange && (
+              <Select value="" disabled={busy} aria-label={t("publicLink.changeValidity")} className="w-24" size="sm"
+                onChange={(event) => event.target.value && changeExpiry(choiceDays(event.target.value))}>
+                <option value="" disabled>{t("publicLink.chooseValidity")}</option>
+                {choicesOf(validity).map((days) => <option key={choiceValue(days)} value={choiceValue(days)}>{daysLabel(days)}</option>)}
+              </Select>
+            )}
           </div>
           {address && <span dir="ltr" className="block truncate text-accent-text">{address}</span>}
           {approved && link.pending && <p className="text-ink-secondary">{t("publicLink.newVersionWaiting")}</p>}
@@ -117,22 +131,12 @@ function Controls({ pageId, status: { enabled, validity, link }, className }: { 
             {mayChange && address && <button type="button" className={chip} disabled={busy} onClick={() => setAsked({ kind: "rotate" })}>{t("publicLink.rotate")}</button>}
             {approved && <button type="button" className={chip} disabled={busy} onClick={() => setAsked({ kind: "remove" })}>{t("publicLink.remove")}</button>}
           </div>
-          {mayChange && (
-            <label className="flex flex-wrap items-center gap-2 text-ink-secondary">
-              {t("publicLink.changeValidity")}
-              <Select value="" disabled={busy} className="w-44" size="sm"
-                onChange={(event) => event.target.value && changeExpiry(choiceDays(event.target.value))}>
-                <option value="" disabled>{t("publicLink.chooseValidity")}</option>
-                {choicesOf(validity).map((days) => <option key={choiceValue(days)} value={choiceValue(days)}>{daysLabel(days)}</option>)}
-              </Select>
-            </label>
-          )}
         </>
       )}
       {problem && !reviewing && <p role="alert" className="text-danger">{problem}</p>}
       {reviewing && link?.pending && (
         <PublicLinkDialog title={link.title} pending={link.pending} validity={validity} busy={busy} problem={problem}
-          onChange={(next) => void ask(next)} onConfirm={() => void confirm()} onClose={() => setReviewing(false)} />
+          onChange={(next) => void ask(next)} onPreview={() => void preview()} onConfirm={() => void confirm()} onClose={() => setReviewing(false)} />
       )}
       <ConfirmDialog
         open={asked !== null}

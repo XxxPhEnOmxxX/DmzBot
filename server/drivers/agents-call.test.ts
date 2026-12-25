@@ -661,6 +661,15 @@ describe("page tools", () => {
     expect(calls).toEqual([{ path: "/api/internal/pages/publish", body: { path: "site", title: "Bake sale", visibility: "owner" } },
       { path: "/api/internal/pages/unpublish", body: { page_id: "abcdefghijklmnopqrstuvwxyz" } }]);
   });
+
+  it("pass a request for a public link as asked, and page_links to its own route", async () => {
+    const calls: Array<{ path: string; body: unknown }> = [];
+    const client = { api: async () => ({}), apiResponse: async (path: string, init?: RequestInit) => { calls.push({ path, body: JSON.parse(String(init?.body)) }); return { ok: true, status: 200, body: { ok: true, text: "Done." } }; } };
+    await callTool("publish_page", { path: "site", title: "Bake sale", visibility: "public", days: 7 }, context({ client }));
+    await callTool("page_links", { action: "set_validity", page_id: "abcdefghijklmnopqrstuvwxyz", days: 0 }, context({ client }));
+    expect(calls).toEqual([{ path: "/api/internal/pages/publish", body: { path: "site", title: "Bake sale", visibility: "public", days: 7 } },
+      { path: "/api/internal/page-links", body: { action: "set_validity", page_id: "abcdefghijklmnopqrstuvwxyz", days: 0 } }]);
+  });
 });
 describe("coordinate_bots", () => {
   const BASE = { bot_ids: ["bot-scout"], message: "Review the draft." };

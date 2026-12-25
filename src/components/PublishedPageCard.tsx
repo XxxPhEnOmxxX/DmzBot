@@ -17,7 +17,7 @@ export function PublishedPageCard({ message }: { message: Message }) {
   const [failed, setFailed] = useState(false);
   const openPage = usePageOpener();
   const livePage = card?.state === "live" ? card.pageId : undefined;
-  const openToAnyone = usePublicLink(livePage ?? null)?.link?.state === "public";
+  const openToAnyone = usePublicLink(livePage ?? null, card?.linkRequest)?.link?.state === "public";
   if (!card) return null;
   const unpublish = async () => {
     if (!card.pageId) return;

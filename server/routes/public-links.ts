@@ -40,7 +40,7 @@ export interface PublicLinkPages {
   store: { get(pageId: string): PublishedPageRecord | null };
 }
 
-const PERSON_ROUTE = /^\/api\/public-links\/([a-z0-9]{20,63})(?:\/(confirm|expiry|rotate))?$/;
+const PERSON_ROUTE = /^\/api\/public-links\/([a-z0-9]{20,63})(?:\/(confirm|expiry|rotate|preview))?$/;
 const ADMIN = "/api/server/public-links", SETTINGS = "/api/server/public-links/settings";
 const TAKE_DOWN = /^\/api\/server\/public-links\/([a-z0-9]{20,63})$/;
 
@@ -60,7 +60,7 @@ const REFUSALS: Record<PublicLinkRefusal, readonly [number, UserErrorKey]> = {
 };
 
 /** A person at their own browser, or null. */
-const browserPerson = (auth: RequestAuth) =>
+export const browserPerson = (auth: RequestAuth) =>
   auth.kind === "session" && auth.principal?.credential === "browser" ? { key: personKey(auth.session), id: auth.principal.personId } : null;
 
 export function createPublicLinkHost(deps: PublicLinkHostDeps) {
@@ -97,6 +97,13 @@ export function createPublicLinkHost(deps: PublicLinkHostDeps) {
 
   return {
     rules,
+    /** The switch alone, as this person's (page_links); the screen sets it with the validity rules. */
+    switchLinks(on: boolean, personId: string): void {
+      const held = deps.settings();
+      if (on === (held?.enabled === true)) return;
+      deps.save({ ...held, enabled: on });
+      deps.record({ actor: personId, event: on ? "publiclink.switched-on" : "publiclink.switched-off" });
+    },
     routes(pages: PublicLinkPages): RouteHandler {
       const links = pages.publicLinks;
       return async ({ req, res, path, method, auth, json, readBody }) => {
@@ -153,6 +160,7 @@ export function createPublicLinkHost(deps: PublicLinkHostDeps) {
           const parsed = await body(requestBody);
           return parsed.success ? answer(links.request(pageId, who.key, parsed.data)) : refuse("days");
         }
+        if (method === "POST" && verb === "preview") return answer(links.preview(pageId, who.key));
         if (method === "POST" && verb === "confirm") {
           const parsed = await body(confirmBody);
           return parsed.success ? answer(links.approve(pageId, who.key, parsed.data.requestId)) : refuse("nothing-pending");
