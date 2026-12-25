@@ -212,7 +212,7 @@ export function createOrg(db: DatabaseSync) {
 
     /** Runs `write`, the group's context, only for who manages the living group in this same transaction. The text stays
      * out of the audit, and the structure's version does not move. */
-    contextChange(actor: string, unitId: string, write: () => { bytes: number }, now: number = Date.now()): void {
+    contextChange(actor: string, unitId: string, write: () => { bytes: number; version?: number }, now: number = Date.now()): void {
       withTransaction(db, () => {
         const snapshot = read();
         const unit = livingUnit(snapshot, unitId);

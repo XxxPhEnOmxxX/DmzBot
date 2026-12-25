@@ -22,7 +22,11 @@ export const unitInput = z.object({
   defaultLevel: z.enum(["view", "chat"]).optional(),
 }).strict();
 const unitPatch = unitInput.partial().strict();
-const contextInput = (text: unknown) => z.object({ text: z.string().refine((value) => Buffer.byteLength(value, "utf8") <= UNIT_CONTEXT_MAX_BYTES) }).strict().safeParse(text);
+/** A new text, or `undo` naming the latest version, to go back to the text it replaced. */
+const contextInput = (body: unknown) => z.union([
+  z.object({ text: z.string().refine((value) => Buffer.byteLength(value, "utf8") <= UNIT_CONTEXT_MAX_BYTES) }).strict(),
+  z.object({ undo: z.number().int().positive() }).strict(),
+]).safeParse(body);
 const CONTEXT = /^\/api\/org\/units\/([\w-]{1,64})\/context$/;
 const DEFAULTS = /^\/api\/org\/units\/([\w-]{1,64})\/defaults$/;
 const roleInput = z.object({ role: z.enum(["member", "responsible"]) }).strict();
@@ -79,7 +83,11 @@ export function createOrgRoutes({ org, changed }: { org: OrgHost; changed(): voi
       if (about && method === "PUT") {
         const body = contextInput(await readBody(req));
         if (!body.success) return bad();
-        org.setContext(key, about, body.data.text);
+        if ("undo" in body.data) {
+          const { previous } = org.context(key, about);
+          if (previous?.version !== body.data.undo) return void json(res, 409, { error: "The context changed since you read it." });
+          org.setContext(key, about, previous.text);
+        } else org.setContext(key, about, body.data.text);
         return void json(res, 200, org.context(key, about));
       }
       const starts = DEFAULTS.exec(path)?.[1];
