@@ -9155,7 +9155,7 @@
   "serverError.addresses.missing": "This address is no longer on the list.",
   "serverError.addresses.tooMany": "The list is full. Remove an address first.",
   "serverError.addresses.providerNotReleased": "This provider's internal address is not released. Someone who manages the agents' internet access can release it in Settings → Security → Released internal addresses, under AI providers.",
-  "serverError.addresses.mcpSignInElsewhere": "This server's sign-in lives at another internal address, which sign-in can't reach yet. Add your own key or token instead.",
+  "serverError.addresses.mcpSignInElsewhere": "This server's sign-in lives at another internal address that isn't released. Release it in Settings → Security → Released internal addresses, under MCP servers, or add your own key or token instead.",
   "serverError.addresses.mcpNotReleased": "This address is on this machine or a private network, which stays closed until someone who manages the agents' internet access releases it in Settings → Security → Released internal addresses, under MCP servers.",
   "serverError.postiz.keyAlone": "Paste the Postiz API key alone.",
   "serverError.postiz.addressAsText": "Send the Postiz address as text.",
