@@ -6,6 +6,7 @@ import { chiefTidies } from "./chief-of-staff.ts";
 import { teamWideBots } from "./default-groups.ts";
 import { selectGroupGoalCoordinator } from "./group-goal-run.ts";
 import { configureUnitAccess } from "./unit-access.ts";
+import { everyoneNote, leadIds } from "./unit-chief.ts";
 
 const bot = (id: string, unitId?: string) => ({ id, name: id.toUpperCase(), unitId });
 const boss = bot("boss", "company"), lead = bot("lead", "sales"), clerk = bot("clerk", "sales"), field = bot("field", "field"), ops = bot("ops", "ops"), loose = bot("loose");
@@ -40,5 +41,20 @@ describe("who sits in Everyone past eight bots", () => {
   it("is the coordinators where there is no Chief", () => {
     const many = [boss, lead, clerk, field, ops, loose, bot("m1", "ops"), bot("m2", "ops"), bot("m3", "ops")].map((one) => ({ ...one, visibility: "everyone" }));
     expect(teamWideBots({ bots: many } as never).map((one) => one.id)).toEqual(["boss", "lead"]);
+  });
+});
+
+describe("an @everyone line sent to one bot", () => {
+  it("says to that bot, in the turn's own text, that it decides who it concerns", () => {
+    const note = (who: object, text = "@everyone status?") => everyoneNote(who as never, text);
+    expect([note(lead), note({ id: "mine", defaultBot: {} })].map((line) => line.includes("decide who it concerns"))).toEqual([true, true]);
+    // A bot that leads nothing only answers for itself.
+    expect([note(clerk), note(lead, "status?")]).toEqual(["", ""]);
+  });
+});
+
+describe("the coordinators over a bot", () => {
+  it("are listed nearest first, its own included", () => {
+    expect([leadIds("field"), leadIds("company"), leadIds(undefined)]).toEqual([["lead", "boss"], ["boss"], []]);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { everyoneChief, mapDelivery, mapMessageTargets, sentToSummary } from "./map-composer";
+import { everyoneChief, mapDelivery, mapMessageTargets, sentToSummary, type MapComposerBot } from "./map-composer";
 
 const bots = [
   { id: "maya", name: "Maya Chen", section: "Research" },
@@ -95,5 +95,25 @@ describe("Team map delivery", () => {
     expect(targets("@everyone alles stoppen").words).toBe("alles stoppen");
     expect(targets("Bitte @Theo und @Design: stop").words).toBe("Bitte und : stop");
     expect(targets("mail me@example.com").words).toBe("mail me@example.com");
+  });
+});
+
+describe("@everyone with no Chief of Staff", () => {
+  const bot = (id: string, extra: Partial<MapComposerBot> = {}): MapComposerBot => ({ id, name: id, ...extra });
+  const everyone = (bots: MapComposerBot[], viewer = "ada@acme.test") => mapDelivery(mapMessageTargets("@everyone status?", bots, []), bots, false, viewer).botIds;
+  const mine = bot("mine", { defaultBot: { person: "ada@acme.test" } });
+
+  it("goes to the coordinator nearest all the bots that have a group, the person's DmzBot aside", () => {
+    const bots = [bot("boss", { leadIds: ["boss"] }), bot("lead", { leadIds: ["lead", "boss"] }), bot("field", { leadIds: ["lead", "boss"] }), mine];
+    expect(everyone(bots)).toEqual(["boss"]);
+    expect(everyone(bots.slice(1))).toEqual(["lead"]);
+  });
+
+  it("goes to the writer's own DmzBot when no coordinator is over them all", () => {
+    expect(everyone([bot("lead", { leadIds: ["lead"] }), bot("loose"), mine])).toEqual(["mine"]);
+  });
+
+  it("still reaches everyone when there is neither", () => {
+    expect(everyone([bot("loose"), bot("other"), mine], "eve@acme.test")).toEqual(["loose", "other", "mine"]);
   });
 });
