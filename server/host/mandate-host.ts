@@ -32,7 +32,7 @@ export interface MandateHostDeps {
   runOf(threadId: string, generation: string): string | undefined;
   run(runId: string): Pick<RoutineRun, "waitSetBy" | "target" | "botId" | "threadId"> | undefined;
   routine(id: string): Pick<Routine, "access"> | undefined;
-  denials: Pick<AgentDenialsHost, "log" | "refused" | "waiting">;
+  denials: Pick<AgentDenialsHost, "log" | "refused" | "waiting" | "peerRefused">;
   audit(entry: AuditEntry): void;
 }
 
@@ -69,6 +69,7 @@ export function createMandateHost(deps: MandateHostDeps) {
     },
     refused: (turn, run, cls, tool) => deps.denials.refused(turn, run, cls, tool),
     waiting: (person, news) => deps.denials.waiting(person, news),
+    peerRefused: (person, news) => deps.denials.peerRefused(person, news),
     personId: (key) => deps.people.byKey(key)?.id,
     audit: deps.audit,
   });

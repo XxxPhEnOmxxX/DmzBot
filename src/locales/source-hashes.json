@@ -11396,7 +11396,8 @@
       "agentLinks.outside": "25439e92ea02beceec3692f23e8571cb619c390ad5610e2a52063aa2cd654e79",
       "agentLinks.outsideNote": "1c9b62ec4856dc89fd0d8177060b05482d6eb834a023a5c6a29f805718abe405",
       "agentLinks.outsideApi": "b5b9a30456382cbc64dcd0eaeafa131023151f5d5d8993a67b4fe8ca7d44cf50",
-      "agentLinks.outsideStopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b"
+      "agentLinks.outsideStopped": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b",
+      "server.automations.peerNotice": "5b508e9bc5bc3ccab0b54b2f0413993a5bd872a11e773a0f33d131cb5ab21798"
     }
   }
 }

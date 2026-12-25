@@ -426,10 +426,69 @@ describe("waiting for the responsible", () => {
 describe("the named extension points", () => {
   it("refuse with nobody watching until their changes arrive, and leave a person's turn alone", () => {
     const { mandates } = setup();
-    expect(mandates.askPeer(turn(), { kind: "bot", id: "x" })).toMatchObject({ kind: "refuse" });
+    expect(mandates.askPeer(turn(), { id: "x" })).toMatchObject({ kind: "refuse" });
     expect(mandates.askPage(turn(), { person: MARCOS, source: "/w/page", roots: ["/w"] })).toMatchObject({ kind: "outside", reason: "responsible-lacks" });
-    expect(mandates.askPeer(turn("chat"), { kind: "bot", id: "x" })).toEqual({ kind: "not-unattended" });
+    expect(mandates.askPeer(turn("chat"), { id: "x" })).toEqual({ kind: "not-unattended" });
     expect(mandates.askPage(turn("chat"), { person: ANA, source: "/w/page", roots: ["/w"] })).toEqual({ kind: "not-unattended" });
+  });
+});
+
+describe("asking another agent through a link (2026-12-13-14 L8)", () => {
+  const stock = { id: "stock", name: "Stock", groupId: "ops" };
+  const asks = (mayAsk: Mandate["mayAsk"]) => mandate({ mayAsk });
+
+  it.each([
+    ["the bot is named", [{ kind: "bot" as const, id: "stock" }]],
+    ["its group is named", [{ kind: "group" as const, id: "ops" }]],
+  ])("is allowed when %s", (_name, mayAsk) => {
+    const { mandates } = setup();
+    mandates.give("r1", asks(mayAsk), marcos);
+    expect(mandates.askPeer(turn(), stock)).toEqual({ kind: "allow" });
+  });
+
+  it("is refused outside what the mandate names, without the trust, and from a turn that serves a link", () => {
+    const { mandates, permissions, blocked } = setup();
+    mandates.give("r1", asks([{ kind: "bot", id: "other" }]), marcos);
+    expect(mandates.askPeer(turn(), stock)).toMatchObject({ kind: "refuse", reason: "outside-mandate" });
+    mandates.give("r1", asks([{ kind: "bot", id: "stock" }]), marcos);
+    blocked.add("r1");
+    expect(mandates.askPeer(turn(), stock)).toMatchObject({ reason: "responsible-lacks" });
+    blocked.clear();
+    permissions.set(MARCOS, new Set(["routines.create"]));
+    expect(mandates.askPeer(turn(), stock)).toMatchObject({ reason: "responsible-lacks" });
+    permissions.set(MARCOS, new Set(["routines.create", "bots.trust"]));
+    mandates.registerLinkSource(() => ({ kind: "link", id: "l1" }));
+    expect(mandates.askPeer(turn(), stock)).toMatchObject({ reason: "outside-link" });
+  });
+
+  it("naming whom to ask takes what giving a class takes, and nothing nobody watches adds a name", () => {
+    const { mandates, permissions } = setup();
+    expect(() => mandates.give("r1", asks([{ kind: "bot", id: "stock" }]), { person: MARCOS, unattended: true })).toThrow(/widen/);
+    permissions.set(MARCOS, new Set(["routines.create"]));
+    expect(() => mandates.give("r1", asks([{ kind: "bot", id: "stock" }]), marcos)).toThrow(/bots\.trust/);
+  });
+
+  it("records each refusal and tells its responsible once per run and reason", () => {
+    const told: unknown[] = [];
+    const { mandates, log, turns } = setup({ peerRefused: (person, news) => { told.push([person, news.reason, news.peer]); } });
+    mandates.peerRefused(turn(), stock, false);
+    mandates.peerRefused(turn(), stock, false);
+    mandates.peerRefused(turn(), stock, true);
+    expect(told).toEqual([[MARCOS, "outside-link", "Stock"], [MARCOS, "outside-mandate", "Stock"]]);
+    expect(log.events().map((line) => [line.type, line.reason, line.source, line.count])).toEqual([["mandate-refused", "outside-link", "Stock", 2], ["mandate-refused", "outside-mandate", "Stock", 1]]);
+    turns.set("next", { automation: "r1", runId: "run2" });
+    mandates.peerRefused(turn("next"), stock, false);
+    expect(told).toHaveLength(3);
+    mandates.peerRefused(turn("chat"), stock, false);
+    expect(told).toHaveLength(3);
+  });
+
+  it("notes on the automation whom it asked", () => {
+    const { mandates, log } = setup();
+    mandates.give("r1", asks([{ kind: "bot", id: "stock" }]), marcos);
+    mandates.peerAsked(turn(), stock);
+    mandates.peerAsked(turn("chat"), stock);
+    expect(log.events()).toMatchObject([{ type: "peer-asked", source: "Stock", needsAttention: false, responsible: MARCOS }]);
   });
 });
 

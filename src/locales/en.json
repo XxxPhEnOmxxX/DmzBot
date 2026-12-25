@@ -9482,6 +9482,7 @@
   "server.org.takenOut": "Take {who} out of \"{group}\".",
   "server.org.orphanNotice": "The group {name} is left with no active person responsible. Name one, or manage it yourself.",
   "server.org.orphanTitle": "A group has no one responsible",
+  "server.automations.peerNotice": "“{name}” could not ask {peer}. See what happened in Automations.",
   "server.automations.refusedNotice": "{name}: {count} action(s) refused for lack of permission. The details are on the Audit page.",
   "server.automations.internalAddressNotice": "{name}: a data load was refused at an internal address that isn't released. Someone who manages the agents' internet access can release it in Settings → Security → Released internal addresses, under Data.",
   "server.automations.waitingTitle": "A task is waiting for your approval",
