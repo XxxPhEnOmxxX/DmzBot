@@ -14,7 +14,7 @@ import { privateUntilShared } from "./new-bot-sharing.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import { createBotCreateRoutes, type BotCreateRouteDeps } from "./routes/bots-create.ts";
 import { PASS, type RouteContext } from "./routes/table.ts";
-import { ensureSections, writeDepartmentMembers } from "./section-context.ts";
+import { ensureSections } from "./section-context.ts";
 import { Store, type BotRecord } from "./store.ts";
 
 const OLIVE = "olive@acme.test", MIRA = "mira@acme.test", LEO = "leo@acme.test", GUEST = "guest@elsewhere.test";
@@ -54,12 +54,10 @@ function teamCloud() {
 beforeEach(() => {
   rmSync(DATA_DIR, { recursive: true, force: true });
   ensureSections(["Marketing", "Engineering"]);
-  writeDepartmentMembers("Marketing", [{ name: "Olive", email: OLIVE }, { name: "Mira", email: MIRA }, { name: "Guest", email: GUEST }]);
-  writeDepartmentMembers("Engineering", [{ name: "Leo", email: LEO }]);
 });
 
 describe("a bot made in a department", () => {
-  it("is nobody else's by default, whoever the department's list names", async () => {
+  it("is nobody else's by default, whoever is in the organization", async () => {
     const { create, sees } = teamCloud();
     const echo = await create({ name: "Echo", section: "Marketing", useDefaults: false });
     expect(echo.section).toBe("Marketing");

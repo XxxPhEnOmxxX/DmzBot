@@ -7,7 +7,6 @@ import {
   departmentsLinked,
   filterDepartmentMeta,
   normalizeDepartmentCoordination,
-  normalizeDepartmentPeople,
   type DepartmentMetaSnapshot,
 } from "../shared/departments.ts";
 import { frameForMember, sameAudience, VisibleSet } from "./bot-visibility.ts";
@@ -19,13 +18,10 @@ import {
   type DefaultGroupsDeps,
 } from "./default-groups.ts";
 import {
-  changeEmptySection,
   departmentDirectoryPrompt,
   readDepartmentCoordination,
-  readDepartmentMembers,
   readDepartmentMeta,
   writeDepartmentCoordination,
-  writeDepartmentMembers,
   SECTION_CONTEXTS_FILE,
 } from "./section-context.ts";
 import type { BotRecord, GroupRecord, Store } from "./store.ts";
@@ -95,29 +91,7 @@ function makeFakeStore(initialBots: BotRecord[], initialSections: string[]) {
   return { store, bots, groups, sections };
 }
 
-describe("per-department people & coordination helpers", () => {
-  it("normalizes, persists, renames, and cleans up department people", () => {
-    const saved = writeDepartmentMembers("Engineering", [
-      { name: "Maya Chen", email: "MAYA@acme.com", role: "Tech Lead", lead: true },
-      { name: "Maya Duplicate", email: "maya@acme.com", role: "Ignored" },
-      { name: "Dev Patel", role: "Backend Engineer" },
-      { name: "   " },
-    ]);
-    expect(saved).toHaveLength(2);
-    expect(saved[0]).toMatchObject({ id: "maya@acme.com", name: "Maya Chen", email: "maya@acme.com", role: "Tech Lead", lead: true });
-    expect(saved[1]).toMatchObject({ name: "Dev Patel", role: "Backend Engineer" });
-    expect(readDepartmentMembers("Engineering")).toEqual(saved);
-
-    // Rename Engineering -> Platform preserves roster
-    changeEmptySection("Engineering", "Platform");
-    expect(readDepartmentMembers("Engineering")).toEqual([]);
-    expect(readDepartmentMembers("Platform")).toEqual(saved);
-
-    // Delete Platform cleans up roster
-    changeEmptySection("Platform", null);
-    expect(readDepartmentMembers("Platform")).toEqual([]);
-  });
-
+describe("per-department coordination helpers", () => {
   it("enforces inter-department coordination policy (off by default, all, chiefs, links, personal bots stay private)", () => {
     const engLead = fakeBot({ id: "eng-chief", name: "Eng Chief", section: "Engineering", chiefOfStaff: true });
     const engDev = fakeBot({ id: "eng-dev", name: "Eng Dev", section: "Engineering" });
@@ -157,9 +131,6 @@ describe("per-department people & coordination helpers", () => {
   });
 
   it("generates departmentDirectoryPrompt with own people and reachable departments", () => {
-    writeDepartmentMembers("Engineering", [{ name: "Maya", role: "Tech Lead", lead: true }]);
-    writeDepartmentMembers("Design", [{ name: "Alex", role: "Product Designer" }]);
-    writeDepartmentMembers("Sales", [{ name: "Sam", role: "AE" }]);
     writeDepartmentCoordination({ enabled: true, mode: "all", links: [["Engineering", "Design"]] });
 
     const engBot = fakeBot({ id: "e1", name: "CodeBot", section: "Engineering" });
@@ -177,8 +148,6 @@ describe("per-department people & coordination helpers", () => {
   });
 
   it("keeps the own department whole and gives each other one a line: Chief, bot count and Lead", () => {
-    writeDepartmentMembers("Engineering", [{ name: "Maya", role: "Tech Lead", lead: true }, { name: "Dev" }]);
-    writeDepartmentMembers("Design", [{ name: "Alex", role: "Product Designer", lead: true }, { name: "Bea" }]);
     writeDepartmentCoordination({ enabled: true, mode: "all" });
     const self = fakeBot({ id: "e1", name: "CodeBot", section: "Engineering" });
     const others = [
@@ -194,7 +163,6 @@ describe("per-department people & coordination helpers", () => {
   });
 
   it("tells a bot in a group only how many other groups it reaches, and stops counting their bots by department", () => {
-    writeDepartmentMembers("Engineering", [{ name: "Maya" }]);
     writeDepartmentCoordination({ enabled: true, mode: "all" });
     const sections = ["Engineering", "Design", "Ops"];
     const self = fakeBot({ id: "me", name: "me", section: "Engineering", unitId: "u1" });
@@ -221,7 +189,6 @@ describe("per-department people & coordination helpers", () => {
 
   it("fits ten departments of 25 bots in under 1.5 KB", () => {
     const sections = Array.from({ length: 10 }, (_, d) => `Department ${d + 1}`);
-    for (const section of sections) writeDepartmentMembers(section, [{ name: `Lead of ${section}`, lead: true }, { name: `Member of ${section}` }]);
     writeDepartmentCoordination({ enabled: true, mode: "all" });
     const bots = sections.flatMap((section, d) =>
       Array.from({ length: 25 }, (_, b) => fakeBot({ id: `b${d}-${b}`, name: `Bot ${d + 1}-${b + 1}`, title: "Research Analyst", section, chiefOfStaff: b === 0 })));
@@ -270,10 +237,7 @@ describe("per-department people & coordination helpers", () => {
 
   it("filters departmentMeta for restricted members", () => {
     const meta: DepartmentMetaSnapshot = {
-      members: {
-        Engineering: normalizeDepartmentPeople([{ name: "Maya" }]),
-        Finance: normalizeDepartmentPeople([{ name: "Pat" }]),
-      },
+      defaults: { Engineering: { approvalMode: "ask" }, Finance: { approvalMode: "auto" } },
       coordination: normalizeDepartmentCoordination({
         reach: "chiefs",
         enabled: true,
@@ -283,7 +247,7 @@ describe("per-department people & coordination helpers", () => {
       ruleFloor: "closed",
     };
     const filtered = filterDepartmentMeta(meta, new Set(["Engineering", "Design"]));
-    expect(Object.keys(filtered.members)).toEqual(["Engineering"]);
+    expect(Object.keys(filtered.defaults ?? {})).toEqual(["Engineering"]);
     expect(filtered.coordination.links).toEqual([["Design", "Engineering"]]);
     expect([filtered.coordination.reach, filtered.ruleFloor], "someone who sees some departments sees the team's rule").toEqual(["chiefs", "closed"]);
   });
@@ -328,7 +292,6 @@ describe("default groups & cross-department sync groups", () => {
   });
 
   it("seats in Everyone only bots everyone can see, whatever a department's bots are shared with", () => {
-    writeDepartmentMembers("Marketing", [{ name: "Mira", email: "mira@acme.com", lead: true }]);
     const atlas = fakeBot({ id: "atlas", name: "Atlas", section: "Engineering", chiefOfStaff: true, visibility: "everyone" });
     const forge = fakeBot({ id: "forge", name: "Forge", section: "Engineering", visibility: { people: ["theo@acme.com"] } });
     const echo = fakeBot({ id: "echo", name: "Echo", section: "Marketing", visibility: "admins" });
@@ -442,10 +405,7 @@ describe("cross-department visibility & SSE frame filtering", () => {
         kind: "departmentMeta",
         departmentMeta: {
           ...meta,
-          members: {
-            Engineering: normalizeDepartmentPeople([{ name: "Maya" }]),
-            Design: normalizeDepartmentPeople([{ name: "Alex" }]),
-          },
+          defaults: { Engineering: { approvalMode: "ask" }, Design: { approvalMode: "auto" } },
         },
       },
       { visible: engVisible, webhook: () => undefined, freshBot: () => undefined, freshGroup: () => undefined },
@@ -453,6 +413,6 @@ describe("cross-department visibility & SSE frame filtering", () => {
     );
     expect(frame?.kind).toBe("departmentMeta");
     const filteredMeta = frame?.departmentMeta as DepartmentMetaSnapshot | undefined;
-    expect(Object.keys(filteredMeta?.members ?? {})).toEqual(["Engineering"]);
+    expect(Object.keys(filteredMeta?.defaults ?? {}), "a department named only by its defaults is filtered too").toEqual(["Engineering"]);
   });
 });

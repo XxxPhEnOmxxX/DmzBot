@@ -16,11 +16,9 @@ import {
   filterDepartmentMeta,
   normalizeDepartmentBotDefaults,
   normalizeDepartmentCoordination,
-  normalizeDepartmentPeople,
   type DepartmentBotDefaults,
   type DepartmentCoordination,
   type DepartmentMetaSnapshot,
-  type DepartmentPerson,
   type DepartmentReach,
 } from "../shared/departments.ts";
 import { writeFileAtomic } from "./atomic.ts";
@@ -44,8 +42,6 @@ interface SectionContextFile {
   memoryKeys: Record<string, string>;
   /** Someone has set the department order, so a device's first offer of its own order no longer applies. */
   ordered?: true;
-  /** Human people assigned to each department (keyed by department name). */
-  members?: Record<string, DepartmentPerson[]>;
   /** Workspace-level inter-department coordination policy. */
   coordination?: DepartmentCoordination;
   /** Per-department defaults inherited by newly created bots (keyed by department name). */
@@ -53,13 +49,6 @@ interface SectionContextFile {
 }
 
 const sectionContextRecordSchema = z.object({ text: z.string(), updatedAt: z.number().finite() });
-const departmentPersonSchema = z.object({
-  id: z.string().min(1).max(200),
-  name: z.string().min(1).max(120),
-  email: z.string().max(200).optional(),
-  role: z.string().max(80).optional(),
-  lead: z.boolean().optional(),
-});
 const departmentCoordinationSchema = z.object({
   reach: z.enum(DEPARTMENT_REACHES as [DepartmentReach, ...DepartmentReach[]]).optional(),
   enabled: z.boolean(),
@@ -81,7 +70,6 @@ const sectionContextFileSchema = z.object({
   sections: z.array(z.string()).optional(),
   memoryKeys: z.record(z.string(), z.string().min(1)).optional(),
   ordered: z.literal(true).optional(),
-  members: z.record(z.string(), z.array(departmentPersonSchema)).optional(),
   coordination: departmentCoordinationSchema.optional(),
   defaults: z.record(z.string(), departmentBotDefaultsSchema).optional(),
   contexts: z.record(
@@ -118,13 +106,6 @@ function loadFile(forWrite = false): SectionContextFile {
     }
     const memoryKeys: Record<string, string> = Object.create(null);
     for (const [name, key] of Object.entries((input as { memoryKeys?: Record<string, string> }).memoryKeys ?? {})) memoryKeys[name] = key;
-    const members: Record<string, DepartmentPerson[]> = Object.create(null);
-    for (const [name, list] of Object.entries(candidate.data.members ?? {})) {
-      const key = sectionContextKey(name);
-      if (!key) continue;
-      const cleaned = normalizeDepartmentPeople(list);
-      if (cleaned.length > 0) members[key] = cleaned;
-    }
     const coordination = candidate.data.coordination
       ? normalizeDepartmentCoordination(candidate.data.coordination)
       : undefined;
@@ -139,13 +120,11 @@ function loadFile(forWrite = false): SectionContextFile {
       version: 1,
       memoryKeys,
       ...(candidate.data.ordered ? { ordered: true } : {}),
-      ...(Object.keys(members).length > 0 ? { members } : {}),
       ...(coordination ? { coordination } : {}),
       ...(Object.keys(defaults).length > 0 ? { defaults } : {}),
       sections: [...new Set([
         ...(candidate.data.sections ?? []),
         ...Object.keys(contexts),
-        ...Object.keys(members),
         ...Object.keys(defaults),
       ].map(sectionContextKey).filter(Boolean))],
       contexts,
@@ -226,12 +205,6 @@ export function changeEmptySection(name: string, nextName: string | null): void 
   const context = data.contexts[name];
   delete data.contexts[name];
   if (nextName !== null && context) data.contexts[nextName] = context;
-  if (data.members) {
-    const people = data.members[name];
-    delete data.members[name];
-    if (nextName !== null && people && people.length > 0) data.members[nextName] = people;
-    if (Object.keys(data.members).length === 0) delete data.members;
-  }
   if (data.defaults) {
     const entry = data.defaults[name];
     delete data.defaults[name];
@@ -282,42 +255,6 @@ export function writeSectionContext(section: string | null | undefined, text: st
   return data.contexts[key] ? { ...data.contexts[key] } : null;
 }
 
-/** People assigned to a department (empty array if none). */
-export function readDepartmentMembers(section?: string | null): DepartmentPerson[] {
-  const key = sectionContextKey(section);
-  if (!key) return [];
-  return [...(loadFile().members?.[key] ?? [])];
-}
-
-/** All department people keyed by department name. */
-export function readAllDepartmentMembers(): Record<string, DepartmentPerson[]> {
-  const file = loadFile();
-  const out: Record<string, DepartmentPerson[]> = {};
-  for (const [key, list] of Object.entries(file.members ?? {})) {
-    if (list.length > 0) out[key] = [...list];
-  }
-  return out;
-}
-
-/** Replaces the human people assigned to `section`, registering the department if needed. */
-export function writeDepartmentMembers(section: string, rawPeople: readonly Partial<DepartmentPerson>[]): DepartmentPerson[] {
-  const key = sectionContextKey(section);
-  if (!key) throw new Error("Department name is required");
-  const data = loadFile(true);
-  if (!data.sections.includes(key)) {
-    data.sections.push(key);
-    data.memoryKeys[key] = `team:${randomUUID()}`;
-  }
-  const cleaned = normalizeDepartmentPeople(rawPeople);
-  const members: Record<string, DepartmentPerson[]> = Object.assign(Object.create(null), data.members ?? {});
-  if (cleaned.length > 0) members[key] = cleaned;
-  else delete members[key];
-  if (Object.keys(members).length > 0) data.members = members;
-  else delete data.members;
-  saveFile(data);
-  return cleaned;
-}
-
 /** Reads the workspace's inter-department coordination policy. */
 export function readDepartmentCoordination(): DepartmentCoordination {
   const file = loadFile();
@@ -365,16 +302,11 @@ export function writeDepartmentDefaults(section: string, raw: Partial<Department
 /** Full department metadata snapshot, optionally filtered to a caller's visible sections. */
 export function readDepartmentMeta(visibleSections?: readonly string[]): DepartmentMetaSnapshot {
   const file = loadFile();
-  const members: Record<string, DepartmentPerson[]> = {};
-  for (const [key, list] of Object.entries(file.members ?? {})) {
-    if (list.length > 0) members[key] = [...list];
-  }
   const defaults: Record<string, DepartmentBotDefaults> = Object.create(null);
   for (const [key, entry] of Object.entries(file.defaults ?? {})) {
     defaults[key] = structuredClone(entry);
   }
   const snapshot: DepartmentMetaSnapshot = {
-    members,
     coordination: file.coordination
       ? normalizeDepartmentCoordination(file.coordination)
       : { ...DEFAULT_DEPARTMENT_COORDINATION },

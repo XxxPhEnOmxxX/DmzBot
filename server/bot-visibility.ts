@@ -732,7 +732,7 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
     case "departmentMeta": {
       const meta = payload.departmentMeta as DepartmentMetaSnapshot | undefined;
       if (!meta || typeof meta !== "object") return undefined;
-      const allNames = [...new Set([...Object.keys(meta.members ?? {}), ...(meta.coordination?.links ?? []).flat()])];
+      const allNames = [...new Set([...Object.keys(meta.defaults ?? {}), ...(meta.coordination?.links ?? []).flat()])];
       const shown = new Set(visible.sections(allNames));
       return { ...payload, departmentMeta: filterDepartmentMeta(meta, shown) };
     }

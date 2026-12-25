@@ -11,9 +11,9 @@ import { audienceOf, departmentHasExtraPeople, departmentLevel, departmentShares
 import { callRoute } from "./routes/call-route.ts";
 import { createSidebarSectionRoutes, type SidebarSectionRouteDeps } from "./routes/sidebar-sections.ts";
 import { createTeamContextRoutes } from "./routes/team-context.ts";
-import { ensureSections, readDepartmentMembers, readSectionContext, writeDepartmentMembers } from "./section-context.ts";
+import { ensureSections, readSectionContext } from "./section-context.ts";
 
-const MAYA = "maya@example.com", LEO = "leo@example.com", OUTSIDER = "sam@elsewhere.example";
+const MAYA = "maya@example.com", LEO = "leo@example.com";
 const RULE: DepartmentRule = { audience: audienceOf, level: departmentLevel, shares: departmentShares, extraPeople: departmentHasExtraPeople };
 /** A Team Cloud: every conversation here is the team's. */
 const TEAM = { of: () => "team" as const, person: null };
@@ -34,9 +34,8 @@ beforeEach(() => {
   ensureSections(["Sales", "Support"]);
 });
 
-describe("a department's saved people list", () => {
-  it("gives nobody a bot, a level, a room or a say over the department", () => {
-    writeDepartmentMembers("Sales", [{ name: "Maya Chen", email: MAYA, lead: true }]);
+describe("a department", () => {
+  it("gives nobody outside bots.manage a bot, a level, a room or a say over it", () => {
     const bots = [bot("closer")];
     const room: VisibilityGroup = { id: "sales", threadId: "t-sales", memberIds: ["closer"], section: "Sales", defaultKind: "department", audienceFloor: "admins" };
     const set = seen(bots, MAYA, [room]);
@@ -50,8 +49,7 @@ describe("a department's saved people list", () => {
   });
 });
 
-describe("changing a department's people and brief takes bots.manage", () => {
-  const broadcasts: string[] = [];
+describe("changing a department takes bots.manage", () => {
   const editable = new Set<string>(), moves: Array<[string, string[], string[]]> = [];
   const deps = (): SidebarSectionRouteDeps => ({
     store: { sections: ["Sales", "Support"], bot: () => undefined, updateTeamMembers: (section: string, add: string[], remove: string[]) => { moves.push([section, add, remove]); return { ok: true, bots: [] }; } } as unknown as SidebarSectionRouteDeps["store"],
@@ -62,21 +60,16 @@ describe("changing a department's people and brief takes bots.manage", () => {
     visibleFor: () => ({ everything: false, member: true, sections: () => ["Sales"] }),
     mayManage: mayManageDepartment,
     mayEditBot: (auth, botId) => auth.kind !== "session" || may(auth, "bots.manage") || editable.has(botId),
-    peopleChanged: (section) => { broadcasts.push(section); },
   });
   const put = (auth: RequestAuth, section: string, people: unknown[]) =>
     callRoute(createSidebarSectionRoutes(deps()), { method: "PUT", path: `/api/sidebar-sections/members?section=${section}`, auth, body: { people } });
 
   beforeEach(() => {
-    broadcasts.length = 0;
     moves.length = 0;
     editable.clear();
-    writeDepartmentMembers("Sales", [{ name: "Maya Chen", email: MAYA, lead: true }, { name: "Leo", email: LEO }]);
-    writeDepartmentMembers("Support", [{ name: "Leo", email: LEO }]);
   });
 
-  it("lets any signed-in person reach the two routes, whose handlers decide", () => {
-    expect(routeRule("PUT", "/api/sidebar-sections/members")).toBe("base");
+  it("lets any signed-in person reach the brief, whose handler decides", () => {
     expect(routeRule("PUT", "/api/section-context")).toBe("base");
     expect(routeRule("GET", "/api/section-context")).toBe("base");
     for (const [method, path] of [["PATCH", "/api/sidebar-sections"], ["DELETE", "/api/sidebar-sections"], ["PUT", "/api/sidebar-sections/coordination"],
@@ -85,26 +78,8 @@ describe("changing a department's people and brief takes bots.manage", () => {
     }
   });
 
-  it("saves an admin's change and tells who sees the department's bots", async () => {
-    const reply = await put(session(LEO, "admin"), "Sales", [{ name: "Maya Chen", email: MAYA, lead: true }]);
-    expect(reply.status).toBe(200);
-    expect(readDepartmentMembers("Sales").map((person) => person.email)).toEqual([MAYA]);
-    expect(broadcasts).toEqual(["Sales"]);
-  });
-
-  it("refuses a member, on the list as Lead or not, as a missing department is refused", async () => {
-    const before = readDepartmentMembers("Sales");
-    for (const who of [MAYA, LEO, OUTSIDER]) expect((await put(session(who), "Sales", [])).status).toBe(404);
-    expect(readDepartmentMembers("Sales")).toEqual(before);
-    expect(broadcasts).toEqual([]);
-  });
-
-  it("keeps every person through a save, with their titles", async () => {
-    writeDepartmentMembers("Sales", [{ name: "Priya (agency)" }, { name: "Sam", email: OUTSIDER, role: "Contractor" }]);
-    const reply = await put(session(LEO, "admin"), "Sales", [...readDepartmentMembers("Sales"), { name: "Leo", email: LEO }]);
-    expect(reply.status).toBe(200);
-    expect(readDepartmentMembers("Sales").map((person) => person.name)).toEqual(["Priya (agency)", "Sam", "Leo"]);
-    expect(readDepartmentMembers("Sales")[1]).toMatchObject({ email: OUTSIDER, role: "Contractor" });
+  it("has no people list to save any more, for an admin either", async () => {
+    expect((await put(session(LEO, "admin"), "Sales", [])).status).toBe(404);
   });
 
   it("lets only bots.manage move bots into and out of a department", async () => {
