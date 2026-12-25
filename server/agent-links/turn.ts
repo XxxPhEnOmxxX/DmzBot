@@ -3,6 +3,7 @@
 // Security invariant: its turns are confined as an outside request's are (server/bot-api-fence.ts) — the
 // bot's own instructions and common memory, no tool, app or person's data —, every request to approve is refused and
 // recorded, never a card, and only the final text goes back.
+import type { ActionClass } from "../../shared/action-class.ts";
 import type { AgentLink, LinkAbility, Released } from "../../shared/agent-link.ts";
 import { connectorCallFromFrame } from "../connector-verdict.ts";
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
@@ -60,6 +61,8 @@ export interface LinkTurnsDeps {
   now?(): number;
   /** What a person's own MEMORY.md with this bot holds now. */
   memoryOf?(botId: string, person: string): string | null;
+  /** Security: what the mandate of the automation behind this turn allows; null when no automation is behind it. */
+  originClasses?(threadId: string, generation: string): readonly ActionClass[] | null;
   /** Keeps on a request line of a link's conversation that its answer reached who asked. */
   markDelivered?(threadId: string, requestId: string): void;
 }
@@ -101,6 +104,12 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
     return person ? { person, released: link.released } : null;
   }
 
+  /** An automation reaches by a link only the classes its own mandate names too. */
+  const held = <T extends ActionClass>(threadId: string, generation: string, classes: readonly T[]): T[] => {
+    const origin = deps.originClasses?.(threadId, generation);
+    return origin ? classes.filter((cls) => origin.includes(cls)) : [...classes];
+  };
+
   function releases(threadId: string): { person: string; apps: LinkApp[]; writes?: LinkWrites } | null {
     const from = granting(threadId), apps = from ? appsReleased(from.released) : [];
     if (!from || !apps.length) return null;
@@ -135,7 +144,7 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
       const id = linkIdOf(turn.threadId);
       if (id === null) return undefined;
       const from = granting(turn.threadId);
-      return { subject: { kind: "link", id }, ...(from ? { responsible: from.person } : {}), classes: from ? classesReleased(from.released) : [] };
+      return { subject: { kind: "link", id }, ...(from ? { responsible: from.person } : {}), classes: from ? held(turn.threadId, turn.generation, classesReleased(from.released)) : [] };
     },
 
     /** What this conversation may read of the granting person's apps, judged now: only a link to their own agent, in
@@ -155,11 +164,12 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
 
     /** Why this frame may not go to the apps; null outside a link's conversation, or for a released read on the granting
      * person's own bridge. */
-    appRefusal(capability: { threadId: string; botId: string; connectorsFor?: string }, frame: unknown): string | null {
+    appRefusal(capability: { threadId: string; botId: string; generation: string; connectorsFor?: string }, frame: unknown): string | null {
       if (linkIdOf(capability.threadId) === null) return null;
       const released = releases(capability.threadId);
       const own = released && released.person === capability.connectorsFor ? released : null;
-      const refusal = relayRefusal(frame, own?.apps ?? [], own?.writes);
+      const writes = own?.writes && { ...own.writes, classes: held(capability.threadId, capability.generation, own.writes.classes) };
+      const refusal = relayRefusal(frame, own?.apps ?? [], writes);
       const call = refusal ? connectorCallFromFrame(frame) : null;
       if (call && call.kind !== "passthrough") {
         const tool = call.kind === "tools" ? call.names.join(", ").slice(0, 240) : call.invoked;

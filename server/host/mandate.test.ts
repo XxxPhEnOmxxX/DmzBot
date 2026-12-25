@@ -437,6 +437,15 @@ describe("the named extension points", () => {
 });
 
 describe("asking another agent through a link (2026-12-13-14 L8)", () => {
+  it("says what the automation behind a turn may use, which is what its link requests are held to", () => {
+    const { mandates, blocked } = setup();
+    mandates.give("r1", mandate({ classes: ["write"] }), marcos);
+    expect(mandates.originClasses("t1", "auto")).toEqual(["write"]);
+    expect(mandates.originClasses("t1", "chat")).toBeNull();
+    blocked.add("r1");
+    expect(mandates.originClasses("t1", "auto")).toEqual(["write"]);
+  });
+
   const stock = { id: "stock", name: "Stock" };
   const asks = (mayAsk: Mandate["mayAsk"]) => mandate({ mayAsk });
 

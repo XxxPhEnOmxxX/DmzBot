@@ -495,6 +495,14 @@ export function createMandate(deps: MandateDeps) {
       for (const one of pendings.all()) if (one.page && (one.state === "refused" || one.state === "expired")) settle(one.page, one.responsible, false);
     },
     registerLinkSource(source: LinkSource): void { linkOf = source; },
+
+    /** The classes the automation behind this turn may use; null when no automation is behind it. */
+    originClasses(threadId: string, generation: string): readonly ActionClass[] | null {
+      if (!deps.turns.byAutomation(threadId, generation)) return null;
+      const id = deps.turns.automationOf(threadId, generation);
+      const item = id === undefined ? undefined : deps.authority.item(id);
+      return item && !deps.confined(item.id) ? current(item).classes : [];
+    },
   };
 }
 

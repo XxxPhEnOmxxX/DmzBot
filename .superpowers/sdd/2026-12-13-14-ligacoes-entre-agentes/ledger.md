@@ -108,3 +108,9 @@
 
 - `server/host/agent-link-folder.ts`: pasta nova e vazia `link-turn-<id>` dentro da pasta privada da conversa da ligação, feita antes do motor começar (`linkTurns.openFolder`), lida por `linkTurns.folder`, apagada no fim do turno (`turn.completed`), na abertura do turno seguinte e, as sobras, quando o servidor sobe.
 - Ainda não muda o que o turno pode fazer: nada escreve nela sem pedir.
+
+## L8 — automação pede por ligação (exec-m2, 2026-12-25)
+
+- `server/host/peer-asks.ts`, `server/agent-links/reach.ts`, `server/host/mandate.ts` (`askPeer`, `mayAsk`), tela e ferramenta com "pode pedir a".
+- Corte pelo mandato da origem: `originClasses` no mandato, usado em `server/agent-links/turn.ts` (`mandateSource` e `appRefusal`). Vermelho: `agent-links-apps.e2e` com mandato sem classes deixava rascunho e envio passarem.
+- Quem acrescentar classe de gravação por ligação passa as classes por `held` antes de usá-las.
