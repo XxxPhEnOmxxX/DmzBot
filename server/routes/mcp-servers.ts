@@ -171,7 +171,7 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
         }
       } catch (error) {
         if (error instanceof McpSignInError) return json(res, error.status, { error: error.message });
-        if (error instanceof McpOAuthError) return json(res, 400, { error: error.message, code: error.code });
+        if (error instanceof McpOAuthError) return json(res, 400, { error: error.message, code: error.code, ...userErrorFields(error) });
         if (method === "POST" && !flowId) return json(res, 502, { error: error instanceof Error ? error.message : "Sign-in could not start." });
         throw error;
       }

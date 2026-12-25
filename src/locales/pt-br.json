@@ -8756,6 +8756,8 @@
   "serverError.addresses.exists": "Este endereço já está na lista.",
   "serverError.addresses.missing": "Este endereço não está mais na lista.",
   "serverError.addresses.tooMany": "A lista está cheia. Remova um endereço antes.",
+  "serverError.addresses.mcpSignInElsewhere": "O login deste servidor fica em outro endereço interno, que o login ainda não alcança. Use uma chave ou um token no lugar.",
+  "serverError.addresses.mcpNotReleased": "Este endereço fica nesta máquina ou numa rede privada, que continua fechada até quem administra o acesso dos agentes à internet liberá-lo em Configurações → Segurança → Endereços internos liberados, em Servidores MCP.",
   "serverError.postiz.keyAlone": "Cole só a chave de API do Postiz.",
   "serverError.postiz.addressAsText": "Envie o endereço do Postiz como texto.",
   "serverError.secret.localService": "Um serviço local não pode inserir uma credencial. Insira pelo DmzBot.",
