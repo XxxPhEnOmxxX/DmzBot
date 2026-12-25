@@ -426,7 +426,7 @@ export function createShareHost(deps: ShareHostDeps) {
     personalNames([...(deps.personNames?.() ?? []), ...more], credit);
 
   function build(target: TemplateExport, routines: readonly Routine[], names: readonly string[], person?: string) {
-    const group = target.scope === "department" && target.unit !== undefined ? deps.group?.(target.unit, person) : undefined;
+    const group = target.scope !== "bot" && target.unit !== undefined ? deps.group?.(target.unit, person) : undefined;
     const bots = target.scope === "bot"
       ? [{ ...target.bot, section: undefined, chiefOfStaff: false }]
       : teamBots(target, group?.coordinator);
