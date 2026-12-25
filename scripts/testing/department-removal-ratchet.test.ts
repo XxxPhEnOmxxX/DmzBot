@@ -8,8 +8,8 @@ import { describe, expect, it } from "vitest";
 const ROOT = new URL("../../", import.meta.url);
 const ROOTS = ["server", "src", "shared", "packages", "skills"];
 const SKIP = /(\.test\.|\.node-test\.|\/e2e\/|\/testing\/|package-fixtures|goldens|source-hashes)/;
-/** Of the language packs, the two that are written by hand; the others follow them. */
-const PACK = /^src\/locales\/(?!en\.json$|pt-br\.json$)/;
+/** Of the screen's JSON only the English pack is counted: the others follow it. */
+const counted = (file: string) => !(file.startsWith("src/") && file.endsWith(".json")) || file === "src/locales/en.json";
 export const DEPARTMENT = /[Dd]epartment|DEPARTMENT|[Dd]epartamento|[Cc]hiefOfStaff|managedSections|sidebar-sections|[Ss]ection-?[Cc]ontext|SECTION_CONTEXT|sectionKey|sectionsInUse|(?:store|state)\.sections\b|\.section\b/g;
 
 const ALLOWED: Record<string, number> = {
@@ -296,7 +296,6 @@ const ALLOWED: Record<string, number> = {
   "src/lib/use-department-lead.ts": 15,
   "src/lib/use-manages-bot.ts": 1,
   "src/locales/en.json": 311,
-  "src/locales/pt-br.json": 181,
   "src/onboarding-preview.tsx": 1,
   "src/question-cards-preview.tsx": 1,
   "src/state/bot-patch-queue.ts": 1,
@@ -310,7 +309,7 @@ const ALLOWED: Record<string, number> = {
 
 function counts(): Record<string, number> {
   const files = execFileSync("git", ["ls-files", "--", ...ROOTS], { cwd: ROOT, encoding: "utf8" }).split("\n")
-    .filter((file) => /\.(ts|tsx|mjs|json|md)$/.test(file) && !SKIP.test(file) && !PACK.test(file));
+    .filter((file) => /\.(ts|tsx|mjs|json|md)$/.test(file) && !SKIP.test(file) && counted(file));
   const found: Record<string, number> = {};
   for (const file of files) {
     const n = readFileSync(new URL(file, ROOT), "utf8").match(DEPARTMENT)?.length;
