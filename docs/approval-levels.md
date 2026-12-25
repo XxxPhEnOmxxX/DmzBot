@@ -184,9 +184,22 @@ DmzBot adds no review card of its own at any level: a bot's profile,
 working folder, model, skill, team setup and team memory changes apply at
 once and leave a one-line receipt with Undo, so the bot continues in the same
 turn. Routine requests keep their own rule until Triggers v2 replaces them,
-and on My Cloud a turn a guest or a webhook drove still waits for the owner. Invalid input, unavailable services, or failed
+and on My Cloud a turn a guest or a webhook drove still waits for the owner. A conversation that read
+content from outside is the exception below. Invalid input, unavailable services, or failed
 writes return errors, not a request to approve again. An expired native
 permission request is not turned into another Allow/Deny card.
+
+**A conversation that read content from outside** (e-mail, a page, a file, a
+connected app, a custom MCP server, an outside event) keeps a mark until Start
+fresh ([ADR 0022](architecture/decisions/0022-conteudo-de-fora.md)). While a
+person is asking there, anything that sends, saves, deletes or gives access
+waits for that person's yes on a card at every level, Full access included, and
+publishing and messages follow the bot's Sending on your behalf rule: Send
+without asking still sends. Importing a skill from outside always waits for the
+card. Changing only your own background does not
+([ADR 0030](architecture/decisions/0030-aparencia-da-propria-pessoa.md)). Calls
+to a custom MCP server pass through this door on API models; the CLI engines do
+not yet, and what an engine runs natively never does.
 
 Work a bot hands on from a person's own request runs in the bot's level like
 any other turn. A turn a routine, a webhook, an app event, a channel or an agent
@@ -195,7 +208,9 @@ shows an approval card. What it may send, save, delete or give access to, and
 whether it may run commands and change files, is decided beforehand by that
 automation's mandate ([ADR 0021](architecture/decisions/0021-mandato-das-automacoes.md)),
 which only narrows what its responsible may do. With no mandate it reads and
-replies. Refusing the engine's own commands depends on the engine asking for
+replies. Where the mandate says to wait, the run waits for its responsible and
+no card is shown. Such a turn runs at Ask when the server has to see each
+request (commands and files refused, or a custom MCP server mounted). Refusing the engine's own commands depends on the engine asking for
 permission; Antigravity does not ask.
 
 ### Approvals relayed by another bot, a webhook or an outside page
