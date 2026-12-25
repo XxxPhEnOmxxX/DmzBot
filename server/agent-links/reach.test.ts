@@ -105,11 +105,6 @@ describe("with no link that applies, the door answers exactly as before", () => 
     setDepartmentWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", ruleRefusal: () => null, reach: () => "closed" });
     expect(answers(door({ bridge: false }))).toEqual(answers(personal({ bridge: false })));
   });
-
-  it("and a teammate on another server is no bot here, so no link names it", () => {
-    const remote = link({ from: { kind: "bot", id: "sales" }, to: { kind: "external", id: "remote-1" }, grantedBy: "gina" });
-    expect(answers(door({ links: [remote] }))).toEqual(answers(personal()));
-  });
 });
 
 const wider = (reach: Door, from: RosterMember, threadId: string) => ({

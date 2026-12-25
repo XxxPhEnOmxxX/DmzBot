@@ -27,7 +27,6 @@ vi.mock("../../SkillsSection", () => ({ SkillsSection: marker("skills") }));
 vi.mock("../../TeammateSkillsSettings", () => ({ TeammateSkillsSettings: () => null }));
 vi.mock("../../ProfileSettings", () => ({ ProfileFields: () => null }));
 vi.mock("../../AwayEmailsSetting", () => ({ AwayEmailsSetting: () => null }));
-vi.mock("../../RemoteTeammatesSettings", () => ({ RemoteTeammatesSettings: () => null }));
 vi.mock("../CapabilityProfilesSettings", () => ({ CapabilityProfilesSettings: () => null }));
 vi.mock("../AdvancedSection", () => ({
   AdvancedSection: ({ children }: { children: React.ReactNode }) => children,

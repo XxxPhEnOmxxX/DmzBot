@@ -30,7 +30,6 @@ describe("what the link rules learn from the server", () => {
     expect(facts.personActive("nobody")).toBe(false);
     expect(facts.isAdmin("gina")).toBe(true);
     expect(facts.isAdmin("ana")).toBe(false);
-    expect(facts.managesExternals("gina")).toBe(true);
   });
 
   it("knows whose own agent a bot is, by address or by key", () => {

@@ -19,7 +19,7 @@ export const mandateSchema = z.strictObject({
   overrides: z.array(z.strictObject({ tool: id, server: id.optional(), cls: z.union([classSchema, z.literal("read")]) })).optional(),
   /** Extension point of the agent network (ADR 0023): whom it may ask through a link. Read by `askPeer` once 2026-12-13-14 L8
    * arrives. Public pages (ADR 0026, proposed) add their field beside it. */
-  mayAsk: z.array(z.strictObject({ kind: z.enum(["bot", "group", "external"]), id })).optional(),
+  mayAsk: z.array(z.strictObject({ kind: z.enum(["bot", "group"]), id })).optional(),
 });
 export type Mandate = z.infer<typeof mandateSchema>;
 export type Peer = NonNullable<Mandate["mayAsk"]>[number];

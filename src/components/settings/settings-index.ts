@@ -218,7 +218,6 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
     id: "capability-profiles", page: "bots", anchor: "capability-profiles", labelKey: "settings.capabilityProfiles.title", when: byPermission("bots.manage"),
     synonyms: ["capability profile", "capabilities", "tools off", "customer support", "data analyst", "apply to several bots"],
   } satisfies SettingsIndexEntry] : []),
-  { id: "remote-teammates", page: "bots", anchor: "remote-teammates", labelKey: "settings.remoteTeammates.title", advanced: true, when: byPermission("connectors.manage"), synonyms: ["other servers", "remote", "another server", "bot api key", "teammates"] },
   { id: "limits", page: "bots", anchor: "limits", labelKey: "settings.simple.more.limits", advanced: true, when: (ctx) => server(ctx) || ctx.can("connectors.manage") || ctx.can("providers.manage"), synonyms: ["group turns", "timeout", "tool time limit", "parallel threads", "concurrency", "keep warm"] },
   { id: "parallel", page: "bots", anchor: "parallel", labelKey: "settings.threads.title", sectionKey: "settings.simple.more.limits", advanced: true, when: server, synonyms: ["parallel", "threads", "concurrency"] },
   { id: "group-turns", page: "bots", anchor: "group-turns", labelKey: "settings.roomTurns.title", sectionKey: "settings.simple.more.limits", advanced: true, when: server, synonyms: ["group", "turns"] },

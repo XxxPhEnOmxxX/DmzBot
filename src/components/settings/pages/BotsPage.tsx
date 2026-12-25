@@ -2,7 +2,6 @@ import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 import { useCan } from "@/lib/use-permission";
 import { useStoreSelector } from "@/state/store-select";
-import { AdminOnly } from "../../AdminOnly";
 import { ExperimentalFeaturesRow, NewBotEffortRow } from "../../AppSettingsRows";
 import { AwayEmailsSetting } from "../../AwayEmailsSetting";
 import { PausedBotsButton } from "../../AwakeBotsPicker";
@@ -10,7 +9,6 @@ import { CacheKeepWarmSettings } from "../../CacheKeepWarmSettings";
 import { McpCallTimeoutSettings } from "../../McpCallTimeoutSettings";
 import { DefaultBotSettings } from "../../NewBotDialog";
 import { ProfileFields } from "../../ProfileSettings";
-import { RemoteTeammatesSettings } from "../../RemoteTeammatesSettings";
 import { RoomTurnTimeoutSettings } from "../../RoomTurnTimeoutSettings";
 import { Card, SettingRow, SettingsGroup, SettingsRows } from "../../SettingsPrimitives";
 import { SkillsSection } from "../../SkillsSection";
@@ -36,7 +34,6 @@ export function BotsPage() {
       <SettingsRows><NewBotEffortRow /><DefaultBotSettings simple /></SettingsRows>
     </SettingsGroup></AdvancedPagePart>}
     <AdvancedPagePart anchor="capability-profiles"><CapabilityProfilesSettings /></AdvancedPagePart>
-    {<AdvancedSection anchor="remote-teammates"><AdminOnly permission="connectors.manage"><RemoteTeammatesSettings /></AdminOnly></AdvancedSection>}
     {(server || connectors || providers) && <AdvancedSection anchor="limits" also={["parallel", "group-turns", "tool-time", "keep-warm", "teammate-skills"]}><SettingsGroup label={t("settings.simple.more.limits")} block="limits">
       <SettingsRows selectWidth={160}>
         {server && <div data-settings-block="group-turns" className="contents"><RoomTurnTimeoutSettings /></div>}
