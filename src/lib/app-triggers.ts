@@ -78,6 +78,8 @@ export interface AppTriggerDraft {
   filter?: AppTriggerFilter;
   config?: Record<string, unknown>;
   sameConversation?: boolean;
+  /** False: saved off, to be turned on once its mandate is chosen. */
+  enabled?: boolean;
 }
 
 const put = (trigger: AppTrigger) => applyAppTriggerFrame({ kind: "app-trigger", botId: trigger.botId, trigger });

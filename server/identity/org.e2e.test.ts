@@ -155,7 +155,7 @@ describe("groups on the server", () => {
     expect((await server.answer("POST", `/api/routines/${(made.body.routine as { id: string }).id}/run`, owner)).status).toBe(201);
     const turn = await launched("GROUPS now");
     const answer = await propose(turn, bot, { op: "create_group", name: "Rotina" });
-    expect(answer, JSON.stringify(answer.body)).toMatchObject({ status: 403 });
+    expect(answer, JSON.stringify(answer.body)).toMatchObject({ status: 409 }); // no mandate: refused at the door
     await settle(turn);
     expect((await units(owner)).map((unit) => unit.name)).toEqual(["Sul"]);
     expect((await messages(owner, turn.threadId)).some((message) => message.card?.orgRequest)).toBe(false);

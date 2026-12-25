@@ -41,8 +41,10 @@ export function linksOfBot(links: readonly LinkView[], bot: { id: string }, ownA
   return links.filter((link) => link.side === "mine" && (at(link.from) || at(link.to)));
 }
 
+const GROUP = { people: "agentLinks.group", "bots-coordinator": "agentLinks.groupCoordinator", "bots-all": "agentLinks.groupAllBots" } as const;
+
 export const endName = (end: LinkViewEnd): string =>
-  end.kind === "group" ? t("agentLinks.group", { name: end.name }) : end.kind === "person" && end.mine ? t("agentLinks.you") : end.name;
+  end.kind === "group" ? t(GROUP[end.scope ?? "people"], { name: end.name }) : end.kind === "person" && end.mine ? t("agentLinks.you") : end.name;
 
 export function standingWords({ standing }: LinkView): string {
   if (standing.status === "pending") return t(standing.reason === "awaiting-admin" ? "agentLinks.standing.awaitingAdmin" : "agentLinks.standing.awaitingGrant");

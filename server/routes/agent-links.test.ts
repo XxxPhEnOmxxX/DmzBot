@@ -14,6 +14,9 @@ function setup() {
   const handler = createAgentLinkRoutes({
     views: async (auth) => { asked.push(auth.kind); return auth.kind === "session" && auth.session.email === "ana@example.test" ? LINKS : null; },
     act: (_auth, id, action) => { done.push([id, action]); return id === "l1"; },
+    limit: (_auth, id, change) => { done.push([id, change]); return id === "l1"; },
+    create: (_auth, input) => { done.push(input); return input.toGroup === "taken" ? "exists" : input.toGroup === "stocking" ? "ok" : "forbidden"; },
+    exchange: (_auth, id) => (id === "l1" ? [{ at: 1, request: "how many?" }] : null),
     settings: (_auth, change) => { done.push(change); return true; },
   });
   const call = async (method: string, path: string, auth: RequestAuth, body: unknown = {}, type = "application/json") => {
@@ -41,14 +44,52 @@ describe("the links between agents, for the web", () => {
     expect(await call("GET", "/api/agent-links", session("stranger@example.test"))).toMatchObject({ status: 403 });
   });
 
-  // Combining links between agents is the agent's, by conversation (ADR 0023, Q793): no route creates or changes one.
-  it("has no way to invite, accept, approve or change a link", async () => {
-    const { call } = setup();
+  // Which link each action may touch is the host's (view.ts `webActions`): between people's agents it is none (Q793).
+  it("has no other way to touch a link", async () => {
+    const { call, done } = setup();
     const ana = session("ana@example.test");
-    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) expect(await call(method, "/api/agent-links", ana)).toMatchObject({ status: 405 });
-    for (const path of ["/api/agent-links/l1", "/api/agent-links/l1/accept", "/api/agent-links/l1/approve", "/api/agent-links/l1/invite", "/api/agent-links/l1/limit"]) {
+    for (const method of ["PUT", "PATCH", "DELETE"]) expect(await call(method, "/api/agent-links", ana)).toMatchObject({ status: 405 });
+    for (const path of ["/api/agent-links/l1", "/api/agent-links/l1/invite", "/api/agent-links/l1/refuse", "/api/agent-links/l1/use"]) {
       for (const method of ["POST", "PUT", "PATCH", "DELETE"]) expect(await call(method, path, ana)).toBe(PASS);
     }
+    expect(done).toEqual([]);
+  });
+
+  it("accepts, approves and limits through the same refusal as the rest", async () => {
+    const { call, done } = setup();
+    const ana = session("ana@example.test");
+    for (const action of ["accept", "approve"]) expect(await call("POST", `/api/agent-links/l1/${action}`, ana)).toEqual({ status: 200, body: { ok: true } });
+    expect(await call("POST", "/api/agent-links/l1/limit", ana, { can: ["ask"], rounds: 2, days: 30 })).toEqual({ status: 200, body: { ok: true } });
+    expect(await call("POST", "/api/agent-links/l2/limit", ana, { rounds: 2 })).toMatchObject({ status: 403 });
+    for (const bad of [{}, { rounds: 0 }, { rounds: 101 }, { days: 0 }, { can: [] }, { rounds: 2, use: ["gmail"] }]) {
+      expect(await call("POST", "/api/agent-links/l1/limit", ana, bad)).toMatchObject({ status: 400 });
+    }
+    expect(done).toEqual([["l1", "accept"], ["l1", "approve"], ["l1", { can: ["ask"], rounds: 2, days: 30 }], ["l2", { rounds: 2 }]]);
+    expect(await call("POST", "/api/agent-links/l1/limit", ana, { rounds: 2 }, "text/plain")).toMatchObject({ status: 415 });
+  });
+
+  it("combines two groups, naming only the groups and what may be asked", async () => {
+    const { call, done } = setup();
+    const ana = session("ana@example.test");
+    const input = { fromGroup: "buying", toGroup: "stocking", allBots: true, can: ["ask", "work"] };
+    expect(await call("POST", "/api/agent-links", ana, input)).toEqual({ status: 200, body: { ok: true } });
+    expect(await call("POST", "/api/agent-links", ana, { fromGroup: "buying", toGroup: "taken" })).toMatchObject({ status: 409 });
+    expect(await call("POST", "/api/agent-links", ana, { fromGroup: "buying", toGroup: "other" })).toMatchObject({ status: 403 });
+    for (const bad of [{}, { fromGroup: "buying" }, { from: { kind: "person", id: "ana" }, to: { kind: "person", id: "bruno" } }, { ...input, fromPerson: "ana" }]) {
+      expect(await call("POST", "/api/agent-links", ana, bad)).toMatchObject({ status: 400 });
+    }
+    expect(done).toHaveLength(3);
+  });
+
+  it("gives what was asked and answered, and one refusal for everyone and everything else", async () => {
+    const { call } = setup();
+    const ana = session("ana@example.test");
+    expect(await call("GET", "/api/agent-links/l1/exchange", ana)).toEqual({ status: 200, body: { entries: [{ at: 1, request: "how many?" }] } });
+    const refused = await call("GET", "/api/agent-links/l2/exchange", ana);
+    expect(refused).toEqual({ status: 403, body: { error: "forbidden" } });
+    expect(await call("GET", "/api/agent-links/nothing-there/exchange", ana)).toEqual(refused);
+    expect(await call("GET", "/api/agent-links/l1/exchange", session("ana@example.test", { scopes: [] }))).toMatchObject({ status: 403 });
+    expect(await call("POST", "/api/agent-links/l1/exchange", ana)).toMatchObject({ status: 405 });
   });
 
   it("pauses, resumes and undoes where the server says the viewer may, and refuses the rest alike", async () => {

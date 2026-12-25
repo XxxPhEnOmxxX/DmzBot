@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { INTERNAL_ROUTES } from "../identity/internal-route-permissions.ts";
+import { describesDoor } from "../mandate-gate.ts";
 import { createHeldActions, describesCall, HELD_ROUTES } from "./held-actions.ts";
 
 type Row = { id: string; card?: Record<string, any> };
@@ -123,7 +124,9 @@ describe("held actions", () => {
       .flatMap((block) => (/\breadBody\(req\b/.test(block.split("\n").slice(0, 8).join("\n")) ? [block.slice(0, block.indexOf('"'))] : []));
     expect(own.sort()).toEqual(["/api/internal/hook"]);
     expect(own.filter(describesCall)).toEqual([]);
+    expect(own.filter(describesDoor)).toEqual([]);
     expect(index).toContain('method === "POST" && describesCall(path) ? heldActions.check(');
+    expect(index).toContain('method === "POST" && describesDoor(path) ? mandateGate.route(');
   });
 
   it("names every internal route a turn can POST to", () => {
