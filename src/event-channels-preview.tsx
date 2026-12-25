@@ -20,7 +20,7 @@ const base: ChannelView = {
 const quiet = { refused: null, missed: null, last: null, day: { woke: 0, wouldWake: 0, ignored: 0, held: 0, heldWhy: null } } as const;
 const channels: ChannelView[] = [
   base,
-  { ...base, ...quiet, id: "watching", name: "Alertas do monitoramento", state: "watching", wasOn: false, slots: [{ slot: "north", bots: ["ana"] }, { slot: "south", team: "t", name: "Suporte" }], last: { at: now - 3 * HOUR, effect: "would-wake", why: null } },
+  { ...base, ...quiet, id: "watching", name: "Alertas do monitoramento", state: "watching", wasOn: false, slots: [{ slot: "north", bots: ["ana"] }, { slot: "south", unit: "t", name: "Suporte" }], last: { at: now - 3 * HOUR, effect: "would-wake", why: null } },
   { ...base, ...quiet, id: "collecting", name: "Formulários do site", state: "draft", wasOn: false, collecting: true, sample: { since: now - 2 * HOUR, events: 7 } },
   { ...base, ...quiet, id: "draft", name: "Contratos", state: "draft", wasOn: false, slots: [{ slot: "main" }] },
   { ...base, ...quiet, id: "unlogged", name: "Visitas", log: false, day: null },

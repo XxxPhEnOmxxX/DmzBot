@@ -70,13 +70,12 @@ it("retains empty teams, moves existing bots, and keeps legacy imports additive 
         { key: "writer", name: "Fixture writer", appearance: { color: "purple" } },
       ] },
     }, 201);
-    expect(imported.bots[0].section).toBe("Launch 2");
+    expect(imported.bots[0].section, "an import makes no department").toBeUndefined();
     expect(imported.bots[0].id).not.toBe(a.id);
     expect((await api("/api/section-context?section=Launch")).text).toBe("Finish research before engineering.");
     expect(await messages()).toEqual(transcript);
 
     await api(`/api/bots/${imported.bots[0].id}`, "PATCH", { hidden: true });
-    await api("/api/sidebar-sections?section=Launch%202", "DELETE");
     expect((await api("/api/bots?messages=0")).bots.find((bot: any) => bot.id === imported.bots[0].id)).toMatchObject({ hidden: true });
     expect((await api("/api/bots?messages=0")).bots.find((bot: any) => bot.id === imported.bots[0].id).section).toBeUndefined();
     expect(await messages()).toEqual(transcript);
