@@ -228,7 +228,7 @@ export function LiveCallSettings({ bot, onClose }: { bot?: Pick<Bot, "id" | "nam
       )}
       {/* Keyed by provider and endpoint: a key typed for one is never saved for another. */}
       {changingKey && <LiveKeySetup key={liveKeyFormKey(config?.live)} compact locked={providerSaving} onSaving={setKeySaving} onSaved={() => setChangingKey(false)} />}
-      <div className="text-[12px] text-ink-tertiary">{liveDisclosure({ cloudHome: config?.cloudHome === true, azure, custom, fish, gemini, elevenlabs })} {t(copy.cost)}</div>
+      <div className="text-[12px] text-ink-tertiary">{liveDisclosure({ azure, custom, fish, gemini, elevenlabs })} {t(copy.cost)}</div>
       </>}
       {error && <div className="text-[12px] text-danger">{error}</div>}
     </div>

@@ -15,26 +15,19 @@ const JUMPS: Record<NonNullable<SettingsIndexEntry["jump"]>, string> = {
 /** Pages shown under the place's own name, the account's or the app's, rather than a label of their own. */
 const IDENTITY_PAGE: Partial<Record<SettingsPage["id"], string>> = { overview: "(the place's own name, at the top)" };
 
-/** Where a page or row shows when it is not on every place: on this computer's own page in the desktop app, on another
- * place's page there, or in a browser; else the one kind of place that has it. */
+/** Where a page or row shows when it is not on every place: the one kind of place that has it. */
 // The pages of who runs the server: a person who holds none of these permissions does not have them.
 const RUNS_THE_SERVER: ReadonlySet<string> = new Set(["people.manage", "profiles.manage", "security.manage", "agents.network", "audit.view"]);
 const can: SettingsContext["can"] = (permission) => !RUNS_THE_SERVER.has(permission);
-const SEEN = { here: { can, storage: true }, elsewhere: { can, storage: true, here: false }, browser: { can, storage: true, desktop: false, here: false, home: false, cloud: true } } satisfies Record<string, Partial<SettingsContext>>;
-const SEEN_ON: Record<string, string> = {
-  here: "the desktop app, on this computer's own page", "here,elsewhere": "the desktop app", "elsewhere,browser": "a Cloud's or server's own page", browser: "DmzBot in a browser",
-};
+const SEEN: Partial<SettingsContext> = { can, storage: true };
 const KINDS: ReadonlyArray<{ only: string; ctx: Partial<SettingsContext> }> = [
-  { only: "a self-hosted server's Settings, for admins", ctx: { desktop: false, here: false, home: false } },
-  { only: "a company's managed DmzBot", ctx: { organization: true } },
+  { only: "a self-hosted server's Settings, for admins", ctx: {} },
   { only: "a place with the skills library on", ctx: { skills: true } },
   { only: "a server that manages installations", ctx: { installations: true } },
 ];
 
 function onlyOn(shows: (ctx: SettingsContext) => boolean): string | undefined {
-  const seen = (Object.keys(SEEN) as Array<keyof typeof SEEN>).filter((name) => shows(fullContext(SEEN[name])));
-  if (seen.length === 3) return undefined;
-  if (seen.length) return SEEN_ON[seen.join(",")] ?? undefined;
+  if (shows(fullContext(SEEN))) return undefined;
   return KINDS.find(({ ctx }) => shows(fullContext(ctx)))?.only;
 }
 

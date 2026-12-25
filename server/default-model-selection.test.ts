@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { EngineAccess, ModelCatalog, ModelSelection, ProviderSnapshot } from "./contracts.ts";
 import { readyToRun, selectDefaultModelSelection, withInstanceConfig, withNewBotEffort, type SelectableInstance } from "./default-model-selection.ts";
-import { ManagedDesktopPolicy } from "./managed-policy.ts";
 
 const codex = {
   instanceId: "codex",
@@ -210,64 +209,8 @@ describe("new bot default: one ranking with the welcome, tested AIs first", () =
   });
 });
 
-describe("new bot default model selection while enrolled in an organisation", () => {
-  const signedOut = { ...claude, instanceId: "personal-claude", snapshot: { state: "available", authenticated: false } satisfies ProviderSnapshot };
-  const companyClaude = { ...claude, instanceId: "company.fixture.anthropic", models: { default: "company-claude", options: [{ id: "company-claude", label: "Company" }] } };
-  const companyRouter = {
-    instanceId: "company.fixture.openrouter", driverKind: "openai-compat",
-    snapshot: { state: "available", authenticated: true } satisfies ProviderSnapshot,
-    models: { default: "company/router", options: [{ id: "company/router", label: "Router" }] },
-  };
-  const company = (instanceId: string) => instanceId.startsWith("company.");
-
-  it("picks a Company model that can run over an installed but signed-out personal Claude", () => {
-    expect(selectDefaultModelSelection([signedOut, companyClaude], undefined, { company }))
-      .toEqual({ instanceId: "company.fixture.anthropic", model: "company-claude" });
-    expect(selectDefaultModelSelection([signedOut, companyRouter, companyClaude], undefined, { company }))
-      .toEqual({ instanceId: "company.fixture.anthropic", model: "company-claude" });
-    expect(selectDefaultModelSelection([signedOut, companyRouter], undefined, { company }))
-      .toEqual({ instanceId: "company.fixture.openrouter", model: "company/router" });
-  });
-
-  it("keeps a signed-in personal engine, so billing stays the person's choice", () => {
-    expect(selectDefaultModelSelection([companyClaude, claude], undefined, { company }))
-      .toEqual({ instanceId: "claude", model: "claude-default" });
-    expect(selectDefaultModelSelection([signedOut, companyClaude, codex], undefined, { company }))
-      .toEqual({ instanceId: "codex", model: "codex-default" });
-  });
-
-  it("falls back to today's choice when nothing can run yet", () => {
-    const companyMissingCli = { ...companyClaude, snapshot: { state: "unavailable", reason: "claude CLI not found" } satisfies ProviderSnapshot };
-    expect(selectDefaultModelSelection([signedOut, companyMissingCli], undefined, { company }))
-      .toEqual({ instanceId: "personal-claude", model: "claude-default" });
-  });
-
-  it("is the same choice as without an enrolment when no Company model exists", () => {
-    for (const instances of [[signedOut, codex], [codex, signedOut], [codex], [signedOut], []]) {
-      expect(selectDefaultModelSelection(instances, undefined, {})).toEqual(selectDefaultModelSelection(instances));
-      expect(selectDefaultModelSelection(instances, undefined, { company, refusal: () => undefined })).toEqual(selectDefaultModelSelection(instances));
-    }
-    expect(selectDefaultModelSelection([codex, signedOut], undefined, { company })).toEqual({ instanceId: "codex", model: "codex-default" });
-  });
-
-  it("never picks an engine the organisation's policy refuses", () => {
-    // companyModelsOnly: every personal instance is refused.
-    const companyOnly = (instance: { instanceId: string }) => company(instance.instanceId) ? undefined : "Fixture Company allows only company models on this computer.";
-    expect(selectDefaultModelSelection([claude, codex, companyRouter], undefined, { company, refusal: companyOnly }))
-      .toEqual({ instanceId: "company.fixture.openrouter", model: "company/router" });
-    expect(selectDefaultModelSelection([claude, codex], undefined, { company, refusal: companyOnly }))
-      .toEqual({ instanceId: "", model: "" });
-    // An allow-list without Claude skips Claude, personal or Company.
-    const noClaude = (instance: { driverKind: string }) => instance.driverKind === "claudeAgent" ? "Fixture Company does not allow the Claude engine on this computer." : undefined;
-    expect(selectDefaultModelSelection([claude, companyClaude, companyRouter], undefined, { company, refusal: noClaude }))
-      .toEqual({ instanceId: "company.fixture.openrouter", model: "company/router" });
-    expect(selectDefaultModelSelection([claude, companyRouter], { instanceId: "claude", model: "claude-default" }, { company, refusal: companyOnly }))
-      .toEqual({ instanceId: "", model: "" });
-  });
-});
-
 // The server's own wiring, not a copy: run index.ts's actual defaultSelection
-// and policyModelRefusal against a synthetic registry, enrolment and policy.
+// against a synthetic registry.
 describe("new bot default model selection wiring in index.ts", () => {
   // Windows checkouts may use CRLF; match on normalised line endings.
   const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -276,48 +219,33 @@ describe("new bot default model selection wiring in index.ts", () => {
     expect(start).toBeGreaterThan(0); expect(end).toBeGreaterThan(start);
     return source.slice(start + 1, end + close.length - 1);
   };
-  const code = ts.transpileModule(`${extract("function policyModelRefusal(")}\n${extract("function selectableInstances<")}\n${extract("async function defaultSelection(")}\n${extract("const selectionContext = {", "\n};\n")}`,
+  const code = ts.transpileModule(`${extract("function selectableInstances<")}\n${extract("async function defaultSelection(")}\n${extract("const selectionContext = {", "\n};\n")}`,
     { compilerOptions: { target: ts.ScriptTarget.ESNext } }).outputText;
-  const companyRouter = {
-    instanceId: "company.fixture.openrouter", driverKind: "openai-compat",
-    snapshot: { state: "available", authenticated: true } satisfies ProviderSnapshot,
-    models: { default: "company/router", options: [{ id: "company/router", label: "Router" }] },
-  };
-  const companyClaude = { ...claude, instanceId: "company.fixture.anthropic", models: { default: "company-claude", options: [{ id: "company-claude", label: "Company" }] } };
   const signedOut = { ...claude, snapshot: { state: "available", authenticated: false } satisfies ProviderSnapshot };
-  function server(instances: unknown[], { enrolled = false, companyModelsOnly = false, saved, credit = null, configs = {}, answered }: { enrolled?: boolean; companyModelsOnly?: boolean; saved?: ModelSelection; credit?: string | null; configs?: Record<string, { enabled?: boolean; access?: EngineAccess }>; answered?: (instance: SelectableInstance) => boolean | undefined } = {}) {
-    const managedPolicy = new ManagedDesktopPolicy();
-    if (companyModelsOnly) managedPolicy.apply({ organizationId: "11111111-1111-4111-8111-111111111111", organizationName: "Fixture Company", expiresAt: Date.now() + 60_000,
-      version: 1, companyModelsOnly: true, allowedEngines: "all", mcp: { allowCustom: true, allowlist: [] },
-      computers: { thisComputer: true, localVm: true, box: true, vps: true }, remoteAccess: true });
-    const managedDesktop = { owns: (instanceId: string) => enrolled && instanceId.startsWith("company.") };
+  function server(instances: unknown[], { saved, credit = null, configs = {}, answered }: { saved?: ModelSelection; credit?: string | null; configs?: Record<string, { enabled?: boolean; access?: EngineAccess }>; answered?: (instance: SelectableInstance) => boolean | undefined } = {}) {
     const cloudCredit = credit ? { owns: (instanceId: string) => instanceId === credit } : null;
     const describe = vi.fn(async () => instances);
-    const defaultSelection = new Function("cfg", "registry", "managedDesktop", "managedPolicy", "BUILT_IN_DRIVERS", "selectDefaultModelSelection", "cloudCredit", "providerConfigs", "heldKeys", "withInstanceConfig", "testedAi",
-      `${code}; return defaultSelection;`)({ defaultModelSelection: saved }, { describe }, managedDesktop, managedPolicy,
-      [{ driverKind: "claudeAgent", metadata: { displayName: "Claude" } }], selectDefaultModelSelection, cloudCredit, () => configs, null, withInstanceConfig,
+    const defaultSelection = new Function("cfg", "registry", "selectDefaultModelSelection", "cloudCredit", "providerConfigs", "heldKeys", "withInstanceConfig", "testedAi",
+      `${code}; return defaultSelection;`)({ defaultModelSelection: saved }, { describe }, selectDefaultModelSelection, cloudCredit, () => configs, null, withInstanceConfig,
       { answered: answered ?? (() => undefined) }) as (saved?: ModelSelection | null, instances?: readonly SelectableInstance[]) => Promise<ModelSelection>;
-    return { defaultSelection, describe, close: () => managedPolicy.close() };
+    return { defaultSelection, describe };
   }
 
   it("honors a disabled configured provider in both automatic and saved selection", async () => {
     const fixture = server([claude, codex], { configs: { claude: { enabled: false } } });
     await expect(fixture.defaultSelection()).resolves.toEqual({ instanceId: "codex", model: "codex-default" });
     await expect(fixture.defaultSelection({ instanceId: "claude", model: "claude-default" })).resolves.toEqual({ instanceId: "", model: "" });
-    fixture.close();
   });
 
   it("uses configured custom credentials instead of an unrelated account's sign-in state", async () => {
     const fixture = server([signedOut], { configs: { claude: { access: "custom" } } });
     await expect(fixture.defaultSelection({ instanceId: "claude", model: "claude-default" })).resolves.toEqual({ instanceId: "claude", model: "claude-default" });
-    fixture.close();
   });
 
   it("uses a supplied inventory without probing the provider a second time", async () => {
     const fixture = server([claude]);
     await expect(fixture.defaultSelection(null, [codex])).resolves.toEqual({ instanceId: "codex", model: "codex-default" });
     expect(fixture.describe).not.toHaveBeenCalled();
-    fixture.close();
   });
 
   it("on a Cloud home, the trial's Claude credit runs a new bot only while nothing of the person's own can", async () => {
@@ -329,21 +257,10 @@ describe("new bot default model selection wiring in index.ts", () => {
     await expect(server([credit, codex], { credit: "trial-credit" }).defaultSelection()).resolves.toMatchObject({ instanceId: "codex" });
   });
 
-  it("passes the enrolment into the choice, and is the plain choice without one", async () => {
-    // Not enrolled, the Company id is an ordinary engine that can run.
-    const notEnrolled = server([signedOut, companyClaude]);
-    await expect(notEnrolled.defaultSelection()).resolves.toEqual({ instanceId: "company.fixture.anthropic", model: "company-claude" });
-    const nothingReady = server([signedOut]);
-    await expect(nothingReady.defaultSelection()).resolves.toEqual({ instanceId: "claude", model: "claude-default" });
-    const enrolled = server([signedOut, companyClaude], { enrolled: true });
-    await expect(enrolled.defaultSelection()).resolves.toEqual({ instanceId: "company.fixture.anthropic", model: "company-claude" });
-  });
-
   it("leaves the saved default out only when asked, for a bot moved off a removed engine", async () => {
     const saved = server([claude, codex], { saved: { instanceId: "computer", model: "claude-fable-5" } });
     await expect(saved.defaultSelection()).resolves.toEqual({ instanceId: "", model: "" });
     await expect(saved.defaultSelection(null)).resolves.toEqual({ instanceId: "claude", model: "claude-default" });
-    saved.close();
   });
 
   it("passes what each AI's test message showed into the choice, and never past a saved default", async () => {
@@ -353,13 +270,6 @@ describe("new bot default model selection wiring in index.ts", () => {
       .resolves.toEqual({ instanceId: "claude", model: "claude-default" });
   });
 
-  it("passes the organisation's policy into the choice", async () => {
-    const policy = server([claude, companyRouter], { enrolled: true, companyModelsOnly: true });
-    await expect(policy.defaultSelection()).resolves.toEqual({ instanceId: "company.fixture.openrouter", model: "company/router" });
-    const saved = server([claude, companyRouter], { enrolled: true, companyModelsOnly: true, saved: { instanceId: "claude", model: "claude-default" } });
-    await expect(saved.defaultSelection()).resolves.toEqual({ instanceId: "", model: "" });
-    policy.close(); saved.close();
-  });
 });
 
 describe("new bot effort default", () => {

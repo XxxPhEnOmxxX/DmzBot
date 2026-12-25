@@ -42,7 +42,6 @@ export interface LoginMailCodesDeps {
   /** The member this turn may use the own connections of, or null. */
   turnPerson(threadId: string, generation: string, botId: string): string | null;
   appsAccess(person: string): PersonAppsAccess | null;
-  appAllowed(slug: string): boolean;
   /** The IMAP mailboxes this turn may read, asked again before each read. */
   imapAccounts(bot: Bot, turn: Turn): readonly EmailAccount[];
   imapGuard: EmailGuard;
@@ -75,7 +74,7 @@ export function createLoginMailCodes(deps: LoginMailCodesDeps) {
   // In an app with an account limit only allowed accounts are read (appBoxes), so the check names one of them.
   const mayRead = (bot: Bot, app: MailApp): boolean => {
     const account = accountLimit(bot.connectorScopes, app)?.[0];
-    return deps.appAllowed(app) && READS[app].every((slug) =>
+    return READS[app].every((slug) =>
       connectorAccessDecision(bot.connectorScopes, [{ slug, ...(account ? { account } : {}) }], [app]).ok && evaluateConnectorTools([slug], bot.connectorTools, [app]).allowed);
   };
 

@@ -148,12 +148,11 @@ describe("pickerModelInstances", () => {
     expect(pickerModelInstances([withLocal], undefined, unused)).toEqual([withLocal]);
   });
 
-  it("keeps custom endpoints, managed providers, signed-in providers and providers whose sign-in state is unknown", () => {
+  it("keeps custom endpoints, signed-in providers and providers whose sign-in state is unknown", () => {
     const custom = signedOut({ instanceId: "hermes", access: "custom" });
-    const managed = signedOut({ instanceId: "company.openai", policy: { organizationName: "Acme", reason: "Company models only." } });
     const signedIn = signedOut({ instanceId: "claude", snapshot: { state: "available", authenticated: true } });
     const unknown = signedOut({ instanceId: "kimi", snapshot: { state: "available" } });
-    expect(pickerModelInstances([custom, managed, signedIn, unknown], undefined, unused)).toEqual([custom, managed, signedIn, unknown]);
+    expect(pickerModelInstances([custom, signedIn, unknown], undefined, unused)).toEqual([custom, signedIn, unknown]);
   });
 
   it("leaves out what configuredModelInstances already leaves out", () => {
@@ -168,7 +167,6 @@ describe("pickerModelInstances", () => {
     expect(hidesSignInForOwn(withLocal, "grokBuild", unused)).toBe(false);
     expect(hidesSignInForOwn(withLocal, undefined, new Set(["grokBuild"]))).toBe(false);
     expect(hidesSignInForOwn(signedOut({ instanceId: "hermes", access: "custom", models: withLocal.models }), undefined, unused)).toBe(false);
-    expect(hidesSignInForOwn(signedOut({ instanceId: "company", policy: { organizationName: "Acme", reason: "Company models only." }, models: withLocal.models }), undefined, unused)).toBe(false);
     expect(hidesSignInForOwn(signedOut({ snapshot: { state: "available", authenticated: true }, models: withLocal.models }), undefined, unused)).toBe(false);
     expect(hidesSignInForOwn(signedOut({ snapshot: { state: "available" }, models: withLocal.models }), undefined, unused)).toBe(false);
     expect(hidesSignInForOwn(signedOut(), undefined, unused)).toBe(false);

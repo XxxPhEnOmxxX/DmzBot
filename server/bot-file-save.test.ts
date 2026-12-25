@@ -8,7 +8,7 @@ import { SECRET_FOLDER } from "./secret-folder.ts";
 
 const scratch = () => realpathSync.native(mkdtempSync(join(tmpdir(), "dmz-file-save-")));
 const MP4 = [".mp4", ".webm"];
-const folders = (root: string, vmWorkspace: string | null = null) => async () => ({ roots: [root], vmWorkspace });
+const folders = (root: string) => async () => ({ roots: [root] });
 
 it("saves a relative path under the working folder, making its folders", async () => {
   const root = scratch();
@@ -16,11 +16,6 @@ it("saves a relative path under the working folder, making its folders", async (
   expect(target).toEqual({ dir: join(root, "videos/ad"), stem: "shot-1", shownDir: "videos/ad/" });
   expect(await placeFile(target as Exclude<typeof target, string>, ".mp4", Buffer.from("clip"))).toBe("videos/ad/shot-1.mp4");
   expect(readFileSync(join(root, "videos/ad/shot-1.mp4"), "utf8")).toBe("clip");
-});
-
-it("maps a path in the Local VM's workspace onto its folder on this computer", async () => {
-  const root = scratch(), vm = scratch();
-  expect(await saveTarget("/home/cua/workspace/out/clip.mp4", folders(root, vm), MP4)).toMatchObject({ dir: join(vm, "out"), shownDir: "/home/cua/workspace/out/" });
 });
 
 it("refuses a path that leaves the bot's folders, and makes no folder outside them", async () => {

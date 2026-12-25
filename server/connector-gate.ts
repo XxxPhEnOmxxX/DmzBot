@@ -69,8 +69,6 @@ export interface GateApps {
   configured(): boolean;
   /** Where `person`'s calls of `toolkit` go, or null when they have no such installation. */
   installation(person: string | null, toolkit: string): AppInstallation | null;
-  /** The organisation's rules' refusal of these tools, if any. */
-  policyRefusal(slugs: readonly string[], serviceSlugs: readonly string[]): string | undefined;
   /** The app's name as people read it ("Gmail"). */
   label?(toolkit: string): string;
 }
@@ -213,8 +211,6 @@ export function createConnectorGate(deps: ConnectorGateDeps): ConnectorGate {
   const appGrantRefusal = (bot: GateBot | undefined, tool: string, toolkit: string, account: string | undefined, slugs: readonly string[]): string | null => {
     const label = appLabelOf(toolkit);
     if (!bot || bot.composio === false || !deps.apps?.configured() || !canUseMcpServer(bot.toolScope, "composio")) return `${bot?.name ?? "This bot"} cannot use connected apps.`;
-    const policy = deps.apps.policyRefusal([tool], slugs);
-    if (policy) return policy;
     if (!evaluateConnectorTools([tool], bot.connectorTools as Record<string, ConnectorToolGrant> | undefined, slugs).allowed) {
       return `${bot.name} is not allowed ${tool} in ${label}. The person can allow it in ${bot.name}'s Apps settings.`;
     }

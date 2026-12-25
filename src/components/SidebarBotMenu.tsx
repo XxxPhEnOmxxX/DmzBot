@@ -14,7 +14,6 @@ import { DemoteDefaultBotItem, HideDefaultBotItem } from "./DefaultBotControls";
 import { navigateThreadMenu } from "./BotProjects";
 import { useCan, useCanCustomizeNewBot } from "@/lib/use-permission";
 import { useManagesBot } from "@/lib/use-manages-bot";
-import { userBotMenu } from "@/lib/own-team-bot";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { botUnreadThreadIds, markBotRead } from "@/lib/folder-read";
 import { ownerMenuLabel, pickOwnerOf } from "./TeamOwner";
@@ -194,14 +193,9 @@ export function BotContextMenu({
     : visibleBotCount <= 1
       ? t("sidebar.bot.archiveBlockedLast")
       : undefined;
-  // Who can copy or delete a team bot in Cloud depends on its ownership and sharing.
-  const cloud = team?.perPerson ? null : team;
-  const user = userBotMenu(bot, cloud?.me?.email), ownEdit = Boolean(cloud) && user.duplicate;
-  const canDuplicate = canCustomizeNewBot && (!member || ownEdit);
+  const canDuplicate = canCustomizeNewBot && !member;
   const ownDelete = () => offersOwnDelete(bot, team) ? [<BotDeleteMenuItem key="delete" deleting={deleting} className={MENU_ITEM} onClick={() => { onClose(); onDelete(bot); }} />]
-    : !cloud || !user.delete ? []
-    : user.delete === "shared" ? [item(<Trash2 size={16} />, t("common.delete"), undefined, { danger: true, disabled: true, hint: t("sidebar.bot.deleteSharedAdminOnly") })]
-      : [<BotDeleteMenuItem key="delete" deleting={deleting} className={MENU_ITEM} onClick={() => { onClose(); onDelete(bot); }} />];
+    : [];
   const chiefItem = () => item(
     <Crown size={16} className={bot.chiefOfStaff ? "text-accent" : "text-ink-secondary"} />,
     bot.chiefOfStaff ? t("sidebar.bot.removeChief") : t("sidebar.bot.makeChief"),

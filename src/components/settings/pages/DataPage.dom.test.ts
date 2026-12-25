@@ -23,7 +23,7 @@ async function draw(status: "loading" | "server"): Promise<HTMLDivElement> {
   const { DataPage } = await import("./DataPages");
   const host = document.createElement("div");
   root = createRoot(host);
-  const shell = { ctx: fullContext({ desktop: false }), place: { name: "Acme" }, page: "data", anchor: null, go: () => {} } as unknown as SettingsShell;
+  const shell = { ctx: fullContext(), place: { name: "Acme" }, page: "data", anchor: null, go: () => {} } as unknown as SettingsShell;
   await act(async () => root!.render(createElement(SettingsShellContext.Provider, { value: shell }, createElement(DataPage))));
   return host;
 }

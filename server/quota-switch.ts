@@ -46,7 +46,6 @@ export interface QuotaSwitchDeps {
   takeover?: Pick<LimitTakeover, "weighBackups" | "passedOver" | "tell" | "moved">;
   /** A custom endpoint brings its own credential, so its sign-in state does not count. */
   access?: (instanceId: string) => EngineAccess | undefined;
-  refusal?: (engine: QuotaSwitchEngine) => string | undefined;
   gate: (thread: BotRecord, selection: ModelSelection) => { ok: true; selection: ModelSelection } | { ok: false; error: string };
   busy: (botId: string, threadId: string) => boolean;
   request: (threadId: string) => QuotaRequest | undefined;
@@ -151,11 +150,10 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
       { driverKind: engine.driverKind, capabilities: engine.adapter.capabilities },
     )) return "missing-capability";
     if (modelSwitchNeedsAsk(approvalModeFor(bot), current.driverKind, engine.driverKind)) return "needs-approval";
-    const context = { refusal: () => deps.refusal?.(engine) };
     const instance = await described(engine);
     if (!instance) return "probe-timed-out";
-    if (!readyToRun(instance, context)) return "not-ready";
-    const selection = selectDefaultModelSelection([instance], undefined, context);
+    if (!readyToRun(instance)) return "not-ready";
+    const selection = selectDefaultModelSelection([instance]);
     return selection.instanceId && selection.model ? selection : "unknown-model";
   };
 

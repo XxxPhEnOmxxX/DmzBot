@@ -247,11 +247,10 @@ describe("threadModelFallback", () => {
     expect(threadModelFallback(spare, sonnet, engines({}))).toBeNull();
   });
 
-  it("gives way when the engine is gone, disabled, unavailable, or not allowed", () => {
+  it("gives way when the engine is gone, disabled, unavailable", () => {
     expect(threadModelFallback(spare, sonnet, engines({ spare: undefined }))).toBe("unavailable");
     expect(threadModelFallback(spare, sonnet, engines({ spare: engine("spare", { enabled: false }) }))).toBe("unavailable");
     expect(threadModelFallback(spare, sonnet, engines({ spare: engine("spare", { snapshot: { state: "unavailable", reason: "missing" } }) }))).toBe("unavailable");
-    expect(threadModelFallback(spare, sonnet, engines({}), { refusal: (instance) => instance.instanceId === "spare" ? "not allowed" : undefined })).toBe("unavailable");
   });
 
   it("runs a model its engine's catalog does not list as picked: IDs are free-form", () => {

@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-// Settings → Your account in the desktop app's window on a server in server mode: the same page a browser has, with what
-// the desktop's own page showed besides (the week's spend, the organization sign-in).
+// Settings → Your account on a server.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -56,8 +55,8 @@ afterEach(() => {
 
 const settle = async () => { for (let i = 0; i < 12; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); }); };
 
-async function render(permissions: Permission[] = [], over: Partial<SettingsShell["ctx"]> = {}) {
-  const ctx = fullContext({ desktop: true, here: false, home: true, advanced: false, can: (permission) => permissions.includes(permission), ...over });
+async function render(permissions: Permission[] = []) {
+  const ctx = fullContext({ advanced: false, can: (permission) => permissions.includes(permission) });
   const shell: SettingsShell = { ctx, place: { name: "Fixture office", kind: "server", color: null, named: true }, page: "account", anchor: null, go: vi.fn() };
   const state = { ...initialState, config: { profile: { name, email: "ada@example.test", aboutMe: "" } } as never, bots: [] as never };
   act(() => root.render(createElement(StoreContext.Provider, { value: { state, dispatch: vi.fn() } as never },
@@ -66,7 +65,7 @@ async function render(permissions: Permission[] = [], over: Partial<SettingsShel
   return shell;
 }
 
-describe("Your account on the desktop, in server mode", () => {
+describe("Your account on a server", () => {
   it("is the server's account page: password, address, devices and sign out", async () => {
     await render();
     for (const label of ["identity.account.changePassword", "identity.account.changeEmail", "settings.account.signOutShort"] as const) {
@@ -84,29 +83,6 @@ describe("Your account on the desktop, in server mode", () => {
     expect(sent).toContainEqual({ method: "POST", path: "/api/identity/me/name", body: { name: "Ada Byron" } });
     expect(host.querySelector("[data-account-name]")?.textContent).toBe("Ada Byron");
   });
-
-  it("keeps the way to About you", async () => {
-    const shell = await render();
-    await act(async () => host.querySelector<HTMLElement>("[data-account-name-row]")!.click());
-    expect(shell.go).toHaveBeenCalledWith("bots", "about-you");
-  });
-
-  it("keeps the week's spend for a person who may read usage, and asks for none otherwise", async () => {
-    await render(["usage.manage"]);
-    expect(host.querySelector("[data-plan-spent]")?.textContent).toContain("$4.20");
-    act(() => root.unmount());
-    root = createRoot(host);
-    sent = [];
-    await render([]);
-    expect(host.querySelector("[data-plan-spent]")).toBeNull();
-    expect(sent.map((call) => call.path)).not.toContain("/api/usage/traces");
-  });
-
-  it("is a browser's page without the desktop's rows", async () => {
-    await render(["usage.manage"], { desktop: false });
-    expect(host.querySelector("[data-plan-spent]")).toBeNull();
-    expect(buttonText(host, t("identity.account.changeName"))).not.toBeNull();
-  });
 });
 
 describe("Your account while /me has not answered", () => {
@@ -118,10 +94,8 @@ describe("Your account while /me has not answered", () => {
       if (path === "/api/auth/session") return Response.json({ kind: "session", id: "s1", label: "", email: "ada@example.test", permissions: [] });
       return answered(input, init);
     }));
-    await render([], { desktop: false });
+    await render();
     expect(buttonText(host, t("settings.account.signOutShort"))).not.toBeNull();
     expect(buttonText(host, t("identity.account.changePassword"))).toBeNull();
-    expect(host.querySelector("[data-account-name-row]")).toBeNull();
-    expect(host.querySelector("[data-plan-spent]")).toBeNull();
   });
 });

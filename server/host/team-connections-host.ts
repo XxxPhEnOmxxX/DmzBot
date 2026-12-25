@@ -472,7 +472,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
      * could not use that app: no connected-apps bridge in the turn or none its tool selection allows, a `person` app, one
      * its scopes or grants leave out, or one `blocked` refuses; a card only where it may call COMPOSIO_MANAGE_CONNECTIONS.
      * Undefined when no server stands for an app. Never waits: the apps connected are the ones read last. */
-    mcpServerApps(bot: Bot, input: { servers: Readonly<Record<string, unknown>>; bridged: boolean; blocked(slug: string): string | undefined }): ((name: string, url: string) => McpServerApp | null) | undefined {
+    mcpServerApps(bot: Bot, input: { servers: Readonly<Record<string, unknown>>; bridged: boolean }): ((name: string, url: string) => McpServerApp | null) | undefined {
       if (!input.bridged || bot.composio === false || !canUseMcpServer(bot.toolScope, "composio")) return undefined;
       const urlOf = (spec: unknown) => (spec && typeof spec === "object" && "url" in spec && typeof spec.url === "string" ? spec.url : null);
       if (!Object.entries(input.servers).some(([name, spec]) => { const url = urlOf(spec); return url !== null && knownMcpServerApp(name, url); })) return undefined;
@@ -480,7 +480,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
       const card = allowsTool(bot.toolScope, { kind: "mcp", server: "composio", name: "COMPOSIO_MANAGE_CONNECTIONS" });
       return (name, url) => {
         const known = knownMcpServerApp(name, url);
-        if (!known || apps.includes(known.slug) || input.blocked(known.slug)) return null;
+        if (!known || apps.includes(known.slug)) return null;
         if ((bot.connectorScopes && !bot.connectorScopes.apps[known.slug]) || (bot.connectorTools && !bot.connectorTools[known.slug])) return null;
         const isConnected = connected.includes(known.slug);
         return isConnected || card ? { ...known, connected: isConnected } : null;

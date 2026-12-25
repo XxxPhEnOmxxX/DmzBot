@@ -84,7 +84,7 @@ async function fixture(seen: (person: string, threadId: string) => boolean = () 
     mkdirSync(join(root, "dash"));
     writeFileSync(join(root, "dash", "index.html"), "<h1>Dash</h1><script src='app.js'></script>");
     writeFileSync(join(root, "dash", "data.csv"), "region,total\nNorth,12");
-    const result = await chatApps.createAppCard({ bot, threadId, input: { tool: "show_html", path: "dash", title: "Dash" }, folders: async () => ({ roots: [root], vmWorkspace: null }) });
+    const result = await chatApps.createAppCard({ bot, threadId, input: { tool: "show_html", path: "dash", title: "Dash" }, folders: async () => ({ roots: [root] }) });
     if (!result.ok) throw new Error(result.error);
     return result.messageId;
   };

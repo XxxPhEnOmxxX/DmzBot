@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { api, type ConfigStatus } from "@/state/store";
-import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { liveDisclosure, liveKeyCopy } from "@/lib/call-mode";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -17,7 +17,7 @@ export function LiveKeySetup({ onSaved, onSaving, locked = false, compact = fals
   compact?: boolean;
 }) {
   const dispatch = useStoreDispatch();
-  const { provider, cloudHome } = useStoreSelector((state) => ({ provider: state.config?.live?.provider, cloudHome: state.config?.cloudHome === true }), sameFields);
+  const provider = useStoreSelector((state) => state.config?.live?.provider);
   const azure = provider === "azure";
   const custom = provider === "custom";
   const fish = provider === "fish";
@@ -65,7 +65,7 @@ export function LiveKeySetup({ onSaved, onSaving, locked = false, compact = fals
     >
       <div className="text-[14px] font-medium text-ink">{t(copy.title)}</div>
       <div className="text-[13px] leading-[1.45] text-ink-secondary">{t(copy.explain)}</div>
-      <div className="text-[13px] leading-[1.45] text-ink-secondary">{liveDisclosure({ cloudHome, azure, custom, fish, gemini, elevenlabs })}</div>
+      <div className="text-[13px] leading-[1.45] text-ink-secondary">{liveDisclosure({ azure, custom, fish, gemini, elevenlabs })}</div>
       <input
         type="password"
         autoComplete="off"

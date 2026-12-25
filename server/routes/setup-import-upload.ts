@@ -20,7 +20,6 @@ export interface SetupUploadRouteDeps {
   cfg: { mcpServers?: Record<string, unknown> };
   mcp: Pick<McpConfig, "addMany">;
   sessions: { isLive(sessionId: string): boolean };
-  mcpPolicyRefusal(name: string, server: object): string | undefined;
 }
 
 const PATHS = new Set(["/api/setup-import/preview", "/api/setup-import/apply"]);
@@ -69,7 +68,7 @@ export function createSetupUploadRoutes(deps: SetupUploadRouteDeps): RouteHandle
     const admin = may(auth, "connectors.manage");
     let upload: Upload;
     try {
-      upload = openUpload(Buffer.from(body.zip, "base64"), { mcpPolicyRefusal: deps.mcpPolicyRefusal });
+      upload = openUpload(Buffer.from(body.zip, "base64"));
     } catch (error) {
       if (error instanceof UploadRefused) return json(res, 400, userError(`serverError.setupImport.${error.reason}`));
       throw error;

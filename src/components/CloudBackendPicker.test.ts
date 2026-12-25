@@ -17,13 +17,8 @@ describe("CloudBackendPicker", () => {
   afterEach(() => { fixture.config = null; });
 
   it("offers Boat or a self-hosted VPS on a desktop or self-hosted server", () => {
-    fixture.config = { cloudHome: false };
+    fixture.config = {};
     expect(picker()).toContain("Self-hosted VPS");
-  });
-
-  it("is hidden on My Cloud", () => {
-    fixture.config = { cloudHome: true };
-    expect(picker()).toBe("");
   });
 
   it.each(["box", "vps"] as const)("offers both backends whichever is chosen (%s)", (value) => {
