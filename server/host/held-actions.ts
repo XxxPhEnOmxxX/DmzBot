@@ -82,7 +82,8 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
   // The route publishes when the action is left out; looking up what is hosted is reading.
   ["apps/publish", (body) => (body.action === "status" ? null : { tool: "publish_app", args: { ...body, action: body.action ?? "publish" } })],
   ["share", as("share")],
-  ["mcp-servers", as("mcp_server")],
+  // Listing tools reads; a classification has its own card when it widens (routes/internal-mcp.ts).
+  ["mcp-servers", (body, turn, deps) => (body.action === "tools" || body.action === "classify" ? null : as("mcp_server")(body, turn, deps))],
   // Declaring where an AI's key goes is refused outright in such a conversation (app-settings/registry-declarations.ts):
   // a card here would ask for a yes that changes nothing.
   ["app-settings", (body, turn, deps) => (declaresProvider(body) || deps.ownLook(turn, body) ? null : as("app_settings")(body, turn, deps))],

@@ -23,6 +23,7 @@ const RESTARTED = "DmzBot restarted, so this request expired. Ask again if you s
 const CARDS: Record<McpChangeRequest["action"], { title: ServerLineKey; option: string; denied: (name: string) => string }> = {
   enable: { title: "server.mcp.card.turnOn", option: "Turn on", denied: () => "The person kept it off. Don't add it again unless they ask." },
   update: { title: "server.mcp.card.change", option: "Change", denied: (name) => `The person kept ${name} as it was. Don't change it again unless they ask.` },
+  classify: { title: "server.mcp.card.classify", option: "Change", denied: (name) => `The person kept how ${name}'s tool counts. Don't ask again unless they do.` },
   remove: { title: "server.mcp.card.remove", option: "Remove", denied: (name) => `The person kept ${name}. Don't remove it again unless they ask.` },
   release: { title: "server.mcp.card.release", option: "Release", denied: (name) => `The person did not release ${name}. Don't ask again unless they do.` },
   release_address: { title: "server.mcp.card.releaseAddress", option: "Release", denied: (name) => `The person did not open ${name}. Don't ask again unless they do.` },
@@ -103,7 +104,8 @@ export class McpRequestService {
     const duplicate = Boolean(card.answered || card.dismissed || card.expired);
     // Security: whoever answers, not whoever asked or whose chat it is, holds the permission now. The card stays for them.
     if (args.behavior === "allow" && !duplicate) {
-      const giving = request.action === "release" || request.action === "release_address";
+      // Lowering how a tool counts widens what the bot does without asking: it is giving too.
+      const giving = request.action === "release" || request.action === "release_address" || request.action === "classify";
       const permission = request.action === "release_address" ? "agents.network" : "connectors.manage";
       const holds = request.action === "release_address" ? args.network : args.manages;
       if (holds !== true && (giving || this.options.needsManager?.(request))) return { status: 403, body: agentPermissionRefusal(permission) };
@@ -174,9 +176,9 @@ export class McpRequestService {
     return settled;
   }
 
-  /** Only an update needs fields from memory; a restart loses them. */
+  /** An update and a classification need fields from memory; a restart loses them. */
   private lost(request: McpChangeRequest): boolean {
-    return request.action === "update" && !this.held.has(request.requestId);
+    return (request.action === "update" || request.action === "classify") && !this.held.has(request.requestId);
   }
 
   private restarted(threadId: string): Settled {
