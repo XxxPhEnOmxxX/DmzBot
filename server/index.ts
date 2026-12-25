@@ -406,7 +406,7 @@ import { BrowserUploadRefusal, uploadableFiles } from "./browser-upload.ts";
 import { listSignedInSites, signOutOfSites } from "./browser-sites.ts";
 import { HeldSecrets, TEAM_READER, VaultStore } from "./vault-store.ts";
 import { OnePasswordLogins, onePasswordUnavailable, sdkOnePasswordClient, type OnePasswordSdk } from "./onepassword.ts";
-import { nativeRequire } from "./data/engine.ts";
+import { nativeRequire } from "./data/engine.ts"; import { dataCleanupOn } from "./data/cleanup.ts";
 import { createFillLoginTurn } from "./host/fill-login-turn.ts";
 import { BotLogins, cardLoginPlace, cardSignInElsewhere, observeSignInPage, type ObservedPage } from "./bot-logins.ts";
 import { browserEvidence, stepContext } from "./browser-steps.ts";
@@ -9859,7 +9859,7 @@ function configStatus() {
       ...(eventLogRetentionDays !== null ? { eventLogRetentionDays } : {}),
     },
     features: {
-      skillAuthoring: skillAuthoringEnabled(cfg),
+      skillAuthoring: skillAuthoringEnabled(cfg), dataCleanup: dataCleanupOn(),
       skillReview: cfg.features?.skillReview === true,
       skillReviewSteps: skillReviewSteps(cfg),
       skillsLibrary: skillsLibraryEnabled(cfg),
