@@ -109,6 +109,12 @@
 - `server/host/agent-link-folder.ts`: pasta nova e vazia `link-turn-<id>` dentro da pasta privada da conversa da ligação, feita antes do motor começar (`linkTurns.openFolder`), lida por `linkTurns.folder`, apagada no fim do turno (`turn.completed`), na abertura do turno seguinte e, as sobras, quando o servidor sobe.
 - Ainda não muda o que o turno pode fazer: nada escreve nela sem pedir.
 
+## L6d — arquivos da própria pessoa numa ligação (2026-12-25)
+
+- Só o dono do agente, na conversa privada com o próprio agente, sem leitura externa: `use: ["file:<caminho>"]` no aceitar ou limitar; `use` sem o arquivo o tira. No máximo 10; cada um até o teto de anexo (25 MB).
+- `server/agent-links/files.ts`: confere o caminho real ao apontar e de novo na cópia (nunca segue atalho). A cópia vai para a pasta do turno (uma subpasta por arquivo) e some com ela. O caminho fica no servidor; o dono vê os nomes.
+- Fora: pasta inteira; arquivos na tela web; devolução do arquivo como anexo (é da L6c).
+
 ## L8 — automação pede por ligação (exec-m2, 2026-12-25)
 
 - `server/host/peer-asks.ts`, `server/agent-links/reach.ts`, `server/host/mandate.ts` (`askPeer`, `mayAsk`), tela e ferramenta com "pode pedir a".
