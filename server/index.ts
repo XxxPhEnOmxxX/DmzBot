@@ -12223,7 +12223,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           : [];
         const lasting = riskGate.holds(internalCapability.botId, internalCapability.threadId) ? appCallsToHold(connectorCalls, internalCapability.threadId) : null; const outboundTool = lasting ? lasting.calls[0].slug : sends; const accountRefusal = proactive.accountRefusal(internalCapability.threadId, connectorCalls); if (accountRefusal) return refuseOutbound(accountRefusal); // a checked run reads its checks' accounts only
         if (proactive.fence.refusesConnectorCall(currentSender, internalCapability.threadId, body)) return refuseOutbound(READ_AND_DRAFT_REFUSAL);
-        const scopeRefusal = managedPolicy.appsCallRefusal(connectorCalls, serviceSlugs) ?? await teamConnections.callRefusal(internalCapability, connectorCalls); if (scopeRefusal) return refuseOutbound(scopeRefusal);
+        const scopeRefusal = managedPolicy.appsCallRefusal(connectorCalls, serviceSlugs) ?? await teamConnections.callRefusal(internalCapability, connectorCalls); if (scopeRefusal) return refuseOutbound(scopeRefusal); const doomed = lasting && reserveGmailDrafts(connectorCalls, new Set(internalCapability.gmailDrafts)); if (doomed) return refuseOutbound(doomed); // no card for a call that would be refused
         // A room turn can run at a Chief's delegated level, which only the room handoff carries.
         const sendsFreely = () => roomTurnLevels.forRequest(internalCapability.threadId, internalCapability.botId,
           () => sourceApprovalMode(internalCapability.botId, internalCapability.threadId)) === "full"; const sandbox = appSandboxRule(body, sendsFreely);
