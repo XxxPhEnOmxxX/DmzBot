@@ -76,7 +76,3 @@ Runtime externo, API do bot e bot de outro DmzBot são pontas “de fora”: que
 ## Migração e verificação
 
 Sem instalação em produção: nenhuma migração. Evidências: e2e com duas pessoas, um grupo e duas automações (aceite só pelo dono; leitura de cada lado; recusa sem pessoa; não repasse; desfazer no meio de um pedido); teste que prova que a função de alcance é o único caminho. Aceita, atualiza os `context.md` afetados.
-
-## Emendas
-
-- **2026-12-25, modo “com o que quem pede já pode” (item 3.1):** como está implementado, o destino atende **só com o conhecimento comum do bot**: nada da autoridade, da memória, dos arquivos ou dos apps de quem pede nem do dono. É mais estreito que a interseção do item 3.1 e fica assim; o que passar disso é liberado na ligação (item 3.2). Aprovado pelo Chefe na implementação ([registro](../../changes/registro/2026-12-13-14.md)).

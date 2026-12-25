@@ -112,7 +112,7 @@ Testes focados por fatia, `pnpm typecheck`, `pnpm lint`, `pnpm i18n:check` nas f
 
 ## Emenda de 2026-12-25 — o que falta
 
-Detalha a spec aprovada; não a muda. O que pede decisão está marcado como **Q859 a Q866**, pendente de resposta do usuário, e não se implementa antes dela.
+Detalha a spec aprovada e registra as respostas do usuário de 2026-12-25 (“Todas recomendações”, a Q859 a Q864 e Q866 a Q868; a Q865 ficou sem efeito) e a [ADR 0029](../../../architecture/decisions/0029-uma-instalacao-nao-fala-com-outra.md): a rede é de uma instalação só.
 
 ### Entregue
 
@@ -124,7 +124,7 @@ L1 (#350), L2 (#356), L3 (#358), L4 (#378), ajustes da rede (#387), L6a (#404), 
 - **Rotas** (`server/routes/agent-links.ts`, sessão de pessoa): `PUT /api/agent-links/settings` (`{ policy?, rounds? }`, 1 a 100, só `bots.manage`) e `POST /api/agent-links/:id/{pause,resume,end}`, só em ligação cujo destino é bot compartilhado, por quem o gerencia; 403 no resto.
 - **Aceite:** pessoa↔pessoa não tem botão nem rota para ninguém; nenhuma rota cria, convida, aceita, aprova ou muda termos.
 - **Não muda:** quem alcança quem; a ferramenta.
-- **Fora dela:** “quem pode pedir a este agente” pela web num bot de grupo ou de organização, que a Q794 lista como estrutura (**Q859**).
+- **Fora dela:** “quem pode pedir a este agente” pela web num bot de grupo ou de organização, que a Q794 lista como estrutura: é a L6h (Q859).
 
 ### L6 — o resto, em partes
 
@@ -134,10 +134,12 @@ Vale para todas: **não muda** o modo `requester` (só o conhecimento comum), a 
 | --- | --- | --- |
 | L6b | Classes de ação (enviar e pagar, gravar e alterar, apagar) nos apps liberados | L6a; 13-13 F7 |
 | L6c | Arquivos anexados à resposta voltam a quem pediu | L3 |
-| L6d | Liberar os arquivos do dono | L6c; 13-13 F7; Q860 |
-| L6e | Liberar a memória do dono, só leitura | L6a; Q861 |
-| L6f | Outros apps | L6a; Q862 |
-| L6g | Ligação para bot de grupo ou de organização libera algo | L6b; Q863 |
+| L6d | Liberar os arquivos do dono que ele apontar (Q860) | L6c; 13-13 F7 |
+| L6e | Liberar a memória do dono com aquele agente, só leitura (Q861) | L6a |
+| L6g | Ligação para bot de grupo ou de organização libera apps do bot, arquivos e classes (Q863) | L6b, L6d |
+| L6h | “Quem pode pedir a este agente” pela web, em bot compartilhado (Q859) | L6g |
+
+Não há L6f: nenhum outro app ganha ferramentas próprias nesta mudança (Q862). Apps da instalação continuam não liberáveis (Q864).
 
 **L6b — classes de ação.** É aqui que a ligação entra no mandato. O registro da 14-28 atribuía o `registerLinkSource` à L8 da 13-14; vale este plano: a fonte é registrada na L6b (`askPeer` e `mayAsk` seguem na L8).
 - **Arquivos:** `server/host/mandate.ts` (`registerLinkSource` passa a devolver, além do assunto, o que a ligação libera; hoje `ask` recusa todo assunto `link` com `outside-link`), `server/host/agent-link-turns.ts`, `server/agent-links/{apps,turn,tool}.ts`, `server/drivers/agents-link-tool.ts` (golden).
@@ -151,43 +153,41 @@ Vale para todas: **não muda** o modo `requester` (só o conhecimento comum), a 
 - **Aceite:** quem pede abre o arquivo na própria conversa, marcada como “leu conteúdo de fora”.
 - **Não muda:** nenhum arquivo do dono passa a ser legível.
 
-**L6d — arquivos do dono** (`released.files`, “arquivos do dono do destino”, L1).
-- **Arquivos:** `server/agent-links/{turn,tool}.ts`, a cerca em `server/bot-api-fence.ts`, `server/host/agent-link-turns.ts`.
-- **Vermelho primeiro:** sem `files`, ler fora da pasta do turno é recusado; com `files`, lê só o conjunto definido na Q860; nunca grava; nunca arquivo de outra pessoa.
-- **Aceite:** o colega pergunta o que está num documento do dono e recebe a resposta.
-- **Não muda:** o turno atendido segue sem shell.
+**L6d — arquivos do dono** (Q860: só os que o dono apontar no aceite).
+- **Arquivos:** `shared/agent-link.ts` (`released.files` deixa de ser sim/não e passa a listar o que foi apontado), `server/agent-links/{turn,tool}.ts`, a cerca em `server/bot-api-fence.ts`, `server/host/agent-link-turns.ts`.
+- **Vermelho primeiro:** sem arquivo apontado, ler fora da pasta do turno é recusado; com um apontado, lê esse e nenhum outro, inclusive por caminho relativo ou atalho; nunca grava; nunca arquivo de outra pessoa.
+- **Aceite:** o dono diz ao agente qual arquivo liberar; o colega pergunta sobre ele e recebe a resposta.
+- **Não muda:** o turno atendido segue sem shell; o armazenamento (a coluna do que foi liberado guarda o mesmo JSON).
 
-**L6e — memória do dono.**
+**L6e — memória do dono** (Q861: tudo o que o dono tem com aquele agente, só leitura).
 - **Arquivos:** `server/agent-links/{turn,tool}.ts`, `server/host/cloud-team-host.ts` (a composição `commonOnly`), goldens.
-- **Vermelho primeiro:** sem liberar, nada da memória privada no prompt nem na busca; liberada, só a do escopo da Q861; o turno não grava memória de ninguém.
+- **Vermelho primeiro:** sem liberar, nada da memória privada no prompt nem na busca; liberada, entra a memória do dono com aquele agente e a de mais ninguém; o turno não grava memória de ninguém.
 - **Aceite:** o agente responde usando algo que o dono só disse a ele.
 - **Não muda:** a conversa da ligação não grava na memória privada nem na comum (ADR 0023, item 4).
 
-**L6f — outros apps.** Hoje só os com ferramentas próprias de leitura (`LINK_APPS`: agenda e Gmail). Cada app novo precisa de ferramentas em `server/connector-app-tools.ts` e entra em `LINK_APPS`.
-- **Vermelho primeiro:** o app novo lê por ligação; ferramenta de escrita, busca e código dele são recusadas.
-- **Aceite:** o mesmo da L6a, para o app escolhido.
-- **Não muda:** app da instalação não se libera (limite registrado na L6a; **Q864**).
-
-**L6g — ligação para bot compartilhado.** Hoje `use` é recusado fora do agente pessoal (`server/agent-links/tool.ts`), porque o que o bot lê entra em respostas a outros. Com a Q863 respondida: mesmo conjunto das partes anteriores, concedido por quem gerencia o bot, pela conversa e pela tela (o plano da L6 a põe na tela da L5b).
+**L6g — ligação para bot compartilhado.** Hoje `use` é recusado fora do agente pessoal (`server/agent-links/tool.ts`), porque o que o bot lê entra em respostas a outros. O conjunto (apps conectados do próprio bot, arquivos apontados e classes; não memória de pessoa) é concedido por quem gerencia o bot, pela conversa e pela tela (o plano da L6 a põe na tela da L5b).
 - **Vermelho primeiro:** quem não gerencia não libera; o liberado não vale para quem conversa com o bot sem ligação.
 - **Aceite:** um pedido por ligação usa o que o responsável liberou; a recusa do resto avisa o responsável.
 
-### L7 — agentes de fora
+**L6h — quem pode pedir, pela web** (Q859).
+- **Arquivos:** `server/routes/agent-links.ts`, `server/agent-links/view.ts`, `route-permissions.ts`, `src/components/agent-links/`, `src/locales`.
+- **Vermelho primeiro:** quem gerencia um bot compartilhado cria e desfaz uma ligação cujo destino é esse bot; quem não gerencia recebe 403; destino pessoal é recusado para qualquer um; o ajuste da instalação e a auditoria valem como na ferramenta.
+- **Aceite:** no painel do bot compartilhado, escolher quem pode pedir a ele passa a valer no pedido seguinte.
+- **Não muda:** entre agentes de pessoas não há tela de ação.
 
-São três caminhos, e a fatia se divide por eles:
+### L7 — entradas de fora, só visualização
 
-- **L7a, bot de outro servidor (saída).** Hoje todo bot enxerga todo colega de fora cadastrado. Passa a ser ligação com ponta `{ kind: "external" }`: quem gerencia escolhe os bots.
-  - **Arquivos:** `server/{remote-teammates,agent-links/reach}.ts`, `server/host/{remote-teammate-handoff,agent-link-facts}.ts`, `server/routes/{remote-teammates,agent-links}.ts`, `route-permissions.ts`, `src/components/RemoteTeammatesSettings.tsx`, `server/agent-links/tool.ts` (lista as pontas de fora).
-  - **Vermelho primeiro:** bot não escolhido não vê o colega em `list_bots` e o envio é recusado e registrado; o escolhido envia como hoje; a resposta segue marcada como de fora (`remote-teammate-outside.e2e.test.ts`).
-  - **Aceite:** tirar um bot da escolha corta o próximo envio. **Não muda:** o protocolo, a chave e o cadastro do colega. Bot sem nenhuma escolha feita: **Q865**.
-  - **Depende:** L2 e 14-28 F1. Não toca `server/external-runtime.ts`.
-- **L7b, API do bot (entrada)** (**Q866**). A chave já é por bot e desligada por padrão. Proposta: a ligação não soma permissão, e a entrada só aparece na visualização, como ponta de fora do bot.
-  - **Arquivos:** `server/bot-api.ts` (só leitura do estado), `server/agent-links/view.ts`, `src/components/agent-links/`.
-  - **Vermelho primeiro:** bot com a API ligada aparece na lista de quem o gerencia, sem chave nem conteúdo; para os outros não aparece.
-  - **Aceite:** a rede mostra o que entra de fora. **Não muda:** a rota, a chave, a cerca.
-- **L7c, runtime externo (entrada)** (**Q866**). O mesmo que a L7b, sobre o cadastro da **14-28 F6**.
-  - **Ordem:** a 14-28 F6 entra antes (cria o registro com responsável, a tela e a mudança em `server/external-runtime.ts`); a L7c só lê esse registro. Um dono por vez no arquivo.
-  - **Vermelho primeiro:** agente de fora registrado aparece na lista de quem gerencia o bot; revogado, some.
+A saída para outra instalação sai do escopo e é retirada pela [2026-12-25-04](../../../changes/registro/2026-12-25-04.md) (ADR 0029, Q867). Não há ligação com ponta de fora nem escolha de bots; a L7 mostra quem entra de fora (Q866). A API do bot fica como está, e `docs/bot-api.md` passa a dizer que não é para ligar uma instalação a outra (Q868, feito na retirada).
+
+- **L7b, API do bot.**
+  - **Arquivos:** `server/bot-api.ts` (só leitura do estado), `server/agent-links/view.ts`, `shared/agent-link-view.ts`, `src/components/agent-links/`.
+  - **Vermelho primeiro:** bot com a API ligada aparece para quem o gerencia, sem chave nem conteúdo; para os outros não aparece; API desligada, some.
+  - **Aceite:** a rede mostra o que entra de fora. **Não muda:** a rota da API, a chave, a cerca, quem alcança quem. **Depende:** L5a.
+- **L7c, runtime externo,** sobre o cadastro da **14-28 F6**, que entra antes (cria o registro com responsável e mexe em `server/external-runtime.ts`; um dono por vez no arquivo).
+  - **Vermelho primeiro:** runtime registrado aparece para quem gerencia o bot; revogado, some.
+  - **Aceite e não muda:** os da L7b. **Depende:** L5a e 14-28 F6.
+
+A ponta `external` das ligações e o `mayAsk` de tipo `external` ficam sem uso e saem na retirada.
 
 ### L8 a L11 — critério e limite
 
@@ -204,5 +204,5 @@ Rodar junto, além dos ao lado do arquivo mexido:
 
 - **`agent_link`, `/api/agent-links`, rota interna:** `server/agent-links/agent-links.e2e.test.ts`, `server/agent-links/agent-links-apps.e2e.test.ts`, `server/action-class.test.ts`, `server/drivers/agents-catalog-wire.test.ts`, `server/identity/db.test.ts`, `server/identity/route-gate.test.ts`.
 - **Mandato (L6b, L8):** `server/host/mandate.test.ts`, `server/automation-mandate.e2e.test.ts`.
-- **API do bot, runtime e colegas de fora (L7):** `server/bot-api*.test.ts`, `server/external-runtime*.test.ts`, `server/remote-teammate*.test.ts`, `server/bot-access.test.ts`, `server/runtime-paths.e2e.test.ts`, `server/usage-caps.e2e.test.ts`, `server/identity/webhook-permission.e2e.test.ts`, `server/bot-box/credential-ratchet.test.ts`, `server/host/spawn-level.test.ts`.
+- **API do bot e runtime (L7):** `server/bot-api*.test.ts`, `server/external-runtime*.test.ts`, `server/bot-access.test.ts`, `server/runtime-paths.e2e.test.ts`, `server/usage-caps.e2e.test.ts`, `server/identity/webhook-permission.e2e.test.ts`, `server/bot-box/credential-ratchet.test.ts`, `server/host/spawn-level.test.ts`.
 - **Em toda junção:** catracas de `scripts/testing/`, `server/user-errors.test.ts`, `scripts/changes.test.ts`.
