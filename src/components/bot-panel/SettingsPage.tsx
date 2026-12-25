@@ -326,7 +326,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
           value={enabledApps.length > 0 ? enabledApps.join(", ") : t("botPanel.appsNoneYet")}
           onClick={() => open("apps")}
         />
-        {linkCount > 0 && <NavRow data-panel-row="links" icon={Link2} title={t("agentLinks.title")} value={String(linkCount)} onClick={() => open("links")} />}
+        {(linkCount > 0 || (canManageBots && !bot.defaultBot && agentLinks.status === "ready")) && <NavRow data-panel-row="links" icon={Link2} title={t("agentLinks.title")} value={String(linkCount)} onClick={() => open("links")} />}
         <NavRow
           data-panel-row="capabilities"
           icon={Blocks}
