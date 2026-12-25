@@ -266,5 +266,27 @@ describe("one person's agent asking another's through a link", () => {
     other.finish();
     expect(server.database((db) => agentLinkStore(db).rounds())).toBe(9);
   }, 120_000);
-});
 
+  it("lets the web set the two settings and pause or undo only a link that asks a shared bot", async () => {
+    const post = (cookie: string, id: string, action: string) => server.answer("POST", `/api/agent-links/${id}/${action}`, cookie, {}, {});
+    const put = (cookie: string, body: unknown) => server.answer("PUT", "/api/agent-links/settings", cookie, {}, body);
+    const made = (await ok(owner, "POST", "/api/bots", { name: "Billing" })) as { bot: { id: string } };
+    setLink({ id: "people", state: "active", endedAt: null, endedBy: null });
+    setLink({ id: "shared", to: { kind: "bot", id: made.bot.id } });
+    // Between people's agents there is no button for anyone, whoever administers included (Q793).
+    for (const cookie of [ana, bruno, owner]) for (const action of ["pause", "resume", "end"]) expect((await post(cookie, "people", action)).status).toBe(403);
+    expect((await post(ana, "shared", "end")).status).toBe(403);
+    expect((await post(owner, "shared", "pause")).status).toBe(200);
+    const listed = async () => ((await ok(owner, "GET", "/api/agent-links")) as { links: { id: string; standing: unknown; actions?: string[] }[]; settings?: unknown });
+    expect((await listed()).links.find((link) => link.id === "shared")).toMatchObject({ standing: { status: "paused" }, actions: ["resume", "end"] });
+    expect((await post(owner, "shared", "resume")).status).toBe(200);
+    expect((await post(owner, "shared", "end")).status).toBe(200);
+    expect((await listed()).links.map((link) => link.id)).not.toContain("shared");
+
+    expect((await put(ana, { rounds: 2 })).status).toBe(403);
+    expect((await put(owner, { rounds: 7, policy: "admin" })).status).toBe(200);
+    expect((await listed()).settings).toEqual({ policy: "admin", rounds: 7 });
+    expect((await ok(ana, "GET", "/api/agent-links"))).not.toHaveProperty("settings");
+    expect(server.database((db) => agentLinkStore(db).policy())).toBe("admin");
+  }, 120_000);
+});

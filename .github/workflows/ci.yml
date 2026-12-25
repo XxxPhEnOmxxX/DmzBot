@@ -366,7 +366,7 @@ jobs:
         server/bot-box/server-mode-box.linux.test.ts server/bot-box/command-line-paths.linux.test.ts server/bot-box/hardlink.linux.test.ts
         server/bot-box/retained-upload.linux.test.ts server/bot-box/self-check.linux.test.ts server/bot-box/sign-in-masks.linux.test.ts
         server/bot-box/tool-caches.linux.test.ts server/browser/chrome/launch.linux.test.ts server/bot-box/credential-ratchet.linux.test.ts
-        server/bot-box/fixed-blocks.linux.test.ts server/bot-box/proxy-tools.linux.test.ts server/drivers/claude-keepwarm-box.linux.test.ts server/box-attachments.linux.test.ts
+        server/bot-box/fixed-blocks.linux.test.ts server/bot-box/proxy-tools.linux.test.ts server/bot-box/node-proxy.linux.test.ts server/drivers/claude-keepwarm-box.linux.test.ts server/box-attachments.linux.test.ts
         server/drivers/antigravity-staging.linux.test.ts server/drivers/antigravity-box.linux.test.ts server/engine-homes/box.linux.test.ts
         server/host/team-box-scope.linux.test.ts
         server/host/subject-box.linux.test.ts

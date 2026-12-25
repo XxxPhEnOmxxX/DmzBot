@@ -579,7 +579,7 @@ describe("CodexDriver turns (fake app-server)", () => {
     };
     expect(await envVars("t-unboxed-proxy")).toEqual(["LIST"]);
     vi.spyOn(botBox, "enabled").mockReturnValue(true);
-    expect(await envVars("t-boxed-proxy")).toEqual(["LIST", "HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "NO_PROXY", "no_proxy"]);
+    expect(await envVars("t-boxed-proxy")).toEqual(["LIST", "HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "NO_PROXY", "no_proxy", "NODE_USE_ENV_PROXY"]);
   }, 20_000);
 
   it("lets a person's own stdio server's env through the bot box to Codex, which hands it on by name", async () => {
