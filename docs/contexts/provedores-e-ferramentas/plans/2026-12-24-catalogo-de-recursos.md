@@ -98,3 +98,62 @@ Sem dependência, plugin, serviço externo ou modelo real. Casos de ataque ficam
 ## Verificação e entrega
 
 Testes focados por fatia; guardas de `src/` quando tocar a tela; `pnpm i18n:check`; prova em servidor isolado (skill `verify-dmz`) com motor falso, um caso com pessoa e um sem; conferência nos dois temas, larga e estreita. Na entrega: ADR aceita, `context.md` dos contextos tocados, ledger e relatório. Gate completo só com permissão do usuário.
+
+## Emenda de detalhe (2026-12-25)
+
+Detalha o que a spec aprovada já diz, para o que falta poder ser executado sem nova conversa. Não decide nada novo: o que falta decidir está em “Pendente de decisão”. O estado de cada fatia está no [ledger](../../../../.superpowers/sdd/2026-12-13-12-catalogo-de-recursos/ledger.md).
+
+### O que falta
+
+| Fatia | Situação em 2026-12-25 | Depende |
+| --- | --- | --- |
+| F5 Ferramenta do agente | codada, em entrega | F4 (na `main`) |
+| F7b Login com autorização em outra origem interna | decidida (Q804 = A), por fazer | F7 (na `main`) |
+| F6 Canal e Automações | por fazer | F2 (na `main`), `record` (na `main`) |
+| F8 Grupo | por fazer | 2026-12-13-11; se entra no “pronto” é a Q838 |
+
+O estado da 2026-12-13-11 não foi conferido nesta emenda; a F8 só começa com os grupos dela na `main`.
+
+### F7b — Login de servidor MCP com autorização em outra origem interna
+
+Q804 = A (2026-12-25): os pedidos de **login** de um servidor MCP também alcançam qualquer endereço que quem administra liberou para a finalidade `mcp`.
+
+- **O que muda:** só os pedidos do fluxo de login (descoberta, autorização, troca de token, renovação). Cada salto é conferido contra a lista e conectado no IP conferido.
+- **Arquivos:** `server/mcp-oauth.ts`, `server/safe-fetch.ts` (marca do conector), `server/host/mcp-config.ts`; a frase `serverError.addresses.mcpSignInElsewhere` passa a dizer que o endereço precisa ser liberado.
+- **Testes vermelhos primeiro:** em `server/mcp-unreleased-address.test.ts`, o caso que hoje afirma a recusa passa a afirmar que o login **passa com** o segundo endereço liberado e é **recusado sem** ele; uma chamada de ferramenta ao segundo endereço continua recusada; um redirecionamento para endereço não liberado é recusado; nome que passa a resolver para outro IP é recusado.
+- **Aceite:** com os dois endereços liberados em Configurações → Segurança, o login de um servidor MCP interno com autorização em outra origem interna conclui e a renovação funciona.
+- **O que não muda:** as chamadas de ferramenta só alcançam a origem configurada do servidor; a lista continua do administrador; portas proibidas continuam fechadas; `http` puro em endereço interno segue fora.
+
+### F6 — Canal e Automações
+
+- **O que muda:** retirar um recurso passa a avisar o responsável de cada automação (rotina, webhook, evento de app, canal) dos bots atingidos, em Automações, no filtro “precisa de mim”; o canal com recurso faltando mostra a pendência.
+- **Arquivos:** `server/host/automation-log.ts` (tipo novo `resource-revoked`), um assinante novo de `resourceGrants.subscribe` em módulo próprio (`server/host/resource-revoked-news.ts`), `server/host/event-channel-readiness.ts` e `event-channel-view.ts`, `shared/event-channel-view.ts`, a tela de Automações que traduz o tipo, `src/locales`.
+- **Testes vermelhos primeiro:** retirar gera um evento por automação do bot atingido, com o nome do recurso e sem conteúdo; bot sem automação não gera nada; bot que continua com o recurso por “todos os bots” não gera nada; o mesmo recurso retirado duas vezes não duplica a linha; canal que precisa de ferramenta de servidor não liberado aparece com pendência (conferir primeiro se `tool()` já responde `missing` pelo corte da F2; se já responder, o teste só fixa isso).
+- **Aceite:** o segundo exemplo da spec (“Exemplo sem ninguém olhando”) passa de ponta a ponta em servidor isolado: retirar o recurso e ver o aviso em Automações, sem cartão e sem espera.
+- **O que não muda:** quem concede; a rodada seguinte da automação continua apenas sem a ferramenta; nenhum turno é disparado para avisar; a resposta de `event_flow` só ganha o que as pendências já carregam.
+
+### F5 — o que a entrega acrescenta ao texto da fatia
+
+Aprovado pelo Chefe antes do código: ações `release`, `withdraw`, `release_address` e `withdraw_address`; pela conversa o endereço é só da finalidade `mcp` (`poll` e as demais ficam na tela). Quando a fatia entrar, a verificação dela é a do pull request.
+
+### F8 — o que já está dito
+
+Sem detalhe novo: o alvo `group:<id>`, a herança para os grupos de baixo e a proibição de o responsável conceder já estão na fatia acima. O detalhe de arquivos e testes se escreve quando a 2026-12-13-11 entregar o modelo de grupos, porque hoje o que seria citado não está fixado.
+
+### Testes que chamam as rotas sem importar os módulos
+
+Rodar junto em qualquer fatia daqui, além dos testes da pasta. A lista se regenera com:
+
+```
+grep -rln "api/mcp/servers\|api/internal/mcp-servers\|api/resource-grants\|api/agent-addresses\|releaseMcpServers\|grant-app" server scripts src --include=*.test.ts --include=*.test.tsx
+```
+
+Em 2026-12-25 os que sobem um servidor são: `server/resource-grants.e2e.test.ts`, `server/company-apps.e2e.test.ts`, `server/postiz.e2e.test.ts`, `server/mcp-{by-address,cards,own-servers,restart,selection,sign-in-card}.e2e.test.ts`, `server/{chat-apps-mcp,conversation-capabilities,event-channel-wake,live-approval,openai-prefix,openai-tools,request-auth,share,tool-scope}.e2e.test.ts`, `server/identity/{authorization,internal-addresses,internal-routes,data-internal-address,personal-mcp,personal-always-allow,personal-connections-use,admin-activity,vault-per-person,routine-script-own-origin,setup-import}.e2e.test.ts`, `server/browser/{saved-login,sign-in-code}.e2e.test.ts`, `server/index-{9,10}.test.ts`, `server/index-routine-server-admin.test.ts` e `scripts/testing/{room-pages-ui,bot-tools-ui,key-readback}.e2e.test.ts`. O gancho de teste que abre endereços falsos (`server/testing/loopback-fakes*.mjs`) precisa cobrir todo conector novo.
+
+### Pendente de decisão
+
+- **Q838:** a F8 faz parte do “pronto” desta mudança, ou fica como segunda fase fora dela.
+- **`MemberApps` e `AccessOverview`:** religar nesta mudança, retirar (remoção, com aprovação própria) ou tirar do escopo.
+- **Geração de imagem pelo Higgsfield:** usa um servidor MCP da configuração sem bot e não passa pela concessão. Aceitar como limite ou fazer passar.
+- **F6 e recurso removido:** a spec manda avisar quando o recurso é retirado; não diz se remover o servidor ou desconectar o app também avisa.
+
