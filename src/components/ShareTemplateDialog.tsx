@@ -82,24 +82,26 @@ function DepartmentTemplate({ card }: { card: TemplateCard }) {
   </>;
 }
 
-export type ShareTemplateTarget = { department: string } | { botId: string; name: string; action: PublishAction };
+export type ShareTemplateTarget = { department: string } | { group: string; name: string } | { botId: string; name: string; action: PublishAction };
 
-/** A department's Save as template, or what a bot's Publish chose: its template, made at once. No fields, nothing to
+/** A department's or group's Save as template, or what a bot's Publish chose: its template, made at once. No fields, nothing to
  * tick. */
 export function ShareTemplateDialog({ target, onClose }: { target: ShareTemplateTarget; onClose: () => void }) {
   const [card, setCard] = useState<TemplateCard | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const titleId = useId();
-  const department = "department" in target ? target.department : null;
+  const group = "group" in target ? target.group : null;
+  // A group's template is a team's, shown like a department's under the group's name.
+  const department = "department" in target ? target.department : "group" in target ? target.name : null;
   const botId = "botId" in target ? target.botId : null;
   useEffect(() => {
     let live = true;
     setError("");
-    exportTemplate(department !== null ? { department } : { botId: botId! }).then((made) => { if (live) setCard(made); },
+    exportTemplate(group !== null ? { group } : department !== null ? { department } : { botId: botId! }).then((made) => { if (live) setCard(made); },
       (cause: unknown) => { if (live) setError(cause instanceof Error && cause.message ? cause.message : t("template.failed")); });
     return () => { live = false; };
-  }, [department, botId, attempt]);
+  }, [group, department, botId, attempt]);
   return (
     <TemplateModal title={department !== null ? t("template.saveDepartment", { name: department }) : t("template.publishTitle", { name: "name" in target ? target.name : "" })}
       labelledBy={titleId} onClose={onClose}

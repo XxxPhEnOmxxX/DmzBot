@@ -2,7 +2,8 @@
 import { identityDelete, identityGet, identityPatch, identityPost, identityPut, type Refusal } from "@/identity/identity-api";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import type { OrgLevel, OrgReach, OrgRole, OrgView } from "../../shared/org";
+import type { TeamComputersPayload } from "../../shared/team-computer";
+import type { OrgLevel, OrgReach, OrgRole, OrgView, UnitDefaults } from "../../shared/org";
 
 export interface UnitDraft { name: string; label: string; parentId: string | null; defaultLevel: OrgLevel }
 
@@ -25,6 +26,21 @@ export interface GroupSkillRow { name: string; groups?: string[] }
 export const loadLibrarySkills = () => identityGet<{ skills: GroupSkillRow[] }>("/api/skills-library");
 export const saveSkillGroups = (name: string, groups: string[]) => identityPatch(`/api/skills-library/${encodeURIComponent(name)}`, { groups });
 export const loadGroupMemory = (id: string) => identityGet<{ entries: unknown[] }>(`/api/team-memory?unit=${id}`);
+export const loadTeamComputers = () => identityGet<TeamComputersPayload>("/api/team-computers");
+export const assignGroupComputer = (id: string, to: { unit: string } | { section: null }) => identityPatch(`/api/team-computers/${id}`, { ...to, acknowledgeSharedAccess: true });
+export interface GroupDefaultsView { own: UnitDefaults; effective: UnitDefaults }
+export const loadDefaults = (id: string) => identityGet<GroupDefaultsView>(`${unit(id)}/defaults`);
+export const saveDefaults = (id: string, value: UnitDefaults) => identityPut<GroupDefaultsView>(`${unit(id)}/defaults`, value);
+
+export interface ModelChoice { value: string; label: string }
+interface ListedInstance { instanceId: string; displayName?: string; readOnly?: boolean; snapshot: { state: string; authenticated?: boolean }; models?: { options?: { id: string; label?: string }[] } }
+/** The models a new bot can be given now; none when the list cannot be read. */
+export async function loadModelChoices(): Promise<ModelChoice[]> {
+  const result = await identityGet<{ instances?: ListedInstance[] }>("/api/instances");
+  return (result.ok ? result.data.instances ?? [] : [])
+    .filter((one) => one.snapshot.state === "available" && one.snapshot.authenticated !== false && !one.readOnly)
+    .flatMap((one) => (one.models?.options ?? []).map((model) => ({ value: `${one.instanceId}::${model.id}`, label: `${one.displayName || one.instanceId} · ${model.label || model.id}` })));
+}
 export const createUnit = (draft: UnitDraft) => identityPost<{ unit: { id: string } }>("/api/org/units", draft);
 export const changeUnit = (id: string, draft: UnitDraft) => identityPatch(unit(id), draft);
 export const archiveUnit = (id: string) => identityDelete(unit(id));
