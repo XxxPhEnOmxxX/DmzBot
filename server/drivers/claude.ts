@@ -59,7 +59,7 @@ import {
 } from "./local-inject.ts";
 import { appendNative } from "./native.ts";
 import type { KeepWarmContract } from "./claude-keepwarm.ts"; import { claudeForks } from "./claude-warm-summary.ts";
-import { BACKGROUND_CALL_TIMEOUT_MS, backgroundCallOptions, backgroundIsolated } from "./claude-background.ts"; import { CLAUDE_BUNDLED_SKILL_LISTING } from "./claude-bundled-skills.ts"; import { botBox } from "../bot-box/box.ts"; import { withEndpointFolder } from "./claude-endpoint-folder.ts";
+import { BACKGROUND_CALL_TIMEOUT_MS, backgroundCallOptions, backgroundIsolated } from "./claude-background.ts"; import { CLAUDE_BUNDLED_SKILL_LISTING } from "./claude-bundled-skills.ts"; import { botBox } from "../bot-box/box.ts"; import { withEndpointFolder } from "./claude-endpoint-folder.ts"; import { claudeTokenRoute } from "./claude-token.ts";
 import { permissionLaunchCwd, shellRequest } from "./permission-command.ts"; import { readToolPaths } from "../own-file-reads.ts";
 import { SPAWNED_PROXIES } from "../proxy-paths.ts"; import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
 import { isOwnScreenToolName, ownScreenMounts } from "../mcp-tool-images.ts"; import { claudeToolDraft } from "./tool-progress.ts"; import { redactSecretsInText } from "../../shared/redact.ts"; import { foldTranscriptImages, imageFoldTarget, transcriptImagesOver } from "./claude-transcript-images.ts"; import { claudeSubagentFrame, createClaudeSubagents, handleClaudeUserFrame } from "./claude-subagents.ts";
@@ -397,8 +397,9 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
 
   async create(input: DriverCreateInput<ClaudeConfig>): Promise<ProviderInstance> {
     const { instanceId, config } = input;
+    const token = claudeTokenRoute(instanceId, config, input.environment);
     const environment = (model?: string | null) =>
-      claudeEnvironment(config.managed ? undefined : model, { ...process.env, ...input.environment }, config.configDir, input.environment, Boolean(config.endpointModels), config.bedrock === true);
+      claudeEnvironment(config.managed ? undefined : model, { ...process.env, ...input.environment }, token.configDir() ?? config.configDir, input.environment, Boolean(config.endpointModels), config.bedrock === true);
     const catalogEnv = environment();
     if (inheritsUserConfig(catalogEnv)) {
       console.error(`claude (${instanceId}): DMZ_CLAUDE_INHERIT_USER_CONFIG=1 — bots inherit this machine's Claude Code MCP servers, skills, hooks and CLAUDE.md on every turn; remove it unless a bot needs a user-scope server`);
@@ -976,7 +977,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
         pathToClaudeCodeExecutable: executable,
         spawnClaudeCodeProcess: claudeSpawner({
           cli: cliToLaunch(config.cli, launchCli), executable,
-          options: { box: { engine: DRIVER_KIND, ...(hookTokenPath ? { ro: [dirname(hookTokenPath)] } : {}) } },
+          options: { box: { engine: DRIVER_KIND, ...token.box(), ...(hookTokenPath ? { ro: [dirname(hookTokenPath)] } : {}) } },
           owner: "bot",
           onSpawn: (spawned) => { child = spawned; spawnedAt = Date.now(); },
         }),
@@ -1013,7 +1014,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
           executable, options: { ...launchOptions, env: { ...env } }, cwd, system: launchSystem ?? null,
           mcpServers: Object.keys(mcpServers).length ? JSON.parse(JSON.stringify(mcpServers)) : null,
           settings: Object.keys(settings).length ? JSON.parse(JSON.stringify(settings)) : null,
-          toolScope: turn.toolScope, hookTokenDir: hookTokenPath ? dirname(hookTokenPath) : null,
+          toolScope: turn.toolScope, hookTokenDir: hookTokenPath ? dirname(hookTokenPath) : null, ...token.box(),
         });
       }
       let markClosed!: () => void;
@@ -1594,7 +1595,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       const warning = claudeInheritWarning(env);
       if (config.requireApiKey && !input.environment.ANTHROPIC_API_KEY) return { state: "unavailable", version, reason: NO_ANTHROPIC_KEY };
       // One read at a time: a page polling the engines shares the read that is already running.
-      const read: ClaudeAccountRead = config.requireApiKey ? { authenticated: true } : await (accountRead ??= readClaudeAccount({
+      const read: ClaudeAccountRead = config.requireApiKey || token.configDir() ? { authenticated: true } : await (accountRead ??= readClaudeAccount({
         cli: cliToLaunch(config.cli, cliProbedAt), executable: cliProbedAt ?? config.cli, env, hardened: botBox.hardensServerReads(),
       }).finally(() => { accountRead = null; }));
       const auth = read.authenticated === undefined ? lastAuth : (lastAuth = read);
@@ -1614,7 +1615,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
         const ran = await runClaudeOnce({
           cli: cliToLaunch(config.cli, findCliCandidates(config.cli, env.PATH ?? "")[0]), executable, prompt,
           options: { ...backgroundCallOptions({ model, supports: (flag) => cliVersion !== null && claudeCliSupports(cliVersion, flag), isolated: backgroundIsolated(inheritsUserConfig(env), botBox.hardensServerReads()) }), cwd, env },
-          spawn: { botWork: true, box: { engine: DRIVER_KIND } }, timeoutMs: timeoutMs ?? BACKGROUND_CALL_TIMEOUT_MS, signal, maxOutputBytes: 1_000_000,
+          spawn: { botWork: true, box: { engine: DRIVER_KIND, ...token.box() } }, timeoutMs: timeoutMs ?? BACKGROUND_CALL_TIMEOUT_MS, signal, maxOutputBytes: 1_000_000,
           timedOut: "Claude review timed out", aborted: "Claude review aborted",
         });
         if (signal?.aborted) throw new Error("Claude review aborted");
