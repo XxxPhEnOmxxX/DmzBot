@@ -40,6 +40,7 @@ export function takeDoor(env: NodeJS.ProcessEnv = process.env) {
     return refusal === null ? null : { content: [{ type: "text", text: refusal }], isError: true };
   };
   return Object.assign(call, {
+    server: server ?? "mcp",
     /** The server's content is about to reach the model outside a tool call: the door is told, so the conversation is marked,
      * and its answer holds nothing back. */
     read: async (method: string, signal?: AbortSignal): Promise<void> => {
