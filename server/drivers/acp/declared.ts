@@ -10,6 +10,7 @@ import { usableDeclaration } from "../../credential-declaration.ts";
 import { engineHomes } from "../../engine-homes/engine-homes.ts";
 import { createProviderCredentialStore } from "../../provider-credential-store.ts";
 import type { ProviderDeclaration } from "../../../shared/provider-credential.ts";
+import { assertProviderReleased } from "../declared-release.ts";
 import { createAcpDriver, type AcpConfig, type AcpSupport } from "./core.ts";
 
 /** What an engine writes about its declared provider: never the key. */
@@ -58,7 +59,7 @@ export function declaredSupport(support: AcpSupport, input: DriverCreateInput<Ac
     if (model && !provider.models.includes(model)) throw new Error("This model is not one the declared provider serves. Choose another model for this bot.");
     return model ?? first!;
   };
-  return {
+  const running: AcpSupport = {
     ...support,
     ...(catalog ? {
       models: catalog,
@@ -90,6 +91,15 @@ export function declaredSupport(support: AcpSupport, input: DriverCreateInput<Ac
     describeAccountError: undefined,
     accountErrorText: undefined,
     signInLost: undefined,
+  };
+  if (!declaration.internal) return running;
+  const turnModel = running.resolveTurnModel;
+  return {
+    ...running,
+    resolveTurnModel: (model, env, models) => {
+      assertProviderReleased(declaration);
+      return turnModel?.(model, env, models);
+    },
   };
 }
 

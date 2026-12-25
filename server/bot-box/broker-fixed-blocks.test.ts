@@ -6,8 +6,9 @@ import { createServer, request, type Server } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { setReleaseSource, type InternalAddress } from "../internal-addresses.ts";
 import { openCredentialBroker, type CredentialBroker } from "./broker.ts";
 import { boxRefusal } from "./egress-gate.ts";
 import { isFixedBlock } from "../safe-fetch.ts";
@@ -103,6 +104,14 @@ describe("the credential broker under the fixed blocks (server mode)", () => {
 });
 
 describe("a declared internal address", () => {
+  /** What an administrator released on the providers list: by default whatever the test declares. */
+  let released: (port: number) => readonly InternalAddress[];
+  let listed: InternalAddress[] | null;
+  const entry = (port: number, host = "model.test", addresses = ["127.0.0.1"]): InternalAddress => ({ use: "provider", scheme: "http", host, port, addresses });
+  beforeEach(() => {
+    listed = null;
+    released = (port) => [entry(port)];
+  });
   let upstream: Server | undefined, broker: CredentialBroker | undefined, dir: string | undefined;
   const seen: string[] = [];
   afterEach(async () => {
@@ -111,6 +120,7 @@ describe("a declared internal address", () => {
     if (dir) rmSync(dir, { recursive: true, force: true });
     upstream = broker = dir = undefined;
     seen.length = 0;
+    setReleaseSource(null);
   });
 
   async function start(options: Omit<Parameters<typeof openCredentialBroker>[0], "socketPath" | "fixedBlocks">): Promise<number> {
@@ -118,7 +128,9 @@ describe("a declared internal address", () => {
     await new Promise<void>((resolve) => upstream!.listen(0, "127.0.0.1", resolve));
     dir = mkdtempSync(join(tmpdir(), "dmz-broker-"));
     broker = await openCredentialBroker({ socketPath: socketPathIn(dir), fixedBlocks: true, ...options });
-    return (upstream.address() as { port: number }).port;
+    const port = (upstream.address() as { port: number }).port;
+    setReleaseSource({ entries: () => listed ?? released(port), ownPort: () => false });
+    return port;
   }
 
   const ask = async (upstreamHost: string, upstreamPort: number, internal?: { host: string; port: number }) => {
@@ -127,6 +139,37 @@ describe("a declared internal address", () => {
   };
 
   const loopback = async () => [{ address: "127.0.0.1", family: 4 }];
+
+  const NOT_RELEASED = /not released.*Settings → Security → Released internal addresses, under AI providers/;
+
+  it("needs the address released on the providers list, and says where", async () => {
+    released = () => [];
+    const port = await start({ resolve: loopback });
+    const answer = await ask("model.test", port, { host: "model.test", port });
+    expect(answer.status).toBe(403);
+    expect(JSON.parse(answer.body)).toMatchObject({ type: "error", error: { type: "blocked_upstream", message: expect.stringMatching(NOT_RELEASED) } });
+    expect(seen).toHaveLength(0);
+  });
+
+  it.each([
+    ["on another list", (port: number) => [{ ...entry(port), use: "mcp" as const }]],
+    ["for another port", (port: number) => [entry(port + 1)]],
+    ["for another scheme", (port: number) => [{ ...entry(port), scheme: "https" as const }]],
+    ["when the name resolved elsewhere", (port: number) => [entry(port, "model.test", ["10.0.0.9"])]],
+  ])("is not opened by a release %s", async (_label, entries) => {
+    released = entries;
+    const port = await start({ resolve: loopback });
+    expect((await ask("model.test", port, { host: "model.test", port })).status).toBe(403);
+    expect(seen).toHaveLength(0);
+  });
+
+  it("is cut at the next request once the release is withdrawn", async () => {
+    const port = await start({ resolve: loopback });
+    expect((await ask("model.test", port, { host: "model.test", port })).status).toBe(200);
+    listed = [];
+    expect((await ask("model.test", port, { host: "model.test", port })).status).toBe(403);
+    expect(seen).toHaveLength(1);
+  });
 
   it("is reached at the declared host and port, and nowhere without the declaration", async () => {
     const port = await start({ resolve: loopback });

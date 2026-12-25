@@ -16,6 +16,7 @@ vi.mock("./data/DataChart", () => ({
     createElement("div", { "data-testid": "data-chart", "data-card": props.cardId, "data-thread": props.threadId, "data-inline": String(props.inline), "data-spec": JSON.stringify(props.spec) }),
 }));
 import { DataResultChip } from "./DataResultChip";
+import * as roomPanel from "@/lib/room-panel";
 
 const message: Message = { id: "receipt", at: 1, role: "bot", kind: "activity", tool: { name: "data_show", ok: true },
   dataResult: { botId: "bot", cardId: "c_1", title: "Revenue", kind: "chart" } };
@@ -92,7 +93,7 @@ describe("a chart result in the chat", () => {
 });
 
 describe("a result in its own conversation", () => {
-  const draw = (...rows: Array<{ message: Message; threadId: string; room?: boolean }>) => {
+  const draw = (...rows: Array<{ message: Message; threadId: string; roomId?: string }>) => {
     const container = document.createElement("div");
     const root = createRoot(container);
     const render = () => flushSync(() => root.render(rows.map((row) => createElement(DataResultChip, { key: `${row.threadId}:${row.message.id}`, ...row }))));
@@ -103,7 +104,7 @@ describe("a result in its own conversation", () => {
   it("draws the chart of the message's conversation, not of the bot's other one with the same id", () => {
     store.state.bots = [{ id: "two" }];
     store.state.dataSheets = { "two member": sheet("two", [chartCard("c_1", { title: "Mine" })]), "two room:r": sheet("two", [chartCard("c_1", { status: "failed" })]) };
-    const { container, unmount } = draw({ message: receipt("two", "c_1"), threadId: "thread-1" }, { message: receipt("two", "c_1"), threadId: "room-thread", room: true });
+    const { container, unmount } = draw({ message: receipt("two", "c_1"), threadId: "thread-1" }, { message: receipt("two", "c_1"), threadId: "room-thread", roomId: "r" });
     try {
       const charts = [...container.querySelectorAll<HTMLElement>("[data-testid=data-chart]")];
       expect(charts.map((chart) => chart.dataset.thread)).toEqual(["thread-1"]);
@@ -115,7 +116,7 @@ describe("a result in its own conversation", () => {
     store.state.bots = [{ id: "split" }];
     store.state.dataSheets = {};
     dispatch.mockImplementationOnce((action: { onError: (message: string) => void }) => action.onError("no"));
-    const { container, render, unmount } = draw({ message: receipt("split", "c_1"), threadId: "thread-1" }, { message: receipt("split", "c_2"), threadId: "room-thread", room: true });
+    const { container, render, unmount } = draw({ message: receipt("split", "c_1"), threadId: "thread-1" }, { message: receipt("split", "c_2"), threadId: "room-thread", roomId: "r" });
     try {
       render();
       expect(dispatch.mock.calls.map(([action]) => action.threadId)).toEqual(["thread-1", "room-thread"]);
@@ -123,17 +124,17 @@ describe("a result in its own conversation", () => {
     } finally { unmount(); }
   });
 
-  it("in a room keeps the title, the SQL and the chart, and offers no Data tab, which a room has not", () => {
+  it("in a room keeps the title, the SQL and the chart, and offers the room's Data panel", () => {
     store.state.bots = [{ id: "bot" }];
     store.state.dataSheets = { "bot room:r": sheet("bot", [chartCard("c_1")]) };
-    const { container, unmount } = draw({ message: receipt("bot", "c_1", "chart", "SELECT 1"), threadId: "room-thread", room: true });
+    const { container, unmount } = draw({ message: receipt("bot", "c_1", "chart", "SELECT 1"), threadId: "room-thread", roomId: "r" });
     try {
       expect(container.textContent).toContain("Weekly revenue by plan");
-      expect(container.textContent).not.toContain("Open in Data");
+      expect(container.textContent).toContain("Open in Data");
       expect(container.querySelector<HTMLElement>("[data-testid=data-chart]")!.dataset.thread).toBe("room-thread");
       flushSync(() => container.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click());
       expect(container.querySelector("pre code")!.textContent).toBe("SELECT 1");
-      expect(container.querySelectorAll("button")).toHaveLength(1);
+      expect(container.querySelectorAll("button")).toHaveLength(2);
     } finally { unmount(); }
   });
 });
@@ -207,5 +208,25 @@ describe("Data result receipt", () => {
     const ordinary = { ...message, dataResult: undefined };
     const grouped = groupTranscript([{ ...ordinary, id: "a" }, { ...ordinary, id: "b" }, message]);
     expect(grouped.map((item) => item.kind)).toEqual(["run", "message"]);
+  });
+});
+
+describe("a result in a room", () => {
+  it("opens in the room's Data panel, without selecting a conversation", () => {
+    dispatch.mockClear();
+    store.state.bots = [{ id: "bot" }];
+    const opened = vi.spyOn(roomPanel, "openRoomData").mockImplementation(() => {});
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    flushSync(() => root.render(createElement(DataResultChip, { message: receipt("bot", "c_1", "table"), threadId: "room-thread", roomId: "r1" })));
+    const button = [...container.querySelectorAll("button")].find((one) => one.textContent?.includes("Open in Data"))!;
+    flushSync(() => button.click());
+    expect(opened).toHaveBeenCalledWith("r1", { threadId: "room-thread", botId: "bot", cardId: "c_1" }, button);
+    expect(dispatch.mock.calls.map(([action]) => action.type)).not.toContain("openDataResult");
+    expect(dispatch.mock.calls.map(([action]) => action.type)).not.toContain("select");
+    // A card inside a thread opened beside the room keeps that thread open, so focus has a card to go back to.
+    expect(dispatch).not.toHaveBeenCalled();
+    opened.mockRestore();
+    root.unmount();
   });
 });

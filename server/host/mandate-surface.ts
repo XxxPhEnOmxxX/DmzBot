@@ -11,11 +11,15 @@ import { type AutomationAuthority, editorOf } from "./automation-authority.ts";
 import type { AutomationLog } from "./automation-log.ts";
 import type { MandateHost } from "./mandate.ts";
 import { createMandateTool } from "./mandate-tool.ts";
+import { createTake, type TakeDeps } from "./take.ts";
+import { createAutomationTakeRoutes } from "../routes/automation-take.ts";
 
 export interface MandateSurfaceDeps {
   mandates: MandateHost;
   log: Pick<AutomationLog, "events">;
-  authority: Pick<AutomationAuthority, "item">;
+  authority: Pick<AutomationAuthority, "item" | "subjectOf" | "mayFire">;
+  /** The manager's own update of one of the three, as its screen route does it. */
+  change: TakeDeps["change"];
   turns: { ownLineOf(threadId: string, generation: string): string | null; askersOf(threadId: string, generation: string): readonly string[] };
   store: Pick<Store, "messagesFor" | "appendMessage" | "patchMessage" | "groupByThread">;
   privateTo(threadId: string): string | null;
@@ -46,12 +50,25 @@ export function createMandateSurface(deps: MandateSurfaceDeps) {
     return Boolean(app && seen.bot(app.botId) && seen.followedUp(app as never));
   }
 
+  /** The same list, where a summary is enough. */
+  function listed(auth: RequestAuth, id: string): boolean {
+    const seen = deps.visible(auth);
+    const one = byId(deps.routines(), id) ?? byId(deps.webhooks(), id) ?? deps.apps(id);
+    return Boolean(one && seen.automationShown(one as never));
+  }
+
   const item = (id: string) => deps.authority.item(id);
+  const take = createTake({
+    authority: deps.authority, seen: listed, change: deps.change, unattended: (turn) => deps.mandates.unattended(turn) !== null, ownLineOf: deps.turns.ownLineOf, askersOf: deps.turns.askersOf,
+    privateTo: deps.privateTo, inRoom: (threadId) => Boolean(deps.store.groupByThread(threadId)), nameOf: deps.nameOf, language: conversationLanguage, personOf, store: deps.store,
+  });
   return {
     sees,
+    take,
     routes: [
       createAutomationMandateRoutes({ item, sees, personOf, nameOf: (key) => deps.nameOf(key) ?? null, mandates: deps.mandates }),
       createAutomationActivityRoutes({ item, sees, personOf, events: deps.log.events, mandates: deps.mandates }),
+      createAutomationTakeRoutes({ take }),
     ],
     tool: createMandateTool({
       mandates: deps.mandates, item, ownLineOf: deps.turns.ownLineOf, askersOf: deps.turns.askersOf, privateTo: deps.privateTo,

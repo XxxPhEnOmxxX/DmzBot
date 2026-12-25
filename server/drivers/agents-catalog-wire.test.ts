@@ -112,7 +112,7 @@ const BUDGET_BASELINE: Record<string, number> = {
   "skills+shared+non-chief": 60502,
   "skills+shared+voice+non-chief": 61730,
   "default+legacy-switches": 64797,
-  "default+dmzbot": 65448,
+  "default+dmzbot": 66804,
   "skills+shared+voice+dmzbot": 71303,
   "skills+shared+voice+x": 74491,
   "skills+shared+voice+x+team": 74491,

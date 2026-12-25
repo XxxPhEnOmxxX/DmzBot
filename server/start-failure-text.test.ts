@@ -8,6 +8,7 @@ const pairs: Array<[UserErrorKey, string]> = [
   ["serverError.engine.ownSignIn", "chat.notice.engineOwnSignIn"],
   ["serverError.engine.ownSignInShared", "chat.notice.engineOwnSignInShared"],
   ["serverError.spend.limitReached", "chat.notice.spendLimit"],
+  ["serverError.addresses.providerNotReleased", "chat.notice.providerNotReleased"],
 ];
 
 describe("coded start failures", () => {

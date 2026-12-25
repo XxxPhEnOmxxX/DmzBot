@@ -79,6 +79,8 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
     const request = parseTriggerRequest(body, deps.triggerKind);
     if (request.ok && request.kind === "schedule") return null;
     const action = request.ok ? request.operation.action : "create";
+    // Taking one over posts its own card, whatever the conversation read (host/take.ts).
+    if (action === "take") return null;
     return { tool: action === "delete" ? "delete_trigger" : "trigger", args: { ...body, action } };
   }],
 ];

@@ -90,6 +90,8 @@ describe("held actions", () => {
       ["/api/internal/app-settings", { action: "get" }],
       ["/api/internal/share", { action: "export" }],
       ["/api/internal/post-to-room", { group_id: "room-own" }],
+      // A takeover posts its own card (host/take.ts).
+      ["/api/internal/trigger-requests", { fromBotId: "b", fromThreadId: "t", action: "take", triggerId: "w" }],
       ["/api/internal/trigger-requests", { fromBotId: "b", fromThreadId: "t", action: "create", kind: "schedule", routine: { name: "n", instructions: "i", schedule: { type: "daily", time: "09:00" } } }],
     ] as const) expect(f.held.check({ botId: "b", threadId: "t", generation: "g" }, path, body), path).toBeNull();
     expect(setup({ holds: false }).call()).toBeNull();
