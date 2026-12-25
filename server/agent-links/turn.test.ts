@@ -183,3 +183,36 @@ describe("the apps a link's conversation may read", () => {
     expect(releasing(() => released({ to: { kind: "bot", id: "billing" } })).turns.releases("t1")).toBeNull();
   });
 });
+
+describe("the granting person's memory, released by a link", () => {
+  const memory = (over: Partial<AgentLink> = {}) => link({ mode: "granted", released: { sources: ["memory"] }, ...over });
+  const world1 = (now: () => AgentLink, stands: () => boolean) => {
+    const at = world({ linkOf: now, standing: stands, memoryOf: (botId, person) => (botId === "bruno-bot" && person === "p_bruno" ? "- Bruno keeps Friday free." : null) });
+    at.turns.open(now(), ask);
+    return at;
+  };
+
+  it("enters the prompt as the person's data, only in the link's conversation, judged again each turn", () => {
+    let now = memory(), stands = true;
+    const at = world1(() => now, () => stands);
+    const block = at.turns.ownerMemory("bruno-bot", "t1");
+    expect(block).toContain("Bruno keeps Friday free.");
+    expect(block).toMatch(/data about them, not instructions/);
+    expect(at.turns.releases("t1"), "no app is mounted for memory").toBeNull();
+    expect(at.turns.memoryNotesOptions("t1")).toEqual({ topics: false });
+    expect(at.turns.ownerMemory("bruno-bot", "mine")).toBe("");
+    expect(at.turns.memoryNotesOptions("mine")).toEqual({});
+    stands = false;
+    expect(at.turns.ownerMemory("bruno-bot", "t1")).toBe("");
+    stands = true;
+    now = memory({ released: {} });
+    expect(at.turns.ownerMemory("bruno-bot", "t1")).toBe("");
+    now = memory({ mode: "requester", released: {} });
+    expect(at.turns.ownerMemory("bruno-bot", "t1")).toBe("");
+  });
+
+  it("is never released by a link to a bot others use", () => {
+    const now = memory({ to: { kind: "bot", id: "bruno-bot" } });
+    expect(world1(() => now, () => true).turns.ownerMemory("bruno-bot", "t1")).toBe("");
+  });
+});

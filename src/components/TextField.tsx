@@ -21,6 +21,8 @@ export interface TextFieldProps {
   disabled?: boolean;
   required?: boolean;
   maxLength?: number;
+  /** One line of text that wraps instead of scrolling, so it is read whole; Enter still sends the form. */
+  wrap?: boolean;
   /** A pasted code of six digits: the page sends it without another click. */
   onComplete?: (code: string) => void;
   ref?: Ref<HTMLInputElement>;
@@ -29,7 +31,7 @@ export interface TextFieldProps {
 
 /** A labelled field: the label is always visible, and help and error are tied to the input for screen readers. */
 export function TextField({
-  label, value, onChange, variant = "text", help, error, name, autoComplete, disabled, required, maxLength, onComplete, ref, className,
+  label, value, onChange, variant = "text", help, error, name, autoComplete, disabled, required, maxLength, onComplete, ref, className, wrap,
 }: TextFieldProps) {
   const id = useId();
   const [shown, setShown] = useState(false);
@@ -44,11 +46,36 @@ export function TextField({
     onChange(digits);
     onComplete?.(digits);
   };
+  const fieldClass = cn(
+    "min-h-[44px] w-full rounded-md border bg-inset px-3 py-2 text-[14px] text-ink outline-none focus:border-accent-border disabled:opacity-50 sm:min-h-[36px]",
+    error ? "border-danger" : "border-ink/50",
+    code && "font-mono text-[18px] tracking-[0.3em]",
+    password && "pe-11",
+  );
   return (
     <div className={cn("flex flex-col gap-1", className)}>
       <label htmlFor={id} className="text-[12px] font-medium text-ink-secondary">{label}</label>
       <div className="relative">
-        <input
+        {wrap ? (
+          <textarea
+            id={id}
+            ref={ref as Ref<HTMLTextAreaElement>}
+            name={name}
+            dir="auto"
+            rows={2}
+            value={value}
+            disabled={disabled}
+            required={required}
+            maxLength={maxLength}
+            spellCheck={false}
+            autoCapitalize="none"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={described || undefined}
+            onChange={(event) => onChange(event.target.value.replace(/[\r\n]+/g, ""))}
+            onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}
+            className={cn(fieldClass, "block resize-none break-all [field-sizing:content]")}
+          />
+        ) : <input
           id={id}
           ref={ref}
           name={name}
@@ -66,13 +93,8 @@ export function TextField({
           aria-describedby={described || undefined}
           onPaste={onPaste}
           onChange={(event) => onChange(code ? digitsOf(event.target.value) : event.target.value)}
-          className={cn(
-            "min-h-[44px] w-full rounded-md border bg-inset px-3 py-2 text-[14px] text-ink outline-none focus:border-accent-border disabled:opacity-50 sm:min-h-[36px]",
-            error ? "border-danger" : "border-ink/50",
-            code && "font-mono text-[18px] tracking-[0.3em]",
-            password && "pe-11",
-          )}
-        />
+          className={fieldClass}
+        />}
         {password ? (
           <button
             type="button"
