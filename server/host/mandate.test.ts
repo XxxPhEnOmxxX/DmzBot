@@ -25,6 +25,8 @@ const CLASSES = ["send-pay", "write", "delete", "grant-access"] as const;
 const NONE: Mandate = { classes: [], native: "refused", outside: "refuse" };
 const mandate = (more: Partial<Mandate> = {}): Mandate => ({ ...NONE, ...more });
 
+const LINKED = ["stock", "other"].map((id) => ({ id, name: id }));
+
 function setup(over: Partial<MandateDeps> = {}, at = ++files) {
   const items = new Map<string, AutomationItem>([["r1", { id: "r1", name: "Digest", botId: "bot", createdBy: MARCOS, enabled: true }]]);
   const permissions = new Map<string, Set<Permission>>([[MARCOS, new Set(["routines.create", "bots.trust", "mandate.own"])], [ANA, new Set(["routines.create", "mandate.own"])]]);
@@ -57,6 +59,7 @@ function setup(over: Partial<MandateDeps> = {}, at = ++files) {
     refused: (turn, run, cls, tool) => { refused.push({ generation: turn.generation, ...run, cls, tool }); },
     waiting: (person, news) => { waiting.push({ person, ...news }); },
     personId: (key) => `id-${key.slice(2, 3)}`,
+    peersOf: () => LINKED,
     audit: (entry) => { audits.push(entry); },
     ...over,
   });
@@ -440,10 +443,87 @@ describe("waiting for the responsible", () => {
 describe("the named extension points", () => {
   it("refuse with nobody watching until their changes arrive, and leave a person's turn alone", () => {
     const { mandates } = setup();
-    expect(mandates.askPeer(turn(), { kind: "bot", id: "x" })).toMatchObject({ kind: "refuse" });
+    expect(mandates.askPeer(turn(), { id: "x" })).toMatchObject({ kind: "refuse" });
     expect(mandates.askPage(turn(), { person: MARCOS, source: "/w/page", roots: ["/w"] })).toMatchObject({ kind: "outside", reason: "responsible-lacks" });
-    expect(mandates.askPeer(turn("chat"), { kind: "bot", id: "x" })).toEqual({ kind: "not-unattended" });
+    expect(mandates.askPeer(turn("chat"), { id: "x" })).toEqual({ kind: "not-unattended" });
     expect(mandates.askPage(turn("chat"), { person: ANA, source: "/w/page", roots: ["/w"] })).toEqual({ kind: "not-unattended" });
+  });
+});
+
+describe("asking another agent through a link (2026-12-13-14 L8)", () => {
+  it("says what the automation behind a turn may use, which is what its link requests are held to", () => {
+    const { mandates, blocked } = setup();
+    mandates.give("r1", mandate({ classes: ["write"] }), marcos);
+    expect(mandates.originClasses("t1", "auto")).toEqual(["write"]);
+    expect(mandates.originClasses("t1", "chat")).toBeNull();
+    blocked.add("r1");
+    expect(mandates.originClasses("t1", "auto")).toEqual(["write"]);
+  });
+
+  const stock = { id: "stock", name: "Stock" };
+  const asks = (mayAsk: Mandate["mayAsk"]) => mandate({ mayAsk });
+
+  it("is allowed when the bot is named", () => {
+    const { mandates } = setup();
+    mandates.give("r1", asks([{ kind: "bot", id: "stock" }]), marcos);
+    expect(mandates.askPeer(turn(), stock)).toEqual({ kind: "allow" });
+  });
+
+  it("is refused outside what the mandate names, without the trust, and from a turn that serves a link", () => {
+    const { mandates, permissions, blocked } = setup();
+    mandates.give("r1", asks([{ kind: "bot", id: "other" }]), marcos);
+    expect(mandates.askPeer(turn(), stock)).toMatchObject({ kind: "refuse", reason: "outside-mandate" });
+    mandates.give("r1", asks([{ kind: "bot", id: "stock" }]), marcos);
+    blocked.add("r1");
+    expect(mandates.askPeer(turn(), stock)).toMatchObject({ reason: "responsible-lacks" });
+    blocked.clear();
+    permissions.set(MARCOS, new Set(["routines.create"]));
+    expect(mandates.askPeer(turn(), stock)).toMatchObject({ reason: "responsible-lacks" });
+    permissions.set(MARCOS, new Set(["routines.create", "bots.trust"]));
+    mandates.registerLinkSource(() => ({ subject: { kind: "link", id: "l1" }, responsible: MARCOS, classes: [] }));
+    expect(mandates.askPeer(turn(), stock)).toMatchObject({ reason: "outside-link" });
+  });
+
+  it("offers the agents its bot has a link to, and takes no other new name", () => {
+    const { mandates } = setup({ peersOf: (bots) => (bots.includes("bot") ? [{ id: "stock", name: "Stock" }] : []) });
+    expect(mandates.able("r1").peers).toEqual([{ id: "stock", name: "Stock" }]);
+    expect(() => mandates.give("r1", asks([{ kind: "bot", id: "payroll" }]), marcos)).toThrow(/link to/);
+    expect(() => mandates.give("r1", asks([{ kind: "group", id: "ops" }]), marcos)).toThrow(/link to/);
+    mandates.give("r1", asks([{ kind: "bot", id: "stock" }]), marcos);
+    // One already saved stays, though its link is gone.
+    const gone = setup({ peersOf: () => [] }, files);
+    gone.mandates.give("r1", { ...asks([{ kind: "bot", id: "stock" }]), classes: ["write"] }, marcos);
+    expect(gone.mandates.get("r1")?.mayAsk).toEqual([{ kind: "bot", id: "stock" }]);
+  });
+
+  it("naming whom to ask takes what giving a class takes, and nothing nobody watches adds a name", () => {
+    const { mandates, permissions } = setup();
+    expect(() => mandates.give("r1", asks([{ kind: "bot", id: "stock" }]), { person: MARCOS, unattended: true })).toThrow(/widen/);
+    permissions.set(MARCOS, new Set(["routines.create"]));
+    expect(() => mandates.give("r1", asks([{ kind: "bot", id: "stock" }]), marcos)).toThrow(/bots\.trust/);
+  });
+
+  it("records each refusal and tells its responsible once per run and reason", () => {
+    const told: unknown[] = [];
+    const { mandates, log, turns } = setup({ peerRefused: (person, news) => { told.push([person, news.reason, news.peer]); } });
+    mandates.peerRefused(turn(), stock, false);
+    mandates.peerRefused(turn(), stock, false);
+    mandates.peerRefused(turn(), stock, true);
+    expect(told).toEqual([[MARCOS, "outside-link", "Stock"], [MARCOS, "outside-mandate", "Stock"]]);
+    expect(log.events().map((line) => [line.type, line.reason, line.source, line.count])).toEqual([["mandate-refused", "outside-link", "Stock", 2], ["mandate-refused", "outside-mandate", "Stock", 1]]);
+    turns.set("next", { automation: "r1", runId: "run2" });
+    mandates.peerRefused(turn("next"), stock, false);
+    expect(told).toHaveLength(3);
+    mandates.peerRefused(turn("chat"), stock, false);
+    expect(told).toHaveLength(3);
+  });
+
+  it("notes on the automation whom it asked", () => {
+    const { mandates, log } = setup();
+    mandates.give("r1", asks([{ kind: "bot", id: "stock" }]), marcos);
+    mandates.peerAsked(turn(), stock);
+    mandates.peerAsked(turn("chat"), stock);
+    expect(log.events()).toMatchObject([{ type: "peer-asked", source: "Stock", needsAttention: false, responsible: MARCOS }]);
   });
 });
 
@@ -493,7 +573,7 @@ describe("what the responsible may give", () => {
 
   it("follows their permissions and the bot's rules", () => {
     const { mandates, permissions } = setup({ botAsksBeforeSending: () => true });
-    expect(mandates.able("r1")).toEqual({ classes: true, native: true, botAsksFirst: true, wait: true, pages: false });
+    expect(mandates.able("r1")).toMatchObject({ classes: true, native: true, botAsksFirst: true, wait: true, pages: false });
     permissions.set(MARCOS, new Set(["routines.create"]));
     expect(mandates.able("r1")).toMatchObject({ classes: false, native: false });
   });

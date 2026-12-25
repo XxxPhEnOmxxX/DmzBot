@@ -254,7 +254,7 @@ describe("the apps a link's conversation may read", () => {
   it("are the only thing its bridge may reach, and a refusal is on record", () => {
     let stands = true;
     const at = releasing(() => released(), () => stands);
-    const capability = { threadId: "t1", botId: "bruno-bot", connectorsFor: "p_bruno" };
+    const capability = { threadId: "t1", botId: "bruno-bot", generation: "g", connectorsFor: "p_bruno" };
     const read = (slug: string) => ({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: slug }] } } });
     expect(at.turns.appRefusal(capability, read("GOOGLECALENDAR_EVENTS_LIST"))).toBeNull();
     expect(at.turns.appRefusal({ ...capability, threadId: "mine" }, read("GOOGLECALENDAR_CREATE_EVENT")), "not a link's conversation").toBeNull();
@@ -282,10 +282,10 @@ describe("what a link's conversation may write", () => {
     made.turns.open(current(), ask);
     return made;
   };
-  const capability = { threadId: "t1", botId: "bruno-bot", connectorsFor: "p_bruno" };
+  const capability = { threadId: "t1", botId: "bruno-bot", generation: "g", connectorsFor: "p_bruno" };
   const turn = { botId: "bruno-bot", threadId: "t1", generation: "g" };
 
-  const turnCapability = { threadId: "t1", botId: "bruno-bot", connectorsFor: "p_bruno" };
+  const turnCapability = { threadId: "t1", botId: "bruno-bot", generation: "g", connectorsFor: "p_bruno" };
 
   it("invites nobody when the answering bot always asks before sending", () => {
     const events = link({ mode: "granted", released: { sources: ["app:googlecalendar"], classes: ["write", "send-pay"], recipients: ["carla@example.com"] } });

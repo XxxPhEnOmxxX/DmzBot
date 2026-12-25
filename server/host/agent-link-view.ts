@@ -80,10 +80,12 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps): RouteHandl
   };
 
   const refusals = (linkId: string) => {
-    const lines = deps.events().filter((one) => one.type === "gate-refused" && one.subject.kind === "link" && one.subject.id === linkId);
+    // What the link's own conversation refused, and what an automation's mandate did not let it ask over the link.
+    const lines = deps.events().filter((one) => one.link === linkId
+      || (one.type === "gate-refused" && one.subject.kind === "link" && one.subject.id === linkId));
     if (!lines.length) return null;
     const last = lines.reduce((a, b) => (b.at > a.at ? b : a));
-    return { count: lines.reduce((sum, one) => sum + one.count, 0), lastAt: last.at, ...(last.tool ? { tool: last.tool } : {}) };
+    return { count: lines.reduce((sum, one) => sum + one.count, 0), lastAt: last.at, ...(last.tool && !last.link ? { tool: last.tool } : {}) };
   };
 
   const ops = agentLinks({ store: deps.store, facts });

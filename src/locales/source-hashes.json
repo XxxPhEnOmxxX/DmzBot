@@ -791,7 +791,7 @@
       "approval.tool.memoryUpdate": "1f2873b0c761a0fbdbebaeff6748140080e40ef72405869b27999394a8ac662a",
       "approval.tool.memoryLog": "fe709dd49dcba84a117804a799f98830b4f6ba1cd4604bfdcdcb05ba4f38a89c",
       "approval.tool.fillLogin": "00d233cb4ef1853ba6b73db9476b7c860b0d0c3f60db72b4ee862ac5e8ef7c67",
-      "approval.tool.resetCloudComputer": "c66cdcb717b93413a949dbaa769dab0ae874241d6719a72317779023057e0ed0",
+      "approval.tool.resetCloudComputer": "1382c9333cb6f5955b7642bf3e9eb604edaa4a9cb51ab33660a718b2c212f116",
       "approval.tool.trigger": "335609fbdde7d5ec07f3dcd9f776c708aa34e3e8ba02123db44d627caffeb359",
       "approval.tool.deleteTrigger": "bba806495d5ca490522a443fad7f8f56eb0aceb3fdfa43edae613dba1220455c",
       "approval.tool.deleteFile": "06db9f1ef15c0ba3f006fbc0aeaad150a4b05cc7868b82827d9287c08fd90ec6",
@@ -11343,7 +11343,7 @@
       "agentLinks.history": "0e769600933790607b2a13b33ddfade0fa17810eb62c3b28ee23e59516516491",
       "agentLinks.historyNote": "4bee660ac8c16f0ef0fa76e2181a8795d805ea786de15e3b603b98ad90c59cae",
       "agentLinks.historyEmpty": "169c6224b9f8470f96bf0f3f8bf434bad7ee6f2c0d00da04375c4f184a8bf82a",
-      "agentLinks.historyFailed": "0cb4fe9a40c16605bf71cb623acf40fae6d20ccf8ce17839240de63c606f040b",
+      "agentLinks.historyFailed": "9ea431fa108eda11cc30229f015e70b052dcac22d7cb797ccdb11ff64cb61eeb",
       "agentLinks.running.one": "c5bd0000b009892e15bbc83a0223da5f2caa35129f4b4d68a6b9d286235b1c8d",
       "agentLinks.running.other": "125d23dc35b8abaaeeffed1ebfb3726c3d3912b3118a35514f6062a69c996d61",
       "agentLinks.request.running": "c1f88e9d6c4145cf0530ae020155384d5688d70ed82a07a35d783bbc4b32238c",
@@ -11443,7 +11443,12 @@
       "agentLinks.writes.event": "f8f68d619f3ec2962e772187ff8800f0643d5021f68d73e0d2e00d9564dc4809",
       "agentLinks.writes.invite": "3a191e951f25669ed0a8be5f672bfc345dc5861fa04cb7e6b8414f029efe2dd2",
       "agentLinks.writesTo": "9ecfdb1cd15550fd3d0e91f9d0f82ca07ef1039ca0460cc47d1ff653d9332c4b",
-      "agentLinks.writesChange": "62c961583bd5bc6e4b4fde690096626f04a0bfdcff2ddc09b67f2630838dae29"
+      "agentLinks.writesChange": "62c961583bd5bc6e4b4fde690096626f04a0bfdcff2ddc09b67f2630838dae29",
+      "server.automations.peerNotice": "5b508e9bc5bc3ccab0b54b2f0413993a5bd872a11e773a0f33d131cb5ab21798",
+      "automations.mandate.mayAsk": "324b33eb7f32f8f907bfcbaab03a1508a14fce17d0ae97bab846e6db409b360c",
+      "automations.mandate.mayAskWhy": "896cd3a219b983b4355fc1c65b146985ee99477f38dd203e9528845e878ebe97",
+      "server.automations.mandate.mayAsk": "c3b1b29b9980ad905b508a91229f62f1c64ece032bfaba6ee0f58929110bb211",
+      "automations.event.peer-asked": "629f8e22bf69c2a4888d8b996dd85e7372563de02a6a9779eac476bc75fbcccc"
     }
   }
 }

@@ -32,7 +32,7 @@ export interface LinkTurnsHostDeps {
   language(threadId: string): Parameters<typeof serverLine>[0];
   release(threadId: string): void;
   log: LinkTurnsDeps["log"];
-  mandates: Pick<MandateHost, "registerLinkSource">;
+  mandates: Pick<MandateHost, "registerLinkSource" | "originClasses">;
   /** A notice in the person's Inbox. */
   deliver(personKey: string, news: { title: string; text: string; botId: string }): void;
   markOutside?: LinkTurnsDeps["markOutside"];
@@ -109,6 +109,7 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
       const line = deps.store.messagesFor(threadId).find((one) => one.roomRequest?.id === requestId && one.roomRequest.phase === "request");
       if (line) deps.store.patchMessage(threadId, line.id, { deliveredBack: true });
     },
+    originClasses: (threadId, generation) => deps.mandates.originClasses(threadId, generation),
     memoryOf: (botId, person) => linkMemory(layerId(botId, memberAudience(person))),
   });
   deps.mandates.registerLinkSource(turns.mandateSource);

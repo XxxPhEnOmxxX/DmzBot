@@ -12,12 +12,14 @@ const asked = z.strictObject({
   native: z.enum(["free", "refused"]).default("refused"),
   outside: z.enum(["refuse", "wait"]).default("refuse"),
   waitMinutes: z.number().int().min(1).max(7 * 24 * 60).optional(),
+  // Absent keeps the ones it has; an empty list removes them.
+  mayAsk: z.array(z.strictObject({ kind: z.literal("bot"), id: z.string().min(1).max(200) })).max(50).optional(),
   // Always the automation's own bot's pages; absent keeps the ones it has.
   public_pages: z.array(z.strictObject({ source: z.string().min(1).max(1024), days: z.number().int().min(1).max(3650).nullable().default(null) })).max(50).optional(),
 });
 
 /** How one is written: told in the answers, so the tool definitions carry only the field (they ride every turn). */
-const HOW = "mandate is {classes: any of send-pay (send and pay), write (save and change), delete, grant-access (give access); native: free|refused (commands, files, browser); outside: refuse|wait; public_pages: [{source: the file or folder, days}], the only pages it may make public.}.";
+const HOW = "mandate is {classes: any of send-pay (send and pay), write (save and change), delete, grant-access (give access); native: free|refused (commands, files, browser); outside: refuse|wait; mayAsk: [{kind: \"bot\", id}], agents a link lets it ask; public_pages: [{source: the file or folder, days}], the only pages it may make public.}.";
 const NOT_A_MANDATE = `That is not a mandate, so none was given. ${HOW}`;
 const CARD = "A card asks the person to confirm what it may do by itself. That is not given yet: do not say it is.";
 const NOW = "What it may do by itself is set now.";
@@ -50,9 +52,10 @@ function told(mandate: Mandate): Mandate {
 }
 
 export function createMandateChoice(deps: MandateChoiceDeps) {
-  function ask(turn: Turn, id: string, { public_pages, ...chosen }: z.infer<typeof asked>) {
+  function ask(turn: Turn, id: string, { public_pages, mayAsk: names, ...chosen }: z.infer<typeof asked>) {
     // A conversation cannot write the first two, so it must not erase them.
-    const { overrides, mayAsk, publicPages: had } = deps.get(id) ?? {};
+    const { overrides, mayAsk: named, publicPages: had } = deps.get(id) ?? {};
+    const mayAsk = names ? (names.length ? names : undefined) : named;
     const botId = deps.item(id)?.botId;
     const publicPages = public_pages ? botId && public_pages.length ? public_pages.map((page) => ({ bot: botId, ...page })) : undefined : had;
     const mandate = { ...chosen, ...(overrides && { overrides }), ...(mayAsk && { mayAsk }), ...(publicPages && { publicPages }) };
