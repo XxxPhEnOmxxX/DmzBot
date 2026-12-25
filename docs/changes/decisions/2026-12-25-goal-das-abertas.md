@@ -46,14 +46,13 @@ As 13 mudanças: 2026-12-13-10, 13-11, 13-12, 13-13, 13-14, 14-27, 14-28, 21-03,
 
 ## Regras de qualidade
 
-- TDD.
-- Os testes se escolhem também pela rota e pelo nome da ferramenta, não só pelo import.
-- Guardas e catracas em toda junção; uma junção por vez.
-- `main` vermelha se conserta antes de fatia nova.
-- Nada é dito “passou” sem a saída lida; o que não foi rodado é dito.
-- `server/index.ts` não cresce.
-- Um dono por vez em `server/index.ts`, `server/identity/route-permissions.ts`, `src/locales` e `server/drivers/agents-catalog.ts`.
-- O repositório é público: sem roteiro de exploração.
+*Citação:* “regras de qualidade deve ser com base ao contrato do fluxo de desenvolvimento do projeto e documentos do plano” (2026-12-25).
+
+As regras são as do contrato do projeto e as dos planos; este arquivo não cria regra própria. Onde divergir do contrato, vale o contrato.
+
+- **Contrato ([`AGENTS.md`](../../../AGENTS.md)):** as seções “Trilhas”, “Fluxo provisório de desenvolvimento” (verificação local e focada, merge, gate completo), “Verificação”, “Execução e verificação”, “Arquitetura”, “Segredos”, “Git” e “Frontend”.
+- **Planos:** a spec e o plano de cada mudança, com as emendas de 25/12: as restrições, os testes que falham antes, o critério de aceite e as dependências de cada fatia.
+- **Ordem:** a [tabela de ordem e dependências](2026-12-25-ordem-e-dependencias.md).
 
 ## Parada
 
