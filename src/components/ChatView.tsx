@@ -201,7 +201,7 @@ function PlaceFailedRow({ place, botId, threadId, onRetry }: {
   onRetry?: () => void;
 }) {
   const dispatch = useStoreDispatch(), config = useStoreSelector((state) => state.config);
-  const seat = usePlaceSeat(config);
+  const seat = usePlaceSeat();
   const bot = useStoreSelector((state) => state.bots.find((candidate) => candidate.id === botId));
   const shown = bot && shownPlace(bot.computer, bot, config);
   const view = placeRowViewFor(place, seat, worksOnSimpleLabel(shown));

@@ -36,12 +36,10 @@ describe("Live credential config authorization", () => {
       expect(persistedLive()?.key).toBe("fixture-live-admin");
       const before = readFileSync(join(fixture.info.dataDir, "config.json"), "utf8");
       for (const method of ["PUT", "PATCH"]) {
-        for (const path of ["/api/config", "/api/config?secretStorage=external"]) {
-          for (const key of ["fixture-live-client", ""]) {
-            const refused = await api(method, path, { live: { key } }, client);
-            expect(refused).toMatchObject({ status: 403, body: { error: expect.stringContaining("your profile does not include providers.manage") } });
-            expect(readFileSync(join(fixture.info.dataDir, "config.json"), "utf8")).toBe(before);
-          }
+        for (const key of ["fixture-live-client", ""]) {
+          const refused = await api(method, "/api/config", { live: { key } }, client);
+          expect(refused).toMatchObject({ status: 403, body: { error: expect.stringContaining("your profile does not include providers.manage") } });
+          expect(readFileSync(join(fixture.info.dataDir, "config.json"), "utf8")).toBe(before);
         }
       }
       const readable = await api("GET", "/api/config", undefined, client);

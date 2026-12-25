@@ -7,8 +7,8 @@ vi.mock("@/lib/analytics", () => ({ track: vi.fn(), emailGateDone: () => true })
 vi.mock("@/state/store", () => ({ api: vi.fn() }));
 import { track } from "@/lib/analytics";
 import {
-  announcementConditions, announcementPlan, announcementPlatform, announcementSurface, cardSeen, hintsWith, lastSponsorDay, launchAnnouncement, markLaunchAnnouncement,
-  pickAnnouncement, providersRestricted, rememberCardSeen, rememberSponsorDay, reportAnnouncement, seenKey, SPONSOR_REST_DAYS,
+  announcementConditions, announcementPlan, announcementPlatform, cardSeen, hintsWith, lastSponsorDay, launchAnnouncement, markLaunchAnnouncement,
+  pickAnnouncement, rememberCardSeen, rememberSponsorDay, reportAnnouncement, seenKey, SPONSOR_REST_DAYS,
   sponsorDayKey, type PickContext, type SeenRecord,
 } from "./announcements";
 
@@ -135,10 +135,7 @@ describe("what the page knows", () => {
     expect(announcementPlatform(undefined)).toBeNull();
   });
 
-  it("the surface and the plan", () => {
-    expect(announcementSurface(true, false)).toBe("desktop");
-    expect(announcementSurface(false, true)).toBe("cloud");
-    expect(announcementSurface(false, false)).toBe("server");
+  it("the plan by surface", () => {
     expect(announcementPlan("cloud")).toBe("cloud");
     expect(announcementPlan("server")).toBeUndefined();
     expect(announcementPlan("desktop")).toBeUndefined();
@@ -152,15 +149,6 @@ describe("what the page knows", () => {
     expect(state(null, [], [], false)).toEqual({ no_api_key: false, one_bot_only: false, no_routine: false });
   });
 
-  it("an organization that limits providers gets no sponsor's card; a Team Cloud's own rules do not count", () => {
-    const policy = (extra: Record<string, unknown>) => ({ organizationName: "Org", version: 1, companyModelsOnly: false, allowedEngines: "all", mcp: { allowCustom: true, allowlist: [] },
-      computers: { thisComputer: true, localVm: true, box: true, vps: true }, remoteAccess: true, ...extra }) as never;
-    expect(providersRestricted(null)).toBe(false);
-    expect(providersRestricted(policy({}))).toBe(false);
-    expect(providersRestricted(policy({ companyModelsOnly: true }))).toBe(true);
-    expect(providersRestricted(policy({ allowedEngines: ["claudeAgent"] }))).toBe(true);
-    expect(providersRestricted(policy({ allowedEngines: ["claudeAgent"], team: true }))).toBe(false);
-  });
 });
 
 it("counts one event per card and step, with the card's public id and nothing else", () => {

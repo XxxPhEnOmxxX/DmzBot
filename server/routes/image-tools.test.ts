@@ -33,7 +33,7 @@ function deps(overrides: { folder?: string; cfg?: Parameters<typeof generateImag
       daily: createImageDailyCap(overrides.dataDir ?? scratch(), { cap: overrides.dailyCap }),
       fetchImpl: overrides.fetchImpl ?? okFetch(),
       inFlight: new Map<string, number>(),
-      folders: async () => ({ roots: overrides.folder ? [overrides.folder] : [], vmWorkspace: null }),
+      folders: async () => ({ roots: overrides.folder ? [overrides.folder] : [] }),
       attached: overrides.attached ?? (() => null),
       turn: overrides.noTurn ? null : {
         key: "thread:turn",
@@ -275,7 +275,7 @@ describe("the generate_image route", () => {
       await routes.internal({
         method: "POST", path: "/api/internal/images/generate", res,
         json: (_res: ServerResponse, status: number, body: unknown) => { answer = { status, body }; },
-        readBody: async () => ({ prompt: "owl" }), folders: async () => ({ roots: [], vmWorkspace: null }),
+        readBody: async () => ({ prompt: "owl" }), folders: async () => ({ roots: [] }),
         threadId: "thread", requireActive: options.requireActive ?? (() => {}), personTurn: options.personTurn ?? true,
       });
       return answer!;
@@ -332,7 +332,7 @@ describe("the generate_image route", () => {
     writeFileSync(orb, PNG);
     await routes.internal({
       method: "POST", path: "/api/internal/images/generate", res: new ServerResponse(new IncomingMessage(new Socket())), json: () => {},
-      readBody: async () => ({ prompt: "owl", references: [orb] }), folders: async () => ({ roots: [scratch()], vmWorkspace: null }),
+      readBody: async () => ({ prompt: "owl", references: [orb] }), folders: async () => ({ roots: [scratch()] }),
       threadId: "thread-7", requireActive: () => {}, personTurn: true,
     });
     expect(asked).toEqual([["thread-7", orb]]);
@@ -342,7 +342,7 @@ describe("the generate_image route", () => {
     const routes = createImageToolRoutes({ config: () => CFG, dataDir: scratch(), liveTurn: () => "turn", key: (a, b) => a + b, images: () => 0, card: recordMediaCards().open, keep: (image) => ({ path: "/store/image", mime: image.mime }), conversationImage: () => null });
     const answered = vi.fn<(res: ServerResponse, status: number, body: unknown) => void>();
     const res = new ServerResponse(new IncomingMessage(new Socket()));
-    const out = await routes.internal({ method: "POST", path: "/api/internal/voice-note", res, json: answered, readBody: async () => ({}), folders: async () => ({ roots: [], vmWorkspace: null }), threadId: "t", requireActive: () => {}, personTurn: true });
+    const out = await routes.internal({ method: "POST", path: "/api/internal/voice-note", res, json: answered, readBody: async () => ({}), folders: async () => ({ roots: [] }), threadId: "t", requireActive: () => {}, personTurn: true });
     expect(typeof out).toBe("symbol");
     expect(answered).not.toHaveBeenCalled();
   });
@@ -379,7 +379,7 @@ describe("the edit_image route", () => {
       await routes.internal({
         method: "POST", path: "/api/internal/images/edit", res: new ServerResponse(new IncomingMessage(new Socket())),
         json: (_res: ServerResponse, status: number, sent: unknown) => { answer = { status, body: sent }; },
-        readBody: async () => ({ prompt: "give her a red scarf", image: "creator.png", ...body }), folders: async () => ({ roots: [folder], vmWorkspace: null }),
+        readBody: async () => ({ prompt: "give her a red scarf", image: "creator.png", ...body }), folders: async () => ({ roots: [folder] }),
         threadId: "thread", requireActive: () => {}, personTurn: true,
       });
       return answer!;

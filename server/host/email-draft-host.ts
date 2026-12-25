@@ -8,7 +8,6 @@ import type { AppConfig } from "../config.ts";
 import { evaluateConnectorTools } from "../connector-verdict.ts";
 import { DraftRefused, GMAIL_SEND_DRAFT, type DraftConnection } from "../email-draft-card.ts";
 import type { createTeamConnectionsHost } from "./team-connections-host.ts";
-import type { ManagedDesktopPolicy } from "../managed-policy.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { userError } from "../user-errors.ts";
 
@@ -18,7 +17,6 @@ export interface DraftConnectionDeps {
   bot(id: string): Bot | null | undefined;
   cfg(): AppConfig;
   teamConnections: Pick<ReturnType<typeof createTeamConnectionsHost>, "personApps" | "people" | "via" | "rules" | "serves">;
-  rules: Pick<ManagedDesktopPolicy, "appsCallRefusal">;
   /** The signed-in person's key, for their own app connections. */
   person(auth: RequestAuth & { kind: "session" }): string;
 }
@@ -43,8 +41,6 @@ export function createDraftConnection(deps: DraftConnectionDeps): (auth: Request
     const refusal = () => {
       const fresh = deps.bot(botId);
       if (!appsOn(fresh)) return userError("serverError.emailDraft.appsOff");
-      const rules = deps.rules.appsCallRefusal(calls, services);
-      if (rules) return { error: rules };
       if (!allowed()) return userError(send ? "serverError.emailDraft.sendOwnGmail" : "serverError.emailDraft.ownGmail");
       const granted = connectorAccessDecision(fresh.connectorScopes, calls, services).ok
         && (fresh.connectorTools === undefined || evaluateConnectorTools(calls.map((one) => one.slug), fresh.connectorTools, services).allowed);

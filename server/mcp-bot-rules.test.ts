@@ -239,12 +239,6 @@ describe("botListing", () => {
     expect(botServerTarget(remote({ url: "https://mcp.zapier.com/api/mcp/s/mcp" }))).toBe("https://mcp.zapier.com/api/mcp/s/mcp");
   });
 
-  it("reports owner managed when a policy manages the server", () => {
-    const listing = botListing("s", stdio(), { ...extra, managedBy: "Acme policy" });
-    expect(listing.owner).toBe("managed");
-    expect(listing.managedBy).toBe("Acme policy");
-  });
-
   it("never includes env or header values", () => {
     const text = JSON.stringify([botListing("s", stdio(), extra), botListing("r", remote(), extra)]);
     for (const value of ["sk-live-123", "k1\"", "Bearer abc", "shh"]) expect(text).not.toContain(value);

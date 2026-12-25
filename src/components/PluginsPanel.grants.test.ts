@@ -212,22 +212,6 @@ describe("after connecting an app", () => {
     expect(toast()).toBeNull();
   });
 
-  it("writes nothing for an app the organization's rules refuse", async () => {
-    fixture.state.config = { managedPolicy: { organizationName: "Acme", apps: { allowAll: false, allowlist: ["slack"] } } };
-    fixture.state.bots = [bot("scout", { connectorScopes: { apps: {} } })];
-    await open();
-    expect((tile().querySelector("button") as HTMLButtonElement).disabled).toBe(true);
-    const { useAppGrants } = await import("./AppGrantPrompt");
-    let grants!: ReturnType<typeof useAppGrants>;
-    const Probe = () => { grants = useAppGrants({ status: {}, emailConnected: null, inventoryReady: true }); return null; };
-    await act(async () => root.render(createElement(Fragment, null, createElement(Probe), createElement(AppGrantNotice))));
-    await act(async () => grants.appConnected("apollo", "Apollo"));
-    expect(writes()).toEqual([]);
-    expect(toast()).toBeNull();
-    await act(async () => grants.appConnected("slack", "Slack"));
-    expect(writes()).toEqual([{ type: "updateBot", botId: "scout", patch: { connectorScopes: { apps: { slack: "write" } } } }]);
-  });
-
   it("keeps the notice when the Apps pop-up closes at the same moment, and it goes away on its own", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
     fixture.state.bots = [bot("scout")];

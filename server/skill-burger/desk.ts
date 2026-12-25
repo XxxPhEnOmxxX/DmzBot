@@ -13,7 +13,7 @@ export interface DeskCall extends JournalEntry {
 export interface DeskSnapshot { requestId: string; calls: RecordedCall<DeskCall>[]; complete: boolean; tainted: boolean }
 
 /** The capability a computer call comes with, as far as the desk reads it; `replay`: a Skill Burger's own replay call. */
-export interface DeskCapability { kind: string; botId: string; threadId: string; generation: string; localVmTarget?: unknown; boxId?: string | null; teamComputerId?: string; replay?: boolean }
+export interface DeskCapability { kind: string; botId: string; threadId: string; generation: string; boxId?: string | null; teamComputerId?: string; replay?: boolean }
 
 /** The computer a turn mounted (none for a VPS desktop, which no saved step drives) and what the turn allows on it. */
 export interface TurnDesk {
@@ -101,7 +101,7 @@ export function createBurgerDesk(deps: { enabled(): boolean; replayToken?(token:
   /** A driver turn the desk records: this computer or a Local VM, never a team's computer or a cloud one. */
   const driverPlace = (capability: DeskCapability, asked?: string | null): ComputerPlace | null => {
     if (capability.kind !== "computer" || capability.teamComputerId || capability.boxId !== undefined) return null;
-    return capability.localVmTarget || asked === "vm" ? "localVm" : "yourComputer";
+    return asked === "vm" ? "localVm" : "yourComputer";
   };
   return {
     enabled: () => deps.enabled(),

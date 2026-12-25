@@ -65,17 +65,17 @@ describe("turn fields from Settings", () => {
   it("adds the skills folder only when its switch is on", () => {
     const data = temp(), home = temp();
     mkdirSync(join(home, ".claude", "skills"), { recursive: true });
-    expect(settingsTurnFields({} as AppConfig, data, false, home)).not.toHaveProperty("userSkillsDir");
-    expect(settingsTurnFields({ features: { claudeUserSkills: true } } as AppConfig, data, false, home).userSkillsDir).toBe(join(data, "claude-user-skills"));
+    expect(settingsTurnFields({} as AppConfig, data, home)).not.toHaveProperty("userSkillsDir");
+    expect(settingsTurnFields({ features: { claudeUserSkills: true } } as AppConfig, data, home).userSkillsDir).toBe(join(data, "claude-user-skills"));
   });
 
   it("takes the link away once the switch is off, never what it points to", () => {
     const data = temp(), home = temp();
     mkdirSync(join(home, ".claude", "skills", "deploy"), { recursive: true });
     writeFileSync(join(home, ".claude", "skills", "deploy", "SKILL.md"), "mine");
-    settingsTurnFields({ features: { claudeUserSkills: true } } as AppConfig, data, false, home);
+    settingsTurnFields({ features: { claudeUserSkills: true } } as AppConfig, data, home);
     expect(existsSync(join(data, "claude-user-skills", ".claude", "skills"))).toBe(true);
-    settingsTurnFields({} as AppConfig, data, false, home);
+    settingsTurnFields({} as AppConfig, data, home);
     expect(existsSync(join(data, "claude-user-skills"))).toBe(false);
     expect(readFileSync(join(home, ".claude", "skills", "deploy", "SKILL.md"), "utf8")).toBe("mine");
   });
@@ -87,17 +87,16 @@ describe("turn fields from Settings", () => {
       writeFileSync(join(home, ".claude", "skills", name, "SKILL.md"), `personal ${name}`);
     }
     mkdirSync(join(cwd, ".claude", "skills", "deploy"), { recursive: true });
-    const on = settingsTurnFields({ features: { claudeUserSkills: true } } as AppConfig, data, false, home, cwd);
+    const on = settingsTurnFields({ features: { claudeUserSkills: true } } as AppConfig, data, home, cwd);
     expect(on.userSkillsDir).toContain(join(data, "claude-user-skills", "for"));
-    settingsTurnFields({} as AppConfig, data, false, home, cwd);
+    settingsTurnFields({} as AppConfig, data, home, cwd);
     expect(existsSync(join(data, "claude-user-skills"))).toBe(false);
     expect(readFileSync(join(home, ".claude", "skills", "crm", "SKILL.md"), "utf8")).toBe("personal crm");
   });
 
   it("keeps the MCP switch its own, and an organization's MCP limit wins", () => {
     const on = { features: { claudeUserMcp: true } } as AppConfig;
-    expect(settingsTurnFields(on, temp(), false, temp()).mcpFromUserConfig).toBe(true);
-    expect(settingsTurnFields(on, temp(), true, temp()).mcpFromUserConfig).toBe(false);
-    expect(settingsTurnFields(on, temp(), false, temp())).not.toHaveProperty("userSkillsDir");
+    expect(settingsTurnFields(on, temp(), temp()).mcpFromUserConfig).toBe(true);
+    expect(settingsTurnFields(on, temp(), temp())).not.toHaveProperty("userSkillsDir");
   });
 });

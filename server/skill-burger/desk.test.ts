@@ -53,7 +53,6 @@ describe("the Skill Burger's desk", () => {
     const desk = createBurgerDesk({ enabled: () => true });
     expect(desk.driverPlace(CAP)).toBe("yourComputer");
     expect(desk.driverPlace(CAP, "vm")).toBe("localVm");
-    expect(desk.driverPlace({ ...CAP, localVmTarget: { key: "x" } })).toBe("localVm");
     expect(desk.driverPlace({ ...CAP, boxId: null })).toBeNull();
     expect(desk.driverPlace({ ...CAP, teamComputerId: "c" })).toBeNull();
     expect(desk.driverPlace({ ...CAP, kind: "agents" })).toBeNull();

@@ -98,7 +98,6 @@ describe("the OpenRouter memory upkeep model", () => {
     const jobs = createSideJobs({
       bot: () => bot,
       instance: () => instance,
-      refusal: () => undefined,
       helper: () => null,
       smallModels: { refused: () => new Set(), remember: () => {} },
       assertWithinBudget,

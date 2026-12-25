@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AppPublisher } from "../host/app-publisher.ts";
@@ -14,11 +13,11 @@ function fakePublisher() {
   } satisfies AppPublisher;
 }
 
-async function call(publisher: AppPublisher, input: { path?: string; method?: string; body?: unknown; vmWorkspace?: string | null } = {}) {
+async function call(publisher: AppPublisher, input: { path?: string; method?: string; body?: unknown } = {}) {
   const sent: { status?: number; body?: any } = {};
   const json = ((_res: unknown, status: number, body: unknown) => { sent.status = status; sent.body = body; }) as AppHostingContext["json"];
   const out = await createAppHostingInternalRoutes(publisher)({ method: input.method ?? "POST", path: input.path ?? "/api/internal/apps/publish", res: {} as AppHostingContext["res"], json, botId: "bot-1",
-    readBody: async () => input.body ?? {}, folders: async () => ({ roots: ["/work/bot-1"], vmWorkspace: input.vmWorkspace ?? null }) });
+    readBody: async () => input.body ?? {}, folders: async () => ({ roots: ["/work/bot-1"] }) });
   return { out, ...sent };
 }
 
@@ -58,9 +57,4 @@ describe("publish_app's internal route", () => {
     expect(publisher.publish).not.toHaveBeenCalled();
   });
 
-  it("reads a path in the bot's Local VM workspace as the same folder on this computer", async () => {
-    const publisher = fakePublisher(), vmWorkspace = join("/data", "vm", "bot-1");
-    await call(publisher, { body: { path: "/home/cua/workspace/shop", title: "Shop" }, vmWorkspace });
-    expect(publisher.publish).toHaveBeenCalledWith({ botId: "bot-1", roots: [vmWorkspace, "/work/bot-1"], path: join(vmWorkspace, "shop"), title: "Shop" });
-  });
 });

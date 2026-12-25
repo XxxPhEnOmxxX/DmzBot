@@ -13,8 +13,6 @@ export interface ShareGithubAccessDeps {
   /** The apps each person connects for themselves (only on a Team Cloud). */
   personApps(): readonly string[];
   appsAccess(person: string): PersonAppsAccess | null;
-  /** Why the team's Rules refuse an app; null when they allow it. */
-  appRefusal(slug: string): string | null;
 }
 
 const APP = "github";
@@ -22,8 +20,6 @@ const APP = "github";
 export function createShareGithubAccess(deps: ShareGithubAccessDeps) {
   /** The connection for `person` (the request's or the turn's; null for none). */
   return async function githubConnection(person: string | null): Promise<GithubConnection> {
-    const refused = deps.appRefusal(APP);
-    if (refused) return { ok: false, reason: "refused", message: refused };
     let [cfg, access] = [deps.cfg(), undefined as ReturnType<typeof asPerson>[1]];
     if (!deps.composio.configured(cfg)) return { ok: false, reason: "not_connected", message: CONNECT_GITHUB };
     if (deps.personApps().includes(APP)) {

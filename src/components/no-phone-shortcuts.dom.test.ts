@@ -88,7 +88,7 @@ describe.each(CASES)("with the identity $name", ({ state, manage }) => {
 });
 
 describe("the setup facts", () => {
-  const facts = { aiReady: false, ownBots: 0, onCloud: false, remote: false };
+  const facts = { aiReady: false, ownBots: 0, remote: false };
 
   it("never name the phone, with no `server` fact to say where", () => {
     expect(setupSteps(facts)).toEqual(["ai", "bots", "apps"]);
@@ -104,7 +104,7 @@ describe.each(CASES)("the Overview's Devices row with the identity $name", ({ st
   it("says nothing of phones", async () => {
     identity.state = state;
     const permissions: Permission[] = ["server.manage"];
-    const ctx = fullContext({ desktop: false, here: false, can: (p) => permissions.includes(p) });
+    const ctx = fullContext({ can: (p) => permissions.includes(p) });
     await render(createElement(SettingsShellContext.Provider, { value: shell(ctx) }, createElement(OverviewPage)));
     const row = $("[data-glance='devices']");
     expect(row).not.toBeNull();

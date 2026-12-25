@@ -45,7 +45,8 @@ export function useTeamPeople(): TeamPeople | null {
   }, () => snapshot, () => snapshot);
 }
 
-/** The people of a Team Cloud alone, for what server mode does not have; null there. */
+/** The people of a Team Cloud alone, for what server mode does not have; null there. Only AccessOverview and its invite
+ * link still ask for it. */
 export function useCloudTeamPeople(): TeamPeople | null {
   const team = useTeamPeople();
   return team?.perPerson ? null : team;

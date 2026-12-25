@@ -33,8 +33,6 @@ export interface TeamConnectionRouteDeps {
   composio: Pick<typeof Composio, "configured" | "connectedServices" | "authorizeService" | "removeService">;
   /** This server's own https address, where a member's MCP sign-in comes back. */
   publicOrigin: string | null;
-  /** The team's rules: an app or server they don't allow can't be connected by anyone. */
-  policy?: { appRefusal(slug: string): string | undefined; mcpRefusal(name: string, url?: string): string | undefined };
   /** An admin's change, for the team's admin activity. */
   record?(auth: RequestAuth, row: Omit<AdminActionRow, "at" | "actor">): void;
 }
@@ -59,13 +57,11 @@ export const callbackBrowser = (req: IncomingMessage) => ({
 export const UNAVAILABLE = (rules: TeamConnectionsHost["rules"]) =>
   ({ status: 409, body: { ...userError(rules?.checking?.() ? "serverError.connections.checking" : "serverError.connections.unavailable"), code: "connections_unavailable" } });
 
-export type OwnAppDeps = Pick<TeamConnectionRouteDeps, "host" | "policy"> & { composio: Pick<typeof Composio, "authorizeService"> };
+export type OwnAppDeps = Pick<TeamConnectionRouteDeps, "host"> & { composio: Pick<typeof Composio, "authorizeService"> };
 
 /** Starts a person's own sign-in to an app that is theirs to connect: `{ url }` for a new tab. */
 export async function connectOwnApp(deps: OwnAppDeps, who: { person: string; email: string }, slug: string, alias?: string | null): Promise<{ status: number; body: unknown }> {
   if (deps.host.rules && !deps.host.rules.available()) return UNAVAILABLE(deps.host.rules);
-  const refused = deps.policy?.appRefusal(slug);
-  if (refused) return { status: 403, body: { error: refused, code: "managed_policy" } };
   if (deps.host.ownAppsNeedKey()) return { status: 409, body: { ...userError("serverError.team.ownAppsNeedKey", { team: deps.host.team?.name ?? "" }), code: "own_apps_need_key" } };
   try {
     const access = await deps.host.people.ensureAppsAccess(who.person, who.email);
@@ -206,8 +202,6 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
       deps.host.people.remember(person, email);
       const at = deps.host.ownTargets(name, stored.url);
       if (action && method !== "DELETE") {
-        const refused = deps.policy?.mcpRefusal(name, stored.url);
-        if (refused) return json(res, 403, { error: refused, code: "managed_policy" });
       }
       if (action === "/paste" && method === "POST") {
         const body = await readBody(req, 20_480);

@@ -78,7 +78,7 @@ export type SetupStep = "ai" | "bots" | "apps";
 
 /** What DmzBot's intro offers to set up in Advanced mode, each optional: only what is still to do, and on a place with
  * bots of the person's own only an AI, which nothing works without. */
-export function setupSteps(input: { aiReady: boolean; ownBots: number; onCloud: boolean; remote: boolean }): SetupStep[] {
+export function setupSteps(input: { aiReady: boolean; ownBots: number; remote: boolean }): SetupStep[] {
   const fresh = input.ownBots === 0;
   return [
     ...(input.aiReady ? [] : ["ai" as const]),
@@ -91,7 +91,6 @@ export type IntroChip = "ai" | "apps" | "import" | "notify";
 export interface IntroFacts {
   aiReady: boolean;
   ownBots: number;
-  onCloud: boolean;
   remote: boolean;
   /** Known to have a connected app; unknown counts as not yet. */
   appsConnected?: boolean;

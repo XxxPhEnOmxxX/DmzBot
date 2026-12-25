@@ -214,7 +214,6 @@ async function saveKey(key: string, options: { current?: AppConfig["composio"]; 
     providerOperationConflict: () => null,
     perBotLocalVmCountForModeChange: async () => 0,
     checkedModelSelection: () => ({ ok: false, status: 400, error: "no engines here" }),
-    policyModelRefusal: () => undefined,
     browserSessionSpec: () => ({ command: "", env: {} }),
     configStatus: () => ({}),
     configForAccess: (status: unknown) => status,

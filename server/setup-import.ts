@@ -36,7 +36,6 @@ export interface SetupMachine {
 
 /** What finding needs from the server. */
 export interface SetupHost {
-  mcpPolicyRefusal(name: string, server: object): string | undefined;
 }
 
 type ToolFormat = "claudeJson" | "json" | "toml" | "yaml";
@@ -579,8 +578,8 @@ function foundTool(source: SetupSource, rawName: string, raw: Record<string, unk
 }
 
 /** Every server the tools list, normalised and switched off by Paste config's parser, sorted into new, already here,
- * named like a different one here, and refused by the organization; a server two tools list is kept once. */
-export function findTools(machine: SetupMachine, current: Record<string, unknown>, host: SetupHost) {
+ * named like a different one here; a server two tools list is kept once. */
+export function findTools(machine: SetupMachine, current: Record<string, unknown>) {
   const existing = Object.entries(current).flatMap(([name, raw]) => {
     const parsed = parseStoredMcpServer(name, raw);
     return parsed.ok ? [identity(parsed.server)] : [];
@@ -592,7 +591,6 @@ export function findTools(machine: SetupMachine, current: Record<string, unknown
   const fresh: FoundTool[] = [];
   const present: FoundTool[] = [];
   const conflicts: FoundTool[] = [];
-  const refused: FoundTool[] = [];
   for (const tool of setupPaths(machine).tools) {
     const entries = toolEntries(machine, tool);
     for (const [rawName, raw] of Object.entries(entries ?? {})) {
@@ -603,9 +601,8 @@ export function findTools(machine: SetupMachine, current: Record<string, unknown
       seenIds.add(found.identity);
       if (takenIds.has(found.identity)) present.push(found);
       else if (takenNames.has(found.name)) conflicts.push(found);
-      else if (host.mcpPolicyRefusal(found.name, found.server)) refused.push(found);
       else fresh.push(found);
     }
   }
-  return { fresh, present, conflicts, refused };
+  return { fresh, present, conflicts };
 }
