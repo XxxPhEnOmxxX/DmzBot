@@ -180,3 +180,82 @@ describe("the list", () => {
     expect(container.textContent).not.toContain("Needs me");
   });
 });
+
+describe("an automation seen only in summary", () => {
+  const summary = (extra: Record<string, unknown> = {}) => hook("h1", "Daily totals", { prompt: undefined, endpointId: undefined, contentHidden: true, authorName: "Ana", ...extra });
+  const summaryPanel = async (extra: Record<string, unknown> = {}) => {
+    responsible = { name: "Ana", you: false };
+    const automation = automationsFrom({ routines: [], webhooks: [summary(extra)] as never, runs: [], bots: [bot] })[0]!;
+    mount(createElement(AutomationPanel, { automation, sentence: "When another app sends something, Scout", onClose: vi.fn(), onEdit: vi.fn(), onDeleted: vi.fn() }));
+    await settle();
+    await settle();
+  };
+  const list = async (extra: Record<string, unknown> = {}) => {
+    fixture.state = { ...fixture.state, webhooks: [summary(extra)] };
+    mount(createElement(TriggersPage, { onBack: vi.fn(), onOpenRoom: vi.fn() }));
+    await settle();
+  };
+
+  it("says whose the instructions are in the list, and nothing of what they ask", async () => {
+    await list();
+    expect(container.textContent).toContain("The instructions are Ana's.");
+    expect(container.textContent).not.toContain("does the work");
+  });
+
+  it("names no one when the author has no name", async () => {
+    await list({ authorName: undefined });
+    expect(container.textContent).toContain("The instructions are another person's.");
+  });
+
+  it("has no editor and no address, and takes over only after a yes that says the effect", async () => {
+    await summaryPanel();
+    expect(container.textContent).toContain("The instructions are Ana's.");
+    expect(buttons("Edit")).toHaveLength(0);
+    expect(buttons("Copy address")).toHaveLength(0);
+    expect(buttons("Pause")).toHaveLength(1);
+    expect(buttons("Delete")).toHaveLength(1);
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    flushSync(() => button("Take over").click());
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/become its author.*see its instructions/));
+    expect(calls("POST", "/api/webhooks/h1/take")).toHaveLength(0);
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    flushSync(() => button("Take over").click());
+    await settle();
+    expect(calls("POST", "/api/webhooks/h1/take")).toHaveLength(1);
+  });
+
+  it("offers one take-over, not two, when paused for want of authority", async () => {
+    await summaryPanel({ enabled: false, pausedReason: "author-inactive" });
+    expect(buttons("Reactivate and take over")).toHaveLength(1);
+    expect(buttons("Take over")).toHaveLength(0);
+  });
+
+  it("has no switch or Resume while paused for want of authority: turning it on would take it over unasked", async () => {
+    await summaryPanel({ enabled: false, pausedReason: "author-inactive" });
+    expect(buttons("Resume")).toHaveLength(0);
+    root!.unmount(); document.body.innerHTML = "";
+    await list({ enabled: false, pausedReason: "author-inactive" });
+    expect(container.querySelector('[data-automation="h1"] [role="switch"]')).toBeNull();
+  });
+
+  it("can't be turned on by another while it waits for its author, only taken over", async () => {
+    await summaryPanel({ enabled: false, pausedReason: "awaiting-author" });
+    expect(container.textContent).toContain("Waiting for its author");
+    expect(buttons("Resume")).toHaveLength(0);
+    expect(buttons("Turn on")).toHaveLength(0);
+    expect(buttons("Take over")).toHaveLength(1);
+    root!.unmount(); document.body.innerHTML = "";
+    await list({ enabled: false, pausedReason: "awaiting-author" });
+    expect(container.querySelector('[data-automation="h1"] [role="switch"]')).toBeNull();
+    expect(container.textContent).toContain("Waiting for its author");
+  });
+
+  it("gives the author of one that waits the button that turns it on", async () => {
+    const automation = automationsFrom({ routines: [], webhooks: [hook("h1", "Daily totals", { enabled: false, pausedReason: "awaiting-author" })] as never, runs: [], bots: [bot] })[0]!;
+    mount(createElement(AutomationPanel, { automation, sentence: "s", onClose: vi.fn(), onEdit: vi.fn(), onDeleted: vi.fn() }));
+    await settle();
+    expect(buttons("Turn on")).toHaveLength(1);
+    expect(container.textContent).toContain("Waiting for its author");
+  });
+});
