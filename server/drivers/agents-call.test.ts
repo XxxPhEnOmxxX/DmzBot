@@ -973,4 +973,12 @@ describe("group_setup", () => {
     expect(text).toContain("confirmation card");
     expect(calls).toEqual([{ path: "/api/internal/team-setup-requests", body: { fromBotId: "bot-voice", fromThreadId: "thread-voice", plan: { reason: "Asked", org: operations } } }]);
   });
+
+  it("reads a group's text through the same tool, at no cost to a turn that does not", async () => {
+    calls.length = 0;
+    const { isError } = await use({ operations: [{ op: "get_group_context", group: "Sul & co" }] });
+    expect(isError).toBeFalsy();
+    expect(calls).toEqual([{ path: "/api/internal/team-setup-catalog?context_of=Sul%20%26%20co" }]);
+    expect(JSON.parse((await use({})).text).operations.items.properties.op.enum).toEqual(expect.arrayContaining(["get_group_context", "set_group_context"]));
+  });
 });

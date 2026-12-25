@@ -2984,8 +2984,8 @@ describe("tool bridge", () => {
   it("takes group operations through group_setup with their fields whole, with no schema read first, blanks of a strict engine left out", async () => {
     const groups = startProxy({ DMZ_ORG: "1", DMZ_AGENTS_TOOL_BRIDGE: "0" });
     await groups("initialize", { protocolVersion: "2024-11-05" });
-    const answered = await groups("tools/call", { name: "group_setup", arguments: { reason: "Asked", operations: [{ op: "add_person", group: "Sul", person: "a@x.test", label: "", parent: null }] } });
+    const answered = await groups("tools/call", { name: "group_setup", arguments: { reason: "Asked", operations: [{ op: "add_person", group: "Sul", person: "a@x.test", label: "", parent: null }, { op: "set_group_context", group: "Sul", text: "" }] } });
     expect(answered.error).toBeUndefined();
-    expect(lastTeamRequestBody).toMatchObject({ fromBotId: "bot-asker", plan: { reason: "Asked", org: [{ op: "add_person", group: "Sul", person: "a@x.test" }] } });
+    expect(lastTeamRequestBody).toMatchObject({ fromBotId: "bot-asker", plan: { reason: "Asked", org: [{ op: "add_person", group: "Sul", person: "a@x.test" }, { op: "set_group_context", group: "Sul", text: "" }] } });
   });
 });

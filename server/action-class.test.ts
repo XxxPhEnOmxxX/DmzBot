@@ -169,6 +169,8 @@ describe("every tool DmzBot serves has a class of its own", () => {
 it("reads a plan about groups by what it does to people and access, and a call without operations as a read", () => {
   const of = (args: object) => classOf({ tool: "group_setup", server: "agents", args: args as Record<string, unknown>, threadId: "t" });
   expect(of({})).toBeNull();
+  expect(of({ operations: [{ op: "get_group_context", group: "Sul" }] })).toBeNull();
+  expect(of({ reason: "r", operations: [{ op: "set_group_context", group: "Sul", text: "" }] })).toBe("write");
   expect(of({ reason: "r", operations: [{ op: "create_group", name: "Sul" }] })).toBe("write");
   expect(of({ reason: "r", operations: [{ op: "create_group", name: "Sul" }, { op: "add_person", group: "Sul", person: "a@x.test" }] })).toBe("grant-access");
   expect(of({ reason: "r", operations: [{ op: "remove_person", group: "Sul", person: "a@x.test" }] })).toBe("grant-access");
