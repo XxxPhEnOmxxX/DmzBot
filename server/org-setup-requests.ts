@@ -193,6 +193,8 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
           org.setCoordinator(person, unit.id, to?.id ?? null);
           if ((to?.id ?? null) === before) continue;
           lines.push(to ? say("server.org.coordinatorSet", { bot: to.name, group: unit.name }) : say("server.org.coordinatorCleared", { group: unit.name }));
+          // What the yes gives, as the installation's setting stands (unit-wall.ts).
+          if (to) lines.push(say(`server.org.coordinatorReach.${org.view(person).reach}`, { bot: to.name }));
           // Coordinating widens whom the bot reaches.
           confirm ||= to !== null;
           undo.unshift({ op: "set_coordinator", group: unit.id, bot: before ?? NONE });

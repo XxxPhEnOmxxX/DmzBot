@@ -249,6 +249,17 @@ describe("a group's coordinator, set by a bot", () => {
     expect(is()).toBe("till");
   });
 
+  it("names the bot on the card and what it reaches under the installation's setting", () => {
+    const { boss, gina } = setUp();
+    const asked = () => { submit(gina, [coordinate("Caixa")]); return card().subtitle!; };
+    expect(asked()).toContain('Caixa now coordinates "Sul".');
+    expect(asked()).toContain("Caixa will reach the bots of this group and of the groups below it, and the coordinators of the other groups.");
+    host.setReach(boss.key, "closed");
+    expect(asked()).toContain("Caixa will reach the bots of this group and of the groups below it, and no other group.");
+    host.setReach(boss.key, "open");
+    expect(asked()).toContain("Every group's bots already reach each other on this installation");
+  });
+
   it("takes it away at once, and Undo gives it back", () => {
     const { gina, sul, is } = setUp();
     host.setCoordinator(gina.key, sul, "till");
