@@ -82,7 +82,7 @@ function AddressList({ use, entries, onEntries, suggested }: { use: AddressUse; 
         {suggested && <p className="break-all text-[12px] text-ink">{t("settings.addresses.suggested", { address: suggested })}</p>}
         <DataList label={title} rows={rows} loading={entries === null} empty={t("settings.addresses.empty")} />
         <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-2" noValidate>
-          <TextField ref={field} label={t("settings.addresses.address")} value={value} onChange={setValue} error={formError}
+          <TextField ref={field} wrap={suggested !== undefined} label={t("settings.addresses.address")} value={value} onChange={setValue} error={formError}
             help={t("settings.addresses.example", { example: t(`settings.addresses.${use}Placeholder`) })} disabled={entries === null} />
           <div className="flex items-center gap-2">
             <button type="submit" disabled={busy || !value.trim()} className="ui-button ui-button-md ui-button-primary rounded-full">
