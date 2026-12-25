@@ -75,6 +75,7 @@ export function createAutomationActivityRoutes(deps: AutomationActivityRouteDeps
       pendings: waiting().filter((one) => one.subject.id === id).map((one) => ({
         id: one.id, cls: one.cls, tool: one.tool, ...(own && one.target ? { target: one.target } : {}), reason: one.reason, at: one.at, expiresAt: one.expiresAt,
         mine: Boolean(person) && one.responsible === person,
+        ...(person && one.responsible === person && one.page ? { page: one.page } : {}),
       })),
     });
   };

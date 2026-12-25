@@ -201,6 +201,8 @@ describe("DmzBot keeps an eye on the day, hidden from the sidebar", () => {
     const { routine } = await api("POST", "/api/routines", { name: "Plain report", prompt: "Say hello.", botId: chief.id, enabled: false,
       schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 } }, 201);
     expect(routine.access).toBeUndefined();
+    // Commands, files and the browser free: without it the run is at Ask (ADR 0021).
+    await api("PUT", `/api/automations/${routine.id}/mandate`, { classes: [], native: "free", outside: "refuse" });
     const { run } = await api("POST", `/api/routines/${routine.id}/run`, undefined, 201);
     expect(await settled(run.id)).toMatchObject({ status: "completed" });
     const dump = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8"));

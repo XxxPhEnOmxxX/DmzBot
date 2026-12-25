@@ -1,8 +1,10 @@
 // A person's own MCP server behind the harness's door (2026-12-13-13, F4c1), on a real server: the API runtime with a
 // fake model and a fake server over stdio, then calls forged at the route itself.
+import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
@@ -106,6 +108,21 @@ it("holds what a person's own server would change after it was read, sends it on
     expect(await post(`/api/internal/mcp-call?fromThreadId=${other.activeTaskId}`, door, call)).toBe(403);
     expect(await post("/api/internal/post-to-room", door, {})).toBe(403);
     expect(await post("/api/internal/mcp-call", await mint(bot.id, thread, "agents"), call)).toBe(403);
+    // Claude Code's way in (F4c2): the hook helper, against this route. It is told only the name and the arguments, and a
+    // payment in this conversation waits for the person even when the bot sends without asking.
+    await api("PATCH", `/api/bots/${bot.id}`, { outbound: { policy: "allow" } });
+    const tokenFile = join(fixture.info.dataDir, "door-token");
+    writeFileSync(tokenFile, await mint(bot.id, thread, "mcp-door"));
+    const hook = (tool: string) => new Promise<{ code: number | null; said: string }>((done) => {
+      const child = spawn(process.execPath, [fileURLToPath(new URL("./hooks/mcp-door-hook.ts", import.meta.url)), "crm"],
+        { env: { PATH: process.env.PATH, DMZ_MCP_DOOR_URL: url, DMZ_MCP_DOOR_TOKEN_FILE: tokenFile } });
+      let said = "";
+      child.stderr.on("data", (chunk) => { said += chunk; });
+      child.on("close", (code) => done({ code, said }));
+      child.stdin.end(JSON.stringify({ tool_name: `mcp__crm__${tool}`, tool_input: { text: "hello" } }));
+    });
+    expect(await hook("send_email")).toEqual({ code: 0, said: "" });
+    expect(await hook("pay_invoice")).toMatchObject({ code: 2, said: expect.stringMatching(/needs the person's yes/) });
     // Another turn of the same conversation: the earlier one's bearer is worth nothing.
     await api("POST", `/api/bots/${bot.id}/messages`, { threadId: thread, text: "Thanks." });
     await expect.poll(async () => post("/api/internal/mcp-call", door, call), { timeout: 30_000 }).toBe(401);
