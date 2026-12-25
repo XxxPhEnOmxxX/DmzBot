@@ -1008,7 +1008,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const q = query.trim().toLowerCase();
   useLoadMyFolders();
   const folders = useMyFolders(), folderMarks = folders.map((folder) => folderMarker(folder.name));
-  const sections = useSidebarSections({ simple, rail, density, query: q, label: sectionLabel, sidebarRef, departments: useDepartmentOrder(state.sections, dispatch), folders: { order: folderMarks, save: async (names) => { changeMyFolders((all) => orderFolders(all, names.map((name) => folderNameOf(name) ?? name)), (message) => dispatch({ type: "error", message })); return true; } } });
+  const sections = useSidebarSections({ simple, rail, density, query: q, label: sectionLabel, sidebarRef, departments: useDepartmentOrder(state.sections, dispatch), folders: { order: folderMarks, save: (names) => changeMyFolders((all) => orderFolders(all, names.map((name) => folderNameOf(name) ?? name)), (message) => dispatch({ type: "error", message })) } });
   const botDrag = useSidebarBotDrag({ dispatch, announce: sections.announce, onNamed: sections.focusHeader, onRenamed: sections.renamed,
     onError: (text) => setTeamFeedback({ error: true, text }), onCancelled: () => sidebarRef.current?.focus() }), roomDrag = useSidebarRoomDrag({ dispatch, announce: sections.announce, enabled: (sections.interactive || density === "icons") && !phone && !q, groups: state.groups });
 

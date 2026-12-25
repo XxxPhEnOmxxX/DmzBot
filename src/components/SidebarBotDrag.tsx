@@ -1,6 +1,6 @@
 import { assignBots } from "./my-folder-moves";
 import { folderMarker, folderNameOf, renameFolder } from "@/lib/my-folders";
-import { changeMyFolders } from "@/lib/use-my-folders";
+import { changeMyFolders, myFolders } from "@/lib/use-my-folders";
 import { useRef, useState, type Dispatch, type DragEvent } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -59,7 +59,7 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
   const mayMove = useMayMoveBots();
   const mayMoveNow = useRef(mayMove);
   mayMoveNow.current = mayMove;
-  /** The named bots with their department, leaving out the hidden ones. */
+  /** The named bots as the store has them, leaving out the hidden ones. */
   const real = (ids: string[]) => latest.current.bots.filter((bot) => ids.includes(bot.id) && !bot.hidden);
   const latest = useRef<Arranged>({ enabled: false, lists: new Map(), shown: new Map(), floating: new Set(), bots: [], taken: [], withinList: false });
   const moving = useRef<{ botId: string | null; drop: BotDrop | null }>({ botId: null, drop: null });
@@ -160,11 +160,13 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
     }
     const to = nextRename(current.section, draft);
     const from = current.section;
-    if (to && folderNameOf(from) !== null) {
-      changeMyFolders((all) => renameFolder(all, folderNameOf(from)!, to), onError);
+    const own = folderNameOf(from);
+    if (to && own !== null) {
+      changeMyFolders((all) => renameFolder(all, own, to), onError);
       onRenamed(from, folderMarker(to));
+      return;
     }
-    else if (to) renameDepartment(dispatch, from, to).then(() => onRenamed(from, to), (cause) => onError(failure(cause)));
+    if (to) renameDepartment(dispatch, from, to).then(() => onRenamed(from, to), (cause) => onError(failure(cause)));
   };
 
   return {
@@ -178,7 +180,7 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
       enabled: boolean; withinList?: boolean; main: Bot[]; sectioned: Bot[]; departments: string[]; bots: Bot[]; taken: string[]; floats?: (bot: Bot) => boolean;
     }) {
       // Without bots.manage there is something to drag only once the person has folders of their own.
-      const movable = enabled && (mayMove || departments.some((name) => folderNameOf(name) !== null));
+      const movable = enabled && (mayMove || myFolders().length > 0);
       const lists = new Map<string, string[]>([["", main.map((bot) => bot.id)]]);
       for (const name of departments) if (name !== NEW_DEPARTMENT) lists.set(name, sectioned.filter((bot) => bot.section === name).map((bot) => bot.id));
       const floating = new Set(floats ? [...main, ...sectioned].filter(floats).map((bot) => bot.id) : []);
@@ -232,7 +234,8 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
           : null,
         naming: (name: string | null): SectionNaming | undefined => {
           if (!naming || name === null) return undefined;
-          const value = naming.kind === "new" ? (name === NEW_DEPARTMENT ? naming.name : null) : (name === naming.section ? folderNameOf(naming.section) ?? naming.section : null);
+          const wanted = naming.kind === "new" ? NEW_DEPARTMENT : naming.section;
+          const value = name !== wanted ? null : naming.kind === "new" ? naming.name : folderNameOf(name) ?? name;
           if (value === null) return undefined;
           return {
             value,
