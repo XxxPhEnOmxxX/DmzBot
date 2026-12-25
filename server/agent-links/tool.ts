@@ -95,10 +95,10 @@ export function createLinkTool(deps: LinkToolDeps) {
   const clean = (threadId: string): boolean => deps.readOutside?.(threadId) === false;
 
   /** Who can say yes or no for the answering end. */
-  const granters = (link: Pick<AgentLink, "from" | "to">) => deps.people().filter((person) => grants(deps.facts, person.id, link.from, link.to)).map((person) => person.id);
+  const granters = (link: Pick<AgentLink, "from" | "to">) => deps.people().filter((person) => grants(deps.facts, person.id, link.to)).map((person) => person.id);
   /** The end `person` acts for. Who grants a group's link may lead that group too: they act as who answers. */
   const actsFor = (link: AgentLink, person: string): LinkEnd => {
-    if (link.from.kind === "group") return grants(deps.facts, person, link.from, link.to) ? link.to : link.from;
+    if (link.from.kind === "group") return grants(deps.facts, person, link.to) ? link.to : link.from;
     return controls(deps.facts, person, link.from) ? link.from : link.to;
   };
   /** The people on the side of the link `person` is not on. */
@@ -117,7 +117,7 @@ export function createLinkTool(deps: LinkToolDeps) {
   const shown = (link: AgentLink) => ({ from: endName(link.from), to: endName(link.to), can: link.can });
   const standing = (link: AgentLink, me: string): string => {
     const at = linkStatus(link, deps.facts, deps.store.policy(), clock());
-    if (at.status === "pending") return at.reason === "awaiting-admin" ? "waiting for the admin" : grants(deps.facts, me, link.from, link.to) ? "waiting for your yes" : "waiting for their yes";
+    if (at.status === "pending") return at.reason === "awaiting-admin" ? "waiting for the admin" : grants(deps.facts, me, link.to) ? "waiting for your yes" : "waiting for their yes";
     return at.status === "paused" ? `paused (${at.reason})` : at.status;
   };
   const line = (link: AgentLink, me: string): string => {
@@ -133,7 +133,7 @@ export function createLinkTool(deps: LinkToolDeps) {
     const owner = deps.facts.personalOwner(turn.botId);
     const me = speaker(turn) ?? (deps.requester(turn) === null && owner !== null && deps.privateTo(turn.threadId) === owner && !deps.answersLink(turn.threadId) ? owner : null);
     if (me === null) return { ok: false, text: NOT_HERE };
-    const mine = deps.store.list().filter((link) => link.state !== "ended" && (asksThrough(me, link) || controls(deps.facts, me, link.from) || controls(deps.facts, me, link.to) || grants(deps.facts, me, link.from, link.to)
+    const mine = deps.store.list().filter((link) => link.state !== "ended" && (asksThrough(me, link) || controls(deps.facts, me, link.from) || controls(deps.facts, me, link.to) || grants(deps.facts, me, link.to)
       || (deps.facts.isAdmin(me) && linkStatus(link, deps.facts, deps.store.policy(), clock()).status === "pending")));
     return { ok: true, text: mine.length ? mine.map((link) => line(link, me)).join("\n") : "No links." };
   }
@@ -172,11 +172,11 @@ export function createLinkTool(deps: LinkToolDeps) {
 
   function act(me: string, turn: LinkTurn, args: z.infer<typeof argsSchema>): LinkAnswer {
     const link = args.link ? deps.store.get(args.link) : null;
-    const involved = link && (controls(deps.facts, me, link.from) || controls(deps.facts, me, link.to) || grants(deps.facts, me, link.from, link.to)
+    const involved = link && (controls(deps.facts, me, link.from) || controls(deps.facts, me, link.to) || grants(deps.facts, me, link.to)
       || (deps.facts.isAdmin(me) && linkStatus(link, deps.facts, deps.store.policy(), clock()).status === "pending"));
     if (!link || !involved) return { ok: false, text: NO_LINK };
     // Only the person's own agent releases their own apps: a bot others use would read them into its answers.
-    if (args.use?.length && !(link.to.kind === "person" && link.to.id === me && grants(deps.facts, me, link.from, link.to))) return { ok: false, text: OWN_ONLY };
+    if (args.use?.length && !(link.to.kind === "person" && link.to.id === me && grants(deps.facts, me, link.to))) return { ok: false, text: OWN_ONLY };
     const release = args.use !== undefined && (args.use.length > 0 || link.mode === "granted")
       ? { mode: "granted" as const, released: args.use.length ? { sources: sourcesOf(args.use) } : {} }
       : {};
@@ -189,7 +189,7 @@ export function createLinkTool(deps: LinkToolDeps) {
     let said: LinkSaid, news: LinkNews, result: LinkResult;
     if (args.action === "accept") {
       if (!clean(turn.threadId)) return { ok: false, text: OUTSIDE };
-      const approving = link.grantedBy !== null || !grants(deps.facts, me, link.from, link.to);
+      const approving = link.grantedBy !== null || !grants(deps.facts, me, link.to);
       said = approving ? "approve" : "accept";
       news = "accepted";
       result = approving ? ops.approve(me, link.id) : ops.accept(me, link.id, over);

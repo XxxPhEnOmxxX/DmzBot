@@ -50,7 +50,6 @@ export function linkFacts({ people, bot, manages, org, appHeld }: LinkFactsDeps)
     keyOfPerson: (id: string): string | null => byId(id)?.key ?? null,
     personActive: (id: string): boolean => byId(id)?.state === "active",
     isAdmin: managesBots,
-    managesExternals: managesBots,
     personalOwner,
     managesBot(id: string, botId: string): boolean {
       const one = bot(botId);

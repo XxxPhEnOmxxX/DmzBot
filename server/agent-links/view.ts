@@ -35,8 +35,8 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
     const owner = end.kind === "person" ? end.id : end.kind === "bot" ? facts.personalOwner(end.id) : null;
     if (owner !== null) return { kind: "person", name: deps.nameOfPerson(owner) ?? "?", mine };
     if (end.kind === "bot") return { kind: "bot", name: deps.botName(end.id) ?? "?", botId: end.id, mine };
-    if (end.kind === "external") return { kind: end.kind, name: end.id, mine };
-    const member = end.kind === "group" && end.scope === "people" && facts.groupsOf(viewer).includes(end.id);
+    if (end.kind !== "group") return { kind: end.kind, name: end.id, mine };
+    const member = end.scope === "people" && facts.groupsOf(viewer).includes(end.id);
     return { kind: end.kind, name: deps.groupName(end.id) ?? "?", mine, ...(member ? { member: true as const } : {}) };
   };
   const administers = facts.isAdmin(viewer);
@@ -44,7 +44,7 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
     if (link.state === "ended") return [];
     const from = endOf(link.from);
     // A group's member sees the link they may ask through, never what the other members asked over it.
-    const side = controls(facts, viewer, link.from) || controls(facts, viewer, link.to) || grants(facts, viewer, link.from, link.to);
+    const side = controls(facts, viewer, link.from) || controls(facts, viewer, link.to) || grants(facts, viewer, link.to);
     const party = side || from.member === true;
     if (!party && !administers) return [];
     const granted = link.grantedBy === viewer;

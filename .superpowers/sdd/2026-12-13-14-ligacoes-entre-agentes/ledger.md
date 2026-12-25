@@ -41,7 +41,7 @@
 - `server/agent-links/view.ts`, `server/routes/agent-links.ts`, `server/host/agent-link-view.ts`, `src/components/agent-links/`. Vermelho antes: `view.test.ts`, `routes/agent-links.test.ts` e `AgentLinks.dom.test.ts` com módulo ausente.
 - Telas conferidas em servidor isolado com motor falso, 1440 e 390 px nas duas aparências.
 
-## L5b (configurar pela web)
+## L5b (configurar pela web) (2026-12-25, #438)
 
 - `webActions` em `server/agent-links/view.ts`, rotas `PUT …/settings` e `POST …/:id/{pause,resume,end}`, `AgentLinkSettings.tsx` em Segurança. Vermelho antes: 5 casos de view e rota, e os dom com componente ausente.
 

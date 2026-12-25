@@ -14,8 +14,7 @@ import { peerName, type RosterMember } from "../peer-roster.ts";
 import { appsReleased, relayRefusal, type LinkApp } from "./apps.ts";
 import type { Message, TaskRecord } from "../store.ts";
 
-/** How many times one request may go through a link that names no limit, where the installation set none either; as for
- * a teammate on another server. */
+/** How many times one request may go through a link that names no limit, where the installation set none either. */
 export const LINK_ROUNDS = 4;
 
 type RequestOpened = Extract<RuntimeEvent, { type: "request.opened" }>;

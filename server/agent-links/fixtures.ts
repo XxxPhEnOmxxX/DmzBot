@@ -34,7 +34,6 @@ export const factsOf = (at: World): LinkFacts => ({
   isAdmin: (person) => at.admins.has(person),
   personalOwner: (bot) => at.personalBots.get(bot) ?? null,
   managesBot: (person, bot) => at.managers.has(person) && at.bots.has(bot) && !at.personalBots.has(bot),
-  managesExternals: (person) => at.managers.has(person),
   leadsGroup: (person, group) => at.leads.get(group) === person,
   groupHasCoordinator: (group) => at.coordinated.has(group),
   groupLives: (group) => !at.archived.has(group),

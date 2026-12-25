@@ -7,7 +7,7 @@ export type LinkWebAction = "pause" | "resume" | "end";
 
 export interface LinkViewEnd {
   /** A person's own agent is named as the person, and carries no bot id. */
-  kind: "person" | "bot" | "group" | "external";
+  kind: "person" | "bot" | "group";
   name: string;
   botId?: string;
   /** Whether the viewer speaks for this end. */
