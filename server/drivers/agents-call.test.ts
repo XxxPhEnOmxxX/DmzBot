@@ -948,3 +948,29 @@ describe("list_bots and a link", () => {
     expect(list.text).toContain("- Bo [id: b, model: m]\n- Bo [id: c, model: m, by link]");
   });
 });
+
+describe("group_setup", () => {
+  const calls: Array<{ path: string; body?: unknown }> = [];
+  const api = async (path: string, init?: { body?: unknown }) => {
+    calls.push({ path, ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}) });
+    return path === "/api/internal/team-setup-catalog" ? { teams: [], groups: [{ id: "g1", name: "Sul" }] } : { requestId: "r1", state: "pending", title: "Change groups" };
+  };
+  const use = (args: Record<string, unknown>) => callTool("group_setup", args, context({ client: { api, apiResponse: async () => ({ ok: true, status: 200, body: {} }) } }));
+  const operations = [{ op: "add_person", group: "g1", person: "a@x.test" }];
+
+  it("answers a call without operations with the schema and the groups, and changes nothing", async () => {
+    calls.length = 0;
+    const { text, isError } = await use({});
+    expect(isError).toBeFalsy();
+    expect(JSON.parse(text)).toMatchObject({ groups: [{ id: "g1", name: "Sul" }], operations: { items: { properties: { op: { enum: expect.arrayContaining(["add_person", "move_bot"]) } } } } });
+    expect(calls).toEqual([{ path: "/api/internal/team-setup-catalog" }]);
+  });
+
+  it("runs operations at once, with no schema read first, as the plan the server already takes", async () => {
+    calls.length = 0;
+    const { text, isError } = await use({ reason: "Asked", operations });
+    expect(isError).toBeFalsy();
+    expect(text).toContain("confirmation card");
+    expect(calls).toEqual([{ path: "/api/internal/team-setup-requests", body: { fromBotId: "bot-voice", fromThreadId: "thread-voice", plan: { reason: "Asked", org: operations } } }]);
+  });
+});

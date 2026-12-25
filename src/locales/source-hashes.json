@@ -11079,7 +11079,8 @@
       "release.saveError": "b3ee37dc9db6307ce5c44986252d7227e64a6be8cfb6e22ef17d4fb6518df2b2",
       "release.noBots": "a1418bac6667fd429a9fd90e03fb81b3fa343358f92a32069944b4717c632492",
       "release.askAdmin": "9d73fcf8672fe9a5f1e31cd0c30de637e884fd27e7a4b6cebe70fecce6b01a4c",
-      "release.releaseInApps": "ff32565675636a72ea47e1044d69c3f1271c89924b827e0199d91c731d33aa02"
+      "release.releaseInApps": "ff32565675636a72ea47e1044d69c3f1271c89924b827e0199d91c731d33aa02",
+      "activity.tool.team.groupSetup": "19542b965ebbcca238ecdbbcb2e0b11ba13f2a8a6f513bd09c970f8a04cf2d5c"
     }
   }
 }

@@ -29,7 +29,7 @@ const operationSchema = z.discriminatedUnion("op", [
 ]);
 const planSchema = z.object({ reason: z.string().trim().min(1).max(500), org: z.array(operationSchema).min(1).max(MAX_OPERATIONS) }).strict();
 
-/** The plan of a `propose_team_setup` call that is about groups; null when it is not one or is refused. */
+/** The plan of a team setup request that is about groups (`group_setup`); null when it is not one or is refused. */
 export const readOrgPlan = (plan: unknown) => planSchema.safeParse(plan).data ?? null;
 /** Whether a plan is about groups at all, well formed or not. */
 export const isOrgPlan = (plan: unknown): boolean => Boolean(plan && typeof plan === "object" && "org" in plan);
@@ -112,7 +112,7 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
       const found = units.find((unit) => unit.id === reference) ?? units.filter((unit) => unit.name.toLocaleLowerCase() === reference.toLocaleLowerCase());
       if (!Array.isArray(found)) return found;
       if (found.length === 1) return found[0]!;
-      if (found.length > 1) throw new OrgSetupError(`more than one group is called ${reference}; use its id from list_team_setup`, 409);
+      if (found.length > 1) throw new OrgSetupError(`more than one group is called ${reference}; use its id from group_setup`, 409);
       throw new OrgError("missing");
     };
     const parentId = (reference: string | undefined) => (reference === undefined || reference === TOP ? null : find(reference).id);

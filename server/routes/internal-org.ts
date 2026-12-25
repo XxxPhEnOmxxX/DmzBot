@@ -1,5 +1,5 @@
 // The groups over the internal team setup routes, for the person a bot's turn acts for (ADR 0014, item 4.2). The plan
-// about groups is its own: `propose_team_setup` with `org`; the bot plans of a Chief pass through. Security: with nobody in
+// about groups is its own: `group_setup` sends it with `org`; the bot plans of a Chief pass through. Security: with nobody in
 // the conversation nothing is applied and no card is shown (ADR 0014, item 4.3; Q771).
 import { isOrgPlan, OrgSetupError, type OrgSetupRequests } from "../org-setup-requests.ts";
 import type { OrgHost } from "../host/org-host.ts";
