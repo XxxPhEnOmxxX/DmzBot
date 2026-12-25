@@ -114,8 +114,14 @@ export function createTeamRoutines(deps: TeamRoutinesDeps) {
     if (routine?.resultsThreadId && deps.privateTo(routine.resultsThreadId) === left) deps.withWriter(writer, () => deps.routines()!.update(id, { resultsThreadId: null }));
   };
   const field = (body: unknown, key: "botId" | "resultsThreadId" | "name" | "target"): unknown => (body && typeof body === "object" ? (body as Record<string, unknown>)[key] : undefined);
+  /** The person this turn may tell the follow-up of this automation to, or null. */
+  const follows = (threadId: string, item: RoutineRef): string | null => {
+    const at = deps.privateTo(threadId);
+    return at !== null && deps.viewOf && view(at).followedUp(item) ? at : null;
+  };
   return {
     home,
+    follows,
     /** Whose a routine is to change without editing its bot: its author's, and a room's or one with no author, its
      * home's (server mode). */
     writerOf(id: string): string | null {

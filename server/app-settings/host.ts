@@ -13,8 +13,10 @@ import { serverLine } from "../server-lines.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
 import type { ThemeTool } from "../themes/tool.ts";
 import { cardNotInRoom, cardShownStatus, SETTINGS_CARDS } from "./cards.ts";
+import { suggestAddress } from "../address-suggestions.ts";
+import { addressText, parseInternalAddress } from "../internal-addresses.ts";
 import { settingsAs, type SettingsAs } from "./owner-scope.ts";
-import { NETWORK_SETTINGS, OWNER_SETTINGS, SELF_SETTINGS, settingNeeds, settingPermission } from "./permissions.ts";
+import { AREA_SETTINGS, OWNER_SETTINGS, SELF_SETTINGS, settingNeeds, settingPermission } from "./permissions.ts";
 import type { TakenPicture } from "./picture-file.ts";
 import { advancedOnlyPlace, findPlaces, placePath, placesList } from "./places.ts";
 import { findSettings, personOnly, type SettingEntry, type WritableEntry } from "./registry.ts";
@@ -186,7 +188,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
     if (deps.server && entry.tier === "secret") notOwner = deps.server.asker(turn) ? null : (notOwner ?? "shared");
     // A person's own profile is theirs to change by asking, in their own private conversation and nowhere else (2026-12-18-07).
     if (deps.server && SELF_SETTINGS.has(entry.id)) notOwner = deps.server.asker(turn) ? null : (notOwner ?? "shared");
-    if (deps.server && NETWORK_SETTINGS.has(entry.id)) notOwner = deps.server.asker(turn) ? null : (notOwner && notOwner !== "server-permission" ? notOwner : "server-request");
+    if (deps.server && AREA_SETTINGS.has(entry.id)) notOwner = deps.server.asker(turn) ? null : (notOwner && notOwner !== "server-permission" ? notOwner : "server-request");
     if (notOwner === "server-permission" && OWNER_SETTINGS.has(entry.id) && deps.server?.ownBot(turn)) notOwner = null;
     if (notOwner) {
       const why = whyNotOwners(notOwner, placePath(entry.where), perBot);
@@ -263,6 +265,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
     const card = SETTINGS_CARDS[body.card];
     const bot = store.bot(turn.botId);
     if (!bot) return refuse(404, "This bot no longer exists.");
+    if (body.card === "released-addresses") return showAddresses(turn, bot, card, body.value);
     const notOwner = notOwners(turn);
     if (notOwner) {
       if (isServerRefusal(notOwner)) return refuse(403, `Nothing was shown. ${whyNotOwners(notOwner, "Settings")}`);
@@ -273,6 +276,25 @@ export function createAppSettings(deps: AppSettingsDeps) {
     const budget = spendWrite(turn);
     if (budget) return refuse(429, budget);
     store.appendMessage(turn.threadId, { role: "bot", kind: "text", text: card.text, settingsCard: { id: body.card } });
+    return reply(200, { text: cardShownStatus(card) });
+  }
+
+  /** The released-addresses control, asked as a key is: by the person themself in their own private conversation, with
+   * `agents.network` (needs below) and no `server.manage`. The bot may suggest the address; the person releases it. */
+  function showAddresses(turn: Turn, bot: BotRecord, card: (typeof SETTINGS_CARDS)["released-addresses"], value: unknown) {
+    if (deps.connectorThread(bot.id, turn.threadId)?.group) return reply(200, { text: cardNotInRoom(card) });
+    const person = deps.server?.asker(turn);
+    if (!person) return refuse(403, `Nothing was shown. ${whyNotOwners("server-request", "Settings")}`);
+    let suggestion: string | undefined;
+    if (value !== undefined && value !== "") {
+      const parsed = typeof value === "string" ? parseInternalAddress(value) : null;
+      if (!parsed) return refuse(400, "Nothing was shown. Give value as scheme://host:port (http, https, postgres or mysql), with no user, password, path or query, or leave it out.");
+      suggestion = addressText(parsed);
+    }
+    const budget = spendWrite(turn);
+    if (budget) return refuse(429, budget);
+    const row = store.appendMessage(turn.threadId, { role: "bot", kind: "text", text: card.text, settingsCard: { id: "released-addresses" } });
+    if (suggestion) suggestAddress(row.id, person, suggestion);
     return reply(200, { text: cardShownStatus(card) });
   }
 
@@ -287,6 +309,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
      * `mayRead` refuses; places and the guide say where things are, never a value. */
     needs(body: Record<string, unknown>, turn?: Turn): Permission[] {
       if (body.action === "find" || body.action === "places" || body.action === "about") return [];
+      if (body.action === "show_card" && body.card === "released-addresses") return ["agents.network"];
       const entry = (body.action === "get" || body.action === "set") && typeof body.id === "string" ? byId.get(body.id) : undefined;
       if (!entry) return ["server.manage"];
       // What an owner asks about their own bot takes no permission here: the write itself checks it.
@@ -354,7 +377,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
       if (!change || current.answered !== "allow") return { claimed: true, state: "invalid", error: "This change can't be undone here.", status: 409 };
       // Their own change on their own bots is theirs to undo while the bots still are (checked at the write).
       // The agents' internet access is never theirs by having asked: it takes the permission still.
-      const theirs = change.as?.ownOnly && args.person === change.as.person && !NETWORK_SETTINGS.has(change.entry.id);
+      const theirs = change.as?.ownOnly && args.person === change.as.person && !AREA_SETTINGS.has(change.entry.id);
       if (deps.server && !theirs && !mayUndo(change, args.may)) return { claimed: true, state: "invalid", error: "Undoing this takes a permission you don't have. Nothing changed.", status: 403 };
       const currentTag = change.entry.undoTag ? change.entry.undoTag(change.before) : change.entry.read();
       if (currentTag !== change.after) return { claimed: true, state: "invalid", error: UNDO_STALE, status: 409, stale: true };
@@ -373,7 +396,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
 function mayUndo({ entry, before }: Undoable, may: ((permission: Permission) => boolean) | undefined): boolean {
   const restore = (before as { restore?: unknown } | null | undefined)?.restore;
   const values: unknown[] = Array.isArray(restore) ? restore : [before];
-  return Boolean(may) && [...(NETWORK_SETTINGS.has(entry.id) ? [] : ["server.manage" as const]), ...values.flatMap((value) => settingNeeds(entry.id, value))].every(may!);
+  return Boolean(may) && [...(AREA_SETTINGS.has(entry.id) ? [] : ["server.manage" as const]), ...values.flatMap((value) => settingNeeds(entry.id, value))].every(may!);
 }
 
 /** Why a turn is not the owner's own where one person uses the server. */

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsLook } from "@/components/SettingsPrimitives";
 import { setLocale } from "@/lib/i18n";
+import { publishLiveFrame, publishMissedFrames } from "@/lib/live-events";
 import { forgetIdentity } from "./use-identity";
 import { buttonText, byLabel, scriptFetch, settle, typeInto, type Scripted } from "@/testing/identity-dom";
 import type { OrgView } from "../../shared/org";
@@ -16,7 +17,7 @@ import { GroupsPage } from "./GroupsPage";
 
 const PEOPLE = [{ id: "p1", name: "Gina", email: "gina@acme.test" }, { id: "p2", name: "Caio", email: "caio@acme.test" }];
 const view = (over: Partial<OrgView> = {}, unit: Partial<OrgView["units"][number]> = {}): OrgView => ({
-  version: 1, structure: false, candidates: PEOPLE,
+  version: 1, structure: false, candidates: PEOPLE, reach: "coordinators",
   units: [
     { id: "u1", parentId: null, name: "Sul", label: "Store", defaultLevel: "chat", manages: true, people: [{ id: "p1", name: "Gina", role: "responsible", active: true }], ...unit },
     { id: "u2", parentId: "u1", name: "Caixa", label: "", defaultLevel: "view", manages: false },
@@ -253,5 +254,102 @@ describe("a group's context", () => {
     await open("Caixa");
     expect(host.querySelector("textarea")).toBeNull();
     expect(sent.some((call) => String(JSON.stringify(call)).includes("/context"))).toBe(false);
+  });
+});
+
+describe("whom the bots of different groups reach, and a group's coordinator", () => {
+  const BOTS = [{ id: "kiwi", name: "Kiwi", unitId: "u1" }, { id: "clive", name: "Clive", unitId: null }];
+
+  it("lets only the structure's holder choose what bots of different groups do", async () => {
+    serve(view({ reach: "coordinators", structure: true }), [{ match: "/api/org/reach", method: "PUT", body: { ok: true } }]);
+    await mount();
+    await choose("Bots of different groups", "closed");
+    expect(writes()).toEqual([expect.objectContaining({ method: "PUT", path: "/api/org/reach", body: { reach: "closed" } })]);
+  });
+
+  it("shows a responsible no such choice", async () => {
+    serve(view({ reach: "coordinators" }));
+    await mount();
+    expect(host.querySelector('select[aria-label="Bots of different groups"]')).toBeNull();
+  });
+
+  it("lets who manages the group pick its coordinator among its own bots, or none", async () => {
+    serve(view({ reach: "coordinators", movable: BOTS }, { coordinatorId: "kiwi" }), [{ match: "/api/org/units/u1/coordinator", method: "PUT", body: { ok: true } }]);
+    await mount();
+    await open("Sul");
+    const select = host.querySelector<HTMLSelectElement>('select[aria-label="Coordinator"]')!;
+    expect(select.value).toBe("kiwi");
+    expect([...select.options].map((option) => option.textContent)).toEqual(["None", "Kiwi"]);
+    await choose("Coordinator", "");
+    expect(writes()).toEqual([expect.objectContaining({ method: "PUT", path: "/api/org/units/u1/coordinator", body: { botId: null } })]);
+  });
+});
+
+describe("changes made elsewhere", () => {
+  const CONTEXT = "/api/org/units/u1/context";
+  /** The frame, then the burst window of the reader. */
+  const elsewhere = async (...frames: object[]) => {
+    await act(async () => { for (const frame of frames) publishLiveFrame(frame as never); await new Promise((resolve) => setTimeout(resolve, 80)); });
+    await wait();
+  };
+  const reads = (path: string) => sent.filter((call) => call.method === "GET" && call.path === path).length;
+  const name = () => byLabel(host, "Name").value;
+
+  it("reads the groups again once for a burst of frames, and when the stream comes back without what it missed", async () => {
+    const seen = view();
+    serve(seen);
+    await mount();
+    seen.units.push({ id: "u3", parentId: null, name: "Norte", label: "", defaultLevel: "chat", manages: false });
+    await elsewhere({ kind: "org", version: 2 }, { kind: "org", version: 3 }, { kind: "org", version: 3, unitId: "u3" });
+    expect(rowOf("Norte")).toBeDefined();
+    expect(reads("/api/org")).toBe(2);
+    await elsewhere({ kind: "identity", reason: "people" });
+    expect(reads("/api/org")).toBe(3);
+    await act(async () => { publishMissedFrames(); await new Promise((resolve) => setTimeout(resolve, 80)); });
+    await wait();
+    expect(reads("/api/org")).toBe(4);
+    await elsewhere({ kind: "message" });
+    expect(reads("/api/org")).toBe(4);
+  });
+
+  it("brings an untouched field up to date and keeps what was being typed, saying there is a newer one", async () => {
+    const seen = view({ structure: true });
+    serve(seen, [{ match: CONTEXT, body: { text: "", updatedAt: null, inheritedBytes: 0, maxBytes: 24_000 } }]);
+    await mount();
+    await open("Sul");
+    seen.units[0]!.name = "South";
+    await elsewhere({ kind: "org", version: 2 });
+    expect(name()).toBe("South");
+    expect(host.textContent).not.toContain("changed while you were editing");
+
+    typeInto(byLabel(host, "Name"), "Mine");
+    seen.units[0]!.name = "Theirs";
+    seen.units[0]!.label = "Branch";
+    await elsewhere({ kind: "org", version: 3 });
+    expect(name()).toBe("Mine");
+    expect(byLabel(host, "Label").value).toBe("Branch");
+    expect(host.textContent).toContain("changed while you were editing");
+    expect(writes()).toEqual([]);
+  });
+
+  it("keeps a context being written and says it changed, and takes a new one when nothing was typed", async () => {
+    const context = { text: "Opens at nine.", updatedAt: 1, inheritedBytes: 0, maxBytes: 24_000 };
+    serve(view(), [{ match: CONTEXT, body: context }]);
+    await mount();
+    await open("Sul");
+    const box = () => host.querySelector<HTMLTextAreaElement>("textarea")!;
+    context.text = "Opens at ten.";
+    await elsewhere({ kind: "org", version: 1, unitId: "u1" });
+    expect(box().value).toBe("Opens at ten.");
+    expect(host.textContent).not.toContain("changed while you were editing");
+
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box(), "Opens at noon.");
+      box().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    context.text = "Closed on Sunday.";
+    await elsewhere({ kind: "org", version: 1, unitId: "u1" });
+    expect(box().value).toBe("Opens at noon.");
+    expect(host.textContent).toContain("changed while you were editing");
   });
 });

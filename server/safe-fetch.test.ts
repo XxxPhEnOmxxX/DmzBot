@@ -93,6 +93,20 @@ describe("safeFetch: the server's one fetch for content from outside", () => {
     expect(privateSide.seen).toEqual([]);
   });
 
+  it("asks a caller's admit on every hop, which can only refuse: a block stands whatever it says", async () => {
+    const privateSide = await serve((_req, res) => res.end("private"), "127.0.0.2");
+    const asked: string[] = [];
+    const admit = (url: URL, addresses: readonly { address: string }[]) => { asked.push(`${url.hostname} ${addresses.map((one) => one.address)}`); };
+    expect(await blockedCause(fetchWith()(`http://private.test:${privateSide.port}/`, { admit }))).toMatchObject({ code: FIXED_BLOCK_CODE });
+    expect(asked).toEqual([]);
+    const site = await serve((req, res) => req.url === "/a" ? res.writeHead(302, { location: `http://private.test:${privateSide.port}/b` }).end() : res.end("public"));
+    expect(await blockedCause(fetchWith()(`http://site.test:${site.port}/a`, { admit }))).toMatchObject({ code: FIXED_BLOCK_CODE });
+    await expect(fetchWith()(`http://site.test:${site.port}/c`, { admit: () => { throw new Error("not listed"); } })).rejects.toThrow("not listed");
+    expect(site.seen.map((one) => one.url)).toEqual(["/a"]);
+    await expect(fetchWith()("http://nowhere.test/", { admit })).rejects.toThrow("fetch failed");
+    expect(asked).toEqual(["site.test 127.0.0.1", "nowhere.test "]);
+  });
+
   it("answers a name that resolves nowhere as fetch does, a TypeError whose cause is ENOTFOUND", async () => {
     expect(await blockedCause(fetchWith()("http://nowhere.test/"))).toMatchObject({ code: "ENOTFOUND" });
   });

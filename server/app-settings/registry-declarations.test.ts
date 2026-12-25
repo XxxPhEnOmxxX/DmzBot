@@ -135,8 +135,8 @@ describe("declaring an AI's provider by asking", () => {
   it("is refused in a conversation that read outside content, with no card to answer", async () => {
     const { set, declaration, messages, host, turn, rows } = fixture({ readOutside: true });
     const held = createHeldActions({
-      store: rows as never, holds: () => true, actorOf: () => null, triggerKind: () => "schedule", roomOf: () => undefined,
-      bot: () => ({ name: "Kiwi", color: "green" }), answered: () => true,
+      store: rows as never, holds: () => true, ownLook: () => false, actorOf: () => null, triggerKind: () => "schedule", roomOf: () => undefined,
+      bot: () => ({ name: "Kiwi", color: "green" }), answered: () => true, unattended: () => false,
     });
     for (const value of [declare(), JSON.stringify(declare())]) {
       expect(held.check(turn, "/api/internal/app-settings", { action: "set", id: "engines", value })).toBeNull();

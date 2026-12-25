@@ -331,6 +331,7 @@ export interface LoadPlan {
   readerWithFilename?: (column: string | false) => string;
   extensions?: DataExtension[];
   attach?: { type: "postgres" | "mysql" | "sqlite"; connection: string; table?: string };
+  reached?(): void;
   warnings: string[];
 }
 
@@ -573,6 +574,7 @@ async function loadPlans(ctx: DataContext, input: LoadInput, plans: LoadPlan[], 
     // Without a default secret in memory, these two extensions go on to the persistent secrets, which stay disabled.
     if (attach.type !== "sqlite") await loader.run(`CREATE TEMPORARY SECRET __default_${attach.type} (TYPE ${attach.type})`);
     await loader.run(`ATTACH ${quoteLiteral(loader.path ?? attach.connection)} AS ${quoteIdent(alias)} (TYPE ${attach.type}, READ_ONLY)`);
+    plan.reached?.();
     try {
       let chosen: Array<{ schema: string; table: string }>;
       if (attach.table) {
@@ -607,7 +609,7 @@ async function loadPlans(ctx: DataContext, input: LoadInput, plans: LoadPlan[], 
         if (plan.attach) return loadDatabase(loader, plan, plan.attach);
         const { relation, withFilename } = await readersFor(loader, plan);
         await create(loader, unique(plan.stem), relation, plan, recordedOptions(plan), withFilename);
-      });
+      }); if (!plan.attach) plan.reached?.();
     } catch (error) {
       throw namingSource(error, staged, plan.source);
     }

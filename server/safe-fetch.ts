@@ -53,7 +53,10 @@ export function connectorReleases(connector: Connector | undefined, url: URL, ad
 /** Security: whether an administrator released this exact address, asked at every hop with what the name resolved to. */
 export type Release = (url: URL, addresses: readonly ResolvedAddress[]) => boolean;
 
-export type SafeFetchInit = RequestInit & { maxRedirects?: number; connector?: Connector; release?: Release };
+/** A caller's own say on each hop, after the blocks: it can only refuse, by throwing. A name with no address comes too. */
+export type Admit = (url: URL, addresses: readonly ResolvedAddress[]) => void;
+
+export type SafeFetchInit = RequestInit & { maxRedirects?: number; connector?: Connector; release?: Release; admit?: Admit };
 export type SafeFetch = (input: string | URL | Request, init?: SafeFetchInit) => Promise<Response>;
 
 export interface SafeFetchOptions {
@@ -93,12 +96,16 @@ export function createSafeFetch(options: SafeFetchOptions = {}): SafeFetch {
   const resolve = options.resolve ?? resolveName;
   const isBlocked = options.isBlocked ?? ((address: string) => isFixedBlock(address));
 
-  const checked = async (url: URL, { connector, release }: SafeFetchInit): Promise<ResolvedAddress[]> => {
+  const checked = async (url: URL, { connector, release, admit }: SafeFetchInit): Promise<ResolvedAddress[]> => {
     const host = url.hostname.replace(/^\[|\]$/g, "");
     const literal = isIP(host);
     const addresses = literal ? [{ address: host, family: literal }] : await resolve(host);
-    if (!addresses.length) throw failed(`${host} could not be found.`, "ENOTFOUND");
+    if (!addresses.length) {
+      admit?.(url, addresses);
+      throw failed(`${host} could not be found.`, "ENOTFOUND");
+    }
     if (addresses.some(({ address }) => isBlocked(address)) && !release?.(url, addresses) && !connectorReleases(connector, url, addresses)) throw failed(`${host} is on this machine, a private network or a reserved address, which server mode never reaches.`, FIXED_BLOCK_CODE);
+    admit?.(url, addresses);
     return addresses;
   };
 

@@ -65,6 +65,9 @@ function withoutDescriptions(node: unknown): unknown {
 }
 const envOf = (server: AcpMcpServer) => ("env" in server ? Object.fromEntries(server.env.map(({ name, value }) => [name, value])) : {});
 
+/** Which of the agents, browser and data lists production opens at its shortest. */
+const OPEN = [true, false, true];
+
 describe("a native Antigravity CLI session's own tools", () => {
   const cases: Array<[string, Record<string, string>, string[]]> = [];
   /** An entry channel's conversation, which returns events to it and picks no computer. */
@@ -107,10 +110,10 @@ describe("a native Antigravity CLI session's own tools", () => {
 
   it("matches the golden: a default Chief of Staff's agents, browser and data as the CLI is shown them, words aside", () => {
     const lists = [agentsList(CHIEF), catalog(BROWSER_TOOLS), catalog(DATA_TOOLS)];
-    const { shares } = sessionToolShares(lists, ANTIGRAVITY_CLI_TOOL_BUDGET);
+    const { shares } = sessionToolShares(lists, ANTIGRAVITY_CLI_TOOL_BUDGET, [], undefined, OPEN);
     // The agents list as its endpoint serves it under its share, the others as theirs fit their catalogs.
     const served = [agentsList({ ...CHIEF, [TOOL_SCHEMA_PROFILE_ENV]: toolListShareProfile(shares[0]!) }),
-      fitToolListToShare(lists[1]!, shares[1]!).tools, fitToolListToShare(lists[2]!, shares[2]!).tools];
+      fitToolListToShare(lists[1]!, shares[1]!, OPEN[1]).tools, fitToolListToShare(lists[2]!, shares[2]!, OPEN[2]).tools];
     // Every description shown is the start of the tool's own, cut at a sentence or a word.
     served.forEach((tools, index) => tools.forEach((tool, at) => {
       const original = lists[index]![at]!;
@@ -155,15 +158,15 @@ describe("sharing out a session's budget", () => {
     const shared = withSessionToolShares(servers, ANTIGRAVITY_CLI_TOOL_BUDGET);
     expect(shared[3]).toBe(notes);
     const shares = shared.slice(0, 3).map((server) => toolListShare(envOf(server)[TOOL_SCHEMA_PROFILE_ENV]));
-    expect(shares).toEqual(sessionToolShares([agentsList(CHIEF), catalog(BROWSER_TOOLS), catalog(DATA_TOOLS)], ANTIGRAVITY_CLI_TOOL_BUDGET).shares);
+    expect(shares).toEqual(sessionToolShares([agentsList(CHIEF), catalog(BROWSER_TOOLS), catalog(DATA_TOOLS)], ANTIGRAVITY_CLI_TOOL_BUDGET, [], undefined, OPEN).shares);
     expect(shared.slice(0, 3).map((server) => ("env" in server ? server.env.filter(({ name }) => name === TOOL_SCHEMA_PROFILE_ENV).length : 0))).toEqual([1, 1, 1]);
   });
 
   it("logs one line when the session cannot fit, by how much, and which servers it did not count", () => {
     const logged: string[] = [];
-    withSessionToolShares([agentsServer(FULLEST), ...["browser", "data", "computer", "email"].map(harnessServer), notes], 40_000, (line) => logged.push(line));
-    expect(logged).toEqual([expect.stringMatching(/^\[mcp\] this session's own MCP tools \(agents, browser, data, computer, email\) come to (\d+) bytes at their shortest, \d+ over the 40000-byte tool budget; each server leaves out its largest tools, never a protected one \(notes not counted\)$/)]);
-    expect(withSessionToolShares([notes], 40_000, (line) => logged.push(line))).toEqual([notes]);
+    withSessionToolShares([agentsServer(FULLEST), ...["browser", "data", "computer", "email"].map(harnessServer), notes], 36_000, (line) => logged.push(line));
+    expect(logged).toEqual([expect.stringMatching(/^\[mcp\] this session's own MCP tools \(agents, browser, data, computer, email\) come to (\d+) bytes at their shortest, \d+ over the 36000-byte tool budget; each server leaves out its largest tools, never a protected one \(notes not counted\)$/)]);
+    expect(withSessionToolShares([notes], 36_000, (line) => logged.push(line))).toEqual([notes]);
     expect(logged).toHaveLength(1);
   });
 });
@@ -185,7 +188,7 @@ describe("which sessions share a budget", () => {
     const header = (server: AcpMcpServer, name: string) => ("headers" in server ? server.headers.find((entry) => entry.name === name)?.value : undefined);
     const agentsSettings = JSON.parse(Buffer.from(header(sent[0]!, AGENTS_ENV_HEADER)!, "base64url").toString("utf8")) as Record<string, string>;
     // The person's server, not relayed by DmzBot, is counted at a reserve and sent as it is.
-    const expected = sessionToolShares([agentsList(CHIEF), catalog(BROWSER_TOOLS), catalog(DATA_TOOLS), UNKNOWN_LIST_RESERVE], ANTIGRAVITY_CLI_TOOL_BUDGET).shares;
+    const expected = sessionToolShares([agentsList(CHIEF), catalog(BROWSER_TOOLS), catalog(DATA_TOOLS), UNKNOWN_LIST_RESERVE], ANTIGRAVITY_CLI_TOOL_BUDGET, [], undefined, OPEN).shares;
     expect(toolListShare(agentsSettings[TOOL_SCHEMA_PROFILE_ENV])).toBe(expected[0]);
     expect([header(sent[1]!, TOOL_SHARE_HEADER), header(sent[2]!, TOOL_SHARE_HEADER)].map(toolListShare)).toEqual(expected.slice(1, 3));
     expect(sent[3]).toBe(notes);
@@ -194,7 +197,7 @@ describe("which sessions share a budget", () => {
   it("reaches each own server as a stdio proxy too, with DMZ_OWN_MCP_HTTP=0", () => {
     const sent = acpSessionMcpServers(servers, "stdio", nativeCli, takesUrls, antigravityCliToolBudget);
     expect(sent.slice(0, 3).map((server) => toolListShare(envOf(server)[TOOL_SCHEMA_PROFILE_ENV]))).toEqual(
-      sessionToolShares([agentsList(CHIEF), catalog(BROWSER_TOOLS), catalog(DATA_TOOLS), UNKNOWN_LIST_RESERVE], ANTIGRAVITY_CLI_TOOL_BUDGET).shares.slice(0, 3));
+      sessionToolShares([agentsList(CHIEF), catalog(BROWSER_TOOLS), catalog(DATA_TOOLS), UNKNOWN_LIST_RESERVE], ANTIGRAVITY_CLI_TOOL_BUDGET, [], undefined, OPEN).shares.slice(0, 3));
   });
 });
 
@@ -224,8 +227,8 @@ describe("on Antigravity, beside the Gemini engines' schema profile", () => {
     const sent = acpSessionMcpServers(built, "advertised", nativeCli, () => true, antigravityCliToolBudget);
     // The gate has no record yet: it is set aside what the own lists leave at their shortest.
     const own = [agentsList(CHIEF), catalog(BROWSER_TOOLS), catalog(DATA_TOOLS)];
-    const reserve = ANTIGRAVITY_CLI_TOOL_BUDGET + TOOL_KEEP_HEADROOM - own.reduce((sum, tools) => sum + toolListFloorBytes(tools), 0);
-    const shares = sessionToolShares([...own, reserve], ANTIGRAVITY_CLI_TOOL_BUDGET, [false, false, false, true]).shares;
+    const reserve = ANTIGRAVITY_CLI_TOOL_BUDGET + TOOL_KEEP_HEADROOM - own.reduce((sum, tools, index) => sum + toolListFloorBytes(tools, OPEN[index]), 0);
+    const shares = sessionToolShares([...own, reserve], ANTIGRAVITY_CLI_TOOL_BUDGET, [false, false, false, true], undefined, OPEN).shares;
     const agentsSettings = settingsOf(sent[0]!);
     expect(toolListShare(agentsSettings[TOOL_SCHEMA_PROFILE_ENV])).toBe(shares[0]);
     expect([header(sent[1]!, TOOL_SHARE_HEADER), header(sent[2]!, TOOL_SHARE_HEADER)].map(toolListShare)).toEqual(shares.slice(1, 3));
