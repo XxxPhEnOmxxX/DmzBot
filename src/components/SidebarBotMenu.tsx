@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Archive, BellDot, Check, CheckCheck, ChevronRight, ClipboardCopy, Copy, Crown, FolderMinus, FolderOpen, FolderPlus, Loader2, MessagesSquare, MoreHorizontal, Pause, Pencil, Pin, PinOff, Play, SquarePen, Star, Trash2, Upload, Users } from "lucide-react";
-import { isBotHeld, isEveryBotPaused, isPausedHere, setEveryBotPaused, setPaused } from "@/lib/bot-pause";
+import { isBotHeld, isEveryBotPaused, isHeldByGroup, isPausedHere, setEveryBotPaused, setPaused } from "@/lib/bot-pause";
 import { api, openBot, type Bot } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -241,7 +241,7 @@ export function BotContextMenu({
   const pause = mayPause !== true ? null : item(pausedHere ? <Play size={16} className="text-ink-secondary" /> : <Pause size={16} className="text-ink-secondary" />,
     t(pausedHere ? "pause.resumeBot" : "pause.pauseBot"),
     () => { void setPaused("bot", bot.id, !pausedHere).catch((error: unknown) => dispatch({ type: "error", message: error instanceof Error ? error.message : String(error) })); },
-    !pausedHere && isBotHeld(config, bot.id) ? { disabled: true, hint: t(everyBotPaused ? "pause.byAll" : "pause.byDepartment") } : undefined);
+    !pausedHere && isBotHeld(config, bot.id) ? { disabled: true, hint: t(everyBotPaused ? "pause.byAll" : isHeldByGroup(config, bot.section) ? "pause.byGroup" : "pause.byDepartment") } : undefined);
   const pauseAll = mayPause !== true ? null : item(everyBotPaused ? <Play size={16} className="text-ink-secondary" /> : <Pause size={16} className="text-ink-secondary" />,
     t(everyBotPaused ? "pause.resumeAll" : "pause.pauseAll"),
     () => { void setEveryBotPaused(!everyBotPaused).catch((error: unknown) => dispatch({ type: "error", message: error instanceof Error ? error.message : String(error) })); });

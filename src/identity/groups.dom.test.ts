@@ -255,3 +255,22 @@ describe("a group's context", () => {
     expect(sent.some((call) => String(JSON.stringify(call)).includes("/context"))).toBe(false);
   });
 });
+
+describe("pausing a group on its page", () => {
+  it("pauses and resumes the group of who manages it, saying when the group above already holds it", async () => {
+    serve(view(), [{ match: "/api/org/units/u1/pause", method: "GET", body: { paused: false, above: "Matriz" } }, { match: "/api/org/units/u1/pause", method: "PUT", body: {} }]);
+    await mount();
+    await open("Sul");
+    expect(host.textContent).toContain("Already paused with the group above, Matriz.");
+    await click(buttonText(host, "Pause group"));
+    expect(writes()).toEqual([{ method: "PUT", path: "/api/org/units/u1/pause", body: { paused: true } }]);
+  });
+
+  it("offers nothing on a group the person does not manage", async () => {
+    serve(view());
+    await mount();
+    await open("Caixa");
+    expect(buttonText(host, "Pause group")).toBeNull();
+    expect(sent.some((call) => call.path.endsWith("/pause"))).toBe(false);
+  });
+});

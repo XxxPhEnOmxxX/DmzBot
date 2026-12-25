@@ -168,3 +168,31 @@ describe("the pause routes", () => {
     expect(audit).not.toHaveBeenCalled();
   });
 });
+
+describe("pausing a group", () => {
+  const units = new Map([["south", { parentId: null, name: "Sul" }], ["desk", { parentId: "south", name: "Balcão" }], ["north", { parentId: null, name: "Norte" }]]);
+  const grouped = () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "dmz-group-holds-"));
+    dirs.push(dataDir);
+    const bots = [{ id: "ada", name: "Ada", unitId: "south" }, { id: "bo", name: "Bo", unitId: "desk" }, { id: "cy", name: "Cy", unitId: "north" }, { id: "di", name: "Di" }];
+    return () => createBotHolds({ dataDir, bots: () => bots, units: () => units, changed: () => {},
+      line: (_language, key, params) => `${key}:${params.bot}${params.group ? `:${params.group}` : ""}` });
+  };
+
+  it("holds the group and the groups below it, never the one above or beside, and survives a restart", () => {
+    const make = grouped();
+    const holds = make();
+    expect(holds.set("unit", "desk", true).newlyHeld).toEqual(["bo"]);
+    expect(holds.set("unit", "south", true).newlyHeld).toEqual(["ada"]);
+    expect(make().heldBots()).toEqual(["ada", "bo"]);
+    expect(holds.text("ada")).toBe("server.botHeldGroup:Ada:Sul");
+    expect(holds.text("bo")).toBe("server.botHeldGroup:Bo:Balcão");
+    expect(holds.handoff("bo")).toContain("its Balcão group is paused");
+    holds.set("all", "all", true);
+    holds.set("all", "all", false);
+    holds.set("bot", "cy", true);
+    holds.set("unit", "south", false);
+    expect(holds.state()).toEqual({ bots: ["cy"], departments: [], units: ["desk"] });
+    expect(holds.heldBots()).toEqual(["bo", "cy"]);
+  });
+});
