@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
 import { workflowSchema } from "../../shared/skill-burger/format.ts";
-import { peerDeliveryReceipt, withTargetsHere } from "../peer-delivery.ts";
+import { peerDeliveryReceipt } from "../peer-delivery.ts";
 import { RuntimeCoordinator } from "../runtime-coordinator.ts";
 import { createExecutors } from "./executors.ts";
 import { createRunStates } from "./run-state.ts";
@@ -76,10 +76,9 @@ async function team(phase: "initial" | "review", batched: boolean) {
       });
       coordinator.tick();
       await Promise.all(settling);
-      const reply = await withTargetsHere(call, [], {
-        receipts, refused: receipts.filter((one) => one.outcome === "failed").map((one) => one.detail), message: "Work sent",
-      }, async () => { throw new Error("all target replies are already supplied"); });
-      return { ok: reply.status === 200, status: reply.status, body: reply.body };
+      // Delivered to at least one target: the call succeeded, with each receipt saying how its own went.
+      const sent = receipts.some((one) => one.outcome !== "failed");
+      return { ok: sent, status: sent ? 200 : 409, body: { receipts, ...(sent ? { message: "Work sent" } : { error: receipts.map((one) => one.detail).join("; ") }) } };
     },
   });
   const deps: RunDeps = { exec, events: { started() {}, ended() {} }, save: (state) => createRunStates(stateDir).save(state) };

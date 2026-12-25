@@ -61,6 +61,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/agent-links/agent-links.e2e.test.ts",
   "server/email/send-approval.e2e.test.ts",
   "server/identity/agent-denials.e2e.test.ts",
+  "server/no-other-instance.e2e.test.ts",
   "server/identity/agent-network.e2e.test.ts",
   "server/identity/external-agents.e2e.test.ts",
   "server/identity/org.e2e.test.ts",

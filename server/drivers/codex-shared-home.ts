@@ -10,6 +10,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { DATA_DIR } from "../config.ts";
 import { engineHomes } from "../engine-homes/engine-homes.ts";
 import { codexHome } from "./codex-identity.ts";
+import { engineAccountDir } from "../engine-accounts.ts";
 
 /** Made in the person's home first, so a turn shares them from its first run. */
 const SHARED_FOLDERS = ["worktrees", "skills", "plugins", "cache", "logs", "mcp-oauth-locks"];
@@ -150,7 +151,7 @@ export function keepChatsOutOfCodexHistory(env: Record<string, string | undefine
   teamCloud = engineHomes.active(), managedConfigs: readonly string[] = MANAGED_CODEX_CONFIGS): CodexHomePlacement {
   const person = codexHome(env);
   if (!person || teamCloud || inside(resolve(dataDir), person) || !existsSync(join(person, "auth.json")) || keyringLogin(person, managedConfigs)) return "person";
-  const home = join(resolve(dataDir), "providers", "codex-own", createHash("sha256").update(instanceId).digest("hex"), "codex");
+  const home = engineAccountDir(dataDir, "codex-own", createHash("sha256").update(instanceId).digest("hex"), "codex");
   try {
     if (!linkSharedCodexHome(person, home, "person")) {
       // Never copy or hard-link auth.json instead: Codex saves a login by renaming a new file over it, so the copies

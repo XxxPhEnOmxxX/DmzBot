@@ -361,7 +361,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("agents.network", "/api/agent-network/*"),
   need("connections.own", "/api/email/*", ALL, "a person's own mailboxes"),
   need("connectors.manage", "/api/logins/*"),
-  need("connectors.manage", "/api/remote-teammates/*"),
   need("usage.manage", "/api/usage/*"),
   need("usage.manage", "/api/usage.csv"),
   need("usage.manage", "/api/seats"),

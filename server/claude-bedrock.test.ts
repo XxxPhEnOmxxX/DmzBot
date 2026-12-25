@@ -40,7 +40,7 @@ describe("Claude on Amazon Bedrock", () => {
       access: "custom",
       config: {
         cli: "claude-wrapper",
-        configDir: join(DATA_DIR, "providers", instanceId),
+        configDir: join(DATA_DIR, "engine-accounts", instanceId),
         bedrock: true,
       },
       environment: {

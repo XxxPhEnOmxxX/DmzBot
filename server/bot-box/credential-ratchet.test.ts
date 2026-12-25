@@ -298,11 +298,12 @@ describe.skipIf(checkoutUnderTmp)("the credential ratchet: in server mode a bot 
     if ("refused" in result) expect(result.refused.reason).toBe("server-file");
   });
 
-  it("an engine's own folder under providers/ is still shown: only the vault is closed", () => {
-    const fixture = server("engine-folder-under-providers"), folder = join(fixture.dataDir, "providers", "claude-endpoint");
+  it("an engine's own folder is shown from engine-accounts/, never from inside providers/", () => {
+    const fixture = server("engine-folder-under-providers");
     const plan = planBox(fixture.setup(), fixture.request({}), signInMasks({ home: fixture.home, dataDir: fixture.dataDir, env: {}, serverMode: true }));
-    const mounted = { ...plan, mounts: [...plan.mounts, { kind: "bind" as const, source: folder, target: folder }] };
-    expect(() => assertProcessPlanIsBrokered({ plan: mounted, env: { PATH: "/usr/bin" } }, { home: fixture.home, dataDir: fixture.dataDir })).not.toThrow();
+    const check = (folder: string) => () => assertProcessPlanIsBrokered({ plan: { ...plan, mounts: [...plan.mounts, { kind: "bind" as const, source: folder, target: folder }] }, env: { PATH: "/usr/bin" } }, { home: fixture.home, dataDir: fixture.dataDir });
+    expect(check(join(fixture.dataDir, "engine-accounts", "claude-endpoint"))).not.toThrow();
+    expect(check(join(fixture.dataDir, "providers", "claude-endpoint"))).toThrow(CredentialRefusedError);
   });
 
   it("a declared engine's key reaches no process: refused while raw, passing as the broker's token", () => {
@@ -343,7 +344,7 @@ describe.skipIf(checkoutUnderTmp)("the credential ratchet: in server mode a bot 
 
   it("Claude's settings.json and settings.local.json keep a key: server mode masks them in HOME and in the folder CLAUDE_CONFIG_DIR names, and they refuse no instance", () => {
     const fixture = server("claude-settings", ["claudeAgent"]);
-    const accounts = [join(fixture.dataDir, "providers", "claude-endpoint"), join(root, "claude-account-outside-home")];
+    const accounts = [join(fixture.dataDir, "engine-accounts", "claude-endpoint"), join(root, "claude-account-outside-home")];
     const settingsIn = (folder: string) => ["settings.json", "settings.local.json"].map((name) => join(folder, name));
     const inHome = settingsIn(join(fixture.home, ".claude"));
     for (const file of [...inHome, ...accounts.flatMap(settingsIn)]) put(file, JSON.stringify({ env: { ANTHROPIC_API_KEY: secret(`claude settings ${file}`) }, apiKeyHelper: "/usr/local/bin/acme-key" }));
