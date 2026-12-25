@@ -18,6 +18,7 @@ export interface LinkViewDeps {
   groupName(groupId: string): string | null;
   conversation(link: AgentLink): { botId: string; threadId: string; lastAt?: number } | null;
   refusals(linkId: string): { count: number; lastAt: number; tool?: string } | null;
+  running?(linkId: string): { count: number; since: number } | null;
 }
 
 /** A link between two groups' bots, the one the web also combines (spec, Q794). */
@@ -28,6 +29,16 @@ export const betweenGroups = ({ from, to }: Pick<AgentLink, "from" | "to">): boo
  * answered over a link. No permission gives it (ADR 0011), and no other link has it. */
 export function readsExchange(link: AgentLink, viewer: string, facts: LinkFacts): boolean {
   return link.state !== "ended" && betweenGroups(link) && (facts.answersFor(viewer, link.from.id) || facts.answersFor(viewer, link.to.id));
+}
+
+/** Security invariant: who answers for the asked bot follows every request, who asks only their own agent's, and nobody
+ * else any: null. Between two groups only their responsibles, never by permission (ADR 0011), as `readsExchange`. */
+export function requestReader(link: AgentLink, viewer: string, facts: LinkFacts): ((askerBotId: string) => boolean) | null {
+  if (link.state === "ended") return null;
+  if (betweenGroups(link)) return facts.answersFor(viewer, link.from.id) || facts.answersFor(viewer, link.to.id) ? () => true : null;
+  if (link.grantedBy === viewer || controls(facts, viewer, link.to)) return () => true;
+  const member = link.from.kind === "group" && facts.groupsOf(viewer).includes(link.from.id);
+  return member || controls(facts, viewer, link.from) ? (botId) => controls(facts, viewer, { kind: "bot", id: botId }) : null;
 }
 
 /** Security invariant (Q793): between people's agents the web does nothing, not even undo. It pauses, resumes and undoes
@@ -71,6 +82,7 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
     const onlyMember = !side && !administers;
     const conversation = onlyMember ? null : deps.conversation(link);
     const refused = onlyMember ? null : deps.refusals(link.id);
+    const running = onlyMember ? null : deps.running?.(link.id) ?? null;
     const actions = webActions(link, viewer, facts, deps.policy);
     return [{
       id: link.id, from, to: endOf(link.to), side: party ? "mine" as const : "network" as const,
@@ -83,6 +95,8 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
       // The names are for who manages the bot; a path leaves the server for nobody.
       ...(actions.length && link.to.kind === "bot" && link.released.files ? { files: link.released.files.map((file) => file.name) } : {}),
       ...(readsExchange(link, viewer, facts) ? { exchange: true as const } : {}),
+      ...(requestReader(link, viewer, facts) ? { history: true as const } : {}),
+      ...(running ? { running } : {}),
     }];
   });
 }

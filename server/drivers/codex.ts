@@ -468,13 +468,13 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
             : gateServer({ name, server, threadId, budget: 0, toolScope: turn.toolScope, nodeEnv: { ELECTRON_RUN_AS_NODE: "1" }, configEnvName: `DMZ_GATE_CONFIG_${hash}`, directory, sourceEnv: env, apps });
           if (proxy && directory) directoryMounts.add(mountName);
           if (!proxy) return null;
-          const shared = { ...proxy.env };
+          const held = codexDoor.hold(mountName, proxy), shared = held.env; if (held.literal.DMZ_MCP_DOOR_SERVER) literalEnvs.set(mountName, held.literal);
           if (turn.toolScope === undefined) {
             const literal = Object.fromEntries(Object.entries(shared).filter(([key]) => PROXY_LITERAL_ENV.includes(key)));
             for (const key of PROXY_LITERAL_ENV) delete shared[key];
-            if (Object.keys(literal).length) literalEnvs.set(mountName, literal);
+            if (Object.keys(literal).length) literalEnvs.set(mountName, { ...held.literal, ...literal });
           }
-          return { command: proxy.command, args: proxy.args ?? [], env: shared };
+          return { command: held.command, args: held.args, env: shared };
         };
         const mountSelected = (name: string, mountName: string, server: McpServerSpec, approval: McpApprovalMode = "auto", forward: readonly string[] = [], target: McpConfigTarget = appServerArgs) => {
           const selected = scopedServer(name, mountName, server);

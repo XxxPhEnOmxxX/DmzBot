@@ -42,6 +42,22 @@ export interface LinkView {
   files?: string[];
   /** The viewer may read what was asked and answered: a responsible, of a link between two groups' bots. */
   exchange?: true;
+  /** The viewer may follow its requests, one by one. */
+  history?: true;
+  /** Requests being answered now, and since when the oldest of them. */
+  running?: { count: number; since: number };
+}
+
+/** One request over a link, as who may follow it sees it: never a word of it or of its answer. */
+export interface LinkRequest {
+  at: number;
+  /** Who asked: the person whose own agent did, else the bot. */
+  from: string;
+  state: "running" | "answered" | "unanswered";
+  /** What was written for it through the link, and how many actions were refused. */
+  sent?: number;
+  drafted?: number;
+  refused?: number;
 }
 
 /** A way in from outside, shown to who manages the bot it enters by (Q866): the bot's API, or an agent registered on the

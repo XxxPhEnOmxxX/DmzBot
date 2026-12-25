@@ -114,6 +114,7 @@
 - Só o dono do agente, na conversa privada com o próprio agente, sem leitura externa: `use: ["file:<caminho>"]` no aceitar ou limitar; `use` sem o arquivo o tira. No máximo 10; cada um até o teto de anexo (25 MB).
 - `server/agent-links/files.ts`: confere o caminho real ao apontar e de novo na cópia (nunca segue atalho). A cópia vai para a pasta do turno (uma subpasta por arquivo) e some com ela. O caminho fica no servidor; o dono vê os nomes.
 - Fora: pasta inteira; arquivos na tela web; devolução do arquivo como anexo (é da L6c).
+- 2026-12-25 L12a (pedidos por ligação e contagem em andamento, só servidor): branch dev/2026-12-13-14-l12 (exec-g3). Falta a L12b (tela).
 
 ## L6g parte 2: arquivos de bot compartilhado (2026-12-25, exec-g4)
 

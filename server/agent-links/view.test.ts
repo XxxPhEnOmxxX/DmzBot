@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { AgentLink } from "../../shared/agent-link.ts";
 import { factsOf, linkRecord, world } from "./fixtures.ts";
-import { linkViews, outsideEntries, readsExchange, webActions, type LinkViewDeps } from "./view.ts";
+import { linkViews, requestReader, outsideEntries, readsExchange, webActions, type LinkViewDeps } from "./view.ts";
 
 const NAMES: Record<string, string> = { ana: "Ana", bruno: "Bruno", gina: "Gina", sam: "Sam", adm: "Ada" };
 const BOTS: Record<string, string> = { "ana-bot": "Ana helper", "bruno-bot": "Bruno helper", billing: "Billing", stock: "Stock" };
@@ -216,5 +216,42 @@ describe("a link between two groups' bots, on the web", () => {
         expect(actions.filter((one) => one === "accept" || one === "approve" || one === "limit")).toEqual([]);
       }
     }
+  });
+});
+
+describe("who may follow each request over a link", () => {
+  const facts = () => deps().facts;
+  const may = (viewer: string, link: AgentLink, asker: string) => requestReader(link, viewer, facts())?.(asker) ?? null;
+
+  it("gives who asks only their own agent's, and who grants or manages the asked bot all of them", () => {
+    expect(may("ana", ofBruno, "ana-bot")).toBe(true);
+    expect(may("ana", ofBruno, "stock")).toBe(false);
+    expect(may("bruno", ofBruno, "ana-bot")).toBe(true);
+    expect(may("gina", toBilling, "ana-bot")).toBe(true);
+  });
+
+  it("gives a member of an asking group their own and never a colleague's", () => {
+    const fromSales = linkRecord({ id: "g", from: { kind: "group", id: "sales", scope: "people" }, to: { kind: "bot", id: "billing" }, grantedBy: "gina", released: {} });
+    expect(may("ana", fromSales, "ana-bot")).toBe(true);
+    expect(may("ana", fromSales, "bruno-bot")).toBe(false);
+    // Leading the asking group gives nothing of what its people asked.
+    expect(may("sam", fromSales, "ana-bot")).toBe(false);
+  });
+
+  it("gives who is no side of it nothing, whatever their permission, and nothing of an undone link", () => {
+    for (const viewer of ["adm", "gina", "sam"]) expect(may(viewer, ofBruno, "ana-bot")).toBeNull();
+    expect(may("bruno", { ...ofBruno, state: "ended" }, "ana-bot")).toBeNull();
+  });
+
+  it("marks the row for who may follow it", () => {
+    const row = (viewer: string) => views(viewer, [ofBruno])[0];
+    expect(row("ana")).toMatchObject({ history: true });
+    expect(row("adm")).not.toHaveProperty("history");
+  });
+
+  it("says how many are under way and since when, to a side and to who administers", () => {
+    const running = () => ({ count: 2, since: 5 });
+    expect(views("adm", [ofBruno], { running })[0]).toMatchObject({ running: { count: 2, since: 5 } });
+    expect(views("ana", [ofBruno], { running })[0]).toMatchObject({ running: { count: 2, since: 5 } });
   });
 });
