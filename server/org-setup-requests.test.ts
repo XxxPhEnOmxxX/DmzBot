@@ -271,3 +271,41 @@ describe("a group's context proposed by a bot (Q788)", () => {
     expect(text()).toBe("Opens at nine.");
   });
 });
+
+describe("going back to a group's earlier context", () => {
+  const undo = { op: "undo_group_context", group: "Sul" };
+  const setUp = () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
+    const south = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, south, gina.id, "responsible");
+    for (const text of ["First.", "Second."]) host.setContext(gina.key, south, text);
+    return { boss, gina, south, text: () => host.context(boss.key, south).text };
+  };
+  const yes = (who: { key: string }, requestId: string) => requests.respond({ threadId: "t1", requestId, behavior: "allow", person: who.key });
+
+  it("waits for the yes, showing what comes back and what is there, and writes a new version", () => {
+    const { gina, south, text } = setUp();
+    const asked = submit(gina, [undo]);
+    expect(asked.state).toBe("pending");
+    expect(card().subtitle).toContain("First.");
+    expect(card().subtitle).toContain("Second.");
+    expect(asked.detail).not.toContain("First.");
+    expect(text()).toBe("Second.");
+    yes(gina, asked.requestId);
+    expect(text()).toBe("First.");
+    expect(host.context(gina.key, south).previous).toEqual({ version: 3, text: "Second." });
+  });
+
+  it("refuses at the yes a text changed meanwhile, even one that was changed back, and a group with nothing earlier", () => {
+    const { boss, gina, south, text } = setUp();
+    const asked = submit(gina, [undo]).requestId;
+    host.setContext(boss.key, south, "Third.");
+    host.setContext(boss.key, south, "Second.");
+    yes(gina, asked);
+    expect(card().held).toContain("changed");
+    expect(text()).toBe("Second.");
+    host.createUnit(boss.key, { name: "Norte" });
+    expect(() => submit(boss, [{ op: "undo_group_context", group: "Norte" }])).toThrow();
+    expect(() => submit(boss, [undo, { op: "create_group", name: "Y" }])).toThrow();
+  });
+});
