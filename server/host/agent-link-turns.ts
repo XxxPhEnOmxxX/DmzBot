@@ -83,7 +83,8 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
     },
     markOutside: deps.markOutside,
     sayWrote: (threadId, { from, cls, app, to, guests, subject }) => {
-      const why = subject || "—", tool = app === "googlecalendar" ? noticeTool("chat.notice.linkEventMade", { from, why, count: guests }, { ok: true })
+      const why = subject || "—", tool = cls === "delete" ? noticeTool(app === "gmail" ? "chat.notice.linkTrashedEmail" : "chat.notice.linkDeletedEvent", { from, why }, { ok: true })
+        : app === "googlecalendar" ? noticeTool("chat.notice.linkEventMade", { from, why, count: guests }, { ok: true })
         : noticeTool(cls === "send-pay" ? "chat.notice.linkSent" : "chat.notice.linkDrafted", { from, to: to || "—", why }, { ok: true });
       deps.store.appendMessage(threadId, { role: "bot", kind: "activity", tool });
     },

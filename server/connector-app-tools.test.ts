@@ -10,7 +10,7 @@ describe("the connected-app tools a bot gets", () => {
     expect(appToolsFor({}, CONNECTED)).toEqual(APP_TOOLS.filter((tool) => !tool.linkOnly).map((tool) => tool.name));
     expect(appToolsFor({ connectorScopes: { apps: { gmail: "read", googlecalendar: "read" } }, connectorTools: { gmail: { tools: "*" }, googlecalendar: { tools: "*" } } }, CONNECTED)).toEqual(READS);
     expect(appToolsFor({ connectorScopes: { apps: { gmail: "write" } }, connectorTools: { gmail: { tools: "*" } } }, CONNECTED))
-      .toEqual(APP_TOOLS.filter(tool => tool.name.startsWith("gmail.")).map(tool => tool.name));
+      .toEqual(APP_TOOLS.filter(tool => !tool.linkOnly && tool.name.startsWith("gmail.")).map(tool => tool.name));
   });
 
   it("never offers an app that is not connected, not granted, or granted other tools only", () => {
@@ -41,6 +41,20 @@ describe("a tool made for a link's turn", () => {
     });
     expect(argumentsOf({ title: "Call", start: "2026-12-30T10:00:00", guests: "carla@example.com, dani@example.com" }))
       .toMatchObject({ event_duration_hour: 0, event_duration_minutes: 30, attendees: ["carla@example.com", "dani@example.com"], send_updates: true });
+  });
+});
+
+describe("the deleting tools of a link's turn", () => {
+  const argumentsOf = (name: string, input: Record<string, unknown>) => (appToolCall(name, input)!.frame(1) as { params: { arguments: { tools: Array<{ tool_slug: string; arguments: unknown }> } } }).params.arguments.tools[0]!;
+
+  it("take one thing by its id, touch only the main calendar and email no guest", () => {
+    expect(argumentsOf("googlecalendar_delete_event", { event_id: "ev1", calendar_id: "other" })).toEqual({ tool_slug: "GOOGLECALENDAR_DELETE_EVENT", arguments: { calendar_id: "primary", event_id: "ev1", send_updates: false } });
+    expect(argumentsOf("gmail_trash_email", { message_id: "m1" })).toEqual({ tool_slug: "GMAIL_MOVE_TO_TRASH", arguments: { message_id: "m1" } });
+  });
+
+  it("reach no ordinary turn", () => {
+    expect(appToolsFor({}, CONNECTED)).not.toContain("gmail.trash_email");
+    expect(appToolsFor({ connectorTools: { gmail: { tools: ["GMAIL_MOVE_TO_TRASH"] } } }, CONNECTED, true)).toContain("gmail.trash_email");
   });
 });
 

@@ -106,7 +106,10 @@ export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
       if (!writes) return;
       // One line per app written: the classes count for every app the link releases.
       const to = writes.recipients.join(", ");
-      if (apps.includes("gmail")) deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkWrites", { from, why: WRITES[writes.classes.join()]!, to }, { ok: true }) });
+      const gives = writes.classes.filter((cls) => cls !== "delete").join();
+      if (writes.classes.includes("delete")) for (const app of apps) deps.appendMessage(threadId, { role: "bot", kind: "activity",
+        tool: noticeTool(app === "gmail" ? "chat.notice.linkDeletesMail" : "chat.notice.linkDeletesEvents", { from }, { ok: true }) });
+      if (gives && apps.includes("gmail")) deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkWrites", { from, why: WRITES[gives]!, to }, { ok: true }) });
       if (apps.includes("googlecalendar") && writes.classes.includes("write")) deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: writes.classes.includes("send-pay")
         ? noticeTool("chat.notice.linkWritesInvites", { from, to }, { ok: true }) : noticeTool("chat.notice.linkWritesEvents", { from }, { ok: true }) });
     },

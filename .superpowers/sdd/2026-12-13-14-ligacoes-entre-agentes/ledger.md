@@ -116,3 +116,4 @@
 - Fora: pasta inteira; arquivos na tela web; devolução do arquivo como anexo (é da L6c).
 
 - [2026-12-25] L6b agenda: criar evento por ligação (branch `dev/2026-12-13-14-agenda`, a integrar).
+- [2026-12-25] L6b apagar: classe delete por ligação, só o reversível (branch `dev/2026-12-13-14-apagar`, a integrar).
