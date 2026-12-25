@@ -3,7 +3,7 @@ import { agentLinks } from "../agent-links/links.ts";
 import { groupPair } from "../agent-links/policy.ts";
 import { LINK_ROUNDS } from "../agent-links/turn.ts";
 import { exchangeOf, type ExchangeLine } from "../agent-links/exchange.ts";
-import { linkViews, readsExchange, webActions } from "../agent-links/view.ts";
+import { linkViews, outsideEntries, readsExchange, webActions, type OutsideViewDeps } from "../agent-links/view.ts";
 import type { LinkLimit, LinkWebAction } from "../../shared/agent-link-view.ts";
 import type { AgentLink, LinkTermsInput } from "../../shared/agent-link.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -36,6 +36,9 @@ export interface AgentLinkViewHostDeps {
   /** When the last message of a conversation was written. */
   lastAt(threadId: string): number | undefined;
   events(): readonly WorkLine[];
+  /** What enters from outside: whether a bot's API is on, and the agents registered on the server. */
+  apiOn(botId: string): boolean;
+  outsiders(): OutsideViewDeps["agents"];
 }
 
 export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps): RouteHandler {
@@ -135,10 +138,14 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps): RouteHandl
       for (const granter of granters) if (granter) await deps.readApps?.(granter);
       const answering = conversations();
       const bot = (id: string) => deps.bots().find((one) => one.id === id);
+      const nameOfPerson = (id: string) => deps.people.everyone().find((person) => person.id === id)?.name ?? null;
+      const botName = (id: string) => { const one = bot(id); return one && !one.hidden && !defaultBotPerson(one) ? one.name : null; };
+      const outside = outsideEntries(viewer.id, { facts, nameOfPerson, botName, botIds: deps.bots().filter((one) => !one.hidden).map((one) => one.id), apiOn: deps.apiOn, agents: deps.outsiders() });
       return {
+        ...(outside.length ? { outside } : {}),
         links: linkViews(links, viewer.id, {
           facts, policy: settings().policy, rounds: settings().rounds, now: Date.now(),
-          nameOfPerson: (id) => deps.people.everyone().find((person) => person.id === id)?.name ?? null,
+          nameOfPerson,
           botName: (id) => { const one = bot(id); return one && !defaultBotPerson(one) ? one.name : null; },
           groupName: (id) => deps.org?.read().units.get(id)?.name ?? null,
           conversation: (link) => answering.get(link.id) ?? null,

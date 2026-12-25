@@ -7,7 +7,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DataList } from "@/components/DataList";
 import { endName, linkFactsLine, standingWords } from "@/lib/agent-links";
 import { t } from "@/lib/i18n";
-import type { LinkLimit, LinkView, LinkWebAction } from "../../../shared/agent-link-view";
+import type { LinkLimit, LinkView, LinkWebAction, OutsideEntry } from "../../../shared/agent-link-view";
 import { ExchangeDialog, LimitDialog } from "./LinkDialogs";
 
 export type LinkConversation = NonNullable<LinkView["conversation"]>;
@@ -95,3 +95,21 @@ export function AgentLinksList({ links, onOpen, onAct, empty, noted }: {
     </div>
   );
 }
+
+/** What enters from outside (Q866): only shown, with nothing to press. */
+export function OutsideEntries({ entries }: { entries: readonly OutsideEntry[] }) {
+  if (entries.length === 0) return null;
+  return (
+    <section>
+      <h3 className="px-4 pb-1 text-[12px] text-ink-tertiary">{t("agentLinks.outside")}</h3>
+      <p className="px-4 pb-1 text-[12px] text-ink-secondary">{t("agentLinks.outsideNote")}</p>
+      <DataList label={t("agentLinks.outside")} flush rows={entries.map((entry, index) => ({
+        id: `${entry.kind}:${entry.botId}:${index}`,
+        title: `${entry.kind === "api" ? t("agentLinks.outsideApi") : entry.name} → ${entry.bot}`,
+        meta: entry.kind === "api" ? undefined : entry.responsible ? t("externalAgents.responsibleIs", { name: entry.responsible }) : t("externalAgents.nobody"),
+        ...(entry.stopped ? { badge: <span className="ui-chip">{t("agentLinks.outsideStopped")}</span> } : {}),
+      }))} />
+    </section>
+  );
+}
+
