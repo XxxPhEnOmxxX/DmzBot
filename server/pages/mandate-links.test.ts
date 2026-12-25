@@ -279,7 +279,7 @@ describe("a request that arrives over a link between agents", () => {
     const f = setup();
     f.give(granting());
     await f.call();
-    f.mandates().registerLinkSource((turn) => (turn.threadId === "linked" ? { kind: "link", id: "l1" } : undefined));
+    f.mandates().registerLinkSource((turn) => (turn.threadId === "linked" ? { subject: { kind: "link", id: "l1" }, classes: [] } : undefined));
     write("status", "<p>v2</p>");
     expect((await f.call({ threadId: "linked" })).status).toBe(403);
     expect((await f.call({ threadId: "linked", public: false })).status).toBe(200);

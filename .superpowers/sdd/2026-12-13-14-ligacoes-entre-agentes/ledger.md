@@ -96,3 +96,15 @@
 - Vermelho antes: 2 casos em `turn.test.ts` e o e2e de grupo em `agent-links.e2e.test.ts`.
 - `claimNotice` do registro das automações dá o “uma vez”; sem estado novo.
 - Faltam: apps (Q908), arquivos (depende da L6d) e classes (depende da L6b).
+
+## L6b — rascunho e envio no Gmail por ligação (2026-12-25)
+
+- Regras em `server/agent-links/{recipients,apps,tool,turn,policy}.ts`; porta em `decideLink` (`server/host/mandate.ts`), registrada por `createLinkTurnsHost`.
+- Vermelho antes: endereços, escrita na ponte, estreitar/alargar, ferramenta, mandato e auditoria. E2e em `agent-links-apps.e2e.test.ts`.
+- Não conferido: motor Codex (se pedir aprovação para a escrita, a conversa da ligação recusa).
+- Fora: Agenda (criar evento), revisão de rascunho, anexo, tela na web (L6b2).
+
+## L6c — a pasta do turno atendido (primeiro passo, 2026-12-25)
+
+- `server/host/agent-link-folder.ts`: pasta nova e vazia `link-turn-<id>` dentro da pasta privada da conversa da ligação, feita antes do motor começar (`linkTurns.openFolder`), lida por `linkTurns.folder`, apagada no fim do turno (`turn.completed`), na abertura do turno seguinte e, as sobras, quando o servidor sobe.
+- Ainda não muda o que o turno pode fazer: nada escreve nela sem pedir.
