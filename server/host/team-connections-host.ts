@@ -37,7 +37,7 @@ import { canonicalToolkitSlug } from "../composio-project.ts";
 import { projectApiKey } from "../composio-session.ts";
 import { APP_SLUG, appLabel, asPerson, ConnectionScopes, isProjectAccess, PeopleConnections, personAppOf, SCOPES_FILE, type PersonAppsAccess, type PeopleConnectionsOptions } from "../team-connections.ts";
 import { APP_TOOL_NAMES_ENV, APP_TOOLS_ENV, appToolsFor } from "../connector-app-tools.ts";
-import { grantsFor, type LinkApp } from "../agent-links/apps.ts";
+import { grantsFor, type LinkApp, type LinkWrites } from "../agent-links/apps.ts";
 import type { ConnectorScopes } from "../../shared/connector-scopes.ts";
 import { allowsTool, canUseMcpServer, type ToolScope } from "../../shared/tool-scope.ts";
 
@@ -92,7 +92,7 @@ export interface TeamConnectionsHostDeps {
   requester(threadId: string, generation?: string): string | null;
   /** The one turn that uses a person's apps without acting for them: it answers a link they granted, which releases
    * these apps for reading (agent-links/turn.ts `releases`). Read at every call, so undoing the link cuts it at once. */
-  linkRead?(threadId: string): { person: string; apps: LinkApp[] } | null;
+  linkRead?(threadId: string): { person: string; apps: LinkApp[]; writes?: LinkWrites } | null;
   /** Server mode: whom a turn acts for as the permission gate reads it (turn-actor.ts `turnActorOf`), a routine's author
    * included. It decides what is the company's to change, never whose own connections serve the turn. */
   turnActor?(threadId: string, generation: string): string | null;
@@ -477,7 +477,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
         // Only the granting person's own bridge, offering only the released reads; never the team's.
         const access = blocked(linked.person, bot.id) ? null : people.appsAccess(linked.person);
         if (!access) return out;
-        const reading = { ...bot, connectorTools: grantsFor(bot.connectorTools, linked.apps) };
+        const reading = { ...bot, connectorTools: grantsFor(bot.connectorTools, linked.apps, linked.writes?.classes) };
         const [ownCfg, as] = via(access);
         const own = await deps.composio.mcpIntegration(ownCfg, { harnessUrl: deps.harnessUrl, botId: bot.id, threadId, connectorTools: reading.connectorTools, ...(as ? { as } : {}), commsToken: deps.mint({ botId: bot.id, threadId, generation, connectorsFor: linked.person }) });
         if (own) out.composioOwn = await withAppTools(own, reading, names, access);

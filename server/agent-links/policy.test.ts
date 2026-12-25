@@ -97,13 +97,15 @@ describe("how a link stands now", () => {
 });
 
 describe("narrowing", () => {
-  const base = linkRecord({ mode: "granted", can: ["ask", "work"], released: { sources: ["calendar"], classes: ["write"], files: true }, maxRounds: 5, expiresAt: 1000 });
+  const base = linkRecord({ mode: "granted", can: ["ask", "work"], released: { sources: ["calendar"], classes: ["write"], recipients: ["carla@example.com"], files: true }, maxRounds: 5, expiresAt: 1000 });
   it.each([
     ["fewer abilities", { can: ["ask"] }, true],
     ["a new ability", { can: ["ask", "work", "notify"] }, false],
     ["less released", { released: {} }, true],
     ["a new source", { released: { sources: ["calendar", "memory"] } }, false],
     ["a new class", { released: { classes: ["write", "delete"] } }, false],
+    ["a new address to write to", { released: { classes: ["write"], recipients: ["carla@example.com", "evil@example.com"] } }, false],
+    ["fewer addresses", { released: { classes: ["write"] } }, true],
     ["fewer rounds", { maxRounds: 2 }, true],
     ["no round limit", { maxRounds: null }, false],
     ["an earlier date", { expiresAt: 500 }, true],

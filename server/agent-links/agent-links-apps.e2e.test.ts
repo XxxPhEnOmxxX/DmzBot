@@ -141,4 +141,60 @@ describe("a link that releases the calendar for reading", () => {
     expect(fake.toolCalls).toHaveLength(1);
     asking.finish();
   }, 180_000);
+
+  // Writing (L6b, Q896): a draft or a sent message to the addresses the owner listed, with no card.
+  it("writes a draft and sends only as released, to the listed address, with no card, until it is undone", async () => {
+    const anaNew = await fresh(ana, anas);
+    const brunoNew = await fresh(bruno, brunos);
+    const brunoEmail = server.database((db) => String(db.prepare("SELECT email FROM people ORDER BY created_at DESC, rowid DESC LIMIT 1").get()!.email));
+    const inviting = await asks(ana, anaNew, "Link with Bruno again");
+    expect((await inviting.link({ action: "invite", with: brunoEmail })).status).toBe(200);
+    inviting.finish();
+
+    const accepting = await asks(bruno, brunoNew, "Accept Ana, mail drafts to Carla");
+    const id = /([\w-]{36}): /.exec((await accepting.link({ action: "list" })).text)![1]!;
+    const accepted = await accepting.link({ action: "accept", link: id, use: ["gmail", "write", "carla@example.com"] });
+    expect(accepted.text).toContain("writes: write");
+    const notices = () => server.answer("GET", `/api/threads/${brunoNew.threadId}/messages`, bruno).then((res) => JSON.stringify(res.body));
+    expect(await notices()).toContain("create drafts in your Gmail");
+    accepting.finish();
+
+    const asking = await asks(ana, anaNew, "Ask Bruno's agent to write to Carla");
+    expect((await asking.hand("WRITE-REQUEST: tell Carla I am late")).status).toBeLessThan(300);
+    const bridge = (await turnWith("WRITE-REQUEST", (one) => !JSON.stringify(one.prompt).includes("Ask Bruno"))).mcpConfig!.mcpServers.own_apps!;
+    const mail = (slug: string, to: string) => call(bridge, "COMPOSIO_MULTI_EXECUTE_TOOL", { tools: [{ tool_slug: slug, arguments: { user_id: "me", recipient_email: to, subject: "Late", body: "I am late." } }] });
+    const ran = () => fake.toolCalls.flatMap((done) => done.slugs);
+    const before = ran().length;
+
+    expect(await mail("GMAIL_CREATE_EMAIL_DRAFT", "carla@example.com")).toContain("CALENDAR_MARKER");
+    expect(await mail("GMAIL_CREATE_EMAIL_DRAFT", "evil@example.com")).toContain("addresses its owner listed");
+    expect(await mail("GMAIL_SEND_EMAIL", "carla@example.com")).toContain("what the link releases");
+    expect(ran().slice(before)).toEqual(["GMAIL_CREATE_EMAIL_DRAFT"]);
+
+    // Widened in the owner's own conversation: the same turn may now send, judged at the call.
+    asking.finish();
+    const widening = await asks(bruno, brunoNew, "Let Ana send too");
+    expect((await widening.link({ action: "limit", link: id, use: ["gmail", "write", "send-pay"] })).text).toContain("writes: write, send-pay");
+    widening.finish();
+    const again = await asks(ana, anaNew, "Ask Bruno's agent to send it");
+    expect((await again.hand("SEND-REQUEST: send it to Carla")).status).toBeLessThan(300);
+    const sending = (await turnWith("SEND-REQUEST", (one) => !JSON.stringify(one.prompt).includes("Ask Bruno"))).mcpConfig!.mcpServers.own_apps!;
+    const send = (to: string) => call(sending, "gmail_send_email", { to, subject: "Late", body: "I am late." });
+    expect(await send("Carla <carla@example.com>")).toContain("CALENDAR_MARKER");
+    expect(await send("evil@example.com")).toContain("addresses its owner listed");
+    expect(ran().slice(before)).toEqual(["GMAIL_CREATE_EMAIL_DRAFT", "GMAIL_SEND_EMAIL"]);
+    // The owner sees each write in the link's conversation; the installation's record has neither address nor subject.
+    const theirs = (await botsOf(bruno)).find((bot) => bot.defaultBot)!.tasks as unknown as Array<{ threadId: string }>;
+    const told = (await Promise.all(theirs.map((task) => server.answer("GET", `/api/threads/${task.threadId}/messages`, bruno).then((res) => JSON.stringify(res.body))))).join("");
+    expect(told).toContain("send an email to carla@example.com. Subject: Late");
+    expect(told).toContain("create a draft to carla@example.com");
+    const audit = server.database((db) => db.prepare("SELECT details FROM audit WHERE event = 'agents.link-wrote'").all());
+    expect(audit.map((row) => JSON.parse(String(row.details)))).toMatchObject([{ action: "write", recipients: 1 }, { action: "send-pay", recipients: 1 }]);
+    expect(JSON.stringify(audit)).not.toMatch(/carla|Late/);
+
+    server.database((db) => db.prepare("UPDATE agent_links SET state = 'ended', ended_at = 1, ended_by = granted_by WHERE id = ?").run(id));
+    expect(await send("carla@example.com")).not.toContain("CALENDAR_MARKER");
+    expect(ran().slice(before)).toHaveLength(2);
+    again.finish();
+  }, 300_000);
 });

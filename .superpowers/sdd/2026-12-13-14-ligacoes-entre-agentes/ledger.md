@@ -83,3 +83,10 @@
 - `outsideEntries` em `server/agent-links/view.ts`, `OutsideEntry` em `shared/agent-link-view.ts`, `OutsideEntries` em `src/components/agent-links/`. Vermelho antes: 3 casos de view, 1 de dom e 1 de e2e (`server/identity/external-agents.e2e.test.ts`).
 - Sobre o cadastro da 14-28 F6 (branch `dev/2026-12-14-28-f6`): junta depois dela.
 - Fora: ligação com ponta de fora, escolha de bots, ferramenta, qualquer mudança de alcance.
+
+## L6b — rascunho e envio no Gmail por ligação (2026-12-25)
+
+- Regras em `server/agent-links/{recipients,apps,tool,turn,policy}.ts`; porta em `decideLink` (`server/host/mandate.ts`), registrada por `createLinkTurnsHost`.
+- Vermelho antes: endereços, escrita na ponte, estreitar/alargar, ferramenta, mandato e auditoria. E2e em `agent-links-apps.e2e.test.ts`.
+- Não conferido: motor Codex (se pedir aprovação para a escrita, a conversa da ligação recusa).
+- Fora: Agenda (criar evento), revisão de rascunho, anexo, tela na web (L6b2).

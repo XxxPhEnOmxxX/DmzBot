@@ -11,7 +11,9 @@ import type { DecisionRow } from "../decision-log.ts";
 import type { AutomationLog } from "../host/automation-log.ts";
 import { noticeTool } from "../chat-notices.ts";
 import { peerName, type RosterMember } from "../peer-roster.ts";
-import { appsReleased, memoryReleased, relayRefusal, type LinkApp } from "./apps.ts";
+import { appsReleased, classesReleased, memoryReleased, relayRefusal, writesIn, type LinkApp, type LinkClass, type LinkWrites } from "./apps.ts";
+import type { TurnRef } from "../../shared/mandate.ts";
+import type { LinkWork } from "../host/mandate.ts";
 import type { Message, TaskRecord } from "../store.ts";
 
 /** How many times one request may go through a link that names no limit, where the installation set none either. */
@@ -47,6 +49,10 @@ export interface LinkTurnsDeps {
   release(threadId: string): void;
   decide(row: Omit<DecisionRow, "at">): void;
   log: Pick<AutomationLog, "record">;
+  /** The line that tells the owner, in the link's conversation, what was just written through it. */
+  sayWrote(threadId: string, said: { from: string; cls: LinkClass; to: string; subject: string }): void;
+  /** The record of a write, without who it went to or what it said. */
+  audit(entry: { actor: string; event: "agents.link-wrote"; target: string; details: Record<string, string | number> }): void;
   /** Text from the other end of a link is outside content in the conversation it lands in. */
   markOutside?(threadId: string, source: { kind: "link"; name: string }): void;
   now?(): number;
@@ -93,9 +99,11 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
     return person ? { person, released: link.released } : null;
   }
 
-  function releases(threadId: string): { person: string; apps: LinkApp[] } | null {
+  function releases(threadId: string): { person: string; apps: LinkApp[]; writes?: LinkWrites } | null {
     const from = granting(threadId), apps = from ? appsReleased(from.released) : [];
-    return from && apps.length ? { person: from.person, apps } : null;
+    if (!from || !apps.length) return null;
+    const classes = classesReleased(from.released);
+    return { person: from.person, apps, ...(classes.length ? { writes: { classes, recipients: from.released.recipients ?? [] } } : {}) };
   }
 
   const releasesMemory = (threadId: string): string | null => {
@@ -109,6 +117,14 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
       if (linkIdOf(threadId) !== null) deps.markDelivered?.(threadId, requestId);
     },
     confines: (threadId: string): boolean => linkIdOf(threadId) !== null,
+
+    /** What the mandate door decides a link's turn by (host/mandate.ts): the released classes, under their owner. */
+    mandateSource(turn: TurnRef): LinkWork | undefined {
+      const id = linkIdOf(turn.threadId);
+      if (id === null) return undefined;
+      const from = granting(turn.threadId);
+      return { subject: { kind: "link", id }, ...(from ? { responsible: from.person } : {}), classes: from ? classesReleased(from.released) : [] };
+    },
 
     /** What this conversation may read of the granting person's apps, judged now: only a link to their own agent, in
      * force and releasing something. Null otherwise. */
@@ -130,13 +146,25 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
     appRefusal(capability: { threadId: string; botId: string; connectorsFor?: string }, frame: unknown): string | null {
       if (linkIdOf(capability.threadId) === null) return null;
       const released = releases(capability.threadId);
-      const refusal = relayRefusal(frame, released && released.person === capability.connectorsFor ? released.apps : []);
+      const own = released && released.person === capability.connectorsFor ? released : null;
+      const refusal = relayRefusal(frame, own?.apps ?? [], own?.writes);
       const call = refusal ? connectorCallFromFrame(frame) : null;
       if (call && call.kind !== "passthrough") {
         const tool = call.kind === "tools" ? call.names.join(", ").slice(0, 240) : call.invoked;
         deps.decide({ threadId: capability.threadId, botId: capability.botId, tool, summary: tool, decision: "auto-denied", source: "link" });
       }
       return refusal;
+    },
+
+    /** A frame that passed was taken by the apps: told to the owner and recorded. */
+    wrote(capability: { threadId: string }, frame: unknown): void {
+      const linkId = linkIdOf(capability.threadId), opened = deps.taskOf(capability.threadId)?.openedBy;
+      if (linkId === null || !opened) return;
+      const from = askedBy({ id: opened.botId, name: opened.name } as RosterMember);
+      for (const { cls, to, subject } of writesIn(frame)) {
+        deps.sayWrote(capability.threadId, { from, cls, to: to.join(", "), subject });
+        deps.audit({ actor: "system", event: "agents.link-wrote", target: linkId, details: { asker: opened.botId, action: cls, recipients: to.length } });
+      }
     },
 
     /** The conversation this work runs in; throws with the sentence for the asking bot when it may not be sent. */
