@@ -131,6 +131,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["POST"], "/api/bots/:id/context"),
   // The route opens only the data of a conversation the person can see (data/routes.ts), whatever they manage.
   base(["GET"], "/api/bots/:id/data"),
+  base(["GET"], "/api/groups/:id/data"),
   base(["POST"], "/api/bots/:id/data/cancel"),
   base(["PATCH", "DELETE"], "/api/bots/:id/data/cards/:id"),
   base(["GET"], "/api/bots/:id/data/cards/:id/image"),

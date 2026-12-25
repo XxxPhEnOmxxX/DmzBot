@@ -1,8 +1,9 @@
-// Settings → Security (server mode): who is asked for a code, which invitations are accepted and the mail server (with
+// Settings → Security (server mode): public links (with server.manage), who is asked for a code, which invitations are accepted and the mail server (with
 // security.manage), and the agents' internet access and the released internal addresses (with agents.network).
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { AgentNetworkSection } from "@/components/settings/agent-network/AgentNetworkSection";
+import { PublicLinkSettings } from "@/components/public-links/PublicLinkSettings";
 import { InternalAddresses } from "@/components/settings/InternalAddresses";
 import { SettingsGroup } from "@/components/SettingsPrimitives";
 import { TextField } from "@/components/TextField";
@@ -90,5 +91,6 @@ export function SecurityPage() {
   const { ask, dialog } = useReauth();
   const security = useCan("security.manage") === true;
   const network = useServerGrants("agents.network");
-  return <>{security && <><Policy ask={ask} /><MailServer ask={ask} /></>}{network && <><AgentNetworkSection /><InternalAddresses /></>}{dialog}</>;
+  const server = useServerGrants("server.manage");
+  return <>{security && <><Policy ask={ask} /><MailServer ask={ask} /></>}{network && <><AgentNetworkSection /><InternalAddresses /></>}{server && <PublicLinkSettings />}{dialog}</>;
 }

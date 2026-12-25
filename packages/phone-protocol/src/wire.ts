@@ -689,6 +689,8 @@ export interface OptionCardData extends WaitCardField, ComputerAskField, AccessR
   channelRequest?: ChannelRequestCard;
   /** A widening of an automation's mandate a bot proposed: only who asked answers it. */
   mandateRequest?: { automation: string };
+  /** Asks to take an automation over (server host/take.ts). */
+  takeRequest?: { automation: string };
   /** A durable learned-skill proposal. */
   skillRequest?: SkillRequestCardData;
   /** A learned-skill set reviewed together, with a decision per item. */
