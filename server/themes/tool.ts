@@ -10,6 +10,7 @@ import { SKIN_IDS } from "../../shared/app-settings.ts";
 import { THEME_ID, THEME_LIMITS, themeCssProblem, themeFileSchema, themeGuide, type LookChange, type ThemeFile } from "../../shared/theme.ts";
 import { openMessageFile } from "../message-file.ts";
 import type { WritableEntry } from "../app-settings/registry.ts";
+import { isBackdropRule } from "./backdrop-rule.ts";
 import type { Skin } from "./history.ts";
 import { isRefusal, pictureKind, slugFor, type ThemeStore } from "./store.ts";
 
@@ -259,7 +260,25 @@ export function createThemeTool(deps: ThemeToolDeps) {
     }
   }
 
-  return { entry, overview, wanted, undo, history, addAsset, person: deps.person };
+  /**
+   * Whether a call only changes the person's own windows in a way no later card can be restyled by (ADR 0030): such a call
+   * asks nothing in a conversation that read outside content. CSS is the exception to the exception: only the chat
+   * backdrop's one rule, in the theme sent or in the saved one put on. A call the tool will refuse asks nothing either,
+   * so no yes is asked for what cannot happen.
+   */
+  function ownLook(turn: Turn, body: Record<string, unknown>): boolean {
+    if (body.action === "add_theme_asset" || body.action === "undo_theme") return true;
+    if (body.action !== "set_theme") return false;
+    const person = deps.person(turn);
+    if (!person) return true;
+    const asked = wanted(person, body);
+    if ("error" in asked || "undoTo" in asked.wear) return true;
+    const { id, save } = asked.wear;
+    const css = (save ? save.file.css : id ? store.read(person, id)?.css : undefined)?.trim();
+    return !css || isBackdropRule(css);
+  }
+
+  return { entry, overview, wanted, undo, history, addAsset, ownLook, person: deps.person };
 }
 
 export type ThemeTool = ReturnType<typeof createThemeTool>;
