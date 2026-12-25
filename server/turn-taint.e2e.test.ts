@@ -41,7 +41,7 @@ async function setup() {
     const answer = await fixtureFetch(session.info.url + "/api/attachments", { method: "POST", headers: { "content-type": "text/plain" }, body: "figures" }, session.auth!);
     return await answer.json() as Record<string, unknown>;
   };
-  return { session, api, clive, reviewer, run, marks, threadsOf, upload };
+  return { session, api, cli, clive, reviewer, run, marks, threadsOf, upload };
 }
 
 it("carries the mark back from the bot that read to the one that asked, and Start fresh clears it", async () => {
@@ -170,3 +170,32 @@ it("marks the conversation a connected app answered, and hands the engine app an
     rmSync(scratch, { recursive: true, force: true });
   }
 }, 120_000);
+
+// Text that passes between a bot's own conversations carries the mark with it (Q882), and only the text that came back.
+it("marks a conversation that searched or read what a marked one said, and not one that got nothing of it", async () => {
+  const f = await setup();
+  try {
+    const bot = f.reviewer;
+    const thread = async () => (await f.api(`/api/bots/${bot.id}/tasks`, {})).task.threadId as string;
+    const say = async (threadId: string, steps: unknown[], reply: string, text: string) => {
+      writeFileSync(join(f.session.info.dataDir, "room-plan.json"), JSON.stringify({ [bot.id]: { steps, reply } }));
+      await f.cli("send", "--bot", bot.id, "--task", threadId, "--text", text);
+      expect((await f.cli("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("settled");
+    };
+    const read = await thread(), clean = await thread();
+    await say(read, [READ_DATA], "The zebrafinch ledger has one row", "Look at the sheet");
+    await say(clean, [], "The pangolin note is short", "Write the note");
+    expect(f.marks()[read]).toEqual(["data"]);
+
+    const missed = await thread(), elsewhere = await thread(), found = await thread(), opened = await thread();
+    await say(missed, [{ tool: "session_search", arguments: { query: "nothingmatchesthis" } }], "None", "Search");
+    await say(elsewhere, [{ tool: "session_search", arguments: { query: "pangolin" } }], "Found it", "Search");
+    await say(found, [{ tool: "session_search", arguments: { query: "zebrafinch" } }], "Found it", "Search");
+    const messages = (await f.api(`/api/threads/${read}/messages`, undefined, "GET")).messages as Array<{ id: string; role: string; text?: string }>;
+    const line = messages.find((message) => message.role === "bot" && message.text?.includes("zebrafinch"))!;
+    await say(opened, [{ tool: "session_search", arguments: { thread_id: read, message_id: line.id } }], "Read it", "Open it");
+    expect(Object.fromEntries(Object.entries({ missed, elsewhere, found, opened }).map(([name, id]) => [name, f.marks()[id] ?? []])))
+      .toEqual({ missed: [], elsewhere: [], found: ["data"], opened: ["data"] });
+  } finally { await f.session.close(); }
+}, 180_000);
+
