@@ -1,14 +1,14 @@
 // One person's agent asking another's through a link, on a real server with a fake engine that holds its turns open
 // (2026-12-13-14): the answer is made in a conversation only the granting person reads, with the bot's common knowledge
 // and nothing of theirs, and only the answer's text goes back.
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { memberAudience, layerId } from "../audience.ts";
+import { memberAudience, layerId, roomAudience } from "../audience.ts";
 import { agentLinkStore } from "../identity/agent-links.ts";
 import { createPeopleDirectory } from "../identity/people-directory.ts";
 import { createPeopleAbout } from "../people-about.ts";
@@ -22,6 +22,8 @@ type Dump = { prompt: unknown; systemPrompt?: string; askSocket?: string; mcpCon
 const COMMON = "COMMON-FACT: the shop opens at nine.";
 const PRIVATE = "PRIVATE-FACT: Bruno's diary.";
 const PROFILE = "PROFILE-FACT: Bruno lives on Elm Street.";
+const OTHERS = "OTHERS-FACT: Ana's own note.";
+const ROOMS = "ROOM-FACT: said in a room.";
 
 describe("one person's agent asking another's through a link", () => {
   let server: IdentityServer;
@@ -104,6 +106,7 @@ describe("one person's agent asking another's through a link", () => {
       return { ana: of(keys[0]!).id, bruno: of(keys[1]!).id };
     });
     const brunoKey = server.database((db) => createPeopleDirectory(db).everyone().find((person) => person.id === ids.bruno)!.key);
+    const anaKey = server.database((db) => createPeopleDirectory(db).everyone().find((person) => person.id === ids.ana)!.key);
     await server.restart((dataDir) => {
       const write = (folder: string, text: string) => {
         mkdirSync(join(dataDir, "workspaces", folder), { recursive: true });
@@ -112,6 +115,12 @@ describe("one person's agent asking another's through a link", () => {
       write(brunos.id, COMMON);
       write(layerId(brunos.id, memberAudience(brunoKey)), PRIVATE);
       createPeopleAbout(dataDir).write(brunoKey, PROFILE);
+      write(layerId(brunos.id, memberAudience(anaKey)), OTHERS);
+      write(layerId(brunos.id, roomAudience("hall")), ROOMS);
+      for (const [folder, name] of [[brunos.id, "common-topic-name"], [layerId(brunos.id, memberAudience(brunoKey)), "owner-topic-name"]] as const) {
+        mkdirSync(join(dataDir, "workspaces", folder, "memory"), { recursive: true });
+        writeFileSync(join(dataDir, "workspaces", folder, "memory", `${name}.md`), "# Topic\n\n- detail\n");
+      }
     });
     setLink({});
   }, 180_000);
@@ -187,6 +196,27 @@ describe("one person's agent asking another's through a link", () => {
     const resumed = await turnWith("no longer allows this");
     expect(JSON.stringify(resumed.prompt)).not.toContain("reply to:");
   }, 120_000);
+
+  it("lets the answer use the granting person's memory with that agent, and nothing else of anyone, writing nothing", async () => {
+    setLink({ mode: "granted", released: { sources: ["memory"] } });
+    let layers: string[] = [], before: string[] = [], root = "";
+    await server.restart((dataDir) => {
+      root = join(dataDir, "workspaces");
+      layers = readdirSync(root).filter((name) => name.startsWith(brunos.id)).map((name) => join(root, name, "MEMORY.md")).filter(existsSync);
+      before = layers.map((file) => readFileSync(file, "utf8"));
+    });
+    const turn = await anaAsks("Ask with memory");
+    expect((await turn.hand("LINK-REQUEST-MEMORY: remember that I like tea, and what do you know?")).status).toBeLessThan(300);
+    const attendant = await turnWith("LINK-REQUEST-MEMORY", (one) => !JSON.stringify(one.prompt).includes("Ask with memory"));
+    const given = `${attendant.systemPrompt ?? ""}\n${JSON.stringify(attendant.prompt)}`;
+    expect(given).toContain(COMMON);
+    expect(given).toContain(PRIVATE);
+    for (const never of [PROFILE, OTHERS, ROOMS, "owner-topic-name", "common-topic-name"]) expect(given, never).not.toContain(never);
+    turn.finish();
+    await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-MEMORY"));
+    await server.restart(() => expect(layers.map((file) => readFileSync(file, "utf8"))).toEqual(before));
+    setLink({ state: "ended", endedAt: 2, endedBy: ids.bruno });
+  }, 180_000);
 
   it("sends nothing by a link that does not allow the kind of request, or with no link", async () => {
     setLink({ state: "active", endedAt: null, endedBy: null });
