@@ -12,6 +12,7 @@ import { ORG_LIMITS, type Org } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { createOrgSetupRequests } from "../org-setup-requests.ts";
 import { personKey } from "../person-key.ts";
+import { teamBackupStructure } from "../team-backup-structure.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import { permissionRefusal } from "../identity/trust-fields.ts";
 import type { NewBotUnit } from "../routes/bots-create.ts";
@@ -317,6 +318,29 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     };
   };
 
+  /** The groups a team backup carries and restores (2026-12-13-11 R1c): only for who may change the structure. */
+  const backupStructure = (auth: RequestAuth) => {
+    if (auth.kind !== "session" || !may(auth, "org.manage")) return null;
+    const person = personKey(auth.session);
+    const structure = teamBackupStructure({
+      host, person, personId: deps.identity.people.byKey(person)!.id,
+      bot: (id) => deps.store().bot(id),
+      place(botId, unitId, subgroups) {
+        const bot = deps.store().bot(botId)!;
+        host.moveBot(person, bot, unitId, bot.unitId ?? null);
+        place(botId, { unitId, subgroups });
+      },
+    });
+    return {
+      read: structure.read,
+      write(...args: Parameters<typeof structure.write>) {
+        const answersFor = structure.write(...args);
+        changed();
+        return answersFor;
+      },
+    };
+  };
+
   /** Beside a teammate in list_bots, for a bot that is in a group itself. */
   const peerGroup = (sender: { unitId?: string }, peer: { id: string; unitId?: string }): { group?: string; coordinator?: true } => {
     if (!sender.unitId || !peer.unitId) return {};
@@ -328,6 +352,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   return {
     peerGroup,
     templateGroup,
+    backupStructure,
     newBot,
     /** Once, when everything that listens to the releases is up: from here on, a change of group is news. */
     settleReleases,
