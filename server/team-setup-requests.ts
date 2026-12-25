@@ -13,6 +13,7 @@ import { harnessCapabilityLines, type DriverCapabilities } from "./harness-capab
 import { MAX_MCP_SERVERS_TOTAL, mcpServerNameError } from "./mcp-registry.ts";
 import { redactSecretsInText } from "./redact.ts"; import { chiefLevel } from "./chief-level.ts"; import { defaultBotRefusal } from "./default-bot.ts";
 import type { BotRecord, OptionCardData } from "./store.ts"; import { outsideDepartmentReason, setupChangeCovered } from "./peer-roster.ts";
+import { dataCleanupOn } from "./data/cleanup.ts";
 import type { TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupGroup, TeamSetupResult, TeamSetupUndo } from "../shared/team-setup.ts";
 
 const section = (value?: string) => value?.trim() || "";
@@ -332,7 +333,7 @@ export class TeamSetupRequestService {
     if (!permission.ok) throw new TeamSetupError(permission.error, permission.status);
     const chief = this.chief(request.botId);
     const lines = [`Why: ${request.reason}`];
-    if (request.deletion) lines.push(`Delete @${request.deletion.name} (${request.deletion.botId}).`, "Permanently removes this bot, all its conversations, memory, instructions, skills, and any computer owned only by it. Generated project files and shared department computers remain. Active work or an unavailable provider can block deletion safely.");
+    if (request.deletion) lines.push(`Delete @${request.deletion.name} (${request.deletion.botId}).`, `Permanently removes this bot, all its conversations, memory, instructions, skills, and any computer owned only by it. ${dataCleanupOn() ? "The Data tables only it could reach are deleted too. " : ""}Generated project files and shared department computers remain. Active work or an unavailable provider can block deletion safely.`);
     if (request.newTeams.length) {
       lines.push(`Create departments: ${request.newTeams.map((name) => JSON.stringify(name)).join(", ")}.`);
       if (!request.operations.some(op => op.botId === chief.id && op.fields.chiefOfStaff === false)) {

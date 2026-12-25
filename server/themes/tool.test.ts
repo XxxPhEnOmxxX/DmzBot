@@ -4,7 +4,8 @@ import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createAppSettings, type TurnOwnerRefusal } from "../app-settings/host.ts";
-import { themeGuide } from "../../shared/theme.ts";
+import { themeCssProblem, themeGuide } from "../../shared/theme.ts";
+import { isBackdropRule } from "./backdrop-rule.ts";
 import { pictureKind } from "./store.ts";
 import type { BotRecord } from "../store.ts";
 import { createThemeStore } from "./store.ts";
@@ -69,7 +70,9 @@ function fixture(options: { person?: string | null; refusal?: TurnOwnerRefusal }
     attachedList.push({ path, name });
     return path;
   };
-  return { host, themes, changed, call, undo, messages, workspace, outside, attachments, attached, attach, attachedList, dataDir };
+  const theme = createThemeTool({ store: themes, person: () => person, changed: () => {}, sources: () => ({ roots: [workspace], attachmentsDir: attachments, attachments: attachedList }) });
+  const ownLook = (body: Record<string, unknown>) => theme.ownLook(turn, body);
+  return { ownLook, host, themes, changed, call, undo, messages, workspace, outside, attachments, attached, attach, attachedList, dataDir };
 }
 
 const NEON = { name: "Neon", canvas: "#0b1020", accent: "#ff2bd6", css: '[data-look="app"] { animation: glow 4s infinite; } @keyframes glow { to { filter: hue-rotate(40deg); } }' };
@@ -304,5 +307,71 @@ describe("app_settings theme actions", () => {
     writeFileSync(join(workspace, "huge.png"), Buffer.concat([PNG, Buffer.alloc(10 * 1024 * 1024)]));
     expect(await call({ action: "add_theme_asset", path: join(workspace, "huge.png") })).toMatchObject({ status: 413, body: { error: expect.stringMatching(/^A theme file may be up to 10 MB\..*sips/) } });
     expect(themes.list("owner").themes).toEqual([]);
+  });
+});
+// What may skip the person's yes in a conversation that read outside content (ADR 0030): the tool's change to their own
+// windows that cannot restyle anything a later card shows.
+describe("a look change that asks nothing", () => {
+  const backdrop = (more = "") => `[data-look="chat-backdrop"] { background: linear-gradient(color-mix(in srgb, var(--color-app) 62%, transparent), color-mix(in srgb, var(--color-app) 62%, transparent)), url("/api/theme-assets/background/beach-day.png") center / cover no-repeat;${more} }`;
+  const set = (css?: string) => ({ action: "set_theme", theme: JSON.stringify({ name: "Mine", canvas: "#0b1020", ...(css === undefined ? {} : { css }) }) });
+
+  it("adds a picture, undoes, and wears a theme that changes only the background", () => {
+    const { ownLook } = fixture();
+    for (const body of [
+      { action: "add_theme_asset" }, { action: "undo_theme" }, { action: "set_theme", id: "none" }, { action: "set_theme", id: "daylight" },
+      set(), set(""), set(backdrop()),
+      { action: "set_theme", theme: JSON.stringify({ name: "Modes", skin: "system", light: { canvas: "#ffffff" }, dark: { canvas: "#000000" } }) }, set(backdrop(" background-size: cover !important")),
+      set(`  [data-look='chat-backdrop']{background-color:#101418;background-image:url('data:image/png;base64,iVBORw0KGgo=');background-position:50% 0}  `),
+    ]) expect(ownLook(body), JSON.stringify(body)).toBe(true);
+  });
+
+  it("asks for any other CSS", () => {
+    const { ownLook } = fixture();
+    const other = [
+      'button { background: red; }', '[data-look="approval-card"] { background: red; }',
+      '[data-look="chat-backdrop"] button { background: red; }', '[data-look="chat-backdrop"], button { background: red; }',
+      '[data-look="chat-backdrop"]::before { background: red; }', `${backdrop()} button { background: red; }`,
+      `${backdrop()} ${backdrop()}`, `@import "x.css"; ${backdrop()}`, `@media (min-width: 1px) { ${backdrop()} }`,
+      backdrop(" z-index: 99"), backdrop(" position: fixed"), backdrop(" opacity: 0"), backdrop(" --color-ink: transparent"),
+      backdrop(" } button { display: none"), backdrop(" /* x */"), backdrop(" background: \\75rl(x)"),
+      '[data-look="chat-backdrop"] { background: url(data:image/png;base64,AA==); }',
+      '[data-look="chat-backdrop"] { background: url(a"b) } button { color: red } x{y:")}"',
+      '[data-look="chat-backdrop"] { background: url("data:image/svg+xml,\n"); }',
+      '[data-look="chat-backdrop"] { background: url("https://example.com/a.png"); }',
+      '[data-look="chat-backdrop"] { background: expression(alert); }', '[data-look="chat-backdrop"] { background: red',
+    ];
+    for (const css of other) {
+      expect(isBackdropRule(css), css).toBe(false);
+      // What loads from elsewhere the tool refuses outright: no card asks for a yes that would change nothing.
+      expect(ownLook(set(css)), css).toBe(themeCssProblem(css) !== null);
+    }
+  });
+
+  // A colour alone can leave a later card's words unreadable: only the ground, whose text the app derives legible, goes free.
+  it("asks for a colour, an accent or a font, with no CSS at all", () => {
+    const { ownLook, themes } = fixture();
+    const more = [{ accent: "#ff2bd6" }, { colors: { ink: "#0b1020" } }, { colors: {} }, { light: { accent: "#ff2bd6" } }, { dark: { colors: { "ink-secondary": "transparent" } } }, { font: "serif" }];
+    for (const [at, extra] of more.entries()) {
+      const file = { name: "More", canvas: "#0b1020", ...extra };
+      expect(ownLook({ action: "set_theme", theme: JSON.stringify(file) }), JSON.stringify(extra)).toBe(false);
+      themes.save("owner", `saved-${at}`, file);
+      expect(ownLook({ action: "set_theme", id: `saved-${at}` }), JSON.stringify(extra)).toBe(false);
+    }
+  });
+
+  it("asks before wearing a saved theme whose CSS is free, and not before one with none", () => {
+    const { ownLook, themes } = fixture();
+    themes.save("owner", "free", NEON);
+    themes.save("owner", "plain", { name: "Plain", canvas: "#0b1020" });
+    expect(ownLook({ action: "set_theme", id: "free" })).toBe(false);
+    expect(ownLook({ action: "set_theme", id: "plain" })).toBe(true);
+  });
+
+  it("posts no card for what the tool will refuse anyway, and leaves every other action to the door", () => {
+    expect(fixture().ownLook({ action: "set_theme", theme: "not json" })).toBe(true);
+    expect(fixture().ownLook({ action: "set_theme", id: "nothing-saved" })).toBe(true);
+    expect(fixture({ person: null }).ownLook(set("button { color: red }"))).toBe(true);
+    expect(fixture().ownLook({ action: "set", id: "appearance.theme", value: "midnight" })).toBe(false);
+    expect(fixture().ownLook({})).toBe(false);
   });
 });

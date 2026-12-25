@@ -3,7 +3,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import type { Mandate } from "../../shared/mandate.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
@@ -64,6 +64,19 @@ describe("giving a class by conversation", () => {
     mandates.give("r1", NONE, { person: MARCOS, unattended: false });
     expect(answer("allow")).toMatchObject({ status: 200, body: { alreadySettled: true } });
     expect(mandates.get("r1")).toEqual(NONE);
+  });
+
+  it("says on the card that deleting takes the data tables with it, while the server deletes them", () => {
+    const subtitle = (classes: Mandate["classes"]) => {
+      const { tool, messages } = setup();
+      tool.request(turn(), "r1", { ...SEND, classes });
+      return messages.at(-1)!.card!.subtitle;
+    };
+    expect(subtitle(["delete"])).toContain("Data tables");
+    expect(subtitle(["send-pay"])).not.toContain("Data tables");
+    vi.stubEnv("DMZ_DATA_CLEANUP", "off");
+    expect(subtitle(["delete"])).not.toContain("Data tables");
+    vi.unstubAllEnvs();
   });
 
   it("keeps the mandate on a no", () => {

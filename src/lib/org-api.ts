@@ -2,6 +2,7 @@
 import { identityDelete, identityGet, identityPatch, identityPost, identityPut, type Refusal } from "@/identity/identity-api";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
+import type { TeamComputersPayload } from "../../shared/team-computer";
 import type { OrgLevel, OrgReach, OrgRole, OrgView, UnitDefaults } from "../../shared/org";
 
 export interface UnitDraft { name: string; label: string; parentId: string | null; defaultLevel: OrgLevel }
@@ -17,6 +18,15 @@ export const loadOrg = () => identityGet<OrgView>("/api/org");
 export interface UnitContext { text: string; updatedAt: number | null; inheritedBytes: number; maxBytes: number }
 export const loadContext = (id: string) => identityGet<UnitContext>(`${unit(id)}/context`);
 export const saveContext = (id: string, text: string) => identityPut<UnitContext>(`${unit(id)}/context`, { text });
+export interface GroupPauseState { paused: boolean; above: string | null }
+export const loadGroupPause = (id: string) => identityGet<GroupPauseState>(`${unit(id)}/pause`);
+export const saveGroupPause = (id: string, paused: boolean) => identityPut(`${unit(id)}/pause`, { paused });
+export interface GroupSkillRow { name: string; groups?: string[] }
+export const loadLibrarySkills = () => identityGet<{ skills: GroupSkillRow[] }>("/api/skills-library");
+export const saveSkillGroups = (name: string, groups: string[]) => identityPatch(`/api/skills-library/${encodeURIComponent(name)}`, { groups });
+export const loadGroupMemory = (id: string) => identityGet<{ entries: unknown[] }>(`/api/team-memory?unit=${id}`);
+export const loadTeamComputers = () => identityGet<TeamComputersPayload>("/api/team-computers");
+export const assignGroupComputer = (id: string, to: { unit: string } | { section: null }) => identityPatch(`/api/team-computers/${id}`, { ...to, acknowledgeSharedAccess: true });
 export interface GroupDefaultsView { own: UnitDefaults; effective: UnitDefaults }
 export const loadDefaults = (id: string) => identityGet<GroupDefaultsView>(`${unit(id)}/defaults`);
 export const saveDefaults = (id: string, value: UnitDefaults) => identityPut<GroupDefaultsView>(`${unit(id)}/defaults`, value);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { listTriggers, parseTriggerRequest, triggerTarget } from "./trigger-tools.ts";
+import { listTriggers, parseTriggerRequest, triggerTarget, withFollowUp } from "./trigger-tools.ts";
 import type { Routine, RoutineRun } from "./routines.ts";
 import type { WebhookTrigger } from "./webhooks.ts";
 import type { AppTrigger } from "../shared/app-triggers.ts";
@@ -17,6 +17,25 @@ const webhook = (id: string, botId: string): WebhookTrigger => ({
 });
 const run = (id: string, routineId: string, botId: string, output = "done"): RoutineRun => ({
   id, routineId, routineName: routineId, target: "bot", botId, runOn: "computer", scheduledFor: now, status: "completed", manual: false, output, createdAt: now,
+});
+
+describe("withFollowUp", () => {
+  const input = { botId: "bot-a", routines: [routine("r1", "bot-a"), routine("r2", "bot-a")], webhooks: [], runs: [], timeZone: "UTC", now };
+  const follow = { waiting: [{ what: "send-pay", yours: true }], refused: [{ what: "delete", times: 1 }] };
+  const read = (id: string) => (id === "r1" ? follow as never : null);
+
+  it("gives one trigger what was refused and what waits, and the list how many wait", () => {
+    expect(withFollowUp(listTriggers({ ...input, triggerId: "r1" }), read).trigger).toMatchObject({ followUp: follow });
+    const list = withFollowUp(listTriggers(input), read).triggers!;
+    expect(list.find((one) => one.id === "r1")).toMatchObject({ waitingForAnswer: 1 });
+    expect(list.find((one) => one.id === "r2")).not.toHaveProperty("waitingForAnswer");
+  });
+
+  it("adds nothing where there is nothing to say", () => {
+    const listing = listTriggers({ ...input, triggerId: "r2" });
+    expect(withFollowUp(listing, read)).toEqual(listing);
+    expect(withFollowUp(listing, undefined)).toEqual(listing);
+  });
 });
 
 describe("listTriggers", () => {
