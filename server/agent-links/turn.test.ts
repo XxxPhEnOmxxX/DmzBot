@@ -249,6 +249,19 @@ describe("what a link's conversation may write", () => {
   const capability = { threadId: "t1", botId: "bruno-bot", connectorsFor: "p_bruno" };
   const turn = { botId: "bruno-bot", threadId: "t1", generation: "g" };
 
+  const turnCapability = { threadId: "t1", botId: "bruno-bot", connectorsFor: "p_bruno" };
+
+  it("invites nobody when the answering bot always asks before sending", () => {
+    const events = link({ mode: "granted", released: { sources: ["app:googlecalendar"], classes: ["write", "send-pay"], recipients: ["carla@example.com"] } });
+    const made = world({ linkOf: () => events, asksBeforeSending: (botId) => botId === "bruno-bot" });
+    made.turns.open(events, ask);
+    const invite = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: "GOOGLECALENDAR_CREATE_EVENT", arguments: { summary: "Call", start_datetime: "2026-12-30T10:00:00", create_meeting_room: false, send_updates: true, attendees: ["carla@example.com"] } }] } } };
+    expect(made.turns.appRefusal(turnCapability, invite)).toMatch(/asks before sending/);
+    made.turns.wrote(turnCapability, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: "GOOGLECALENDAR_CREATE_EVENT", arguments: { summary: "Call", start_datetime: "2026-12-30T10:00:00" } }] } } });
+    expect(made.wrote).toEqual([["t1", { from: "Ana", cls: "write", app: "googlecalendar", to: "", guests: 0, subject: "Call (2026-12-30T10:00:00)" }]]);
+    expect(made.audits).toEqual([{ actor: "system", event: "agents.link-wrote", target: "l1", details: { asker: "ana-bot", action: "write", app: "googlecalendar", recipients: 0 } }]);
+  });
+
   it("is what the link releases, to the listed addresses, judged at each call", () => {
     let stands = true;
     const made = at(() => writing(), () => stands);
@@ -263,8 +276,8 @@ describe("what a link's conversation may write", () => {
   it("tells the owner each send in that conversation, and records it without the address or the subject", () => {
     const made = at(() => writing());
     made.turns.wrote(capability, send("Carla <carla@example.com>"));
-    expect(made.wrote).toEqual([["t1", { from: "Ana", cls: "send-pay", to: "carla@example.com", subject: "s" }]]);
-    expect(made.audits).toEqual([{ actor: "system", event: "agents.link-wrote", target: "l1", details: { asker: "ana-bot", action: "send-pay", recipients: 1 } }]);
+    expect(made.wrote).toEqual([["t1", { from: "Ana", cls: "send-pay", app: "gmail", to: "carla@example.com", guests: 1, subject: "s" }]]);
+    expect(made.audits).toEqual([{ actor: "system", event: "agents.link-wrote", target: "l1", details: { asker: "ana-bot", action: "send-pay", app: "gmail", recipients: 1 } }]);
     made.turns.wrote({ ...capability, threadId: "mine" }, send("carla@example.com"));
     made.turns.wrote(capability, { jsonrpc: "2.0", id: 1, method: "tools/list" });
     expect(made.wrote).toHaveLength(1);

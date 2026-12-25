@@ -1,19 +1,6 @@
 // Per-department people roster, default group markers, and inter-department coordination policy.
 // Pure data types & helpers shared across server, desktop/web frontend, and phone protocol.
 
-export interface DepartmentPerson {
-  /** Stable identifier: lowercased email when present, otherwise a normalized id/slug. */
-  id: string;
-  /** Display name of the person in this department. */
-  name: string;
-  /** Optional email address (matches Team Cloud people when on a Team Cloud). */
-  email?: string;
-  /** Optional role or title within the department (e.g. "Eng Lead", "PM", "Design"). */
-  role?: string;
-  /** Marks this person as a lead/point-of-contact for the department. */
-  lead?: boolean;
-}
-
 export type DepartmentCoordinationMode = "all" | "chiefs";
 
 /** How bots in different departments reach each other on their own: every bot, only through each department's Chief, or
@@ -48,8 +35,6 @@ export interface DepartmentBotDefaults {
 }
 
 export interface DepartmentMetaSnapshot {
-  /** People assigned to each department, keyed by department name. */
-  members: Record<string, DepartmentPerson[]>;
   /** Workspace-level inter-department coordination policy. */
   coordination: DepartmentCoordination;
   /** Per-department defaults inherited by newly created bots, keyed by department name. */
@@ -66,53 +51,12 @@ export const DEFAULT_DEPARTMENT_COORDINATION: DepartmentCoordination = {
 };
 
 export const EMPTY_DEPARTMENT_META: DepartmentMetaSnapshot = {
-  members: {},
   coordination: { ...DEFAULT_DEPARTMENT_COORDINATION },
 };
 
-const MAX_PEOPLE_PER_DEPARTMENT = 200;
 
 export function departmentSectionKey(section?: string | null): string {
   return section?.trim() || "";
-}
-
-/** Stable identifier for a department person entry. */
-export function normalizeDepartmentPersonId(input: { id?: string; email?: string; name: string }): string {
-  const email = input.email?.trim().toLowerCase();
-  if (email) return email;
-  const rawId = input.id?.trim().toLowerCase();
-  if (rawId) return rawId;
-  const slug = input.name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return slug ? `person:${slug}` : `person:${Math.random().toString(36).slice(2, 10)}`;
-}
-
-/** Cleans, deduplicates, and caps a department's people list. */
-export function normalizeDepartmentPeople(raw: readonly Partial<DepartmentPerson>[]): DepartmentPerson[] {
-  const seen = new Set<string>();
-  const out: DepartmentPerson[] = [];
-  for (const entry of raw) {
-    if (!entry || typeof entry !== "object") continue;
-    const email = typeof entry.email === "string" ? entry.email.trim().toLowerCase() : "";
-    const name = (typeof entry.name === "string" ? entry.name.trim() : "") || email;
-    if (!name) continue;
-    const id = normalizeDepartmentPersonId({ id: typeof entry.id === "string" ? entry.id : undefined, email: email || undefined, name });
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const role = typeof entry.role === "string" ? entry.role.trim().slice(0, 80) : "";
-    out.push({
-      id,
-      name: name.slice(0, 120),
-      ...(email ? { email: email.slice(0, 200) } : {}),
-      ...(role ? { role } : {}),
-      ...(entry.lead === true ? { lead: true } : {}),
-    });
-    if (out.length >= MAX_PEOPLE_PER_DEPARTMENT) break;
-  }
-  return out;
 }
 
 /** Normalizes a list of undirected department links, dropping self-links and duplicates. */
@@ -211,17 +155,12 @@ export function filterDepartmentMeta(
   meta: DepartmentMetaSnapshot,
   visibleSections: ReadonlySet<string>,
 ): DepartmentMetaSnapshot {
-  const members: Record<string, DepartmentPerson[]> = Object.create(null);
-  for (const [section, list] of Object.entries(meta.members)) {
-    if (visibleSections.has(section) && list.length > 0) members[section] = list;
-  }
   const links = meta.coordination.links?.filter(([a, b]) => visibleSections.has(a) && visibleSections.has(b));
   const defaults: Record<string, DepartmentBotDefaults> = Object.create(null);
   for (const [section, entry] of Object.entries(meta.defaults ?? {})) {
     if (visibleSections.has(section)) defaults[section] = entry;
   }
   return {
-    members,
     coordination: {
       ...(meta.coordination.reach ? { reach: meta.coordination.reach } : {}),
       enabled: meta.coordination.enabled,

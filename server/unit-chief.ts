@@ -3,7 +3,7 @@
 // Leading says which bots; what may be done to them still takes the turn's authority (host/internal-turn-gate.ts).
 import { chiefLevel } from "./chief-level.ts";
 import { canReach } from "./peer-roster.ts";
-import { unitStructure } from "./unit-access.ts";
+import { coordinatesGroup, unitStructure } from "./unit-access.ts";
 
 export type UnitBot = { id: string; unitId?: string; hidden?: boolean; defaultBot?: unknown };
 
@@ -35,7 +35,7 @@ export const OUTSIDE_BRANCH = "that bot is not in your group or in one below it"
 /** Whether a bot holds the tools that look after a team: a Chief's, or a coordinator's over its group. */
 export function holdsTeamTools(bot: TeamBot | null | undefined): boolean {
   if (!bot) return false;
-  return chiefLevel(bot) || (!bot.hidden && Boolean(bot.unitId) && unitStructure()?.coordinators?.get(bot.unitId!) === bot.id);
+  return chiefLevel(bot) || coordinatesGroup(bot);
 }
 
 /** Whether one of those tools may act on `target`. `rule` is the tool's own rule for a Chief; a coordinator adds its
