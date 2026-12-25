@@ -45,6 +45,10 @@ const PARTS: Record<string, ChatNoticeKey> = {
 const READS: Record<string, ChatNoticeKey> = {
   googlecalendar: "chat.notice.part.linkReadsCalendar", gmail: "chat.notice.part.linkReadsMail", "googlecalendar,gmail": "chat.notice.part.linkReadsBoth",
 };
+// Keyed by the classes in LINK_CLASSES order.
+const WRITES: Record<string, ChatNoticeKey> = {
+  write: "chat.notice.part.linkWritesDraft", "send-pay": "chat.notice.part.linkWritesSend", "write,send-pay": "chat.notice.part.linkWritesBoth",
+};
 const POLICY: Record<LinkPolicy, ChatNoticeKey> = {
   owners: "chat.notice.part.linkPolicyOwners", admin: "chat.notice.part.linkPolicyAdmin", nobody: "chat.notice.part.linkPolicyNobody",
 };
@@ -91,9 +95,10 @@ export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
     say: (threadId, said, { from, to, can }) => {
       deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool(SAID[said], { from, to, why: part(can) }, { ok: true }) });
     },
-    sayReads: (threadId, { from, apps, memory }) => {
-      if (apps.length) deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkReads", { from, why: READS[apps.join()]! }, { ok: true }) });
+    sayReads: (threadId, { from, apps, memory, writes }) => {
+      if (apps.length) deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool(writes ? "chat.notice.linkReadsToo" : "chat.notice.linkReads", { from, why: READS[apps.join()]! }, { ok: true }) });
       if (memory) deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkMemory", { from }, { ok: true }) });
+      if (writes) deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkWrites", { from, why: WRITES[writes.classes.join()]!, to: writes.recipients.join(", ") }, { ok: true }) });
     },
     saySettings: (threadId, { rounds, policy }) => {
       deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkSettings", { rounds, why: POLICY[policy] }, { ok: true }) });
