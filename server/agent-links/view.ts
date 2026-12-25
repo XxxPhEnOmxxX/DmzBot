@@ -36,7 +36,7 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
     if (owner !== null) return { kind: "person", name: deps.nameOfPerson(owner) ?? "?", mine };
     if (end.kind === "bot") return { kind: "bot", name: deps.botName(end.id) ?? "?", botId: end.id, mine };
     if (end.kind === "external") return { kind: end.kind, name: end.id, mine };
-    const member = end.scope === "people" && facts.groupsOf(viewer).includes(end.id);
+    const member = end.kind === "group" && end.scope === "people" && facts.groupsOf(viewer).includes(end.id);
     return { kind: end.kind, name: deps.groupName(end.id) ?? "?", mine, ...(member ? { member: true as const } : {}) };
   };
   const administers = facts.isAdmin(viewer);
