@@ -1,7 +1,7 @@
 // Who may use a resource of the company (ADR 0025): a company MCP server or a connected app of the company, released to
 // all bots, some or none, and what one bot gets.
 // GET  /api/resource-grants                     every release, by resource
-// PUT  /api/resource-grants/:kind/:name         { scope: "all" | "bots" | "none", bots? }
+// PUT  /api/resource-grants/:kind/:name         { scope: "all" | "bots" | "none", bots?, groups? }
 // GET  /api/bots/:id/resources                  what this bot could use and whether it is released to it
 import { mcpServerServes } from "../mcp-registry.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -14,6 +14,8 @@ export interface ResourceGrantRouteDeps extends ResourceReleaseDeps {
   /** The answer every path to an app asks (company-apps.ts). */
   appReleased(botId: string, slug: string): boolean;
   bot(id: string): { id: string; name?: string; mcpServers?: readonly string[] | null } | null;
+  /** Whether the group exists and is not archived. */
+  group(id: string): boolean;
 }
 
 const MAX_BOTS = 500;
@@ -30,12 +32,16 @@ export function createResourceGrantRoutes(deps: ResourceGrantRouteDeps): RouteHa
     if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
       return json(res, 415, { error: "content-type must be application/json" });
     }
-    const body = await readBody(req) as { scope?: unknown; bots?: unknown } | null;
+    const body = await readBody(req) as { scope?: unknown; bots?: unknown; groups?: unknown } | null;
     const scope = body?.scope;
     if (scope !== "all" && scope !== "bots" && scope !== "none") return json(res, 400, { error: "scope must be all, bots or none" });
     const ids = scope === "bots" && Array.isArray(body?.bots) ? body.bots : [];
     if (ids.length > MAX_BOTS || !ids.every((id): id is string => typeof id === "string" && deps.bot(id) !== null)) {
       return json(res, 400, userError("serverError.bot.missing"));
+    }
+    const groups = scope === "bots" ? body?.groups : [];
+    if (groups !== undefined && (!Array.isArray(groups) || groups.length > MAX_BOTS || !groups.every((id): id is string => typeof id === "string" && deps.group(id)))) {
+      return json(res, 400, { error: "there is no such group" });
     }
     let resource: ResourceKey | null;
     try {
@@ -45,7 +51,7 @@ export function createResourceGrantRoutes(deps: ResourceGrantRouteDeps): RouteHa
     }
     if (!resource) return json(res, 404, { error: `${name} is not a resource of the company` });
 
-    return json(res, 200, { resource, ...release.set(resource, scope === "all" ? "all" : ids, actorOf(auth)) });
+    return json(res, 200, { resource, ...release.set(resource, scope === "all" ? "all" : ids, actorOf(auth), groups) });
   }
 
   return async (context) => {

@@ -278,6 +278,25 @@ describe("a group's context", () => {
     expect(host.querySelector('[role="alert"]')).not.toBeNull();
   });
 
+  it("goes back to the version before only after showing it and asking", async () => {
+    serve(view(), [{ match: CONTEXT, method: "PUT", body: { text: "Old hours.", updatedAt: 3, inheritedBytes: 0, maxBytes: 24_000, previous: { version: 3, text: "Opens at nine." } } }, read({ previous: { version: 2, text: "Old hours." } })]);
+    await mount();
+    await open("Sul");
+    await click(buttonText(host, "Go back to the previous version"));
+    expect(document.body.textContent).toContain("Old hours.");
+    expect(writes()).toEqual([]);
+    await click([...document.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button, [role=dialog] button")].find((button) => button.textContent === "Go back")!);
+    expect(writes()).toEqual([expect.objectContaining({ method: "PUT", body: { undo: 2 } })]);
+    expect(box().value).toBe("Old hours.");
+  });
+
+  it("offers no way back while there is no earlier version", async () => {
+    serve(view(), [read({ previous: null })]);
+    await mount();
+    await open("Sul");
+    expect(buttonText(host, "Go back to the previous version")).toBeNull();
+  });
+
   it("is not there for a group the person does not manage", async () => {
     serve(view());
     await mount();

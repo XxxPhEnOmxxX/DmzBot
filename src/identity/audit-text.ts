@@ -34,9 +34,11 @@ export function auditSentence(event: AuditEvent): string {
   const own = event.event === "sessions.ended" && event.target === event.actor;
   const oneBot = event.event === "agents.network-changed" && event.details.scope === "bot";
   const allBots = event.event.startsWith("agents.resource-") && event.details.scope === "all";
-  const { from, to, bot, host, count, resource, page } = event.details;
-  return t(`audit.event.${event.event}${own ? ".self" : oneBot ? ".bot" : allBots ? ".all" : ""}` as LocaleKey, {
+  const aGroup = event.event.startsWith("agents.resource-") && event.details.scope === "group";
+  const gained = event.event === "org.bot-moved" && event.details.resources !== undefined;
+  const { from, to, bot, host, count, resource, resources, page } = event.details;
+  return t(`audit.event.${event.event}${own ? ".self" : oneBot ? ".bot" : allBots ? ".all" : aGroup ? ".group" : gained ? ".gained" : ""}` as LocaleKey, {
     actor: actorText(event), target: targetText(event), from: String(from ?? ""), to: String(to ?? ""),
-    bot: String(bot ?? ""), host: String(host ?? ""), count: String(count ?? ""), group: String(event.details.name ?? ""), resource: String(resource ?? ""), page: String(page ?? ""),
+    bot: String(bot ?? ""), host: String(host ?? ""), count: String(count ?? ""), group: String((aGroup ? event.details.group : event.details.name) ?? ""), resource: String(resource ?? resources ?? ""), page: String(page ?? ""),
   });
 }

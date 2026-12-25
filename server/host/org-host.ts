@@ -23,6 +23,8 @@ export interface OrgHostDeps {
   contextWritten?(unitId: string): void;
   /** The group this bot is in. */
   botUnit(botId: string): string | undefined;
+  /** The names of the company's resources a bot gets by going from one group to another (unit-grants.ts). */
+  gains?(botId: string, from: string | null, to: string): string[];
   /** What bots of different groups may do (unit-reach.ts). */
   reach: UnitReachStore;
   /** The bots this person may move between groups. */
@@ -98,8 +100,11 @@ export function createOrgHost(deps: OrgHostDeps) {
     transaction: org.transaction,
     /** Q769, for a change to where the bots are. */
     answerable: keepAnswerable,
-    moveBot(key: string, bot: { id: string; name: string }, to: string | null): void {
-      org.moveBot(idOf(key), bot, to, deps.now?.());
+    /** Records the move from `from`, and returns what it brings the bot: the one place that asks. */
+    moveBot(key: string, bot: { id: string; name: string }, to: string | null, from: string | null): string[] {
+      const gained = to === null ? [] : deps.gains?.(bot.id, from, to) ?? [];
+      org.moveBot(idOf(key), bot, to, deps.now?.(), gained);
+      return gained;
     },
     createUnit: (key: string, input: UnitInput): Unit => org.createUnit(idOf(key), input, deps.now?.()),
     changeUnit: (key: string, id: string, patch: Partial<UnitInput>): Unit => org.changeUnit(idOf(key), id, patch, deps.now?.()),
@@ -110,12 +115,13 @@ export function createOrgHost(deps: OrgHostDeps) {
     context(key: string, id: string) {
       managed(key, id);
       const own = deps.contexts.read(id);
-      return { text: own?.text ?? "", updatedAt: own?.updatedAt ?? null, inheritedBytes: deps.contexts.inheritedBytes(org.read().units, id), maxBytes: UNIT_CONTEXT_MAX_BYTES };
+      return { text: own?.text ?? "", updatedAt: own?.updatedAt ?? null, previous: deps.contexts.previous(id), inheritedBytes: deps.contexts.inheritedBytes(org.read().units, id), maxBytes: UNIT_CONTEXT_MAX_BYTES };
     },
     setContext(key: string, id: string, text: string): void {
-      org.contextChange(idOf(key), id, () => {
-        deps.contexts.write(id, text, deps.now?.());
-        return { bytes: Buffer.byteLength(deps.contexts.read(id)?.text ?? "", "utf8") };
+      const person = idOf(key);
+      org.contextChange(person, id, () => {
+        const version = deps.contexts.write(id, text, person, deps.now?.());
+        return { bytes: Buffer.byteLength(deps.contexts.read(id)?.text ?? "", "utf8"), ...(version ? { version } : {}) };
       }, deps.now?.());
       deps.contextWritten?.(id);
     },

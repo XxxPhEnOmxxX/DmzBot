@@ -124,8 +124,13 @@ describe("a bot the Chief makes in a group", () => {
     const turn = await say(owner, chief, "make the counter clerk");
     expect((await call(turn, "GET", `team-setup-catalog?defaults_of=${south}`)).body).toMatchObject({ defaults: { capabilityProfile: "support" } });
     const make = (name: string, group: string) => call(turn, "POST", "create-bot", { fromBotId: chief, fromThreadId: turn.threadId, name, role: "Counter", instructions: "Serve.", group });
+    const open = server.stream(gina);
+    await open.waitFor((one) => one.event === "hello");
     const made = await make("Clerk", "Counter");
     expect(made, JSON.stringify(made.body)).toMatchObject({ status: 201, body: { state: "applied" } });
+    // Open screens are told, as for a bot the person makes in the group.
+    expect((await open.waitFor((one) => one.event === "org", 5_000)).data).toHaveProperty("version");
+    open.close();
     expect((made.body as Any).detail).toContain('Group: "Counter"');
     for (const name of ["B", "C", "D"]) expect((await make(name, south)).status).toBe(201);
     expect((await make("E", south)).status).toBe(429);

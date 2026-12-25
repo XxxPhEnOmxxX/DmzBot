@@ -212,7 +212,7 @@ export function createOrg(db: DatabaseSync) {
 
     /** Runs `write`, the group's context, only for who manages the living group in this same transaction. The text stays
      * out of the audit, and the structure's version does not move. */
-    contextChange(actor: string, unitId: string, write: () => { bytes: number }, now: number = Date.now()): void {
+    contextChange(actor: string, unitId: string, write: () => { bytes: number; version?: number }, now: number = Date.now()): void {
       withTransaction(db, () => {
         const snapshot = read();
         const unit = livingUnit(snapshot, unitId);
@@ -263,11 +263,11 @@ export function createOrg(db: DatabaseSync) {
     },
 
     /** The bot changed group (the registry is the caller's): it coordinates none of the ones it left, and the change is
-     * audited. No authority is asked here, the move's was (routes/bot-unit.ts). */
-    moveBot(actor: string, bot: { id: string; name: string }, to: string | null, now: number = Date.now()): void {
+     * audited with what the bot gets by it. No authority is asked here, the move's was (routes/bot-unit.ts). */
+    moveBot(actor: string, bot: { id: string; name: string }, to: string | null, now: number = Date.now(), gained: readonly string[] = []): void {
       withTransaction(db, () => {
         db.prepare("DELETE FROM org_coordinators WHERE bot_id = ? AND unit_id IS NOT ?").run(bot.id, to);
-        record(actor, "org.bot-moved", bot.id, { bot: bot.name }, now);
+        record(actor, "org.bot-moved", bot.id, { bot: bot.name, ...(gained.length ? { resources: gained.join(", ") } : {}) }, now);
       });
     },
 

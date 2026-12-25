@@ -46,6 +46,8 @@ export type OrgOperation =
   | { op: "archive_group"; group: string }
   | { op: "add_person"; group: string; person: string; role?: OrgRole }
   | { op: "remove_person"; group: string; person: string }
+  /** Back to the text the last change of a group's context replaced. */
+  | { op: "undo_group_context"; group: string; before?: string }
   /** A group's whole context (Q788); `before` marks the text the card showed, set by the server. */
   | { op: "set_group_defaults"; group: string; defaults: UnitDefaults; before?: string }
   | { op: "set_group_context"; group: string; text: string; before?: string }

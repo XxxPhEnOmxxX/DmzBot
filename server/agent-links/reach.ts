@@ -31,11 +31,21 @@ const endsOf = (bot: RosterMember, person: string | null): LinkEnd[] =>
 
 export function createReach(personal: PersonalReach, deps: ReachDeps) {
   const clock = () => deps.now?.() ?? Date.now();
-  /** The ends a bot asks as: itself, its person, and, for a person's own agent, the people of each group they are in now. */
+  /** The ends of a shared bot's own group now: all of its bots, and its coordinator when this is the one. */
+  const groupBotEnds = (bot: RosterMember): LinkEnd[] => {
+    const group = deps.facts.botGroup(bot.id);
+    if (!group) return [];
+    const scopes = group.coordinates ? ["bots-coordinator" as const, "bots-all" as const] : ["bots-all" as const];
+    return scopes.map((scope) => ({ kind: "group" as const, id: group.id, scope }));
+  };
+  /** The ends a bot asks as: itself, its person, for a person's own agent the people of each group they are in now, and
+   * for a shared bot its group's bots. */
   const askingEnds = (bot: RosterMember): LinkEnd[] => {
     const owner = deps.facts.personalOwner(bot.id);
-    return [...endsOf(bot, owner), ...(owner ? deps.facts.groupsOf(owner).map((id) => ({ kind: "group" as const, id, scope: "people" as const })) : [])];
+    return [...endsOf(bot, owner), ...(owner ? deps.facts.groupsOf(owner).map((id) => ({ kind: "group" as const, id, scope: "people" as const })) : []), ...groupBotEnds(bot)];
   };
+  /** The ends a bot is asked as: itself, its person and its group's bots. */
+  const answeringEnds = (bot: RosterMember): LinkEnd[] => [...endsOf(bot, deps.facts.personalOwner(bot.id)), ...groupBotEnds(bot)];
   /** A person's own agent speaks only from their private chats. */
   const speaksHere = (from: RosterMember, threadId: string): boolean => {
     const owner = deps.facts.personalOwner(from.id);
@@ -49,7 +59,7 @@ export function createReach(personal: PersonalReach, deps: ReachDeps) {
     if (!links.length || !deps.personBehind(from.id, threadId) || teamRuleRefusal(from, target) || !speaksHere(from, threadId)) return null;
     const policy = deps.policy(), now = clock(), servingLink = deps.linkIdOf(threadId) !== null;
     for (const asking of askingEnds(from)) {
-      for (const answering of endsOf(target, deps.facts.personalOwner(target.id))) {
+      for (const answering of answeringEnds(target)) {
         for (const wanted of ability ? [ability] : LINK_ABILITIES) {
           const link = coveringLink(links, { from: asking, to: answering, ability: wanted }, deps.facts, policy, now, { servingLink });
           if (link) return link;
@@ -84,7 +94,7 @@ export function createReach(personal: PersonalReach, deps: ReachDeps) {
       const among = (end: LinkEnd, ends: LinkEnd[]) => ends.some((one) => sameEnd(one, end));
       const holds = link !== undefined && linkStatus(link, deps.facts, deps.policy(), clock()).status === "active"
         && among(link.from, askingEnds(from))
-        && among(link.to, endsOf(target, deps.facts.personalOwner(target.id)))
+        && among(link.to, answeringEnds(target))
         && speaksHere(from, fromThreadId) && !teamRuleRefusal(from, target);
       return holds ? null : linkOver(target);
     },

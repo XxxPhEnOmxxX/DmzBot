@@ -15,7 +15,7 @@ export const GROUP_SETUP_TOOL = {
 
 /** Answered, not listed: what a call without operations hands over. */
 export const GROUP_OPERATIONS_SCHEMA = { type: "array", minItems: 1, maxItems: 40, items: { type: "object", additionalProperties: false, properties: {
-  op: { type: "string", enum: ["create_group", "change_group", "archive_group", "add_person", "remove_person", "move_bot", "get_group_context", "set_group_context", "get_group_defaults", "set_group_defaults", "create_bot"] },
+  op: { type: "string", enum: ["create_group", "change_group", "archive_group", "add_person", "remove_person", "move_bot", "get_group_context", "set_group_context", "undo_group_context", "get_group_defaults", "set_group_defaults", "create_bot"] },
   group: { type: "string", description: "Group id or name; none takes a bot out." }, name: { type: "string" },
   parent: { type: "string", description: "Group to sit inside, or top." }, label: { type: "string" }, level: { type: "string", enum: ["view", "chat"] },
   person: { type: "string", description: "Email or id." }, role: { type: "string", enum: ["member", "responsible"] },
@@ -28,7 +28,7 @@ export const GROUP_OPERATIONS_SCHEMA = { type: "array", minItems: 1, maxItems: 4
   title: { type: "string", description: "create_bot: its role." }, instructions: { type: "string", description: "create_bot: becomes its soul." },
   modelSelection: { type: "object", description: "create_bot: omit for the group's or the workspace default." },
 }, required: ["op"] } };
-const HOW = "Send reason and operations, applied together. Giving access or archiving waits for the person's yes. A group's context is read by every bot in it and below: get_group_context first, then set_group_context, each alone in its call; the person confirms the whole text. Defaults work the same way: get_group_defaults, then set_group_defaults. create_bot (Chief of Staff only; name, title, instructions, group) makes one bot in a group with its defaults, alone in its call, four a turn at most.";
+const HOW = "Send reason and operations, applied together. Giving access or archiving waits for the person's yes. A group's context is read by every bot in it and below: get_group_context first, then set_group_context; undo_group_context goes back to the text the last change replaced. Each goes alone in its call; the person confirms the whole text. Defaults work the same way: get_group_defaults, then set_group_defaults. create_bot (Chief of Staff only; name, title, instructions, group) makes one bot in a group with its defaults, alone in its call, four a turn at most.";
 
 export async function callGroupSetup(args: Json, context: Pick<ToolCallContext, "botId" | "threadId" | "client">,
   createBot: (args: Json, group: string) => Promise<{ text: string; isError?: boolean }>): Promise<{ text: string; isError?: boolean }> {
