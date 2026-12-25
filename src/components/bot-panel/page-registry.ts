@@ -12,16 +12,16 @@ export const TAB_LABEL: Record<PanelTab, LocaleKey> = {
 export type PageId =
   | "settings" | "where"
   | "setup" | "model" | "instructions" | "approvals" | "always" | "routines" | "threads" | "apps"
-  | "memory" | "skills"
+  | "memory" | "skills" | "links"
   | "browser" | "folder" | "android"
   | "voice" | "blurb" | "team" | "chiefteams" | "mcp" | "tools" | "webhooks" | "visibility" | "slack"
   | "overview" | "prompt" | "history" | "vault";
 
 /** The pages Simple mode draws; a link to any other page lands where its section does. */
-export const SIMPLE_PAGES = ["settings", "apps", "routines", "threads", "memory", "skills", "folder"] as const satisfies readonly PageId[];
+export const SIMPLE_PAGES = ["settings", "apps", "routines", "threads", "memory", "skills", "folder", "links"] as const satisfies readonly PageId[];
 export type SimplePageId = (typeof SIMPLE_PAGES)[number];
 
-export const SETTING_POPUPS = ["instructions", "model", "voice", "memory", "skills", "folder", "where", "apps", "capabilities", "vault", "access", "check-work", "connect"] as const;
+export const SETTING_POPUPS = ["instructions", "model", "voice", "memory", "skills", "folder", "links", "where", "apps", "capabilities", "vault", "access", "check-work", "connect"] as const;
 export type SettingPopupId = (typeof SETTING_POPUPS)[number];
 
 export function isSimplePage(page: PageId): page is SimplePageId {
@@ -44,6 +44,7 @@ export const PAGES: Record<PageId, PageMeta> = {
   routines: { title: "botSettings.simple.routines", home: "details" },
   threads: { title: "botPanel.threads.title", home: "details" },
   apps: { title: "botPanel.appsRow", home: "details", intro: "botPanel.apps.intro" },
+  links: { title: "agentLinks.title", home: "details" },
   memory: { title: "botPanel.memoryRow", home: "details" },
   skills: { title: "botSettings.simple.skills", home: "details" },
   browser: { title: "settings.sites.title", home: "details" },
