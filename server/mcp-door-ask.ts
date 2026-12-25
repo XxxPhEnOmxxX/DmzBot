@@ -29,10 +29,11 @@ export const doorEnv = (door: { url: string; token: string }, server: string): R
 /** The door this process was put behind, taken out of the environment so nothing it starts inherits the bearer.
  * Null lets the call through; else the result that answers it. */
 export function takeDoor(env: NodeJS.ProcessEnv = process.env) {
-  const { DMZ_MCP_DOOR_URL: url, DMZ_MCP_TOKEN_DOOR: token, DMZ_MCP_DOOR_SERVER: server } = env;
-  for (const name of ["DMZ_MCP_DOOR_URL", "DMZ_MCP_TOKEN_DOOR", "DMZ_MCP_DOOR_SERVER"]) delete env[name];
-  // Security: any part of a door is a door. A server name lost on the way here is asked about, and refused.
-  if (url === undefined && token === undefined && server === undefined) return undefined;
+  const { DMZ_MCP_DOOR_URL: url, DMZ_MCP_TOKEN_DOOR: token, DMZ_MCP_DOOR_SERVER: server, DMZ_MCP_DOOR_TOKEN_FILE: hooks } = env;
+  for (const name of ["DMZ_MCP_DOOR_URL", "DMZ_MCP_TOKEN_DOOR", "DMZ_MCP_DOOR_SERVER", "DMZ_MCP_DOOR_TOKEN_FILE"]) delete env[name];
+  // Security: any part of a door is a door. A server name lost on the way here is asked about, and refused. The address
+  // with a token file is the engine's own hook, inherited: the hook asks for those calls itself.
+  if (token === undefined && server === undefined && (url === undefined || hooks !== undefined)) return undefined;
   const ask = (tool: string, args: unknown, signal?: AbortSignal, more?: { readOnlyHint: true }) =>
     askMcpDoor({ url: url ?? "", token: token ?? "" }, { server: server ?? "", tool, arguments: args ?? {}, ...more }, signal);
   const call = async (tool: string, args: unknown, signal?: AbortSignal) => {
