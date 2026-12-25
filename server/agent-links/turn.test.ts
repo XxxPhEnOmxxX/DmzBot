@@ -131,6 +131,46 @@ describe("a request inside it", () => {
   });
 });
 
+// Story (b) of the spec: what a shared bot's link does not release is refused, and whoever granted the link is told.
+describe("a refusal in a shared bot's link", () => {
+  const event = (over: object = {}) => ({ type: "request.opened", threadId: "t1", turnId: "turn", requestId: "r1", requestType: "permission", tool: "Bash", summary: "cat client-list.txt", providerInstanceId: "claude", ...over }) as never;
+  const bot = { id: "bruno-bot", name: "Cobranças", modelSelection: { instanceId: "claude" } };
+  const shared = (over: Partial<AgentLink> = {}) => link({ from: { kind: "group", id: "sales", scope: "people" }, to: { kind: "bot", id: "bruno-bot" }, updatedAt: 7, ...over });
+  const told = (record: () => AgentLink) => {
+    const claimed = new Set<string>(), tellRefused = vi.fn();
+    const at = world({ linkOf: record, tellRefused, log: { record: vi.fn(), claimNotice: (key) => !claimed.has(key) && Boolean(claimed.add(key)) } });
+    at.turns.open(record(), ask);
+    return { ...at, tellRefused };
+  };
+
+  it("tells who granted it, once for each thing refused, with the tool and nothing of what was asked", () => {
+    const at = told(() => shared());
+    for (const one of [event(), event({ requestId: "r2", summary: "other" }), event({ requestId: "r3", tool: "Write" })]) at.turns.answers(one, bot, () => {});
+    expect(at.tellRefused.mock.calls).toEqual([
+      ["p_bruno", { name: "Ana", botId: "bruno-bot", what: "Bash" }],
+      ["p_bruno", { name: "Ana", botId: "bruno-bot", what: "Write" }],
+    ]);
+  });
+
+  it("tells again once the link's terms changed", () => {
+    let record = shared();
+    const at = told(() => record);
+    at.turns.answers(event(), bot, () => {});
+    record = shared({ updatedAt: 8 });
+    at.turns.answers(event(), bot, () => {});
+    expect(at.tellRefused).toHaveBeenCalledTimes(2);
+  });
+
+  it("says nothing for a question, nor on a link to a person's own agent", () => {
+    const question = told(() => shared());
+    question.turns.answers(event({ requestType: "question" }), bot, () => {});
+    expect(question.tellRefused).not.toHaveBeenCalled();
+    const personal = told(() => link());
+    personal.turns.answers(event(), bot, () => {});
+    expect(personal.tellRefused).not.toHaveBeenCalled();
+  });
+});
+
 describe("what goes back", () => {
   it("is only the final text, marked as outside content in the asking conversation", () => {
     const at = world();

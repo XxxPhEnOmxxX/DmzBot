@@ -25,6 +25,8 @@ export interface LinkTurnsHostDeps {
   release(threadId: string): void;
   log: LinkTurnsDeps["log"];
   mandates: Pick<MandateHost, "registerLinkSource">;
+  /** A notice in the person's Inbox. */
+  deliver(personKey: string, news: { title: string; text: string; botId: string }): void;
   markOutside?: LinkTurnsDeps["markOutside"];
   appHeld?: LinkFactsDeps["appHeld"];
   manages: LinkFactsDeps["manages"];
@@ -67,6 +69,10 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
     release: deps.release,
     decide: (row) => appendDecision(deps.dataDir, row),
     log: deps.log,
+    tellRefused: (person, { name, botId, what }) => {
+      const language = deps.language(person);
+      deps.deliver(person, { botId, title: serverLine(language, "server.links.news.title"), text: serverLine(language, "server.links.news.refusedUse", { name, bot: deps.store.bot(botId)?.name ?? "", what }) });
+    },
     markOutside: deps.markOutside,
     sayWrote: (threadId, { from, cls, to, subject }) => {
       deps.store.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool(cls === "send-pay" ? "chat.notice.linkSent" : "chat.notice.linkDrafted", { from, to: to || "—", why: subject || "—" }, { ok: true }) });

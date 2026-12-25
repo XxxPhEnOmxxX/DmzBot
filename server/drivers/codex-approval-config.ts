@@ -81,6 +81,13 @@ export function namedApprovalParams(mode: Exclude<ApprovalMode, "custom">, boxed
   };
 }
 
+/** A confined turn's, whatever the conversation's mode or the account's config: it reads and writes nothing, and what
+ * would need more is asked. Boxed, Codex asks before every command that is not read-only, as in Ask. */
+export function confinedApprovalParams(boxed = false): CodexApprovalParams {
+  const asked = { approvalPolicy: boxed ? "untrusted" : "on-request", approvalsReviewer: "user" };
+  return { thread: { ...asked, sandbox: "read-only" }, turn: { ...asked, sandboxPolicy: { type: "readOnly" } } };
+}
+
 export function withResolvedSandbox(params: CodexApprovalParams, session: unknown): CodexApprovalParams {
   const requested = plainRecord(params.turn.sandboxPolicy);
   if (!requested) return params;

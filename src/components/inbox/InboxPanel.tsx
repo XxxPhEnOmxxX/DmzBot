@@ -28,6 +28,9 @@ import { useInboxHold } from "./use-inbox-hold";
 import { roundButtonCls } from "../bot-panel/rows";
 import { matchesThreadFilter, threadFilterOn, threadOwners, type ThreadFilter } from "./thread-filter";
 import { ThreadFilterBar } from "./ThreadFilterBar";
+import { GroupFilterSelect } from "../GroupFilterSelect";
+import { useGroupFilter } from "@/lib/use-group-filter";
+import { useBotsApartFromTurns } from "@/state/apart-from-turns";
 
 
 export const InboxPanel = memo(function InboxPanel() {
@@ -120,6 +123,7 @@ export const InboxPanel = memo(function InboxPanel() {
       || (item.preview?.toLowerCase().includes(needle) ?? false),
     );
   }, [myWorkAll, query]);
+  const workGroup = useGroupFilter(useBotsApartFromTurns());
   const myWorkDepartments = useMemo(() => workQueueDepartments(myWorkAll), [myWorkAll]);
   const activeMyWorkDept = myWorkDept === "all" || myWorkDepartments.includes(myWorkDept) ? myWorkDept : "all";
   const showMyWorkTabs = Boolean(team) || myWorkAll.length > 0;
@@ -197,7 +201,8 @@ export const InboxPanel = memo(function InboxPanel() {
               </label>
             )}
             <MyWorkList
-              items={myWork}
+              items={workGroup.within ? myWork.filter((item) => item.botIds.some(workGroup.within!)) : myWork}
+              groupPicker={<GroupFilterSelect options={workGroup.options} value={workGroup.value} label={t("inbox.myWork.groups")} className="w-full" quiet onChange={workGroup.choose} />}
               faces={faces}
               now={now}
               current={openThread}

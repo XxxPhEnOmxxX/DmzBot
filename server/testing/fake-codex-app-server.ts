@@ -1213,10 +1213,10 @@ process.stdin.on("data", (chunk) => {
             id: 101,
             method: "mcpServer/elicitation/request",
             params: {
-              serverName: "agents",
+              serverName: process.env.FAKE_CODEX_ASK_SERVER ?? "agents",
               mode: "form",
               _meta: { codex_approval_kind: "mcp_tool_call", tool_params: {} },
-              message: 'Allow the agents MCP server to run tool "list_bots"?',
+              message: `Allow the ${process.env.FAKE_CODEX_ASK_SERVER ?? "agents"} MCP server to run tool "${process.env.FAKE_CODEX_ASK_TOOL ?? "list_bots"}"?`,
               requestedSchema: { type: "object", properties: {} },
             },
           });
