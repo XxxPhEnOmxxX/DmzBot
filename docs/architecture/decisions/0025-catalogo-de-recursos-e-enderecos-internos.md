@@ -9,7 +9,7 @@
 | Mudanças | 2026-12-13-12; 2026-12-23-06 (finalidade de dados na mesma lista) |
 | Complementa | [ADR 0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md) (itens 1 e 5), [ADR 0014](0014-modelo-da-organizacao.md) (grupos) e [ADR 0021](0021-mandato-das-automacoes.md) (classe “Dar acesso”) |
 
-Substitui o número 0015, reservado no grilling de 2026-12-14 e nunca escrito. Nada disto está implementado ainda.
+Substitui o número 0015, reservado no grilling de 2026-12-14 e nunca escrito. A implementação está em andamento; o que já entrou está no registro da [2026-12-13-12](../../changes/registro/2026-12-13-12.md).
 
 ## Contexto e problema
 

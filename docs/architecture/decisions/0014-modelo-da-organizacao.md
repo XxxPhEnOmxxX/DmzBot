@@ -9,7 +9,7 @@
 | Escopo | plataforma (Identidade e acesso, Servidor e conversas, Integrações e serviços auxiliares, Interface e desktop) |
 | Mudança | 2026-12-13-11 |
 | Emenda | [ADR 0011](0011-dados-por-pessoa-no-modo-servidor.md), itens 2.5 e 3.2 |
-| Depende de | [ADR 0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md) (autoridade do turno); ADR 0021, do mandato das automações (em redação, mudança 2026-12-14-28) |
+| Depende de | [ADR 0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md) (autoridade do turno); [ADR 0021](0021-mandato-das-automacoes.md), do mandato das automações (mudança 2026-12-14-28) |
 
 ## Contexto e problema
 

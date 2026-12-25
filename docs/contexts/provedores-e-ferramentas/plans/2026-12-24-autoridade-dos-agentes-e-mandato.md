@@ -2,7 +2,7 @@
 
 Mudança [2026-12-14-28](../../../changes/registro/2026-12-14-28.md). [Spec](../specs/2026-12-24-autoridade-dos-agentes-e-mandato.md) e [ADR 0021](../../../architecture/decisions/0021-mandato-das-automacoes.md). Substitui o [plano de 2026-12-15](2026-12-15-resto-da-autoridade-dos-agentes.md), que fica como histórico.
 
-**Aprovado** em 2026-12-24 (“Prossiga com as recomendações”, [grilling](../../../../.superpowers/sdd/2026-12-14-28-resto-da-autoridade-dos-agentes/grilling.md#confirmação)). Nenhum código começou.
+**Aprovado** em 2026-12-24 (“Prossiga com as recomendações”, [grilling](../../../../.superpowers/sdd/2026-12-14-28-resto-da-autoridade-dos-agentes/grilling.md#confirmação)). O código começou: ver o [registro](../../../changes/registro/2026-12-14-28.md).
 
 **Regras de todas as fatias:** TypeScript, sem dependência nova, sem migração. `server/index.ts` não cresce: regra em módulo novo. Permissão lida a cada chamada. Texto novo em `en.json` e `pt-br.json` (`pnpm i18n:check`). Ferramenta do agente: estender uma existente, descrição curta, e atualizar `server/drivers/agents-catalog-wire.test.ts`. Teste vermelho antes. Cada fatia roda `pnpm exec vitest run <arquivos tocados e vizinhos>`, `pnpm typecheck` e `pnpm lint`; resultado esperado: verde.
 
