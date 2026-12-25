@@ -75,6 +75,8 @@ F2 e F3 rodam em paralelo depois da F1. F4, F5 e F6 usam `src/locales`: uma por 
 - **Teste vermelho:** exportar e importar num servidor isolado devolve os dois desligados e do autor; o arquivo não tem segredo nem endereço; quem não tem `server.manage` não leva o alheio; uma entrega para o restaurado desligado não roda.
 - **Aceite:** depois de restaurar, o autor vê o webhook e o evento de app na tela e só ele os liga.
 - **Depende:** o backup de quem administra. **Não muda:** o formato das rotinas e o que o backup já exclui.
+- **Continua fora do backup:** segredo, endereço de entrada e segredo guardado do webhook; conta conectada e cópia no serviço do evento de app; tentativas, amostras de verificação, contadores e entregas na fila; execuções; conversa escolhida para os resultados; mandato; o arquivo do Desfazer; canais de entrada.
+- **Ligar depois de restaurar:** um webhook que aguarda o autor pede também “editar” no bot, para ligar, testar ou ler o endereço; assumir já pedia.
 
 ### F5 — Tela [loc]
 

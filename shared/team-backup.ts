@@ -10,8 +10,9 @@ import { TOOL_GROUPS } from "./tool-groups.ts";
 import { parseToolScope, type ToolScope } from "./tool-scope.ts";
 
 export const MAX_TEAM_BACKUP_BYTES = 50 * 1024 * 1024;
-export const TEAM_BACKUP_CONTENTS = "Bot profiles, instructions, sections, rooms, playbooks, routines, each bot's memory (MEMORY.md, topic notes and daily logs) and conversation text (all tasks and branches).";
-export const TEAM_BACKUP_EXCLUSIONS = "Files, images, custom avatars, account connections, model settings and permissions are not included. Action cards are saved as text. Memory is saved with secrets removed. Imported routines start paused; on a server, one made by someone else waits for its author to turn it on.";
+export const TEAM_BACKUP_CONTENTS = "Bot profiles, instructions, sections, rooms, playbooks, routines, webhooks, app events, each bot's memory (MEMORY.md, topic notes and daily logs) and conversation text (all tasks and branches).";
+export const TEAM_BACKUP_WAYS_IN = "Webhooks come back with a new address and secret, and app events need their account connected again. Both arrive off.";
+export const TEAM_BACKUP_EXCLUSIONS = "Files, images, custom avatars, account connections, webhook addresses and secrets, model settings and permissions are not included. Action cards are saved as text. Memory is saved with secrets removed. Imported routines start paused; on a server, one made by someone else waits for its author to turn it on.";
 
 const key = z.string().min(1).max(200);
 const name = z.string().trim().min(1).max(200);
@@ -179,6 +180,9 @@ const backupSchema = z.object({
     // Code and args only: the import reads the code again and approves it, or leaves the routine out where scripts don't run.
     script: z.object({ code: z.string().min(1).max(32 * 1024), args: z.unknown().optional() }).strict().optional(),
   })).max(2_000),
+  /** Read and checked one by one as they are restored (server/team-backup-automations.ts): a bad one stays out alone. */
+  webhooks: z.array(z.record(z.string(), z.unknown())).max(2_000).optional(),
+  appEvents: z.array(z.record(z.string(), z.unknown())).max(2_000).optional(),
 });
 
 export type TeamBackup = z.infer<typeof backupSchema>;
