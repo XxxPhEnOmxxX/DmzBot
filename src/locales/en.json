@@ -972,6 +972,7 @@
   "server.mcp.card.address": "Internal address. Checked IPs: {ips}",
   "server.mcp.card.releaseTo": "These bots will be able to use it: {names}",
   "server.mcp.card.releaseAll": "Every bot will be able to use it, new ones included.",
+  "server.mcp.card.group": "the group {name}",
   "server.mcp.card.releaseAddress": "Open {name} to MCP servers?",
   "server.mcp.card.release": "Release {name}?",
   "server.mcp.card.change": "Change {name}?",

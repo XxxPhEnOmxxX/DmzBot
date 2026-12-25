@@ -1034,6 +1034,7 @@
   "server.mcp.card.address": "Endereço interno. IPs conferidos: {ips}",
   "server.mcp.card.releaseTo": "Estes bots vão poder usar: {names}",
   "server.mcp.card.releaseAll": "Todos os bots vão poder usar, os novos também.",
+  "server.mcp.card.group": "o grupo {name}",
   "server.mcp.card.releaseAddress": "Abrir {name} para servidores MCP?",
   "server.mcp.card.release": "Liberar {name}?",
   "server.mcp.card.change": "Alterar {name}?",
