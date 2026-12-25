@@ -1,8 +1,7 @@
 // Story (a) of the links spec (2026-12-13-14), end to end on a real server with a fake engine and a loopback Composio
 // project: two people's agents are linked by talking, the asked one reads only what its person released, the answer
 // comes back where it was asked, and each side follows it without reading the other's conversation.
-// Not here: creating the event in the calendar, which no tool of a link does yet; and counting a refused app call among
-// the link's refusals, which only a request to approve does today.
+// The meeting itself (an event in the calendar) takes a release that writes, which the story does not give.
 import { spawn } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -152,7 +151,7 @@ describe("story (a): my agent asks a colleague's agent", () => {
     for (const cookie of [ana, bruno]) {
       expect((await links(cookie))[0]).toMatchObject({ id, history: true, lastUsedAt: expect.any(Number) });
       const followed = await server.answer("GET", `/api/agent-links/${id}/requests`, cookie);
-      expect(followed.body.requests).toMatchObject([{ state: "answered" }]);
+      expect(followed.body.requests).toMatchObject([{ state: "answered", refused: 1 }]);
       expect(JSON.stringify(followed.body)).not.toContain("STORY-REQUEST");
     }
     expect((await links(ana))[0]).not.toHaveProperty("conversation");
