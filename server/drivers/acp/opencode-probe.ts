@@ -9,6 +9,7 @@ import { titleCaseModelId, type ModelCatalog, type ModelVariantOption } from "..
 import { killCliTree, spawnCli } from "../../procs.ts";
 import { offeredModels, surveyModelVariants } from "./config-options.ts";
 import { deleteAcpSessions, deletesAcpSessions } from "./session-delete.ts";
+import { engineAccountDir } from "../../engine-accounts.ts";
 
 export const DISCOVERY_TIMEOUT_MS = 20_000;
 const EFFORT_SURVEY_MS = 8_000;
@@ -85,7 +86,7 @@ export function forgetDiscoveryDirectory(): void {
  * global project, so `opencode run --continue` there would resume the probe's empty session. */
 export function discoveryDirectory(): Promise<string> {
   discoveryFolder ??= (async () => {
-    const directory = join(DATA_DIR, "providers", "opencode", "discovery");
+    const directory = engineAccountDir(DATA_DIR, "opencode", "discovery");
     mkdirSync(directory, { recursive: true });
     const marker = join(directory, ".dmzbot-project");
     if (!existsSync(marker)) {
