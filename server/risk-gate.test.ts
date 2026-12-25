@@ -49,3 +49,11 @@ describe("appCallsToHold", () => {
     expect(appCallsToHold([code], "t")).toEqual({ calls: [code], held: "change" });
   });
 });
+
+describe("an app's reads in a conversation that holds changes", () => {
+  it("holds no read, wherever the app puts its verb, and still holds its writes", () => {
+    const reads = ["GITHUB_GET_REPOSITORY", "HIGHLEVEL_MCP_CONTACTS_GET_CONTACTS", "NOTION_SEARCH_PAGES", "GOOGLEDRIVE_FIND_FILE"];
+    expect(appCallsToHold(reads.map((slug) => ({ slug })), "t")).toBeNull();
+    expect(appCallsToHold([{ slug: "HIGHLEVEL_MCP_CONTACTS_UPDATE_CONTACT" }, { slug: "GITHUB_CREATE_ISSUE" }], "t")?.calls).toHaveLength(2);
+  });
+});

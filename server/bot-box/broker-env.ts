@@ -1,6 +1,8 @@
 // What of a spawn's environment the broker takes over: each provider key becomes a per-process token, and the provider's
 // base URL points at the broker, which adds the real key for the provider's fixed upstream. Pure, so tests can check the
 // rewrite line by line; the box runtime mints the token and applies the result.
+import { createHash } from "node:crypto";
+
 import type { ProviderDeclaration } from "../credential-declaration.ts";
 import type { BrokerGrant } from "./broker.ts";
 import { brokerUrl } from "./broker.ts";
@@ -99,6 +101,10 @@ export interface DeclaredCredential extends ProviderDeclaration {
   /** The key saved for `sentTo`, the destination the grant sends to (provider-credential-store.ts `current`). */
   current(sentTo: ProviderDeclaration): Promise<string | null>;
 }
+
+/** A declared provider's grant name, in the broker's address and in an engine's settings: one per instance, since
+ * instances of one engine may share a settings file. */
+export const declaredGrantName = (instanceId: string) => `declared-${createHash("sha256").update(instanceId).digest("hex").slice(0, 8)}`;
 
 const internalTarget = (url: URL) => ({ host: url.hostname.replace(/^\[|\]$/g, ""), port: Number(url.port) || (url.protocol === "https:" ? 443 : 80) });
 

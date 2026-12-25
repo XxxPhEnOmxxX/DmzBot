@@ -13,7 +13,7 @@ import { startIdentityServer, type IdentityServer } from "../testing/identity-se
 
 type Bridge = { command: string; args: string[]; env: Record<string, string> };
 type Bot = { id: string; threadId: string; defaultBot?: { person?: string } };
-type Row = { id: string; role: string; text?: string; turnSucceeded?: boolean; connector?: { slug: string }; emailDraft?: { to: string[]; cc: string[]; bcc: string[]; subject: string; body: string; draftId: string; status?: string } };
+type Row = { id: string; role: string; text?: string; card?: { requestId?: string; title?: string; outboundRequest?: object }; turnSucceeded?: boolean; connector?: { slug: string }; emailDraft?: { to: string[]; cc: string[]; bcc: string[]; subject: string; body: string; draftId: string; status?: string } };
 
 /** One tool call through a mounted connected-apps bridge, started as the engine would start it. */
 async function call(bridge: Bridge, name: string, args: Record<string, unknown>) {
@@ -95,7 +95,13 @@ describe("a person's own Gmail on a server", () => {
     const { mounted, finish } = await turn(ana, anasBot, "Draft the launch mail");
     expect(mounted.own_apps, "her own apps are mounted").toBeDefined();
     await call(mounted.own_apps!, "COMPOSIO_MULTI_EXECUTE_TOOL", { tools: [{ tool_slug: "GMAIL_FETCH_EMAILS", arguments: {} }] });
-    await call(mounted.own_apps!, "COMPOSIO_MULTI_EXECUTE_TOOL", { tools: [{ tool_slug: "GMAIL_CREATE_EMAIL_DRAFT", arguments: { recipient_email: "cy@example.test", subject: "Launch", body: "Ready." } }] });
+    // Her mail was read, so saving the draft is a change that waits for her yes (ADR 0022): a card, then the call goes on.
+    const drafting = call(mounted.own_apps!, "COMPOSIO_MULTI_EXECUTE_TOOL", { tools: [{ tool_slug: "GMAIL_CREATE_EMAIL_DRAFT", arguments: { recipient_email: "cy@example.test", subject: "Launch", body: "Ready." } }] });
+    const held = async () => (await rows()).find((row) => row.card?.outboundRequest)?.card;
+    await expect.poll(held, { timeout: 30_000 }).toMatchObject({ title: "Make this change?", outboundRequest: { change: true } });
+    expect(drafts.size, "nothing is saved while the card waits").toBe(0);
+    expect((await server.answer("POST", `/api/bots/${anasBot.id}/respond`, ana, {}, { threadId: anasBot.threadId, requestId: (await held())!.requestId, behavior: "allow" })).status).toBe(200);
+    await drafting;
     // Her Gmail is never reached through the company's bridge.
     const before = fake.toolCalls.length;
     expect(await call(mounted.composio!, "COMPOSIO_MULTI_EXECUTE_TOOL", { tools: [{ tool_slug: "GMAIL_FETCH_EMAILS", arguments: {} }] })).toContain("Nothing was run");

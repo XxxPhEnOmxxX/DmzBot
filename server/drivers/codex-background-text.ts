@@ -3,6 +3,7 @@
 // servers, plugins, notify or profiles; still signed in from CODEX_HOME), tools off, a read-only
 // sandbox, an empty temp folder, `--ephemeral`, the prompt on stdin. Any item besides text or
 // reasoning ends the call.
+import type { DeclaredCredential } from "../bot-box/broker-env.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -133,6 +134,8 @@ export interface CodexOneShotInput {
   model: string;
   modelProvider?: string | null;
   providerArgs: readonly string[];
+  /** The provider of its own the box's broker serves (codex-declared.ts). */
+  declared?: readonly DeclaredCredential[];
   options?: TextGenerationOptions;
   timeoutMs?: number;
   describeError?: (message: string) => string;
@@ -146,7 +149,7 @@ export async function runCodexOneShot(input: CodexOneShotInput): Promise<string>
     return await new Promise<string>((resolve, reject) => {
       const argv = codexBackgroundArgs({ model: input.model, modelProvider: input.modelProvider, providerArgs: input.providerArgs, cwd });
       // In the box like the bot's turns (it reads the conversation and holds the instance's key); planBox binds `cwd`.
-      const child = input.spawn(input.cli, argv, { cwd, env: input.env, stdio: ["pipe", "pipe", "pipe"], botWork: true, box: { engine: "codex" } });
+      const child = input.spawn(input.cli, argv, { cwd, env: input.env, stdio: ["pipe", "pipe", "pipe"], botWork: true, box: { engine: "codex", declared: input.declared } });
       const describe = input.describeError ?? ((message: string) => message.slice(0, 400));
       let settled = false;
       let closed = false;
