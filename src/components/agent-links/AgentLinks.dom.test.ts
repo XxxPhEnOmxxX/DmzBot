@@ -86,6 +86,8 @@ describe("the list of links", () => {
     flushSync(() => named("Undo").click());
     expect(act).toHaveBeenCalledTimes(1);
     expect(document.body.textContent).toContain("This cannot be undone");
+    // Above the map's dialog, which sits at z-[60]: behind it the confirmation could not be answered.
+    expect(named("Undo link").closest(".fixed")?.className).toContain("z-[70]");
     flushSync(() => named("Undo link").click());
     expect(act).toHaveBeenLastCalledWith("l1", "end");
     show([link({ conversation: undefined, actions: ["resume", "end"] })]);

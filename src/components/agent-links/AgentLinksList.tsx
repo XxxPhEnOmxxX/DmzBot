@@ -54,7 +54,7 @@ export function AgentLinksList({ links, onOpen, onAct }: { links: readonly LinkV
           </section>
         ))
       )}
-      <ConfirmDialog open={ending !== null} title={t("agentLinks.undoTitle")}
+      <ConfirmDialog open={ending !== null} layer="z-[70]" title={t("agentLinks.undoTitle")}
         body={ending ? t("agentLinks.undoBody", { from: endName(ending.from), to: endName(ending.to) }) : ""}
         confirmLabel={t("agentLinks.undoConfirm")} onCancel={() => setEnding(null)}
         onConfirm={() => { const link = ending; setEnding(null); if (link) onAct(link.id, "end"); }} />
