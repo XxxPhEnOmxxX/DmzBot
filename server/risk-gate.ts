@@ -9,8 +9,8 @@ const HANDS_OVER = new Set(["SEND", "CREATE", "ADD", "NEW", "MAKE"]);
 const SUMS = new Set(["PAYMENT", "PAYOUT", "REFUND", "MONEY"]);
 
 /** By the call's name: a verb that moves money, or sending or creating a sum of it. */
-function movesMoney(slug: string): boolean {
-  const tokens = actionTokens(slug);
+export function movesMoney(name: string): boolean {
+  const tokens = actionTokens(name);
   return tokens.some((token) => MONEY.has(token)) || (tokens.some((token) => HANDS_OVER.has(token)) && tokens.some((token) => SUMS.has(token)));
 }
 
