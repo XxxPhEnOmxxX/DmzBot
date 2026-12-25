@@ -148,10 +148,8 @@ describe("an author on a server", () => {
     const file = exported.body as unknown as { webhooks: Array<Record<string, unknown>> };
     expect(file.webhooks.find((one) => one.name === "Carried")).toMatchObject({ prompt: "Read what arrives.", createdBy: await keyOf(diego) });
     for (const value of [made.body.secret as string, original.endpointId]) expect(JSON.stringify(file)).not.toContain(value);
-    // Who only manages bots sees it in summary, so their backup leaves it behind.
-    const theirs = await server.answer("POST", "/api/teams/export", ana, {}, { format: "backup", name: "Mine" });
-    expect(theirs.status).toBe(200);
-    expect(JSON.stringify(theirs.body)).not.toContain("Read what arrives.");
+    // The backup is for who administers the server, and nobody else.
+    expect((await server.answer("POST", "/api/teams/export", ana, {}, { format: "backup", name: "Mine" })).status).toBe(403);
 
     const before = new Set((await webhooks(owner)).map((one) => one.id));
     const imported = await server.answer("POST", "/api/teams/import", owner, {}, file);
