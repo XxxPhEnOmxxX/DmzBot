@@ -10428,7 +10428,7 @@ const liveCalls = new LiveCallController({
     }
   },
   log: (line) => console.log(line),
-}); const mcpDeclared = createMcpDeclared({ specOf: (name) => cfg.mcpServers?.[name], savedClass: (name, tool) => savedToolClass(cfg.mcpServers, [name], tool), test: (name, botId, signal) => mcpConfig.test(name, { signal, asBot: mcpServersHost.probeAs({ bot: botId }), lender: null }) });
+}); const mcpDeclared = createMcpDeclared({ specOf: (name) => cfg.mcpServers?.[name], savedClass: (name, tool) => savedToolClass(cfg.mcpServers, [name], tool), test: (name, botId, signal) => mcpConfig.test(name, { signal, asBot: mcpServersHost.probeAs({ bot: botId }) as { id: string; cwd: string }, lender: null }) });
 sessions.onSessionRevoked((sessionId) => liveCalls.sessionRevoked(sessionId));
 const dataAccess: Parameters<typeof createDataRoutes>[0] = {
   bot: (id) => store.bot(id), conversation: (auth, botId, threadId) => {
