@@ -36,12 +36,26 @@ describe("the released-addresses card", () => {
     ]);
     expect([...host.querySelectorAll("[data-address-list]")].map((node) => node.getAttribute("data-address-list"))).toEqual(["data"]);
     expect(byLabel(host, "Exact address").value).toBe(ADDRESS);
+    // A field that wraps, so a long address is read whole on a phone before it is released.
+    expect(byLabel(host, "Exact address").tagName).toBe("TEXTAREA");
     expect(host.textContent).toContain(ADDRESS);
     expect(host.textContent).toContain("The bot suggested this address");
     expect(sent.filter((call) => call.method !== "GET")).toEqual([]);
     flushSync(() => host.querySelector("form")!.requestSubmit());
     await settle();
     expect(sent.filter((call) => call.method !== "GET")).toEqual([{ method: "POST", path: "/api/agent-addresses", body: { use: "data", address: ADDRESS } }]);
+  });
+
+  it("releases on Enter too, and takes no line break", async () => {
+    const sent = await mount([
+      { match: "/api/agent-addresses", method: "GET", body: { entries: [], suggested: { m9: ADDRESS } } },
+      { match: "/api/agent-addresses", method: "POST", body: { entries: [] } },
+    ]);
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    flushSync(() => byLabel(host, "Exact address").dispatchEvent(enter));
+    await settle();
+    expect(enter.defaultPrevented).toBe(true);
+    expect(sent.filter((call) => call.method === "POST")).toHaveLength(1);
   });
 
   it("stays empty when nothing was suggested to this row", async () => {
