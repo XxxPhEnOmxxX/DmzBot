@@ -42,6 +42,16 @@ const PASS = "pass";
 /** The route has a card of its own, or refuses by itself. */
 const OWN = "own";
 
+function declaresProvider(body: Body): boolean {
+  if (body.action !== "set" || body.id !== "engines") return false;
+  try {
+    const value = typeof body.value === "string" ? JSON.parse(body.value) as unknown : body.value;
+    return (value as { kind?: unknown } | null)?.kind === "declare";
+  } catch {
+    return false;
+  }
+}
+
 /** Every internal route a turn can POST to. A new one is named here, or held-actions.test.ts fails. */
 type Rule = Describe | "pass" | "own";
 const RULES: ReadonlyArray<readonly [string, Rule]> = [
@@ -64,7 +74,9 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
   ["apps/publish", as("publish_app")],
   ["share", as("share")],
   ["mcp-servers", as("mcp_server")],
-  ["app-settings", as("app_settings")],
+  // Declaring where an AI's key goes is refused outright in such a conversation (app-settings/registry-declarations.ts):
+  // a card here would ask for a yes that changes nothing.
+  ["app-settings", (body, turn, deps) => (declaresProvider(body) ? null : as("app_settings")(body, turn, deps))],
   ["event-channel", as("event_flow")],
   ["skill-burgers/edit", as("workflow_edit", { action: "set_when" })],
   ["skill-burgers/undo", as("workflow_edit", { action: "undo" })],

@@ -83,5 +83,6 @@ export function asPerson(deps: RegistryDeps, records: () => readonly BotRecord[]
     groupBots: refused(deps.groupBots),
     addEngine: refused(deps.addEngine),
     removeEngine: refused(deps.removeEngine),
+    declarations: { ...deps.declarations, save: refused(deps.declarations?.save) },
   };
 }
