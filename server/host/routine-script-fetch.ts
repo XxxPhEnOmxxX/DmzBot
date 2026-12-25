@@ -2,7 +2,7 @@
 // this server at the exact origin people use for it (DMZ_PUBLIC_URL), as any visitor: it adds no credential. Every
 // name is resolved here, each address checked, and the connection pinned to the checked address, so neither a name
 // that resolves to this computer, its network or a cloud's metadata service, nor a redirect to one, nor a DNS rebind
-// between check and connect, reaches them. tools.shell is no way around it: the bot's box is under the same fixed
+// between check and connect, reaches them. A channel's polling also reaches the exact addresses released for it. tools.shell is no way around it: the bot's box is under the same fixed
 // blocks (../bot-box/egress-gate.ts).
 import type { LookupAddress } from "node:dns";
 import { lookup as dnsLookup } from "node:dns/promises";
@@ -11,7 +11,7 @@ import { request as httpsRequest } from "node:https";
 import { isIP, type LookupFunction } from "node:net";
 
 import { isPublicDomainAddress } from "../custom-domain.ts";
-import { openable } from "../internal-addresses.ts";
+import { type AddressUse, openable, released } from "../internal-addresses.ts";
 import type { ScriptTools } from "../routine-script.ts";
 import { CROSS_ORIGIN_HEADERS, isFixedBlock } from "../safe-fetch.ts";
 
@@ -24,6 +24,8 @@ type FetchAnswer = Awaited<ReturnType<ScriptTools["fetch"]>>;
 export interface PublicFetchOptions {
   /** DMZ_PUBLIC_URL: the one origin that may be on this computer or its network. */
   publicUrl?: string;
+  /** The list of released internal addresses this fetch may also reach: a channel's polling has one, a routine none. */
+  released?: AddressUse;
   /** For tests: how a name resolves. */
   lookup?: (hostname: string) => Promise<LookupAddress[]>;
   /** For tests: which addresses count as public. */
@@ -47,7 +49,9 @@ async function checkedAddress(url: URL, options: PublicFetchOptions): Promise<Lo
   const family = isIP(host);
   const addresses = family ? [{ address: host, family }] : await (options.lookup ?? ((name) => dnsLookup(name, { all: true, verbatim: true })))(host);
   if (!addresses.length) throw new Error(`fetch could not find ${host}.`);
-  if (addresses.some((one) => !allowed(one.address))) throw new Error(refusal(host));
+  const scheme = url.protocol === "https:" ? "https" : "http";
+  if (addresses.some((one) => !allowed(one.address))
+    && !(options.released && released(options.released, { scheme, host: url.hostname, port: Number(url.port) || (scheme === "https" ? 443 : 80) }, addresses.map((one) => one.address)))) throw new Error(refusal(host));
   return addresses[0]!;
 }
 

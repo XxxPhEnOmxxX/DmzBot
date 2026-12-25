@@ -14,7 +14,7 @@ import type { BotRecord, GroupRecord, Store } from "../store.ts";
 import type { ThemeTool } from "../themes/tool.ts";
 import { cardNotInRoom, cardShownStatus, SETTINGS_CARDS } from "./cards.ts";
 import { settingsAs, type SettingsAs } from "./owner-scope.ts";
-import { OWNER_SETTINGS, SELF_SETTINGS, settingNeeds, settingPermission } from "./permissions.ts";
+import { NETWORK_SETTINGS, OWNER_SETTINGS, SELF_SETTINGS, settingNeeds, settingPermission } from "./permissions.ts";
 import type { TakenPicture } from "./picture-file.ts";
 import { advancedOnlyPlace, findPlaces, placePath, placesList } from "./places.ts";
 import { findSettings, personOnly, type SettingEntry, type WritableEntry } from "./registry.ts";
@@ -86,6 +86,8 @@ export interface AppSettingsDeps {
   language(threadId: string): string | undefined;
   /** The person's own themes; absent where the server offers none. */
   themes?: ThemeTool;
+  /** server/turn-taint.ts `turnReadOutside`; absent, nothing widens. */
+  readOutside?(threadId: string): boolean;
   /** For a setting that takes a picture file: stores the file the bot names, or says why not. */
   pictures?: { take(turn: Turn, path: string): Promise<TakenPicture>; discard(avatarUrl: string): void };
   /** about (this version's docs and the built-in guide) and doctor (a read-only setup check). Absent: neither here. */
@@ -184,6 +186,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
     if (deps.server && entry.tier === "secret") notOwner = deps.server.asker(turn) ? null : (notOwner ?? "shared");
     // A person's own profile is theirs to change by asking, in their own private conversation and nowhere else (2026-12-18-07).
     if (deps.server && SELF_SETTINGS.has(entry.id)) notOwner = deps.server.asker(turn) ? null : (notOwner ?? "shared");
+    if (deps.server && NETWORK_SETTINGS.has(entry.id)) notOwner = deps.server.asker(turn) ? null : (notOwner && notOwner !== "server-permission" ? notOwner : "server-request");
     if (notOwner === "server-permission" && OWNER_SETTINGS.has(entry.id) && deps.server?.ownBot(turn)) notOwner = null;
     if (notOwner) {
       const why = whyNotOwners(notOwner, placePath(entry.where), perBot);
@@ -202,6 +205,9 @@ export function createAppSettings(deps: AppSettingsDeps) {
     }
     const parsed = parseValue(entry, body.value);
     if (!parsed.success) return refuse(400, `${entry.label} takes ${entry.allowed}. ${parsed.error.issues.map((issue) => issue.message).join("; ")}`);
+    if (entry.widens?.(parsed.data) && deps.readOutside?.(turn.threadId) !== false) {
+      return refuse(403, `Nothing changed. This conversation read content from outside, so it can narrow the agents' internet access but not widen it. The person can do it themselves in ${placePath(entry.where)}.`);
+    }
     const described = entry.describe?.(parsed.data);
     if (described && "refusal" in described) return refuse(409, described.refusal);
     const budget = spendWrite(turn);
@@ -322,7 +328,8 @@ export function createAppSettings(deps: AppSettingsDeps) {
       if (body.action === "get") {
         const entry = typeof body.id === "string" ? byId.get(body.id) : undefined;
         if (!entry) return refuse(404, `No setting with id ${JSON.stringify(body.id ?? null)}. Use action find first.`);
-        return reply(200, { text: JSON.stringify({ ...describe(entry, shows(turn)), help: entry.help, ...("allowed" in entry ? { allowed: entry.allowed } : {}),
+        const read = entry.readLater && shows(turn) ? { value: await entry.readLater() } : {};
+        return reply(200, { text: JSON.stringify({ ...describe(entry, shows(turn)), ...read, help: entry.help, ...("allowed" in entry ? { allowed: entry.allowed } : {}),
           change: entry.tier === "owner-only" ? `only the person, in ${placePath(entry.where)}` : entry.tier === "secret" ? "set with no value opens a secure card" : "set applies at once, with Undo on the card" }) });
       }
       if (body.action === "set") return set(turn, body);
@@ -345,7 +352,8 @@ export function createAppSettings(deps: AppSettingsDeps) {
       const change = undoable.get(args.requestId);
       if (!change || current.answered !== "allow") return { claimed: true, state: "invalid", error: "This change can't be undone here.", status: 409 };
       // Their own change on their own bots is theirs to undo while the bots still are (checked at the write).
-      const theirs = change.as?.ownOnly && args.person === change.as.person;
+      // The agents' internet access is never theirs by having asked: it takes the permission still.
+      const theirs = change.as?.ownOnly && args.person === change.as.person && !NETWORK_SETTINGS.has(change.entry.id);
       if (deps.server && !theirs && !mayUndo(change, args.may)) return { claimed: true, state: "invalid", error: "Undoing this takes a permission you don't have. Nothing changed.", status: 403 };
       const currentTag = change.entry.undoTag ? change.entry.undoTag(change.before) : change.entry.read();
       if (currentTag !== change.after) return { claimed: true, state: "invalid", error: UNDO_STALE, status: 409, stale: true };
@@ -364,7 +372,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
 function mayUndo({ entry, before }: Undoable, may: ((permission: Permission) => boolean) | undefined): boolean {
   const restore = (before as { restore?: unknown } | null | undefined)?.restore;
   const values: unknown[] = Array.isArray(restore) ? restore : [before];
-  return Boolean(may) && ["server.manage" as const, ...values.flatMap((value) => settingNeeds(entry.id, value))].every(may!);
+  return Boolean(may) && [...(NETWORK_SETTINGS.has(entry.id) ? [] : ["server.manage" as const]), ...values.flatMap((value) => settingNeeds(entry.id, value))].every(may!);
 }
 
 /** Why a turn is not the owner's own where one person uses the server. */

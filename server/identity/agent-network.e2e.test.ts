@@ -1,5 +1,5 @@
 // The agents' internet access on the real server in server mode (2026-12-14-28): who holds agents.network reads and
-// changes it, every change is a line of the Audit log, a bot's own list is on the wire, and the inherited network
+// changes it, every change is a line of the Audit log, a bot's own list is read by who may change it and is not in the bot's contract, and the inherited network
 // connectors answer nobody.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -35,13 +35,15 @@ describe("the agents' internet access of a server", () => {
     expect((await audit()).find((line) => line.event === "agents.network-changed")?.details).toMatchObject({ scope: "server", mode: "allowlist", added: "api.example.com" });
   });
 
-  it("takes a bot's own list, shows it with the bot and records the change", async () => {
+  it("takes a bot's own list, keeps it out of the bot's contract and records the change", async () => {
     const made = await server.answer("POST", "/api/bots", owner, {}, { name: "Scout" });
     const id = (made.body as { bot: { id: string } }).bot.id;
     const patched = await server.answer("PATCH", `/api/bots/${id}`, owner, {}, { networkAllow: ["api.example.com"] });
     expect(patched.status, JSON.stringify(patched.body)).toBe(200);
     const bots = (await server.answer("GET", "/api/bots", owner)).body as { bots: { id: string; networkAllow?: string[] }[] };
-    expect(bots.bots.find((bot) => bot.id === id)?.networkAllow).toEqual(["api.example.com"]);
+    expect(bots.bots.find((bot) => bot.id === id)).toBeDefined();
+    expect(JSON.stringify([bots, patched.body])).not.toContain("networkAllow");
+    expect((await server.answer("GET", `/api/bots/${id}/network`, owner)).body).toEqual({ networkAllow: ["api.example.com"] });
     expect((await audit()).find((line) => line.details.scope === "bot")?.details).toMatchObject({ bot: "Scout", added: "api.example.com" });
   });
 
@@ -53,6 +55,9 @@ describe("the agents' internet access of a server", () => {
     expect((await server.answer("PATCH", `/api/bots/${id}`, keeper, {}, { networkAllow: ["api.example.com"], name: "Mine" })).status).toBe(403);
     const patched = await server.answer("PATCH", `/api/bots/${id}`, keeper, {}, { networkAllow: ["api.example.com"] });
     expect(patched.status, JSON.stringify(patched.body)).toBe(200);
+    expect((await server.answer("GET", `/api/bots/${id}/network`, keeper)).body).toEqual({ networkAllow: ["api.example.com"] });
+    // Who sees the bot and may not change it reads nothing of the list.
+    expect((await server.answer("GET", `/api/bots/${id}/network`, manager)).status).toBe(403);
   });
 
   it("answers nobody on the inherited network connectors, the owner neither", async () => {

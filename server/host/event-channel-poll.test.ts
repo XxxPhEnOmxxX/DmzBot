@@ -9,7 +9,11 @@ import type { Channel } from "../event-channels/channels.ts";
 import type { AutomationPause } from "../../shared/routines.ts";
 import { openEventChannels } from "../event-channels/store.ts";
 import type { ScriptTools } from "../routine-script.ts";
-import { createChannelPolls } from "./event-channel-poll.ts";
+import { createServer } from "node:http";
+import { setReleaseSource, type InternalAddress } from "../internal-addresses.ts";
+import { channelPollTools, createChannelPolls } from "./event-channel-poll.ts";
+import { type RoutineScriptHost, routineScriptTools } from "./routine-script-host.ts";
+import { createRoutineScriptTools } from "./routine-script-tools.ts";
 
 type AppCall = Parameters<ScriptTools["app"]>[0];
 const order = (id: number, status = "new") => ({ id, status, assigneeId: null, updatedAt: "2026-12-23T12:00:00Z" });
@@ -302,5 +306,23 @@ describe("a query a person asks for", () => {
     const writes = trying({ kind: "mcp", server: "orders", tool: "delete_order" }, "@body");
     expect(await writes.ask()).toEqual({ is: "failed", why: "only-reads", seen: null });
     expect(writes.one.asked).toEqual([]);
+  });
+});
+
+describe("the lists of released internal addresses", () => {
+  it("open to a channel's polling script what `poll` releases, and never to a routine's script", async () => {
+    let asked = 0;
+    const server = createServer((_req, res) => { asked += 1; res.end("rows"); });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const port = (server.address() as { port: number }).port;
+    const entry: InternalAddress = { use: "poll", scheme: "http", host: "127.0.0.1", port, addresses: ["127.0.0.1"] };
+    setReleaseSource({ entries: () => [entry], ownPort: () => false });
+    onTestFinished(async () => { setReleaseSource(null); await new Promise((done) => server.close(done)); });
+    // Nothing of the host is touched by a fetch: it opens no turn.
+    const host = {} as RoutineScriptHost, input = { url: `http://127.0.0.1:${port}/`, method: "GET", headers: {}, signal: new AbortController().signal };
+
+    expect(await channelPollTools(host)({ id: "c1", botId: "reader-bot" }).fetch(input)).toMatchObject({ body: "rows" });
+    await expect(createRoutineScriptTools(routineScriptTools(host))({ id: "r1", botId: "reader-bot" }).fetch(input)).rejects.toThrow(/public addresses only/);
+    expect(asked).toBe(1);
   });
 });

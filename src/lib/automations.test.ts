@@ -293,3 +293,18 @@ describe("a routine with a script", () => {
     expect(automationStatus(automation([], { script, enabled: false }), NOW).state).toBe("paused");
   });
 });
+
+// Who manages bots gets another person's automation as its summary, with no instructions or settings (ADR 0027).
+describe("an automation sent as its summary", () => {
+  it("still has its sentence, whatever kind it is", () => {
+    const all = automationsFrom({
+      routines: [routine({ prompt: undefined as unknown as string, contentHidden: true })],
+      webhooks: [webhook({ prompt: undefined as unknown as string, endpointId: undefined as unknown as string, contentHidden: true })],
+      appTriggers: [{ id: "app", name: "Messages", botId: "scout", app: "slack", appName: "Slack", event: "SLACK_CHANNEL_MESSAGE_RECEIVED", eventName: "Message",
+        enabled: true, delivery: "poll", remote: { state: "active" }, received: 0, filtered: 0, runOn: "computer", createdAt: 0, updatedAt: 0, contentHidden: true } as never],
+      runs: [],
+    });
+    expect(all.map((one) => one.instructions)).toEqual(["", "", ""]);
+    for (const one of all) expect(() => automationSentence(one, "Scout")).not.toThrow();
+  });
+});

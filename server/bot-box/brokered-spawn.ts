@@ -56,6 +56,15 @@ export class CredentialRefusedError extends Error {
   }
 }
 
+/** A declared provider's process asked for where no sandbox runs: its key is only ever handed over by the broker. */
+export class SandboxNeededError extends Error {
+  override name = "SandboxNeededError";
+  readonly code = "ESANDBOXNEEDED";
+  constructor() {
+    super("This AI's provider key is only handed over inside the bots' sandbox, which is not running on this server, so the turn was not started. Turn the sandbox on (install bubblewrap, or remove DMZ_BOT_BOX=0), or choose another AI for this bot.");
+  }
+}
+
 export interface BrokeredSpawnContext {
   /** The server's HOME, where the engines keep their sign-ins. */
   home: string;

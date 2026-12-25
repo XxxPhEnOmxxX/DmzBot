@@ -143,7 +143,7 @@ describe("serverModeRefusalOf", () => {
   });
 });
 
-const declaration = { keyEnv: "ACME_API_KEY", header: "authorization", baseUrlEnv: "ACME_BASE_URL", baseUrl: "https://llm.acme.test/v1" };
+const declaration = { keyEnv: "ACME_API_KEY", header: "authorization", baseUrlEnv: "ACME_BASE_URL", baseUrl: "https://llm.acme.test/v1", models: ["m1"] };
 
 describe("an instance with a provider declaration (ADR 0024 §1)", () => {
   const declared = (driver: string, value: unknown = declaration, environment: Record<string, string> = {}, config: Record<string, unknown> = {}) =>
@@ -163,6 +163,14 @@ describe("an instance with a provider declaration (ADR 0024 §1)", () => {
     const { baseUrlEnv: _, ...noEnv } = declaration;
     for (const driver of ["qwenAgent", "hermesAgent", "codex"]) expect(declarationOf(declared(driver, noEnv)), driver).toBe("brokered-key");
     for (const driver of ["customAcp", "kimiAgent"]) expect(declarationOf(declared(driver, noEnv)), driver).toBe("unbrokered-key");
+  });
+
+  it("an engine that lists no models of its own needs them in the declaration", () => {
+    const { models: _, ...none } = declaration;
+    for (const driver of ["qwenAgent", "hermesAgent", "kimiAgent"]) {
+      for (const value of [none, { ...none, models: [] }, { ...none, models: ["has space"] }]) expect(declarationOf(declared(driver, value)), driver).toBe("unbrokered-key");
+    }
+    for (const driver of ["customAcp", "codex"]) expect(declarationOf(declared(driver, none)), driver).toBe("brokered-key");
   });
 
   it("an incomplete or unusable declaration is a key the broker does not cover", () => {

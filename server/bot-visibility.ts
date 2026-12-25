@@ -13,6 +13,7 @@ import type { BotVisibility } from "../shared/wire.ts";
 import { audienceIncludes, audienceSubject, BOT_MANAGERS_KEY, memberAudience, type Audience } from "./audience.ts";
 import { mainThread } from "./main-thread.ts";
 import { respondsForBot } from "./bot-responsibility.ts";
+import { automationSummary } from "./automation-summary.ts";
 import { automationView, type AutomationView } from "./automation-view.ts";
 
 export type { BotVisibility };
@@ -477,8 +478,13 @@ export class VisibleSet {
 
   /** Whether a webhook or app trigger is in this person's lists. */
   automationShown(item: RoutineRef): boolean {
+    return this.automationLevel(item) !== "none";
+  }
+
+  /** Whether its mandate and follow-up reach this person, which still carry content. */
+  // ponytail: as before the summary (whole, or bots.manage); 13-10 F6 makes the follow-up answer each level.
+  followedUp(item: RoutineRef): boolean {
     const level = this.automationLevel(item);
-    // ponytail: the lists still send content, so answering for a group alone shows nothing until they send the summary (13-10 F2).
     return level === "full" || (level === "summary" && this.viewer.kind === "member" && this.viewer.manages === true);
   }
 
@@ -886,6 +892,7 @@ export function webhookVisible(value: RoutineRef, visible: Pick<VisibleSet, "eve
 /** A webhook or app trigger as one person is sent it: when someone else made it, without what went wrong or came in,
  * and without the id of a conversation they may not read. The same object when it is theirs. */
 export function automationForViewer<T extends RoutineRef>(item: T, visible: VisibleSet): T {
+  if (summarized(item, visible)) return automationSummary(item);
   if (!visible.anothersRoutine(item)) return item;
   const shown = { ...item } as Record<string, unknown> & { problem?: { text?: string }; remote?: { error?: string } };
   delete shown.verificationSample;
@@ -893,6 +900,16 @@ export function automationForViewer<T extends RoutineRef>(item: T, visible: Visi
   if (shown.remote?.error !== undefined) { const { error: _error, ...remote } = shown.remote; shown.remote = remote; }
   for (const key of ["sourceThreadId", "preferredThreadId", "lastReportedThreadId"] as const) if (typeof shown[key] === "string" && visible.hides(shown[key] as string)) delete shown[key];
   return shown as T;
+}
+
+/** Whoever doesn't see one whole gets its summary. A room's is whole or nothing, and its callers ask for the room. */
+function summarized(item: RoutineRef, visible: VisibleSet): boolean {
+  return !item.groupId && visible.automationLevel(item) !== "full";
+}
+
+/** Seen whole, for what carries content past the lists: an export, the history of its ticks. */
+export function routineWhole(value: RoutineRef, visible: VisibleSet): boolean {
+  return routineVisible(value, visible) && (visible.everything || visible.automationLevel(value) === "full");
 }
 
 export function routineVisible(value: RoutineRef, visible: VisibleSet): boolean {
@@ -909,6 +926,7 @@ const AUTHORS_ONLY = ["checkTrouble", "scriptRun"] as const;
  * routine opened for its results), and, when someone else made it, without its error text. The same object when nothing
  * is left out. */
 export function routineForViewer<T extends RoutineRef & { checkTrouble?: unknown; scriptRun?: unknown }>(routine: T, visible: VisibleSet): T {
+  if (summarized(routine, visible)) return automationSummary(routine);
   const theirs = visible.anothersRoutine(routine) ? AUTHORS_ONLY.filter((key) => routine[key] !== undefined) : [];
   if (!visible.filtersThreads && !theirs.length) return routine;
   const hidden = [...theirs, ...(["sourceThreadId", "resultsThreadId"] as const).filter((key) => typeof routine[key] === "string" && visible.hides(routine[key] as string))];
