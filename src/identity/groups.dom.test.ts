@@ -530,6 +530,7 @@ describe("the group's room", () => {
     serve(view({}, { room: true }), [{ match: "/api/groups/default", method: "POST", body: { group: room, created: true } }]);
     await mount();
     await open("Sul");
+    expect(host.textContent).toContain("Whoever joins the group later reads the whole history of its room.");
     await click(buttonText(host, "Open room"));
     expect(writes()).toEqual([expect.objectContaining({ path: "/api/groups/default", body: { kind: "unit", unitId: "u1" } })]);
     expect(dispatch.mock.calls.map(([action]) => action)).toEqual([{ type: "groupPatched", group: room }, { type: "select", id: "r1" }]);

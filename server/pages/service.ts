@@ -62,7 +62,7 @@ export function createPublishedPages(options: {
       (pageRow(threadId, messageId) && apps.store.patchMessage(threadId, messageId, { publishedPage }) ? messageId : null),
   } : undefined;
   return {
-    store, files, publisher, publicLinks, internal: createPagesInternalRoutes(publisher, publicLinks, options.mandates),
+    store, files, publisher, publicLinks, internal: createPagesInternalRoutes(publisher, publicLinks, options.mandates, (pageId) => store.get(pageId)),
     routes: createPublishedPageRoutes(publisher, appPages, {
       servePage: links.servePage, openUrl: links.openUrl, ownerOnly: (pageId) => store.get(pageId)?.visibility === "owner", publishedBy: (pageId) => store.get(pageId)?.person, ...(options.sessionLive ? { sessionLive: options.sessionLive } : {}) }),
     /** Ahead of the sign-in gate: the public links' door, then an owner-only page's own cookie and token folders. */

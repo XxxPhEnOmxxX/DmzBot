@@ -47,7 +47,7 @@ beforeEach(() => {
   gains = () => [];
   under = () => [];
   const org = createOrg(identity.db);
-  host = createOrgHost({ contexts: createUnitContexts(join(dir, "unit-contexts.json")), defaults: createUnitDefaults(join(dir, "unit-defaults.json")), org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botUnit: () => undefined, gains: (botId, from, to) => gains(botId, from, to), gainsUnder: (unit, parent) => under(unit, parent), reach: createUnitReach(join(dir, "unit-reach.json")), botsIn: (unit) => bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unit).length, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
+  host = createOrgHost({ contexts: createUnitContexts(join(dir, "unit-contexts.json")), defaults: createUnitDefaults(join(dir, "unit-defaults.json")), org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botUnit: (id) => (staged.has(id) ? staged.get(id) ?? undefined : bots.find((one) => one.id === id)?.unitId), gains: (botId, from, to) => gains(botId, from, to), gainsUnder: (unit, parent) => under(unit, parent), reach: createUnitReach(join(dir, "unit-reach.json")), botsIn: (unit) => bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unit).length, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
   const store = {
     messagesFor: () => messages,
     appendMessage: (_threadId: string, message: Partial<Message>) => { const made = { id: `m${messages.length}`, ...message } as Message; messages.push(made); return made; },
@@ -238,6 +238,64 @@ describe("a bot's group", () => {
     expect(caixa().unitId).toBe(sul);
     submit(boss, [move("none"), { op: "archive_group", group: "Sul" }]);
     expect(caixa().unitId).toBe(sul);
+  });
+});
+
+describe("a group's coordinator, set by a bot", () => {
+  const coordinate = (bot: string, group = "Sul") => ({ op: "set_coordinator", group, bot });
+  const setUp = () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test"), caio = person("caio@x.test");
+    const sul = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, sul, gina.id, "responsible");
+    host.setPerson(boss.key, sul, caio.id, "member");
+    bots[0]!.unitId = sul;
+    return { boss, gina, caio, sul, is: () => host.view(boss.key).units.find((unit) => unit.id === sul)!.coordinatorId ?? null };
+  };
+
+  it("waits for the person's yes, since it widens whom the bot reaches", () => {
+    const { gina, is } = setUp();
+    const asked = submit(gina, [coordinate("Caixa")]);
+    expect(asked).toMatchObject({ applied: false, state: "pending" });
+    expect(card().subtitle).toContain("Caixa");
+    expect(is()).toBeNull();
+    requests.respond({ threadId: "t1", requestId: asked.requestId, behavior: "allow", person: gina.key });
+    expect(is()).toBe("till");
+  });
+
+  it("names the bot on the card and what it reaches under the installation's setting", () => {
+    const { boss, gina } = setUp();
+    const asked = () => { submit(gina, [coordinate("Caixa")]); return card().subtitle!; };
+    expect(asked()).toContain('Caixa now coordinates "Sul".');
+    expect(asked()).toContain("Caixa will reach the bots of this group and of the groups below it, and the coordinators of the other groups.");
+    host.setReach(boss.key, "closed");
+    expect(asked()).toContain("Caixa will reach the bots of this group and of the groups below it, and no other group.");
+    host.setReach(boss.key, "open");
+    expect(asked()).toContain("Every group's bots already reach each other on this installation");
+  });
+
+  it("takes it away at once, and Undo gives it back", () => {
+    const { gina, sul, is } = setUp();
+    host.setCoordinator(gina.key, sul, "till");
+    expect(submit(gina, [coordinate("none")])).toMatchObject({ applied: true });
+    expect(is()).toBeNull();
+    expect(requests.undo({ threadId: "t1", requestId: card().requestId!, person: gina.key })).toMatchObject({ state: "undone" });
+    expect(is()).toBe("till");
+  });
+
+  it("takes a bot put in the group by the same plan", () => {
+    const { boss, is } = setUp();
+    bots[0]!.unitId = undefined;
+    const asked = submit(boss, [{ op: "move_bot", bot: "Caixa", group: "Sul" }, coordinate("Caixa")]);
+    requests.respond({ threadId: "t1", requestId: asked.requestId, behavior: "allow", person: boss.key });
+    expect(is()).toBe("till");
+  });
+
+  it("refuses who does not manage the group, a bot outside it and one that is not there", () => {
+    const { gina, caio } = setUp();
+    expect(() => submit(caio, [coordinate("Caixa")])).toThrow(/do not manage/);
+    expect(() => submit(gina, [coordinate("Cofre")])).toThrow(/not in the group/);
+    expect(() => submit(gina, [coordinate("Nada")])).toThrow(/no such bot/);
+    expect(messages).toEqual([]);
   });
 });
 
