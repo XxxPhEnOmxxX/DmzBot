@@ -690,6 +690,48 @@ describe("cancellation", () => {
   });
 });
 
+describe("closing before a database is removed", () => {
+  it("deletes nothing when the database will not close, and holds no hold afterwards", async () => {
+    const e = engine();
+    const db = await e.forBot("unclosable");
+    await db.run("CREATE TABLE t AS SELECT 1 AS x", bot);
+    const open = await (db as unknown as { state: Promise<{ instance: { closeSync(): void } }> }).state;
+    const close = open.instance.closeSync.bind(open.instance);
+    open.instance.closeSync = () => { throw new Error("still busy"); };
+    const file = join(root, "bots", "unclosable", "data.duckdb");
+    await expect(e.deleteBot("unclosable")).rejects.toThrow(/did not close/);
+    expect(existsSync(file)).toBe(true);
+    let ran = false;
+    expect(await e.withClosed("unclosable", async () => { ran = true; })).toBe(false);
+    expect(ran).toBe(false);
+    open.instance.closeSync = close;
+    await e.deleteBot("unclosable");
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it("refuses to open the database again while the work runs, and an old handle for good", async () => {
+    const e = engine();
+    const db = await e.forBot("barred");
+    await db.run("CREATE TABLE t AS SELECT 1 AS x", bot);
+    let during: string | undefined, old: string | undefined;
+    expect(await e.withClosed("barred", async () => {
+      during = (await failure(e.forBot("barred"))).error.code;
+      old = (await failure(db.run("SELECT 1", bot))).error.code;
+    })).toBe(true);
+    expect([during, old]).toEqual(["engine_busy", "engine_busy"]);
+    expect((await failure(db.run("SELECT 1", bot))).error.code).toBe("engine_busy");
+    expect((await (await e.forBot("barred")).run("SELECT 2", bot)).rows).toEqual([[2]]);
+  });
+
+  it("opens the database again when the work failed", async () => {
+    const e = engine();
+    const db = await e.forBot("kept-after-failure");
+    await db.run("CREATE TABLE t AS SELECT 1 AS x", bot);
+    await expect(e.withClosed("kept-after-failure", async () => { throw new Error("disk"); })).rejects.toThrow("disk");
+    expect((await db.run("SELECT x FROM t", bot)).rows).toEqual([[1]]);
+  });
+});
+
 describe("lifecycle", () => {
   it("closes an idle database and reopens it on the next use with its data intact", async () => {
     const e = engine({ idleMs: 250 });

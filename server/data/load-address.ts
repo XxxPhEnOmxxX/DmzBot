@@ -27,11 +27,10 @@ export interface LoadNetwork extends SafeFetchOptions {
 
 const refusal = (message: string): DataFailure => new DataFailure({ code: "source_unsupported", message: `data_load reaches public addresses only${message}` });
 
-function internal(host: string, network: LoadNetwork | undefined, type?: "mysql"): DataFailure {
+function internal(host: string, network: LoadNetwork | undefined): DataFailure {
   network?.refused?.();
   const way = !network?.internal ? "This conversation never reaches internal addresses."
-    : type === "mysql" ? "Internal MySQL servers are not supported yet, even when released."
-      : "An administrator can release that exact address for data sources, and a load reaches it then.";
+    : "An administrator can release that exact address for data sources, and a load reaches it then.";
   return refusal(`, and ${host} is on this computer, its network or a cloud's own service. ${way}`);
 }
 
@@ -47,12 +46,12 @@ const releasedUrl = (network: LoadNetwork | undefined, url: URL, addresses: read
 };
 
 /** Every address the host has, once all of them are public or `release` opens them. */
-async function allowedAddresses(host: string, network: LoadNetwork | undefined, release: (addresses: readonly ResolvedAddress[]) => boolean, type?: "mysql"): Promise<ResolvedAddress[]> {
+async function allowedAddresses(host: string, network: LoadNetwork | undefined, release: (addresses: readonly ResolvedAddress[]) => boolean): Promise<ResolvedAddress[]> {
   const name = host.replace(/^\[|\]$/gu, "");
   const literal = isIP(name);
   const addresses = literal ? [{ address: name, family: literal }] : await (network?.resolve ?? resolveName)(name);
   if (!addresses.length) throw new DataFailure({ code: "source_not_found", message: `${name} could not be found.` });
-  if (addresses.some(({ address }) => (network?.isBlocked ?? isFixedBlock)(address)) && !release(addresses)) throw internal(name, network, type);
+  if (addresses.some(({ address }) => (network?.isBlocked ?? isFixedBlock)(address)) && !release(addresses)) throw internal(name, network);
   return addresses;
 }
 
@@ -62,14 +61,33 @@ const DATABASE_PARAMETERS = {
   mysql: ["ssl-mode", "compression"],
 };
 
+/** Security: all a released MySQL address may say besides its server, each at most once and written exactly so, since
+ * the extension decodes the values it reads. No ssl-mode=verify_identity: the connection names the IP, not the host. */
+const RELEASED_MYSQL: Record<string, readonly string[]> = {
+  "ssl-mode": ["disabled", "preferred", "required", "verify_ca"],
+  compression: ["disabled", "preferred", "required"],
+};
+
+function checkReleasedMysql(query: string | undefined): void {
+  const pairs = query?.split("&") ?? [];
+  const seen = new Set<string>();
+  for (const pair of pairs) {
+    const [name, value] = pair.split("=") as [string, string];
+    if (seen.has(name) || !RELEASED_MYSQL[name]?.includes(value)) {
+      throw refusal(", and a released internal MySQL server is reached by its IP address, so its certificate's name cannot be checked. Use ssl-mode=disabled, preferred, required or ssl-mode=verify_ca, and compression=disabled, preferred or required, each once.");
+    }
+    seen.add(name);
+  }
+}
+
 /** Security: DuckDB's extensions parse the address with their own readers, which differ from URL's on `#`, a second `@`
  * and the like. Only this grammar, which all of them read alike, goes through. */
 const PART = "[^:@/?#=&\\s]*";
-const DATABASE_URL = new RegExp(`^(postgres|postgresql|mysql)://(?:${PART}(?::${PART})?@)?([A-Za-z0-9._-]+|\\[[0-9A-Fa-f:.]+\\])(?::(\\d{1,5}))?(?:/${PART})?(?:\\?(${PART}=${PART}(?:&${PART}=${PART})*))?$`);
+const DATABASE_URL = new RegExp(`^(postgres|postgresql|mysql)://(?:${PART}(?::${PART})?@)?([A-Za-z0-9._-]+|\\[[0-9A-Fa-f:.]+\\])(?::(\\d{1,5}))?(?:/${PART})?(?:\\?(${PART}=${PART}(?:&${PART}=${PART})*))?$`, "d");
 
 /** The connection string DuckDB gets. Postgres takes the checked address beside the name, which TLS still verifies.
- * MySQL has no such field, and putting the address in the name's place would break TLS identity checks, so its name is
- * resolved again when it connects: a name that changes its answer in between is not caught. */
+ * MySQL has no such field: a released internal server is named by the checked IP in the name's place. A public MySQL
+ * keeps its name, for TLS identity checks, so a name that changes its answer before it connects is not caught. */
 async function checkedDatabase(type: "postgres" | "mysql", connection: string, network?: LoadNetwork): Promise<string> {
   const read = DATABASE_URL.exec(connection);
   if (!read || (read[1] === "mysql") !== (type === "mysql")) {
@@ -79,10 +97,14 @@ async function checkedDatabase(type: "postgres" | "mysql", connection: string, n
   const [, , host, port, query] = read;
   const allowed = DATABASE_PARAMETERS[type];
   if (query?.split("&").some((pair) => !allowed.includes(pair.split("=")[0]!))) throw refusal(`, and a database address takes only these parameters: ${allowed.join(", ")}.`);
-  // MySQL cannot be held to a saved address, so none of its internal servers is opened.
-  const release = (addresses: readonly ResolvedAddress[]) => type === "postgres" && releasedForData(network, type, host!, Number(port ?? 5432), addresses);
-  const [first] = await allowedAddresses(host!, network, release, type === "mysql" ? type : undefined);
-  return type === "postgres" ? `${connection}${query === undefined ? "?" : "&"}hostaddr=${first!.address}` : connection;
+  let opened = false;
+  const release = (addresses: readonly ResolvedAddress[]) => (opened = releasedForData(network, type, host!, Number(port ?? (type === "mysql" ? 3306 : 5432)), addresses));
+  const [first] = await allowedAddresses(host!, network, release);
+  if (type === "postgres") return `${connection}${query === undefined ? "?" : "&"}hostaddr=${first!.address}`;
+  if (!opened) return connection;
+  checkReleasedMysql(query);
+  const [start, end] = read.indices![2]!;
+  return `${connection.slice(0, start)}${first!.family === 6 ? `[${first!.address}]` : first!.address}${connection.slice(end)}`;
 }
 
 const AZURE_HOSTS = /\.(blob|dfs)\.core\.(windows\.net|chinacloudapi\.cn|usgovcloudapi\.net)$/iu;

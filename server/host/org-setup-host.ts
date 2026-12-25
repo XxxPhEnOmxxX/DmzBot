@@ -59,11 +59,17 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   const staged = new Map<string, string | null>();
   const place = (botId: string, at: { unitId: string | null; subgroups: boolean }) =>
     deps.store().patchBot(botId, { unitId: at.unitId ?? undefined, unitSubgroups: at.subgroups || undefined });
+  const holdsEveryBot = (person: string) => deps.identity.people.permissionsOf(person)?.has("bots.manage") === true;
   const host = createOrgHost({
     org: deps.identity.org,
     manages: deps.identity.manages,
     people: deps.identity.people,
     botsIn: (unitId) => deps.store().bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unitId).length,
+    movable: (person) => {
+      const every = holdsEveryBot(person);
+      return deps.store().bots.filter((bot) => !bot.defaultBot && (every || (bot.unitId && deps.identity.manages.managesUnit(person, bot.unitId))))
+        .map((bot) => ({ id: bot.id, name: bot.name, unitId: bot.unitId ?? null, ...(bot.unitSubgroups ? { subgroups: true as const } : {}) }));
+    },
     log: deps.log,
     tell: (person, { name }) => {
       const language = deps.language(person);
@@ -79,7 +85,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     bots: {
       all: () => deps.store().bots,
       may: (person, botId, from, to) => {
-        const everyBot = deps.identity.people.permissionsOf(person)?.has("bots.manage") === true;
+        const everyBot = holdsEveryBot(person);
         const managesUnit = (unit: string) => deps.identity.manages.managesUnit(person, unit);
         return mayMoveBot({ everyBot, managesBot: everyBot || respondsForBot(person, botId), managesUnit }, from, to);
       },

@@ -5,7 +5,7 @@
 import type { ActionClass } from "../shared/action-class.ts";
 import type { TurnRef } from "../shared/mandate.ts";
 import { classOf, type ClassOfCall } from "./action-class.ts";
-import { HELD_ROUTES, type HeldActionsDeps } from "./host/held-actions.ts";
+import { describesCall, HELD_ROUTES, type HeldActionsDeps } from "./host/held-actions.ts";
 import type { MandateHost } from "./host/mandate.ts";
 
 export type GateCall = Pick<ClassOfCall, "tool" | "server" | "args">;
@@ -27,6 +27,9 @@ const OWN_TOOLS: Readonly<Record<string, string>> = {
   "/api/internal/agent-links": "agent_link",
   "/api/internal/trigger-requests": "trigger",
 };
+
+/** Whether the door looks at a call of this route. Only then may its body be read first (held-actions.ts describesCall). */
+export const describesDoor = (path: string): boolean => describesCall(path) || Object.hasOwn(OWN_TOOLS, path);
 
 type Body = Record<string, unknown>;
 const imports = (body: Body): boolean => body.action === "import" || (Array.isArray(body.skills) && body.skills.some((one) => (one as Body | null)?.action === "import"));

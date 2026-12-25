@@ -1,6 +1,6 @@
 // The groups as the other contexts use them: every question is asked by a person's key, and what identity.db does not know
 // (how many bots a group holds) comes in from outside. The rules of the structure itself are server/identity/org.ts.
-import type { OrgRole, OrgUnitView, OrgView } from "../../shared/org.ts";
+import type { OrgBot, OrgRole, OrgUnitView, OrgView } from "../../shared/org.ts";
 import type { createManages } from "../identity/manages.ts";
 import { OrgError, type Org, type Unit, type UnitInput } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
@@ -12,6 +12,8 @@ export interface OrgHostDeps {
   people: PeopleDirectory;
   /** Bots live in the bot registry, outside identity.db. */
   botsIn(unitId: string): number;
+  /** The bots this person may move between groups. */
+  movable?(person: string): OrgBot[];
   log: AutomationLog;
   /** The notice to one person who can fix a group left with no responsible. */
   tell(person: string, news: { unit: string; name: string }): void;
@@ -53,7 +55,7 @@ export function createOrgHost(deps: OrgHostDeps) {
     return {
       version: snapshot.version, structure, units,
       ...(structure || units.some((unit) => unit.manages)
-        ? { candidates: people.active().map(({ id, name, email }) => ({ id, name, email })) } : {}),
+        ? { candidates: people.active().map(({ id, name, email }) => ({ id, name, email })), movable: deps.movable?.(key) ?? [] } : {}),
     };
   }
 

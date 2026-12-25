@@ -1,4 +1,6 @@
-import { decodeRoutedCodexConfig, managedCodexArgs, endpointCodexArgs, type CodexEndpointConfig } from "./codex-endpoint-config.ts";
+import { assertCompanyTurn, decodeRoutedCodexConfig, type CodexEndpointConfig } from "./codex-endpoint-config.ts";
+import { codexEnvironment, codexRouteOf, declaredCodexConfig, type CodexLaunchRoute } from "./codex-declared.ts";
+import type { ProviderDeclaration } from "../../shared/provider-credential.ts";
 export { managedCodexArgs, endpointCodexArgs } from "./codex-endpoint-config.ts";
 import { codexActionFailure } from "./codex-action-notice.ts"; import { gitCarriesSignIn } from "../github/git-access.ts";
 import { CODEX_PLAN_TOOL_ARGS, codexToolSurfaceArgs } from "./codex-tool-surface.ts";
@@ -23,7 +25,7 @@ import { chatgptPlanCodexArgs, PLAN_TOKEN_BRIDGE_ENV, planTokenRenewal, startPla
 export { chatgptPlanCodexArgs } from "./codex-plan-token.ts";
 import { boxAudienceKey, captureCliTree, describeSpawnFailure, killCliTree, spawnCli, waitForExit } from "../procs.ts";
 import { cliVersionProbe } from "../cli-version-probe.ts";
-import { codexLaunch, codexLaunchesStarting, codexLaunchSlot, codexRpcTimeoutMs, keepStopping, RELAUNCH_EXIT_WAIT_MS, spawnHoldingSlot, tryCodexLaunchSlot } from "./codex-process.ts";
+import { codexLaunch, codexLaunchesStarting, codexLaunchRefusal, codexLaunchSlot, codexRpcTimeoutMs, keepStopping, RELAUNCH_EXIT_WAIT_MS, spawnHoldingSlot, tryCodexLaunchSlot } from "./codex-process.ts";
 import { perTurnCustomMcp } from "../mcp-registry.ts";
 
 import type {
@@ -80,6 +82,7 @@ export interface CodexConfig {
   authMode?: "chatgpt-plan";
   managed?: CodexEndpointConfig;
   endpoint?: CodexEndpointConfig;
+  declaration?: ProviderDeclaration;
 }
 
 function decodeConfig(raw: unknown): CodexConfig {
@@ -93,6 +96,7 @@ function decodeConfig(raw: unknown): CodexConfig {
     ...(o.authMode === "chatgpt-plan" ? { authMode: "chatgpt-plan" as const } : {}),
     ...(o.endpoint ? { endpoint: decodeRoutedCodexConfig(o.endpoint as object, "Direct API") } : {}),
     ...(o.managed && typeof o.managed === "object" ? { managed: decodeRoutedCodexConfig(o.managed) } : {}),
+    ...(o.declaration !== undefined && !o.endpoint && !o.managed && !o.authMode ? declaredCodexConfig(o.declaration) : {}),
   };
 }
 
@@ -211,8 +215,12 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
   decodeConfig,
   defaultConfig: () => decodeConfig({}),
 
-  async create(input: DriverCreateInput<CodexConfig>): Promise<ProviderInstance> {
-    const { instanceId, config } = input;
+  async create(given: DriverCreateInput<CodexConfig>): Promise<ProviderInstance> {
+    const { instanceId, config } = given;
+    const input = { ...given, environment: codexEnvironment(instanceId, config, given.environment) };
+    const ownRoute = codexRouteOf(instanceId, config, input.environment);
+    const endpointNotReady = config.declaration ? "No key is saved for this provider. Add it in Settings → AI → Providers."
+      : "Direct API key or isolated Codex home is missing. Edit the endpoint in Settings.";
     const routed = config.endpoint ?? config.managed;
     const routedProvider = config.endpoint ? "dmzbot_endpoint" : "dmzbot_company";
     // Where the browser sign-in cannot call back, an added ChatGPT account is Codex's own login in a Codex home of its own.
@@ -236,6 +244,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         env.CODEX_HOME = input.environment.CODEX_HOME;
       }
       if (plan || deviceHome) { env.CODEX_HOME = join(planDirectory, "codex"); delete env.CODEX_SQLITE_HOME; }
+      ownRoute?.clearKey(env);
       return env;
     };
     // The person's Codex setup is linked in, its login stays its own; Codex refuses a CODEX_HOME that does not exist.
@@ -372,23 +381,11 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       prepareDeviceHome();
       if (config.endpoint) {
         if (!turn.model || !config.endpoint.models.includes(turn.model)) throw new Error("Select a model configured for this direct API endpoint.");
-        if (!input.environment.DMZBOT_CODEX_API_KEY || !input.environment.CODEX_HOME) throw new Error("Direct API key or isolated Codex home is missing. Edit the endpoint in Settings.");
+        ownRoute!.assertRunnable();
+        if (!ownRoute!.hasKey() || !input.environment.CODEX_HOME) throw new Error(endpointNotReady);
         mkdirSync(input.environment.CODEX_HOME, { recursive: true, mode: 0o700 });
       }
-      if (config.managed) {
-        if (!turn.model) {
-          throw new Error("Company model access is unavailable: no model is selected. Reconnect your organization; personal billing will not be used.");
-        }
-        if (!config.managed.models.includes(turn.model)) {
-          throw new Error("Company model access is unavailable: " + turn.model + " is not approved for your organization. Reconnect your organization; personal billing will not be used.");
-        }
-        if (!input.environment.DMZBOT_COMPANY_API_KEY) {
-          throw new Error("Company model access is unavailable: DMZBOT_COMPANY_API_KEY is missing. Reconnect your organization; personal billing will not be used.");
-        }
-        if (!input.environment.CODEX_HOME) {
-          throw new Error("Company model access is unavailable: CODEX_HOME is missing. Reconnect your organization; personal billing will not be used.");
-        }
-      }
+      if (config.managed) assertCompanyTurn(config.managed, turn.model, input.environment);
       // Interrupt state belongs to this turn so activity on other threads cannot cancel or revive its retry.
       let stopRequested = false;
       let promptSubmitted = false;
@@ -414,7 +411,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         return { turnId };
       }
       const retryScale = Number(process.env.FAKE_CODEX_RETRY_SCALE ?? "1"), ownScreen = new Set<string>();
-      let announced = false;
+      let announced = false, watched = false;
       const waitForLaunchSlot = async (attempt: number) => {
         const waiting: Turn = { stop: async () => { stopRequested = true; stopSignal.abort(); return true; }, turnId, asks: new Map() };
         active.set(threadId, waiting);
@@ -430,11 +427,19 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         }
         return null;
       };
+      // A launch that throws before this turn has a process to watch, such as a sandbox refusal, still ends the turn.
+      const launchFailed = (attempt: number) => (error: unknown) => {
+        authBridge?.close();
+        if (watched) return;
+        if (active.get(threadId)?.turnId === turnId) active.delete(threadId);
+        for (const event of codexLaunchRefusal(error, attempt === 0 && !announced, !promptSubmitted)) emit({ ...base(threadId, turnId), ...event } as RuntimeEvent);
+      };
       const launchAttempt = async (attempt: number): Promise<void> => {
         const env = childEnv();
         const launchedLogin = chatgptTurn ? storedCodexLogin(env) : null; if (ownLogin) keepChatsOutOfCodexHistory(env, instanceId);
         if (authBridge) Object.assign(env, authBridge.env); else if (planToken) env.DMZBOT_CHATGPT_TOKEN = planToken;
-        const appServerArgs = ["app-server", ...(plan ? chatgptPlanCodexArgs(!!authBridge) : config.endpoint ? endpointCodexArgs(config.endpoint) : config.managed ? managedCodexArgs(config.managed) : codexSelectedProviderArgs(env, turn.model)), ...codexToolSurfaceArgs(), ...CODEX_PLAN_TOOL_ARGS,
+        const launched = ownRoute?.launch();
+        const appServerArgs = ["app-server", ...(plan ? chatgptPlanCodexArgs(!!authBridge) : launched ? launched.args : codexSelectedProviderArgs(env, turn.model)), ...codexToolSurfaceArgs(), ...CODEX_PLAN_TOOL_ARGS,
           // Native shell snapshots can restore variables the shell policy removed.
           ...(turn.toolScope === undefined && !authBridge ? [] : ["-c", "features.shell_snapshot=false"]),
           // A guest-driven turn: no shell, no file reads (-c wins over config files).
@@ -512,7 +517,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         const mountedEnv = [...mountedNames].filter((name) => env[name] !== undefined && !SHELL_ESSENTIALS.has(name) && !name.startsWith("LC_")
           && (name === "ELECTRON_RUN_AS_NODE" || boxAdmitted.has(name) || baseEnv.get(name) !== env[name]));
         const privateEnv = [...new Set([
-          ...(config.endpoint ? ["DMZBOT_CODEX_API_KEY"] : []),
+          ...(config.endpoint ? [ownRoute!.keyEnv] : []),
           ...(turn.toolScope !== undefined ? ["DMZ_GATE_CONFIG_*"] : []),
           ...PRIVATE_ENV_FAMILIES.filter((family) => mountedEnv.some((name) => name.startsWith(family))).map((family) => `${family}*`),
           ...mountedEnv.filter((name) => !PRIVATE_ENV_FAMILIES.some((family) => name.startsWith(family))).sort(),
@@ -537,7 +542,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         const connection = reused?.connection ?? new CodexConnection(spawnHoldingSlot(releaseSlot, () => spawnCli(...codexLaunch(config.cli, appServerArgs), {
           cwd: turn.cwd ?? homedir(),
           env,
-          stdio: ["pipe", "pipe", "pipe"], box: { ...customBox.box, engine: DRIVER_KIND, ...(authBridge ? { rw: [authBridge.socketPath] } : {}) },
+          stdio: ["pipe", "pipe", "pipe"], box: { ...customBox.box, engine: DRIVER_KIND, declared: launched?.declared, ...(authBridge ? { rw: [authBridge.socketPath] } : {}) },
         }, "bot")));
         const child = connection.child;
 
@@ -676,7 +681,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         const delayMs = quiet ? 0 : computeBackoff(attempt);
         if (quiet) announced = true;
         else emit({ ...base(threadId, turnId), type: "turn.retrying", attempt: ++attempt, delayMs, reason });
-        abandoned = true;
+        abandoned = true; watched = false;
         releaseSlot();
         const exited = child.exitCode !== null || child.signalCode !== null;
         if (!exited && !(await terminate()) && !(await waitForExit(child, RELAUNCH_EXIT_WAIT_MS))) {
@@ -684,7 +689,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           return settle(false, failedStop);
         }
         await interruptibleDelay(Math.max(1, Math.round(delayMs * retryScale)), stopSignal.signal).promise;
-        if (!stopRequested) { try { turnConfigArgs = codexTurnConfigArgs(turn, childEnv()); } catch (error) { emit({ ...base(threadId, turnId), type: "runtime.error", message: error instanceof Error ? error.message : String(error) }); return settle(false, "rpc_error"); } void launchAttempt(attempt).catch(() => authBridge?.close()); }
+        if (!stopRequested) { try { turnConfigArgs = codexTurnConfigArgs(turn, childEnv()); } catch (error) { emit({ ...base(threadId, turnId), type: "runtime.error", message: error instanceof Error ? error.message : String(error) }); return settle(false, "rpc_error"); } void launchAttempt(attempt).catch(launchFailed(attempt)); }
         else await settle(false, "interrupted");
       };
 
@@ -1160,7 +1165,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       };
       connection.attach({ message, error, close });
 
-      active.set(threadId, { stop, turnId, asks, steer: steerActiveTurn, pid: child.pid });
+      active.set(threadId, { stop, turnId, asks, steer: steerActiveTurn, pid: child.pid }); watched = true;
       if (attempt === 0 && !announced) emit({ ...base(threadId, turnId), type: "turn.started" });
 
       try {
@@ -1371,7 +1376,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       }
     };
 
-    void launchAttempt(0).catch(() => authBridge?.close());
+    void launchAttempt(0).catch(launchFailed(0));
     return { turnId };
   };
 
@@ -1384,7 +1389,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
     const warning = planWarning ?? (planAuth && !planRenewal.noteVersion(version) ? "Update Codex to 0.165.0 or newer to renew ChatGPT credentials during a running task." : undefined);
     if (planAuth) return { state: "available", version, chatgptPlan: true, billing: "subscription", ...await planAuth.snapshot(), update: await codexReleaseUpdate(version, config.cli),
       ...(warning ? { warning: { title: "Check ChatGPT connection", message: warning } } : {}) };
-    if (config.endpoint) return { state: "available", version, authenticated: Boolean(input.environment.DMZBOT_CODEX_API_KEY && input.environment.CODEX_HOME), billing: "metered" };
+    if (config.endpoint) return { state: "available", version, authenticated: Boolean(ownRoute!.hasKey() && input.environment.CODEX_HOME), billing: "metered" };
     if (config.managed) return { state: "available", version, authenticated: Boolean(input.environment.DMZBOT_COMPANY_API_KEY && input.environment.CODEX_HOME), billing: "metered" };
     const previousCliVersion = modelsCliVersion;
     modelsCliVersion = version;
@@ -1413,7 +1418,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
     if (disposed) throw new Error("This provider was removed.");
     prepareDeviceHome();
     const env = childEnv();
-    let providerArgs: string[] = [];
+    let providerArgs: string[] = [], declared: CodexLaunchRoute["declared"];
     let authBridge: PlanTokenBridge | null = null;
     if (planAuth) {
       if (planSigningOut) throw new Error("This ChatGPT account is being disconnected.");
@@ -1429,14 +1434,14 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       Object.assign(env, authBridge?.env ?? { DMZBOT_CHATGPT_TOKEN: token });
       providerArgs = chatgptPlanCodexArgs(!!authBridge);
     } else if (config.endpoint) {
-      if (!input.environment.DMZBOT_CODEX_API_KEY || !input.environment.CODEX_HOME) throw new Error("Direct API key or isolated Codex home is missing. Edit the endpoint in Settings.");
+      if (!ownRoute!.hasKey() || !input.environment.CODEX_HOME) throw new Error(endpointNotReady);
       mkdirSync(input.environment.CODEX_HOME, { recursive: true, mode: 0o700 });
-      providerArgs = endpointCodexArgs(config.endpoint);
+      ({ args: providerArgs, declared } = ownRoute!.launch());
     } else if (config.managed) {
       if (!input.environment.DMZBOT_COMPANY_API_KEY || !input.environment.CODEX_HOME) {
         throw new Error("Company model access is unavailable. Reconnect your organization; personal billing will not be used.");
       }
-      providerArgs = managedCodexArgs(config.managed);
+      ({ args: providerArgs, declared } = ownRoute!.launch());
     }
     const route = codexBackgroundRoute(models, smallModelsUsable(), options.fallback, openaiUnreachable);
     if (!route) { authBridge?.close(); throw new Error("Codex lists no model for background calls. Refresh models in Settings → AI → Providers, on Codex."); }
@@ -1447,6 +1452,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         model: selection.model ?? id,
         modelProvider: selection.modelProvider,
         providerArgs: planAuth || routed ? providerArgs : codexBackgroundProviderArgs(env, id),
+        declared,
         describeError: (message) => {
           const route: CodexRoute = planAuth ? "plan" : selection.modelProvider === OFFICIAL_CODEX_PROVIDER ? "own" : "other";
           hidePlanRefusedModel(selection.model ?? id, message, route);

@@ -33,7 +33,7 @@ const ROSTER = [
   { person: ADA, email: "ada@acme.test", role: "member" as const }, { person: CLEO, email: "cleo@acme.test", role: "member" as const },
 ];
 
-function setup(options: { team?: boolean; requester?: Record<string, string>; servers?: Record<string, unknown>; roster?: typeof ROSTER; fullAccess?: (botId: string, threadId: string) => boolean } = {}) {
+function setup(options: { team?: boolean; requester?: Record<string, string>; servers?: Record<string, unknown>; roster?: typeof ROSTER; linkRead?: (threadId: string) => { person: string; apps: Array<"gmail" | "googlecalendar"> } | null; fullAccess?: (botId: string, threadId: string) => boolean } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-team-connections-"));
   const requester = { "ada-chat": ADA, "cleo-chat": CLEO, "room-chat": ADA, "main-chat": ADA, "work-chat": ADA, "ada-work": ADA, "cleo-work": CLEO, ...options.requester };
   const cfg = { mcpServers: options.servers ?? {
@@ -64,6 +64,7 @@ function setup(options: { team?: boolean; requester?: Record<string, string>; se
       return [name, { type: "http", url: server.url, headers: server.headers } as McpServerSpec];
     })),
     isOwnerLive: () => true,
+    ...(options.linkRead ? { linkRead: options.linkRead } : {}),
     ...(options.roster ? { roster: () => options.roster! } : {}),
     ...(options.fullAccess ? { fullAccess: options.fullAccess } : {}),
     composio: composio as never,
@@ -144,6 +145,24 @@ describe("whose connection a turn may use", () => {
 });
 
 describe("apps each person connects", () => {
+  it("mounts only the granting person's bridge in a link's conversation, for the reads released, while the link holds", async () => {
+    let holds = true;
+    const linked = () => (holds ? { person: ADA, apps: ["gmail" as const] } : null);
+    const { host, dataDir, minted, composio } = setup({ requester: { "work-chat": "" }, linkRead: (threadId) => (threadId === "work-chat" ? linked() : null) });
+    adaConnected(host, dataDir);
+    const bridges = await host.appsIntegrations({ id: "scout", name: "Scout" }, "work-chat", "gen-1");
+    expect(bridges.composio, "never the company's").toBeUndefined();
+    expect(bridges.composioOwn?.env.AS).toBe("own");
+    expect(minted).toEqual([expect.objectContaining({ connectorsFor: ADA })]);
+    expect(composio.mcpIntegration.mock.calls.at(-1)![1]).toMatchObject({ connectorTools: { gmail: { tools: expect.arrayContaining(["GMAIL_FETCH_EMAILS"]) } } });
+    expect(JSON.stringify((composio.mcpIntegration.mock.calls.at(-1)![1] as unknown as { connectorTools: unknown }).connectorTools)).not.toContain("GMAIL_SEND_EMAIL");
+    const relay = () => host.relayActor({ threadId: "work-chat", generation: "gen-1", connectorsFor: ADA });
+    expect(relay()).toEqual({ access: ADA_ACCESS });
+    expect(host.relayActor({ threadId: "work-chat", generation: "gen-1", connectorsFor: CLEO }).refusal).toBeDefined();
+    holds = false; // undone in the middle of the turn
+    expect(relay().refusal).toBeDefined();
+  });
+
   it("mounts a member's own bridge only in her own chats, minted for her, and in no other", async () => {
     const { host, dataDir, minted } = setup({ requester: { "main-chat": CLEO } });
     adaConnected(host, dataDir);

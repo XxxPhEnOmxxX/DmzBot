@@ -16,6 +16,9 @@ export interface AgentLinkToolHostDeps {
   store: AgentLinkStore;
   people: PeopleDirectory;
   manages: LinkFactsDeps["manages"];
+  appHeld?: LinkFactsDeps["appHeld"];
+  /** Reads the person's connected apps before a release is judged. */
+  readApps?(personKey: string): Promise<void>;
   bots(): readonly BotRecord[];
   tasks(botId: string): readonly { threadId: string; createdAt: number }[];
   appendMessage(threadId: string, message: Pick<Message, "role" | "kind" | "tool">): unknown;
@@ -37,6 +40,10 @@ const PARTS: Record<string, ChatNoticeKey> = {
   "ask,work": "chat.notice.part.linkAskWork", "ask,notify": "chat.notice.part.linkAskNotify",
   "work,notify": "chat.notice.part.linkWorkNotify", "ask,work,notify": "chat.notice.part.linkAll",
 };
+// Keyed by the apps in LINK_APPS order.
+const READS: Record<string, ChatNoticeKey> = {
+  googlecalendar: "chat.notice.part.linkReadsCalendar", gmail: "chat.notice.part.linkReadsMail", "googlecalendar,gmail": "chat.notice.part.linkReadsBoth",
+};
 const POLICY: Record<LinkPolicy, ChatNoticeKey> = {
   owners: "chat.notice.part.linkPolicyOwners", admin: "chat.notice.part.linkPolicyAdmin", nobody: "chat.notice.part.linkPolicyNobody",
 };
@@ -55,7 +62,7 @@ const NEWS: Record<LinkNews, ServerLineKey> = {
 
 export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
   const bot = (id: string) => deps.bots().find((one) => one.id === id && !one.hidden) ?? null;
-  const facts = linkFacts({ people: deps.people, bot: (id) => deps.bots().find((one) => one.id === id), manages: deps.manages });
+  const facts = linkFacts({ people: deps.people, bot: (id) => deps.bots().find((one) => one.id === id), manages: deps.manages, appHeld: deps.appHeld });
   const person = (id: string) => deps.people.everyone().find((one) => one.id === id);
   const idOf = (key: string | null | undefined) => (key ? deps.people.everyone().find((one) => one.key === key)?.id ?? null : null);
   /** The person's own agent: where its news also lands, as a line in that conversation. */
@@ -82,6 +89,9 @@ export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
     say: (threadId, said, { from, to, can }) => {
       deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool(SAID[said], { from, to, why: part(can) }, { ok: true }) });
     },
+    sayReads: (threadId, { from, apps }) => {
+      deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkReads", { from, why: READS[apps.join()]! }, { ok: true }) });
+    },
     saySettings: (threadId, { rounds, policy }) => {
       deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkSettings", { rounds, why: POLICY[policy] }, { ok: true }) });
     },
@@ -107,7 +117,9 @@ export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
     }): Promise<typeof PASS | void> {
       if (ctx.path !== AGENT_LINKS_PATH) return PASS;
       if (ctx.method !== "POST") return ctx.json(ctx.res, 405, { error: "method not allowed" });
-      const answer = tool.run(ctx.turn, await ctx.readBody());
+      const body = await ctx.readBody(), key = deps.requester(ctx.turn.threadId, ctx.turn.generation);
+      if (key && body && typeof body === "object" && "use" in body) await deps.readApps?.(key);
+      const answer = tool.run(ctx.turn, body);
       return ctx.json(ctx.res, answer.ok ? 200 : 409, answer.ok ? { text: answer.text } : { error: answer.text });
     },
   };

@@ -2,7 +2,7 @@ import { BlockList } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
-  addressText, checkInternalAddress, internalAddressSchema, parseInternalAddress, released, releases, setReleaseSource,
+  ADDRESS_USES, addressText, checkInternalAddress, internalAddressSchema, parseInternalAddress, released, releases, setReleaseSource,
   type AddressTarget, type AddressUse, type InternalAddress,
 } from "./internal-addresses.ts";
 
@@ -170,5 +170,36 @@ describe("the data list", () => {
     expect(open("browser", [{ ...entry, use: "browser" }], { host: "db.local", port: 5432 })).toBe(false);
     expect(open("browser", [{ ...entry, use: "browser", port: 6000 }], { host: "db.local", port: 6000 })).toBe(false);
     expect(internalAddressSchema.safeParse(entry).success).toBe(true);
+  });
+});
+
+describe.each(["mcp", "poll"] as const)("the %s list", (use) => {
+  const saved = (text: string, map: Record<string, string[]> = {}, ownPort: (port: number) => boolean = noDmzPort) =>
+    checkInternalAddress(use, text, { resolve: answers(map), ownPort, own });
+
+  it("takes an exact http or https address", async () => {
+    expect(await saved("http://erp.local:8090", { "erp.local": ["10.0.0.5"] })).toEqual({
+      ok: true,
+      entry: { use, scheme: "http", host: "erp.local", port: 8090, addresses: ["10.0.0.5"] },
+    });
+    expect(await saved("https://10.0.0.5")).toMatchObject({ ok: true, entry: { use, port: 443 } });
+    expect(await saved("postgres://10.0.0.5:6000")).toEqual({ ok: false, reason: "invalid" });
+  });
+
+  it("keeps databases, Docker, Caddy, DmzBot's ports and cloud metadata shut", async () => {
+    for (const port of [5432, 3306, 6379, 27017, 9200, 2375, 2376, 2019]) expect(await saved(`http://10.0.0.5:${port}`), String(port)).toEqual({ ok: false, reason: "port" });
+    expect(await saved("http://127.0.0.1:8799", {}, (port) => port === 8799)).toEqual({ ok: false, reason: "dmz" });
+    expect(await saved("http://erp.local", { "erp.local": ["169.254.169.254"] })).toEqual({ ok: false, reason: "never" });
+  });
+
+  it("releases that host and port for itself alone, while the name still resolves to what was saved", () => {
+    const entry: InternalAddress = { use, scheme: "http", host: "erp.local", port: 8090, addresses: ["10.0.0.5"] };
+    const target: AddressTarget = { scheme: "http", host: "erp.local", port: 8090 };
+    const open = (asked: AddressUse, addresses = ["10.0.0.5"], to = target) => releases([entry], asked, to, addresses, noDmzPort, own);
+    expect(open(use)).toBe(true);
+    expect(open(use, ["10.0.0.6"])).toBe(false);
+    expect(open(use, ["10.0.0.5"], { ...target, port: 8091 })).toBe(false);
+    expect(open(use, ["10.0.0.5"], { ...target, host: "other.local" })).toBe(false);
+    for (const other of ADDRESS_USES.filter((name) => name !== use)) expect(open(other), other).toBe(false);
   });
 });

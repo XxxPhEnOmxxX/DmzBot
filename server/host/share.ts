@@ -8,6 +8,7 @@ import { readAttachment } from "../attachments.ts";
 import { teamCreator } from "../new-bot-sharing.ts";
 import type { PackageImportDeps } from "../package-import.ts";
 import type { PagesAccess } from "../pages/access.ts";
+import type { RoutineCarry } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { Routine } from "../routines.ts";
 import { createShareRoutes, createShareToolRoute } from "../routes/share.ts";
@@ -25,9 +26,9 @@ export interface ShareWiringDeps extends Pick<ShareHostDeps, "dataDir" | "groups
   selfHosted: boolean;
   localFolders: boolean;
   visibleBot?(auth: RequestAuth): (botId: string) => boolean;
-  visibleRoutine?(auth: RequestAuth): (routine: Routine) => boolean;
+  visibleRoutine?(auth: RequestAuth): (routine: Routine) => RoutineCarry;
   /** The page's rule for routines (`visibleRoutine`), for the person who asked a turn. */
-  routinesShownTo(person: string): (routine: Routine) => boolean;
+  routinesShownTo(person: string): (routine: Routine) => RoutineCarry;
   patchMessage(threadId: string, messageId: string, patch: { text: string; template: TemplateCard }): void;
   importDeps(): Promise<PackageImportDeps>;
   publicBot(bot: BotRecord): WireBot;
@@ -69,14 +70,16 @@ export function createShareWiring(deps: ShareWiringDeps) {
   });
   const view = { publicBot: deps.publicBot, publicGroup: deps.publicGroup, broadcast: deps.broadcast };
   const github = createShareGithubAccess(deps.github);
+  const carried = (auth: RequestAuth, as: "whole" | "left-out") => { const carry = deps.visibleRoutine?.(auth); return carry ? deps.routines().filter((routine) => carry(routine) === as) : as === "whole" ? deps.routines() : []; };
+  const askedFor = (person: string | undefined, as: "whole" | "left-out") => (person ? deps.routines().filter((routine) => deps.routinesShownTo(person)(routine) === as) : []);
   const routes = createShareRoutes({
     host, localFolders: deps.localFolders, ...view, github, personOf: deps.personOf, who: deps.who,
     bots: (auth) => { const shown = deps.visibleBot?.(auth); return shown ? deps.bots().filter((bot) => shown(bot.id)) : deps.bots(); },
-    routines: (auth) => { const shown = deps.visibleRoutine?.(auth); return shown ? deps.routines().filter(shown) : deps.routines(); },
+    routines: (auth) => carried(auth, "whole"), leftOut: (auth) => carried(auth, "left-out"),
     importDeps: async (auth) => ({ ...await deps.importDeps(), ...(auth ? teamCreator(auth) : {}) }),
   });
   const tool = createShareToolRoute({ host, localFolders: deps.localFolders, ...view, github, bots: deps.bots, importDeps: () => deps.importDeps(),
     // Security: the tool takes what the page would for whoever asked the turn; with nobody behind it, no routine.
-    routines: (person) => (person ? deps.routines().filter(deps.routinesShownTo(person)) : []) });
+    routines: (person) => askedFor(person, "whole"), leftOut: (person) => askedFor(person, "left-out") });
   return { host, routes, tool };
 }

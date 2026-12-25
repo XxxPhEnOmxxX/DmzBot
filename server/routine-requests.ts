@@ -1,5 +1,6 @@
 import { botEditor, continuationEditor, type Editor } from "./host/automation-authority.ts";
 import { instructionsUpdateRefusal } from "./automation-instructions.ts";
+import { summaryCard } from "./automation-summary.ts";
 import { requestScript, scriptCadenceLine, scriptCardSection, scriptNeedsApproval } from "./routine-request-script.ts";
 import { asSchedule, restorePatch } from "./routine-request-restore.ts";
 import type { RoutineScript } from "../shared/routines.ts";
@@ -116,6 +117,8 @@ export interface RoutineRequestServiceOptions {
   holds?: (botId: string, threadId: string) => boolean;
   /** Nobody watches the turn (mandate-gate.ts): a change that would wait on a card is refused instead. */
   unattended?: (botId: string, threadId: string) => boolean;
+  /** Whether the person of this conversation sees it whole (ADR 0027); absent, everyone does. */
+  whole?: (item: Routine, threadId: string) => boolean;
   cloudReady?: (botId: string) => Promise<{ ready: boolean; reason?: string }>;
   /** Revalidates ownership and capacity synchronously right before the card append, closing races across the cloud probe. */
   canPersist?: (
@@ -627,6 +630,7 @@ function cardCopy(
   now: number,
   engines?: LimitResetEngines,
   language?: string,
+  hidden?: boolean,
 ): RoutineCardCopy {
   const definition = effectiveDefinition(operation, manager);
   const actionCopy = ACTION_COPY[operation.action];
@@ -635,6 +639,8 @@ function cardCopy(
   const forBot = operation.forBot;
   const forSuffix = forBot ? ` for @${redactSecretsInText(forBot.name)}` : "";
   const title = `${actionLabel} “${name}”${forSuffix}?`;
+  if (definition && hidden) return { title, ...summaryCard(actionCopy.detail, `${actionLabel} “${name}”${forSuffix}`, name, scheduleText(definition.schedule, timeZone, engines, language), operation.action, language),
+    nextRunAt: nextForOperation(operation, manager, now, engines), tool: "manage_routine" };
   if (!definition) {
     return {
       title,
@@ -918,7 +924,7 @@ export class RoutineRequestService {
   private readonly cloudReady?: (botId: string) => Promise<{ ready: boolean; reason?: string }>;
   private readonly canPersist?: RoutineRequestServiceOptions["canPersist"];
   private readonly validateTarget?: RoutineRequestServiceOptions["validateTarget"];
-  private readonly autoApply?: RoutineRequestServiceOptions["autoApply"]; private readonly holds?: RoutineRequestServiceOptions["holds"]; private readonly unattended?: RoutineRequestServiceOptions["unattended"];
+  private readonly autoApply?: RoutineRequestServiceOptions["autoApply"]; private readonly holds?: RoutineRequestServiceOptions["holds"]; private readonly unattended?: RoutineRequestServiceOptions["unattended"]; private readonly whole?: RoutineRequestServiceOptions["whole"];
   private readonly engines?: LimitResetEngines; private readonly chatComputer?: RoutineRequestServiceOptions["chatComputer"];
 
   constructor(options: RoutineRequestServiceOptions) {
@@ -929,7 +935,7 @@ export class RoutineRequestService {
     this.cloudReady = options.cloudReady;
     this.canPersist = options.canPersist;
     this.validateTarget = options.validateTarget;
-    this.autoApply = options.autoApply; this.holds = options.holds; this.unattended = options.unattended;
+    this.autoApply = options.autoApply; this.holds = options.holds; this.unattended = options.unattended; this.whole = options.whole;
     this.engines = options.engines; this.chatComputer = options.chatComputer;
   }
 
@@ -976,8 +982,11 @@ export class RoutineRequestService {
       ...(submitted && this.holds?.(botId, threadId) ? { heldOutside: true as const } : {}),
     };
     const definition = effectiveDefinition(operation, this.routines);
+    // Asked before the change, which may make it theirs: a receipt repeats only what they already saw.
+    const target = operation.action === "create" ? undefined : routineOf(this.routines, operation.routineId);
+    const hidden = Boolean(target && this.whole && !this.whole(target, threadId));
     const timeZone = definition?.schedule.type === "cron" ? definition.schedule.timeZone : this.timeZone();
-    const copy = cardCopy(operation, this.routines, timeZone, cardAt, this.engines, conversationLanguage(threadId));
+    const copy = cardCopy(operation, this.routines, timeZone, cardAt, this.engines, conversationLanguage(threadId), hidden);
     const messageInput: Parameters<RoutineRequestStore["appendMessage"]>[1] = {
       role: "bot",
       kind: "options",
@@ -1005,7 +1014,7 @@ export class RoutineRequestService {
     if (args.canCommit && !args.canCommit()) {
       throw new RoutineRequestError("The requesting turn ended before this proposal could be saved", 401);
     }
-    const before = automatic && operation.action !== "create" && operation.action !== "run_now"
+    const before = !hidden && automatic && operation.action !== "create" && operation.action !== "run_now"
       ? this.snapshotOf(operation.routineId, owner, operation.action === "pause" || operation.action === "resume")
       : undefined;
     if (automatic) {
@@ -1030,7 +1039,7 @@ export class RoutineRequestService {
       result = { claimed: true, state: "invalid", error: error instanceof Error ? error.message : String(error), status: error instanceof RoutineRequestError ? error.status : 400 };
     }
     if (result.state === "applied") {
-      this.recordAutoApplied(threadId, message.id, definition, before);
+      this.recordAutoApplied(threadId, message.id, hidden ? null : definition, before);
       return { ...proposal, result, ...(grant ? { appliedBy: grant } : {}) };
     }
     const receipt = this.routines.routineRequestReceipt(requestId);
