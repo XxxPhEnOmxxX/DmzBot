@@ -282,6 +282,7 @@ posixOnly("authorization decisions are logged", () => {
       const row = await waitForDecision((r) => r.threadId === threadId && r.decision === "auto-denied");
       expect(row, "the refusal never reached the decision log").not.toBeNull();
       expect(row!.source).toBe("routine");
+      expect(row!.unattended).toBe(true);
       expect(row!.botId).toBe(bot.id);
       expect(await waitForThreadCard(threadId!, 1_000)).toBeFalsy();
     },
