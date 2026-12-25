@@ -5,10 +5,11 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AppConfig } from "../config.ts";
 import { json, readBody } from "../harness/http.ts";
+import { setReleaseSource, type InternalAddress } from "../internal-addresses.ts";
 import type { AuditEntry } from "../identity/audit.ts";
 import { createProviderCredentialStore } from "../provider-credential-store.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -20,10 +21,18 @@ const SECRET = "fake-provider-key-0123456789";
 const declaration = { keyEnv: "ACME_API_KEY", header: "authorization", baseUrlEnv: "ACME_BASE_URL", baseUrl: "https://llm.acme.test/v1" };
 const ADDRESSES: Record<string, string> = { "llm.acme.test": "203.0.113.10", "model.internal": "10.255.255.1", "metadata.internal": "169.254.169.254", "link.internal": "169.254.7.7", "self.internal": "127.0.0.1", "zero.internal": "0.0.0.0" };
 
+const released = (scheme: "http" | "https", host: string, port: number): InternalAddress => ({ use: "provider", scheme, host, port, addresses: [ADDRESSES[host]!] });
+let releases: InternalAddress[];
+beforeEach(() => {
+  releases = [released("http", "model.internal", 8000), released("http", "self.internal", 11434)];
+  setReleaseSource({ entries: () => releases, ownPort: () => false });
+});
+
 const servers: Server[] = [];
 const dirs: string[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
+  setReleaseSource(null);
   await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
@@ -242,6 +251,18 @@ describe("an internal address", () => {
     expect((await call("DELETE", `/api/instances/${id}`)).status).toBe(200);
     expect(await credentials.current(id, { ...declaration, ...internal })).toBeNull();
     expect(events(audit).at(-1)).toBe("agents.internal-endpoint-removed");
+  });
+
+  it("needs the address released on the providers list first, and says where", async () => {
+    releases = [];
+    const { declare, cfg, audit } = await serve();
+    const refused = await declare("acme", { internal: true, baseUrl: "http://model.internal:8000/v1" });
+    expect(refused.status).toBe(400);
+    expect(refused.body).toMatchObject({ errorKey: "serverError.addresses.providerNotReleased", error: expect.stringContaining("under AI providers") });
+    expect(cfg.instances!.acme!.config).toEqual({ cli: "acme-agent" });
+    expect(audit).toEqual([]);
+    releases = [released("http", "model.internal", 8000)];
+    expect((await declare("acme", { internal: true, baseUrl: "http://model.internal:8000/v1" })).status).toBe(200);
   });
 
   it("may be a model on this machine, on a port of its own", async () => {

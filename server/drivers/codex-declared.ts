@@ -12,6 +12,7 @@ import { DATA_DIR } from "../config.ts";
 import { usableDeclaration } from "../credential-declaration.ts";
 import { createProviderCredentialStore } from "../provider-credential-store.ts";
 import type { ProviderDeclaration } from "../../shared/provider-credential.ts";
+import { assertProviderReleased } from "./declared-release.ts";
 import { endpointCodexArgs, managedCodexArgs, type CodexEndpointConfig } from "./codex-endpoint-config.ts";
 
 interface RoutedConfig { endpoint?: CodexEndpointConfig; managed?: CodexEndpointConfig; declaration?: ProviderDeclaration }
@@ -62,7 +63,13 @@ export function codexRouteOf(instanceId: string, config: RoutedConfig, environme
     hasKey: () => (declaration ? store.state(instanceId, declaration) === "configured" : Boolean(environment[keyEnv])),
     clearKey: (env) => { if (brokered()) delete env[keyEnv]; },
     // Security: a declared provider's key is only ever handed over by the sandbox's broker.
-    assertRunnable: () => { if (sealed && !botBox.enabled()) throw new SandboxNeededError(); },
-    launch: () => (brokered() ? { args: args(brokerHeaderUrl(BOX_BROKER_PORT, name)), declared: [credential] } : { args: args(routed.url) }),
+    assertRunnable: () => {
+      if (sealed && !botBox.enabled()) throw new SandboxNeededError();
+      assertProviderReleased(declaration);
+    },
+    launch: () => {
+      assertProviderReleased(declaration);
+      return brokered() ? { args: args(brokerHeaderUrl(BOX_BROKER_PORT, name)), declared: [credential] } : { args: args(routed.url) };
+    },
   };
 }

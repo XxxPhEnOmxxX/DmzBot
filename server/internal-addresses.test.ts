@@ -173,7 +173,7 @@ describe("the data list", () => {
   });
 });
 
-describe.each(["mcp", "poll"] as const)("the %s list", (use) => {
+describe.each(["mcp", "poll", "provider"] as const)("the %s list", (use) => {
   const saved = (text: string, map: Record<string, string[]> = {}, ownPort: (port: number) => boolean = noDmzPort) =>
     checkInternalAddress(use, text, { resolve: answers(map), ownPort, own });
 
