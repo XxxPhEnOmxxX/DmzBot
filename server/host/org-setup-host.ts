@@ -246,7 +246,8 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
         take(botIds: readonly string[]): void {
           host.setPerson(person, unit.id, deps.identity.people.byKey(person)!.id, "responsible");
           for (const botId of botIds) {
-            host.moveBot(person, deps.store().bot(botId)!, unit.id);
+            const bot = deps.store().bot(botId)!;
+            host.moveBot(person, bot, unit.id, bot.unitId ?? null);
             place(botId, { unitId: unit.id, subgroups: false });
           }
           changed();
