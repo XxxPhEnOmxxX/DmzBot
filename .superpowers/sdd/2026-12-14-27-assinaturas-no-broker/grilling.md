@@ -77,3 +77,5 @@ Fonte: [decisões de 24 a 25/12](../../../docs/changes/decisions/2026-12-25-deci
 | Q832 | Sim antecipado à retirada da entrada pessoal e do modelo local embutido (F13), que vale depois que as fatias do broker que os substituem estiverem na `main`. |
 | Q833 | Se E2 ou E1 der não, o motor segue por chave de API, a fatia de assinatura fica “não entregue por limite do provedor” e a mudança fecha. Se as duas falharem, volta ao usuário. |
 
+
+Q832 e Q833: *citação:* “Todas recomendações”, 2026-12-25.
