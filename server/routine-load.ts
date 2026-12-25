@@ -176,7 +176,7 @@ function loadScriptRun(value: unknown): RoutineScriptRun | undefined {
   const run = value as Partial<RoutineScriptRun>;
   const at = instant(run.at);
   if (at === undefined || !SCRIPT_OUTCOMES.has(run.outcome as RoutineScriptRun["outcome"])) return undefined;
-  return { ...(run.state === undefined ? {} : { state: run.state }), runs: count(run.runs), failures: count(run.failures), outcome: run.outcome!, ...(typeof run.output === "string" ? { output: run.output } : {}), at };
+  return { ...(run.state === undefined ? {} : { state: run.state }), runs: count(run.runs), failures: count(run.failures), outcome: run.outcome!, ...(typeof run.output === "string" ? { output: run.output } : {}), ...(run.read === true ? { read: true as const } : {}), at };
 }
 
 export function loadRun(run: RoutineRun): RoutineRun {

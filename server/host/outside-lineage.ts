@@ -4,6 +4,7 @@
 import { eventOrigin, type WorkOrigin } from "../peer-provenance.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { TaskRecord } from "../store.ts";
+import type { OutsideSource } from "../turn-taint.ts";
 
 /** An outside event started this run: every webhook-kind run but the follow-up of a wait a person's own turn set, which is
  * that person's work still. A wait with no such record (an older one, or one a turn that proved nothing set) stays outside. */
@@ -23,7 +24,10 @@ export function createOutsideLineage(deps: OutsideLineageDeps) {
    * Asked while that turn runs: between turns the request is the one before. */
   const eventTurn = (threadId: string): boolean => eventRun(threadId) || eventOrigin(deps.requestOrigin(threadId));
 
-  return { eventRun, eventTurn };
+  /** What this conversation's run has read before its turn starts: its event, or what its script was woken with. */
+  const bornRead = (threadId: string): OutsideSource | null => (eventRun(threadId) ? { kind: "event" } : deps.activeRun(threadId)?.outside ? { kind: "script" } : null);
+
+  return { eventRun, eventTurn, bornRead };
 }
 
 type Born = Pick<TaskRecord, "outside" | "botApi" | "openedBy" | "origin" | "sideOf">;

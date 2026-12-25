@@ -199,3 +199,27 @@ it("marks a conversation that searched or read what a marked one said, and not o
   } finally { await f.session.close(); }
 }, 180_000);
 
+// A routine's script reads from outside in the server, and the run it wakes is what gets its text (Q882).
+it("marks the conversation a script woke after it fetched, and not the one woken by a script that only counted", async () => {
+  const f = await setup();
+  try {
+    const bot = f.reviewer;
+    writeFileSync(join(f.session.info.dataDir, "room-plan.json"), JSON.stringify({ [bot.id]: { steps: [], reply: "Looked" } }));
+    const woken = async (name: string, code: string) => {
+      const { routine } = await f.api("/api/routines", { name, prompt: "Look at it", botId: bot.id, schedule: { type: "once", at: Date.now() + 86_400_000 }, script: { code } });
+      await f.api(`/api/routines/${routine.id}/run`, {});
+      // The run waits, then starts its turn in a conversation of its own, and that turn ends.
+      for (let tries = 0; tries < 300; tries++) {
+        const run = (await f.api("/api/routines", undefined, "GET")).runs.find((one: any) => one.routineId === routine.id);
+        if (run?.status === "completed") return run.threadId as string;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      throw new Error(`${name} never finished`);
+    };
+    // The address is this computer's own, which fetch refuses: the script asked for it all the same.
+    const fetched = await woken("Watch the feed", `try { await fetch("http://127.0.0.1:9/feed"); } catch (error) {} return { send: { prompt: "look" } };`);
+    const counted = await woken("Count", `return { send: { prompt: "sum " + (1 + 2) } };`);
+    expect([f.marks()[fetched] ?? [], f.marks()[counted] ?? []]).toEqual([["script"], []]);
+  } finally { await f.session.close(); }
+}, 180_000);
+
