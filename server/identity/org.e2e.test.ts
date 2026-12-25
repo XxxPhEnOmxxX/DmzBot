@@ -343,4 +343,29 @@ describe("groups on the server", () => {
     expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: null })).status).toBe(200);
     expect(await listed(rita)).toBe(false);
   }, 120_000);
+
+  it("sets a group's coordinator through the group tool on the person's yes, and tells the open screens", async () => {
+    const east = ((await server.answer("POST", "/api/org/units", owner, {}, { name: "Coordena" })).body.unit as { id: string }).id;
+    expect((await server.answer("PUT", `/api/org/units/${east}/people/${(await me(gina)).id}`, owner, {}, { role: "responsible" })).status).toBe(200);
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Chefe do turno" })).body.bot as { id: string }).id;
+    expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: east })).status).toBe(200);
+    const coordinator = async () => ((await server.answer("GET", "/api/org", owner)).body.units as { id: string; coordinatorId?: string }[]).find((one) => one.id === east)?.coordinatorId ?? null;
+    expect((await server.answer("PUT", "/api/org/reach", owner, {}, { reach: "coordinators" })).status).toBe(200);
+    const dmzBot = await dmzBotOf(owner);
+    // The card is asked whatever the bot's approval level: a change that widens reach is never applied by a level.
+    expect((await server.answer("PATCH", `/api/bots/${dmzBot}`, owner, {}, { approvalMode: "auto" })).status).toBe(200);
+    const turn = await say(owner, dmzBot, "make the shift bot coordinate");
+    const asked = await propose(turn, dmzBot, { op: "set_coordinator", group: "Coordena", bot: "Chefe do turno" });
+    expect(asked, JSON.stringify(asked.body)).toMatchObject({ status: 201, body: { state: "pending" } });
+    expect(await coordinator()).toBeNull();
+    await settle(turn);
+    const card = (await messages(owner, turn.threadId)).find((message) => message.card?.orgRequest)!.card!;
+    expect(card.subtitle).toContain("Chefe do turno will reach the bots of this group");
+    const screen = server.stream(owner);
+    await screen.waitFor((one) => one.event === "hello");
+    expect((await server.answer("POST", `/api/threads/${turn.threadId}/respond`, owner, {}, { requestId: card.requestId, behavior: "allow" })).status).toBe(200);
+    expect((await screen.waitFor((one) => one.event === "org")).data).toHaveProperty("version");
+    screen.close();
+    expect(await coordinator()).toBe(bot);
+  }, 120_000);
 });

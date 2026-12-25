@@ -19,5 +19,8 @@ export function OpenRoom({ unitId }: { unitId: string }) {
       setBusy(false);
     }
   };
-  return <button type="button" className="ui-button ui-button-md mx-4 w-fit rounded-full" disabled={busy} onClick={() => void open()}>{t("org.openRoom")}</button>;
+  return <div className="flex flex-col items-start gap-1.5 px-4">
+    <button type="button" className="ui-button ui-button-md rounded-full" disabled={busy} onClick={() => void open()}>{t("org.openRoom")}</button>
+    <p className="text-[12px] text-ink-secondary">{t("org.openRoomHint")}</p>
+  </div>;
 }
