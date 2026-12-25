@@ -115,6 +115,8 @@ export interface AutomationReportDeps {
   busy(botId: string, threadId: string): boolean;
   /** After a line this conversation's session did not write: it reaches the next turn. The chat is marked unread here. */
   wrote(bot: BotRecord, threadId: string): void;
+  /** The run's words are about to be written in `to`: what `from` read from outside goes with them (turn-taint.ts). */
+  handOver(from: string, to: string): void;
   /** `run`: the routine run this notice reports on. */
   notify(kind: "done" | "question", bot: BotRecord, threadId: string, detail: string, run: RoutineRun): void;
   /** A run that delivers to the brief completed: its answer is the brief's to read. */
@@ -236,6 +238,7 @@ export function createAutomationReports(deps: AutomationReportDeps) {
     const named = original ? waitingCardText(original, deps.threadLanguage?.(target.threadId)) : null;
     if (!original || (!named && !liveCardKind(original.card))) return;
     const automation = lineOf(line.run, { needsYou: true, copyOf: original.id });
+    deps.handOver(line.threadId, target.threadId);
     store.appendMessage(target.threadId, named ? { role: "bot", kind: "text", text: named, automation } : { role: "bot", kind: "options", card: { ...original.card! }, automation });
     if (named) deps.wrote(target.bot, target.threadId);
     store.patchTask(target.bot.id, target.threadId, { unread: true });
@@ -295,6 +298,7 @@ export function createAutomationReports(deps: AutomationReportDeps) {
     }
     const reply: Extract<RunReply, { quiet: false }> = said.quiet ? { quiet: false, text: recoveredText(run.routineName, run.finishedAt ?? Date.now(), language) } : said;
     const asks = reply.question !== undefined && !settled.has(run.id);
+    deps.handOver(run.threadId!, target.threadId);
     const files = recovered ? [] : sentWith(run, source);
     const widgets = line.kind === "reply" && !recovered ? widgetsOf(run).filter((widget) => !copyOf(run, target.threadId, widget.id)) : [];
     const textless = widgets.length > 0 && !reply.text && !files.length;

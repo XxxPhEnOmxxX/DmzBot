@@ -198,8 +198,8 @@ publishing and messages follow the bot's Sending on your behalf rule: Send
 without asking still sends. Importing a skill from outside always waits for the
 card. Changing only your own background does not
 ([ADR 0030](architecture/decisions/0030-aparencia-da-propria-pessoa.md)). Calls
-to a custom MCP server pass through this door on API models and Claude Code; the
-other CLI engines do not yet, and what an engine runs natively never does.
+to a custom MCP server pass through this door on API models and on the CLI
+engines; what an engine runs natively never does.
 
 Work a bot hands on from a person's own request runs in the bot's level like
 any other turn. A turn a routine, a webhook, an app event, a channel or an agent
