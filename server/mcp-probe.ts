@@ -12,6 +12,7 @@ import { discoverMcpAuth } from "./mcp-oauth-discovery.ts";
 import { connectorFetch, type Connector } from "./safe-fetch.ts";
 import { isRemoteMcpServer, type StoredMcpServer, type StoredRemoteMcpServer, type StoredStdioMcpServer } from "./mcp-registry.ts";
 import { killCliTree, spawnCli } from "./procs.ts";
+import { userError } from "./user-errors.ts";
 
 export interface McpProbeTool {
   name: string;
@@ -213,6 +214,7 @@ async function probeRemoteMcpServer(
   } catch (error) {
     if (signal?.aborted) return { ok: false, error: publicProbeError("cancelled") };
     if (timeout.signal.aborted) return { ok: false, error: publicProbeError("timeout"), reason: "timeout" };
+    if (error instanceof McpHttpError && error.blocked) return { ok: false, error: userError("serverError.addresses.mcpNotReleased").error, reason: "unreachable" };
     if (error instanceof McpHttpError && error.status === 401 && await asksForSignIn(server.url, error, "connect", signal, options.connector)) {
       return { ok: false, auth: "required", error: SIGN_IN_REQUIRED };
     }

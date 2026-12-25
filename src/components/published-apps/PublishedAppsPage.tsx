@@ -8,6 +8,8 @@ import type { LocaleKey } from "@/locales";
 import { showAppBesideChat } from "@/lib/page-open";
 import { rememberPublishedApps } from "@/lib/published-apps";
 import { api, ApiError } from "@/state/api";
+import { useServerGrants } from "@/lib/use-permission";
+import { PublicLinksAdmin } from "../public-links/PublicLinksAdmin";
 import type { AppState } from "@/state/store";
 import { TOOL_PAGE_TITLE, ToolPage, ToolPageHeader } from "../ToolPageShell";
 import { PublishedAppCard, type DeleteProblem } from "./PublishedAppCard";
@@ -49,6 +51,7 @@ function OpenApp({ id: open }: { id: string }) {
 function AppsList() {
   const state = useStoreSelector((s) => ({ bots: s.bots, groups: s.groups }), sameFields);
   const dispatch = useStoreDispatch();
+  const managesServer = useServerGrants("server.manage");
   const [apps, setApps] = useState<PublishedApp[] | null>(null);
   const [included, setIncluded] = useState<PublishedAppsList["included"]>();
   const saved = useLocalApps().apps;
@@ -129,6 +132,7 @@ function AppsList() {
             </ul>
           ) : null}
           </section>}
+          {managesServer && <PublicLinksAdmin />}
         </div>
       </div>
     </ToolPage>

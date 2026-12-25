@@ -77,11 +77,12 @@ const PICK = { jsonrpc: "2.0", method: POINTED_METHOD, params: { tag: "button", 
 beforeEach(() => {
   stubFrameWindows();
   fetchMock.mockReset();
-  fetchMock.mockImplementation(async (path, init) => {
+  fetchMock.mockImplementation(async (path) => {
     const url = new URL(path, "http://dmz.test");
-    if (url.pathname.endsWith("/app/publish")) {
-      const asked = JSON.parse(String(init?.body ?? "{}")) as { visibility?: string };
-      return json(200, { ok: true, card: asked.visibility === "owner" ? OWNER : LIVE });
+    if (url.pathname.endsWith("/app/publish")) return json(200, { ok: true, card: OWNER });
+    if (url.pathname.startsWith("/api/public-links/")) {
+      return json(200, { enabled: true, validity: { days: [30], defaultDays: 30, maxDays: null },
+        link: { pageId: OWNER.pageId, state: "public", title: "Pricing", path: "/p/AAAAAAAAAAAAAAAAAAAAAA/", expiresAt: null, visits: 0 } });
     }
     if (url.pathname.endsWith("/unpublish")) return json(200, { ok: true, card: { ...LIVE, state: "unpublished" } });
     const rev = url.searchParams.get("rev");
@@ -227,9 +228,10 @@ describe("a bot's page in the chat", () => {
     await render(row(payload()));
     await click("Share", card());
     await settle();
-    expect(posts("/app/publish")).toEqual([{ rev: 0, visibility: "owner" }]);
+    expect(posts("/app/publish")).toEqual([{ rev: 0 }]);
     await render(row(payload(), OWNER));
     expect(card().querySelector("[data-page-link]")?.textContent).toContain(OWNER.url);
+    expect(card().querySelector("[data-public-link=public]")?.textContent).toContain("Public, with no end date");
     expect(button("Copy link", card())).toBeDefined();
     expect(button("Open in new tab", card()).disabled).toBe(false);
     await click("Open in new tab", card());
@@ -248,7 +250,7 @@ describe("a bot's page in the chat", () => {
 
   it("shows publish_page's link on the page it published", async () => {
     await render(row(payload(), LIVE));
-    expect(card().querySelector("[data-page-link]")?.textContent).toContain("Published");
+    expect(card().querySelector("[data-page-link]")?.textContent).toContain("Published for you");
     expect(button("Open in new tab", card()).disabled).toBe(false);
     expect(fetchMock.mock.calls.some(([path]) => path.includes("/publish"))).toBe(false);
   });

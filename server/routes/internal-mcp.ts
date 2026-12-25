@@ -29,6 +29,7 @@ type McpAction = (typeof ACTIONS)[number];
 const MAX_TOOL_NAMES = 100;
 
 const ASK_ADMIN = "Ask a workspace admin to add it.";
+const NOT_RELEASED = "It isn't released to you, so you don't get its tools: someone who manages connections has to release it first.";
 
 /** When a change reaches the bot's tools: a turn's servers are fixed when it starts, and the person's answer to a card
  * resumes the bot with a new turn that already has them. */
@@ -52,6 +53,8 @@ export interface InternalMcpDeps {
   teamAdmin(): boolean;
   /** The bot's tool selection reaches this server; never widened here. */
   canUse(name: string): boolean;
+  /** The company released this server to the bot (ADR 0025): without it the bot never gets its tools. */
+  released(name: string): boolean;
   config: McpConfig;
   cfg(): AppConfig;
   personal(): string[];
@@ -204,7 +207,7 @@ function ownHeader(deps: Deps, name: string, server: StoredRemoteMcpServer, head
   if (!keep) return { status: 403, error: NOT_THEIRS };
   keep(server.url);
   redeemed.commit();
-  return { status: 200, text: `Saved the person's own key for ${name}. Only they use it. ${WHEN.live.arrive}` };
+  return { status: 200, text: `Saved the person's own key for ${name}. Only they use it. ${arrival(deps, name, WHEN.live.arrive)}` };
 }
 
 function list(deps: Deps): Outcome {
@@ -215,11 +218,12 @@ function list(deps: Deps): Outcome {
     const owner = mcpOwner(name, parsed.server, deps.sender.id, personal);
     if (owner === "theirs") return [];
     const server = parsed.server;
-    return [botListing(name, server, {
+    const released = deps.released(name);
+    return [{ ...botListing(name, server, {
       owner,
       authState: isRemoteMcpServer(server) ? deps.authState(name, server.url) : "none",
-      forThisBot: (!deps.sender.mcpServers || deps.sender.mcpServers.includes(name)) && deps.canUse(name),
-    })];
+      forThisBot: released && (!deps.sender.mcpServers || deps.sender.mcpServers.includes(name)) && deps.canUse(name),
+    }), ...(released ? {} : { released: false }) }];
   });
   say(deps, { action: "list" }, ["server.mcp.listed"]);
   return { status: 200, text: `MCP servers you can see (${rows.length}):\n${JSON.stringify(rows)}` };
@@ -265,7 +269,7 @@ async function add(deps: Deps, name: string, fields: Record<string, unknown>, si
   const others = sharedWith(deps.usedBy(name));
   deps.decide(`Added MCP server ${name} and turned it on`, deps.fullAccess() ? "full-access" : "level");
   say(deps, { action: "add", name }, ["server.mcp.added", { name }], ["server.mcp.on"], outcome.line, ...others.lines);
-  return { status: 201, text: `Added MCP server ${name} and turned it on. ${outcome.text}${selection(deps, name)}${where}${others.text} ${WHEN.live.arrive}` };
+  return { status: 201, text: `Added MCP server ${name} and turned it on. ${outcome.text}${selection(deps, name)}${where}${others.text} ${arrival(deps, name, WHEN.live.arrive)}` };
 }
 
 /** The update merged onto the saved entry, its secretRefs redeemed but not spent until `commit`. */
@@ -317,7 +321,7 @@ async function update(deps: Ctx, name: string, existing: StoredMcpServer, fields
   }
   const outcome = await probe(deps, name, server, signal);
   say(deps, { action: "update", name }, ...changed, outcome.line);
-  return { status: 200, text: `Changed MCP server ${name}.${cleared}${where} ${outcome.text} ${when(deps).arrive}`, dropped };
+  return { status: 200, text: `Changed MCP server ${name}.${cleared}${where} ${outcome.text} ${arrival(deps, name, when(deps).arrive)}`, dropped };
 }
 
 async function enable(deps: Ctx, name: string, server: StoredMcpServer, signal: AbortSignal): Promise<Outcome> {
@@ -328,7 +332,7 @@ async function enable(deps: Ctx, name: string, server: StoredMcpServer, signal: 
   const others = sharedWith(server.enabled ? [] : deps.usedBy(name));
   deps.decide(`Turned on MCP server ${name}`, "full-access");
   say(deps, { action: "enable", name }, ["server.mcp.turnedOn", { name }], outcome.line, ...others.lines);
-  return { status: 200, text: `Turned on MCP server ${name}. ${outcome.text}${selection(deps, name)}${others.text} ${when(deps).arrive}` };
+  return { status: 200, text: `Turned on MCP server ${name}. ${outcome.text}${selection(deps, name)}${others.text} ${arrival(deps, name, when(deps).arrive)}` };
 }
 
 function disable(deps: Deps, name: string): Outcome {
@@ -441,6 +445,8 @@ function turnOnText(deps: Deps, server: StoredMcpServer): string {
   return `${botServerTarget(server)}\n${where}`;
 }
 
+/** When the server's tools reach the bot: `arrive`, unless the company has not released it to the bot. */
+const arrival = (deps: Deps, name: string, arrive: string) => (deps.released(name) ? arrive : NOT_RELEASED);
 const when = (deps: Ctx) => (deps.approved ? WHEN.approved : WHEN.live);
 
 async function test(deps: Deps, name: string, server: StoredMcpServer, signal: AbortSignal): Promise<Outcome> {

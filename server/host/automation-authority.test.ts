@@ -152,6 +152,58 @@ describe("changing an automation that is someone else's", () => {
     expect(webhooks.update(made().id, { prompt: "Something else." }, ana)).toMatchObject({ createdBy: ANA });
   });
 
+  it("passes to whoever takes it over, changing nothing else, and never on a bot's own say", () => {
+    const { editors, homes, routines, webhooks, mine, made } = team();
+    const routine = mine(), trigger = made(), take = { person: ANA, take: true as const };
+    expect(routines.update(routine.id, {}, undefined, take)).toMatchObject({ createdBy: ANA, enabled: true, prompt: routine.prompt });
+    expect(webhooks.update(trigger.id, {}, take)).toMatchObject({ createdBy: ANA, enabled: true, prompt: trigger.prompt });
+    const off = mine();
+    routines.update(off.id, { enabled: false }, undefined, { person: DIEGO });
+    expect(routines.update(off.id, {}, undefined, take)).toMatchObject({ createdBy: ANA, enabled: false });
+    const theirs = mine();
+    homes.set(theirs.id, DIEGO);
+    expect(() => routines.update(theirs.id, {}, undefined, take)).toThrow(/author/);
+    homes.delete(theirs.id);
+    editors.delete(ANA);
+    expect(() => routines.update(theirs.id, {}, undefined, take)).toThrow(/author/);
+    expect(routines.listRoutines().find((one) => one.id === theirs.id)).toMatchObject({ createdBy: DIEGO });
+  });
+
+  // Whoever takes over one that waits reads it first: the file it came from may have been edited.
+  it("passes one that waits for its author to whoever takes it, still off, and no one else turns it on", () => {
+    const { routines, mine } = team();
+    const routine = mine();
+    routines.pauseForAuthority(routine.id, "awaiting-author");
+    expect(() => routines.update(routine.id, { enabled: true }, undefined, ana)).toThrow(/author/);
+    expect(routines.update(routine.id, {}, undefined, { person: ANA, take: true })).toMatchObject({ createdBy: ANA, enabled: false });
+    expect(routines.listRoutines().find((one) => one.id === routine.id)!.pausedReason).toBeUndefined();
+    expect(routines.update(routine.id, { enabled: true }, undefined, { person: ANA })).toMatchObject({ createdBy: ANA, enabled: true });
+  });
+
+  // A restored backup gives a routine back to the author the file names, and the file can say anything.
+  it("stays off while it waits for its author, whoever else holds the right to run it", () => {
+    const { held, editors, authority, routines, mine } = team();
+    const routine = mine();
+    routines.pauseForAuthority(routine.id, "awaiting-author");
+    const now = () => routines.listRoutines().find((one) => one.id === routine.id)!;
+    authority.register({ kind: "routine", list: () => routines.listRoutines(), pause: (id, reason) => routines.pauseForAuthority(id, reason),
+      resume: (id) => routines.pauseForAuthority(id, undefined), cancelQueued: () => {} });
+    authority.reconcile();
+    held.set(DIEGO, null);
+    authority.reconcile();
+    held.set(DIEGO, new Set(all));
+    authority.reconcile();
+    expect(now()).toMatchObject({ enabled: false, pausedReason: "awaiting-author", createdBy: DIEGO });
+    expect(() => authority.mayFire("routine", now(), { person: ANA })).toThrow(/author/);
+    authority.mayFire("routine", now(), { person: DIEGO });
+    routines.update(routine.id, { enabled: false }, undefined, ana);
+    expect(now().pausedReason).toBe("awaiting-author");
+    // Its author turns it on, without needing edit on the bot.
+    editors.delete(DIEGO);
+    expect(routines.update(routine.id, { enabled: true }, undefined, { person: DIEGO })).toMatchObject({ enabled: true, createdBy: DIEGO });
+    expect(now().pausedReason).toBeUndefined();
+  });
+
   it("is refused, and nothing changes, without the permission or the bot", () => {
     const { held, editors, routines, webhooks, mine, made } = team();
     const routine = mine(), trigger = made();

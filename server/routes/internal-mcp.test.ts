@@ -42,6 +42,8 @@ interface Options {
   personal?: string[];
   mcpServers?: string[];
   leftOut?: string[];
+  /** Servers no one released to the bot (ADR 0025). */
+  unreleased?: string[];
   servers?: Record<string, unknown>;
   boxed?: boolean;
   usedBy?: Record<string, string[]>;
@@ -98,6 +100,7 @@ function fixture(options: Options = {}) {
     fullAccess: () => options.full ?? true,
     teamAdmin: () => options.admin ?? true,
     canUse: (name) => !options.leftOut?.includes(name),
+    released: (name) => !options.unreleased?.includes(name),
     config, cfg: () => cfg as AppConfig,
     personal: () => options.personal ?? [],
     authState: (name, url) => mcpOAuth.authState(name, url),
@@ -175,6 +178,30 @@ function probeWith(result: probeModule.McpProbeResult) {
 }
 
 afterEach(() => { vi.restoreAllMocks(); });
+
+// A server no one released to the bot (ADR 0025) is never promised to it.
+describe("internal mcp_server and the company's releases", () => {
+  const NOT_RELEASED = "It isn't released to you, so you don't get its tools: someone who manages connections has to release it first.";
+
+  it("list says which servers are not released to the bot", async () => {
+    const { call } = fixture({ servers: { linear, notes }, unreleased: ["linear"] });
+    const { body } = await call("GET");
+    const rows = JSON.parse(body.text!.slice(body.text!.indexOf("\n") + 1)) as Array<{ name: string; forThisBot: boolean; released?: false }>;
+    expect(rows.map(({ name, forThisBot, released }) => [name, forThisBot, released])).toEqual([["linear", false, false], ["notes", true, undefined]]);
+  });
+
+  it.each([
+    ["add", { action: "add", name: "notes", command: "notes-mcp" }, {}],
+    ["enable", { action: "enable", name: "linear" }, { linear: { ...linear, enabled: false } }],
+    ["update", { action: "update", name: "linear", url: "https://mcp.linear.app/v2" }, { linear }],
+  ])("%s of a server not released to the bot says so instead of promising its tools", async (_action, payload, servers) => {
+    probeWith({ ok: true, tools: [{ name: "search" }] });
+    const { post } = fixture({ servers, unreleased: ["notes", "linear"] });
+    const { body } = await post(payload);
+    expect(body.text).toContain(NOT_RELEASED);
+    expect(body.text).not.toContain("on your next turn");
+  });
+});
 
 describe("internal mcp_server restart", () => {
   it("restarts a command server at any level, keeping its saved keys, spending no secretRef and saying what the test showed", async () => {

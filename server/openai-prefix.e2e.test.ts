@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { releaseMcpServers } from "./testing/mcp-release.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { isTitleCall } from "./testing/title-call.ts";
 
@@ -70,6 +71,7 @@ it("sends a bot's conversation to an OpenAI-compatible model as requests that on
     writeFileSync(script, MCP_FIXTURE);
     await api("POST", "/api/mcp/servers", { name: "facts", command: process.execPath, args: [script], env: {}, enabled: true });
     await api("PATCH", "/api/mcp/servers/facts", { enabled: true });
+    releaseMcpServers(fixture.info.dataDir, ["facts"]);
     const { bot } = await control(["new-bot", "--name", "Prefix check"]);
     await control(["set-model", "--bot", bot.id, "--instance", "openaiCompat", "--model", "fixture-model"]);
     await api("PATCH", `/api/bots/${bot.id}`, { mcpServers: ["facts"], approvalMode: "full", soul: "Look facts up before answering." });

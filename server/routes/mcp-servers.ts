@@ -16,11 +16,11 @@ type ListedMcpServer = { name: string; enabled: boolean; bot?: string; offFor?: 
 
 // Security: built field by field, never spread. The settings list carries commands, arguments and addresses that can
 // hold secrets, so it stays closed to phones and this is what they get instead.
-function botMcpServers(listed: readonly ListedMcpServer[], bot: { id: string; mcpServers?: readonly string[] | null }) {
+function botMcpServers(listed: readonly ListedMcpServer[], bot: { id: string; mcpServers?: readonly string[] | null }, released: McpServerRouteDeps["released"]) {
   return listed.filter((server) => mcpServerServes(server, bot.id)).map((server) => ({
     name: server.name,
     enabled: server.enabled,
-    on: server.enabled && (!bot.mcpServers || bot.mcpServers.includes(server.name)),
+    on: server.enabled && released(bot.id, server.name) && (!bot.mcpServers || bot.mcpServers.includes(server.name)),
     ...(server.offFor?.includes(bot.id) ? { offFor: true as const } : {}),
   }));
 }
@@ -35,6 +35,8 @@ const vaultKeysOf = (body: unknown, ownsVault: boolean): string[] | undefined =>
 
 export interface McpServerRouteDeps extends Pick<McpConfigDeps, "cfg" | "sessions" | "mcpOAuth" | "teamConnections" | "fallbackPublicUrl" | "savedCustomDomain" | "appCatalog"> {
   config: McpConfig;
+  /** The company released this server to the bot (ADR 0025). */
+  released(botId: string, name: string): boolean;
   bot(id: string): { id: string; mcpServers?: readonly string[] | null } | null;
   /** Secrets as booleans, sign-in state attached. */
   mcpServerResponse(): { servers: readonly ListedMcpServer[] };
@@ -91,7 +93,7 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
     if (method === "GET" && ofBot) {
       const bot = deps.bot(ofBot[1]!);
       if (!bot) return json(res, 404, userError("serverError.bot.missing"));
-      return json(res, 200, { servers: botMcpServers(mcpServerResponse().servers, bot) });
+      return json(res, 200, { servers: botMcpServers(mcpServerResponse().servers, bot, deps.released) });
     }
 
     const mcpTest = /^\/api\/mcp\/servers\/([a-z][a-z0-9_-]{0,31})\/test$/.exec(path);
@@ -169,7 +171,7 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
         }
       } catch (error) {
         if (error instanceof McpSignInError) return json(res, error.status, { error: error.message });
-        if (error instanceof McpOAuthError) return json(res, 400, { error: error.message, code: error.code });
+        if (error instanceof McpOAuthError) return json(res, 400, { error: error.message, code: error.code, ...userErrorFields(error) });
         if (method === "POST" && !flowId) return json(res, 502, { error: error instanceof Error ? error.message : "Sign-in could not start." });
         throw error;
       }

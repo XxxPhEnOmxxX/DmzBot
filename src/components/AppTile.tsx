@@ -50,6 +50,8 @@ export interface AppTileProps {
   /** The bots that may use only some of this app's tools. */
   limited: readonly Bot[];
   canChangeBots: boolean;
+  /** Who the app is released to. Null hides the line: only who manages connections can read that. */
+  releaseLine?: string | null;
   /** On a Team Cloud where it can be theirs: who this app's first connection is for, and the team's name. */
   whom: { team: string; choice: ConnectWhom } | null;
   actions: AppTileActions;
@@ -83,7 +85,7 @@ export function useTileActions(actions: AppTileActions): AppTileActions {
 }
 
 /** One app in the Apps panel. Props only and no hooks: it is rendered again only when something it shows changed. */
-export function AppTileView({ card, serviceStatus, pendingUrl, aliasDraft, busy, configured, inventoryPhase, mode, usedBy, limited, canChangeBots, whom, actions }: AppTileProps) {
+export function AppTileView({ card, serviceStatus, pendingUrl, aliasDraft, busy, configured, inventoryPhase, mode, usedBy, limited, canChangeBots, releaseLine, whom, actions }: AppTileProps) {
   const { failed, pending, accounts, included, connected } = tileStanding(card, serviceStatus);
   const activeAccounts = accounts.filter((account) => /^active$/i.test(account.status));
   const foldSignedOut = activeAccounts.length > 0 && accounts.some(needsReconnect);
@@ -239,10 +241,10 @@ export function AppTileView({ card, serviceStatus, pendingUrl, aliasDraft, busy,
             {t("connectors.openAuthorizationPage")}
           </a>
         )}
-        {connected && !pending && (
+        {connected && !pending && releaseLine !== null && (
           <div data-app-bots={card.slug} className="mt-1.5 flex min-w-0 items-center gap-2 text-[12px] leading-5 text-ink-secondary">
             <span className="min-w-0 truncate" title={usedBy.length ? usedByLabel : undefined}>
-              {usedBy.length ? usedByLabel : t("apps.usedByNone")}
+              {releaseLine ?? (usedBy.length ? usedByLabel : t("apps.usedByNone"))}
             </span>
             {canChangeBots && (
               <button

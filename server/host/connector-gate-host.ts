@@ -12,6 +12,7 @@ export interface ConnectorGateAppsDeps {
   /** The apps each person connects for themselves (only on a Team Cloud). */
   personApps(): readonly string[];
   appsAccess(person: string): PersonAppsAccess | null;
+  released(botId: string, app: string): boolean;
 }
 
 export function createConnectorGateApps(deps: ConnectorGateAppsDeps): GateApps {
@@ -20,6 +21,7 @@ export function createConnectorGateApps(deps: ConnectorGateAppsDeps): GateApps {
   const readOnlyTools = async () => new Set(Object.values(await composio.listConnectorTools(deps.cfg())).flat().filter((tool) => tool.readOnly).map((tool) => tool.name));
   return {
     configured: () => composio.configured(deps.cfg()),
+    released: deps.released,
     installation(person, toolkit): AppInstallation | null {
       if (!deps.personApps().includes(toolkit)) {
         const cfg = deps.cfg();
