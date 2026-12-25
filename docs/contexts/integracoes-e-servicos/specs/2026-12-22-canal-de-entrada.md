@@ -45,7 +45,7 @@ Fora do escopo:
 
 | Limite | Depende de |
 | --- | --- |
-| Canal que pertence a um setor (o dono, não o destino): o formato aceita, mas ligar é recusado enquanto não houver unidades | 2026-12-13-11 |
+| Canal que pertence a um grupo (o dono, não o destino): feito na F6c da 2026-12-13-11 (ver “Canal de um grupo”) | 2026-12-13-11 |
 | Bot que precisa agir sem ninguém olhando: o autor responsável tem de ter `bots.trust`, porque sem ela o turno roda em “perguntar” (ADR 0012, item 1.6) | tarefa 6 da 2026-12-14-28, que aplica o nível |
 | Criar canal exige `webhooks.create` e, hoje, também `bots.manage` | 2026-12-13-12, que retira o desconto |
 | Sondagem que chama servidor MCP do bot | fatia F11 do plano; ver [MCP fora de um turno](#mcp-fora-de-um-turno) |
@@ -590,7 +590,7 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 
 - cada vaga tem pelo menos um bot ativo que o autor alcança;
 - cada item de `needs` está permitido ao bot sem pedir aprovação, e o autor tem `bots.trust` se algum pediria;
-- o dono é a organização;
+- o dono é a organização, ou um grupo não arquivado pelo qual o autor responde (quem tem `bots.manage` serve);
 - a fonte por webhook tem o segredo de entrada;
 - a fonte por sondagem tem a vaga `as` com um bot ativo que o autor alcança, uma chamada que o servidor já faz e o segredo de saída que ela cita.
 
@@ -640,6 +640,7 @@ Uma conexão de `needs` conta como permitida se o bot aprova sozinho, se tem ace
 
 - **Rotas**, em dois arquivos. `server/routes/event-channels.ts`: listar, ler, criar, mudar por revisão, ligar, pausar, apagar, registro, exportar e ler o endereço e o catálogo de tipos, com a conferência e o teste de um rascunho; exportar é da F9. `server/routes/event-channel-tool.ts`: a rota interna da ferramenta do bot. Cada rota tem linha em `server/identity/route-permissions.ts`.
 - **Quem vê um canal:** o autor, quem pode conversar com todos os bots das vagas e, com departamento na vaga ou sem bot nenhum, só quem tem `bots.manage` (além do autor). O nível “ver” não basta para a lista, o fluxo nem o arquivo, como na conversa do canal (Q624). Um bot com que a pessoa não conversa esconde o canal, também de quem gerencia; bot apagado não conta. O registro, os números, a amostra e os pedidos de mudança pedem conversar com os bots, até do autor, e um pedido só aparece a quem lê a conversa em que nasceu.
+- **Canal de um grupo** (2026-12-13-11, F6c): o dono é opcional e não vai no arquivo; importar não o troca. Vê quem responde pelo grupo (ou por um acima), quem tem `bots.manage` e o autor; muda quem tem `webhooks.create`, edita os bots das vagas e responde pelo grupo (ou tem `bots.manage`). `org.manage` sozinho não basta. Uma vaga aceita também um grupo, pelo id (`unit`), com os bots do próprio grupo, lidos na hora; a vaga de departamento (`team`) segue até a F9. Trocar o dono de um canal conectado pede o mesmo sim de mudar o destino. Grupo dono arquivado, ou autor que deixa de responder por ele, pausa o canal antes de acordar alguém.
 - **Quem muda:** quem tem `webhooks.create` e edita todos os bots, os atuais e os do rascunho. Departamento pede `bots.manage`.
 - **Ordem da recusa:** 404 de quem não vê, igual ao de canal que não existe e antes de ler o corpo; 403; 409 de revisão velha; 400 do que está errado; 409 com o texto do cartão, quando falta o sim. A página manda só alterações: um fluxo pronto é recusado, menos nas rotas `/file`, que recebem o arquivo e mostram os textos dele antes de gravar.
 - **Conferir e testar um rascunho** não grava, não chama ninguém e não acorda bot.

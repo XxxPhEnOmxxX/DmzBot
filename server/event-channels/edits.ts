@@ -8,14 +8,14 @@ import { validateFlow } from "./format.ts";
 
 const MAX_EDITS = 200;
 const link = z.tuple([z.string().max(200), z.string().max(200)]);
-const filling = z.union([z.strictObject({ bots: z.array(z.string().min(1).max(200)).min(1).max(50) }), z.strictObject({ team: z.string().min(1).max(200) })]);
+const filling = z.union([z.strictObject({ bots: z.array(z.string().min(1).max(200)).min(1).max(50) }), z.strictObject({ team: z.string().min(1).max(200) }), z.strictObject({ unit: z.string().min(1).max(200) })]);
 const edit: z.ZodType<ChannelEdit> = z.union([
   z.strictObject({ add: z.looseObject({ id: z.string(), type: z.string() }) }),
   z.strictObject({ set: z.string(), options: z.record(z.string(), z.unknown()) }),
   z.strictObject({ remove: z.string() }),
   z.strictObject({ link }),
   z.strictObject({ unlink: link }),
-  z.strictObject({ channel: z.strictObject({ name: z.string().optional(), perDay: z.number().nullable().optional(), log: z.boolean().optional() }) }),
+  z.strictObject({ channel: z.strictObject({ name: z.string().optional(), perDay: z.number().nullable().optional(), log: z.boolean().optional(), unit: z.string().min(1).max(200).nullable().optional() }) }),
   z.strictObject({ slot: z.string().min(1).max(200), to: filling.nullable() }),
 ]);
 export type Edited = { ok: true } & ChannelContent | { ok: false; problems: FlowProblem[] };

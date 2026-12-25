@@ -30,9 +30,9 @@ export interface EventChannelCardsDeps {
   names: CardNames;
   store: Pick<Store, "messagesFor" | "appendMessage" | "patchMessage">;
   wake: Pick<EventChannelWake, "applied" | "turnedOn">;
-  ready(channel: Pick<Channel, "id" | "flow" | "slots">, author: string, to: "on" | "watching"): ChannelLack[];
+  ready(channel: Pick<Channel, "id" | "flow" | "slots" | "unit">, author: string, to: "on" | "watching"): ChannelLack[];
   /** The bots of a group that would not take turns, when others would. */
-  leftOut(channel: Pick<Channel, "id" | "flow" | "slots">, author: string): ChannelLack[];
+  leftOut(channel: Pick<Channel, "id" | "flow" | "slots" | "unit">, author: string): ChannelLack[];
   /** A person let the channel call this tool of a server. */
   toolTaken(id: string, tool: PollMcpTool): void;
   /** Deletes what `erase` does, with the conversations of a history. */
@@ -147,7 +147,8 @@ export function createEventChannelCards({ dataDir, channels, requests, views, na
     if (!views.mayChange(who, channel)) return false;
     if (!asks || !("change" in asks)) return true;
     const slots = Object.entries(asks.change.slots).filter(([slot, to]) => JSON.stringify(to) !== JSON.stringify(channel.slots[slot]));
-    return views.mayPut(who, slots.map(([slot, to]) => ({ slot, to })));
+    const { unit } = asks.change;
+    return views.mayPut(who, [...(unit === channel.unit ? [] : [{ channel: { unit: unit ?? null } }]), ...slots.map(([slot, to]) => ({ slot, to }))], channel);
   }
 
   const worded = ({ requestId, result }: ChannelRequestCard): string => `DmzBot entry channel decision ${requestId}: ${result?.text ?? "not answered yet."}`;
@@ -220,7 +221,7 @@ export function createEventChannelCards({ dataDir, channels, requests, views, na
       if (!channel || channel.revision !== undo.revision) return no(UNDO_STALE, 409, true);
       const before = action === "update" ? channels.contentAt(channel.id, undo.revision - 1) : null;
       if (!mayAnswer(who, channel, before && { change: before })) return no(FORBIDDEN, 403);
-      const lacks = (content: Pick<Channel, "flow" | "slots">, to: "on" | "watching") => ready({ id: channel.id, flow: content.flow, slots: content.slots }, who.person, to).length > 0;
+      const lacks = (content: Pick<Channel, "flow" | "slots" | "unit">, to: "on" | "watching") => ready({ id: channel.id, flow: content.flow, slots: content.slots, unit: content.unit }, who.person, to).length > 0;
       const LACKS = "The channel would lack something it needs to work, so this can't be undone here. Open the channel.";
 
       if (action === "create") {
