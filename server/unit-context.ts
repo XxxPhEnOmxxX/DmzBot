@@ -1,7 +1,7 @@
 // A group's context (ADR 0014; 2026-12-13-11 F6a): the organization's text its managers write, read by every bot of the
 // group and of the groups below. Never writable by agents, as the section context (section-context.ts).
-import { readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 
 import { writeFileAtomic } from "./atomic.ts";
@@ -11,13 +11,16 @@ import { sectionContextSystemPrompt } from "./section-context.ts";
 /** One group's text, and also what one prompt carries of the whole line of groups. */
 export const UNIT_CONTEXT_MAX_BYTES = 24_000;
 export const UNIT_CONTEXTS_FILE = join(DATA_DIR, "unit-contexts.json");
+/** Every text a write replaced, appended and never read to build a prompt. Each is a version of its group, numbered. */
+export const UNIT_CONTEXT_HISTORY_FILE = join(DATA_DIR, "unit-context-history.jsonl");
 
 type Units = ReadonlyMap<string, { parentId: string | null; name: string; archived: boolean }>;
 
 const fileSchema = z.object({ version: z.literal(1), contexts: z.record(z.string(), z.object({ text: z.string(), updatedAt: z.number() })) });
 type Contexts = z.infer<typeof fileSchema>["contexts"];
+const versionSchema = z.object({ unitId: z.string(), n: z.number().int(), before: z.string(), by: z.string(), at: z.number() });
 
-export function createUnitContexts(file: string = UNIT_CONTEXTS_FILE) {
+export function createUnitContexts(file: string = UNIT_CONTEXTS_FILE, historyFile: string = UNIT_CONTEXT_HISTORY_FILE) {
   let cache: { stamp: string; contexts: Contexts } | null = null;
   /** Throws on a file that cannot be read, so no write ever replaces what it holds. */
   function load(): Contexts {
@@ -33,6 +36,23 @@ export function createUnitContexts(file: string = UNIT_CONTEXTS_FILE) {
   }
   const read = (unitId: string): { text: string; updatedAt: number } | null => load()[unitId] ?? null;
 
+  /** The last write of a group: its number and the text it replaced. A line cut short by a crash is passed over. */
+  function previous(unitId: string): { version: number; text: string } | null {
+    if (!statSync(historyFile, { throwIfNoEntry: false })) return null;
+    let found: { version: number; text: string } | null = null;
+    for (const row of readFileSync(historyFile, "utf8").split("\n")) {
+      if (!row) continue;
+      let parsed;
+      try {
+        parsed = versionSchema.safeParse(JSON.parse(row));
+      } catch {
+        continue;
+      }
+      if (parsed.success && parsed.data.unitId === unitId) found = { version: parsed.data.n, text: parsed.data.before };
+    }
+    return found;
+  }
+
   /** The groups from `unitId` up, nearest first. */
   const line = (units: Units, unitId: string): string[] => {
     const out: string[] = [];
@@ -42,10 +62,19 @@ export function createUnitContexts(file: string = UNIT_CONTEXTS_FILE) {
 
   return {
     read,
-    write(unitId: string, text: string, now = Date.now()): void {
+    previous,
+    /** The new version's number; undefined when the text is the one already there. */
+    write(unitId: string, text: string, by: string, now = Date.now()): number | undefined {
       if (Buffer.byteLength(text, "utf8") > UNIT_CONTEXT_MAX_BYTES) throw new Error(`group context is capped at ${UNIT_CONTEXT_MAX_BYTES} bytes`);
-      const { [unitId]: _before, ...others } = load();
-      save(text.trim() ? { ...others, [unitId]: { text, updatedAt: now } } : others);
+      const { [unitId]: held, ...others } = load();
+      const before = held?.text ?? "", next = text.trim() ? text : "";
+      if (next === before) return undefined;
+      const n = (previous(unitId)?.version ?? 0) + 1;
+      // The old text is kept before it is replaced. The line breaks on both sides keep a cut line from taking this one.
+      mkdirSync(dirname(historyFile), { recursive: true });
+      appendFileSync(historyFile, `\n${JSON.stringify({ unitId, n, before, by, at: now })}\n`, { mode: 0o600 });
+      save(next ? { ...others, [unitId]: { text: next, updatedAt: now } } : others);
+      return n;
     },
     /** How much the groups above this one write, without what they say. */
     inheritedBytes: (units: Units, unitId: string): number =>

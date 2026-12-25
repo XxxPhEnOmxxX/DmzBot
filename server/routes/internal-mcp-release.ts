@@ -25,6 +25,9 @@ export interface McpShareDeps {
   release: ResourceRelease;
   /** The bots this conversation may be told about, by name. */
   bots(): readonly { id: string; name: string }[];
+  /** The groups that are not archived, and those a bot is in: its own and those above it. */
+  groups(): readonly { id: string; name: string }[];
+  lineOf(botId: string): readonly string[];
   /** Null while a person's own words began the turn. */
   unattended(): { responsible?: string } | null;
   /** Asks the automation's mandate for "Give access" on `target`. */
@@ -45,13 +48,16 @@ const ipsHash = (entry: InternalAddress) => hash([...entry.addresses].sort().joi
 const outside = (where: string): ShareOutcome =>
   ({ status: 403, error: `Nothing changed. This conversation read content from outside, so it can take access back but not give it. The person can do it themselves in ${where}.` });
 const ALREADY = "Every bot already has it, so nothing changed.";
+/** How a whole group is written among `bots`, so the tool's schema needs no field for it. */
+const GROUP = "group:";
 
 export function createMcpShare(deps: McpShareDeps) {
   const { release } = deps;
   const nameOf = (id: string) => deps.bots().find((bot) => bot.id === id)?.name ?? "another bot";
+  const groupName = (id: string) => deps.groups().find((group) => group.id === id)?.name ?? "another group";
   const releasedToKey = (resource: ResourceKey) => {
     const state = release.state(resource);
-    return state.all ? ["all"] : state.bots.map(nameOf);
+    return state.all ? ["all"] : [...state.bots.map(nameOf), ...(state.groups ?? []).map((id) => GROUP + groupName(id))];
   };
 
   /** The resource `name` says: "app:<slug>" a connected app of the company, anything else one of its MCP servers. */
@@ -71,20 +77,42 @@ export function createMcpShare(deps: McpShareDeps) {
     return hash(server ? botServerTarget(server) : resource);
   };
 
-  function botsNamed(given: unknown): { ids: "all" | string[] } | ShareOutcome {
+  function botsNamed(given: unknown): { all: boolean; ids: string[]; groups: string[] } | ShareOutcome {
     if (!Array.isArray(given) || !given.length || !given.every((one): one is string => typeof one === "string")) {
       return { status: 400, error: 'mcp_server needs bots: the bots\' names, or ["all"].' };
     }
-    if (given.some((one) => one === "all")) return { ids: "all" };
-    const ids: string[] = [];
+    const ids: string[] = [], groups: string[] = [];
+    if (given.some((one) => one === "all")) return { all: true, ids, groups };
     for (const wanted of given) {
-      const found = deps.bots().filter((bot) => bot.id === wanted || bot.name.toLowerCase() === wanted.trim().toLowerCase());
-      if (!found.length) return { status: 404, error: `No bot here is called ${wanted}.` };
-      if (found.length > 1) return { status: 409, error: `More than one bot is called ${wanted}. The person can choose in Apps, under “Who can use it”.` };
-      ids.push(found[0]!.id);
+      const group = wanted.trim().toLowerCase().startsWith(GROUP) ? wanted.trim().slice(GROUP.length).trim() : null;
+      const named = group ?? wanted.trim(), kind = group === null ? "bot" : "group";
+      const found = (group === null ? deps.bots() : deps.groups()).filter((one) => one.id === named || one.name.toLowerCase() === named.toLowerCase());
+      if (!found.length) return { status: 404, error: `No ${kind} here is called ${named}.` };
+      if (found.length > 1) return { status: 409, error: `More than one ${kind} is called ${named}. The person can choose in Apps, under “Who can use it”.` };
+      (group === null ? ids : groups).push(found[0]!.id);
     }
-    return { ids };
+    return { all: false, ids, groups };
   }
+
+  function withdraw(resource: ResourceKey, name: string, named: { all: boolean; ids: string[]; groups: string[] }): ShareOutcome {
+    const state = release.state(resource), held = state.groups ?? [];
+    if (!named.all && state.all) return { status: 409, error: `${name} is released to every bot, so it can't be taken from one. Withdraw it with bots ["all"], then release it to the ones that keep it.` };
+    const bots = named.all ? [] : state.bots.filter((id) => !named.ids.includes(id));
+    const groups = named.all ? [] : held.filter((id) => !named.groups.includes(id));
+    const removed = named.all || bots.length < state.bots.length || groups.length < held.length;
+    const through = named.ids.flatMap((bot) => deps.lineOf(bot).filter((id) => groups.includes(id)).map((id) =>
+      `${nameOf(bot)} has it through ${GROUP}${groupName(id)}; withdraw ${GROUP}${groupName(id)} to take it from every bot there.`));
+    if (!removed) return { status: 200, text: through.length ? `Nothing changed. ${through.join(" ")}` : `Those bots didn't have ${name}, so nothing changed.` };
+    const { takesEffect } = release.set(resource, bots, deps.actor(), groups);
+    const when = takesEffect === "next-turn" ? " It takes effect from each bot's next turn." : " It takes effect now.";
+    return { status: 200, text: [`Withdrew ${name}.${when}`, ...through].join(" ") };
+  }
+
+  /** The bots and groups that have it once `bots` and `groups` are added to who already does. */
+  const give = (resource: ResourceKey, all: boolean, bots: readonly string[], groups: readonly string[], actor: string) => {
+    const state = release.state(resource);
+    release.set(resource, all ? "all" : [...state.bots, ...bots], actor, [...(state.groups ?? []), ...groups]);
+  };
 
   async function changeRelease(action: "release" | "withdraw", body: Record<string, unknown>): Promise<ShareOutcome> {
     const name = typeof body.name === "string" ? body.name : "";
@@ -92,20 +120,12 @@ export function createMcpShare(deps: McpShareDeps) {
     if (!resource) return { status: 404, error: `${name || "That"} is not a resource of the company. Call mcp_server with action list to see them.` };
     const named = botsNamed(body.bots);
     if (!("ids" in named)) return named;
-    const { ids } = named;
+    if (action === "withdraw") return withdraw(resource, name, named);
+
     const state = release.state(resource);
-
-    if (action === "withdraw") {
-      if (ids !== "all" && state.all) return { status: 409, error: `${name} is released to every bot, so it can't be taken from one. Withdraw it with bots ["all"], then release it to the ones that keep it.` };
-      const rest = ids === "all" ? [] : state.bots.filter((id) => !ids.includes(id));
-      if (ids !== "all" && rest.length === state.bots.length) return { status: 200, text: `Those bots didn't have ${name}, so nothing changed.` };
-      const { takesEffect } = release.set(resource, rest, deps.actor());
-      return { status: 200, text: `Withdrew ${name}.${takesEffect === "next-turn" ? " It takes effect from each bot's next turn." : " It takes effect now."}` };
-    }
-
-    const added = ids === "all" ? [] : ids.filter((id) => !state.bots.includes(id));
+    const added = named.ids.filter((id) => !state.bots.includes(id)), addedGroups = named.groups.filter((id) => !state.groups?.includes(id));
     if (state.all) return { status: 200, text: ALREADY };
-    if (ids !== "all" && !added.length) return { status: 200, text: `Those bots already have ${name}, so nothing changed.` };
+    if (!named.all && !added.length && !addedGroups.length) return { status: 200, text: `Those bots already have ${name}, so nothing changed.` };
     if (deps.readOutside()) return outside("Apps, under “Who can use it”");
     const unattended = deps.unattended();
     if (unattended) {
@@ -116,13 +136,14 @@ export function createMcpShare(deps: McpShareDeps) {
         if (!unattended.responsible || !deps.may(unattended.responsible, "connectors.manage")) {
           return { status: 403, error: "Whoever is responsible for this automation may not release resources, so it was not done." };
         }
-        release.set(resource, ids === "all" ? "all" : [...state.bots, ...added], deps.actor());
+        give(resource, named.all, added, addedGroups, deps.actor());
         return { status: 200, text: `Released ${name}. Its tools arrive on each bot's next turn.` };
       }
     }
     const language = deps.language();
-    const subtitle = ids === "all" ? serverLine(language, "server.mcp.card.releaseAll") : serverLine(language, "server.mcp.card.releaseTo", { names: added.map(nameOf).join(", ") });
-    const card = deps.propose({ action: "release", name, subtitle: `${whatIs(resource)}\n${subtitle}`, targetHash: targetOf(resource), bots: ids === "all" ? ["all"] : added });
+    const names = [...added.map(nameOf), ...addedGroups.map((id) => serverLine(language, "server.mcp.card.group", { name: groupName(id) }))];
+    const subtitle = named.all ? serverLine(language, "server.mcp.card.releaseAll") : serverLine(language, "server.mcp.card.releaseTo", { names: names.join(", ") });
+    const card = deps.propose({ action: "release", name, subtitle: `${whatIs(resource)}\n${subtitle}`, targetHash: targetOf(resource), bots: named.all ? ["all"] : [...added, ...addedGroups.map((id) => GROUP + id)] });
     return { status: 202, text: card.text };
   }
 
@@ -150,7 +171,13 @@ export function createMcpShare(deps: McpShareDeps) {
     act: (action: ShareAction, body: Record<string, unknown>): Promise<ShareOutcome> =>
       action === "release" || action === "withdraw" ? changeRelease(action, body) : changeAddress(action, body),
 
-    /** The names of the bots a company server is released to; `["all"]` for every bot. */
+    /** What the list says where there are groups: how to write one, since the schema does not. */
+    groupsHint(): string {
+      const names = [...new Set(deps.groups().map((group) => group.name))];
+      return names.length ? `\nA whole group is written among bots: bots ["${GROUP}<name>"]. Groups: ${names.join(", ")}` : "";
+    },
+
+    /** The names of the bots a company server is released to, a group as "group:<name>"; `["all"]` for every bot. */
     releasedTo: (server: string): string[] => releasedToKey(mcpResource(server)),
     /** The company's connected apps, for the list. */
     async apps(): Promise<{ name: string; releasedTo: string[] }[]> {
@@ -173,7 +200,9 @@ export function createMcpShare(deps: McpShareDeps) {
       const resource = await resourceOf(name);
       if (!resource || targetOf(resource) !== request.targetHash) return changed;
       const bots = request.bots ?? [];
-      release.set(resource, bots.includes("all") ? "all" : [...release.state(resource).bots, ...bots], person);
+      const groups = bots.filter((one) => one.startsWith(GROUP)).map((one) => one.slice(GROUP.length));
+      if (groups.some((id) => !deps.groups().some((group) => group.id === id))) return changed;
+      give(resource, bots.includes("all"), bots.filter((one) => one !== "all" && !one.startsWith(GROUP)), groups, person);
       return { state: "applied", text: `Released ${name}. Its tools arrive on each bot's next turn.` };
     },
   };

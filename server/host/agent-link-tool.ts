@@ -91,8 +91,9 @@ export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
     say: (threadId, said, { from, to, can }) => {
       deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool(SAID[said], { from, to, why: part(can) }, { ok: true }) });
     },
-    sayReads: (threadId, { from, apps }) => {
-      deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkReads", { from, why: READS[apps.join()]! }, { ok: true }) });
+    sayReads: (threadId, { from, apps, memory }) => {
+      if (apps.length) deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkReads", { from, why: READS[apps.join()]! }, { ok: true }) });
+      if (memory) deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkMemory", { from }, { ok: true }) });
     },
     saySettings: (threadId, { rounds, policy }) => {
       deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkSettings", { rounds, why: POLICY[policy] }, { ok: true }) });

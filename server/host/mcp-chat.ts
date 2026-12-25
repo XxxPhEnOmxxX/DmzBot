@@ -87,6 +87,8 @@ export function createMcpChat(deps: McpChatDeps) {
       sender, threadId,
       fullAccess: () => fullAccessForSource(sender.id, threadId),
       teamAdmin: () => teamConnections.actsForAdmin(threadId, generation),
+      // With no generation a card's answer is applying: a person is there.
+      unattended: () => generation !== undefined && deps.mandates().unattended({ botId: sender.id, threadId, generation }) !== null,
       canUse: (name) => canUseMcpServer(sender.toolScope, name),
       released: (name) => mcpServersHost.released(sender.id, name),
       share: shareFor(sender, threadId, generation, {

@@ -38,6 +38,8 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
     patchBot: (id: string, patch: Partial<BotRecord>) => Object.assign(bots.find((item) => item.id === id)!, patch),
   };
   let sourceExists = true;
+  const groupRefusal = vi.fn((_group: unknown): string | null => null);
+  const placed = vi.fn();
   const deletionRefusal = vi.fn((_id: string): string | null => null);
   const deleteBot = vi.fn(async (id: string, revalidate: () => void, request?: TeamSetupRequest) => {
     revalidate();
@@ -53,7 +55,7 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
   const validateChange = vi.fn();
   const canPersist = vi.fn((): { ok: true } | { ok: false; status: number; error: string } => ({ ok: true }));
   const service = new TeamSetupRequestService({ store, teams: () => teams, maxBots: 100, hasTeamAuthority,
-    canPersist, ownsThread: () => sourceExists, targetBusy, deleteBot, deletionRefusal, autoApply, validateChange,
+    canPersist, groupRefusal, groupPlaced: placed, ownsThread: () => sourceExists, targetBusy, deleteBot, deletionRefusal, autoApply, validateChange,
     mcpServerProblem: (name, botId) => {
       const servers: Record<string, { bot?: string }> = { hindsight: {}, linear: {}, "clive-notes": { bot: "Clive" },
         ...Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`server${i}`, {}])) };
@@ -69,7 +71,7 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
   const propose = (operations: unknown[], newTeams: string[] = []) => service.propose({ botId: chief.id, threadId: chief.threadId, plan: { reason: "Requested specialist setup", operations, newTeams } });
   const submit = (operations: unknown[], newTeams: string[] = []) => service.submit({ botId: chief.id, threadId: chief.threadId, plan: { reason: "Requested specialist setup", operations, newTeams } });
   const resolve = (requestId: string, behavior = "allow") => service.resolve({ botId: chief.id, threadId: chief.threadId, requestId, behavior });
-  return { service, store, chief, peer, bot, teams, propose, submit, resolve, apply, deleteBot, deletionRefusal, messages, autoApply, targetBusy, validateChange, canPersist, removeSource: () => { sourceExists = false; } };
+  return { service, store, chief, peer, bot, teams, propose, submit, resolve, apply, deleteBot, deletionRefusal, messages, groupRefusal, placed, autoApply, targetBusy, validateChange, canPersist, removeSource: () => { sourceExists = false; } };
 }
 const specialist = (key: string, section: string, modelSelection = { instanceId: "claude", model: "sonnet" }) => ({ action: "create", key,
   fields: { name: key, title: "Specialist", soul: "Finish the assigned work.", section, modelSelection } });
@@ -326,6 +328,7 @@ describe("reviewed Chief team setup", () => {
     expect(() => h.service.proposeDeletion({ botId: h.chief.id, threadId: h.chief.threadId, targetBotId: h.chief.id, reason: "remove" })).toThrow(/authorized/);
     const request = h.service.proposeDeletion({ botId: h.chief.id, threadId: h.chief.threadId, targetBotId: h.peer.id, reason: "User asked to remove Ada" });
     expect(request.detail).toContain("Permanently removes this bot");
+    expect(request.detail).toContain("The Data tables only it could reach are deleted too.");
     expect(h.deleteBot).not.toHaveBeenCalled();
     expect((await h.resolve(request.requestId))?.result.bots).toEqual([{ id: h.peer.id, name: "Ada", action: "deleted" }]);
     await h.resolve(request.requestId); expect(h.deleteBot).toHaveBeenCalledTimes(1);
@@ -416,6 +419,25 @@ describe("reviewed Chief team setup", () => {
     expect(await h.service.undo({ botId: h.chief.id, threadId: h.chief.threadId, requestId: response.requestId })).toMatchObject({ state: "undone" });
     expect(h.peer.soul).toBe("Verify sources.\n");
     expect(blank.soul).toBe("");
+  });
+
+  // Deleting a bot takes its data tables (2026-12-22-08), so Undo may only delete what the undone setup made.
+  it("deletes on Undo only the bot the setup created, never one that was already there", async () => {
+    const h = harness(); h.autoApply.mockReturnValue("level");
+    const response = await h.submit([specialist("Mira", "Work"), { action: "update", botId: h.peer.id, fields: { title: "Research lead" } }]);
+    const created = h.store.bots.find((bot) => bot.name === "Mira")!.id;
+    expect(await h.service.undo({ botId: h.chief.id, threadId: h.chief.threadId, requestId: response.requestId })).toMatchObject({ state: "undone" });
+    expect(h.deleteBot.mock.calls.map(([id]) => id)).toEqual([created]);
+    expect(h.store.bot(h.peer.id)).toBeDefined();
+  });
+
+  it("does not promise on the deletion card what a server that keeps data tables will not do", () => {
+    vi.stubEnv("DMZ_DATA_CLEANUP", "off");
+    const h = harness();
+    const request = h.service.proposeDeletion({ botId: h.chief.id, threadId: h.chief.threadId, targetBotId: h.peer.id, reason: "remove" });
+    expect(request.detail).toContain("Permanently removes this bot");
+    expect(request.detail).not.toContain("Data tables");
+    vi.unstubAllEnvs();
   });
 
   it("refuses an added rule on a new bot, beside replacement instructions, or where re-saving would redact existing text", () => {
@@ -819,5 +841,34 @@ describe("a Chief making bots, whatever the plan", () => {
   it("still holds the workspace's own ceiling", () => {
     const app = full(97);
     expect(() => app.propose([specialist("Scout"), specialist("Writer")])).toThrow(expect.objectContaining({ status: 409, message: "This setup exceeds the workspace bot limit" }));
+  });
+});
+
+describe("a new bot made in a group", () => {
+  const group = { unitId: "south", name: "Sul", by: ["person:gina"], approvalMode: "auto" as const, capabilityProfile: "support" as const };
+  const make = (h: ReturnType<typeof harness>) => h.service.submit({ botId: h.chief.id, threadId: h.chief.threadId, group, plan: { reason: "r", operations: [specialist("Clerk", "Engineering")], newTeams: [] } });
+
+  it("says so on the card, applies the group's level and hands the bot over to the group", async () => {
+    const h = harness(undefined, () => "ask");
+    const asked = await make(h) as { requestId: string; detail: string };
+    expect(asked.detail).toContain("Sul");
+    expect(h.placed).not.toHaveBeenCalled();
+    expect((await h.resolve(asked.requestId))?.result.state).toBe("applied");
+    expect(h.apply).toHaveBeenCalledWith(expect.objectContaining({ group }), "auto");
+    expect(h.placed).toHaveBeenCalledWith(group, expect.objectContaining({ name: "Clerk" }));
+  });
+
+  it("is cancelled at the yes when who asked may no longer put a bot there", async () => {
+    const h = harness();
+    const asked = await make(h) as { requestId: string };
+    h.groupRefusal.mockReturnValue("no longer yours");
+    expect((await h.resolve(asked.requestId))?.result).toMatchObject({ state: "cancelled", bots: [] });
+    expect(h.placed).not.toHaveBeenCalled();
+  });
+
+  it("cannot be asked for from the plan the model writes", () => {
+    const h = harness();
+    expect(() => h.propose([{ ...specialist("Clerk", "Engineering"), fields: { ...specialist("Clerk", "Engineering").fields, unitId: "south" } }])).toThrow();
+    expect(() => h.service.propose({ botId: h.chief.id, threadId: h.chief.threadId, plan: { reason: "r", operations: [specialist("Clerk", "Engineering")], group } })).toThrow();
   });
 });

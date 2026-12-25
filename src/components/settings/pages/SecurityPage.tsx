@@ -1,8 +1,9 @@
-// Settings → Security (server mode): public links (with server.manage), who is asked for a code, which invitations are accepted and the mail server (with
+// Settings → Security (server mode): public links and the agents from outside (with server.manage), who is asked for a code, which invitations are accepted and the mail server (with
 // security.manage), and the agents' internet access and the released internal addresses (with agents.network).
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { AgentLinkSettings } from "@/components/settings/AgentLinkSettings";
+import { ExternalAgentsSection } from "@/components/settings/external-agents/ExternalAgentsSection";
 import { AgentNetworkSection } from "@/components/settings/agent-network/AgentNetworkSection";
 import { PublicLinkSettings } from "@/components/public-links/PublicLinkSettings";
 import { InternalAddresses } from "@/components/settings/InternalAddresses";
@@ -94,5 +95,5 @@ export function SecurityPage() {
   const network = useServerGrants("agents.network");
   const server = useServerGrants("server.manage");
   const bots = useServerGrants("bots.manage");
-  return <>{security && <><Policy ask={ask} /><MailServer ask={ask} /></>}{network && <><AgentNetworkSection /><InternalAddresses /></>}{server && <PublicLinkSettings />}{bots && <AgentLinkSettings />}{dialog}</>;
+  return <>{security && <><Policy ask={ask} /><MailServer ask={ask} /></>}{network && <><AgentNetworkSection /><InternalAddresses /></>}{server && <><PublicLinkSettings /><ExternalAgentsSection /></>}{bots && <AgentLinkSettings />}{dialog}</>;
 }

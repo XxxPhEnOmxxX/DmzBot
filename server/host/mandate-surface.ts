@@ -1,6 +1,7 @@
 // What gives and shows the mandate, over this server's records (2026-12-14-28): the person's routes and the confirm card
 // of a widening asked by conversation.
-import { webhookVisible, routineVisible, type VisibleSet } from "../bot-visibility.ts";
+import { webhookVisible, routineRunVisible, routineVisible, type VisibleSet } from "../bot-visibility.ts";
+import type { RoutineRun } from "../routines.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { createAutomationActivityRoutes } from "../routes/automation-activity.ts";
@@ -8,9 +9,10 @@ import { createAutomationMandateRoutes } from "../routes/automation-mandate.ts";
 import { conversationLanguage } from "../server-lines.ts";
 import type { Store } from "../store.ts";
 import { type AutomationAuthority, editorOf } from "./automation-authority.ts";
-import { followUpOf } from "./automation-followup.ts";
+import { followUpCounts, followUpOf, ownResults } from "./automation-followup.ts";
 import type { AutomationLog } from "./automation-log.ts";
 import type { MandateHost } from "./mandate.ts";
+import { createMandateChoice } from "./mandate-choice.ts";
 import { createMandateTool } from "./mandate-tool.ts";
 import { createTake, type TakeDeps } from "./take.ts";
 import { createAutomationTakeRoutes } from "../routes/automation-take.ts";
@@ -29,10 +31,15 @@ export interface MandateSurfaceDeps {
   routines(): readonly Parameters<typeof routineVisible>[0][];
   webhooks(): readonly Parameters<typeof webhookVisible>[0][];
   apps(id: string): { botId: string } | null;
+  runs(): readonly RoutineRun[];
   channels: Pick<EventChannels, "get">;
   channelSeen(auth: RequestAuth, channel: NonNullable<ReturnType<EventChannels["get"]>>): boolean;
   readOutside?: (threadId: string) => boolean;
 }
+
+/** How many results the Automations screen gets of an automation whose runs its lists do not show: a page of the view,
+ * no limit on use. */
+const SCREEN_RESULTS = 20, SCREEN_ANSWER_CHARS = 2_000;
 
 export function createMandateSurface(deps: MandateSurfaceDeps) {
   const personOf = (auth: RequestAuth) => editorOf(auth)?.person;
@@ -44,11 +51,23 @@ export function createMandateSurface(deps: MandateSurfaceDeps) {
     if (channel) return deps.channelSeen(auth, channel);
     const seen = deps.visible(auth);
     const routine = byId(deps.routines(), id);
-    if (routine) return routineVisible(routine, seen) && seen.followedUp(routine);
+    if (routine) return routineVisible(routine, seen);
     const webhook = byId(deps.webhooks(), id);
-    if (webhook) return webhookVisible(webhook, seen) && seen.followedUp(webhook);
+    if (webhook) return webhookVisible(webhook, seen);
     const app = deps.apps(id);
-    return Boolean(app && seen.bot(app.botId) && seen.followedUp(app as never));
+    return Boolean(app && seen.bot(app.botId) && seen.automationShown(app as never));
+  }
+
+  /** Whether this person sees it only in summary: the follow-up then tells them how many, and nothing else. */
+  function summary(auth: RequestAuth, id: string): boolean {
+    const one = byId(deps.routines(), id) ?? byId(deps.webhooks(), id) ?? deps.apps(id);
+    return Boolean(one && deps.visible(auth).automationLevel(one as never) === "summary");
+  }
+
+  /** The results of their own automation that this person's lists do not show. */
+  function results(auth: RequestAuth, id: string) {
+    const person = personOf(auth), seen = deps.visible(auth);
+    return person ? ownResults(id, person, deps.runs(), (run) => routineRunVisible(run, seen), SCREEN_RESULTS, SCREEN_ANSWER_CHARS) : [];
   }
 
   /** The same list, where a summary is enough. */
@@ -63,25 +82,31 @@ export function createMandateSurface(deps: MandateSurfaceDeps) {
     authority: deps.authority, seen: listed, change: deps.change, unattended: (turn) => deps.mandates.unattended(turn) !== null, ownLineOf: deps.turns.ownLineOf, askersOf: deps.turns.askersOf,
     privateTo: deps.privateTo, inRoom: (threadId) => Boolean(deps.store.groupByThread(threadId)), nameOf: deps.nameOf, language: conversationLanguage, personOf, store: deps.store,
   });
+  const tool = createMandateTool({
+    mandates: deps.mandates, item, ownLineOf: deps.turns.ownLineOf, askersOf: deps.turns.askersOf, privateTo: deps.privateTo,
+    inRoom: (threadId) => Boolean(deps.store.groupByThread(threadId)), readOutside: deps.readOutside, language: conversationLanguage, personOf, store: deps.store,
+  });
   /** What a turn's trigger_info says of one automation's unattended work; `follows` answers whom to tell (team-routines.ts). */
-  function followUp(id: string, follows: (item: Parameters<VisibleSet["followedUp"]>[0]) => string | null) {
+  function followUp(id: string, follows: (item: Parameters<VisibleSet["automationLevel"]>[0]) => { person: string; summary: boolean; sees(run: RoutineRun): boolean } | null) {
     const item = byId(deps.routines(), id) ?? byId(deps.webhooks(), id) ?? deps.apps(id);
-    const person = item && follows(item as Parameters<VisibleSet["followedUp"]>[0]);
-    return person ? followUpOf(id, person, { events: deps.log.events(), pendings: deps.mandates.pendings() }) : null;
+    const to = item && follows(item as Parameters<VisibleSet["automationLevel"]>[0]);
+    if (!to) return null;
+    const records = { events: deps.log.events(), pendings: deps.mandates.pendings() };
+    if (!to.summary) return followUpOf(id, to.person, { ...records, runs: deps.runs(), seen: to.sees });
+    const counts = followUpCounts(id, records);
+    return counts.waiting || counts.refused ? counts : null;
   }
 
   return {
     followUp,
     sees,
     take,
+    choice: createMandateChoice({ tool, item, get: (id) => deps.mandates.get(id), unattended: (turn) => deps.mandates.unattended(turn) !== null }),
     routes: [
-      createAutomationMandateRoutes({ item, sees, personOf, nameOf: (key) => deps.nameOf(key) ?? null, mandates: deps.mandates }),
-      createAutomationActivityRoutes({ item, sees, personOf, events: deps.log.events, mandates: deps.mandates }),
+      createAutomationMandateRoutes({ item, sees, summary, personOf, nameOf: (key) => deps.nameOf(key) ?? null, mandates: deps.mandates }),
+      createAutomationActivityRoutes({ item, sees, summary, results, personOf, events: deps.log.events, mandates: deps.mandates }),
       createAutomationTakeRoutes({ take }),
     ],
-    tool: createMandateTool({
-      mandates: deps.mandates, item, ownLineOf: deps.turns.ownLineOf, askersOf: deps.turns.askersOf, privateTo: deps.privateTo,
-      inRoom: (threadId) => Boolean(deps.store.groupByThread(threadId)), readOutside: deps.readOutside, language: conversationLanguage, personOf, store: deps.store,
-    }),
+    tool,
   };
 }

@@ -8,16 +8,24 @@ import { DataList } from "@/components/DataList";
 import { Select } from "@/components/Select";
 import { SettingsGroup, SettingsRows } from "@/components/SettingsPrimitives";
 import { t } from "@/lib/i18n";
-import { loadOrg, orgErrorText, setBotUnit, setCoordinator } from "@/lib/org-api";
+import { loadGains, loadOrg, orgErrorText, setBotUnit, setCoordinator } from "@/lib/org-api";
 import { useOrgChanges } from "@/lib/org-events";
 import { useCan } from "@/lib/use-permission";
 import type { OrgBot, OrgUnitView, OrgView } from "../../shared/org";
 
 const button = "ui-button ui-button-md rounded-full";
 
+/** What the question before a move says: who will read the bot, and by name what of the company the bot gets. */
+const moveBody = (bot: string, gains: readonly string[]) => (
+  <>
+    {t("org.bots.readBody")}
+    {gains.length > 0 && <span className="mt-2 block break-words text-ink">{t("org.bots.gains", { bot, resources: gains.join(", ") })}</span>}
+  </>
+);
+
 /** One move at a time; `dialog` is the question asked before one that gives access. */
 function useBotMoves(onMoved: () => Promise<void>): { move(bot: OrgBot, unit: OrgUnitView | null, subgroups?: boolean): void; busy: boolean; error: string | null; dialog: ReactNode } {
-  const [asking, setAsking] = useState<{ bot: OrgBot; unit: OrgUnitView; subgroups?: boolean } | null>(null);
+  const [asking, setAsking] = useState<{ bot: OrgBot; unit: OrgUnitView; subgroups?: boolean; gains: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const send = async (bot: OrgBot, unitId: string | null, subgroups?: boolean) => {
@@ -27,16 +35,24 @@ function useBotMoves(onMoved: () => Promise<void>): { move(bot: OrgBot, unit: Or
     if (result.ok) await onMoved(); else setError(orgErrorText(result.refusal));
     setBusy(false);
   };
+  /** A question that could not name what the move brings is not asked. */
+  const ask = async (bot: OrgBot, unit: OrgUnitView, subgroups?: boolean) => {
+    setBusy(true);
+    setError(null);
+    const result = await loadGains(unit.id, bot.id);
+    if (result.ok) setAsking({ bot, unit, subgroups, gains: result.data.gains }); else setError(orgErrorText(result.refusal));
+    setBusy(false);
+  };
   return {
     busy,
     error,
     move(bot, unit, subgroups) {
-      if (unit && (unit.id !== bot.unitId || (subgroups && !bot.subgroups))) setAsking({ bot, unit, subgroups });
+      if (unit && (unit.id !== bot.unitId || (subgroups && !bot.subgroups))) void ask(bot, unit, subgroups);
       else void send(bot, unit?.id ?? null, subgroups);
     },
     dialog: <ConfirmDialog open={asking !== null} tone="neutral"
       title={t("org.bots.readTitle", { bot: asking?.bot.name ?? "", group: asking?.unit.name ?? "" })}
-      body={t("org.bots.readBody")} confirmLabel={t("org.bots.confirm")}
+      body={moveBody(asking?.bot.name ?? "", asking?.gains ?? [])} confirmLabel={t("org.bots.confirm")}
       onCancel={() => setAsking(null)} onConfirm={() => { setAsking(null); void send(asking!.bot, asking!.unit.id, asking!.subgroups); }} />,
   };
 }
@@ -108,7 +124,8 @@ export function NewBotGroup({ name, onChange }: { name: string; onChange: (unitI
   const everyBot = useCan("bots.manage") === true;
   const [view, setView] = useState<OrgView | null>(null);
   const [chosen, setChosen] = useState("");
-  const [asking, setAsking] = useState<OrgUnitView | null>(null);
+  const [asking, setAsking] = useState<{ unit: OrgUnitView; gains: string[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     if (!everyBot) return;
     const result = await loadOrg();
@@ -119,19 +136,25 @@ export function NewBotGroup({ name, onChange }: { name: string; onChange: (unitI
   const choices = view?.units.filter((unit) => unit.manages) ?? [];
   if (!everyBot || !choices.length) return null;
   const choose = (unitId: string) => { setChosen(unitId); onChange(unitId || null); };
+  const ask = async (unit: OrgUnitView) => {
+    setError(null);
+    const result = await loadGains(unit.id);
+    if (result.ok) setAsking({ unit, gains: result.data.gains }); else setError(orgErrorText(result.refusal));
+  };
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-3">
       <span aria-hidden="true" className="text-[13px] text-ink">{t("org.bots.group")}</span>
       <Select aria-label={t("org.bots.group")} value={chosen} onChange={(event) => {
         const unit = choices.find((one) => one.id === event.target.value);
-        if (unit) setAsking(unit); else choose("");
+        if (unit) void ask(unit); else choose("");
       }}>
         <option value="">{t("org.bots.noGroup")}</option>
         {choices.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
       </Select>
+      {error && <p role="alert" className="w-full text-[12px] text-danger">{error}</p>}
       <ConfirmDialog open={asking !== null} tone="neutral" layer="z-[80]"
-        title={t("org.bots.readTitle", { bot: name, group: asking?.name ?? "" })} body={t("org.bots.readBody")} confirmLabel={t("org.bots.confirm")}
-        onCancel={() => setAsking(null)} onConfirm={() => { choose(asking!.id); setAsking(null); }} />
+        title={t("org.bots.readTitle", { bot: name, group: asking?.unit.name ?? "" })} body={moveBody(name, asking?.gains ?? [])} confirmLabel={t("org.bots.confirm")}
+        onCancel={() => setAsking(null)} onConfirm={() => { choose(asking!.unit.id); setAsking(null); }} />
     </div>
   );
 }

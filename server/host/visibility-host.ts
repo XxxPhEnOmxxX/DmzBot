@@ -148,7 +148,7 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
   /** A room's floor stays at the narrowest audience it ever had, set before a restricted bot can leave; only an admin's
    * explicit reset widens it. */
   function settleRoomFloor(group: GroupRecord): void {
-    if (group.dm) return;
+    if (group.dm || group.defaultKind === "unit") return;
     const next = narrowestAudience([group.audienceFloor, ...roomMemberAudiences(group)]);
     if (audienceEquals(next, group.audienceFloor)) return;
     deps.store().patchGroup(group.id, { audienceFloor: next === "everyone" ? undefined : next });

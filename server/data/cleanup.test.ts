@@ -38,14 +38,14 @@ function fixture(over: Partial<DataCleanupDeps> = {}) {
 }
 
 describe("the data cleanup switch", () => {
-  it("is off unless DMZ_DATA_CLEANUP says on", () => {
-    expect(dataCleanupOn({})).toBe(false);
-    for (const value of ["", "0", "off", "no"]) expect(dataCleanupOn({ [DATA_CLEANUP_ENV]: value })).toBe(false);
-    for (const value of ["1", "on", "TRUE", " yes "]) expect(dataCleanupOn({ [DATA_CLEANUP_ENV]: value })).toBe(true);
+  it("is on unless DMZ_DATA_CLEANUP turns it off; a value nobody knows turns it off too", () => {
+    expect(dataCleanupOn({})).toBe(true);
+    for (const value of ["", " ", "1", "on", "TRUE", " yes "]) expect(dataCleanupOn({ [DATA_CLEANUP_ENV]: value })).toBe(true);
+    for (const value of ["0", "off", "False", " no ", "of", "disabled"]) expect(dataCleanupOn({ [DATA_CLEANUP_ENV]: value })).toBe(false);
   });
 
   it("removes nothing, notes nothing and resumes nothing while off", async () => {
-    const one = fixture({ env: {} });
+    const one = fixture({ env: { [DATA_CLEANUP_ENV]: "off" } });
     writeFileSync(join(one.dataDir, DATA_CLEANUP_FILE), JSON.stringify({ version: 1, layers: ["scout--room-r1"] }));
     one.bots.clear(); one.rooms.clear(); one.threads.clear();
     await one.cleanup.botGone("scout");
@@ -150,6 +150,22 @@ describe("a removal that could not happen", () => {
     await one.cleanup.resume();
     expect(one.left()).toEqual(LAYERS.filter((layer) => layer !== "other--room-r2"));
     expect(one.noted()).toEqual([]);
+  });
+
+  it("never follows a forged line of the note, and warns without naming it", async () => {
+    const one = fixture();
+    const outside = join(one.sandbox, "outside");
+    mkdirSync(outside, { recursive: true });
+    writeFileSync(join(outside, "keep"), "x");
+    writeFileSync(join(one.dataDir, DATA_CLEANUP_FILE), JSON.stringify({ version: 1, layers: ["../../outside", "../bots", "/etc", ".", "..", "scout/..", 7, { layer: "scout" }] }));
+    one.bots.clear(); one.rooms.clear(); one.threads.clear();
+    await one.cleanup.resume();
+    expect(one.left()).toEqual(LAYERS);
+    expect(existsSync(join(outside, "keep"))).toBe(true);
+    expect(one.closed).toEqual([]);
+    expect(one.noted()).toEqual([]);
+    expect(one.warnings.join("\n")).toMatch(/not a layer/);
+    expect(one.warnings.join("\n")).not.toMatch(/outside|etc/);
   });
 
   it("removes nothing while the note cannot be read, and leaves the file as it is", async () => {

@@ -154,7 +154,10 @@ it("connects a person's own Postiz with an API key, refuses a wrong key or addre
   expect((await api("GET", "/api/postiz")).body).toMatchObject({ state: "connected", how: "key", host: new URL(own.url).host, selfHosted: true, keySaved: true });
   expect((await api("POST", "/api/mcp/servers/postiz/test")).body).toMatchObject({ ok: true });
 
-  releaseMcpServers(fixture.info.dataDir, ["postiz"]); // Disconnect removed it, and its releases with it.
+  // Connected and released to nobody: Disconnect removed it, and its releases with it, so no bot gets Postiz.
+  const held = await newBot("Buzz before the release");
+  expect(Object.keys((await turn(held.id, [])).mcpConfig.mcpServers)).not.toContain("postiz");
+  releaseMcpServers(fixture.info.dataDir, ["postiz"]);
   const bot = await newBot("Buzz with a key");
   const mounted = await turn(bot.id, [{ server: "postiz", name: "schedulePostTool", input: draft }]);
   expect(mounted.mcpConfig.mcpServers.postiz).toMatchObject({ url: `${own.url}/mcp` });

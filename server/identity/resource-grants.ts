@@ -3,7 +3,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import {
-  botTarget, isGrantTarget, isResourceKey,
+  botTarget, groupTarget, isGrantTarget, isResourceKey,
   type GrantTarget, type ResourceGrant, type ResourceGrantChange, type ResourceKey, type RevokeResult,
 } from "../../shared/resource-grants.ts";
 import { appendAudit } from "./audit.ts";
@@ -14,10 +14,82 @@ export interface GrantNames {
   botName?: (botId: string) => string | undefined;
 }
 
+/** Where the bots are in the groups: the bot registry and the structure live outside this module. */
+export interface BotGroups {
+  botIds(): readonly string[];
+  /** The bot's group and those above it; none for a bot in no group, or whose group is archived. */
+  lineOf(botId: string): readonly string[];
+  /** The group's name for the audit line. */
+  nameOf(groupId: string): string | undefined;
+}
+
 type Listener = (changes: ResourceGrantChange[]) => void;
 
 export function createResourceGrants(db: DatabaseSync, now: () => number = Date.now) {
   const listeners = new Set<Listener>();
+  let groups: BotGroups | null = null;
+  /** The bots each group release reaches, as of the last write or `settle`; null until the first. */
+  let reached: Map<ResourceKey, Set<string>> | null = null;
+
+  /** Fails closed: a group that cannot be read releases nothing. */
+  const groupTargetsOf = (botId: string): GrantTarget[] => {
+    try {
+      return (groups?.lineOf(botId) ?? []).map(groupTarget);
+    } catch (error) {
+      console.error("the bot's groups could not be read:", error);
+      return [];
+    }
+  };
+  const groupNow = (): Map<ResourceKey, Set<string>> => {
+    const now = new Map<ResourceKey, Set<string>>();
+    const rows = list().filter((row) => row.target.startsWith("group:"));
+    if (!rows.length) return now;
+    for (const botId of groups?.botIds() ?? []) {
+      const line = new Set(groupTargetsOf(botId));
+      for (const { resource, target } of rows) if (line.has(target)) now.set(resource, (now.get(resource) ?? new Set()).add(botId));
+    }
+    return now;
+  };
+
+  /** What the groups' releases now give or take from each bot, as changes of that bot: the subscribers ask by bot. */
+  function regrouped(written: readonly ResourceGrantChange[]): ResourceGrantChange[] {
+    const before = reached, now = groupNow();
+    reached = now;
+    if (!before) return [];
+    const living = new Set(groups?.botIds() ?? []);
+    const changes: ResourceGrantChange[] = [];
+    for (const resource of new Set([...before.keys(), ...now.keys()])) {
+      const reason = written.find((one) => one.resource === resource)?.reason ?? "set";
+      const was = before.get(resource), is = now.get(resource);
+      for (const botId of was ?? []) {
+        if (!is?.has(botId) && living.has(botId) && !granted(botId, resource)) changes.push({ change: "revoked", resource, target: botTarget(botId), reason });
+      }
+      for (const botId of is ?? []) if (!was?.has(botId)) changes.push({ change: "granted", resource, target: botTarget(botId), reason });
+    }
+    return changes;
+  }
+
+  function tell(changes: ResourceGrantChange[]): void {
+    if (!changes.length) return;
+    for (const listener of listeners) {
+      try {
+        listener(changes);
+      } catch (error) {
+        console.error("a subscriber of the resource grants failed:", error);
+      }
+    }
+  }
+
+  function granted(botId: string, resource: ResourceKey): boolean {
+    if (!botId || !isResourceKey(resource)) return false;
+    try {
+      const targets = ["all", botTarget(botId), ...groupTargetsOf(botId)];
+      return db.prepare(`SELECT 1 FROM resource_grants WHERE resource = ? AND target IN (${targets.map(() => "?").join(", ")})`).get(resource, ...targets) !== undefined;
+    } catch (error) {
+      console.error("the resource grants could not be read:", error);
+      return false;
+    }
+  }
 
   const list = (resource?: ResourceKey): ResourceGrant[] =>
     db.prepare(`SELECT resource, target, granted_by AS grantedBy, granted_at AS grantedAt FROM resource_grants
@@ -39,32 +111,28 @@ export function createResourceGrants(db: DatabaseSync, now: () => number = Date.
   function commit<T>(actor: string, names: GrantNames, write: (changes: ResourceGrantChange[]) => T): T {
     if (db.isTransaction) throw new Error("a resource grant is written in its own transaction, so that its news is of what was committed");
     const changes: ResourceGrantChange[] = [];
+    // What the groups reached before this write, when nothing has settled yet.
+    reached ??= groups ? groupNow() : null;
     const result = withTransaction(db, () => {
       const value = write(changes);
       const at = now();
       for (const { change, resource, target } of changes) {
-        const botId = target === "all" ? undefined : target.slice("bot:".length);
+        const botId = target.startsWith("bot:") ? target.slice("bot:".length) : undefined;
+        const groupId = target.startsWith("group:") ? target.slice("group:".length) : undefined;
         appendAudit(db, {
           actor,
           event: change === "granted" ? "agents.resource-granted" : "agents.resource-revoked",
           target: botId,
           details: {
             resource: resource.slice(resource.indexOf(":") + 1),
-            ...(botId === undefined ? { scope: "all" } : { scope: "bot", bot: names.botName?.(botId) ?? botId }),
+            ...(botId !== undefined ? { scope: "bot", bot: names.botName?.(botId) ?? botId }
+              : groupId !== undefined ? { scope: "group", group: groups?.nameOf(groupId) ?? groupId } : { scope: "all" }),
           },
         }, at);
       }
       return value;
     });
-    if (changes.length) {
-      for (const listener of listeners) {
-        try {
-          listener(changes);
-        } catch (error) {
-          console.error("a subscriber of the resource grants failed:", error);
-        }
-      }
-    }
+    if (changes.length) tell([...changes, ...regrouped(changes)]);
     return result;
   }
 
@@ -84,14 +152,37 @@ export function createResourceGrants(db: DatabaseSync, now: () => number = Date.
 
   return {
     /** The one answer to "may this bot use this resource?". What cannot be read is no. */
-    granted(botId: string, resource: ResourceKey): boolean {
-      if (!botId || !isResourceKey(resource)) return false;
-      try {
-        return db.prepare("SELECT 1 FROM resource_grants WHERE resource = ? AND target IN ('all', ?)").get(resource, botTarget(botId)) !== undefined;
-      } catch (error) {
-        console.error("the resource grants could not be read:", error);
-        return false;
-      }
+    granted,
+    /** Once, by the server: until then a release to a group reaches no bot. */
+    readGroupsWith(next: BotGroups): void {
+      groups = next;
+      reached = null;
+    },
+    /** After the structure or a bot's group changed, with no grant written: tells who got and who lost a resource. */
+    settle(): void {
+      tell(regrouped([]));
+    },
+    /** The groups something is released to. */
+    groups(): string[] {
+      return [...new Set(list().flatMap((row) => (row.target.startsWith("group:") ? [row.target.slice("group:".length)] : [])))];
+    },
+    /** The bots that get `resource` through a group they are in. */
+    through(resource: ResourceKey): string[] {
+      const targets = new Set(list(resource).map((row) => row.target));
+      return groups ? groups.botIds().filter((botId) => groups!.lineOf(botId).some((id) => targets.has(groupTarget(id)))) : [];
+    },
+    /** For an archived group. */
+    forgetGroup(groupId: string, actor: string): void {
+      commit(actor, {}, (changes) => {
+        for (const { resource, target } of list()) if (target === groupTarget(groupId)) remove(changes, resource, target, "set");
+      });
+    },
+    /** The resources a bot would get by going from one line of groups to another, having them no other way. */
+    gains(botId: string, from: readonly string[], to: readonly string[]): ResourceKey[] {
+      const has = new Set<string>(["all", botTarget(botId), ...from.map(groupTarget)]), entering = new Set<string>(to.map(groupTarget));
+      const rows = list();
+      const held = new Set(rows.filter((row) => has.has(row.target)).map((row) => row.resource));
+      return [...new Set(rows.filter((row) => entering.has(row.target) && !held.has(row.resource)).map((row) => row.resource))];
     },
     list,
     /** False when it was already there. */

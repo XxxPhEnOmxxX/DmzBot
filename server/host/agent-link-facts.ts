@@ -4,7 +4,7 @@ import type { Released } from "../../shared/agent-link.ts";
 import { isPersonKey } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import { defaultBotPerson } from "../../shared/default-bot.ts";
-import { appsReleased } from "../agent-links/apps.ts";
+import { appsReleased, MEMORY_SOURCE } from "../agent-links/apps.ts";
 import type { LinkFacts } from "../agent-links/policy.ts";
 import { createReach, type ReachDeps } from "../agent-links/reach.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
@@ -20,9 +20,10 @@ export interface LinkFactsDeps {
   manages?: {
     managesBot(personKey: string, bot: { unitId?: string | null; personal: boolean }): boolean;
     managesUnit?(personKey: string, unitId: string): boolean;
+    respondsFor?(personKey: string, unitId: string): boolean;
   };
   /** The groups and their people (server/identity/org.ts), read at each call. */
-  org?: { read(): Pick<OrgSnapshot, "units" | "people"> };
+  org?: { read(): Pick<OrgSnapshot, "units" | "people" | "coordinators"> };
   /** Whether this person has this app of their own to release (team-connections `holdsApp`). */
   appHeld?(personKey: string, app: string): boolean;
 }
@@ -46,6 +47,11 @@ export function linkFacts({ people, bot, manages, org, appHeld }: LinkFactsDeps)
     const one = bot(botId), ref = one && defaultBotPerson(one);
     return ref ? idOf(ref) : null;
   };
+  const botGroup = (botId: string): { id: string; coordinates: boolean } | null => {
+    const one = bot(botId), id = (one as { unitId?: string | null } | null | undefined)?.unitId;
+    if (!one || one.hidden || defaultBotPerson(one) || !id || !livingUnit(id)) return null;
+    return { id, coordinates: org?.read().coordinators.get(id) === botId };
+  };
   return {
     keyOfPerson: (id: string): string | null => byId(id)?.key ?? null,
     personActive: (id: string): boolean => byId(id)?.state === "active",
@@ -63,6 +69,11 @@ export function linkFacts({ people, bot, manages, org, appHeld }: LinkFactsDeps)
       const person = byId(id);
       return Boolean(person && manages?.managesUnit?.(person.key, groupId));
     },
+    // Security: the responsibility alone, in the group or above; `leadsGroup` also answers to a permission.
+    answersFor(id: string, groupId: string): boolean {
+      const person = byId(id);
+      return Boolean(person && livingUnit(groupId) && manages?.respondsFor?.(person.key, groupId));
+    },
     groupLives: (groupId: string): boolean => livingUnit(groupId) !== null,
     // Security: who a group's link lets ask. Only those the group itself lists, members and responsibles: nothing comes
     // down from the groups above or below (as access and the group's room, Q700 and Q853).
@@ -71,11 +82,15 @@ export function linkFacts({ people, bot, manages, org, appHeld }: LinkFactsDeps)
       if (!snapshot) return [];
       return [...snapshot.people].filter(([groupId, listed]) => listed.has(id) && livingUnit(groupId) !== null).map(([groupId]) => groupId);
     },
-    groupHasCoordinator: (_group: string) => false,
-    // Apps to read, each one the person's own now; classes and files are not released yet.
+    botGroup,
+    groupHasCoordinator(groupId: string): boolean {
+      const coordinator = org?.read().coordinators.get(groupId);
+      return coordinator !== undefined && botGroup(coordinator)?.id === groupId;
+    },
+    // Apps to read, each one the person's own now, and their memory; classes and files are not released yet.
     holds(id: string, released: Released): boolean {
       if (released.classes?.length || released.files) return false;
-      const sources = released.sources ?? [], key = byId(id)?.key;
+      const sources = (released.sources ?? []).filter((source) => source !== MEMORY_SOURCE), key = byId(id)?.key;
       const apps = appsReleased(released);
       return sources.length === apps.length && apps.every((app) => key !== undefined && appHeld?.(key, app) === true);
     },

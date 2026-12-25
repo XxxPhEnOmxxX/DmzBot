@@ -7,8 +7,7 @@ const fixture = vi.hoisted(() => ({ effects: [] as EffectCallback[], dispatch: v
 vi.mock("@/state/thread-navigation", async importOriginal => ({
   ...await importOriginal<typeof import("@/state/thread-navigation")>(), openBot: fixture.openBot,
 }));
-const placed = vi.hoisted(() => vi.fn(async () => ({ ok: true as const, data: {} })));
-vi.mock("@/lib/org-api", async importOriginal => ({ ...await importOriginal<typeof import("@/lib/org-api")>(), setBotUnit: placed }));
+vi.mock("@/lib/org-api", async importOriginal => ({ ...await importOriginal<typeof import("@/lib/org-api")>(), loadDefaults: vi.fn(async () => ({ ok: true as const, data: { own: {}, effective: {} } })) }));
 vi.mock("@/lib/analytics", () => ({ track: fixture.track }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced }));
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.admin }));
@@ -119,15 +118,14 @@ describe("bot draft dialog", () => {
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "botAdded", bot, preserveSelection: false });
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "error", message: "Caller failed" });
   });
-  it("puts the new bot in the group chosen for it, once it exists", async () => {
-    placed.mockClear();
+  it("makes the new bot in the group chosen for it, in the one request", async () => {
     fixture.ready = true;
     fixture.admin = true;
     fixture.create.mockResolvedValue({ bot: { id: "created", name: "Fixture" }, warnings: [] });
     const result = render();
     (result.nodes.find(named("NewBotGroup"))!.props as unknown as { onChange: (unitId: string) => void }).onChange("u1");
     result.nodes.filter(node => node.type === "button").at(-1)!.props.onClick!();
-    await vi.waitFor(() => expect(placed).toHaveBeenCalledWith("created", "u1"));
+    await vi.waitFor(() => expect(fixture.create.mock.calls.at(-1)?.[5]).toBe("u1"));
   });
   it("creates a Full access bot at once, with no confirmation dialog", async () => {
     fixture.ready = true;
