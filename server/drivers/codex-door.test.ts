@@ -101,3 +101,35 @@ describe("a Codex turn with a person's own server behind the door (fake app-serv
     expect(fx.recorder.events.some((e) => e.type === "request.opened")).toBe(false);
   });
 });
+
+describe("a Codex turn with a person's own server by address (fake app-server)", () => {
+  const fx = useCodexTurns();
+
+  // Its calls go through our proxy, so the proxy holds the door: it asks, marks the result, and Codex's own approval is
+  // not asked about twice (a second asking would spend the person's yes). Full access included, whatever Codex asks then.
+  it("puts the door in the proxy, and leaves Codex's approval of that call as it was", async () => {
+    const f = await setup();
+    await fx.create({ mode: "mcp-elicitation" });
+    const dump = join(fx.scratch, "door-url.json");
+    Object.assign(process.env, { FAKE_CODEX_DUMP: dump, FAKE_CODEX_ASK_SERVER: "crm", FAKE_CODEX_ASK_TOOL: "send_email" });
+    try {
+      await fx.instance.adapter.sendTurn({ threadId: "t-door-url", text: "go", approvalMode: "full", integrations: {
+        custom: { crm: { type: "http", url: "https://crm.example/mcp" } }, mcpDoor: f.door } });
+      await fx.recorder.until((e) => e.type === "turn.completed");
+    } finally {
+      delete process.env.FAKE_CODEX_ASK_SERVER;
+      delete process.env.FAKE_CODEX_ASK_TOOL;
+    }
+    const seen = JSON.parse(readFileSync(dump, "utf8"));
+    const config = seen.calls.find((call: any) => call.method === "thread/start").params.config;
+    const mount = config["mcp_servers.crm"] ?? config.mcp_servers?.crm ?? { env: config["mcp_servers.crm.env"], env_vars: config["mcp_servers.crm.env_vars"] };
+    // The server's name is the mount's own, as two mounts differ in it; the bearer goes by name only.
+    expect(mount.env).toMatchObject({ DMZ_MCP_DOOR_SERVER: "crm" });
+    expect(mount.env_vars).toEqual(expect.arrayContaining(["DMZ_MCP_DOOR_URL", "DMZ_MCP_TOKEN_DOOR"]));
+    expect(mount.env_vars).not.toContain("DMZ_MCP_DOOR_SERVER");
+    expect(JSON.stringify(config)).not.toContain('"t"');
+    expect(seen.env.DMZ_MCP_TOKEN_DOOR).toBe("t");
+    expect(f.asked).toEqual([]);
+    expect(seen.decision).toEqual({ action: "accept", content: {} });
+  });
+});
