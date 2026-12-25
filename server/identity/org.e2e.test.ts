@@ -252,6 +252,38 @@ describe("groups on the server", () => {
     await expect(screen.waitFor((one) => one.event === "org", 1_000)).rejects.toThrow();
   }, 180_000);
 
+  it("tells a coordinator how many other groups it reaches, and names each teammate's group only in list_bots", async () => {
+    const made = async (name: string) => {
+      const unit = ((await server.answer("POST", "/api/org/units", owner, {}, { name })).body.unit as Unit).id;
+      expect((await server.answer("PUT", `/api/org/units/${unit}/people/${(await me(gina)).id}`, owner, {}, { role: "member" })).status).toBe(200);
+      const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: `${name} bot`, visibility: "everyone", unitId: unit })).body.bot as { id: string }).id;
+      return { unit, bot };
+    };
+    expect((await server.answer("PUT", "/api/org/reach", owner, {}, { reach: "coordinators" })).status).toBe(200);
+    const east = await made("East"), west = await made("West");
+    for (const one of [east, west]) expect((await server.answer("PUT", `/api/org/units/${one.unit}/coordinator`, owner, {}, { botId: one.bot })).status).toBe(200);
+    const promptOf = () => (JSON.parse(readFileSync(dump, "utf8")) as { systemPrompt: string }).systemPrompt;
+    const listOf = async (botId: string) => {
+      const turn = await say(owner, botId, "who is there");
+      const prompt = promptOf();
+      const answer = await call(turn, "GET", `agents?self=${botId}`);
+      await settle(turn);
+      return { prompt, peers: answer.body.bots as { id: string; group?: string; coordinator?: boolean }[] };
+    };
+    const inside = await listOf(east.bot);
+    const line = /\n\nYou can reach \d+ other groups?; list_bots shows (?:it|them)\./u.exec(inside.prompt)?.[0];
+    expect(line, "the coordinator's prompt carries the count").toBeDefined();
+    expect(Buffer.byteLength(line!, "utf8")).toBeLessThan(64);
+    expect(line).not.toContain("West");
+    expect(inside.peers.find((peer) => peer.id === west.bot)).toMatchObject({ group: "West", coordinator: true });
+
+    const loose = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Loose", visibility: "everyone" })).body.bot as { id: string }).id;
+    const outside = await listOf(loose);
+    expect(outside.prompt).not.toContain("other group");
+    expect(outside.peers.length).toBeGreaterThan(0);
+    expect(outside.peers.filter((peer) => peer.group !== undefined)).toEqual([]);
+  }, 180_000);
+
   it("tells the open screens when a bot changes what bots of different groups reach", async () => {
     const dmzBot = await dmzBotOf(owner);
     const turn = await say(owner, dmzBot, "let every group talk");
@@ -310,5 +342,30 @@ describe("groups on the server", () => {
     expect([await listed(caio), await read(caio), await listed(rita)]).toEqual([false, 404, true]);
     expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: null })).status).toBe(200);
     expect(await listed(rita)).toBe(false);
+  }, 120_000);
+
+  it("sets a group's coordinator through the group tool on the person's yes, and tells the open screens", async () => {
+    const east = ((await server.answer("POST", "/api/org/units", owner, {}, { name: "Coordena" })).body.unit as { id: string }).id;
+    expect((await server.answer("PUT", `/api/org/units/${east}/people/${(await me(gina)).id}`, owner, {}, { role: "responsible" })).status).toBe(200);
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Chefe do turno" })).body.bot as { id: string }).id;
+    expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: east })).status).toBe(200);
+    const coordinator = async () => ((await server.answer("GET", "/api/org", owner)).body.units as { id: string; coordinatorId?: string }[]).find((one) => one.id === east)?.coordinatorId ?? null;
+    expect((await server.answer("PUT", "/api/org/reach", owner, {}, { reach: "coordinators" })).status).toBe(200);
+    const dmzBot = await dmzBotOf(owner);
+    // The card is asked whatever the bot's approval level: a change that widens reach is never applied by a level.
+    expect((await server.answer("PATCH", `/api/bots/${dmzBot}`, owner, {}, { approvalMode: "auto" })).status).toBe(200);
+    const turn = await say(owner, dmzBot, "make the shift bot coordinate");
+    const asked = await propose(turn, dmzBot, { op: "set_coordinator", group: "Coordena", bot: "Chefe do turno" });
+    expect(asked, JSON.stringify(asked.body)).toMatchObject({ status: 201, body: { state: "pending" } });
+    expect(await coordinator()).toBeNull();
+    await settle(turn);
+    const card = (await messages(owner, turn.threadId)).find((message) => message.card?.orgRequest)!.card!;
+    expect(card.subtitle).toContain("Chefe do turno will reach the bots of this group");
+    const screen = server.stream(owner);
+    await screen.waitFor((one) => one.event === "hello");
+    expect((await server.answer("POST", `/api/threads/${turn.threadId}/respond`, owner, {}, { requestId: card.requestId, behavior: "allow" })).status).toBe(200);
+    expect((await screen.waitFor((one) => one.event === "org")).data).toHaveProperty("version");
+    screen.close();
+    expect(await coordinator()).toBe(bot);
   }, 120_000);
 });

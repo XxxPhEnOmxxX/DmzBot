@@ -65,7 +65,7 @@ const pageId = z.string().max(63).optional();
 const publishBody = z.object({ path: z.string().max(4096), title: z.string().max(1000), page_id: pageId, live: z.boolean().optional(), visibility, days: z.number().int().optional() });
 const unpublishBody = z.object({ page_id: pageId, path: z.string().max(4096).optional() });
 
-export function createPagesInternalRoutes(publisher: PagePublisher, links?: PublicLinks, mandate?: PageMandate) {
+export function createPagesInternalRoutes(publisher: PagePublisher, links?: PublicLinks, mandate?: PageMandate, page: (pageId: string) => { botId: string; source: string } | null = () => null) {
   return async (ctx: PagesInternalContext): Promise<typeof PASS | void> => {
     if (ctx.method !== "POST" || (ctx.path !== PUBLISH && ctx.path !== UNPUBLISH)) return PASS;
     const raw = await ctx.readBody();
@@ -81,9 +81,9 @@ export function createPagesInternalRoutes(publisher: PagePublisher, links?: Publ
       const asksLink = body.data.visibility === "public";
       // Security: with nobody there, only the automation's mandate makes a page public; without it, nothing changes at all.
       const alone = ctx.unattended();
-      const watchless = alone && links && mandate ? await watchlessPublish({ mandate, links }, {
+      const watchless = alone && links && mandate ? await watchlessPublish({ mandate, links, page }, {
         turn: { botId: ctx.botId, threadId: ctx.threadId, generation: ctx.generation }, person, path: body.data.path, roots, title: body.data.title,
-        asksPublic: asksLink, ...(body.data.days !== undefined ? { days: body.data.days } : {}),
+        asksPublic: asksLink, ...(body.data.days !== undefined ? { days: body.data.days } : {}), ...(body.data.page_id ? { pageId: body.data.page_id } : {}),
       }) : undefined;
       if (watchless?.refused) return void ctx.json(ctx.res, 403, { error: watchless.refused });
       if (asksLink && (!links || (alone && !watchless))) return void ctx.json(ctx.res, 403, { error: NO_ONE_TO_CONFIRM });

@@ -20,6 +20,13 @@ const run = (id: string, routineId: string, botId: string, output = "done"): Rou
 });
 
 describe("withFollowUp", () => {
+  it("says of a summary only how many wait and were refused", () => {
+    const counts = () => ({ waiting: 2, refused: 3 });
+    const listing = { botId: "bot-a", routines: [routine("r1", "bot-a")], webhooks: [], runs: [], timeZone: "UTC", now };
+    expect(withFollowUp(listTriggers({ ...listing, triggerId: "r1" }), counts).trigger).toMatchObject({ followUp: { waiting: 2, refused: 3 } });
+    expect(withFollowUp(listTriggers(listing), counts).triggers![0]).toMatchObject({ waitingForAnswer: 2 });
+  });
+
   const input = { botId: "bot-a", routines: [routine("r1", "bot-a"), routine("r2", "bot-a")], webhooks: [], runs: [], timeZone: "UTC", now };
   const follow = { waiting: [{ what: "send-pay", yours: true }], refused: [{ what: "delete", times: 1 }] };
   const read = (id: string) => (id === "r1" ? follow as never : null);

@@ -80,6 +80,12 @@ describe("leaving a group", () => {
     await vi.waitFor(() => expect(readFileSync(dump, "utf8")).toContain("quokka"), { timeout: 30_000, interval: 100 });
     await vi.waitFor(async () => expect((await messages(rita, room.threadId)).some((one) => one.text === "three animals")).toBe(true), { timeout: 30_000, interval: 100 });
 
+    // Whoever joins later reads the room from its start: a room's history belongs to who reads the room now.
+    const nina = server.cookieFor([]);
+    expect((await server.answer("GET", `/api/threads/${room.threadId}/messages`, nina)).status).toBe(404);
+    await put(nina, "member");
+    expect((await messages(nina, room.threadId)).map((one) => one.text ?? "").join("\n")).toContain("quokka");
+
     expect((await server.answer("DELETE", `/api/org/units/${west}/people/${(await me(caio)).id}`, owner)).status).toBe(200);
     await hears.closed();
     expect(await notified(caio)).toBe(false);

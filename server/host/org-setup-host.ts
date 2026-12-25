@@ -113,8 +113,11 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       console.error("the releases to groups could not follow the change:", error);
     }
   };
+  /** What entering `to` brings a bot, by the names the card, the dialog and the Audit log say. */
+  const gains = (botId: string, from: string | null, to: string) =>
+    grants.gains(botId, lineOf(from), lineOf(to)).map((resource) => resource.slice(resource.indexOf(":") + 1));
   const host = createOrgHost({
-    gains: (botId, from, to) => grants.gains(botId, lineOf(from), lineOf(to)).map((resource) => resource.slice(resource.indexOf(":") + 1)),
+    gains,
     contexts,
     defaults,
     contextWritten: announce,
@@ -122,7 +125,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     manages: deps.identity.manages,
     people: deps.identity.people,
     reach,
-    botUnit: (botId) => deps.store().bot(botId)?.unitId,
+    botUnit: (botId) => (staged.has(botId) ? staged.get(botId) ?? undefined : deps.store().bot(botId)?.unitId),
     roomFor: (person, unitId) => unitReaders(unitId).includes(person) && deps.identity.people.permissionsOf(person)?.has("rooms.create") === true && deps.store().bots.some((bot) => bot.unitId === unitId && !bot.hidden && !bot.defaultBot),
     botsIn: (unitId) => deps.store().bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unitId).length,
     movable: (person) => {
@@ -269,6 +272,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     living: (unitId) => host.units().some((unit) => unit.id === unitId),
     managesUnit: (person, unitId) => deps.identity.manages.managesUnit(person, unitId),
     moved: (person, bot, to, from) => void host.moveBot(person, bot, to, from),
+    gains,
     record,
     // Opening a bot to the subgroups moves no version, so every change here is told.
     changed: told,
@@ -304,7 +308,16 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     };
   };
 
+  /** Beside a teammate in list_bots, for a bot that is in a group itself. */
+  const peerGroup = (sender: { unitId?: string }, peer: { id: string; unitId?: string }): { group?: string; coordinator?: true } => {
+    if (!sender.unitId || !peer.unitId) return {};
+    const org = deps.identity.org.read(), name = org.units.get(peer.unitId)?.name;
+    if (name === undefined) return {};
+    return { group: name, ...(org.coordinators.get(peer.unitId) === peer.id ? { coordinator: true as const } : {}) };
+  };
+
   return {
+    peerGroup,
     templateGroup,
     newBot,
     /** Once, when everything that listens to the releases is up: from here on, a change of group is news. */
