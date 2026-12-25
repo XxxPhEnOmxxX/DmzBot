@@ -24,7 +24,7 @@ export interface AgentDenialsDeps {
   notice(threadId: string, botId: string, permission: Permission): void;
   /** Null for a turn a person asked for. */
   unattended(turn: Required<Pick<DeniedTurn, "threadId" | "generation">>): UnattendedRun | null;
-  tell(person: string, news: { botId: string; count: number; subject?: WorkEvent["subject"] }): void;
+  tell(person: string, news: { botId: string; count: number; subject?: WorkEvent["subject"]; reason?: string }): void;
   log: AutomationLog;
   now?(): number;
 }
@@ -50,8 +50,8 @@ export function createAgentDenials(deps: AgentDenialsDeps) {
   const turns = new Map<string, Pending>();
   /** What the mandate refused in each turn (host/mandate.ts, which records the run's line itself). */
   const mandated = new Map<string, MandateRefused>();
-  const tellOnce = (person: string, botId: string, count: number, run: UnattendedRun) => attempt(() => {
-    if (!run.runId || deps.log.claimNotice(run.runId)) deps.tell(person, { botId, count, ...(run.subject ? { subject: run.subject } : {}) });
+  const tellOnce = (person: string, botId: string, count: number, run: UnattendedRun, reason?: string) => attempt(() => {
+    if (!run.runId || deps.log.claimNotice(run.runId)) deps.tell(person, { botId, count, ...(run.subject ? { subject: run.subject } : {}), ...(reason ? { reason } : {}) });
   });
   const settleMandate = (key: string) => {
     const refused = mandated.get(key);
@@ -117,7 +117,8 @@ export function createAgentDenials(deps: AgentDenialsDeps) {
         at: deps.now?.() ?? Date.now(), type: "gate-refused", subject, runId, threadId: turn.threadId, tool,
         ...(turn.actor ? { responsible: turn.actor } : {}), reason, needsAttention: true,
       }));
-      if (turn.actor) tellOnce(turn.actor, turn.botId, 1, { subject, runId });
+      // An internal address has no Audit line, so its notice says what happened itself.
+      if (turn.actor) tellOnce(turn.actor, turn.botId, 1, { subject, runId }, reason === "internal-address" ? reason : undefined);
     },
     refused(turn: DeniedTurn, run: UnattendedRun & { responsible?: string }, cls: string, tool: string): void {
       const key = keyOf(turn.threadId, turn.generation);
@@ -164,7 +165,7 @@ export type AgentDenialsHost = AgentDenials & {
 
 export function createAgentDenialsHost(deps: AgentDenialsHostDeps): AgentDenialsHost {
   const log = createAutomationLog({ file: join(deps.dataDir, AUTOMATION_LOG_FILE) });
-  const send = (person: string, botId: string, titleKey: "server.automations.refusedTitle" | "server.automations.waitingTitle", textKey: "server.automations.refusedNotice" | "server.automations.waitingNotice", values: { name: string; count?: number }) => {
+  const send = (person: string, botId: string, titleKey: "server.automations.refusedTitle" | "server.automations.waitingTitle", textKey: "server.automations.refusedNotice" | "server.automations.waitingNotice" | "server.automations.internalAddressNotice", values: { name: string; count?: number }) => {
     const language = deps.language(person);
     deps.inbox().deliver(person, { kind: "message", from: { name: "DmzBot", botId }, notify: "incident", title: serverLine(language, titleKey), text: serverLine(language, textKey, values) });
   };
@@ -185,7 +186,7 @@ export function createAgentDenialsHost(deps: AgentDenialsHostDeps): AgentDenials
       const subject = runId ? deps.authority()?.subjectOfRun(runId) : undefined;
       return { ...(runId ? { runId } : {}), ...(subject ? { subject } : {}) };
     },
-    tell: (person, { botId, count, subject }) => send(person, botId, "server.automations.refusedTitle", "server.automations.refusedNotice", { name: nameOf(botId, subject), count }),
+    tell: (person, { botId, count, subject, reason }) => send(person, botId, "server.automations.refusedTitle", reason === "internal-address" ? "server.automations.internalAddressNotice" : "server.automations.refusedNotice", { name: nameOf(botId, subject), count }),
   });
   return {
     ...denials,

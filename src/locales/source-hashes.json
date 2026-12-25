@@ -10948,7 +10948,7 @@
       "settings.addresses.data": "cec3a9b89b2e391393d0f68e4bc12a9fa6cf358b3cdf79496dc442d52b8dd528",
       "settings.addresses.mcp": "22a7559f09bf8f82c510280f934bf50db4c45cc611fd4dd47d7cbf7c7d4f5b82",
       "settings.addresses.poll": "455a002cfe87f4af624abf791b42332cec754fabbacf14d67581d0ddc464234d",
-      "settings.addresses.dataHint": "1d465b6b952066e3193499e6bf3c59d0989fb0e02b0adb5939e4c2ab3dcdb1c2",
+      "settings.addresses.dataHint": "c93c422473564f39297672008595b3ad88be2c1c82e09bf510cdb835903b1714",
       "settings.addresses.mcpHint": "6e3e6d6d72c0ceade71d4612c24b78f6cdef4a42565ca8940b5d76ae6baa17b0",
       "settings.addresses.pollHint": "9c65985c85d8aab942af4e381d60b4f78a55b0304ace5e6434418860c1ca7df6",
       "settings.addresses.appsPlaceholder": "03065e1f5472d74613219c51f238ef33197d848661d8902168e2e1a7456db46b",
@@ -11129,14 +11129,16 @@
       "org.coordinator": "f00e33d162be50144a2903bfec536095c8cd3fac6da861b4620362f0c9fe46ae",
       "org.coordinatorNone": "dc937b59892604f5a86ac96936cd7ff09e25f18ae6b758e8014a24c7fa039e91",
       "org.coordinatorHint": "ace3cac8dd0a6a8bf6f6a41dbdc8a2939036cc96e1bd1231733acf31043a202c",
+      "server.automations.internalAddressNotice": "65484c6d3d150e72fed04eb535e3443e68d92f7fd99145489927c498e2d04739",
+      "settings.addresses.suggested": "615fc7e8b9d66fa68568b876707b44560741a3e6617ea450e184a2520d24ea83",
       "audit.event.org.defaults-changed": "b2b618bc81d651cea0c8f9a26292f2301b1b72638ddcf22d9d2e6e8d400d80d5",
       "org.defaultsTitle": "5f8d5566c9187df7bec8628e97fb68794e6a47243714ccedf4f6d2d64479c567",
+      "org.defaultsUnreadable": "1633292a63b04d4a541a548b9c9d476d0b5e82d88e1e78a4ec79ba73d2340681",
       "org.defaultsHint": "278aa742026175668381ce847c8ae0fdb2ec1e07fda0926ea40839ad0f99db02",
       "org.defaultsUnset": "754fb1ab95a4650c014ca641d56372d0d93e834699c3495b355d6afc714f08b8",
       "org.defaultsInherited": "60d8d15fa9135aabb390f698a7bdb8d49cb8576fc9f30a00a29a6ee20ed244a0",
       "org.defaultsProfile": "8f8d94d016fb91454beaf1772984d263a35d1cada22ee3c66d8fbe9099aeb329",
-      "org.defaultsSave": "a91af2a1efd13b3acf835b14b69569aa57f45f39fe9daf4c246a06b5b2c482b8",
-      "org.defaultsUnreadable": "1633292a63b04d4a541a548b9c9d476d0b5e82d88e1e78a4ec79ba73d2340681"
+      "org.defaultsSave": "a91af2a1efd13b3acf835b14b69569aa57f45f39fe9daf4c246a06b5b2c482b8"
     }
   }
 }
