@@ -11114,7 +11114,10 @@
       "server.org.contextNone": "552e423045fcbd949252397b4bee754f0b8f99b1bbbe41edc9b25dbfc81b146a",
       "server.org.contextNow": "85856ed575513a9588157f6b9f5efe9d62d5daf09b3394d57990a71d030862fb",
       "server.org.contextSet": "c7a271a015a4d5d38f02236cd317784b6709bad76a3cabc26e99d3a7c9b2a171",
-      "server.org.failed.changed": "caf801846d07bd2ea3b85db191bd942b44b1cb4dd44a7b0af3060d6485f6cf9b"
+      "server.org.failed.changed": "caf801846d07bd2ea3b85db191bd942b44b1cb4dd44a7b0af3060d6485f6cf9b",
+      "automations.event.resource-revoked": "e1dc6a728c88e42892b59e5e3ca6ccce4c8ab0d4225e1ce6dcd925b6be7ac9a3",
+      "automations.why.release-withdrawn": "71e12ae60c433f2217761a4d954a1980560f42600f89d9885822e57ae8477bc9",
+      "automations.why.resource-removed": "688f97b62d82097bab9d604ed57510fb66c877679e1daab3865e31571ecfea88"
     }
   }
 }
