@@ -10910,6 +10910,7 @@
   "serverError.agents.invalidDestination": "{destination} não é um destino público da internet. Use um nome como api.exemplo.com, *.exemplo.com ou um endereço público.",
   "settings.page.groups": "Grupos",
   "org.new": "Novo grupo",
+  "org.openRoom": "Abrir sala",
   "org.none": "Nenhum grupo ainda.",
   "org.inside": "Dentro de {name}",
   "org.people.one": "{count} pessoa",

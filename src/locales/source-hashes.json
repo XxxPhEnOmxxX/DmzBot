@@ -11126,7 +11126,8 @@
       "org.reachHint": "62379a22742967347927f8c79413f314b70ea174d54d9657989332c45c880275",
       "org.coordinator": "f00e33d162be50144a2903bfec536095c8cd3fac6da861b4620362f0c9fe46ae",
       "org.coordinatorNone": "dc937b59892604f5a86ac96936cd7ff09e25f18ae6b758e8014a24c7fa039e91",
-      "org.coordinatorHint": "ace3cac8dd0a6a8bf6f6a41dbdc8a2939036cc96e1bd1231733acf31043a202c"
+      "org.coordinatorHint": "ace3cac8dd0a6a8bf6f6a41dbdc8a2939036cc96e1bd1231733acf31043a202c",
+      "org.openRoom": "560c35295718504fbf90798263f32e79d89768bcf6ecb88539f48219e0f26e46"
     }
   }
 }

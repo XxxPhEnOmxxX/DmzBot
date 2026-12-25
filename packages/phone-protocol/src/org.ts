@@ -23,6 +23,8 @@ export interface OrgUnitView {
   people?: OrgPerson[];
   /** The bot that coordinates it, for who manages the group or the structure. */
   coordinatorId?: string;
+  /** This person may open the group\'s room. */
+  room?: true;
 }
 
 export interface OrgView {

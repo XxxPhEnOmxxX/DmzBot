@@ -63,3 +63,17 @@ export function unitPeople(bot: Grouped): ReadonlyMap<string, BotAccessLevel> {
   }
   return levels;
 }
+
+/** Who reads the group's room (ADR 0014, item 3.1): its own people and who answers for it from above, by person key. */
+export function unitReaders(unitId: string): string[] {
+  if (!source) return [];
+  const { units, people } = source.read(), active = source.active();
+  if (!units.get(unitId) || units.get(unitId)!.archived) return [];
+  const readers = new Set<string>();
+  for (let id: string | null = unitId; id !== null; id = units.get(id)?.parentId ?? null) {
+    for (const [personId, role] of people.get(id) ?? []) {
+      if (active.has(personId) && (id === unitId || role === "responsible")) readers.add(personKeyOf(personId));
+    }
+  }
+  return [...readers];
+}

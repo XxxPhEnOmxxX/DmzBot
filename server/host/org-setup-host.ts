@@ -18,7 +18,8 @@ import { createOrgRoutes } from "../routes/org.ts";
 import { PASS, type RouteContext } from "../routes/pass.ts";
 import { serverLine } from "../server-lines.ts";
 import type { BotRecord, Store } from "../store.ts";
-import { configureUnitAccess } from "../unit-access.ts";
+import { configureUnitAccess, unitReaders } from "../unit-access.ts";
+import { createUnitRooms } from "../unit-rooms.ts";
 import { createUnitReach, readUnitReachWith } from "../unit-reach.ts";
 import { createUnitWall } from "../unit-wall.ts";
 import { setUnitWall } from "../peer-roster.ts";
@@ -37,7 +38,7 @@ export interface OrgSetupHostDeps {
     people: PeopleDirectory;
     onPersonChanged(listener: (personIds: string[]) => void): () => void;
   };
-  store(): Pick<Store, "bot" | "bots" | "patchBot" | "groupByThread" | "messagesFor" | "appendMessage" | "patchMessage">;
+  store(): Pick<Store, "bot" | "bots" | "groups" | "createGroup" | "patchGroup" | "patchBot" | "groupByThread" | "messagesFor" | "appendMessage" | "patchMessage">;
   log: AutomationLog;
   denials: Pick<AgentDenials, "deny">;
   unattended(threadId: string, generation: string): boolean;
@@ -67,6 +68,12 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   const contexts = createUnitContexts();
   configureUnitContext({ contexts, units: () => deps.identity.org.read().units });
   const reach = createUnitReach();
+  const rooms = createUnitRooms({ store: deps.store, units: () => deps.identity.org.read().units });
+  /** The rooms follow their groups before anyone's view is built again. */
+  const accessChanged = () => {
+    rooms.sync();
+    deps.accessChanged();
+  };
   setUnitWall(createUnitWall({ reach: () => reach.read(), units: () => deps.identity.org.read().units, coordinators: () => deps.identity.org.read().coordinators }));
   const host = createOrgHost({
     contexts,
@@ -75,6 +82,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     people: deps.identity.people,
     reach,
     botUnit: (botId) => deps.store().bot(botId)?.unitId,
+    roomFor: (person, unitId) => unitReaders(unitId).includes(person) && deps.store().bots.some((bot) => bot.unitId === unitId && !bot.hidden && !bot.defaultBot),
     botsIn: (unitId) => deps.store().bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unitId).length,
     movable: (person) => {
       const every = holdsEveryBot(person);
@@ -91,7 +99,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       });
     },
   });
-  readUnitReachWith({ read: () => reach.read(), write: (person, next) => { host.setReach(person, next); deps.accessChanged(); } });
+  readUnitReachWith({ read: () => reach.read(), write: (person, next) => { host.setReach(person, next); accessChanged(); } });
   const requests = createOrgSetupRequests({
     org: host,
     bots: {
@@ -127,13 +135,15 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   readPeople();
   deps.identity.onPersonChanged(() => {
     readPeople();
-    deps.accessChanged();
+    accessChanged();
     host.noticeOrphans();
   });
   /** A check of a plan runs and rolls back (org-setup-requests.ts): only a version that moved changed anything. */
   let version = host.version();
   const changed = () => {
-    if (host.version() === version) return;
+    // A plan may move a bot, which the structure's version does not count.
+    const moved = rooms.sync();
+    if (host.version() === version && !moved) return;
     version = host.version();
     deps.accessChanged();
   };
@@ -157,10 +167,14 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       appendAdminAction(deps.dataDir, { ...row, actor: { kind: "session", sessionId: auth.session.id, label } });
     },
     // The structure's version does not move with a bot.
-    changed: deps.accessChanged,
+    changed: accessChanged,
   });
 
   return {
+    /** Puts every group's room back in step with its group; asked at boot. */
+    syncRooms: () => void rooms.sync(),
+    openRoom: rooms.open,
+    mayOpenRoom: (auth: RequestAuth, unitId: string): boolean => auth.kind === "session" && unitReaders(unitId).includes(personKey(auth.session)),
     routes: async (ctx: RouteContext) => {
       const answered = await unitRoutes(ctx);
       return answered === PASS ? orgRoutes(ctx) : answered;

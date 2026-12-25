@@ -12,6 +12,9 @@ import type { OrgView } from "../../shared/org";
 import { BotGroup, NewBotGroup } from "./BotGroups";
 import { GroupsPage } from "./GroupsPage";
 
+const dispatch = vi.fn();
+vi.mock("@/state/store-select", () => ({ useStoreDispatch: () => dispatch }));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const PEOPLE = [{ id: "p1", name: "Gina", email: "gina@acme.test" }, { id: "p2", name: "Caio", email: "caio@acme.test" }];
@@ -281,5 +284,24 @@ describe("whom the bots of different groups reach, and a group's coordinator", (
     expect([...select.options].map((option) => option.textContent)).toEqual(["None", "Kiwi"]);
     await choose("Coordinator", "");
     expect(writes()).toEqual([expect.objectContaining({ method: "PUT", path: "/api/org/units/u1/coordinator", body: { botId: null } })]);
+  });
+});
+
+describe("the group's room", () => {
+  it("opens from the group's page for who the server says may, and goes to it", async () => {
+    const room = { id: "r1", name: "Sul" };
+    serve(view({}, { room: true }), [{ match: "/api/groups/default", method: "POST", body: { group: room, created: true } }]);
+    await mount();
+    await open("Sul");
+    await click(buttonText(host, "Open room"));
+    expect(writes()).toEqual([expect.objectContaining({ path: "/api/groups/default", body: { kind: "unit", unitId: "u1" } })]);
+    expect(dispatch.mock.calls.map(([action]) => action)).toEqual([{ type: "groupPatched", group: room }, { type: "select", id: "r1" }]);
+  });
+
+  it("is not offered where there is none to open", async () => {
+    serve(view());
+    await mount();
+    await open("Sul");
+    expect(buttonText(host, "Open room")).toBeNull();
   });
 });

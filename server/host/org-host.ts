@@ -18,6 +18,8 @@ export interface OrgHostDeps {
   botsIn(unitId: string): number;
   /** The group this bot is in. */
   botUnit(botId: string): string | undefined;
+  /** Whether this person may open the group\'s room. */
+  roomFor?(person: string, unitId: string): boolean;
   /** What bots of different groups may do (unit-reach.ts). */
   reach: UnitReachStore;
   /** The bots this person may move between groups. */
@@ -56,6 +58,7 @@ export function createOrgHost(deps: OrgHostDeps) {
       return {
         id: unit.id, parentId: unit.parentId, name: unit.name, label: unit.label, defaultLevel: unit.defaultLevel, manages: mine,
         ...(coordinator ? { coordinatorId: coordinator } : {}),
+        ...(deps.roomFor?.(key, unit.id) ? { room: true as const } : {}),
         ...(mine || list.has(me) ? {
           people: [...list].map(([id, role]) => ({ id, role, name: byId.get(id)?.name ?? "", active: byId.get(id)?.state === "active" })),
         } : {}),

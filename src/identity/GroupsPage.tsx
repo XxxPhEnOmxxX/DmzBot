@@ -13,6 +13,7 @@ import { archiveUnit, changeUnit, createUnit, loadOrg, orgErrorText, removePerso
 import type { OrgReach, OrgRole, OrgUnitView, OrgView } from "../../shared/org";
 import { GroupBots, GroupCoordinator } from "./BotGroups";
 import { GroupContext } from "./GroupContext";
+import { OpenRoom } from "./GroupRoom";
 import type { Result } from "./identity-api";
 
 /** The `open` value for a group that does not exist yet. */
@@ -156,6 +157,7 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
       <h3 dir="auto" className="break-words text-[14px] font-semibold text-ink">{unit ? unit.name : t("org.new")}</h3>
     </div>
     {error && <p role="alert" className="px-4 text-[13px] text-danger">{error}</p>}
+    {unit?.room && <OpenRoom unitId={unit.id} />}
 
     {view.structure && (
       <SettingsGroup block="group">
