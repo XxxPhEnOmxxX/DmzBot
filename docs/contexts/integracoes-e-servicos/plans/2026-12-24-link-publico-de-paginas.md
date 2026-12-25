@@ -147,6 +147,8 @@ A F6 acrescenta a esta porta o caso do mandato (testes 1 e 5 acima).
 
 ### F8 — Log da borda sem o endereço (correção)
 
+**Resultado (25/12):** o filtro cobre a URI (`request>uri`), não o texto da mensagem; o critério de todas as entradas não se cumpre sem decisão nova. Detalhe no [registro](../../../changes/registro/2026-12-21-03.md).
+
 **Problema.** `deploy/caddy/Caddyfile.template` aplica `import waf On` a `/p/`. Quando uma regra casa, o WAF pode escrever a URI, com o token, no log do Caddy. Não conferido: o `caddy` desta VM (2.6.2) não tem o módulo do WAF.
 
 **Depende de:** nada no código. Construir a imagem de `deploy/caddy/Dockerfile` baixa pacotes e **não está autorizado**: a fatia prova o que dá sem o módulo do WAF.
