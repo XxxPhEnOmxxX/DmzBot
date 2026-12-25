@@ -164,7 +164,7 @@ Não há L6f: nenhum outro app ganha ferramentas próprias nesta mudança (Q862)
 - **Vermelho primeiro:** sem liberar, nada da memória privada no prompt nem na busca; liberada, entra a memória do dono com aquele agente e a de mais ninguém; o turno não grava memória de ninguém.
 - **Aceite:** o agente responde usando algo que o dono só disse a ele.
 - **Não muda:** a conversa da ligação não grava na memória privada nem na comum (ADR 0023, item 4).
-- **Como ficou (2026-12-25):** fonte `memory` na mesma lista dos apps (`agent_link`, `use`). Entra só o `MEMORY.md` da camada do dono com aquele agente, marcado como dado e não instrução; os arquivos de tópico não entram, nem os nomes, porque o turno não os abre. `commonOnly` não mudou: a regra está em `server/agent-links/turn.ts`, e `cloud-team-host.ts` não foi tocado.
+- **Como ficou (2026-12-25):** fonte `memory` na mesma lista dos apps (`agent_link`, `use`). Entram o `MEMORY.md` e os arquivos de assunto da camada do dono com aquele agente, no mesmo bloco do prompt, marcados como dado e não instrução; o modelo não nomeia arquivo. Os assuntos somam no máximo o teto do `MEMORY.md`; o que não cabe aparece só pelo nome. `commonOnly` não mudou: a regra está em `server/agent-links/turn.ts`, e `cloud-team-host.ts` não foi tocado.
 
 **L6g — ligação para bot compartilhado.** Hoje `use` é recusado fora do agente pessoal (`server/agent-links/tool.ts`), porque o que o bot lê entra em respostas a outros. O conjunto (apps conectados do próprio bot, arquivos apontados e classes; não memória de pessoa) é concedido por quem gerencia o bot, pela conversa e pela tela (o plano da L6 a põe na tela da L5b).
 - **Vermelho primeiro:** quem não gerencia não libera; o liberado não vale para quem conversa com o bot sem ligação.
