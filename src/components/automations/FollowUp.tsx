@@ -70,7 +70,7 @@ export function FollowUp({ automation, followUp, reload }: { automation: Automat
       {pendings.map((pending) => (
         <div key={pending.id} data-pending={pending.id} className="space-y-1.5 rounded-xl border border-hairline/45 bg-inset/50 p-3">
           <p className="text-ink">{pending.mine ? t("automations.followUp.waitingYou") : t("automations.followUp.waiting", { name: who })}</p>
-          <p className="break-words text-ink-secondary">{[what(pending.cls, pending.tool), pending.target].filter(Boolean).join(" · ")}</p>
+          <p className="break-words text-ink-secondary">{[pending.page ? t("automations.followUp.publicPage") : what(pending.cls, pending.tool), pending.target].filter(Boolean).join(" · ")}</p>
           {pending.page && <PendingPage page={pending.page} />}
           {pending.mine && (
             <div className="flex gap-2">

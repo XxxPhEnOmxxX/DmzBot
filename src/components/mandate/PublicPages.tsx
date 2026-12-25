@@ -36,8 +36,10 @@ export function PublicPages({ pages, bot, may, draft, onDraft, onChange }: {
       </ul>
       {may && pages.length < MAX_PAGES && (
         <div className="flex flex-wrap items-center gap-2 text-[13px]">
-          <input aria-label={t("automations.mandate.pageSource")} placeholder={t("automations.mandate.pageSource")} value={draft.source} maxLength={1024} onChange={(event) => onDraft({ ...draft, source: event.target.value })} className={`${field} min-w-0 flex-1`} />
-          <input aria-label={t("automations.mandate.pageValidity")} placeholder={t("automations.mandate.pageValidity")} type="number" min={1} max={3650} value={draft.days} onChange={(event) => onDraft({ ...draft, days: event.target.value })} className={`${field} w-24`} />
+          <input aria-label={t("automations.mandate.pageSource")} placeholder={t("automations.mandate.pageSource")} value={draft.source} maxLength={1024} onChange={(event) => onDraft({ ...draft, source: event.target.value })} className={`${field} min-w-0 basis-full`} />
+          <label className="flex items-center gap-2 text-ink-secondary">{t("automations.mandate.pageValidityShort")}
+            <input aria-label={t("automations.mandate.pageValidity")} placeholder={t("automations.mandate.pageNoDate")} type="number" min={1} max={3650} value={draft.days} onChange={(event) => onDraft({ ...draft, days: event.target.value })} className={`${field} w-28`} />
+          </label>
           <button type="button" disabled={!draft.source.trim()} onClick={() => { onChange(withDraft(pages, draft, bot)); onDraft(NO_DRAFT); }} className="ui-button ui-button-sm">{t("automations.mandate.pageAdd")}</button>
         </div>
       )}

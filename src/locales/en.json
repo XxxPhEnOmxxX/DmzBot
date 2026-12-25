@@ -5026,6 +5026,8 @@
   "automations.mandate.pages": "Public pages",
   "automations.mandate.pagesEffect": "Anyone with the link sees whatever this automation copies into these files and folders, including text read from outside.",
   "automations.mandate.pagesWord": "publish public pages",
+  "automations.followUp.publicPage": "Make the page public",
+  "automations.mandate.pageValidityShort": "Days",
   "automations.mandate.read": "Only read and reply",
   "automations.mandate.operate": "Operate: send and save",
   "automations.mandate.all": "Everything I can",

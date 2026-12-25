@@ -25,7 +25,7 @@ describe("the files of a page that waits for its person", () => {
   it("lists what would go public and opens the copy", async () => {
     fixture.link = { pending: { requestId: "req1", files: ["index.html", "data.csv"] } };
     const unmount = await show();
-    expect(document.body.textContent).toContain("index.html");
+    await vi.waitFor(() => expect(document.body.textContent).toContain("index.html"));
     expect(document.body.textContent).toContain("data.csv");
     expect(document.querySelector("button")!.textContent).toContain("See what will be public");
     unmount();
@@ -36,5 +36,18 @@ describe("the files of a page that waits for its person", () => {
     const unmount = await show();
     expect(document.body.textContent).toBe("");
     unmount();
+  });
+});
+
+describe("the wait for a public page", () => {
+  it("says what it is in words, not the tool's name", async () => {
+    fixture.api.mockResolvedValue({ enabled: true, validity: {}, link: null });
+    const { FollowUp } = await import("./FollowUp");
+    const root = createRoot(document.body.appendChild(document.createElement("div")));
+    const followUp = { events: [], responsible: { name: "Marta", you: true }, pendings: [{ id: "p", cls: "send-pay", tool: "publish_page", target: "Offer", reason: "outside-mandate", at: 1, expiresAt: 2, mine: true, page: PAGE }] };
+    flushSync(() => root.render(createElement(FollowUp, { automation: { id: "r1" }, followUp, reload: () => {} } as never)));
+    expect(document.body.textContent).toContain("Make the page public · Offer");
+    expect(document.body.textContent).not.toContain("publish_page");
+    flushSync(() => root.unmount());
   });
 });

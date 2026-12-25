@@ -11371,7 +11371,12 @@
       "automations.mandate.pageValidity": "6d86a0cba2df3e7819c59070d967a854f23e65501339610a8ec9fcd021dd0279",
       "automations.mandate.pages": "178f7b03107fc59eecf257d48e2a7178e0b802b3fba7bde803daf06922449014",
       "automations.mandate.pagesEffect": "353b728dab7109c7e97ff27124bde8f80ababde384e03e81a5e68687900e28a2",
-      "automations.mandate.pagesWord": "022d23bbf1c0d060e86113e3ead6a3e6596d7b464de9cbcc05075fcaabb48856"
+      "automations.mandate.pagesWord": "022d23bbf1c0d060e86113e3ead6a3e6596d7b464de9cbcc05075fcaabb48856",
+      "automations.followUp.publicPage": "a76f63d58987d68353cc86d624e9acc482390b75caf86c5e7ba81fe277ec12b7",
+      "automations.mandate.pageValidityShort": "e08c0aa8f558f39fa99077e92036cf7d2210fe88ffae4d3b30fd489d9ac99e02",
+      "canvas.view.groups": "39bbb719fa2b9d2251039cbf2cd072e1120a414278263e2f11d99af0236c4262",
+      "canvas.view.label": "e6565cb811a7df62be5aba3ec66362f87ba2765a048fa7f080b665b2defaceae",
+      "canvas.view.map": "be176b0015c424b78e9f343f8bc3014a7a701cc2eb9000b6acbc04d67dbecb8f"
     }
   }
 }

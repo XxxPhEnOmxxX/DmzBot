@@ -4891,6 +4891,8 @@
   "automations.mandate.pages": "Páginas públicas",
   "automations.mandate.pagesEffect": "Quem tiver o link vê tudo o que esta automação copiar para esses arquivos e pastas, inclusive texto lido de fora.",
   "automations.mandate.pagesWord": "publicar páginas públicas",
+  "automations.followUp.publicPage": "Tornar a página pública",
+  "automations.mandate.pageValidityShort": "Dias",
   "automations.mandate.read": "Só ler e responder",
   "automations.mandate.operate": "Operar: enviar e gravar",
   "automations.mandate.all": "Tudo o que eu posso",
