@@ -111,7 +111,8 @@ export function createMandateGate(deps: {
       if (Object.hasOwn(NATIVE_ROUTES, path)) return native(turn, path, call);
       let what: { tool: string; args: Body } | null = null;
       try {
-        if (typeof rule === "function") what = rule(call, turn, deps);
+        // Nobody asked for this turn, so no look change is a person's own.
+        if (typeof rule === "function") what = rule(call, turn, { ...deps, ownLook: () => false });
         // A routine change is described here: the held rule above passes it to its own card.
         if (!what && own) what = { tool: own === "trigger" && call.action === "delete" ? "delete_trigger" : own, args: call };
       } catch {

@@ -40,7 +40,7 @@ export interface HeldActionsDeps {
 
 type Body = Record<string, unknown>;
 /** What a route would do, as the tool classOf knows; null when this call of it asks nothing. */
-type Describe = (body: Body, turn: HeldTurn, deps: Pick<HeldActionsDeps, "roomOf" | "triggerKind">) => { tool: string; args: Body } | null;
+type Describe = (body: Body, turn: HeldTurn, deps: Pick<HeldActionsDeps, "roomOf" | "triggerKind" | "ownLook">) => { tool: string; args: Body } | null;
 
 const as = (tool: string, more: Body = {}): Describe => (body) => ({ tool, args: { ...body, ...more } });
 /** Reading, organising, answering, or native (commands, files, clicks: not classified). */
