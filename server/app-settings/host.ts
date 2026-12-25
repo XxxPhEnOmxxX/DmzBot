@@ -13,6 +13,8 @@ import { serverLine } from "../server-lines.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
 import type { ThemeTool } from "../themes/tool.ts";
 import { cardNotInRoom, cardShownStatus, SETTINGS_CARDS } from "./cards.ts";
+import { suggestAddress } from "../address-suggestions.ts";
+import { addressText, parseInternalAddress } from "../internal-addresses.ts";
 import { settingsAs, type SettingsAs } from "./owner-scope.ts";
 import { AREA_SETTINGS, OWNER_SETTINGS, SELF_SETTINGS, settingNeeds, settingPermission } from "./permissions.ts";
 import type { TakenPicture } from "./picture-file.ts";
@@ -263,6 +265,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
     const card = SETTINGS_CARDS[body.card];
     const bot = store.bot(turn.botId);
     if (!bot) return refuse(404, "This bot no longer exists.");
+    if (body.card === "released-addresses") return showAddresses(turn, bot, card, body.value);
     const notOwner = notOwners(turn);
     if (notOwner) {
       if (isServerRefusal(notOwner)) return refuse(403, `Nothing was shown. ${whyNotOwners(notOwner, "Settings")}`);
@@ -273,6 +276,25 @@ export function createAppSettings(deps: AppSettingsDeps) {
     const budget = spendWrite(turn);
     if (budget) return refuse(429, budget);
     store.appendMessage(turn.threadId, { role: "bot", kind: "text", text: card.text, settingsCard: { id: body.card } });
+    return reply(200, { text: cardShownStatus(card) });
+  }
+
+  /** The released-addresses control, asked as a key is: by the person themself in their own private conversation, with
+   * `agents.network` (needs below) and no `server.manage`. The bot may suggest the address; the person releases it. */
+  function showAddresses(turn: Turn, bot: BotRecord, card: (typeof SETTINGS_CARDS)["released-addresses"], value: unknown) {
+    if (deps.connectorThread(bot.id, turn.threadId)?.group) return reply(200, { text: cardNotInRoom(card) });
+    const person = deps.server?.asker(turn);
+    if (!person) return refuse(403, `Nothing was shown. ${whyNotOwners("server-request", "Settings")}`);
+    let suggestion: string | undefined;
+    if (value !== undefined && value !== "") {
+      const parsed = typeof value === "string" ? parseInternalAddress(value) : null;
+      if (!parsed) return refuse(400, "Nothing was shown. Give value as scheme://host:port (http, https, postgres or mysql), with no user, password, path or query, or leave it out.");
+      suggestion = addressText(parsed);
+    }
+    const budget = spendWrite(turn);
+    if (budget) return refuse(429, budget);
+    const row = store.appendMessage(turn.threadId, { role: "bot", kind: "text", text: card.text, settingsCard: { id: "released-addresses" } });
+    if (suggestion) suggestAddress(row.id, person, suggestion);
     return reply(200, { text: cardShownStatus(card) });
   }
 
@@ -287,6 +309,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
      * `mayRead` refuses; places and the guide say where things are, never a value. */
     needs(body: Record<string, unknown>, turn?: Turn): Permission[] {
       if (body.action === "find" || body.action === "places" || body.action === "about") return [];
+      if (body.action === "show_card" && body.card === "released-addresses") return ["agents.network"];
       const entry = (body.action === "get" || body.action === "set") && typeof body.id === "string" ? byId.get(body.id) : undefined;
       if (!entry) return ["server.manage"];
       // What an owner asks about their own bot takes no permission here: the write itself checks it.
