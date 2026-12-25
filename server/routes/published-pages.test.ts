@@ -154,7 +154,7 @@ describe("an owner-only page's stable link", () => {
   it("renews a public link when the person publishes from the screen", async () => {
     const publisher = fakePublisher();
     const apps = { botOf: () => ({ id: "bot-1" }), published: () => null, show: () => "m1",
-      page: () => ({ ok: true as const, title: "App", files: [{ path: "index.html", data: Buffer.from("<p>x</p>") }] }) };
+      page: () => ({ ok: true as const, title: "App", rev: 0, files: [{ path: "index.html", data: Buffer.from("<p>x</p>") }] }) };
     const url = new URL("/api/threads/thread-1/messages/m1/app/publish", "https://cloud.example.test");
     await createPublishedPageRoutes(publisher, apps)({ req: {} as never, res: {} as never, url, path: url.pathname, method: "POST", auth: OWNER,
       json: (() => {}) as never, readBody: async () => ({}) } as RouteContext);
