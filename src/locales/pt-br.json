@@ -9031,6 +9031,7 @@
   "server.automations.mandate.deleteTables": "Apagar um bot ou um grupo também apaga as tabelas de Dados que só ele alcançava.",
   "server.automations.mandate.grant": "dar acesso",
   "server.automations.mandate.native": "rodar comandos, mexer em arquivos e usar o navegador",
+  "server.automations.mandate.refusedRow": "Recusado (ninguém está acompanhando): {what}",
   "server.automations.mandate.nothing": "nada além de ler e responder",
   "server.automations.mandate.wait": "o resto espera sua aprovação por até {hours} h",
   "server.eventChannels.title": "Canal de entrada: {name}",

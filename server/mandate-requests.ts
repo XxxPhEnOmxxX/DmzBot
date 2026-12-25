@@ -9,6 +9,7 @@ import type { ProviderAdapter, RuntimeEvent } from "./contracts.ts";
 import type { MandateHost } from "./host/mandate.ts";
 import { providerRequestTool } from "./provider-tool-allow.ts";
 import { denyAtSafetyFloor, heldAtSafetyFloor } from "./safety-floor-gate.ts";
+import { conversationLanguage, serverLine } from "./server-lines.ts";
 
 type RequestOpened = Extract<RuntimeEvent, { type: "request.opened" }>;
 type Adapter = Pick<ProviderAdapter, "respondToRequest" | "interruptTurn">;
@@ -82,7 +83,7 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
       } catch {
         message = UNSURE;
       }
-      if (message) say({ role: "bot", kind: "activity", tool: { name: `Refused (nobody is watching): ${event.summary.slice(0, 120)}`, ok: false } });
+      if (message) say({ role: "bot", kind: "activity", tool: { name: serverLine(conversationLanguage(event.threadId), "server.automations.mandate.refusedRow", { what: event.summary.slice(0, 120) }), ok: false } });
       deps.decide({ threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name, tool: event.tool, summary: event.summary, decision: message ? "auto-denied" : "auto-approved", source: "routine" });
       const decision = message ? { behavior: "deny" as const, message } : { behavior: "allow" as const };
       const adapter = deps.adapter(event.providerInstanceId ?? asker.modelSelection.instanceId);

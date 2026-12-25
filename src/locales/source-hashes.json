@@ -10831,6 +10831,7 @@
       "server.automations.mandate.delete": "6197595503f01ee2a34e403fe08d2e1d9d0c14cf1cdfc2b74739895dc9a15a04",
       "server.automations.mandate.grant": "e8a2e90f820ccfd8c3f9be76c73fa2a971e5ce8e7d4506becde5cf13c4d1aa67",
       "server.automations.mandate.native": "2e69e0b0ed438389810cf094b2793a69726a97063f21699217333acbbb140b57",
+      "server.automations.mandate.refusedRow": "8568a360ab458427816bc9f13d79f252959b8bc937e3b07a2233af6f901da481",
       "server.automations.mandate.nothing": "0822ff0d18922e1fc2def60c954cc92fe983f1f473b7680a403b7a1201cb3f95",
       "server.automations.mandate.wait": "9ca894ffee5318e1a03c756b0c18bd66a69c8ba9d677ceb2f95a05d2a3ff181a",
       "server.org.failed.denied": "ac5e34f6df44947ee5264543ce38b3fba32aeeb8641dee0030a2044092edc069",

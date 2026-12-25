@@ -9426,6 +9426,7 @@
   "server.automations.mandate.deleteTables": "Deleting a bot or a group also deletes the Data tables only it could reach.",
   "server.automations.mandate.grant": "give access",
   "server.automations.mandate.native": "run commands, change files and use the browser",
+  "server.automations.mandate.refusedRow": "Refused (nobody is watching): {what}",
   "server.automations.mandate.nothing": "nothing beyond reading and replying",
   "server.automations.mandate.wait": "anything else waits for your approval for up to {hours} h",
   "server.eventChannels.title": "Entry channel: {name}",
