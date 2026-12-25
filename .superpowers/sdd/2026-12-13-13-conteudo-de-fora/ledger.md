@@ -8,7 +8,7 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-conteudo-de-fora.
 | F0, classificação de ações | na `main` | #349 | 2026-12-24 |
 | F1, marca "leu conteúdo de fora" | na `main` | #366 | 2026-12-24 |
 | F3a, porta no turno com pessoa e skill importada | na `main` | #382, #400 | 2026-12-24 e 25 |
-| F3b, linha do cartão | na `main`, com captura | #391 | 2026-12-24 |
+| F3b, linha do cartão | na `main`, com captura; título em palavras e frase uma vez só | #391, #576 | 2026-12-25 |
 | F2, marca no texto | na `main` | #407 | 2026-12-24 |
 | F5, skill importada | na `main` (F3a e F7a); o evento da Q881 entrou no #525 | #382, #493 | 2026-12-25 |
 | F4a, publicações seguem "Enviar em seu nome" | na `main` | #462 | 2026-12-25 |
