@@ -31,7 +31,6 @@ As 13 mudanças: 2026-12-13-10, 13-11, 13-12, 13-13, 13-14, 14-27, 14-28, 21-03,
 
 ## O que segue pedindo o sim na hora
 
-- A atualização final do ambiente funcional, depois do gate completo.
 - Qualquer remoção, exclusão de dados, conta ou provedor real, dependência ou download fora do que está escrito aqui e nas decisões.
 - A prova E1 (plano ChatGPT, conta do Codex): quem roda é o usuário.
 
@@ -40,7 +39,9 @@ As 13 mudanças: 2026-12-13-10, 13-11, 13-12, 13-13, 13-14, 14-27, 14-28, 21-03,
 *Citações:* “As provas contra o real pode fazer sem problemas no ambiente funciona de testes com a conta claude” e “Todas recomendações e não tem limite para os testes e pode fazer oque quiser” (2026-12-25).
 
 - O Chefe roda as provas com provedor real no ambiente funcional de testes, com o login do Claude que já está lá: a E2 e a da 2026-12-24-32. Os testes lá não têm limite.
-- Para provar código novo, o Chefe pode atualizar esse ambiente para a `main`, uma vez, depois do primeiro passo acima, com backup antes. Se a atualização recusar os dados, para e fala com o usuário.
+- A atualização desse ambiente, os testes e as validações nele são do Chefe e não dependem do usuário, inclusive a atualização final depois do gate completo. *Citação:* “Eu quero que a atualização e testes e validações do ambiente funcional não dependam de mim” (2026-12-25).
+- O Chefe faz backup antes de cada atualização e nunca apaga dados antigos: se a versão nova recusar a pasta de dados, ela é guardada de lado, o ambiente sobe com pasta nova e o fato é relatado.
+- Depois do gate completo, o Chefe atualiza o ambiente, valida nele cada mudança entregue e relata o que viu, o que falhou e o que não deu para validar.
 - Segredo nunca é lido, copiado, mostrado nem gravado: isto é regra de segurança, não limite de teste.
 
 ## Regras de qualidade
