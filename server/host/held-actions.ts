@@ -84,6 +84,10 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
 ];
 export const HELD_ROUTES: Readonly<Record<string, Rule>> = Object.fromEntries(RULES.map(([path, rule]) => [`/api/internal/${path}`, rule]));
 
+/** Whether a call of this route is looked at. Only then may the door read its body: the engine's hooks read the
+ * request stream themselves, and a second reader waits forever. */
+export const describesCall = (path: string): boolean => typeof HELD_ROUTES[path] === "function";
+
 const stable = (value: unknown): string => JSON.stringify(value, (_key, one: unknown) =>
   one && typeof one === "object" && !Array.isArray(one) ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => (a < b ? -1 : 1))) : one);
 

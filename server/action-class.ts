@@ -12,6 +12,7 @@
 //   gate does not call this for them, and if it does they are writes.
 import type { ActionClass } from "../shared/action-class.ts";
 import { isConnectedAppsServer } from "../shared/own-apps.ts";
+import { isReadOnlyAction } from "../shared/connector-scopes.ts";
 import { actionTokens, connectorCallsIn, isOutboundTool, isReadOnlyTool } from "../shared/outbound.ts";
 
 type Answer = ActionClass | null;
@@ -144,9 +145,9 @@ const ACCESS_WORDS = new Set(["MEMBER", "MEMBERS", "PERMISSION", "PERMISSIONS", 
 const ACCESS_VERBS = new Set(["ADD", "REMOVE", "SET", "UPDATE", "CREATE", "DELETE"]);
 
 /** A tool of a server or app DmzBot knows nothing about: what it declares, then what it is called. */
-function namedClass(name: string, declared: ClassOfCall["declared"]): Answer {
+function namedClass(name: string, declared: ClassOfCall["declared"], reads = isReadOnlyTool): Answer {
   const destructive = declared?.destructiveHint === true;
-  if (!destructive && (declared?.readOnlyHint === true || isReadOnlyTool(name))) return null;
+  if (!destructive && (declared?.readOnlyHint === true || reads(name))) return null;
   const words = actionTokens(name);
   const has = (set: ReadonlySet<string>) => words.some((word) => set.has(word));
   if (words.includes("GRANT") || words.includes("REVOKE") || (has(ACCESS_VERBS) && has(ACCESS_WORDS))) return "grant-access";
@@ -159,7 +160,8 @@ function namedClass(name: string, declared: ClassOfCall["declared"]): Answer {
 function connectedAppsClass(tool: string, args: unknown, declared: ClassOfCall["declared"]): Answer {
   const found = connectorCallsIn(tool, args).map(({ slug }) =>
     // Code nobody can read may do anything: it is treated as a send.
-    slug === "COMPOSIO_PROXY_EXECUTE" ? "send-pay" : namedClass(slug, declared));
+    // An app's slug names the app first: read it as the bot's connection scope does.
+    slug === "COMPOSIO_PROXY_EXECUTE" ? "send-pay" : namedClass(slug, declared, (name) => isReadOnlyAction(name)));
   return STRENGTH.find((one) => found.includes(one)) ?? null;
 }
 

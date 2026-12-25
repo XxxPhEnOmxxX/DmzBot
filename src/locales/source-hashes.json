@@ -10963,6 +10963,10 @@
       "chat.notice.part.linkPolicyAdmin": "15f000cf86c16d4e2bb7fcdfa81d45e159351aea57a52817f2bb7b8c48473f83",
       "chat.notice.part.linkPolicyNobody": "dfc277e765d7f21fd4c671969c9079f7cd9f39c1de8d4307cd79d53c303ca4c3",
       "audit.event.agents.link-rounds": "586caafbcbebc192388660b8d8ab0cceb6438c3697d06a1b906af0023bcfad3c",
+      "chat.notice.linkReads": "ded8815ee4f666af463963b8301b3b0b781f193cb1f17474bb609e47806ad713",
+      "chat.notice.part.linkReadsCalendar": "5b46f0ba4409078f7030bd5dfb6ef9c3ed5f34f45af9e294b9865de77ff0eebb",
+      "chat.notice.part.linkReadsMail": "97a40a83b6e63c48b492383102d4c37cbee0b4193eb3f32d717fb5bc76edc795",
+      "chat.notice.part.linkReadsBoth": "89c8255e10216f86ca0a67824dbbac07b00a81783c9cf6076714d3871f65152b",
       "botSettings.personAccess.alsoGroup": "f1686a0f706cd26dbea45e85b9d25f9fe05588130aad7bce19f57ea303fb09ad",
       "audit.event.publiclink.switched-on": "472ecd220b04e8a608fd6c9019df5063bef2f6a1d4ea8a8e2f66358cb203f023",
       "audit.event.publiclink.switched-off": "c16f94fc35692d005a44dd9104df9d5efb630cc4c64f66e5e1e1374499879b12",
@@ -11015,7 +11019,19 @@
       "botSettings.networkAllow.loadFailed": "d1e1772a82059f78a1bf6a310e5c5edd0dfc0f690063a4f6013fe74df6bcd032",
       "serverError.provider.codexHeader": "db982c868a40a89e57f7291db009f7d9f99eb68dad99b715ce07ea4188bab80f",
       "serverError.provider.codexOwnAddress": "18c510a9941508b0c461cfd0d2b77ec7b655d0a1ad1d819a8f4a57f57c5c6da3",
-      "serverError.provider.kimiNames": "5465f1f7210061a275fd9c03b653547f3f142d0c59b91b07e085f775ff0e3184"
+      "serverError.provider.kimiNames": "5465f1f7210061a275fd9c03b653547f3f142d0c59b91b07e085f775ff0e3184",
+      "settings.addresses.data": "cec3a9b89b2e391393d0f68e4bc12a9fa6cf358b3cdf79496dc442d52b8dd528",
+      "settings.addresses.mcp": "22a7559f09bf8f82c510280f934bf50db4c45cc611fd4dd47d7cbf7c7d4f5b82",
+      "settings.addresses.poll": "455a002cfe87f4af624abf791b42332cec754fabbacf14d67581d0ddc464234d",
+      "settings.addresses.dataHint": "1d465b6b952066e3193499e6bf3c59d0989fb0e02b0adb5939e4c2ab3dcdb1c2",
+      "settings.addresses.mcpHint": "6e3e6d6d72c0ceade71d4612c24b78f6cdef4a42565ca8940b5d76ae6baa17b0",
+      "settings.addresses.pollHint": "9c65985c85d8aab942af4e381d60b4f78a55b0304ace5e6434418860c1ca7df6",
+      "settings.addresses.appsPlaceholder": "03065e1f5472d74613219c51f238ef33197d848661d8902168e2e1a7456db46b",
+      "settings.addresses.browserPlaceholder": "a13295ae9b66123fbc2998fd3641346ad5c40d2f9b3d11487ae508500114205e",
+      "settings.addresses.dataPlaceholder": "720f2f5aff6232a3ce4120a6e903adec5c8201ff64ea9b8cf3cd16c9340b02ab",
+      "settings.addresses.mcpPlaceholder": "8c07df08dfe2b98017b285b04746f72c3e62bf2d4a8edcdde2cdb6ca9056b672",
+      "settings.addresses.pollPlaceholder": "06b28761387c454d7a58dcb4fcad3400ab061a976116e755f3e5dbf78f465554",
+      "team.coordination.unreadBot": "ca23615a79d7849e134a3bc53f957d48be2b72c29659772dea873a9f02d063f8"
     }
   }
 }

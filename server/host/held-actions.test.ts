@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { INTERNAL_ROUTES } from "../identity/internal-route-permissions.ts";
-import { createHeldActions, HELD_ROUTES } from "./held-actions.ts";
+import { createHeldActions, describesCall, HELD_ROUTES } from "./held-actions.ts";
 
 type Row = { id: string; card?: Record<string, any> };
 
@@ -105,6 +106,16 @@ describe("held actions", () => {
       ["/api/internal/memory/log", { text: "note" }],
       ["/api/internal/manage-room", {}],
     ] as const) expect(f.held.check({ botId: "b", threadId: "t", generation: "g" }, path, body), path).toMatch(/needs the person's yes/);
+  });
+
+  // A route that reads the request stream itself waits forever if the door read it first.
+  it("never reads the body of a route that reads the stream itself", () => {
+    const index = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
+    const own = index.split(/path === "(?=\/api\/internal\/)/).slice(1)
+      .flatMap((block) => (/\breadBody\(req\b/.test(block.split("\n").slice(0, 8).join("\n")) ? [block.slice(0, block.indexOf('"'))] : []));
+    expect(own.sort()).toEqual(["/api/internal/hook"]);
+    expect(own.filter(describesCall)).toEqual([]);
+    expect(index).toContain('method === "POST" && describesCall(path) ? heldActions.check(');
   });
 
   it("names every internal route a turn can POST to", () => {

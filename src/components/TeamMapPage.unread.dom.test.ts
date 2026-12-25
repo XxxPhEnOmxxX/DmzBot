@@ -36,6 +36,27 @@ describe("the team map", () => {
     expect(shown.canManage).toBe(false);
   });
 
+  it("writes only to bots the person may talk to, and counts only those", () => {
+    held.manage = false;
+    const bot = (id: string, over: object = {}) => ({ id, threadId: `${id}-t`, name: id, title: "", description: "", color: "green", notifications: true, unread: false, messages: [], section: "Ops", modelSelection: { instanceId: "x", model: "y" }, ...over });
+    const bots = [bot("Atlas"), bot("Bea"), bot("Vault", { settingsOnly: true }), bot("Peek", { yourAccess: "view" })];
+    document.body.append(host);
+    act(() => root.render(createElement(StoreContext.Provider, { value: { state: { ...initialState, bots, sections: ["Ops"] }, dispatch: vi.fn() } as never }, createElement(TeamMapPage))));
+    const box = host.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${t("mapComposer.label")}"]`)!;
+    const type = (value: string) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, value);
+      box.setSelectionRange(value.length, value.length);
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const sendTitle = () => host.querySelector(`button[aria-label="${t("mapComposer.send")}"]`)!.getAttribute("title");
+    type("@");
+    const picker = document.body.textContent!;
+    expect(picker).toContain("Atlas");
+    expect(document.querySelector("[data-mention-index]")!.parentElement!.textContent).not.toMatch(/Vault|Peek/);
+    for (const tag of ["@everyone ", "@Ops "]) { type(tag); expect(sendTitle()).toBe(t("mapComposer.sendTo", { count: 2 })); }
+    host.remove();
+  });
+
   it("offers it once the permission is confirmed", () => {
     const shown = draw(true);
     expect(shown.add).not.toBeNull();

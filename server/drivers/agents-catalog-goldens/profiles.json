@@ -1302,8 +1302,8 @@
     ]
   },
   "default+dmzbot": {
-    "bytes": 66113,
-    "sha256": "c834ff2853d854cfb131a4afd005f546b3f154ad84d121bc3fd7688cee266df0",
+    "bytes": 66115,
+    "sha256": "670ba26743815edc4b4d7eb53e47c4a9058f5b4eb1e3bbfa6cc8d019a6bc4de6",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -1370,8 +1370,8 @@
     ]
   },
   "skills+shared+voice+dmzbot": {
-    "bytes": 71968,
-    "sha256": "f0f94e222ec097ac688efa2035b6025b7061c3d55ba85ef2a0fdc62233b698a2",
+    "bytes": 71970,
+    "sha256": "3d12cafe6ccbb1c7fe97917bb119718f36bcf02ddb647fdda63ace335c69bbb5",
     "tools": [
       "tool_result_read",
       "list_room_targets",
