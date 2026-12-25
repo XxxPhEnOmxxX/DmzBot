@@ -115,3 +115,10 @@
 - `server/agent-links/files.ts`: confere o caminho real ao apontar e de novo na cópia (nunca segue atalho). A cópia vai para a pasta do turno (uma subpasta por arquivo) e some com ela. O caminho fica no servidor; o dono vê os nomes.
 - Fora: pasta inteira; arquivos na tela web; devolução do arquivo como anexo (é da L6c).
 - 2026-12-25 L12a (pedidos por ligação e contagem em andamento, só servidor): branch dev/2026-12-13-14-l12 (exec-g3). Falta a L12b (tela).
+
+## L6c — arquivo na resposta por ligação (2026-12-25)
+
+- Escrita sem cartão só na pasta do turno (`writeFolder` → regra `Edit(//pasta/**)` em `drivers/claude.ts`), `attach_file` como única ferramenta (`DMZ_ONLY_TOOLS`), rota do anexo aberta em `opensRoute` enquanto a ligação vale; arquivo só da pasta, sem link simbólico nem segundo nome.
+- `withheld` em `server/index.ts`: o resultado de uma ligação atravessa entre conversas privadas enquanto a ligação vale.
+- O aviso de onde escrever vai no texto do turno, não no prompt de sistema.
+- Não conferido: Claude Code real; Codex sem anexo (limite declarado).

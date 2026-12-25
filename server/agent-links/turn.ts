@@ -144,6 +144,11 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
     /** What this conversation may read of the granting person's apps, judged now: only a link to their own agent, in
      * force and releasing something. Null otherwise. */
     releases,
+    /** A link's conversation whose link holds now. */
+    inForce: (threadId: string): boolean => {
+      const id = linkIdOf(threadId), link = id === null ? null : deps.linkOf(id);
+      return Boolean(link && deps.standing?.(link));
+    },
 
     /** The files the granting person pointed for who asks, judged now like the apps. */
     releasedFiles,
