@@ -86,6 +86,10 @@ it("mounts a company server only while it is released, and only who manages conn
     // The group that holds the bot moves out from under the released one.
     await api("PATCH", `/api/org/units/${desk}`, { parentId: stock });
     expect(await mounted(send)).toEqual([]);
+    // A bot made straight into the released group has it from the start, by the same rule.
+    await api("PUT", "/api/resource-grants/mcp/notes", { scope: "bots", bots: [], groups: [sales] });
+    const born = (await api("POST", "/api/bots", { name: "Born", unitId: sales }, 201)).bot.id as string;
+    expect((await api("GET", `/api/bots/${born}/resources`)).mcp).toMatchObject([{ released: true }]);
     // An archived group releases nothing, and keeps no release behind.
     const gone = await group("Gone");
     await api("PUT", "/api/resource-grants/mcp/notes", { scope: "bots", bots: [], groups: [gone] });

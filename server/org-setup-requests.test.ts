@@ -11,6 +11,7 @@ import { activePerson, temporaryIdentity } from "./identity/test-fixtures.ts";
 import { createAutomationLog } from "./host/automation-log.ts";
 import { createUnitReach } from "./unit-reach.ts";
 import { createUnitContexts } from "./unit-context.ts";
+import { createUnitDefaults } from "./unit-defaults.ts";
 import { createOrgHost } from "./host/org-host.ts";
 import { createOrgSetupRequests } from "./org-setup-requests.ts";
 import "./server-line-packs.ts";
@@ -44,7 +45,7 @@ beforeEach(() => {
   staged.clear();
   gains = () => [];
   const org = createOrg(identity.db);
-  host = createOrgHost({ contexts: createUnitContexts(join(dir, "unit-contexts.json")), org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botUnit: () => undefined, gains: (botId, from, to) => gains(botId, from, to), reach: createUnitReach(join(dir, "unit-reach.json")), botsIn: (unit) => bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unit).length, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
+  host = createOrgHost({ contexts: createUnitContexts(join(dir, "unit-contexts.json")), defaults: createUnitDefaults(join(dir, "unit-defaults.json")), org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botUnit: () => undefined, gains: (botId, from, to) => gains(botId, from, to), reach: createUnitReach(join(dir, "unit-reach.json")), botsIn: (unit) => bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unit).length, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
   const store = {
     messagesFor: () => messages,
     appendMessage: (_threadId: string, message: Partial<Message>) => { const made = { id: `m${messages.length}`, ...message } as Message; messages.push(made); return made; },
