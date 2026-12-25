@@ -7,7 +7,8 @@ import { addressClass } from "../../shared/egress-addresses.mjs";
 import type { ProviderCredentialStatus, ProviderDeclaration } from "../../shared/provider-credential.ts";
 import { BOX_BROKER_PORT, BOX_EGRESS_PORT } from "../bot-box/box.ts";
 import { persistableInstanceConfigs, type AppConfig } from "../config.ts";
-import { declaredProvider, usableDeclaration } from "../credential-declaration.ts";
+import { declarationProblem, declaredProvider, hasOwnAddress, usableDeclaration } from "../credential-declaration.ts";
+import { userError } from "../user-errors.ts";
 import type { InstanceConfigMap } from "../contracts.ts";
 import type { AuditEntry } from "../identity/audit.ts";
 import { destinationOf, type ProviderCredentialStore } from "../provider-credential-store.ts";
@@ -34,6 +35,7 @@ export interface ProviderCredentialHost {
 const declarationBody = z.object({
   keyEnv: z.string().trim().min(1).max(100), header: z.string().trim().min(1).max(100),
   baseUrlEnv: z.string().trim().min(1).max(100).optional(), baseUrl: z.string().trim().min(1).max(2000), internal: z.boolean().optional(),
+  models: z.array(z.string().trim().min(1).max(200)).max(100).optional(),
 }).strict();
 /** Printable, with no space: what a header can carry, and no line break to add another. */
 const credentialBody = z.object({ secret: z.string().trim().regex(/^[\x21-\x7e]{1,8192}$/) }).strict();
@@ -100,7 +102,7 @@ export async function providerCredentialRoute(ctx: RouteContext, deps: ProviderC
   const entry = Object.hasOwn(instances, instanceId) ? instances[instanceId] : undefined;
   if (!entry) return json(res, 404, { error: "unknown instance" });
   const declared = declaredProvider(entry);
-  if (!declared) return json(res, 400, { error: "This engine does not take a declared provider." });
+  if (!declared) return json(res, 400, hasOwnAddress(entry) ? userError("serverError.provider.codexOwnAddress") : { error: "This engine does not take a declared provider." });
 
   if (what === "credential") {
     if (method === "DELETE") {
@@ -123,6 +125,8 @@ export async function providerCredentialRoute(ctx: RouteContext, deps: ProviderC
   if (method === "PUT") {
     const parsed = declarationBody.safeParse(body);
     next = parsed.success ? usableDeclaration(entry.driver, parsed.data) ?? undefined : undefined;
+    const problem = parsed.success ? declarationProblem(entry.driver, parsed.data) : null;
+    if (problem) return json(res, 400, userError(problem));
     if (!next) return json(res, 400, { error: "Check the key's variable, the header and the address." });
     const refusal = next.internal ? await internalRefusal(next.baseUrl, deps) : null;
     if (refusal) return json(res, 400, { error: refusal });

@@ -13,6 +13,7 @@ import type { LocaleKey } from "@/locales";
 import { AUDIT_GROUPS, type AuditGroup } from "../../shared/identity/audit-events";
 import { PERMISSIONS } from "../../shared/identity/permissions";
 import { AUDIT_PAGE_DEFAULT, type AuditEvent, type AuditFilter, type AuditPage } from "../../shared/identity/types";
+import { ADDRESS_USES, type AddressUse } from "../../shared/internal-addresses";
 import { auditSentence } from "./audit-text";
 import { identityGet } from "./identity-api";
 
@@ -46,6 +47,7 @@ const query = (filter: AuditFilter, before: number | null) => new URLSearchParam
   ...(before === null ? {} : { before: String(before) }),
 }).toString();
 
+const isAddressUse = (value: string): value is AddressUse => (ADDRESS_USES as readonly string[]).includes(value);
 const isPermission = (value: string): value is (typeof PERMISSIONS)[number] => (PERMISSIONS as readonly string[]).includes(value);
 const LABELS = ["added", "removed", "requiresCode", "profile", "state", "mfaException", "name", "permissions", "verified", "address", "previous", "list", "bot", "botName", "permission", "route", "count", "class", "tool", "automation", "kind", "classes", "native", "outside", "previousName", "label", "level", "parent", "unit", "role"];
 
@@ -57,7 +59,7 @@ function detailValue(key: string, value: string | number | boolean): string {
   }
   if (key === "profile" && (value === "owner" || value === "admin" || value === "member")) return t(`identity.role.${value}` as LocaleKey);
   if (key === "state" && (value === "active" || value === "invited" || value === "disabled")) return t(`identity.people.${value}` as LocaleKey);
-  if (key === "list" && (value === "apps" || value === "browser")) return t(`settings.addresses.${value}`);
+  if (key === "list" && isAddressUse(String(value))) return t(`settings.addresses.${value as AddressUse}`);
   if (key === "level" && (value === "view" || value === "chat")) return t(`org.level.${value}`);
   if (key === "role" && (value === "member" || value === "responsible")) return t(`org.role.${value}`);
   return String(value);

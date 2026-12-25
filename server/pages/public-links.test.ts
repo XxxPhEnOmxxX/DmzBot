@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PAGE_MAX_BYTES, PAGE_MAX_FILES } from "../../shared/published-page.ts";
-import { createPublicLinks, type PublicLinkEvent } from "./public-links.ts";
+import { createPublicLinks, usableValidity, type PublicLinkEvent } from "./public-links.ts";
 import { createPublishedPages } from "./service.ts";
 
 const ANA = "person:ana", BIA = "person:bia";
@@ -28,11 +28,12 @@ function write(folder: string, files: Record<string, string>) {
 }
 
 async function setup(options: { live?: boolean } = {}) {
-  const state = { on: true, publishers: new Set([ANA]), now: Date.now() };
+  const state = { on: true, publishers: new Set([ANA]), now: Date.now(),
+    validity: { days: [7, 30, 90], defaultDays: 30 as number | null, maxDays: null as number | null } };
   const events: PublicLinkEvent[] = [];
   const pages = createPublishedPages({
     dataDir: data, patch: () => {},
-    publicLinks: { enabled: () => state.on, mayPublish: (person) => state.publishers.has(person), events: (event) => void events.push(event), now: () => state.now },
+    publicLinks: { enabled: () => state.on, mayPublish: (person) => state.publishers.has(person), validity: () => state.validity, events: (event) => void events.push(event), now: () => state.now },
   });
   write("site", { "index.html": "<p>v1</p>", "data/a.csv": "a\n1\n" });
   const publish = (person = ANA, path = "site") => pages.publisher.publish({ botId: "bot-1", threadId: "thread-1", path, title: "Status", person, roots: [work], post: () => "m1",
@@ -68,7 +69,7 @@ describe("a public link", () => {
     expect(f.links.status(f.pageId)).toMatchObject({ state: "public", path: `/p/${token}/`, approvedBy: ANA, expiresAt: f.state.now + 30 * DAY });
     expect(f.read(token)).toBe("<p>v1</p>");
     expect(f.read(token, "data/a.csv")).toBe("a\n1\n");
-    expect(f.events).toEqual([{ action: "created", pageId: f.pageId, botId: "bot-1", person: ANA }]);
+    expect(f.events).toEqual([{ action: "created", pageId: f.pageId, botId: "bot-1", person: ANA, title: "Status" }]);
   });
 
   it("does not change when the page changes, not even between the request and the confirmation", async () => {
@@ -191,6 +192,8 @@ describe("a public link", () => {
     const approved = f.links.approve(other, ANA, requested.ok ? requested.requestId : "");
     token = approved.ok ? approved.link.path!.split("/")[2]! : "";
     f.links.forgetBot("bot-1");
+    // The bot went, nobody took this link down.
+    expect(f.events.at(-1)).toMatchObject({ action: "revoked", person: "" });
     expect(f.links.resolve(token)).toBeNull();
     expect(f.links.list()).toEqual([]);
     expect(f.events.filter((event) => event.action === "revoked")).toHaveLength(3);
@@ -210,6 +213,9 @@ describe("a public link", () => {
     await f.publish();
     expect(f.read(token)).toBe("<p>v2</p>");
     expect(f.links.status(f.pageId)).toMatchObject({ state: "public", live: false });
+    // The approved copy stays up until its date or a revoke, whoever may publish now.
+    f.state.publishers.delete(ANA);
+    expect(f.read(token)).toBe("<p>v2</p>");
     f.state.publishers.add(ANA);
     await f.publish();
     expect(f.read(token)).toBe("<p>v2</p>");
@@ -325,6 +331,46 @@ describe("a public link", () => {
       expect(logged).toHaveBeenCalled();
     } finally {
       logged.mockRestore();
+    }
+  });
+});
+
+describe("the organization's validity rules", () => {
+  it("offers its own days and default, and refuses what is over the ceiling, none included", async () => {
+    const f = await setup();
+    f.state.validity = { days: [1, 14], defaultDays: 14, maxDays: 14 };
+    expect(f.links.request(f.pageId, ANA, { days: 30 })).toEqual({ ok: false, reason: "days" });
+    expect(f.links.request(f.pageId, ANA, { days: null })).toEqual({ ok: false, reason: "days" });
+    expect(f.links.request(f.pageId, ANA, {})).toMatchObject({ ok: true });
+    expect(f.links.status(f.pageId)?.pending).toMatchObject({ days: 14 });
+  });
+
+  it("refuses to confirm a request over a ceiling lowered meanwhile", async () => {
+    const f = await setup();
+    const requested = f.links.request(f.pageId, ANA, { days: 90 });
+    f.state.validity = { days: [7], defaultDays: 7, maxDays: 7 };
+    expect(f.links.approve(f.pageId, ANA, requested.ok ? requested.requestId : "")).toEqual({ ok: false, reason: "days" });
+  });
+
+  it("leaves an approved link as it was when the ceiling is lowered: neither longer nor taken down", async () => {
+    const f = await setup();
+    const token = f.approve(90);
+    const expiresAt = f.links.status(f.pageId)!.expiresAt;
+    f.state.validity = { days: [7], defaultDays: 7, maxDays: 7 };
+    expect(f.links.status(f.pageId)).toMatchObject({ state: "public", expiresAt });
+    expect(f.read(token)).toBe("<p>v1</p>");
+    // The next change of its time is held to the ceiling.
+    expect(f.links.setExpiry(f.pageId, ANA, 30)).toEqual({ ok: false, reason: "days" });
+    expect(f.links.setExpiry(f.pageId, ANA, 7)).toMatchObject({ ok: true });
+  });
+
+  it("accepts only settings that can be honoured", () => {
+    for (const good of [{ days: [7, 30], defaultDays: 30, maxDays: null }, { days: [7], defaultDays: null, maxDays: null }, { days: [1, 7], defaultDays: 7, maxDays: 7 }]) {
+      expect(usableValidity(good), JSON.stringify(good)).toBe(true);
+    }
+    for (const bad of [{ days: [], defaultDays: null, maxDays: null }, { days: [7, 30], defaultDays: 30, maxDays: 7 }, { days: [7], defaultDays: null, maxDays: 7 },
+      { days: [7], defaultDays: 30, maxDays: null }, { days: [0], defaultDays: 0, maxDays: null }, { days: [7, 7.5], defaultDays: 7, maxDays: null }]) {
+      expect(usableValidity(bad), JSON.stringify(bad)).toBe(false);
     }
   });
 });

@@ -16,6 +16,8 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { announceNewBot, reportsToFor, startingTemplate, type BotDefaultsAnswer } from "@/lib/new-bot";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useCloudTeamPeople } from "@/state/team-people";
+import { NewBotGroup } from "@/identity/BotGroups";
+import { orgErrorText, setBotUnit } from "@/lib/org-api";
 import type { Routine } from "@/lib/routines";
 import { IdentitySection } from "./bot-settings/IdentitySection";
 import { SoulSection } from "./bot-settings/SoulSection";
@@ -62,6 +64,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
   const [localSaving, setSaving] = useState(false);
   const saving = localSaving || parent.state.botCreationPending;
   const savingRef = useRef(false);
+  const groupRef = useRef<string | null>(null);
   const alive = useRef(true);
   const [error, setError] = useState("");
   const team = useCloudTeamPeople();
@@ -136,6 +139,8 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
       else {
         const { bot, warnings, paused } = await createConfiguredBot(draft, undefined, undefined, team && everyone ? "everyone" : undefined,
           team ? reportsToFor(chosenOwner, draft.bot.section, parent.state.bots, team) ?? undefined : undefined);
+        const placed = groupRef.current ? await setBotUnit(bot.id, groupRef.current) : null;
+        if (placed && !placed.ok) parent.dispatch({ type: "error", message: orgErrorText(placed.refusal) });
         announceNewBot(parent.dispatch, bot, warnings, { showThreads, source: canCustomize && draft.preset ? "preset" : canCustomize && draft.role ? "template" : "blank", role: canCustomize ? draft.role : undefined, paused });
         try { await onCreated?.(bot); }
         catch (cause) { parent.dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }); }
@@ -174,6 +179,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
       </div>
         {ready && checkerModel !== undefined && <CheckerModelLine bot={bot} {...checkerModel} instances={parent.state.instances} />}
         {team && !defaultsMode && teamName && <WhoCanUse team={teamName} department={bot.section?.trim() || undefined} everyone={everyone} disabled={saving} onChange={setEveryone} />}
+        {!defaultsMode && <NewBotGroup name={bot.name.trim() || title} onChange={(unitId) => { groupRef.current = unitId; }} />}
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
         <nav aria-label={t("newBot.sections")} className="flex shrink-0 gap-1 overflow-x-auto border-b border-hairline/40 p-2 sm:w-40 sm:flex-col sm:border-b-0 sm:border-r">
           {sections.map(label => <button key={label} type="button" onClick={() => setActive(label)} aria-current={shownSection === label ? "page" : undefined}

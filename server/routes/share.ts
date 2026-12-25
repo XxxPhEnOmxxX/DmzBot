@@ -25,6 +25,8 @@ export interface ShareRouteDeps {
   /** The bots and routines this request's person may see. */
   bots(auth: RequestAuth): readonly BotRecord[];
   routines(auth: RequestAuth): readonly Routine[];
+  /** Those the person only sees in summary: counted, not shared. */
+  leftOut?(auth: RequestAuth): readonly Routine[];
   /** True on a desktop's own server: folders on this computer may be read and written. */
   localFolders: boolean;
   importDeps(auth: RequestAuth | null): Promise<PackageImportDeps>;
@@ -181,11 +183,11 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
         if (typeof body?.botId === "string") {
           const bot = bots.find((each) => each.id === body.botId && !each.hidden);
           if (!bot) return json(res, 404, { error: "That bot no longer exists." });
-          return json(res, 201, host.export({ scope: "bot", bot }, deps.routines(auth), undefined, owner).card);
+          return json(res, 201, host.export({ scope: "bot", bot }, deps.routines(auth), undefined, owner, deps.leftOut?.(auth)).card);
         }
         if (typeof body?.department !== "string" || !body.department.trim()) return json(res, 400, { error: "Choose a department to share." });
         const section = body.department.trim();
-        return json(res, 201, host.export({ scope: "department", section, bots }, deps.routines(auth), undefined, owner).card);
+        return json(res, 201, host.export({ scope: "department", section, bots }, deps.routines(auth), undefined, owner, deps.leftOut?.(auth)).card);
       } catch (error) {
         return answer(res, json, error);
       }
@@ -284,7 +286,7 @@ const PRIVATE_DETAILS = "Before this turn ends, read the files and take out anyt
 
 /** The `share` tool. Import needs the link or path in the person's own message this turn, so text the bot read
  * elsewhere (a web page, an email) can't make it add bots. */
-export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots" | "routines"> & { bots(): readonly BotRecord[]; routines(person: string | undefined): readonly Routine[]; importDeps(auth: null): Promise<PackageImportDeps> }) {
+export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots" | "routines" | "leftOut"> & { bots(): readonly BotRecord[]; routines(person: string | undefined): readonly Routine[]; leftOut?(person: string | undefined): readonly Routine[]; importDeps(auth: null): Promise<PackageImportDeps> }) {
   const { host } = deps;
   const toolReaders = (ctx: ShareToolContext): ImportReaders => ({
     localFolders: true, fetchTemplate: deps.fetchTemplate,
@@ -304,11 +306,12 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots" | "routin
     try {
       if (body.action === "export") {
         const target = department ? { scope: "department" as const, section, bots: deps.bots() } : { scope: "bot" as const, bot: ctx.bot };
-        const made = host.export(target, deps.routines(ctx.actor), { bot: ctx.bot, threadId: ctx.threadId }, ctx.actor);
+        const made = host.export(target, deps.routines(ctx.actor), { bot: ctx.bot, threadId: ctx.threadId }, ctx.actor, deps.leftOut?.(ctx.actor));
         shown(ctx, made.card);
         const counts = made.card.counts;
         return reply(200, [
           `Made the template folder at ${made.dir} (${counts.skills} skills, ${counts.routines} routines that will arrive paused, ${counts.apps} apps by name only). It has no chats, memory, keys or connection addresses.`,
+          ...(made.card.leftOutRoutines ? [`${made.card.leftOutRoutines} routines of other people stayed out: only their authors can share what they say. Tell the person.`] : []),
           PRIVATE_DETAILS,
           "If something you learned would help anyone using this template, add it to a skill in the folder. A card with Publish and Details is in the chat; call share with action publish only when the person asks to publish.",
         ].join("\n"));

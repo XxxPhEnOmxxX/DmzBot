@@ -9,6 +9,8 @@ export const AUDIT_EVENTS = {
   profiles: ["profile.created", "profile.changed", "profile.deleted"],
   security: [
     "signin.refused", "code.sent", "code.resent", "code.accepted", "code.failed", "code.refused", "reauth.done", "reauth.refused",
+    "publiclink.switched-on", "publiclink.switched-off", "publiclink.validity-changed", "publiclink.created", "publiclink.updated",
+    "publiclink.rotated", "publiclink.expiry-changed", "publiclink.revoked", "publiclink.expired",
     "password.changed", "password.change-required", "password.forgotten", "password.refused", "password.reset", "password.reset-link",
     "email.change-requested", "email.changed", "policy.changed", "smtp.changed",
   ],

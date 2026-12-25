@@ -1,6 +1,5 @@
 // Who sees the name, instructions and schedule of each kind of automation on a server, over the real routes and the
-// model's own context. The room rule and the bot tools' are fixed (2026-12-24-33); a case marked "LEAK?" is what the
-// server does today and still waits for the person's decision (2026-12-13-10).
+// model's own context: the room rule and the bot tools' (2026-12-24-33) and ADR 0027's three levels (2026-12-13-10).
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -146,8 +145,9 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
       overview: overview.status === 200 ? named(text(overview)) : overview.status,
     };
   };
-  const listed = (routines: Kind[], webhooks: Kind[], apps: Kind[], overview: Kind[] | number) =>
-    ({ routines, routinePrompts: routines, webhooks, webhookPrompts: webhooks, apps, appPrompts: apps, overview });
+  /** Whose instructions come with a list: all of them, unless said. What is listed without them is a summary. */
+  const listed = (routines: Kind[], webhooks: Kind[], apps: Kind[], overview: Kind[] | number, content: { routines?: Kind[]; webhooks?: Kind[]; apps?: Kind[] } = {}) =>
+    ({ routines, routinePrompts: content.routines ?? routines, webhooks, webhookPrompts: content.webhooks ?? webhooks, apps, appPrompts: content.apps ?? apps, overview });
 
   const ALL_ROUTINES: Kind[] = ["CHAT", "SCREEN", "SCREENPRIVATE", "ROOMBORN", "GOALOPEN", "GOALCLOSED"];
 
@@ -158,11 +158,10 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
   it("list and API: another person who talks to the bot sees only the goal of the room they are in", async () => {
     expect(await lists(other)).toEqual(listed(["GOALOPEN"], [], [], 403));
   });
-  // LEAK? Whoever only manages bots reads name, instructions and schedule of SCREENPRIVATE, SCREEN, HOOK and APP: seeing
-  // them to pause or take over is the rule, and ADR 0027 leaves only the summary of them (13-10 F2).
+  // Who only manages bots sees that SCREENPRIVATE, SCREEN, HOOK and APP exist, to pause or take over, and not what they say.
   // ROOMBORN was asked for inside a room this manager does not read: it does not exist for them (Q761). The routine born
   // in a private chat and the closed room's goal and webhook are kept out too.
-  const MANAGER_LISTS = listed(["SCREEN", "SCREENPRIVATE"], ["HOOK"], ["APP"], ["SCREEN", "SCREENPRIVATE", "HOOK"]);
+  const MANAGER_LISTS = listed(["SCREEN", "SCREENPRIVATE"], ["HOOK"], ["APP"], ["SCREEN", "SCREENPRIVATE", "HOOK"], { routines: [], webhooks: [], apps: [] });
   it("list and API: who only manages bots", async () => {
     expect(await lists(manager)).toEqual(MANAGER_LISTS);
   });
@@ -174,7 +173,7 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
   });
   it("list and API: a manager who also has the bot and is in the closed room", async () => {
     expect(await lists(managerWriter)).toEqual(listed(ALL_ROUTINES.filter((kind) => kind !== "CHAT"), ["HOOK", "HOOKCLOSED"], ["APP"],
-      ["SCREEN", "SCREENPRIVATE", "ROOMBORN", "GOALOPEN", "GOALCLOSED", "HOOK", "HOOKCLOSED"]));
+      ["SCREEN", "SCREENPRIVATE", "ROOMBORN", "GOALOPEN", "GOALCLOSED", "HOOK", "HOOKCLOSED"], { routines: ["GOALOPEN", "GOALCLOSED"] }));
   });
 
   /** What the model is handed in this person's own conversation: the active-automations part of its instructions, and
@@ -190,7 +189,7 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
     return { active: named(list.system), triggerList: named(listedText), triggerDetailPrompts: prompted(details) };
   };
 
-  const sees = (active: Kind[], triggers: Kind[]) => ({ active, triggerList: triggers, triggerDetailPrompts: triggers });
+  const sees = (active: Kind[], triggers: Kind[], content = triggers) => ({ active, triggerList: triggers, triggerDetailPrompts: content });
   // The active-automations part carries only routines born in a conversation the turn may read: screen, webhook and app
   // automations are never in it.
   it("model context: the author's conversation", async () => {
@@ -200,11 +199,24 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
   it("model context: another person's conversation", async () => {
     expect(await model(other)).toEqual(sees([], ["GOALOPEN"]));
   }, 60_000);
-  // LEAK? Same as the lists: SCREENPRIVATE reaches whoever manages bots, here through the model. ROOMBORN is theirs to see:
-  // this manager is in the room.
+  // Same as the lists: of another person's screen routines the model gets the summary. The rooms' goals are whole, this
+  // manager being in the rooms.
   it("model context: the conversation of a manager who has the bot", async () => {
-    expect(await model(managerWriter)).toEqual(sees([], ["SCREEN", "SCREENPRIVATE", "ROOMBORN", "GOALOPEN", "GOALCLOSED", "HOOK", "HOOKCLOSED", "APP"]));
+    expect(await model(managerWriter)).toEqual(sees([], ["SCREEN", "SCREENPRIVATE", "ROOMBORN", "GOALOPEN", "GOALCLOSED", "HOOK", "HOOKCLOSED", "APP"],
+      ["GOALOPEN", "GOALCLOSED", "HOOK", "HOOKCLOSED", "APP"]));
   }, 60_000);
+
+  // The address is content too: a manager who may take the webhook over is not handed it by the tool either.
+  it("model context: no address of a webhook known only in summary", async () => {
+    const trigger_id = (await ok(managerWriter, "GET", "/api/webhooks")).webhooks.find((one: any) => one.name === nameOf("HOOK")).id;
+    const address = async (who: FixturePerson) => {
+      chats.set(who, (await ok(who, "POST", `/api/bots/${botId}/tasks`, { title: "Address" })).task.threadId);
+      return toolText(await botTurn(who, [{ tool: "trigger_info", arguments: { action: "list", trigger_id, include_address: true } }]), "trigger_info");
+    };
+    expect(await address(webhookWriter)).toContain("addressRefused");
+    expect(await address(webhookWriter)).not.toContain("/hooks/");
+    expect(await address(managerWriter)).toContain("/hooks/");
+  }, 90_000);
 
   it("model context: a turn in another room", async () => {
     const entry = await turn(other, `/api/groups/${openRoom.id}`, openRoom.threadId, [{ tool: "trigger_info", arguments: { action: "list" } }]);
@@ -273,19 +285,23 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
       .map((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8")).join("\n");
     return prompted(exported);
   };
-  it("export: the page leaves out what its asker cannot see, and the share tool needs bots.manage", async () => {
+  it("export: the page leaves out what its asker does not see whole, and the share tool needs bots.manage", async () => {
     const page = await manager.api("POST", "/api/share/export", { botId });
-    expect(page.body.counts.routines).toBe(2);
+    expect(page.body.counts.routines).toBe(0);
+    // It says how many stayed out: SCREEN and SCREENPRIVATE, which this manager reads in summary.
+    expect(page.body.leftOutRoutines).toBe(2);
     expect((await other.api("POST", "/api/share/export", { botId })).status).toBe(403);
     expect(await exportedByTool(other)).toContain("needs the permission bots.manage");
   }, 60_000);
-  // 2026-12-24-34. The second manager wrote none of them: only the screen's reach them, as on the page.
+  // 2026-12-24-34. The second manager wrote none of them, and a summary is not exported.
   it("export: the bot's share tool carries what the page would, for whoever asks", async () => {
-    expect(await exportedByTool(webhookWriter)).toEqual(["SCREEN", "SCREENPRIVATE"]);
+    expect(await exportedByTool(webhookWriter)).toEqual([]);
+    const said = toolText(await botTurn(webhookWriter, [{ tool: "share", arguments: { action: "export" } }]), "share");
+    expect(said).toContain("routines of other people stayed out");
   }, 60_000);
   it("export: whoever asks still takes the routine of their own private conversation", async () => {
     await botTurn(managerWriter, [create("NAME-MINE-END", { ...interval, instructions: "PROMPT-MINE-END" })]);
-    expect(await exportedByTool(managerWriter)).toEqual(["SCREEN", "SCREENPRIVATE", "ROOMBORN"]);
+    expect(await exportedByTool(managerWriter)).toEqual([]);
     expect(exported).toContain("PROMPT-MINE-END");
   }, 60_000);
 
@@ -328,11 +344,57 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
       expect(sent.status).toBe(404);
     }
   });
+
+  // ADR 0027, F3: what the bot's tools answer about another person's automation, and the receipts they leave.
+  it("model context: a manager out of a room is not told of what was born in it, and reads a summary of the rest", async () => {
+    chats.set(webhookWriter, (await ok(webhookWriter, "POST", `/api/bots/${botId}/tasks`, { title: "Summary" })).task.threadId);
+    const list = toolText(await botTurn(webhookWriter, [{ tool: "trigger_info", arguments: { action: "list" } }]), "trigger_info");
+    expect(named(list)).not.toContain("ROOMBORN");
+    expect(named(list)).toContain("SCREEN");
+    const trigger_id = await idOf("SCREEN");
+    const one = toolText(await botTurn(webhookWriter, [{ tool: "trigger_info", arguments: { action: "list", trigger_id } }]), "trigger_info");
+    expect(one).toContain('"contentHidden": true');
+    expect(one).toContain("The instructions are ana's");
+    for (const invented of ["continuity", "sameConversation", "overlap", "runOnStartup", "instructionsTruncated"]) expect(one).not.toContain(invented);
+  }, 90_000);
+
+  it("receipts: who does not see one whole pauses, resumes and deletes it without being handed its content", async () => {
+    const targets = [await idOf("SCREEN"), (await ok(managerWriter, "GET", "/api/webhooks")).webhooks.find((one: any) => one.name === nameOf("HOOK")).id, "app-fixture"];
+    chats.set(webhookWriter, (await ok(webhookWriter, "POST", `/api/bots/${botId}/tasks`, { title: "Receipts" })).task.threadId);
+    const thread = chats.get(webhookWriter)!;
+    const cards = async () => (await ok(webhookWriter, "GET", `/api/threads/${thread}/messages?limit=100`)).messages.filter((line: any) => line.card);
+    const entry = await botTurn(webhookWriter, [...targets.flatMap((trigger_id) => [
+      { tool: "trigger", arguments: { action: "pause", trigger_id } }, { tool: "trigger", arguments: { action: "resume", trigger_id } },
+    ]), { tool: "delete_trigger", arguments: { trigger_id: targets[0] } }]);
+    expect(prompted(toolText(entry, "trigger"))).toEqual([]);
+    expect(prompted(toolText(entry, "delete_trigger"))).toEqual([]);
+    const made = await cards();
+    expect(made).toHaveLength(7);
+    expect(JSON.stringify(made)).not.toContain("PROMPT-");
+    const deleted = made.find((line: any) => line.card.routineRequest?.operation.action === "delete").card;
+    expect(deleted.subtitle).toContain("can't be undone here");
+    expect(deleted.routineRequest.undo.before).toBeUndefined();
+    // Pausing and resuming undo without the content.
+    const paused = made.find((line: any) => line.card.webhookRequest?.operation.action === "resume").card;
+    expect((await webhookWriter.api("POST", `/api/threads/${thread}/undo`, { requestId: paused.requestId })).status).toBe(200);
+    expect((await webhookWriter.api("POST", `/api/threads/${thread}/undo`, { requestId: deleted.requestId })).status).toBe(409);
+  }, 120_000);
+
+  it("receipts: the author keeps the instructions and the Undo of their own", async () => {
+    await ok(author, "POST", "/api/routines", { name: "NAME-OWNDEL-END", prompt: "PROMPT-OWNDEL-END", botId, runOn: "computer", schedule: { type: "once", at: Date.now() + 86_400_000 } });
+    const trigger_id = (await ok(author, "GET", "/api/routines")).routines.find((one: any) => one.name === "NAME-OWNDEL-END").id;
+    chats.set(author, (await ok(author, "POST", `/api/bots/${botId}/tasks`, { title: "Own receipts" })).task.threadId);
+    const thread = chats.get(author)!;
+    await botTurn(author, [{ tool: "delete_trigger", arguments: { trigger_id } }]);
+    const card = (await ok(author, "GET", `/api/threads/${thread}/messages?limit=50`)).messages.findLast((line: any) => line.card?.routineRequest).card;
+    expect(card.subtitle).toContain("PROMPT-OWNDEL-END");
+    expect((await author.api("POST", `/api/threads/${thread}/undo`, { requestId: card.requestId })).status).toBe(200);
+  }, 90_000);
 });
 
 // 2026-12-13-10, F0: what who only manages bots is handed of each automation's content, what stays out already, and what
-// happens to one made by who manages a bot without reading it (Q758). "LEAK?" lines record today; ADR 0027 closes them.
-describe.skipIf(process.platform === "win32")("the content of another person's automation, as who manages bots gets it today", () => {
+// happens to one made by who manages a bot without reading it (Q758).
+describe.skipIf(process.platform === "win32")("the content of another person's automation, as who manages bots gets it", () => {
   let fixture: RestartableServer;
   let botId = "";
   let ownBotId = "";
@@ -380,13 +442,14 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
     routines: (await get(who, "/api/routines")).routines, webhooks: (await get(who, "/api/webhooks")).webhooks, apps: (await get(who, "/api/app-triggers")).triggers,
   });
 
-  // LEAK? Q760, Q762: all of these are content, and the summary of ADR 0027 carries none of them.
-  it("a routine, webhook and app event of another person arrive with their content", async () => {
+  it("a routine, webhook and app event of another person arrive as a summary", async () => {
     const { routines, webhooks, apps } = await handed(manager);
-    expect(routines[0]).toMatchObject({ prompt: "PROMPT-SHARED-ROUTINE", script: { code: 'console.log("SCRIPT-SHARED")' }, attachments: [] });
-    expect(webhooks[0]).toMatchObject({ prompt: "PROMPT-SHARED-HOOK", endpointId: expect.any(String) });
-    expect(apps[0]).toMatchObject({ prompt: "PROMPT-SHARED-APP", config: { channel: "CONFIG-SHARED" }, accountId: "ACCOUNT-SHARED" });
-    expect(apps[0]).not.toHaveProperty("verificationSample");
+    for (const one of [routines[0], webhooks[0], apps[0]]) expect(one).toMatchObject({ name: "NAME-SHARED", createdBy: personKeyOf(author.person.id), contentHidden: true });
+    expect(routines[0].schedule).toMatchObject({ type: "once" });
+    expect(apps[0]).toMatchObject({ app: "slack", eventName: "Message", remote: { state: "active" } });
+    const all = JSON.stringify([routines, webhooks, apps]);
+    for (const content of ["PROMPT-", "SCRIPT-", "CONFIG-", "ACCOUNT-", "SAMPLE-", "endpointId", "attachments"]) expect(all).not.toContain(content);
+    expect((await handed(author)).webhooks.find((one: any) => one.botId === botId)).toMatchObject({ prompt: "PROMPT-SHARED-HOOK", endpointId: expect.any(String) });
   });
 
   it("nothing of an automation on another person's own DmzBot arrives", async () => {
@@ -395,16 +458,43 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
     expect(all).not.toContain("-OWN");
   });
 
-  // LEAK? The same content reaches the open screen as it changes.
-  it("live events carry the instructions too", async () => {
-    const events = await openSse(`${fixture.url}/api/events`, {}, { as: { cookie: manager.cookie, token: manager.token, env: {} } as never });
+  it("live events carry the summary to who manages bots, and everything to the author", async () => {
+    const as = (who: FixturePerson) => ({ as: { cookie: who.cookie, token: who.token, env: {} } as never });
+    const events = await openSse(`${fixture.url}/api/events`, {}, as(manager));
+    const own = await openSse(`${fixture.url}/api/events`, {}, as(author));
     try {
-      const id = (await get(author, "/api/routines")).routines.find((one: any) => one.botId === botId).id;
-      expect((await author.api("PATCH", `/api/routines/${id}`, { prompt: "PROMPT-SHARED-EDITED" })).status).toBe(200);
-      expect(await events.until((frame) => JSON.stringify(frame).includes("PROMPT-SHARED-EDITED"))).toBeTruthy();
+      const routineId = (await get(author, "/api/routines")).routines.find((one: any) => one.botId === botId).id;
+      const hookId = (await get(author, "/api/webhooks")).webhooks.find((one: any) => one.botId === botId).id;
+      expect((await author.api("PATCH", `/api/routines/${routineId}`, { prompt: "PROMPT-SHARED-EDITED" })).status).toBe(200);
+      expect((await author.api("PATCH", `/api/webhooks/${hookId}`, { prompt: "PROMPT-SHARED-HOOK-EDITED" })).status).toBe(200);
+      for (const [kind, id, edited] of [["routine", routineId, "PROMPT-SHARED-EDITED"], ["webhook", hookId, "PROMPT-SHARED-HOOK-EDITED"]] as const) {
+        const about = (frame: any) => frame.kind === kind && frame[kind].id === id;
+        expect(JSON.stringify(await own.until(about))).toContain(edited);
+        const sent = JSON.stringify(await events.until(about));
+        expect(sent).toContain('"contentHidden":true');
+        expect(sent).not.toContain("PROMPT-");
+      }
     } finally {
       events.close();
+      own.close();
     }
+  }, 60_000);
+
+  it("who may take another's automation over gets neither its address nor what its run says without doing so", async () => {
+    const hookId = (await get(author, "/api/webhooks")).webhooks.find((one: any) => one.botId === botId).id;
+    const routineId = (await get(author, "/api/routines")).routines.find((one: any) => one.botId === botId).id;
+    const address = await blind.api("GET", `/api/webhooks/${hookId}/address`);
+    const rotated = await blind.api("POST", `/api/webhooks/${hookId}/rotate`);
+    expect([address.status, rotated.status]).toEqual([403, 403]);
+    expect(JSON.stringify([address.body, rotated.body])).not.toContain("credential");
+    // Its history says why each tick ended as it did.
+    expect((await get(blind, `/api/routines?history=${routineId}`)).occurrences).toBeUndefined();
+    expect((await get(author, `/api/routines?history=${routineId}`)).occurrences).toEqual(expect.any(Array));
+    const started = await blind.api("POST", `/api/routines/${routineId}/run`);
+    expect(started.status).toBe(201);
+    const { run } = started.body as any;
+    expect(Object.keys(run).sort()).toEqual(["botId", "id", "routineId", "status"]);
+    for (const step of ["cancel", "seen"]) expect((await blind.api("POST", `/api/routine-runs/${run.id}/${step}`)).status).toBe(404);
   }, 60_000);
 
   // Q758: it is made, runs and does not pause; the answer already reaches its author's inbox, not their run list.

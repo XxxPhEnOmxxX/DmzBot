@@ -11,6 +11,7 @@ import { TextField } from "@/components/TextField";
 import { t } from "@/lib/i18n";
 import { archiveUnit, changeUnit, createUnit, loadOrg, orgErrorText, removePerson, setPerson, type UnitDraft } from "@/lib/org-api";
 import type { OrgRole, OrgUnitView, OrgView } from "../../shared/org";
+import { GroupBots } from "./BotGroups";
 import type { Result } from "./identity-api";
 
 /** The `open` value for a group that does not exist yet. */
@@ -181,6 +182,8 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
         </SettingsRows>
       </SettingsGroup>
     )}
+
+    {unit && <GroupBots view={view} unit={unit} onChanged={onChanged} />}
 
     <ConfirmDialog open={asking} title={t("org.archiveTitle", { name: unit?.name ?? "" })} body={t("org.archiveBody")} confirmLabel={t("org.archive")}
       onCancel={() => setAsking(false)} onConfirm={() => { setAsking(false); void run(() => archiveUnit(unit!.id), onGone); }} />

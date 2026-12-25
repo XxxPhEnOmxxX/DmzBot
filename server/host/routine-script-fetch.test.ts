@@ -1,6 +1,7 @@
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { type InternalAddress, setReleaseSource } from "../internal-addresses.ts";
 import { publicFetch } from "./routine-script-fetch.ts";
 
 const servers: Server[] = [];
@@ -88,5 +89,47 @@ describe("a routine script's fetch", () => {
 
   it("refuses other schemes", async () => {
     await expect(publicFetch(get("file:///etc/passwd"))).rejects.toThrow(/http and https addresses only/);
+  });
+});
+
+describe("a script's fetch of a channel's polling", () => {
+  afterEach(() => setReleaseSource(null));
+  const release = (port: number, use: "poll" | "mcp" = "poll", address = "127.0.0.1") => {
+    const entry: InternalAddress = { use, scheme: "http", host: "erp.example.test", port, addresses: [address] };
+    setReleaseSource({ entries: () => [entry], ownPort: () => false });
+  };
+  const erp = async (host: string) => [{ address: host === "erp.example.test" || host === "ci.example.test" ? "127.0.0.1" : "169.254.169.254", family: 4 }];
+
+  it("reaches an address released for polling, at that host and port and no other", async () => {
+    const { port, seen } = await site(() => ({ status: 200, body: "rows" }));
+    release(port);
+    expect(await publicFetch(get(`http://erp.example.test:${port}/rows`), { lookup: erp, released: "poll" })).toMatchObject({ body: "rows" });
+    for (const url of [`http://ci.example.test:${port}/`, `http://erp.example.test:1/`, `http://127.0.0.1:${port}/`]) {
+      await expect(publicFetch(get(url), { lookup: erp, released: "poll" }), url).rejects.toThrow(/public addresses only/);
+    }
+    expect(seen).toHaveLength(1);
+  });
+
+  it("is checked again at every redirect", async () => {
+    const { port, seen } = await site((one) => one.url === "/start" ? { status: 302, headers: { location: "http://metadata.example.test/latest" } } : { status: 200 });
+    release(port);
+    await expect(publicFetch(get(`http://erp.example.test:${port}/start`), { lookup: erp, released: "poll" })).rejects.toThrow(/public addresses only/);
+    expect(seen.map((one) => one.url)).toEqual(["/start"]);
+  });
+
+  it("opens nothing for an address released for another use, or when the name no longer resolves to what was saved", async () => {
+    const { port, seen } = await site(() => ({ status: 200 }));
+    release(port, "mcp");
+    await expect(publicFetch(get(`http://erp.example.test:${port}/`), { lookup: erp, released: "poll" })).rejects.toThrow(/public addresses only/);
+    release(port, "poll", "10.0.0.5");
+    await expect(publicFetch(get(`http://erp.example.test:${port}/`), { lookup: erp, released: "poll" })).rejects.toThrow(/public addresses only/);
+    expect(seen).toEqual([]);
+  });
+
+  it("is not opened to a fetch that names no list", async () => {
+    const { port, seen } = await site(() => ({ status: 200 }));
+    release(port);
+    await expect(publicFetch(get(`http://erp.example.test:${port}/`), { lookup: erp })).rejects.toThrow(/public addresses only/);
+    expect(seen).toEqual([]);
   });
 });

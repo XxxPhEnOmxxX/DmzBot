@@ -21,6 +21,7 @@ vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => false }));
 
 const { NewAutomation } = await import("./NewAutomation");
 const { AppEventEditor } = await import("./AppEventEditor");
+const { WebhookEditor } = await import("@/components/WebhookTrigger");
 const { AutomationPanel } = await import("./AutomationPanel");
 const { automationsFrom } = await import("@/lib/automations");
 const { applyAppTriggerSnapshot } = await import("@/lib/app-triggers");
@@ -155,5 +156,20 @@ describe("the panel of an app-event automation", () => {
     window.confirm = () => true;
     flushSync(() => button(container, "Delete").click());
     await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledWith("/api/app-triggers/acme", expect.objectContaining({ method: "DELETE" })));
+  });
+});
+
+// Saving over a summary would replace another person's content with the empty fields the editor opened with (ADR 0027).
+describe("the editors of an automation sent as its summary", () => {
+  const save = (container: HTMLElement) => button(container, "Save") as HTMLButtonElement;
+
+  it("cannot save an app event", () => {
+    const hidden = { ...acme, prompt: undefined, config: undefined, filter: undefined, accountId: undefined, contentHidden: true } as unknown as AppTrigger;
+    expect(save(mount(createElement(AppEventEditor, { trigger: hidden, bots: [scout], onClose: vi.fn() }))).disabled).toBe(true);
+  });
+
+  it("cannot save a webhook", () => {
+    const hidden = { id: "hook", name: "Leads", botId: "bot-a", runOn: "computer", enabled: true, deliveryCount: 0, createdAt: now, updatedAt: now, contentHidden: true } as never;
+    expect(save(mount(createElement(WebhookEditor, { webhook: hidden, bots: [scout], onClose: vi.fn(), onCredential: vi.fn() }))).disabled).toBe(true);
   });
 });
