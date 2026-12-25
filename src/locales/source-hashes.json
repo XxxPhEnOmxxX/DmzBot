@@ -5818,6 +5818,7 @@
       "botOverview.line.worksOnlyDepartment": "3dcc2b4c1c0ea81fa4976941902ddd3c82b5b02e070d1de1807e60f5e34dd29f",
       "botOverview.line.talksToChosen": "c303ecfb8f8c93b43945fd593a4e2222c5629d671a8a43ca406e3f681302a68f",
       "botOverview.line.allDepartments": "952492092b6cc68ca329b8042c1cd8ea5c7b90da3934aff0a9beaa94c9bdc55c",
+      "botOverview.line.group": "917be0c67b0028de07efdd42b262618d4de30be054ec923b454f903cd9830efa",
       "botOverview.line.alsoInCharge": "232b5eebefa3eeb94f08d592cccff1d9049e09ee14ddeb9ff0854c7f086f7bc7",
       "botOverview.preference.auto": "16e2f84864c1a73c3341ddfaaa9be1ad3f277875d212ff9fd0340c372826e295",
       "botOverview.preference.cloud": "eb8b6f29f7611d29204c821ed448a08ebc06eb73b80fb02213d4d4c9acb904f4",
@@ -11365,7 +11366,9 @@
       "externalAgents.key": "99a52df3ff3d499488e2fa28150c4106a2cb5e928891a830a9aa3922b2d32160",
       "externalAgents.keyHelp": "b65a5c3fd83314b8a8cd501cc28ace8d20342f7c92c753939706f97225017562",
       "externalAgents.generate": "3dbb721a37ee99345868bc9b351e35b29aa287e0ffc711df16477ada3205345c",
-      "externalAgents.actionFailed": "d010a8621f3358d1491856e8ce9da938f4e64d596f8fbdd240ee36b3972485c0"
+      "externalAgents.actionFailed": "d010a8621f3358d1491856e8ce9da938f4e64d596f8fbdd240ee36b3972485c0",
+      "server.automations.pending.title": "989d543a677755164d59b8be77546063587f33aca726699bf717f1ac9857618d",
+      "server.automations.pending.what": "f7dc04adeeb1e91b348642396a8c656edc3c1713a7d83fed210fe005aabe002e"
     }
   }
 }

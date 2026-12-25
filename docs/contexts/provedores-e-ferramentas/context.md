@@ -133,7 +133,7 @@ Dívida conhecida:
 
 ## Trabalho vigente e índices
 
-Mudança 2026-12-13-13, conteúdo de fora (portas ligadas; faltam a porta do MCP próprio nos motores de CLI, o conserto de pagamento e o que as respostas de 25/12 pedem, no [registro](../../changes/registro/2026-12-13-13.md)): [ADR 0022](../../architecture/decisions/0022-conteudo-de-fora.md), [spec](specs/2026-12-24-conteudo-de-fora.md) e [plano](plans/2026-12-24-conteudo-de-fora.md).
+Mudança 2026-12-13-13, conteúdo de fora (portas ligadas; faltam a porta do MCP próprio nos motores de CLI e o que as respostas de 25/12 pedem, no [registro](../../changes/registro/2026-12-13-13.md)): [ADR 0022](../../architecture/decisions/0022-conteudo-de-fora.md), [spec](specs/2026-12-24-conteudo-de-fora.md) e [plano](plans/2026-12-24-conteudo-de-fora.md).
 
 Mudança 2026-12-21-14, modelo leve para consulta e aviso entre bots: [ADR 0018](../../architecture/decisions/0018-modelo-leve-por-instancia.md), [spec](specs/2026-12-21-modelo-leve-entre-bots.md), [plano](plans/2026-12-21-modelo-leve-entre-bots.md), [ledger](../../../.superpowers/sdd/2026-12-21-14-modelo-por-tipo-de-turno/ledger.md) e [verificação](../../verification/light-peer-turns.md). As telas são a 2026-12-21-22.
 

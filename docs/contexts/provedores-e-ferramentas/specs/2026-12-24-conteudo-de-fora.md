@@ -55,6 +55,8 @@ Em conversa marcada, a ação de uma das classes vira proposta em cartão: envia
 
 Regra do bot "enviar sem perguntar", escolhida por uma pessoa, continua valendo para envio mesmo em conversa marcada: é uma autorização dada antes (Q790). **Risco: um texto de fora pode induzir esse bot a enviar, sem cartão, o que ele consegue ler (dados da empresa ou de clientes) para quem o texto indicar, e envio feito não se desfaz.** Quem usa o acesso total sem regra própria passa a ver o cartão na conversa marcada.
 
+Pagamento em conversa marcada pede o cartão sempre, também com "enviar sem perguntar" (Q890).
+
 ### 6. Turno sem pessoa
 
 Automação (rotina, gatilho, webhook, canal, agente de fora e o que elas repassam) não depende de marca. A porta segue o contrato da ADR 0021:

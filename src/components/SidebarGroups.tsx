@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 
 import { openBot } from "@/state/store";
+import { readsChats } from "@/lib/can-chat";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -21,7 +22,7 @@ export function useOpenTreeBot() {
   return (botId: string) => {
     const bot = bots.find((one) => one.id === botId);
     if (!bot) return;
-    if (bot.settingsOnly) openBotSettings(dispatch, "identity", { botId });
+    if (!readsChats(bot)) openBotSettings(dispatch, "identity", { botId });
     else openBot(dispatch, bot, showThreads);
   };
 }

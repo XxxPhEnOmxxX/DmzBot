@@ -16,6 +16,7 @@ A mudança **não está entregue**: faltam os itens de "O que falta".
 | F4b | classificar ferramentas de MCP próprio (tela e `mcp_server`) | #470 |
 | F4c1 | porta do MCP próprio no runtime de API; classe salva na porta sem pessoa | #513 |
 | F6 | três eventos no acompanhamento | #498 |
+| Q890 | pagamento em conversa marcada pede cartão sempre | #517 |
 | F7a, F7b | porta sem pessoa: apps, e-mail, rotas, comandos, arquivos, navegador, computador, MCP próprio | #493 |
 | F7c | esperar o responsável; frase da tela corrigida | #503, #506 |
 | F8 | tema da própria pessoa sem cartão quando só muda o fundo | #447, #467 |
@@ -67,16 +68,17 @@ Linhas conferidas contra a árvore desta branch.
 
 | Critério | Situação |
 | --- | --- |
-| Cada decisão da porta entra no registro de decisões (spec, "Segurança e operação") | **Não cumprido** para o cartão segurado (`server/host/held-actions.ts`): `server/host/trust-answers.ts` responde antes de `appendDecision`. Conserto pequeno, de código |
+| Cada decisão da porta entra no registro de decisões (spec, "Segurança e operação") | **Não cumprido** para o cartão segurado (`server/host/held-actions.ts`): `server/host/trust-answers.ts` responde antes de `appendDecision`. Conserto em `dev/2026-12-13-13-f9b`, fora da `main` |
 | Q879: mandato permite e faz sem cartão em bot "perguntar" | **Não cumprido** em `mcp_server` add/enable/update/remove (`server/routes/internal-mcp.ts`, `fullAccess()`); `server/identity/routine-room-author.e2e.test.ts` espera um cartão e passa (7/7) |
-| Q881: gravar `gate-refused` na recusa de importar skill | **Não cumprido** (`server/mandate-gate.ts`); `server/mandate-gate.test.ts` hoje exige o silêncio |
+| Q881: gravar `gate-refused` na recusa de importar skill | **Não cumprido** (`server/mandate-gate.ts`); conserto em `dev/2026-12-13-13-f9b`, fora da `main` |
 | Q882: marca no texto que passa entre conversas e na saída de roteiro | **Sem código nem fatia** |
-| Q890: pagamento em conversa marcada pede cartão sempre | Em branch da exec-c3, fora da `main` |
 | F4c2: porta e marca do MCP próprio nos motores de CLI | Da exec-p1, fora da `main` |
 | Nenhum argumento do modelo altera ou apaga a marca | Sem teste próprio; vale por construção (só o servidor chama `markRead`, `freshStart` e `forget`) |
 | O prefixo da marca não estoura o orçamento de resultado | Sem teste próprio |
 
 ## Limites
+
+- **Pagamento (Q890):** é reconhecido pelo nome da ferramenta; a que não diga no nome que paga, classificada como envio, segue a regra do bot.
 
 - **Motores sem nome de MCP** (famílias ACP, Pi, Antigravity, Muse): o turno que monta um MCP próprio marca a conversa inteira.
 - **Recusa sem pessoa depende de o motor pedir permissão**; o Antigravity não pede. Nenhum motor real foi rodado.
@@ -109,4 +111,4 @@ Ficam com a sessão que coordena, no ambiente funcional.
 
 ## O que falta
 
-F4c2 (exec-p1), pagamento (exec-c3), os três itens de código de Q879, Q881 e registro de decisões, as duas fatias da Q882 e as capturas.
+F4c2 (exec-p1); juntar o evento da Q881 e o registro de decisões; a Q879; as duas fatias da Q882; e as capturas.

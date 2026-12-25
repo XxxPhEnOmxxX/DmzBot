@@ -21,7 +21,8 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-conteudo-de-fora.
 | F7b, nível, comandos, arquivos, navegador e MCP próprio sem pessoa | na `main` | #493 | 2026-12-25 |
 | F7c, esperar o responsável | na `main` | #503, #506 | 2026-12-25 |
 | F8, tema da própria pessoa (Q877) | na `main` | #447, #467 | 2026-12-25 |
-| Pagamento em conversa marcada (Q890) | pendente, exec-c3 | | |
-| Q879 em `mcp_server`, evento da Q881, registro da decisão do cartão segurado | pendentes, sem dono | | |
-| Q882, marca entre conversas e na saída de roteiro | pendente, sem fatia | | |
+| Pagamento em conversa marcada (Q890) | na `main` | #517 | 2026-12-25 |
+| Evento da Q881 e registro da decisão do cartão segurado | prontos em branch `dev/2026-12-13-13-f9b`, exec-c4 | | 2026-12-25 |
+| Q879 em `mcp_server` | pendente, exec-c4 | | |
+| Q882, marca entre conversas e na saída de roteiro | pendente, exec-c4 (desenho antes) | | |
 | F9, fechamento | documentos, testes e [relatório](report.md) feitos; falta o que está pendente acima | | |
