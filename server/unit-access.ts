@@ -11,7 +11,7 @@ export type Grouped = { unitId?: string; unitSubgroups?: boolean; hidden?: boole
 export interface UnitAccessSource {
   /** The structure as it is now (identity/org.ts): the same object until something changes. */
   read(): {
-    units: ReadonlyMap<string, { parentId: string | null; defaultLevel: "view" | "chat"; archived: boolean }>;
+    units: ReadonlyMap<string, { parentId: string | null; defaultLevel: "view" | "chat"; archived: boolean; name?: string }>;
     people: ReadonlyMap<string, ReadonlyMap<string, "member" | "responsible">>;
   };
   /** The ids of the active people. */
@@ -28,6 +28,12 @@ let built: { structure: object; active: ReadonlySet<string>; byBot: Map<string, 
 export function configureUnitAccess(next: UnitAccessSource | null): void {
   source = next;
   built = null;
+}
+
+/** The name of a group that is there now; null otherwise. */
+export function unitName(unitId: string): string | null {
+  const unit = source?.read().units.get(unitId);
+  return unit && !unit.archived ? unit.name ?? "" : null;
 }
 
 /** By person key, which is what a bot's sharing names on a server. */
