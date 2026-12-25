@@ -60,14 +60,14 @@ function setup() {
   };
   let live = boot();
   let run = 0;
-  const call = async (options: { folder?: string; public?: boolean; botId?: string; generation?: string; days?: number; threadId?: string } = {}) => {
+  const call = async (options: { folder?: string; public?: boolean; botId?: string; generation?: string; days?: number; threadId?: string; pageId?: string } = {}) => {
     const answer = { status: 0, body: {} as { ok?: boolean; text?: string; error?: string } };
     const generation = options.generation ?? `run${++run}`;
     await live.pages.internal({
       method: "POST", path: "/api/internal/pages/publish", res: {} as never,
       json: (_res, status, body) => { answer.status = status; answer.body = body as typeof answer.body; },
       botId: options.botId ?? "bot", threadId: options.threadId ?? "t1", generation, actor: item.createdBy, unattended: () => generation !== "chat",
-      readBody: async () => ({ path: join(work, options.folder ?? "status"), title: "Status", ...(options.public === false ? {} : { visibility: "public" }), ...(options.days ? { days: options.days } : {}) }),
+      readBody: async () => ({ path: join(work, options.folder ?? "status"), title: "Status", ...(options.public === false ? {} : { visibility: "public" }), ...(options.days ? { days: options.days } : {}), ...(options.pageId ? { page_id: options.pageId } : {}) }),
       requireActive: () => {}, signal: new AbortController().signal, folders: async () => ({ roots: [work] }), post: () => "m1",
     });
     return answer;
@@ -283,6 +283,48 @@ describe("a request that arrives over a link between agents", () => {
     expect((await f.call({ threadId: "linked" })).status).toBe(403);
     expect((await f.call({ threadId: "linked", public: false })).status).toBe(200);
     expect(f.shown()).toBe("<p>v1</p>");
+  });
+});
+
+describe("the mandate names one page: this bot, this source", () => {
+  it("leaves another page of the same person, and its link, alone when the named folder is published over it", async () => {
+    for (const visibility of [true, false]) {
+      const f = setup();
+      await f.call({ generation: "chat", public: false, folder: "other" });
+      const pageId = f.pages().store.list()[0]!.pageId, links = f.pages().publicLinks;
+      const asked = links.request(pageId, MARCOS, { days: 7 });
+      if (!asked.ok) throw new Error(asked.reason);
+      links.approve(pageId, MARCOS, asked.requestId);
+      f.give(granting());
+      const answer = await f.call({ pageId, public: visibility });
+      expect(answer.status).toBe(403);
+      expect(f.shown()).toBe("<p>secret</p>");
+      expect(f.pages().store.get(pageId)!.source).toMatch(/other$/);
+      expect(f.pages().files.read(pageId, "index.html")?.toString()).toBe("<p>secret</p>");
+      rmSync(dir, { recursive: true, force: true });
+      mkdirSync(work, { recursive: true });
+    }
+  });
+
+  it("takes the page_id of its own page", async () => {
+    const f = setup();
+    f.give(granting());
+    await f.call();
+    write("status", "<p>v2</p>");
+    expect((await f.call({ pageId: f.pages().store.list()[0]!.pageId })).status).toBe(200);
+    expect(f.shown()).toBe("<p>v2</p>");
+  });
+
+  it("does not replace a request the person is still to confirm, waiting or not", async () => {
+    const f = setup();
+    await f.call({ generation: "chat", public: false, folder: "other" });
+    const pageId = f.pages().store.list()[0]!.pageId;
+    const asked = f.pages().publicLinks.request(pageId, MARCOS, { days: 7 });
+    if (!asked.ok) throw new Error(asked.reason);
+    f.give({ ...NONE, outside: "wait" });
+    await f.call({ folder: "other" });
+    expect(f.pages().publicLinks.status(pageId)!.pending!.requestId).toBe(asked.requestId);
+    expect(f.mandates().pendings()).toEqual([]);
   });
 });
 
