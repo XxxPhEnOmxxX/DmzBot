@@ -81,6 +81,7 @@ Já na `main`: as rotas `GET /api/automations/activity`, `GET /api/automations/:
 - **Citação:** “Todas recomendações”, do usuário, em 2026-12-25, às Q857 e Q858 (transmitida pelo Chefe).
 - **Testes vermelhos:** sem `server.manage`, listar, cadastrar e revogar dão 403; a chave não volta em resposta, Auditoria, evento nem conversa; o cadastro de arquivo aparece na lista como “sem responsável” e continua só com os recados; atribuído um responsável, passa a ter mandato; responsável sem acesso ao bot não pode ser escolhido; responsável desativado ou sem acesso ao bot faz o repasse ser recusado e avisa uma vez; revogar durante o turno recusa a chamada seguinte; sem classe no mandato, a ação é recusada; o que chega segue marcado como de fora.
 - **Aceite:** um agente cadastrado pela tela age pelo responsável, e tirar o acesso dele para o agente sem reiniciar.
+- **Detalhes da execução (2026-12-25):** cumprindo a Q858, o servidor abre uma conversa nova do responsável (no servidor toda conversa é de alguém; quem administra não a lê) e outra na troca. Pela conversa só se lista, troca o responsável e revoga; cadastrar é na tela, porque leva a chave. A tela e a ferramenta do mandato para o sujeito `external-agent` passam à F3, ponta 2.
 - **Depende:** F2. **Não muda:** o que um agente de fora alcança hoje (uma conversa, recados entre bots).
 - **Ordem com a 2026-12-13-14 L7:** as duas tocam `server/external-runtime.ts`. A F6 entra primeiro e a L7 parte dela; um dono do arquivo por vez.
 
