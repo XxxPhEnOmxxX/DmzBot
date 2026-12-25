@@ -6,7 +6,7 @@ import { chatFollowups, saveChatFollowup, settleChatFollowups } from "./message-
 import { drainCoalesceHead, DRAIN_COALESCE_MAX_ITEMS } from "./admission.ts";
 import type { ResolvedSender } from "../shared/wire.ts";
 import type { UsageTrigger } from "./usage-ledger.ts";
-import type { RoomPick } from "./room-pointed.ts";
+import { roomPickBots, type RoomPick } from "./room-pointed.ts";
 
 export interface ChannelQueueItem {
   id: string;
@@ -215,7 +215,7 @@ export function headChannelGroup(items: readonly ChannelQueueItem[]): ChannelQue
 function coalesceIdentity(item: ChannelQueueItem): string {
   if (item.via === "api") return `api:${item.id}`;
   if (item.mode !== "chat") return `mode:${item.mode}:${item.id}`;
-  if (item.pointed) return `pointed:${item.id}`;
+  if (roomPickBots(item.pointed).length) return `pointed:${item.id}`;
   return item.sender ? `person:${item.sender.id ?? item.sender.name}` : "person:local";
 }
 
