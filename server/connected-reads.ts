@@ -2,6 +2,7 @@
 // through the connected-apps relay, with no AI turn, as the default connected account of each app, or the one the host
 // names when an app has several. Tool names, arguments and answer shapes follow Composio's documentation; the fixtures are
 // not yet checked against the live service, so an answer of any other shape is an error, never an empty list.
+import { isOutsideMark } from "../shared/outside-mark.ts";
 import { findMeetingLink } from "../shared/meetings.ts";
 import { parseMcpResponse } from "./connector-tools-list.ts";
 
@@ -132,7 +133,7 @@ export function toolData(slug: string, frame: Record<string, unknown> | null): u
   if (typeof rpcError === "string") throw new Error(rpcError.slice(0, 300));
   const result = record(frame.result);
   const parts = Array.isArray(result?.content) ? result.content : [];
-  const text = parts.map(record).find((part) => typeof part?.text === "string")?.text as string | undefined;
+  const text = parts.map(record).find((part) => typeof part?.text === "string" && !isOutsideMark(part.text))?.text as string | undefined;
   if (result?.isError === true) throw new Error(text?.slice(0, 300) || `${slug} failed`);
   if (text === undefined) throw new Error(`${slug}: the answer had no text`);
   let body: Record<string, unknown> | undefined;

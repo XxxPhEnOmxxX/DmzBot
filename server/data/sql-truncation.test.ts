@@ -32,7 +32,7 @@ function harness() {
       const result = await dataRpc({ method: "tools/call", params: { name: "data_sql", arguments: { sql } } }, deps) as DataToolResult;
       expect(result.isError).toBeUndefined();
       const output = result.structuredContent as unknown as SqlOutput;
-      expect(JSON.parse(result.content[0]!.text)).toEqual(output);
+      expect(JSON.parse(result.content[1]!.text)).toEqual(Object.fromEntries(Object.entries(output).filter(([key]) => key !== "dmzbot_notice")));
       return output;
     },
   };

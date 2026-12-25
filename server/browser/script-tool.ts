@@ -6,6 +6,7 @@
 //
 // The two engines name their tools and arguments differently (browser/tools.ts for Chrome, `agent-browser mcp --tools
 // core` for agent-browser): CALLS below holds one table for each.
+import { isOutsideMark } from "../../shared/outside-mark.ts";
 import { Host, Runtime, type Json } from "psychoscript";
 
 import { BROWSER_CONTROL_REFUSAL } from "../browser-runtime.ts";
@@ -294,7 +295,7 @@ const clip = (text: string, chars: number) => (text.length > chars ? `${text.sli
 export function textParts(result: unknown): string[] {
   const content = (result as { content?: unknown } | null)?.content;
   if (!Array.isArray(content)) return [];
-  return content.flatMap((part) => (part && typeof part === "object" && (part as { type?: unknown }).type === "text" && typeof (part as { text?: unknown }).text === "string" ? [(part as { text: string }).text] : []));
+  return content.flatMap((part) => (part && typeof part === "object" && (part as { type?: unknown }).type === "text" && typeof (part as { text?: unknown }).text === "string" && !isOutsideMark((part as { text: string }).text) ? [(part as { text: string }).text] : []));
 }
 
 /** agent-browser answers many tools with `{"success":true,"data":{…},"error":null}`: its data, or undefined for other text. */
