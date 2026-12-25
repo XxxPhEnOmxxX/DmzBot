@@ -133,6 +133,21 @@ describe("one person's agent asking another's through a link", () => {
     expect(handed.status, handed.text).toBeLessThan(300);
 
     const attendant = await turnWith("LINK-REQUEST-ONE", (one) => !JSON.stringify(one.prompt).includes("Find out when"));
+    // Under way (L12a). Each side follows the request; who administers without being a side gets the count alone.
+    const listed = async (cookie: string) => ((await ok(cookie, "GET", "/api/agent-links")).links as { id: string; history?: true; running?: { count: number; since: number } }[])[0]!;
+    const followed = (cookie: string, id: string) => server.answer("GET", `/api/agent-links/${id}/requests`, cookie);
+    const { id: linkId } = await listed(ana);
+    for (const cookie of [ana, bruno]) {
+      expect(await listed(cookie)).toMatchObject({ history: true, running: { count: 1, since: expect.any(Number) } });
+      const answer = await followed(cookie, linkId);
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+      expect(answer.body.requests).toEqual([{ at: expect.any(Number), from: expect.any(String), state: "running" }]);
+      expect(JSON.stringify(answer.body)).not.toContain("when do you open");
+    }
+    const administering = await listed(owner);
+    expect(administering).toMatchObject({ running: { count: 1 } });
+    expect(administering).not.toHaveProperty("history");
+    expect(await followed(owner, linkId)).toMatchObject({ status: 403, body: { error: "forbidden" } });
     const given = `${attendant.systemPrompt ?? ""}\n${JSON.stringify(attendant.prompt)}`;
     expect(given).toContain(COMMON);
     expect(given).not.toContain(PRIVATE);
@@ -396,6 +411,21 @@ describe("one person's agent asking another's through a link", () => {
     expect(threads).toHaveLength(2);
     for (const thread of threads) for (const cookie of [ana, bia]) expect((await server.answer("GET", `/api/threads/${thread.threadId}/messages`, cookie)).status).toBeGreaterThanOrEqual(400);
     const [seen] = ((await ok(ana, "GET", "/api/agent-links")) as { links: Record<string, unknown>[] }).links.filter((link) => (link.from as { kind: string }).kind === "group");
+    // Request by request (L12a): who answers for the bot has all of them, each member only their own, who is no side
+    // nothing; and no reader is given a word of what was asked or answered.
+    const rows = (cookie: string) => server.answer("GET", `/api/agent-links/${String(seen!.id)}/requests`, cookie);
+    const names = async (cookie: string) => {
+      const answer = await rows(cookie);
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+      expect(JSON.stringify(answer.body)).not.toMatch(/GROUP-REQUEST|PLANTED|reply to|@/);
+      return (answer.body.requests as { from: string; state: string; refused?: number }[]);
+    };
+    const all = await names(gina), anaRows = await names(ana), biaRows = await names(bia);
+    expect(all.map((one) => one.state)).toEqual(["answered", "answered"]);
+    expect(all[1]).toMatchObject({ refused: 2 });
+    expect(anaRows).toEqual([all[0]]);
+    expect(biaRows).toEqual([all[1]]);
+    expect(await rows(bruno)).toMatchObject({ status: 403, body: { error: "forbidden" } });
     expect(seen).toMatchObject({ side: "mine", from: { kind: "group", name: "Sales", member: true }, standing: { status: "active" } });
     expect(seen).not.toHaveProperty("lastUsedAt");
 
@@ -405,6 +435,7 @@ describe("one person's agent asking another's through a link", () => {
     await ok(owner, "DELETE", `/api/org/units/${sales}/people/${await id(ana)}`);
     leaving.finish();
     await turnWith("no longer allows");
+    expect((await rows(ana)).status).toBe(403);
     const gone = await asks(ana, await chat(ana, anas, "Gone"), "Ana asks after leaving");
     expect((await gone.hand("GROUP-REQUEST-FOUR", toInvoices)).text).toMatch(/No bot with id/);
     gone.finish();
