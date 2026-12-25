@@ -52,6 +52,8 @@ export interface IdentityServer {
   database<T>(use: (db: DatabaseSync) => T): T;
   /** Where the fake engine writes the arguments of its latest turn (`FAKE_CLAUDE_DUMP`). */
   dumpPath: string;
+  /** The port the server listens on, for what runs beside it on the same machine (the command line). */
+  port(): number;
   output(): string;
   /** Stops the server, runs `change` on its data folder, and starts it again on the same folder and port: what a
    * restart after damage leaves. Open streams end; sessions stay. */
@@ -232,6 +234,7 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
       try { return use(db); } finally { db.close(); }
     },
     dumpPath: join(dataDir, "fake-claude-dump.json"),
+    port: () => port,
     output: () => output,
     async restart(change) {
       for (const open of streams.splice(0)) open.close();
