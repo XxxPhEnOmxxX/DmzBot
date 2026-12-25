@@ -23,15 +23,17 @@ const ok = async (method: string, path: string, body?: unknown) => {
 const until = <T>(look: () => T | Promise<T>) => vi.waitFor(look, { timeout: 60_000, interval: 100 });
 const port = () => Number(/dmzbot server on http:\/\/127\.0\.0\.1:(\d+)/.exec(server.output())![1]);
 /** What the turn that is running was told, and the tool as that turn calls it. */
+const post = (route: string, token: string) => async (body: object) => {
+  const response = await fetch(`http://127.0.0.1:${port()}${route}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+  return { status: response.status, body: await response.json() as { text?: string; error?: string; [field: string]: unknown } };
+};
+let token = "";
 const turnSaying = (words: string) => until(() => {
   const dump = JSON.parse(readFileSync(dumped, "utf8")), content = dump.prompt?.message?.content;
   const prompt = Array.isArray(content) ? content.map((block: { text?: string }) => block.text ?? "").join("\n") : String(content ?? "");
   expect(prompt).toContain(words);
-  const token = dump.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN as string;
-  return async (body: object) => {
-    const response = await fetch(`http://127.0.0.1:${port()}/api/internal/event-channel`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
-    return { status: response.status, body: await response.json() as { text?: string; error?: string } };
-  };
+  token = dump.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN as string;
+  return post("/api/internal/event-channel", token);
 });
 
 beforeAll(async () => {
@@ -54,8 +56,14 @@ it("makes a channel, tries it, has it turned on by a person, and is woken by it"
   const [id] = /ch_[\w-]+/.exec(made.body.text!)!;
   const event = (eventId: string, order: string) => ({ event: "OrderChanged", eventId, sentAt: "2026-12-23T12:00:00Z", order: { id: order, status: "new", assigneeId: null, region: "north", updatedAt: "2026-12-23T12:00:00Z" } });
   expect((await call({ action: "test", channel_id: id, events: [event("t1", "mango-0")] })).body.text).toContain('"wake"');
-  const asked = await call({ action: "turn_on", channel_id: id, revision: 1, mode: "on" });
-  expect(asked.body.text).toMatch(/End this turn/);
+  const chosen = { classes: ["send-pay"] };
+  const asked = await call({ action: "turn_on", channel_id: id, revision: 1, mode: "on", mandate: chosen });
+  expect(asked.body.text).toMatch(/End this turn[\s\S]*card asks the person to confirm what it may do/);
+  // An automation made by the trigger tool takes its mandate the same way: saved, and widened only on the card.
+  const hook = await post("/api/internal/trigger-requests", token)({ fromBotId: bot.id, fromThreadId: bot.threadId, action: "create", kind: "webhook", webhook: { name: "Leads", instructions: "Note the lead." }, mandate: chosen });
+  expect(hook, JSON.stringify(hook.body)).toMatchObject({ status: 201, body: { mandateNote: expect.stringContaining("not given yet") } });
+  const hookId = hook.body.resultId as string;
+  expect((await ok("GET", `/api/automations/${hookId}/mandate`)).mandate).toBeNull();
   expect((await ok("GET", `/api/event-channels/${id}`)).channel.state).toBe("draft");
 
   finish(true);
@@ -66,10 +74,18 @@ it("makes a channel, tries it, has it turned on by a person, and is woken by it"
   await ok("POST", `/api/threads/${bot.threadId}/respond`, { requestId: card.requestId, behavior: "allow" });
   expect((await ok("GET", `/api/event-channels/${id}`)).channel.state).toBe("on");
   await turnSaying("The person approved it. The channel is on.");
+  const asks = ((await ok("GET", `/api/threads/${bot.threadId}/messages`)).messages as any[]).filter(({ card: one }) => one?.mandateRequest?.automation === hookId).map(({ card: one }) => one);
+  expect(asks).toHaveLength(1);
+  await ok("POST", `/api/threads/${bot.threadId}/respond`, { requestId: asks[0].requestId, behavior: "allow" });
+  expect((await ok("GET", `/api/automations/${hookId}/mandate`)).mandate).toMatchObject(chosen);
+  const listed = await (await fetch(`http://127.0.0.1:${port()}/api/internal/triggers?fromBotId=${bot.id}&fromThreadId=${bot.threadId}`, { headers: { authorization: `Bearer ${token}` } })).json() as { triggers?: any[]; error?: string };
+  expect(listed.triggers?.find((one) => one.id === hookId), JSON.stringify(listed)).toMatchObject({ mandate: chosen });
+
   finish(true);
   await settled();
   finish(false);
 
+  await ok("PUT", `/api/automations/${id}/mandate`, { classes: ["write"], native: "refused", outside: "refuse" }); // the channel's own rule still refuses
   const { secret } = await ok("GET", `/api/event-channels/${id}/address`) as { secret: string };
   expect((await fetch(`http://127.0.0.1:${port() + 1}/hooks/${id}`, { method: "POST", headers: { "x-dmzbot-secret": secret, "content-type": "application/json" }, body: JSON.stringify(event("e1", "mango-1")) })).status).toBe(202);
   const woken = await turnSaying("mango-1");

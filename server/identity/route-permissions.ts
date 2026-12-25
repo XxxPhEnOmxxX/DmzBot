@@ -116,6 +116,8 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET", "PUT"], "/api/automations/:id/mandate"),
   // The follow-up (server/routes/automation-activity.ts): the yes or no is the responsible's alone.
   base(["GET"], "/api/automations/activity"),
+  // The person's own agents from outside, and nobody else's (server/routes/external-runtimes.ts).
+  base(["GET"], "/api/automations/external-agents"),
   base(["GET"], "/api/automations/:id/activity"),
   base(["POST"], "/api/automations/:id/pendings/:pendingId"),
   base(["POST"], "/api/attachments"),

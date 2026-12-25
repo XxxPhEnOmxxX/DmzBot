@@ -141,8 +141,10 @@ it("renews an updating public link from the person's turn, and never from a rout
   write("by-routine");
   const planPath = join(fixture.info.dataDir, "room-plan.json");
   writeFileSync(planPath, JSON.stringify({ [bot.id]: { script: [{ key: "nightly", match: ["nightly renew"], steps: [publish], reply: "Done.", timeoutMs: 20_000 }] } }));
-  const made = await api("POST", "/api/routines", { name: "Renew", prompt: "Run the nightly renew.", botId: bot.id, schedule: { type: "once", at: Date.now() + 1_000 } });
+  const made = await api("POST", "/api/routines", { name: "Renew", prompt: "Run the nightly renew.", botId: bot.id, schedule: { type: "once", at: Date.now() + 86_400_000 } });
   expect(made.status, JSON.stringify(made.body)).toBe(201);
+  expect((await api("PUT", `/api/automations/${made.body.routine.id}/mandate`, { classes: ["write"], native: "refused", outside: "refuse" })).status).toBe(200);
+  expect((await api("POST", `/api/routines/${made.body.routine.id}/run`, {})).status).toBe(201);
   const pageCopy = async () => (await fixtureFetch(`${fixture.info.url}/api/published-pages/${pageId}/`, {}, fixture.auth!)).text();
   await expect.poll(pageCopy, { timeout: 45_000 }).toContain("by-routine");
   expect(await visit()).toContain("second");
@@ -157,8 +159,10 @@ it("refuses a public link to a routine's turn, where nobody could confirm it, an
   const planPath = join(fixture.info.dataDir, "room-plan.json");
   writeFileSync(planPath, JSON.stringify({ [bot.id]: { script: [{ key: "nightly", match: ["nightly public page"],
     steps: [{ tool: "publish_page", arguments: { path: "night-site", title: "Night", visibility: "public" } }], reply: "Done.", timeoutMs: 20_000 }] } }));
-  const made = await api("POST", "/api/routines", { name: "Night", prompt: "Publish the nightly public page.", botId: bot.id, schedule: { type: "once", at: Date.now() + 1_000 } });
+  const made = await api("POST", "/api/routines", { name: "Night", prompt: "Publish the nightly public page.", botId: bot.id, schedule: { type: "once", at: Date.now() + 86_400_000 } });
   expect(made.status, JSON.stringify(made.body)).toBe(201);
+  expect((await api("PUT", `/api/automations/${made.body.routine.id}/mandate`, { classes: ["send-pay"], native: "refused", outside: "refuse" })).status).toBe(200);
+  expect((await api("POST", `/api/routines/${made.body.routine.id}/run`, {})).status).toBe(201);
   const evidence = () => (existsSync(`${planPath}.evidence.jsonl`) ? readFileSync(`${planPath}.evidence.jsonl`, "utf8") : "").split("\n").filter((line) => line.includes(bot.id)).join("\n");
   await expect.poll(evidence, { timeout: 45_000 }).toContain("nobody is in this turn");
   expect(existsSync(join(fixture.info.dataDir, "owner-pages.json")) ? readFileSync(join(fixture.info.dataDir, "owner-pages.json"), "utf8") : "").not.toContain('"Night"');

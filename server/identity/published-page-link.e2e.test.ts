@@ -78,6 +78,7 @@ it("gives a routine's page to the routine's author", async () => {
     steps: [{ tool: "publish_page", arguments: { path: "routine-site", title: "Daily" } }], reply: "Done.", timeoutMs: 20_000 }] } }));
   const routine = (await api("POST", "/api/routines", { name: "Daily", prompt: "Publish the daily page.", botId: bot.id, enabled: true,
     schedule: { type: "once", at: Date.now() + 86_400_000 } })).body.routine;
+  expect((await api("PUT", `/api/automations/${routine.id}/mandate`, { classes: ["write"], native: "refused", outside: "refuse" })).status).toBe(200);
   expect((await api("POST", `/api/routines/${routine.id}/run`, {})).status).toBe(201);
   let url = "";
   await expect.poll(async () => {

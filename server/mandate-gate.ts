@@ -1,0 +1,132 @@
+// The door a turn nobody watches goes through before it sends, writes, deletes or gives access (ADR 0021): the mandate
+// decides, beforehand, and there is never a card. A turn a person asked for is not this door's. The mandate records the
+// refusals and tells the responsible; the door writes nothing.
+// Security invariant: what cannot be told is refused.
+import type { ActionClass } from "../shared/action-class.ts";
+import type { TurnRef } from "../shared/mandate.ts";
+import { classOf, type ClassOfCall } from "./action-class.ts";
+import { readsDuringHold } from "./browser/dispatch.ts";
+import { describesCall, HELD_ROUTES, type HeldActionsDeps } from "./host/held-actions.ts";
+import type { MandateHost } from "./host/mandate.ts";
+import { COMPUTER_READS } from "./mandate-requests.ts";
+
+export type GateCall = Pick<ClassOfCall, "tool" | "server" | "args">;
+/** Null: a person asked for this turn, so the mandate has no say. */
+export type GateVerdict = null | { ok: true } | { ok: false; text: string };
+
+const UNSURE = "Not done: DmzBot could not check what this automation may do by itself.";
+const WAITING = "Not done: this is waiting for the person responsible for the automation. Do not try it again in this run.";
+const PERSON = "Not done: this needs a person to confirm it, and nobody is watching this run.";
+
+/** The routes with a card of their own, as the tool each one is. */
+const OWN_TOOLS: Readonly<Record<string, string>> = {
+  "/api/internal/profile-requests": "propose_profile",
+  "/api/internal/model-requests": "propose_model",
+  "/api/internal/team-setup-requests": "propose_team_setup",
+  "/api/internal/team-memory": "propose_team_memory",
+  "/api/internal/skills/stage": "skill_manage",
+  "/api/internal/bot-deletion-requests": "propose_bot_deletion",
+  "/api/internal/agent-links": "agent_link",
+  "/api/internal/trigger-requests": "trigger",
+};
+
+type Body = Record<string, unknown>;
+/** The tool of an MCP frame that runs one; "" when the frame names none. */
+const framed = (body: Body): { name: string; input: Body } | null => {
+  if (body.method !== "tools/call") return null;
+  const params = (body.params ?? {}) as { name?: unknown; arguments?: unknown };
+  return { name: typeof params.name === "string" ? params.name : "", input: (params.arguments ?? {}) as Body };
+};
+/** The routes that are the mandate's "commands, files and browser" key: the tool when the call acts, null when it only
+ * looks. The lists of what looks are closed. */
+const NATIVE_ROUTES: Readonly<Record<string, (body: Body) => string | null>> = {
+  "/api/internal/vm-exec": () => "vm_exec",
+  "/api/internal/browser/mcp": (body) => { const call = framed(body); return call && !readsDuringHold(call as Parameters<typeof readsDuringHold>[0]) ? call.name : null; },
+  "/api/internal/computer/mcp": (body) => { const call = framed(body); return call && !COMPUTER_READS.has(call.name) ? call.name : null; },
+  // Saved steps click and type on the server's side, out of the two routes above.
+  "/api/internal/skill-burgers/run": () => "run_saved_steps",
+  "/api/internal/skill-burgers/resume": () => "run_saved_steps",
+};
+
+/** Whether the door looks at a call of this route. Only then may its body be read first (held-actions.ts describesCall). */
+export const describesDoor = (path: string): boolean => describesCall(path) || Object.hasOwn(OWN_TOOLS, path) || Object.hasOwn(NATIVE_ROUTES, path);
+
+const imports = (body: Body): boolean => body.action === "import" || (Array.isArray(body.skills) && body.skills.some((one) => (one as Body | null)?.action === "import"));
+/** Calls that only ever go on with a person's card (direct-apply.ts, the bot deletion card). */
+const cardOnly = (tool: string, body: Body): boolean => tool === "propose_bot_deletion" || (tool === "skill_manage" && imports(body));
+
+export function createMandateGate(deps: {
+  mandates: Pick<MandateHost, "unattended" | "ask">;
+  generationOf(threadId: string): string | undefined;
+} & Pick<HeldActionsDeps, "roomOf" | "triggerKind">) {
+  /** The turn running in a conversation now, for a door that was not handed one. */
+  const turnOf = (botId: string, threadId: string): TurnRef => ({ botId, threadId, generation: deps.generationOf(threadId) ?? "" });
+
+  function calls({ botId, threadId, generation }: TurnRef, asked: readonly GateCall[]): GateVerdict {
+    const turn = { botId, threadId, generation };
+    try {
+      const unattended = deps.mandates.unattended(turn);
+      if (!unattended) return null;
+      for (const { tool, server, args } of asked) {
+        const cls: ActionClass | null = classOf({ tool, server, args, threadId, override: unattended.override(tool, server) });
+        if (cls === null) continue;
+        const answer = deps.mandates.ask({ ...turn, cls, tool, ...(server ? { server } : {}) });
+        if (answer.kind === "not-unattended") return null;
+        if (answer.kind !== "allow") return { ok: false, text: answer.kind === "refuse" ? answer.message : WAITING };
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, text: UNSURE };
+    }
+  }
+
+  /** A click, a key or a command that reaches the server: the mandate's native key decides. */
+  function native(turn: TurnRef, path: string, body: Body): string | null {
+    try {
+      const tool = NATIVE_ROUTES[path]!(body);
+      if (tool === null || !deps.mandates.unattended(turn)) return null;
+      const answer = deps.mandates.ask({ botId: turn.botId, threadId: turn.threadId, generation: turn.generation, cls: "native", tool });
+      if (answer.kind === "allow" || answer.kind === "not-unattended") return null;
+      return answer.kind === "refuse" ? answer.message : WAITING;
+    } catch {
+      return UNSURE;
+    }
+  }
+
+  return {
+    calls,
+    turnOf,
+    /** Whether the turn running now is the mandate's: there is no person to confirm a change the mandate allowed. */
+    unattended(botId: string, threadId: string): boolean {
+      try {
+        return deps.generationOf(threadId) !== undefined && deps.mandates.unattended(turnOf(botId, threadId)) !== null;
+      } catch {
+        return false;
+      }
+    },
+    /** An internal route about to run: null lets it go on, else the sentence it is refused with. */
+    route(turn: TurnRef, path: string, body: unknown): string | null {
+      const rule = HELD_ROUTES[path], own = OWN_TOOLS[path];
+      const call = body && typeof body === "object" && !Array.isArray(body) ? body as Body : {};
+      if (Object.hasOwn(NATIVE_ROUTES, path)) return native(turn, path, call);
+      // Security: this route alone knows the pages a mandate names, and refuses every other public page with nobody
+      // there (routes/published-pages.ts).
+      if (path === "/api/internal/pages/publish" && call.visibility === "public") return null;
+      let what: { tool: string; args: Body } | null = null;
+      try {
+        if (typeof rule === "function") what = rule(call, turn, deps);
+        // A routine change is described here: the held rule above passes it to its own card.
+        if (!what && own) what = { tool: own === "trigger" && call.action === "delete" ? "delete_trigger" : own, args: call };
+      } catch {
+        return UNSURE;
+      }
+      if (!what) return null;
+      const verdict = calls(turn, [{ tool: what.tool, server: "agents", args: what.args }]);
+      if (!verdict) return null;
+      if (!verdict.ok) return verdict.text;
+      return cardOnly(what.tool, call) ? PERSON : null;
+    },
+  };
+}
+
+export type MandateGate = ReturnType<typeof createMandateGate>;

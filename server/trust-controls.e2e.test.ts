@@ -462,6 +462,7 @@ it("sends 35 in a day at Full access with no sending rule, with no refusal and n
     reply: "Report: the reminder was sent." } }));
   const created = await api("POST", "/api/routines", { name: "Morning reminder", prompt: "Send the morning reminder email to the team.", botId: b.id, schedule: { type: "interval", everyMinutes: 1440, anchorAt: Date.now() + 86_400_000 } });
   expect(created.status, JSON.stringify(created.body)).toBe(201);
+  expect((await api("PUT", `/api/automations/${created.body.routine.id}/mandate`, { classes: ["send-pay"], native: "refused", outside: "refuse" })).status).toBe(200);
   const { run } = (await api("POST", `/api/routines/${created.body.routine.id}/run`)).body;
   let finished: any;
   await expect.poll(async () => (finished = (await api("GET", "/api/routines")).body.runs.find((item: any) => item.id === run.id))?.status, { timeout: 45_000 }).toBe("completed");

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { askMandate, MandateLine } from "@/components/mandate/MandateDialog";
 import { Pause, Pencil, Play, Trash2, Workflow, X } from "lucide-react";
 
 import type { ChannelLack, ChannelTarget, ChannelView } from "../../../shared/event-channel-view";
@@ -39,8 +40,8 @@ export function ChannelPanel({ channel, advanced, mayExport, botName, asked, onA
   const { state, revision, source, canChange, day } = channel, status = channelStatus(channel), notes = channelNotes(channel), lastEvent = lastEventLine(channel);
   const withHistory = state !== "draft";
   const [target, setTarget] = useState<ChannelTarget>("on");
-  const turn = (to: ChannelTarget) => { setTarget(to); run({ method: "POST", path: "/state", asks: { to, revision }, ...(to === "on" || to === "watching" ? { confirmLabel: t(`eventChannels.confirm.${to}`) } : {}) }); };
-  useEffect(() => { if (asked) { onAsked?.(); turn(asked); } }, [asked]);
+  const turn = async (to: ChannelTarget) => { if (to !== "paused" && !(await askMandate(channel.id, channel.name))) return; setTarget(to); run({ method: "POST", path: "/state", asks: { to, revision }, ...(to === "on" || to === "watching" ? { confirmLabel: t(`eventChannels.confirm.${to}`) } : {}) }); };
+  useEffect(() => { if (asked) { onAsked?.(); void turn(asked); } }, [asked]);
   const [erased, setErased] = useState(0);
   const remove = (what: "channel" | "history") => run({ onAnswer: () => setErased((times) => times + 1), method: "DELETE", path: "", asks: { what, revision }, danger: true, confirmLabel: t(what === "channel" ? "eventChannels.confirm.delete" : "eventChannels.confirm.history") });
   const panel = useRef<HTMLElement>(null);
@@ -109,6 +110,7 @@ export function ChannelPanel({ channel, advanced, mayExport, botName, asked, onA
           </>}
         </div>
       )}
+      <div className="px-5 pb-2"><MandateLine id={channel.id} name={channel.name} /></div>
       {canChange && (
         <div className="flex shrink-0 flex-wrap gap-2 border-t border-hairline/40 px-5 py-3.5">
           {(state === "draft" || state === "watching") && <button type="button" disabled={busy} onClick={() => turn("on")} className="ui-button ui-button-md ui-button-primary"><Play size={14} aria-hidden="true" />{t("eventChannels.turnOn")}</button>}
