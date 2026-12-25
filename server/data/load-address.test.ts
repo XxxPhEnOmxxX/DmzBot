@@ -222,13 +222,60 @@ describe("data_load of an address released for data", () => {
     }
   });
 
-  it("keeps an internal MySQL refused, released or not", async () => {
-    release(entry("mysql", "10.0.0.5", 3306));
-    const refused = vi.fn();
-    const { ctx, statements } = opening({ ...inside, refused });
-    expect(await refusalOf(ctx, { source: "mysql://bob@10.0.0.5/shop" })).toContain("Internal MySQL servers are not supported yet");
+  it.each([
+    ["mysql://bob:hunter2@DB.local/shop", "mysql://bob:hunter2@10.0.0.5/shop"],
+    ["mysql://db.local:6432/db.local?ssl-mode=required&compression=disabled", "mysql://10.0.0.5:6432/db.local?ssl-mode=required&compression=disabled"],
+    ["mysql://db.local%40x@db.local/shop?ssl-mode=verify_ca", "mysql://db.local%40x@10.0.0.5/shop?ssl-mode=verify_ca"],
+  ])("connects a released MySQL at %s to the saved IP instead of the name", async (source, attached) => {
+    release(entry("mysql", "db.local", 3306, "10.0.0.5"), entry("mysql", "db.local", 6432, "10.0.0.5"));
+    const { ctx, statements } = opening({ ...inside, resolve: async () => [{ address: "10.0.0.5", family: 4 }] });
+    await refusalOf(ctx, { source });
+    expect(statements.at(-1)).toContain(`ATTACH '${attached}'`);
+  });
+
+  it("writes a released IPv6 address in brackets", async () => {
+    release(entry("mysql", "db.local", 3306, "fd00::5"));
+    const { ctx, statements } = opening({ ...inside, resolve: async () => [{ address: "fd00::5", family: 6 }] });
+    await refusalOf(ctx, { source: "mysql://bob@db.local/shop" });
+    expect(statements.at(-1)).toContain("ATTACH 'mysql://bob@[fd00::5]/shop'");
+  });
+
+  it.each([
+    "ssl-mode=verify_identity", "ssl-mode=VERIFY_IDENTITY", "ssl-mode=verify%5Fidentity", "ssl-mode=required&ssl-mode=verify_identity", "ssl-mode=required&ssl-mode=required",
+  ])("refuses a released MySQL with %s, without echoing the password or the address", async (query) => {
+    release(entry("mysql", "db.local", 3306, "10.0.0.5"));
+    const { ctx, statements } = opening({ ...inside, resolve: async () => [{ address: "10.0.0.5", family: 4 }] });
+    const said = await refusalOf(ctx, { source: `mysql://bob:hunter2@db.local/shop?${query}` });
+    expect(said).toContain("ssl-mode=verify_ca");
+    expect(said).not.toContain("hunter2");
+    expect(said).not.toContain("bob");
     expect(statements).toEqual([]);
+  });
+
+  it.each(["host=127.0.0.1", "port=1", "socket=%2Ftmp%2Fs", "unix_socket=%2Ftmp%2Fs", "compression=preferred%20host%3D127.0.0.2", "compression=disabled&compression=preferred"])(
+    "takes nothing that could name another server from a released MySQL: %s", async (query) => {
+      release(entry("mysql", "10.0.0.5", 3306));
+      const { ctx, statements } = opening(inside);
+      expect(await refusalOf(ctx, { source: `mysql://bob:hunter2@10.0.0.5/shop?${query}` })).not.toContain("hunter2");
+      expect(statements).toEqual([]);
+    });
+
+  it("refuses an unreleased internal MySQL as it refuses any internal server, and a fenced conversation even when released", async () => {
+    const refused = vi.fn();
+    const unreleased = opening({ ...inside, refused });
+    expect(await refusalOf(unreleased.ctx, { source: "mysql://bob@10.0.0.5/shop" })).toContain("An administrator can release that exact address");
     expect(refused).toHaveBeenCalled();
+    release(entry("mysql", "10.0.0.5", 3306));
+    const fenced = opening({ internal: false });
+    expect(await refusalOf(fenced.ctx, { source: "mysql://bob@10.0.0.5/shop" })).toContain("never reaches internal addresses");
+    expect([...unreleased.statements, ...fenced.statements]).toEqual([]);
+  });
+
+  it("keeps the name of a public MySQL, verify_identity included", async () => {
+    const source = "mysql://bob@db.example.com/shop?ssl-mode=verify_identity";
+    const { ctx, statements } = opening({ resolve: async () => [{ address: "93.184.216.34", family: 4 }] });
+    await refusalOf(ctx, { source });
+    expect(statements.at(-1)).toContain(`ATTACH '${source}'`);
   });
 });
 

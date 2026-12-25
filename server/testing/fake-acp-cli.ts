@@ -821,7 +821,7 @@ async function httpMcpCall(entry: AnyMcpEntry, name: string, args: Record<string
   const post = await httpMcp(entry, { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "fake-acp", version: "1" } });
   const result = await post({ id: 2, method: "tools/call", params: { name, arguments: args } });
   if (result?.isError) throw new Error(`Fixture MCP request failed: ${JSON.stringify(result)}`);
-  return String(result?.content?.[0]?.text ?? "");
+  return ((result?.content ?? []) as Array<{ text?: string }>).flatMap((part) => (part.text ? [part.text] : [])).join("\n");
 }
 
 function driveMcp(entry: McpEntry, calls: Array<{ name: string | (() => string); args: (prev: string) => object }>, strict = false): Promise<string> {

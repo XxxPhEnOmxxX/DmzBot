@@ -1,6 +1,7 @@
 // What server/index.ts needs from the Email connector, in one object so the host file gains next to nothing: the per-turn
 // mount, the prompt part, the internal MCP handler (per-bot verdict, decision rows, what a read marks) and the Cloud health
 // merge. The tools run here, in the server: the box gets a turn's capability, never the password or a way to a mail server.
+import { markOutside } from "../records-block.ts";
 import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -282,7 +283,7 @@ export function createEmailHost(deps: EmailHostDeps) {
           ...(bot && deps.inRoom(capability.threadId) ? { from: { botId: bot.id, name: bot.name, color: bot.color } } : {}),
         });
       }
-      return result;
+      return isEmailRead(name) && !result.isError ? markOutside(result, "email") : result;
     },
 
     /** Merges {email:{connected}} into the Cloud health connectors report, only while a mailbox is saved. */

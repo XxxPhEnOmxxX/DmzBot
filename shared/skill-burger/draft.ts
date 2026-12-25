@@ -4,6 +4,7 @@
 // or masked, it ran code, it clicked in a browser, it used a temporary folder of that run) is saved as an AI step, never
 // guessed. Work handed to teammates is one delegate step: who, what each was asked, what done means, and how many
 // rounds of fixes the run took; the review that closed the run is an AI step. No secret is written down.
+import { isOutsideMark } from "../outside-mark.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { COMPUTER_MAX_ACTIONS, DELEGATE_MAX_ROUNDS, textLine, type ComputerAction, type Workflow, type WorkflowRef, type WorkflowStep, type WorkflowTeammate, type WorkflowText } from "./format.ts";
 import { appMeta, BARE_READ } from "./apps.ts";
@@ -58,7 +59,7 @@ function parsedOutput(layer: BurgerLayer): unknown {
   if (layer.kind !== "app" || layer.replay !== "exact") return value;
   const frame = isRecord(value) && isRecord(value.result) ? value.result : value;
   const content = Array.isArray(frame) ? frame : isRecord(frame) && Array.isArray(frame.content) ? frame.content : undefined;
-  const part = content?.find((one) => isRecord(one) && one.type === "text" && "text" in one);
+  const part = content?.find((one) => isRecord(one) && one.type === "text" && "text" in one && !isOutsideMark(one.text));
   if (isRecord(part)) {
     value = part.text;
     if (typeof value === "string") {

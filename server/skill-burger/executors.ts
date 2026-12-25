@@ -3,6 +3,7 @@
 // box (spawnCli as "bot"); one on its cloud computer goes through that computer's own route; an app action goes through
 // the connectors gate (grants, read or write scope, team rules) with a capability for this turn; a page opens in the
 // bot's own browser through its route; a file is written only inside the conversation's folder.
+import { isOutsideMark } from "../../shared/outside-mark.ts";
 import { closeSync, constants, lstatSync, mkdirSync, openSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve as resolvePath, sep } from "node:path";
 
@@ -98,7 +99,7 @@ function callText(frame: Record<string, unknown>): ExecResult {
   const error = record(frame.error)?.message;
   if (typeof error === "string") return { ok: false, error };
   const result = record(frame.result);
-  const text = (Array.isArray(result?.content) ? result.content : []).map(record).map((part) => part?.text).filter((part) => typeof part === "string").join("\n");
+  const text = (Array.isArray(result?.content) ? result.content : []).map(record).map((part) => part?.text).filter((part) => typeof part === "string" && !isOutsideMark(part)).join("\n");
   return result?.isError === true ? { ok: false, error: text || "the call failed" } : { ok: true, output: text };
 }
 
@@ -347,7 +348,7 @@ export function createExecutors(context: ExecutorContext): StepExecutors {
         return { ok: true, output: toolData(slug, answer.body) };
       } catch (error) {
         const content = record(answer.body.result)?.content;
-        const text = Array.isArray(content) ? content.map(record).find((part) => typeof part?.text === "string")?.text : undefined;
+        const text = Array.isArray(content) ? content.map(record).find((part) => typeof part?.text === "string" && !isOutsideMark(part.text))?.text : undefined;
         if (typeof text === "string") {
           try { JSON.parse(text); } catch {
             const plain = callText(answer.body);

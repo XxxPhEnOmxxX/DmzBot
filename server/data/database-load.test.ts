@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { setReleaseSource } from "../internal-addresses.ts";
 import { useDownloadedExtensions } from "../testing/duckdb-extensions.ts";
 import { createDataEngine, nativeRequire } from "./engine.ts";
 import { dataFiles } from "./files.ts";
@@ -67,6 +68,23 @@ describe.runIf(process.env.DMZ_TEST_DUCKDB_EXTENSIONS === "1")("data_load of a d
     const written = readdirSync(join(root, "bots"), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
     expect(written.map((entry) => entry.name).filter((name) => name.endsWith("duckdb_secret"))).toEqual([]);
     for (const entry of written) expect(readFileSync(join(entry.parentPath, entry.name)).includes(PASSWORD)).toBe(false);
+  }, 120_000);
+
+  // The system resolver knows no db.test, so the connection arrives only if the address went in place of the name.
+  it("opens a released internal MySQL at the checked address, and encoded text in the account moves it nowhere", async () => {
+    setReleaseSource({ entries: () => [{ use: "data", scheme: "mysql", host: "db.test", port: ports.mysql!, addresses: ["127.0.0.1"] }], ownPort: () => false });
+    const context = {
+      database: await engine.forBot("released"), sheet: new DataSheetStore({ botId: "released", dir: join(root, "sheets", "released") }), exportRoots: () => [],
+      files: dataFiles({ roots: [], attached: () => [] }), network: { internal: true, resolve: async () => [{ address: "127.0.0.1", family: 4 }] }, signal: new AbortController().signal, connection: "bot", by: "bot",
+    } as unknown as DataContext;
+    for (const account of [`bob:${PASSWORD}`, `bob:${PASSWORD}%20host%3D127.0.0.2`, `bob%20host%3D127.0.0.2:${PASSWORD}`]) {
+      seen.length = 0;
+      const said = JSON.stringify(await runDataTool(context, "data_load", { source: `mysql://${account}@db.test:${ports.mysql}/shop`, sheet: "orders" }));
+      expect.soft(seen, account).toContain("mysql connected");
+      expect.soft(said).toContain("refused by the test");
+      expect.soft(said).not.toContain(PASSWORD);
+    }
+    setReleaseSource(null);
   }, 120_000);
 
   it.each(["postgres", "mysql"] as const)("the %s loader refuses a persistent secret and keeps none in its folder", async (type) => {
