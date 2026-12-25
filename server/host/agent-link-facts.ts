@@ -4,7 +4,7 @@ import type { Released } from "../../shared/agent-link.ts";
 import { isPersonKey } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import { defaultBotPerson } from "../../shared/default-bot.ts";
-import { appsReleased } from "../agent-links/apps.ts";
+import { appsReleased, MEMORY_SOURCE } from "../agent-links/apps.ts";
 import type { LinkFacts } from "../agent-links/policy.ts";
 import { createReach, type ReachDeps } from "../agent-links/reach.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
@@ -72,10 +72,10 @@ export function linkFacts({ people, bot, manages, org, appHeld }: LinkFactsDeps)
       return [...snapshot.people].filter(([groupId, listed]) => listed.has(id) && livingUnit(groupId) !== null).map(([groupId]) => groupId);
     },
     groupHasCoordinator: (_group: string) => false,
-    // Apps to read, each one the person's own now; classes and files are not released yet.
+    // Apps to read, each one the person's own now, and their memory; classes and files are not released yet.
     holds(id: string, released: Released): boolean {
       if (released.classes?.length || released.files) return false;
-      const sources = released.sources ?? [], key = byId(id)?.key;
+      const sources = (released.sources ?? []).filter((source) => source !== MEMORY_SOURCE), key = byId(id)?.key;
       const apps = appsReleased(released);
       return sources.length === apps.length && apps.every((app) => key !== undefined && appHeld?.(key, app) === true);
     },

@@ -53,6 +53,7 @@ describe("who sees which links, and what of them", () => {
     const released = linkRecord({ mode: "granted", released: { sources: ["app:gmail"] }, maxRounds: 7, expiresAt: 500 });
     expect(views("ana", [released])[0]).toMatchObject({ can: ["ask"], reads: ["gmail"], rounds: 7, expiresAt: 500, standing: { status: "active" } });
     expect(views("ana", [linkRecord()])[0]).toMatchObject({ reads: [], rounds: 4, expiresAt: null });
+    expect(views("ana", [linkRecord({ mode: "granted", released: { sources: ["app:gmail", "memory"] } })])[0]!.reads).toEqual(["gmail", "memory"]);
     expect(views("ana", [linkRecord({ grantedBy: null, state: "pending" })])[0]!.standing).toEqual({ status: "pending", reason: "awaiting-grant" });
     expect(views("ana", [linkRecord({ expiresAt: 50 })])[0]!.standing).toEqual({ status: "expired" });
     expect(views("ana", [linkRecord({ state: "ended" })])).toEqual([]);

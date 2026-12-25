@@ -20,6 +20,8 @@ describe("what the link rules learn from the server", () => {
     expect(holding.holds("ana", {})).toBe(true);
     expect(holding.holds("ana", { sources: ["app:googlecalendar"] })).toBe(true);
     expect(holding.holds("gina", { sources: ["app:googlecalendar"] })).toBe(false);
+    expect(holding.holds("gina", { sources: ["memory"] }), "memory needs no connection").toBe(true);
+    expect(holding.holds("gina", { sources: ["app:googlecalendar", "memory"] })).toBe(false);
     for (const released of [{ sources: ["app:gmail"] }, { sources: ["app:slack"] }, { classes: ["write" as const] }, { files: true as const }]) expect(holding.holds("ana", released)).toBe(false);
     expect(facts.holds("ana", { sources: ["app:googlecalendar"] })).toBe(false);
   });
