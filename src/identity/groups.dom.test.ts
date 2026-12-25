@@ -207,6 +207,36 @@ describe("the bots of a group", () => {
   });
 });
 
+describe("a group's defaults for new bots", () => {
+  const DEFAULTS = "/api/org/units/u1/defaults";
+  const instances = { match: "/api/instances", method: "GET", body: { instances: [{ instanceId: "claudeAgent", displayName: "Claude", snapshot: { state: "available", authenticated: true }, models: { options: [{ id: "opus", label: "Opus" }] } }] } };
+  const kept = (own: object, effective: object = own) => ({ match: DEFAULTS, method: "GET", body: { own, effective } });
+  const section = () => host.querySelector('[data-settings-block="group-defaults"]') ?? host;
+  const field = <T extends Element>(label: string) => host.querySelector<T>(`[aria-label="${label}"]`)!;
+
+  it("shows what comes from the groups above and saves only what this group sets", async () => {
+    serve(view(), [instances, { match: DEFAULTS, method: "PUT", body: { own: { approvalMode: "auto", soul: "Be brief." }, effective: {} } }, kept({ soul: "Old." }, { soul: "Old.", approvalMode: "ask" })]);
+    await mount();
+    await open("Sul");
+    expect(host.querySelector<HTMLSelectElement>('select[aria-label="Approval level"]')!.selectedOptions[0]!.textContent).toBe("Inherited: Ask before acting");
+    await choose("Approval level", "auto");
+    await act(async () => {
+      const area = field<HTMLTextAreaElement>("Default instructions");
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, "Be brief.");
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click(buttonText(section() as HTMLElement, "Save defaults"));
+    expect(writes()).toEqual([expect.objectContaining({ method: "PUT", body: { approvalMode: "auto", soul: "Be brief." } })]);
+  });
+
+  it("is not there for a group the person does not manage", async () => {
+    serve(view(), [instances]);
+    await mount();
+    await open("Caixa");
+    expect(field("Default instructions")).toBeNull();
+  });
+});
+
 describe("a group's context", () => {
   const CONTEXT = "/api/org/units/u1/context";
   const read = (over: Record<string, unknown> = {}): Scripted => ({ match: CONTEXT, method: "GET", body: { text: "Opens at nine.", updatedAt: 1, inheritedBytes: 20, maxBytes: 24_000, ...over } });
