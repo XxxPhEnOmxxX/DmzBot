@@ -53,7 +53,7 @@ linux("an audience's engine home", () => {
   });
 
   it("moves an engine folder the environment names: in the server's HOME to the same place, elsewhere to one of its own", () => {
-    const plan = join(dataDir, "providers", "chatgpt-plan", "abc", "codex");
+    const plan = join(dataDir, "engine-accounts", "chatgpt-plan", "abc", "codex");
     const homed = homedSpawn({ HOME: serverHome, CLAUDE_CONFIG_DIR: "/data/.claude-work", CODEX_HOME: plan, XDG_CACHE_HOME: "/var/cache/x", GROK_HOME: "relative/grok" },
       { dataDir, serverHome, home: bob });
     expect(homed.env.CLAUDE_CONFIG_DIR).toBe(`${bob}/.claude-work`);
@@ -80,7 +80,7 @@ linux("an audience's engine home", () => {
   it("follows a Pi agent folder the environment names, with its login, and keeps ~/.pi/agent's otherwise", () => {
     expect(homedSpawn({ HOME: serverHome }, { dataDir, serverHome, home: bob }).shared)
       .toContainEqual({ source: "/data/.pi/agent/auth.json", target: `${bob}/.pi/agent/auth.json` });
-    const own = join(dataDir, "providers", "pi-own", "abc", "agent");
+    const own = join(dataDir, "engine-accounts", "pi-own", "abc", "agent");
     const homed = homedSpawn({ HOME: serverHome, PI_CODING_AGENT_DIR: own }, { dataDir, serverHome, home: bob });
     expect(homed.env.PI_CODING_AGENT_DIR).toMatch(new RegExp(`^${bob}/\\.dmz-folders/PI_CODING_AGENT_DIR-[0-9a-f]{12}$`));
     expect(homed.folders).toContain(homed.env.PI_CODING_AGENT_DIR);
