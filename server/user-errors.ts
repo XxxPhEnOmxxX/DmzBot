@@ -287,7 +287,7 @@ export const USER_ERROR = {
   "serverError.addresses.missing": "This address is no longer on the list.",
   "serverError.addresses.providerNotReleased": "This provider's internal address is not released. Someone who manages the agents' internet access can release it in Settings → Security → Released internal addresses, under AI providers.",
   "serverError.addresses.mcpNotReleased": "This address is on this machine or a private network, which stays closed until someone who manages the agents' internet access releases it in Settings → Security → Released internal addresses, under MCP servers.",
-  "serverError.addresses.mcpSignInElsewhere": "This server's sign-in lives at another internal address, which sign-in can't reach yet. Add your own key or token instead.",
+  "serverError.addresses.mcpSignInElsewhere": "This server's sign-in lives at another internal address that isn't released. Release it in Settings → Security → Released internal addresses, under MCP servers, or add your own key or token instead.",
   "serverError.addresses.tooMany": "The list is full. Remove an address first.",
   "serverError.postiz.adminOnly": "Only the owner or an admin can manage the Postiz connection.",
   "serverError.postiz.keyAlone": "Paste the Postiz API key alone.",
