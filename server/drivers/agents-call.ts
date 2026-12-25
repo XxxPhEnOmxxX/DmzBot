@@ -1,5 +1,6 @@
 // Runs one agents tool: check arguments, call the harness, render the model's text. Stateless;
 // per-turn limits are the harness's, since one proxy can serve many turns of a warm engine.
+import { callGroupSetup } from "./agents-group-tool.ts";
 import { agentsCallMember, resolveAgentsCall } from "../../shared/agents-tool-names.ts";
 import { CREDENTIAL_TARGETS, isCredentialTargetId } from "../../shared/credential-request.ts";
 import { EMAIL_CREDENTIAL } from "../../shared/email.ts";
@@ -445,6 +446,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     if (r.error) return { text: `Couldn't list models: ${String(r.error)}`, isError: true };
     return { text: JSON.stringify(r) };
   }
+  if (name === "group_setup") return callGroupSetup(args, { botId: BOT_ID, threadId: THREAD_ID, client: context.client });
   if (name === "list_team_setup") {
     return { text: JSON.stringify(await api("/api/internal/team-setup-catalog")) };
   }
@@ -458,10 +460,8 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
         ...(deleting ? { targetBotId: args.bot_id, reason: args.reason } : { plan: args }),
       }),
     });
-    const groups = !deleting && args.org !== undefined;
-    const completed = completedProposalResult(result, deleting ? "the requested bot deletion" : groups ? "the requested group changes" : "the requested team setup");
+    const completed = completedProposalResult(result, deleting ? "the requested bot deletion" : "the requested team setup");
     if (completed) return completed;
-    if (groups) return { text: `One confirmation card is visible: ${String(result.title)}. Nothing has been applied. The person confirms there; you are not resumed. Say what is waiting and end this turn.` };
     return { text: `One review card is visible: ${String(result.title)}. Nothing has been applied. End this turn; the decision and structured result resume you automatically once. Do not ask again, poll, or repeat this proposal.` };
   }
   if (name === "create_bot") {

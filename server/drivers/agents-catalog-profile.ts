@@ -24,7 +24,7 @@ export interface CatalogProfile {
   chief: boolean;
   /** The server lets a Chief change its teammates' skills (skill_manage action teammates). Absent means it does. */
   teammateSkills?: boolean;
-  /** The bot's person manages a group (or holds `org.manage`): the team setup tools also handle groups. */
+  /** The bot's person manages a group (or holds `org.manage`): `group_setup` is listed. */
   org?: boolean;
   /** Only for Watcher's own tool. Never written into a schema: a list that names its bot can't share a prompt cache with other bots. */
   botId: string;

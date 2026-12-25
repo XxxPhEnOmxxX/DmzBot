@@ -2,6 +2,7 @@
 // that can be undone, unless it gives someone access or takes something that cannot be put back, which waits for that
 // person's yes. Security: the authority is always the person's (and the bot's owner's), asked of the structure at the
 // moment of applying; the card is only what was shown.
+import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import type { OrgOperation, OrgRequestCard, OrgRole } from "../shared/org.ts";
@@ -10,6 +11,7 @@ import { UNDO_STALE } from "./direct-apply.ts";
 import type { OrgHost } from "./host/org-host.ts";
 import { OrgError, ORG_LIMITS, type OrgRefusal } from "./identity/org.ts";
 import { serverLine, type ServerLineKey } from "./server-lines.ts";
+import { UNIT_CONTEXT_MAX_BYTES } from "./unit-context.ts";
 import type { Message, Store } from "./store.ts";
 
 const MAX_OPERATIONS = 40;
@@ -25,19 +27,26 @@ const operationSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("archive_group"), group }).strict(),
   z.object({ op: z.literal("add_person"), group, person: z.string().trim().min(1).max(254), role: z.enum(["member", "responsible"]).optional() }).strict(),
   z.object({ op: z.literal("remove_person"), group, person: z.string().trim().min(1).max(254) }).strict(),
+  z.object({ op: z.literal("set_group_context"), group, text: z.string().refine((value) => Buffer.byteLength(value, "utf8") <= UNIT_CONTEXT_MAX_BYTES, `at most ${UNIT_CONTEXT_MAX_BYTES} bytes`) }).strict(),
   z.object({ op: z.literal("move_bot"), bot: z.string().trim().min(1).max(128), group, subgroups: z.boolean().optional() }).strict(),
 ]);
-const planSchema = z.object({ reason: z.string().trim().min(1).max(500), org: z.array(operationSchema).min(1).max(MAX_OPERATIONS) }).strict();
+const planSchema = z.object({ reason: z.string().trim().min(1).max(500), org: z.array(operationSchema).min(1).max(MAX_OPERATIONS)
+  // Its text is a file outside identity.db, which the transaction of a plan does not cover: it goes alone.
+  .refine((all) => all.length === 1 || all.every((one) => one.op !== "set_group_context"), "set_group_context goes alone in its plan") }).strict();
+const mark = (text: string) => createHash("sha256").update(text).digest("hex");
 
-/** The plan of a `propose_team_setup` call that is about groups; null when it is not one or is refused. */
+/** The plan of a team setup request that is about groups (`group_setup`); null when it is not one or is refused. */
 export const readOrgPlan = (plan: unknown) => planSchema.safeParse(plan).data ?? null;
 /** Whether a plan is about groups at all, well formed or not. */
 export const isOrgPlan = (plan: unknown): boolean => Boolean(plan && typeof plan === "object" && "org" in plan);
 
 export class OrgSetupError extends Error {
   readonly status: number;
-  constructor(message: string, status = 400) {
+  /** The words for a confirmation that failed for this. */
+  readonly line: ServerLineKey;
+  constructor(message: string, status = 400, line: ServerLineKey = "server.org.failed.ambiguous") {
     super(message);
+    this.line = line;
     this.name = "OrgSetupError";
     this.status = status;
   }
@@ -104,7 +113,8 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
    * first) and `confirm` whether one of them needs a yes. */
   function run(person: string, operations: readonly OrgOperation[], keep = true) {
     const say = sayTo(person);
-    const lines: string[] = [], undo: OrgOperation[] = [];
+    /** `shown` is what only the card carries: a group's text is not for the decision log. */
+    const lines: string[] = [], shown: string[] = [], undo: OrgOperation[] = [];
     let confirm = false, undoable = true;
     const nameOf = (id: string) => org.units().find((unit) => unit.id === id)?.name ?? id;
     const find = (reference: string) => {
@@ -112,7 +122,7 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
       const found = units.find((unit) => unit.id === reference) ?? units.filter((unit) => unit.name.toLocaleLowerCase() === reference.toLocaleLowerCase());
       if (!Array.isArray(found)) return found;
       if (found.length === 1) return found[0]!;
-      if (found.length > 1) throw new OrgSetupError(`more than one group is called ${reference}; use its id from list_team_setup`, 409);
+      if (found.length > 1) throw new OrgSetupError(`more than one group is called ${reference}; use its id from group_setup`, 409);
       throw new OrgError("missing");
     };
     const parentId = (reference: string | undefined) => (reference === undefined || reference === TOP ? null : find(reference).id);
@@ -120,6 +130,7 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
     const known = (reference: string) => personOf(reference) ?? (() => { throw new OrgError("person"); })();
     const roleIn = (unitId: string, personId: string): OrgRole | undefined => org.view(person).units.find((unit) => unit.id === unitId)?.people?.find((one) => one.id === personId)?.role;
     const places = new Map<string, { unitId: string | null; subgroups: boolean }>();
+    const texts: { unitId: string; text: string }[] = [];
     const botOf = (reference: string) => {
       const all = bots.all().filter((bot) => !bot.defaultBot);
       const named = all.filter((bot) => bot.name.toLocaleLowerCase() === reference.toLocaleLowerCase());
@@ -156,6 +167,18 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
           continue;
         }
         const unit = find(operation.group);
+        if (operation.op === "set_group_context") {
+          const { text: current } = org.context(person, unit.id);
+          if (operation.before !== undefined && operation.before !== mark(current)) throw new OrgSetupError("the group's context changed", 409, "server.org.failed.changed");
+          const bytes = String(Buffer.byteLength(operation.text, "utf8"));
+          lines.push(say(operation.text.trim() ? "server.org.contextSet" : "server.org.contextCleared", { name: unit.name, bytes }));
+          if (operation.text.trim()) shown.push(say("server.org.contextNew"), operation.text);
+          shown.push(say("server.org.contextNow"), current || say("server.org.contextNone"));
+          texts.push({ unitId: unit.id, text: operation.text });
+          confirm = true;
+          undoable = false;
+          continue;
+        }
         if (operation.op === "change_group") {
           const after = org.changeUnit(person, unit.id, {
             ...(operation.name !== undefined ? { name: operation.name } : {}),
@@ -195,8 +218,12 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
     } finally {
       bots.unstage();
     }
-    if (keep) for (const [botId, at] of places) bots.place(person, botId, at);
-    return { lines, undo, confirm, undoable };
+    if (keep) {
+      for (const [botId, at] of places) bots.place(person, botId, at);
+      // Asks who manages the group once more, in the transaction that records the change.
+      for (const { unitId, text } of texts) org.setContext(person, unitId, text);
+    }
+    return { lines, shown, undo, confirm, undoable };
   }
 
   /** What the run would do, with nothing kept. */
@@ -226,11 +253,16 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
       const { reason, org: operations } = parsed.data;
       if (args.owner && args.owner !== args.person) rehearse(args.owner, operations);
       const preview = rehearse(args.person, operations);
-      const request: OrgRequestCard = { requestId: newId(), botId: args.botId, threadId: args.threadId, person: args.person, reason, operations };
+      const kept = operations.map((one): OrgOperation => {
+        if (one.op !== "set_group_context") return one;
+        const unit = org.units().find((each) => each.id === one.group || each.name.toLocaleLowerCase() === one.group.toLocaleLowerCase())!;
+        return { ...one, group: unit.id, before: mark(org.context(args.person, unit.id).text) };
+      });
+      const request: OrgRequestCard = { requestId: newId(), botId: args.botId, threadId: args.threadId, person: args.person, reason, operations: kept };
       const say = sayTo(args.person);
       const detail = [say("server.org.why", { reason }), ...preview.lines].join("\n");
       if (preview.confirm) {
-        const messageId = append(args, request, { title: say("server.org.changeTitle"), subtitle: detail, options: ["Confirm", "Cancel"], fixedOptions: true });
+        const messageId = append(args, request, { title: say("server.org.changeTitle"), subtitle: [detail, ...preview.shown].join("\n"), options: ["Confirm", "Cancel"], fixedOptions: true });
         return { requestId: request.requestId, messageId, title: say("server.org.changeTitle"), summary: say("server.org.changeTitle"), detail, applied: false, state: "pending" as const };
       }
       const done = run(args.person, operations);
@@ -253,8 +285,8 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
           result = { state: "applied" };
         } catch (error) {
           if (!(error instanceof OrgError || error instanceof OrgSetupError)) throw error;
-          // The only refusal of this file that applying can reach is a name two groups took since the card was shown.
-          result = { state: "failed", error: sayTo(person)(error instanceof OrgError ? FAILED[error.code] : "server.org.failed.ambiguous") };
+          // This file's own refusals at this point: a name two groups took, or a text changed, since the card was shown.
+          result = { state: "failed", error: sayTo(person)(error instanceof OrgError ? FAILED[error.code] : error.line) };
         }
       }
       store.patchMessage(threadId, message.id, { card: { ...card, ...(result.state === "failed" ? { expired: true, options: [], held: result.error } : { answered: behavior }), orgRequest: { ...request, result } } });

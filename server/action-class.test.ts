@@ -166,14 +166,16 @@ describe("every tool DmzBot serves has a class of its own", () => {
   });
 });
 
-it("reads a plan about groups by what it does to people and access", () => {
-  const of = (...org: object[]) => classOf({ tool: "propose_team_setup", server: "agents", args: { reason: "r", org }, threadId: "t" });
-  expect(of({ op: "create_group", name: "Sul" })).toBe("write");
-  expect(of({ op: "create_group", name: "Sul" }, { op: "add_person", group: "Sul", person: "a@x.test" })).toBe("grant-access");
-  expect(of({ op: "remove_person", group: "Sul", person: "a@x.test" })).toBe("grant-access");
-  expect(of({ op: "change_group", group: "Sul", level: "chat" })).toBe("grant-access");
-  expect(of({ op: "archive_group", group: "Sul" })).toBe("delete");
-  expect(classOf({ tool: "propose_team_setup", server: "agents", args: { operations: [] }, threadId: "t" })).toBe("write");
+it("reads a plan about groups by what it does to people and access, and a call without operations as a read", () => {
+  const of = (args: object) => classOf({ tool: "group_setup", server: "agents", args: args as Record<string, unknown>, threadId: "t" });
+  expect(of({})).toBeNull();
+  expect(of({ operations: [{ op: "get_group_context", group: "Sul" }] })).toBeNull();
+  expect(of({ reason: "r", operations: [{ op: "set_group_context", group: "Sul", text: "" }] })).toBe("write");
+  expect(of({ reason: "r", operations: [{ op: "create_group", name: "Sul" }] })).toBe("write");
+  expect(of({ reason: "r", operations: [{ op: "create_group", name: "Sul" }, { op: "add_person", group: "Sul", person: "a@x.test" }] })).toBe("grant-access");
+  expect(of({ reason: "r", operations: [{ op: "remove_person", group: "Sul", person: "a@x.test" }] })).toBe("grant-access");
+  expect(of({ reason: "r", operations: [{ op: "change_group", group: "Sul", level: "chat" }] })).toBe("grant-access");
+  expect(of({ reason: "r", operations: [{ op: "archive_group", group: "Sul" }] })).toBe("delete");
 });
 
 describe("public links", () => {
