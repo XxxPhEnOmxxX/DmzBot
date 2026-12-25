@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { BotAccessLevel } from "../../shared/bot-access.ts";
-import { resolveTeammate, unreachableTeammate, type RosterMember } from "../peer-roster.ts";
+import { resolveTeammate, setUnitWall, unreachableTeammate, type RosterMember } from "../peer-roster.ts";
+import { createUnitWall } from "../unit-wall.ts";
 import { createPersonalReach } from "./personal-reach.ts";
 
 const MIRA = "mira@acme.test";
@@ -129,5 +130,18 @@ describe("the department bridge", () => {
     expect(bridge().carries(ops, finance, "anas", placed("bens"))).toBe(false);
     expect(bridge().carries(ops, finance, "anas", placed("shared"))).toBe(true);
     expect(bridge().carries(ops, finance, "anas", { threadId: "anas" }), "not placed yet").toBe(true);
+  });
+});
+
+describe("the department bridge", () => {
+  it("never crosses groups that the rule between groups keeps apart", () => {
+    const north: RosterMember = { id: "north", name: "North", unitId: "n" }, south: RosterMember = { id: "south", name: "South", unitId: "s" };
+    const bridge = createPersonalReach({ privateTo: () => null, personKey: key, level: () => "none", personBehind: () => false, actingFor: () => null, crossDepartment: () => true });
+    expect(bridge.crossDepartment(north, south)).toBe(true);
+    setUnitWall(createUnitWall({ reach: () => "closed", units: () => new Map(), coordinators: () => new Map() }));
+    try {
+      expect(bridge.crossDepartment(north, south)).toBe(false);
+      expect(bridge.crossDepartment(north, { ...south, unitId: "n" })).toBe(true);
+    } finally { setUnitWall(null); }
   });
 });

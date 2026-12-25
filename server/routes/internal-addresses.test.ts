@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { InternalAddress } from "../internal-addresses.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { suggestAddress } from "../address-suggestions.ts";
+import { personKey } from "../person-key.ts";
 import { createInternalAddressRoutes } from "./internal-addresses.ts";
 import { PASS } from "./pass.ts";
 
@@ -37,6 +39,15 @@ describe("/api/agent-addresses", () => {
     const { call } = setup();
     expect(await call("GET")).toEqual({ status: 200, body: { entries: [] } });
     expect(await call("GET", undefined, admin, "/api/agent-addresses-x")).toBe("pass");
+  });
+
+  it("hands a bot's suggested address to the person it was suggested to, and to them alone", async () => {
+    const ana = person(["agents.network"], { id: "s1" });
+    suggestAddress("m9", personKey({ id: "s1", userId: "u1" } as never), "postgres://db.local:5432");
+    const { call } = setup();
+    expect(await call("GET", undefined, ana)).toEqual({ status: 200, body: { entries: [], suggested: { m9: "postgres://db.local:5432" } } });
+    expect(await call("GET", undefined, person(["agents.network"], { id: "s2", userId: "u2" }))).toEqual({ status: 200, body: { entries: [] } });
+    expect((await call("GET", undefined, person(["server.manage"]))) as object).toMatchObject({ status: 403 });
   });
 
   it("is only for who holds agents.network, signed in", async () => {

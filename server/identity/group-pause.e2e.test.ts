@@ -109,6 +109,8 @@ describe("pausing a group", () => {
   }, 60_000);
 
   it("refuses a hand-off to a held bot from a bot that still works", async () => {
+    // Groups reach each other here, so what refuses the hand-off is the pause and not the rule between groups.
+    await ok(owner, "PUT", "/api/org/reach", { reach: "open" });
     // In the group above and open to the people below, so both bots are used by the same people.
     const above = (await ok(owner, "POST", "/api/bots", { name: "Vizinho", modelSelection: MODEL })).bot as Json;
     await ok(owner, "PUT", `/api/bots/${above.id}/unit`, { unitId: south, subgroups: true });

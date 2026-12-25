@@ -30,6 +30,7 @@ afterAll(async () => { await server?.stop(); await removeTempDir(folder); });
 
 async function privately(cookie: string, text: string): Promise<Launch> {
   const { threadId } = (await server.answer("POST", `/api/bots/${bot.id}/tasks`, cookie, {}, { title: "Alone" })).body.task as { threadId: string };
+  threads.set(cookie, threadId);
   expect((await server.answer("POST", `/api/bots/${bot.id}/messages`, cookie, {}, { text, threadId, sendId: randomUUID() })).status).toBeLessThan(300);
   let dump: { prompt: unknown; mcpConfig: { mcpServers: { agents: { env: Record<string, string> } } } } | undefined;
   await vi.waitFor(() => {
@@ -39,6 +40,9 @@ async function privately(cookie: string, text: string): Promise<Launch> {
   const { DMZ_HARNESS_URL: url, DMZ_COMMS_TOKEN: token } = dump!.mcpConfig.mcpServers.agents.env;
   return { url: url!, token: token! };
 }
+
+const threads = new Map<string, string>();
+const tasksOf = (cookie: string) => threads.get(cookie)!;
 
 async function tool(launch: Launch, body: Record<string, unknown>): Promise<Answer> {
   const res = await fetch(`${launch.url}/api/internal/app-settings`, { method: "POST", headers: { authorization: `Bearer ${launch.token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -71,4 +75,20 @@ describe("the agents' internet access asked through a bot", () => {
       expect(JSON.stringify(lines)).not.toContain('"system"');
     } finally { await settle(launch); }
   }, 90_000);
+
+  it("shows the released-addresses control to them alone, the address kept off the conversation", async () => {
+    const launch = await privately(keeper, "let the load reach the warehouse, said the keeper");
+    try {
+      const shown = await tool(launch, { action: "show_card", card: "released-addresses", value: "postgres://warehouse.internal" });
+      expect(shown.status, JSON.stringify(shown.body)).toBe(200);
+      const address = "postgres://warehouse.internal:5432";
+      const mine = (await server.answer("GET", "/api/agent-addresses", keeper)).body as { suggested?: Record<string, string> };
+      expect(Object.values(mine.suggested ?? {})).toEqual([address]);
+      expect((await server.answer("GET", "/api/agent-addresses", owner)).body).not.toHaveProperty("suggested");
+      const rows = await server.answer("GET", `/api/threads/${tasksOf(keeper)}/messages`, keeper);
+      expect(JSON.stringify(rows.body)).toContain("released-addresses");
+      expect(JSON.stringify(rows.body)).not.toContain("warehouse.internal");
+    } finally { await settle(launch); }
+  }, 90_000);
 });
+
