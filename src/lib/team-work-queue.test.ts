@@ -112,4 +112,11 @@ describe("team-work-queue", () => {
     expect(items).toHaveLength(1);
     expect(items[0]!.reason).toBe("approval");
   });
+
+  it("says whose bots each item is, so a filter can ask: the bot itself, or a room's members", () => {
+    const bots = [makeBot({ id: "b1", name: "Ana", tasks: [{ threadId: "t1", title: "Approve", createdAt: 1, activity: "waiting-on-you" }] })];
+    const groups = [makeGroup({ id: "g1", name: "Room", memberIds: ["b2", "b3"], tasks: [{ threadId: "t2", title: "Room ask", createdAt: 1, activity: "waiting-on-you" }] } as Partial<Group> & { id: string; name: string })];
+    const items = buildMyWorkQueue({ bots, groups, pendingQueued: {}, viewer });
+    expect(Object.fromEntries(items.map((item) => [item.title, item.botIds]))).toEqual({ Approve: ["b1"], "Room ask": ["b2", "b3"] });
+  });
 });
