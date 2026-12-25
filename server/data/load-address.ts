@@ -26,6 +26,8 @@ export interface LoadNetwork extends SafeFetchOptions {
   /** Whether the agents may reach a destination; null refuses it. `released`: an address released for data needs no line
    * in the server's list. `unverifiable`: DuckDB picks the real host itself, so restricted access refuses it. */
   admit?(target: Destination, about?: { released?: boolean; unverifiable?: boolean }): Admitted | null;
+  /** Told of a remote source whose addresses all passed, right before it is opened (host/work-events.ts). */
+  opening?(source: string): void;
 }
 
 export interface Destination { host: string; port: number }
@@ -201,6 +203,7 @@ export async function checkPlans<Plan extends { url?: string; attach?: { type: "
       plan.reached = checked.reached;
     } else plan.reached = await checkRemoteFile(url ?? source, network);
   }
+  network?.opening?.(source);
   return plans;
 }
 

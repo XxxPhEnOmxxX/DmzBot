@@ -11349,7 +11349,7 @@
   "agentLinks.exchange": "Requests and answers",
   "agentLinks.exchangeRequest": "Request",
   "agentLinks.exchangeAnswer": "Answer",
-  "agentLinks.exchangeNone": "No answer yet",
+  "agentLinks.exchangeNone": "No answer reached who asked",
   "agentLinks.exchangeEmpty": "Nothing was asked over this link yet.",
   "agentLinks.exchangeFailed": "Couldn't load what was asked and answered.",
   "agentLinks.groupReaders": "The responsibles of both groups read what the bots sent each other, never the conversation behind it.",
