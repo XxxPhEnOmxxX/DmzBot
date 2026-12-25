@@ -1,6 +1,6 @@
 // The AWS SDK inside Claude Code resolves a profile's SSO or credential_process itself; DmzBot stores no AWS secret.
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
+
 import { z } from "zod";
 
 import type { ClaudeBedrockInfo } from "../shared/claude-endpoint.ts";
@@ -8,6 +8,7 @@ import { assertSeparateClaudeAccount } from "./claude-accounts.ts";
 import { DATA_DIR, persistableInstanceConfigs, type AppConfig } from "./config.ts";
 import type { InstanceConfig, InstanceConfigMap } from "./contracts.ts";
 import { CLAUDE_MODEL_ID } from "./drivers/claude-model-extras.ts";
+import { engineAccountDir } from "./engine-accounts.ts";
 
 const displayName = z.string().trim().min(1).max(80).refine((value) => !/\p{Cc}/u.test(value), "Name cannot contain control characters");
 const awsProfile = z.string().trim().regex(/^[A-Za-z0-9._+=,@-]{1,128}$/, "Enter the AWS profile name from this computer's ~/.aws config.");
@@ -123,7 +124,7 @@ export function newClaudeBedrock(cfg: AppConfig, body: z.infer<typeof claudeBedr
     access: "custom",
     config: {
       ...(cli ? { cli } : {}),
-      configDir: join(DATA_DIR, "providers", instanceId),
+      configDir: engineAccountDir(DATA_DIR, instanceId),
       bedrock: true,
       endpointModels: bedrockModels(body),
     },

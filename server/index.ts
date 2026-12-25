@@ -10234,7 +10234,7 @@ const taskRoutes = createTaskRoutes({ forked: (from, to) => turnTaint.inherit(fr
 ROUTES.push(createTeamRoutes({
   store,
   authorName: (auth) => (auth.kind === "session" ? teamHost.memberProfile(auth.session).name || undefined : undefined),
-  routines: () => routines, serverPeople: identity.people,
+  routines: () => routines, serverPeople: identity.people, automations: () => ({ webhooks, apps: appTriggers.manager }),
   orgLibrary: () => orgLibrary,
   broadcast,
   publicBot,
@@ -10242,7 +10242,7 @@ ROUTES.push(createTeamRoutes({
   groupWithThread,
   defaultSelection,
   packageImportDeps,
-  awaitingAuthors: (items) => automationAuthority.awaiting(items), threadShown, effective: capabilityProfiles.effective, botShown: (auth) => (botId) => visibleTo(viewerFor(auth)).bot(botId), routineShown: (auth) => (routine) => routineWhole(routine, visibleTo(viewerFor(auth))),
+  awaitingAuthors: (items, kind) => automationAuthority.awaiting(items, kind), threadShown, effective: capabilityProfiles.effective, botShown: (auth) => (botId) => visibleTo(viewerFor(auth)).bot(botId), routineShown: (auth) => (routine) => routineWhole(routine, visibleTo(viewerFor(auth))),
 }));
 const share = createShareWiring({ dataDir: DATA_DIR, effective: capabilityProfiles.effective, bots: () => store.bots, groups: () => store.groups, routines: () => routines?.listRoutines() ?? [], brief: (section) => readSectionContext(section)?.text, botFolder: workspaceDir, collectTeamSkills: skillExport(skillsHost).collectTeamSkills, skillFiles: skillsHost.readBotSkillFiles, access: () => null, selfHosted: true, localFolders: true,
   visibleBot: (auth) => (botId) => visibleTo(viewerFor(auth)).bot(botId), visibleRoutine: (auth) => (routine) => routineCarry(routine, visibleTo(viewerFor(auth))), routinesShownTo: (person) => (routine) => routineCarry(routine, viewOf(person)), patchMessage: (threadId, messageId, patch) => void store.patchMessage(threadId, messageId, patch), importDeps: async () => packageImportDeps(await defaultSelection()), publicBot, publicGroup: publicGroupState, broadcast, personOf: (auth) => ((auth.kind === "session") ? personKey(auth.session) : null), who: (auth) => (auth.kind === "session" ? teamHost.personName(personKey(auth.session)) ?? auth.session.email ?? undefined : undefined), github: { cfg: () => cfg, composio, personApps: () => teamConnections.personApps(), appsAccess: (person) => teamConnections.people.appsAccess(person) } }); ROUTES.push(share.routes);
