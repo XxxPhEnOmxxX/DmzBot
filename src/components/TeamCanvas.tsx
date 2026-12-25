@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, BookOpen, Brain, Crown, MessageCircle, Monitor, MoreHorizontal, Pencil, Trash2, Users } from "lucide-react";
+import { ArrowRight, BookOpen, Brain, MessageCircle, Monitor, MoreHorizontal, Pencil, Trash2, Users } from "lucide-react";
 import { api, openBot, type AppState, type Bot } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { teamBotName, useTeamPeople } from "@/state/team-people";
@@ -65,9 +65,8 @@ function BotCard({ bot, selected, moving, connected, tagged = false, sent, brows
       className="flex h-[82px] w-full cursor-grab items-center gap-3 rounded-t-xl px-4 text-left active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-accent">
       <BotAvatar bot={bot} size={38} surface="map" />
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5"><span className="truncate text-[14px] font-semibold">{name}</span>
-          {bot.chiefOfStaff && <Crown size={12} className="shrink-0 text-warning" aria-label={t("chat.chiefOfStaff")} />}</span>
-        <span className="mt-1 block truncate text-[11px] text-ink-secondary">{bot.title || (bot.chiefOfStaff ? t("chat.chiefOfStaff") : t("canvas.bot"))}</span>
+        <span className="flex items-center gap-1.5"><span className="truncate text-[14px] font-semibold">{name}</span></span>
+        <span className="mt-1 block truncate text-[11px] text-ink-secondary">{bot.title || t("canvas.bot")}</span>
       </span>
     </button>
     <div className="flex h-[43px] items-center gap-1 border-t border-hairline/30 px-2">
@@ -116,7 +115,7 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
   sections: TeamMapSection<Bot>[];
   canManage: boolean;
   onMove: (bot: Bot, destination: string) => Promise<boolean | void>;
-  onInstructions: (key: string, label: string) => void;
+  onInstructions: (label: string) => void;
   onMemory?: (key: string, label: string) => void;
   onEditTeam: (section: string, rename?: boolean) => void;
   onDeleteTeam: (section: string) => void;
@@ -416,7 +415,7 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
                 menu?.removeAttribute("open");
               }}>
                 <button className={menuButton} onClick={() => onEditTeam(section.key)} aria-label={t("team.moveTo", { name: section.name })}><Users size={14} />{t("team.moveTo", { name: section.name })}</button>
-                {!section.key && <button className={menuButton} onClick={() => onInstructions(section.key, section.name)} aria-label={t("team.instructionsEdit", { name: section.name })}><BookOpen size={14} />{t("team.instructions")}</button>}
+                {!section.key && <button className={menuButton} onClick={() => onInstructions(section.name)} aria-label={t("team.instructionsEdit", { name: section.name })}><BookOpen size={14} />{t("team.instructions")}</button>}
                 {canManage && onMemory && !section.key && <button className={menuButton} onClick={() => onMemory(section.key, section.name)} aria-label={t("team.memoryFor", { name: section.name })}><Brain size={14} />{t("team.memory")}</button>}
                 {canManage && section.key && <button className={menuButton} onClick={() => onEditTeam(section.key, true)} aria-label={t("team.renameAria", { name: section.name })}><Pencil size={14} />{t("team.rename")}</button>}
                 {canManage && section.key && <button className={cn(menuButton, "hover:text-danger")} onClick={() => onDeleteTeam(section.key)} aria-label={t("team.deleteAria", { name: section.name })}><Trash2 size={14} />{t("team.delete")}</button>}

@@ -85,20 +85,13 @@ export function createTeamContextRoutes(deps: TeamContextRouteDeps): RouteHandle
       }
     }
 
-    if (path === "/api/section-context" && (method === "GET" || method === "PUT")) {
-      if (!url.searchParams.has("section")) return json(res, 400, { error: "section is required" });
-      // A department has no context of its own (a group's is /api/org/units/:id/context).
-      if (url.searchParams.get("section")?.trim() || !deps.mayManage(auth, "")) return json(res, 404, userError("serverError.department.missing"));
+    // The instructions of the bots in no group. A group's context is /api/org/units/:id/context.
+    if (path === "/api/general-context" && (method === "GET" || method === "PUT")) {
+      if (!deps.mayManage(auth, "")) return json(res, 404, userError("serverError.department.missing"));
 
       if (method === "GET") {
         const context = readGeneralContext();
-        return json(res, 200, {
-          section: "",
-          label: sectionContextLabel(""),
-          text: context?.text ?? "",
-          updatedAt: context?.updatedAt ?? null,
-          maxBytes: SECTION_CONTEXT_MAX_BYTES,
-        });
+        return json(res, 200, { text: context?.text ?? "", updatedAt: context?.updatedAt ?? null, maxBytes: SECTION_CONTEXT_MAX_BYTES });
       }
 
       const parsed = z.object({ text: z.string() }).safeParse(await readBody(req));
@@ -107,14 +100,7 @@ export function createTeamContextRoutes(deps: TeamContextRouteDeps): RouteHandle
         return json(res, 400, { error: `section context is capped at ${SECTION_CONTEXT_MAX_BYTES / 1000}KB` });
       }
       const context = writeGeneralContext(parsed.data.text);
-      return json(res, 200, {
-        ok: true,
-        section: "",
-        label: sectionContextLabel(""),
-        text: context?.text ?? "",
-        updatedAt: context?.updatedAt ?? null,
-        maxBytes: SECTION_CONTEXT_MAX_BYTES,
-      });
+      return json(res, 200, { ok: true, text: context?.text ?? "", updatedAt: context?.updatedAt ?? null, maxBytes: SECTION_CONTEXT_MAX_BYTES });
     }
     return PASS;
   };

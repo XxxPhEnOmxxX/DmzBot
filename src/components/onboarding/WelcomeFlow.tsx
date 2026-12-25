@@ -3,7 +3,7 @@ import { setEmailGateDone, track } from "@/lib/analytics";
 import { offTheGrid, settleAnalyticsChoice, usageDataForcedBy, usageDataOn } from "@/lib/usage-data";
 import { saveUsageData } from "@/lib/privacy-switches";
 import { firstReplyPending } from "@/lib/corner-popup";
-import { chiefFor, createChiefPatch, meetsDmzBot, myDefaultBot, stageIntro, useViewerEmail } from "@/lib/default-bot";
+import { welcomePatch, meetsDmzBot, myDefaultBot, stageIntro, useViewerEmail } from "@/lib/default-bot";
 import { firstRunPatch, markWelcomeFinished, showWelcome } from "@/lib/onboarding";
 import type { ConfigStatus } from "@/state/config-status";
 import { api } from "@/state/store";
@@ -67,7 +67,7 @@ export function WelcomeFlow({ onDone, embedded = false, hosted = false }: {
     const dmzbot = myDefaultBot(state.bots, viewer);
     const meets = !hosted && meetsDmzBot(state.bots, dmzbot);
     if (dmzbot && meets) {
-      dispatch({ type: "updateBot", botId: dmzbot.id, patch: createChiefPatch(dmzbot, chiefFor(state.bots, dmzbot)) });
+      dispatch({ type: "updateBot", botId: dmzbot.id, patch: welcomePatch(dmzbot) });
       stageIntro(dmzbot.id);
     }
     onDone(dmzbot && meets ? dmzbot.id : null);

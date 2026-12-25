@@ -124,6 +124,24 @@ describe("an automation asking another agent", () => {
     expect(row.refusals).not.toHaveProperty("tool");
   }, 180_000);
 
+  // Another person's own agent is a bot the asker is never told about; the link to it still makes the refusal count.
+  it("is noted and told when the agent only a link reaches is one the asker can't see", async () => {
+    const other = server.cookieFor([]);
+    const own = ((await server.answer("GET", "/api/bots", other)).body.bots as { id: string; name: string; defaultBot?: unknown }[]).find((bot) => bot.defaultBot)!;
+    const otherId = server.database((db) => createPeopleDirectory(db).everyone().find((one) => one.id !== ownerId)!.id);
+    link({ id: "purchases-own", to: { kind: "bot", id: own.id }, grantedBy: otherId });
+    await give(routine, false);
+    const before = await notices();
+    rmSync(dump, { force: true });
+    await server.answer("POST", `/api/routines/${routine}/run`, owner);
+    const turn = await launched("Work on orders.");
+    const asked = await call(turn, "/api/internal/coordinate-bots", { botIds: [own.id], message: "RESERVE: ten boxes.", consult: true });
+    expect(asked.status).toBeGreaterThanOrEqual(400);
+    await server.answer("POST", `/api/bots/${purchases}/interrupt`, owner, {}, { threadId: turn.threadId });
+    expect(await events(routine)).toContainEqual(expect.objectContaining({ type: "mandate-refused", reason: "outside-mandate", source: own.name }));
+    expect(await notices()).toBe(before + 1);
+  }, 180_000);
+
   it("goes through with both, and is noted on the automation", async () => {
     for (const [name, id, start, marker] of runs()) {
       await give(id(), true);

@@ -407,7 +407,7 @@ describe("whom the bots of different groups reach, and a group's coordinator", (
 describe("a group's computer on its page", () => {
   it("gives a free computer to the group after a yes", async () => {
     serve(view(), [
-      { match: "/api/team-computers", method: "GET", body: { configured: true, computers: [{ id: "c1", name: "Desk", section: null, state: "idle", held: false }, { id: "c2", name: "Taken", section: "Ops", state: "idle", held: false }] } },
+      { match: "/api/team-computers", method: "GET", body: { configured: true, computers: [{ id: "c1", name: "Desk", general: false, state: "idle", held: false }, { id: "c2", name: "Taken", section: "Ops", state: "idle", held: false }] } },
       { match: "/api/team-computers/c1", method: "PATCH", body: { ok: true } },
     ]);
     await mount();
@@ -583,12 +583,12 @@ describe("bots in no group", () => {
   const offered = () => [...host.querySelectorAll("button")].map((button) => button.textContent).filter((text) => text?.includes("General"));
 
   it("gives who manages bots their shared instructions and memory, outside any department card", async () => {
-    serve(view(), [me(["bots.manage"]), { match: /\/api\/section-context/, method: "GET", body: { section: "", label: "General", text: "Open at nine.", updatedAt: 1, maxBytes: 24_000 } }]);
+    serve(view(), [me(["bots.manage"]), { match: /\/api\/general-context/, method: "GET", body: { text: "Open at nine.", updatedAt: 1, maxBytes: 24_000 } }]);
     await mount();
     expect(offered()).toEqual(["Edit General shared instructions", "Open General memory"]);
 
     await click([...host.querySelectorAll("button")].find((button) => button.textContent === "Edit General shared instructions")!);
-    expect(sent.some((call) => call.path === "/api/section-context?section=")).toBe(true);
+    expect(sent.some((call) => call.path === "/api/general-context")).toBe(true);
     expect(document.body.querySelector("textarea")?.value).toBe("Open at nine.");
   });
 

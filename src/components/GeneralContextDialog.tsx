@@ -7,14 +7,12 @@ import { cn } from "@/lib/cn";
 import { intlLocale, t } from "@/lib/i18n";
 
 interface GeneralContextResponse {
-  section: string;
-  label: string;
   text: string;
   updatedAt: number | null;
   maxBytes: number;
 }
 
-export function GeneralContextDialog({ section, label, onClose }: { section: string; label: string; onClose: () => void }) {
+export function GeneralContextDialog({ label, onClose }: { label: string; onClose: () => void }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const onCloseRef = useRef(onClose);
@@ -80,7 +78,7 @@ export function GeneralContextDialog({ section, label, onClose }: { section: str
     let cancelled = false;
     setLoading(true);
     setError(null);
-    void api(`/api/section-context?section=${encodeURIComponent(section)}`)
+    void api("/api/general-context")
       .then((result: GeneralContextResponse) => {
         if (cancelled) return;
         setText(result.text);
@@ -98,17 +96,14 @@ export function GeneralContextDialog({ section, label, onClose }: { section: str
     return () => {
       cancelled = true;
     };
-  }, [section]);
+  }, []);
 
   const save = async () => {
     if (bytes > maxBytes) return;
     setSaving(true);
     setError(null);
     try {
-      const result: GeneralContextResponse = await api(
-        `/api/section-context?section=${encodeURIComponent(section)}`,
-        { method: "PUT", body: JSON.stringify({ text }) },
-      );
+      const result: GeneralContextResponse = await api("/api/general-context", { method: "PUT", body: JSON.stringify({ text }) });
       setSavedText(result.text);
       setText(result.text);
       setUpdatedAt(result.updatedAt);
@@ -131,7 +126,7 @@ export function GeneralContextDialog({ section, label, onClose }: { section: str
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="section-context-title"
+        aria-labelledby="general-context-title"
         tabIndex={-1}
         className="animate-pop-in flex max-h-[min(680px,calc(100dvh-2rem))] w-full max-w-[680px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-panel shadow-2xl shadow-black/50 outline-none"
       >
@@ -139,7 +134,7 @@ export function GeneralContextDialog({ section, label, onClose }: { section: str
           <div>
             <div className="flex items-center gap-2">
               <BookOpen size={19} className="text-accent" />
-              <h2 id="section-context-title" className="text-[20px] font-semibold tracking-[-0.01em] text-ink">
+              <h2 id="general-context-title" className="text-[20px] font-semibold tracking-[-0.01em] text-ink">
                 {t("team.instructionsTitle", { name: label })}
               </h2>
             </div>
