@@ -11195,7 +11195,11 @@
       "automations.why.refused": "83c874d33e8bff73caaa762c79cd1ed101d727c7f20fe4972c67e67978292f23",
       "automations.why.expired": "fa64ea1e82e1206f828ab2a02917c7e92accb98e3b95881a1b4ad52b914b66e3",
       "server.automations.mandate.deleteTables": "5b0b084b2e8fecef8aafcc821c9a757c18f3ca96c1923cbd290fcdfe7dc600be",
-      "automations.mandate.deleteTables": "5b0b084b2e8fecef8aafcc821c9a757c18f3ca96c1923cbd290fcdfe7dc600be"
+      "automations.mandate.deleteTables": "5b0b084b2e8fecef8aafcc821c9a757c18f3ca96c1923cbd290fcdfe7dc600be",
+      "audit.event.org.bot-moved.gained": "2dacb8071cf682db090dbe14c5ca18a2373ab4f2ad5f1a2c9e7ee772f70e1e88",
+      "audit.event.agents.resource-granted.group": "88303e88a90f5d92a25841778973315df2dbe9353a323ecf4a455e5d0bf704f7",
+      "audit.event.agents.resource-revoked.group": "a4e898e1ac08e20398a0c0e9d8fb33641e2d88c2809fba4ea7d176fcec7afa26",
+      "server.org.botGains": "7a55819ad0db6f4344c5bc2cc8b1dcf44412825c791d1fe0dc5beaddaeca4fa0"
     }
   }
 }
