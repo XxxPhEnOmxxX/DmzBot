@@ -9,18 +9,21 @@ const fixture = vi.hoisted(() => ({
   puts: [] as Array<[string, unknown]>,
   takesEffect: undefined as "now" | "next-turn" | undefined,
   down: false,
+  units: [] as Array<{ id: string; name: string }>,
 }));
 vi.mock("@/state/store", () => ({
   api: vi.fn(async (path: string, init?: RequestInit) => {
     if (fixture.down) throw new Error("down");
     if (init?.method === "PUT") {
-      const choice = JSON.parse(String(init.body)) as { scope: string; bots?: string[] };
+      const choice = JSON.parse(String(init.body)) as { scope: string; bots?: string[]; groups?: string[] };
       fixture.puts.push([path, choice]);
-      return { all: choice.scope === "all", bots: choice.bots ?? [], ...(fixture.takesEffect ? { takesEffect: fixture.takesEffect } : {}) };
+      return { all: choice.scope === "all", bots: choice.bots ?? [], ...(choice.groups?.length ? { groups: choice.groups } : {}), ...(fixture.takesEffect ? { takesEffect: fixture.takesEffect } : {}) };
     }
     return { grants: fixture.grants };
   }),
 }));
+vi.mock("@/lib/org-api", () => ({ loadOrg: async () => ({ ok: true, data: { units: fixture.units } }) }));
+vi.mock("@/lib/org-events", () => ({ useOrgChanges: () => {} }));
 vi.mock("@/state/store-select", () => ({ useStoreSelector: (read: (state: unknown) => unknown) => read({ bots: fixture.bots }), sameFields: () => false }));
 
 import { resetGrants } from "@/lib/resource-grants";
@@ -51,6 +54,7 @@ beforeEach(() => {
   fixture.puts = [];
   fixture.takesEffect = undefined;
   fixture.down = false;
+  fixture.units = [];
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -109,5 +113,34 @@ describe("who can use a resource", () => {
     await open();
     expect(host.textContent).toContain("Couldn't read who can use this.");
     expect(button("Who can use crm?")).toBeUndefined();
+  });
+});
+
+describe("releasing to groups", () => {
+  const check = (name: string) => click(Array.from(host.querySelectorAll("label")).find((one) => one.textContent === name)!.querySelector("input")!);
+
+  it("offers the groups beside the bots, saves them and says so", async () => {
+    fixture.units = [{ id: "s", name: "Sales" }, { id: "d", name: "Desk" }];
+    await open();
+    await click(button("Who can use crm?"));
+    await click(radio("These bots and groups"));
+    await check("Sales");
+    await click(button("Save"));
+    await flush();
+    expect(fixture.puts).toEqual([["/api/resource-grants/mcp/crm", { scope: "bots", bots: [], groups: ["s"] }]]);
+    expect(host.textContent).toContain("Used by the group Sales");
+  });
+
+  it("opens on the saved groups and counts bots and groups apart", async () => {
+    fixture.units = [{ id: "s", name: "Sales" }, { id: "d", name: "Desk" }];
+    fixture.grants = { "mcp:crm": { all: false, bots: ["a"], groups: ["s", "d"] } as never };
+    await open();
+    expect(host.textContent).toContain("Used by bots: 1 · groups: 2");
+    await click(button("Who can use crm?"));
+    expect(radio("These bots and groups").checked).toBe(true);
+    await check("Desk");
+    await click(button("Save"));
+    await flush();
+    expect(fixture.puts[0]![1]).toEqual({ scope: "bots", bots: ["a"], groups: ["s"] });
   });
 });
