@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { MandateLine } from "../mandate/MandateDialog";
 import { Check, Copy, Laptop, Pause, Pencil, Play, RotateCw, Trash2, X } from "lucide-react";
 
 import { automationStatus, automationSubtitle, capital, lastReceived, lastWhen, runLine, scriptRunText, scriptUsesText, instructionsAre, runNowOffered, statusWordKey, waitsForAuthor, webhookCalls, type Automation } from "@/lib/automations";
@@ -77,6 +78,7 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
           {reason && <span className="min-w-0 text-ink-secondary">{reason}</span>}
           <FixButton automation={automation} status={status} actions={actions} onEdit={onEdit} />
         </div>
+        <MandateLine id={automation.id} name={name || sentence} />
         {automation.contentHidden && (
           <div data-automation-summary="" className="space-y-2 text-[13px]">
             <p className="text-ink">{instructionsAre(automation)}</p>
