@@ -11,7 +11,7 @@ import { z } from "zod";
 import type { SkillRequestCardData, TeammateSkillChange } from "../../shared/skill-request.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
 import { writeFileAtomic } from "../atomic.ts";
-import { chiefLevel } from "../chief-level.ts";
+import { holdsTeamTools } from "../unit-chief.ts";
 import { TEAMMATE_SKILLS_OFF, type TeammateSkillsMode } from "../config-switches.ts";
 import { appendDecision } from "../decision-log.ts";
 import { UNDO_STALE, type DirectApply } from "../direct-apply.ts";
@@ -148,7 +148,7 @@ export function createTeammateSkillsHost(deps: TeammateSkillsHostDeps) {
 
   /** skill_manage action "teammates", from a Chief of Staff. */
   function stage(from: BotRecord, threadId: string, body: Record<string, unknown>, direct: DirectApply | null): Result {
-    if (!chiefLevel(from)) return { status: 403, body: { error: "Only a Chief of Staff can change its teammates' skills. Turn your own on or off with action enable or disable." } };
+    if (!holdsTeamTools(from)) return { status: 403, body: { error: "Only a Chief of Staff can change its teammates' skills. Turn your own on or off with action enable or disable." } };
     const mode = deps.mode?.() ?? "apply";
     if (mode === "off") return { status: 403, body: { error: TEAMMATE_SKILLS_OFF } };
     const asked = checked(from, body);
