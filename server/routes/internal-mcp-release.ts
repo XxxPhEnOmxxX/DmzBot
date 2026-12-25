@@ -99,7 +99,7 @@ export function createMcpShare(deps: McpShareDeps) {
       if (ids !== "all" && state.all) return { status: 409, error: `${name} is released to every bot, so it can't be taken from one. Withdraw it with bots ["all"], then release it to the ones that keep it.` };
       const rest = ids === "all" ? [] : state.bots.filter((id) => !ids.includes(id));
       if (ids !== "all" && rest.length === state.bots.length) return { status: 200, text: `Those bots didn't have ${name}, so nothing changed.` };
-      const { takesEffect } = release.set(resource, rest, deps.actor());
+      const { takesEffect } = release.set(resource, rest, deps.actor(), ids === "all" ? [] : undefined);
       return { status: 200, text: `Withdrew ${name}.${takesEffect === "next-turn" ? " It takes effect from each bot's next turn." : " It takes effect now."}` };
     }
 
