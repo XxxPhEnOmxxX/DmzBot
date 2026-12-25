@@ -1,10 +1,12 @@
-// Both routes take the section as a query parameter, required even for General ("").
+// Both routes take the section as a query parameter, required even for General (""). Team memory also takes `unit`, a
+// group by id, in place of `section`.
 import { z } from "zod";
 
 import { SECTION_CONTEXT_MAX_BYTES, readSectionContext, sectionContextKey, sectionContextLabel, writeSectionContext } from "../section-context.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { sectionKey, type Store } from "../store.ts";
-import { TEAM_MEMORY_KINDS, TeamMemory, TeamMemoryConflict, type TeamMemoryKind } from "../team-memory.ts";
+import { TEAM_MEMORY_KINDS, TeamMemory, TeamMemoryConflict, type TeamMemoryKind, type TeamScope } from "../team-memory.ts";
+import { unitName } from "../unit-access.ts";
 import { userError, userErrorFields } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -16,18 +18,31 @@ export interface TeamContextRouteDeps {
   mayManage(auth: RequestAuth, section: string): boolean;
 }
 
+/** The memory a request is about: a group's, or a department's (null when neither is named). */
+const memoryOf = (query: URLSearchParams): { scope: TeamScope; section: string; label: string } | null => {
+  const unit = query.get("unit");
+  if (unit !== null) {
+    const name = unitName(unit);
+    return name === null ? { scope: undefined, section: "", label: "" } : { scope: { unit, name }, section: "", label: name };
+  }
+  if (!query.has("section")) return null;
+  const section = sectionContextKey(query.get("section") ?? "");
+  return { scope: section, section, label: sectionContextLabel(section) };
+};
+
 export function createTeamContextRoutes(deps: TeamContextRouteDeps): RouteHandler {
   const { store, teamMemory } = deps;
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     let m: RegExpMatchArray | null = null;
     // Bots receive the brief in their system context, but no agent tool can write it: one bot cannot change every teammate's turns.
     if (path === "/api/team-memory" && (method === "GET" || method === "POST")) {
-      if (!url.searchParams.has("section")) return json(res, 400, { error: "section is required" });
-      const section = sectionContextKey(url.searchParams.get("section") ?? "");
-      if (section && !store.sections.includes(section)) return json(res, 404, userError("serverError.department.notFound"));
+      const about = memoryOf(url.searchParams);
+      if (!about) return json(res, 400, { error: "section is required" });
+      const { scope, section, label } = about;
+      if (scope === undefined || (section && !store.sections.includes(section))) return json(res, 404, userError("serverError.department.notFound"));
       if (section.length > 60) return json(res, 400, { error: "section must be at most 60 characters" });
       if (method === "GET") {
-        return json(res, 200, { section, label: sectionContextLabel(section), entries: teamMemory.list(section), loadedIds: teamMemory.promptSelection(section).loadedIds });
+        return json(res, 200, { section, label, entries: teamMemory.list(scope), loadedIds: teamMemory.promptSelection(scope).loadedIds });
       }
       const body = await readBody(req);
       if (!body || typeof body !== "object" || !(TEAM_MEMORY_KINDS as readonly string[]).includes(String(body.kind))) {
@@ -35,36 +50,38 @@ export function createTeamContextRoutes(deps: TeamContextRouteDeps): RouteHandle
       }
       try {
         const input = TeamMemory.normalize({ kind: body.kind as TeamMemoryKind, name: String(body.name ?? ""), detail: String(body.detail ?? ""), aliases: Array.isArray(body.aliases) ? body.aliases.map(String) : undefined, key: typeof body.key === "string" ? body.key : undefined });
-        if (teamMemory.list(section).some(entry => entry.status === "accepted" && entry.key === input.key)) return json(res, 409, { error: "This fact already exists. Edit its current revision instead of adding a replacement." });
+        if (teamMemory.list(scope).some(entry => entry.status === "accepted" && entry.key === input.key)) return json(res, 409, { error: "This fact already exists. Edit its current revision instead of adding a replacement." });
         const proposed = teamMemory.propose(
-          section,
+          scope,
           input,
           { botId: "", botName: "you", threadId: "", at: Date.now() },
         );
-        if (proposed.status === "proposed") teamMemory.resolve(section, proposed.entry.id, "accept");
-        return json(res, 201, { entries: teamMemory.list(section), loadedIds: teamMemory.promptSelection(section).loadedIds });
+        if (proposed.status === "proposed") teamMemory.resolve(scope, proposed.entry.id, "accept");
+        return json(res, 201, { entries: teamMemory.list(scope), loadedIds: teamMemory.promptSelection(scope).loadedIds });
       } catch (error) {
         return json(res, 400, { error: error instanceof Error ? error.message : String(error) });
       }
     }
     m = path.match(/^\/api\/team-memory\/([\w-]+)$/);
     if (m && (method === "PATCH" || method === "DELETE")) {
-      if (!url.searchParams.has("section")) return json(res, 400, { error: "section is required" });
-      const section = sectionContextKey(url.searchParams.get("section") ?? "");
+      const about = memoryOf(url.searchParams);
+      if (!about) return json(res, 400, { error: "section is required" });
+      const { scope } = about;
+      if (scope === undefined) return json(res, 404, userError("serverError.department.notFound"));
       const body = method === "DELETE" ? { expectedRevision: url.searchParams.get("revision") } : await readBody(req);
       if (!body || typeof body.expectedRevision !== "string" || !body.expectedRevision) return json(res, 428, { error: "Reload this memory and send its expectedRevision." });
       try {
         if (method === "DELETE") {
-          if (!teamMemory.remove(section, m[1], body.expectedRevision)) return json(res, 404, { error: "no such entry" });
+          if (!teamMemory.remove(scope, m[1], body.expectedRevision)) return json(res, 404, { error: "no such entry" });
         } else if (body.accept === true) {
-          if (!teamMemory.resolve(section, m[1], "accept", body.expectedRevision).claimed) return json(res, 404, { error: "no such entry" });
+          if (!teamMemory.resolve(scope, m[1], "accept", body.expectedRevision).claimed) return json(res, 404, { error: "no such entry" });
         } else {
           const parsed = z.object({ name: z.string().optional(), detail: z.string().optional(), aliases: z.array(z.string()).optional(),
             kind: z.enum(TEAM_MEMORY_KINDS).optional(), pinned: z.boolean().optional(), key: z.string().optional() }).safeParse(body);
           if (!parsed.success) return json(res, 400, { error: "Invalid memory edit" });
-          if (!teamMemory.update(section, m[1], parsed.data, body.expectedRevision)) return json(res, 404, { error: "no such entry" });
+          if (!teamMemory.update(scope, m[1], parsed.data, body.expectedRevision)) return json(res, 404, { error: "no such entry" });
         }
-        return json(res, 200, { entries: teamMemory.list(section), loadedIds: teamMemory.promptSelection(section).loadedIds });
+        return json(res, 200, { entries: teamMemory.list(scope), loadedIds: teamMemory.promptSelection(scope).loadedIds });
       } catch (error) {
         return json(res, error instanceof TeamMemoryConflict ? 409 : 400, { error: error instanceof Error ? error.message : String(error), ...userErrorFields(error) });
       }

@@ -23,6 +23,7 @@ export const saveGroupPause = (id: string, paused: boolean) => identityPut(`${un
 export interface GroupSkillRow { name: string; groups?: string[] }
 export const loadLibrarySkills = () => identityGet<{ skills: GroupSkillRow[] }>("/api/skills-library");
 export const saveSkillGroups = (name: string, groups: string[]) => identityPatch(`/api/skills-library/${encodeURIComponent(name)}`, { groups });
+export const loadGroupMemory = (id: string) => identityGet<{ entries: unknown[] }>(`/api/team-memory?unit=${id}`);
 export const createUnit = (draft: UnitDraft) => identityPost<{ unit: { id: string } }>("/api/org/units", draft);
 export const changeUnit = (id: string, draft: UnitDraft) => identityPatch(unit(id), draft);
 export const archiveUnit = (id: string) => identityDelete(unit(id));

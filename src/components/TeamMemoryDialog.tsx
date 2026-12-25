@@ -34,7 +34,8 @@ const KINDS: Array<{ kind: Kind; titleKey: LocaleKey; hintKey: LocaleKey }> = [
   { kind: "term", titleKey: "teamMemory.kind.terms", hintKey: "teamMemory.kind.termsHint" },
 ];
 
-export function TeamMemoryDialog({ section, label, onClose }: { section: string; label: string; onClose: () => void }) {
+/** `unit`: a group's memory, by its id, instead of a department's. */
+export function TeamMemoryDialog({ section, unit, label, onClose }: { section?: string; unit?: string; label: string; onClose: () => void }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [loadedIds, setLoadedIds] = useState<string[]>([]);
@@ -45,7 +46,7 @@ export function TeamMemoryDialog({ section, label, onClose }: { section: string;
   const generation = useRef(0);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<{ kind: Kind; name: string; detail: string }>({ kind: "term", name: "", detail: "" });
-  const query = `section=${encodeURIComponent(section)}`;
+  const query = unit ? `unit=${encodeURIComponent(unit)}` : `section=${encodeURIComponent(section ?? "")}`;
 
   const load = useCallback(async () => {
     const requestGeneration = ++generation.current;

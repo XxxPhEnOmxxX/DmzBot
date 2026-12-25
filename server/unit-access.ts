@@ -30,10 +30,10 @@ export function configureUnitAccess(next: UnitAccessSource | null): void {
   built = null;
 }
 
-/** Whether this is a group that is there now. */
-export function unitLives(unitId: string): boolean {
+/** The name of a group that is there now; null otherwise. */
+export function unitName(unitId: string): string | null {
   const unit = source?.read().units.get(unitId);
-  return Boolean(unit && !unit.archived);
+  return unit && !unit.archived ? unit.name : null;
 }
 
 /** By person key, which is what a bot's sharing names on a server. */

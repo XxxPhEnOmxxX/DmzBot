@@ -287,3 +287,20 @@ describe("a group's skills on its page", () => {
     expect(writes()).toEqual([{ method: "PATCH", path: "/api/skills-library/till", body: { groups: ["u9", "u1"] } }]);
   });
 });
+
+describe("a group's team memory on its page", () => {
+  it("opens the group's own memory, for who the server lets read it", async () => {
+    serve(view(), [{ match: "/api/team-memory?unit=u1", method: "GET", body: { entries: [], loadedIds: [] } }]);
+    await mount();
+    await open("Sul");
+    await click(buttonText(host, "Open team memory"));
+    expect(sent.filter((call) => call.path.startsWith("/api/team-memory")).map((call) => call.path)).toEqual(["/api/team-memory?unit=u1", "/api/team-memory?unit=u1"]);
+  });
+
+  it("shows nothing when the server refuses it", async () => {
+    serve(view());
+    await mount();
+    await open("Sul");
+    expect(buttonText(host, "Open team memory")).toBeNull();
+  });
+});

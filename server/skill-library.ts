@@ -17,7 +17,7 @@ import type { SkillPackageStamp } from "./skills.ts";
 import type { PromptPart } from "./system-prompt.ts";
 import { replaySkillRenameRecovery, skillRenameRecoveryPending, writeSkillRenameRecovery, type RenameRecoveryBot, type SkillRenameRecovery } from "./skill-rename-recovery.ts";
 import { DEPARTMENT_SKILLS_FILE, GROUP_SKILLS_FILE, parseDepartmentAssignments, readDepartmentSkills, readGroupSkills, setSkillDepartments, setSkillGroups, type DepartmentSkills } from "./department-skills.ts";
-import { unitLives } from "./unit-access.ts";
+import { unitName } from "./unit-access.ts";
 
 export function skillsLibraryEnabled(cfg: AppConfig): boolean {
   return cfg.features?.skillsLibrary === true;
@@ -505,7 +505,7 @@ export function setLibrarySkillGroups(
   root: string = skillsLibraryRoot(),
 ): { groups: string[] } | { absent: true } | { error: string } {
   if (!readSkillLibraryIndex(root)[name]) return { absent: true };
-  const result = setSkillGroups(name, groups, root, unitLives);
+  const result = setSkillGroups(name, groups, root, (unitId) => unitName(unitId) !== null);
   if (!("error" in result)) skillLibraryEvents.emit("invalidate", { kind: "departments", name });
   return result;
 }
