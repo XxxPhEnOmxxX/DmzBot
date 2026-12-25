@@ -255,6 +255,52 @@ describe("one person's agent asking another's through a link", () => {
     setLink({ state: "ended", endedAt: 2, endedBy: ids.bruno });
   }, 180_000);
 
+  // Q863 (L6g): who manages a shared bot points its files, talking with it, and takes them back on the web.
+  it("releases a shared bot's file to who asks it, only from the manager's conversation with it, until it is taken off", async () => {
+    const made = (await ok(owner, "POST", "/api/bots", { name: "Terms" })) as { bot: { id: string } };
+    const shared = made.bot.id;
+    const chat = async (cookie: string, title: string) => ({ ...(await botsOf(cookie)).find((bot) => bot.id === shared)!, threadId: ((await ok(cookie, "POST", `/api/bots/${shared}/tasks`, { title })) as { task: { threadId: string } }).task.threadId });
+    const elsewhere = (await chat(owner, "Another conversation")).threadId;
+    let outside = "";
+    await server.restart((dataDir) => {
+      mkdirSync(join(dataDir, "workspaces", shared), { recursive: true });
+      writeFileSync(join(dataDir, "workspaces", shared, "terms.txt"), "thirty days");
+      const other = join(dataDir, "task-workspaces", shared, elsewhere);
+      mkdirSync(other, { recursive: true });
+      outside = join(other, "other-turn.txt");
+      writeFileSync(outside, "saved by another turn");
+    });
+    expect((await server.answer("POST", "/api/agent-links", owner, {}, { toBot: shared, from: { kind: "person", id: ids.ana } })).status).toBe(200);
+    const listed = async () => ((await ok(owner, "GET", "/api/agent-links")) as { links: { id: string; files?: string[]; to: { botId?: string } }[] }).links.find((link) => link.to.botId === shared)!;
+    const id = (await listed()).id;
+
+    const managing = await asks(owner, await chat(owner, "Release"), "Release the terms to Ana");
+    expect((await managing.link({ action: "limit", link: id, use: [`file:${outside}`] })).text).toMatch(/file/i);
+    expect((await listed()).files).toBeUndefined();
+    const released = await managing.link({ action: "limit", link: id, use: ["file:terms.txt"] });
+    expect(released.status, released.text).toBe(200);
+    managing.finish();
+    expect((await listed()).files).toEqual(["terms.txt"]);
+    expect(JSON.stringify(await listed())).not.toContain("workspaces");
+
+    const copiedFor = async (mark: string) => {
+      const turn = await anaAsks(`Ask the terms ${mark}`);
+      expect((await turn.hand(mark, { botIds: [shared] })).status).toBeLessThan(300);
+      const attendant = await turnWith(mark, (one) => !JSON.stringify(one.prompt).includes("Ask the terms"));
+      const folder = join(attendant.cwd, readdirSync(attendant.cwd).find((name) => name.startsWith("link-turn-"))!);
+      const copied = readdirSync(folder, { recursive: true }).map(String).sort();
+      turn.finish();
+      await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes(mark));
+      return copied;
+    };
+    expect(await copiedFor("TERMS-ONE")).toEqual(["1", join("1", "terms.txt")]);
+
+    expect((await server.answer("POST", `/api/agent-links/${id}/limit`, ana, {}, { dropFile: { at: 0, name: "terms.txt" } })).status).toBe(403);
+    expect((await server.answer("POST", `/api/agent-links/${id}/limit`, owner, {}, { dropFile: { at: 0, name: "terms.txt" } })).status).toBe(200);
+    expect((await listed()).files).toBeUndefined();
+    expect(await copiedFor("TERMS-TWO")).toEqual([]);
+  }, 240_000);
+
   it("sends nothing by a link that does not allow the kind of request, or with no link", async () => {
     setLink({ state: "active", endedAt: null, endedBy: null });
     const turn = await anaAsks("Hand them a job");

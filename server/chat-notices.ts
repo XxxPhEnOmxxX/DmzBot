@@ -18,6 +18,7 @@ export const CHAT_NOTICE = {
   "chat.notice.linkResumed": "Link resumed: {from} may {why} to {to}. To undo it, just ask me.",
   "chat.notice.linkReads": "{from} can now also READ, through my answers: {why}. Nothing is written or sent. To stop it, just ask me.",
   "chat.notice.linkFiles": "{from} can now receive copies of these files of yours: {why}. To stop it, just ask me.",
+  "chat.notice.linkBotFiles": "{from} can now receive copies of these files through this bot: {why}. To stop it, just ask me.",
   "chat.notice.linkMemory": "{from} can now also get answers that use what you told me. What I already answered stays in that conversation, even after you stop it. To stop it, just ask me.",
   "chat.notice.linkReadsToo": "{from} can now also READ, through my answers: {why}. To stop it, just ask me.",
   "chat.notice.linkWrites": "Through my answers, {from} can now also have me {why}. Only to: {to}. To stop it, just ask me.",

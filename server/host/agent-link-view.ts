@@ -92,6 +92,15 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps): RouteHandl
     deps.changed?.();
   };
 
+  /** Who manages a shared bot takes a released file off its link; `at` and `name` must still be what they saw. */
+  const dropFile = (auth: RequestAuth, linkId: string, { at, name }: { at: number; name: string }): boolean => {
+    const may = offered(auth, linkId, "end"), files = may?.link.released.files;
+    if (!may || may.link.to.kind !== "bot" || files?.[at]?.name !== name) return false;
+    const result = ops.change(may.viewer, may.link.id, { released: { ...may.link.released, files: files.filter((_, index) => index !== at) } });
+    if (result.ok) told(may.viewer, result.link, "changed");
+    return result.ok;
+  };
+
   /** Security invariant: only who manages a shared bot chooses who asks it, and only among what they already see. */
   const askersOf = (auth: RequestAuth, botId: string): { viewer: string; askers: LinkAskers } | null => {
     const viewer = viewerOf(auth), shared = (one: BotRecord) => !one.hidden && !defaultBotPerson(one) && facts.personalOwner(one.id) === null;
@@ -133,6 +142,7 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps): RouteHandl
       return result.ok;
     },
     limit(auth, linkId, change) {
+      if (change.dropFile) return dropFile(auth, linkId, change.dropFile);
       const may = offered(auth, linkId, "limit");
       if (!may) return false;
       const result = ops.change(may.viewer, may.link.id, termsOf(change));

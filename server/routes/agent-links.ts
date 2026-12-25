@@ -5,7 +5,7 @@
 //   POST /api/agent-links            { toBot, from: { kind, id }, can?, rounds?, days? }   who may ask a shared bot
 //   GET  /api/agent-links/askers/:botId                who its manager may choose for that
 //   POST /api/agent-links/:id/{accept,approve,pause,resume,end}
-//   POST /api/agent-links/:id/limit  { can?, rounds?, days? }
+//   POST /api/agent-links/:id/limit  { can?, rounds?, days? }, or { dropFile: { at, name } } on a shared bot's link
 //   GET  /api/agent-links/:id/exchange                what was asked and answered, to the two groups' responsibles
 // A link between people's agents is combined only by conversation with one's own agent (ADR 0023, Q793): what each
 // action may touch is the host's to say (server/agent-links/view.ts), and here every refusal reads the same.
@@ -43,7 +43,8 @@ const terms = {
   rounds: z.number().int().min(1).max(100).optional(),
   days: z.number().int().min(1).max(3650).optional(),
 };
-const limitSchema = z.object(terms).strict().refine((change) => Object.values(change).some((value) => value !== undefined));
+const dropFile = z.object({ at: z.number().int().min(0).max(100), name: z.string().min(1).max(255) }).strict().optional();
+const limitSchema = z.object({ ...terms, dropFile }).strict().refine((change) => Object.values(change).some((value) => value !== undefined));
 const groupId = z.string().min(1).max(64);
 const createSchema = z.union([
   z.object({ fromGroup: groupId, toGroup: groupId, allBots: z.boolean().optional(), ...terms }).strict(),
@@ -76,7 +77,7 @@ export function createAgentLinkRoutes(deps: AgentLinkRouteDeps): RouteHandler {
       const entries = deps.exchange(auth, id);
       return entries ? json(res, 200, { entries }) : forbidden();
     }
-    if (action === "limit") return sent(limitSchema, "send { can?, rounds?, days? }", (change) => done(deps.limit(auth, id, change)));
+    if (action === "limit") return sent(limitSchema, "send { can?, rounds?, days? } or { dropFile: { at, name } }", (change) => done(deps.limit(auth, id, change)));
     if (action) return done(deps.act(auth, id, action));
     if (settings) return sent(settingsSchema, "send { policy?, rounds? }", (change) => done(deps.settings(auth, change)));
     if (creating) {

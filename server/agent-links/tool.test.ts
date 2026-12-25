@@ -463,3 +463,31 @@ describe("releasing files of the person's own (2026-12-13-14, L6d)", () => {
   });
 });
 
+
+// Q863 (L6g): who manages a shared bot points files of that bot, talking with it; nothing else of it is released.
+describe("releasing files of a shared bot (2026-12-13-14, L6g)", () => {
+  const POINTED = { name: "terms.txt", path: "/billing/terms.txt" };
+  async function invited() {
+    const s = server({ pointFile: ({ botId }, path) => (botId === "billing" && path === "terms.txt" ? POINTED : null) });
+    await s.as("ana")({ action: "invite", with: "billing" });
+    const talking = (person: string, botId: string, args: Record<string, unknown>) => {
+      s.as(person);
+      return createLinkTool(s.deps).run({ botId, threadId: `${person}-chat`, generation: "g" }, { link: "l1", ...args });
+    };
+    return { ...s, talking };
+  }
+
+  it("is for who manages it, from a conversation with that bot, and only files", async () => {
+    const s = await invited();
+    expect(await s.talking("adm", "ana-bot", { action: "accept", use: ["file:terms.txt"] })).toMatchObject({ ok: false });
+    for (const use of [["memory"], ["gmail"], ["file:terms.txt", "googlecalendar"]]) {
+      expect(await s.talking("adm", "billing", { action: "accept", use })).toMatchObject({ ok: false });
+    }
+    expect(s.store.get("l1")).toMatchObject({ released: {} });
+    expect(await s.talking("adm", "billing", { action: "accept", use: ["file:terms.txt"] })).toMatchObject({ ok: true });
+    expect(s.store.get("l1")).toMatchObject({ mode: "granted", released: { files: [POINTED] } });
+    expect(s.lines.find(([, key]) => key === "reads")![2]).toMatchObject({ files: ["terms.txt"], shared: true });
+    // The asking side is told neither names nor paths.
+    expect((await s.talking("ana", "ana-bot", { action: "list" })).text).not.toContain("terms");
+  });
+});

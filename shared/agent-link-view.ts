@@ -38,6 +38,8 @@ export interface LinkView {
   /** The conversation that answers it, only to who granted it: it is theirs to read. */
   conversation?: { botId: string; threadId: string };
   actions?: LinkWebAction[];
+  /** The files a shared bot's link releases, by name, to who manages the bot. */
+  files?: string[];
   /** The viewer may read what was asked and answered: a responsible, of a link between two groups' bots. */
   exchange?: true;
 }
@@ -88,6 +90,8 @@ export interface LinkLimit {
   can?: LinkAbility[];
   rounds?: number;
   days?: number;
+  /** Takes one released file off a shared bot's link; alone, the only change the web makes to one. */
+  dropFile?: { at: number; name: string };
 }
 
 /** A link from one group's bots to another's: who asks, who answers and whether every bot of both enters. */

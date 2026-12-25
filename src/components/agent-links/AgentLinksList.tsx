@@ -8,7 +8,7 @@ import { DataList } from "@/components/DataList";
 import { endName, linkFactsLine, standingWords } from "@/lib/agent-links";
 import { t } from "@/lib/i18n";
 import type { LinkLimit, LinkView, LinkWebAction, OutsideEntry } from "../../../shared/agent-link-view";
-import { ExchangeDialog, LimitDialog } from "./LinkDialogs";
+import { ExchangeDialog, FilesDialog, LimitDialog } from "./LinkDialogs";
 
 export type LinkConversation = NonNullable<LinkView["conversation"]>;
 
@@ -23,10 +23,11 @@ interface RowsProps {
   links: LinkView[];
   onOpen: (at: LinkConversation) => void;
   onRead: (link: LinkView) => void;
+  onFiles: (link: LinkView) => void;
   onAct: Act;
 }
 
-function Rows({ label, links, onOpen, onRead, onAct }: RowsProps) {
+function Rows({ label, links, onOpen, onRead, onFiles, onAct }: RowsProps) {
   return (
     <DataList label={label} flush rows={links.map((link) => {
       const at = link.conversation, actions = link.actions ?? [];
@@ -35,11 +36,12 @@ function Rows({ label, links, onOpen, onRead, onAct }: RowsProps) {
         title: `${endName(link.from)} → ${endName(link.to)}`,
         meta: linkFactsLine(link),
         badge: <span data-link-standing={link.standing.status} className="ui-chip">{standingWords(link)}</span>,
-        stacked: actions.length + (at ? 1 : 0) + (link.exchange ? 1 : 0) > 2,
+        stacked: actions.length + (at ? 1 : 0) + (link.exchange ? 1 : 0) + (link.files ? 1 : 0) > 2,
         ...(at || actions.length || link.exchange ? {
           actions: (
             <>
               {at && <button type="button" className="ui-button ui-button-sm" onClick={() => onOpen(at)}>{t("agentLinks.open")}</button>}
+              {link.files && <button type="button" className="ui-button ui-button-sm" onClick={() => onFiles(link)}>{t("agentLinks.files")}</button>}
               {link.exchange && <button type="button" className="ui-button ui-button-sm" onClick={() => onRead(link)}>{t("agentLinks.exchange")}</button>}
               {actions.map((action) => (
                 <button key={action} type="button" className="ui-button ui-button-sm" onClick={() => onAct(link.id, action)}>{t(ACTION[action])}</button>
@@ -65,6 +67,7 @@ export function AgentLinksList({ links, onOpen, onAct, empty, noted }: {
   const [ending, setEnding] = useState<LinkView | null>(null);
   const [limiting, setLimiting] = useState<LinkView | null>(null);
   const [reading, setReading] = useState<LinkView | null>(null);
+  const [filing, setFiling] = useState<LinkView | null>(null);
   if (links.length === 0) return <p data-links-empty className="px-4 py-3 text-[13px] text-ink-secondary">{empty ?? t("agentLinks.empty")}</p>;
   // Undoing cannot be taken back, so it asks first; limiting asks for the new numbers.
   const act: Act = (linkId, action) => {
@@ -73,7 +76,7 @@ export function AgentLinksList({ links, onOpen, onAct, empty, noted }: {
     else if (action === "limit") setLimiting(link);
     else onAct(linkId, action);
   };
-  const rows = { onOpen, onRead: setReading, onAct: act };
+  const rows = { onOpen, onRead: setReading, onFiles: setFiling, onAct: act };
   const mine = links.filter((link) => link.side === "mine"), others = links.filter((link) => link.side === "network");
   return (
     <div className="flex flex-col gap-4">
@@ -87,6 +90,7 @@ export function AgentLinksList({ links, onOpen, onAct, empty, noted }: {
       )}
       {!noted && links.some(betweenGroups) && <p data-links-group-note className="px-4 text-[12px] text-ink-secondary">{`${t("agentLinks.groupReaders")} ${t("agentLinks.groupNeedsPerson")}`}</p>}
       {limiting && <LimitDialog link={limiting} onClose={() => setLimiting(null)} onSave={(change) => { setLimiting(null); onAct(limiting.id, "limit", change); }} />}
+      {filing && <FilesDialog link={filing} onClose={() => setFiling(null)} onDrop={(dropFile) => { setFiling(null); onAct(filing.id, "limit", { dropFile }); }} />}
       {reading && <ExchangeDialog link={reading} onClose={() => setReading(null)} />}
       <ConfirmDialog open={ending !== null} layer="z-[70]" title={t("agentLinks.undoTitle")}
         body={ending ? t("agentLinks.undoBody", { from: endName(ending.from), to: endName(ending.to) }) : ""}

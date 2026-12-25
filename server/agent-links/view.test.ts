@@ -94,6 +94,16 @@ describe("what the web may do to a link", () => {
   });
 });
 
+describe("the files a shared bot's link releases", () => {
+  const released = linkRecord({ ...toBilling, mode: "granted", released: { files: [{ name: "terms.txt", path: "/billing/terms.txt" }] } });
+
+  it("are named to who manages the bot, never with a path, and to nobody else", () => {
+    expect(views("gina", [released])[0]!.files).toEqual(["terms.txt"]);
+    expect(views("ana", [released])[0]).not.toHaveProperty("files");
+    expect(JSON.stringify(views("gina", [released]))).not.toContain("/billing/");
+  });
+});
+
 describe("a link from a group's people", () => {
   const grouped = linkRecord({ id: "g1", from: { kind: "group", id: "sales", scope: "people" }, to: { kind: "bot", id: "billing" }, requestedBy: "gina", grantedBy: "gina" });
 
