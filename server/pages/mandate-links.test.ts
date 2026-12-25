@@ -46,7 +46,7 @@ function setup() {
       turns: { automationOf: (_t, g) => (g === "chat" ? undefined : "r1"), byAutomation: (t, g) => t !== "api" && g !== "chat", askersOf: (_t, g) => (g === "chat" ? [item.createdBy!] : []) },
       runOf: (_t, g) => (g === "chat" ? undefined : g),
       waitSetByPerson: () => false, botApiThread: (threadId) => threadId === "api", permissionsOf: (key) => permissions.get(key) ?? null, ownerOf: () => null, ownAgent: () => false,
-      botAsksBeforeSending: () => state.botAsks, confined: () => false, refused: () => {}, waiting: () => {}, personId: (key) => key, audit: () => {},
+      botAsksBeforeSending: () => state.botAsks, confined: () => false, resumable: () => true, refused: () => {}, waiting: () => {}, personId: (key) => key, audit: () => {},
       now: () => state.now,
     });
     before?.(mandates);

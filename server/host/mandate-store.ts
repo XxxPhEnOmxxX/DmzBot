@@ -19,6 +19,12 @@ const pendingSchema = z.object({
   tool: z.string(),
   server: z.string().optional(),
   target: z.string().optional(),
+  /** Which call it is (mandate-action.ts), never its arguments. */
+  digest: z.string().optional(),
+  /** The yes ran once. */
+  used: z.boolean().optional(),
+  /** The bot heard the answer: until then its run waits. */
+  told: z.boolean().optional(),
   /** A public link waiting: the yes publishes the copy frozen under this request. */
   page: z.object({ pageId: z.string(), requestId: z.string() }).optional(),
   subject: z.object({ kind: z.enum(["routine", "webhook", "app", "channel", "external-agent", "group", "link"]), id: z.string() }),
@@ -67,8 +73,8 @@ export function createPendingFile(file: string) {
       items = [...items.filter((one) => one.state === "waiting"), ...done, pending];
       save();
     },
-    settle(id: string, state: PendingAction["state"]): void {
-      items = items.map((one) => (one.id === id ? { ...one, state } : one));
+    patch(id: string, change: Partial<Pick<PendingAction, "state" | "used" | "told">>): void {
+      items = items.map((one) => (one.id === id ? { ...one, ...change } : one));
       save();
     },
   };
