@@ -9,7 +9,7 @@ import { discoverMcpAuth, isMicrosoftIdentityIssuer, type McpAuthMetadata } from
 import { McpOAuthStore, type McpOAuthRecord, type McpOAuthTokens } from "./mcp-oauth-store.ts";
 import type { McpOAuthClientConfig } from "./mcp-registry.ts";
 import { mcpConnector } from "./postiz/release.ts";
-import { connectorFetch, FIXED_BLOCK_CODE, isFixedBlockError } from "./safe-fetch.ts";
+import { connectorFetch, FIXED_BLOCK_CODE, forSignIn, isFixedBlockError } from "./safe-fetch.ts";
 import { userError } from "./user-errors.ts";
 
 export type McpSignInPhase = "waiting" | "succeeded" | "failed" | "cancelled" | "expired";
@@ -196,7 +196,7 @@ function resourceField(issuer: string | undefined, resource: string): { resource
 }
 
 /** How a sign-in of `name`'s reaches an address: the managed Postiz's own released one too (server/postiz/release.ts). */
-const fetchFor = (name: string) => connectorFetch(mcpConnector(name));
+const fetchFor = (name: string) => connectorFetch(forSignIn(mcpConnector(name)));
 
 function blockedSignIn(key: "serverError.addresses.mcpNotReleased" | "serverError.addresses.mcpSignInElsewhere"): McpOAuthError {
   const refusal = userError(key);

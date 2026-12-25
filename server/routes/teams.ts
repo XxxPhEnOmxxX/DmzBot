@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { accessFromVisibility, visibilityFromAccess } from "../../shared/bot-access.ts";
-import { MAX_TEAM_BACKUP_BYTES } from "../../shared/team-backup.ts";
+import type { AppTrigger } from "../../shared/app-triggers.ts";
+import { MAX_TEAM_BACKUP_BYTES, parseTeamBackup, TEAM_BACKUP_WAYS_IN } from "../../shared/team-backup.ts";
+import type { WebhookTrigger } from "../../shared/webhooks.ts";
 import type { BotVisibility, WireBot, WireGroup } from "../../shared/wire.ts";
 import { validateBotCwd } from "../bot-cwd.ts";
 import { isBotPackage, parsePackageDocument, type PackageDocument } from "../bot-package.ts";
@@ -22,6 +24,7 @@ import {
 import type { Routine, RoutineManager } from "../routines.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
 import { createTeamBackup, importTeamBackup } from "../team-backup.ts";
+import { restoreAutomations, type WaysIn } from "../team-backup-automations.ts";
 import { fetchGithubTeam, fetchLibraryTeam, fetchTeamCatalog } from "../team-library.ts";
 import { withCatalogPictures } from "../team-library-pictures.ts";
 import { parseTeamManifest } from "../team-manifest.ts";
@@ -52,8 +55,10 @@ export interface TeamRouteDeps {
   botShown?(auth: RequestAuth): (botId: string) => boolean;
   /** On a Team Cloud: false for a routine its asker does not see whole. */
   routineShown?(auth: RequestAuth): (routine: Routine) => boolean;
+  /** Webhooks and app events, carried by the backup as routines are. */
+  automations?(): WaysIn;
   /** Tells the authors of restored routines that theirs wait for them. */
-  awaitingAuthors?(routines: readonly Routine[]): void;
+  awaitingAuthors?(items: readonly (Routine | WebhookTrigger | AppTrigger)[], kind?: "webhook" | "app"): void;
 }
 
 export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
@@ -63,7 +68,15 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
     // Who administers the server backs up every routine, a copy to restore from; a route's answer still doesn't show them.
     return shown && !may(auth, "server.manage") ? all.filter(shown) : all;
   };
-  const { store, broadcast, publicBot, publicGroupState, groupWithThread, defaultSelection, packageImportDeps, serverPeople, routineShown, awaitingAuthors } = deps;
+  const { store, broadcast, publicBot, publicGroupState, groupWithThread, defaultSelection, packageImportDeps, serverPeople, routineShown, awaitingAuthors, automations } = deps;
+  const waysInFor = (auth: RequestAuth) => {
+    const ways = automations?.();
+    if (!ways) return undefined;
+    // Seen whole, or by who administers the server, as with routines (`routineShown` answers for any automation).
+    const shown = may(auth, "server.manage") ? undefined : routineShown?.(auth);
+    const mine = <T extends WebhookTrigger | AppTrigger>(items: T[]) => (shown ? items.filter((item) => shown(item as unknown as Routine)) : items);
+    return { webhooks: mine(ways.webhooks.list()), apps: mine(ways.apps.list()) };
+  };
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     let m: RegExpMatchArray | null = null;
     const routines = deps.routines();
@@ -76,7 +89,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
       const name = typeof body.name === "string" && body.name.trim() ? body.name.trim() : profileName ? `${profileName}'s Team` : "My DmzBot Team";
       if (exportable.length === 0) return json(res, 400, { error: "Create a bot before exporting your team" });
       try {
-        return json(res, 200, createTeamBackup(store, routinesFor(auth), name, deps.threadShown?.(auth), deps.effective));
+        return json(res, 200, createTeamBackup(store, routinesFor(auth), name, deps.threadShown?.(auth), deps.effective, waysInFor(auth)));
       } catch (error) {
         return json(res, 400, { error: error instanceof Error ? error.message : "Team could not be exported" });
       }
@@ -205,7 +218,13 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
           for (const bot of bots) broadcast({ kind: "bot", bot });
           for (const group of groups) broadcast({ kind: "group", group });
           const shown = routineShown?.(auth);
-          return json(res, 201, { ...imported, bots, groups, routines: imported.routines.map((routine) => (!shown || shown(routine) ? routine : automationSummary(routine))) });
+          // Read again: `importTeamBackup` checked the file, and the records came back in its order.
+          const file = parseTeamBackup(body), ways = automations?.();
+          const keys = (entries: readonly { key: string }[], made: readonly { id: string }[]) => new Map(entries.map((entry, i) => [entry.key, made[i]!.id]));
+          const restored = ways && (file.webhooks || file.appEvents) ? await restoreAutomations(ways, file, keys(file.bots, imported.bots), keys(file.groups, imported.groups), editorOf(auth)) : undefined;
+          for (const { kind, items } of restored?.held ?? []) awaitingAuthors?.(items, kind);
+          const warnings = restored ? [TEAM_BACKUP_WAYS_IN, ...(restored.refused ? [`${restored.refused} webhook(s) or app event(s) in this file could not be restored.`] : [])] : [];
+          return json(res, 201, { ...imported, bots, groups, ...(restored ? { webhooks: restored.restored, warnings } : {}), routines: imported.routines.map((routine) => (!shown || shown(routine) ? routine : automationSummary(routine))) });
         } catch (error) {
           return json(res, 400, { error: error instanceof Error ? error.message : "Backup could not be imported" });
         }
