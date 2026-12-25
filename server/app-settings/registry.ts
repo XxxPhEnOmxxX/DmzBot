@@ -374,7 +374,7 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       "members", ["people", "members", "invite", "roles", "admins", "sign in access"], () => "managed in Settings"),
     ownerOnly("remote.domain", "Custom domain", "The web address this self-hosted server answers on. Changing it can cut off the address the person is using right now.", "domain",
       ["domain", "custom domain", "dns", "public url"], () => cfg().customDomain ?? ""),
-    ownerOnly("server.botSandbox", "Bots' sandbox", "Whether bots' own programs run isolated from the server's settings and keys, and why not. Only whoever runs the server switches it, with DMZ_BOT_BOX.",
+    ownerOnly("sandbox.bots", "Bots' sandbox", "Whether bots' own programs run isolated from the server's settings and keys, and why not. Only whoever runs the server switches it, with DMZ_BOT_BOX.",
       "page:overview", ["sandbox", "isolation", "bot box", "bubblewrap"], botSandboxValue),
   ];
 

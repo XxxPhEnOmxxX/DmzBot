@@ -472,6 +472,8 @@ export interface InstanceInfo extends InstanceEndpointInfo {
   cli?: string;
   cliDefault?: string;
   cliCandidates?: string[];
+  /** ADR 0024: only for who manages providers, on an AI that takes a key. The key itself is never sent. */
+  credential?: import("../../shared/provider-credential").ProviderCredentialStatus; declaration?: import("../../shared/provider-credential").ProviderDeclaration;
   claudeAccount?: { configDir: string; signInCommand: string; signInShell: "powershell" | "sh"; isDefault: boolean };
   freeUpSpace?: boolean; replyWaitMinutes?: number; /** ADR 0018 */ lightModel?: string; lightModelRefused?: true; customHeaders?: OpenAiCompatCustomHeadersSummary; modelsUnconfirmed?: true; /** Why the engine's last read of its list failed. */ modelsUnreadable?: "signedOut" | "timedOut" | "failed"; /** The app updated its own copy of this engine to this version lately. */ autoUpdated?: { version: string; at: number };
 }
