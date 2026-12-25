@@ -108,18 +108,18 @@ describe("what DmzBot says first", () => {
   it("as the Chief: who it is, what it does here, and that it is looking around, never by the person's name", () => {
     const said = [
       "Hey! I'm DmzBot. I'm new here.",
-      "I'm here to be your Chief of Staff. I can manage your other bots. Task me with anything. I'll make sure it gets to the right bot.",
+      "I can manage your other bots. Task me with anything. I'll make sure it gets to the right bot.",
       "I'm taking a look around to see if there's anything I can pick up for you. I'll follow up in a moment.",
     ];
-    expect(introLines({ name: "DmzBot", chief: true })).toEqual(said);
-    expect(introLines({ name: "DmzBot", chief: true, person: "Ada" })).toEqual(said);
-    expect(introLines({ name: "DmzBot", chief: true, team: "Acme" })[1]).toBe(`${said[1]} On Acme, I'm here for you and look after your own bots.`);
+    expect(introLines({ name: "DmzBot", manages: true })).toEqual(said);
+    expect(introLines({ name: "DmzBot", manages: true, person: "Ada" })).toEqual(said);
+    expect(introLines({ name: "DmzBot", manages: true, team: "Acme" })[1]).toBe(`${said[1]} On Acme, I'm here for you and look after your own bots.`);
   });
 
   it("keeps a helper's lines for a DmzBot that is not the Chief", () => {
-    expect(introLines({ name: "DmzBot", chief: false })[0]).toBe("Hi! I'm DmzBot, your helper for everything here.");
-    expect(introLines({ name: "DmzBot", chief: false, person: "Ada" })[0]).toBe("Hi Ada! I'm DmzBot, your helper for everything here.");
-    const member = introLines({ name: "DmzBot", chief: false, team: "Acme" });
+    expect(introLines({ name: "DmzBot", manages: false })[0]).toBe("Hi! I'm DmzBot, your helper for everything here.");
+    expect(introLines({ name: "DmzBot", manages: false, person: "Ada" })[0]).toBe("Hi Ada! I'm DmzBot, your helper for everything here.");
+    const member = introLines({ name: "DmzBot", manages: false, team: "Acme" });
     expect(member[1]).toBe("Ask me how to do anything here. I can set up bots, apps and routines with you. On Acme, I'm here for you and look after your own bots.");
   });
 
@@ -310,7 +310,7 @@ describe("in Advanced mode", () => {
   it("is the one bubble it always was: who it is, the setup still to do, and asks", async () => {
     await show();
     expect(host.textContent).toContain(t("helperIntro.title", { name: "DmzBot" }));
-    expect(host.textContent).toContain(t("helperIntro.chief"));
+    expect(host.textContent).not.toContain("Chief of Staff");
     expect(host.querySelector('[data-helper-ask="helperIntro.ask.overview"]')).not.toBeNull();
     expect(chips()).toEqual(["bots", "apps"]);
     expect(host.querySelector("[data-helper-line]"), "no Simple bubbles").toBeNull();
