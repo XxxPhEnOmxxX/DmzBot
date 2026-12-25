@@ -1,8 +1,9 @@
 // Story (b) of the spec (2026-12-13-14, L11), on a real server with a fake engine that holds its turns open: Gina,
 // responsible for Finance, lets the agents of the people in Sales ask and give work to the group's bot; Ana, of Sales,
-// asks her own agent for something and reads the answer where she asked; Gina sees that there was the request, from whom
-// and how it ended, and never Ana's private conversation. Not covered here, for lack of the slice: the file of the
-// answer (L6c attachments) and the bot's line on the Automations screen (L8).
+// asks her own agent for a second copy and reads the answer, and gets the file, where she asked; Gina sees that there was the request, from whom
+// and how it ended, and never Ana's private conversation. The spec also names a line of this
+// bot on the Automations screen: that screen lists what starts work with nobody asking, so a request over a link has no
+// line there; who answers for the bot follows it on the link.
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
@@ -14,7 +15,7 @@ import { startIdentityServer, type IdentityServer } from "../testing/identity-se
 
 type Task = { threadId: string; busy?: boolean; openedBy?: { kind?: string } };
 type Bot = { id: string; threadId: string; defaultBot?: unknown; tasks?: Task[] };
-type Dump = { prompt: unknown; systemPrompt?: string; askSocket?: string; mcpConfig: { mcpServers: Record<string, { env: Record<string, string> }> } };
+type Dump = { prompt: unknown; systemPrompt?: string; askSocket?: string; cwd: string; mcpConfig: { mcpServers: Record<string, { env: Record<string, string> }> } };
 
 const ASKED = "SECOND-COPY-REQUEST: the second copy of the bill of client 42";
 
@@ -117,10 +118,22 @@ describe("story (b): a group's people ask a background bot of another group", ()
     const inbox = async (cookie: string) => JSON.stringify((await ok(cookie, "GET", "/api/inbox")));
     await vi.waitFor(async () => expect(await inbox(gina)).toContain("asked Charges for something the link does not release (Bash)"), { timeout: 60_000, interval: 200 });
     expect(await inbox(gina)).not.toContain("PLANTED-LEDGER");
+    // The second copy itself: written in the turn's own folder and attached from there.
+    const env = attending.mcpConfig.mcpServers.agents!.env;
+    const folder = join(attending.cwd, readdirSync(attending.cwd)[0]!);
+    writeFileSync(join(folder, "second-copy.txt"), "SECOND-COPY-OF-BILL-42");
+    const attached = await fetch(`${env.DMZ_HARNESS_URL}/api/internal/attach-file`, {
+      method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ path: join(folder, "second-copy.txt") }),
+    });
+    expect(attached.status).toBeLessThan(300);
     asking.finish();
     // The answer comes back into the conversation Ana asked in.
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("SECOND-COPY-REQUEST"));
     await vi.waitFor(async () => expect(JSON.stringify((await messages(ana, asking.threadId)).body)).toContain("reply to:"), { timeout: 60_000, interval: 200 });
+    // The file arrives with it, in the message that brings the answer back.
+    const sent = ((await messages(ana, asking.threadId)).body.messages as { attachments?: { name: string; path: string }[] }[])
+      .flatMap((one) => one.attachments ?? []).find((one) => one.name === "second-copy.txt");
+    expect(sent && readFileSync(sent.path, "utf8")).toBe("SECOND-COPY-OF-BILL-42");
 
     // And the work itself, the second ability the link gives.
     const working = await asks(ana, "Ana has the second copy issued");
@@ -132,6 +145,7 @@ describe("story (b): a group's people ask a background bot of another group", ()
     // and never Ana's conversation.
     const links = ((await ok(gina, "GET", "/api/agent-links")).links as { id: string; history?: true; to: { botId?: string } }[]);
     linkId = links.find((link) => link.to.botId === charges)!.id;
+    expect(links.find((link) => link.id === linkId)).toMatchObject({ refusals: { count: 1 } });
     const history = async () => (await ok(gina, "GET", `/api/agent-links/${linkId}/requests`)).requests as { from: string; state: string; refused?: number }[];
     await vi.waitFor(async () => expect(await history()).toEqual([
       { at: expect.any(Number), from: expect.any(String), state: "answered", refused: 1 },
