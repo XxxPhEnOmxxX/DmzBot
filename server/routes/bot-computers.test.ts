@@ -73,7 +73,7 @@ function fixture(bots: BotRecord[], over: Partial<BotComputersHost> = {}) {
   const deps: BotComputersRouteDeps = {
     cfg: { vps: { sshAlias: "hetz" }, vpsServers: [{ name: "Big box", sshAlias: "hetz" }], computerName: "Studio Mac" } as BotComputersRouteDeps["cfg"],
     store: { bots, tasks: (id: string) => bots.find((b) => b.id === id)?.tasks ?? [] },
-    teamComputers: { forBot: (b) => (b.section === "Design" && b.computer === undefined && b.cloudBackend !== "vps" ? { ...TEAM, createdAt: 0, requestId: "r" } as never : undefined) },
+    teamComputers: { forBot: (b) => ((b as { section?: string }).section === "Design" && b.computer === undefined && b.cloudBackend !== "vps" ? { ...TEAM, createdAt: 0, requestId: "r" } as never : undefined) },
     frames,
     botComputers: host, now: () => 1_000,
   };

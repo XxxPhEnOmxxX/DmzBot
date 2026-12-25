@@ -1,19 +1,19 @@
 import { isPersonKey } from "../shared/bot-access.ts";
 import { botOwner, nameFromEmail } from "../shared/bot-owner.ts";
-import { canManage, hasAuthority, inChargeOfEvery, peerName, renderRoster, reachablePeers, type RosterMember, type TeamPrompt } from "./peer-roster.ts"; import { chiefLevel } from "./chief-level.ts";
+import { canManage, hasAuthority, inChargeOfEvery, peerName, renderRoster, reachablePeers, type RosterMember, type TeamPrompt } from "./peer-roster.ts"; import { manages } from "./unit-chief.ts";
 import type { TaskRecord } from "./store.ts";
 
 export type ChiefTeamMember = RosterMember;
 
-/** A thread one teammate opened on another: a Chief may fold it only when it manages both. */
+/** A thread one teammate opened on another: a Chief or a group's coordinator may fold it when it manages both. */
 export function chiefTidies(
   from: RosterMember,
   task: Pick<TaskRecord, "openedBy" | "routineRunId">,
   opener: RosterMember | null | undefined,
   owner: RosterMember,
 ): boolean {
-  return chiefLevel(from) && Boolean(task.openedBy) && !task.routineRunId &&
-    opener != null && canManage(from, opener) && canManage(from, owner);
+  return Boolean(task.openedBy) && !task.routineRunId &&
+    opener != null && manages(from, opener, canManage) && manages(from, owner, canManage);
 }
 
 const ROSTER_MAX_BOTS = 40;

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeftRight, Check, Loader2, MessageSquarePlus, Network, Users, X } from "lucide-react";
+import { ArrowLeftRight, Check, Loader2, Network, Users, X } from "lucide-react";
 
 import { DEPARTMENT_REACHES, normalizeDepartmentLinks, type DepartmentCoordination, type DepartmentReach } from "../../shared/departments";
 import { stricterReach } from "../../shared/department-reach";
@@ -8,9 +8,8 @@ import type { LocaleKey } from "@/locales";
 
 export const REACH_LABEL: Record<DepartmentReach, LocaleKey> = { open: "team.coordination.reachOpen", chiefs: "team.coordination.reachChiefs", closed: "team.coordination.reachClosed" };
 const REACH_HINT: Record<DepartmentReach, LocaleKey> = { open: "team.coordination.reachOpenHint", chiefs: "team.coordination.reachChiefsHint", closed: "team.coordination.reachClosedHint" };
-import { readsChats } from "@/lib/can-chat";
 import { cn } from "@/lib/cn";
-import { createCrossDepartmentRoom, ensureDefaultGroup, saveDepartmentCoordination } from "@/lib/department-api";
+import { ensureDefaultGroup, saveDepartmentCoordination } from "@/lib/department-api";
 import { t } from "@/lib/i18n";
 import { imeComposing } from "@/lib/send-key";
 import { useCan } from "@/lib/use-permission";
@@ -33,12 +32,6 @@ export function InterDepartmentDialog({ onClose }: { onClose: () => void }) {
   }, [state.sections, state.bots]);
 
   const [saving, setSaving] = useState<string | null>(null);
-  // The server makes no room holding a bot the person doesn't read, so its department can't be picked.
-  const unread = (section: string) => state.bots.some((b) => !b.hidden && !b.defaultBot && (b.section?.trim() ?? "") === section && !readsChats(b));
-  const [chosen, setSyncSections] = useState<string[]>(() => departments.filter((name) => !unread(name)).slice(0, 2));
-  const syncSections = chosen.filter((name) => !unread(name));
-  const [syncName, setSyncName] = useState("");
-  const [creatingSync, setCreatingSync] = useState(false);
   const [openingHub, setOpeningHub] = useState(false);
   const [error, setError] = useState("");
   const dialog = useRef<HTMLDivElement>(null);
@@ -84,10 +77,6 @@ export function InterDepartmentDialog({ onClose }: { onClose: () => void }) {
     void save({ links: next }, `${a}:${b}`);
   };
 
-  const toggleSyncDepartment = (name: string) => {
-    setSyncSections((prev) => (prev.includes(name) ? prev.filter((item) => item !== name) : [...prev, name]));
-  };
-
   const openTeamHub = async () => {
     if (openingHub) return;
     setOpeningHub(true);
@@ -103,31 +92,10 @@ export function InterDepartmentDialog({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const launchSyncGroup = async () => {
-    if (creatingSync || syncSections.length < 2) return;
-    setCreatingSync(true);
-    setError("");
-    try {
-      const { group } = await createCrossDepartmentRoom({
-        sections: syncSections,
-        name: syncName.trim() || undefined,
-      });
-      dispatch({ type: "groupPatched", group });
-      dispatch({ type: "select", id: group.id });
-      onClose();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-      setCreatingSync(false);
-    }
-  };
-
-  const botCountFor = (section: string) =>
-    state.bots.filter((b) => !b.hidden && !b.defaultBot && (b.section?.trim() ?? "") === section).length;
-
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onMouseDown={(event) => { if (event.target === event.currentTarget && saving === null && !creatingSync) onClose(); }}
+      onMouseDown={(event) => { if (event.target === event.currentTarget && saving === null) onClose(); }}
     >
       <div
         ref={dialog}
@@ -137,7 +105,7 @@ export function InterDepartmentDialog({ onClose }: { onClose: () => void }) {
         className="max-h-[90vh] w-full max-w-[540px] overflow-y-auto rounded-2xl border border-hairline/50 bg-panel p-5 text-ink shadow-2xl"
         onKeyDown={(event) => {
           if (imeComposing(event.nativeEvent)) { event.stopPropagation(); return; }
-          if (event.key === "Escape" && saving === null && !creatingSync) { event.stopPropagation(); onClose(); }
+          if (event.key === "Escape" && saving === null) { event.stopPropagation(); onClose(); }
         }}
       >
         <div className="mb-3 flex items-center justify-between gap-3">
@@ -234,82 +202,17 @@ export function InterDepartmentDialog({ onClose }: { onClose: () => void }) {
           )}
         </section>
 
-        {/* Cross-department sync room creator */}
-        <section className="rounded-xl border border-hairline/50 bg-inset/50 p-3.5">
-          <div className="mb-1 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
-              <MessageSquarePlus size={15} className="text-accent" />
-              {t("team.coordination.syncTitle")}
-            </div>
-            <button
-              type="button"
-              disabled={openingHub}
-              onClick={() => void openTeamHub()}
-              className="inline-flex items-center gap-1 rounded-lg border border-hairline/50 bg-panel px-2.5 py-1 text-[11px] font-medium text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-40"
-            >
-              {openingHub ? <Loader2 size={12} className="animate-spin" /> : <Users size={12} />}
-              {t("team.coordination.openTeamHub")}
-            </button>
-          </div>
-          <p className="mb-2.5 text-[12px] text-ink-secondary">{t("team.coordination.syncIntro")}</p>
-
-          {departments.length < 2 ? (
-            <div className="rounded-lg border border-dashed border-hairline/50 px-3 py-3 text-[12px] text-ink-tertiary">
-              {t("team.coordination.needTwoDepartments")}
-            </div>
-          ) : (
-            <>
-              <div className="mb-2.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                {departments.map((dept) => {
-                  const picked = syncSections.includes(dept);
-                  const bots = botCountFor(dept);
-                  return (
-                    <button
-                      key={dept}
-                      type="button"
-                      disabled={creatingSync || unread(dept)}
-                      onClick={() => toggleSyncDepartment(dept)}
-                      className={cn(
-                        "flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors",
-                        picked ? "border-accent bg-accent/10 text-ink" : "border-hairline/50 bg-panel text-ink-secondary hover:bg-raised/60 hover:text-ink",
-                      )}
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate text-[13px] font-medium text-ink">{dept}</div>
-                        <div className="text-[11px] text-ink-tertiary">
-                          {bots} {bots === 1 ? "bot" : "bots"}
-                        </div>
-                        {unread(dept) && <div className="text-[11px] text-ink-secondary">{t("team.coordination.unreadBot")}</div>}
-                      </div>
-                      <span className={cn("flex size-4 shrink-0 items-center justify-center rounded border", picked ? "border-accent bg-accent text-white" : "border-hairline")}>
-                        {picked && <Check size={11} />}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  value={syncName}
-                  maxLength={100}
-                  disabled={creatingSync}
-                  placeholder={syncSections.length >= 2 ? syncSections.join(" ↔ ") : t("team.coordination.syncNamePlaceholder")}
-                  onChange={(e) => setSyncName(e.target.value)}
-                  className="min-w-0 flex-1 rounded-lg border border-hairline/50 bg-panel px-2.5 py-1.5 text-[13px] text-ink placeholder:text-ink-tertiary"
-                />
-                <button
-                  type="button"
-                  disabled={creatingSync || syncSections.length < 2}
-                  onClick={() => void launchSyncGroup()}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-[12px] font-medium text-white hover:brightness-110 disabled:opacity-40"
-                >
-                  {creatingSync && <Loader2 size={13} className="animate-spin" />}
-                  {t("team.coordination.syncCreate")}
-                </button>
-              </div>
-            </>
-          )}
-        </section>
+        <div className="flex justify-end">
+          <button
+            type="button"
+            disabled={openingHub}
+            onClick={() => void openTeamHub()}
+            className="inline-flex items-center gap-1 rounded-lg border border-hairline/50 bg-panel px-2.5 py-1 text-[11px] font-medium text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-40"
+          >
+            {openingHub ? <Loader2 size={12} className="animate-spin" /> : <Users size={12} />}
+            {t("team.coordination.openTeamHub")}
+          </button>
+        </div>
 
         {error && <p role="alert" className="mt-3 text-[13px] text-danger">{error}</p>}
       </div>
