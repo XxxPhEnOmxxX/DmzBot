@@ -119,6 +119,8 @@ const ANSWERS: Array<[RegExp, string, unknown]> = [
   [/\/me\/tokens$/, "GET", { tokens: [{ id: "t1", name: "Nightly export", prefix: "dmzt_ab12", createdAt: AT, expiresAt: AT + 30 * 86_400_000, lastUsedAt: null }] }],
   [/\/api\/identity\/me$/, "GET", ME],
   [/\/api\/org$/, "GET", ORG],
+  [/\/api\/org\/units\/[^/]+\/context$/, "GET", { updatedAt: AT, inheritedBytes: long ? 23_900 : 812, maxBytes: 24_000,
+    text: "A loja abre das 9h às 19h e fecha aos domingos.\nDevoluções em até 30 dias, com o comprovante.\nFale em português e chame o cliente pelo nome." }],
   [/\/api\/identity\/people$/, "GET", { people: state === "empty" ? [] : PEOPLE }],
   [/\/api\/identity\/audit\/people/, "GET", { people: PEOPLE.filter((each) => each.name).map(({ id, name: named }) => ({ id, name: named })) }],
   [/\/api\/identity\/audit/, "GET", { nextBefore: state === "empty" ? null : 1, events: state === "empty" ? [] : EVENTS }],
