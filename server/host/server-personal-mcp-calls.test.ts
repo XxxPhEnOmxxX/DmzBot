@@ -71,7 +71,7 @@ describe.skipIf(process.platform === "win32")("a call to a person's own server",
       team: { id: "in_0123", name: "this server" },
       server: {
         available: () => state.available, manages: () => false, active: () => { if (state.throws) throw new Error("identity.db is busy"); return state.active; },
-        canChat: () => state.canChat, mayConnect: () => state.mayConnect, botOwner: () => BIA, bots: () => [],
+        canChat: () => state.canChat, mayConnect: () => state.mayConnect, granted: () => true, botOwner: () => BIA, bots: () => [],
       },
       dataDir: data, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
       audienceOf: (threadId) => AUDIENCES[threadId] ?? "team", requester: () => state.requester,

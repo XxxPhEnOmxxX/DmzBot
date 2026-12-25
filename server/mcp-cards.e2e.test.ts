@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { releaseMcpServers } from "./testing/mcp-release.ts";
 
 const FAKE_MCP = fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url));
 
@@ -37,6 +38,7 @@ async function onAsk(run: (f: {
       let first: any;
       await expect.poll(() => { first = dump(); return JSON.stringify(first?.prompt ?? "").includes("Add the notes server"); }, { timeout: 20_000 }).toBe(true);
       const token: string = first.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
+      releaseMcpServers(fixture.info.dataDir, ["notes"]);
       const added = await api("POST", "/api/internal/mcp-servers", { action: "add", name: "notes", command: process.execPath, args: ["--experimental-strip-types", "--no-warnings", FAKE_MCP] }, 201, token);
       expect(added.text).toContain("A card is now visible to the person. End this turn and wait for the decision.");
       expect(config().mcpServers.notes.enabled).toBe(false);
