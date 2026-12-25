@@ -86,7 +86,7 @@ one of its conversations.
 | `bots`, `channels`, `models` | Your bots and what each is doing, your rooms, the engines and the models each offers. |
 | `bots get BOT` | One bot: its team, state, computer, model, approvals and conversations. |
 | `bots delete BOTS` | Deletes bots with their conversations (below). The DmzBot bot and a busy bot are refused. |
-| `bots pause BOTS`, `bots resume BOTS` | Pauses bots: their work stops and nothing new starts, across restarts, until resumed. `--team` pauses the team itself, so bots added to it later are paused too; `--all` pauses every bot. Inside the server container only, with `--as EMAIL` (a person who holds `server.manage`), like `stop --all`. |
+| `bots pause BOTS`, `bots resume BOTS` | Pauses bots: their work stops and nothing new starts, across restarts, until resumed. `--team` pauses the bots the team has now, one by one; `--all` pauses every bot. Inside the server container only, with `--as EMAIL` (a person who holds `server.manage`), like `stop --all`. |
 | `stop BOTS` (or `bots stop`) | Stops the work these bots are doing now, and pauses nothing: a new message or routine starts them again. |
 | `threads list BOT`, `threads clear BOT`, `threads delete BOT THREAD…` | A bot's conversations; `clear` deletes all of them and the bot starts one new, empty one. A conversation that is working is kept. |
 | `threads archive BOT THREAD…`, `threads unarchive BOT THREAD…` | Archives conversations by id, as the app's Archive does, or brings them back. `threads list` marks archived ones. |
@@ -112,7 +112,8 @@ still exists, `send --task new` and `run` reuse it, even after a server restart.
 If an older server creates the conversation without recording the ID, the CLI
 stops before sending. Retry with the printed `--task ID` and the same `--send-id`.
 
-BOTS is one or more bot names or ids, `--team NAME`, or `--all`. The commands
+BOTS is one or more bot names or ids, `--team NAME`, or `--all`. `--team` takes a group's bots, those of the groups
+below included; when no group has the name, a department's. A group wins over a department of the same name. The commands
 that delete or stop many things (`bots delete`, `threads clear`, `threads
 delete`, `stop --all`) first print exactly what they would touch, then ask. A
 script passes `--yes` instead (without it they exit 2), and `--dry-run` only
