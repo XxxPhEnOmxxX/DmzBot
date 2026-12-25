@@ -23,6 +23,8 @@ export interface HeldTurn { botId: string; threadId: string; generation: string 
 export interface HeldActionsDeps {
   store: Pick<Store, "appendMessage" | "messagesFor" | "patchMessage">;
   holds(botId: string, threadId: string): boolean;
+  /** An app_settings call that changes only the person's own look (themes/tool.ts `ownLook`). */
+  ownLook(turn: HeldTurn, body: Record<string, unknown>): boolean;
   /** Whoever the turn acts for (host/turn-actor.ts). */
   actorOf(threadId: string, generation: string): string | null;
   triggerKind(id: string): "schedule" | "app" | "webhook";
@@ -83,7 +85,7 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
   ["mcp-servers", as("mcp_server")],
   // Declaring where an AI's key goes is refused outright in such a conversation (app-settings/registry-declarations.ts):
   // a card here would ask for a yes that changes nothing.
-  ["app-settings", (body, turn, deps) => (declaresProvider(body) ? null : as("app_settings")(body, turn, deps))],
+  ["app-settings", (body, turn, deps) => (declaresProvider(body) || deps.ownLook(turn, body) ? null : as("app_settings")(body, turn, deps))],
   ["event-channel", as("event_flow")],
   ["skill-burgers/edit", as("workflow_edit", { action: "set_when" })],
   ["skill-burgers/undo", as("workflow_edit", { action: "undo" })],
