@@ -77,6 +77,7 @@ import { PlaceTint } from "./PlaceTint";
 import { NewBotItems } from "./NewBotItems";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { NeedsYouButton, OwnerPickerHost } from "./TeamOwner"; import { SidebarPeople } from "./SidebarPeople"; import { SidebarInboxButton, SidebarInboxRow } from "./SidebarInboxRow"; import { SidebarActiveThreads } from "./SidebarActiveThreads"; import { setAttentionPinned, useAttentionPinned } from "./inbox/attention-pinned"; import { useInboxSupport } from "@/state/inbox";
+import { SidebarGroups } from "./SidebarGroups";
 import { TeamMenuItems } from "./SidebarTeamMenu";
 import { MENU_ITEM, MENU_ITEM_SEPARATOR, MENU_SHEET } from "./menu-recipe";
 import { ELEVATED_CONTROL } from "./elevated";
@@ -1354,6 +1355,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
               row={botRow}
             />
           )}
+          {!q && !rail && <SidebarGroups onOpened={phone ? onClose : undefined} />}
         </div>
       </GlassScroller>
       <p className="sr-only" aria-live="polite" aria-atomic="true">

@@ -39,7 +39,7 @@ export type RoutineRef = { id?: unknown; botId?: unknown; groupId?: unknown; nam
 
 /** `all`: every bot and room. `person` and `manages` are server mode's: the signed-in person's key, and that they hold bots.manage, which gives the
  * settings of every bot and no conversation. */
-export type Viewer = { kind: "all"; email?: string } | { kind: "member"; email?: string; person?: string; manages?: true };
+export type Viewer = { kind: "all"; email?: string } | { kind: "member"; email?: string; person?: string; manages?: true; org?: true };
 
 export const SEES_EVERYTHING: Viewer = { kind: "all" };
 const LOST_PERSON = memberAudience(BOT_MANAGERS_KEY);
@@ -195,6 +195,7 @@ export function roomFeeds(memberVisibilities: readonly unknown[], botVisibility:
 
 export interface VisibilityBot extends AccessBot {
   id: string;
+  unitId?: string;
   threadId: string;
   section?: string;
   avatarUrl?: string | null;
@@ -276,6 +277,11 @@ export class VisibleSet {
     const bot = this.audiences ? this.bots.get(id) : undefined;
     if (!bot) return "chat";
     return this.sharedLevel(bot, this.viewer);
+  }
+
+  /** The group the bot is in, for who reads the groups (a signed-in person, never a script's token). */
+  groupOf(id: string): string | undefined {
+    return this.viewer.kind === "member" && this.viewer.org ? this.bots.get(id)?.unitId : undefined;
   }
 
   /** The person answers for the bot's group, asked of the structure as it is now: it gives the settings, never a conversation. */
@@ -621,7 +627,8 @@ function withLevel<T extends object>(bot: T, visible: VisibleSet): T {
   if (typeof record.id !== "string") return bot;
   const yourAccess = visible.level(record.id);
   const { access: _access, ...rest } = record;
-  const audience = { ...(visible.responsibleFor(record.id) ? { yourManage: true as const } : {}), ...(visible.reads(record.id) ? {} : { settingsOnly: true as const }), ...(isRestricted(record.visibility) ? { onlyPeopleAdded: true as const } : {}), ...(visible.departmentShared(record.id) ? { departmentShared: true as const } : {}), ...(visible.departmentPlusPeople(record.id) ? { departmentPlusPeople: true as const } : {}) };
+  const unitId = visible.groupOf(record.id);
+  const audience = { ...(unitId ? { unitId } : {}), ...(visible.responsibleFor(record.id) ? { yourManage: true as const } : {}), ...(visible.reads(record.id) ? {} : { settingsOnly: true as const }), ...(isRestricted(record.visibility) ? { onlyPeopleAdded: true as const } : {}), ...(visible.departmentShared(record.id) ? { departmentShared: true as const } : {}), ...(visible.departmentPlusPeople(record.id) ? { departmentPlusPeople: true as const } : {}) };
   return (yourAccess === "edit" ? { ...rest, access: accessOf(record), yourAccess, ...audience } : { ...rest, yourAccess, ...audience }) as T;
 }
 
