@@ -155,3 +155,37 @@ describe("MCP approval cards", () => {
     expect([...held.keys()]).toEqual([newer.requestId]);
   });
 });
+
+describe("release cards", () => {
+  const released = (action: "release" | "release_address") => {
+    const made = service();
+    const { requestId } = made.cards.propose({ botId: BOT, threadId: THREAD, action, name: "erp", targetHash: "h", ...(action === "release" ? { bots: ["all"] } : {}) }, "Every bot");
+    const answer = (who: Partial<Parameters<McpRequestService["respond"]>[0]>, behavior: "allow" | "deny" = "allow") =>
+      made.cards.respond({ botId: BOT, threadId: THREAD, requestId, behavior, ...who });
+    return { ...made, answer };
+  };
+
+  it("takes connectors.manage in a signed-in browser to release a resource, checked when answered", async () => {
+    const { answer, apply, store } = released("release");
+    for (const who of [{}, { browser: true }, { manages: true }, { browser: true, network: true }]) {
+      expect(await answer(who)).toMatchObject({ status: 403 });
+    }
+    expect(apply).not.toHaveBeenCalled();
+    expect(store.rows[0]!.card).not.toMatchObject({ answered: "allow" });
+    expect(await answer({ browser: true, manages: true, person: "person-bo" })).toMatchObject({ status: 200 });
+    expect(apply).toHaveBeenCalledWith(expect.objectContaining({ action: "release", bots: ["all"] }), undefined, "person-bo");
+  });
+
+  it("takes agents.network in a signed-in browser to open an address", async () => {
+    const { answer, apply } = released("release_address");
+    for (const who of [{ browser: true, manages: true }, { network: true }]) expect(await answer(who)).toMatchObject({ status: 403 });
+    expect(apply).not.toHaveBeenCalled();
+    expect(await answer({ browser: true, network: true, person: "person-bo" })).toMatchObject({ status: 200 });
+  });
+
+  it("can be cancelled by whoever can answer a card", async () => {
+    const { answer, apply } = released("release");
+    expect(await answer({}, "deny")).toMatchObject({ status: 200, body: { result: { state: "denied" } } });
+    expect(apply).not.toHaveBeenCalled();
+  });
+});

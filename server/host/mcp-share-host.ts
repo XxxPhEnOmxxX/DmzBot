@@ -1,0 +1,58 @@
+// What the mcp_server tool's release actions (routes/internal-mcp-release.ts) read for one bot in one conversation: who
+// is asking, the automation's mandate, the company's resources and the released addresses.
+import type { Permission } from "../../shared/identity/permissions.ts";
+import { audienceWithin } from "../bot-visibility.ts";
+import * as composio from "../composio.ts";
+import type { AppConfig } from "../config.ts";
+import { audienceOf } from "../department-access.ts";
+import type { ResourceGrants } from "../identity/resource-grants.ts";
+import { createResourceRelease } from "../resource-release.ts";
+import { createMcpShare, type McpShare, type ShareProposal } from "../routes/internal-mcp-release.ts";
+import type { BotRecord, Store } from "../store.ts";
+import { releasedAddressList } from "./internal-addresses.ts";
+import type { MandateHost } from "./mandate.ts";
+import type { McpServersHost } from "./mcp-servers-host.ts";
+import type { TeamConnectionsHost } from "./team-connections-host.ts";
+
+export interface McpShareHostDeps {
+  store: Pick<Store, "bot" | "bots">;
+  cfg: AppConfig;
+  teamConnections: Pick<TeamConnectionsHost, "turnPerson" | "personApps">;
+  mcpServersHost: Pick<McpServersHost, "cutTakesEffect">;
+  identity: {
+    resourceGrants: ResourceGrants;
+    people: { permissionsOf(key: string): ReadonlySet<Permission> | null; byKey(key: string): { id: string } | null };
+  };
+  /** Built after this module, so read when used. */
+  mandates(): Pick<MandateHost, "unattended" | "ask">;
+  /** server/turn-taint.ts `turnReadOutside`. */
+  readOutside(threadId: string): boolean;
+}
+
+export function createMcpShareHost(deps: McpShareHostDeps) {
+  return (sender: BotRecord, threadId: string, generation: string | undefined, say: { propose(proposal: ShareProposal): { text: string }; language(): string | undefined }): McpShare => {
+    const turn = { botId: sender.id, threadId, generation: generation ?? "" };
+    // With no generation a card's answer is applying: a person is there.
+    const unattended = () => (generation === undefined ? null : deps.mandates().unattended(turn));
+    const personId = (key: string | null | undefined) => (key ? deps.identity.people.byKey(key)?.id : undefined);
+    return createMcpShare({
+      release: createResourceRelease({
+        grants: deps.identity.resourceGrants,
+        mcpServers: () => deps.cfg.mcpServers ?? {},
+        connectedApps: async () => (composio.configured(deps.cfg) ? composio.connectedServiceSlugs(deps.cfg) : []),
+        personApps: () => deps.teamConnections.personApps(),
+        bot: (id) => deps.store.bot(id) ?? null,
+        cutTakesEffect: deps.mcpServersHost.cutTakesEffect,
+      }),
+      // Security: everyone who sees this chat may see the names, so a restricted bot's name stays with its own audience.
+      bots: () => deps.store.bots.filter((bot) => !bot.hidden && (bot.id === sender.id || audienceWithin(audienceOf(sender), audienceOf(bot)))),
+      unattended,
+      askMandate: (target) => deps.mandates().ask({ ...turn, cls: "grant-access", tool: "mcp_server", server: "agents", target }),
+      may: (key, permission) => deps.identity.people.permissionsOf(key)?.has(permission) === true,
+      readOutside: () => deps.readOutside(threadId),
+      addresses: releasedAddressList,
+      actor: () => personId(unattended()?.responsible ?? deps.teamConnections.turnPerson(threadId, generation, sender.id)) ?? "system",
+      ...say,
+    });
+  };
+}

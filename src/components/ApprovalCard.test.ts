@@ -997,23 +997,17 @@ describe("a bot's change to an entry channel", () => {
   });
 });
 
-// A receipt of another person's automation keeps none of its content, so an edit or a routine's removal has no Undo (ADR 0027).
-describe("a change that cannot be undone from its receipt", () => {
+// A receipt of another person's automation carries none of its content: the server keeps it, and Undo stays (ADR 0027).
+describe("a receipt whose former content the server keeps", () => {
   const card = (request: object) => ({ title: "t", subtitle: "s", options: [], requestId: "r", autoApplied: true, answered: "allow", ...request }) as never;
   const webhook = (action: string, undo: object) => card({ webhookRequest: { version: 1, requestId: "r", botId: "bot-1", threadId: "thread-1", createdAt: 1, resultId: "w", operation: { action, webhookId: "w" }, undo } });
   const routine = (action: string, undo: object) => card({ routineRequest: { ...routineRequest, operation: { action, routineId: "a" }, undo } });
 
-  it("says so on its line, and offers no Undo", () => {
-    for (const made of [webhook("update", { name: "Leads" }), routine("delete", { name: "Ledger" }), routine("update", { name: "Ledger" })]) {
-      expect(appliedChange(made, "Scout")).toMatchObject({ canUndo: false, line: expect.stringContaining("can't be undone here") });
+  it("offers Undo", () => {
+    for (const made of [webhook("update", { name: "Leads", kept: true }), routine("delete", { name: "Ledger", kept: true }), routine("update", { name: "Ledger", kept: true, appliedUpdatedAt: 1 })]) {
+      expect(appliedChange(made, "Scout")).toMatchObject({ canUndo: true });
     }
-  });
-
-  it("says nothing of it where Undo works", () => {
-    for (const made of [webhook("delete", { name: "Leads" }), webhook("pause", { name: "Leads" }), routine("pause", { name: "Ledger", appliedUpdatedAt: 1 }),
-      routine("delete", { name: "Ledger", before: {} })]) {
-      expect(appliedChange(made, "Scout")).toMatchObject({ canUndo: true, line: expect.not.stringContaining("undone") });
-    }
+    for (const made of [webhook("update", { name: "Leads" }), routine("delete", { name: "Ledger" })]) expect(appliedChange(made, "Scout")).toMatchObject({ canUndo: false });
   });
 });
 
