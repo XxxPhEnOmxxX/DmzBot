@@ -1,6 +1,6 @@
 # Plano — Grupos de pessoas e de bots (2026-12-13-11)
 
-> **Emenda de 2026-12-25:** detalha as fatias que faltam (F5 a F10) e aplica Q831, Q835, Q836. O que ainda depende de decisão está marcado “pergunta P1…P4” e não se implementa antes da resposta.
+> **Emenda de 2026-12-25:** detalha as fatias que faltam (F5 a F10) e aplica Q831, Q835, Q836. O que ainda depende de decisão está marcado “pergunta Q853 a Q856” e não se implementa antes da resposta.
 >
 > **Aprovado em 2026-12-24** junto com a [spec](../specs/2026-12-14-estrutura-da-empresa.md) (usuário: “Prossiga com as recomendações”). Substitui o plano de 14/12, que não se executava. **F9:** o sim foi antecipado (Q831, 2026-12-25); vale só com as fatias anteriores na `main` e a prova item a item descrita na F9.
 
@@ -75,7 +75,7 @@ Marcas: **IDX** `server/index.ts`; **RP** `server/identity/route-permissions.ts`
 Depois da 13-14 L1 e L2: a regra de grupo entra como fonte na porta única de alcance que a L2 entrega. Nenhuma tabela, tela, ferramenta ou sala de ligação aqui.
 
 - **O que muda:** `server/{peer-roster,department-wall,chief-level,chief-of-staff,default-groups}.ts`, `server/host/{chief-rooms,personal-reach}.ts`, `server/app-settings/*` (ajuste de alcance), `shared/{bot-owner,department-reach}.ts`, tela de Grupos, ferramenta (ver “Ferramenta de grupo” abaixo), `server/index.ts` só ligação.
-- **Sala do grupo (ADR 0014, 3.1):** cada grupo tem uma sala mantida pelo servidor, lida pelos membros e responsáveis do momento; a memória dela é a camada de sala. Como hoje na sala de departamento (`ensureDepartmentDefaultGroup`, `server/default-groups.ts`): os bots da sala acompanham os do grupo; a regra “quem lê vê os dois bots” continua valendo. Quais bots entram e quando ela nasce: **pergunta P1**.
+- **Sala do grupo (ADR 0014, 3.1):** cada grupo tem uma sala mantida pelo servidor, lida pelos membros e responsáveis do momento; a memória dela é a camada de sala. Como hoje na sala de departamento (`ensureDepartmentDefaultGroup`, `server/default-groups.ts`): os bots da sala acompanham os do grupo; a regra “quem lê vê os dois bots” continua valendo. Quais bots entram e quando ela nasce: **pergunta Q853 (P1), pendente com o usuário**.
 - **Testes vermelhos, nesta ordem:** (1) dois bots do mesmo grupo se alcançam e, de grupos diferentes, seguem os três valores do ajuste (Q699), sempre pela porta única; (2) bot sem grupo segue só a regra de leitores; (3) a sala do grupo é lida por membro e responsável, e quem sai do grupo deixa de lê-la na hora, também com stream aberto; (4) quem só tem `org.manage` não lê a sala; (5) bot movido sai da sala antiga e entra na nova; (6) o coordenador alcança o grupo e os de baixo dentro da autoridade do turno (ADR 0012); (7) mudar o ajuste sem administrador presente é recusado.
 - **Aceite:** pela tela e pela conversa se escolhe o coordenador e o ajuste; o mapa de quem alcança quem muda no turno seguinte; a sala aparece a quem é do grupo e some a quem sai.
 - **Não muda:** ligações entre agentes (13-14), bots sem grupo, o DmzBot pessoal (nunca em grupo).
@@ -111,7 +111,7 @@ As operações novas de grupo (contexto na F6a2; coordenador na F5; padrões na 
 
 ### F6b — O que seguia o departamento
 
-Cada item troca a chave “nome do departamento” pelo id do grupo, sem converter dados antigos. O que desce pela árvore: **pergunta P2**.
+Cada item troca a chave “nome do departamento” pelo id do grupo, sem converter dados antigos. O que desce pela árvore: **pergunta Q854 (P2), pendente com o usuário**.
 
 | Item | Arquivos | Comportamento | Teste vermelho |
 | --- | --- | --- | --- |
@@ -166,10 +166,10 @@ Migração do `identity.db` para a v5 (aditiva); nenhum dado antigo convertido; 
 
 ## Perguntas abertas desta emenda
 
-- **P1 (F5):** quais bots entram na sala do grupo e quando ela nasce. Recomendado: os bots do próprio grupo (não os dos subgrupos); nasce ao ser aberta pela primeira vez, como a de departamento hoje; grupo sem bot não tem sala.
-- **P2 (F6b):** o que desce pela árvore. Recomendado: só a pausa (e contexto e padrões, já decididos); memória, habilidades e computador são do próprio grupo.
-- **P3 (F6b):** modelo de um grupo leva os subgrupos? Recomendado: não; só os bots diretos.
-- **P4 (F9):** “chefe de departamento” vira o coordenador do grupo, sem papel próprio? Recomendado: sim.
+- **Q853 (P1, F5), pendente:** quais bots entram na sala do grupo e quando ela nasce. Recomendado: os bots do próprio grupo (não os dos subgrupos); nasce ao ser aberta pela primeira vez, como a de departamento hoje; grupo sem bot não tem sala.
+- **Q854 (P2, F6b), pendente:** o que desce pela árvore. Recomendado: só a pausa (e contexto e padrões, já decididos); memória, habilidades e computador são do próprio grupo.
+- **Q855 (P3, F6b), pendente:** modelo de um grupo leva os subgrupos? Recomendado: não; só os bots diretos.
+- **Q856 (P4, F9), pendente:** “chefe de departamento” vira o coordenador do grupo, sem papel próprio? Recomendado: sim.
 
 ## Verificação e entrega
 
