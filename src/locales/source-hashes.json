@@ -11066,7 +11066,6 @@
       "agentLinks.open": "7047b9af7a4cd0703f857363d089bf8d411f164bf6f9377dda1b7bcfef390e69",
       "chat.notice.providerNotReleased": "28de5d86b2bb20b99b0c035feeb4e77917470b67825153905baa45dde3c86edf",
       "serverError.addresses.providerNotReleased": "28de5d86b2bb20b99b0c035feeb4e77917470b67825153905baa45dde3c86edf",
-      "serverError.addresses.mcpSignInElsewhere": "27de9793e9993c5ad402c4ba4fedbcaed13fb660d037d7fd0eeb94eb26302c72",
       "serverError.addresses.mcpNotReleased": "92596b61e6273da821ebba075d1d9e6ea6b4ab8b1eb57854d09091c804bd5851",
       "settings.addresses.provider": "2c4aed90f68a9826f821181523337dc4b77c79b0d3f4a25031ffa70c6d94a8e6",
       "settings.addresses.providerHint": "1e2186de1643fae99d495badcd94482749edc30de3b0c1204dcc9dee8807863b",
@@ -11136,7 +11135,8 @@
       "agentLinks.settings.roundsHelp": "215aa3036bfa9a2711d7419d4da8902fcefd36c8a8526687ab064ca57f9d6842",
       "agentLinks.settings.roundsError": "e19214dd174e5e1c1cab52092a1197ebb449ac916685d5ba005fd7785a409c72",
       "agentLinks.group": "6969c765fff3420c060756a8ec65dcba2f319bbba0a830433b277b402426bc89",
-      "agentLinks.standing.pausedGroup": "4725604c21615e9012e6d1926c1b11598a2b66ae5648401b677f9c977414ed5e"
+      "agentLinks.standing.pausedGroup": "4725604c21615e9012e6d1926c1b11598a2b66ae5648401b677f9c977414ed5e",
+      "serverError.addresses.mcpSignInElsewhere": "4173d6c7c5d32d8e7c0404b4fc25504cd286984fcef977d9539e19c2998783ed"
     }
   }
 }
