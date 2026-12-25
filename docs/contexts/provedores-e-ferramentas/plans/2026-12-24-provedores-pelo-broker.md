@@ -153,9 +153,9 @@ Comando de teste de cada fatia: `pnpm exec vitest run <arquivos tocados e os que
 
 - **Arquivos:** `server/index.ts` (só a ligação de uma linha; o que houver de regra vai para módulo próprio), `server/bot-box/box.ts:556` (`trustTurnBearers`), `route-permissions.ts` (logins que só o programa renova passam a `off`).
 - **Testes vermelhos:** e2e: login recusado responde `off`; token de turno vale só enquanto o turno vive. A caixa obrigatória (F6), a recusa visível (F7) e as assinaturas (F8, F9) entram na `main` juntas, com a 14-28.
-- **Ordem da junção:** um único merge na `main`. Na branch de junção entram, nesta ordem, F8, F9, F7, F10 e por último F6, que liga a caixa por padrão; assim nenhum estado intermediário da branch recusa uma assinatura que o servidor ainda não sabe guardar. Fatia que ficar “não entregue por limite do provedor” é pulada.
+- **Ordem da junção:** um único merge na `main`, de F6 a F10 e da F12 (senão a `main` ficaria com a caixa ligada e os logins que só o programa renova ainda abertos). Na branch de junção entram, nesta ordem, F8, F9, F7, F10 e F6, que liga a caixa por padrão, e a F12; assim nenhum estado intermediário da branch recusa uma assinatura que o servidor ainda não sabe guardar. Fatia que ficar “não entregue por limite do provedor” é pulada.
 - **Aceite:** os critérios da spec 1 a 5, com motor falso: login que o CLI renova responde `off`; um token de turno deixa de valer quando o turno acaba.
-- **Depende:** F4, F5 e F11 (na `main`), F2b e F6 a F10.
+- **Depende:** F4, F5 e F11 (na `main`), F2b e F6 a F10 (na mesma junção).
 - **Não muda:** permissões das demais rotas.
 - **Rodar junto:** `server/index-*.test.ts`, `server/*.e2e.test.ts`, `server/request-auth-also.test.ts`, `server/identity/route-permissions*.test.ts`, `server/bot-box/*.linux.test.ts`.
 
@@ -164,7 +164,7 @@ Comando de teste de cada fatia: `pnpm exec vitest run <arquivos tocados e os que
 - **Arquivos:** entrada pessoal (`server/routes/own-sign-in.ts`, `server/engine-homes/own-claude.ts`, `/api/instances/:id/own-auth/*`, a parte pessoal de `ClaudeSignIn`) e `server/drivers/local-inject.ts` com os que o importam, substituídos pelo endereço interno declarado.
 - **Testes vermelhos:** a rota responde como rota sem regra; um modelo local declarado responde pelo broker. Primeiro o código; os dados ficam.
 - **Aceite:** `/api/instances/:id/own-auth/*` não existe; o Ollama da empresa é usado como endereço interno declarado e liberado, e nenhum motor injeta modelo local por conta própria.
-- **Depende:** as fatias que substituem o que sai já na `main` (Q832): F4, F5 e, para a entrada pessoal de Claude e ChatGPT, F8 e F9. Se uma delas for “não entregue”, a parte pessoal que ela substituiria não sai sem nova pergunta ao usuário.
+- **Depende:** as fatias que substituem o que sai já na `main` (Q832): F4, F5 e, para a entrada pessoal de Claude e ChatGPT, F8 e F9. Se a F8 ou a F9 ficar “não entregue”, a entrada pessoal daquele motor **não sai** sem pergunta nova ao usuário: a condição da Q832 não se cumpriu.
 - **Não muda:** dados já gravados; provedores por chave.
 - **Rodar junto:** `server/routes/{own-sign-in,instances,openai-compat-endpoints}.test.ts`, `server/engine-status-reads.e2e.test.ts`, `server/sign-in-resume-antigravity.e2e.test.ts`, `server/{agents-bridge-switch,local-models-once,model-prices,provider-icon,request-auth-also}.test.ts`, `server/{delta-context,long-running-chief,runtime-roots}.e2e.test.ts`, `server/engine-homes/own-sign-ins.test.ts`, `server/drivers/{local-inject,local-inject-matrix,pi}.test.ts`.
 
