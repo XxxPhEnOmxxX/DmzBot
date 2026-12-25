@@ -1,5 +1,5 @@
 // The one door of reach (ADR 0023, item 1.4). It answers as server/host/personal-reach.ts does, over the same base rule
-// (the audiences and the department rule) and calculated paths (a person's own DmzBot, the department bridge), plus what
+// (the audiences and the rule between groups) and calculated paths (a person's own DmzBot, the department bridge), plus what
 // an active registered link adds. Every hand-off of the server goes through it.
 // Security: what only a link reaches is answered in that link's own conversation (turn.ts), which asks the link again each
 // time the work starts or reports back.

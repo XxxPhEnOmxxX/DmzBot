@@ -5,7 +5,7 @@ import type { AgentLink, LinkPolicy } from "../../shared/agent-link.ts";
 import type { BotAccessLevel } from "../../shared/bot-access.ts";
 import { createPersonalReach, type PersonalReach } from "../host/personal-reach.ts";
 import { createRoomAccess } from "../host/room-access.ts";
-import { resolveTeammate, setDepartmentWall, setUnitWall, type RosterMember } from "../peer-roster.ts";
+import { resolveTeammate, setUnitWall, type RosterMember } from "../peer-roster.ts";
 import { createUnitWall } from "../unit-wall.ts";
 import { factsOf, linkRecord, world } from "./fixtures.ts";
 import { createReach } from "./reach.ts";
@@ -61,7 +61,7 @@ const door = (turn: Turn = {}) => createReach(personal(turn), {
   now: () => 100,
 });
 
-afterEach(() => { setDepartmentWall(null); setUnitWall(null); });
+afterEach(() => { setUnitWall(null); });
 
 const thrown = (run: () => void) => { try { run(); return null; } catch (error) { return (error as Error).message; } };
 /** Everything the server asks about a hand-off, for every pair of bots in every conversation. */
@@ -103,8 +103,8 @@ describe("with no link that applies, the door answers exactly as before", () => 
     expect(answers(door(turn))).toEqual(answers(personal(turn)));
   });
 
-  it("including with departments walled off and the bridge off", () => {
-    setDepartmentWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", reach: () => "closed" });
+  it("including with groups walled off and the bridge off", () => {
+    setUnitWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", overview: () => undefined, line: () => "" });
     expect(answers(door({ bridge: false }))).toEqual(answers(personal({ bridge: false })));
   });
 });
@@ -200,7 +200,7 @@ describe("the door in a room", () => {
   it("lets a link through, apart or walled", () => {
     const link1 = link({ from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "payroll" }, grantedBy: "gina" });
     expect(problem(door({ links: [link1] }), payroll)).toBeUndefined();
-    setDepartmentWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", reach: () => "closed" });
+    setUnitWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", overview: () => undefined, line: () => "" });
     const link2 = link({ from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "stock" }, grantedBy: "gina" });
     expect(problem(door({ links: [], bridge: false }), stock)).toBe("walled");
     expect(problem(door({ links: [link2], bridge: false }), stock)).toBeUndefined();

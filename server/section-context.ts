@@ -331,7 +331,7 @@ export function sectionContextSystemPrompt(section?: string | null): string {
 
 /** The department wall's rule for this bot. Unlike the directory below it is part of what an engine process is keyed on,
  * so a warm process never keeps a rule the team has since changed. */
-export const departmentRulePrompt = (rule: string): string => (rule ? `\n\n${rule}` : "");
+export const reachRulePrompt = (rule: string): string => (rule ? `\n\n${rule}` : "");
 
 /** How many other groups the prompt names a responsible for. */
 const MAX_GROUPS_NAMED = 8;
