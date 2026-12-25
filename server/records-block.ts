@@ -125,6 +125,16 @@ export function markOutside<T extends { content?: unknown; structuredContent?: u
   };
 }
 
+/** A result of a person's own MCP server, as its gate or proxy hands it on (2026-12-13-13). A tool that declares the shape
+ * of its structured content keeps it as it came: a key of ours there would make the engine refuse the whole result. */
+export function markOwnResult<T extends Record<string, unknown>>(result: T, server: string, declaresShape: boolean): T {
+  const marked = markOutside(result, server);
+  return declaresShape && result.structuredContent !== undefined ? { ...marked, structuredContent: result.structuredContent } : marked;
+}
+
+/** What the mark adds to a result's text, to be left out of a size budget. */
+export const markLength = (source: string): number => (markOutside<{ content: unknown[] }>({ content: [] }, source).content[0] as { text: string }).text.length;
+
 /** A relayed MCP answer (JSON or an event stream) with each tool result marked as from `sources`, the apps the call
  * reached. With none, or with nothing to mark, the bytes come back as they are. */
 export function markedAnswer(bytes: Uint8Array, contentType: string, sources: readonly string[]): Uint8Array {

@@ -23,6 +23,7 @@ function setup() {
     },
     askers: (_auth, botId) => (botId === "billing" ? ASKERS : null),
     exchange: (_auth, id) => (id === "l1" ? [{ at: 1, request: "how many?" }] : null),
+    requests: (_auth, id) => (id === "l1" ? [{ at: 1, from: "Ana", state: "answered" }] : null),
     settings: (_auth, change) => { done.push(change); return true; },
   });
   const call = async (method: string, path: string, auth: RequestAuth, body: unknown = {}, type = "application/json") => {
@@ -121,6 +122,17 @@ describe("the links between agents, for the web", () => {
     expect(await call("GET", "/api/agent-links/nothing-there/exchange", ana)).toEqual(refused);
     expect(await call("GET", "/api/agent-links/l1/exchange", session("ana@example.test", { scopes: [] }))).toMatchObject({ status: 403 });
     expect(await call("POST", "/api/agent-links/l1/exchange", ana)).toMatchObject({ status: 405 });
+  });
+
+  it("gives the requests of a link to who may follow it, and refuses the rest alike", async () => {
+    const { call } = setup();
+    const ana = session("ana@example.test");
+    expect(await call("GET", "/api/agent-links/l1/requests", ana)).toEqual({ status: 200, body: { requests: [{ at: 1, from: "Ana", state: "answered" }] } });
+    const refused = await call("GET", "/api/agent-links/l2/requests", ana);
+    expect(refused).toEqual({ status: 403, body: { error: "forbidden" } });
+    expect(await call("GET", "/api/agent-links/nothing-there/requests", ana)).toEqual(refused);
+    expect(await call("GET", "/api/agent-links/l1/requests", session("ana@example.test", { scopes: [] }))).toMatchObject({ status: 403 });
+    expect(await call("POST", "/api/agent-links/l1/requests", ana)).toMatchObject({ status: 405 });
   });
 
   it("pauses, resumes and undoes where the server says the viewer may, and refuses the rest alike", async () => {
