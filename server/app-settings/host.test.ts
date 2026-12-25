@@ -568,6 +568,8 @@ describe("every other setting applies at once with Undo, Full access or not", ()
       (fx: ReturnType<typeof fixture>) => expect(fx.saved).toEqual([{ anthropic: { url: "https://proxy.example/v1" } }, { anthropic: { url: "https://api.anthropic.com" } }])],
     ["a library skill", "skills.library", { name: "notes", enabled: true }, "Turn on the library skill notes",
       (fx: ReturnType<typeof fixture>) => expect(fx.routeCalls).toEqual([{ route: "skills", method: "PATCH", path: "/api/skills-library/notes", body: { enabled: true } }, { route: "skills", method: "PATCH", path: "/api/skills-library/notes", body: { enabled: false } }])],
+    ["a library skill given to a group", "skills.library", { name: "notes", groups: ["u1"] }, "Give the library skill notes to every bot in u1",
+      (fx: ReturnType<typeof fixture>) => expect(fx.routeCalls).toEqual([{ route: "skills", method: "PATCH", path: "/api/skills-library/notes", body: { groups: ["u1"] } }, { route: "skills", method: "PATCH", path: "/api/skills-library/notes", body: { groups: [] } }])],
     ["a window preference", "general.notificationFeed", true, "Keep a feed of bot updates", (fx: ReturnType<typeof fixture>) => expect(fx.windowValues.get("general.notificationFeed")).toBe(false)],
   ])("%s applies with no card to answer, and Undo puts it back", async (_kind, id, value, subtitle, check) => {
     const fx = fixture();
