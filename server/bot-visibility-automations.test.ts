@@ -66,12 +66,6 @@ describe("what a list carries", () => {
     expect(set(GINA).routineShown(byAna())).toBe(true);
   });
 
-  // The follow-up still carries content, so it stays as it was until it answers each level (F6).
-  it("keeps the follow-up from who only answers for the group", () => {
-    expect(set(GINA).followedUp(byAna())).toBe(false);
-    expect(set(MARTA).followedUp(byAna())).toBe(true);
-  });
-
   it("a run stays its author's", () => {
     expect(set(MARTA).routineShown(byAna({ routineId: "a1" }))).toBe(false);
     expect(set({ ...MARTA, person: "p_ana" }).routineShown(byAna({ routineId: "a1" }))).toBe(true);

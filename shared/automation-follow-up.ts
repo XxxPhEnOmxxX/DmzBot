@@ -10,6 +10,14 @@ export interface FollowUpEvent {
   count: number;
 }
 
+/** A run its author's lists do not show, with what it answered. */
+export interface FollowUpResult {
+  id: string;
+  at: number;
+  status: string;
+  answer?: string;
+}
+
 export interface FollowUpPending {
   id: string;
   cls: string;

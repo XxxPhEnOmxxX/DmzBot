@@ -2,7 +2,8 @@
 // conversation, and what is acted on only to the responsible.
 import { describe, expect, it } from "vitest";
 
-import { followUpOf } from "./automation-followup.ts";
+import type { RoutineRun } from "../routines.ts";
+import { followUpCounts, followUpOf, ownResults } from "./automation-followup.ts";
 import type { WorkLine } from "./automation-log.ts";
 import type { PendingAction } from "./mandate-store.ts";
 
@@ -34,5 +35,43 @@ describe("followUpOf", () => {
 
   it("is nothing when nothing waits or was refused", () => {
     expect(followUpOf("r3", MARCOS, records)).toBeNull();
+  });
+});
+
+// Who only sees the automation in summary (2026-12-13-10 F6): the two counts and nothing else.
+describe("followUpCounts", () => {
+  it("counts what waits and every refusal, and says no more", () => {
+    expect(followUpCounts("r1", records)).toEqual({ waiting: 1, refused: 4 });
+  });
+});
+
+// The results its author can't open (Q758).
+describe("ownResults", () => {
+  const run = (id: string, more: Partial<RoutineRun> = {}): RoutineRun => ({
+    id, routineId: "r1", routineName: "Digest", createdBy: MARCOS, target: "bot", botId: "bot", runOn: "computer",
+    scheduledFor: 1_000, status: "completed", manual: false, output: `answer ${id}`, createdAt: 1_000, ...more,
+  });
+  const unseen = () => false;
+
+  it("gives the newest first, up to the page size, and only the ones the lists do not show", () => {
+    const runs = [run("a"), run("b", { scheduledFor: 3_000, finishedAt: 4_000 }), run("seen", { scheduledFor: 9_000 }), run("c", { scheduledFor: 2_000 }), run("other", { routineId: "r2" })];
+    const out = ownResults("r1", MARCOS, runs, (one) => one.id === "seen", 2, 100);
+    expect(out).toEqual([{ id: "b", at: 4_000, status: "completed", answer: "answer b" }, { id: "c", at: 2_000, status: "completed", answer: "answer c" }]);
+  });
+
+  it("leaves out what ran for the author before someone took it over", () => {
+    expect(ownResults("r1", ANA, [run("before")], unseen, 20, 100)).toEqual([]);
+  });
+
+  it("never carries an error, or what a run that did not finish had said", () => {
+    const out = ownResults("r1", MARCOS, [run("f", { status: "failed", output: "half an answer", error: "ENGINE-ERROR", attention: "ASKING" })], unseen, 20, 100);
+    expect(out).toEqual([{ id: "f", at: 1_000, status: "failed" }]);
+  });
+
+  it("masks a secret the answer repeats, and cuts it to size", () => {
+    const secret = `sk-ant-api03-${"Z".repeat(60)}`;
+    const [one] = ownResults("r1", MARCOS, [run("s", { output: `the key is ${secret}` })], unseen, 20, 100);
+    expect(one!.answer).not.toContain("ZZZZZZ");
+    expect(ownResults("r1", MARCOS, [run("long", { output: "x".repeat(500) })], unseen, 20, 100)[0]!.answer).toHaveLength(100);
   });
 });
