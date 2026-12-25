@@ -63,6 +63,17 @@ describe("a command server behind the gate with the door", () => {
     expect((await c.request("tools/list")).result.tools).toEqual([{ name: "send_email", inputSchema: { type: "object" } }]);
     expect(await c.call("send_email")).toEqual({ content: [{ type: "text", text: "ran send_email door=0" }] });
     expect(await c.call("pay_invoice")).toEqual({ content: [{ type: "text", text: "Not done: DOOR-NO" }], isError: true });
+    // What the server hands over outside a tool call is told to the door as a read, and is never held back by it.
+    d.asked.length = 0;
+    expect((await c.request("resources/read", { uri: "crm://notes" })).result).toBeDefined();
+    expect((await c.request("prompts/get", { name: "pay" })).result).toBeDefined();
+    expect(d.asked.map((one: any) => one.body)).toEqual([
+      { server: "crm", tool: "resources/read", arguments: {}, readOnlyHint: true },
+      { server: "crm", tool: "prompts/get", arguments: {}, readOnlyHint: true },
+    ]);
+    d.asked.length = 0;
+    await c.call("send_email");
+    await c.call("pay_invoice");
     expect(d.asked).toEqual([
       { authorization: "Bearer turn-token", path: "/api/internal/mcp-call", body: { server: "crm", tool: "send_email", arguments: { to: "x" } } },
       { authorization: "Bearer turn-token", path: "/api/internal/mcp-call", body: { server: "crm", tool: "pay_invoice", arguments: { to: "x" } } },
@@ -83,5 +94,8 @@ describe("a URL server behind the proxy with the door", () => {
     expect((await c.call("send_email")).isError).not.toBe(true);
     expect(await c.call("pay_invoice")).toEqual({ content: [{ type: "text", text: "Not done: DOOR-NO" }], isError: true });
     expect(http.calls).toHaveLength(1);
+    d.asked.length = 0;
+    await c.request("resources/read", { uri: "crm://notes" });
+    expect(d.asked.map((one: any) => one.body.tool)).toEqual(["resources/read"]);
   });
 });
