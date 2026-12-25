@@ -6,6 +6,8 @@ import { createInterface } from "node:readline";
 import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { workflowSchema } from "../shared/skill-burger/format.ts";
+import { saveWorkflowSkill } from "./skill-burger/store.ts";
 import { COMPANY_APPS } from "./testing/company-apps.ts";
 import { startFakeConnectedApps } from "./testing/fake-connected-apps.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
@@ -222,4 +224,32 @@ it("marks the conversation a script woke after it fetched, and not the one woken
     expect([f.marks()[fetched] ?? [], f.marks()[counted] ?? []]).toEqual([["script"], []]);
   } finally { await f.session.close(); }
 }, 180_000);
+
+// A Skill Burger's steps reach the app and the browser from the server, as the turn that asked for the run (Q882).
+it("marks the conversation whose Skill Burger read an app, and the one whose Skill Burger opened a page", async () => {
+  const apps = await startFakeConnectedApps();
+  // A real Chrome tries an address that resolves nowhere, so nothing leaves this computer; where tests run as root it needs its sandbox off, as the other browser tests do.
+  const session = await launchVerificationServer({ ...process.env, ...apps.env, ...COMPANY_APPS, DMZ_BROWSER_SANDBOX: "0" }, undefined, undefined, undefined, { scripted: true });
+  try {
+    const bot = (await session.api!("POST", "/api/bots", { name: "Paul" })).body.bot;
+    await session.api!("PATCH", `/api/bots/${bot.id}`, { composio: true, connectorTools: { gmail: { tools: "*" } }, connectorScopes: { apps: { gmail: "read" } } });
+    const ran = async (name: string, step: Record<string, unknown>, expectError = false) => {
+      const saved = saveWorkflowSkill({ workflow: workflowSchema.parse({ version: 1, summary: name, args: {}, steps: [{ id: "s1", label: name, ...step }] }), botIds: [bot.id], origin: bot.id, name, root: join(session.info.dataDir, "skills-library") });
+      expect(saved).not.toHaveProperty("error");
+      writeFileSync(join(session.info.dataDir, "room-plan.json"), JSON.stringify({ [bot.id]: { steps: [{ tool: "run_workflow", arguments: { name }, expectError }], reply: "Ran", timeoutMs: 150_000 } }));
+      const threadId = (await session.api!("POST", `/api/bots/${bot.id}/tasks`, {})).body.task.threadId as string;
+      const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
+      await cli("send", "--bot", bot.id, "--task", threadId, "--text", `Run ${name}`);
+      expect((await cli("wait", "--bot", bot.id, "--task", threadId, "--timeout", "180")).status).toBe("settled");
+      const file = join(session.info.dataDir, "turn-taint.json");
+      const threads = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).threads as Record<string, Array<{ kind: string }>> : {};
+      return (threads[threadId] ?? []).map((source) => source.kind);
+    };
+    expect(await ran("read-the-mail", { kind: "app", app: "gmail", tool: "GMAIL_FETCH_EMAILS", args: {} })).toEqual(["connector"]);
+    expect(await ran("open-a-page", { kind: "browser", action: "open", url: "http://example.invalid/" }, true)).toEqual(["browser"]);
+  } finally {
+    await session.close();
+    await apps.close();
+  }
+}, 420_000);
 
