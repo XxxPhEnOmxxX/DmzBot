@@ -147,7 +147,10 @@ const usageFrom = (usage: CompletionJson["usage"]): Usage | null => {
 const completionUsage = (json: CompletionJson) => json.usage ?? json.x_groq?.usage;
 
 /** The server a call runs on, from the name its grant knows it by (mcp__<server>__<tool>). */
-const mcpServerOf = (permissionTool?: string): { mcpServer?: string } => {
+/** Behind the door (mcp-door.ts) nothing is said: the door marks the conversation once it has judged the call, and a mark
+ * made as the call starts would hold the very call that first reads. */
+const mcpServerOf = (permissionTool: string | undefined, door: unknown): { mcpServer?: string } => {
+  if (door) return {};
   const server = /^mcp__(.+?)__/.exec(permissionTool ?? "")?.[1];
   return server ? { mcpServer: server } : {};
 };
@@ -809,7 +812,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
             isFullAccess: () => (turn.approvalModeNow?.() ?? turn.approvalMode) === "full",
             isFloored: (shown, summary) => Boolean(approval.floored({ full: (turn.approvalModeNow?.() ?? turn.approvalMode) === "full", threadId: turn.threadId, botId: turn.botId, shown, summary })),
             isRepeatRefused: (name, rawArgs) => Boolean(repeats?.refuses(name, rawArgs)),
-            onStart: (item) => emit({ ...base(turn.threadId, turnId), type: "item.started", itemType: "tool", itemId: item.call.id, title: item.title, ...mcpServerOf(item.permissionTool), ...(item.inputPreview ? { input: item.inputPreview } : {}) }),
+            onStart: (item) => emit({ ...base(turn.threadId, turnId), type: "item.started", itemType: "tool", itemId: item.call.id, title: item.title, ...mcpServerOf(item.permissionTool, turn.integrations?.mcpDoor), ...(item.inputPreview ? { input: item.inputPreview } : {}) }),
             onImages: normalizeImages,
             onComplete: (item, result, fatal) => recordOutcome(item.call, item.title, result, false, false, fatal),
           }, async (call) => {
@@ -847,7 +850,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
                   ? await approval.askWithSource(shown.permissionTool ?? shown.title, shownPreview ?? "This tool has no arguments.", shown.grant) : undefined;
                 const allowed = !floored && (full || !shown.ask || asked?.allowed === true);
                 abort.signal.throwIfAborted();
-                emit({ ...base(turn.threadId, turnId), type: "item.started", itemType: "tool", itemId: call.id, title: shown.title, ...mcpServerOf(shown.permissionTool), ...(shownPreview ? { input: shownPreview } : {}) });
+                emit({ ...base(turn.threadId, turnId), type: "item.started", itemType: "tool", itemId: call.id, title: shown.title, ...mcpServerOf(shown.permissionTool, turn.integrations?.mcpDoor), ...(shownPreview ? { input: shownPreview } : {}) });
                 started = true;
                 if (allowed) {
                   result = normalizeImages(await activeTools.execute(call.function.name, args, abort.signal));

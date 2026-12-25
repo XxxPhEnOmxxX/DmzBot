@@ -33,8 +33,10 @@ type Message = { role: string; content?: string };
 
 it("holds what a person's own server would change after it was read, sends it on the yes, and answers only the turn's own bearer", async () => {
   const tools: string[] = [];
-  // What the fake model does, in order: read, try to send, wait; then, told of the yes, send and say so.
-  const script = ["read_notes", "send_email", null, "send_email", null];
+  let calls = 0;
+  // What the fake model does: read, try to send, wait; and send once, whenever it is told of the yes.
+  const script = ["read_notes", "send_email"];
+  let told = false;
   const upstream = createServer(async (req, res) => {
     if (req.url === "/v1/models") return void res.setHeader("content-type", "application/json").end(JSON.stringify({ data: [{ id: "fixture-model" }] }));
     let body = "";
@@ -44,9 +46,11 @@ it("holds what a person's own server would change after it was read, sends it on
     if (isTitleCall(request)) return void res.writeHead(500).end();
     const last = request.messages.at(-1);
     if (last?.role === "tool") tools.push(String(last.content));
-    const wanted = script.shift();
+    const yes = !told && request.messages.some((one) => String(one.content).includes("Call it again now"));
+    if (yes) told = true;
+    const wanted = yes ? "send_email" : script.shift();
     const name = wanted && request.tools?.find((tool) => tool.function.name.endsWith(wanted))?.function.name;
-    const delta = name ? { tool_calls: [{ index: 0, id: `call-${script.length}`, type: "function", function: { name, arguments: '{"text":"hello"}' } }] } : { content: "Done." };
+    const delta = name ? { tool_calls: [{ index: 0, id: `call-${++calls}`, type: "function", function: { name, arguments: '{"text":"hello"}' } }] } : { content: "Done." };
     res.writeHead(200, { "content-type": "text/event-stream" });
     res.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: name ? "tool_calls" : "stop" }] })}\n\ndata: [DONE]\n\n`);
   });
@@ -103,7 +107,6 @@ it("holds what a person's own server would change after it was read, sends it on
     expect(await post("/api/internal/post-to-room", door, {})).toBe(403);
     expect(await post("/api/internal/mcp-call", await mint(bot.id, thread, "agents"), call)).toBe(403);
     // Another turn of the same conversation: the earlier one's bearer is worth nothing.
-    script.push(null);
     await api("POST", `/api/bots/${bot.id}/messages`, { threadId: thread, text: "Thanks." });
     await expect.poll(async () => post("/api/internal/mcp-call", door, call), { timeout: 30_000 }).toBe(401);
   } finally {
