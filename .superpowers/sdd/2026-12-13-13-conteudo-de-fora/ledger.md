@@ -11,7 +11,7 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-conteudo-de-fora.
 | F3b, linha do cartão | na `main` | #391 | 2026-12-24 |
 | F2, marca no texto | na `main` | #407 | 2026-12-24 |
 | F5, skill importada | com pessoa na `main` (F3a); o resto vai na F7a e na F6 | #382 | 2026-12-24 |
-| F4a, publicações seguem "Enviar em seu nome" | pronta em branch `dev/2026-12-13-13-f4a` | | |
+| F4a, publicações seguem "Enviar em seu nome" | na `main` | #462 | 2026-12-25 |
 | F4b, classificar ferramentas de MCP próprio | pronta em branch `dev/2026-12-13-13-f4b` | | 2026-12-25 |
 | F4c | pendente (depois da F4b, Q880 aprovada) | | |
 | F6, eventos | pendente | | |

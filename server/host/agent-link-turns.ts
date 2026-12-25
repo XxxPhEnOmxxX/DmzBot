@@ -21,10 +21,12 @@ export interface LinkTurnsHostDeps {
   log: LinkTurnsDeps["log"];
   markOutside?: LinkTurnsDeps["markOutside"];
   appHeld?: LinkFactsDeps["appHeld"];
+  manages: LinkFactsDeps["manages"];
+  org: LinkFactsDeps["org"];
 }
 
 export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurns {
-  const facts = linkFacts({ people: deps.people, bot: (id) => deps.store.bot(id), appHeld: deps.appHeld });
+  const facts = linkFacts({ people: deps.people, bot: (id) => deps.store.bot(id), manages: deps.manages, org: deps.org, appHeld: deps.appHeld });
   return createLinkTurns({
     tasks: (botId) => deps.store.tasks(botId),
     taskOf: (threadId) => {
