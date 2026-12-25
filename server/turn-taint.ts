@@ -111,11 +111,12 @@ export function createTurnTaint({ file, onRead }: { file: string; /** Each read,
   return {
     inherit,
     markRead: read,
-    /** A turn mounts MCP servers of the person's own. An engine that doesn't say which server a call ran on can't mark at
-     * the call, so mounting marks. */
+    /** A turn mounts MCP servers of the person's own. Behind the door (`behindDoor`) each call, resource and request of
+     * the server marks there. With no door, an engine that doesn't say which server a call ran on can't mark at the
+     * call, so mounting marks. */
     mcpMounted(threadId: string, servers: readonly string[], engineNamesCalls: boolean | undefined, behindDoor?: boolean): void {
       if (behindDoor) guarded.set(threadId, new Set(servers)); else guarded.delete(threadId);
-      if (engineNamesCalls) return;
+      if (engineNamesCalls || behindDoor) return;
       for (const name of servers) add(threadId, [{ kind: "mcp", name }]);
     },
     /** An outside event's run is itself outside content: a webhook, an app event, a channel, an outside agent. */
