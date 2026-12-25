@@ -273,6 +273,19 @@ describe("a turn with nobody there that the mandate does not speak for", () => {
   });
 });
 
+describe("a request that arrives over a link between agents", () => {
+  it("neither makes nor renews a public link, whatever the mandate of anyone says", async () => {
+    const f = setup();
+    f.give(granting());
+    await f.call();
+    f.mandates().registerLinkSource((turn) => (turn.threadId === "linked" ? { kind: "link", id: "l1" } : undefined));
+    write("status", "<p>v2</p>");
+    expect((await f.call({ threadId: "linked" })).status).toBe(403);
+    expect((await f.call({ threadId: "linked", public: false })).status).toBe(200);
+    expect(f.shown()).toBe("<p>v1</p>");
+  });
+});
+
 describe("who may put a page in a mandate", () => {
   it("is the responsible alone, with the permission to publish, and never the automation itself", () => {
     const f = setup();
