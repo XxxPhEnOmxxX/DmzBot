@@ -530,7 +530,7 @@ import { createBotFrames, takesFrame, type BotFrameForm } from "./host/bot-frame
 // Keep these two last, so loading the route table leaves module start-up order as is.
 import { gzipTunnelReplies, json, onJsonBody, parsedBodyOf, readBody } from "./harness/http.ts";
 
-import { PASS, ROUTES, dispatchRoutes } from "./routes/table.ts"; import { createSecretCards } from "./host/secret-cards.ts"; import { createInternalCredentialRequestRoutes, createSecretCardRoutes } from "./routes/secret-cards.ts"; import { createPublishedPages } from "./pages/service.ts"; import { browserPerson, createPublicLinkHost } from "./routes/public-links.ts"; import { createPageLinkTool } from "./host/page-link-tool.ts"; import { createInternalToolRoutes } from "./routes/internal-tools.ts"; import { readsExactCaps } from "./routes/bot-usage.ts"; import { createHelperSuggestionRoutes } from "./routes/helper-suggestion.ts"; import { createXConnectorRoutes } from "./routes/x-connector.ts"; import { createRestartHold } from "./restart-hold.ts"; import { installConfigReloadSignal } from "./config-reload.ts";
+import { PASS, ROUTES, dispatchRoutes } from "./routes/table.ts"; import { routeOf } from "./request-context.ts"; import { createSecretCards } from "./host/secret-cards.ts"; import { createInternalCredentialRequestRoutes, createSecretCardRoutes } from "./routes/secret-cards.ts"; import { createPublishedPages } from "./pages/service.ts"; import { browserPerson, createPublicLinkHost } from "./routes/public-links.ts"; import { createPageLinkTool } from "./host/page-link-tool.ts"; import { createInternalToolRoutes } from "./routes/internal-tools.ts"; import { readsExactCaps } from "./routes/bot-usage.ts"; import { createHelperSuggestionRoutes } from "./routes/helper-suggestion.ts"; import { createXConnectorRoutes } from "./routes/x-connector.ts"; import { createRestartHold } from "./restart-hold.ts"; import { installConfigReloadSignal } from "./config-reload.ts";
 import { createBotPresetRoutes } from "./routes/bot-presets.ts"; import { createWorkspaceBannerRoutes, workspaceBannerStore, workspaceBannerSummary } from "./routes/workspace-banner.ts";
 import { createBotMemoryRoutes } from "./routes/bot-memory.ts"; import { createMemoryHistoryRoutes } from "./routes/memory-history.ts"; import { createBotLibraryRoutes } from "./routes/bot-library.ts";
 import { createCalendarCallRoutes } from "./routes/calendar-calls.ts"; import { createCallReaders } from "./host/call-readers.ts";
@@ -988,7 +988,7 @@ function beginAdminAudit(req: IncomingMessage, res: ServerResponse, method: stri
     try {
       for (const row of adminAuditRows(plan, req, path, before, answered)) appendAdminAction(DATA_DIR, { ...row, actor });
     } catch (error) {
-      console.warn(`admin activity: could not record ${method} ${path}: ${error instanceof Error ? error.message : String(error)}`);
+      console.warn(`admin activity: could not record ${method} ${routeOf(path)}: ${error instanceof Error ? error.message : String(error)}`);
     }
   });
 }
@@ -6824,7 +6824,7 @@ async function beginTurn(
         // Volatile, so a teammate starting or finishing never changes the stable half.
         teamAvailabilityPart(coordinationPrompt ? sectionPeers : []),
         { id: "recent", label: "Recent work", text: recentWorkPrompt(recentWork(recentWorkSources(bot), bot, { userName: cfg.profile?.name?.trim() || "User", currentThreadId: threadId, ...recentWorkFilter(threadId) })) },
-        { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(teamHost.layer(bot.id, threadId), memoryOpts) }, { id: "memory", label: "Memory", text: memoryNotesPrompt(teamHost.layer(bot.id, threadId), memoryOpts) + threadNotesPrompt(threadNotesHome(bot.id, threadId) ?? bot.id, threadId, { ...memoryOpts, enabled: memoryOpts.enabled !== false && threadNotesHome(bot.id, threadId) !== null, scoped: threadScoped(bot.id, threadId), consult: isConsultThread(store.taskByThread(bot.id, threadId)) }) + teamHost.sharedNotesPrompt(bot.id, threadId) + memoryFolderNotice({ writable: memoryPolicy.folder(bot.id, threadId), boxOn: botBox.enabled(), ...memoryOpts }) },
+        { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(teamHost.layer(bot.id, threadId), memoryOpts) }, { id: "memory", label: "Memory", text: memoryNotesPrompt(teamHost.layer(bot.id, threadId), { ...memoryOpts, ...linkTurns.memoryNotesOptions(threadId) }) + linkTurns.ownerMemory(bot.id, threadId, memoryOpts.enabled) + threadNotesPrompt(threadNotesHome(bot.id, threadId) ?? bot.id, threadId, { ...memoryOpts, enabled: memoryOpts.enabled !== false && threadNotesHome(bot.id, threadId) !== null, scoped: threadScoped(bot.id, threadId), consult: isConsultThread(store.taskByThread(bot.id, threadId)) }) + teamHost.sharedNotesPrompt(bot.id, threadId) + memoryFolderNotice({ writable: memoryPolicy.folder(bot.id, threadId), boxOn: botBox.enabled(), ...memoryOpts }) },
         // liveBot predates awaited setup work; an assignment PUT in that window must still reach this prompt.
         { id: "skills", label: "Skills index", text: can.skillsIndex(Boolean(privateWorkspace), Boolean(integrations.agents),
           (opensFiles) => skillsHost.skillsIndex(store.bot(bot.id) ?? bot, threadId, instance, cwd ?? null, undefined, opensFiles)) },

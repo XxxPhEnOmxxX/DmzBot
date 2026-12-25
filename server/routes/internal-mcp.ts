@@ -239,7 +239,7 @@ async function list(deps: Deps): Promise<Outcome> {
   const apps = await deps.share?.apps() ?? [];
   say(deps, { action: "list" }, ["server.mcp.listed"]);
   const listed = apps.length ? `\nApps of the company:\n${JSON.stringify(apps)}` : "";
-  return { status: 200, text: `MCP servers you can see (${rows.length}):\n${JSON.stringify(rows)}${listed}` };
+  return { status: 200, text: `MCP servers you can see (${rows.length}):\n${JSON.stringify(rows)}${listed}${deps.share?.groupsHint() ?? ""}` };
 }
 
 async function add(deps: Deps, name: string, fields: Record<string, unknown>, signal: AbortSignal, computer?: string): Promise<Outcome> {
