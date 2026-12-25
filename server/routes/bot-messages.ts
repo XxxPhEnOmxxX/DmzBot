@@ -56,6 +56,12 @@ type CardAnswer = { botId: string; botName?: string; threadId: string; requestId
 
 type Behavior = "allow" | "deny" | "answer";
 
+/** What an MCP card asks of whoever answers it (host/mcp-requests.ts). */
+const mcpCardAnswerer = (auth: RequestAuth) => ({
+  manages: may(auth, "connectors.manage"), network: may(auth, "agents.network"),
+  ...(auth.kind === "session" && !auth.session.token ? { browser: true, person: auth.session.userId } : {}),
+});
+
 export interface BotMessageRouteDeps {
   store: Pick<Store,
     | "activeLeaf" | "activePath" | "appendMessage" | "bot" | "botByThread" | "bots" | "groupByThread" | "messagesFor"
@@ -596,7 +602,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       }
       return await answeringCardAs(auth, bot.threadId, String(body.requestId), async () => {
         if (resolveAndSendTrust(res, bot.threadId, String(body.requestId), behavior)) return;
-        const answer = { botId: bot.id, threadId: bot.threadId, requestId: String(body.requestId), behavior, manages: may(auth, "connectors.manage") };
+        const answer = { botId: bot.id, threadId: bot.threadId, requestId: String(body.requestId), behavior, ...mcpCardAnswerer(auth) };
         if (await resolveAndSendTeamSetup(res, answer, teamReview(auth))) return;
         if (await resolveAndSendMcp(res, answer)) return;
         const groups = await answerOrgCard?.({ ...answer, auth });
@@ -719,7 +725,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         if (mcpCard) {
           const mcpBotId = mcpCard.from?.botId ?? store.botByThread(threadId)?.id;
           if (!mcpBotId) return json(res, 400, { error: "This MCP server card has no valid owner" });
-          if (await resolveAndSendMcp(res, { botId: mcpBotId, threadId, requestId, behavior, manages: may(auth, "connectors.manage") })) return;
+          if (await resolveAndSendMcp(res, { botId: mcpBotId, threadId, requestId, behavior, ...mcpCardAnswerer(auth) })) return;
         }
         const profileCard = store.messagesFor(threadId).find(
           (message) => message.card?.requestId === requestId && message.card.profileRequest,
