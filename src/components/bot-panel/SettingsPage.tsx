@@ -17,7 +17,7 @@ import type { ApprovalMode } from "../../../shared/approval-mode";
 import { BOT_PROFILE_LIMITS } from "../../../shared/bot-profile";
 import { REPLY_STYLES, type ReplyStyle } from "../../../shared/reply-style";
 import { useBotLinks } from "../agent-links/AgentLinks";
-import { botConfirmProps } from "../ArchivedBotsPanel";
+import { botConfirmProps, useTablesGo } from "../ArchivedBotsPanel";
 import { ApprovalChip, simpleApprovalLabel } from "../ComposerPlusMenu";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { DefaultBotHideNavRow } from "../DefaultBotControls";
@@ -364,10 +364,10 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
 }
 
 function ManageConfirm({ bot, kind, actions }: { bot: Bot; kind: NonNullable<BotActions["confirm"]>; actions: BotActions }) {
-  const bots = useStoreSelector((s) => s.bots);
+  const bots = useStoreSelector((s) => s.bots), tables = useTablesGo();
   return (
     <ConfirmDialog
-      {...botConfirmProps({ kind, bot }, bots, { archive: actions.confirmed, remove: actions.confirmed, archiveInstead: actions.archiveInstead })}
+      {...botConfirmProps({ kind, bot }, bots, { archive: actions.confirmed, remove: actions.confirmed, archiveInstead: actions.archiveInstead }, tables)}
       onCancel={actions.cancelConfirm}
     />
   );

@@ -3,7 +3,7 @@
 import { canonicalToolkitSlug } from "./composio-project.ts";
 import type { ResourceGrants } from "./identity/resource-grants.ts";
 import { parseStoredMcpServer } from "./mcp-registry.ts";
-import { appResource, botTarget, mcpResource, type GrantTarget, type ResourceGrant, type ResourceKey } from "../shared/resource-grants.ts";
+import { appResource, botTarget, groupTarget, mcpResource, type GrantTarget, type ResourceGrant, type ResourceKey } from "../shared/resource-grants.ts";
 
 export interface ResourceReleaseDeps {
   grants: Pick<ResourceGrants, "list" | "setTargets" | "granted">;
@@ -21,12 +21,16 @@ export interface ResourceReleaseDeps {
 export interface ReleaseState {
   all: boolean;
   bots: string[];
+  /** The groups it is released to; absent when none. */
+  groups?: string[];
 }
 
-export const releaseStateOf = (rows: readonly ResourceGrant[]): ReleaseState => ({
-  all: rows.some((row) => row.target === "all"),
-  bots: rows.flatMap((row) => (row.target === "all" ? [] : [row.target.slice("bot:".length)])),
-});
+const idsOf = (rows: readonly ResourceGrant[], kind: "bot:" | "group:") => rows.flatMap((row) => (row.target.startsWith(kind) ? [row.target.slice(kind.length)] : []));
+
+export const releaseStateOf = (rows: readonly ResourceGrant[]): ReleaseState => {
+  const groups = idsOf(rows, "group:");
+  return { all: rows.some((row) => row.target === "all"), bots: idsOf(rows, "bot:"), ...(groups.length ? { groups } : {}) };
+};
 
 export function createResourceRelease(deps: ResourceReleaseDeps) {
   const servers = () => Object.entries(deps.mcpServers()).flatMap(([name, raw]) => {
@@ -48,13 +52,15 @@ export function createResourceRelease(deps: ResourceReleaseDeps) {
       if (kind === "mcp") return servers().some((each) => each.name === name && !each.server.bot) ? mcpResource(name) : null;
       return (await companyApps()).includes(canonicalToolkitSlug(name)) ? appResource(canonicalToolkitSlug(name)) : null;
     },
-    /** Makes `bots` ("all", or ids) the ones that have it. `takesEffect`: only when some bot lost it. */
-    set(resource: ResourceKey, bots: "all" | readonly string[], actor: string): ReleaseState & { takesEffect?: "now" | "next-turn" } {
-      const targets: GrantTarget[] = bots === "all" ? ["all"] : [...new Set(bots)].map(botTarget);
+    /** Makes `bots` ("all", or ids) and `groups` the ones that have it; with no `groups` named, the groups stay.
+     * `takesEffect`: only when some bot or group lost it. */
+    set(resource: ResourceKey, bots: "all" | readonly string[], actor: string, groups?: readonly string[]): ReleaseState & { takesEffect?: "now" | "next-turn" } {
       const before = state(resource);
+      const targets: GrantTarget[] = bots === "all" ? ["all"]
+        : [...[...new Set(bots)].map(botTarget), ...[...new Set(groups ?? before.groups)].map(groupTarget)];
       deps.grants.setTargets(resource, targets, actor, { botName: (id) => deps.bot(id)?.name });
       const after = state(resource);
-      const withdrew = !after.all && (before.all || before.bots.some((id) => !after.bots.includes(id)));
+      const withdrew = !after.all && (before.all || before.bots.some((id) => !after.bots.includes(id)) || Boolean(before.groups?.some((id) => !after.groups?.includes(id))));
       // An app's calls are checked one by one on their way out, so the withdrawal is at once.
       return { ...after, ...(withdrew ? { takesEffect: resource.startsWith("mcp:") ? deps.cutTakesEffect(resource.slice("mcp:".length)) : "now" as const } : {}) };
     },

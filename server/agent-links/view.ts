@@ -4,7 +4,7 @@
 // name of a refused tool go only to who granted the link, who reads that conversation anyway.
 import type { AgentLink, LinkEnd, LinkPolicy } from "../../shared/agent-link.ts";
 import type { LinkView, LinkViewEnd, LinkWebAction, OutsideEntry } from "../../shared/agent-link-view.ts";
-import { appsReleased } from "./apps.ts";
+import { usesReleased } from "./apps.ts";
 import { controls, grants, linkStatus, type LinkFacts } from "./policy.ts";
 
 export interface LinkViewDeps {
@@ -54,7 +54,7 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
     const actions = webActions(link, viewer, facts);
     return [{
       id: link.id, from, to: endOf(link.to), side: party ? "mine" as const : "network" as const,
-      can: link.can, reads: appsReleased(link.released), rounds: link.maxRounds ?? deps.rounds, expiresAt: link.expiresAt,
+      can: link.can, reads: usesReleased(link.released), rounds: link.maxRounds ?? deps.rounds, expiresAt: link.expiresAt,
       standing: linkStatus(link, facts, deps.policy, deps.now),
       ...(conversation?.lastAt === undefined ? {} : { lastUsedAt: conversation.lastAt }),
       ...(refused ? { refusals: { count: refused.count, lastAt: refused.lastAt, ...(granted && refused.tool ? { tool: refused.tool } : {}) } } : {}),

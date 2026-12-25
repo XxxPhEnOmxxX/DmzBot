@@ -6,6 +6,9 @@ import type { Automation } from "@/lib/automations";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
 
+/** Paused for want of authority; "awaiting-author" is a restored one, which has its own words. */
+export const AUTHORITY_PAUSES: ReadonlySet<string> = new Set(["no-author", "author-inactive", "author-lacks-permission", "author-lacks-access"]);
+
 const PATH: Record<Automation["kind"], string> = { schedule: "routines", webhook: "webhooks", app: "app-triggers" };
 
 export function TakeButton({ automation, label, onTaken }: { automation: Pick<Automation, "id" | "kind" | "name">; label: string; onTaken: () => void }) {

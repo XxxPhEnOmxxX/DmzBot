@@ -54,7 +54,7 @@ export function standingWords({ standing }: LinkView): string {
   return t(standing.status === "expired" ? "agentLinks.standing.expired" : "agentLinks.standing.active");
 }
 
-const APPS: Record<string, LocaleKey> = { googlecalendar: "agentLinks.app.googlecalendar", gmail: "agentLinks.app.gmail" };
+const APPS: Record<string, LocaleKey> = { googlecalendar: "agentLinks.app.googlecalendar", gmail: "agentLinks.app.gmail", memory: "agentLinks.app.memory" };
 
 /** What the link lets and what happened on it, one line. */
 export function linkFactsLine(link: LinkView): string {

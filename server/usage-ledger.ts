@@ -48,6 +48,9 @@ export interface UsageRow {
   trigger: UsageTrigger;
   /** The bot's department when the row was booked. */
   section?: string;
+  /** The bot's group when the row was booked, in place of the department. */
+  unit?: string;
+  unitName?: string;
   /** Trace fields, on rows booked since traces were recorded: older rows have none and show as untimed. */
   turnId?: string;
   startedAt?: string;
@@ -402,7 +405,7 @@ export function usageGroupOf(row: UsageRow, groupBy: UsageGroupBy): { key: strin
         ? { key: triggerKey(row.trigger), label: row.trigger.label ?? row.trigger.routineId ?? "unknown" }
         : { key: "manual", label: "Not from a routine" };
     case "department":
-      return { key: `department:${row.section ?? ""}`, label: row.section ?? "" };
+      return row.unit ? { key: `unit:${row.unit}`, label: row.unitName ?? row.unit } : { key: `department:${row.section ?? ""}`, label: row.section ?? "" };
 
     default:
       return { key: `engine:${row.driverKind}`, label: row.driverKind };
@@ -531,7 +534,7 @@ export function usageCsv(rows: UsageRow[], prices: PriceList | null = null): str
       costSourceOf(row),
       ...(prices ? [billableFor(row, prices)] : []),
       row.threadId,
-      row.section ?? "",
+      row.unitName ?? row.section ?? "",
       personOf(row.trigger) ?? "",
     ].map(csvCell).join(","));
   }

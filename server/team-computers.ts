@@ -8,18 +8,23 @@ export const teamComputerCreate = z.object({
   acknowledgeCost: z.literal(true),
   requestId: z.string().uuid(),
 }).strict();
+/** To a department (null unassigns) or to a group, never both. */
 export const teamComputerAssignment = z.object({
-  section: z.string().trim().max(60).nullable(),
+  section: z.string().trim().max(60).nullable().optional(),
+  unit: z.string().min(1).max(64).optional(),
   acknowledgeSharedAccess: z.literal(true),
-}).strict();
+}).strict().refine((value) => (value.section === undefined) !== (value.unit === undefined));
 const entrySchema = z.object({
   id: z.string().uuid(), name: teamComputerCreate.shape.name,
-  section: z.string().trim().max(60).nullable(), createdAt: z.number().finite().nonnegative(),
+  section: z.string().trim().max(60).nullable(), unit: z.string().min(1).max(64).optional(), createdAt: z.number().finite().nonnegative(),
   problem: z.string().max(500).optional(),
 }).strict();
 const fileSchema = z.object({ version: z.literal(1), environmentId: z.string().uuid(), computers: z.array(entrySchema).max(100) }).strict();
 export type TeamComputerRecord = z.infer<typeof entrySchema>;
 export const teamComputerOwner = (id: string): string => `computer_${id}`;
+/** Whether this bot belongs to whom the computer is assigned: a bot in a group to its group's, never to a department's. */
+export const belongsToComputer = (bot: { section?: string; unitId?: string }, computer: { section: string | null; unit?: string }): boolean =>
+  computer.unit !== undefined ? bot.unitId === computer.unit : computer.section !== null && !bot.unitId && (bot.section?.trim() || "") === computer.section;
 const failure = (message: string, status = 409) => Object.assign(new Error(message), { status });
 
 /** Persist identity before any provider call, so a retried create keeps its Boat journal key; invalid restored state is never reset. */
@@ -39,7 +44,8 @@ export class TeamComputers {
       if (saved.environmentId !== environmentId) throw new Error("registry belongs to another workspace; its computers were not transferred");
       if (new Set(saved.computers.map(entry => entry.id)).size !== saved.computers.length) throw new Error("duplicate computer identity");
       const sections = saved.computers.flatMap(entry => entry.section === null ? [] : [entry.section]);
-      if (new Set(sections).size !== sections.length) throw new Error("a team has more than one computer");
+      const units = saved.computers.flatMap(entry => entry.unit === undefined ? [] : [entry.unit]);
+      if (new Set(sections).size !== sections.length || new Set(units).size !== units.length) throw new Error("a team has more than one computer");
       this.entries = saved.computers;
     } catch (error) {
       this.problem = `Team computer registry could not be loaded: ${error instanceof Error ? error.message : String(error)}`;
@@ -53,9 +59,11 @@ export class TeamComputers {
   forSection(section: string | undefined): TeamComputerRecord | undefined {
     return this.list().find(entry => entry.section !== null && entry.section === (section?.trim() || ""));
   }
-  forBot(bot: { computer?: string; cloudBackend?: string; section?: string }): TeamComputerRecord | undefined {
-    // Explicit destinations are permissions, not suggestions. Only Auto inherits.
-    return bot.computer === undefined && bot.cloudBackend !== "vps" ? this.forSection(bot.section) : undefined;
+  forUnit(unitId: string): TeamComputerRecord | undefined { return this.list().find(entry => entry.unit === unitId); }
+  forBot(bot: { computer?: string; cloudBackend?: string; section?: string; unitId?: string }): TeamComputerRecord | undefined {
+    // Explicit destinations are permissions, not suggestions. Only Auto inherits, a grouped bot from its group alone.
+    if (bot.computer !== undefined || bot.cloudBackend === "vps") return undefined;
+    return bot.unitId ? this.forUnit(bot.unitId) : this.forSection(bot.section);
   }
   create(name: string, id: string = randomUUID()): TeamComputerRecord {
     const entries = this.list();
@@ -73,9 +81,16 @@ export class TeamComputers {
     section = entrySchema.shape.section.parse(section);
     const entry = this.get(id);
     if (!entry) throw failure("No such team computer", 404);
-    if (entry.section !== null && section !== null && section !== entry.section) throw failure("Unassign this computer before moving it to another team");
+    if (section !== null && (entry.unit !== undefined || (entry.section !== null && section !== entry.section))) throw failure("Unassign this computer before moving it to another team");
     if (section !== null && this.list().some(other => other.id !== id && other.section === section)) throw failure("This team already has a computer; unassign it first");
-    return this.patch(id, { section });
+    return this.patch(id, { section, unit: undefined });
+  }
+  assignUnit(id: string, unit: string): TeamComputerRecord {
+    const entry = this.get(id);
+    if (!entry) throw failure("No such team computer", 404);
+    if (entry.section !== null || (entry.unit !== undefined && entry.unit !== unit)) throw failure("Unassign this computer before moving it to another team");
+    if (this.list().some(other => other.id !== id && other.unit === unit)) throw failure("This group already has a computer; unassign it first");
+    return this.patch(id, { unit });
   }
   setProblem(id: string, problem?: string): TeamComputerRecord {
     return this.patch(id, { problem: problem?.slice(0, 500) });

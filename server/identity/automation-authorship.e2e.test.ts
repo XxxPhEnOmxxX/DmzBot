@@ -171,6 +171,9 @@ describe("an author on a server", () => {
 
   it("lends their permissions to the turn their routine starts", async () => {
     const id = await makeRoutine(diego, "hiring", { enabled: false });
+    await holds(diego, ["routines.create", "bots.create", "bots.manage", "webhooks.create", "bots.trust"]);
+    const given = await server.answer("PUT", `/api/automations/${id}/mandate`, diego, {}, { classes: ["write"], native: "refused", outside: "refuse" });
+    expect(given.status, JSON.stringify(given.body)).toBe(200);
     const turn = await ran(diego, id, "Work on hiring.");
     const made = await call(turn, "/api/internal/create-bot", { name: "Hired", role: "Helper", instructions: "Help." });
     expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);

@@ -54,7 +54,9 @@ async function write(botId: string, threadId: string) {
   return row;
 }
 async function webhook(botId: string) {
-  const { credential } = await api("/api/webhooks", { name: "Customers", prompt: "Answer the customer.", botId, sameConversation: true });
+  const { webhook: made, credential } = await api("/api/webhooks", { name: "Customers", prompt: "Answer the customer.", botId, sameConversation: true });
+  // Commands, files and the browser free: without it the event's turn runs at Ask (ADR 0021) and the engine restarts.
+  await api(`/api/automations/${made.id}/mandate`, { classes: [], native: "free", outside: "refuse" }, "PUT");
   return async () => {
     const before = rows(botId).length;
     const response = await fetch(credential.url, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": `event-${deliveries += 1}` }, body: JSON.stringify({ text: "Hi" }), signal: AbortSignal.timeout(5_000) });

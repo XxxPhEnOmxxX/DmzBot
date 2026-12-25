@@ -15,6 +15,8 @@ export interface LinkFacts {
   /** The groups whose people this person is one of, now. */
   groupsOf(personId: string): readonly string[];
   groupHasCoordinator(groupId: string): boolean;
+  /** The group a shared bot is in, its own and none above, and whether it is the bot that coordinates it. */
+  botGroup(botId: string): { id: string; coordinates: boolean } | null;
   /** Whether the person still has everything released in their name. */
   holds(personId: string, released: Released): boolean;
 }

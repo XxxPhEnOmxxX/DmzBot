@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { chiefOfStaffPrompt, chiefOfStaffSystemPrompt } from "./chief-of-staff.ts";
 import { peerRosterPrompt, peerRosterSystemPrompt, type RosterMember } from "./peer-roster.ts";
+import { departmentDirectoryPrompt } from "./section-context.ts";
 import { buildSystemPrompt, teamAvailabilityPart, teamRosterPart } from "./system-prompt.ts";
 import { keyedStable, rosterContextNote, withRosterNote } from "./drivers/prompt-split.ts";
 
@@ -66,6 +67,16 @@ describe("who is on the team and the engine process a conversation keeps", () =>
     // The directory keeps its place, right before the roster; a bot with a directory and no roster still gets it.
     expect(after.stable).toContain("Chief Bia; 2 bots\n[TEAM ROSTER]");
     expect(teamRosterPart("", "\n\n- Design: 1 bot").text).toBe("\n\n- Design: 1 bot");
+  });
+
+  it("keys no engine process on how many other groups a bot reaches", () => {
+    const self = { id: "self", unitId: "u1" };
+    const built = (units: string[]) => buildSystemPrompt("You are Kiwi.", "", [
+      teamRosterPart("", departmentDirectoryPrompt(self, units.map((unitId, at) => ({ id: `peer-${at}`, name: "Peer", unitId })), [])),
+    ]);
+    const [before, after] = [built(["u2"]), built(["u2", "u3"])];
+    expect(after.stable).toContain("2 other groups");
+    expect(keyedStable({ systemStable: after.stable, systemRoster: after.roster })).toBe(keyedStable({ systemStable: before.stable, systemRoster: before.roster }));
   });
 
   it("tells a warm process the roster once it changed, and nothing while it has not", () => {
