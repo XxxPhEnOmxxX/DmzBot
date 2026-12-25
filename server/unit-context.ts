@@ -47,10 +47,6 @@ export function createUnitContexts(file: string = UNIT_CONTEXTS_FILE) {
       const { [unitId]: _before, ...others } = load();
       save(text.trim() ? { ...others, [unitId]: { text, updatedAt: now } } : others);
     },
-    forget(unitId: string): void {
-      const { [unitId]: before, ...others } = load();
-      if (before) save(others);
-    },
     /** How much the groups above this one write, without what they say. */
     inheritedBytes: (units: Units, unitId: string): number =>
       line(units, unitId).slice(1).reduce((sum, id) => sum + Buffer.byteLength(read(id)?.text ?? "", "utf8"), 0),

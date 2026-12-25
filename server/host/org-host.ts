@@ -84,7 +84,6 @@ export function createOrgHost(deps: OrgHostDeps) {
     changeUnit: (key: string, id: string, patch: Partial<UnitInput>): Unit => org.changeUnit(idOf(key), id, patch, deps.now?.()),
     archiveUnit(key: string, id: string): void {
       org.archiveUnit(idOf(key), id, { bots: deps.botsIn(id) }, deps.now?.());
-      deps.contexts.forget(id);
     },
     /** One group's text, to who manages it; of the groups above, only how much room they take. */
     context(key: string, id: string) {

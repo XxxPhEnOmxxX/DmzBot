@@ -74,16 +74,16 @@ describe("a group's context", () => {
     expect(audit).not.toContain("counter opens");
   }, 180_000);
 
-  it("goes with the group when it is archived", async () => {
+  it("is kept when the group is archived, which deletes nothing, and no longer served", async () => {
     const gone = await unit("Gone");
     expect((await write(owner, gone, "Old words.")).status).toBe(200);
     expect((await server.answer("DELETE", `/api/org/units/${gone}`, owner)).status).toBe(200);
     expect((await read(owner, gone)).status).toBe(404);
     expect((await write(owner, gone, "again")).status).toBe(404);
-    // It stays in the data folder, which the backup copies whole, and survives a restart without the archived text.
+    // It stays in the data folder, which the backup copies whole, and survives a restart (ADR 0014, 1.6).
     let stored = "";
     await server.restart((dataDir) => { stored = readFileSync(join(dataDir, "unit-contexts.json"), "utf8"); });
     expect(stored).toContain("The south counter opens at nine.");
-    expect(stored).not.toContain("Old words.");
+    expect(stored).toContain("Old words.");
   }, 120_000);
 });

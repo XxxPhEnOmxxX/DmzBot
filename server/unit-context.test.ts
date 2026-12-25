@@ -65,8 +65,7 @@ describe("a group's context in a bot's prompt", () => {
     contexts.write("south", "Fridays are busy.");
     contexts.write("store", "x");
     contexts.write("store", "  ");
-    contexts.forget("south");
-    expect(JSON.parse(readFileSync(file, "utf8")).contexts).toEqual({});
+    expect(Object.keys(JSON.parse(readFileSync(file, "utf8")).contexts)).toEqual(["south"]);
     expect(() => contexts.write("south", "é".repeat(UNIT_CONTEXT_MAX_BYTES / 2 + 1))).toThrow();
   });
 
