@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LinkView } from "../../../shared/agent-link-view";
 import { setLocale } from "@/lib/i18n";
 import { linksOfBot } from "@/lib/agent-links";
-import { AgentLinksList } from "./AgentLinksList";
+import { AgentLinksList, OutsideEntries } from "./AgentLinksList";
 
 const link = (over: Partial<LinkView> = {}): LinkView => ({
   id: "l1", from: { kind: "person", name: "Ana", mine: false }, to: { kind: "person", name: "Bruno", mine: true },
@@ -157,3 +157,29 @@ describe("the list of links", () => {
     expect(host.querySelector("li")!.className).toContain("sm:flex-row");
   });
 });
+
+describe("the entries from outside", () => {
+  const show = (entries: Parameters<typeof OutsideEntries>[0]["entries"]) => { flushSync(() => root.render(createElement(OutsideEntries, { entries }))); return host.textContent ?? ""; };
+
+  it("says what enters by which bot, who answers and what is stopped, that it is no link, and offers nothing to press", () => {
+    const text = show([
+      { kind: "api", botId: "b", bot: "Billing" },
+      { kind: "agent", botId: "b", bot: "Billing", name: "Help desk", responsible: "Sam", stopped: true },
+      { kind: "agent", botId: "s", bot: "Stock", name: "Scanner", responsible: null },
+    ]);
+    expect(text).toContain("Bot API → Billing");
+    expect(text).toContain("Help desk → Billing");
+    expect(text).toContain("Responsible: Sam");
+    expect(text).toContain("No one responsible");
+    expect(text).toContain("Stopped");
+    expect(text).not.toContain("reach");
+    expect(text).toContain("An entry from outside is not a link");
+    expect(text).toContain("does not connect installations");
+    expect(host.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("shows nothing when there are none", () => {
+    expect(show([])).toBe("");
+  });
+});
+

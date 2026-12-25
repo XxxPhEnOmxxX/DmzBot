@@ -265,6 +265,14 @@ describe("a call of a person's own MCP server (2026-12-13-13, F4c1)", () => {
     expect(f.card().subtitle).toContain('"to": "x"');
   });
 
+  it("waits on the card for a payment in a held conversation, even under a rule that sends without asking", () => {
+    for (const tool of ["create_charge", "PAY_INVOICE", "transfer_funds"]) {
+      expect(ask(setup({ outbound: { policy: "allow" } }), tool), tool).toMatch(/needs the person's yes/);
+    }
+    expect(ask(setup({ outbound: { policy: "allow" } }), "send_message")).toBeNull();
+    expect(ask(setup({ holds: false, outbound: { policy: "allow" } }), "create_charge")).toBeNull();
+  });
+
   it("goes by the class saved for the tool, not by what the server declares", () => {
     const f = setup();
     expect(ask(f, "wipe")).toBeNull();

@@ -6,6 +6,7 @@ import { isPickedBotName } from "./names.ts";
 import { hasSetupChoices, setupChoices } from "./initial-greeting.ts";
 import { aboutMeExcerpt, createSetupSuggestions, parseSetupSuggestions, RENAME_SETTLE_MS, SETUP_SUGGESTIONS_DEADLINE_MS, setupSuggestionPrompt,
   suggestionBasis, worthAsking, type SuggestionApps, type SuggestionBasis } from "./setup-suggestions.ts";
+import { configureUnitAccess } from "./unit-access.ts";
 import type { BotRecord, Message } from "./store.ts";
 import { cancelSetupRequest } from "./setup-request.ts";
 import type { SideJobText } from "./side-jobs.ts";
@@ -115,6 +116,16 @@ describe("what is sent", () => {
       otherJobs: ["Travel planner", "Plans meals"], language: "Brazilian Portuguese", languageCode: "pt-BR", canBrowse: true });
     expect(suggestionBasis(bot({ id: "new", name: "Pesto 2" }), { ...place, shared: true })).toEqual({ otherJobs: [], language: "Brazilian Portuguese",
       languageCode: "pt-BR", canBrowse: true });
+  });
+});
+
+// 2026-12-13-11 F9: the group's name is the hint of the job that the department's was.
+describe("a grouped bot's card", () => {
+  afterEach(() => configureUnitAccess(null));
+  it("is written from the group's name in place of the department's", () => {
+    configureUnitAccess({ read: () => ({ units: new Map([["u1", { parentId: null, defaultLevel: "chat", archived: false, name: "Front desk" }]]), people: new Map() }), active: () => new Set() });
+    const made = { id: "n", name: "Ledger", title: "", description: "", unitId: "u1", section: "Finance" } as unknown as BotRecord;
+    expect(suggestionBasis(made, { bots: [made], shared: true, languageCode: "en", canBrowse: false }).department).toBe("Front desk");
   });
 });
 

@@ -12,6 +12,7 @@ import { classOf, type ClassOfCall } from "../action-class.ts";
 import { MCP_CALL_ROUTE, mcpCallClass } from "../mcp-door.ts";
 import { HELD_NOTE } from "../auto-approve.ts";
 import { sendsWithoutAsking } from "../outbound-hold.ts";
+import { movesMoney } from "../risk-gate.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { conversationLanguage, serverLine } from "../server-lines.ts";
 import type { Store } from "../store.ts";
@@ -198,7 +199,10 @@ export function createHeldActions(deps: HeldActionsDeps) {
       const cls = what.mcp
         ? mcpCallClass(what.mcp.server, what.mcp.tool, what.mcp.declared, deps.savedToolClass(what.mcp.servers, what.mcp.tool))
         : classOf({ tool: what.tool, server: "agents", args: what.args, threadId: turn.threadId });
-      if (cls === null || (what.mcp && free && cls === "send-pay")) return null;
+      // The rule lets a send through, never a payment after outside content. Named as a tool of a server, so that the first
+      // word of an upper-case name is not taken for a connected app's.
+      const lets = what.mcp && free && cls === "send-pay" && !(held && movesMoney(`mcp__own__${what.mcp.tool}`));
+      if (cls === null || lets) return null;
       const key = [turn.threadId, turn.botId, deps.actorOf(turn.threadId, turn.generation) ?? "", createHash("sha256").update(`${path}\n${stable(call)}`).digest("hex")].join("\n");
       const until = grants.get(key);
       grants.delete(key);
