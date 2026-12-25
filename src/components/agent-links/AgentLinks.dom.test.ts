@@ -198,7 +198,7 @@ describe("each request over a link", () => {
 
   it("opens them one by one for who the server says may, with what was done and no text", async () => {
     api.mockResolvedValue({ requests: [
-      { at: Date.UTC(2026, 11, 25, 12), from: "Ana", state: "answered", sent: 1, drafted: 2, refused: 3 },
+      { at: Date.UTC(2026, 11, 25, 12), from: "Ana", state: "answered", sent: 1, drafted: 2, events: 1, refused: 3 },
       { at: Date.UTC(2026, 11, 25, 13), from: "Bia", state: "running" },
       { at: Date.UTC(2026, 11, 25, 14), from: "Ana", state: "unanswered" },
     ] });
@@ -208,7 +208,7 @@ describe("each request over a link", () => {
     flushSync(() => named("History")!.click());
     await vi.waitFor(() => expect(document.body.textContent).toContain("Bia"));
     expect(api).toHaveBeenCalledWith("/api/agent-links/l1/requests");
-    for (const words of ["Answered", "In progress", "No answer", "1 email sent", "2 drafts created", "3 actions refused", "never what was said"]) expect(document.body.textContent).toContain(words);
+    for (const words of ["Answered", "In progress", "No answer", "1 email sent", "2 drafts created", "1 calendar event created", "3 actions refused", "never what was said"]) expect(document.body.textContent).toContain(words);
   });
 
   it("says when there is none yet, and offers to try again when they can't be read", async () => {

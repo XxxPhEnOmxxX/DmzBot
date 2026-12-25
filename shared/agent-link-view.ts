@@ -57,6 +57,8 @@ export interface LinkRequest {
   /** What was written for it through the link, and how many actions were refused. */
   sent?: number;
   drafted?: number;
+  /** Events made on the granting person's calendar. */
+  events?: number;
   refused?: number;
 }
 
