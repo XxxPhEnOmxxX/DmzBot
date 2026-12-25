@@ -13,7 +13,7 @@ export async function callLinkTool(args: Json, context: ToolCallContext): Promis
 export const LINK_TOOL_DEFINITIONS = [
   {
     name: "agent_link",
-    description: "Links as asked. use: googlecalendar,gmail,memory",
+    description: "use: googlecalendar,gmail,memory,write,send-pay",
     inputSchema: {
       type: "object",
       properties: {
