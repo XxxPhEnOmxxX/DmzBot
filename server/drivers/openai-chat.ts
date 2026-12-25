@@ -1,5 +1,6 @@
 import { RuntimeNoticeError, runtimeErrorText } from "./runtime-notice-error.ts";
 import { createChatReplay, keepRecent, type DeliveredUserMessage } from "./openai-chat-replay.ts";
+import { mcpServerOf } from "../mcp-door.ts";
 import type { DriverCreateInput, ModelCatalog, ProviderInstance, ProviderSnapshot, RuntimeEvent, RuntimeEventListener, SendTurnInput, TextGenerationOptions } from "../contracts.ts";
 import { newEventId, newId } from "../contracts.ts";
 import { CustomHeaderError, customHeaderSecrets, maskCustomSecrets, resolveCustomHeaders, scrubErrorSecrets, type OpenAICompatCustomHeadersConfig, type RuntimeHeaderContext } from "./openai-compat-headers.ts";
@@ -146,14 +147,6 @@ const usageFrom = (usage: CompletionJson["usage"]): Usage | null => {
 
 const completionUsage = (json: CompletionJson) => json.usage ?? json.x_groq?.usage;
 
-/** The server a call runs on, from the name its grant knows it by (mcp__<server>__<tool>). */
-/** Behind the door (mcp-door.ts) nothing is said: the door marks the conversation once it has judged the call, and a mark
- * made as the call starts would hold the very call that first reads. */
-const mcpServerOf = (permissionTool: string | undefined, door: unknown): { mcpServer?: string } => {
-  if (door) return {};
-  const server = /^mcp__(.+?)__/.exec(permissionTool ?? "")?.[1];
-  return server ? { mcpServer: server } : {};
-};
 const asError = (value: unknown): Error =>
   value instanceof Error ? value : new Error(String(value));
 

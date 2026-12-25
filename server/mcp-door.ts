@@ -40,3 +40,11 @@ export async function askMcpDoor(door: { url: string; token: string }, call: Rec
     return UNCHECKED;
   }
 }
+
+/** The server a runtime's tool call runs on, from the name its grant knows it by (mcp__<server>__<tool>), for the event
+ * that marks the conversation. Behind the door nothing is said: the door marks once it has judged the call, and a mark made
+ * as the call starts would hold the very call that first reads. */
+export function mcpServerOf(permissionTool: string | undefined, door: unknown): { mcpServer?: string } {
+  const server = door ? undefined : /^mcp__(.+?)__/.exec(permissionTool ?? "")?.[1];
+  return server ? { mcpServer: server } : {};
+}
