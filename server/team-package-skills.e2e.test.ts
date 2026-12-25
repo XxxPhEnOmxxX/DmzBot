@@ -85,10 +85,10 @@ it("a bot template carries its skills, which arrive disabled; originals stay; a 
     expect(JSON.stringify(messages)).toContain("hello from fake claude");
     expect(readFileSync(fixture.fixtureDumpPath, "utf8")).not.toContain("SKILL_FIXTURE_MARKER");
     const after = await request("/api/bots", {}, fixture.auth!, url);
-    // The main Chief is in charge of every department, so each imported one became its too; nothing else changed.
+    // An import makes no department, so nothing of the bots already there changes.
     expect(before.bots.filter((bot: { chiefOfStaff?: boolean }) => bot.chiefOfStaff)).toHaveLength(1);
     for (const bot of before.bots) expect(after.bots.find((value: { id: string }) => value.id === bot.id))
-      .toEqual(bot.chiefOfStaff ? { ...bot, managedSections: [...(bot.managedSections ?? []), imported.section] } : bot);
+      .toEqual(bot);
     const backup = await post("/api/teams/export", { format: "backup" });
     expect(JSON.stringify(backup)).not.toContain("SKILL_FIXTURE_MARKER");
     console.log(JSON.stringify({ ok: true, rollback: true, importedSkillsDisabled: true, messages, logPath: fixture.info.logPath }));
