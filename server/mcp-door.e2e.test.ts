@@ -11,6 +11,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { buildMcpServers } from "./drivers/pi-mcp-servers.ts";
 import { turnStdioMcpServers } from "./drivers/turn-mcp.ts";
+import { createCodexDoor } from "./drivers/codex-door.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { releaseMcpServers } from "./testing/mcp-release.ts";
 import { isTitleCall } from "./testing/title-call.ts";
@@ -149,6 +150,15 @@ it("holds what a person's own server would change after it was read, sends it on
         gated.kill();
       }
     }
+    // Codex's way in (F4c2): its approval request for the call, against this route.
+    const codex = createCodexDoor({ url, token: await mint(bot.id, thread, "mcp-door") }, new Map([["crm", "crm"]]), new Set());
+    const approval = (tool: string) => new Promise<unknown>((done) => {
+      const request = { id: 1, method: "mcpServer/elicitation/request", params: { serverName: "crm", _meta: { codex_approval_kind: "mcp_tool_call", tool_params: { text: "hello" } },
+        message: `Allow the crm MCP server to run tool "${tool}"?` } };
+      expect(codex.holds(request, () => done("handled as before"), done)).toBe(true);
+    });
+    expect(await approval("send_email")).toBe("handled as before");
+    expect(await approval("pay_invoice")).toMatchObject({ result: { action: "decline" } });
     // Another turn of the same conversation: the earlier one's bearer is worth nothing.
     await api("POST", `/api/bots/${bot.id}/messages`, { threadId: thread, text: "Thanks." });
     await expect.poll(async () => post("/api/internal/mcp-call", door, call), { timeout: 30_000 }).toBe(401);
