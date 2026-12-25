@@ -9,7 +9,7 @@ import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 
 /** Who is making or changing an item: a person themselves, or a bot's turn that person asked for ("" for nobody). */
-export interface Editor { person: string; viaBot?: true; /** The server finishing a stopped turn of theirs; never from a request. */ continuation?: true }
+export interface Editor { person: string; viaBot?: true; /** The server finishing a stopped turn of theirs; never from a request. */ continuation?: true; /** The person taking it over (host/take.ts). */ take?: true }
 export type AutomationKind = "routine" | "webhook" | "app" | "channel";
 export interface AutomationItem { id: string; name: string; botId: string; botIds?: readonly string[]; /** Where any one bot of each group will do, instead of every one of `botIds`. */ botGroups?: readonly (readonly string[])[]; createdBy?: string; enabled: boolean; pausedReason?: AutomationPause; continuation?: true }
 /** How a manager lets its items be paused and resumed. */
@@ -145,6 +145,10 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
       // Made to do something else, a continuation is an ordinary routine, with the permission one takes.
       const ordinary = change.changed && item.continuation ? { continuation: undefined } : {};
       if (change.changed && item.continuation && !holds(by.person, kind)) throw refusal(AUTHOR_ONLY);
+      if (by.take && !own) {
+        must();
+        return { createdBy: by.person, ...(item.pausedReason ? { pausedReason: undefined } : {}), ...ordinary };
+      }
       if (change.enabled === true && off) {
         if (by.viaBot) throw refusal(PAUSED_FOR_AUTHORITY);
         must();

@@ -46,10 +46,18 @@ describe("the notice of paused automations", () => {
     expect(to(OWNER).at(-1)).toContain("no author");
   });
 
-  it("records who took one over, and sends nothing", () => {
-    const { report, delivered, audit } = setup();
+  it("records who took one over and tells the former author, nobody else", () => {
+    const { report, delivered, audit, to } = setup();
     report({ type: "taken", by: ANA, items: [item("1", "Morning", { author: ANA, previous: DIEGO, reason: undefined })] });
-    expect(delivered).toEqual([]);
+    expect(delivered.map((one) => one.to)).toEqual([DIEGO]);
+    expect(to(DIEGO)).toEqual([expect.stringMatching(/Ana took over your automation “Morning”/)]);
     expect(audit).toEqual([{ actor: "id-Ana", event: "agents.work-taken", target: "id-Diego", details: { kind: "routine", item: "1" } }]);
+  });
+
+  it("says nothing of a change of hands to who made it, or to who is gone", () => {
+    const { report, delivered } = setup();
+    report({ type: "taken", by: DIEGO, items: [item("1", "Morning", { author: DIEGO })] });
+    report({ type: "taken", by: ANA, items: [item("2", "Evening", { author: ANA, previous: GONE })] });
+    expect(delivered).toEqual([]);
   });
 });
