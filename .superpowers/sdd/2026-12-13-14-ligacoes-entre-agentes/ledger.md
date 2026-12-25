@@ -83,3 +83,22 @@
 - `outsideEntries` em `server/agent-links/view.ts`, `OutsideEntry` em `shared/agent-link-view.ts`, `OutsideEntries` em `src/components/agent-links/`. Vermelho antes: 3 casos de view, 1 de dom e 1 de e2e (`server/identity/external-agents.e2e.test.ts`).
 - Sobre o cadastro da 14-28 F6 (branch `dev/2026-12-14-28-f6`): junta depois dela.
 - Fora: ligação com ponta de fora, escolha de bots, ferramenta, qualquer mudança de alcance.
+
+## L6h — quem pode pedir, pela web
+
+- Desenho aprovado pelo Chefe com três condições: candidatos só do que quem gerencia já vê; incluir o agente de uma pessoa só dá a ela o direito de pedir; a pessoa incluída é avisada.
+- Vermelho antes: rotas (2), e2e (1) e `BotAskers.dom.test.ts`.
+- `askersOf` em `server/host/agent-link-view.ts` é a porta única: serve a lista e recusa o POST.
+- Aviso novo `added` (frase combinada com a exec-x1).
+
+## L6b — rascunho e envio no Gmail por ligação (2026-12-25)
+
+- Regras em `server/agent-links/{recipients,apps,tool,turn,policy}.ts`; porta em `decideLink` (`server/host/mandate.ts`), registrada por `createLinkTurnsHost`.
+- Vermelho antes: endereços, escrita na ponte, estreitar/alargar, ferramenta, mandato e auditoria. E2e em `agent-links-apps.e2e.test.ts`.
+- Não conferido: motor Codex (se pedir aprovação para a escrita, a conversa da ligação recusa).
+- Fora: Agenda (criar evento), revisão de rascunho, anexo, tela na web (L6b2).
+
+## L6c — a pasta do turno atendido (primeiro passo, 2026-12-25)
+
+- `server/host/agent-link-folder.ts`: pasta nova e vazia `link-turn-<id>` dentro da pasta privada da conversa da ligação, feita antes do motor começar (`linkTurns.openFolder`), lida por `linkTurns.folder`, apagada no fim do turno (`turn.completed`), na abertura do turno seguinte e, as sobras, quando o servidor sobe.
+- Ainda não muda o que o turno pode fazer: nada escreve nela sem pedir.

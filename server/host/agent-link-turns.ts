@@ -3,33 +3,46 @@ import { createLinkTurns, type LinkTurns, type LinkTurnsDeps } from "../agent-li
 import { linkStatus } from "../agent-links/policy.ts";
 import { appendDecision } from "../decision-log.ts";
 import { layerId, memberAudience } from "../audience.ts";
+import type { MandateHost } from "./mandate.ts";
 import { loadMemory } from "../workspace.ts";
 import { serverLine } from "../server-lines.ts";
+import { noticeTool } from "../chat-notices.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { linkFacts, type LinkFactsDeps } from "./agent-link-facts.ts";
+import { createLinkTurnFolders } from "./agent-link-folder.ts";
 
 export interface LinkTurnsHostDeps {
   dataDir: string;
-  store: Pick<Store, "bot" | "botByThread" | "taskByThread" | "tasks" | "createTask" | "messagesFor" | "patchMessage">;
-  links: Pick<AgentLinkStore, "list" | "rounds" | "policy">;
+  store: Pick<Store, "bot" | "botByThread" | "taskByThread" | "tasks" | "createTask" | "messagesFor" | "patchMessage" | "appendMessage">;
+  links: Pick<AgentLinkStore, "list" | "rounds" | "policy" | "audit" | "transaction">;
   people: Pick<PeopleDirectory, "everyone" | "canManageBots">;
   registry: Pick<ProviderRegistry, "get">;
   starters: { set(threadId: string, person: string): unknown };
   language(threadId: string): Parameters<typeof serverLine>[0];
   release(threadId: string): void;
   log: LinkTurnsDeps["log"];
+  mandates: Pick<MandateHost, "registerLinkSource">;
   markOutside?: LinkTurnsDeps["markOutside"];
   appHeld?: LinkFactsDeps["appHeld"];
   manages: LinkFactsDeps["manages"];
   org: LinkFactsDeps["org"];
 }
 
-export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurns {
+export interface LinkTurnsHost extends LinkTurns {
+  /** The new folder of the attended turn about to start (agent-link-folder.ts), to be filled before the engine starts;
+   * null outside a link's conversation. */
+  openFolder(threadId: string, workspace: string | undefined): string | null;
+  folder(threadId: string): string | null;
+  closeFolder(threadId: string): void;
+}
+
+export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
+  const folders = createLinkTurnFolders(deps.dataDir);
   const facts = linkFacts({ people: deps.people, bot: (id) => deps.store.bot(id), manages: deps.manages, org: deps.org, appHeld: deps.appHeld });
-  return createLinkTurns({
+  const turns = createLinkTurns({
     tasks: (botId) => deps.store.tasks(botId),
     taskOf: (threadId) => {
       const owner: BotRecord | null | undefined = deps.store.botByThread(threadId);
@@ -55,10 +68,20 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurns {
     decide: (row) => appendDecision(deps.dataDir, row),
     log: deps.log,
     markOutside: deps.markOutside,
+    sayWrote: (threadId, { from, cls, to, subject }) => {
+      deps.store.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool(cls === "send-pay" ? "chat.notice.linkSent" : "chat.notice.linkDrafted", { from, to: to || "—", why: subject || "—" }, { ok: true }) });
+    },
+    audit: (entry) => deps.links.transaction(() => deps.links.audit(entry, Date.now())),
     markDelivered: (threadId, requestId) => {
       const line = deps.store.messagesFor(threadId).find((one) => one.roomRequest?.id === requestId && one.roomRequest.phase === "request");
       if (line) deps.store.patchMessage(threadId, line.id, { deliveredBack: true });
     },
     memoryOf: (botId, person) => loadMemory(layerId(botId, memberAudience(person)))?.text ?? null,
+  });
+  deps.mandates.registerLinkSource(turns.mandateSource);
+  return Object.assign(turns, {
+    openFolder: (threadId: string, workspace: string | undefined) => (workspace && turns.confines(threadId) ? folders.open(threadId, workspace) : null),
+    folder: folders.of,
+    closeFolder: folders.close,
   });
 }

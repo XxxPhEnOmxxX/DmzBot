@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 
+import type { ActionClass } from "../../shared/action-class.ts";
 import { mandateSchema, type ActionAsk, type Mandate, type MandateAnswer, type PageAnswer, type MandateRefusal, type Peer, type SettledAnswer, type TurnRef, type UnattendedTurn, type WorkSubject } from "../../shared/mandate.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import type { AuditEntry } from "../identity/audit.ts";
@@ -65,8 +66,9 @@ export interface MandateDeps {
   now?(): number;
 }
 
-/** Extension point of the agent network (2026-12-13-14): a turn answering a link is unattended with a "link" subject. */
-export type LinkSource = (turn: TurnRef) => WorkSubject | undefined;
+/** A turn answering a link of the agent network (2026-12-13-14): the classes the link releases now, and who answers. */
+export interface LinkWork { subject: WorkSubject; responsible?: string; classes: readonly ActionClass[] }
+export type LinkSource = (turn: TurnRef) => LinkWork | undefined;
 
 /** Whether `next` lets the automation do nothing that `was` did not. */
 export function narrows(next: Mandate, was: Mandate): boolean {
@@ -107,9 +109,9 @@ export function createMandate(deps: MandateDeps) {
     return given && given.by === item.createdBy ? given.mandate : NOTHING;
   }
 
-  function behind(turn: TurnRef): { item?: AutomationItem; subject?: WorkSubject } | null {
+  function behind(turn: TurnRef): { item?: AutomationItem; subject?: WorkSubject; link?: LinkWork } | null {
     const link = linkOf?.(turn);
-    if (link) return { subject: link };
+    if (link) return { subject: link.subject, link };
     if (deps.turns.byAutomation(turn.threadId, turn.generation)) {
       const id = deps.turns.automationOf(turn.threadId, turn.generation);
       const item = id === undefined ? undefined : deps.authority.item(id);
@@ -129,7 +131,7 @@ export function createMandate(deps: MandateDeps) {
     const runId = deps.runOf(turn.threadId, turn.generation);
     return {
       ...(subject ? { subject } : {}),
-      ...(item?.createdBy ? { responsible: item.createdBy } : {}),
+      ...(item?.createdBy ? { responsible: item.createdBy } : found.link?.responsible ? { responsible: found.link.responsible } : {}),
       ...(runId === undefined ? {} : { runId }),
       override(tool, server) {
         if (!item?.createdBy) return undefined;
@@ -201,13 +203,24 @@ export function createMandate(deps: MandateDeps) {
     return { kind: "wait", pendingId: pending.id };
   }
 
+  /** What the link releases, under the person who released it: allowed or refused, never a card or a wait. */
+  function decideLink(link: LinkWork, action: ActionAsk, runId: string | undefined): MandateAnswer {
+    const person = link.responsible;
+    const reason: MandateRefusal | null = action.cls === "native" || action.cls === "grant-access" || !link.classes.includes(action.cls) ? "outside-link"
+      : !person || !mayAuthorise(person, action.botId) ? "responsible-lacks"
+      : action.cls === "send-pay" && deps.botAsksBeforeSending(action.botId) ? "bot-rule" : null;
+    if (!reason) return { kind: "allow" };
+    record("gate-refused", { subject: link.subject, ...(person ? { responsible: person } : {}), ...(runId === undefined ? {} : { runId }) }, action.threadId, action.cls, action.tool, reason);
+    return refuse(reason);
+  }
+
   function decide(action: ActionAsk): MandateAnswer {
     const found = behind(action);
     if (!found) return { kind: "not-unattended" };
     if (action.pendingId !== undefined) return again(found, identified(action));
     const { item, subject } = found;
     const runId = deps.runOf(action.threadId, action.generation);
-    if (subject?.kind === "link") return refuse("outside-link");
+    if (found.link) return decideLink(found.link, action, runId);
     if (!item || !subject) {
       deps.refused(action, runId === undefined ? {} : { runId }, action.cls, action.tool);
       return refuse("unknown-mandate");
@@ -364,7 +377,7 @@ export function createMandate(deps: MandateDeps) {
     },
     check: (id: string, asked: Mandate, by: { person: string; unattended: boolean }): void => void check(id, asked, by),
     /** What the automation's responsible may give it now, for the screen. */
-    able(id: string): { classes: boolean; native: boolean; botAsksFirst: boolean; wait: boolean } {
+    able(id: string): { classes: boolean; native: boolean; botAsksFirst: boolean; wait: boolean; pages: boolean } {
       const item = deps.authority.item(id), person = item?.createdBy;
       const bots = item ? item.botIds ?? [item.botId] : [];
       return {
@@ -373,6 +386,7 @@ export function createMandate(deps: MandateDeps) {
         botAsksFirst: bots.some((botId) => deps.botAsksBeforeSending(botId)),
         // An agent from outside has no run of ours to go on after an answer: what would wait is refused.
         wait: deps.authority.subjectOf(id)?.kind !== "external-agent",
+        pages: Boolean(person && item) && mayPublish(person!) && mayAuthorise(person!, item!.botId),
       };
     },
     /** The automation was deleted or changed hands. */

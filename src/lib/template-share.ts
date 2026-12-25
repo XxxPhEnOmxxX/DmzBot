@@ -48,12 +48,23 @@ export const githubConnection = () => api<{ connected: boolean; reason?: "not_co
 export const publishToRepo = (id: string, target: { repo: string; folder?: string; direct?: boolean }) =>
   api<TemplateRepoPublish>(`/api/share/${encodeURIComponent(id)}/publish-repo`, post(target));
 
+/** A team template's brief and leader, and whether this person may have them written to a new group (ADR 0033). */
+export interface ImportTeam { creates: boolean; brief?: string; leader?: { key: string; name: string } }
+
+export type Agreed = { brief: boolean; leader: boolean };
+export const NOTHING_AGREED: Agreed = { brief: false, leader: false };
+/** What goes back with the import: only what was ticked, as it was shown. */
+export const agreedOf = (team: ImportTeam | null | undefined, agreed: Agreed) => ({
+  ...(agreed.brief && team?.brief ? { brief: team.brief } : {}),
+  ...(agreed.leader && team?.leader ? { leader: team.leader.key } : {}),
+});
+
 export const previewImport = (source: ImportSource) =>
-  api<{ details: TemplateDetails }>("/api/share/import?preview=1", post(source)).then((answer) => answer.details);
+  api<{ details: TemplateDetails; team?: ImportTeam }>("/api/share/import?preview=1", post(source));
 
 /** Adds the template as new bots alongside everything here and selects the first one. */
-export async function addImport(source: ImportSource, dispatch: (action: Action) => void): Promise<ImportedTemplate> {
-  const added = await api<ImportedTemplate>("/api/share/import", post(source));
+export async function addImport(source: ImportSource, dispatch: (action: Action) => void, agreed: { brief?: string; leader?: string } = {}): Promise<ImportedTemplate & { loose?: true }> {
+  const added = await api<ImportedTemplate & { loose?: true }>("/api/share/import", post({ ...source, ...agreed }));
   for (const bot of added.bots) dispatch({ type: "botAdded", bot });
   for (const group of added.groups ?? []) dispatch({ type: "groupPatched", group });
   for (const routine of added.routines ?? []) dispatch({ type: "routinePatched", routine });
@@ -62,9 +73,10 @@ export async function addImport(source: ImportSource, dispatch: (action: Action)
   return added;
 }
 
-export function addedLine(added: Pick<ImportedTemplate, "appsToConnect">): string {
+export function addedLine(added: Pick<ImportedTemplate, "appsToConnect"> & { loose?: true }): string {
   const apps = added.appsToConnect ?? 0;
-  return apps === 0 ? t("templateImport.added") : apps === 1 ? t("templateImport.addedAppOne") : t("templateImport.addedAppMany", { count: apps });
+  const line = apps === 0 ? t("templateImport.added") : apps === 1 ? t("templateImport.addedAppOne") : t("templateImport.addedAppMany", { count: apps });
+  return added.loose ? `${line} · ${t("templateImport.addedLoose")}` : line;
 }
 
 /** "2 bots · 3 skills · 2 routines (paused) · 1 app", leaving out what the template has none of (bots only for a department). */

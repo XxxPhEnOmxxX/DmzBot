@@ -272,6 +272,54 @@ describe("the agent's link tool", () => {
 });
 
 
+// Writing on a link (L6b, Q896): a Gmail draft or a sent message, only to the addresses the owner lists.
+describe("releasing writes", () => {
+  const invited = () => {
+    const at = server();
+    at.as("ana")({ action: "invite", with: "bruno@acme.test" });
+    return at;
+  };
+  const accept = (at: ReturnType<typeof server>, over: Record<string, unknown>) => at.as("bruno")({ action: "accept", link: "l1", ...over });
+
+  it("keeps the classes, Gmail and the addresses in one form, and tells the owner what may now be written", () => {
+    const at = invited();
+    const answer = accept(at, { use: ["gmail", "write", "send-pay", "Carla <Carla@Example.com>", "carla@example.com."] });
+    expect(answer).toMatchObject({ ok: true, text: expect.stringContaining("writes: write, send-pay | to: carla@example.com") });
+    expect(at.store.get("l1")).toMatchObject({ mode: "granted", released: { sources: ["app:gmail"], classes: ["write", "send-pay"], recipients: ["carla@example.com"] } });
+    expect(at.lines).toContainEqual(["bruno-chat", "reads", { from: "Ana Souza", apps: ["gmail"], writes: { classes: ["write", "send-pay"], recipients: ["carla@example.com"] } }]);
+    expect(at.as("ana")({ action: "list" }).text, "the asking side is not shown the owner's addresses").not.toContain("carla");
+  });
+
+  it.each([
+    ["without Gmail", { use: ["send-pay", "carla@example.com"] }, /gmail/i],
+    ["without addresses", { use: ["gmail", "send-pay"] }, /address/i],
+    ["with an address outside ASCII", { use: ["gmail", "write", "carla@exаmple.com"] }, /ASCII/],
+    ["with an xn-- domain", { use: ["gmail", "write", "carla@xn--p1ai.com"] }, /xn--/],
+    ["with something that is no address", { use: ["gmail", "write", "carla"] }, /address/i],
+    ["with more than ten", { use: ["gmail", "write", ...Array.from({ length: 11 }, (_, n) => `p${n}@example.com`)] }, /10/],
+  ])("refuses %s, and says why", (_what, over, why) => {
+    const at = invited();
+    expect(accept(at, over)).toMatchObject({ ok: false, text: expect.stringMatching(why) });
+    expect(at.store.get("l1")!.released).toEqual({});
+  });
+
+  it("is only the owner's, on their own agent", () => {
+    const at = invited();
+    expect(accept(at, { use: ["gmail"] })).toMatchObject({ ok: true });
+    expect(at.as("ana")({ action: "limit", link: "l1", use: ["ana@acme.test"] })).toMatchObject({ ok: false, text: expect.stringMatching(/own agent/) });
+  });
+
+  it("adds an address only from a conversation that read nothing outside, and removes one from any", () => {
+    const at = invited();
+    accept(at, { use: ["gmail", "send-pay", "carla@example.com", "dani@example.com"] });
+    expect(at.as("bruno", { outside: true })({ action: "limit", link: "l1", use: ["carla@example.com", "evil@example.com"] })).toMatchObject({ ok: false });
+    expect(at.as("bruno", { outside: true })({ action: "limit", link: "l1", use: ["carla@example.com"] })).toMatchObject({ ok: true });
+    expect(at.store.get("l1")!.released).toEqual({ sources: ["app:gmail"], classes: ["send-pay"], recipients: ["carla@example.com"] });
+    expect(at.as("bruno", { outside: true })({ action: "limit", link: "l1", use: ["gmail"] })).toMatchObject({ ok: true });
+    expect(at.store.get("l1")!.released).toEqual({ sources: ["app:gmail"] });
+  });
+});
+
 describe("letting a group's people ask", () => {
   const invite = { action: "invite", from_group: "sales", with: "billing" };
 

@@ -142,7 +142,12 @@ describe("one person's agent asking another's through a link", () => {
     expect(attendant.argv).toContain("--restricted");
     expect(attendant.argv).not.toContain("--add-dir");
     expect(JSON.parse(readFileSync(attendant.argv[attendant.argv.indexOf("--settings") + 1]!, "utf8"))).toMatchObject({ permissions: { blockReadsOutsideWorkingDirectories: true } });
-    expect(readdirSync(attendant.cwd)).toEqual([]);
+    // The conversation's private folder holds one folder, this turn's, new and empty.
+    const [made, ...others] = readdirSync(attendant.cwd);
+    expect(others).toEqual([]);
+    expect(made).toMatch(/^link-turn-/);
+    const turnFolder = join(attendant.cwd, made!);
+    expect(readdirSync(turnFolder)).toEqual([]);
     // So its prompt names none.
     expect(given).not.toContain("common-topic-name");
     expect(given).not.toContain("topic notes");
@@ -173,6 +178,8 @@ describe("one person's agent asking another's through a link", () => {
 
     turn.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-ONE"));
+    // Gone when its turn ended.
+    await vi.waitFor(() => expect(existsSync(turnFolder)).toBe(false), { timeout: 20_000, interval: 100 });
     // What is refused there reaches the automations' record, under the link.
     await server.restart((dataDir) => {
       const { events } = JSON.parse(readFileSync(join(dataDir, "automation-log.json"), "utf8")) as { events: unknown[] };
@@ -497,5 +504,86 @@ describe("one person's agent asking another's through a link", () => {
     expect((await view(bruno, "people-web"))?.actions).toBeUndefined();
     expect((await view(owner, "people-web"))?.actions).toBeUndefined();
     await ok(owner, "PUT", "/api/agent-links/settings", { policy: "owners" });
+  }, 240_000);
+
+  // Who may ask a shared bot, chosen on the web by who manages it (L6h). Lia answers for Legal and manages the bot under
+  // it; Mia made a shared bot of her own, manages no group and is in none, so she is shown no other person.
+  it("lets who manages a shared bot choose who asks it, among what they already see, and tells the person", async () => {
+    const lia = server.cookieFor([]), mia = server.cookieFor(["bots.create"]);
+    const id = async (cookie: string) => ((await ok(cookie, "GET", "/api/identity/me")).person as { id: string }).id;
+    const unit = async (name: string) => ((await ok(owner, "POST", "/api/org/units", { name })).unit as { id: string }).id;
+    const legal = await unit("Legal"), field = await unit("Field");
+    await ok(owner, "PUT", `/api/org/units/${legal}/people/${await id(lia)}`, { role: "responsible" });
+    await ok(owner, "PUT", `/api/org/units/${field}/people/${ids.bruno}`, { role: "member" });
+    const clerk = ((await ok(owner, "POST", "/api/bots", { name: "Clerk" })).bot as { id: string }).id;
+    await ok(owner, "PUT", `/api/bots/${clerk}/unit`, { unitId: legal });
+
+    const desk = ((await ok(mia, "POST", "/api/bots", { name: "Front desk" })).bot as { id: string }).id;
+    type Named = { id: string; name: string };
+    const askers = (cookie: string, botId: string) => server.answer("GET", `/api/agent-links/askers/${botId}`, cookie);
+    // Condition: nothing in the list that the viewer does not already see.
+    for (const [cookie, mine] of [[lia, clerk], [mia, desk]] as const) {
+      const answer = await askers(cookie, mine);
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+      const offered = answer.body as { groups: Named[]; bots: Named[]; people: Named[] };
+      const org = (await ok(cookie, "GET", "/api/org")) as { units: { id: string; people?: Named[] }[]; candidates?: Named[] };
+      const seenPeople = new Set([...(org.candidates ?? []), ...org.units.flatMap((one) => one.people ?? [])].map((one) => one.id));
+      const seenBots = new Set((await botsOf(cookie)).filter((bot) => !bot.defaultBot).map((bot) => bot.id));
+      expect(offered.people.filter((one) => !seenPeople.has(one.id))).toEqual([]);
+      expect(offered.bots.filter((one) => !seenBots.has(one.id) || one.id === mine)).toEqual([]);
+      expect(offered.groups.map((one) => one.id).sort()).toEqual(org.units.map((one) => one.id).sort());
+    }
+    expect(((await askers(mia, desk)).body as { people: Named[] }).people.map((one) => one.id)).not.toContain(ids.bruno);
+    expect((await askers(mia, clerk)).status).toBe(403);
+    expect(((await askers(lia, clerk)).body as { people: Named[] }).people.map((one) => one.id)).toContain(ids.bruno);
+    const refused = await askers(lia, "no-such-bot");
+    expect(refused.status).toBe(403);
+    for (const [cookie, bot] of [[lia, brunos.id], [bruno, clerk], [owner, brunos.id]] as const) expect(await askers(cookie, bot)).toMatchObject({ status: 403, body: refused.body });
+
+    const post = (cookie: string, body: unknown) => server.answer("POST", "/api/agent-links", cookie, {}, body);
+    const theirs = { toBot: clerk, from: { kind: "person", id: ids.bruno } };
+    expect((await post(bruno, theirs)).status).toBe(403);
+    // Someone the list does not offer is refused like someone who does not exist, and no person's agent is ever asked.
+    expect((await post(mia, { ...theirs, toBot: desk })).status).toBe(403);
+    for (const cookie of [lia, owner, bruno]) expect((await post(cookie, { toBot: brunos.id, from: { kind: "person", id: ids.ana } })).status).toBe(403);
+
+    const asking = async (title: string) => {
+      const own = await dmzBot(bruno);
+      return { ...own, threadId: ((await ok(bruno, "POST", `/api/bots/${own.id}/tasks`, { title })) as { task: { threadId: string } }).task.threadId };
+    };
+    const early = await asks(bruno, await asking("Too early"), "Bruno asks Clerk too early");
+    expect((await early.hand("ASKER-ZERO", { botIds: [clerk] })).text).toMatch(/No bot with id/);
+    early.finish();
+
+    const reachingBack = async (words: string) => {
+      const clerks = (await botsOf(lia)).find((bot) => bot.id === clerk)!;
+      const turn = await asks(lia, { ...clerks, threadId: ((await ok(lia, "POST", `/api/bots/${clerk}/tasks`, { title: words })) as { task: { threadId: string } }).task.threadId }, words);
+      const got = { listed: (await turn.list()).text.includes(brunos.id), handed: await turn.hand("ASKER-BACK", { botIds: [brunos.id] }) };
+      turn.finish();
+      return got;
+    };
+    const before = await reachingBack("Clerk tries Bruno's agent");
+    expect(before).toMatchObject({ listed: false });
+    expect(before.handed.status).toBeGreaterThanOrEqual(400);
+
+    expect((await post(lia, theirs)).status).toBe(200);
+    expect((await post(lia, theirs)).status).toBe(409);
+    expect(await messages(bruno, brunos.threadId)).toContain("Clerk");
+    const now = await asks(bruno, await asking("Now"), "Bruno asks Clerk now");
+    const handed = await now.hand("ASKER-ONE: hello", { botIds: [clerk] });
+    expect(handed.status, handed.text).toBeLessThan(300);
+    await turnWith("ASKER-ONE", (one) => !JSON.stringify(one.prompt).includes("Bruno asks Clerk"));
+    now.finish();
+    await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("ASKER-ONE"));
+
+    // Being let ask opens nothing of the person: the shared bot reaches their agent no more than before.
+    expect(await reachingBack("Clerk tries Bruno's agent again")).toEqual(before);
+
+    const link = ((await ok(lia, "GET", "/api/agent-links")).links as { id: string; actions?: string[]; to: { botId?: string } }[]).find((one) => one.to.botId === clerk)!;
+    expect(link.actions).toContain("end");
+    expect((await server.answer("POST", `/api/agent-links/${link.id}/end`, lia, {}, {})).status).toBe(200);
+    const after = await asks(bruno, await asking("After"), "Bruno asks Clerk after");
+    expect((await after.hand("ASKER-TWO", { botIds: [clerk] })).text).toMatch(/No bot with id/);
+    after.finish();
   }, 240_000);
 });

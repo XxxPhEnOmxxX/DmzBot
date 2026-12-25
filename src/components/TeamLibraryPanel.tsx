@@ -2,7 +2,7 @@ import { track } from "@/lib/analytics";
 import { useStoreDispatch } from "@/state/store-select";
 import { t } from "@/lib/i18n";
 import { addTemplate } from "@/lib/template-add";
-import { addImport, previewImport } from "@/lib/template-share";
+import { addImport, agreedOf, NOTHING_AGREED, previewImport, type Agreed, type ImportTeam } from "@/lib/template-share";
 import { templateDetailsOf } from "@/lib/template-details";
 import { orgCardAction, orgPackagePreview, type OrgLibraryListing, type OrgLibraryPackage } from "@/lib/org-library";
 import type { PackageDocument } from "../../shared/package-format";
@@ -18,6 +18,7 @@ import { catalogFolderLink, catalogMatches, type TeamCatalog, type TeamCatalogEn
 import { ReadyBotGallery } from "./ReadyBotGallery";
 import { TeamCatalogCard } from "./TeamCatalogCard";
 import { OrgLibraryTab } from "./TeamLibraryPanelOrg";
+import { TeamChoice } from "./ImportDialog";
 import { TemplateDetailsBody } from "./TemplateCard";
 
 export interface TeamImportResult {
@@ -30,9 +31,9 @@ export interface TeamImportResult {
 /** What the preview is of: a community template folder (added through Import, as its link), an older community team
  * (its file, added as a file) or a package from the organization's library. */
 type Pending =
-  | { details: TemplateDetails; link: string; manifest?: undefined; org?: undefined }
-  | { details: TemplateDetails; manifest: unknown; link?: undefined; org?: undefined }
-  | { details: TemplateDetails; manifest?: undefined; link?: undefined; org: OrgLibraryPackage };
+  | { details: TemplateDetails; link: string; team?: ImportTeam; manifest?: undefined; org?: undefined }
+  | { details: TemplateDetails; team?: undefined; manifest: unknown; link?: undefined; org?: undefined }
+  | { details: TemplateDetails; team?: undefined; manifest?: undefined; link?: undefined; org: OrgLibraryPackage };
 
 /** Templates: one gallery of ready-made bots, the organization's library and the community teams. Import and Share
  * live elsewhere ("+" → Import…, a department's Share). */
@@ -53,6 +54,7 @@ export function TeamLibraryPanel({
   const [catalogError, setCatalogError] = useState("");
   const [busySlug, setBusySlug] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
+  const [agreed, setAgreed] = useState<Agreed>(NOTHING_AGREED);
   const [importing, setImporting] = useState(false);
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
@@ -141,7 +143,9 @@ export function TeamLibraryPanel({
       // A folder goes through Import, which adds a one-bot template without making it a department.
       const link = catalog ? catalogFolderLink(catalog.repositoryUrl, entry) : null;
       if (link) {
-        setPending({ details: await previewImport({ url: link }), link });
+        const read = await previewImport({ url: link });
+        setAgreed(NOTHING_AGREED);
+        setPending({ details: read.details, link, team: read.team });
         return;
       }
       const manifest: unknown = await api(`/api/team-library/teams/${entry.slug}`);
@@ -159,7 +163,7 @@ export function TeamLibraryPanel({
     try {
       let added: { bots: unknown[] }, connections = 0, presets = 0;
       if ("link" in from) {
-        const response = await addImport({ url: from.link }, dispatch);
+        const response = await addImport({ url: from.link }, dispatch, agreedOf(pending?.team, agreed));
         added = response;
         connections = response.appsToConnect ?? 0;
       } else {
@@ -301,7 +305,10 @@ export function TeamLibraryPanel({
         {pending ? (
           <>
             <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-4 sm:px-8">
-              <div className="max-w-2xl"><TemplateDetailsBody details={pending.details} /></div>
+              <div className="max-w-2xl">
+              {pending.team && <TeamChoice team={pending.team} agreed={agreed} onChange={setAgreed} disabled={importing} />}
+              <TemplateDetailsBody details={pending.details} />
+            </div>
               {error && <div role="alert" className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-[13px] text-danger">{error}</div>}
             </div>
             <footer className="flex items-center justify-end gap-3 border-t border-hairline/35 px-6 py-4 sm:px-8">
