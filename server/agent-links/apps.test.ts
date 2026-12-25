@@ -215,7 +215,7 @@ describe("what a link's turn may delete", () => {
   });
 
   it("is classed as deleting at the mandate's door too", () => {
-    for (const tool of [EVENT, TRASH]) expect(classOf({ tool: "COMPOSIO_MULTI_EXECUTE_TOOL", args: { tools: [{ tool_slug: tool }] } })).toBe("delete");
+    for (const tool of [EVENT, TRASH]) expect(classOf({ threadId: "t", tool: "COMPOSIO_MULTI_EXECUTE_TOOL", args: { tools: [{ tool_slug: tool }] } })).toBe("delete");
   });
 
   it("is offered only when named, within what the bot may use, and says which thing went", () => {
