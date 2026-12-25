@@ -247,9 +247,27 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   };
   const groupedCreation = {
     groupRefusal: refusedFor,
+    /** For a team setup: where a coordinator that is no Chief puts a new bot, its own group (ADR 0033). Nothing to
+     * place, or a Chief: nothing. Refused as create-bot is. */
+    ownGroup(capability: Parameters<AgentDenials["deny"]>[0] & { generation: string; actor?: string }, plan: unknown) {
+      const bot = deps.store().bot(capability.botId)!;
+      const operations = (plan as { operations?: unknown } | null)?.operations;
+      const creates = Array.isArray(operations) && operations.some((one) => (one as { action?: unknown })?.action === "create");
+      if (chiefLevel(bot) || !bot.unitId || !creates) return {};
+      const placed = groupedCreation.forChief(capability, bot.unitId);
+      return "error" in placed ? placed : { group: placed.group };
+    },
     groupPlaced({ unitId, by }: TeamSetupGroup, bot: { id: string; name: string }) {
       host.moveBot(by[0]!, bot, unitId, null);
       told();
+    },
+    /** For a create-bot call: where the bot goes, null when it goes in no group. A coordinator that is no Chief
+     * creates in its own group and nowhere else (ADR 0033). */
+    forCreate(capability: Parameters<AgentDenials["deny"]>[0] & { generation: string; actor?: string }, reference: unknown) {
+      const bot = deps.store().bot(capability.botId)!;
+      if (chiefLevel(bot)) return reference === undefined ? null : groupedCreation.forChief(capability, reference);
+      const placed = groupedCreation.forChief(capability, reference ?? bot.unitId);
+      return "error" in placed || placed.group.unitId === bot.unitId ? placed : { status: 403, error: "A new bot goes in your group." };
     },
     /** For the Chief's create-bot call: the group it names, or why not. Nobody in the conversation: refused and told. */
     forChief(capability: Parameters<AgentDenials["deny"]>[0] & { generation: string; actor?: string }, reference: unknown) {

@@ -1,3 +1,4 @@
+import { coordinatesGroup } from "./unit-access.ts";
 import { isPersonKey } from "../shared/bot-access.ts";
 import { botOwner } from "../shared/bot-owner.ts";
 import type { DefaultBotFields } from "../shared/default-bot.ts";
@@ -55,7 +56,7 @@ export function chiefLevel(bot: ({ chiefOfStaff?: boolean } & DefaultBotFields) 
   return role === "owner" || role === "admin";
 }
 
-type RoleBot = ({ chiefOfStaff?: boolean } & DefaultBotFields) | null | undefined;
+type RoleBot = ({ id?: string; unitId?: string; hidden?: boolean; chiefOfStaff?: boolean } & DefaultBotFields) | null | undefined;
 
 /** The only bot shown the notification tools: the person's DmzBot. In server mode that takes no Chief's powers, because
  * the tools read only that person's own list (dmzbot-notifications.ts). */
@@ -65,6 +66,9 @@ export function holdsDmzBotTools<T extends NonNullable<RoleBot>>(bot: T | null |
 }
 
 /** The role switches a bot's agents tools are listed under: the Chief-only tools, and DmzBot's notification pair. */
-export function roleToolEnv(bot: RoleBot): { DMZ_CHIEF_OF_STAFF: "1" | "0"; DMZ_CHIEF: "1" | "0"; DMZ_ORG?: "1" } {
-  return { DMZ_CHIEF_OF_STAFF: chiefLevel(bot) ? "1" : "0", DMZ_CHIEF: holdsDmzBotTools(bot) ? "1" : "0", ...(orgLevel(bot) ? { DMZ_ORG: "1" as const } : {}) };
+export function roleToolEnv(bot: RoleBot): { DMZ_CHIEF_OF_STAFF: "1" | "0"; DMZ_CHIEF: "1" | "0"; DMZ_ORG?: "1"; DMZ_COORDINATOR?: "1" } {
+  // A group's coordinator holds the same tools over its branch (ADR 0033); told apart, for the set it is shown.
+  const coordinator = Boolean(bot) && !chiefLevel(bot) && coordinatesGroup(bot!);
+  return { DMZ_CHIEF_OF_STAFF: chiefLevel(bot) || coordinator ? "1" : "0", DMZ_CHIEF: holdsDmzBotTools(bot) ? "1" : "0",
+    ...(orgLevel(bot) ? { DMZ_ORG: "1" as const } : {}), ...(coordinator ? { DMZ_COORDINATOR: "1" as const } : {}) };
 }
