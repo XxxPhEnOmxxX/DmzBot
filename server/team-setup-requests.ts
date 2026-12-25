@@ -13,7 +13,7 @@ import { harnessCapabilityLines, type DriverCapabilities } from "./harness-capab
 import { MAX_MCP_SERVERS_TOTAL, mcpServerNameError } from "./mcp-registry.ts";
 import { redactSecretsInText } from "./redact.ts"; import { chiefLevel } from "./chief-level.ts"; import { defaultBotRefusal } from "./default-bot.ts";
 import type { BotRecord, OptionCardData } from "./store.ts"; import { outsideDepartmentReason, setupChangeCovered } from "./peer-roster.ts";
-import type { TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupResult, TeamSetupUndo } from "../shared/team-setup.ts";
+import type { TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupGroup, TeamSetupResult, TeamSetupUndo } from "../shared/team-setup.ts";
 
 const section = (value?: string) => value?.trim() || "";
 const teamName = z.string().trim().min(1).max(60).refine(fitsOnOneLine).refine((value) => redactSecretsInText(value) === value, "Team names cannot contain credentials");
@@ -115,6 +115,10 @@ interface Options {
   targetBusy(botId: string, sourceThreadId?: string): boolean;
   /** The approval level the saved New bot defaults give a new bot, if they set one this setup may use. */
   newBotApproval?(): NewBotApproval | undefined;
+  /** Why who asked may no longer put a new bot in the group; null when they may. */
+  groupRefusal?(group: TeamSetupGroup): string | null;
+  /** A bot was made in the group: the structure and the trail learn it. */
+  groupPlaced?(group: TeamSetupGroup, bot: { id: string; name: string }): void;
   /** Null only where the owner confirms on a card (direct-apply.ts). */
   autoApply?(botId: string, threadId: string): DirectApply | null;
   driverCapabilities?(instanceId: string): DriverCapabilities | undefined;
@@ -130,7 +134,7 @@ interface Options {
 }
 
 type RequestFrom = { botId: string; name: string; color: string };
-type SetupArgs = { botId: string; threadId: string; plan: unknown; from?: RequestFrom };
+type SetupArgs = { botId: string; threadId: string; plan: unknown; from?: RequestFrom; group?: TeamSetupGroup };
 type DeletionArgs = { botId: string; threadId: string; targetBotId: string; reason: string; from?: RequestFrom };
 /** Server-only invocation lease. Never saved on a request or approval card. */
 type SubmitAuthority = { canCommit?: () => boolean };
@@ -187,6 +191,8 @@ export class TeamSetupRequestService {
 
   private validate(request: TeamSetupRequest, confirming: boolean, immediate = false): void {
     const chief = this.chief(request.botId);
+    const refused = request.group && (this.options.groupRefusal ? this.options.groupRefusal(request.group) : "Groups are not available here.");
+    if (refused) throw new TeamSetupError(refused, 403);
     if (!this.options.ownsThread(request.botId, request.threadId)) throw new TeamSetupError("The requesting conversation no longer exists", 409);
     if (immediate && !this.grant(request)) throw new TeamSetupError("This conversation can no longer apply team setup on its own; ask the owner", 409);
     if (confirming && !immediate && !this.options.store.messagesFor(request.threadId).some((message) => message.card?.requestId === request.requestId && !message.card.answered && !message.card.dismissed)) throw new TeamSetupError("This setup card is no longer pending", 409);
@@ -285,7 +291,7 @@ export class TeamSetupRequestService {
     for (const operation of operations) if (operation.botId === chief.id) Object.assign(requesterScope, operation.fields);
     const request: TeamSetupRequest = { version: 1, requestId: newId(), botId: args.botId, threadId: args.threadId,
       reason: redactSecretsInText(parsed.data.reason), createdAt: Date.now(), requesterRevision: teamSetupRevision(chief, requesterScope),
-      newTeams: [...new Set(parsed.data.newTeams)], operations };
+      newTeams: [...new Set(parsed.data.newTeams)], operations, ...(args.group ? { group: args.group } : {}) };
     this.validate(request, false);
     return request;
   }
@@ -362,10 +368,16 @@ export class TeamSetupRequestService {
         }
       }
     }
+    if (request.group) {
+      const { name, approvalMode, capabilityProfile } = request.group;
+      lines.push(`\nGroup: ${JSON.stringify(name)}. Its people can chat with the new bot.`);
+      if (approvalMode) lines.push(`Approval level, from the group: ${approvalMode}`);
+      if (capabilityProfile) lines.push(`Capability profile, from the group: ${capabilityProfile}`);
+    }
     if (!request.deletion) {
       lines.push("\nDefault models apply to groups and new threads. Every existing thread keeps its current model and permissions.");
       if (request.operations.some((operation) => operation.action === "create")) {
-        lines.push(`New bots stay owner-owned after creation: the same connected apps as @${chief.name}, the workspace's default access level, a private workspace by default, avatar untouched.`);
+        lines.push(`New bots stay owner-owned after creation: the same connected apps as @${chief.name}, ${request.group?.approvalMode ? "the group's approval level" : "the workspace's default access level"}, a private workspace by default, avatar untouched.`);
       }
       lines.push(touchesMcp(request) ? "Other execution permissions are unchanged." : "Existing execution permissions are unchanged.");
     }
@@ -391,7 +403,8 @@ export class TeamSetupRequestService {
       const bot = operation.action === "update" ? this.options.store.bot(operation.botId) : undefined;
       return bot ? [{ id: bot.id, profile: profileSnapshot(bot) }] : [];
     });
-    const result = this.options.store.applyTeamSetup(request, this.options.newBotApproval?.());
+    const result = this.options.store.applyTeamSetup(request, request.group?.approvalMode ?? this.options.newBotApproval?.());
+    if (request.group) for (const bot of result.bots) if (bot.action === "created") this.options.groupPlaced?.(request.group, bot);
     for (const { id, profile } of before) {
       const bot = this.options.store.bot(id);
       if (bot) recordProfileChange(id, actor, via, profile, profileSnapshot(bot));

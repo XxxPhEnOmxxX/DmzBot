@@ -1,14 +1,16 @@
 // A group's defaults for new bots on the real server (ADR 0014; 2026-12-13-11 F6a3).
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-org-defaults-"));
 const dump = join(folder, "spawn.json");
+/** Lets the fake engine end its turn; an interrupt would also dismiss the open cards. */
+const release = join(folder, "release");
 let server: IdentityServer;
 let owner: string, gina: string, caio: string;
 
@@ -23,7 +25,7 @@ const bots = async () => ((await server.answer("GET", "/api/bots", owner)).body 
 const unitOf = async (botId: string) => ((await server.answer("GET", "/api/org", owner)).body as Any).movable.find((one: Any) => one.id === botId)?.unitId;
 
 beforeAll(async () => {
-  server = await startIdentityServer({ FAKE_CLAUDE_DUMP: dump });
+  server = await startIdentityServer({ FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release });
   owner = server.ownerCookie();
   gina = server.cookieFor([]);
   caio = server.cookieFor(["bots.create"]);
@@ -89,4 +91,56 @@ describe("a group's defaults for new bots", () => {
     expect(own.status).toBe(201);
     expect((own.body as Any).bot.approvalMode).not.toBe("auto");
   }, 120_000);
+});
+
+describe("a bot the Chief makes in a group", () => {
+  type Turn = { threadId: string; token: string };
+  const say = async (cookie: string, botId: string, text: string): Promise<Turn> => {
+    const threadId = ((await server.answer("POST", `/api/bots/${botId}/tasks`, cookie, {}, { title: text })).body as Any).task.threadId as string;
+    rmSync(dump, { force: true });
+    expect((await server.answer("POST", `/api/bots/${botId}/messages`, cookie, {}, { text, threadId })).status).toBeLessThan(300);
+    return await vi.waitFor(() => {
+      const raw = existsSync(dump) ? readFileSync(dump, "utf8") : "";
+      expect(raw).toContain("DMZ_COMMS_TOKEN");
+      const seen = JSON.parse(raw) as { cwd: string; mcpConfig: { mcpServers: { agents: { env: Record<string, string> } } } };
+      expect(seen.cwd).toContain(threadId);
+      return { threadId, token: seen.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN! };
+    }, { timeout: 30_000, interval: 100 });
+  };
+  const call = (turn: Turn, method: string, path: string, body?: unknown) => server.answer(method, `/api/internal/${path}`, undefined, { authorization: `Bearer ${turn.token}` }, body);
+  const settle = async (turn: Turn) => {
+    writeFileSync(release, "");
+    await vi.waitFor(async () => expect((await call(turn, "GET", "agents")).status).toBe(401), { timeout: 30_000, interval: 100 });
+    rmSync(release);
+  };
+
+  it("starts with the group's defaults, four a turn at most, undone like any creation, and nobody without the permission gets one", async () => {
+    const south = await unit("Counter");
+    const gid = (await me(gina)).id;
+    expect((await server.answer("PUT", `/api/org/units/${south}/people/${gid}`, owner, {}, { role: "responsible" })).status).toBe(200);
+    expect((await write(owner, south, { capabilityProfile: "support", approvalMode: "auto" })).status).toBe(200);
+    const chief = ((await create(owner, { name: "Chefia", section: "Ops", visibility: "everyone" })).body as Any).bot.id as string;
+    expect((await server.answer("PATCH", `/api/bots/${chief}`, owner, {}, { chiefOfStaff: true, approvalMode: "ask" })).status).toBe(200);
+    const turn = await say(owner, chief, "make the counter clerk");
+    expect((await call(turn, "GET", `team-setup-catalog?defaults_of=${south}`)).body).toMatchObject({ defaults: { capabilityProfile: "support" } });
+    const make = (name: string, group: string) => call(turn, "POST", "create-bot", { fromBotId: chief, fromThreadId: turn.threadId, name, role: "Counter", instructions: "Serve.", group });
+    const made = await make("Clerk", "Counter");
+    expect(made, JSON.stringify(made.body)).toMatchObject({ status: 201, body: { state: "applied" } });
+    expect((made.body as Any).detail).toContain('Group: "Counter"');
+    for (const name of ["B", "C", "D"]) expect((await make(name, south)).status).toBe(201);
+    expect((await make("E", south)).status).toBe(429);
+    const clerk = (await bots()).find((one) => one.name === "Clerk")!;
+    expect(clerk).toMatchObject({ approvalMode: "auto", capabilityProfile: "support", soul: "Serve." });
+    expect(await unitOf(clerk.id)).toBe(south);
+    await settle(turn);
+    expect((await server.answer("POST", `/api/threads/${turn.threadId}/undo`, owner, {}, { requestId: (made.body as Any).requestId })).status).toBe(200);
+    expect((await bots()).some((one) => one.name === "Clerk")).toBe(false);
+
+    const theirs = await say(gina, chief, "make me one");
+    const before = (await bots()).length;
+    const refused = await call(theirs, "POST", "create-bot", { fromBotId: chief, fromThreadId: theirs.threadId, name: "Nope", role: "Counter", instructions: "Serve.", group: south });
+    expect(refused.status).toBe(403);
+    expect((await bots()).length).toBe(before);
+    await settle(theirs);
+  }, 180_000);
 });

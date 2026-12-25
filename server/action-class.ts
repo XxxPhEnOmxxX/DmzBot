@@ -134,7 +134,7 @@ function groupsClass(operations: unknown[]): ActionClass {
 function ownClass(rule: Rule, tool: string, args: unknown): Answer {
   if (tool === "group_setup") {
     const operations = field(args, "operations");
-    return Array.isArray(operations) && operations.some((one) => field(one, "op") !== "get_group_context") ? groupsClass(operations) : null;
+    return Array.isArray(operations) && operations.some((one) => !["get_group_context", "get_group_defaults"].includes(String(field(one, "op")))) ? groupsClass(operations) : null;
   }
   // Asking for a public link is asking to send the page out; the person still confirms the link itself.
   if (tool === "publish_page" && field(args, "visibility") === "public") return "send-pay";
