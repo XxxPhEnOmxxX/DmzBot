@@ -158,7 +158,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
         if (error instanceof ShareError) return json(res, error.status, { error: error.message });
         throw error;
       }
-      const outcome = orgLibrary.add(packageId, { ...packageImportDeps(await defaultSelection()), ...teamCreator(auth), author: editorOf(auth) }, team ? { loose: true } : {});
+      const outcome = orgLibrary.add(packageId, { ...packageImportDeps(await defaultSelection()), ...teamCreator(auth), author: editorOf(auth) });
       if (!outcome.ok) return json(res, outcome.status, { error: outcome.error, code: outcome.code });
       if (outcome.value.alreadyAdded) return json(res, 200, outcome.value);
       const imported = outcome.value.result;
@@ -178,7 +178,6 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
         alreadyAdded: false,
         installId: imported.installId,
         name: imported.name,
-        section: imported.section,
         bots: imported.bots.map((bot) => publicBot(store.bot(bot.id) ?? bot)),
         groups: imported.groups.map((created) => ({ ...publicGroupState(store.group(created.id) ?? created), messages: [] })),
         routines: imported.routines,
@@ -292,7 +291,6 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
       }
       return json(res, 201, {
         name: imported.name,
-        section: imported.section,
         bots: imported.bots.map((bot) => publicBot(store.bot(bot.id) ?? bot)),
         group: imported.group,
         groups: imported.groups.map((created) => ({ ...created, messages: [] })),
@@ -300,7 +298,6 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
         offeredSkills: imported.offeredSkills,
         connections: imported.connections,
         skipped: imported.skipped,
-        brief: imported.brief,
         notes: imported.notes,
         presets: imported.presets ?? [],
       });
