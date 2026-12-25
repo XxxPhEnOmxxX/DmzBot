@@ -11347,7 +11347,7 @@
   "agentLinks.exchange": "Pedidos e respostas",
   "agentLinks.exchangeRequest": "Pedido",
   "agentLinks.exchangeAnswer": "Resposta",
-  "agentLinks.exchangeNone": "Ainda sem resposta",
+  "agentLinks.exchangeNone": "Nenhuma resposta chegou a quem pediu",
   "agentLinks.exchangeEmpty": "Nada foi pedido por esta ligação ainda.",
   "agentLinks.exchangeFailed": "Não deu para carregar o que foi pedido e respondido.",
   "agentLinks.groupReaders": "Os responsáveis dos dois grupos leem o que os bots enviaram um ao outro, nunca a conversa por trás.",

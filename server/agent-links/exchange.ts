@@ -10,16 +10,22 @@ export interface ExchangeLine {
   text?: string;
   from?: { botId: string };
   roomRequest?: { id: string; phase: "request" | "result" };
+  /** On a request line: its answer reached who asked (turn.ts `delivered`). */
+  deliveredBack?: true;
 }
 
-export function exchangeOf(lines: readonly ExchangeLine[], { busy, redact }: { busy: boolean; redact(text: string): string }): LinkExchange[] {
+/** An answer shows only for a request marked delivered: one that was cut on the way, or is still being written, is not
+ * what the asking group got. */
+export function exchangeOf(lines: readonly ExchangeLine[], redact: (text: string) => string): LinkExchange[] {
   const found: LinkExchange[] = [];
+  let delivered = false;
   for (const line of lines) {
-    if (line.roomRequest?.phase === "request") found.push({ at: line.at, request: redact(line.text ?? "") });
-    else if (found.length && line.role === "bot" && line.kind === "text" && !line.from && !line.roomRequest && line.text?.trim()) {
+    if (line.roomRequest?.phase === "request") {
+      delivered = line.deliveredBack === true;
+      found.push({ at: line.at, request: redact(line.text ?? "") });
+    } else if (delivered && line.role === "bot" && line.kind === "text" && !line.from && !line.roomRequest && line.text?.trim()) {
       found[found.length - 1]!.answer = redact(line.text);
     }
   }
-  if (busy && found.length) delete found[found.length - 1]!.answer;
   return found;
 }
