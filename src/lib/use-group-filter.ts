@@ -15,5 +15,7 @@ export function useGroupFilter(bots: readonly { id: string; unitId?: string; hid
   const id = chosen?.id;
   /** Whether a bot passes; absent while nothing is chosen. */
   const within = useMemo(() => (id === undefined ? undefined : (botId: string) => inGroup(units, bots.find((bot) => bot.id === botId), id)), [units, bots, id]);
-  return { options, value: id ?? "all", label: chosen?.label, choose, within };
+  /** The chosen group no longer holds a shown bot: the list is back to all of them. */
+  const gone = asked !== "all" && !chosen;
+  return { options, value: id ?? "all", label: chosen?.label, choose, within, gone };
 }

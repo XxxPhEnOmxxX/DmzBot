@@ -2,10 +2,18 @@
 // its structure (a group's member counts as one, without what happened on it), who administers sees every link's
 // structure, anyone else sees nothing of it; the conversation and the
 // name of a refused tool go only to who granted the link, who reads that conversation anyway.
-import type { AgentLink, LinkEnd, LinkPolicy } from "../../shared/agent-link.ts";
+import type { AgentLink, LinkEnd, LinkPolicy, Released } from "../../shared/agent-link.ts";
 import type { LinkView, LinkViewEnd, LinkWebAction, OutsideEntry } from "../../shared/agent-link-view.ts";
-import { usesReleased } from "./apps.ts";
+import { appsReleased, classesReleased, usesReleased } from "./apps.ts";
 import { controls, grants, linkStatus, type LinkFacts } from "./policy.ts";
+
+/** What the released classes do in the released apps (apps.ts); none when they do nothing. */
+function writesOf(released: Released): LinkView["writes"] {
+  const apps = appsReleased(released), classes = classesReleased(released);
+  const actions = WRITES.filter(([, app, cls]) => apps.includes(app) && classes.includes(cls)).map(([action]) => action);
+  return actions.length ? { actions, recipients: released.recipients ?? [] } : undefined;
+}
+const WRITES = [["draft", "gmail", "write"], ["send", "gmail", "send-pay"], ["event", "googlecalendar", "write"], ["invite", "googlecalendar", "send-pay"]] as const;
 
 export interface LinkViewDeps {
   facts: LinkFacts;
@@ -84,9 +92,10 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
     const refused = onlyMember ? null : deps.refusals(link.id);
     const running = onlyMember ? null : deps.running?.(link.id) ?? null;
     const actions = webActions(link, viewer, facts, deps.policy);
+    const writes = granted ? writesOf(link.released) : undefined;
     return [{
       id: link.id, from, to: endOf(link.to), side: party ? "mine" as const : "network" as const,
-      can: link.can, reads: usesReleased(link.released), rounds: link.maxRounds ?? deps.rounds, expiresAt: link.expiresAt,
+      can: link.can, reads: usesReleased(link.released), ...(writes ? { writes } : {}), rounds: link.maxRounds ?? deps.rounds, expiresAt: link.expiresAt,
       standing: linkStatus(link, facts, deps.policy, deps.now),
       ...(conversation?.lastAt === undefined ? {} : { lastUsedAt: conversation.lastAt }),
       ...(refused ? { refusals: { count: refused.count, lastAt: refused.lastAt, ...(granted && refused.tool ? { tool: refused.tool } : {}) } } : {}),
