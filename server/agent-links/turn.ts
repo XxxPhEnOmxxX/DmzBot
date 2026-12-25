@@ -52,8 +52,12 @@ export interface LinkTurnsDeps {
   log: Pick<AutomationLog, "record" | "claimNotice">;
   /** Tells who granted a shared bot's link that a request needed something the link does not release. */
   tellRefused?(person: string, params: { name: string; botId: string; what: string }): void;
+  /** The line, in the link's conversation, that an app use was refused: the tool's name, nothing of the call. */
+  sayRefused?(threadId: string, what: string): void;
   /** The line that tells the owner, in the link's conversation, what was just written through it. */
-  sayWrote(threadId: string, said: { from: string; cls: LinkClass; to: string; subject: string }): void;
+  sayWrote(threadId: string, said: { from: string; cls: LinkClass; app: LinkApp; to: string; guests: number; subject: string }): void;
+  /** Whether this bot confirms every send, which a link cannot answer. */
+  asksBeforeSending?(botId: string): boolean;
   /** The record of a write, without who it went to or what it said. */
   audit(entry: { actor: string; event: "agents.link-wrote"; target: string; details: Record<string, string | number> }): void;
   /** Text from the other end of a link is outside content in the conversation it lands in. */
@@ -126,6 +130,16 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
     deps.tellRefused?.(person, { name: askedBy({ id: opened.botId, name: opened.name }), botId, what });
   }
 
+  /** An app use the link does not release counts on it and on the request's history, as a refused approval does. */
+  function refusedUse(linkId: string, capability: { threadId: string; generation?: string }, tool: string): void {
+    const granter = deps.linkOf(linkId)?.grantedBy, responsible = granter ? deps.keyOfPerson(granter) : null;
+    deps.sayRefused?.(capability.threadId, tool);
+    deps.log.record({
+      at: clock(), type: "gate-refused", subject: { kind: "link", id: linkId }, ...(responsible ? { responsible } : {}),
+      ...(capability.generation ? { runId: capability.generation } : {}), threadId: capability.threadId, tool, reason: "outside-link", needsAttention: true,
+    });
+  }
+
   return {
     linkIdOf,
     delivered(threadId: string, requestId: string): void {
@@ -144,6 +158,11 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
     /** What this conversation may read of the granting person's apps, judged now: only a link to their own agent, in
      * force and releasing something. Null otherwise. */
     releases,
+    /** A link's conversation whose link holds now. */
+    inForce: (threadId: string): boolean => {
+      const id = linkIdOf(threadId), link = id === null ? null : deps.linkOf(id);
+      return Boolean(link && deps.standing?.(link));
+    },
 
     /** The files the granting person pointed for who asks, judged now like the apps. */
     releasedFiles,
@@ -161,15 +180,18 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
 
     /** Why this frame may not go to the apps; null outside a link's conversation, or for a released read on the granting
      * person's own bridge. */
-    appRefusal(capability: { threadId: string; botId: string; connectorsFor?: string }, frame: unknown): string | null {
-      if (linkIdOf(capability.threadId) === null) return null;
+    appRefusal(capability: { threadId: string; botId: string; generation?: string; connectorsFor?: string }, frame: unknown): string | null {
+      const linkId = linkIdOf(capability.threadId);
+      if (linkId === null) return null;
       const released = releases(capability.threadId);
       const own = released && released.person === capability.connectorsFor ? released : null;
-      const refusal = relayRefusal(frame, own?.apps ?? [], own?.writes);
+      const asks = own?.writes && deps.asksBeforeSending?.(capability.botId);
+      const refusal = relayRefusal(frame, own?.apps ?? [], own?.writes && asks ? { ...own.writes, asksBeforeSending: true } : own?.writes);
       const call = refusal ? connectorCallFromFrame(frame) : null;
       if (call && call.kind !== "passthrough") {
         const tool = call.kind === "tools" ? call.names.join(", ").slice(0, 240) : call.invoked;
         deps.decide({ threadId: capability.threadId, botId: capability.botId, tool, summary: tool, decision: "auto-denied", source: "link" });
+        refusedUse(linkId, capability, tool);
       }
       return refusal;
     },
@@ -179,9 +201,9 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
       const linkId = linkIdOf(capability.threadId), opened = deps.taskOf(capability.threadId)?.openedBy;
       if (linkId === null || !opened) return;
       const from = askedBy({ id: opened.botId, name: opened.name } as RosterMember);
-      for (const { cls, to, subject } of writesIn(frame)) {
-        deps.sayWrote(capability.threadId, { from, cls, to: to.join(", "), subject });
-        deps.audit({ actor: "system", event: "agents.link-wrote", target: linkId, details: { asker: opened.botId, action: cls, recipients: to.length } });
+      for (const { cls, app, to, subject } of writesIn(frame)) {
+        deps.sayWrote(capability.threadId, { from, cls, app, to: to.join(", "), guests: to.length, subject });
+        deps.audit({ actor: "system", event: "agents.link-wrote", target: linkId, details: { asker: opened.botId, action: cls, app, recipients: to.length } });
       }
     },
 

@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, afterAll, beforeAll } from "vitest";
+import { configureUnitAccess } from "./unit-access.ts";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -870,5 +871,47 @@ describe("a new bot made in a group", () => {
     const h = harness();
     expect(() => h.propose([{ ...specialist("Clerk", "Engineering"), fields: { ...specialist("Clerk", "Engineering").fields, unitId: "south" } }])).toThrow();
     expect(() => h.service.propose({ botId: h.chief.id, threadId: h.chief.threadId, plan: { reason: "r", operations: [specialist("Clerk", "Engineering")], group } })).toThrow();
+  });
+});
+
+describe("team setup by a group's coordinator that is no Chief (ADR 0033)", () => {
+  const unit = { parentId: null, defaultLevel: "chat" as const, archived: false };
+  beforeAll(() => configureUnitAccess({
+    read: () => ({ units: new Map([["u1", unit], ["u2", unit]]), people: new Map(), coordinators: new Map([["u1", "Lead"]]) }),
+    active: () => new Set(),
+  }));
+  afterAll(() => configureUnitAccess(null));
+
+  const setup = () => {
+    const h = harness();
+    const lead = h.bot("Lead", { unitId: "u1" }), mine = h.bot("Mine", { unitId: "u1" }), sibling = h.bot("Sibling", { unitId: "u2" });
+    const group = { unitId: "u1", name: "Sales", by: ["ana"] };
+    const propose = (operations: unknown[], more: { group?: typeof group; newTeams?: string[] } = {}) =>
+      h.service.propose({ botId: lead.id, threadId: lead.threadId, plan: { reason: "Requested", operations, newTeams: more.newTeams ?? [] }, ...(more.group ? { group: more.group } : {}) });
+    return { h, lead, mine, sibling, group, propose };
+  };
+  const rename = (botId: string) => ({ action: "update", botId, fields: { title: "Clerk" } });
+
+  it("changes and deletes a bot of its group, and no other, whatever the department", () => {
+    const t = setup();
+    expect(t.propose([rename(t.mine.id)]).requestId).toBeTruthy();
+    // Same department as the coordinator, another group.
+    expect(() => t.propose([rename(t.sibling.id)])).toThrow(TeamSetupError);
+    expect(() => t.h.service.proposeDeletion({ botId: t.lead.id, threadId: t.lead.threadId, targetBotId: t.sibling.id, reason: "x" })).toThrow(TeamSetupError);
+  });
+
+  it("creates only in its own group and in its own department, with no new team", () => {
+    const t = setup();
+    expect(t.propose([specialist("New", "Work")], { group: t.group }).requestId).toBeTruthy();
+    expect(() => t.propose([specialist("New", "Work")])).toThrow(/your group/);
+    expect(() => t.propose([specialist("New", "Work")], { group: { ...t.group, unitId: "u2" } })).toThrow(/your group/);
+    expect(() => t.propose([specialist("New", "Engineering")], { group: t.group })).toThrow(TeamSetupError);
+    expect(() => t.propose([specialist("New", "Lab")], { group: t.group, newTeams: ["Lab"] })).toThrow(TeamSetupError);
+  });
+
+  it("moves no bot to another department and names no Chief", () => {
+    const t = setup();
+    expect(() => t.propose([{ action: "update", botId: t.mine.id, fields: { section: "Engineering" } }])).toThrow(TeamSetupError);
+    expect(() => t.propose([{ action: "update", botId: t.mine.id, fields: { chiefOfStaff: true } }])).toThrow(/Chief/);
   });
 });

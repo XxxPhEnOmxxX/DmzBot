@@ -98,7 +98,7 @@ import { createCloudRoutineAuthors } from "./cloud-lending.ts";
 import { createLoadNetwork } from "./host/load-network.ts"; import { dataFiles } from "./data/files.ts"; import { createDataRoutes } from "./data/routes.ts"; import { roomViewing } from "./data/room-viewing.ts";
 import { DataSheetRegistry } from "./data/sheet.ts"; import { createDataLayer } from "./data/layer.ts"; import { dataFolders } from "./data/folders.ts";
 import { DataFailure } from "./data/types.ts";
-import { belongsToComputer, TeamComputers, teamComputerOwner, type TeamComputerRecord } from "./team-computers.ts"; import { unitName } from "./unit-access.ts"; import { holdsTeamTools, manages, OUTSIDE_BRANCH } from "./unit-chief.ts"; import { withGroupPeople } from "./group-mention-people.ts";
+import { belongsToComputer, TeamComputers, teamComputerOwner, type TeamComputerRecord } from "./team-computers.ts"; import { unitName } from "./unit-access.ts"; import { coordinates, holdsTeamTools, manages, OUTSIDE_BRANCH } from "./unit-chief.ts"; import { withGroupPeople } from "./group-mention-people.ts";
 import { isEffortLevel, offeredEffortLevels, type CardAnswerer, type SignedInSessionResponse, type ResolvedSender, type ServerFrame, type SignInRequestCardData, type WireBot, type WireGroup, type WireTask } from "../shared/wire.ts";
 import { newRoomName, newRoomResponder } from "../shared/new-room.ts";
 import { isPersistentQuestionCard } from "../shared/ask-question.ts";
@@ -273,7 +273,7 @@ import { threadModelFallback, type ThreadEngine } from "./thread-model.ts";
 import { computerEngineMoveText, removedComputerInstanceIds, writeComputerEngineMoveLines } from "./computer-engine-removal.ts";
 import { peerDeliveryReceipt, refusalsOnlyInstructions, type PeerDeliveryReceipt } from "./peer-delivery.ts";
 import { createRoomAccess, PRIVATE_CHAT_ROOM_WRITE, ROOM_UNREAD_BY_ASKER } from "./host/room-access.ts";
-import { outsideRoomNote, refusedRow, sentRow, teammateResultRow, WAIT_CARD_CLOSED_REASON } from "./host/handoff-sent.ts"; import { startArchivedWaits } from "./host/archived-waits.ts"; import { createHandoffFiles, handoffFilesSchema, inboxRead, turnsRunInOwnFolder } from "./host/handoff-files.ts"; import { conversationAttachments } from "./conversation-attachments.ts";
+import { outsideRoomNote, refusedRow, sentRow, teammateResultRow, WAIT_CARD_CLOSED_REASON } from "./host/handoff-sent.ts"; import { startArchivedWaits } from "./host/archived-waits.ts"; import { createHandoffFiles, HANDOFF_FILES_PER_MESSAGE, handoffFilesSchema, inboxRead, turnsRunInOwnFolder } from "./host/handoff-files.ts"; import { conversationAttachments } from "./conversation-attachments.ts";
 import { createWebhookRoomPost } from "./host/webhook-room-deps.ts";
 import { createRoomJobs, parallelRoomJobsEnabled, type RoomRoundLine } from "./host/room-jobs.ts";
 import { markGroupThreadUnreadAfterTurn } from "./group-task-state.ts";
@@ -423,7 +423,7 @@ import { RoutineRequestService } from "./routine-requests.ts"; import { routineR
 import { activeRoutinesContext } from "./active-routines-context.ts";
 import { createRefusedHandoffs } from "./host/refused-handoffs.ts"; import { automationContextText, createAutomationReports, newestAutomationLines, routineRunNeedsReview } from "./automation-reports.ts"; import { createAutomationDestinations } from "./automation-destinations.ts"; import { createTeamRoutines } from "./host/team-routines.ts"; import { createProactive } from "./host/proactive.ts"; import { READ_AND_DRAFT_PARTS, READ_AND_DRAFT_REFUSAL, readAndDraftTools, OWN_APPS_RUN_LINE, recordsAnswer } from "./read-and-draft.ts"; import { markedAnswer } from "./records-block.ts"; import { createPresenceRoutes } from "./routes/presence.ts"; import { needsYouNow } from "./today.ts"; import { createTeamPresenceHost } from "./host/team-presence-host.ts";
 import { engineLabel, LimitResetClock, nearLimitNote } from "./limit-resets.ts"; import { loadPlanUsage, planAccountsFromInstances } from "./plan-usage.ts"; import { LimitFailovers, limitBackupAllowed } from "./limit-failover.ts"; import { createLimitResetRoutes, type LimitResetRouteDeps } from "./routes/limit-resets.ts"; import { createLimitResumeAccess } from "./host/limit-resume-access.ts"; import { continueAfterLimitEnabled, createContinueAfterLimit } from "./host/continue-after-limit.ts";
-import { parseTriggerRequest, triggerTarget } from "./trigger-tools.ts"; import { WebhookRequestError, WebhookRequestService } from "./webhook-requests.ts"; import { createAppTriggerHost } from "./app-trigger-host.ts";
+import { mayAutomate, parseTriggerRequest, triggerTarget } from "./trigger-tools.ts"; import { WebhookRequestError, WebhookRequestService } from "./webhook-requests.ts"; import { createAppTriggerHost } from "./app-trigger-host.ts";
 import { appliesNow, directApply, skillImportApplies, UNDO_STALE, type DirectApply } from "./direct-apply.ts";
 import { createTeamMemoryRequests } from "./team-memory-requests.ts";
 import { createAgentCard } from "./chat-widgets.ts";
@@ -1178,7 +1178,7 @@ const personView = (person: string) => visibleTo({ kind: "member", email: identi
   root: (workId) => { const node = coordinator.node(workId); return node && coordinator.node(node.rootId); }, runAuthor: (runId) => automationAuthority.authorOfRun(runId), runItem: (runId) => automationAuthority.subjectOfRun(runId)?.id,
 }); const approvalFloor = createApprovalFloor({ generationOf: (threadId) => activeInternalGenerationByThread.get(threadId), askersOf: turnActors.askersOf, actorOf: turnActors.turnActorOf, permissionsOf: (key) => identity.people.permissionsOf(key), ownerOf: (id) => { const bot = store.bot(id); return bot ? botOwner(bot) : null; } });
 const turnCallSignals = createTurnCallSignals(internalCapabilityIsActive);
-const roomMemory = createRoomMemory({ roomOf: (threadId) => store.groupByThread(threadId), audienceOf: (threadId) => teamHost.audienceOf(threadId), layer: (botId, threadId) => teamHost.layer(botId, threadId), byAutomation: turnActors.byAutomation, reads: (key, groupId) => { const person = identity.people.byKey(key); return person?.state === "active" && visibleTo({ kind: "member", email: person.email, person: key }).group(groupId); }, manages: (turn) => internalTurnGate.holds(turn)("bots.manage") }); const memoryPolicy = createMemoryWritePolicy({ personal: (threadId) => { const person = teamHost.ownerOf(threadId); return person !== null && identity.people.isActive(person); }, closed: teamHost.isSubject, manages: roomMemory.manages }), beginMemoryPolicy = (botId: string, threadId: string, generation: string) => { const actor = turnActors.turnActorOf(threadId, generation); memoryPolicy.begin({ botId, threadId, generation, ...(actor ? { actor } : {}) }); }; const turnRunOf = (threadId: string, generation: string) => { const request = directRequestOwners.get(threadId); return request?.generations.has(generation) ? request.automationRunId : roomRun(generation)?.goalRun?.runId; }; const agentDenials = createAgentDenialsHost({ dataDir: DATA_DIR, store: { bot: (id) => store.bot(id), groupByThread: (threadId) => store.groupByThread(threadId), appendMessage: (threadId, message) => store.appendMessage(threadId, message) }, people: identity.people, audit: identity.recordAudit, authority: () => automationAuthority, turns: turnActors, runOf: turnRunOf, inbox: () => teamMessages.inbox, language: (person) => personLanguages.forLine(person) }); const mandates = createMandateHost({ dataDir: DATA_DIR, store: { bot: (id) => store.bot(id), botByThread: (threadId) => store.botByThread(threadId), taskByThread: (botId, threadId) => store.taskByThread(botId, threadId), bots: () => store.bots, inRoom: (botId) => store.groups.some((group) => !group.dm && group.memberIds.includes(botId)) }, people: identity.people, authority: automationAuthority, turns: turnActors, runOf: turnRunOf, run: (runId) => routines?.runById(runId), routine: (id) => routines?.routineById(id), denials: agentDenials, audit: identity.recordAudit }); const mandateWait = createMandateWait({ mandates, run: (runId) => routines?.runById(runId), busy: (botId, threadId) => threadBusy(botId, threadId), resume: (botId, threadId, text) => startTurn(botId, text, { threadId, unattended: true, cardContinuation: true, continuesRun: true, requestMessageId: directRequestOwners.get(threadId)?.messageId }) }); const orgSetup = createOrgSetupHost({ dataDir: DATA_DIR, identity, store: () => store, assertIdle: (before, after) => assertTeamComputerChangeIdle(before, after), log: agentDenials.log, denials: agentDenials, unattended: (threadId, generation) => turnActors.byAutomation(threadId, generation), inbox: () => teamMessages.inbox, language: (person) => personLanguages.forLine(person), accessChanged: () => { forgetVisibility(); audienceChanged(); }, announce: (frame) => broadcast(frame) }); const internalTurnGate = createInternalTurnGate({ people: identity.people, onRefused: agentDenials.deny, bot: (id) => store.bot(id), readsRoom: roomMemory.reads, body: { ownRoom: roomMemory.ownRoom, automationTurn: (turn) => turnActors.byAutomation(turn.threadId, turn.generation ?? ""), triggerKind: (id) => triggerKind(id), settingNeeds: (body, turn) => appSettings.needs(body, turn as InternalCapability), mcpServers: () => cfg.mcpServers, conversationOwner: (threadId) => teamHost.ownerOf(threadId), ownBot: (turn) => serverTurn.ownBot(turn as InternalCapability) ?? null, teamSkill: (botId, name) => skillsHost.editable(botId, name) } });
+const roomMemory = createRoomMemory({ roomOf: (threadId) => store.groupByThread(threadId), audienceOf: (threadId) => teamHost.audienceOf(threadId), layer: (botId, threadId) => teamHost.layer(botId, threadId), byAutomation: turnActors.byAutomation, reads: (key, groupId) => { const person = identity.people.byKey(key); return person?.state === "active" && visibleTo({ kind: "member", email: person.email, person: key }).group(groupId); }, manages: (turn) => internalTurnGate.holds(turn)("bots.manage") }); const memoryPolicy = createMemoryWritePolicy({ personal: (threadId) => { const person = teamHost.ownerOf(threadId); return person !== null && identity.people.isActive(person); }, closed: teamHost.isSubject, manages: roomMemory.manages }), beginMemoryPolicy = (botId: string, threadId: string, generation: string) => { const actor = turnActors.turnActorOf(threadId, generation); memoryPolicy.begin({ botId, threadId, generation, ...(actor ? { actor } : {}) }); }; const turnRunOf = (threadId: string, generation: string) => { const request = directRequestOwners.get(threadId); return request?.generations.has(generation) ? request.automationRunId : roomRun(generation)?.goalRun?.runId; }; const agentDenials = createAgentDenialsHost({ dataDir: DATA_DIR, store: { bot: (id) => store.bot(id), groupByThread: (threadId) => store.groupByThread(threadId), appendMessage: (threadId, message) => store.appendMessage(threadId, message) }, people: identity.people, audit: identity.recordAudit, authority: () => automationAuthority, turns: turnActors, runOf: turnRunOf, inbox: () => teamMessages.inbox, language: (person) => personLanguages.forLine(person) }); const mandates = createMandateHost({ dataDir: DATA_DIR, store: { bot: (id) => store.bot(id), botByThread: (threadId) => store.botByThread(threadId), taskByThread: (botId, threadId) => store.taskByThread(botId, threadId), bots: () => store.bots, inRoom: (botId) => store.groups.some((group) => !group.dm && group.memberIds.includes(botId)) }, people: identity.people, authority: automationAuthority, turns: turnActors, runOf: turnRunOf, run: (runId) => routines?.runById(runId), routine: (id) => routines?.routineById(id), denials: agentDenials, audit: identity.recordAudit }); const mandateWait = createMandateWait({ mandates, run: (runId) => routines?.runById(runId), busy: (botId, threadId) => threadBusy(botId, threadId), resume: (botId, threadId, text) => startTurn(botId, text, { threadId, unattended: true, cardContinuation: true, continuesRun: true, requestMessageId: directRequestOwners.get(threadId)?.messageId }) }); const orgSetup = createOrgSetupHost({ coordinatorChanged: (unit, former, next) => chiefRooms.coordinatorChanged(unit, former ? store.bot(former) ?? undefined : undefined, next ? store.bot(next) ?? undefined : undefined), dataDir: DATA_DIR, identity, store: () => store, assertIdle: (before, after) => assertTeamComputerChangeIdle(before, after), log: agentDenials.log, denials: agentDenials, unattended: (threadId, generation) => turnActors.byAutomation(threadId, generation), inbox: () => teamMessages.inbox, language: (person) => personLanguages.forLine(person), accessChanged: () => { forgetVisibility(); audienceChanged(); }, announce: (frame) => broadcast(frame) }); const internalTurnGate = createInternalTurnGate({ people: identity.people, onRefused: agentDenials.deny, bot: (id) => store.bot(id), readsRoom: roomMemory.reads, body: { ownRoom: roomMemory.ownRoom, automationTurn: (turn) => turnActors.byAutomation(turn.threadId, turn.generation ?? ""), triggerKind: (id) => triggerKind(id), settingNeeds: (body, turn) => appSettings.needs(body, turn as InternalCapability), mcpServers: () => cfg.mcpServers, conversationOwner: (threadId) => teamHost.ownerOf(threadId), ownBot: (turn) => serverTurn.ownBot(turn as InternalCapability) ?? null, teamSkill: (botId, name) => skillsHost.editable(botId, name) } });
 const triggerKind = (id: string) => (routines!.routineHeld(id) ? "schedule" : appTriggers.isApp(id) ? "app" : "webhook");
 const internalGenerationByProviderTurn = new ProviderTurnGenerationRegistry();
 const computerSelectionTurns = new Map<string, ComputerSelection<Parameters<typeof startTurn>[2], DirectTurnOutcome, Message, DataContext>>();
@@ -2690,7 +2690,7 @@ function updateChannel(groupId: string, value: unknown): GroupRecord {
     const memberIds = (patch.memberIds as string[] | undefined) ?? existing.memberIds;
     const responder = checkedGroupResponder(body.defaultResponder, memberIds);
     if (!responder) throw Object.assign(new Error("invalid default responder"), { status: 400 });
-    patch.defaultResponder = responder;
+    patch.defaultResponder = responder; patch.responderChosen = true;
   } Object.assign(patch, turnsPerMemberPatch(body, existing));
   if (Object.prototype.hasOwnProperty.call(body, "turnTimeoutMinutes")) {
     if (!existing.dm) {
@@ -2898,7 +2898,7 @@ const questionRouting = createQuestionRouting({ store, handOver: (from, to) => t
   keptPrivate: (node, requester) => keptPrivate({ child: teamHost.privateTo(node.threadId), parent: teamHost.privateTo(requester.threadId) }),
   steer: async (threadId, text) => canSteerThread(threadId) && (await steerThread(threadId, text)) !== "refused" });
 const handoffFiles = createHandoffFiles({ dataDir: DATA_DIR, attachmentsDir: ATTACHMENTS_DIR, botName: (id) => store.bot(id)?.name, node: (id) => coordinator.node(id), children: (id) => coordinator.children(id), discard: deleteAttachment, threadsReferencing, changes: (listener) => store.onChange(listener), log: (line) => console.error(line),
-  worksInOwnFolder: (botId, threadId) => turnsRunInOwnFolder(botId, threadId, store.taskByThread(botId, threadId)?.cwd, store.bot(botId)?.cwd, Boolean(store.groupByThread(threadId))), withheld: (child, parent) => Boolean(roomHandoffProblem(child, parent)) || keptPrivate({ child: teamHost.privateTo(child.threadId), parent: teamHost.privateTo(parent.threadId) }) });
+  worksInOwnFolder: (botId, threadId) => turnsRunInOwnFolder(botId, threadId, store.taskByThread(botId, threadId)?.cwd, store.bot(botId)?.cwd, Boolean(store.groupByThread(threadId))), withheld: (child, parent) => Boolean(roomHandoffProblem(child, parent)) || (linkTurns.confines(child.threadId) ? !linkTurns.inForce(child.threadId) : keptPrivate({ child: teamHost.privateTo(child.threadId), parent: teamHost.privateTo(parent.threadId) })) });
 const validateModelProposal = (selection: ModelSelection, current?: BotRecord): string | null => {
   const checked = checkedModelSelection(selection, undefined, true);
   if (!checked.ok) return checked.error; const unusable = registry.get(selection.instanceId)?.models.options.find((option) => option.id === selection.model && (option.orgBlocked || option.needsCliUpdate)); if (unusable) return unusable.orgBlocked ? "This account's organization turned that model off. Propose another one." : `That model needs version ${unusable.needsCliUpdate} of its engine's CLI. Update it, or propose another model.`;
@@ -3115,7 +3115,7 @@ function readCursor(threadId: string): { lastReadMessageId?: string } {
 
 function publicGroupState(record: GroupRecord): WireGroup {
   // The organization library's part hashes stay server-side.
-  const { installedPackage: _installedPackage, createdBy: _createdBy, unitId: _unitId, ...group } = record;
+  const { installedPackage: _installedPackage, createdBy: _createdBy, unitId: _unitId, responderChosen: _chosen, ...group } = record;
   let usage: WireGroup["usage"];
   try { usage = groupUsageReader.forThread(group.threadId); } catch {}
   const openHandoffs = coordinator.active().filter(n => n.groupId === group.id && !ENDED.has(n.status) && !(n.status === "waiting" && n.cards?.length));
@@ -6854,7 +6854,7 @@ async function beginTurn(
         threadId,
         botId: bot.id,
         startupRecovery,
-        text: withTurnClock(clock, withRecalled(recalled, (posted?.text ?? "") + attachmentsForBox(withAttachmentContents(dispatchContext.turnText, opensNoFiles), cwd, { botId: bot.id, threadId }) + shareNote.text + settingNudges.note(threadId, { tools: Boolean(integrations.agents) && personLine && !opts?.unattended, owner: (serverTurn.may({ botId: bot.id, threadId, generation: dispatchClaimId }) ?? false), model: `${instanceId}/${model}` }))),
+        text: withTurnClock(clock, withRecalled(recalled, (posted?.text ?? "") + attachmentsForBox(withAttachmentContents(dispatchContext.turnText, opensNoFiles), cwd, { botId: bot.id, threadId }) + shareNote.text + settingNudges.note(threadId, { tools: Boolean(integrations.agents) && personLine && !opts?.unattended, owner: (serverTurn.may({ botId: bot.id, threadId, generation: dispatchClaimId }) ?? false), model: `${instanceId}/${model}` }))) + linkTurns.folderPrompt(threadId, instance.driverKind),
         ...(recalled ? { recalled } : {}),
         images: dispatchContext.images, videos: dispatchContext.videos,
         approvalMode: mandateRequests.engineLevel(bot.id, threadId, approvalModeForTurn(bot, commsDepth > 0, threadId)),
@@ -6866,13 +6866,13 @@ async function beginTurn(
         variant,
         resumeCursor: dispatchContext.resumeCursor,
         sessionReset: dispatchContext.sessionReset,
-        ...(dispatchContext.recoveryText !== undefined ? { recoveryText: withTurnClock(clock, (posted?.text ?? "") + attachmentsForBox(withAttachmentContents(dispatchContext.recoveryText, opensNoFiles), cwd, { botId: bot.id, threadId }) + shareNote.text) } : {}),
+        ...(dispatchContext.recoveryText !== undefined ? { recoveryText: withTurnClock(clock, (posted?.text ?? "") + attachmentsForBox(withAttachmentContents(dispatchContext.recoveryText, opensNoFiles), cwd, { botId: bot.id, threadId }) + shareNote.text) + linkTurns.folderPrompt(threadId, instance.driverKind) } : {}),
         transcript,
         system: prompt.text,
         systemStable: prompt.stable,
         systemVolatile: prompt.volatile, systemVolatileSections: prompt.volatileSections, systemRoster: prompt.roster,
         mentionTurn: tagged.length > 0,
-        integrations,
+        ...linkTurns.turnMounts(threadId, instance.driverKind, integrations, () => agentsIntegration(asked, threadId, commsDepth, false, dispatchClaimId, opts?.coordination?.id)),
         ...(integrations.browser && browserIsThePlace(turnSurfacePlan(bot, undefined, threadId, true)) ? { preloadBrowserTools: true } : {}),
         ...skillsHost.turnSettings(bot, threadId, instance, cwd),
         cwd, ...(worksInWorkspace || guestConfined ? {} : { toolResultFolder: messageFileRootsForThread(bot.id, threadId).find((root) => root !== ATTACHMENTS_DIR) }),
@@ -7413,8 +7413,8 @@ const routineRequests = new RoutineRequestService({
     const proposer = store.bot(proposerBotId);
     const targetBot = store.bot(target.botId);
     if (!targetBot) return `@${target.name} no longer exists, so this routine request cannot be confirmed for it`;
-    if (!proposer || !canManage(proposer, targetBot)) {
-      return `@${target.name} is no longer in this department, so this routine request cannot be confirmed for it`;
+    if (!proposer || !mayAutomate(proposer, targetBot)) {
+      return `@${target.name} can no longer be set up by this bot, so this routine request cannot be confirmed for it`;
     }
     return null;
   },
@@ -9333,7 +9333,7 @@ function messageFileRootsForThread(senderId: string, threadId: string): string[]
 /** A bot's own file, for attach_file, coordinate_bots' files and email attachments alike (readBotFile). The attachment store is no source: only the
  * bot's own files are (its conversation's inbox of received files among them), or one saved outside them this turn, never from the data dir. */
 function turnFile(capability: InternalCapability, botId: string, path: string) {
-  return { path, roots: [...new Set([...messageFileRootsForThread(botId, capability.threadId).filter((root) => root !== ATTACHMENTS_DIR), dataFoldersOf(botId, capability.threadId).exportTo])], inbox: inboxRead(botId, capability.threadId), attached: () => conversationAttachments(store.messagesFor(capability.threadId)),
+  if (linkTurns.confines(capability.threadId)) return { path, roots: [linkTurns.folder(capability.threadId)].filter((root) => root !== null), singleLink: true }; return { path, roots: [...new Set([...messageFileRootsForThread(botId, capability.threadId).filter((root) => root !== ATTACHMENTS_DIR), dataFoldersOf(botId, capability.threadId).exportTo])], inbox: inboxRead(botId, capability.threadId), attached: () => conversationAttachments(store.messagesFor(capability.threadId)),
     ...(capability.deliversSavedFiles && capability.turnStartedAt !== undefined ? { savedThisTurn: { since: capability.turnStartedAt, refuse: [DATA_DIR] } } : {}) };
 }
 function saveTurnFile(capability: InternalCapability, botId: string, path: string, name: string | undefined, byContent: boolean, outsideReach?: { grant: () => boolean; opened: () => void }) { return saveBotAttachment({ ...turnFile(capability, botId, path), name, byContent, ...(capability.deliversSavedFiles && outsideReach?.grant() ? { anyReadable: [DATA_DIR, ...(process.env.DMZ_USER_DATA ? [process.env.DMZ_USER_DATA] : [])], onOutsideRead: outsideReach.opened } : {}) }); }
@@ -10937,7 +10937,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const requestedName = typeof body.name === "string" ? body.name : undefined;
         try {
           const level = () => roomTurnLevels.forRequest(threadId, internalCapability.botId, () => sourceApprovalMode(internalCapability.botId, threadId)), outsideReach = outsideReachGate(() => !botApiThread(threadId) && level() === "full", () => botBox.enabled() || botBox.refusing());
-          const outcome = await attachForTurn(internalCapability, MAX_ATTACHED_FILES_PER_TURN, {
+          const most = linkTurns.confines(threadId) ? HANDOFF_FILES_PER_MESSAGE : MAX_ATTACHED_FILES_PER_TURN; const outcome = await attachForTurn(internalCapability, most, {
             save: () => saveTurnFile(internalCapability, from.id, requestedPath, requestedName, Boolean(internalCapability.roomHandoffId), outsideReach),
             stillLive: () => internalCapabilityIsActive(internalCapability) &&
               connectorThread(from.id, threadId) !== null && outsideReach.holds(),
@@ -10946,7 +10946,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
             discard: (saved) => saved.fresh === undefined ? deleteAttachment(saved.attachment.path) : handoffFiles.drop(saved.fresh ? [saved.attachment.path] : []),
           });
           if (outcome.status === "limit") {
-            return json(res, 429, { error: `You already attached ${MAX_ATTACHED_FILES_PER_TURN} files this turn. Put the rest in one document or archive summary instead.` });
+            return json(res, 429, { error: `You already attached ${most} files this turn. Put the rest in one document or archive summary instead.` });
           }
           if (outcome.status === "ended") {
             return json(res, 409, { error: "This turn ended before the file could be attached, so nothing was posted." });
@@ -11155,7 +11155,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const chief = store.bot(internalCapability.botId)!;
         const owner = connectorThread(chief.id, internalCapability.threadId);
         if (!owner) return json(res, 403, { error: "Source conversation no longer belongs to the Chief" });
-        const proposed = await teamSetupRequests.submit({ botId: chief.id, threadId: internalCapability.threadId, plan: parsed.data.plan,
+        const own = orgSetup.groupedCreation.ownGroup(internalCapability, parsed.data.plan); if ("error" in own) return json(res, own.status!, { error: own.error }); const proposed = await teamSetupRequests.submit({ botId: chief.id, threadId: internalCapability.threadId, plan: parsed.data.plan, ...own,
           canCommit: () => internalCapabilityIsActive(internalCapability),
           ...(owner.group ? { from: { botId: chief.id, name: chief.name, color: chief.color } } : {}) });
         if (proposed.state === "applied" || proposed.state === "pending") appendDecision(DATA_DIR, { threadId: internalCapability.threadId, requestId: proposed.requestId, botId: chief.id,
@@ -11791,7 +11791,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (!owner) {
           return json(res, 403, { error: "source conversation does not belong to sender" });
         }
-        if (!chiefLevel(chief)) {
+        if (!holdsTeamTools(chief)) {
           return json(res, 403, { error: "only a section's Chief of Staff can create operator bots" });
         }
         if (internalCapability.createdBots >= MAX_CREATED_BOTS_PER_TURN) {
@@ -11814,7 +11814,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (instructions.length > MAX_CREATED_BOT_INSTRUCTIONS) {
           return json(res, 400, { error: `instructions must be at most ${MAX_CREATED_BOT_INSTRUCTIONS} characters; these are ${instructions.length}. Shorten them to what this bot does and how it works, or create it with propose_team_setup, where soul takes up to ${BOT_PROFILE_LIMITS.soul} bytes.` });
         }
-        const placed = body.group === undefined ? null : orgSetup.groupedCreation.forChief(internalCapability, body.group); if (placed && "error" in placed) return json(res, placed.status!, { error: placed.error }); const asked = body.modelSelection ?? placed?.modelSelection; let selection: ModelSelection;
+        const placed = orgSetup.groupedCreation.forCreate(internalCapability, body.group); if (placed && "error" in placed) return json(res, placed.status!, { error: placed.error }); const asked = body.modelSelection !== undefined ? body.modelSelection : placed?.modelSelection; let selection: ModelSelection;
         if (asked === undefined) {
           const copied = fields.modelSelection && checkedModelSelection(fields.modelSelection, undefined, true); selection = copied && copied.ok && !validateModelProposal(copied.selection) ? copied.selection : await defaultSelection();
         } else {
@@ -11829,7 +11829,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           cwd = checkedCwd.cwd ?? undefined;
         }
         // Discovery can yield; check current authority and capacity again before writing.
-        if (store.bot(chief.id) !== chief || chief.hidden || !chiefLevel(chief) || !connectorThread(chief.id, fromThreadId)) {
+        if (store.bot(chief.id) !== chief || chief.hidden || !holdsTeamTools(chief) || !connectorThread(chief.id, fromThreadId)) {
           return json(res, 403, { error: "only an active Chief of Staff can create operator bots" });
         }
         if (internalCapability.createdBots >= MAX_CREATED_BOTS_PER_TURN) {
@@ -11892,14 +11892,14 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       if (method === "POST" && (path === "/api/internal/create-room" || path === "/api/internal/manage-room")) {
         const body = await readInternalBody();
         const chief = store.bot(internalCapability.botId)!;
-        if (chief.hidden || !chiefLevel(chief) || !connectorThread(chief.id, internalCapability.threadId)) {
+        if (chief.hidden || !holdsTeamTools(chief) || !connectorThread(chief.id, internalCapability.threadId)) {
           return json(res, 403, { error: "only an active section Chief of Staff can manage rooms" });
         }
         if (!body || typeof body !== "object" || Array.isArray(body)) {
           return json(res, 400, { error: "room request must be a JSON object" });
         }
         // A Chief gathers only bots it can reach; which department a room is filed in is the person's choice.
-        const allowedIds = new Set([chief.id, ...reachablePeers(store.bots, chief).map((bot) => bot.id)]);
+        const allowedIds = new Set([chief.id, ...reachablePeers(store.bots, chief).filter((bot) => chiefLevel(chief) || coordinates(chief, bot)).map((bot) => bot.id)]);
         const allowedRoster = (ids: string[]) => ids.includes(chief.id) && ids.every((id) => allowedIds.has(id));
         if (body.section !== undefined && (typeof body.section !== "string" || sectionKey(body.section) !== sectionKey(chief.section))) {
           return json(res, 403, { error: "rooms stay in your own department; ask the person to move them" });

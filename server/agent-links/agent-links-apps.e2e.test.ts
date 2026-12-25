@@ -125,7 +125,9 @@ describe("a link that releases the calendar for reading", () => {
     expect((await asking.hand("LINK-REQUEST: when are you free?")).status).toBeLessThan(300);
     const attendant = await turnWith("LINK-REQUEST", (one) => !JSON.stringify(one.prompt).includes("Ask Bruno"));
     const mounted = attendant.mcpConfig!.mcpServers;
-    expect(Object.keys(mounted).filter((name) => name !== "ogb")).toEqual(["own_apps"]);
+    expect(Object.keys(mounted).filter((name) => name !== "ogb")).toEqual(["own_apps", "agents"]);
+    // Of our tools only attach_file, to send back a file the turn wrote in its own folder.
+    expect(mounted.agents!.env!.DMZ_ONLY_TOOLS).toBe("attach_file");
 
     expect(await run(mounted.own_apps!, "GOOGLECALENDAR_EVENTS_LIST")).toContain("CALENDAR_MARKER");
     expect(fake.toolCalls.map((done) => [done.user, ...done.slugs])).toEqual([[brunosUser, "GOOGLECALENDAR_EVENTS_LIST"]]);
@@ -134,6 +136,12 @@ describe("a link that releases the calendar for reading", () => {
     }
     expect(await call(mounted.own_apps!, "COMPOSIO_MANAGE_CONNECTIONS", { toolkits: ["gmail"] })).not.toContain("CALENDAR_MARKER");
     expect(fake.toolCalls).toHaveLength(1);
+    // Each refused use counts on the link and on the request's history, by its number alone.
+    const [row] = ((await server.answer("GET", "/api/agent-links", bruno)).body.links as { id: string; refusals?: { count: number } }[]).filter((one) => one.id === id);
+    expect(row!.refusals).toMatchObject({ count: 3 });
+    const history = (await server.answer("GET", `/api/agent-links/${id}/requests`, bruno)).body;
+    expect(history.requests).toEqual([{ at: expect.any(Number), from: expect.any(String), state: "running", refused: 3 }]);
+    expect(JSON.stringify(history)).not.toMatch(/when are you free|GOOGLECALENDAR|GMAIL/);
 
     // Undone in the middle of the turn: the very next call reaches nothing.
     server.database((db) => db.prepare("UPDATE agent_links SET state = 'ended', ended_at = 1, ended_by = granted_by WHERE id = ?").run(id));
@@ -196,5 +204,91 @@ describe("a link that releases the calendar for reading", () => {
     expect(await send("carla@example.com")).not.toContain("CALENDAR_MARKER");
     expect(ran().slice(before)).toHaveLength(2);
     again.finish();
+  }, 300_000);
+
+  // An event on the calendar (L6b): write creates it; a guest gets an email, so it takes send-pay and a listed address.
+  it("creates an event only with write, invites only as sending is released, and never changes or deletes one", async () => {
+    const anaNew = await fresh(ana, anas);
+    const brunoNew = await fresh(bruno, brunos);
+    const brunoEmail = server.database((db) => String(db.prepare("SELECT email FROM people ORDER BY created_at DESC, rowid DESC LIMIT 1").get()!.email));
+    const inviting = await asks(ana, anaNew, "Link with Bruno for events");
+    expect((await inviting.link({ action: "invite", with: brunoEmail })).status).toBe(200);
+    inviting.finish();
+    const accepting = await asks(bruno, brunoNew, "Accept Ana, she may book me");
+    const id = /([\w-]{36}): /.exec((await accepting.link({ action: "list" })).text)![1]!;
+    expect((await accepting.link({ action: "accept", link: id, use: ["googlecalendar", "write"] })).text).toContain("writes: write");
+    const notices = async () => JSON.stringify((await server.answer("GET", `/api/threads/${brunoNew.threadId}/messages`, bruno)).body);
+    expect(await notices()).toContain("create events on your main calendar, with no guests");
+    accepting.finish();
+
+    const ran = () => fake.toolCalls.flatMap((done) => done.slugs);
+    const before = ran().length;
+    const asking = await asks(ana, anaNew, "Ask Bruno's agent to book it");
+    expect((await asking.hand("BOOK-REQUEST: book Thursday at 10")).status).toBeLessThan(300);
+    const bridge = (await turnWith("BOOK-REQUEST", (one) => !JSON.stringify(one.prompt).includes("Ask Bruno"))).mcpConfig!.mcpServers.own_apps!;
+    const book = (guests?: string) => call(bridge, "googlecalendar_create_event", { title: "Review", start: "2026-12-31T10:00:00", ...(guests ? { guests } : {}) });
+    expect(await book()).toContain("CALENDAR_MARKER");
+    expect(await book("carla@example.com")).toContain("does not release");
+    expect(await run(bridge, "GOOGLECALENDAR_DELETE_EVENT")).toContain("what the link releases");
+    expect(ran().slice(before)).toEqual(["GOOGLECALENDAR_CREATE_EVENT"]);
+    asking.finish();
+
+    const widening = await asks(bruno, brunoNew, "Let Ana's bookings invite Carla");
+    expect((await widening.link({ action: "limit", link: id, use: ["googlecalendar", "write", "send-pay", "carla@example.com"] })).text).toContain("writes: write, send-pay");
+    widening.finish();
+    const again = await asks(ana, anaNew, "Ask Bruno's agent to invite");
+    expect((await again.hand("INVITE-REQUEST: book it with Carla")).status).toBeLessThan(300);
+    const second = (await turnWith("INVITE-REQUEST", (one) => !JSON.stringify(one.prompt).includes("Ask Bruno"))).mcpConfig!.mcpServers.own_apps!;
+    const invite = (guests: string) => call(second, "googlecalendar_create_event", { title: "Review", start: "2026-12-31T10:00:00", guests });
+    expect(await invite("carla@example.com")).toContain("CALENDAR_MARKER");
+    expect(await invite("evil@example.com")).toContain("addresses its owner listed");
+    expect(ran().slice(before)).toEqual(["GOOGLECALENDAR_CREATE_EVENT", "GOOGLECALENDAR_CREATE_EVENT"]);
+
+    const theirs = (await botsOf(bruno)).find((bot) => bot.defaultBot)!.tasks as unknown as Array<{ threadId: string }>;
+    const told = (await Promise.all(theirs.map((task) => server.answer("GET", `/api/threads/${task.threadId}/messages`, bruno).then((res) => JSON.stringify(res.body))))).join("");
+    expect(told).toContain("create an event on your calendar: Review (2026-12-31T10:00:00). Guests who got an invitation: 0");
+    expect(told).toContain("Guests who got an invitation: 1");
+
+    server.database((db) => db.prepare("UPDATE agent_links SET state = 'ended', ended_at = 1, ended_by = granted_by WHERE id = ?").run(id));
+    expect(await invite("carla@example.com")).not.toContain("CALENDAR_MARKER");
+    expect(ran().slice(before)).toHaveLength(2);
+    again.finish();
+  }, 300_000);
+
+  // Deleting (class `delete`): only when named, only what goes to a trash, one thing per call.
+  it("removes one event or trashes one message only with delete, tells the owner which, and nothing for good", async () => {
+    const anaNew = await fresh(ana, anas);
+    const brunoNew = await fresh(bruno, brunos);
+    const brunoEmail = server.database((db) => String(db.prepare("SELECT email FROM people ORDER BY created_at DESC, rowid DESC LIMIT 1").get()!.email));
+    const inviting = await asks(ana, anaNew, "Link with Bruno for cleaning");
+    expect((await inviting.link({ action: "invite", with: brunoEmail })).status).toBe(200);
+    inviting.finish();
+    const accepting = await asks(bruno, brunoNew, "Accept Ana, she may clean up");
+    const id = /([\w-]{36}): /.exec((await accepting.link({ action: "list" })).text)![1]!;
+    expect((await accepting.link({ action: "accept", link: id, use: ["googlecalendar", "gmail", "delete"] })).text).toContain("writes: delete");
+    const notices = JSON.stringify((await server.answer("GET", `/api/threads/${brunoNew.threadId}/messages`, bruno)).body);
+    expect(notices).toContain("delete events from your main calendar");
+    expect(notices).toContain("move your emails to the trash");
+    accepting.finish();
+
+    const ran = () => fake.toolCalls.flatMap((done) => done.slugs);
+    const before = ran().length;
+    const asking = await asks(ana, anaNew, "Ask Bruno's agent to clean");
+    expect((await asking.hand("CLEAN-REQUEST: drop the old review and that mail")).status).toBeLessThan(300);
+    const bridge = (await turnWith("CLEAN-REQUEST", (one) => !JSON.stringify(one.prompt).includes("Ask Bruno"))).mcpConfig!.mcpServers.own_apps!;
+    expect(await call(bridge, "googlecalendar_delete_event", { event_id: "ev-old" })).toContain("CALENDAR_MARKER");
+    expect(await call(bridge, "gmail_trash_email", { message_id: "m-old" })).toContain("CALENDAR_MARKER");
+    for (const slug of ["GMAIL_DELETE_MESSAGE", "GOOGLECALENDAR_CLEAR_CALENDAR", "GMAIL_CREATE_EMAIL_DRAFT"]) expect(await run(bridge, slug)).toContain("what the link releases");
+    expect(ran().slice(before)).toEqual(["GOOGLECALENDAR_DELETE_EVENT", "GMAIL_MOVE_TO_TRASH"]);
+
+    const theirs = (await botsOf(bruno)).find((bot) => bot.defaultBot)!.tasks as unknown as Array<{ threadId: string }>;
+    const told = (await Promise.all(theirs.map((task) => server.answer("GET", `/api/threads/${task.threadId}/messages`, bruno).then((res) => JSON.stringify(res.body))))).join("");
+    expect(told).toContain("delete an event from your calendar (id ev-old)");
+    expect(told).toContain("move an email to your trash (id m-old)");
+
+    server.database((db) => db.prepare("UPDATE agent_links SET state = 'ended', ended_at = 1, ended_by = granted_by WHERE id = ?").run(id));
+    expect(await call(bridge, "gmail_trash_email", { message_id: "m-new" })).not.toContain("CALENDAR_MARKER");
+    expect(ran().slice(before)).toHaveLength(2);
+    asking.finish();
   }, 300_000);
 });
