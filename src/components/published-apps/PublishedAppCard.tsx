@@ -7,10 +7,12 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { relativeTime } from "@/lib/memory";
 import { ConfirmDialog } from "../ConfirmDialog";
+import { PublicLinkControls } from "../public-links/PublicLinkControls";
+import { usePublicLink } from "../public-links/public-link-state";
 import { SiteThumb } from "./SiteThumb";
 
 const ACCESS: Record<PublishedApp["access"], LocaleKey | null> = {
-  public: "publishedApps.access.public", "netlify-team": "publishedApps.access.netlifyTeam", link: "publishedApps.access.link", owner: "publishedApps.access.owner", unknown: null,
+  public: "publishedApps.access.public", "netlify-team": "publishedApps.access.netlifyTeam", owner: "publishedApps.access.owner", unknown: null,
 };
 
 const SOURCE: Record<PublishedApp["source"], LocaleKey> = {
@@ -35,6 +37,9 @@ export function PublishedAppCard({ app, onOpen, onPreview, onAsk, onDelete }: {
   const [problem, setProblem] = useState<DeleteProblem | null>(null);
   const access = ACCESS[app.access];
   const online = !app.status && Boolean(app.url);
+  const linkedPage = app.source === "page" && online ? app.id.slice("page-".length) : null;
+  // A page with a public link is no longer only the person's: its link's own box says who may open it.
+  const openToAnyone = usePublicLink(linkedPage)?.link?.state === "public";
   const pill = "inline-block rounded-full bg-inset px-2 py-0.5 text-[12px]";
   const facts = [app.bot.name, relativeTime(app.publishedAt)].filter(Boolean).join(" · ");
   const confirmDelete = async () => {
@@ -61,9 +66,10 @@ export function PublishedAppCard({ app, onOpen, onPreview, onAsk, onDelete }: {
           <p className="mt-1.5 flex flex-wrap gap-1.5">
             <span data-app-source={app.source} className={`${pill} text-ink-secondary`}>{t(SOURCE[app.source])}</span>
             {app.status ? <span data-app-status={app.status} className={`${pill} text-danger`}>{t(STATUS[app.status])}</span>
-              : access && <span data-app-access={app.access} className={`${pill} text-ink-secondary`}>{t(access)}</span>}
+              : access && !openToAnyone && <span data-app-access={app.access} className={`${pill} text-ink-secondary`}>{t(access)}</span>}
           </p>
         </div>
+        {linkedPage && <PublicLinkControls pageId={linkedPage} />}
         <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
           {online && <button type="button" className="ui-button ui-button-md" onClick={onPreview}><Eye size={14} aria-hidden="true" />{t("publishedApps.card.preview")}</button>}
           {online && <button type="button" className="ui-button ui-button-md" onClick={() => onOpen(app.url)}><ArrowUpRight size={14} aria-hidden="true" />{t("chat.page.open")}</button>}

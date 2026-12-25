@@ -35,7 +35,7 @@ async function serve() {
   engines.push(engine);
   const database = await engine.forBot("stats-bot");
   const sheet = new DataSheetStore({ botId: "stats-bot", dir: join(root, "sheet"), dropResult: (name) => database.dropResult(name) });
-  const services = { compileChart, validateVegaLite, renderer: chartRenderer };
+  const services = { room: () => null, hasData: () => false, compileChart, validateVegaLite, renderer: chartRenderer };
   const sql = async (sql: string) => {
     const result = await dataRpc({ method: "tools/call", params: { name: "data_sql", arguments: { sql } } }, {
       database, sheet, ...services, exportRoots: () => [root], signal: new AbortController().signal, assertActive() {},
@@ -46,7 +46,7 @@ async function serve() {
   await replace("(1, 1), (2, NULL)");
   await sql("CREATE VIEW live_counts AS SELECT * FROM counts");
   const routes = createDataRoutes({
-    engine, conversation: (_auth, botId) => ({ id: botId, audience: "member:a", scope: "member" }), sheets: { for: () => sheet }, ...services,
+    engine, conversation: (_auth, botId) => ({ id: botId, audience: "member:a", scope: "member" }), sheets: { for: () => sheet }, ...services, room: () => null, hasData: () => false,
     bot: (id) => id === "stats-bot" ? { id, cwd: root } : null,
   });
   const server = createServer(async (req, res) => {

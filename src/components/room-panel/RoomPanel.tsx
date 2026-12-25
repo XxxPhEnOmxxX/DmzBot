@@ -1,11 +1,11 @@
 import { groupDisplayName } from "@/lib/group-name";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { Brain, ChevronRight, FileText, Folder, MessagesSquare, Users, X } from "lucide-react";
+import { Brain, ChevronRight, Database, FileText, Folder, MessagesSquare, Users, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { closeRoomPanel } from "@/lib/room-panel";
+import { closeRoomPanel, openRoomData, takeReturnFromData } from "@/lib/room-panel";
 import { responderShortLabel } from "@/lib/room-responder";
 import type { LocaleKey } from "@/locales";
 import type { Bot, Group } from "@/state/store";
@@ -19,6 +19,7 @@ import { buttonCls, Card, ColRow, NavRow, PageHeader, PageIntro, roundButtonCls,
 import { sidePanelCls } from "../bot-panel/side-panel";
 import { RoomMemoryPage } from "./MemoryPage";
 import { ResponderPage } from "./ResponderPage";
+import { useRoomDataBots } from "./room-data";
 
 type RoomPage = "responder" | "folder" | "memory";
 
@@ -128,6 +129,16 @@ export function RoomPanel({ group, overlay = false }: { group: Group; overlay?: 
     sameItems,
   );
   const folder = roomWorkingFolder(group);
+  const { bots: withData } = useRoomDataBots(group);
+  const hasData = Boolean(withData?.length);
+  const backFromData = useRef(false);
+  useEffect(() => { if (takeReturnFromData()) backFromData.current = true; }, []);
+  // The row comes with the server's answer: focus goes back to it then.
+  useEffect(() => {
+    if (!hasData || !backFromData.current) return;
+    backFromData.current = false;
+    bodyRef.current?.querySelector<HTMLElement>('[data-panel-row="data"]')?.focus();
+  }, [hasData]);
   const closeMembers = useCallback(() => setMembersOpen(false), []);
 
   const openPage = (next: RoomPage) => {
@@ -217,6 +228,7 @@ export function RoomPanel({ group, overlay = false }: { group: Group; overlay?: 
                   onClick={() => openPage("folder")}
                 />
                 <NavRow data-panel-page="memory" icon={Brain} title={t("room.panel.memory")} onClick={() => openPage("memory")} />
+                {hasData && <NavRow data-panel-row="data" icon={Database} title={t("room.panel.data")} onClick={() => openRoomData(group.id, { threadId: group.threadId, fromPanel: true })} />}
                 <InstructionsRow group={group} />
                 <NavRow
                   ref={membersRowRef}
