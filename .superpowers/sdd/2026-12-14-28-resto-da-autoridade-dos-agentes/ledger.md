@@ -15,6 +15,8 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-autoridade-dos-ag
 | F6, agente de fora | na `main` | #494 | 2026-12-25 |
 | F7, internet dos agentes: servidor | na `main` | #352 | 2026-12-24 |
 | F8, internet dos agentes: tela e ferramenta | na `main` | #393 | 2026-12-24 |
-| F9, fechamento | em andamento | | |
-| Bot de modelo pede o mandato das rotinas que liga | por fazer | | |
-| Responder pendência por conversa (critério 6) | espera a 2026-12-13-13 F7c | | |
+| F9, e2e, charters e documentos | na `main` | #504 | 2026-12-25 |
+| Bot de modelo pede o mandato das rotinas que liga | na `main` | #511 | 2026-12-25 |
+| Agente de fora sem a opção de esperar | na `main` | #508 | 2026-12-25 |
+| Responder pendência por conversa (critério 6) | em junção | | |
+| Cartões nomeiam a automação | em junção | | |
