@@ -3,7 +3,7 @@
 // and, on a bot that asks before acting, a call that stops at the approval nobody outside may give.
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { connect, type Socket } from "node:net";
 import { join } from "node:path";
@@ -198,6 +198,12 @@ it("tells the model nothing about the person or their work, works in no folder o
   await expect.poll(async () => ((await api("GET", "/api/bots")).bots as any[]).find((one) => one.id === bot.id).busy, { timeout: hostTimeout(20_000) }).toBeFalsy();
   const own = read();
   expect(JSON.stringify(own.systemPrompt)).toContain("about-the-person-marker");
+  // Notes and a topic in every layer of the bot, so whichever the call reads has a name to leave out.
+  for (const folder of readdirSync(join(dataDir, "workspaces")).filter((name) => name.startsWith(bot.id))) {
+    mkdirSync(join(dataDir, "workspaces", folder, "memory"), { recursive: true });
+    writeFileSync(join(dataDir, "workspaces", folder, "MEMORY.md"), "# Memory\n\n- saved-note-marker\n");
+    writeFileSync(join(dataDir, "workspaces", folder, "memory", "topic-name-marker.md"), "# Topic\n\n- detail\n");
+  }
   expect(Object.keys(own.mcpConfig.mcpServers).length).toBeGreaterThan(1);
 
   const on = await api("POST", `/api/bots/${bot.id}/bot-api`, { enabled: true });
@@ -212,6 +218,11 @@ it("tells the model nothing about the person or their work, works in no folder o
   for (const hidden of ["about-the-person-marker", "persons-own-work-marker", "coordinate_bots", "session_search", "the-persons-project"]) expect(told, hidden).not.toContain(hidden);
   expect(JSON.stringify(launch.prompt)).not.toContain("persons-own-work-marker");
   expect(realpathSync(launch.cwd)).not.toBe(realpathSync(project));
+  // A call can open no topic note (no session_search, no read outside its folder), so their names stay out.
+  expect(launch.argv).toContain("--restricted");
+  expect(Object.keys(launch.mcpConfig?.mcpServers ?? {})).toEqual([]);
+  expect(told).toContain("saved-note-marker");
+  expect(told).not.toContain("topic-name-marker");
 
   // The person's next turn hears nothing of it.
   await api("POST", `/api/bots/${bot.id}/messages`, { threadId: await personsThread(api, bot.id), text: "persons-next-marker" });

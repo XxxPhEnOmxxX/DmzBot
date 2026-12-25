@@ -11167,7 +11167,7 @@
       "automations.followUp.allow": "e213c161d5cefa520c8dd4155c9569076d9a40406111465136a6f1b207045761",
       "automations.followUp.refuse": "2631349bff4daf19b287ab6001f42bd858f85fd7869e9731bd12cc19893e6a3a",
       "automations.take.reactivate": "e8eb5cd490195e8a57e7eef732d2bc0d64da6d000457a991ef96b58473e07db2",
-      "automations.take.confirm": "9f63f720e73f1aa1912515953d94a987ea018fb4c0f1f6a23e642a48c5137fe0",
+      "automations.take.confirm": "1b49a25d0872d09b0b1dec5d4909d9cae74085e89620f1dbd6d8dea1f00e0915",
       "automations.pausedReason.no-author": "61066ead64297732210ab601379ffc86da9c154caddf35ecaf2afe2ddb496900",
       "automations.pausedReason.author-inactive": "ff4892dcecaceb76c89beff882be3f110abfc2a1aab2e2795f24e514295e20d9",
       "automations.pausedReason.author-lacks-permission": "20803dfe19d4d22e82c903364cb8a3b0a4029b66a94c3f0f32b85d48fed36928",
