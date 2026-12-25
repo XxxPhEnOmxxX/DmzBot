@@ -134,6 +134,12 @@ describe("a link that releases the calendar for reading", () => {
     }
     expect(await call(mounted.own_apps!, "COMPOSIO_MANAGE_CONNECTIONS", { toolkits: ["gmail"] })).not.toContain("CALENDAR_MARKER");
     expect(fake.toolCalls).toHaveLength(1);
+    // Each refused use counts on the link and on the request's history, by its number alone.
+    const [row] = ((await server.answer("GET", "/api/agent-links", bruno)).body.links as { id: string; refusals?: { count: number } }[]).filter((one) => one.id === id);
+    expect(row!.refusals).toMatchObject({ count: 3 });
+    const history = (await server.answer("GET", `/api/agent-links/${id}/requests`, bruno)).body;
+    expect(history.requests).toEqual([{ at: expect.any(Number), from: expect.any(String), state: "running", refused: 3 }]);
+    expect(JSON.stringify(history)).not.toMatch(/when are you free|GOOGLECALENDAR|GMAIL/);
 
     // Undone in the middle of the turn: the very next call reaches nothing.
     server.database((db) => db.prepare("UPDATE agent_links SET state = 'ended', ended_at = 1, ended_by = granted_by WHERE id = ?").run(id));
