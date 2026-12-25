@@ -110,10 +110,12 @@ export function createMandateGate(deps: {
       const rule = HELD_ROUTES[path], own = OWN_TOOLS[path];
       const call = body && typeof body === "object" && !Array.isArray(body) ? body as Body : {};
       if (Object.hasOwn(NATIVE_ROUTES, path)) return native(turn, path, call);
+      // Security: this route alone knows the pages a mandate names, and refuses every other public page with nobody
+      // there (routes/published-pages.ts).
+      if (path === "/api/internal/pages/publish" && call.visibility === "public") return null;
       let what: { tool: string; args: Body } | null = null;
       try {
-        // Nobody asked for this turn, so no look change is a person's own.
-        if (typeof rule === "function") what = rule(call, turn, { ...deps, ownLook: () => false });
+        if (typeof rule === "function") what = rule(call, turn, deps);
         // A routine change is described here: the held rule above passes it to its own card.
         if (!what && own) what = { tool: own === "trigger" && call.action === "delete" ? "delete_trigger" : own, args: call };
       } catch {

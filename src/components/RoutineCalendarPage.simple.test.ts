@@ -263,13 +263,15 @@ describe("routine drawer", () => {
     expect(fixture.values).toContain(whole);
   });
 
-  it("offers Resume and a Paused pill for a paused routine", () => {
+  it("offers Resume and a Paused pill for a paused routine", async () => {
     const pausedRoutine = { ...routine, enabled: false };
     fixture.state = { ...fixture.state!, routines: [pausedRoutine] };
     const { tree, html } = details(routineItem(pausedRoutine));
     expect(html).toContain("Paused");
+    // Nothing to ask about its mandate (components/mandate has its own tests).
+    fixture.api.mockImplementationOnce((() => Promise.resolve({})) as never);
     click(buttons(tree).get("Resume routine"));
-    expect(fixture.api).toHaveBeenCalledWith(`/api/routines/${routine.id}`, { method: "PATCH", body: JSON.stringify({ enabled: true }) });
+    await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledWith(`/api/routines/${routine.id}`, { method: "PATCH", body: JSON.stringify({ enabled: true }) }));
   });
 
   it("shows a cron routine's schedule sentence", () => {
@@ -470,8 +472,9 @@ describe("routine editor", () => {
     const save = async (saved: Routine) => {
       fixture.values = [];
       const props = { seed: { kind: "routine" as const, at: Date.now() + 3_600_000, durationMinutes: 30, botIds: [bot.id], routine: saved }, bots: [bot], onClose: vi.fn(), onSavedCall: vi.fn() };
+      fixture.api.mockImplementation(((path: string) => path.endsWith("/mandate") ? Promise.resolve({}) : new Promise(() => {})) as never);
       click(buttons(capture(() => EventEditor(props))).get("Save"));
-      await vi.waitFor(() => expect(fixture.api).toHaveBeenCalled());
+      await vi.waitFor(() => expect(fixture.api.mock.calls.some((call) => (call as unknown[])[1])).toBe(true));
       const [, init] = fixture.api.mock.calls.at(-1) as unknown as [string, { body: string }];
       fixture.api.mockClear();
       return JSON.parse(init.body);

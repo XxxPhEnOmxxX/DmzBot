@@ -5,13 +5,19 @@ import { useCallback, useEffect, useState } from "react";
 import { t } from "@/lib/i18n";
 import { en, type LocaleKey } from "@/locales";
 import { api } from "@/state/store";
-import type { FollowUpEvent, FollowUpPending } from "../../shared/automation-follow-up";
+import type { FollowUpEvent, FollowUpPending, FollowUpResult } from "../../shared/automation-follow-up";
 
 export interface Waiting { waiting: number; mine: number }
 export interface FollowUp {
   responsible: { name: string | null; you: boolean };
   events: FollowUpEvent[];
   pendings: FollowUpPending[];
+  /** Seen only in summary: how many wait and were refused, and no list of either. */
+  summary?: true;
+  waiting?: number;
+  refused?: number;
+  /** The author's own results that no list of theirs shows. */
+  runs?: FollowUpResult[];
 }
 
 /** How many waits each automation has, and how many of them are this person's. `changed` reads it again. */
@@ -33,7 +39,7 @@ export function useFollowUp(id: string, changed: readonly unknown[]): { followUp
   useEffect(() => {
     let live = true;
     Promise.all([api(`/api/automations/${id}/mandate`), api(`/api/automations/${id}/activity`)]).then(([mandate, activity]) => {
-      if (live && mandate?.responsible && activity?.pendings) setFollowUp({ responsible: mandate.responsible, events: activity.events, pendings: activity.pendings });
+      if (live && mandate?.responsible && activity?.pendings) setFollowUp({ ...activity, responsible: mandate.responsible });
     }, () => { if (live) setFollowUp(null); });
     return () => { live = false; };
   }, [id, asked, ...changed]);

@@ -66,6 +66,15 @@ describe("giving a class by conversation", () => {
     expect(mandates.get("r1")).toEqual(NONE);
   });
 
+  it("names on the card what widens, when the automation already had something", () => {
+    const { tool, messages, answer } = setup();
+    tool.request(turn(), "r1", { ...NONE, classes: ["send-pay"] });
+    expect(messages.at(-1)!.card!.subtitle).not.toContain("New:");
+    answer("allow");
+    tool.request(turn(), "r1", { ...NONE, classes: ["send-pay", "delete"], native: "free" });
+    expect(messages.at(-1)!.card!.subtitle).toContain("New: delete, run commands, change files and use the browser");
+  });
+
   it("says on the card that deleting takes the data tables with it, while the server deletes them", () => {
     const subtitle = (classes: Mandate["classes"]) => {
       const { tool, messages } = setup();
