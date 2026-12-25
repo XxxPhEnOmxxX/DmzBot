@@ -26,10 +26,12 @@ type Bot = RosterMember & {
   connectorTools?: Record<string, ConnectorToolGrant>; connectorScopes?: ConnectorScopes;
 };
 type Connected = Record<string, { connected: boolean; accounts: Array<{ id: string; alias?: string; status: string }> }>;
+import type { KeptChanges } from "./kept-changes.ts";
 
 export interface AppTriggerHostDeps {
   /** Whether the person of this conversation sees it whole (ADR 0027), for the receipts of the bot's changes. */
   whole?: (item: AppTrigger, threadId: string) => boolean;
+  kept?: KeptChanges;
   /** Server mode only. */
   authority?: AutomationAuthority;
   file?: string;
@@ -96,7 +98,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     },
     emit: deps.emit,
   });
-  const requests = new AppTriggerRequestService({ store: deps.store, triggers: manager, botName: (botId) => deps.store.bot(botId)?.name ?? "the bot", whole: deps.whole });
+  const requests = new AppTriggerRequestService({ store: deps.store, triggers: manager, botName: (botId) => deps.store.bot(botId)?.name ?? "the bot", whole: deps.whole, kept: deps.kept });
 
   const unavailableText = (reason: "self-hosted" | "unavailable" | "off") => reason === "self-hosted"
     ? "App events need DmzBot's connected apps. This server uses its own Composio key, so a bot cannot watch apps here yet: use a schedule that checks the app, or a webhook."

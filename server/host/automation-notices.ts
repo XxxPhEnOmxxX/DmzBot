@@ -10,6 +10,8 @@ import type { AutomationKind } from "./automation-authority.ts";
 export interface AutomationEvent {
   type: "paused" | "resumed" | "taken";
   items: ReadonlyArray<{ kind: AutomationKind; id: string; name: string; botId: string; author?: string; previous?: string; reason?: AutomationPause }>;
+  /** A change of hands that Undo reversed: its author has it back. */
+  returned?: true;
   /** Who did it; the server itself when absent. */
   by?: string;
 }
@@ -86,11 +88,21 @@ export function createAutomationReport(deps: AutomationReportDeps): (event: Auto
       });
     }
   };
+  const givenBack = (items: AutomationEvent["items"]) => {
+    for (const item of items) {
+      if (!item.author || !deps.people.isActive(item.author)) continue;
+      const language = deps.language(item.author);
+      deps.deliver(item.author, {
+        kind: "message", from: { name: "DmzBot" }, notify: "incident",
+        title: serverLine(language, "server.automations.takenTitle"), text: serverLine(language, "server.automations.returnedNotice", { name: item.name }),
+      });
+    }
+  };
   return (event) => {
     try {
       record(event);
       if (event.type === "paused") tell(event.items);
-      if (event.type === "taken") handedOn(event.items, event.by);
+      if (event.type === "taken") (event.returned ? givenBack : handedOn)(event.items, event.by);
     } catch (error) {
       console.error("automations: could not report", error);
     }
