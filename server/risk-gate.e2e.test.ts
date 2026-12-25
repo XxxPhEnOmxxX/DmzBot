@@ -83,6 +83,11 @@ it("refuses a tool with no card of its own until the yes, then lets that same ca
     await f.allowAll();
     await expect.poll(async () => (await f.replies()).includes("Saved"), { timeout: 30_000 }).toBe(true);
     expect((await f.memory()).includes("The sheet has one row.")).toBe(true);
+    // The yes is in the decision log, without what the card showed (2026-12-13-13).
+    const rows = () => readdirSync(join(f.session.info.dataDir, "decisions")).flatMap((name) => readFileSync(join(f.session.info.dataDir, "decisions", name), "utf8").trim().split("\n"))
+      .map((line) => JSON.parse(line) as { tool?: string; decision: string; summary?: string }).filter((row) => row.tool === "memory_log");
+    await expect.poll(rows).toEqual([expect.objectContaining({ decision: "user-approved" })]);
+    expect(rows()[0]!.summary).toBeUndefined();
   } finally { await f.session.close(); }
 }, 90_000);
 
