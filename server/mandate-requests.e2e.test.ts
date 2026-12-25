@@ -65,3 +65,44 @@ it("runs a routine at Ask without the mandate, refuses its command without a car
   expect(first.argv).not.toContain("bypassPermissions");
   expect(second.argv).toContain("bypassPermissions"); // free: the bot's own level
 }, hostTimeout(180_000));
+
+it("holds a command for the responsible's answer, and tells the engine what they said", async () => {
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, []);
+  const { url, dataDir } = fixture.info;
+  const dump = join(dataDir, "claude-turn.json");
+  const api = async (method: string, path: string, body?: unknown) => {
+    const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture!.auth!);
+    const value = await response.json() as any;
+    expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBeLessThan(300);
+    return value;
+  };
+  const bot = (await runControlDmz(["new-bot", "--name", "Clive"], { env: fixture.auth!.env }) as any).bot;
+  const wrapper = join(dataDir, "claude-dumping.mjs");
+  writeFileSync(wrapper, [
+    "#!/usr/bin/env node",
+    `process.env.FAKE_CLAUDE_DUMP = ${JSON.stringify(dump)};`,
+    `await import(${JSON.stringify(new URL("./testing/fake-claude-cli.ts", import.meta.url).href)});`,
+  ].join("\n"), { mode: 0o700 });
+  await api("PATCH", "/api/instances/claude", { cli: wrapper });
+  const { routine } = await api("POST", "/api/routines", { name: "Nightly", prompt: "Tidy the folder.", botId: bot.id, timeoutMinutes: 5, schedule: { type: "once", at: Date.now() + 86_400_000 } });
+  await api("PUT", `/api/automations/${routine.id}/mandate`, { classes: [], native: "refused", outside: "wait" });
+  const run = async () => (await api("GET", "/api/routines")).runs.find((one: any) => one.routineId === routine.id);
+  await api("POST", `/api/routines/${routine.id}/run`);
+  await expect.poll(() => existsSync(dump), { timeout: hostTimeout(30_000) }).toBe(true);
+  socket = connect(JSON.parse(readFileSync(dump, "utf8")).askSocket);
+  await new Promise<void>((resolve, reject) => { socket!.once("connect", resolve); socket!.once("error", reject); });
+  const answers: any[] = [];
+  socket.on("data", (chunk) => { for (const line of String(chunk).split("\n").filter(Boolean)) answers.push(JSON.parse(line)); });
+  const pendings = async () => (await api("GET", `/api/automations/${routine.id}/activity`)).pendings as Array<{ id: string; target?: string }>;
+  for (const [command, allow] of [["rm -rf ./old", true], ["rm -rf ./new", false]] as const) {
+    socket.write(`${JSON.stringify({ t: "ask", id: randomUUID(), tool: "Bash", input: { command } })}\n`);
+    await expect.poll(async () => (await pendings()).length, { timeout: hostTimeout(30_000) }).toBe(1);
+    const [pending] = await pendings();
+    expect(pending!.target).toContain(command);
+    expect((await run()).status).toBe("waiting");
+    const before = answers.length;
+    await api("POST", `/api/automations/${routine.id}/pendings/${pending!.id}`, { allow });
+    await expect.poll(() => answers.length, { timeout: hostTimeout(30_000) }).toBe(before + 1);
+    expect(answers.at(-1).behavior).toBe(allow ? "allow" : "deny");
+  }
+}, hostTimeout(180_000));

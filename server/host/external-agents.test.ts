@@ -152,7 +152,7 @@ describe("the mandate of an agent from outside", () => {
     turns.directTurn("dst", "g1", undefined, { workId: "w1" });
     const mandates = createMandate({
       file: join(directory, "mandates.json"), pendingFile: join(directory, "pending.json"), log: { record: () => {} } as never, authority, turns,
-      runOf: () => undefined, waitSetByPerson: () => false, botApiThread: () => false, permissionsOf: () => new Set<Permission>(["bots.trust"]),
+      runOf: () => undefined, resumable: () => false, waitSetByPerson: () => false, botApiThread: () => false, permissionsOf: () => new Set<Permission>(["bots.trust"]),
       ownerOf: () => null, ownAgent: () => false, botAsksBeforeSending: () => false, confined: () => false,
       refused: () => {}, waiting: () => {}, personId: () => undefined, audit: () => {},
     });
@@ -188,7 +188,7 @@ describe("a teammate the responsible can't reach", () => {
     });
     const mandates = createMandate({
       file: join(directory, "mandates.json"), pendingFile: join(directory, "pending.json"), log: { record: () => {} } as never, authority, turns,
-      runOf: () => undefined, waitSetByPerson: () => false, botApiThread: () => false, permissionsOf: () => new Set<Permission>(["bots.trust"]),
+      runOf: () => undefined, resumable: () => false, waitSetByPerson: () => false, botApiThread: () => false, permissionsOf: () => new Set<Permission>(["bots.trust"]),
       ownerOf: () => null, ownAgent: () => false, botAsksBeforeSending: () => false, confined: () => false,
       refused: () => {}, waiting: () => {}, personId: () => undefined, audit: () => {},
     });

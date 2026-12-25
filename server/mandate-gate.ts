@@ -15,7 +15,7 @@ export type GateCall = Pick<ClassOfCall, "tool" | "server" | "args">;
 export type GateVerdict = null | { ok: true } | { ok: false; text: string };
 
 const UNSURE = "Not done: DmzBot could not check what this automation may do by itself.";
-const WAITING = "Not done: this is waiting for the person responsible for the automation. Do not try it again in this run.";
+const WAITING = "Not done: this is waiting for the person responsible for the automation. Do not try it again now: you will be told their answer.";
 const PERSON = "Not done: this needs a person to confirm it, and nobody is watching this run.";
 
 /** The routes with a card of their own, as the tool each one is. */
@@ -77,7 +77,7 @@ export function createMandateGate(deps: {
       for (const { tool, server, args } of asked) {
         const cls: ActionClass | null = classOf({ tool, server, args, threadId, override: unattended.override(tool, server) });
         if (cls === null) continue;
-        const answer = deps.mandates.ask({ ...turn, cls, tool, ...(server ? { server } : {}) });
+        const answer = deps.mandates.ask({ ...turn, cls, tool, args, ...(server ? { server } : {}) });
         if (answer.kind === "not-unattended") return null;
         if (answer.kind !== "allow") return { ok: false, text: answer.kind === "refuse" ? answer.message : WAITING };
       }
@@ -94,7 +94,8 @@ export function createMandateGate(deps: {
     try {
       tool = NATIVE_ROUTES[path]!(body);
       if (tool === null || !deps.mandates.unattended(turn)) return null;
-      const answer = deps.mandates.ask({ botId: turn.botId, threadId: turn.threadId, generation: turn.generation, cls: "native", tool });
+      // A frame's id changes with every call: what was called is its name and arguments.
+      const answer = deps.mandates.ask({ botId: turn.botId, threadId: turn.threadId, generation: turn.generation, cls: "native", tool, args: framed(body)?.input ?? body });
       if (answer.kind === "allow" || answer.kind === "not-unattended") return null;
       return answer.kind === "refuse" ? answer.message : WAITING;
     } catch {
