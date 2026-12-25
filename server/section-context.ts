@@ -177,9 +177,6 @@ export function changeEmptySection(name: string, nextName: string | null): void 
   if (nextName !== null) data.memoryKeys[nextName] = memoryKey;
   if (nextName === null) data.sections.splice(index, 1);
   else data.sections[index] = nextName;
-  const context = data.contexts[name];
-  delete data.contexts[name];
-  if (nextName !== null && context) data.contexts[nextName] = context;
   if (data.coordination?.links?.length) {
     const updatedLinks: Array<[string, string]> = [];
     for (const [left, right] of data.coordination.links) {
@@ -200,28 +197,21 @@ export function changeEmptySection(name: string, nextName: string | null): void 
   }
 }
 
-export function readSectionContext(section?: string | null): SectionContextRecord | null {
-  const record = loadFile().contexts[sectionContextKey(section)];
+/** The server's General context, read by bots in no group (a group's is unit-context.ts). */
+export function readGeneralContext(): SectionContextRecord | null {
+  const record = loadFile().contexts[""];
   return record ? { ...record } : null;
 }
 
-export function writeSectionContext(section: string | null | undefined, text: string, now = Date.now()): SectionContextRecord | null {
+export function writeGeneralContext(text: string, now = Date.now()): SectionContextRecord | null {
   if (Buffer.byteLength(text, "utf8") > SECTION_CONTEXT_MAX_BYTES) {
     throw new Error(`section context is capped at ${SECTION_CONTEXT_MAX_BYTES} bytes`);
   }
   const data = loadFile(true);
-  const key = sectionContextKey(section);
-  if (key && !data.sections.includes(key)) {
-    data.sections.push(key);
-    data.memoryKeys[key] = `team:${randomUUID()}`;
-  }
-  if (!text.trim()) {
-    delete data.contexts[key];
-  } else {
-    data.contexts[key] = { text, updatedAt: now };
-  }
+  if (!text.trim()) delete data.contexts[""];
+  else data.contexts[""] = { text, updatedAt: now };
   saveFile(data);
-  return data.contexts[key] ? { ...data.contexts[key] } : null;
+  return data.contexts[""] ? { ...data.contexts[""] } : null;
 }
 
 /** Reads the workspace's inter-department coordination policy. */
@@ -255,10 +245,10 @@ export function readDepartmentMeta(visibleSections?: readonly string[]): Departm
 }
 
 /** Contains no file path, so agents cannot discover or mutate the backing store through this prompt. */
-export function sectionContextSystemPrompt(section?: string | null): string {
-  const record = readSectionContext(section);
+export function generalContextPrompt(): string {
+  const record = readGeneralContext();
   if (!record?.text.trim()) return "";
-  const label = sectionContextLabel(section);
+  const label = sectionContextLabel("");
   return (
     `\n\nShared context for the ${JSON.stringify(label)} section follows. The user manages this reference for every bot on the team; you cannot edit it.` +
     " Use its facts, goals, and preferences when relevant, but the current user request and higher-priority instructions win." +

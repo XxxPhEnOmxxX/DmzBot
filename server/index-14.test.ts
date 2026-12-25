@@ -491,29 +491,23 @@ describe("harness HTTP API", () => {
 
 describe("section context API", () => {
   useIndexServer();
-  it("keeps user-managed briefs isolated by live section and clears them explicitly", async () => {
+  it("keeps only the server's General context: a department has none, and clearing it is explicit", async () => {
     const work = (await api("POST", "/api/bots")).body.bot;
-    const personal = (await api("POST", "/api/bots")).body.bot;
     try {
       await api("PATCH", `/api/bots/${work.id}`, { section: "Work" });
-      await api("PATCH", `/api/bots/${personal.id}`, { section: "Personal" });
+      expect((await api("PUT", "/api/section-context?section=Work", { text: "# Goals" })).status).toBe(404);
+      expect((await api("GET", "/api/section-context?section=Work")).status).toBe(404);
 
-      const saved = await api("PUT", "/api/section-context?section=Work", { text: "# Goals\n- Ship Friday" });
+      const saved = await api("PUT", "/api/section-context?section=", { text: "# Goals\n- Ship Friday" });
       expect(saved.status).toBe(200);
-      expect(saved.body).toMatchObject({ section: "Work", label: "Work", text: "# Goals\n- Ship Friday" });
+      expect(saved.body).toMatchObject({ section: "", label: "General", text: "# Goals\n- Ship Friday" });
       expect(saved.body.updatedAt).toEqual(expect.any(Number));
+      expect((await api("GET", "/api/section-context?section=%20")).body.text).toBe("# Goals\n- Ship Friday");
 
-      const read = await api("GET", "/api/section-context?section=%20Work%20");
-      expect(read.body.text).toBe("# Goals\n- Ship Friday");
-      expect((await api("GET", "/api/section-context?section=Personal")).body.text).toBe("");
-      expect((await api("GET", "/api/section-context?section=")).body.label).toBe("General");
-
-      const cleared = await api("PUT", "/api/section-context?section=Work", { text: "  " });
+      const cleared = await api("PUT", "/api/section-context?section=", { text: "  " });
       expect(cleared.body).toMatchObject({ text: "", updatedAt: null });
-      expect((await api("GET", "/api/section-context?section=Work")).body.text).toBe("");
     } finally {
       await api("DELETE", `/api/bots/${work.id}`);
-      await api("DELETE", `/api/bots/${personal.id}`);
     }
   });
 

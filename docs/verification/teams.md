@@ -1,12 +1,14 @@
-# Departments and shared instructions
+# Departments and the General instructions
 
 A department (the sidebar's bot group; `section` in the data and API) is a named membership group. It can be empty, and it
 never limits which bots work together: every bot reaches every other bot, and a department only decides which Chief is in
 charge ([Chief authority](team-access.md)). Group chats are
 conversations, and Templates is the catalog that creates new teams and bots.
+A department has no shared instructions of its own: a bot in a group reads the group's context, and any other bot reads
+the server's General one.
 The sidebar and Team map use the same persisted team list. Existing bot and
-group-chat labels migrate automatically; clearing a team's shared instructions
-or moving its last bot does not remove the team.
+group-chat labels migrate automatically; moving a team's last bot does not remove
+the team.
 
 Run the isolated lifecycle checks:
 
@@ -20,10 +22,9 @@ pnpm exec vitest run server/index.test.ts -t "creates team computers|shares one 
 ```
 
 The server test uses `launchVerificationServer`, sends a sample conversation,
-creates an empty team, moves two existing bots, saves shared instructions,
-renames the populated team, adds and removes members, then empties and renames
+creates an empty team, moves two existing bots, renames the populated team, adds and removes members, then empties and renames
 it again. It imports a legacy template with a colliding name and restarts the
-exact disposable server. It checks retained instructions and conversation
+exact disposable server. It checks retained conversation
 messages, archived bots moving to General when their team is deleted, and
 explicit empty-team deletion. API requests and `control-dmz` wait/messages
 results are kept beside the fixture log in `*.team-lifecycle.json`.
@@ -38,10 +39,9 @@ The renderer test uses `control-dmz ui launch`, opens **Create department**, and
 that renaming preserves the sidebar's collapsed state and ordering. It moves
 two bots through Team map, edits membership, and creates a bot directly in the
 team. Dismissing that pending creation must retain unsaved membership edits and
-select the created bot when its response arrives. It edits shared instructions
+select the created bot when its response arrives. It edits the General shared instructions
 and reloads. A second fixture client moves the bots out; live updates retain the
-empty team. Rename preserves instructions; delete confirms that the team's
-instructions will be removed. A delayed, failed deletion cannot be submitted
+empty team. A delayed, failed deletion cannot be submitted
 twice and remains retryable; confirmation focus stays contained and returns to
 its trigger when dismissed. It captures
 `.dmz-scratch/verify-evidence/team-lifecycle.png` before deletion.
@@ -52,13 +52,12 @@ The canvas renderer check uses that same isolated full-app launcher. It seeds
 two Chiefs, two specialists with different model defaults, an empty team, and
 a real conversation with the fake engine. Opening a bot's settings or model
 section keeps Team map mounted. A multi-bot move preserves bot identities,
-threads, model defaults, messages, and shared instructions; selecting a Chief
+threads, model defaults, messages, and the General instructions; selecting a Chief
 and another bot for a conflicting move leaves both memberships unchanged.
 Team controls are grouped under each team's **Manage** menu.
 The General-team move is also completed with keyboard input through the native
 menu and bot picker, with focus returning to the menu summary afterward.
-Cross-team drag/drop explains that the bot's home team and shared instructions
-will change, and requires **Move bot** confirmation before writing through the
+Cross-team drag/drop explains that the bot's home team will change, and requires **Move bot** confirmation before writing through the
 real API. Cancelling preserves membership and conversations. Same-team pointer
 reordering and Alt + Up/Down change only personal card order; arranging a team
 likewise stores its canvas position without changing membership. Both orders
@@ -143,15 +142,15 @@ The owner API keeps the existing `/api/sidebar-sections` name for older clients:
   membership in an existing team. Removed bots move to General. Invalid or
   stale membership changes are rejected without partially applying the move.
 - `PATCH ?section=NAME { name }` renames a team, including its bots, archived
-  bots, group chats, shared instructions, management grants and assigned team
+  bots, group chats, management grants and assigned team
   computer. It cannot merge into an existing team or rename during active work.
-- `DELETE ?section=NAME` removes the team and its shared instructions while
+- `DELETE ?section=NAME` removes the team while
   retaining bots, archived bots, group chats and their conversations in General.
   Finish active work and unassign any team computer first. Chief conflicts
   reject the deletion rather than changing leadership.
 
 The registry shares the atomic section-context file so rename/delete cannot
-split a team's name from its instructions. Team labels are remembered before a
+split a team's name from its stored order. Team labels are remembered before a
 bot write; a storage failure may leave an empty team, but cannot partially move
 the selected bots. This does not change bot communication permissions.
 

@@ -15,7 +15,7 @@ import {
 import { isNativeSkillEnabled } from "../native-skill-choices.ts";
 import { nativeSkillListing, nativeSkills, projectSkillListing, projectSkills, projectSkillsPrompt, readNativeSkillFile, type NativeSkill } from "../native-skills.ts";
 import { redactSecretsInText } from "../redact.ts";
-import { readSectionContext } from "../section-context.ts";
+import { teamContextText } from "../unit-context.ts";
 import { LEARN_SOURCE_PREFIX } from "../skill-learn.ts";
 import { libraryGrantFor, librarySkillFilePath, listLibrarySkills, readLibrarySkillFile, readSkillLibraryIndex, renameLibrarySkill, skillsLibraryEnabled } from "../skill-library.ts";
 import { findWorkflowSkill, skillBurgerEnabled, workflowSkillsPrompt } from "../skill-burger/store.ts";
@@ -106,11 +106,11 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
     const grant = libraryGrantFor(liveBot(bot), liveAssigned(bot));
     return listLibrarySkills().some((skill) => skill.name === name && grant(skill) !== null);
   };
-  /** What the bot is for, as its settings and its department's shared instructions say: what its skills from this
+  /** What the bot is for, as its settings and its group's shared context say: what its skills from this
    * computer are picked by. */
   const aboutBot = (bot: BotRecord): string => {
     const live = store.bot(bot.id) ?? bot;
-    return [live.name, live.description, live.soul, live.section, readSectionContext(live.section)?.text].filter(Boolean).join("\n");
+    return [live.name, live.description, live.soul, live.section, teamContextText(live)].filter(Boolean).join("\n");
   };
   const listBotSkills = (bot: BotRecord, threadId = bot.threadId, person?: string | null): SkillListing[] => {
     const own = ownSkills(bot, { threadId, ...(person !== undefined ? { person } : {}) });

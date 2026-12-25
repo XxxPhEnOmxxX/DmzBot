@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
-import { sectionContextSystemPrompt } from "./section-context.ts";
+import { generalContextPrompt, readGeneralContext } from "./section-context.ts";
 
 /** One group's text, and also what one prompt carries of the whole line of groups. */
 export const UNIT_CONTEXT_MAX_BYTES = 24_000;
@@ -113,14 +113,24 @@ export function configureUnitContext(next: typeof source): void {
   source = next;
 }
 
-/** The team's text for one bot: its section's, then its groups'. A bot with no group reads exactly its section's. */
-export function teamContextPrompt(bot: { section?: string; unitId?: string; defaultBot?: unknown }): string {
-  const section = sectionContextSystemPrompt(bot.section);
-  if (!source || !bot.unitId || bot.defaultBot) return section;
+/** The shared text one bot reads: its groups', or for a bot in no group the server's General one. */
+export function teamContextPrompt(bot: { unitId?: string; defaultBot?: unknown }): string {
+  if (!bot.unitId) return generalContextPrompt();
+  if (!source || bot.defaultBot) return "";
   try {
-    return section + source.contexts.prompt(source.units(), bot.unitId);
+    return source.contexts.prompt(source.units(), bot.unitId);
   } catch (error) {
     console.warn(`[groups] The groups' context could not be read and was left out: ${(error as Error).message}`);
-    return section;
+    return "";
+  }
+}
+
+/** The words of that text alone, for what reads them as the bot's purpose (skills-library.ts). */
+export function teamContextText(bot: { unitId?: string }): string {
+  if (!bot.unitId) return readGeneralContext()?.text ?? "";
+  try {
+    return source?.contexts.read(bot.unitId)?.text ?? "";
+  } catch {
+    return "";
   }
 }
