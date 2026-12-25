@@ -18,6 +18,7 @@ export interface IncidentBot {
   createdBy?: string;
   reportsTo?: string;
   hidden?: boolean;
+  defaultBot?: { person?: string };
 }
 
 export interface Incident {
@@ -52,7 +53,13 @@ export function chiefForBot<T extends IncidentBot>(bots: readonly T[], bot: Inci
   const unowned = chiefs.filter((chief) => !botOwner(chief));
   return unowned.find((chief) => sectionKey(chief.section) === sectionKey(bot.section))
     ?? unowned.find((chief) => hasTeamAuthority(chief, bot.section))
-    ?? null;
+    ?? placeListener(bots, bot);
+}
+
+/** With no Chief for a bot nobody owns, the place's own DmzBot hears, as it did when a new install's first bot was also
+ * its Chief (who hears such a failure: Q913). */
+function placeListener<T extends IncidentBot>(bots: readonly T[], bot: IncidentBot): T | null {
+  return bots.find((one) => one.id !== bot.id && !one.hidden && one.defaultBot && !one.defaultBot.person) ?? null;
 }
 
 /** Why retry_thread cannot resume a thread yet, in words the Chief can act on. */
