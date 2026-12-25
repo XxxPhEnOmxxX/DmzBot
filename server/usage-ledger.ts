@@ -46,8 +46,6 @@ export interface UsageRow {
   /** Whether this turn ran under a flat subscription or metered billing when booked. */
   billing?: UsageBilling;
   trigger: UsageTrigger;
-  /** The bot's department when the row was booked. */
-  section?: string;
   /** The bot's group when the row was booked, in place of the department. */
   unit?: string;
   unitName?: string;
@@ -68,8 +66,8 @@ export interface UsageRow {
   usageStatus?: TraceUsageStatus;
 }
 
-export type UsageGroupBy = "bot" | "model" | "user" | "day" | "engine" | "routine" | "department";
-export const USAGE_GROUPINGS: readonly UsageGroupBy[] = ["bot", "model", "user", "day", "engine", "routine", "department"];
+export type UsageGroupBy = "bot" | "model" | "user" | "day" | "engine" | "routine" | "group";
+export const USAGE_GROUPINGS: readonly UsageGroupBy[] = ["bot", "model", "user", "day", "engine", "routine", "group"];
 
 /** The dimensions a group can be broken down by inside one bar; each has few enough values to stack. */
 export type UsageSplitBy = "model";
@@ -404,8 +402,8 @@ export function usageGroupOf(row: UsageRow, groupBy: UsageGroupBy): { key: strin
       return row.trigger.kind === "routine"
         ? { key: triggerKey(row.trigger), label: row.trigger.label ?? row.trigger.routineId ?? "unknown" }
         : { key: "manual", label: "Not from a routine" };
-    case "department":
-      return row.unit ? { key: `unit:${row.unit}`, label: row.unitName ?? row.unit } : { key: `department:${row.section ?? ""}`, label: row.section ?? "" };
+    case "group":
+      return { key: `unit:${row.unit ?? ""}`, label: row.unitName ?? row.unit ?? "" };
 
     default:
       return { key: `engine:${row.driverKind}`, label: row.driverKind };
@@ -518,7 +516,7 @@ export function csvCell(value: string | number | null): string {
 }
 
 export function usageCsv(rows: UsageRow[], prices: PriceList | null = null): string {
-  const header = ["time", "bot", "model", "engine", "triggered_by", "input_tokens", "output_tokens", "cached_input_tokens", "cost_usd", "cost_source", ...(prices ? ["billable_usd"] : []), "thread", "department", "person"];
+  const header = ["time", "bot", "model", "engine", "triggered_by", "input_tokens", "output_tokens", "cached_input_tokens", "cost_usd", "cost_source", ...(prices ? ["billable_usd"] : []), "thread", "group", "person"];
   const lines = [header.join(",")];
   for (const row of rows) {
     lines.push([
@@ -534,7 +532,7 @@ export function usageCsv(rows: UsageRow[], prices: PriceList | null = null): str
       costSourceOf(row),
       ...(prices ? [billableFor(row, prices)] : []),
       row.threadId,
-      row.unitName ?? row.section ?? "",
+      row.unitName ?? "",
       personOf(row.trigger) ?? "",
     ].map(csvCell).join(","));
   }

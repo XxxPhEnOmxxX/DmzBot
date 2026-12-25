@@ -71,6 +71,14 @@ describe("the list of links", () => {
     expect(host.querySelector("button")).toBeNull();
   });
 
+  it("keeps the keyboard on the button when pausing turns it into resuming", () => {
+    show([link({ actions: ["pause", "end"] })]);
+    const named = (text: string) => [...host.querySelectorAll("button")].find((button) => button.textContent === text)!;
+    named("Pause").focus();
+    show([link({ actions: ["resume", "end"], standing: { status: "paused", reason: "paused" } })]);
+    expect(document.activeElement).toBe(named("Resume"));
+  });
+
   it("names a group as a group, shows it on a member's own agent, and says why an archived one stopped", () => {
     const group = link({ id: "g1", from: { kind: "group", name: "Sales", mine: false, member: true, scope: "people" }, to: { kind: "bot", name: "Invoices", botId: "billing", mine: false }, conversation: undefined, refusals: undefined, lastUsedAt: undefined });
     expect(show([group])).toContain("People of Sales → Invoices");
@@ -230,5 +238,18 @@ describe("each request over a link", () => {
     await vi.waitFor(() => expect(named("Try again")).toBeDefined());
     flushSync(() => named("Try again")!.click());
     await vi.waitFor(() => expect(document.body.textContent).toContain("No request has come over this link yet."));
+  });
+});
+
+describe("the files a shared bot's link releases", () => {
+  it("names them to who manages it, and takes one away", () => {
+    show([link({ to: { kind: "bot", name: "Billing", botId: "billing", mine: true }, files: ["terms.txt", "prices.txt"], actions: ["pause", "end"] })]);
+    const open = [...host.querySelectorAll("button")].find((button) => button.textContent === "Files")!;
+    flushSync(() => open.click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("terms.txt");
+    flushSync(() => dialog.querySelector<HTMLButtonElement>('button[aria-label="Stop releasing prices.txt"]')!.click());
+    expect(act).toHaveBeenCalledWith("l1", "limit", { dropFile: { at: 1, name: "prices.txt" } });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });

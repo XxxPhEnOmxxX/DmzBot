@@ -934,7 +934,7 @@ export interface SkillsLibrarySkillWire {
   source: string;
   enabled: boolean;
   everyBot: boolean;
-  /** Departments, by name, whose bots all get this skill, now and when they join. Absent from older servers. */ departments?: string[];
+
   tags: string[];
   version: string | null;
   importedAt: string;

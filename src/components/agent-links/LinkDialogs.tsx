@@ -141,3 +141,19 @@ export function HistoryDialog({ link, onClose }: { link: LinkView; onClose: () =
       )} />
   );
 }
+
+/** The files a shared bot's link releases, to who manages the bot; releasing one is said to the bot. */
+export function FilesDialog({ link, onClose, onDrop }: { link: LinkView; onClose: () => void; onDrop: (dropFile: { at: number; name: string }) => void }) {
+  return (
+    <LinkDialog title={t("agentLinks.files")} note={t("agentLinks.filesNote")} onClose={onClose}>
+      <ul className="flex flex-col divide-y divide-hairline">
+        {(link.files ?? []).map((name, at) => (
+          <li key={`${at}:${name}`} className="flex min-h-[44px] items-center gap-2">
+            <span className="min-w-0 flex-1 truncate text-[13px]" title={name}>{name}</span>
+            <button type="button" className="ui-icon-button" aria-label={t("agentLinks.dropFile", { name })} title={t("agentLinks.dropFile", { name })} onClick={() => onDrop({ at, name })}><X size={16} aria-hidden="true" /></button>
+          </li>
+        ))}
+      </ul>
+    </LinkDialog>
+  );
+}

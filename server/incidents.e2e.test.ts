@@ -344,7 +344,7 @@ it("keeps the team computer for a report turn, and reports a run that reaches fo
     await useCli(`${JSON.stringify([team.ada.activeTaskId, team.ben.activeTaskId])}.includes(thread) ? "exit-early" : "slow"`);
     const requestId = randomUUID();
     await api("POST", "/api/team-computers", { requestId, name: "Ops desktop", acknowledgeCost: true }, undefined, 201);
-    await api("PATCH", `/api/team-computers/${requestId}`, { section: "Ops", acknowledgeSharedAccess: true });
+    await api("PATCH", `/api/team-computers/${requestId}`, { section: "", acknowledgeSharedAccess: true });
     const reportRan = (pattern: string) => expect.poll(async () => JSON.stringify((await dump(incidents)).prompt), { timeout: 20_000 }).toContain(pattern);
     let incidents = "";
 

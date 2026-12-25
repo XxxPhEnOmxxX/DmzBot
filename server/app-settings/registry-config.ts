@@ -1,5 +1,6 @@
 // The server's own settings from the Settings pages, each applied with Undo. Writes go through PUT /api/config (or the one
 // route the page itself calls), so that route's checks, side effects and broadcasts still run.
+import { unitName } from "../unit-access.ts";
 import { randomUUID } from "node:crypto";
 
 import { z } from "zod";
@@ -38,11 +39,11 @@ export function configEntries(deps: Pick<RegistryDeps, "cfg" | "saveConfig" | "b
     current: () => { const set = (cfg().features as Record<string, unknown> | undefined)?.[field]; return onUnlessFalse ? set !== false : set === true; },
     patch: (on: boolean) => ({ features: { [field]: on } }), says: (on: boolean) => (on ? yes : no),
   });
-  const libraryList = async () => ((await deps.read("skills", "/api/skills-library"))?.skills ?? []) as Array<{ name: string; enabled: boolean; everyBot: boolean; departments?: string[] }>;
+  const libraryList = async () => ((await deps.read("skills", "/api/skills-library"))?.skills ?? []) as Array<{ name: string; enabled: boolean; everyBot: boolean; groups?: string[] }>;
   const libraryChangeSchema = z.object({
     name: z.string().regex(/^[a-z0-9-]{1,64}$/), enabled: z.boolean().optional(), everyBot: z.boolean().optional(),
-    departments: z.array(z.string().min(1).max(60)).max(200).optional(),
-  }).strict().refine((value) => [value.enabled, value.everyBot, value.departments].filter((one) => one !== undefined).length === 1, "send one of enabled, everyBot or departments");
+    groups: z.array(z.string().min(1).max(64)).max(200).optional(),
+  }).strict().refine((value) => [value.enabled, value.everyBot, value.groups].filter((one) => one !== undefined).length === 1, "send one of enabled, everyBot or groups");
   type LibraryChange = z.infer<typeof libraryChangeSchema>;
   const botName = (id: string) => deps.bots().find((bot) => bot.id === id)?.name;
 
@@ -202,21 +203,21 @@ export function configEntries(deps: Pick<RegistryDeps, "cfg" | "saveConfig" | "b
       },
     }),
     writable({
-      id: "skills.library", label: "Skills library", help: "Turn a library skill on or off, or give it to every bot or to whole departments. Library skills are listed in Settings.", where: "skills",
-      synonyms: ["skills", "skill library", "library", "every bot skill", "department skill"],
+      id: "skills.library", label: "Skills library", help: "Turn a library skill on or off, or give it to every bot or to whole groups. Library skills are listed in Settings.", where: "skills",
+      synonyms: ["skills", "skill library", "library", "every bot skill", "group skill", "department skill"],
       value: libraryChangeSchema,
-      allowed: '{"name","enabled":true|false}, {"name","everyBot":true|false} or {"name","departments":[department names]}', read: () => "",
+      allowed: '{"name","enabled":true|false}, {"name","everyBot":true|false} or {"name","groups":[group ids]}', read: () => "",
       current: async ({ name, enabled, everyBot }: LibraryChange) => {
         const skill = (await libraryList()).find((one) => one.name === name);
         if (!skill) return undefined;
         if (enabled !== undefined) return { name, enabled: skill.enabled };
-        return everyBot !== undefined ? { name, everyBot: skill.everyBot } : { name, departments: skill.departments ?? [] };
+        return everyBot !== undefined ? { name, everyBot: skill.everyBot } : { name, groups: skill.groups ?? [] };
       },
-      describe: ({ name, enabled, everyBot, departments }: LibraryChange) => ({
+      describe: ({ name, enabled, everyBot, groups }: LibraryChange) => ({
         change: enabled !== undefined ? `${enabled ? "Turn on" : "Turn off"} the library skill ${name}`
           : everyBot !== undefined ? `${everyBot ? "Give" : "Stop giving"} the library skill ${name} to every bot`
-          : departments?.length ? `Give the library skill ${name} to every bot in ${departments.join(", ")}`
-          : `Stop giving the library skill ${name} to any department`,
+          : groups?.length ? `Give the library skill ${name} to every bot in ${groups.map((id) => unitName(id) ?? id).join(", ")}`
+          : `Stop giving the library skill ${name} to any group`,
       }),
       write: ({ name, ...change }: LibraryChange) => deps.call("skills", "PATCH", `/api/skills-library/${name}`, change),
     }),

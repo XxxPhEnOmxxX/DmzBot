@@ -28,7 +28,7 @@ vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOrig
 const save = vi.fn();
 vi.mock("@/lib/department-api", () => ({
   saveDepartmentCoordination: (...args: unknown[]) => save(...args),
-  createCrossDepartmentRoom: vi.fn(), ensureDefaultGroup: vi.fn(),
+  ensureDefaultGroup: vi.fn(),
 }));
 const { InterDepartmentDialog } = await import("./InterDepartmentDialog");
 
@@ -93,15 +93,19 @@ it("lets someone who isn't an admin read the choice but not change it", async ()
   expect(save).not.toHaveBeenCalled();
 });
 
-it("leaves out a department holding a bot the person does not read, and says why", async () => {
-  state = { departmentMeta: { members: {}, coordination: { reach: "open", enabled: false, mode: "all" } }, sections: ["Engineering", "Research", "Sales"], bots: [{ id: "vault", section: "Engineering", settingsOnly: true }] };
-  const host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
-  await act(async () => { root.render(createElement(InterDepartmentDialog, { onClose: vi.fn() })); });
-  const department = (name: string) => [...document.querySelectorAll("button")].find((button) => button.textContent!.startsWith(name))!;
-  expect(department("Engineering").disabled).toBe(true);
-  expect(department("Engineering").textContent).toContain("You don't read the conversations of a bot here");
-  expect(department("Research").disabled).toBe(false);
-  expect(document.querySelector<HTMLInputElement>("input[placeholder]")!.placeholder).toBe("Research ↔ Sales");
+it("shows the stricter rule the admin portal asks for, says so, and offers only stricter choices", async () => {
+  await open({ reach: "open", enabled: false, mode: "all" }, "chiefs");
+  expect(radio("chiefs").getAttribute("aria-checked")).toBe("true");
+  expect([radio("open").disabled, radio("chiefs").disabled, radio("closed").disabled]).toEqual([true, false, false]);
+  expect(document.querySelector("[data-department-floor]")?.textContent).toBe("Your admin portal turns off choices looser than Only through Chiefs.");
+  await act(async () => radio("closed").click());
+  expect(save).toHaveBeenCalledWith({ reach: "closed", enabled: false, mode: "all" });
+});
+
+it("starts no room of departments, and still opens Everyone", async () => {
+  await open({ reach: "open", enabled: false, mode: "all" });
+  expect(document.querySelector("input[placeholder]")).toBeNull();
+  const names = [...document.querySelectorAll("button")].map((button) => button.textContent);
+  expect(names).toContain("Open Everyone");
+  expect(names.join(" ")).not.toContain("Engineering");
 });

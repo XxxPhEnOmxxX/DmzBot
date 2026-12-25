@@ -1162,12 +1162,12 @@ A paused bot's routines skip quietly and leave a row saying so.
 
 **Pause every bot** (any bot's menu in the sidebar, under More) pauses all of
 them at once, the bots made later included. It is the same pause as
-**Pause bot** ([Pausing a bot, a department or every bot](pausing-bots.md)): work in
+**Pause bot** ([Pausing a bot, a group or every bot](pausing-bots.md)): work in
 progress stops as Stop does, and until **Resume every bot** each routine or
 webhook run that comes due is let go with one line in its run log, "Every bot
 is paused, so <bot> takes no new work. Resume every bot from any bot's menu in
 the sidebar." A message to a bot is refused with the same line. Resuming leaves
-a bot or department that was paused by itself paused.
+a bot or group that was paused by itself paused.
 
 From a terminal on the server, to stop spending at once:
 

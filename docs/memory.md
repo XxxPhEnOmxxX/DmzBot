@@ -528,11 +528,8 @@ remembers** shows these notes on a team.
 
 ## Shared team memory integrity
 
-Team memory ownership uses persistent keys. Renaming a team preserves its notes
-and pending cards; deleting it retires the identity. Creating a new team with the
-old name never restores the retired notes. Existing version-1 team-memory files
-migrate atomically to version 2. Retired records remain on disk for recovery;
-team deletion is not a secure erase.
+A bot in a group reads and writes that group's memory. Bots in no group share the
+server's **General** memory. A sidebar department has no memory of its own.
 
 The team panel reports how many accepted notes load within the 6,000-byte prompt
 budget. Pin essential rules to load them first. Omitted notes remain available

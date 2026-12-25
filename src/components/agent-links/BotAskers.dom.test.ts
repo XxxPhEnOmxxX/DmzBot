@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
+import { TOUCH_SCREEN } from "@/lib/use-media-query";
 import { BotAskers } from "./BotAskers";
 
 const api = vi.fn();
@@ -41,6 +42,31 @@ describe("who may ask a shared bot", () => {
     flushSync(() => button().click());
     await vi.waitFor(() => expect(api).toHaveBeenCalledWith("/api/agent-links", { method: "POST", body: JSON.stringify({ toBot: "billing", from: { kind: "person", id: "bruno" }, can: ["ask"] }) }));
     await vi.waitFor(() => expect(added).toHaveBeenCalled());
+  });
+
+  it("keeps the keyboard on the form after adding, on the choice of who", async () => {
+    await show(async () => ASKERS);
+    await vi.waitFor(() => expect(host.querySelector("select")).not.toBeNull());
+    const select = host.querySelector("select")!;
+    flushSync(() => { select.value = "person:bruno"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    button().focus();
+    flushSync(() => button().click());
+    await vi.waitFor(() => expect(added).toHaveBeenCalled());
+    expect(document.activeElement).toBe(host.querySelector("[aria-haspopup=listbox]"));
+  });
+
+  // On touch the choice is the platform's select, which takes no focus while it is off.
+  it("keeps the keyboard there on the platform's select too", async () => {
+    const real = window.matchMedia.bind(window);
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => (query === TOUCH_SCREEN ? { ...real(query), matches: true, addEventListener: () => {}, removeEventListener: () => {} } as MediaQueryList : real(query)));
+    await show(async () => ASKERS);
+    await vi.waitFor(() => expect(host.querySelector("select")).not.toBeNull());
+    const select = host.querySelector("select")!;
+    flushSync(() => { select.value = "person:bruno"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    button().focus();
+    flushSync(() => button().click());
+    await vi.waitFor(() => expect(added).toHaveBeenCalled());
+    expect(document.activeElement).toBe(select);
   });
 
   it("shows nothing to who the server refuses", async () => {
