@@ -95,3 +95,26 @@ describe("answering what waits", () => {
     expect(pendings.map((one) => one.state)).toEqual(["waiting", "waiting", "refused"]);
   });
 });
+
+describe("a resource taken from the automation's bot", () => {
+  const revoked = () => event("r1", 4, { type: "resource-revoked", source: "mcp:erp", reason: "release-withdrawn", threadId: undefined, cls: undefined, tool: undefined, responsible: MARCOS });
+
+  it("names the resource to its responsible and to who manages connections, not to whoever only sees the automation", async () => {
+    const who = async (person: string, permissions: string[] = []) => {
+      const handler = createAutomationActivityRoutes({
+        item: (id) => ({ id, name: "Digest", botId: "bot", createdBy: MARCOS, enabled: true }), sees: () => true,
+        personOf: () => person, events: () => [revoked()], mandates: { pendings: () => [], answer: () => false },
+      });
+      let body: any;
+      await handler({ method: "GET", path: "/api/automations/r1/activity", req: {}, res: {}, url: new URL("http://x/api/automations/r1/activity"),
+        auth: { kind: "session", session: { userId: person }, principal: { permissions: new Set(permissions) } },
+        json: (_res: unknown, _status: number, out: unknown) => { body = out; }, readBody: async () => undefined } as unknown as RouteContext);
+      return body.events[0];
+    };
+    expect(await who(MARCOS)).toMatchObject({ type: "resource-revoked", source: "mcp:erp" });
+    expect(await who(ANA, ["connectors.manage"])).toMatchObject({ source: "mcp:erp" });
+    const other = await who(ANA);
+    expect(other).toMatchObject({ type: "resource-revoked", reason: "release-withdrawn" });
+    expect(other).not.toHaveProperty("source");
+  });
+});

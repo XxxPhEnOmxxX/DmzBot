@@ -11,7 +11,7 @@ Plano: docs/contexts/servidor-e-conversas/plans/2026-12-24-visibilidade-das-auto
 | F4a, assumir e avisar | na `main` | #415 | 2026-12-24 |
 | Backup de quem administra (Q803) | na `main` | #419 | 2026-12-25 |
 | F4b, Desfazer guardado no servidor | na `main` | #434 | 2026-12-25 |
-| F4c, webhooks e eventos de app no backup | em branch, por juntar | | |
+| F4c, webhooks e eventos de app no backup | na `main` | #454 | 2026-12-25 |
 | F5, tela | por fazer | | |
 | F6, resultado no acompanhamento | espera a 2026-12-14-28 F4 | | |
 | F7, fechamento | por fazer | | |

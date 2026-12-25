@@ -226,7 +226,7 @@ const looseName = (value: string) => foldedName(value.replace(/[-_]+/g, " "));
 export const ID_PREFIX_MIN = 8;
 
 /** Whether a spelling can be the start of an id at all. */
-export const isIdStart = (value: string): boolean => value.length >= ID_PREFIX_MIN && !/\s/u.test(value);
+const isIdStart = (value: string): boolean => value.length >= ID_PREFIX_MIN && !/\s/u.test(value);
 
 /** Whether `raw` is this id in any case, or its first 8 characters or more. */
 const startsId = (id: string, raw: string): boolean => isIdStart(raw) && id.toLowerCase().startsWith(raw.toLowerCase());
