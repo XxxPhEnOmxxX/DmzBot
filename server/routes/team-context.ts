@@ -2,19 +2,17 @@
 // group by id, in place of `section`.
 import { z } from "zod";
 
-import { SECTION_CONTEXT_MAX_BYTES, readSectionContext, sectionContextKey, sectionContextLabel, writeSectionContext } from "../section-context.ts";
+import { SECTION_CONTEXT_MAX_BYTES, readGeneralContext, sectionContextLabel, writeGeneralContext } from "../section-context.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import { sectionKey, type Store } from "../store.ts";
 import { TEAM_MEMORY_KINDS, TeamMemory, TeamMemoryConflict, type TeamMemoryKind, type TeamScope } from "../team-memory.ts";
 import { unitName } from "../unit-access.ts";
 import { userError, userErrorFields } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface TeamContextRouteDeps {
-  store: Pick<Store, "sections" | "bots" | "groups">;
   teamMemory: Pick<TeamMemory, "list" | "propose" | "resolve" | "update" | "remove" | "promptSelection">;
-  /** Whether this session may read and change the department's brief: the owner, an admin, or a Lead of that department
-   * (department-access.ts). The brief's routes are client-scoped, so this is their gate; team memory stays an admin's. */
+  /** Whether this session may read and change the General context (department-access.ts). Its routes are
+   * client-scoped, so this is their gate; team memory stays an admin's. */
   mayManage(auth: RequestAuth, section: string): boolean;
 }
 
@@ -32,7 +30,7 @@ const memoryOf = (query: URLSearchParams): { scope: TeamScope | undefined; secti
 };
 
 export function createTeamContextRoutes(deps: TeamContextRouteDeps): RouteHandler {
-  const { store, teamMemory } = deps;
+  const { teamMemory } = deps;
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     let m: RegExpMatchArray | null = null;
     // Bots receive the brief in their system context, but no agent tool can write it: one bot cannot change every teammate's turns.
@@ -89,21 +87,14 @@ export function createTeamContextRoutes(deps: TeamContextRouteDeps): RouteHandle
 
     if (path === "/api/section-context" && (method === "GET" || method === "PUT")) {
       if (!url.searchParams.has("section")) return json(res, 400, { error: "section is required" });
-      const requested = url.searchParams.get("section") ?? "";
-      const section = sectionContextKey(requested);
-      if (section.length > 60) return json(res, 400, { error: "section must be at most 60 characters" });
-      const exists =
-        section === "" ||
-        store.sections.includes(section) ||
-        store.bots.some((bot) => !bot.hidden && sectionKey(bot.section) === section) ||
-        store.groups.some((group) => sectionKey(group.section) === section);
-      if (!exists || !deps.mayManage(auth, section)) return json(res, 404, userError("serverError.department.missing"));
+      // A department has no context of its own (a group's is /api/org/units/:id/context).
+      if (url.searchParams.get("section")?.trim() || !deps.mayManage(auth, "")) return json(res, 404, userError("serverError.department.missing"));
 
       if (method === "GET") {
-        const context = readSectionContext(section);
+        const context = readGeneralContext();
         return json(res, 200, {
-          section,
-          label: sectionContextLabel(section),
+          section: "",
+          label: sectionContextLabel(""),
           text: context?.text ?? "",
           updatedAt: context?.updatedAt ?? null,
           maxBytes: SECTION_CONTEXT_MAX_BYTES,
@@ -115,11 +106,11 @@ export function createTeamContextRoutes(deps: TeamContextRouteDeps): RouteHandle
       if (Buffer.byteLength(parsed.data.text, "utf8") > SECTION_CONTEXT_MAX_BYTES) {
         return json(res, 400, { error: `section context is capped at ${SECTION_CONTEXT_MAX_BYTES / 1000}KB` });
       }
-      const context = writeSectionContext(section, parsed.data.text);
+      const context = writeGeneralContext(parsed.data.text);
       return json(res, 200, {
         ok: true,
-        section,
-        label: sectionContextLabel(section),
+        section: "",
+        label: sectionContextLabel(""),
         text: context?.text ?? "",
         updatedAt: context?.updatedAt ?? null,
         maxBytes: SECTION_CONTEXT_MAX_BYTES,

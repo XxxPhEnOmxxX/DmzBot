@@ -141,18 +141,16 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
       await ui("eval", "--js", OPEN_SIDEBAR_TOOLS);
       await click("Team map");
     }
-    await manage("Delivery");
-    await click("Edit Delivery shared instructions");
-    await type("Delivery shared instructions", "Research first, then build and review.");
+    await manage("");
+    await click("Edit General shared instructions");
+    await type("General shared instructions", "Research first, then build and review.");
     await click("Save shared instructions");
-    expect((await api("/api/section-context?section=Delivery")).text).toBe("Research first, then build and review.");
+    expect((await api("/api/section-context?section=")).text).toBe("Research first, then build and review.");
 
     await ui("eval", "--js", "location.reload(); true");
     await expect.poll(snapshot, { timeout: 15_000 }).toContain('button "Delivery"');
     await ui("eval", "--js", OPEN_SIDEBAR_TOOLS);
     await click("Team map");
-    await manage("Delivery");
-    expect(await snapshot()).toContain("Edit Delivery shared instructions");
     // A second fixture client moves the bots out. SSE must keep the empty
     // team visible and make rename/delete available without a reload.
     await api("/api/sidebar-sections", "POST", { name: "", botIds: [a.id, b.id, created!.id] });
@@ -161,8 +159,7 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
     await type("Department name", "Launch");
     await click("Save name");
     await manage("Launch");
-    await expect.poll(snapshot, { timeout: 10_000 }).toContain("Edit Launch shared instructions");
-    expect((await api("/api/section-context?section=Launch")).text).toBe("Research first, then build and review.");
+    expect((await api("/api/section-context?section=")).text).toBe("Research first, then build and review.");
     const screenshot = join(ROOT, ".dmz-scratch", "verify-evidence", "team-lifecycle.png");
     await ui("screenshot", "--out", screenshot);
     await teamMenu("Launch");
@@ -202,9 +199,8 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
     await expect.poll(snapshot).not.toContain('alertdialog "Delete Launch department?"');
 
     // Section management is available where the section lives, without
-    // requiring the team map. Cancel and Escape must leave its brief intact.
+    // requiring the team map. Cancel and Escape must leave it in place.
     await api("/api/sidebar-sections", "POST", { name: "Sidebar empty" });
-    await api("/api/section-context?section=Sidebar%20empty", "PUT", { text: "Keep this until deletion is confirmed." });
     await click("Delete Sidebar empty department");
     await expect.poll(snapshot).toContain('alertdialog "Delete Sidebar empty department?"');
     expect(await focused()).toBe("Cancel");
@@ -215,7 +211,6 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
     await ui("press", "--keys", "Escape");
     await expect.poll(focused).toBe("Delete Sidebar empty department");
     expect((await api("/api/sidebar-sections")).sections).toContain("Sidebar empty");
-    expect((await api("/api/section-context?section=Sidebar%20empty")).text).toBe("Keep this until deletion is confirmed.");
     await click("Delete Sidebar empty department");
     await click("Cancel");
     await expect.poll(focused).toBe("Delete Sidebar empty department");
@@ -224,7 +219,6 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
     await click("Delete department");
     await expect.poll(async () => (await api("/api/sidebar-sections")).sections.includes("Sidebar empty")).toBe(false);
     await expect.poll(() => evaluate('Boolean(document.querySelector("[data-sidebar-section-id=\\"section:Sidebar empty\\"]"))')).toBe(false);
-    expect((await fixtureFetch(`${info.url}/api/section-context?section=Sidebar%20empty`, {}, asOwner(info))).status).toBe(404);
 
     // The visible delete button shares the established keep-members behavior:
     // active, pinned and archived bots move to General with their chats intact.

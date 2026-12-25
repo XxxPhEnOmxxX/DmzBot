@@ -44,7 +44,6 @@ describe("Share a department in the real renderer", () => {
     await api(`/api/bots/${info!.botId}`, "PATCH", { section: "Sales desk", chiefOfStaff: true, soul: "Lead the desk. The admin key is sk-ant-api03-UIFIXTURESECRET0000000000000.\n" });
     // A section is an admin's to set, which a script token never is: the owner's session makes this one, as the screen does.
     await api("/api/bots", "POST", { name: "Scout", section: "Sales desk" });
-    await api(`/api/section-context?section=${encodeURIComponent("Sales desk")}`, "PUT", { text: "Quote list prices only." });
     await api(`/api/bots/${info!.botId}/memory/file`, "PUT", { path: "MEMORY.md", text: "- UI_FIXTURE_MEMORY prefers short summaries.\n" });
     // Capture the saved folder instead of letting the headless browser download it.
     await evaluate(`(() => {
@@ -58,7 +57,6 @@ describe("Share a department in the real renderer", () => {
     await expect.poll(snapshot, { timeout: 20_000 }).toContain("Chats, memory and keys are never shared");
     const dialog = await snapshot();
     for (const line of ["Save Sales desk as a template", "Publishing isn't available here", "Save folder…"]) expect(dialog).toContain(line);
-    expect(dialog, "shared instructions are not the card's line").not.toContain("Quote list prices only.");
     expect(await evaluate("document.querySelector('[data-share-department]').closest('[role=dialog]').querySelectorAll('input, textarea, select, [role=checkbox]').length")).toBe(0);
     await ui("screenshot", "--out", join(ROOT, ".dmz-scratch", "verify-evidence", "share-department.png"));
     await click("Save folder…");
