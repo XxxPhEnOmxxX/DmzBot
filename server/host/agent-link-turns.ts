@@ -82,6 +82,9 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
       deps.deliver(person, { botId, title: serverLine(language, "server.links.news.title"), text: serverLine(language, "server.links.news.refusedUse", { name, bot: deps.store.bot(botId)?.name ?? "", what }) });
     },
     markOutside: deps.markOutside,
+    sayRefused: (threadId, what) => {
+      deps.store.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkRefused", { what: what.slice(0, 120) }, { ok: false }) });
+    },
     sayWrote: (threadId, { from, cls, to, subject }) => {
       deps.store.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool(cls === "send-pay" ? "chat.notice.linkSent" : "chat.notice.linkDrafted", { from, to: to || "—", why: subject || "—" }, { ok: true }) });
     },
