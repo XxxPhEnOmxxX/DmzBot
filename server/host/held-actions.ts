@@ -40,7 +40,7 @@ export interface HeldActionsDeps {
 
 type Body = Record<string, unknown>;
 /** What a route would do, as the tool classOf knows; null when this call of it asks nothing. */
-type Describe = (body: Body, turn: HeldTurn, deps: Pick<HeldActionsDeps, "roomOf" | "triggerKind">) => { tool: string; args: Body } | null;
+type Describe = (body: Body, turn: HeldTurn, deps: Pick<HeldActionsDeps, "roomOf" | "triggerKind"> & Partial<Pick<HeldActionsDeps, "ownLook">>) => { tool: string; args: Body } | null;
 
 const as = (tool: string, more: Body = {}): Describe => (body) => ({ tool, args: { ...body, ...more } });
 /** Reading, organising, answering, or native (commands, files, clicks: not classified). */
@@ -90,7 +90,7 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
   ["mcp-servers", (body, turn, deps) => (body.action === "tools" || body.action === "classify" ? null : as("mcp_server")(body, turn, deps))],
   // Declaring where an AI's key goes is refused outright in such a conversation (app-settings/registry-declarations.ts):
   // a card here would ask for a yes that changes nothing.
-  ["app-settings", (body, turn, deps) => (declaresProvider(body) || deps.ownLook(turn, body) ? null : as("app_settings")(body, turn, deps))],
+  ["app-settings", (body, turn, deps) => (declaresProvider(body) || deps.ownLook?.(turn, body) ? null : as("app_settings")(body, turn, deps))],
   ["event-channel", as("event_flow")],
   ["skill-burgers/edit", as("workflow_edit", { action: "set_when" })],
   ["skill-burgers/undo", as("workflow_edit", { action: "undo" })],

@@ -31,7 +31,7 @@ describe("the door of a turn nobody watches", () => {
     const f = gate({ answer: refused });
     expect(f.gate.calls(turn, [read])).toEqual({ ok: true });
     for (const path of ["tool-result", "notifications/read", "thread-title"]) expect(f.gate.route(turn, `/api/internal/${path}`, {})).toBeNull();
-    expect(f.gate.route(turn, "/api/internal/post-to-room", { group_id: "room" })).toBeNull();
+    expect(f.gate.route(turn, "/api/internal/post-to-room", { groupId: "room" })).toBeNull();
     expect(f.ask).not.toHaveBeenCalled();
   });
 
@@ -48,6 +48,12 @@ describe("the door of a turn nobody watches", () => {
     expect(f.gate.calls(turn, [send])).toEqual({ ok: true });
     expect(f.gate.route(turn, "/api/internal/trigger-requests", { action: "create", kind: "schedule" })).toBeNull();
     expect(f.ask).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks the mandate for a change of look too: nobody's own look is being tried on", () => {
+    const f = gate({ answer: refused });
+    expect(f.gate.route(turn, "/api/internal/app-settings", { action: "set", id: "theme", value: "x" })).toBe("Not allowed.");
+    expect(f.ask).toHaveBeenCalledTimes(1);
   });
 
   it("refuses what could only go on with a card, whatever the mandate says", () => {
