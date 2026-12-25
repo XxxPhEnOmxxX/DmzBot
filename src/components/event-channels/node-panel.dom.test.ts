@@ -348,7 +348,7 @@ describe("fields, rules and destinations", () => {
     expect(content.slots).toEqual({ reader: { bots: ["caio"] } });
     content = { ...content, slots: { reader: { unit: "u_sales" } } };
     await act(async () => draw());
-    expect(one<HTMLSelectElement>(option("poll.as"), "select").selectedOptions[0]!.textContent).toBe("u_sales group");
+    expect(one<HTMLSelectElement>(option("poll.as"), "select").selectedOptions[0]!.textContent).toBe("Group u_sales");
   });
 
   it("a new destination gets a slot of its own, with who fills it, in one gesture", async () => {

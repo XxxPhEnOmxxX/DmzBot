@@ -20,7 +20,7 @@ function world(more: Partial<EventChannelHostDeps> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-host-")), lent = fakeChannelHost(["a", "b"]);
   const host = createEventChannelHost({
     ...lent.deps, dataDir: dir, ingress: () => ({ available: true, baseUrl: "https://bots.example.com" }),
-    visible: () => ({ level: () => "edit", thread: () => true }), people: { permissionsOf: () => new Set(["webhooks.create"]) }, level: () => "edit", bot: () => ({ name: "Bot", ready: true, owner: null, open: false }), team: () => null, ...more,
+    visible: () => ({ level: () => "edit", thread: () => true }), people: { permissionsOf: () => new Set(["webhooks.create"]) }, level: () => "edit", bot: () => ({ name: "Bot", ready: true, owner: null, open: false }), ...more,
   });
   cleanups.push(() => { host.close(); rmSync(dir, { recursive: true, force: true }); });
   const { id } = host.channels.create({ flow, slots: { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } }, log: true, by: "p_author" });
@@ -169,16 +169,6 @@ describe("the entry channels of a server", () => {
     expect([parties.bot("a")!.ready, parties.bot("h")!.ready]).toEqual([true, false]);
   });
 
-  it("know a team by the key that stays when its department is renamed", () => {
-    const departments = new Map([["Vendas", "team:1"]]), bots = [{ id: "a", section: "Vendas" }, { id: "b", section: "Suporte" }];
-    const parties = channelParties({ bot: () => null, bots }, () => departments);
-    expect([parties.team("team:1")?.name, parties.team("Vendas"), parties.members({ team: "team:1" })]).toEqual(["Vendas", null, ["a"]]);
-    departments.delete("Vendas");
-    departments.set("Comercial", "team:1");
-    bots[0]!.section = "Comercial";
-    expect([parties.team("team:1")?.name, parties.members({ team: "team:1" })]).toEqual(["Comercial", ["a"]]);
-  });
-
   it("give no subject to a bot of a group that lacks what the flow needs", async () => {
     const { host, lent, id, send } = world({ need: (bot) => (bot === "a" ? "missing" : "allowed") });
     host.channels.revise(id, 1, { flow, slots: { "north-team": { bots: ["a", "b"] }, "south-team": { bots: ["b"] } }, log: true, by: "p_author" });
@@ -219,13 +209,13 @@ it("a change by someone who may not take the channel over is refused by the same
 describe("a channel of a group", () => {
   /** A channel of the desk's, whose north slot is the desk itself and whose author responds for it. */
   function desk() {
-    const org = { living: true, responds: true, bots: [{ id: "a", unitId: "u_desk" }, { id: "b", section: "Sales" }] };
-    const parties = channelParties({ bot: (id) => ({ name: id }), get bots() { return org.bots; } }, () => new Map([["Sales", "sales"]]), {
+    const org = { living: true, responds: true, bots: [{ id: "a", unitId: "u_desk" }, { id: "b" }] };
+    const parties = channelParties({ bot: (id) => ({ name: id }), get bots() { return org.bots; } }, {
       org: { read: () => ({ version: 1, units: new Map(org.living ? [["u_desk", { id: "u_desk", parentId: null, name: "Desk", label: "", defaultLevel: "chat" as const, archived: false }]] : []), people: new Map(), coordinators: new Map() }) },
       manages: { respondsFor: () => org.responds },
     });
     const one = world({ ...parties, bot: () => ({ name: "Bot", ready: true, owner: null, open: false }) }), { host } = one;
-    const { id } = host.channels.create({ flow, slots: { "north-team": { unit: "u_desk" }, "south-team": { team: "sales" } }, log: true, by: "p_author", unit: "u_desk" });
+    const { id } = host.channels.create({ flow, slots: { "north-team": { unit: "u_desk" }, "south-team": { bots: ["b"] } }, log: true, by: "p_author", unit: "u_desk" });
     host.channels.newSecret(id, "secret");
     host.channels.setState(id, "on");
     host.start();
@@ -235,7 +225,7 @@ describe("a channel of a group", () => {
     return { ...one, org, id, send, run };
   }
 
-  it("wakes the group's bots as they are now, and a department's as before", async () => {
+  it("wakes the group's bots as they are now, and a listed one as before", async () => {
     const { org, lent, send, run } = desk();
     send("north");
     send("south");
