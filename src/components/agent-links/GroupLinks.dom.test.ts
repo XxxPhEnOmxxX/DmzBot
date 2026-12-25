@@ -33,7 +33,7 @@ beforeEach(async () => {
   api.mockReset();
   api.mockImplementation(async (path: string, init?: { method?: string }) => {
     if (path.endsWith("/exchange")) return { entries: [{ at: 1, request: "@Keeper how many?", answer: "Seven." }, { at: 2, request: "@Keeper and now?" }] };
-    return init?.method ? { ok: true } : { links: [between, elsewhere] };
+    return init?.method ? { ok: true } : { links: [between, elsewhere], outside: [{ kind: "api", botId: "billing", bot: "Billing" }] };
   });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   flushSync(() => root.render(createElement(GroupLinks, { unitId: "b", units })));
@@ -45,6 +45,10 @@ describe("a group's links", () => {
   it("lists the links with this group at either end, and no other", () => {
     expect(host.textContent).toContain("Coordinator of Buying → Coordinator of Stocking");
     expect(host.textContent).not.toContain("Finance");
+  });
+
+  it("shows nothing of what enters from outside, which belongs to no group", () => {
+    expect(host.textContent).not.toContain("Entries from outside");
   });
 
   it("asks for a link from this group to the one chosen, coordinators only unless told otherwise", async () => {
@@ -59,7 +63,7 @@ describe("a group's links", () => {
     flushSync(() => named("Requests and answers").click());
     await vi.waitFor(() => expect(document.body.textContent).toContain("Seven."));
     expect(document.body.textContent).toContain("@Keeper how many?");
-    expect(document.body.textContent).toContain("No answer yet");
+    expect(document.body.textContent).toContain("No answer reached who asked");
     expect(api).toHaveBeenCalledWith("/api/agent-links/g1/exchange");
   });
 });

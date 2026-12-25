@@ -3,7 +3,7 @@
 // structure, anyone else sees nothing of it; the conversation and the
 // name of a refused tool go only to who granted the link, who reads that conversation anyway.
 import type { AgentLink, LinkEnd, LinkPolicy } from "../../shared/agent-link.ts";
-import type { LinkView, LinkViewEnd, LinkWebAction } from "../../shared/agent-link-view.ts";
+import type { LinkView, LinkViewEnd, LinkWebAction, OutsideEntry } from "../../shared/agent-link-view.ts";
 import { usesReleased } from "./apps.ts";
 import { controls, grants, linkStatus, type LinkFacts } from "./policy.ts";
 
@@ -82,5 +82,32 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
       ...(actions.length ? { actions } : {}),
       ...(readsExchange(link, viewer, facts) ? { exchange: true as const } : {}),
     }];
+  });
+}
+
+export interface OutsideViewDeps {
+  facts: Pick<LinkFacts, "managesBot" | "personalOwner">;
+  botName(botId: string): string | null;
+  nameOfPerson(personId: string): string | null;
+  botIds: readonly string[];
+  apiOn(botId: string): boolean;
+  agents: ReadonlyArray<{ botId: string; name: string; responsible: { name: string } | null; stopped?: boolean }>;
+}
+
+/** Security invariant: only who manages the bot (their own agent's, for a person) sees what enters by it, and only these
+ * fields: no key, no conversation, nothing said, and never why one is stopped. */
+export function outsideEntries(viewer: string, deps: OutsideViewDeps): OutsideEntry[] {
+  return deps.botIds.flatMap((botId) => {
+    const owner = deps.facts.personalOwner(botId);
+    if (owner !== viewer && !deps.facts.managesBot(viewer, botId)) return [];
+    const bot = owner === null ? deps.botName(botId) : deps.nameOfPerson(owner);
+    if (bot === null) return [];
+    return [
+      ...(deps.apiOn(botId) ? [{ kind: "api" as const, botId, bot }] : []),
+      ...deps.agents.filter((agent) => agent.botId === botId).map((agent) => ({
+        kind: "agent" as const, botId, bot, name: agent.name, responsible: agent.responsible?.name ?? null,
+        ...(agent.stopped ? { stopped: true as const } : {}),
+      })),
+    ];
   });
 }

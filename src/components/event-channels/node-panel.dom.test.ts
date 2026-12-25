@@ -29,7 +29,7 @@ afterEach(async () => { await act(async () => root.unmount()); document.body.rep
 
 const draw = (more: Partial<NodePanelProps> = {}) => {
   const node = content.flow.nodes.find(({ id }) => id === step);
-  root.render(node ? createElement(NodePanel, { catalog, content, node, bots, teams, problems: [], onOpen, onClose, onEdit: (...edits) => { gestures.push(edits); const next = editChannel(content, edits); expect(next.refused).toEqual([]); content = next.content; draw(more); }, ...more }) : null);
+  root.render(node ? createElement(NodePanel, { catalog, content, node, bots, teams, groups: [], problems: [], onOpen, onClose, onEdit: (...edits) => { gestures.push(edits); const next = editChannel(content, edits); expect(next.refused).toEqual([]); content = next.content; draw(more); }, ...more }) : null);
 };
 /** The panel over a real draft: what it asks for is applied, and it is drawn again. */
 async function open(flow: string | FlowDocument, id: string, more: Partial<NodePanelProps> = {}) {

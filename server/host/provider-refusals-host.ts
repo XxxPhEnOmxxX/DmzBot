@@ -81,7 +81,18 @@ export function createProviderRefusalsHost(deps: ProviderRefusalsHostDeps) {
       const { reason: _reason, ...body } = refused;
       return body;
     },
-      /** Before a turn's program starts: throws a turn that did not start, which the bot's backup answers. Not a sign-out,
+      /** Who answers in a room for a refused AI: the first of the bot's own backups that may run, as in a chat of its own.
+     * Null when the AI may run, or none of them can. */
+    backupFor<T extends { instanceId: string }>(selection: { instanceId: string }, backups: readonly T[], usable: (backup: T) => boolean): T | null {
+      if (!words(selection.instanceId)) return null;
+      attempt(() => refusals.report(selection.instanceId));
+      return backups.find((backup) => !words(backup.instanceId) && usable(backup)) ?? null;
+    },
+    /** The room's line saying who answered instead. */
+    backupRow(from: string, to: string, language: string | undefined): { name: string; ok: true } {
+      return { name: `recovery: ${serverLine(language, "server.providers.backup", { from: deps.engineName(from), to: deps.engineName(to) })}`, ok: true };
+    },
+    /** Before a turn's program starts: throws a turn that did not start, which the bot's backup answers. Not a sign-out,
      * which would tell the person to sign in again. */
     startTurn(turn: { botId: string; threadId: string; generation: string; actor?: string }, instanceId: string): void {
       refusals.turnStarted(turn.threadId);

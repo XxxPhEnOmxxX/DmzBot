@@ -72,7 +72,7 @@ Test fixtures and `pnpm dev:server` set `DMZ_BOT_BOX=0`.
 with `deploy/box/prepare-host.sh`. A refusing box counts no engine at `/api/health/engines` (so an update that leads
 there is rolled back by `deploy/update.sh`). A self-hosted server's admin sees the state in Settings, under Updates
 (`botSandbox` in `/api/config`, sent by every server but a Cloud home), and can read it in chat (`app_settings`,
-`server.botSandbox`, read-only).
+`sandbox.bots`, read-only).
 
 Three more things refuse every spawn rather than let it run in a box that may not hold, each with its reason in the log
 and in Settings, until the server starts again without it:

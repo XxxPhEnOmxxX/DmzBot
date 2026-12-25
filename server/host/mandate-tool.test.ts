@@ -35,7 +35,7 @@ function setup(over: Partial<MandateToolDeps> = {}) {
     turns: { automationOf: () => undefined, byAutomation: () => false, askersOf: () => [] },
     runOf: () => undefined, waitSetByPerson: () => false, botApiThread: () => false,
     permissionsOf: (key) => permissions.get(key) ?? null, ownerOf: () => null, ownAgent: () => false,
-    botAsksBeforeSending: () => false, confined: () => false, refused: () => {}, waiting: () => {}, personId: (key) => key, audit: () => {},
+    botAsksBeforeSending: () => false, confined: () => false, resumable: () => true, refused: () => {}, waiting: () => {}, personId: (key) => key, audit: () => {},
   });
   const messages: Array<{ id: string; card?: OptionCardData }> = [];
   const tool = createMandateTool({
@@ -190,27 +190,37 @@ describe("narrowing by conversation", () => {
 });
 
 describe("public pages by conversation", () => {
-  const PAGES = [{ bot: "bot", source: "status", days: null }];
+  const PAGES = [{ bot: "bot", source: "status", days: null }, { bot: "bot", source: "site", days: 7 }];
   const publisher = () => {
     const made = setup();
     made.permissions.get(MARCOS)!.add("publish.create");
     return made;
   };
 
-  it("are neither added nor dropped by what a bot asks", () => {
-    const { tool, mandates, answer } = publisher();
-    expect(tool.request(turn(), "r1", { ...SEND, publicPages: PAGES })).toEqual({ is: "asks" });
+  it("takes a card that names each page, for how long, and what goes public with it", () => {
+    const { tool, mandates, messages, answer } = publisher();
+    expect(tool.request(turn(), "r1", { ...NONE, publicPages: PAGES })).toEqual({ is: "asks" });
+    const subtitle = messages.at(-1)!.card!.subtitle!;
+    expect(subtitle).toContain(`"status" (no date)`);
+    expect(subtitle).toContain(`"site" (7 days)`);
+    expect(subtitle).toContain("including text read from outside");
+    expect(mandates.get("r1")).toBeUndefined();
     answer("allow");
-    expect(mandates.get("r1")).toEqual(SEND);
-    mandates.give("r1", { ...SEND, publicPages: PAGES }, { person: MARCOS, unattended: false });
-    expect(tool.request(turn(), "r1", NONE)).toEqual({ is: "applied" });
     expect(mandates.get("r1")).toEqual({ ...NONE, publicPages: PAGES });
+  });
+
+  it("is never added by a turn nobody watches, and is removed at once", () => {
+    const { tool, mandates } = publisher();
+    expect(() => tool.request(turn({ unattended: true }), "r1", { ...NONE, publicPages: PAGES })).toThrow(/responsible/);
+    mandates.give("r1", { ...NONE, publicPages: PAGES }, { person: MARCOS, unattended: false });
+    expect(tool.request(turn({ unattended: true }), "r1", NONE)).toEqual({ is: "applied" });
+    expect(mandates.get("r1")).toEqual(NONE);
   });
 
   it("do not come back from a card asked before the person removed them", () => {
     const { tool, mandates, answer } = publisher();
     mandates.give("r1", { ...NONE, publicPages: PAGES }, { person: MARCOS, unattended: false });
-    tool.request(turn(), "r1", SEND);
+    tool.request(turn(), "r1", { ...SEND, publicPages: PAGES });
     mandates.give("r1", NONE, { person: MARCOS, unattended: false });
     answer("allow");
     expect(mandates.get("r1")?.publicPages).toBeUndefined();

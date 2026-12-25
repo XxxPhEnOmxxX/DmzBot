@@ -451,6 +451,18 @@ describe("one person's agent asking another's through a link", () => {
         expect(answer.body.entries).toEqual([{ at: expect.any(Number), request: "@Keeper BOTS-REQUEST-TWO: how many?", answer: expect.stringContaining("reply to:") }]);
       }, { timeout: 40_000, interval: 200 });
     }
+    // Paused while the asked bot works: what it writes never reaches who asked, so nobody reads it as an answer.
+    const cut = await asks(ana, await chat(ana, buyer, "Cut"), "Ana has Keeper counted again");
+    expect((await cut.hand("BOTS-REQUEST-THREE: and tomorrow?", toKeeper)).status).toBeLessThan(300);
+    await turnWith("BOTS-REQUEST-THREE", (one) => !JSON.stringify(one.prompt).includes("counted again"));
+    expect((await server.answer("POST", `/api/agent-links/${linkId}/pause`, rita, {}, {})).status).toBe(200);
+    cut.finish();
+    await turnWith("no longer allows this", (one) => JSON.stringify(one.prompt).includes("Keeper"));
+    const after = (await read(sam, linkId)).body.entries as { request: string; answer?: string }[];
+    expect(after.at(-1)).toEqual({ at: expect.any(Number), request: "@Keeper BOTS-REQUEST-THREE: and tomorrow?" });
+    expect(after[0]!.answer).toContain("reply to:");
+    expect((await server.answer("POST", `/api/agent-links/${linkId}/resume`, rita, {}, {})).status).toBe(200);
+
     const nothing = await read(ana, "nothing-there");
     for (const cookie of [ana, owner]) expect(await read(cookie, linkId)).toMatchObject({ status: nothing.status, body: nothing.body });
     expect(nothing.status).toBe(403);

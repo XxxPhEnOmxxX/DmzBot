@@ -1,4 +1,5 @@
 import type { BotRecord } from "./store.ts";
+import { unitName } from "./unit-access.ts";
 import type { Routine } from "./routines.ts";
 import type { RoutineRequestSchedule } from "../shared/routine-request.ts";
 import { approvalModeFor } from "../shared/approval-mode.ts";
@@ -60,6 +61,7 @@ export interface OverviewFacts {
     | "browser"
     | "chiefOfStaff"
     | "managedSections"
+    | "unitId"
   >;
   /** A Chief in charge of every department, which therefore also gets each new one (server/department-grants.ts). */
   allDepartments?: boolean;
@@ -254,6 +256,8 @@ function reachesLines(facts: OverviewFacts): string[] {
     else if (rule.reach === "chiefs" && rule.through) lines.push(`Works with its department; other departments through ${rule.through}.`);
     else lines.push("Works only with its department.");
   } else if (facts.engine?.agentsMcp && peers > 0) lines.push(peers === 1 ? "Can talk to the other bot." : `Can talk to all ${peers} other bots, in any department.`);
+  const group = facts.bot.unitId ? unitName(facts.bot.unitId) : null;
+  if (group) lines.push(`In the group ${group}.`);
   if (facts.bot.chiefOfStaff) lines.push("Coordinates its department as Chief of Staff.");
   if (facts.bot.chiefOfStaff && facts.allDepartments) lines.push("In charge of every department, including new ones.");
   else if (facts.bot.chiefOfStaff && facts.bot.managedSections?.length) {

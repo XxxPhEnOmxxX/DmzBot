@@ -11,14 +11,14 @@ import { api } from "@/state/api";
 import { useStoreDispatch } from "@/state/store-select";
 import type { Bot } from "@/state/store";
 import type { LinkLimit, LinkWebAction } from "../../../shared/agent-link-view";
-import { AgentLinksList, type LinkConversation } from "./AgentLinksList";
+import { AgentLinksList, OutsideEntries, type LinkConversation } from "./AgentLinksList";
 
 /** The links of this bot's panel; none until read, so the row that opens them only appears when there are some. */
 export function useBotLinks(bot: Bot): AgentLinksState {
   const viewer = useViewerEmail();
   const ownAgent = Boolean(bot.defaultBot) && !someoneElsesDefaultBot(bot, viewer);
   const all = useAgentLinks();
-  return { ...all, links: linksOfBot(all.links, bot, ownAgent) };
+  return { ...all, links: linksOfBot(all.links, bot, ownAgent), outside: all.outside?.filter((entry) => entry.botId === bot.id) };
 }
 
 export function LinksBody({ state, onOpened, empty, noted }: {
@@ -54,6 +54,7 @@ export function LinksBody({ state, onOpened, empty, noted }: {
     <>
       {failed && <p role="alert" className="px-4 py-2 text-[12px] text-danger">{t("agentLinks.actionFailed")}</p>}
       <AgentLinksList links={state.links} onOpen={open} onAct={act} empty={empty} noted={noted} />
+      <OutsideEntries entries={state.outside ?? []} />
     </>
   );
 }

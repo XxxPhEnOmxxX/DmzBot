@@ -1,6 +1,6 @@
 // An agent from outside on the real server (2026-12-14-28): who registers it, whom the work it hands on acts for, and
 // what stops when its responsible loses the bot.
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -64,6 +64,32 @@ describe("an agent from outside", () => {
     expect((await server.answer("GET", "/api/automations/external-agents", ana)).body).toEqual({ agents: [{ id: agentId, name: "Help desk", botId: desk }] });
     expect((await server.answer("GET", "/api/automations/external-agents", owner)).body).toEqual({ agents: [] });
     expect((await server.answer("GET", "/api/automations/external-agents", bia)).body).toEqual({ agents: [] });
+  }, 30_000);
+
+  it("appears in the network to who manages the bot, with the Bot API, and nothing of the key or the conversation", async () => {
+    const outside = async (who: string) => (await server.answer("GET", "/api/agent-links", who)).body;
+    const agentEntry = { kind: "agent", botId: desk, bot: "Desk", name: "Help desk", responsible: expect.any(String) };
+    expect((await outside(owner)).outside).toEqual([agentEntry]);
+    // Its responsible does not manage the bot.
+    expect((await outside(ana)).outside).toBeUndefined();
+    const on = await server.answer("POST", `/api/bots/${peer}/bot-api`, owner, {}, { enabled: true });
+    expect(on.status, JSON.stringify(on.body)).toBe(200);
+    const seen = await outside(owner);
+    expect(seen.outside).toEqual(expect.arrayContaining([agentEntry, { kind: "api", botId: peer, bot: "Peer" }]));
+    for (const secret of [KEY, firstThread, String(on.body.key), "tokenHash"]) expect(JSON.stringify(seen)).not.toContain(secret);
+    expect((await server.answer("POST", `/api/bots/${peer}/bot-api`, owner, {}, { enabled: false })).status).toBe(200);
+    expect((await outside(owner)).outside).toEqual([agentEntry]);
+  }, 60_000);
+
+  it("takes its mandate from its responsible alone, within what they may give", async () => {
+    const path = `/api/automations/${agentId}/mandate`;
+    const none = { classes: [], native: "refused", outside: "refuse" };
+    expect((await server.answer("PUT", path, bia, {}, none)).status).toBe(404);
+    expect((await server.answer("PUT", path, owner, {}, none)).status).not.toBe(200);
+    // Ana holds routines.create alone: marking a class takes bots.trust.
+    expect((await server.answer("PUT", path, ana, {}, { ...none, classes: ["write"] })).status).toBe(403);
+    expect((await server.answer("PUT", path, ana, {}, none)).status).toBe(200);
+    expect((await server.answer("GET", path, ana)).body).toMatchObject({ mandate: none, responsible: { you: true } });
   }, 30_000);
 
   it("hands work on as unattended work of its responsible, which the mandate decides", async () => {
@@ -138,8 +164,33 @@ describe("an agent from outside", () => {
     expect((await server.answer("GET", "/api/internal/assignment-status", undefined, agent)).body.outstanding).toEqual([]);
   }, 60_000);
 
+  it("only leaves messages while nobody is responsible for it, as one of the operator's file does", async () => {
+    const legacy = (await server.answer("POST", "/api/bots", owner, {}, { name: "Legacy gateway", visibility: "everyone" })).body.bot as { id: string; threadId: string };
+    const key = "operator-file-key-0123456789abcdefgh";
+    await server.restart((dataDir) => writeFileSync(join(dataDir, "external-runtimes.json"), JSON.stringify({ [legacy.id]: { token: key, threadId: legacy.threadId } }), { mode: 0o600 }));
+    const file = { authorization: `Bearer ${key}` };
+    expect((await server.answer("GET", "/api/internal/agents", undefined, file)).status).toBe(200);
+    for (const who of [owner, ana]) expect((await server.answer("GET", "/api/automations/external-agents", who)).body).toEqual({ agents: [] });
+    rmSync(dump, { force: true });
+    const handed = await server.answer("POST", "/api/internal/coordinate-bots", undefined, file, { botIds: [peer], message: "count the lamps" });
+    expect(handed.status, JSON.stringify(handed.body)).toBe(200);
+    let token = "", threadId = "";
+    await vi.waitFor(() => {
+      const raw = existsSync(dump) ? readFileSync(dump, "utf8") : "";
+      expect(raw).toContain("count the lamps");
+      expect(raw).toContain("DMZ_COMMS_TOKEN");
+      const seen = JSON.parse(raw) as { cwd: string; mcpConfig: { mcpServers: { agents: { env: { DMZ_COMMS_TOKEN: string } } } } };
+      token = seen.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
+      threadId = seen.cwd.split("/").pop()!;
+    }, { timeout: 30_000, interval: 100 });
+    expect((await server.answer("POST", "/api/internal/pages/publish", undefined, { authorization: `Bearer ${token}` }, { botId: peer, threadId })).status).toBe(403);
+    await server.answer("POST", `/api/bots/${peer}/interrupt`, owner, {}, { threadId });
+  }, 120_000);
+
   it("is gone once revoked", async () => {
     expect((await server.answer("DELETE", `/api/external-agents/${agentId}`, owner)).status).toBe(200);
     expect((await server.answer("GET", "/api/internal/agents", undefined, agent)).status).toBe(401);
+    // The operator's file agent stays, with nobody responsible; the revoked one does not.
+    expect((await server.answer("GET", "/api/agent-links", owner)).body.outside).toMatchObject([{ kind: "agent", name: "Legacy gateway", responsible: null }]);
   });
 });

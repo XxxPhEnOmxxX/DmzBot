@@ -50,7 +50,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); document.body.replaceChildren(); vi.unstubAllGlobals(); });
 
-const open = (channel: string | null = "ch_1", created = false, testing = false) => act(async () => root.render(createElement(FlowEditor, { channel, created, testing, bots: [{ id: "ana", name: "Ana" }], teams: [{ key: "k-sales", name: "Sales" }], onClose, onSaved })));
+const open = (channel: string | null = "ch_1", created = false, testing = false) => act(async () => root.render(createElement(FlowEditor, { channel, created, testing, bots: [{ id: "ana", name: "Ana" }], teams: [{ key: "k-sales", name: "Sales" }], groups: [{ id: "u_desk", name: "Support / Desk" }], onClose, onSaved })));
 const button = (name: string) => [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((one) => (one.getAttribute("aria-label") ?? one.textContent) === name);
 const click = async (name: string) => { expect(button(name), name).toBeTruthy(); await act(async () => button(name)!.click()); };
 const write = (input: HTMLElement, value: string) => act(async () => {
@@ -304,4 +304,30 @@ it("says on saving whether the test was open, and opens with it", async () => {
   await open("ch_1", true, true);
   expect(container.querySelector<HTMLElement>("[data-flow-testing]")?.hidden).toBe(false);
   expect(button("Test")!.getAttribute("aria-pressed")).toBe("true");
+});
+
+const pickIn = (label: string, value: string) => act(async () => {
+  const select = document.body.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+  select.value = value; select.dispatchEvent(new Event("change", { bubbles: true }));
+});
+
+it("says whose the channel is, and saves another owner with the rest", async () => {
+  await open();
+  await click("Channel options");
+  const owner = () => document.body.querySelector<HTMLSelectElement>('select[aria-label="Owner"]')!;
+  expect([...owner().options].map(({ textContent }) => textContent)).toEqual(["Organization", "Group Support / Desk"]);
+  await pickIn("Owner", "u_desk");
+  await click("Save");
+  expect(server.sent).toMatchObject([{ body: { edits: [{ channel: { unit: "u_desk" } }] } }]);
+});
+
+it("offers a group for a slot and names it on the step", async () => {
+  await open();
+  await step("call");
+  const select = () => [...document.body.querySelectorAll<HTMLSelectElement>("select")].find((one) => [...one.options].some(({ value }) => value === "group:u_desk"))!;
+  expect([...select().options].map(({ textContent }) => textContent)).toContain("Group Support / Desk");
+  await act(async () => { select().value = "group:u_desk"; select().dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(container.querySelector('[data-flow-step="call"]')?.textContent).toContain("Group Support / Desk");
+  await click("Save");
+  expect(server.sent[0]!.body).toMatchObject({ edits: [{ to: { unit: "u_desk" } }] });
 });

@@ -44,3 +44,15 @@ describe("the mark of who manages the bot", () => {
     expect(memberBot({ id: "branch", threadId: "t-branch" }, other)).not.toHaveProperty("yourManage");
   });
 });
+
+describe("the group of a bot, on the copy of who reads the groups", () => {
+  const screen = (viewer: Viewer) => new VisibleSet(bots.map((bot) => ({ ...bot, visibility: "everyone" })), [], viewer, undefined, { person: "p_gina", of: () => undefined });
+  const SIGNED_IN: Viewer = { ...GINA, org: true };
+
+  it("rides a signed-in person's copy of a bot they see, and no other", () => {
+    expect(memberBot({ id: "branch", threadId: "t-branch" }, screen(SIGNED_IN))).toMatchObject({ unitId: "u1" });
+    // A script's token reads no groups (GET /api/org), so its copy names none.
+    expect(memberBot({ id: "branch", threadId: "t-branch" }, screen(GINA))).not.toHaveProperty("unitId");
+    expect(memberBot({ id: "outside", threadId: "t-outside" }, screen(SIGNED_IN))).not.toHaveProperty("unitId");
+  });
+});

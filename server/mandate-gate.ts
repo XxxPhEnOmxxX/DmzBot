@@ -6,16 +6,20 @@ import type { ActionClass } from "../shared/action-class.ts";
 import type { TurnRef } from "../shared/mandate.ts";
 import { classOf, type ClassOfCall } from "./action-class.ts";
 import { readsDuringHold } from "./browser/dispatch.ts";
-import { describesCall, HELD_ROUTES, type HeldActionsDeps } from "./host/held-actions.ts";
+import { describesCall, HELD_ROUTES, type HeldActionsDeps, type What } from "./host/held-actions.ts";
 import type { MandateHost } from "./host/mandate.ts";
 import { COMPUTER_READS } from "./mandate-requests.ts";
+import { mcpCallClass } from "./mcp-door.ts";
 
-export type GateCall = Pick<ClassOfCall, "tool" | "server" | "args">;
+export type GateCall = Pick<ClassOfCall, "tool" | "server" | "args"> & {
+  /** A tool of a person's own MCP server: its name is its own word, so it is classed as one (mcp-door.ts). */
+  own?: { servers: readonly string[]; declared: ClassOfCall["declared"] };
+};
 /** Null: a person asked for this turn, so the mandate has no say. */
 export type GateVerdict = null | { ok: true } | { ok: false; text: string };
 
 const UNSURE = "Not done: DmzBot could not check what this automation may do by itself.";
-const WAITING = "Not done: this is waiting for the person responsible for the automation. Do not try it again in this run.";
+const WAITING = "Not done: this is waiting for the person responsible for the automation. Do not try it again now: you will be told their answer.";
 const PERSON = "Not done: this needs a person to confirm it, and nobody is watching this run.";
 
 /** The routes with a card of their own, as the tool each one is. */
@@ -60,7 +64,7 @@ export function createMandateGate(deps: {
   generationOf(threadId: string): string | undefined;
   /** Told of a refusal of the door's own: what the mandate would allow and the door does not, or could not check. */
   refused?(turn: TurnRef, tool: string, cls: ActionClass | undefined, reason: "needs-person" | "unchecked"): void;
-} & Pick<HeldActionsDeps, "roomOf" | "triggerKind">) {
+} & Pick<HeldActionsDeps, "roomOf" | "triggerKind"> & Partial<Pick<HeldActionsDeps, "savedToolClass">>) {
   /** The turn running in a conversation now, for a door that was not handed one. */
   const turnOf = (botId: string, threadId: string): TurnRef => ({ botId, threadId, generation: deps.generationOf(threadId) ?? "" });
 
@@ -74,10 +78,13 @@ export function createMandateGate(deps: {
     try {
       const unattended = deps.mandates.unattended(turn);
       if (!unattended) return null;
-      for (const { tool, server, args } of asked) {
-        const cls: ActionClass | null = classOf({ tool, server, args, threadId, override: unattended.override(tool, server) });
+      for (const { tool, server, args, own } of asked) {
+        const override = unattended.override(tool, server);
+        const cls: ActionClass | null = own
+          ? mcpCallClass(server!, tool, own.declared, override ?? deps.savedToolClass?.(own.servers, tool))
+          : classOf({ tool, server, args, threadId, override });
         if (cls === null) continue;
-        const answer = deps.mandates.ask({ ...turn, cls, tool, ...(server ? { server } : {}) });
+        const answer = deps.mandates.ask({ ...turn, cls, tool, args, ...(server ? { server } : {}) });
         if (answer.kind === "not-unattended") return null;
         if (answer.kind !== "allow") return { ok: false, text: answer.kind === "refuse" ? answer.message : WAITING };
       }
@@ -94,7 +101,8 @@ export function createMandateGate(deps: {
     try {
       tool = NATIVE_ROUTES[path]!(body);
       if (tool === null || !deps.mandates.unattended(turn)) return null;
-      const answer = deps.mandates.ask({ botId: turn.botId, threadId: turn.threadId, generation: turn.generation, cls: "native", tool });
+      // A frame's id changes with every call: what was called is its name and arguments.
+      const answer = deps.mandates.ask({ botId: turn.botId, threadId: turn.threadId, generation: turn.generation, cls: "native", tool, args: framed(body)?.input ?? body });
       if (answer.kind === "allow" || answer.kind === "not-unattended") return null;
       return answer.kind === "refuse" ? answer.message : WAITING;
     } catch {
@@ -122,7 +130,7 @@ export function createMandateGate(deps: {
       // Security: this route alone knows the pages a mandate names, and refuses every other public page with nobody
       // there (routes/published-pages.ts).
       if (path === "/api/internal/pages/publish" && call.visibility === "public") return null;
-      let what: { tool: string; args: Body } | null = null;
+      let what: What | null = null;
       try {
         if (typeof rule === "function") what = rule(call, turn, { ...deps, ownLook: () => false }); // a turn with nobody has no look of its own
         // A routine change is described here: the held rule above passes it to its own card.
@@ -132,7 +140,9 @@ export function createMandateGate(deps: {
         return UNSURE;
       }
       if (!what) return null;
-      const verdict = calls(turn, [{ tool: what.tool, server: "agents", args: what.args }]);
+      const verdict = calls(turn, [what.mcp
+        ? { tool: what.mcp.tool, server: what.mcp.server, args: what.args, own: what.mcp }
+        : { tool: what.tool, server: "agents", args: what.args }]);
       if (!verdict) return null;
       if (!verdict.ok) return verdict.text;
       if (!cardOnly(what.tool, call)) return null;

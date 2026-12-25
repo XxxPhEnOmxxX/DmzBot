@@ -7,7 +7,7 @@ import type { ChannelRevision } from "./diff.ts";
 export type TurnOnMode = "on" | "watch" | "collect";
 
 export type RequestedChange =
-  | { change: { flow: FlowDocument; slots: ChannelRevision["slots"]; log: boolean } }
+  | { change: { flow: FlowDocument; slots: ChannelRevision["slots"]; log: boolean; unit?: string } }
   | { turnOn: TurnOnMode }
   | { delete: "channel" | "history" };
 

@@ -11,11 +11,14 @@ import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
+import { NO_DRAFT, PublicPages, withDraft } from "./PublicPages";
 
 export interface MandateView {
   mandate: Mandate | null;
   responsible: { name: string | null; you: boolean };
-  able: { classes: boolean; native: boolean; botAsksFirst: boolean };
+  able: { classes: boolean; native: boolean; botAsksFirst: boolean; wait?: boolean; pages?: boolean };
+  /** The automation's bot, whose pages a mandate names. */
+  bot?: string;
 }
 
 const CLASSES = [
@@ -29,6 +32,7 @@ const pathOf = (id: string) => `/api/automations/${encodeURIComponent(id)}/manda
 /** What it may do, in words. */
 export function mandateWords(mandate: Mandate): string {
   const may = [...CLASSES.filter(([cls]) => mandate.classes.includes(cls)).map(([, key]) => t(key)), ...(mandate.native === "free" ? [t("automations.mandate.native")] : [])];
+  if (mandate.publicPages?.length) may.push(t("automations.mandate.pagesWord"));
   return may.join(", ") || t("automations.mandate.nothing");
 }
 
@@ -38,10 +42,19 @@ function MandateDialog({ name, view, tables, onSave, onClose }: { name: string; 
   const [chosen, setChosen] = useState<Mandate | null>(had);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [draft, setDraft] = useState(NO_DRAFT);
   const ref = useRef<HTMLDivElement>(null);
   useModalDialog(ref, onClose);
-  const now: Mandate = chosen ?? { classes: [], native: "refused", outside: "refuse" };
+  const waits = able.wait !== false;
+  const picked: Mandate = chosen ?? { classes: [], native: "refused", outside: "refuse" };
+  const now: Mandate = waits ? picked : { ...picked, outside: "refuse" };
   const change = (more: Partial<Mandate>) => setChosen({ ...now, ...more });
+  const bot = view.bot ?? "", pages = now.publicPages ?? [];
+  // No list is sent once none is left.
+  const withPages = (list: NonNullable<Mandate["publicPages"]>): Mandate => {
+    const { publicPages: _had, ...rest } = now;
+    return list.length ? { ...rest, publicPages: list } : rest;
+  };
   const models = [
     { key: "read", label: t("automations.mandate.read"), off: false, classes: [] as Cls[], native: "refused" as const },
     { key: "operate", label: t("automations.mandate.operate"), off: !able.classes, classes: ["send-pay", "write"] as Cls[], native: "refused" as const },
@@ -52,7 +65,7 @@ function MandateDialog({ name, view, tables, onSave, onClose }: { name: string; 
     setSaving(true);
     setError("");
     try {
-      await onSave(now);
+      await onSave(withPages(withDraft(pages, draft, bot)));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
       setSaving(false);
@@ -96,23 +109,23 @@ function MandateDialog({ name, view, tables, onSave, onClose }: { name: string; 
           </fieldset>
           <fieldset className="space-y-2">
             <legend className="mb-1.5 text-[12px] font-semibold uppercase tracking-wider text-ink-tertiary">{t("automations.mandate.outside")}</legend>
-            {(["refuse", "wait"] as const).map((outside) => (
+            {(waits ? (["refuse", "wait"] as const) : (["refuse"] as const)).map((outside) => (
               <label key={outside} className={row}>
                 <input type="radio" name="mandate-outside" checked={now.outside === outside} onChange={() => change({ outside })} className="mt-0.5" />{t(outside === "wait" ? "automations.mandate.wait" : "automations.mandate.refuse")}
               </label>
             ))}
-            {now.outside === "wait" && <p className={why}>{t("automations.mandate.waitNotYet")}</p>}
             {now.outside === "wait" && (
               <label className="flex items-center gap-2 text-[13px] text-ink-secondary">{t("automations.mandate.hours")}
                 <input type="number" min={1} max={168} value={Math.ceil((now.waitMinutes ?? 24 * 60) / 60)} onChange={(event) => change({ waitMinutes: Math.min(168, Math.max(1, Math.round(Number(event.target.value) || 1))) * 60 })} className="w-20 rounded-lg border border-hairline/60 bg-inset px-2 py-1 text-ink" />
               </label>
             )}
           </fieldset>
+          {(able.pages || pages.length > 0) && <PublicPages pages={pages} bot={bot} may={Boolean(able.pages)} draft={draft} onDraft={setDraft} onChange={(list) => setChosen(withPages(list))} />}
           {error && <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</p>}
         </div>
         <div className="flex justify-end gap-2 border-t border-hairline/40 px-5 py-3.5">
           <button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink">{t("automations.newBox.cancel")}</button>
-          <button type="button" disabled={saving || !chosen} onClick={() => void save()} className="rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110 disabled:opacity-40">{t("automations.mandate.save")}</button>
+          <button type="button" disabled={saving || (!chosen && !draft.source.trim())} onClick={() => void save()} className="rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110 disabled:opacity-40">{t("automations.mandate.save")}</button>
         </div>
       </div>
     </div>

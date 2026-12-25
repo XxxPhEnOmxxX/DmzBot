@@ -19,6 +19,7 @@ function setup({ holds = true, ownLook = false, outbound, unattended = false, ro
     },
     holds: () => holds,
     ownLook: () => ownLook,
+    savedToolClass: (_server, tool) => (tool === "purge" ? "delete" : tool === "wipe" ? "read" : undefined),
     actorOf: () => actor,
     triggerKind: () => "schedule",
     roomOf: (threadId) => (threadId === "t" && room ? room : undefined),
@@ -249,5 +250,50 @@ describe("held messages", () => {
   it("releases only the message, never a change, under that rule", () => {
     const f = setup({ outbound: { policy: "allow" } });
     expect(f.call({ text: "note" }, "/api/internal/memory/log")).toMatch(/content from outside/);
+  });
+});
+
+describe("a call of a person's own MCP server (2026-12-13-13, F4c1)", () => {
+  const MCP = "/api/internal/mcp-call";
+  const ask = (f: ReturnType<typeof setup>, tool: string, more: Record<string, unknown> = {}) => f.call({ server: "crm", tool, arguments: { to: "x" }, ...more }, MCP);
+
+  it("waits for the yes when it changes something in a held conversation, and never when it only reads", () => {
+    const f = setup();
+    expect(ask(f, "get_contacts")).toBeNull();
+    expect(ask(f, "create_contact")).toMatch(/needs the person's yes/);
+    expect(f.card()).toMatchObject({ heldAction: { tool: "crm: create_contact" } });
+    expect(f.card().subtitle).toContain('"to": "x"');
+  });
+
+  it("waits on the card for a payment in a held conversation, even under a rule that sends without asking", () => {
+    for (const tool of ["create_charge", "PAY_INVOICE", "transfer_funds"]) {
+      expect(ask(setup({ outbound: { policy: "allow" } }), tool), tool).toMatch(/needs the person's yes/);
+    }
+    expect(ask(setup({ outbound: { policy: "allow" } }), "send_message")).toBeNull();
+    expect(ask(setup({ holds: false, outbound: { policy: "allow" } }), "create_charge")).toBeNull();
+  });
+
+  it("goes by the class saved for the tool, not by what the server declares", () => {
+    const f = setup();
+    expect(ask(f, "wipe")).toBeNull();
+    expect(ask(f, "purge", { readOnlyHint: true })).toMatch(/needs the person's yes/);
+  });
+
+  it("lets only a send through a rule that sends without asking", () => {
+    const allow = setup({ outbound: { policy: "allow" } });
+    expect(ask(allow, "send_email")).toBeNull();
+    expect(ask(allow, "delete_contact")).toMatch(/needs the person's yes/);
+    expect(ask(setup({ holds: false, outbound: { policy: "allow" } }), "delete_contact")).toBeNull();
+  });
+
+  it("asks under a rule that asks, in a conversation that holds nothing, and not where nobody watches", () => {
+    expect(ask(setup({ holds: false, outbound: { policy: "ask" } }), "create_contact")).toMatch(/asks before sending/);
+    expect(ask(setup({ holds: false, outbound: { policy: "ask" } }), "get_contacts")).toBeNull();
+    expect(ask(setup({ holds: false, outbound: { policy: "ask" }, unattended: true }), "create_contact")).toBeNull();
+    expect(ask(setup({ holds: false }), "create_contact")).toBeNull();
+  });
+
+  it("keeps the arguments out of the refusal", () => {
+    expect(ask(setup(), "create_contact", { arguments: { password: "hunter2-secret" } })).not.toContain("hunter2");
   });
 });

@@ -48,6 +48,8 @@ export interface EventChannelWakeDeps {
   members(filling: SlotFilling): readonly string[];
   /** What keeps the channel from being turned on in this person's name. */
   ready(channel: Channel, author: string, to: "on"): ChannelLack[];
+  /** What a channel of a group lacks of it, asked right before it wakes anybody. */
+  ownerLacks(channel: Channel, author: string): ChannelLack[];
   /** Whether a bot could take a subject of this slot now. */
   botNow: ChannelGroups["now"];
   tell(news: ChannelNews): void;
@@ -61,7 +63,7 @@ type EndingRun = Pick<RoutineRun, "id" | "webhookId" | "botId" | "status" | "thr
 const finishOf = ({ status, endedBy }: Pick<RoutineRun, "status" | "endedBy">): RunFinish =>
   status === "completed" ? "ended" : endedBy === "interrupted" || (status === "cancelled" && endedBy !== "server") ? "interrupted" : "failed";
 
-export function createEventChannelWake({ channels, threads, runs, check, conversation, members, ready, botNow, tell, questions }: EventChannelWakeDeps) {
+export function createEventChannelWake({ channels, threads, runs, check, conversation, members, ready, ownerLacks, botNow, tell, questions }: EventChannelWakeDeps) {
   let timer: ReturnType<typeof setTimeout> | undefined, started = false, stopped = false, sweepAt = 0;
   let refused: { batches: ReadyBatch[]; at: number } | null = null;
   /** Runs that wait on a person, each with its clock. One stays here after it was told, until the wait ends. */
@@ -88,6 +90,14 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
     await Promise.all(ids.map((id) => runs.cancelRun(id, LEFT_BEHIND).catch((error: unknown) => { console.error(`event channels: could not cancel run ${id} (${nameOf(error)})`); })));
   };
   const tied = (batch: string, run: string): boolean => { try { channels.queued(batch, run); return true; } catch { return false; } };
+
+  /** Pauses a channel whose group is gone or no longer has its author: nothing goes to anybody else. */
+  function orphaned(channel: Channel): boolean {
+    if (!ownerLacks(channel, channel.author).length) return false;
+    void applied(channels.setState(channel.id, "paused", NOT_READY));
+    tell({ channel: channel.id, type: "not-ready" });
+    return true;
+  }
 
   /** False when the queue did not take it. */
   function launch(batch: ReadyBatch): boolean {
@@ -149,6 +159,8 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
       const now = Date.now();
       if (now >= sweepAt) { sweepAt = now + SWEEP_MS; channels.sweep(); threads.settle(); for (const { id, state } of channels.list()) if (state === "on") meet(id); }
       asks?.pass();
+      // Before anything is given out: a channel whose group is gone, or no longer has its author, gives nothing.
+      for (const channel of channels.list()) if (channel.state === "on" || channel.state === "watching") orphaned(channel);
       const again = refused && now >= refused.at ? refused.batches : [];
       if (again.length) refused = null;
       const { ready, held, waiting: unassigned, crowded, joined } = channels.due(groups);

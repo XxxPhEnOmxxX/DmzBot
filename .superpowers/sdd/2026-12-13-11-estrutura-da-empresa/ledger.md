@@ -17,3 +17,5 @@ Fatias entregues na `main`:
 | F7 atualização na hora (branch `dev/2026-12-13-11-f7`, a integrar) | — | 2026-12-25 |
 - 2026-12-25 F5b (sala do grupo): implementada na branch dev/2026-12-13-11-f5b, sobre a F5a. Falta F5c (set_coordinator em group_setup).
 - 2026-12-25 F5c (set_coordinator) e aviso do histórico da sala: branch dev/2026-12-13-11-f5c. F5 completa com a junção.
+| F8 mapa e barra lateral (branch `dev/2026-12-13-11-f8`, a integrar) | — | 2026-12-25 |
+| F6c canal de um grupo e vaga de grupo (branch `dev/2026-12-13-11-f6c-canal`, a integrar) | — | 2026-12-25 |

@@ -110,6 +110,10 @@ describe("groups on the server", () => {
     const card = (await messages(owner, turn.threadId)).find((message) => message.card?.orgRequest)!.card!;
     expect((await server.answer("POST", `/api/threads/${turn.threadId}/respond`, owner, {}, { requestId: card.requestId, behavior: "allow" })).status).toBe(200);
     expect(await seen()).toBe(true);
+    // Its overview names the group (F9: what it said of a department).
+    const shown = await server.answer("GET", `/api/bots/${bot}/overview`, owner);
+    expect(shown.status, JSON.stringify(shown.body).slice(0, 300)).toBe(200);
+    expect((shown.body as { reaches?: string[] }).reaches, JSON.stringify(shown.body).slice(0, 300)).toContain("In the group Sul.");
     const movable = async (cookie: string) => ((await server.answer("GET", "/api/org", cookie)).body.movable ?? []) as { id: string; unitId: string | null }[];
     expect((await movable(owner)).find((one) => one.id === bot)).toMatchObject({ name: "Balcão", unitId: south });
     expect((await movable(owner)).some((one) => one.id === dmzBot)).toBe(false);
@@ -294,6 +298,23 @@ describe("groups on the server", () => {
     expect((await screen.waitFor((one) => one.event === "org", 5_000)).data).toHaveProperty("version");
     screen.close();
     await settle(turn);
+  }, 120_000);
+
+  it("says which group a bot is in only to a signed-in person who sees the bot", async () => {
+    const { token } = seedIdentity({ dataDir: dirname(server.dumpPath), people: [{ profile: "owner", email: "owner@example.test" }] })[0]!;
+    const unit = ((await server.answer("POST", "/api/org/units", owner, {}, { name: "Oficina" })).body.unit as { id: string }).id;
+    expect((await server.answer("PUT", `/api/org/units/${unit}/people/${(await me(gina)).id}`, owner, {}, { role: "member" })).status).toBe(200);
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Bancada" })).body.bot as { id: string }).id;
+    expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: unit })).status).toBe(200);
+    const found = async (cookie: string, headers: Record<string, string> = {}) => ((await server.answer("GET", "/api/bots?messages=0", cookie, headers)).body.bots as { id: string; unitId?: string; unitSubgroups?: true }[]).find((one) => one.id === bot);
+    expect(await found(gina)).toMatchObject({ unitId: unit });
+    expect(await found(gina)).not.toHaveProperty("unitSubgroups");
+    // Caio is in no group that has it, so sees neither the bot nor where it is.
+    expect(await found(caio)).toBeUndefined();
+    expect(await found("", { authorization: `Bearer ${token}` })).not.toHaveProperty("unitId");
+    // Taken out, the person's copy drops it.
+    expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: null })).status).toBe(200);
+    expect(await found(owner)).not.toHaveProperty("unitId");
   }, 120_000);
 
   it("starts a person's stream over when their profile changes", async () => {

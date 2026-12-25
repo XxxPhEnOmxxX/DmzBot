@@ -25,9 +25,13 @@ export interface ReadinessDeps {
   tool(botId: string, server: string, tool: string): NeedState;
   /** Who is in a slot, as it is now. */
   members(filling: SlotFilling): readonly string[];
+  /** The path of names of each group that is not archived, by its id. */
+  units(): ReadonlyMap<string, string>;
+  /** The person is responsible for the group or one above it. */
+  respondsFor(person: string, unit: string): boolean;
 }
 
-type Asked = Pick<Channel, "id" | "flow" | "slots">;
+type Asked = Pick<Channel, "id" | "flow" | "slots" | "unit">;
 
 /** The slots the flow wakes, each with the tools a bot there must have. */
 function slotNeeds({ flow }: Pick<Channel, "flow">): Map<string, Set<string>> {
@@ -39,7 +43,7 @@ function slotNeeds({ flow }: Pick<Channel, "flow">): Map<string, Set<string>> {
   return slots;
 }
 
-export function createChannelReadiness({ channels, people, level, bot, need, tool, members }: ReadinessDeps) {
+export function createChannelReadiness({ channels, people, level, bot, need, tool, members, units, respondsFor }: ReadinessDeps) {
   const useLacks = (state: NeedState, at: { slot: string; bot: string }, one: string, trusts: boolean): ChannelLack[] =>
     (state === "missing" || state === "asks" ? [{ code: `need-${state}`, ...at, need: one }] : state === "by-trust" && !trusts ? [{ code: "author-lacks-trust", ...at, need: one }] : []);
   /** What keeps this bot from the subjects of a slot. */
@@ -53,6 +57,12 @@ export function createChannelReadiness({ channels, people, level, bot, need, too
     return lacks;
   }
   const trusts = (author: string) => people.permissionsOf(author)?.has("bots.trust") === true;
+  /** What a channel of a group lacks of it: the group itself, or an author who may still answer for it. */
+  const ownerLacks = ({ unit }: Asked, author: string): ChannelLack[] => {
+    if (unit === undefined) return [];
+    if (!units().has(unit)) return [{ code: "owner-gone" }];
+    return people.permissionsOf(author)?.has("bots.manage") === true || respondsFor(author, unit) ? [] : [{ code: "author-lacks-group" }];
+  };
   /** For each slot, what each of its bots lacks. */
   const bySlot = (channel: Asked, author: string, needed: ReadonlyMap<string, Iterable<string>> = slotNeeds(channel)) => {
     const trust = trusts(author);
@@ -63,12 +73,13 @@ export function createChannelReadiness({ channels, people, level, bot, need, too
   };
 
   return {
+    ownerLacks,
     /** `channel`: as it is, or as a change would leave it. `author`: who would answer for it from now on. Empty: it may be
      * turned on, which takes one bot of each group. Only watching wakes nobody, so of its bots only the one it asks its
      * system as matters, and that one is always a bot alone. */
     lacks(channel: Asked, author: string, to: "on" | "watching" = "on"): ChannelLack[] {
       const held = people.permissionsOf(author);
-      const lacks: ChannelLack[] = [];
+      const lacks: ChannelLack[] = ownerLacks(channel, author);
       const source = channel.flow.nodes.find((node) => node.type === "source")!, needs = new Map<string, Iterable<string>>();
       let asker: string | null = null;
       if (findEntry(channelLists, "sources", source.mode as string)?.asks) {
@@ -82,7 +93,7 @@ export function createChannelReadiness({ channels, people, level, bot, need, too
       if (to === "on") for (const [slot, asked] of slotNeeds(channel)) needs.set(slot, asked);
       for (const { slot, bots } of bySlot(channel, author, needs)) {
         const filling = channel.slots[slot];
-        if (slot === asker && filling && ("team" in filling || filling.bots.length > 1)) lacks.push({ code: "slot-group", slot });
+        if (slot === asker && filling && (!("bots" in filling) || filling.bots.length > 1)) lacks.push({ code: "slot-group", slot });
         else if (!bots.length) lacks.push({ code: "slot-empty", slot });
         else {
           if (bots.every((one) => one.length)) lacks.push(...bots.flat());

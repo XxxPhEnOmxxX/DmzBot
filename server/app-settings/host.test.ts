@@ -401,15 +401,15 @@ describe("the bots' sandbox", () => {
   it("is read in chat, with why it is not running, and never switched from there", async () => {
     const { host, set, turn, cards } = fixture();
     const found = JSON.parse(String((await host.handle({ action: "find", query: "sandbox" }, turn)).body.text)) as Array<{ id: string; tier: string; value: string }>;
-    expect(found).toContainEqual(expect.objectContaining({ id: "server.botSandbox", tier: "owner-only", value: "not reported on this server" }));
+    expect(found).toContainEqual(expect.objectContaining({ id: "sandbox.bots", tier: "owner-only", value: "not reported on this server" }));
     const spy = vi.spyOn(botBox, "sandboxStatus").mockReturnValue({ state: "refusing", reason: "no-bwrap", required: false, checks: null });
-    expect(JSON.parse(String((await host.handle({ action: "get", id: "server.botSandbox" }, turn)).body.text)).value).toBe("refusing (no-bwrap): bots' own programs are not run");
+    expect(JSON.parse(String((await host.handle({ action: "get", id: "sandbox.bots" }, turn)).body.text)).value).toBe("refusing (no-bwrap): bots' own programs are not run");
     spy.mockReturnValue({ state: "off", reason: "switched-off", required: false, checks: null });
-    expect(JSON.parse(String((await host.handle({ action: "get", id: "server.botSandbox" }, turn)).body.text)).value).toBe("off (DMZ_BOT_BOX=0): bots can read this server's settings and keys");
+    expect(JSON.parse(String((await host.handle({ action: "get", id: "sandbox.bots" }, turn)).body.text)).value).toBe("off (DMZ_BOT_BOX=0): bots can read this server's settings and keys");
     spy.mockReturnValue({ state: "on", reason: null, required: false, checks: null });
-    expect(JSON.parse(String((await host.handle({ action: "get", id: "server.botSandbox" }, turn)).body.text)).value).toBe("on");
+    expect(JSON.parse(String((await host.handle({ action: "get", id: "sandbox.bots" }, turn)).body.text)).value).toBe("on");
     spy.mockRestore();
-    expect((await set("server.botSandbox", "off")).status).toBe(403);
+    expect((await set("sandbox.bots", "off")).status).toBe(403);
     expect(cards()).toEqual([]);
   });
 });
