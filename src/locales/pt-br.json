@@ -9024,6 +9024,7 @@
   "server.links.news.accepted": "{name} aceitou a ligação ({can}). Para desfazer, fale com o seu agente.",
   "server.links.news.awaitingAdmin": "A ligação com {name} ({can}) espera o sim de um administrador, dado ao agente dele.",
   "server.links.news.refused": "{name} recusou a ligação.",
+  "server.links.news.refusedUse": "{name} pediu a {bot} algo que a ligação não libera ({what}). Foi recusado.",
   "server.links.news.changed": "{name} mudou a ligação: {can}.",
   "server.links.news.paused": "{name} pausou a ligação.",
   "server.links.news.resumed": "{name} retomou a ligação ({can}).",
