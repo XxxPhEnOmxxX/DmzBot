@@ -29,7 +29,7 @@ async function internal(handler: ReturnType<typeof createPagesInternalRoutes>, i
   const post = vi.fn(() => "message-1");
   const out = await handler({ method: input.method ?? "POST", path: input.path ?? "/api/internal/pages/publish", res, json, botId: "bot-1", threadId: "thread-1", ...(input.actor === null ? {} : { actor: input.actor ?? ANA }),
     readBody: async () => input.body ?? {}, folders: async () => ({ roots: ["/work/bot-1"] }), post,
-    unattended: () => input.alone === true, requireActive: () => {}, signal: new AbortController().signal });
+    generation: "g", unattended: () => input.alone === true, requireActive: () => {}, signal: new AbortController().signal });
   return { out, post, ...sent };
 }
 
