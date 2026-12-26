@@ -46,6 +46,9 @@ function readRuntimeDb(dataDir: string): RuntimeDb {
  * person's own, so the question card is copied into it, and no "needs your input" line stands in for it. */
 const askedCards = async (f: any, threadId: string) => (await f.messages(threadId))
   .filter((message: any) => message.kind === "options" && message.card?.subtitle?.includes("which repository?"));
+/** The person's inbox: their DmzBot's chat, where the copy of a handed-on question's card lands. */
+const inboxThread = async (f: any): Promise<string> => (await f.api("GET", "/api/bots?messages=0")).body.bots
+  .find((bot: any) => bot.defaultBot).threadId;
 
 const chipText = (message: any): string => [message.tool?.name, message.tool?.output, message.text].filter(Boolean).join("\n");
 
@@ -72,7 +75,6 @@ async function scenario(test: (f: any) => Promise<void>) {
     };
     const clive = await bot("Clive", "Leadership");
     const mira = await bot("Mira", "Engineering");
-    expect((await api("PATCH", `/api/bots/${clive.id}`, { chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true })).status).toBe(200);
     const planPath = join(dataDir, "room-plan.json");
     const plan: Record<string, { script: unknown[] }> = { [clive.id]: { script: [] }, [mira.id]: { script: [] } };
     const script = (botId: string, ...entries: unknown[]) => {
@@ -206,7 +208,9 @@ it("S2 parks a teammate on NEEDS INPUT, passes her question to the Chief once, c
   expect(parked.outcome).toBeUndefined();
   const work = parked.assignee.destination.threadId as string;
   expect(work).not.toBe(f.mira.activeTaskId);
-  await expect.poll(async () => (await askedCards(f, job)).length, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+  const inbox = await inboxThread(f);
+  await expect.poll(async () => (await askedCards(f, inbox)).length, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+  expect(await f.chips(job, "Mira needs your input")).toHaveLength(1);
   await expect.poll(async () => await f.said(job, "C-ASKED: Mira needs the repository.") === 1 && f.roots()[0]?.status === "waiting", { timeout: 30_000 }).toBe(true);
   const chiefTurns = () => (f.turns(f.clive.id) as Array<{ planKey?: string; resumed?: boolean }>).map((record) => [record.planKey, record.resumed]);
   expect(chiefTurns()).toEqual([["C0", false], ["C-ASKED", false]]);
@@ -243,7 +247,8 @@ it("S2b resumes the Chief once with a parked question, keeps one question chip a
   await expect.poll(() => f.children()[0]?.status, { timeout: 30_000 }).toBe("needs_input");
   const parked = f.children()[0];
   const work = parked.assignee.destination.threadId as string;
-  await expect.poll(async () => (await askedCards(f, job)).length, { timeout: 15_000 }).toBe(1);
+  const inbox = await inboxThread(f);
+  await expect.poll(async () => (await askedCards(f, inbox)).length, { timeout: 15_000 }).toBe(1);
   await expect.poll(async () => await f.said(job, "C-ASKED: Mira needs the repository.") === 1 && f.roots()[0]?.status === "waiting", { timeout: 30_000 }).toBe(true);
 
   const unread = async (botId: string, threadId: string) => ((await f.api("GET", "/api/bots?messages=0")).body.bots as any[])
@@ -257,7 +262,8 @@ it("S2b resumes the Chief once with a parked question, keeps one question chip a
   expect((f.turns(f.clive.id) as Array<{ planKey?: string }>).filter((record) => record.planKey === "C-ASKED")).toHaveLength(1);
   const resumes = (f.eventsOf(f.roots()[0].id) as Array<{ kind: string; detail?: string }>).filter((event) => event.kind === "resume_due");
   expect(resumes.map((event) => event.detail)).toEqual(["resume: a teammate asks"]);
-  expect(await askedCards(f, job)).toHaveLength(1);
+  expect(await askedCards(f, inbox)).toHaveLength(1);
+  expect(await f.chips(job, "Mira needs your input")).toHaveLength(1);
   expect(await unread(f.clive.id, job)).toBe(false);
   expect(await unread(f.mira.id, work)).toBe(false);
 
