@@ -13,14 +13,14 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-provedores-pelo-b
 | Q802, endereço interno pela lista de liberados | na `main` | #417 | 2026-12-24 |
 | F11, ferramenta do agente | na `main` | #422 | 2026-12-25 |
 | F2b, proteger `providers/` | na `main` | #450 | 2026-12-25 |
-| Provas E2 e E1 | programas entregues; quem roda é o usuário; sem resultado | | |
-| F6, caixa obrigatória | entregue ao orquestrador; entra na junção | | |
-| F7, IA recusada visível | entregue ao orquestrador; entra na junção | | |
-| F8, Claude por token | entra na junção; E2 sim em 26/12 com o token do login, com ressalva por decisão do usuário; `setup-token` a provar no funcional | | |
-| F9, plano ChatGPT | entra na junção; E1 sim em 26/12 (renovação por provar no funcional); a forma de entrar em servidor remoto é a linha abaixo | | |
-| Login remoto do plano ChatGPT (Q923) | preparado (`dev/2026-12-14-27-login-remoto`); só emissor falso | | |
+| Provas E2 e E1 | rodadas: as duas SIM em 26/12 (renovação da E1 e `setup-token` por provar no funcional) | | 2026-12-26 |
+| F6, caixa obrigatória | na `main` | #702 | 2026-12-26 |
+| F7, IA recusada visível | na `main` | #702 | 2026-12-26 |
+| F8, Claude por token | na `main`; `setup-token` a provar no funcional | #702 | 2026-12-26 |
+| F9, plano ChatGPT | na `main`; renovação por provar no funcional | #702 | 2026-12-26 |
+| Login remoto do plano ChatGPT (Q923) | na `main`; só emissor falso | #706 | 2026-12-26 |
 | F10, tela do provedor | na `main` | #532 | 2026-12-25 |
-| F12, ligar | preparada (`dev/2026-12-14-27-f12`), entra no merge de F6 a F10 | | |
+| F12, ligar | na `main` | #702 | 2026-12-26 |
 | Perfil do Antigravity fora de `providers/` | na `main` | #608 | 2026-12-25 |
-| F13, retiradas | modelo local injetado retirado em branch própria (entra depois da junção); entrada pessoal aguarda o `setup-token` provado | | |
-| F14, fechamento | feito; `entregue` entra depois do gate completo e da validação no funcional; o que aguarda prova está no registro | | |
+| F13, retiradas | modelo local injetado na `main`; entrada pessoal preparada em branch, aguarda o `setup-token` provado | #707 | 2026-12-26 |
+| F14, fechamento, avisos de login e testes do gate | na `main`; `entregue`; [relatório](report.md) | #711, #715, #731 | 2026-12-26 |

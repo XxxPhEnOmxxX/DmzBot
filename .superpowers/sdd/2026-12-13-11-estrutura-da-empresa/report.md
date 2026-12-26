@@ -1,7 +1,7 @@
-# 2026-12-13-11 — report (rascunho, 26/12)
+# 2026-12-13-11 — report (26/12)
 
-A retirada e a R8-J entraram (até o #722; o conserto do `section` salvo em disco está em junção). Falta o gate completo sobre a `main` final, a validação no funcional e o estado "entregue".
-"Entrou" quer dizer juntado na `main`; a prova de cada fatia é a que o PR dela declara. **Não há gate completo verde sobre a `main` final.** Houve gates intermediários no Actions; o último, sobre a `main` do #681, teve 14 arquivos vermelhos, todos de teste atrasado, consertados depois. No ambiente funcional, a validação sobre a `main` do #722 (só por HTTP) passou o que consta em `funcional/resultado-validacao-25f8e53827.md`, fora do repositório, e achou o `section` salvo ainda no fio. Antes, a validação sobre a `main` do #702 (só por HTTP, sem navegador) passou a Q922 e a retirada das rotas de departamento; a Q920 não foi validada (criar token pede reautenticação). Das telas da retirada, só a barra e o mapa têm captura em navegador com motor falso (tiradas nas branches dos cortes, fora do repositório).
+A retirada, a R8-J e o conserto do `section` salvo em disco (#727) entraram; a mudança está **entregue** (#729). O que só se prova com o usuário está no registro, em "Aguarda a prova do usuário".
+"Entrou" quer dizer juntado na `main`; a prova de cada fatia é a que o PR dela declara. **Gate completo verde, 26/26 (run 51998581210), sobre a `main` do #728.** Antes houve gates intermediários no Actions; um deles, sobre a `main` do #681, teve 14 arquivos vermelhos, todos de teste atrasado, consertados depois. No ambiente funcional, a validação sobre a `main` do #722 (só por HTTP) passou o que consta em `funcional/resultado-validacao-25f8e53827.md`, fora do repositório, e achou o `section` salvo ainda no fio. Antes, a validação sobre a `main` do #702 (só por HTTP, sem navegador) passou a Q922 e a retirada das rotas de departamento; a Q920 não foi validada (criar token pede reautenticação). Das telas da retirada, só a barra e o mapa têm captura em navegador com motor falso (tiradas nas branches dos cortes, fora do repositório).
 
 ## Critério → teste (decisões D1–D9)
 
@@ -116,5 +116,5 @@ Formato em disco ou nome externo: `chiefOfStaff` e `managedSections` (pacote e d
 
 ## Limites e não conferidos
 
-- Sem prova final no ambiente funcional sobre a `main` final e sem gate completo sobre ela. As capturas das telas de grupos foram refeitas sobre a `main` do #723, com motor falso; não há captura do ambiente funcional.
+- A validação final no funcional é anterior ao conserto do `section` (#727), e só por API: 12 verificações passaram, 1 falhou (o `section`) e 1 não foi validada. As capturas das telas de grupos foram refeitas sobre a `main` do #723, com motor falso; não há captura do ambiente funcional.
 - O DmzBot de uma pessoa gere todo bot que alcança, do mesmo público, sempre limitado ao que a pessoa do turno pode no alvo (Q922 = A).
