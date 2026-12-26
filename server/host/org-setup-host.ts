@@ -268,7 +268,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       const operations = (plan as { operations?: unknown } | null)?.operations;
       const creates = Array.isArray(operations) && operations.some((one) => (one as { action?: unknown })?.action === "create");
       if (chiefLevel(bot) || !bot.unitId || !creates) return {};
-      const placed = groupedCreation.forChief(capability, bot.unitId);
+      const placed = groupedCreation.forLead(capability, bot.unitId);
       return "error" in placed ? placed : { group: placed.group };
     },
     groupPlaced({ unitId, by }: TeamSetupGroup, bot: { id: string; name: string }) {
@@ -280,12 +280,12 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
      * creates in its own group and nowhere else (ADR 0033). */
     forCreate(capability: Parameters<AgentDenials["deny"]>[0] & { generation: string; actor?: string }, reference: unknown) {
       const bot = deps.store().bot(capability.botId)!;
-      if (chiefLevel(bot)) return reference === undefined ? null : groupedCreation.forChief(capability, reference);
-      const placed = groupedCreation.forChief(capability, reference ?? bot.unitId);
+      if (chiefLevel(bot)) return reference === undefined ? null : groupedCreation.forLead(capability, reference);
+      const placed = groupedCreation.forLead(capability, reference ?? bot.unitId);
       return "error" in placed || placed.group.unitId === bot.unitId ? placed : { status: 403, error: "A new bot goes in your group." };
     },
     /** For the Chief's create-bot call: the group it names, or why not. Nobody in the conversation: refused and told. */
-    forChief(capability: Parameters<AgentDenials["deny"]>[0] & { generation: string; actor?: string }, reference: unknown) {
+    forLead(capability: Parameters<AgentDenials["deny"]>[0] & { generation: string; actor?: string }, reference: unknown) {
       const bot = deps.store().bot(capability.botId)!, actor = capability.actor;
       if (!actor || !deps.identity.people.isActive(actor) || deps.unattended(capability.threadId, capability.generation)) {
         deps.denials.deny(capability, "org.manage", "actor-lacks", "POST /api/internal/create-bot");

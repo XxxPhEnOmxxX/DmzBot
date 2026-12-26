@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card.ts";
 import { waitForExit } from "../testing/cleanup.ts";
 import { TOOL_BRIDGE_ENV } from "./agents-bridge.ts";
-import { ALWAYS_LOAD_META, CLAUDE_ALWAYS_LOADED_TOOL_NAMES, CLAUDE_CHIEF_ALWAYS_LOADED_TOOL_NAMES, DEFER_TOOLS_ENV, claudeUpFrontBytes } from "./agents-claude-defer.ts";
+import { ALWAYS_LOAD_META, CLAUDE_ALWAYS_LOADED_TOOL_NAMES, CLAUDE_TEAM_ALWAYS_LOADED_TOOL_NAMES, DEFER_TOOLS_ENV, claudeUpFrontBytes } from "./agents-claude-defer.ts";
 import { agentsToolList } from "./agents-mcp.ts";
 
 const PROXY_SOURCE = join(dirname(fileURLToPath(import.meta.url)), "agents-proxy.ts");
@@ -35,7 +35,7 @@ describe("agents tools deferred on a Claude turn", () => {
   it("marks every tool outside the always-loaded set, and nothing without the switch or behind the bridge", () => {
     for (const env of Object.values(PROFILES)) {
       const tools = listed({ ...env, ...DEFER });
-      const loaded = env.DMZ_CHIEF_OF_STAFF === "1" ? CLAUDE_CHIEF_ALWAYS_LOADED_TOOL_NAMES : CLAUDE_ALWAYS_LOADED_TOOL_NAMES;
+      const loaded = env.DMZ_CHIEF_OF_STAFF === "1" ? CLAUDE_TEAM_ALWAYS_LOADED_TOOL_NAMES : CLAUDE_ALWAYS_LOADED_TOOL_NAMES;
       expect(tools.filter((tool) => !marked(tool)).map((tool) => tool.name).every((name) => loaded.has(name))).toBe(true);
       expect(tools.filter(marked).length).toBeGreaterThan(35);
       expect(tools.find((tool) => tool.name === "list_bots")?._meta, "a deferred list_bots loses to Claude Code's ListAgents").toBeUndefined();
@@ -61,7 +61,7 @@ describe("agents tools deferred on a Claude turn", () => {
       ...listed(PROFILES.fullest!).map((tool) => tool.name),
       ...listed({ ...BASE, DMZ_BOT_ID: WATCHER_OPTIONS_CARD_BOT_ID }).map((tool) => tool.name),
     ]);
-    expect([...CLAUDE_CHIEF_ALWAYS_LOADED_TOOL_NAMES].filter((name) => !names.has(name))).toEqual([]);
+    expect([...CLAUDE_TEAM_ALWAYS_LOADED_TOOL_NAMES].filter((name) => !names.has(name))).toEqual([]);
   });
 
   it("keeps what a Claude turn sends up front within its budget", () => {

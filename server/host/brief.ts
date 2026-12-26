@@ -288,7 +288,7 @@ export function createBrief(deps: BriefDeps) {
     });
   }
 
-  function facts(chiefBot: BotRecord, internalOnly: boolean): BriefFacts {
+  function facts(leadBot: BotRecord, internalOnly: boolean): BriefFacts {
     const at = now(), zone = timeZone(), day = today(), language = state.language ?? deps.language(), w = briefWords(language);
     const { needs: failed, done } = routineRows(dayStart(), w);
     // What an earlier build read leaves the card with the apps it came from.
@@ -308,8 +308,8 @@ export function createBrief(deps: BriefDeps) {
     });
     const unfencedRows: NeedRow[] = !unfenced ? []
       : helpersSort
-        ? [{ key: "unfenced:meetings", text: w.unpreparedMeetings, note: w.unpreparedNote(chiefBot.name), said: { text: words("brief.row.unpreparedMeetings"), note: words("brief.row.unpreparedNote", { name: chiefBot.name }) } }]
-        : [{ key: "unfenced:all", text: w.unsorted, note: w.unsortedNote(chiefBot.name), said: { text: words("brief.row.unfenced"), note: words("brief.row.unfencedNote", { name: chiefBot.name }) } }];
+        ? [{ key: "unfenced:meetings", text: w.unpreparedMeetings, note: w.unpreparedNote(leadBot.name), said: { text: words("brief.row.unpreparedMeetings"), note: words("brief.row.unpreparedNote", { name: leadBot.name }) } }]
+        : [{ key: "unfenced:all", text: w.unsorted, note: w.unsortedNote(leadBot.name), said: { text: words("brief.row.unfenced"), note: words("brief.row.unfencedNote", { name: leadBot.name }) } }];
     const meetings = read === undefined ? null : read.meetings
       .filter((meeting) => qualifies(meeting) || (meeting.ownedCalendar === true && meeting.status !== "cancelled" && !meeting.allDay && !meeting.selfDeclined))
       .filter((meeting) => meeting.end > at && localDate(meeting.start, zone) === day)
@@ -319,7 +319,7 @@ export function createBrief(deps: BriefDeps) {
       return header ? [{ messageId: row.messageId, threadId: row.threadId, from: header.from, subject: header.subject, needsReply: row.needsReply, ...(header.why ? { why: header.why, ...(header.whyText ? { whyText: header.whyText } : {}) } : {}),
         ...(row.app === "outlook" ? { app: "outlook" as const, ...(header.link ? { link: header.link } : {}) } : {}) }] : [];
     });
-    const dreamt = deps.ideas?.(chiefBot.id);
+    const dreamt = deps.ideas?.(leadBot.id);
     const ideas = (dreamt?.ideas ?? []).map((idea): BriefRow => ({ text: idea, note: w.noticedAcross(dreamt!.conversations), said: { note: words("brief.row.noticedAcross", { count: String(dreamt!.conversations) }) } }));
     return {
       now: at, ...(zone ? { timeZone: zone } : {}), ...(language ? { language } : {}), intro: state.introducedOn === undefined || state.introducedOn === day, ...(internalOnly ? { internalOnly } : {}),

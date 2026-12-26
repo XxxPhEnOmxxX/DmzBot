@@ -83,8 +83,8 @@ function profiles(): Record<string, Profile> {
 const PROFILES = profiles();
 const CHIEF_ONLY_TOOLS = ["create_bot", "list_team_setup", "list_team_library", "propose_team_setup", "propose_bot_deletion", "manage_room", "retry_thread"];
 const CHIEF_TARGET_TOOLS = ["propose_profile", "propose_model"];
-const CHIEF_PROFILE_TARGET = " For a requested change to another bot you look after, pass for_bot_id (from list_bots).";
-const CHIEF_SKILLS_TARGET = " You may switch teammates' skills in one go (action teammates).";
+const TEAM_PROFILE_TARGET = " For a requested change to another bot you look after, pass for_bot_id (from list_bots).";
+const TEAM_SKILLS_TARGET = " You may switch teammates' skills in one go (action teammates).";
 const TEAMWORK_TOOLS = ["list_room_targets", "coordinate_bots", "assignment_status", "list_bots", "list_rooms", "list_threads", "close_thread", "start_thread", "post_to_room"];
 const DMZBOT_TOOLS = ["agent_link", "list_unread_notifications", "mark_notifications_read"];
 /** DmzBot's tools may make its list at most this much longer than the same Chief's without them. */
@@ -381,19 +381,19 @@ describe("agents proxy tools/list golden", () => {
           const { for_bot_id: forBotId, browserProfile, ...properties } = chiefTool.inputSchema.properties;
           expect(forBotId, `${name}: ${chiefTool.name}`).toBeDefined();
           expect(browserProfile !== undefined, `${name}: ${chiefTool.name}`).toBe(chiefTool.name === "propose_profile");
-          expected = { ...chiefTool, description: chiefTool.description.replace(CHIEF_PROFILE_TARGET, ""), inputSchema: { ...chiefTool.inputSchema, properties } };
+          expected = { ...chiefTool, description: chiefTool.description.replace(TEAM_PROFILE_TARGET, ""), inputSchema: { ...chiefTool.inputSchema, properties } };
         }
         if (chiefTool.name === "skill_manage") {
           const { changes, action, ...properties } = chiefTool.inputSchema.properties as Record<string, { enum?: string[] }>;
           expect(changes, `${name}: skill_manage`).toBeDefined();
           expect(action!.enum, `${name}: skill_manage`).toContain("teammates");
-          expect(chiefTool.description).toContain(CHIEF_SKILLS_TARGET);
+          expect(chiefTool.description).toContain(TEAM_SKILLS_TARGET);
           const ownActions = { ...action, enum: action!.enum!.filter((option) => option !== "teammates") };
-          expected = { ...chiefTool, description: chiefTool.description.replace(CHIEF_SKILLS_TARGET, ""), inputSchema: { ...chiefTool.inputSchema, properties: { action: ownActions, ...properties } } };
+          expected = { ...chiefTool, description: chiefTool.description.replace(TEAM_SKILLS_TARGET, ""), inputSchema: { ...chiefTool.inputSchema, properties: { action: ownActions, ...properties } } };
         }
         expect(JSON.stringify(tools.get(chiefTool.name)), `${name}: ${chiefTool.name}`).toBe(JSON.stringify(expected));
       }
-      expect(chiefTools.find((tool) => tool.name === "propose_profile")!.description).toContain(CHIEF_PROFILE_TARGET);
+      expect(chiefTools.find((tool) => tool.name === "propose_profile")!.description).toContain(TEAM_PROFILE_TARGET);
       expect(JSON.stringify(CHIEF_TARGET_TOOLS.map((tool) => tools.get(tool)))).not.toContain("for_bot_id");
       expect(JSON.stringify(tools.get("propose_profile"))).not.toContain("browserProfile");
       for (const trigger of ["trigger_info", "trigger", "delete_trigger"]) {
