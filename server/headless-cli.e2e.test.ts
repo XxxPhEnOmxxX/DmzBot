@@ -112,9 +112,9 @@ rooms:
     const applied = await team(["apply", teamFile]);
     expect(applied.code, applied.stderr).toBe(0);
     expect(applied.stdout).toContain('bot "Room Lead": create (coordinator of Launch Room');
-    expect(applied.stdout).toContain('room "Debrief": create (3 members, team Launch Room)');
+    expect(applied.stdout).toContain('room "Debrief": create (3 members)');
     expect(applied.stdout).toContain('group "Launch Room": create');
-    expect(applied.stdout).toContain("Applied: 6 created, 0 changed, 0 deleted.");
+    expect(applied.stdout).toContain("Applied: 5 created, 0 changed, 0 deleted.");
     const again = await team(["apply", teamFile, "--json"]);
     expect(again.code, again.stderr).toBe(0);
     expect(json(again)).toMatchObject({ created: 0, changed: 0, deleted: 0, writes: 0, plan: [] });
@@ -123,10 +123,10 @@ rooms:
     const bots = await botsNow();
     const byName = (name: string) => bots.find((bot) => bot.name === name);
     [lead, priya, marcus] = ["Room Lead", "Priya", "Marcus"].map(byName);
-    expect(lead).toMatchObject({ section: "Launch Room", modelSelection: { instanceId: "claude", model } });
-    expect([priya, marcus].every((bot) => bot.section === "Launch Room")).toBe(true);
+    expect(lead).toMatchObject({ modelSelection: { instanceId: "claude", model } });
+    expect([lead, priya, marcus].map((bot) => bot.section || null)).toEqual([null, null, null]);
     const room = json(await cli(["channels", "--json"])).channels.find((channel: any) => channel.name === "Debrief");
-    expect(room).toMatchObject({ section: "Launch Room", bulletin: "Talk over what each visitor saw.", defaultResponder: { kind: "member", botId: lead.id } });
+    expect(room).toMatchObject({ bulletin: "Talk over what each visitor saw.", defaultResponder: { kind: "member", botId: lead.id } });
     expect(new Set(room.memberIds)).toEqual(new Set([lead.id, priya.id, marcus.id]));
 
     // Scripted: the Chief hands the site to both visitors and writes the report once both reported; each saves a screenshot.

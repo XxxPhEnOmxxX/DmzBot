@@ -1,9 +1,7 @@
-// The groups a team file's teams become (2026-12-13-11 R1f). Sidebar sections are on their way out, so each team is a
-// group, made at the top when no group has its name, and the file's bots are moved into it. Nothing that exists is removed.
-// A section is still made or kept where only it can do the work: a team with a Chief of Staff, one a Chief also answers
-// for, one with a room, or one that already exists. Making groups takes `org.manage`; without it, apply does as before.
+// The groups a team file's teams become (2026-12-13-11). Each team is a group, made at the top when no group has its
+// name, and the file's bots are moved into it. Nothing that exists is removed. Making groups takes `org.manage`;
+// without it, apply brings the bots in without a team.
 import type { HeadlessClient } from "./client.ts";
-import type { TeamFile } from "./team-file.ts";
 
 export interface Group {
   id: string;
@@ -14,7 +12,7 @@ export interface Group {
 }
 
 export interface Groups {
-  /** Whether this person may make groups; false leaves teams as sections alone. */
+  /** Whether this person may make groups. */
   structure: boolean;
   /** Whether the server said so at all. */
   asked: boolean;
@@ -41,14 +39,4 @@ export function groupNamed(groups: Pick<Groups, "units">, name: string): Group |
   const top = named.find((unit) => unit.parentId === null);
   if (top || named.length < 2) return top ?? named[0];
   throw new Error(`team "${name}": ${named.length} groups have that name and none is at the top; rename one first`);
-}
-
-/** The team names (lowercased) that keep a section while sections exist. */
-export function sectionTeams(file: TeamFile, sections: readonly string[]): Set<string> {
-  return new Set([
-    ...sections,
-    ...file.bots.filter((bot) => bot.chief === true).map((bot) => bot.team),
-    ...file.bots.flatMap((bot) => bot.manages),
-    ...file.rooms.map((room) => room.team),
-  ].filter((name): name is string => Boolean(name)).map(key));
 }
