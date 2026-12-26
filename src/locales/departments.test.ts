@@ -9,7 +9,7 @@ const DEPARTMENT_COPY = [
   "sidebar.section.", "team.", "teamSettings.", "template.",
   "teamMemory.", "templateImport.", "botAccess.teams.",
   "botPanel.page.team", "composer.mention.team", "canvas.", "canvasComputers.",
-  "mapComposer.placeholder",
+  "mapComposer.placeholder", "place.view.autoTeam.line",
 ];
 const TEAM_MAP = new Set(["canvas.title", "canvas.addToMap", "canvas.region"]);
 const words = (text: string) => text.replace(/\{\w+\}/g, "");

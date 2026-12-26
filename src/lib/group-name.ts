@@ -1,6 +1,7 @@
 import { t } from "./i18n";
 
 const DEFAULT_TEAM_COLLISION = /^Everyone(?: (\d+))?$/;
+const TEAM_BULLETIN = "Default all-team coordination group. Use threads here to coordinate and keep everyone aligned.";
 
 /** The server names the all-team default group "Everyone" in English (or "Everyone Group" / "Everyone N" on name
  * collision) so it is one stable name on disk; render it in the viewer's language unless someone renamed it. */
@@ -10,4 +11,12 @@ export function groupDisplayName(group: { name: string; defaultKind?: "team" | "
   const numbered = DEFAULT_TEAM_COLLISION.exec(group.name);
   if (numbered?.[1]) return `${t("team.defaultGroup.teamHub")} ${numbered[1]}`;
   return group.name;
+}
+
+/** The all-team default group saves its opening bulletin in English; show it in the viewer's language while its first
+ * line is still that English. An edited or cleared bulletin is shown as written. */
+export function groupDisplayBulletin(group: { bulletin: string }): string {
+  const newline = group.bulletin.indexOf("\n");
+  const first = newline < 0 ? group.bulletin : group.bulletin.slice(0, newline);
+  return first === TEAM_BULLETIN ? t("team.defaultGroup.teamBulletin") + group.bulletin.slice(first.length) : group.bulletin;
 }

@@ -18,7 +18,6 @@ const ALLOWED: Record<string, number> = {
   "packages/phone-protocol/src/bot-limit.ts": 1,
   "packages/phone-protocol/src/default-bot.ts": 3,
   "packages/phone-protocol/src/departments.ts": 13,
-  "packages/phone-protocol/src/place-view.ts": 1,
   "packages/phone-protocol/src/share-card.ts": 3,
   "packages/phone-protocol/src/team-setup.ts": 3,
   "packages/phone-protocol/src/wire.ts": 9,

@@ -3,6 +3,7 @@ import { useStoreDispatch } from "@/state/store-select";
 import { Pin } from "lucide-react";
 
 import { cn } from "@/lib/cn";
+import { groupDisplayBulletin } from "@/lib/group-name";
 import { t } from "@/lib/i18n";
 import { type Group } from "@/state/store";
 
@@ -39,7 +40,7 @@ export function useBulletinEditor(group: Group) {
 
 export function RoomBulletin({ group }: { group: Group }) {
   const bulletin = useBulletinEditor(group);
-  const shown = group.bulletin;
+  const shown = groupDisplayBulletin(group);
   const preview = shown.split("\n")[0] ?? "";
   return (
     <div className="w-full px-5">
