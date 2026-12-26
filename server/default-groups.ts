@@ -99,7 +99,7 @@ export function ensureTeamDefaultGroup(
       completed: true,
       defaultKind: "team",
       defaultResponder: memberIds.length ? defaultResponderFor(seated) : { kind: "mentions" },
-      bulletin: "Default all-team coordination group. Use threads here to coordinate across departments and keep everyone aligned.",
+      bulletin: "Default all-team coordination group. Use threads here to coordinate and keep everyone aligned.",
     },
   );
   const fresh = deps.store.group(group.id) ?? group;
