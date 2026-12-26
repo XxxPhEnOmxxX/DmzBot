@@ -1,8 +1,9 @@
 # DmzBot, everyone's helper
 
 DmzBot is the bot every place and every Team Cloud member gets once: a new
-install's first bot and its Chief of Staff, or, for an install that already has
-bots, a helper beside them. It is never deleted or archived; the person takes it
+install's first bot, or, for an install that already has bots, a helper beside
+them. It has the team tools of a lead bot for its own person, without being
+anyone's coordinator. It is never deleted or archived; the person takes it
 off the sidebar with "Show DmzBot in the sidebar" in Settings → General, which
 its menu's **Hide from sidebar** also turns off.
 
@@ -15,14 +16,14 @@ pnpm exec vitest run server/default-bot.test.ts server/default-bot.e2e.test.ts \
 ```
 
 - `server/default-bot.test.ts`: a fresh install gets one DmzBot once; an
-  existing install gets one once on update and its Chief is untouched; a new
+  existing install gets one once on update and its bots are untouched; a new
   install's renamed DmzBot is adopted, not duplicated; the intro shows once,
   not after it was answered or dismissed; delete and archive are refused; a
   move to My Cloud and coming home leave exactly one; each Team Cloud member
-  gets their own; a Team User's DmzBot holds no Chief tools.
+  gets their own; a Team User's DmzBot holds no team tools.
 - `server/default-bot.e2e.test.ts`: on a real fixture server, `DELETE
-  /api/bots/:id` answers 409, the switch hides and shows it, and a DmzBot that
-  is not the Chief creates a bot with `create_bot`.
+  /api/bots/:id` answers 409, the switch hides and shows it, and a new
+  install's DmzBot has the team tools from the start.
 - `server/dmzbot-notifications.test.ts`, `server/drivers/agents-dmzbot-tools.test.ts`
   and the second case of `server/default-bot.e2e.test.ts`: DmzBot alone gets
   `list_unread_notifications` and `mark_notifications_read`, listed last.
@@ -38,12 +39,12 @@ pnpm exec vitest run server/default-bot.test.ts server/default-bot.e2e.test.ts \
   a turn they asked for in their own private conversation; that takes no
   `bots.manage`. No other bot may call them. The list is annotated read-only like the other reviewed reads.
   `server/drivers/agents-catalog-wire.test.ts` budgets the `+dmzbot` profiles,
-  each within 2% of the same Chief's list without them.
+  each within 2% of the same lead bot's list without them.
 - `server/identity/own-dmzbot-notifications.e2e.test.ts`: two people on a real
   server; each DmzBot lists only its own person's notifications, and marking one
   read leaves the other person's as they were.
 - `server/team-setup-requests.test.ts` ("DmzBot's Chief-level team setup"):
-  it adds specialists like a Chief but never changes who the Chief is.
+  it adds specialists as a coordinator does, and no lead bot deletes it.
 - `src/components/DmzBotWelcome.test.ts` and `src/lib/default-bot.test.ts`:
   the first-launch welcome shows once with its panel closed, Add pins it and Not
   now turns the switch off, a name, colour, look or uploaded picture is saved as
@@ -52,10 +53,10 @@ pnpm exec vitest run server/default-bot.test.ts server/default-bot.e2e.test.ts \
 - `src/lib/dmzbot-landing.test.ts`: the rows already in the sidebar glide down
   by the new row's height, the avatar lands in the new slot and leaves nothing
   behind, reduced motion only fades the row in, and a hidden sidebar just adds it.
-- `server/default-bot.test.ts` also: a place with no Chief gets DmzBot as its
-  Chief; a place with a Chief keeps it. Either way the daily brief comes from
-  DmzBot, hidden from the sidebar or not, and its intro says so. How the watch
-  moves to DmzBot is in [Proactive routines and the brief](proactive-routines.md).
+- `server/default-bot.test.ts` also: DmzBot appoints nobody, and the daily brief
+  comes from
+  DmzBot, hidden from the sidebar or not, and its intro says so. The watch is
+  described in [Proactive routines and the brief](proactive-routines.md).
 
 ## By hand
 
