@@ -72,7 +72,7 @@ it("makes DmzBot a new install's first bot, never deleted, hidden by its switch,
     const launched = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")) as { systemPrompt: string; mcpConfig: { mcpServers: Record<string, McpServer> } };
     rmSync(fixture.fixtureDumpPath, { force: true });
     const agents = launched.mcpConfig.mcpServers.agents!;
-    expect(agents.env.DMZ_CHIEF_OF_STAFF).toBe("1");
+    expect(agents.env.DMZ_TEAM_TOOLS).toBe("1");
     expect(launched.systemPrompt).toContain("You are also this person's DmzBot");
     expect(launched.systemPrompt).toContain("their one point of contact");
     expect(launched.systemPrompt).not.toContain("Chief of Staff");
@@ -105,7 +105,7 @@ it("lets DmzBot read the unread notifications and mark finished work read, and g
   try {
     const maus = ((await api("/api/bots")).bots as any[]).find((bot) => bot.defaultBot);
     const agents = await launch(maus.id);
-    expect(agents.env.DMZ_CHIEF).toBe("1");
+    expect(agents.env.DMZ_DMZBOT_TOOLS).toBe("1");
 
     const unread = await callTool(agents, "list_unread_notifications", {});
     expect(unread.result?.isError, text(unread)).toBeFalsy();
@@ -118,7 +118,7 @@ it("lets DmzBot read the unread notifications and mark finished work read, and g
 
     const { bot: clive } = await control(["new-bot", "--name", "Clive"]);
     const other = await launch(clive.id);
-    expect(other.env.DMZ_CHIEF).toBe("0");
+    expect(other.env.DMZ_DMZBOT_TOOLS).toBe("0");
     expect((await callTool(other, "list_unread_notifications", {})).result?.isError ?? true).toBe(true);
     expect((await callTool(other, "mark_notifications_read", { ids: ["no-such-notification"] })).result?.isError ?? true).toBe(true);
     await control(["interrupt", "--bot", maus.id]);

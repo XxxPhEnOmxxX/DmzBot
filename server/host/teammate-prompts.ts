@@ -24,7 +24,7 @@ export interface TeammatePromptDeps {
   asksActingPerson(leadThreadId: string): (threadId: string, botId: string) => boolean;
   confined(threadId: string): boolean;
   readableFrom(threadId: string): (other: string) => boolean;
-  waitingForPerson(chief: BotRecord, teammates: readonly BotRecord[], readable: (threadId: string, botId: string) => boolean): WaitingQuestion[];
+  waitingForPerson(lead: BotRecord, teammates: readonly BotRecord[], readable: (threadId: string, botId: string) => boolean): WaitingQuestion[];
   now?(): number;
 }
 

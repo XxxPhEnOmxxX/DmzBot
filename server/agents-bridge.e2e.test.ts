@@ -167,7 +167,7 @@ it("keeps a turn on the whole catalog until the switch is on, then mounts the br
     // said once
     expect(after.systemPrompt.split(rule)).toHaveLength(2);
     // a fixture bot is not a Chief of Staff, so create_bot is not one of its tools
-    expect(bridged.env.DMZ_CHIEF_OF_STAFF).toBe("0");
+    expect(bridged.env.DMZ_TEAM_TOOLS).toBe("0");
 
     // While that turn is open its capability is good: the proxy the engine
     // was handed answers through the fixture's own harness.
@@ -281,7 +281,7 @@ it("leaves every gate and limit where it was: a tool selection, a Chief-only too
     // The harness refuses a Chief-only tool to this bot whatever its proxy
     // lists. Started as if it were a Chief's, the proxy lets the call
     // through, and the harness's own refusal comes back the same both ways.
-    await withServer({ ...bridged, env: { ...bridged.env, DMZ_CHIEF_OF_STAFF: "1" } }, async (ask) => {
+    await withServer({ ...bridged, env: { ...bridged.env, DMZ_TEAM_TOOLS: "1" } }, async (ask) => {
       const scout = { name: "Scout", role: "Ops", instructions: "Work." };
       const direct = await call(ask, "create_bot", scout);
       const throughBridge = await use(ask, "create_bot", scout);

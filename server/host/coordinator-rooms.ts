@@ -46,7 +46,7 @@ export function createCoordinatorRooms(deps: CoordinatorRoomsDeps) {
         tool: { name: `notice: ${serverLine(conversationLanguage(room.threadId), "server.rooms.coordinatorRetargeted", { coordinator: to.name, former: from.name })}`, ok: true } });
       return updated;
     } catch (error) {
-      console.warn(`chief rooms: ${room.id} stays as it was: ${error instanceof Error ? error.message : String(error)}`);
+      console.warn(`coordinator rooms: ${room.id} stays as it was: ${error instanceof Error ? error.message : String(error)}`);
       return null;
     }
   }

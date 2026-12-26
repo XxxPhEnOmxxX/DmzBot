@@ -28,7 +28,7 @@ const flag = (on: boolean) => (on ? "1" : "0");
 const profile = (options: { chief?: boolean; skills?: boolean; shared?: boolean; voice?: boolean; memory?: boolean; images?: boolean; botId?: string } = {}): CatalogProfile =>
   catalogProfileFromEnv({
     DMZ_BOT_ID: options.botId ?? "bot-bridge",
-    DMZ_CHIEF_OF_STAFF: flag(options.chief ?? false),
+    DMZ_TEAM_TOOLS: flag(options.chief ?? false),
     DMZ_SKILL_AUTHORING_ENABLED: flag(options.skills ?? false),
     DMZ_SHARED_COMPUTERS_ENABLED: flag(options.shared ?? false),
     DMZ_VOICE_NOTES: flag(options.voice ?? false),

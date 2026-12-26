@@ -63,9 +63,9 @@ export function holdsDmzBotTools<T extends NonNullable<RoleBot>>(bot: T | null |
 }
 
 /** The role switches a bot's agents tools are listed under: the Chief-only tools, and DmzBot's notification pair. */
-export function roleToolEnv(bot: RoleBot): { DMZ_CHIEF_OF_STAFF: "1" | "0"; DMZ_CHIEF: "1" | "0"; DMZ_ORG?: "1"; DMZ_COORDINATOR?: "1" } {
+export function roleToolEnv(bot: RoleBot): { DMZ_TEAM_TOOLS: "1" | "0"; DMZ_DMZBOT_TOOLS: "1" | "0"; DMZ_ORG?: "1"; DMZ_COORDINATOR?: "1" } {
   // A group's coordinator holds the same tools over its branch (ADR 0033); told apart, for the set it is shown.
   const coordinator = Boolean(bot) && !teamPowers(bot) && coordinatesGroup(bot!);
-  return { DMZ_CHIEF_OF_STAFF: teamPowers(bot) || coordinator ? "1" : "0", DMZ_CHIEF: holdsDmzBotTools(bot) ? "1" : "0",
+  return { DMZ_TEAM_TOOLS: teamPowers(bot) || coordinator ? "1" : "0", DMZ_DMZBOT_TOOLS: holdsDmzBotTools(bot) ? "1" : "0",
     ...(orgLevel(bot) ? { DMZ_ORG: "1" as const } : {}), ...(coordinator ? { DMZ_COORDINATOR: "1" as const } : {}) };
 }

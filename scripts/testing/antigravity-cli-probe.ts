@@ -130,7 +130,7 @@ await attempt("bot + connected apps", async () => {
   const { sessionToolShares } = await import("../../server/drivers/own-mcp-session-budget.ts");
   const { ANTIGRAVITY_CLI_TOOL_BUDGET, fitToolListToShare } = await import("../../server/tool-list-budget.ts");
   const gemini = toolSchemaProfile("gemini")!;
-  const own = [agentsToolList({ DMZ_CHIEF_OF_STAFF: "1", DMZ_COMPUTER_SELECTION: "1" }).listed, BROWSER, DATA_TOOLS] as ProbeTool[][];
+  const own = [agentsToolList({ DMZ_TEAM_TOOLS: "1", DMZ_COMPUTER_SELECTION: "1" }).listed, BROWSER, DATA_TOOLS] as ProbeTool[][];
   const apps = fitToolList(workspaceAppsLikeCatalog(), gemini) as ProbeTool[];
   const plain = (tools: readonly ProbeTool[]) => tools.map(({ name, description, inputSchema }) => ({ name, description: description ?? "", inputSchema: inputSchema ?? { type: "object" } }));
   const ownShares = sessionToolShares(own, ANTIGRAVITY_CLI_TOOL_BUDGET).shares;

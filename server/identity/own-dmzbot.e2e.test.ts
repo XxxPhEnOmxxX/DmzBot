@@ -119,22 +119,22 @@ describe("a person's own DmzBot and a Chief's powers on a server", () => {
     await expect.poll(() => existsSync(server.dumpPath), { timeout: 30_000 }).toBe(true);
     const dump = JSON.parse(readFileSync(server.dumpPath, "utf8")) as { mcpConfig: { mcpServers: Record<string, { env: Record<string, string> }> } };
     await server.answer("POST", `/api/bots/${own!.id}/interrupt`, cookie, {}, { threadId: own!.threadId });
-    const { DMZ_CHIEF_OF_STAFF, DMZ_CHIEF } = dump.mcpConfig.mcpServers.agents!.env;
-    return { DMZ_CHIEF_OF_STAFF, DMZ_CHIEF };
+    const { DMZ_TEAM_TOOLS, DMZ_DMZBOT_TOOLS } = dump.mcpConfig.mcpServers.agents!.env;
+    return { DMZ_TEAM_TOOLS, DMZ_DMZBOT_TOOLS };
   };
 
   it("holds them for the person who manages bots, not for one who does not, and loses them with the permission", async () => {
     const manager = server.cookieFor(["bots.manage"]);
     const plain = server.cookieFor([]);
-    // DMZ_CHIEF shows only the notification pair, which reads its own person's list.
-    expect(await toolSwitchOf(plain)).toEqual({ DMZ_CHIEF_OF_STAFF: "0", DMZ_CHIEF: "1" });
-    expect(await toolSwitchOf(manager)).toEqual({ DMZ_CHIEF_OF_STAFF: "1", DMZ_CHIEF: "1" });
+    // DMZ_DMZBOT_TOOLS shows only the notification pair, which reads its own person's list.
+    expect(await toolSwitchOf(plain)).toEqual({ DMZ_TEAM_TOOLS: "0", DMZ_DMZBOT_TOOLS: "1" });
+    expect(await toolSwitchOf(manager)).toEqual({ DMZ_TEAM_TOOLS: "1", DMZ_DMZBOT_TOOLS: "1" });
 
     const id = server.profileOf(manager);
     const listed = await server.answer("GET", "/api/identity/profiles", server.ownerCookie());
     const profile = (listed.body.profiles as { id: string; name: string; updatedAt: number }[]).find((item) => item.id === id)!;
     const saved = await server.answer("PATCH", `/api/identity/profiles/${id}`, server.ownerCookie(), {}, { name: profile.name, requiresCode: false, permissions: ["audit.view"], updatedAt: profile.updatedAt });
     expect(saved.status).toBe(200);
-    expect(await toolSwitchOf(manager)).toEqual({ DMZ_CHIEF_OF_STAFF: "0", DMZ_CHIEF: "1" });
+    expect(await toolSwitchOf(manager)).toEqual({ DMZ_TEAM_TOOLS: "0", DMZ_DMZBOT_TOOLS: "1" });
   }, 180_000);
 });

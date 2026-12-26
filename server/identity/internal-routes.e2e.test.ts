@@ -100,7 +100,7 @@ describe("a turn a member asked for", () => {
 
   it("is refused the same way through the HTTP MCP transport: the route behind it checks its own permission", async () => {
     const tool = (name: string, args: unknown) => call(launch, "POST", "/api/internal/mcp-http/agents", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } },
-      { accept: "application/json", [AGENTS_ENV_HEADER]: Buffer.from(JSON.stringify({ DMZ_BOT_ID: bot.id, DMZ_CHIEF_OF_STAFF: "1" })).toString("base64url") });
+      { accept: "application/json", [AGENTS_ENV_HEADER]: Buffer.from(JSON.stringify({ DMZ_BOT_ID: bot.id, DMZ_TEAM_TOOLS: "1" })).toString("base64url") });
     const refused = await tool("create_room", { name: "Launch", member_bot_ids: [bot.id], bulletin: "Ship it." });
     expect(refused.status).toBe(200);
     expect(JSON.stringify(refused.body)).toContain("This action needs the permission rooms.create");

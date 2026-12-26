@@ -670,7 +670,7 @@ export function createTeamPackageExport(input: TeamExportInput): TeamExportResul
     }];
   });
 
-  const chief = commonCoordinator(bots, bots.map((bot) => bot.id));
+  const lead = commonCoordinator(bots, bots.map((bot) => bot.id));
   const brief = input.brief?.trim() ? input.brief : undefined;
   const definition: PackageDefinition = {
     id: packageId,
@@ -689,7 +689,7 @@ export function createTeamPackageExport(input: TeamExportInput): TeamExportResul
     team: {
       name: (team || displayName).slice(0, 60).trim(),
       ...(brief ? { brief } : {}),
-      ...(chief ? { leader: botKeys.get(chief.id)! } : {}),
+      ...(lead ? { leader: botKeys.get(lead.id)! } : {}),
     },
     agents,
   };
