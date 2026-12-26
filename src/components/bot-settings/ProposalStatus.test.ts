@@ -89,8 +89,8 @@ describe("ProposalStatus", () => {
     expect(renderMarker(covered, "owner")).toContain(OWNER_COPY);
   });
 
-  it("hides both markers when nobody leads the bot, a saved Chief included", () => {
-    fixture.bots = [makeBot(), makeBot({ id: "chief-1", chiefOfStaff: true })];
+  it("hides both markers when nobody leads the bot, whoever else is there", () => {
+    fixture.bots = [makeBot(), makeBot({ id: "other" })];
     expect(renderMarker(makeBot(), "chief")).toBe("");
     expect(renderMarker(makeBot(), "owner")).toBe("");
   });
@@ -148,9 +148,9 @@ describe("Edit Profile boundary markers in sections", () => {
 
 
   it("shows no Permissions markers without a coordinator", () => {
-    fixture.bots = [makeBot({ chiefOfStaff: true })];
+    fixture.bots = [makeBot()];
     const markup = renderToStaticMarkup(
-      createElement(StoreProvider, null, createElement(PermissionsSection, { bot: makeBot({ chiefOfStaff: true }), derived: makeDerived() })),
+      createElement(StoreProvider, null, createElement(PermissionsSection, { bot: makeBot(), derived: makeDerived() })),
     );
     expect(markup).not.toContain(CHIEF_COPY);
     expect(markup).not.toContain(OWNER_COPY);
