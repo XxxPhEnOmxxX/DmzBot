@@ -1,20 +1,25 @@
 // The provider by broker, end to end on a boxed server (2026-12-14-27, criteria 1 to 3): a declared engine runs, its
 // process holds a turn's broker token and never the key, and a key removed or saved again holds from the next turn.
-// Criterion 4 is provider-refused.e2e.test.ts's; criterion 5, bot-box-mandatory.e2e.test.ts's.
+// Criterion 4 is provider-refused.linux.test.ts's; criterion 5, bot-box-mandatory.e2e.test.ts's.
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz, verificationServerEnvironment } from "../scripts/control-dmz.ts";
+import { detectBox } from "./bot-box/detect.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const FAKE_ACP = fileURLToPath(new URL("./testing/fake-acp-cli.ts", import.meta.url));
 
-it.skipIf(process.platform !== "linux")("runs a declared engine in the sandbox on a broker token, and holds a removed key at the next turn", async () => {
+// A real box, as the other *.linux suites: CI's "bot box" job runs it, and the shards, with no bubblewrap, skip it.
+const detection = detectBox({ env: process.env });
+const available = detection.box === "bwrap" && detection.tools !== null;
+
+it.skipIf(!available)("runs a declared engine in the sandbox on a broker token, and holds a removed key at the next turn", async () => {
   const fixture = await launchVerificationServer(process.env);
   const { dataDir, url, logPath } = fixture.info;
   let restarted: ChildProcess | undefined;
@@ -47,6 +52,8 @@ it.skipIf(process.platform !== "linux")("runs a declared engine in the sandbox o
     writeFileSync(configPath, JSON.stringify(config));
     const env: NodeJS.ProcessEnv = verificationServerEnvironment({}, dataDir, Number(new URL(url).port));
     delete env.DMZ_BOT_BOX;
+    // The fixture's PATH may hold only this Node's folder, with no bubblewrap in it.
+    env.PATH = [env.PATH, dirname(detection.tools!.bwrap)].join(delimiter);
     // The launcher puts the temporary folder inside the data folder, which the sandbox hides: a program's own files go beside it.
     env.TMPDIR = scratch;
     const log = openSync(logPath, "a", 0o600);

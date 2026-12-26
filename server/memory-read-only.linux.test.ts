@@ -17,6 +17,11 @@ const available = detection.box === "bwrap" && detection.tools !== null;
  * when its engine started, what it could do and whether it read the bot's common notes. The folder is the bot's own in a room, and the conversation's in a private chat. */
 const SHELL = `r=unseen; for d in ../*--room-* ../../../workspaces/*--member-* ../../../workspaces/*--subject-*; do [ -d "$d" ] || continue; r=read-only
   echo "- by shell" >> "$d/MEMORY.md" && r=written; mkdir -p "$d/memory" && echo note > "$d/memory/by-shell.md" || r="$r,no-topic"; done; grep -qs common-herring ./MEMORY.md ../../../workspaces/*/MEMORY.md && c=common || c=none; echo "$c" >> common.txt; cut -d" " -f22 /proc/$PPID/stat >> engines.txt; echo "$r" >> turns.txt`;
+/** In the box a Claude runs on a token the server keeps (2026-12-14-27), never on a sign-in file. */
+const holdToken = async (server: IdentityServer) => {
+  const saved = await server.answer("PUT", "/api/instances/claude/credential", server.ownerCookie(), {}, { secret: "fixture-claude-token" });
+  expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+};
 const NOTICE = "The files in this conversation's memory are read-only in this turn";
 
 describe.skipIf(!available)(`a room's memory by file, in real boxes (${available ? "bubblewrap works here" : `skipped: ${detection.reason}`})`, () => {
@@ -34,6 +39,7 @@ describe.skipIf(!available)(`a room's memory by file, in real boxes (${available
       TMPDIR: tmpdir(), TMP: tmpdir(), TEMP: tmpdir(),
     });
     expect(server.output(), "the server's own box started").toContain("bot box: on");
+    await holdToken(server);
   }, 120_000);
   afterAll(async () => { await server?.stop(); });
 
@@ -159,6 +165,7 @@ describe.skipIf(!available)("a memory's folder and its tool in the same turn, in
       FAKE_CLAUDE_DUMP: "dump.json", FAKE_CLAUDE_VERSION: "2.1.270", TMPDIR: tmpdir(), TMP: tmpdir(), TEMP: tmpdir(),
     });
     expect(server.output(), "the server's own box started").toContain("bot box: on");
+    await holdToken(server);
   }, 120_000);
   afterAll(async () => { await server?.stop(); });
 
