@@ -7,7 +7,7 @@ import { createSettingsRegistry } from "./registry.ts";
 const nothing = async () => null;
 const entries = createSettingsRegistry({
   folders: { of: () => [], save: () => ({ folders: [] }), seen: () => ({ bots: [], rooms: [] }) },
-  cfg: () => ({}) as AppConfig, saveConfig: nothing, bots: () => [], sections: () => [], reorderBots: nothing, groupBots: nothing,
+  cfg: () => ({}) as AppConfig, saveConfig: nothing, bots: () => [], reorderBots: nothing,
   pinBot: nothing, patchBot: nothing, restoreThreadMode: () => {}, call: nothing, read: nothing, credentials: () => ({}) as never, window: { read: () => undefined, write: () => null },
   engines: () => [], addEngine: nothing, removeEngine: nothing, declarations: { state: () => "missing", save: nothing },
 });

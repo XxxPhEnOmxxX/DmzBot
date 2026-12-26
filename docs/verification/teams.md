@@ -131,28 +131,6 @@ they do not prove native pointer capture or physical mouse/touch behavior.
 Native input and narrow-window appearance need separate fixture browser
 verification. Never use a running production server for those checks.
 
-The owner API keeps the existing `/api/sidebar-sections` name for older clients:
-
-- `GET` returns `{ sections: string[] }`.
-- `POST { name, botIds?: string[] }` creates a named team or moves the supplied
-  bots into it. Omitted/empty `botIds` creates an empty team. An empty name with
-  selected bots moves them into General. Chief conflicts change no memberships.
-- `PUT ?section=NAME { addBotIds: string[], removeBotIds: string[] }` updates
-  membership in an existing team. Removed bots move to General. Invalid or
-  stale membership changes are rejected without partially applying the move.
-- `PATCH ?section=NAME { name }` renames a team, including its bots, archived
-  bots, group chats, management grants and assigned team
-  computer. It cannot merge into an existing team or rename during active work.
-- `DELETE ?section=NAME` removes the team while
-  retaining bots, archived bots, group chats and their conversations in General.
-  Finish active work and unassign any team computer first. Chief conflicts
-  reject the deletion rather than changing leadership.
-
-The registry shares the atomic section-context file so rename/delete cannot
-split a team's name from its stored order. Team labels are remembered before a
-bot write; a storage failure may leave an empty team, but cannot partially move
-the selected bots. This does not change bot communication permissions.
-
 Both fixtures own their fake engine, temporary home and data directory. Cleanup
 stops only their own child processes. Never run these requests against the live
 app or copy live data into a fixture.

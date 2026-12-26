@@ -73,7 +73,9 @@ describe("chiefOfStaffSystemPrompt", () => {
     expect(prompt).not.toContain("working right now");
     expect(prompt).not.toContain("(available)");
     expect(prompt).not.toContain("Secret");
-    expect(prompt).toContain("Other bots you can reach:\n- Scout — Travel planner [id: personal]");
+    expect(prompt).toContain("Scout — Travel planner [id: personal]");
+    // With no group on either side, nothing sets a bot apart from the team.
+    expect(prompt).not.toContain("Other bots you can reach:");
     expect(prompt).not.toContain("Travel planner: ");
     expect(prompt).not.toContain("Atlas —");
     expect(prompt).toContain("Use coordinate_bots to assign actual teammates concrete work");
@@ -146,7 +148,6 @@ describe("chiefOfStaffSystemPrompt", () => {
         "Your team:",
         "- Quill — Writer: Drafts concise copy [id: writer]",
         "- Patch — Engineer [id: coder]",
-        "Other bots you can reach:",
         "- Scout — Travel planner [id: personal]",
       ].join("\n"),
     );
