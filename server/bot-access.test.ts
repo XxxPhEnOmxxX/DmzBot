@@ -169,7 +169,7 @@ describe("what a request needs", () => {
     expect(memberBotPatchViolation({ toolsOff: ["data"] }, "chat")).toBe("toolsOff");
     expect(memberBotPatchViolation({ toolsOn: ["data"] }, "edit", false, false, true)).toBeNull();
     for (const owner of [false, true]) expect(memberBotPatchViolation({ capabilityProfile: null }, "edit", false, false, owner)).toBe("capabilityProfile");
-    for (const field of ["approvalMode", "autoApprove", "alwaysAllow", "cwd", "computer", "section", "chiefOfStaff", "peers", "visibility", "access", "reportsTo", "browserProfile"]) {
+    for (const field of ["approvalMode", "autoApprove", "alwaysAllow", "cwd", "computer", "section", "peers", "visibility", "access", "reportsTo", "browserProfile"]) {
       expect(memberBotPatchViolation({ [field]: null }, "edit"), field).toBe(field);
     }
   });

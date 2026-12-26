@@ -331,7 +331,12 @@ describe("harness HTTP API", () => {
     const target = (await api("POST", "/api/bots", { name: "Deletion Target", section: "Deletion race" })).body.bot;
     let targetDeleted = false;
     try {
-      expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, approvalMode: "ask" })).status).toBe(200);
+      expect((await api("PATCH", `/api/bots/${chief.id}`, { approvalMode: "ask" })).status).toBe(200);
+      const unit = (await api("POST", "/api/org/units", { name: "Deletion race" })).body.unit.id as string;
+      const me = (await api("GET", "/api/identity/me")).body.person.id as string;
+      expect((await api("PUT", `/api/org/units/${unit}/people/${me}`, { role: "responsible" })).status).toBe(200);
+      for (const id of [chief.id, target.id]) expect((await api("PUT", `/api/bots/${id}/unit`, { unitId: unit })).status).toBe(200);
+      expect((await api("PUT", `/api/org/units/${unit}/coordinator`, { botId: chief.id })).status).toBe(200);
       expect((await api("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
       fx.managedBoatRows = [{
         id: "bx_456789ab",
@@ -674,12 +679,12 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("files a sidebar section atomically, trims and dedupes, and preserves its Chief", async () => {
+  it("files a sidebar section atomically, trims and dedupes, and leaves the incumbent where it was", async () => {
     const incumbent = (await api("POST", "/api/bots")).body.bot;
     const incoming = (await api("POST", "/api/bots")).body.bot;
     const teammate = (await api("POST", "/api/bots")).body.bot;
     try {
-      await api("PATCH", `/api/bots/${incumbent.id}`, { section: "Launch", chiefOfStaff: true });
+      await api("PATCH", `/api/bots/${incumbent.id}`, { section: "Launch" });
       await api("PATCH", `/api/bots/${incoming.id}`, { section: "Research" });
       await api("PATCH", `/api/bots/${teammate.id}`, { section: "Personal" });
 
@@ -698,8 +703,6 @@ describe("harness HTTP API", () => {
         ]);
         expect(created.body.bots.find((bot: { id: string }) => bot.id === incoming.id))
           .toMatchObject({ section: "Launch" });
-        expect(Boolean(created.body.bots.find((bot: { id: string }) => bot.id === incoming.id)?.chiefOfStaff))
-          .toBe(false);
 
         for (const id of [incoming.id, teammate.id]) {
           const frame = await stream.until(
@@ -710,7 +713,7 @@ describe("harness HTTP API", () => {
 
         const bots = (await api("GET", "/api/bots")).body.bots;
         expect(bots.find((bot: { id: string }) => bot.id === incumbent.id))
-          .toMatchObject({ section: "Launch", chiefOfStaff: true });
+          .toMatchObject({ section: "Launch" });
       } finally {
         stream.close();
       }
