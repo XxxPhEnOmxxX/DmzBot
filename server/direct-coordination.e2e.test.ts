@@ -558,9 +558,9 @@ it("lets a bot make one of its own threads its main thread, never a teammate's",
 
 it("does not treat self-opened work or an abandoned human branch as new human authority", () => fixture(async f => {
   await f.api("/api/config", { threads: { maxConcurrentPerBot: 1 } }, "PUT");
-  const room = (await f.cli("new-channel", "--name", "Updates", "--members", f.chief.id, "--section", "Leadership")).channel;
+  const room = (await f.cli("new-channel", "--name", "Updates", "--members", f.chief.id)).channel;
   // The first turn is born in a second room: a room post from a person's private chat is refused outright.
-  const asking = (await f.cli("new-channel", "--name", "Asking", "--members", f.chief.id, "--section", "Leadership")).channel;
+  const asking = (await f.cli("new-channel", "--name", "Asking", "--members", f.chief.id)).channel;
   const post = (message: string, expectError = false) => ({ tool: "post_to_room", arguments: { group_id: room.id, message }, expectError });
   f.plan[f.chief.id] = { turns: [
     { steps: [post("First update"), post("Second update"), { tool: "start_thread", arguments: { title: "Independent job", message: "Continue the separate check." } }], reply: "Opened the independent job" },
