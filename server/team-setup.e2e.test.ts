@@ -33,9 +33,10 @@ it("Clive sets up multi-provider teams at Ask with no card, keeps existing threa
     const codex = catalog.find((item: any) => item.instanceId === "codex");
     expect(codex).toBeDefined();
     const selection = (instance: any) => ({ instanceId: instance.instanceId, model: instance.models.default });
-    const chief = (await api("POST", "/api/bots", { name: "Clive", title: "Chief of Staff", section: "Operations", modelSelection: selection(claude) }, 201)).bot;
+    const dmzbot = (await api("GET", "/api/bots")).bots.find((bot: any) => bot.defaultBot);
+    const chief = (await api("PATCH", `/api/bots/${dmzbot.id}`, { name: "Clive", section: "Operations", modelSelection: selection(claude) })).bot;
     // At Ask: team setup applies at once, since DmzBot adds no card of its own.
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, approvalMode: "ask", connectorTools: { slack: { tools: ["SLACK_SEND_MESSAGE"] } } });
+    await api("PATCH", `/api/bots/${chief.id}`, { approvalMode: "ask", connectorTools: { slack: { tools: ["SLACK_SEND_MESSAGE"] } } });
     const state = async () => (await api("GET", "/api/bots")).bots;
     // The fixture pins its starter's name, but identity is the honest comparison: a name once collided with a random starter.
     const initialBotIds = new Set((await state()).map((bot: any) => bot.id));

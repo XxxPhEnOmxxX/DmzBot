@@ -45,8 +45,11 @@ it("starts a thread a Chief opens with a teammate at the Chief's level, and a Ch
     return { ...bot, activeTaskId: bot.threadId as string };
   };
   try {
-    const chief = await newBot("Clive");
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
+    // A Chief's level is the person's DmzBot's to hand on (ADR 0033).
+    const dmzbot = (await api("GET", "/api/bots")).bots.find((bot: any) => bot.defaultBot);
+    expect(dmzbot, "the server starts its owner's DmzBot").toBeTruthy();
+    const { bot: renamed } = await api("PATCH", `/api/bots/${dmzbot.id}`, { name: "Clive", section: "Operations" });
+    const chief = { ...renamed, activeTaskId: renamed.threadId as string };
     const ada = await newBot("Ada");
     const bea = await newBot("Bea");
     // Both teammates were set to Ask, below the Full access default.

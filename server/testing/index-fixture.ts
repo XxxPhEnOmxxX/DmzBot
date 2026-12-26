@@ -435,13 +435,8 @@ function seededThreads(dataDir: string): string[] {
   return [...read("bots.json"), ...read("groups.json")].flatMap((owner) => [owner.threadId, ...(owner.tasks ?? []).map((task) => task.threadId)]);
 }
 
-/** Starts this file's server before its first test and stops it after its last.
- *
- * The starter bot is a Chief of Staff on a fresh server, and a Chief takes a turn of its own when a routine fails and
- * adopts every new section. When this suite was one file, an early test (a team-goal lead in index.test.ts) moved the
- * Chief role to a bot it then deleted, and every later test ran with no Chief. Each file starts that way too, unless it
- * asks for the starter as it comes (`starterChief`), as index.test.ts does since that test is its own. */
-export function useIndexServer(options: { starterChief?: boolean; env?: Readonly<Record<string, string>> } = {}): void {
+/** Starts this file's server before its first test and stops it after its last. */
+export function useIndexServer(options: { env?: Readonly<Record<string, string>> } = {}): void {
   beforeAll(async () => {
     home = mkdtempSync(join(tmpdir(), "dmz-api-test-"));
     writeFileSync(join(home, "fake-agent-browser"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
@@ -1391,11 +1386,6 @@ export function useIndexServer(options: { starterChief?: boolean; env?: Readonly
       throw new Error(`server exited ${child.exitCode ?? child.signalCode}. stderr:\n${stderr}`);
     }
     owner = ownerAt(seededOwner, BASE);
-    if (!options.starterChief) {
-      for (const bot of (await api("GET", "/api/bots?messages=0")).body.bots as Array<{ id: string; chiefOfStaff?: boolean }>) {
-        if (bot.chiefOfStaff) expect((await api("PATCH", `/api/bots/${bot.id}`, { chiefOfStaff: false })).status).toBe(200);
-      }
-    }
   }, 30_000);
 
   afterAll(async () => {
