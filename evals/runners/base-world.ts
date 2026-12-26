@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import type { Scenario, Step } from "../types.ts";
 import type { SendReceipt, WorldSnapshot } from "../scorers/snapshot.ts";
 import { makeClient, waitUntil } from "./api.ts";
+import { coordinate } from "../../server/testing/coordinate.ts";
 import type { ApiClient } from "./api-types.ts";
 import { installLibrarySkill, setLibrarySkillEveryBot } from "../../server/skill-library.ts";
 
@@ -34,6 +35,18 @@ export abstract class BaseWorld {
     return makeClient(url, caller).then((client) => {
       this.api = client;
     });
+  }
+
+  /** Puts each coordinator and the bots it names in one group, once every bot exists. */
+  protected async appointCoordinators(bots: ReadonlyArray<{ key: string; coordinates?: string[] }>): Promise<void> {
+    const call = async (method: string, path: string, body?: unknown) => {
+      const response = method === "GET" ? await this.api.get(path) : method === "PUT" ? await this.api.put(path, body) : await this.api.post(path, body);
+      if (response.status >= 300) throw new Error(method + " " + path + " failed: " + JSON.stringify(response.body));
+      return response.body;
+    };
+    for (const bot of bots) {
+      if (bot.coordinates) await coordinate(call, this.botId(bot.key), bot.coordinates.map((key) => this.botId(key)));
+    }
   }
 
   protected gatePath(gate: string): string {
