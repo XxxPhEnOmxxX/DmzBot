@@ -542,10 +542,10 @@ export class RoutineManager {
     const at = this.now();
     const clean = sanitizeInput(input, at);
     clean.schedule = this.timedSchedule(clean.schedule);
-    if (routineBots(clean).some((botId) => this.targetState({ ...clean, botId }) === "missing")) throw new Error(this.missingTargetMessage(clean.target)); for (const botId of routineBots(clean)) refuseKeptComputer({ ...clean, botId }, this.options.teamComputer);
+    if (routineBots(clean).some((botId) => this.targetState({ ...clean, botId }) === "missing")) throw Object.assign(new Error(this.missingTargetMessage(clean.target)), { status: 400 }); for (const botId of routineBots(clean)) refuseKeptComputer({ ...clean, botId }, this.options.teamComputer);
     const nextRunAt = clean.enabled ? this.initialOccurrence(clean.schedule, at) : null;
     if (clean.schedule.type === "interval" && clean.enabled && nextRunAt === null) {
-      throw new Error("This interval has no future runs. Choose a later end date or turn it off.");
+      throw new RoutineScheduleError("This interval has no future runs. Choose a later end date or turn it off.");
     }
     const routine: Routine = {
       id: randomUUID(),
@@ -607,7 +607,7 @@ export class RoutineManager {
       deliver: Object.hasOwn(patch, "deliver") ? patch.deliver : routine.deliver, computer: Object.hasOwn(patch, "computer") ? patch.computer : routine.computer,
     }, now, Object.hasOwn(patch, "script") ? undefined : routine.script);
     clean.schedule = this.timedSchedule(clean.schedule, routine.id);
-    if (routineBots(clean).some((botId) => this.targetState({ ...clean, botId }) === "missing")) throw new Error(this.missingTargetMessage(clean.target)); if (patch.computer || clean.botId !== routine.botId || patch.botIds) for (const botId of routineBots(clean)) refuseKeptComputer({ ...clean, botId }, this.options.teamComputer);
+    if (routineBots(clean).some((botId) => this.targetState({ ...clean, botId }) === "missing")) throw Object.assign(new Error(this.missingTargetMessage(clean.target)), { status: 400 }); if (patch.computer || clean.botId !== routine.botId || patch.botIds) for (const botId of routineBots(clean)) refuseKeptComputer({ ...clean, botId }, this.options.teamComputer);
     const scheduleChanged = JSON.stringify(clean.schedule) !== JSON.stringify(routine.schedule);
     const scriptChanged = clean.script?.sha256 !== routine.script?.sha256;
     const was = routine.createdBy, claimed = routineClaim(this.options.authority, routine, clean, patch, by); if (claimed?.enabled === false) clean.enabled = false; const enabledChanged = clean.enabled !== routine.enabled;
@@ -616,7 +616,7 @@ export class RoutineManager {
       ? this.initialOccurrence(clean.schedule, now)
       : routine.nextRunAt;
     if (clean.schedule.type === "interval" && clean.enabled && nextRunAt === null) {
-      throw new Error("This interval has no future runs. Choose a later end date or turn it off.");
+      throw new RoutineScheduleError("This interval has no future runs. Choose a later end date or turn it off.");
     }
     const destination = { ...routine, ...clean };
     if (destination.botId !== routine.botId) delete destination.resultsThreadId;

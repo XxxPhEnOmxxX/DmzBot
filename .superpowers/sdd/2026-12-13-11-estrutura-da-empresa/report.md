@@ -1,7 +1,7 @@
 # 2026-12-13-11 — report (rascunho, 26/12)
 
-A retirada e a R8-J entraram (até o #721; o lote 3, de contratos, está em junção). Falta o gate completo sobre a `main` final, a validação no funcional e o estado "entregue".
-"Entrou" quer dizer juntado na `main`; a prova de cada fatia é a que o PR dela declara. **Não há gate completo verde sobre a `main` final.** Houve gates intermediários no Actions; o último, sobre a `main` do #681, teve 14 arquivos vermelhos, todos de teste atrasado, consertados depois. No ambiente funcional, a validação sobre a `main` do #702 (só por HTTP, sem navegador) passou a Q922 e a retirada das rotas de departamento; a Q920 não foi validada (criar token pede reautenticação). Das telas da retirada, só a barra e o mapa têm captura em navegador com motor falso (tiradas nas branches dos cortes, fora do repositório).
+A retirada e a R8-J entraram (até o #722; o conserto do `section` salvo em disco está em junção). Falta o gate completo sobre a `main` final, a validação no funcional e o estado "entregue".
+"Entrou" quer dizer juntado na `main`; a prova de cada fatia é a que o PR dela declara. **Não há gate completo verde sobre a `main` final.** Houve gates intermediários no Actions; o último, sobre a `main` do #681, teve 14 arquivos vermelhos, todos de teste atrasado, consertados depois. No ambiente funcional, a validação sobre a `main` do #722 (só por HTTP) passou o que consta em `funcional/resultado-validacao-25f8e53827.md`, fora do repositório, e achou o `section` salvo ainda no fio. Antes, a validação sobre a `main` do #702 (só por HTTP, sem navegador) passou a Q922 e a retirada das rotas de departamento; a Q920 não foi validada (criar token pede reautenticação). Das telas da retirada, só a barra e o mapa têm captura em navegador com motor falso (tiradas nas branches dos cortes, fora do repositório).
 
 ## Critério → teste (decisões D1–D9)
 
@@ -116,5 +116,5 @@ Formato em disco ou nome externo: `chiefOfStaff` e `managedSections` (pacote e d
 
 ## Limites e não conferidos
 
-- Sem prova final no ambiente funcional sobre a `main` final e sem gate completo sobre ela. As capturas das telas de grupos (F10) são anteriores ao corte da barra e do mapa.
+- Sem prova final no ambiente funcional sobre a `main` final e sem gate completo sobre ela. As capturas das telas de grupos foram refeitas sobre a `main` do #723, com motor falso; não há captura do ambiente funcional.
 - O DmzBot de uma pessoa gere todo bot que alcança, do mesmo público, sempre limitado ao que a pessoa do turno pode no alvo (Q922 = A).
