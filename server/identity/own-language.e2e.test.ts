@@ -42,4 +42,23 @@ describe("a person's own language on a server", () => {
     expect((await choose(server, undefined, { language: "en" })).status).toBe(401);
     expect(await languageOf(server, ana)).toEqual(["", ""]);
   });
+
+  it("greets the creator of a new bot in the language of their account", async () => {
+    const greetingOf = async (name: string, extra: Record<string, unknown> = {}) => {
+      const made = await server.answer("POST", "/api/bots", server.ownerCookie(), {}, { name, ...extra });
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      const bot = made.body.bot as { id: string; threadId: string; messages: Array<{ text: string; setupChoices?: string[] }> };
+      const asked = await server.answer("POST", `/api/bots/${bot.id}/setup-request`, server.ownerCookie(), {}, { threadId: bot.threadId });
+      return { ...bot.messages[0]!, setUp: (asked.body.message as { text: string } | undefined)?.text };
+    };
+    expect((await choose(server, server.ownerCookie(), { language: "pt-br" })).status).toBe(200);
+    for (const [name, extra] of [["Privado", {}], ["Aberto", { visibility: "everyone" }]] as const) {
+      const greeting = await greetingOf(name, extra);
+      expect(greeting.text).toContain(`eu sou ${name}. O que você gostaria`);
+      expect(greeting.setupChoices?.[0]).toBe("Pesquisar e aprofundar temas");
+      expect(greeting.setUp).toMatch(/^Ótimo\. Me conte/);
+    }
+    expect((await choose(server, server.ownerCookie(), { language: "en" })).status).toBe(200);
+    expect((await greetingOf("Scout")).text).toContain("I'm Scout. What would you like me to do?");
+  });
 });

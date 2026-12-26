@@ -43,3 +43,9 @@ it("English welcome flow copy has no em dashes", () => {
     .map(([key]) => key);
   expect(offending).toEqual([]);
 });
+
+// "Responsible" is the role's label and an adjective; in a sentence the person is "the person responsible".
+it("English copy does not use responsible as a noun", () => {
+  const noun = /\bresponsibles\b|\b(?:a|its|their|change) responsible\b/i;
+  expect(Object.entries(en).filter(([, value]) => noun.test(value)).map(([key]) => key)).toEqual([]);
+});

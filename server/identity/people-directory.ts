@@ -16,10 +16,10 @@ export interface DirectoryPerson {
 }
 
 export function createPeopleDirectory(db: DatabaseSync) {
-  const rows = () => db.prepare("SELECT id, email, name, profile_id AS profileId, state FROM people ORDER BY email").all()
+  const rows = () => db.prepare("SELECT id, email, name, profile_id AS profileId, state, language FROM people ORDER BY email").all()
     .map((row) => {
       const id = String(row.id), email = String(row.email);
-      return { key: personKeyOf(id), id, name: String(row.name).trim() || nameFromEmail(email), chosen: String(row.name).trim(), email, profileId: row.profileId as string | null, state: row.state as PersonState };
+      return { key: personKeyOf(id), id, name: String(row.name).trim() || nameFromEmail(email), chosen: String(row.name).trim(), email, profileId: row.profileId as string | null, state: row.state as PersonState, language: String(row.language ?? "") };
     });
   const activeRows = () => rows().filter((person) => person.state === "active");
   const ownerKey = (): string | undefined => activeRows().find((person) => person.profileId === "owner")?.key;
@@ -49,6 +49,8 @@ export function createPeopleDirectory(db: DatabaseSync) {
     /** The name this person chose, and null when they chose none: what a greeting, a turn's instructions and a warning
      * say. `nameOf` fills the gap from the address, for a list that needs something to show. */
     chosenNameOf: (key: string): string | null => rows().find((person) => person.key === key)?.chosen || null,
+    /** The language on this person's account; empty is automatic, and for anyone unknown. */
+    languageOf: (key: string): string => rows().find((person) => person.key === key)?.language ?? "",
     /** The active people who chose a name. */
     activeByChosenName: (): Array<{ name: string }> => activeRows().flatMap(({ chosen }) => (chosen ? [{ name: chosen }] : [])),
     /** A disabled person too: they still own their bots. */

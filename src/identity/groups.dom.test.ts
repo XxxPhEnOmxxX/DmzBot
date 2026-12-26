@@ -99,7 +99,7 @@ describe("a group a responsible manages", () => {
     serve(view());
     await mount();
     await open("Caixa");
-    expect(host.textContent).toContain("Only this group's members and responsibles see who is in it.");
+    expect(host.textContent).toContain("Only this group's members and the people responsible for it see who is in it.");
     expect(host.querySelector('select[aria-label="Add a person"]')).toBeNull();
   });
 });

@@ -141,7 +141,7 @@ describe("the list of links", () => {
   it("says which of a group's bots enter, and what its responsibles read and when it works", () => {
     const text = show([between()]);
     expect(text).toContain("Coordinator of Buying → All bots of Stocking");
-    expect(text).toContain("The responsibles of both groups read what the bots sent each other, never the conversation behind it.");
+    expect(text).toContain("The people responsible for both groups read what the bots sent each other, never the conversation behind it.");
     expect(text).toContain("It works only while someone is talking with the asking bot.");
     expect(show([link()])).not.toContain("never the conversation behind it");
   });
