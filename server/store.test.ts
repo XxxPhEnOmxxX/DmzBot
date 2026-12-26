@@ -2881,7 +2881,7 @@ describe("soul", () => {
     }
   });
 
-  it("reviewed setup freezes legacy thread settings and persists valid team grants and its receipt on reload", () => {
+  it("reviewed setup freezes legacy thread settings and persists its receipt on reload", () => {
     const store = new Store(selection);
     const chief = store.createBot({ name: "Clive", section: "Operations" });
     const bot = store.createBot({ name: "Patch", section: "Operations" });
@@ -2902,16 +2902,11 @@ describe("soul", () => {
     const result = store.applyTeamSetup(request);
     expect(store.applyTeamSetup(request)).toEqual(result);
     const reloaded = new Store(selection);
-    expect(reloaded.bot(chief.id)?.managedSections).toHaveLength(100);
-    expect(reloaded.bot(chief.id)?.managedSections).toContain(name);
     expect(reloaded.bot(chief.id)?.lastTeamSetupReceipt?.requestId).toBe(request.requestId);
     expect(reloaded.bot(bot.id)).toMatchObject({ section: name, modelSelection: { instanceId: "codex", model: "fixture" } });
     expect(reloaded.bot(bot.id)?.tasks?.[0]).toMatchObject({ approvalMode: "ask", autoApprove: false, alwaysAllow: [] });
     expect(reloaded.bot(bot.id)?.tasks?.[0].modelSelection).toBeUndefined();
     expect(reloaded.projectBotForTask(bot.id, bot.threadId)?.modelSelection).toEqual({ instanceId: "codex", model: "fixture" });
-    expect(() => reloaded.applyTeamSetup({ ...request, requestId: "too-many", newTeams: ["Overflow"] })).toThrow(/scope/);
-    expect(() => reloaded.applyTeamSetup({ ...request, requestId: "too-long", newTeams: ["X".repeat(61)] })).toThrow(/scope/);
-    expect(reloaded.bot(chief.id)?.managedSections).toHaveLength(100);
   });
 
   it("persists reviewed Chief replacement atomically and revokes the outgoing Chief's grants", () => {
