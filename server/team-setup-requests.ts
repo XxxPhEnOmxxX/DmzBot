@@ -3,7 +3,7 @@ import { botOwner } from "../shared/bot-owner.ts";
 import { z } from "zod";
 import { soulDiffLines } from "../shared/line-diff.ts";
 import { newId, type ModelSelection } from "./contracts.ts";
-import { fitsOnOneLine, parseBotProfilePatch } from "./bot-profile.ts";
+import { parseBotProfilePatch } from "./bot-profile.ts";
 import { profileSnapshot } from "./profile-revision.ts";
 import { recordProfileChange, type HistoryActor } from "./profile-versions.ts";
 import { validateBotCwd } from "./bot-cwd.ts";
@@ -18,8 +18,7 @@ import { dataCleanupOn } from "./data/cleanup.ts";
 import type { TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupGroup, TeamSetupResult, TeamSetupUndo } from "../shared/team-setup.ts";
 
 const section = (value?: string) => value?.trim() || "";
-const teamName = z.string().trim().min(1).max(60).refine(fitsOnOneLine).refine((value) => redactSecretsInText(value) === value, "Team names cannot contain credentials");
-const FIELD_LABELS: Record<string, string> = { name: "Name", title: "Title", description: "Description", section: "Department", cwd: "Working folder" };
+const FIELD_LABELS: Record<string, string> = { name: "Name", title: "Title", description: "Description", cwd: "Working folder" };
 const modelSelectionText = (selection: ModelSelection) =>
   `${selection.instanceId}/${selection.model}${selection.variant ? ` (variant ${selection.variant})` : " (no variant)"}${selection.effort ? ` (effort ${selection.effort})` : ""}`;
 /** One setup may edit a whole department at once (a model switch, an added rule), but each new bot still needs a close review. */
@@ -29,7 +28,6 @@ const fieldsSchema = z.object({
   name: z.string().optional(), title: z.string().optional(), description: z.string().optional(), soul: z.string().optional(),
   soulAppend: z.string().trim().min(1).optional(),
   cwd: z.string().optional(),
-  section: z.string().trim().max(60).refine(fitsOnOneLine).refine((value) => redactSecretsInText(value) === value, "Team names cannot contain credentials").optional(),
   modelSelection: z.object({ instanceId: z.string().trim().min(1), model: z.string().trim().min(1), effort: z.string().optional(), variant: z.string().optional() }).strict().optional(),
   mcpServers: z.array(z.string()).max(MAX_MCP_SERVERS_TOTAL, `Select at most ${MAX_MCP_SERVERS_TOTAL} MCP servers.`).optional(),
 }).strict();
@@ -37,7 +35,6 @@ const fieldsSchema = z.object({
 const touchesMcp = (request: TeamSetupRequest) => request.operations.some((operation) => operation.fields.mcpServers !== undefined);
 const planSchema = z.object({
   reason: z.string().trim().min(1).max(500),
-  newTeams: z.array(teamName).max(8).default([]),
   operations: z.array(z.discriminatedUnion("action", [
     z.object({ action: z.literal("create"), key: z.string().trim().min(1).max(80), fields: fieldsSchema }).strict(),
     z.object({ action: z.literal("update"), botId: z.string().min(1).max(128), fields: fieldsSchema }).strict(),
@@ -109,7 +106,6 @@ interface SetupStore {
 
 interface Options {
   store: SetupStore;
-  teams(): string[];
   hasTeamAuthority(from: BotRecord, target?: string): boolean;
   canPersist(botId: string, threadId: string): { ok: true } | { ok: false; status: number; error: string };
   validateModel(selection: ModelSelection, current?: BotRecord): string | null;
@@ -168,12 +164,11 @@ export class TeamSetupRequestService {
   }
 
   private fields(input: z.infer<typeof fieldsSchema>, current?: BotRecord): TeamSetupFields {
-    const { section: targetSection, modelSelection, cwd: rawCwd, mcpServers, ...profile } = input;
+    const { modelSelection, cwd: rawCwd, mcpServers, ...profile } = input;
     const safe = Object.fromEntries(Object.entries(profile).map(([key, value]) => [key, redactSecretsInText(value!)]));
     const parsed = parseBotProfilePatch(safe, true);
     if (!parsed.ok) throw new TeamSetupError(parsed.error);
     const result: TeamSetupFields = { ...parsed.patch };
-    if (targetSection !== undefined) result.section = targetSection;
     if (rawCwd !== undefined) {
       if (current) throw new TeamSetupError("A working folder can only be chosen when creating a bot; propose_profile changes it later");
       const checked = validateBotCwd(rawCwd);
@@ -206,13 +201,6 @@ export class TeamSetupRequestService {
     if (immediate && !this.grant(request)) throw new TeamSetupError("This conversation can no longer apply team setup on its own; ask the owner", 409);
     if (confirming && !immediate && !this.options.store.messagesFor(request.threadId).some((message) => message.card?.requestId === request.requestId && !message.card.answered && !message.card.dismissed)) throw new TeamSetupError("This setup card is no longer pending", 409);
     if (confirming && teamSetupRevision(chief, this.requesterScope(request)) !== request.requesterRevision) throw new TeamSetupError("The Chief's settings changed. This setup was cancelled; review a new proposal.", 409);
-    const existingTeams = new Set(this.options.teams().map(section));
-    for (const name of request.newTeams) if (existingTeams.has(name)) throw new TeamSetupError(confirming
-      ? `Team ${JSON.stringify(name)} now exists. Review a new proposal.`
-      // At proposal time no card exists yet, so the stale-card wording above reads as "a review is pending".
-      : `Team ${JSON.stringify(name)} already exists, so it can't be a new team. ${this.options.hasTeamAuthority(chief, name)
-        ? "Leave it out of newTeams and use it as an existing team." : outsideDepartmentReason(chief, { section: name })} Nothing was proposed.`, 409);
-    const allowed = (name?: string) => request.newTeams.includes(section(name)) || this.options.hasTeamAuthority(chief, name);
     const targets = new Set<string>();
     const projected = this.options.store.bots.map((bot) => ({ id: bot.id, name: bot.name, section: section(bot.section), hidden: bot.hidden, createdBy: bot.createdBy, reportsTo: bot.reportsTo }));
     for (const operation of request.operations) {
@@ -231,22 +219,15 @@ export class TeamSetupRequestService {
       }
       const fields = this.fields(operation.fields, target ?? undefined);
       if (confirming && target) this.options.validateChange?.(target, fields);
-      const destination = fields.section ?? target?.section ?? chief.section;
-      // A coordinator that is no Chief keeps each bot where it is, and puts a new one in its own group and section (ADR 0033).
-      if (!chiefLevel(chief)) {
-        if (request.newTeams.length || section(destination) !== section(target ? target.section : chief.section)) throw new TeamSetupError("A group's coordinator adds no team and moves no bot between teams.", 403);
-        if (!target && request.group?.unitId !== chief.unitId) throw new TeamSetupError("A new bot goes in your group.", 403);
-      }
-      if (!allowed(destination)) throw new TeamSetupError(outsideDepartmentReason(chief, { section: destination }), 403);
-      if (!request.newTeams.includes(section(destination)) && !existingTeams.has(section(destination))) throw new TeamSetupError("The destination team no longer exists", 409);
-      const next = { id: operation.botId, name: fields.name ?? target!.name, section: section(destination), hidden: false,
+      // A coordinator that is no Chief puts a new bot in its own group (ADR 0033).
+      if (!chiefLevel(chief) && !target && request.group?.unitId !== chief.unitId) throw new TeamSetupError("A new bot goes in your group.", 403);
+      const next = { id: operation.botId, name: fields.name ?? target!.name, section: section(target ? target.section : chief.section), hidden: false,
         createdBy: target ? target.createdBy : botOwner(chief) ?? undefined, reportsTo: target?.reportsTo };
       const at = projected.findIndex((bot) => bot.id === operation.botId);
       if (at < 0) projected.push(next); else projected[at] = next;
     }
     const creating = request.operations.filter((op) => op.action === "create").length;
     if (this.options.store.bots.length + creating > this.options.maxBots) throw new TeamSetupError("This setup exceeds the workspace bot limit", 409);
-    for (const name of request.newTeams) if (!request.operations.some((op) => section(op.fields.section) === name)) throw new TeamSetupError(`New team ${JSON.stringify(name)} needs a specialist in this setup`);
     for (const operation of request.operations) {
       const candidate = projected.find((bot) => bot.id === operation.botId)!;
       if (projected.some((bot) => bot.id !== candidate.id && !bot.hidden && bot.section === candidate.section && bot.name.trim().toLowerCase() === candidate.name.trim().toLowerCase())) throw new TeamSetupError(`@${candidate.name} already exists in that team`, 409);
@@ -291,7 +272,7 @@ export class TeamSetupRequestService {
           requested.soul = joined;
         }
       }
-      const fields = this.fields({ ...requested, section: requested.section ?? target?.section ?? chief.section ?? "" }, target ?? undefined);
+      const fields = this.fields(requested, target ?? undefined);
       return { action: operation.action, botId: operation.action === "create" ? newId() : operation.botId,
         ...(operation.action === "create" ? { threadId: newId() } : {}),
         fields,
@@ -302,7 +283,7 @@ export class TeamSetupRequestService {
     for (const operation of operations) if (operation.botId === chief.id) Object.assign(requesterScope, operation.fields);
     const request: TeamSetupRequest = { version: 1, requestId: newId(), botId: args.botId, threadId: args.threadId,
       reason: redactSecretsInText(parsed.data.reason), createdAt: Date.now(), requesterRevision: teamSetupRevision(chief, requesterScope),
-      newTeams: [...new Set(parsed.data.newTeams)], operations, ...(args.group ? { group: args.group } : {}) };
+      newTeams: [], operations, ...(args.group ? { group: args.group } : {}) };
     this.validate(request, false);
     return request;
   }
@@ -344,9 +325,6 @@ export class TeamSetupRequestService {
     const chief = this.chief(request.botId);
     const lines = [`Why: ${request.reason}`];
     if (request.deletion) lines.push(`Delete @${request.deletion.name} (${request.deletion.botId}).`, `Permanently removes this bot, all its conversations, memory, instructions, skills, and any computer owned only by it. ${dataCleanupOn() ? "The Data tables only it could reach are deleted too. " : ""}Generated project files and shared department computers remain. Active work or an unavailable provider can block deletion safely.`);
-    if (request.newTeams.length) {
-      lines.push(`Create departments: ${request.newTeams.map((name) => JSON.stringify(name)).join(", ")}.`);
-    }
     for (const operation of request.operations) {
       const current = this.options.store.bot(operation.botId);
       lines.push(`\n${operation.action === "create" ? "Create" : "Update"} @${operation.fields.name ?? current?.name} (${operation.action === "create" ? "new bot" : operation.botId})`);
@@ -366,9 +344,8 @@ export class TeamSetupRequestService {
           const list = (names?: string[] | null) => names == null ? "every enabled server" : names.length ? names.join(", ") : "none";
           lines.push(`MCP servers it can use: ${current ? `${list(current.mcpServers)} → ` : ""}${list(value as string[])}`);
         } else {
-          const before = current ? (key === "section" ? current.section || "General" : String(current[key as keyof BotRecord] ?? "")) : undefined;
-          const after = key === "section" ? (value as string) || "General" : String(value);
-          lines.push(`${FIELD_LABELS[key] ?? key}: ${current ? `"${before}" → ` : ""}"${after}"`);
+          const before = current ? String(current[key as keyof BotRecord] ?? "") : undefined;
+          lines.push(`${FIELD_LABELS[key] ?? key}: ${current ? `"${before}" → ` : ""}"${String(value)}"`);
         }
       }
     }
@@ -464,7 +441,7 @@ export class TeamSetupRequestService {
       if (!bot) continue;
       const fields: Record<string, unknown> = {};
       for (const key of Object.keys(operation.fields) as Array<keyof TeamSetupFields>) {
-        if (key !== "cwd" && key !== "chiefOfStaff") fields[key] = key === "section" ? section(bot.section) : structuredClone(bot[key]) ?? "";
+        if (key !== "cwd" && key !== "chiefOfStaff") fields[key] = structuredClone(bot[key]) ?? "";
       }
       before.push({ botId: bot.id, fields });
     }

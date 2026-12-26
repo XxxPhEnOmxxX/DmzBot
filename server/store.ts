@@ -6,7 +6,7 @@ import { commitRegistryChange, deferrablePatch, keptRevocation, saveRegistryFor,
 import { rosterOrEmpty } from "./registry-stop.ts";
 import { parseToolScope, toolScopeWidens } from "../shared/tool-scope.ts"; import { grantScopedApps } from "../shared/connector-scopes.ts"; import { dropRetiredApps } from "./retired-apps.ts";
 import { reorderInPlace } from "../shared/bot-order.ts"; import { trimOutboundPolicy } from "../shared/outbound.ts";
-import { botOwner, ownerEmail } from "../shared/bot-owner.ts"; import { chiefLevel } from "./chief-level.ts"; import { reshowWhenMoved } from "../shared/default-bot.ts";
+import { botOwner, ownerEmail } from "../shared/bot-owner.ts";  import { reshowWhenMoved } from "../shared/default-bot.ts";
 import { ensureSections, readSections, changeEmptySection, reorderSectionNames, SECTION_CONTEXTS_FILE } from "./section-context.ts";
 import { removeBotFolder, soulFile, soulHash, writeSoulMirror } from "./bot-folder.ts"; import { ACTIVITY_BUSY, RoomActivities } from "./room-activities.ts";
 import type { BotProfilePatch } from "./bot-profile.ts";
@@ -1279,8 +1279,6 @@ export class Store {
     const chief = this.bot(request.botId);
     if (!chief) throw new Error("The requesting Chief no longer exists");
     if (chief.lastTeamSetupReceipt?.requestId === request.requestId) return chief.lastTeamSetupReceipt.result;
-    if (request.newTeams.some((name) => !name || name.trim() !== name || name.length > 60) ||
-        (request.newTeams.length && !chiefLevel(chief))) throw new Error("Invalid reviewed team scope");
     const nextBots = [...this.bots];
     const changed: BotRecord[] = [];
     for (const operation of request.operations) {
@@ -1292,7 +1290,7 @@ export class Store {
         const modelSelection = this.newBotSelection(operation.fields.modelSelection);
         next = { id: operation.botId, threadId: operation.threadId, name: operation.fields.name,
           title: "", description: "", soul: "", notifications: true, color: rotationColor(nextBots.length), avatarId: pickAvatarId(nextBots), unread: false,
-          resumeCursors: {}, createdAt, ...operation.fields, modelSelection,
+          resumeCursors: {}, createdAt, section: chief.section, ...operation.fields, modelSelection,
           ...(newBotApproval ? { approvalMode: newBotApproval } : {}), autoApprove: newBotApproval === "auto", ...(request.group ? { unitId: request.group.unitId, ...(request.group.capabilityProfile ? { capabilityProfile: request.group.capabilityProfile } : {}) } : {}),
           ...sharedAsMaker(chief),
           // A Chief's new specialist reports to the Chief's own person.

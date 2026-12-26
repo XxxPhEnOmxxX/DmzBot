@@ -2749,7 +2749,7 @@ describe("soul", () => {
     }
   });
 
-  it("reviewed setup freezes legacy thread settings and persists valid team grants and its receipt on reload", () => {
+  it("reviewed setup freezes legacy thread settings and persists its receipt on reload", () => {
     const store = new Store(selection);
     const chief = store.createBot({ name: "Clive", section: "Operations" });
     const bot = store.createBot({ name: "Patch", section: "Operations" });
@@ -2775,7 +2775,6 @@ describe("soul", () => {
     expect(reloaded.bot(bot.id)?.tasks?.[0]).toMatchObject({ approvalMode: "ask", autoApprove: false, alwaysAllow: [] });
     expect(reloaded.bot(bot.id)?.tasks?.[0].modelSelection).toBeUndefined();
     expect(reloaded.projectBotForTask(bot.id, bot.threadId)?.modelSelection).toEqual({ instanceId: "codex", model: "fixture" });
-    expect(() => reloaded.applyTeamSetup({ ...request, requestId: "too-long", newTeams: ["X".repeat(61)] })).toThrow(/scope/);
   });
 
   it("reviewed deletion saves its receipt with removal before deleting any bot files", () => {
