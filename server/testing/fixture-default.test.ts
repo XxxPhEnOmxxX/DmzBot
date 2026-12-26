@@ -16,6 +16,11 @@ describe("a fixture nobody gave a mode", () => {
     expect(environment()).not.toHaveProperty("DMZ_LOOPBACK_TRUST");
   });
 
+  it("switches the mandatory sandbox off, since its bots are fakes; a test that asks for it keeps it", () => {
+    expect(environment().DMZ_BOT_BOX).toBe("0");
+    expect(verificationServerEnvironment({ DMZ_BOT_BOX: "required" }, join(tmpdir(), "dmz-fixture-default"), 9100).DMZ_BOT_BOX).toBe("required");
+  });
+
   it("is what `ui launch` starts, with or without --server-mode: there is no other", async () => {
     expect(await import("../../scripts/testing/control-dmz-ui.ts")).not.toHaveProperty("uiServerMode");
   });

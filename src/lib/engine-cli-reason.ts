@@ -18,6 +18,11 @@ const MESSAGE_KEY: Record<EngineCliReasonCode, LocaleKey> = {
   "cli-not-engine": "engineCliReason.cliNotEngine",
   "cli-test-output-limit": "engineCliReason.cliTestOutputLimit",
   "cli-test-exit-error": "engineCliReason.cliTestExitError",
+  "provider-login": "engineCliReason.providerLogin",
+  "provider-unprotected-key": "engineCliReason.providerUnprotectedKey",
+  "provider-undeclared": "engineCliReason.providerUndeclared",
+  "provider-no-key": "engineCliReason.providerNoKey",
+  "provider-key-refused": "engineCliReason.providerKeyRefused",
 };
 
 /** An engine's CLI reason in the person's language when the server sent its code, else the server's English text

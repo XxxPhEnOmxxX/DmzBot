@@ -185,6 +185,12 @@ export class ProviderRegistry {
   private readonly turnsProve: boolean;
   private readonly log: (line: string) => void;
 
+  /** Why an instance may not be chosen or run now, when something beyond its program says so (provider-refusals.ts). */
+  private refused: (instanceId: InstanceId) => ProviderSnapshot | undefined = () => undefined;
+  refuses(of: (instanceId: InstanceId) => ProviderSnapshot | undefined): void {
+    this.refused = of;
+  }
+
   constructor(
     drivers: readonly AnyProviderDriver[],
     options: { enginesBaseDir?: string; npmAvailable?: () => boolean; statusFile?: string; installStandalone?: InstallStandalone;
@@ -724,7 +730,7 @@ export class ProviderRegistry {
         }
         const inst = entry.live;
         const cli = this.cliByInstance.get(inst.instanceId);
-        const snapshot = withWslNotice(await statusOf(inst), cli);
+        const snapshot = this.refused(inst.instanceId) ?? withWslNotice(await statusOf(inst), cli);
         return {
           instanceId: inst.instanceId,
           driverKind: inst.driverKind,
