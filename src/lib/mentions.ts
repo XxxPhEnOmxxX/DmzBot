@@ -4,6 +4,7 @@ import { isMentionBoundary, isMentionNameContinuation } from "../../shared/menti
 import { personTagAt, personTagNames } from "../../shared/person-mention";
 import { everyoneTagAt } from "../../shared/everyone-mention";
 import { taggableDepartments } from "../../shared/department-mention";
+import { groupNameOf } from "@/state/group-names";
 import { blankCode } from "../../shared/skill-command";
 
 /** A name the @ list offers: a bot's, or (`person`) a teammate's on a Team Cloud. */
@@ -42,33 +43,11 @@ export function mentionChoicesForQuery<T extends { name: string }>(pool: readonl
     .map((entry) => entry.choice);
 }
 
-/** A room's departments as rows of the @ list and names to highlight. A room with one department has none: @everyone
+/** A room's departments and groups as rows of the @ list and names to highlight. A room with one department has none: @everyone
  * already reaches it. */
-export function departmentChoices(members: readonly { name: string; section?: string; hidden?: boolean }[]): Array<{ id: string; name: string; team: { count: number } }> {
-  const departments = taggableDepartments(members);
+export function departmentChoices(members: readonly { name: string; section?: string; unitId?: string; hidden?: boolean }[]): Array<{ id: string; name: string; team: { count: number } }> {
+  const departments = taggableDepartments(members, groupNameOf);
   return departments.length > 1 ? departments.map(({ name, members: bots }) => ({ id: `team:${name}`, name, team: { count: bots.length } })) : [];
-}
-
-/** Additional named departments from a Team Cloud people roster, for @Department autocomplete and highlight. */
-export function teamDepartmentChoices(
-  bots: readonly { name: string; hidden?: boolean; section?: string }[],
-  deptMembers?: Readonly<Record<string, ReadonlyArray<unknown>>>,
-  existing: readonly { name: string }[] = [],
-): Array<{ id: string; name: string; team: { count: number } }> {
-  if (!deptMembers) return [];
-  const taken = new Set([
-    ...bots.filter((bot) => !bot.hidden).map((bot) => bot.name.trim().toLowerCase()),
-    ...existing.map((entry) => entry.name.trim().toLowerCase()),
-  ]);
-  const out: Array<{ id: string; name: string; team: { count: number } }> = [];
-  for (const [rawName, people] of Object.entries(deptMembers)) {
-    const name = rawName.trim();
-    if (!name || !people.length || taken.has(name.toLowerCase())) continue;
-    taken.add(name.toLowerCase());
-    const count = bots.filter((bot) => !bot.hidden && bot.section?.trim().toLowerCase() === name.toLowerCase()).length;
-    out.push({ id: `team:${name}`, name, team: { count } });
-  }
-  return out;
 }
 
 export type MentionRowDetail =

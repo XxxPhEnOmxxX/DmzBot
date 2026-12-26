@@ -141,7 +141,6 @@ async function fixture(test: (f: any) => Promise<void>, options: { env?: NodeJS.
     const lead = await bot("Engineering lead", "Engineering");
     const qa = await bot("QA", "Engineering");
     const ops = await bot("Ops", "Engineering");
-    await api(`/api/bots/${chief.id}`, { chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true }, "PATCH");
     const plan: Record<string, any> = {};
     const save = () => writeFileSync(planPath, JSON.stringify(plan));
     save();
@@ -195,6 +194,10 @@ async function fixture(test: (f: any) => Promise<void>, options: { env?: NodeJS.
       await cli("set-model", "--bot", chief.id, "--instance", instanceId, "--model", model, "--task", thread);
     };
     const open = (path: string) => writeFileSync(path, "open");
+    // With no DmzBot and no coordinator, a failed run of the Source is nobody's to hear of, so nothing retries it.
+    const unheard = async () => {
+      for (const one of (await api("/api/bots")).bots.filter((b: any) => b.defaultBot)) await api(`/api/bots/${one.id}`, { defaultBot: null }, "PATCH");
+    };
     const restart = async (edit: (bots: any[]) => void, signal: NodeJS.Signals = "SIGTERM", extraEnv: NodeJS.ProcessEnv = {}) => {
       await waitForExit(restarted ?? session.child, { signal });
       const bots = readRegistry(dataDir).bots;
@@ -210,7 +213,7 @@ async function fixture(test: (f: any) => Promise<void>, options: { env?: NodeJS.
       }, { timeout: 20_000 }).toBe(true);
     };
     await test({ session, dataDir, cli, api, chief, lead, qa, ops, plan, save, send, wait, idle, turns, prompt, messages, nodes, root, task, handed,
-      launches, nativeSession, consumed, codexLaunches, codexCalls, codexModels, acpCalls, selectModel, setMode, delegate, gate, holdDelegation, open, thread, useModel, restart });
+      launches, nativeSession, consumed, codexLaunches, codexCalls, codexModels, acpCalls, selectModel, setMode, delegate, gate, holdDelegation, open, thread, useModel, restart, unheard });
   } finally {
     if (restarted) await waitForExit(restarted, { signal: "SIGTERM" });
     await session.close();
@@ -946,6 +949,7 @@ it("gives a replacement session an earlier round's result that its rebuild could
 }), hostTimeout(240_000));
 
 it("does not send a message again that a recovery replay carried, including one the unseen limit had deferred", () => fixture(async (f) => {
+  await f.unheard();
   await warmUp(f);
   await f.setMode("exit-early");
   const marks = Array.from({ length: 13 }, (_, i) => `DEFERRED_${String(i).padStart(2, "0")}_MARK`);
@@ -1045,6 +1049,7 @@ it("does not offer a message the person stopped before any reply again on Codex"
 }, { codex: {} }), hostTimeout(90_000));
 
 it("offers a steered message again when the turn fails before the provider used it", () => fixture(async (f) => {
+  await f.unheard();
   f.plan[f.chief.id] = { turns: [{ reply: "Noted." }, { progress: "Looking into it", gateFile: f.gate("turn"), fail: true }, { reply: "Covered" }] };
   await f.send("Warm up.");
   await f.wait();

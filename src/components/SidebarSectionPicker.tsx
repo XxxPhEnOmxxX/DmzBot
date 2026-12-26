@@ -1,16 +1,13 @@
+import { folderMarker, folderNameOf } from "@/lib/my-folders";
+import { useMyFolders } from "@/lib/use-my-folders";
 import { useEffect, useRef, useState } from "react";
 import { Check, FolderMinus } from "lucide-react";
-import { useStoreSelector } from "@/state/store-select";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useHeldMenuMotion } from "./MenuMotion";
 import { MENU_HEADING, MENU_ITEM, MENU_ITEM_SEPARATOR, MENU_SHEET } from "./menu-recipe";
-import { departmentNames } from "./bot-sections";
 
-const EMPTY_SECTIONS: string[] = [];
-const sameSectionNames = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
-
-/** "Move to context": the sidebar sections in use, a field for a new one, and "remove from context". */
+/** "Move to folder": the person's folders, a field for a new one, and taking the item out of its folder. */
 export function SectionPicker({
   current,
   anchor,
@@ -25,10 +22,7 @@ export function SectionPicker({
   const [name, setName] = useState("");
   const motion = useHeldMenuMotion(anchor);
   const shown = motion.value;
-  const sections = useStoreSelector(
-    (state) => (shown ? departmentNames(state) : EMPTY_SECTIONS),
-    sameSectionNames,
-  );
+  const folders = useMyFolders().map((folder) => folderMarker(folder.name));
   const heldCurrent = useRef(current);
   if (anchor) heldCurrent.current = current;
   const trimmed = name.trim();
@@ -67,11 +61,11 @@ export function SectionPicker({
       className={cn("fixed z-40 w-[236px] overflow-hidden", MENU_SHEET, motion.className)} {...motion.exitProps}
     >
       <div className={MENU_HEADING}>
-        {t("sidebar.section.moveToContext")}
+        {t("sidebar.folders.moveTo")}
       </div>
-      {sections.length > 0 && (
+      {folders.length > 0 && (
         <div className="flex flex-col gap-1">
-          {sections.map((section) => (
+          {folders.map((section) => (
             <button
               key={section}
               onClick={() => assign(section)}
@@ -80,7 +74,7 @@ export function SectionPicker({
                 section === sectionCurrent ? "bg-menu-active text-ink" : "text-ink hover:bg-menu-hover",
               )}
             >
-              <span className="truncate">{section}</span>
+              <span className="truncate">{folderNameOf(section)}</span>
               {section === sectionCurrent && <Check size={14} className="shrink-0 text-accent" />}
             </button>
           ))}
@@ -91,7 +85,7 @@ export function SectionPicker({
         onSubmit={(e) => {
           e.preventDefault();
           if (!trimmed || trimmed.length > 60) return;
-          assign(trimmed);
+          assign(folderMarker(trimmed));
         }}
       >
         <input
@@ -99,8 +93,8 @@ export function SectionPicker({
           maxLength={60}
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder={t("sidebar.section.newContext")}
-          aria-label={t("sidebar.section.newContextAria")}
+          placeholder={t("sidebar.folders.new")}
+          aria-label={t("sidebar.folders.newAria")}
           className="w-full rounded-md bg-ink/[0.05] px-2 py-1.5 text-[13px] text-ink placeholder:text-ink-tertiary focus:outline-none"
         />
         <button
@@ -111,7 +105,7 @@ export function SectionPicker({
           {t("common.add")}
         </button>
       </form>
-      {sectionCurrent && (
+      {folderNameOf(sectionCurrent ?? "") !== null && (
         <>
           <div role="separator" className={MENU_ITEM_SEPARATOR} />
           <button
@@ -119,7 +113,7 @@ export function SectionPicker({
             className={cn(MENU_ITEM, "text-danger hover:bg-menu-hover")}
           >
             <FolderMinus size={16} />
-            {t("sidebar.section.removeFromContext")}
+            {t("sidebar.folders.remove")}
           </button>
         </>
       )}

@@ -35,6 +35,7 @@ import { delimiter, isAbsolute, join, resolve } from "node:path";
 
 import { DATA_DIR, stripWorkspaceCredentialEnv } from "../config.ts";
 import { writeFileAtomic } from "../atomic.ts";
+import { engineAccountDir } from "../engine-accounts.ts";
 import { ANTIGRAVITY_CLI_TOOL_BUDGET } from "../tool-list-budget.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
 import { BOX_SSH_CONNECTION } from "../bot-box/env.ts";
@@ -199,8 +200,9 @@ export function authorizationUrlFromLine(line: string): string | null {
 
 export const ANTIGRAVITY_SSH_CONNECTION = BOX_SSH_CONNECTION;
 
+/** An engine's own folder, which a bot's box mounts: apart from the server's records under providers/ (engine-accounts.ts). */
 export function antigravityProfileDirectory(instanceId: string, baseDir = DATA_DIR): string {
-  return join(baseDir, "providers", "antigravity", createHash("sha256").update(instanceId).digest("hex"));
+  return engineAccountDir(baseDir, "antigravity", createHash("sha256").update(instanceId).digest("hex"));
 }
 
 /** A removed account's Google sign-in goes with its profile, so no refresh token outlives the account. Best effort:

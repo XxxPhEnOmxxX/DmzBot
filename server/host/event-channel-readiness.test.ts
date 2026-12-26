@@ -60,7 +60,7 @@ describe("what a channel lacks to be turned on", () => {
       const one = polling(app);
       one.channel.slots.reader = { bots: ["a", "b"] };
       for (const to of ["on", "watching"] as const) expect(one.check(to), to).toEqual([{ code: "slot-group", slot: "reader" }]);
-      one.channel.slots.reader = { team: "t" };
+      one.channel.slots.reader = { unit: "t" };
       expect(one.check()).toEqual([{ code: "slot-group", slot: "reader" }]);
     });
 
@@ -90,9 +90,9 @@ describe("what a channel lacks to be turned on", () => {
 
   it("is somebody in each slot the flow names", () => {
     const one = world();
-    one.channel.slots = { "north-team": { bots: ["a", "b"] }, unused: { team: "nobody" } };
+    one.channel.slots = { "north-team": { bots: ["a", "b"] }, unused: { unit: "nobody" } };
     expect(one.check()).toEqual([{ code: "slot-empty", slot: "south-team" }]);
-    one.channel.slots = { "north-team": { team: "nobody" }, "south-team": { bots: [] } };
+    one.channel.slots = { "north-team": { unit: "nobody" }, "south-team": { bots: [] } };
     expect(one.check()).toEqual([{ code: "slot-empty", slot: "north-team" }, { code: "slot-empty", slot: "south-team" }]);
   });
 

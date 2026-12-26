@@ -85,6 +85,8 @@ export interface SaveBotAttachmentInput {
   attached?: () => readonly ConversationAttachment[];
   /** The largest file to open; absent, the attachment store's own limit. */
   maxBytes?: number;
+  /** Refuse a file that has another name elsewhere: what is read is only what was written in `roots`. */
+  singleLink?: boolean;
 }
 
 let nameKey: Buffer | undefined;
@@ -210,6 +212,7 @@ export async function readBotFile(input: Omit<SaveBotAttachmentInput, "name" | "
 export async function saveBotAttachment(input: SaveBotAttachmentInput): Promise<SavedBotAttachment> {
   const file = await openBotFile(input);
   try {
+    if (input.singleLink && (await file.handle.stat()).nlink !== 1) throw statusError(403, "that file is also linked from another place");
     const code = isCodeName(file.name);
     const mime = code ? CODE_MIME : mimeFor(file.name);
     const name = displayNameFor(input.name, file.name);

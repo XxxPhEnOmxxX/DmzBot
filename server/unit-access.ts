@@ -13,9 +13,13 @@ export interface UnitAccessSource {
   read(): {
     units: ReadonlyMap<string, { parentId: string | null; defaultLevel: "view" | "chat"; archived: boolean; name?: string }>;
     people: ReadonlyMap<string, ReadonlyMap<string, "member" | "responsible">>;
+    /** Group id to the id of its coordinator. */
+    coordinators?: ReadonlyMap<string, string>;
   };
   /** The ids of the active people. */
   active(): ReadonlySet<string>;
+  /** The name the person chose; a prompt never carries one made from their address. */
+  name?(personId: string): string | null;
 }
 
 type Levels = Map<string, BotAccessLevel>;
@@ -28,6 +32,14 @@ let built: { structure: object; active: ReadonlySet<string>; byBot: Map<string, 
 export function configureUnitAccess(next: UnitAccessSource | null): void {
   source = next;
   built = null;
+}
+
+/** The structure as it is now; null before the server set it. */
+export const unitStructure = () => source?.read() ?? null;
+
+/** Whether this bot is the coordinator of the group it is in. */
+export function coordinatesGroup(bot: { id?: string; unitId?: string; hidden?: boolean }): boolean {
+  return !bot.hidden && Boolean(bot.unitId) && source?.read().coordinators?.get(bot.unitId!) === bot.id;
 }
 
 /** The name of a group that is there now; null otherwise. */
@@ -82,4 +94,14 @@ export function unitReaders(unitId: string): string[] {
     }
   }
   return [...readers];
+}
+
+/** The group's own active people by name, for the prompt: those above who answer for it are not listed. */
+export function unitMembers(unitId: string): { name: string; responsible: boolean }[] {
+  if (!source || unitName(unitId) === null) return [];
+  const active = source.active();
+  return [...(source.read().people.get(unitId) ?? [])].flatMap(([personId, role]) => {
+    const name = active.has(personId) ? source!.name?.(personId)?.trim() : "";
+    return name ? [{ name, responsible: role === "responsible" }] : [];
+  }).sort((a, b) => a.name.localeCompare(b.name));
 }

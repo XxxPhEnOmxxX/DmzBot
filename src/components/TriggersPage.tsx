@@ -8,7 +8,6 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { isRoutineProblemRun } from "@/lib/routines";
 import { saveWebhookCredential, webhookCredentialStore } from "@/lib/webhook-credentials";
-import { botInDepartment, filterableDepartments, GENERAL_DEPARTMENT } from "@/lib/department-filter";
 import type { ChannelTarget, ChannelView } from "../../shared/event-channel-view";
 import { channelWho } from "@/lib/event-channels";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -19,6 +18,7 @@ import { useBotsApartFromTurns } from "@/state/apart-from-turns";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useAppTriggers } from "@/lib/app-triggers";
 import { useMinuteTick } from "@/lib/minute-tick";
+import { groupNameOf, useGroupNames } from "@/state/group-names";
 import { AppEventEditor } from "./automations/AppEventEditor";
 import { type AutomationActions, SET_ALL_BUSY, useAllAutomationActions } from "./automations/app-actions";
 import { AutomationPanel } from "./automations/AutomationPanel";
@@ -34,6 +34,9 @@ import { ChannelsSection } from "./event-channels/ChannelsSection";
 import { ExternalAgentsMine } from "./mandate/ExternalAgentsMine";
 import { RoutineEditor } from "./RoutineCalendarPage";
 import { Select } from "./Select";
+import { GroupFilterSelect } from "./GroupFilterSelect";
+import { useGroupFilter } from "@/lib/use-group-filter";
+import { NO_GROUP } from "@/lib/group-filter";
 import { Switch } from "./SettingsPrimitives";
 import { TOOL_PAGE_TITLE, ToolPage, ToolPageActions, ToolPageHeader } from "./ToolPageShell";
 import { UndoToast, useUndoToast } from "./UndoToast";
@@ -58,7 +61,6 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const view = focus?.view === "calendar" ? "calendar" : "list";
   const [openId, setOpenId] = useState<string | null>(focus?.section !== "logs" ? focus?.routineId ?? null : null);
   const [botFilter, setBotFilter] = useState(focus?.botId ?? "all");
-  const [department, setDepartment] = useState("all");
   const [search, setSearch] = useState("");
   const [newText, setNewText] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ kind: SetUpKind; id?: string; botId?: string } | null>(null);
@@ -68,7 +70,8 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const botName = (botId: string) => bots.find((bot) => bot.id === botId)?.name ?? t("routines.unavailableBot");
   // A bot of the channel this person does not see is there all the same: "unavailable" would be wrong.
   const channelBotName = (id: string) => bots.find((bot) => bot.id === id)?.name ?? t("eventChannels.edit.otherBot");
-  const botDepartment = (botId: string) => bots.find((bot) => bot.id === botId)?.section?.trim() || undefined;
+  useGroupNames(bots);
+  const botGroup = (botId: string) => groupNameOf(bots.find((bot) => bot.id === botId) ?? {});
 
   useEffect(() => {
     setBotFilter(focus?.botId ?? "all");
@@ -79,16 +82,13 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
 
   const all = useMemo(() => automationsFrom({ routines: state.routines, webhooks: state.webhooks, appTriggers: appTriggers.triggers, runs: state.routineRuns, bots }),
     [state.routines, state.webhooks, appTriggers.triggers, state.routineRuns, bots]);
-  const departments = filterableDepartments(bots, [...new Set([...(state.sections ?? []), ...bots.flatMap((bot) => bot.section ? [bot.section] : [])])]);
-  const showDepartments = departments.names.length + (departments.hasGeneral ? 1 : 0) > 1;
-  const activeDepartment = department === "all" || (department === GENERAL_DEPARTMENT ? departments.hasGeneral : departments.names.includes(department)) ? department : "all";
+  const group = useGroupFilter(bots), inGroup = (botId: string) => !group.within || group.within(botId);
   useEffect(() => {
-    if (activeDepartment === department) return;
-    setDepartment("all");
+    if (!group.gone) return;
+    group.choose("all");
     setBotFilter("all");
-  }, [activeDepartment, department]);
-  const inDepartment = (botId: string) => botInDepartment(bots.find((bot) => bot.id === botId), activeDepartment);
-  const departmentBots = visibleBots.filter((bot) => botInDepartment(bot, activeDepartment));
+  }, [group.gone, group.choose]);
+  const shownBots = visibleBots.filter((bot) => inGroup(bot.id));
   const showFilter = all.length >= FILTER_FROM && new Set(all.map((automation) => automation.botId)).size > 1;
   const showSearch = all.length >= FILTER_FROM;
   const query = showSearch ? search.trim() : "";
@@ -98,14 +98,14 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const needsMe = all.filter((automation) => (waiting[automation.id]?.mine ?? 0) > 0 || Boolean(runAwaitingAnswer(automation.runs)));
   const [onlyMine, setOnlyMine] = useState(false);
   const needing = onlyMine && needsMe.length ? new Set(needsMe.map((automation) => automation.id)) : null;
-  const listed = orderAutomations(all.filter((automation) => (!needing || needing.has(automation.id)) && inDepartment(automation.botId) && (!showFilter || botFilter === "all" || automation.botId === botFilter)
+  const listed = orderAutomations(all.filter((automation) => (!needing || needing.has(automation.id)) && inGroup(automation.botId) && (!showFilter || botFilter === "all" || automation.botId === botFilter)
     && matchesSearch(query, automation.name, sentenceOf(automation), botName(automation.botId))));
   const emptyShown = view === "list" && listed.length === 0 && !query && !state.routinesUnreadable && (all.length > 0 || (state.routinesLoadState !== "loading" && state.hydrated));
   const groups = groupByBot(listed, botName);
   const open = all.find((automation) => automation.id === openId) ?? null;
   const entry = useEventChannels(view === "list"), advanced = useAdvancedMode();
-  const wakes = (channel: ChannelView, chosen: (botId: string) => boolean) => channel.slots.some(({ bots: ids, name }) => ids?.some(chosen) || (name !== undefined && visibleBots.some((bot) => bot.section?.trim() === name && chosen(bot.id))));
-  const channels = entry.channels.filter((channel) => (activeDepartment === "all" || wakes(channel, inDepartment)) && (!showFilter || botFilter === "all" || wakes(channel, (id) => id === botFilter))
+  const wakes = (channel: ChannelView, chosen: (botId: string) => boolean) => channel.slots.some(({ bots: ids, unit }) => ids?.some(chosen) || (unit !== undefined && visibleBots.some((bot) => bot.unitId === unit && chosen(bot.id))));
+  const channels = entry.channels.filter((channel) => (!group.within || wakes(channel, group.within)) && (!showFilter || botFilter === "all" || wakes(channel, (id) => id === botFilter))
     && matchesSearch(query, channel.name, channelWho(channel, channelBotName), ""));
   const openChannel = view === "list" ? entry.channels.find(({ id }) => id === openId) ?? null : null;
   const mayCreate = useCan("webhooks.create") === true, [flow, setFlow] = useState<{ channel: string | null; created?: boolean; testing?: boolean } | null>(null);
@@ -118,14 +118,14 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
     catch { setOpenId(id); setAsked({ id, to }); }
     await entry.reload();
   };
-  const setAll = usePauseAll(view === "list" ? listed : [], all, JSON.stringify([activeDepartment, showFilter ? botFilter : "all", query]), actions);
+  const setAll = usePauseAll(view === "list" ? listed : [], all, JSON.stringify([group.value, showFilter ? botFilter : "all", query]), actions);
 
   const editRoutine = editing?.kind === "schedule" ? state.routines.find((routine) => routine.id === editing.id) : undefined;
   const editWebhook = editing?.kind === "webhook" ? state.webhooks.find((webhook) => webhook.id === editing.id) : undefined;
   const editApp = editing?.kind === "app" ? appTriggers.triggers.find((trigger) => trigger.id === editing.id) : undefined;
 
   if (flow) return (
-    <FlowEditor key={flow.channel ?? "new"} channel={flow.channel} created={flow.created} testing={flow.testing} bots={visibleBots.map(({ id, name, defaultBot }) => ({ id, name, ...(defaultBot?.person ? { personal: true } : {}) }))} teams={entry.departments.filter(({ name }) => visibleBots.some((bot) => bot.section?.trim() === name))} groups={entry.groups} onClose={() => setFlow(null)}
+    <FlowEditor key={flow.channel ?? "new"} channel={flow.channel} created={flow.created} testing={flow.testing} bots={visibleBots.map(({ id, name, defaultBot }) => ({ id, name, ...(defaultBot?.person ? { personal: true } : {}) }))} groups={entry.groups} onClose={() => setFlow(null)}
       onSaved={({ id }, testing) => { setOpenId(id); if (flow.channel === null) setFlow({ channel: id, created: true, testing }); void entry.reload(); }} />
   );
   return (
@@ -133,17 +133,11 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
       <ToolPageHeader backLabel={t("automations.back")} onBack={onBack} backRef={backButtonRef} besideSidebar={view === "list"}>
           <h1 data-tour="automations-page" className={TOOL_PAGE_TITLE}>{t("automations.title")}</h1>
           <ToolPageActions>
-            {showDepartments && (
-              <Select size="sm" aria-label={t("automations.allDepartments")} value={activeDepartment} onChange={(event) => { setDepartment(event.target.value); setBotFilter("all"); }} className="max-w-[180px]">
-                <option value="all">{t("automations.allDepartments")}</option>
-                {departments.names.map((name) => <option key={name} value={name}>{name}</option>)}
-                {departments.hasGeneral && <option value={GENERAL_DEPARTMENT}>{t("automations.generalDepartment")}</option>}
-              </Select>
-            )}
+            <GroupFilterSelect options={group.options} value={group.value} label={t("automations.allGroups")} className="max-w-[180px]" onChange={(value) => { group.choose(value); setBotFilter("all"); }} />
             {showFilter && view === "list" && (
               <Select size="sm" aria-label={t("automations.allBots")} value={botFilter} onChange={(event) => setBotFilter(event.target.value)} className="max-w-[180px]">
                 <option value="all">{t("automations.allBots")}</option>
-                {departmentBots.map((bot) => <option key={bot.id} value={bot.id}>{bot.name}</option>)}
+                {shownBots.map((bot) => <option key={bot.id} value={bot.id}>{bot.name}</option>)}
               </Select>
             )}
             {view === "list" && needsMe.length > 0 && (
@@ -170,7 +164,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
       </ToolPageHeader>
 
       <div className="relative flex min-h-0 flex-1">
-        {view === "calendar" ? <AutomationsCalendar botFilter={botFilter} department={activeDepartment} selectedAutomationId={openId} onOpenAutomation={setOpenId} onOpenRoom={onOpenRoom} /> : (
+        {view === "calendar" ? <AutomationsCalendar botFilter={botFilter} within={group.within} selectedAutomationId={openId} onOpenAutomation={setOpenId} onOpenRoom={onOpenRoom} /> : (
           <div className="min-h-0 flex-1 overflow-y-auto">
             <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
               <LimitWarnings botFilter={showFilter ? botFilter : "all"} />
@@ -185,9 +179,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
               ) : listed.length === 0 && !query ? (
                 <section data-automations-filter-empty aria-label={t("automations.empty.title")} className="rounded-2xl border border-dashed border-hairline/60 px-6 py-12 text-center">
                   <p className="text-[14px] font-medium text-ink">
-                    {activeDepartment !== "all" && activeDepartment !== GENERAL_DEPARTMENT
-                      ? t("automations.departmentEmpty", { department: activeDepartment })
-                      : t("automations.filterEmpty")}
+                    {group.label && group.value !== NO_GROUP ? t("automations.groupEmpty", { group: group.label }) : t("automations.filterEmpty")}
                   </p>
                   <button type="button" onClick={() => setNewText("")} className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110"><Plus size={15} />{t("automations.new")}</button>
                 </section>
@@ -208,14 +200,14 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
                     const name = automation.name.trim();
                     const unseenProblem = automation.runs.find((run) => isRoutineProblemRun(run) && !run.seenAt);
                     const problemLine = unseenProblem && runLine(unseenProblem);
-                    const dept = activeDepartment === "all" ? botDepartment(automation.botId) : undefined;
+                    const group = botGroup(automation.botId);
                     return (
                       <li key={automation.id} data-automation={automation.id} data-automation-status={status.state} className={cn("relative flex items-start gap-3 px-4 py-3.5", openId === automation.id && "bg-raised/60")}>
                         <StatusMark status={status} className="mt-[5px]" />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <button type="button" onClick={() => setOpenId(automation.id)} className="block text-left text-[15px] font-medium leading-snug text-ink after:absolute after:inset-0 hover:text-accent-text">{name || sentenceOf(automation)}</button>
-                            {dept && <span data-automation-department={dept} className="ui-chip border border-hairline text-ink-secondary">{dept}</span>}
+                            {group && <span data-automation-bot-group={group} className="ui-chip border border-hairline text-ink-secondary">{group}</span>}
                           </div>
                           {name && <div className="mt-0.5 text-[13px] text-ink">{sentenceOf(automation)}</div>}
                           {status.state === "needs-you"
@@ -258,7 +250,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
       </div>
 
       {newText !== null && (
-        <NewAutomation initialText={newText} preferredBotId={activeDepartment !== "all" ? departmentBots[0]?.id : undefined} onClose={() => setNewText(null)} onSetUpYourself={(kind, botId) => { setNewText(null); setEditing({ kind, botId }); }} />
+        <NewAutomation initialText={newText} preferredBotId={group.within ? shownBots[0]?.id : undefined} onClose={() => setNewText(null)} onSetUpYourself={(kind, botId) => { setNewText(null); setEditing({ kind, botId }); }} />
       )}
       {editing?.kind === "schedule" && (editRoutine || !editing.id) && <RoutineEditor routine={editRoutine} bots={schedulableBots(editorBots, null, editRoutine?.botId)} initialBotId={editing.botId} plain onClose={() => setEditing(null)} />}
       {editing?.kind === "webhook" && (editWebhook || !editing.id) && (

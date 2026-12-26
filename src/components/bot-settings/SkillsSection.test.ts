@@ -34,3 +34,12 @@ describe("an imported skill's switch", () => {
     expect(skillSwitchOn(imported({ enabled: false, listed: false }))).toBe(false);
   });
 });
+
+// A group gives the skill to all its bots: switching it off on one bot opts that bot out, never the whole library.
+describe("a skill the bot's group gives it", () => {
+  it("is told apart from one assigned to the bot", async () => {
+    const { fromGroup } = await import("./SkillsSection");
+    expect(fromGroup(imported({ origin: "library", via: "group" }))).toBe(true);
+    expect(fromGroup(imported({ origin: "library", via: "assigned" }))).toBe(false);
+  });
+});

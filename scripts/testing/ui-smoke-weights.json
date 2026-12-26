@@ -29,7 +29,6 @@
   "scripts/testing/routine-run-feedback-ui.e2e.test.ts": 18,
   "scripts/testing/sidebar-attention-ui.e2e.test.ts": 19,
   "scripts/testing/slack-management-ui.e2e.test.ts": 38,
-  "scripts/testing/team-access-ui.e2e.test.ts": 23,
   "scripts/testing/team-canvas-ui.e2e.test.ts": 31,
   "scripts/testing/team-computers-ui.e2e.test.ts": 27,
   "scripts/testing/team-lifecycle-ui.e2e.test.ts": 49,

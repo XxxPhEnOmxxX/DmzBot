@@ -1,10 +1,10 @@
 import { AtSign, CheckCircle2, CircleAlert, UserCheck } from "lucide-react";
+import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
 import type { MyWorkItem, MyWorkReason } from "@/lib/team-work-queue";
 import { AttentionFace, isOpenThread, type AttentionThread, type BotFace, type OpenThread } from "../SidebarBotActivity";
-import { Select } from "../Select";
 
 const REASON_META: Record<
   MyWorkReason,
@@ -23,43 +23,28 @@ export function MyWorkList({
   faces,
   now,
   current,
-  departments,
-  departmentFilter,
-  onDepartmentChange,
+  groupPicker,
   onOpen,
 }: {
   items: readonly MyWorkItem[];
   faces: readonly BotFace[];
   now: number;
   current?: OpenThread;
-  departments: readonly string[];
-  departmentFilter: string;
-  onDepartmentChange: (next: string) => void;
+  groupPicker?: ReactNode;
   onOpen: (entry: AttentionThread) => void;
 }) {
-  const activeDept = departmentFilter === "all" || departments.includes(departmentFilter) ? departmentFilter : "all";
-  const visible = activeDept === "all" ? items : items.filter((item) => item.department === activeDept);
 
   return (
     <div data-inbox-my-work className="flex min-h-0 flex-1 flex-col px-1.5 pb-1.5">
-      {departments.length > 1 && (
-        <div className="mb-1.5 px-[7px]">
-          <Select variant="quiet" size="sm" className="w-full" data-my-work-dept-filter aria-label={t("inbox.myWork.departments")}
-            value={activeDept} onChange={(event) => onDepartmentChange(event.target.value)}>
-            <option value="all">{t("automations.allDepartments")}</option>
-            {departments.map((dept) => <option key={dept} value={dept}>{dept}</option>)}
-          </Select>
-        </div>
-      )}
-
-      {visible.length === 0 ? (
+      {groupPicker && <div className="mb-1.5 px-[7px] empty:hidden">{groupPicker}</div>}
+      {items.length === 0 ? (
         <div data-my-work-empty className="flex flex-col items-center gap-3 px-4 py-10 text-center">
           <CheckCircle2 size={22} aria-hidden="true" className="text-ink-tertiary" />
           <p className="text-[14px] font-medium text-ink">{t("inbox.myWork.empty")}</p>
         </div>
       ) : (
         <ul aria-label={t("inbox.myWork.tab")} className="flex flex-col">
-          {visible.map((item) => {
+          {items.map((item) => {
             const { labelKey, Icon } = REASON_META[item.reason];
             const when = item.updatedAt > 0 ? relativeTime(item.updatedAt, now) : "";
             const active = isOpenThread(item.entry, current);

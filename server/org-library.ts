@@ -19,12 +19,12 @@ import {
   type PackageImportDeps,
   type PackageImportResult,
 } from "./package-import.ts";
-import { pair, partHash, sha256Hex, type PartPair, type TeamPart } from "./package-parts.ts";
+import { pair, partHash, sha256Hex } from "./package-parts.ts";
 import { storedPresetObject, type StoredPreset } from "./presets.ts";
 import { applyUpdates, handleWithdrawn, type ReleaseContext } from "./org-library-releases.ts";
 import type { RoutineManager } from "./routines.ts";
 import type { SkillListing, SkillPackageStamp } from "./skills.ts";
-import { sectionKey, type InstalledPackageMetadata, type Store, type StoreChange } from "./store.ts";
+import type { InstalledPackageMetadata, Store, StoreChange } from "./store.ts";
 import {
   PACKAGE_MAX_BYTES,
   PACKAGE_VERSION,
@@ -152,7 +152,6 @@ export interface OrgLibraryStateMessage {
 }
 
 
-const partPair = z.object({ r: z.string().regex(HEX64), w: z.string().regex(HEX64) });
 const installSchema = z.object({
   packageId: z.string().regex(UUID),
   ref: z.string().regex(REF),
@@ -162,8 +161,6 @@ const installSchema = z.object({
   status: z.enum(["installed", "withdrawn", "removed"]),
   kind: z.enum(["team", "library"]).default("team"),
   name: z.string().max(100).default(""),
-  section: z.string().max(60),
-  team: z.object({ parts: z.object({ name: partPair.optional(), brief: partPair.optional(), leader: partPair.optional() }) }),
   bots: z.record(z.string(), z.string()),
   rooms: z.record(z.string(), z.string()),
   routines: z.record(z.string(), z.string()),
@@ -185,7 +182,7 @@ const addingSchema = z.object({
   release: z.string().regex(SEMVER),
   sha256: z.string().regex(HEX64),
   startedAt: count,
-  expect: z.object({ bots: partKeys, rooms: partKeys, routines: partKeys, leader: z.string().min(1).max(64).nullable() }),
+  expect: z.object({ bots: partKeys, rooms: partKeys, routines: partKeys }),
 });
 export type OrgPendingAdd = z.output<typeof addingSchema>;
 
@@ -214,7 +211,6 @@ interface LiveRecords {
   rooms: Record<string, string>;
   routines: Record<string, string>;
   skills: number;
-  sections: string[];
   meta?: InstalledPackageMetadata;
 }
 
@@ -253,8 +249,6 @@ export interface OrgLibraryDeps {
     read?(botId: string, name: string): string | null;
     remove?(botId: string, name: string): { removed: true } | { error: string };
   };
-  /** A team's brief, by its section; without it an update leaves the brief as it is. */
-  sections?: { read(section: string): string; write(section: string, text: string): void };
   postState?: (message: OrgLibraryStateMessage) => void;
   now?: () => number;
   presets?: { list(): StoredPreset[] };
@@ -415,7 +409,7 @@ export class OrgLibrary {
     const entry = (installId: string) => {
       let value = found.get(installId);
       if (!value) {
-        value = { bots: {}, rooms: {}, routines: {}, skills: 0, sections: [] };
+        value = { bots: {}, rooms: {}, routines: {}, skills: 0 };
         found.set(installId, value);
       }
       return value;
@@ -425,7 +419,6 @@ export class OrgLibrary {
       if (stamp?.source === "org" && stamp.installId && INSTALL_ID.test(stamp.installId) && stamp.agentKey) {
         const value = entry(stamp.installId);
         value.bots[stamp.agentKey] = bot.id;
-        value.sections.push(sectionKey(bot.section));
         value.meta ??= stamp;
       }
       if (stamp?.presetKey) continue;
@@ -476,12 +469,11 @@ export class OrgLibrary {
         bots: live!.bots,
         rooms: live!.rooms,
         routines: live!.routines,
-        section: mostCommon(live!.sections) ?? install.section,
         status: install.status === "removed" ? "installed" as const : install.status,
       };
       const noted = noteRemovedParts(install, next);
-      if (noted || JSON.stringify([install.bots, install.rooms, install.routines, install.section, install.status]) !==
-          JSON.stringify([next.bots, next.rooms, next.routines, next.section, next.status])) {
+      if (noted || JSON.stringify([install.bots, install.rooms, install.routines, install.status]) !==
+          JSON.stringify([next.bots, next.rooms, next.routines, next.status])) {
         Object.assign(install, next, { updatedAt: now });
         changed = true;
       }
@@ -502,8 +494,6 @@ export class OrgLibrary {
         status: "installed",
         kind: entry.kind,
         name: meta?.name ?? entry.name,
-        section: mostCommon(live.sections) ?? "",
-        team: { parts: {} },
         bots: live.bots,
         rooms: live.rooms,
         routines: live.routines,
@@ -536,7 +526,7 @@ export class OrgLibrary {
           publisher: row.publisher ?? { organizationId: entry.publisher.organizationId, slug, name: entry.publisher.name },
           release: row.release,
           sha256: row.sha256 ?? entry.release?.sha256,
-          status: "installed", kind: "library", name: entry.name, section: "", team: { parts: {} },
+          status: "installed", kind: "library", name: entry.name,
           bots: {}, rooms: {}, routines: {}, connections: {}, presets: {}, removedLocally: [], addedAt: now, updatedAt: now,
         });
         if (!adopted.success) continue;
@@ -561,8 +551,7 @@ export class OrgLibrary {
         const previous = this.state.installs[installId];
         this.state.installs[installId] = {
           packageId: add.packageId, ref: add.ref, publisher: { ...add.publisher }, release: add.release, sha256: add.sha256,
-          status: "installed", kind: "team", name: add.name, section: mostCommon(live.sections) ?? "",
-          team: { parts: {} }, bots: live.bots, rooms: live.rooms, routines: live.routines, connections: {}, presets: {},
+          status: "installed", kind: "team", name: add.name, bots: live.bots, rooms: live.rooms, routines: live.routines, connections: {}, presets: {},
           removedLocally: [], addedAt: previous?.addedAt ?? add.startedAt, updatedAt: now,
         };
       } else {
@@ -578,8 +567,7 @@ export class OrgLibrary {
     const { store } = this.deps;
     return add.expect.bots.every((key) => Boolean(live.bots[key] && store.bot(live.bots[key]!)?.packageBase)) &&
       add.expect.rooms.every((key) => Boolean(live.rooms[key])) &&
-      add.expect.routines.every((key) => Boolean(live.routines[key])) &&
-      (add.expect.leader === null || store.bot(live.bots[add.expect.leader] ?? "")?.chiefOfStaff === true);
+      add.expect.routines.every((key) => Boolean(live.routines[key]));
   }
 
   private discardPartial(installId: string, live: LiveRecords): void {
@@ -588,13 +576,8 @@ export class OrgLibrary {
     for (const routine of routines.listRoutines()) {
       if (botIds.has(routine.botId)) routines.remove(routine.id);
     }
-    const section = mostCommon(live.sections);
-    const groups = store.groups.filter((group) => group.installedPackage?.installId === installId ||
-      (!group.installedPackage && section !== undefined && sectionKey(group.section) === section &&
-        group.memberIds.length > 0 && group.memberIds.every((id) => botIds.has(id))));
-    for (const group of groups) store.deleteGroup(group.id);
+    for (const group of store.groups.filter((group) => group.installedPackage?.installId === installId)) store.deleteGroup(group.id);
     for (const id of botIds) store.deleteBot(id);
-    if (section && store.sections.includes(section)) store.changeEmptySection(section, null);
     console.warn(`[org-library] removed a team that was only partly added when DmzBot stopped; it can be added again from the shelf`);
   }
 
@@ -840,7 +823,6 @@ export class OrgLibrary {
           bots: pkg.agents.map((agent) => agent.key),
           rooms: (pkg.rooms ?? []).map((room) => room.key),
           routines: (pkg.routines ?? []).map((routine) => routine.key),
-          leader: pkg.team?.leader ?? null,
         },
       };
       try {
@@ -887,8 +869,6 @@ export class OrgLibrary {
       status: "installed",
       kind: index.kind,
       name: entry.name,
-      section: index.section,
-      team: { parts: index.team.parts as Partial<Record<TeamPart, PartPair>> },
       bots: index.bots,
       rooms: index.rooms,
       routines: index.routines,
@@ -958,18 +938,4 @@ export class OrgLibrary {
     if ("error" in added) return refusal(422, "skill_failed", `The skill could not be added: ${added.error}`);
     return { ok: true, status: 201, value: added };
   }
-}
-
-function mostCommon(values: string[]): string | undefined {
-  const counts = new Map<string, number>();
-  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
-  let best: string | undefined;
-  let bestCount = 0;
-  for (const [value, total] of counts) {
-    if (total > bestCount) {
-      best = value;
-      bestCount = total;
-    }
-  }
-  return best;
 }

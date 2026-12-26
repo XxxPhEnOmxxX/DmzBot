@@ -16,7 +16,7 @@ const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(binary);
 if (!enabled) console.info("skipping team computers UI e2e: set DMZ_UI_E2E=1 to install the pinned browser");
 
 type Info = { ui: string; url: string; botId: string; dataDir: string; logPath: string; boatFixtureApi: string };
-type Computer = { id: string; name: string; section: string | null; state: string; problem?: string; held?: boolean };
+type Computer = { id: string; name: string; general: boolean; state: string; problem?: string; held?: boolean };
 
 (enabled ? it : it.skip)("creates and assigns a shared computer only after explicit UI actions", async () => {
   let child: ChildProcess | undefined;
@@ -56,9 +56,14 @@ type Computer = { id: string; name: string; section: string | null; state: strin
     const receipts = () => provider("GET", "/__fixture");
     const focused = () => evaluate("document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent?.trim()");
     const openMap = async () => { await evaluate(OPEN_SIDEBAR_TOOLS); await click("Team map"); await expect.poll(snapshot).toContain('region "Team canvas"'); };
-    await api("PATCH", `/api/bots/${fixture.botId}`, { name: "Ada", section: "Engineering", computer: "off" });
-    await api("POST", "/api/sidebar-sections", { name: "Research" });
-    await api("POST", "/api/bots", { name: "Ben", section: "Research", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } });
+    await api("PATCH", `/api/bots/${fixture.botId}`, { name: "Ada", computer: "off" });
+    // A group's card beside "No group": the owner answers for it, so a bot can be put there.
+    const me = (await api("GET", "/api/identity/me")).person.id as string;
+    const research = (await api("POST", "/api/org/units", { name: "Research" })).unit.id as string;
+    await api("PUT", `/api/org/units/${research}/people/${me}`, { role: "responsible" });
+    await api("POST", "/api/bots", { name: "Ben", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } });
+    const cleo = (await api("POST", "/api/bots", { name: "Cleo", computer: "off", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).bot;
+    await api("PUT", `/api/bots/${cleo.id}/unit`, { unitId: research });
     const before = (await api("GET", "/api/bots?messages=10")).bots;
     await evaluate("location.reload(); true");
     await expect.poll(snapshot, { timeout: 15_000 }).toContain("Actions for Ada");
@@ -80,7 +85,7 @@ type Computer = { id: string; name: string; section: string | null; state: strin
     await expect.poll(async () => (await computers()).length, { timeout: 30_000 }).toBe(1);
     const machine = (await computers())[0];
     await expect.poll(async () => (await record(machine.id))?.state).toBe("idle");
-    expect(machine.section).toBeNull();
+    expect(machine.general).toBe(false);
     await expect.poll(snapshot).toContain("Engineering desktop");
     expect((await receipts()).calls.filter((call: { method: string; path: string }) => call.method === "POST" && call.path === "/sandboxes")).toHaveLength(1);
 
@@ -109,25 +114,26 @@ type Computer = { id: string; name: string; section: string | null; state: strin
         return source.dataset.computerDragId;
       } finally { patched.forEach(restore => restore()); }
     })()`);
-    await drag("Engineering", true);
-    expect((await record(machine.id))?.section).toBeNull();
+    // A group's card takes no computer: only "No group" does (a group's is assigned on the Groups page).
+    await drag(research);
+    expect(await snapshot()).not.toContain("alertdialog");
+    expect((await record(machine.id))?.general).toBe(false);
+    await drag("", true);
+    expect((await record(machine.id))?.general).toBe(false);
     expect(await evaluate("document.querySelectorAll('[data-computer-dropping]').length")).toBe(0);
-    expect(await drag("Engineering")).toBe(machine.id);
-    await expect.poll(snapshot).toContain('alertdialog "Assign Engineering desktop to Engineering?"');
+    expect(await drag("")).toBe(machine.id);
+    await expect.poll(snapshot).toContain('alertdialog "Assign Engineering desktop to No group?"');
     expect(await focused()).toBe("Cancel");
-    expect((await record(machine.id))?.section).toBeNull();
+    expect((await record(machine.id))?.general).toBe(false);
     await ui("press", "--keys", "Escape");
-    expect((await record(machine.id))?.section).toBeNull();
-    await drag("Engineering");
+    expect((await record(machine.id))?.general).toBe(false);
+    await drag("");
     await expect.poll(focused).toBe("Cancel");
     await ui("press", "--keys", "Tab");
     expect(await focused()).toBe("Assign desktop");
     await ui("press", "--keys", "Enter");
-    await expect.poll(async () => (await record(machine.id))?.section).toBe("Engineering");
-    await expect.poll(snapshot).toContain("Desktop for Engineering department: Engineering desktop");
-    await drag("Research");
-    await expect.poll(snapshot).toContain("Unassign Engineering desktop from Engineering before moving");
-    expect((await record(machine.id))?.section).toBe("Engineering");
+    await expect.poll(async () => (await record(machine.id))?.general).toBe(true);
+    await expect.poll(snapshot).toContain("Desktop for No group: Engineering desktop");
 
     // Exercise the native select's change handler; popup keyboard behavior
     // varies by OS, while confirmation still uses real accessible controls.
@@ -140,14 +146,15 @@ type Computer = { id: string; name: string; section: string | null; state: strin
     await selectTeam("unassigned");
     await expect.poll(snapshot).toContain('alertdialog "Unassign Engineering desktop?"');
     await click("Unassign desktop");
-    await expect.poll(async () => (await record(machine.id))?.section).toBeNull();
-    await selectTeam("team:Research");
-    await expect.poll(snapshot).toContain('alertdialog "Assign Engineering desktop to Research?"');
+    await expect.poll(async () => (await record(machine.id))?.general).toBe(false);
+    expect(await evaluate(`[...document.getElementById('computer-team-${machine.id}').options].map(option => option.value)`)).toEqual(["unassigned", "team:"]);
+    await selectTeam("team:");
+    await expect.poll(snapshot).toContain('alertdialog "Assign Engineering desktop to No group?"');
     await click("Assign desktop");
-    await expect.poll(async () => (await record(machine.id))?.section).toBe("Research");
+    await expect.poll(async () => (await record(machine.id))?.general).toBe(true);
     expect((await api("GET", "/api/bots?messages=10")).bots).toEqual(before);
     expect(JSON.parse(readFileSync(join(fixture.dataDir, "team-computers.json"), "utf8")).computers)
-      .toContainEqual(expect.objectContaining({ id: machine.id, section: "Research", name: machine.name }));
+      .toContainEqual(expect.objectContaining({ id: machine.id, general: true, name: machine.name }));
     // Wait for each destination before operating controls from the next view.
     await click("Close desktops");
     await expect.poll(snapshot, { timeout: 10_000 }).not.toContain('complementary "Desktops"');
@@ -155,15 +162,15 @@ type Computer = { id: string; name: string; section: string | null; state: strin
     await expect.poll(snapshot, { timeout: 10_000 }).toContain('log "Conversation with Ben"');
     await click("Bot's screen");
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Ben's screen");
-    await expect.poll(snapshot, { timeout: 20_000, interval: 250 }).toContain("Uses Engineering desktop, the cloud desktop this department shares.");
+    await expect.poll(snapshot, { timeout: 20_000, interval: 250 }).toContain("Uses Engineering desktop, a shared cloud desktop.");
     expect(await snapshot()).not.toContain("Choose Cloud");
     expect(await evaluate("(() => { const action = [...document.querySelectorAll('[data-testid=place-action]')].find(button => button.textContent === 'Open Team map'); action?.click(); return Boolean(action); })()")).toBe(true);
     expect((await receipts()).calls.filter((call: { method: string; path: string }) => call.method === "POST" && call.path === "/sandboxes")).toHaveLength(1);
     await evaluate("location.reload(); true");
     await expect.poll(snapshot, { timeout: 15_000 }).toContain("Actions for Ada");
     await openMap();
-    await expect.poll(snapshot).toContain("Desktop for Research department: Engineering desktop");
-    await click("Desktop for Research department: Engineering desktop");
+    await expect.poll(snapshot).toContain("Desktop for No group: Engineering desktop");
+    await click("Desktop for No group: Engineering desktop");
     await click("Open desktop");
     await expect.poll(snapshot).toContain("Open secure desktop");
     expect((await record(machine.id))?.held).toBe(true);
@@ -180,7 +187,7 @@ type Computer = { id: string; name: string; section: string | null; state: strin
     await expect.poll(snapshot, { timeout: 20_000 }).toContain("Fixture account is rate-limited");
     const retry = (await computers()).find(computer => computer.name === "Retry desktop")!;
     expect(retry).toBeDefined();
-    expect(retry.section).toBeNull();
+    expect(retry.general).toBe(false);
     await provider("POST", "/__fixture", { refuseCreate: false });
     // Reusing the still-open creation form retries the durable request ID.
     await click("Create cloud desktop");

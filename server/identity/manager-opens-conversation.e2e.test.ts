@@ -37,7 +37,6 @@ describe("who manages bots and does not read them", () => {
   };
   const say = (cookie: string, bot: Listed, text: string, threadId?: string) =>
     send(cookie, "POST", `/api/bots/${bot.id}/messages`, { text, sendId: randomUUID(), ...(threadId ? { threadId } : {}) });
-  const openDepartment = (cookie: string, section: string) => send(cookie, "POST", "/api/groups/default", { kind: "department", section });
 
   /** What the server stored, whoever reads it: read once a later write of person A is on disk, so an earlier one is too. */
   const stored = async () => {
@@ -93,75 +92,31 @@ describe("who manages bots and does not read them", () => {
     expect(after.lines + after.events).not.toContain(text);
   }, 60_000);
 
-  it("makes no room with them, across departments included", async () => {
+  it("makes no room with them", async () => {
     const attempts: [string, Record<string, unknown>][] = [
       ["/api/groups", { name: "Refused one", memberIds: [first.id] }],
-      ["/api/groups/cross-department", { name: "Refused two", sections: ["Ops", "Sales"], botIds: [first.id, second.id] }],
-      ["/api/groups/cross-department", { name: "Refused three", sections: ["Ops", "Sales"] }],
+      ["/api/groups", { name: "Refused two", memberIds: [first.id, second.id] }],
     ];
     for (const [path, body] of attempts) for (const cookie of [personB, owner]) expect([body.name, await send(cookie, "POST", path, body)]).toEqual([body.name, NO_CONVERSATION]);
     expect((await stored()).rooms).not.toContain("Refused");
-  }, 60_000);
-
-  it("seats none of them by naming only departments, where bots of different people may share a room", async () => {
-    expect((await send(owner, "PUT", "/api/sidebar-sections/coordination", { enabled: true, mode: "all" })).status).toBe(200);
-    try {
-      for (const more of [{}, { botIds: [] }]) expect(await send(personB, "POST", "/api/groups/cross-department", { name: "Half read", sections: ["Design", "Ops"], ...more })).toEqual(NO_CONVERSATION);
-      expect((await stored()).rooms).not.toContain("Half read");
-    } finally { await send(owner, "PUT", "/api/sidebar-sections/coordination", { enabled: false }); }
-  }, 60_000);
-
-  it("keeps a department's room from who no longer reads a bot it held, and who reads them all still opens it without the one that left", async () => {
-    const stays = await make(personA, "Stays", "Harbor"), leaves = await make(personA, "Leaves", "Harbor");
-    const access = { everyone: "none", people: { [await keyOf(personB)]: "chat" } };
-    for (const bot of [stays, leaves]) expect((await send(personB, "PUT", `/api/bots/${bot.id}/access`, access)).status).toBe(200);
-    const made = await openDepartment(personB, "Harbor");
-    expect([made.status, new Set((made.body.group as Room).memberIds)]).toEqual([201, new Set([stays.id, leaves.id])]);
-    expect((await send(personB, "PATCH", `/api/bots/${leaves.id}`, { section: "Ops" })).status).toBe(200);
-    expect((await send(personB, "PUT", `/api/bots/${leaves.id}/access`, { everyone: "none", people: {} })).status).toBe(200);
-    // The room holds what that bot said: it left person B's list when the bot did, and opening it gives nothing of it.
-    const { id } = made.body.group as Room;
-    expect((await listed(personB)).groups.map((room) => room.id)).not.toContain(id);
-    for (const cookie of [personB, owner]) expect(await openDepartment(cookie, "Harbor")).toEqual(await openDepartment(cookie, "Nowhere"));
-    const again = await openDepartment(personA, "Harbor");
-    expect([again.status, (again.body.group as Room).id, (again.body.group as Room).memberIds]).toEqual([200, id, [stays.id]]);
-  }, 60_000);
-
-  it("learns nothing of a department's room it does not read: there, not made yet, or in no department, the answer is one", async () => {
-    const secret = `said in Ops ${randomUUID()}`;
-    const made = await openDepartment(personA, "Ops");
-    expect(made.status, JSON.stringify(made.body)).toBe(201);
-    const room = made.body.group as Room;
-    expect((await send(personA, "POST", `/api/groups/${room.id}/messages`, { text: secret, threadId: room.threadId, sendId: randomUUID() })).status).toBeLessThan(300);
-    expect(JSON.stringify((await openDepartment(personA, "Ops")).body)).toContain(secret);
-
-    const missing = await openDepartment(personB, "Nowhere");
-    expect(missing).toEqual({ status: 404, body: { error: "No such department" } });
-    for (const cookie of [personB, owner]) for (const section of ["Ops", "Sales"]) expect([section, await openDepartment(cookie, section)]).toEqual([section, missing]);
-    const rooms = JSON.parse((await stored()).rooms) as Room[] | { groups: Room[] };
-    expect((Array.isArray(rooms) ? rooms : rooms.groups).map((one) => one.name)).not.toContain("Sales");
   }, 60_000);
 
   it("adds none of them to a room, one they read or one they do not", async () => {
     const membersOf = async (cookie: string, id: string) => (await listed(cookie)).groups.find((room) => room.id === id)?.memberIds;
     const adding = (cookie: string, id: string, memberIds: string[]) => send(cookie, "PATCH", `/api/groups/${id}`, { memberIds });
     const mine = (await send(personB, "POST", "/api/groups", { name: "B's own", memberIds: [third.id] })).body.group as Room;
-    const bridge = (await send(personB, "POST", "/api/groups/cross-department", { name: "B's bridge", sections: ["Design", "Research"], botIds: [third.id, fourth.id] })).body.group as Room;
+    const bridge = (await send(personB, "POST", "/api/groups", { name: "B's bridge", memberIds: [third.id, fourth.id] })).body.group as Room;
     const theirs = (await send(personA, "POST", "/api/groups", { name: "A's own", memberIds: [first.id] })).body.group as Room;
-    // With and without the departments' link, which lets bots of different people share a room.
-    for (const enabled of [true, false]) {
-      expect((await send(owner, "PUT", "/api/sidebar-sections/coordination", { enabled, mode: "all" })).status).toBe(200);
-      for (const room of [mine, bridge]) {
-        expect([enabled, room.name, await adding(personB, room.id, [...room.memberIds, first.id])]).toEqual([enabled, room.name, NO_CONVERSATION]);
-        expect(await membersOf(personB, room.id)).toEqual(room.memberIds);
-      }
-      for (const cookie of [personB, owner]) for (const added of [third.id, second.id]) {
-        const refused = await adding(cookie, theirs.id, [first.id, added]);
-        expect(refused.status).toBe(404);
-        expect(refused).toEqual(await adding(cookie, "no-such-room", [first.id, added]));
-      }
-      expect(await membersOf(personA, theirs.id)).toEqual([first.id]);
+    for (const room of [mine, bridge]) {
+      expect([room.name, await adding(personB, room.id, [...room.memberIds, first.id])]).toEqual([room.name, NO_CONVERSATION]);
+      expect(await membersOf(personB, room.id)).toEqual(room.memberIds);
     }
+    for (const cookie of [personB, owner]) for (const added of [third.id, second.id]) {
+      const refused = await adding(cookie, theirs.id, [first.id, added]);
+      expect(refused.status).toBe(404);
+      expect(refused).toEqual(await adding(cookie, "no-such-room", [first.id, added]));
+    }
+    expect(await membersOf(personA, theirs.id)).toEqual([first.id]);
     const both = await adding(personB, mine.id, [third.id, fourth.id]);
     expect(both.status, JSON.stringify(both.body)).toBe(200);
     expect(await membersOf(personB, mine.id)).toEqual([third.id, fourth.id]);
@@ -178,11 +133,8 @@ describe("who manages bots and does not read them", () => {
       const room = await send(personB, "POST", "/api/groups", { name: `With ${bot.name}`, memberIds: [bot.id] });
       expect([bot.name, room.status]).toEqual([bot.name, 201]);
     }
-    for (const body of [{ name: "Bridge one", botIds: [third.id, fourth.id] }, { name: "Bridge two" }]) {
-      expect([body.name, (await send(personB, "POST", "/api/groups/cross-department", { ...body, sections: ["Design", "Research"] })).status]).toEqual([body.name, 201]);
-    }
-    for (const section of ["Design", "Support"]) for (const status of [201, 200]) expect([section, (await openDepartment(personB, section)).status]).toEqual([section, status]);
-    expect((await listed(personB)).groups.map((room) => room.name)).toEqual(expect.arrayContaining(["With Third", "With Shared", "Bridge one", "Bridge two", "Design", "Support"]));
+    expect((await send(personB, "POST", "/api/groups", { name: "Bridge one", memberIds: [third.id, fourth.id] })).status).toBe(201);
+    expect((await listed(personB)).groups.map((room) => room.name)).toEqual(expect.arrayContaining(["With Third", "With Shared", "Bridge one"]));
   }, 60_000);
 
   it("and the Owner does too with a bot everyone reads", async () => {
@@ -191,6 +143,5 @@ describe("who manages bots and does not read them", () => {
     expect((await say(owner, open, "hello")).status).toBe(202);
     expect((await send(owner, "POST", `/api/bots/${open.id}/tasks`, {})).status).toBe(201);
     expect((await send(owner, "POST", "/api/groups", { name: "Owner's", memberIds: [open.id] })).status).toBe(201);
-    expect((await openDepartment(owner, "Lobby")).status).toBe(201);
   }, 60_000);
 });

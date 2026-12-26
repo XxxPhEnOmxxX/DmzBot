@@ -55,7 +55,7 @@ import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { CodexDeviceAuthController } from "./codex-device-auth.ts"; import { messageItem } from "../harness/text-items.ts";
 import { codexAccountEmail, codexHome } from "./codex-identity.ts";
 import { keepChatsOutOfCodexHistory, linkSharedCodexHome } from "./codex-shared-home.ts";
-import { mcpAppApprovalForm, mcpAppApprovalText, mcpElicitationDeclined, plainRecord } from "./codex-app-approval.ts"; import { openCodexElicitationForm } from "./mcp-elicitation-form.ts";
+import { mcpAppApprovalForm, mcpAppApprovalText, mcpElicitationDeclined, plainRecord } from "./codex-app-approval.ts"; import { createCodexDoor } from "./codex-door.ts"; import { openCodexElicitationForm } from "./mcp-elicitation-form.ts";
 import { archivedNativeCodexThread, CODEX_MISSING_CREDENTIALS, CODEX_SIGN_IN_EXPIRED, CodexRpcError, codexLimitFacts, codexNotSignedIn, codexPlanModelRefused, codexPlanUnsupportedInput, codexResumeRebuild, codexSignInExpired, codexSignInRefused, codexUserError, codexUserFailure, type CodexRoute } from "./codex-errors.ts";
 import { codexTierOf } from "./codex-tier.ts"; import { codexLoginCheck, keptCodexLogin, readCodexLogin, storedCodexLogin } from "./codex-login.ts";
 import { keyRejected, noteKeyAccepted, noteKeyRejected } from "../key-rejections.ts";
@@ -65,7 +65,7 @@ import { parseProtocolAskQuestions, questionChoices } from "../../shared/ask-que
 import { codexQuestionReply, openAsyncQuestion, type CodexAsk } from "./codex-questions.ts"; import { planChanges } from "./plan-checklist.ts";
 import { codexReleaseUpdate, codexUpdateCommand } from "./codex-update.ts";
 export { codexUpdateCommand };
-import { customApprovalParams, namedApprovalParams, permissionProfileUnsupported, withResolvedSandbox, type CodexApprovalParams } from "./codex-approval-config.ts"; import { CodexConnection, codexConfigDigest, codexContractDiff, codexIdentityInputs, codexOwnLogin, codexSpawnContract, codexWarmSessions, type CodexIdentityInputs } from "./codex-warm.ts"; import { codexCompactSession } from "./codex-compact.ts"; import { AGENTS_TOOL_TIMEOUT_SECONDS } from "./agents-tool-limit.ts"; import { COMPUTER_PROXY_TIMEOUT_MS, CONNECTOR_PROXY_TIMEOUT_MS, EMAIL_SEND_PROXY_TIMEOUT_MS } from "../harness-budget.ts";
+import { confinedApprovalParams, customApprovalParams, namedApprovalParams, permissionProfileUnsupported, withResolvedSandbox, type CodexApprovalParams } from "./codex-approval-config.ts"; import { CodexConnection, codexConfigDigest, codexContractDiff, codexIdentityInputs, codexOwnLogin, codexSpawnContract, codexWarmSessions, type CodexIdentityInputs } from "./codex-warm.ts"; import { codexCompactSession } from "./codex-compact.ts"; import { AGENTS_TOOL_TIMEOUT_SECONDS } from "./agents-tool-limit.ts"; import { COMPUTER_PROXY_TIMEOUT_MS, CONNECTOR_PROXY_TIMEOUT_MS, EMAIL_SEND_PROXY_TIMEOUT_MS } from "../harness-budget.ts";
 import { canUseMcpServer } from "../../shared/tool-scope.ts";
 import { assertToolScopeSupported } from "../../shared/tool-scope-support.ts";
 import { appMountFor, gateServer, mcpStdioServer } from "../mcp-gate-config.ts"; import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
@@ -395,7 +395,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       const { threadId } = turn;
       const approvalMode: ApprovalMode = turn.approvalMode ?? (config.fullAuto ? "full" : "ask");
       turn = perTurnCustomMcp(turn);
-      let autoAcceptPermissions = approvalMode === "full";
+      let autoAcceptPermissions = approvalMode === "full" && !turn.guestConfined;
       const chatgptTurn = ownLogin &&
         decodeCodexSelection(turn.model || models.default).modelProvider === OFFICIAL_CODEX_PROVIDER;
       const route: CodexRoute = plan ? "plan" : chatgptTurn ? "own" : "other";
@@ -450,7 +450,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         const mountedNames = new Set<string>();
         const selectedMcp = new Map<string, StdioMcpSpec>();
         const selectedApprovals = new Map<string, McpApprovalMode>();
-        const directoryMounts = new Set<string>(), customMounts = new Map<string, string>(), searchOf = codexToolSearch(turn, plan || !!config.endpoint, [...Object.keys(turn.integrations?.custom ?? {}), "data", "email"]);
+        const directoryMounts = new Set<string>(), customMounts = new Map<string, string>(), searchOf = codexToolSearch(turn, plan || !!config.endpoint, [...Object.keys(turn.integrations?.custom ?? {}), "data", "email"]); const codexDoor = createCodexDoor(turn.integrations?.mcpDoor, customMounts, directoryMounts);
         const directMounts: string[] = [];
         const literalEnvs = new Map<string, Record<string, string>>(), customMcpConfig: Record<string, unknown> = {};
         const scopedServer = (name: string, mountName: string, server: McpServerSpec): StdioMcpSpec | null => {
@@ -468,13 +468,13 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
             : gateServer({ name, server, threadId, budget: 0, toolScope: turn.toolScope, nodeEnv: { ELECTRON_RUN_AS_NODE: "1" }, configEnvName: `DMZ_GATE_CONFIG_${hash}`, directory, sourceEnv: env, apps });
           if (proxy && directory) directoryMounts.add(mountName);
           if (!proxy) return null;
-          const shared = { ...proxy.env };
+          const held = codexDoor.hold(mountName, proxy), shared = held.env; if (held.literal.DMZ_MCP_DOOR_SERVER) literalEnvs.set(mountName, held.literal);
           if (turn.toolScope === undefined) {
             const literal = Object.fromEntries(Object.entries(shared).filter(([key]) => PROXY_LITERAL_ENV.includes(key)));
             for (const key of PROXY_LITERAL_ENV) delete shared[key];
-            if (Object.keys(literal).length) literalEnvs.set(mountName, literal);
+            if (Object.keys(literal).length) literalEnvs.set(mountName, { ...held.literal, ...literal });
           }
-          return { command: proxy.command, args: proxy.args ?? [], env: shared };
+          return { command: held.command, args: held.args, env: shared };
         };
         const mountSelected = (name: string, mountName: string, server: McpServerSpec, approval: McpApprovalMode = "auto", forward: readonly string[] = [], target: McpConfigTarget = appServerArgs) => {
           const selected = scopedServer(name, mountName, server);
@@ -713,7 +713,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
 
       const handleServerRequest = (msg: any) => {
         const method = msg.method as string;
-        const params = msg.params ?? {};
+        if (codexDoor.holds(msg, handleServerRequest, send)) return; const params = msg.params ?? {};
         const legacy = method === "execCommandApproval" || method === "applyPatchApproval";
         const isMcpElicitation = method === "mcpServer/elicitation/request";
         const isLegacyMcpPermission =
@@ -989,7 +989,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
                 itemId: item.id,
                 title,
                 ...(item.type === "commandExecution" ? { toolName: "shell" } : {}),
-                ...(item.type === "mcpToolCall" && typeof item.server === "string" ? { mcpServer: item.server } : {}),
+                ...(item.type === "mcpToolCall" && typeof item.server === "string" ? { mcpServer: codexDoor.serverName(item.server) } : {}),
                 summary: item.type === "commandExecution" ? commandSummary({ command: item.command }) : undefined,
                 input: toolDetailPreview(item.type === "commandExecution" ? { command: item.command, cwd: item.cwd } : item.type === "mcpToolCall" ? (runs ? item.arguments?.arguments ?? {} : item.arguments) : item.type === "fileChange" ? item.changes : item.query),
               });
@@ -1236,20 +1236,20 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           : null;
         const promptSplit = stableInstructions !== null;
         // Omitting these on a resumed thread would keep the previous named mode.
-        let approvalParams: CodexApprovalParams = approvalMode === "custom" ? customApprovalParams(effectiveConfig) : namedApprovalParams(approvalMode, codexInSeccompBox());
+        let approvalParams: CodexApprovalParams = turn.guestConfined ? confinedApprovalParams(codexInSeccompBox()) : approvalMode === "custom" ? customApprovalParams(effectiveConfig) : namedApprovalParams(approvalMode, codexInSeccompBox());
         const instructionsFor = (params: CodexApprovalParams) => codexDeveloperInstructions(effectiveConfig, stableInstructions ?? turn.system ?? "", shellOff(turn) ? "" : codexSandboxNote(params));
         // Validate effectiveConfig upfront so invalid native rules fail before thread creation/reuse.
         instructionsFor(approvalParams);
         // Codex's `never` means "do not ask to escalate", not "grant every requested permission":
         // only Full may synthesize approvals.
-        autoAcceptPermissions = approvalMode === "full";
+        autoAcceptPermissions = approvalMode === "full" && !turn.guestConfined;
         const selection = codexThreadSelection({ routedProvider: routed ? routedProvider : undefined, plan }, turn.model);
         const cursor = !droppedSession && typeof turn.resumeCursor === "string" ? turn.resumeCursor : null;
         let startedModel: string | null = null;
         // The plan refused the dropped session before anything ran, so replaying the chat repeats no side effects.
         let { text: promptText, replayed: rebuiltFromReplay } = droppedSession ? recoveryPromptFor({ recoveryText: turn.recoveryText, currentText: turn.text, failure: "before-accept" }) : { text: turn.text, replayed: false };
         if (reused) {
-          codexThreadId = reused.nativeThreadId; approvalParams = reused.carried.approvalParams; resumedNativeThread = true;
+          codexThreadId = reused.nativeThreadId; if (!turn.guestConfined) approvalParams = reused.carried.approvalParams; resumedNativeThread = true;
           rolloutAt = rolloutMark(reused.carried.rolloutPath); state.usageBaseline = connection.usageTotal;
         } else if (cursor) {
           const resumeThread = () => request("thread/resume", {
@@ -1521,7 +1521,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         composioMcp: true,
         agentsMcp: true,
       customMcp: true,
-      namesMcpCalls: true,
+      namesMcpCalls: true, asksMcpDoor: true,
         browserMcp: true,
         dataMcp: true, emailMcp: true,
         images: true,

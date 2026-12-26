@@ -41,21 +41,8 @@ it("pausing a bot stops its running work and refuses new work until it is resume
   await expect.poll(() => busy(ada.id), { timeout: 20_000 }).toBe(true);
 }, 120_000);
 
-it("pausing a department pauses its bots, keeps the pause through a rename, and leaves other bots working", async () => {
-  const bo = await newBot("Bo");
-  const cy = await newBot("Cy");
-  await ok("POST", "/api/sidebar-sections", { name: "Sales", botIds: [bo.id] });
-  expect(await ok("POST", "/api/paused", { kind: "department", id: "Sales", paused: true })).toMatchObject({ departments: ["Sales"], heldBots: expect.arrayContaining([bo.id]) });
-  const refused = await send(bo, "Hello.");
-  expect(refused.status).toBe(409);
-  expect(JSON.stringify(refused.body)).toContain("Sales department");
-  expect((await send(cy, "Hello.")).status).toBeLessThan(300);
-
-  await ok("PATCH", "/api/sidebar-sections?section=Sales", { name: "Revenue" });
-  expect(await ok("GET", "/api/paused")).toMatchObject({ departments: ["Revenue"], heldBots: expect.arrayContaining([bo.id]) });
-  expect((await send(bo, "Still there?")).status).toBe(409);
-
-  await ok("POST", "/api/paused", { kind: "department", id: "Revenue", paused: false });
-  expect((await send(bo, "Back to work.")).status).toBeLessThan(300);
-  expect((await call("POST", "/api/paused", { kind: "department", id: "Nowhere", paused: true })).status).toBe(404);
+it("a department is no longer something to pause", async () => {
+  await ok("POST", "/api/sidebar-sections", { name: "Sales", botIds: [(await newBot("Bo")).id] });
+  expect((await call("POST", "/api/paused", { kind: "department", id: "Sales", paused: true })).status).toBe(400);
+  expect(await ok("GET", "/api/paused")).not.toHaveProperty("departments");
 }, 120_000);

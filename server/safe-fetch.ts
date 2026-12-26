@@ -70,7 +70,7 @@ export interface ResolvedAddress { address: string; family: number }
 
 /** Every address a name has, `localhost` names as loopback (RFC 6761); none when it resolves nowhere. Kept free of the
  * browser gate's imports: mcp-http.ts, which uses this, is also bundled into the remote MCP proxy. */
-async function resolveName(host: string): Promise<ResolvedAddress[]> {
+export async function resolveName(host: string): Promise<ResolvedAddress[]> {
   if (/^(?:[^.]+\.)*localhost\.?$/i.test(host)) return [{ address: "127.0.0.1", family: 4 }, { address: "::1", family: 6 }];
   return lookup(host, { all: true, verbatim: true }).catch(() => []);
 }

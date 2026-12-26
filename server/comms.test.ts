@@ -190,6 +190,29 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
     expect(patched.status, JSON.stringify(patched.body)).toBe(200);
     return created;
   };
+  /** A new group holding these bots, the first of them its coordinator. */
+  const coordinating = async (botId: string, ...others: string[]) => {
+    await awaitIdle();
+    const made = await api("POST", "/api/org/units", { name: `Group of ${botId}`, label: "Team", parentId: null, defaultLevel: "chat" });
+    expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
+    // A group that holds bots takes a responsible person first.
+    const me = (await api("GET", "/api/identity/me")).body.person.id;
+    expect((await api("PUT", `/api/org/units/${made.body.unit.id}/people/${me}`, { role: "responsible" })).status).toBe(200);
+    for (const id of [botId, ...others]) {
+      const moved = await api("PUT", `/api/bots/${id}/unit`, { unitId: made.body.unit.id });
+      expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    }
+    const set = await api("PUT", `/api/org/units/${made.body.unit.id}/coordinator`, { botId });
+    expect(set.status, JSON.stringify(set.body)).toBe(200);
+  };
+  /** The person's own DmzBot, set up for one test: the bot that creates bots and passes its level down. */
+  const dmzbot = async (patch: Record<string, unknown>) => {
+    await awaitIdle();
+    const { id } = (await api("GET", "/api/bots")).body.bots.find((candidate: any) => candidate.defaultBot);
+    const patched = await api("PATCH", `/api/bots/${id}`, { hidden: false, ...patch });
+    expect(patched.status, JSON.stringify(patched.body)).toBe(200);
+    return bot(id);
+  };
   const HELPER = { instanceId: "helper", model: "fake-model" };
   const ASKER = { instanceId: "grok", model: "fake-model" };
   const DELEGATOR = { instanceId: "askerDelegate", model: "fake-model" };
@@ -241,7 +264,7 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
     const antigravityProfile = join(
       home,
       ".dmzbot",
-      "providers",
+      "engine-accounts",
       "antigravity",
       createHash("sha256").update("geminiAsker").digest("hex"),
       "antigravity-acp",
@@ -554,13 +577,13 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
   it(
     "lets a section Chief create a safe operator and delegate work to it",
     async () => {
-      const chief = await named("Atlas", {
+      const chief = await dmzbot({
         section: "Launch",
-        chiefOfStaff: true,
         approvalMode: "ask",
         modelSelection: { instanceId: "chiefCreator", model: "fake-model" },
       });
-      const defaultSelection = chief.modelSelection;
+      // What DmzBot creates starts on the model any new bot starts on, not on DmzBot's own.
+      const defaultSelection = (await named("Plain", {})).modelSelection;
 
       // The owner asks. Server mode: a routine's turn acts for nobody, so it may not create a bot (A8, 2026-12-14-26).
       const threadId = chief.threadId;
@@ -596,7 +619,6 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
         approvalMode: "full",
         modelSelection: defaultSelection,
       });
-      expect(operator.chiefOfStaff).toBeFalsy();
       // A bot a Chief creates starts with the Chief's own connected apps, never more.
       const atlas = (await api("GET", "/api/bots")).body.bots.find((bot: any) => bot.id === chief.id);
       expect(operator.composio).toEqual(atlas.composio);
@@ -753,7 +775,8 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
       rmSync(gateFile, { force: true });
 
       const helper = await named("LongWorker", { section: "Operations", modelSelection: { instanceId: "helperGate", model: "fake-model" } });
-      const chief = await named("Atlas", { section: "Operations", chiefOfStaff: true, modelSelection: { instanceId: "chiefAsync", model: "fake-model" } });
+      const chief = await named("Atlas", { section: "Operations", modelSelection: { instanceId: "chiefAsync", model: "fake-model" } });
+      await coordinating(chief.id, helper.id);
 
       try {
         const assigned = await startRoutine(chief.id, "ASSIGN_TO_PEER: have @LongWorker handle the long task.");
@@ -819,7 +842,7 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
       await hideAll();
       const helper = await named("Gatekeeper", { section: "Approvals", approvalMode: "ask", modelSelection: { instanceId: "helperPermission", model: "fake-model" } });
       // A Chief on Ask passes no level down, so the teammate's own Ask holds.
-      const chief = await named("Warden", { section: "Approvals", chiefOfStaff: true, approvalMode: "ask", modelSelection: { instanceId: "chiefAsync", model: "fake-model" } });
+      const chief = await dmzbot({ section: "Approvals", approvalMode: "ask", modelSelection: { instanceId: "chiefAsync", model: "fake-model" } });
       const chiefThreads = async () => {
         const tasks = (await bot(chief.id)).tasks as any[];
         const out: Array<{ threadId: string; messages: any[] }> = [];
@@ -831,7 +854,12 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
       };
 
       try {
-        expect((await startRoutine(chief.id, "ASSIGN_TO_PEER: have @Gatekeeper handle the guarded task.")).status).toBe(201);
+        // A person asks: what a routine alone starts follows its mandate and shows no card (ADR 0021). They ask in a
+        // conversation of its own, where the teammate's card is brought to them.
+        const other = await api("POST", `/api/bots/${chief.id}/tasks`, { title: "Guarded work" });
+        expect(other.status, JSON.stringify(other.body)).toBeLessThan(300);
+        const said = await api("POST", `/api/bots/${chief.id}/messages`, { threadId: other.body.task.threadId, text: "ASSIGN_TO_PEER: have @Gatekeeper handle the guarded task." });
+        expect(said.status, JSON.stringify(said.body)).toBeLessThan(300);
 
         let waitingThreadId = "";
         await waitUntil(async () => {
@@ -840,18 +868,20 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
           return Boolean(waitingThreadId);
         }, 30_000, "the delegated teammate never stopped on an approval card");
 
+        const waiting = (await threadMessages(waitingThreadId)).find((message: any) => message.card?.requestId && !message.card.answered);
+        expect(waiting?.card.requestType).toBe("permission");
+
         let found: any;
         let sourceThreadId = "";
         await waitUntil(async () => {
           for (const thread of await chiefThreads()) {
             const candidate = thread.messages.find((message: any) =>
-              message.kind === "activity" && message.threadRef?.threadId === waitingThreadId && message.tool?.name?.startsWith("Waiting on your"));
+              message.kind === "options" && message.card?.requestId === waiting.card.requestId);
             if (candidate) { found = candidate; sourceThreadId = thread.threadId; }
           }
           return Boolean(found);
-        }, 10_000, "no waiting-on-approval chip in the Chief's conversation");
-        expect(found.tool.name).toBe("Waiting on your approval in @Gatekeeper");
-        expect(found.threadRef.botId).toBe(helper.id);
+        }, 10_000, "the teammate's card never reached the conversation the person asked in");
+        expect(found.card.answered).toBeUndefined();
 
         const taskId = readFileSync(join(home, "chief-task-id"), "utf8").trim();
         expect(taskId).toBeTruthy();
@@ -880,8 +910,8 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
         await waitUntil(async () => {
           const thread = (await chiefThreads()).find((candidate) => candidate.threadId === sourceThreadId);
           return Boolean(thread?.messages.some((message: any) =>
-            message.id === found.id && message.tool?.name === "@Gatekeeper got your approval"));
-        }, 20_000, "the chip did not settle once the approval was answered");
+            message.id === found.id && message.card?.answered === "allow"));
+        }, 20_000, "the copied card did not settle once the approval was answered");
       } finally {
         await api("POST", `/api/bots/${helper.id}/interrupt`);
         await waitUntil(async () => {

@@ -4,7 +4,8 @@ import { useStoreDispatch } from "@/state/store-select";
 import { t } from "@/lib/i18n";
 import { api, type Group } from "@/state/store";
 
-/** One line in a room its department's Chief of Staff is not in: why its work stops for approvals, and the way to add it. */
+/** One line in a room its leader (its group's coordinator) is not in: why its work stops for
+ * approvals, and the way to add it. */
 export function RoomChiefAbsent({ group }: { group: Group }) {
   const dispatch = useStoreDispatch();
   const [busy, setBusy] = useState(false);

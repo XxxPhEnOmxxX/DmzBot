@@ -20,6 +20,6 @@ export function respondsForBot(person: string | undefined, botId: string): boole
 
 /** What of a bot reaches past the bot itself: who may use it, its department and what it leads there, whose it is and the
  * team's files. Responsibility for the bot's group gives none of it. */
-const PAST_THE_BOT = ["visibility", "section", "chiefOfStaff", "managedSections", "defaultBot", "teamFilesEdit"];
+const PAST_THE_BOT = ["visibility", "section", "defaultBot", "teamFilesEdit"];
 
 export const reachesPastTheBot = (fields: object): boolean => PAST_THE_BOT.some((field) => Object.hasOwn(fields, field));

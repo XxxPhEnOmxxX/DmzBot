@@ -16,6 +16,7 @@ import {
   Slack,
   Sparkles,
   User,
+  Link2,
 } from "lucide-react";
 
 import type { BotSettingsSection } from "@/state/store";
@@ -45,9 +46,10 @@ export const BOT_SECTIONS: Array<{
     "connectors.tab.mcp", "botAccess.tools.title", "botAccess.capabilities.title", "botAccess.browser.title", "botAccess.recordSteps.title",
     "botAccess.webhooks.title", "botAccess.always.title",
   ] },
+  { id: "links", label: "Links", labelKey: "agentLinks.title", icon: Link2, keywords: ["links", "agents", "who can ask", "ligações", "pedir"] },
   { id: "vault", label: "Vault", labelKey: "botSettings.sections.vault", icon: LockKeyhole, keywords: ["vault", "password", "passwords", "login", "logins", "secret", "secrets", "api key", "credential", "cofre", "senha"] },
   { id: "model", label: "Model", labelKey: "botSettings.sections.model", icon: Cpu, keywords: ["engine", "model", "provider", "cli", "effort", "check before done", "checker", "second opinion", "light model", "teammates"], headingKeys: ["botSettings.lightPeerTurns.title"] },
-  { id: "permissions", label: "Permissions", labelKey: "botSettings.sections.permissions", icon: ShieldCheck, keywords: ["auto mode", "approve", "auto approve", "review", "routine approvals", "coordination", "chief of staff", "section"] },
+  { id: "permissions", label: "Permissions", labelKey: "botSettings.sections.permissions", icon: ShieldCheck, keywords: ["auto mode", "approve", "auto approve", "review", "routine approvals"] },
   { id: "voice", label: "Voice & alerts", labelKey: "botSettings.sections.voice", icon: Mic, keywords: ["voice", "alerts", "notifications", "speak"] },
   { id: "visibility", label: "Who can see it", labelKey: "botSettings.visibility.title", icon: Eye, keywords: ["visibility", "who can see", "private", "people", "admins", "members", "access", "hide"] },
   { id: "history", label: "History", labelKey: "botSettings.sections.history", icon: History, keywords: ["history", "changes", "undo", "rollback", "log"] },

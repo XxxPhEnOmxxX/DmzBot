@@ -5,9 +5,10 @@ import { writeFileAtomic } from "./atomic.ts";
 import { personEntry } from "../shared/bot-access.ts";
 import { DEFAULT_BOT_COLOR, DEFAULT_BOT_NAME, defaultBotPerson } from "../shared/default-bot.ts";
 import { takeImportName } from "../shared/import-name.ts";
+import { coordinatesGroup } from "./unit-access.ts";
 import type { BotRecord, Message, Store } from "./store.ts";
 
-export type DefaultBotStore = Pick<Store, "bots" | "bot" | "createBot" | "patchBot" | "appendMessage" | "messagesFor" | "createTask" | "setChiefOfStaff">;
+export type DefaultBotStore = Pick<Store, "bots" | "bot" | "createBot" | "patchBot" | "appendMessage" | "messagesFor" | "createTask">;
 
 /** Where each place (key "") and Team Cloud member (their email) is recorded as having had its DmzBot, so one that is
  * gone is never made twice. */
@@ -37,14 +38,12 @@ export function ownsDefaultBot(bot: BotRecord | null | undefined, person: string
 
 /** The English intro: who DmzBot is, what it does here, and that it is looking around (its follow-up comes after, from
  * helper-followup.ts). Clients that know `helperIntro` say it in the viewer's own language. */
-export function helperIntroMessage(bot: Pick<BotRecord, "name" | "chiefOfStaff">): Omit<Message, "id" | "at"> {
-  const title = bot.chiefOfStaff ? `Hey! I'm ${bot.name}. I'm new here.` : `Hi! I'm ${bot.name}, your helper for everything here.`;
+export function helperIntroMessage(bot: Pick<BotRecord, "name">): Omit<Message, "id" | "at"> {
+  const title = `Hi! I'm ${bot.name}, your helper for everything here.`;
   const subtitle = [
-    bot.chiefOfStaff
-      ? "I'm here to be your Chief of Staff. I can manage your other bots. Task me with anything. I'll make sure it gets to the right bot."
-      : "Ask me how to do anything here. I can set up bots, apps and routines with you, and keep an eye on your day.",
+    "Ask me how to do anything here. I can set up bots, apps and routines with you, and keep an eye on your day.",
     "I'm taking a look around to see if there's anything I can pick up for you. I'll follow up in a moment.",
-  ].filter(Boolean).join(" ");
+  ].join(" ");
   return { role: "bot", kind: "options", text: `${title} ${subtitle}`, helperIntro: true, card: { title, subtitle, options: [...HELPER_ASKS], fixedOptions: true } };
 }
 
@@ -93,7 +92,7 @@ function introduce(store: DefaultBotStore, bot: BotRecord): void {
 export type DefaultBotIntro = (bot: BotRecord) => Omit<Message, "id" | "at">;
 
 /** A new DmzBot, with its intro as its first message. On a Team Cloud it is its member's alone. */
-export function createDefaultBot(store: DefaultBotStore, options: { person?: string; chief?: (id: string) => void; intro?: DefaultBotIntro; opened?: (bot: BotRecord) => void } = {}): BotRecord {
+export function createDefaultBot(store: DefaultBotStore, options: { person?: string; intro?: DefaultBotIntro; opened?: (bot: BotRecord) => void } = {}): BotRecord {
   const person = personEntry(options.person ?? "");
   const taken = new Set(person ? [] : store.bots.map((bot) => bot.name.trim().toLowerCase()));
   const created = store.createBot({
@@ -101,16 +100,13 @@ export function createDefaultBot(store: DefaultBotStore, options: { person?: str
     color: DEFAULT_BOT_COLOR,
     ...(person ? { visibility: { people: [person] } } : {}),
   }, { seedMessages: false, beforeShown: (made) => options.opened?.({ ...made, defaultBot: person ? { person } : {} }) });
-  options.chief?.(created.id);
   const bot = store.patchBot(created.id, { defaultBot: person ? { person } : {} }) ?? created;
   store.appendMessage(bot.threadId, options.intro?.(bot) ?? helperIntroMessage(bot));
   return bot;
 }
 
 /** Makes sure this place (no `person`) or this Team Cloud member has had its DmzBot once: the one it has, the new
- * install's own adopted, or a new one. A DmzBot that is gone is never made again. Two marked ones keep the oldest. A
- * place with no Chief of Staff at all gets DmzBot as its Chief, so someone keeps an eye on the day; one that has a
- * Chief keeps it. */
+ * install's own adopted, or a new one. A DmzBot that is gone is never made again. Two marked ones keep the oldest. */
 /** `opened`: a new one, before anyone is told of it, so its person's main chat is theirs from its first frame. */
 export function ensureDefaultBot(store: DefaultBotStore, options: { dataDir: string; person?: string; opened?: (bot: BotRecord) => void }): BotRecord | null {
   const person = personEntry(options.person ?? "");
@@ -123,14 +119,12 @@ export function ensureDefaultBot(store: DefaultBotStore, options: { dataDir: str
   }
   if (Object.hasOwn(ledger(options.dataDir), person)) return null;
   const adoptable = person ? undefined : seededDmzBot(store.bots);
-  const chief = !person && !store.bots.some((bot) => bot.chiefOfStaff && !bot.hidden) ? (id: string) => store.setChiefOfStaff(id) : undefined;
   let bot: BotRecord;
   if (adoptable) {
     bot = store.patchBot(adoptable.id, { defaultBot: {}, ...(adoptable.color === STARTER_COLOR ? { color: DEFAULT_BOT_COLOR } : {}) }) ?? adoptable;
-    chief?.(bot.id);
     introduce(store, bot);
   } else {
-    bot = createDefaultBot(store, { person, chief, opened: options.opened });
+    bot = createDefaultBot(store, { person, opened: options.opened });
   }
   remember(options.dataDir, person, bot.id);
   return bot;
@@ -168,11 +162,11 @@ export function takeArrivingDefaultBot(store: Pick<Store, "bots" | "patchBot" | 
 }
 
 /** After a bot arrives by a move: the DmzBot this place made for itself (by id, from the ledger), once it is neither
- * the DmzBot nor the Chief and nobody has used it, is archived, so the move leaves one DmzBot and nothing of the
+ * the DmzBot nor a group's coordinator and nobody has used it, is archived, so the move leaves one DmzBot and nothing of the
  * person's is lost. */
 export function retireUnusedStarter(store: Pick<Store, "bot" | "patchBot" | "messagesFor">, dataDir: string): void {
   const own = ledger(dataDir)[""];
   const seed = own ? store.bot(own) : null;
-  if (!seed || seed.defaultBot || seed.chiefOfStaff || seed.hidden || usedBot(store, seed)) return;
+  if (!seed || seed.defaultBot || coordinatesGroup(seed) || seed.hidden || usedBot(store, seed)) return;
   store.patchBot(seed.id, { hidden: true, pinned: undefined });
 }

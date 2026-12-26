@@ -21,7 +21,7 @@ function setup(options: { zone: string; start: string; morning?: string; overnig
   let now = Date.parse(options.start);
   const store = new Store(() => ({ instanceId: "claude", model: "claude-sonnet-5" }));
   const chief = store.createBot({ name: "DmzBot" });
-  store.setChiefOfStaff(chief.id);
+  store.patchBot(chief.id, { defaultBot: {} });
   const pushed: string[] = [];
   const hooks: { pushed?: () => void } = {};
   const sinces: number[] = [];

@@ -9,7 +9,7 @@ import { writeFileAtomic } from "../atomic.ts";
 
 const eventSchema = z.object({
   at: z.number(),
-  type: z.enum(["mandate-refused", "mandate-waiting", "mandate-answered", "gate-refused", "outside-content-read", "data-egress", "group-without-responsible", "resource-revoked", "provider-refused"]),
+  type: z.enum(["mandate-refused", "mandate-waiting", "mandate-answered", "gate-refused", "outside-content-read", "data-egress", "group-without-responsible", "resource-revoked", "peer-asked", "provider-refused"]),
   subject: z.object({ kind: z.enum(["routine", "webhook", "app", "channel", "external-agent", "group", "link"]), id: z.string() }),
   responsible: z.string().optional(),
   runId: z.string().optional(),
@@ -18,6 +18,8 @@ const eventSchema = z.object({
   cls: z.enum([...MANDATE_CLASSES, "native"]).optional(),
   tool: z.string().optional(),
   source: z.string().optional(),
+  /** The agent link a refused request would have gone through: the network shows it there too. */
+  link: z.string().optional(),
   /** A code the screen translates. */
   reason: z.string().optional(),
   needsAttention: z.boolean(),

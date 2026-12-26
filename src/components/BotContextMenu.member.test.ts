@@ -21,7 +21,7 @@ vi.mock("@/state/store", async (importOriginal) => {
 const { BotContextMenu } = await import("./Sidebar");
 const base = { threadId: "thread", title: "", description: "", notifications: true, color: "green", unread: false, messages: [], modelSelection: { instanceId: "test", model: "test" } } as const;
 const scout = { ...base, id: "scout", name: "Scout", tasks: [{ threadId: "thread", title: "a" }, { threadId: "t2", title: "b" }] } as unknown as Bot;
-const chief = { ...base, id: "luna", name: "Luna", chiefOfStaff: true } as unknown as Bot;
+const chief = { ...base, id: "luna", name: "Luna" } as unknown as Bot;
 
 beforeEach(() => {
   fixture.advanced = true;
@@ -37,29 +37,25 @@ const render = (bot: Bot) => renderToStaticMarkup(createElement(BotContextMenu, 
 }));
 
 describe("a team bot's actions for a session without the admin scope", () => {
-  it("offers nothing it would refuse and says why the crown is greyed", () => {
+  it("offers nothing it would refuse", () => {
     const html = render(scout);
-    for (const refused of [">Archive</button>", ">Delete</button>", "Duplicate", "Move to department", "Delete all threads"]) expect(html).not.toContain(refused);
-    expect(html).toContain('title="Only an admin of this installation can choose the Chief of Staff."');
-    expect(html).not.toContain("Choose Claude or an ACP model provider first");
+    for (const refused of [">Archive</button>", ">Delete</button>", "Duplicate", "Delete all threads", "Chief of Staff"]) expect(html).not.toContain(refused);
   });
 
-  it("does not offer to remove a Chief of Staff", () => {
-    const html = render(chief);
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*title="Only an admin of this installation can choose the Chief of Staff\."[^>]*>.*Remove Chief of Staff/);
+  it("offers no Chief of Staff, even on a bot that still holds the role", () => {
+    expect(render(chief)).not.toContain("Chief of Staff");
   });
 
-  it("leaves Archive, Delete and Move to department out of the simple menu", () => {
+  it("leaves Archive and Delete out of the simple menu", () => {
     fixture.advanced = false;
     const html = render(scout);
-    for (const refused of [">Archive</button>", ">Delete</button>", "Move to department"]) expect(html).not.toContain(refused);
+    for (const refused of [">Archive</button>", ">Delete</button>"]) expect(html).not.toContain(refused);
   });
 
   it("keeps every action for an admin", () => {
     fixture.admin = true;
     const html = render(scout);
-    for (const offered of [">Archive</button>", ">Delete</button>", "Duplicate", "Move to department"]) expect(html).toContain(offered);
-    expect(html).toContain("Choose Claude or an ACP model provider first");
+    for (const offered of [">Archive</button>", ">Delete</button>", "Duplicate", "Move to…"]) expect(html).toContain(offered);
   });
 });
 

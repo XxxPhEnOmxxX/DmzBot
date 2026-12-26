@@ -39,7 +39,7 @@ export function shareLearnedSkillsMode(cfg: AppConfig): ShareLearnedSkillsMode {
 export interface ShareBot {
   id: string;
   name: string;
-  section?: string;
+  unitId?: string;
   assignedSkills?: string[];
   /** Absent: everyone may see the bot. */
   visibility?: unknown;
@@ -63,12 +63,11 @@ const WIDER_AUDIENCE = "more people can see it than could see where the skill wa
 
 type PatchAssigned = (botId: string, assignedSkills: string[]) => void;
 
-const sectionKey = (section?: string | null): string => section?.trim() || "";
 
-/** Unsectioned bots form one team. */
+/** The bots of the author's group; bots in no group form one team. */
 export function teammatesOf(author: ShareBot, bots: readonly ShareBot[]): ShareBot[] {
-  const team = sectionKey(author.section);
-  return bots.filter((bot) => bot.id !== author.id && sectionKey(bot.section) === team);
+  const team = author.unitId;
+  return bots.filter((bot) => bot.id !== author.id && bot.unitId === team);
 }
 
 function sha256Hex(text: string): string {

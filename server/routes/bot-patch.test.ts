@@ -861,3 +861,11 @@ describe("PATCH /api/bots/:id This computer vs AI that needs Full access", () =>
   });
 
 });
+
+it("no longer takes a department Chief from a change", async () => {
+  const { bot, patch } = fixture();
+  const reply = await patch(bot.id, { name: "Renamed", chiefOfStaff: true, managedSections: ["Sales"] });
+  expect(reply.status).toBe(200);
+  expect(bot.name).toBe("Renamed");
+  expect(Object.keys(bot).filter((key) => key === "chiefOfStaff" || key === "managedSections")).toEqual([]);
+});

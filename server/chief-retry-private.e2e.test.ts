@@ -33,8 +33,13 @@ it("refuses a room's retry of another person's private thread with a 403 that na
     const rui = seedFixturePerson(dataDir, url, { profile: "member", name: "Rui Prado", email: "rui@acme.test" });
     reader = ana.api;
     const chief = (await owner("POST", "/api/bots", { name: "Clive", section: "Ops", visibility: "everyone" }, undefined, 201)).bot;
-    await owner("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
     const ada = (await owner("POST", "/api/bots", { name: "Ada", section: "Ops", visibility: "everyone" }, undefined, 201)).bot;
+    // Clive coordinates the group both bots are in, which is what lets it retry a teammate's thread.
+    const unit = (await owner("POST", "/api/org/units", { name: "Ops" })).unit.id as string;
+    const me = (await owner("GET", "/api/identity/me")).person.id as string;
+    await owner("PUT", `/api/org/units/${unit}/people/${me}`, { role: "responsible" });
+    for (const id of [chief.id, ada.id]) await owner("PUT", `/api/bots/${id}/unit`, { unitId: unit });
+    await owner("PUT", `/api/org/units/${unit}/coordinator`, { botId: chief.id });
     const room = (await owner("POST", "/api/groups", { name: "Ops room", memberIds: [chief.id, ada.id], setup: { bulletin: "", defaultResponder: { kind: "member", botId: chief.id } } }, undefined, 201)).group;
 
     const own = (await ana.api("POST", `/api/bots/${chief.id}/tasks`, { title: "Ana's private chat" })).body.task.threadId as string;
@@ -77,7 +82,7 @@ it("refuses a room's retry of another person's private thread with a 403 that na
     const inRoom = (await dump(room.threadId)).mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
     const refused = await owner("POST", "/api/internal/retry-thread", { fromBotId: chief.id, fromThreadId: room.threadId, toBotId: ada.id, toThreadId: failed }, inRoom, 403);
     expect(refused.error).toMatch(/exists but is private to another person/);
-    expect(refused.error).toMatch(/only from that person's own conversation with the Chief/);
+    expect(refused.error).toMatch(/only from that person's own conversation with the lead bot/);
     const raw = JSON.stringify(refused);
     expect(title.length).toBeGreaterThan(3);
     expect(raw).not.toContain(title);

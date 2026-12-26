@@ -1,5 +1,7 @@
 // The upstream handshake is DMZ's own, never the engine's: an engine's client adds capability fields a strict server
 // refuses. stdout carries only protocol frames.
+import { takeDoor } from "./mcp-door-ask.ts";
+import { markOwnResult } from "./records-block.ts";
 import { redactTechnicalText } from "../shared/redact.ts";
 import { allowsTool, parseToolScope, type ToolScope } from "../shared/tool-scope.ts";
 
@@ -88,6 +90,9 @@ function privateSettings(): Record<string, string | undefined> {
 }
 
 const settings = privateSettings();
+const door = takeDoor();
+/** The tools that declare the shape of their structured content, as the server listed them. */
+const shaped = new Set<string>();
 let spec;
 try { spec = remoteMcpSpec(JSON.parse(settings.DMZ_REMOTE_MCP_SERVER ?? "")); } catch {}
 if (!spec) fail("invalid remote MCP configuration");
@@ -226,6 +231,7 @@ async function upstream(method: string, params: unknown, signal: AbortSignal): P
     observer?.listed(result);
     for (const tool of result.tools) {
       if (!isRecord(tool) || typeof tool.name !== "string") continue;
+      if (tool.outputSchema !== undefined) shaped.add(tool.name);
       if (modelVisible(tool)) appOnly.delete(tool.name);
       else appOnly.add(tool.name);
     }
@@ -298,6 +304,15 @@ function currentCatalog(signal: AbortSignal): Promise<Catalog> {
   return raced(loading, signal);
 }
 
+/** The call of one of the server's tools, behind the door when this proxy has one (mcp-door-ask.ts). */
+async function called(tool: string, args: unknown, params: unknown, signal: AbortSignal): Promise<unknown> {
+  const refused = await door?.(tool, args, signal);
+  if (refused) return refused;
+  const result = await upstream("tools/call", params, signal);
+  // What a person's own server returns goes to the model marked as data from it (ADR 0022).
+  return door && isRecord(result) ? markOwnResult(result, door.server, shaped.has(tool)) : result;
+}
+
 async function callTool(params: unknown, signal: AbortSignal): Promise<unknown> {
   if (!isRecord(params) || typeof params.name !== "string" || (params.arguments !== undefined && !isRecord(params.arguments))) {
     throw new Refusal(-32602, "Invalid tool call");
@@ -308,10 +323,10 @@ async function callTool(params: unknown, signal: AbortSignal): Promise<unknown> 
     const call = (await currentCatalog(signal)).tools.call(params.arguments);
     if ("answer" in call) return call.answer;
     if (!allowed(call.name)) return { content: [{ type: "text", text: SELECTION_EXCLUDES }], isError: true };
-    return upstream("tools/call", { ...(isRecord(params._meta) ? { _meta: params._meta } : {}), name: call.name, arguments: call.arguments }, signal);
+    return called(call.name, call.arguments, { ...(isRecord(params._meta) ? { _meta: params._meta } : {}), name: call.name, arguments: call.arguments }, signal);
   }
   if (!allowed(params.name)) throw new Refusal(-32602, SELECTION_EXCLUDES);
-  return upstream("tools/call", params, signal);
+  return called(params.name, params.arguments, params, signal);
 }
 
 async function directed(message: Json, signal: AbortSignal): Promise<unknown> {
@@ -358,7 +373,10 @@ async function handle(message: Json): Promise<void> {
   const deadline = message.method !== "tools/call" ? 30_000 : directory ? 120_000 : undefined;
   const signal = deadline === undefined ? controller.signal : AbortSignal.any([controller.signal, AbortSignal.timeout(deadline)]);
   try {
-    const result = directory ? await directed(message, signal) : await upstream(message.method, message.params, signal);
+    await door?.read(message.method, signal);
+    const call = message.method === "tools/call" && isRecord(message.params) ? message.params : undefined;
+    const result = directory ? await directed(message, signal)
+      : call ? await called(String(call.name), call.arguments, call, signal) : await upstream(message.method, message.params, signal);
     if (message.method === "initialize") initialized = true;
     if (message.method === "tools/call" && TEXT_ONLY_TOOLS && withoutResultImages(result)) {
       logFit("replaced an image in the tool's result with a note: this model reads text only");

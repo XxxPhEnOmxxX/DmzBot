@@ -3,6 +3,8 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const org = vi.hoisted(() => ({ view: null as unknown }));
+vi.mock("@/lib/use-org-view", () => ({ useOrgView: () => org.view }));
 const server = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: unknown }>, view: null as null | { rows: Array<{ id: string; tab: string; kind?: string; unread?: boolean }> } }));
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
 vi.mock("../../state/api", () => ({
@@ -41,6 +43,7 @@ const shown = (view: InboxView) => { server.view = view; setInboxView(view); };
 beforeEach(() => {
   root = createRoot(document.body.appendChild(document.createElement("div")));
   server.calls.length = 0;
+  org.view = null;
   dispatch.mockClear();
   shown(inboxView());
 });
@@ -53,6 +56,19 @@ afterEach(() => {
 });
 
 describe("the inbox panel", () => {
+  it("filters My work by group, the ones below it included", async () => {
+    org.view = { units: [{ id: "s", name: "Sales", parentId: null }, { id: "n", name: "North", parentId: "s" }, { id: "o", name: "Support", parentId: null }] };
+    const waiting = (id: string, unitId: string) => ({ id, name: id, threadId: `${id}-main`, unitId, messages: [], tasks: [{ threadId: `${id}-t`, title: `Ask of ${id}`, createdAt: 1, activity: "waiting-on-you" }] }) as unknown as Bot;
+    openInbox();
+    await mount(createElement(InboxPanel), [waiting("ana", "n"), waiting("bia", "o")]);
+    await click('[data-inbox-view-tab="my-work"]');
+    const listed = () => [...document.querySelectorAll<HTMLElement>("[data-my-work-item]")].map((row) => row.dataset.myWorkItem);
+    expect(listed()).toHaveLength(2);
+    const select = document.querySelector<HTMLElement>("[data-inbox-my-work] [data-group-filter]")!;
+    await pickOption(select, "s");
+    expect(listed()).toEqual(["bot:ana:ana-t"]);
+  });
+
   it("is one list, newest first, with a dot on what waits on the person and no tabs, and reads one line in full", async () => {
     openInbox();
     await mount(createElement(InboxPanel));

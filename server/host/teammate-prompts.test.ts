@@ -6,7 +6,7 @@ import { coordinateResultMessage, createAsksActingPerson, createTeammatePrompts,
 
 vi.mock("../peer-roster.ts", () => ({ canManage: () => true }));
 
-const chief = { id: "chief", name: "Clive", chiefOfStaff: true } as BotRecord;
+const chief = { id: "chief", name: "Clive", defaultBot: {} } as BotRecord;
 const teammate = { id: "mira", name: "Mira" } as BotRecord;
 
 const NOW = 10 * 24 * 60 * 60_000;

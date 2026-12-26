@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { chiefOfStaffPrompt, chiefOfStaffSystemPrompt } from "./chief-of-staff.ts";
 import { peerRosterPrompt, peerRosterSystemPrompt, type RosterMember } from "./peer-roster.ts";
-import { departmentDirectoryPrompt } from "./section-context.ts";
+import { groupDirectoryPrompt } from "./section-context.ts";
 import { buildSystemPrompt, teamAvailabilityPart, teamRosterPart } from "./system-prompt.ts";
 import { keyedStable, rosterContextNote, withRosterNote } from "./drivers/prompt-split.ts";
 
@@ -22,7 +22,7 @@ describe("who is on the team and the engine process a conversation keeps", () =>
   });
 
   it("a Chief's rules do not change when a bot joins; only the roster does", () => {
-    const chief = bot("chief", { chiefOfStaff: true });
+    const chief = bot("chief", { defaultBot: {} });
     const before = chiefOfStaffPrompt("chief", [chief, ...team], true);
     const after = chiefOfStaffPrompt("chief", [chief, ...grown], true);
     expect(after.rules).toBe(before.rules);
@@ -72,7 +72,7 @@ describe("who is on the team and the engine process a conversation keeps", () =>
   it("keys no engine process on how many other groups a bot reaches", () => {
     const self = { id: "self", unitId: "u1" };
     const built = (units: string[]) => buildSystemPrompt("You are Kiwi.", "", [
-      teamRosterPart("", departmentDirectoryPrompt(self, units.map((unitId, at) => ({ id: `peer-${at}`, name: "Peer", unitId })), [])),
+      teamRosterPart("", groupDirectoryPrompt(self, units.map((unitId) => ({ unitId })))),
     ]);
     const [before, after] = [built(["u2"]), built(["u2", "u3"])];
     expect(after.stable).toContain("2 other groups");

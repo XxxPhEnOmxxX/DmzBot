@@ -29,7 +29,6 @@ it("moves the Sent-to row through claimed, working, waiting on a teammate and do
     const lead = (await sectionBot("Lead", "Team")).bot;
     const coder = (await sectionBot("Coder", "Team")).bot;
     const writer = (await sectionBot("Writer", "Team")).bot;
-    await api(`/api/bots/${lead.id}`, { method: "PATCH", body: { chiefOfStaff: true, managedSections: ["Team"], acknowledgePeerScope: true } });
     writeFileSync(plan, JSON.stringify({
       [lead.id]: { steps: [{ arguments: { bot_ids: [coder.id], message: "Build the page" } }], reply: "Asked Coder", resumeReply: "All done" },
       [coder.id]: { steps: [{ arguments: { bot_ids: [writer.id], message: "Write the copy" } }], gateFile: coderGate, reply: "Asked Writer", resumeReply: "Page built" },

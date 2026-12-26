@@ -20,7 +20,6 @@ export interface TeamMemoryRequestDeps {
     bot(id: string): { id: string; name: string } | null | undefined;
     botByThread(threadId: string): { id: string; name: string } | null | undefined;
   };
-  sectionKey(section: string | undefined): string;
   language(threadId: string): string | undefined;
   decide(row: Omit<DecisionRow, "at">): void;
 }
@@ -36,7 +35,7 @@ const entrySummary = (entry: Pick<TeamMemoryEntry, "kind" | "name" | "aliases" |
   `${entry.kind[0].toUpperCase()}${entry.kind.slice(1)}: ${entry.name}${entry.aliases.length ? ` (also ${entry.aliases.join(", ")})` : ""} — ${entry.detail}`;
 
 /** The memory a card was about. */
-const cardScope = (request: { section: string; unit?: string }): TeamScope => (request.unit ? { unit: request.unit, name: "" } : request.section);
+const cardScope = (request: { section: string; unit?: string }): TeamScope => (request.unit ? { unit: request.unit, name: "" } : "");
 
 export function createTeamMemoryRequests(deps: TeamMemoryRequestDeps) {
   const { teamMemory, store } = deps;
@@ -91,7 +90,7 @@ export function createTeamMemoryRequests(deps: TeamMemoryRequestDeps) {
           ...(direct ? { answered: "allow", autoApplied: true } : {}),
           requestId: entry.id,
           tool: TOOL,
-          teamMemoryRequest: { section: deps.sectionKey(from.section), ...(from.unitId ? { unit: from.unitId } : {}), entryId: entry.id, kind: entry.kind, ...(revision ? { revision } : {}) },
+          teamMemoryRequest: { section: "", ...(from.unitId ? { unit: from.unitId } : {}), entryId: entry.id, kind: entry.kind, ...(revision ? { revision } : {}) },
         },
       });
       deps.decide({ threadId, requestId: entry.id, botId: from.id, botName: from.name, tool: TOOL, summary,
@@ -133,7 +132,7 @@ export function createTeamMemoryRequests(deps: TeamMemoryRequestDeps) {
             ...(direct ? { answered: "allow", autoApplied: true } : {}),
             requestId,
             tool: TOOL,
-            teamMemoryRequest: { section: deps.sectionKey(from.section), ...(from.unitId ? { unit: from.unitId } : {}), entryId: entry.id, kind: entry.kind, forget: true, ...(revision ? { revision } : {}) },
+            teamMemoryRequest: { section: "", ...(from.unitId ? { unit: from.unitId } : {}), entryId: entry.id, kind: entry.kind, forget: true, ...(revision ? { revision } : {}) },
           },
         });
       } catch (error) {

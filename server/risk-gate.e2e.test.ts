@@ -83,6 +83,11 @@ it("refuses a tool with no card of its own until the yes, then lets that same ca
     await f.allowAll();
     await expect.poll(async () => (await f.replies()).includes("Saved"), { timeout: 30_000 }).toBe(true);
     expect((await f.memory()).includes("The sheet has one row.")).toBe(true);
+    // The yes is in the decision log, without what the card showed (2026-12-13-13).
+    const rows = () => readdirSync(join(f.session.info.dataDir, "decisions")).flatMap((name) => readFileSync(join(f.session.info.dataDir, "decisions", name), "utf8").trim().split("\n"))
+      .map((line) => JSON.parse(line) as { tool?: string; decision: string; summary?: string }).filter((row) => row.tool === "memory_log");
+    await expect.poll(rows).toEqual([expect.objectContaining({ decision: "user-approved" })]);
+    expect(rows()[0]!.summary).toBeUndefined();
   } finally { await f.session.close(); }
 }, 90_000);
 
@@ -121,20 +126,19 @@ it("posts no such card in a routine, where nobody is watching", async () => {
   } finally { await f.session.close(); }
 }, 90_000);
 
-// Spec item 5: a rule that sends without asking also holds after outside content. The calls name nobody and no room, so the
-// routes refuse them on their own; what is under test is the card in front of them.
+// Spec item 5: a rule that sends without asking also holds after outside content. The call names no room, so the
+// route refuses it on its own; what is under test is the card in front of them.
 it("lets a message go without a card after outside content only under a rule that sends without asking", async () => {
   const f = await setup();
   try {
-    const sends = [{ tool: "message_person", arguments: { to: "Nobody", message: "Numbers are in" }, expectError: true },
-      { tool: "post_to_room", arguments: { group_id: "no-such-room", message: "Numbers are in" }, expectError: true }];
+    const sends = [{ tool: "post_to_room", arguments: { group_id: "no-such-room", message: "Numbers are in" }, expectError: true }];
     writeFileSync(f.planPath, JSON.stringify({ [f.botId]: { turns: [{ steps: [READ_DATA, ...sends], reply: "Sent" }, { steps: [READ_DATA, ...sends], reply: "Waiting" }] } }));
     await f.api(`/api/bots/${f.botId}`, { outbound: { policy: "allow" } }, "PATCH");
     await f.send("Read the sheet and tell them");
     expect(await f.held()).toEqual([]);
     await f.api(`/api/bots/${f.botId}`, { outbound: { policy: "ask" } }, "PATCH");
     await f.send("Tell them again", "needs-user");
-    expect((await f.held()).map((message) => message.card.tool)).toEqual(["message_person", "post_to_room"]);
+    expect((await f.held()).map((message) => message.card.tool)).toEqual(["post_to_room"]);
   } finally { await f.session.close(); }
 }, 90_000);
 

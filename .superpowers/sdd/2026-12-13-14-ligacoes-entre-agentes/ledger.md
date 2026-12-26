@@ -83,3 +83,75 @@
 - `outsideEntries` em `server/agent-links/view.ts`, `OutsideEntry` em `shared/agent-link-view.ts`, `OutsideEntries` em `src/components/agent-links/`. Vermelho antes: 3 casos de view, 1 de dom e 1 de e2e (`server/identity/external-agents.e2e.test.ts`).
 - Sobre o cadastro da 14-28 F6 (branch `dev/2026-12-14-28-f6`): junta depois dela.
 - Fora: ligação com ponta de fora, escolha de bots, ferramenta, qualquer mudança de alcance.
+
+## L6h — quem pode pedir, pela web
+
+- Desenho aprovado pelo Chefe com três condições: candidatos só do que quem gerencia já vê; incluir o agente de uma pessoa só dá a ela o direito de pedir; a pessoa incluída é avisada.
+- Vermelho antes: rotas (2), e2e (1) e `BotAskers.dom.test.ts`.
+- `askersOf` em `server/host/agent-link-view.ts` é a porta única: serve a lista e recusa o POST.
+- Aviso novo `added` (frase combinada com a exec-x1).
+
+## L6g, parte 1: aviso de recusa (exec-g4, branch `dev/2026-12-13-14-l6g`, 2026-12-25)
+
+- Vermelho antes: 2 casos em `turn.test.ts` e o e2e de grupo em `agent-links.e2e.test.ts`.
+- `claimNotice` do registro das automações dá o “uma vez”; sem estado novo.
+- Faltam: apps (Q908), arquivos (depende da L6d) e classes (depende da L6b).
+
+## L6b — rascunho e envio no Gmail por ligação (2026-12-25)
+
+- Regras em `server/agent-links/{recipients,apps,tool,turn,policy}.ts`; porta em `decideLink` (`server/host/mandate.ts`), registrada por `createLinkTurnsHost`.
+- Vermelho antes: endereços, escrita na ponte, estreitar/alargar, ferramenta, mandato e auditoria. E2e em `agent-links-apps.e2e.test.ts`.
+- Não conferido: motor Codex (se pedir aprovação para a escrita, a conversa da ligação recusa).
+- Fora: Agenda (criar evento), revisão de rascunho, anexo, tela na web (L6b2).
+
+## L6c — a pasta do turno atendido (primeiro passo, 2026-12-25)
+
+- `server/host/agent-link-folder.ts`: pasta nova e vazia `link-turn-<id>` dentro da pasta privada da conversa da ligação, feita antes do motor começar (`linkTurns.openFolder`), lida por `linkTurns.folder`, apagada no fim do turno (`turn.completed`), na abertura do turno seguinte e, as sobras, quando o servidor sobe.
+- Ainda não muda o que o turno pode fazer: nada escreve nela sem pedir.
+
+## L6d — arquivos da própria pessoa numa ligação (2026-12-25)
+
+- Só o dono do agente, na conversa privada com o próprio agente, sem leitura externa: `use: ["file:<caminho>"]` no aceitar ou limitar; `use` sem o arquivo o tira. No máximo 10; cada um até o teto de anexo (25 MB).
+- `server/agent-links/files.ts`: confere o caminho real ao apontar e de novo na cópia (nunca segue atalho). A cópia vai para a pasta do turno (uma subpasta por arquivo) e some com ela. O caminho fica no servidor; o dono vê os nomes.
+- Fora: pasta inteira; arquivos na tela web; devolução do arquivo como anexo (é da L6c).
+- 2026-12-25 L12a (pedidos por ligação e contagem em andamento, só servidor): branch dev/2026-12-13-14-l12 (exec-g3). Falta a L12b (tela).
+
+- [2026-12-25] L6b agenda: criar evento por ligação (branch `dev/2026-12-13-14-agenda`, a integrar).
+- [2026-12-25] L6b apagar: classe delete por ligação, só o reversível (branch `dev/2026-12-13-14-apagar`, a integrar).
+- 2026-12-25 L12b (tela do histórico e contagem): branch dev/2026-12-13-14-l12b (exec-g3). Fecha os três critérios sem dono.
+
+## L6c — arquivo na resposta por ligação (2026-12-25)
+
+- Escrita sem cartão só na pasta do turno (`writeFolder` → regra `Edit(//pasta/**)` em `drivers/claude.ts`), `attach_file` como única ferramenta (`DMZ_ONLY_TOOLS`), rota do anexo aberta em `opensRoute` enquanto a ligação vale; arquivo só da pasta, sem link simbólico nem segundo nome.
+- `withheld` em `server/index.ts`: o resultado de uma ligação atravessa entre conversas privadas enquanto a ligação vale.
+- O aviso de onde escrever vai no texto do turno, não no prompt de sistema.
+- Não conferido: Claude Code real; Codex sem anexo (limite declarado).
+## L6b2 — o que a ligação escreve, na web (2026-12-25)
+
+- `LinkView.writes` (ações e endereços) só para quem concedeu (`server/agent-links/view.ts`); texto na linha da lista (`src/lib/agent-links.ts`). Sem botão (Q793); envios ficam no histórico da L12b.
+- Não conferido: aparência em Midnight e Daylight, larga e estreita.
+
+## L8 — automação pede por ligação (exec-m2, 2026-12-25)
+
+- `server/host/peer-asks.ts`, `server/agent-links/reach.ts`, `server/host/mandate.ts` (`askPeer`, `mayAsk`), tela e ferramenta com "pode pedir a".
+- Corte pelo mandato da origem: `originClasses` no mandato, usado em `server/agent-links/turn.ts` (`mandateSource` e `appRefusal`). Vermelho: `agent-links-apps.e2e` com mandato sem classes deixava rascunho e envio passarem.
+- Quem acrescentar classe de gravação por ligação passa as classes por `held` antes de usá-las.
+## L6g parte 2: arquivos de bot compartilhado (2026-12-25, exec-g4)
+
+- Entregue: liberar pela conversa com o bot, copiar no turno, ver nomes e retirar na lista de ligações.
+- Apps e classes: sem o que liberar em modo servidor; Q910 volta ao usuário. Rascunho na branch `dev/2026-12-13-14-l6g-apps` (não juntar).
+
+## Fatias sem seção própria acima
+
+O registro da mudança tem o texto de cada uma.
+
+- L12a e L12b, pedidos um a um e a tela do histórico (#565, #572).
+- L6b, criar evento na Agenda; e apagar por ligação (#570, #579).
+- Convite conta como envio, no mandato e no cartão (#580, #588).
+- Recusa de app conta na ligação (#577).
+
+## L11 — provas e fechamento (exec-k1)
+
+- E2e das histórias (a), (c) e do teclado na `main` (#591, #594); a (b) completa, com o anexo, também (#597).
+- Fechamento: Q910, Q912 e Q914 decididas, spec emendada, limites reunidos no registro. O estado não mudou: a prova no funcional é da sessão Chefe.
+

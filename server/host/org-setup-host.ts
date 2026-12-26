@@ -1,17 +1,20 @@
 // The groups, wired into the server (ADR 0014): the screen's routes, a bot's group, the bot's two tools, the answer and
 // Undo of their cards, what the groups give each person, and the notice for a group left with no responsible.
 
+import { personKeyOf } from "../person-key.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import { takeImportName } from "../../shared/import-name.ts";
 import { isPersonKey } from "../../shared/bot-access.ts";
 import { chiefLevel, readPersonOrgWith } from "../chief-level.ts";
+import { holdsTeamTools } from "../unit-chief.ts";
 import { appendAdminAction } from "../admin-activity.ts";
 import { appendDecision } from "../decision-log.ts";
 import type { createManages } from "../identity/manages.ts";
-import { ORG_LIMITS, type Org } from "../identity/org.ts";
+import { ORG_LIMITS, OrgError, type Org } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { createOrgSetupRequests } from "../org-setup-requests.ts";
 import { personKey } from "../person-key.ts";
+import { teamBackupStructure } from "../team-backup-structure.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import { permissionRefusal } from "../identity/trust-fields.ts";
 import type { NewBotUnit } from "../routes/bots-create.ts";
@@ -48,6 +51,7 @@ export interface OrgSetupHostDeps {
   };
   store(): Pick<Store, "bot" | "bots" | "groups" | "createGroup" | "patchGroup" | "patchBot" | "groupByThread" | "messagesFor" | "appendMessage" | "patchMessage">;
   log: AutomationLog;
+  coordinatorChanged?(unitId: string, former: string | null, next: string | null): void;
   denials: Pick<AgentDenials, "deny">;
   unattended(threadId: string, generation: string): boolean;
   inbox(): { deliver(to: string, delivery: { kind: "message"; from: { name: string }; text: string; title: string; notify: "incident" }): unknown };
@@ -126,6 +130,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     contexts,
     defaults,
     contextWritten: announce,
+    coordinatorChanged: deps.coordinatorChanged,
     org: deps.identity.org,
     manages: deps.identity.manages,
     people: deps.identity.people,
@@ -160,7 +165,12 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       },
       stage: (botId, unitId) => void (guardMove(botId, unitId), staged.set(botId, unitId)),
       unstage: () => staged.clear(),
-      place: (_person, botId, at) => void place(botId, at),
+      place: (person, botId, at) => {
+        const bot = deps.store().bot(botId);
+        const before = bot && { unitId: bot.unitId ?? null, subgroups: bot.unitSubgroups === true };
+        place(botId, at);
+        if (bot && before && (before.unitId !== at.unitId || before.subgroups !== at.subgroups)) recordByAgent(person, bot, before, at);
+      },
     },
     language: deps.language,
     store: {
@@ -180,6 +190,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   const readPeople = () => configureUnitAccess({
     read: () => deps.identity.org.read(),
     active: () => new Set(deps.identity.people.active().map((person) => person.id)),
+    name: (id) => deps.identity.people.chosenNameOf(personKeyOf(id)),
   });
   readPeople();
   deps.identity.onPersonChanged(() => {
@@ -217,6 +228,10 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     const label = deps.identity.people.byKey(personKey(auth.session))?.name ?? "";
     appendAdminAction(deps.dataDir, { ...row, actor: { kind: "session", sessionId: auth.session.id, label } });
   };
+  /** The screen's Activity row for a change of group a bot made for this person, who holds no session here. */
+  const recordByAgent = (person: string, bot: { id: string; name: string }, before: { unitId: string | null; subgroups: boolean }, after: { unitId: string | null; subgroups: boolean }) =>
+    appendAdminAction(deps.dataDir, { category: "visibility", action: "unit.update", target: { kind: "bot", id: bot.id, name: bot.name }, before, after,
+      actor: { kind: "session", sessionId: "", userId: person, label: deps.identity.people.byKey(person)?.name ?? "" } });
   /** A new bot made straight into a group: who may, what it starts with, and the trail a move leaves. */
   const newBot: NewBotUnit = {
     refusal(auth, unitId) {
@@ -246,9 +261,28 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   };
   const groupedCreation = {
     groupRefusal: refusedFor,
+    /** For a team setup: where a coordinator that is no Chief puts a new bot, its own group (ADR 0033). Nothing to
+     * place, or a Chief: nothing. Refused as create-bot is. */
+    ownGroup(capability: Parameters<AgentDenials["deny"]>[0] & { generation: string; actor?: string }, plan: unknown) {
+      const bot = deps.store().bot(capability.botId)!;
+      const operations = (plan as { operations?: unknown } | null)?.operations;
+      const creates = Array.isArray(operations) && operations.some((one) => (one as { action?: unknown })?.action === "create");
+      if (chiefLevel(bot) || !bot.unitId || !creates) return {};
+      const placed = groupedCreation.forChief(capability, bot.unitId);
+      return "error" in placed ? placed : { group: placed.group };
+    },
     groupPlaced({ unitId, by }: TeamSetupGroup, bot: { id: string; name: string }) {
       host.moveBot(by[0]!, bot, unitId, null);
+      recordByAgent(by[0]!, bot, { unitId: null, subgroups: false }, { unitId, subgroups: false });
       told();
+    },
+    /** For a create-bot call: where the bot goes, null when it goes in no group. A coordinator that is no Chief
+     * creates in its own group and nowhere else (ADR 0033). */
+    forCreate(capability: Parameters<AgentDenials["deny"]>[0] & { generation: string; actor?: string }, reference: unknown) {
+      const bot = deps.store().bot(capability.botId)!;
+      if (chiefLevel(bot)) return reference === undefined ? null : groupedCreation.forChief(capability, reference);
+      const placed = groupedCreation.forChief(capability, reference ?? bot.unitId);
+      return "error" in placed || placed.group.unitId === bot.unitId ? placed : { status: 403, error: "A new bot goes in your group." };
     },
     /** For the Chief's create-bot call: the group it names, or why not. Nobody in the conversation: refused and told. */
     forChief(capability: Parameters<AgentDenials["deny"]>[0] & { generation: string; actor?: string }, reference: unknown) {
@@ -287,6 +321,16 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   /** Where an imported team template lands for who may change the structure (2026-12-13-11 F6b): a new group at the
    * root, under a name no group there has, with the importer as its only responsible. Nothing of the file but the name
    * chooses anything. Null for anyone else, whose import stays a department. */
+  const groupShared = (unitId: string, person: string | undefined) => {
+    const coordinator = deps.identity.org.read().coordinators.get(unitId);
+    let context: string | undefined;
+    try {
+      context = person ? host.context(person, unitId).text || undefined : undefined;
+    } catch (error) {
+      if (!(error instanceof OrgError)) throw error;
+    }
+    return { context, coordinator };
+  };
   const templateGroup = (person: string) => {
     if (deps.identity.people.permissionsOf(person)?.has("org.manage") !== true) return null;
     return (wanted: string) => {
@@ -296,13 +340,16 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
         id: unit.id,
         name: unit.name,
         /** Moves the imported bots in, once they are all here. */
-        take(botIds: readonly string[]): void {
+        take(botIds: readonly string[], agreed: { context?: string; coordinator?: string }): void {
           host.setPerson(person, unit.id, deps.identity.people.byKey(person)!.id, "responsible");
           for (const botId of botIds) {
             const bot = deps.store().bot(botId)!;
             host.moveBot(person, bot, unit.id, bot.unitId ?? null);
             place(botId, { unitId: unit.id, subgroups: false });
           }
+          // Only what the person read and sent back (ADR 0033).
+          if (agreed.context !== undefined) host.setContext(person, unit.id, agreed.context);
+          if (agreed.coordinator !== undefined) host.setCoordinator(person, unit.id, agreed.coordinator);
           changed();
         },
         /** The import failed: the group leaves as it was born, nobody having reached it meanwhile. */
@@ -311,6 +358,29 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
           changed();
         },
       };
+    };
+  };
+
+  /** The groups a team backup carries and restores (2026-12-13-11 R1c): only for who may change the structure. */
+  const backupStructure = (auth: RequestAuth) => {
+    if (auth.kind !== "session" || !may(auth, "org.manage")) return null;
+    const person = personKey(auth.session);
+    const structure = teamBackupStructure({
+      host, person, personId: deps.identity.people.byKey(person)!.id,
+      bot: (id) => deps.store().bot(id),
+      place(botId, unitId, subgroups) {
+        const bot = deps.store().bot(botId)!;
+        host.moveBot(person, bot, unitId, bot.unitId ?? null);
+        place(botId, { unitId, subgroups });
+      },
+    });
+    return {
+      read: structure.read,
+      write(...args: Parameters<typeof structure.write>) {
+        const answersFor = structure.write(...args);
+        changed();
+        return answersFor;
+      },
     };
   };
 
@@ -325,12 +395,16 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   return {
     peerGroup,
     templateGroup,
+    groupShared,
+    backupStructure,
     newBot,
     /** Once, when everything that listens to the releases is up: from here on, a change of group is news. */
     settleReleases,
     groupedCreation,
     /** Puts every group's room back in step with its group; asked at boot. */
     syncRooms: () => void rooms.sync(),
+    /** What a person is shown of the groups (`GET /api/org`). */
+    view: host.view,
     openRoom: rooms.open,
     mayOpenRoom: (auth: RequestAuth, unitId: string): boolean => auth.kind === "session" && unitReaders(unitId).includes(personKey(auth.session)),
     routes: async (ctx: RouteContext) => {
@@ -347,7 +421,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
         return {
           botId, thread: threadId, ...(active ? { actor: active } : {}), owner: ownerKey(bot),
           unattended: deps.unattended(threadId, generation) || !call.owns(botId, threadId),
-          chief: Boolean(chiefLevel(bot)),
+          chief: holdsTeamTools(bot),
           ...(store.groupByThread(threadId) ? { from: { botId, name: bot.name, color: bot.color } } : {}),
         };
       };

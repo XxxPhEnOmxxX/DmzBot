@@ -13,7 +13,6 @@ import type { AppConfig } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
 import { MAX_MCP_SERVERS_TOTAL, mcpServerNameError } from "../mcp-registry.ts";
 import { journalMemoryWrite } from "../memory-journal.ts";
-import type { DepartmentBotDefaults } from "../../shared/departments.ts";
 import { mergeBotCreationDefaults } from "../department-defaults.ts";
 import { resolveBotCreationDefaults } from "../new-bot-defaults.ts";
 import { PRESET_UNAVAILABLE_MESSAGE, applyPresetToBot, presetOffered, type OrgInstallStatus, type PresetStore } from "../presets.ts";
@@ -47,9 +46,6 @@ export interface BotCreateRouteDeps {
   /** Starts writing personal answers for a new bot's setup card; never awaited. */
   personaliseSetupCard?(bot: BotRecord): void;
   /** The Chief of Staff of a scope changed: these bots' flags did. */
-  chiefChanged?(changed: readonly BotRecord[]): void;
-  /** Optional per-department defaults inherited by newly created bots in that department. */
-  departmentDefaults?(section: string): DepartmentBotDefaults | undefined;
   /** Making a bot straight into a group. */
   units?: NewBotUnit;
 }
@@ -120,9 +116,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         if (refused) return json(res, refused.status, refused.body);
       }
       const group = typeof unitId === "string" ? deps.units!.startsWith(unitId) : undefined;
-      const requestedSection = typeof body.section === "string" ? body.section.trim() : "";
-      // The group's defaults win over the department's.
-      const effectiveDefaults = mergeBotCreationDefaults(mergeBotCreationDefaults(cfg.newBotDefaults, requestedSection ? deps.departmentDefaults?.(requestedSection) : undefined), group);
+      const effectiveDefaults = mergeBotCreationDefaults(cfg.newBotDefaults, group);
       const template = resolveBotCreationDefaults(effectiveDefaults, body);
       const settings = template.profile;
       if (body.preset !== undefined && (typeof body.preset !== "string" || !/^[\w-]{1,64}$/.test(body.preset))) {
@@ -144,12 +138,6 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       }
       if (settings.mcpServers?.some(name => mcpServerNameError(name) !== null) || (settings.mcpServers?.length ?? 0) > MAX_MCP_SERVERS_TOTAL) {
         return json(res, 400, { error: "Invalid MCP server selection" });
-      }
-      if (settings.managedSections?.length) {
-        if (!settings.chiefOfStaff || settings.managedSections.some(name => name !== "" && !store.sections.includes(name))) {
-          return json(res, 400, userError("serverError.department.chiefOnlyExtra"));
-        }
-        if (body.acknowledgePeerScope !== true) return json(res, 400, userError("serverError.department.confirmExtra"));
       }
       const checkedCwd = validateBotCwd(settings.cwd ?? null);
       if (!checkedCwd.ok) return json(res, 400, { error: checkedCwd.error });
@@ -202,7 +190,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         mascotMaterial: kept.id || settings.mascotMaterial !== undefined ? undefined : NEW_BOT_FINISH,
         ...(creator ? { createdBy: creator } : {}),
         ...(audience ? { visibility: audience } : {}) }, { ...(kept.id ? { ...kept, seedMessages: false } : {}), settle: (made) => {
-        const { chiefOfStaff: _chief, managedSections: _managed, toolScope: _toolScope, ...ordinary } = settings;
+        const { toolScope: _toolScope, ...ordinary } = settings;
         store.patchBot(made.id, {
           // Store creation completed the workspace defaults (effort included): the rest of the template must not undo them.
           ...ordinary, name: made.name, section, modelSelection: made.modelSelection,
@@ -255,14 +243,6 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       }
       // Creation is complete: activation errors must not invite a duplicate retry or delete a bot whose routine may have run.
       const warnings: string[] = [];
-      if (settings.chiefOfStaff) {
-        try {
-          store.patchBot(bot.id, { managedSections: settings.managedSections ?? [] });
-          deps.chiefChanged?.(store.setChiefOfStaff(bot.id) ?? []);
-        } catch {
-          warnings.push("Bot created; review its Chief of Staff setting before delegating work.");
-        }
-      }
       // Nothing is turned on before someone chooses its mandate (ADR 0021): the screen asks and turns each one on.
       const routinesToTurnOn = createdRoutines.filter((routine) => routine.enabled).map(({ id, name }) => ({ id, name }));
       if (typeof unitId === "string") deps.units!.placed(auth, bot, unitId);
