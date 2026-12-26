@@ -38,3 +38,8 @@ Tela e cartão: servidor isolado, motor falso, Midnight e Daylight, 1440 e 390 p
 Feita pela sessão Chefe (por subagente), só por HTTP, sem navegador, com o motor Claude por assinatura.
 
 Passaram os passos 1, 2 (o cartão na conversa da segunda pessoa não foi conferido) e 5. Passos 3 (CSV público de terceiro) e 4 (mudaria a internet de todos os agentes) não foram feitos.
+
+## Gate e validação finais (2026-12-26)
+
+- Gate completo verde, 26/26 (run 51998581210), sobre a `main` `6580403499` (#728).
+- Validação final no ambiente funcional sobre a `main` `25f8e53827` (#722), só por API, sem navegador: 1 verificação passou, 0 falharam e 2 não foram validadas (cartão dos endereços liberados; CSV público e "Só destinos permitidos").

@@ -57,3 +57,8 @@ Três casos falharam nesta máquina, em arquivos que a mudança não toca: dois 
 Feita pela sessão Chefe (por subagente), só por HTTP, sem navegador, com o motor Claude por assinatura.
 
 Passos 1 a 6 do roteiro: passaram (1 e 2 só pela API). Nenhum passo foi conferido na tela. Q919 (webhooks e eventos de app no mesmo caso da Q917) não faz parte desta prova.
+
+## Gate e validação finais (2026-12-26)
+
+- Gate completo verde, 26/26 (run 51998581210), sobre a `main` `6580403499` (#728).
+- Validação final no ambiente funcional sobre a `main` `25f8e53827` (#722), só por API, sem navegador: 6 verificações passaram, 0 falharam e 2 não foram validadas (rotina de sala que a pessoa não lê; contagens de execuções). A Q919 (webhook e evento de app em resumo) não foi validada.

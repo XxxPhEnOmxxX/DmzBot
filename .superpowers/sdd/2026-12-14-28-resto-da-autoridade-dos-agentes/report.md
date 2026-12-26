@@ -70,3 +70,8 @@ Suíte inteira, Windows, motor real, provedor real.
 Feita pela sessão Chefe (por subagente), só por HTTP, sem navegador, com o motor Claude por assinatura.
 
 Passaram os passos 2 e 6 do roteiro da validação. O passo 3 falhou em parte: a ação não saiu com um sim só, porque a linha de retomada mostrava o alvo cortado; corrigido depois no #665, **não revalidado no funcional**. Passos 1 (tela), 4 (internet da instalação) e 5 (perfil de outra pessoa) não foram feitos.
+
+## Gate e validação finais (2026-12-26)
+
+- Gate completo verde, 26/26 (run 51998581210), sobre a `main` `6580403499` (#728).
+- Validação final no ambiente funcional sobre a `main` `25f8e53827` (#722), só por API, sem navegador: 7 verificações passaram (com o #665), 0 falharam e 2 não foram validadas (tirar permissão, que pede reautenticação; destinos permitidos no navegador).

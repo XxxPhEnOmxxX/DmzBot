@@ -105,12 +105,6 @@ Fatias entregues na `main`:
 
 Em dia até #711 (os demais PRs do intervalo são de outra mudança, de documentos ou de teste atrasado). Catraca `scripts/testing/department-removal-ratchet.test.ts` na `main` do #711: 836 ocorrências em 150 arquivos.
 
-**Ainda vai entrar:**
-
-- a retirada do campo `section` de bots e salas (liberada pela Q922);
-- o resto da R8-J (lotes 1 a 3) e a catraca final;
-- o fechamento da mudança: capturas, prova no ambiente funcional sobre a `main` final, gate completo e estado "entregue".
-
 **Decisões do usuário (26/12, pelo diálogo de perguntas):**
 
 - **Q920, sim, leitura mínima:** token de script lê id, nome e grupo-pai dos grupos não arquivados e o grupo de cada bot que já lista; nenhuma escrita; `new-bot --team` com token segue recusado (#697).
@@ -134,4 +128,4 @@ Em dia até #711 (os demais PRs do intervalo são de outra mudança, de document
 - Achado da validação no funcional (`25f8e53827`): `section` salvo em disco ainda saía em `GET /api/bots`; consertado em `cc5b99a460` (descarte na leitura; aviso antigo da "Everyone" passa ao atual).
 - Capturas das telas de grupos sobre a `main` `1b9adcdafb`, desktop e celular, claro e escuro (fora do repositório).
 - Desvio registrado: no #714, "Everyone" acima de 8 bots mudou por engano na própria branch e foi consertado antes do envio; os 5 vermelhos vistos na `main` antes dele já passavam na `main` seguinte.
-- Falta: gate completo verde sobre a `main` final, validação do conserto no funcional e estado "entregue".
+- #727 (conserto do `section`) e #729 (entregue). Gate completo verde, 26/26 (run 51998581210), sobre a `main` do #728. Conferido pela sessão Chefe em 2026-12-26, com o funcional na `main` `6580403499` (#728): `GET /api/bots` (10 bots) não traz `section`, `chiefOfStaff`, `managedSections` nem `department`.
