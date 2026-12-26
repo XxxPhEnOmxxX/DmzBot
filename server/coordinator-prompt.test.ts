@@ -25,4 +25,9 @@ describe("the teammate rules a coordinator reads", () => {
   it("are unchanged, byte for byte, for a bot that coordinates nothing", () => {
     expect(peerRosterPrompt([lead], clerk).rules).toBe(before);
   });
+
+  it("name no Chief of Staff to either, and send a teammate's setup request to who does it now", () => {
+    for (const rules of [before, peerRosterPrompt([clerk], lead).rules]) expect(rules).not.toMatch(/Chief/);
+    expect(before).toContain("your group's coordinator or the person's DmzBot");
+  });
 });
