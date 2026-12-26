@@ -135,7 +135,7 @@ const BUDGET_BASELINE: Record<string, number> = {
   "default+video": 66722,
   "default+own-mcp": 65016,
   "default+org": 65428,
-  "non-chief+org": 58751,
+  "non-chief+org": 57281,
 };
 
 const RPC_PREFIX = '{"jsonrpc":"2.0","id":1,"result":';
@@ -287,9 +287,9 @@ describe("agents proxy tools/list golden", () => {
   });
 
 
-  it("mounts message_person everywhere: every plan's bots can reach the person's Inbox", () => {
+  it("mounts message_person only where a message can reach a person: not on a server, where the route refuses it", () => {
     const names = (wire: string) => toolsOf(wire).map((tool) => tool.name);
-    for (const name of Object.keys(PROFILES)) expect(names(wires[name]!), name).toContain("message_person");
+    for (const name of Object.keys(PROFILES)) expect(names(wires[name]!).includes("message_person"), name).toBe(PROFILES[name]!.env.DMZ_TEAM_PEOPLE === "1");
   });
 
   it("never mounts ask_for_computer", () => {
