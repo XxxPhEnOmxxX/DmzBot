@@ -145,7 +145,7 @@ describe("what a Chief of Staff reads about its team", () => {
     });
     const { body } = await get("/api/internal/team-setup-catalog");
     expect(JSON.stringify(body)).not.toMatch(/"section"|"teams"/);
-    expect((body.bots as { id: string }[]).map((entry) => entry.id)).toEqual(["chief", "editor"]);
+    expect((body.bots as { id: string }[]).map((entry) => entry.id)).toEqual(["chief"]);
     expect(JSON.stringify(body.bots)).not.toMatch(/Secret desk|chiefOfStaff/);
   });
 

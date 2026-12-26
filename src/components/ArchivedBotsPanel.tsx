@@ -8,7 +8,6 @@ import { api, openBot, type Bot } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
 import { BotAvatar } from "./Avatar";
-import { archivableChief } from "./bot-archive";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 export type BotConfirmKind = "archive" | "delete";
@@ -19,7 +18,7 @@ export const withTables = (body: string, tables: boolean) => (tables ? `${body} 
 
 export const useTablesGo = () => useStoreSelector((s) => s.config?.features?.dataCleanup === true);
 
-export function botConfirmCopy(kind: BotConfirmKind, name: string, chief = false, tables = false) {
+export function botConfirmCopy(kind: BotConfirmKind, name: string, tables = false) {
   return kind === "archive"
     ? {
         title: t("sidebar.confirm.archiveTitle", { name }),
@@ -29,24 +28,21 @@ export function botConfirmCopy(kind: BotConfirmKind, name: string, chief = false
       }
     : {
         title: t("sidebar.confirm.deleteTitle", { name }),
-        body: withTables(t(chief ? "sidebar.confirm.deleteChiefBody" : "sidebar.confirm.deleteBody", { name }), tables),
+        body: withTables(t("sidebar.confirm.deleteBody", { name }), tables),
         confirmLabel: t("common.delete"),
         tone: "danger" as const,
       };
 }
 
-/** The dialog that asks before a bot is archived or deleted; deleting a Chief of Staff offers to archive it instead. */
-export function botConfirmProps(confirm: { kind: BotConfirmKind; bot: Bot } | null, bots: readonly Bot[], act: {
+/** The dialog that asks before a bot is archived or deleted. */
+export function botConfirmProps(confirm: { kind: BotConfirmKind; bot: Bot } | null, act: {
   archive: (bot: Bot) => void;
   remove: (bot: Bot) => void;
-  archiveInstead: (chief: Bot) => void;
 }, tables = false) {
-  const chief = confirm?.kind === "delete" ? archivableChief(bots, confirm.bot.id) : undefined;
   return {
     open: confirm !== null,
-    ...(confirm ? botConfirmCopy(confirm.kind, confirm.bot.name, Boolean(chief), tables) : botConfirmCopy("archive", "")),
+    ...(confirm ? botConfirmCopy(confirm.kind, confirm.bot.name, tables) : botConfirmCopy("archive", "")),
     icon: confirm?.kind === "delete" ? <Trash2 size={18} /> : <Archive size={18} />,
-    alternative: chief ? { label: t("sidebar.confirm.archiveInstead"), onClick: () => act.archiveInstead(chief) } : undefined,
     onConfirm: () => {
       if (!confirm) return;
       if (confirm.kind === "archive") act.archive(confirm.bot);
@@ -262,7 +258,7 @@ export function ArchivedBotsPanel({
         open={pendingDelete !== null}
         {...(pendingDelete === "all"
           ? archivedDeleteAllCopy(tables)
-          : botConfirmCopy("delete", pendingDelete?.name ?? "", false, tables))}
+          : botConfirmCopy("delete", pendingDelete?.name ?? "", tables))}
         icon={<Trash2 size={18} />}
         onCancel={() => setPendingDelete(null)}
         onConfirm={() => {

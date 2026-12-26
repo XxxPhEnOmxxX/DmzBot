@@ -5,22 +5,21 @@ import { addressFor, addressRefusal, webhookAddress } from "./webhook-address.ts
 const SECRET = "whsec_fixture-only-secret-0123456789abcdef";
 const webhook = { id: "hook-1", endpointId: "wh_abc", botId: "owner" };
 const kept = { currentSecret: (id: string) => id === "hook-1" ? { webhook, secret: SECRET } as never : null };
-const owner = { id: "owner", name: "Courier", unitId: "u1" };
+const owner = { id: "owner", name: "Courier", section: "Ops" };
 const ask = (from: Record<string, unknown>, extra: Partial<{ outsideDriven: boolean }> = {}) =>
   ({ from: { name: "Asker", ...from } as never, owner, outsideDriven: false, ...extra });
 
 describe("who gets a webhook automation's address", () => {
-  it("the bot that owns it, and a Chief of Staff that reaches that bot", () => {
-    expect(addressRefusal(ask({ id: "owner", unitId: "u1" }))).toBeNull();
-    expect(addressRefusal(ask({ id: "chief", chiefOfStaff: true, unitId: "u1" }))).toBeNull();
-    expect(addressRefusal(ask({ id: "chief", chiefOfStaff: true, unitId: "u2" }))).not.toBeNull();
+  it("the bot that owns it, and a bot that manages it", () => {
+    expect(addressRefusal(ask({ id: "owner", section: "Ops" }))).toBeNull();
+    expect(addressRefusal(ask({ id: "dmz", defaultBot: {}, section: "Ops" }))).toBeNull();
   });
 
-  it("never a teammate, a Chief that cannot reach the bot, or one whose audience differs on a shared workspace", () => {
+  it("never a teammate, a manager that cannot reach the bot, or one whose audience differs on a shared workspace", () => {
     const only = "Only Courier, which owns this automation, or a bot that manages it gets its address.";
-    expect(addressRefusal(ask({ id: "peer", unitId: "u1" }))).toBe(only);
-    expect(addressRefusal(ask({ id: "chief", chiefOfStaff: true, unitId: "u2" }))).toBe(only);
-    expect(addressRefusal(ask({ id: "chief", chiefOfStaff: true, unitId: "u1", visibility: { people: ["ada@example.com"] } }))).toBe(only);
+    expect(addressRefusal(ask({ id: "peer", unitId: "u2" }))).toBe(only);
+    expect(addressRefusal(ask({ id: "dmz", defaultBot: {}, section: "Sales" }))).toBe(only);
+    expect(addressRefusal(ask({ id: "dmz", defaultBot: {}, section: "Ops", visibility: { people: ["ada@example.com"] } }))).toBe(only);
   });
 
   it("never in a turn an outside event drives, even for the owner", () => {

@@ -41,7 +41,7 @@ const WONT_ORDER = [
 describe("buildBotOverview", () => {
   it("says a group's coordinator coordinates it, and reads nothing of a department's Chief", () => {
     configureUnitAccess({ read: () => ({ units: new Map([["u1", { parentId: null, defaultLevel: "chat", archived: false, name: "Front desk" }]]), people: new Map(), coordinators: new Map([["u1", "lead"]]) }), active: () => new Set() });
-    const reaches = (patch: object) => buildBotOverview(baseFacts({ bot: { ...baseFacts().bot, unitId: "u1", ...patch }, }));
+    const reaches = (patch: object) => buildBotOverview(baseFacts({ bot: { ...baseFacts().bot, unitId: "u1", ...patch } }));
     expect(reaches({ id: "lead" }).reaches).toContain("Coordinates its group.");
     const chief = reaches({ id: "other", chiefOfStaff: true, managedSections: ["Engineering"] });
     expect(chief.reaches.join(" ")).not.toMatch(/Chief|Engineering|every department|Coordinates/);

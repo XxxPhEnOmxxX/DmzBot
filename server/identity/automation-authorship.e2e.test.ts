@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { Permission } from "../../shared/identity/permissions.ts";
+import { NO_PERSON } from "../routes/internal-org.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
@@ -28,7 +29,6 @@ beforeAll(async () => {
   carla = server.cookieFor(["routines.create"]);
   ana = server.cookieFor(["routines.create", "bots.manage", "webhooks.create"]);
   bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Nova", visibility: "everyone" })).body.bot as { id: string };
-  expect((await server.answer("PATCH", `/api/bots/${bot.id}`, owner, {}, { chiefOfStaff: true })).status).toBe(200);
   expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
 }, 120_000);
 afterAll(async () => { await server?.stop(); await removeTempDir(folder); });
@@ -170,13 +170,35 @@ describe("an author on a server", () => {
   }, 90_000);
 
   it("lends their permissions to the turn their routine starts", async () => {
-    const id = await makeRoutine(diego, "hiring", { enabled: false });
+    // Their own DmzBot: the one bot that looks after a team with nobody in the conversation.
+    const own = ((await server.answer("GET", "/api/bots?messages=0", diego)).body.bots as { id: string; defaultBot?: { person?: string } }[]).find((one) => one.defaultBot?.person)!;
+    const id = await makeRoutine(diego, "hiring", { enabled: false, botId: own.id });
     await holds(diego, ["routines.create", "bots.create", "bots.manage", "webhooks.create", "bots.trust"]);
     const given = await server.answer("PUT", `/api/automations/${id}/mandate`, diego, {}, { classes: ["write"], native: "refused", outside: "refuse" });
     expect(given.status, JSON.stringify(given.body)).toBe(200);
     const turn = await ran(diego, id, "Work on hiring.");
     const made = await call(turn, "/api/internal/create-bot", { name: "Hired", role: "Helper", instructions: "Help." });
     expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
+    await settle(turn);
+  }, 90_000);
+
+  it("does not let a group's coordinator put a new bot in its group with nobody there", async () => {
+    const unitId = ((await server.answer("POST", "/api/org/units", owner, {}, { name: "Hiring" })).body.unit as { id: string }).id;
+    // A group holds bots only once somebody answers for it.
+    const gina = ((await server.answer("GET", "/api/identity/me", server.cookieFor([]))).body.person as { id: string }).id;
+    expect((await server.answer("PUT", `/api/org/units/${unitId}/people/${gina}`, owner, {}, { role: "responsible" })).status).toBeLessThan(300);
+    const lead = (await server.answer("POST", "/api/bots", owner, {}, { name: "Lead", visibility: "everyone" })).body.bot as { id: string };
+    expect((await server.answer("PUT", `/api/bots/${lead.id}/unit`, owner, {}, { unitId })).status).toBeLessThan(300);
+    const set = await server.answer("PUT", `/api/org/units/${unitId}/coordinator`, owner, {}, { botId: lead.id });
+    expect(set.status, JSON.stringify(set.body)).toBeLessThan(300);
+    expect((await server.answer("PUT", `/api/bots/${lead.id}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
+    const id = await makeRoutine(diego, "staffing", { enabled: false, botId: lead.id });
+    await holds(diego, ["routines.create", "bots.create", "bots.manage", "webhooks.create", "bots.trust"]);
+    expect((await server.answer("PUT", `/api/automations/${id}/mandate`, diego, {}, { classes: ["write"], native: "refused", outside: "refuse" })).status).toBe(200);
+    const turn = await ran(diego, id, "Work on staffing.");
+    const made = await call(turn, "/api/internal/create-bot", { name: "Unasked", role: "Helper", instructions: "Help." });
+    expect(made.status, JSON.stringify(made.body)).toBe(403);
+    expect(made.body.error).toBe(NO_PERSON);
     await settle(turn);
   }, 90_000);
 

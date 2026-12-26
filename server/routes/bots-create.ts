@@ -46,7 +46,6 @@ export interface BotCreateRouteDeps {
   /** Starts writing personal answers for a new bot's setup card; never awaited. */
   personaliseSetupCard?(bot: BotRecord): void;
   /** The Chief of Staff of a scope changed: these bots' flags did. */
-  chiefChanged?(changed: readonly BotRecord[]): void;
   /** Making a bot straight into a group. */
   units?: NewBotUnit;
 }
@@ -140,12 +139,6 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       if (settings.mcpServers?.some(name => mcpServerNameError(name) !== null) || (settings.mcpServers?.length ?? 0) > MAX_MCP_SERVERS_TOTAL) {
         return json(res, 400, { error: "Invalid MCP server selection" });
       }
-      if (settings.managedSections?.length) {
-        if (!settings.chiefOfStaff || settings.managedSections.some(name => name !== "" && !store.sections.includes(name))) {
-          return json(res, 400, userError("serverError.department.chiefOnlyExtra"));
-        }
-        if (body.acknowledgePeerScope !== true) return json(res, 400, userError("serverError.department.confirmExtra"));
-      }
       const checkedCwd = validateBotCwd(settings.cwd ?? null);
       if (!checkedCwd.ok) return json(res, 400, { error: checkedCwd.error });
       if (body.requireAvailableModel !== undefined && typeof body.requireAvailableModel !== "boolean") {
@@ -197,7 +190,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         mascotMaterial: kept.id || settings.mascotMaterial !== undefined ? undefined : NEW_BOT_FINISH,
         ...(creator ? { createdBy: creator } : {}),
         ...(audience ? { visibility: audience } : {}) }, { ...(kept.id ? { ...kept, seedMessages: false } : {}), settle: (made) => {
-        const { chiefOfStaff: _chief, managedSections: _managed, toolScope: _toolScope, ...ordinary } = settings;
+        const { toolScope: _toolScope, ...ordinary } = settings;
         store.patchBot(made.id, {
           // Store creation completed the workspace defaults (effort included): the rest of the template must not undo them.
           ...ordinary, name: made.name, section, modelSelection: made.modelSelection,
@@ -250,14 +243,6 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       }
       // Creation is complete: activation errors must not invite a duplicate retry or delete a bot whose routine may have run.
       const warnings: string[] = [];
-      if (settings.chiefOfStaff) {
-        try {
-          store.patchBot(bot.id, { managedSections: settings.managedSections ?? [] });
-          deps.chiefChanged?.(store.setChiefOfStaff(bot.id) ?? []);
-        } catch {
-          warnings.push("Bot created; review its lead setting before delegating work.");
-        }
-      }
       // Nothing is turned on before someone chooses its mandate (ADR 0021): the screen asks and turns each one on.
       const routinesToTurnOn = createdRoutines.filter((routine) => routine.enabled).map(({ id, name }) => ({ id, name }));
       if (typeof unitId === "string") deps.units!.placed(auth, bot, unitId);

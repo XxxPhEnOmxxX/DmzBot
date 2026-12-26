@@ -365,10 +365,10 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
 }
 
 function ManageConfirm({ bot, kind, actions }: { bot: Bot; kind: NonNullable<BotActions["confirm"]>; actions: BotActions }) {
-  const bots = useStoreSelector((s) => s.bots), tables = useTablesGo();
+  const tables = useTablesGo();
   return (
     <ConfirmDialog
-      {...botConfirmProps({ kind, bot }, bots, { archive: actions.confirmed, remove: actions.confirmed, archiveInstead: actions.archiveInstead }, tables)}
+      {...botConfirmProps({ kind, bot }, { archive: actions.confirmed, remove: actions.confirmed }, tables)}
       onCancel={actions.cancelConfirm}
     />
   );

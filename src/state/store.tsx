@@ -15,7 +15,6 @@ import { flushSync } from "react-dom";
 import type { BotMovedTo, BotVisibility, CardAnswerer, CloudBackend, ConnectorToolGrant, EffortLevel, InstalledPackageMetadata, LiveCallState, ServerFrame, GroupThreadUsage, ResolvedSender, SteerQueueReason, WireBot, WireGroup, WireTask, OptionCardData as WireOptionCard } from "../../shared/wire"; import type { InstanceEndpointInfo } from "../../shared/claude-endpoint";
 import { movesThreadToTop } from "../../shared/wire"; import type { DefaultBotFields } from "../../shared/default-bot";
 import { reorderIfMoved, reorderNamesIfMoved } from "../../shared/bot-order";
-import { withOneChief } from "../../shared/bot-owner";
 import { DATA_ROUTES, type DataSheet, type DataTable } from "../../shared/data-surface";
 import { withDataSheet, type DataLayers } from "@/lib/data-layers";
 import type { NotificationLogEntry } from "../../shared/notification";
@@ -333,8 +332,6 @@ export interface Bot extends DefaultBotFields, Pick<WireBot, "avatarId" | "lastI
   hidden?: boolean;
   section?: string;
   pinnedMessageId?: string;
-  chiefOfStaff?: boolean;
-  managedSections?: string[];
   createdBy?: string; reportsTo?: string;
   composio?: boolean;
   connectorTools?: Record<string, ConnectorToolGrant>;
@@ -1114,19 +1111,18 @@ function reduceApp(state: AppState, action: Action): AppState {
       }
       const settled = action.bot.busy === false && before?.busy && state.computerStarts[action.bot.id]
         ? reducer(state, { type: "computerStart", botId: action.bot.id, start: null }) : state;
-      const next = action.bot.chiefOfStaff ? { ...settled, bots: withOneChief(settled.bots, action.bot) } : settled;
       const switchedThread =
         typeof action.bot.threadId === "string" && action.bot.threadId !== before.threadId &&
         !action.bot.tasks?.some((task) => task.threadId === before.threadId);
-      let switching = next;
+      let switching = settled;
       if (switchedThread) {
-        const { [action.bot.threadId]: _stale, ...otherThreadEvents } = next.backgroundThreadEvents;
-        switching = { ...next, backgroundThreadEvents: otherThreadEvents };
+        const { [action.bot.threadId]: _stale, ...otherThreadEvents } = settled.backgroundThreadEvents;
+        switching = { ...settled, backgroundThreadEvents: otherThreadEvents };
       }
       if ((switchedThread || (before.awaitingThreadSnapshot && action.bot.threadId === before.threadId)) &&
           Array.isArray(action.bot.messages)) {
         // The slim deletion broadcast can beat the full snapshot; later duplicate snapshots must not overwrite newer messages.
-        return reducer(switching, { type: "taskSwitched", bot: { ...before, ...action.bot, computer: action.bot.computer, section: action.bot.section, capabilityProfile: action.bot.capabilityProfile, toolsOn: action.bot.toolsOn, toolsOff: action.bot.toolsOff, toolScope: action.bot.toolScope, managedSections: action.bot.managedSections, messages: action.bot.messages, browserProfile: action.bot.browserProfile, vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded, departmentShared: action.bot.departmentShared, departmentPlusPeople: action.bot.departmentPlusPeople, settingsOnly: action.bot.settingsOnly, yourManage: action.bot.yourManage, unitId: action.bot.unitId, leadIds: action.bot.leadIds, liveVoice: action.bot.liveVoice, newThreadModel: action.bot.newThreadModel } });
+        return reducer(switching, { type: "taskSwitched", bot: { ...before, ...action.bot, computer: action.bot.computer, section: action.bot.section, capabilityProfile: action.bot.capabilityProfile, toolsOn: action.bot.toolsOn, toolsOff: action.bot.toolsOff, toolScope: action.bot.toolScope, messages: action.bot.messages, browserProfile: action.bot.browserProfile, vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded, departmentShared: action.bot.departmentShared, departmentPlusPeople: action.bot.departmentPlusPeople, settingsOnly: action.bot.settingsOnly, yourManage: action.bot.yourManage, unitId: action.bot.unitId, leadIds: action.bot.leadIds, liveVoice: action.bot.liveVoice, newThreadModel: action.bot.newThreadModel } });
       }
       const patched = updateBot(switching, action.bot.id, (b) => ({
         ...b,
@@ -1138,7 +1134,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         browserProfile: action.bot.browserProfile,
         computer: action.bot.computer,
         capabilityProfile: action.bot.capabilityProfile, toolsOn: action.bot.toolsOn, toolsOff: action.bot.toolsOff, toolScope: action.bot.toolScope,
-        section: action.bot.section, managedSections: action.bot.managedSections,
+        section: action.bot.section,
         vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded, departmentShared: action.bot.departmentShared, departmentPlusPeople: action.bot.departmentPlusPeople, settingsOnly: action.bot.settingsOnly, yourManage: action.bot.yourManage, unitId: action.bot.unitId, leadIds: action.bot.leadIds, liveVoice: action.bot.liveVoice, liveOverride: action.bot.liveOverride, newThreadModel: action.bot.newThreadModel,
         tasks: action.bot.tasks ? mergeTaskStamps(b.tasks, action.bot.tasks) : b.tasks,
         // Old approvals must never be sent to the replacement thread while its transcript loads.
@@ -1474,7 +1470,6 @@ function reduceApp(state: AppState, action: Action): AppState {
       };
     }
     case "updateBot": {
-      const target = state.bots.find((bot) => bot.id === action.botId);
       const {
         applyToAllThreads: _allThreads,
         keepThreadModels: _keepThreadModels, threadId: _threadId, mainThreadChoice,
@@ -1484,7 +1479,6 @@ function reduceApp(state: AppState, action: Action): AppState {
         defaultBot, capabilityProfile,
         ...rest
       } = action.patch;
-      const next = action.patch.chiefOfStaff ? { ...state, bots: withOneChief(state.bots, { ...target, ...rest, id: action.botId }) } : state;
       const botPatch: Partial<Bot> = { ...rest, ...(imageModelSelection !== undefined && { imageModelSelection: imageModelSelection ?? undefined }), ...(phoneApps !== undefined && { phoneApps: phoneApps ?? undefined }), ...(capabilityProfile !== undefined && { capabilityProfile: capabilityProfile ?? undefined }), ...(liveOverride !== undefined && { liveOverride: liveOverride ?? undefined }), ...(typeof mainThreadChoice === "string" && { mainThreadId: mainThreadChoice }) };
       if (computer === null) botPatch.computer = undefined;
       else if (computer !== undefined) botPatch.computer = computer;
@@ -1494,7 +1488,7 @@ function reduceApp(state: AppState, action: Action): AppState {
       else if (connectorTools !== undefined) botPatch.connectorTools = connectorTools;
       if (connectorScopes === null) botPatch.connectorScopes = undefined;
       else if (connectorScopes !== undefined) botPatch.connectorScopes = connectorScopes;
-      return updateBot(next, action.botId, (b) => ({ ...b, ...botPatch }));
+      return updateBot(state, action.botId, (b) => ({ ...b, ...botPatch }));
     }
     case "threadActive": {
       const bot = state.bots.find((b) => b.threadId === action.threadId);
@@ -1640,7 +1634,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         ...bot,
         ...action.bot,
         computer: action.bot.computer,
-        capabilityProfile: action.bot.capabilityProfile, toolsOn: action.bot.toolsOn, toolsOff: action.bot.toolsOff, toolScope: action.bot.toolScope, managedSections: action.bot.managedSections,
+        capabilityProfile: action.bot.capabilityProfile, toolsOn: action.bot.toolsOn, toolsOff: action.bot.toolsOff, toolScope: action.bot.toolScope,
         vpsAlias: action.bot.vpsAlias, liveVoice: action.bot.liveVoice, liveOverride: action.bot.liveOverride, newThreadModel: action.bot.newThreadModel,
         messages: action.bot.messages ?? [],
         hasMore: action.bot.hasMore,

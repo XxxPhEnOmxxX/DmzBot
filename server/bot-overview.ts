@@ -58,8 +58,6 @@ export interface OverviewFacts {
     | "composio"
     | "connectorTools"
     | "browser"
-    | "chiefOfStaff"
-    | "managedSections"
     | "unitId"
   > & { id?: string };
   routines: Array<{

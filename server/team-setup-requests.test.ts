@@ -21,7 +21,7 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
       ...overrides };
     bots.push(value); return value;
   };
-  const chief = bot("Clive", { chiefOfStaff: true });
+  const chief = bot("Clive", { defaultBot: {} });
   const peer = bot("Ada");
   const apply = vi.fn((request: TeamSetupRequest, _approval?: string): TeamSetupResult => {
     const result: TeamSetupResult = { state: "applied", newTeams: request.newTeams, bots: request.operations.map((op) => {
@@ -210,7 +210,7 @@ describe("reviewed Chief team setup", () => {
     const h = harness();
     const request = h.propose([{ action: "update", botId: h.peer.id, fields: { title: "Researcher" } }, specialist("Mira")]);
     if (change === "target") h.peer.title = "newer user edit";
-    if (change === "chief") h.chief.chiefOfStaff = false;
+    if (change === "chief") h.chief.defaultBot = undefined;
     if (change === "busy") h.peer.busy = true;
     if (change === "source") h.removeSource();
     const before = structuredClone(h.store.bots);
@@ -371,7 +371,7 @@ describe("reviewed Chief team setup", () => {
     const h = harness();
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { soul: "New.", soulAppend: "More." } }])).toThrow(/either soul or soulAppend/);
     expect(() => h.propose([{ ...specialist("Mira"), fields: { ...specialist("Mira").fields, soul: undefined, soulAppend: "More." } }])).toThrow(/soulAppend only adds to an existing bot/);
-    const outsider = h.bot("Outsider", { unitId: "u9", soul: `Use key sk-${"b".repeat(24)} for the API.` });
+    const outsider = h.bot("Outsider", { section: "Private", soul: `Use key sk-${"b".repeat(24)} for the API.` });
     expect(() => h.propose([{ action: "update", botId: outsider.id, fields: { soulAppend: "More." } }])).toThrow(/not one of the bots/);
     h.peer.soul = `Use key sk-${"a".repeat(24)} for the API.`;
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { soulAppend: "More." } }])).toThrow(/credential-like text/);
@@ -530,9 +530,9 @@ describe("team setup that applies on its own", () => {
     expect(h.apply).toHaveBeenCalledTimes(1);
   });
 
-  it("names the bot and who sets it up when the group keeps it from the Chief", async () => {
+  it("names the department and who sets it up when a bot is outside the Chief's departments", async () => {
     const h = harness(); h.autoApply.mockReturnValue("full-access");
-    const outsider = h.bot("Rex", { unitId: "u9" });
+    const outsider = h.bot("Rex", { section: "Private" });
     const unlock = "not one of the bots Clive manages. Its group's coordinator sets it up, or the person does it on screen.";
     await expect(h.submit([{ action: "update", botId: outsider.id, fields: { title: "Must not apply" } }])).rejects.toThrow(`@Rex is ${unlock}`);
     await expect(h.service.submitDeletion({ botId: h.chief.id, threadId: h.chief.threadId, targetBotId: outsider.id, reason: "remove" })).rejects.toThrow(`@Rex is ${unlock}`);
@@ -696,13 +696,11 @@ describe("team setup below Full access", () => {
 describe("DmzBot's Chief-level team setup", () => {
   const plan = (operations: unknown[]) => ({ reason: "Requested specialist setup", operations });
 
-  it("lets the person's DmzBot add a specialist like a Chief, without making it the Chief", () => {
+  it("lets the person's DmzBot add a specialist", () => {
     const h = harness();
     const maus = h.bot("Maus", { defaultBot: {} });
     const request = h.service.propose({ botId: maus.id, threadId: maus.threadId, plan: plan([specialist("Scout")]) });
     expect(request.detail).toContain("Scout");
-    expect(maus.chiefOfStaff).toBeUndefined();
-    expect(h.chief.chiefOfStaff).toBe(true);
   });
 
 
@@ -796,10 +794,10 @@ describe("team setup by a group's coordinator that is no Chief (ADR 0033)", () =
   };
   const rename = (botId: string) => ({ action: "update", botId, fields: { title: "Clerk" } });
 
-  it("changes and deletes a bot of its group, and no other, whatever its section", () => {
+  it("changes and deletes a bot of its group, and no other, whatever the department", () => {
     const t = setup();
     expect(t.propose([rename(t.mine.id)]).requestId).toBeTruthy();
-    // Same section as the coordinator, another group.
+    // Same department as the coordinator, another group.
     expect(() => t.propose([rename(t.sibling.id)])).toThrow(TeamSetupError);
     expect(() => t.h.service.proposeDeletion({ botId: t.lead.id, threadId: t.lead.threadId, targetBotId: t.sibling.id, reason: "x" })).toThrow(TeamSetupError);
   });

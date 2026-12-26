@@ -10,8 +10,6 @@ export interface RosterMember extends Pick<DefaultBotFields, "defaultBot"> {
   busy?: boolean;
   hidden?: boolean;
   section?: string;
-  chiefOfStaff?: boolean;
-  managedSections?: string[];
   createdBy?: string;
   reportsTo?: string;
   activity?: BotActivity;
@@ -24,9 +22,17 @@ export const PEER_ACCESS_HELP = "Every bot can reach every other bot, and list_b
 // Authority (supervising, incidents, setup changes, automations, a person's brief) follows the group: two ordinary bots
 // need the same one, and a group's coordinator adds its branch (unit-chief.ts). Reach below never widens it.
 
-/** A title, peer id, imported persona or room membership is not a grant. A person's own DmzBot is past the group rule. */
+/** A title, peer id, imported persona or room membership is not a grant. Between ordinary bots authority is the group's;
+ * a person's own DmzBot is past that rule and stops at its department fence. */
 export function hasAuthority(from: RosterMember, target: RosterMember): boolean {
-  return Boolean(from.defaultBot) || (from.unitId ?? "") === (target.unitId ?? "");
+  if (from.defaultBot) return dmzBotFence(from, target);
+  return (from.unitId ?? "") === (target.unitId ?? "");
+}
+
+/** Q922 (open): whether a person's DmzBot keeps to the department it has always kept to. This is the only rule left that
+ * reads a bot's section; answering the question changes this function alone. */
+export function dmzBotFence(from: Pick<RosterMember, "section">, target: Pick<RosterMember, "section">): boolean {
+  return (from.section?.trim() || "") === (target.section?.trim() || "");
 }
 
 /** Why the group rule keeps `from` from a bot, and what changes that. Names are user-typed: flattened. */

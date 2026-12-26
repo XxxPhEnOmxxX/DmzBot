@@ -102,7 +102,7 @@ describe("authority and groups", () => {
 });
 
 describe("changing a bot's setup", () => {
-  const clive: RosterMember = { id: "chief", name: "Clive", section: "Work", chiefOfStaff: true, managedSections: ["Editing"] };
+  const clive: RosterMember = { id: "chief", name: "Clive", section: "Work" };
   const shared = { visibility: { people: ["ada@example.test"] } };
   const editor: RosterMember = { id: "editor", name: "Editor", section: "Editing", ...shared };
 
@@ -153,6 +153,14 @@ describe("reach across bots", () => {
     expect(reachablePeers(fleet, fleet[4]!).map(bot => bot.id)).toEqual(["self", "writer", "coder"]);
     expect(canReach(self, fleet[3]!)).toBe(false);
     expect(canReach(self, { ...fleet[4]!, visibility: "admins" })).toBe(false);
+  });
+
+  it("keeps a person's DmzBot to its department until Q922 is answered, in a group or out of one", () => {
+    const dmz: RosterMember = { id: "dmz", name: "Ada's DmzBot", defaultBot: {} };
+    const rex: RosterMember = { id: "rex", name: "Rex", section: "Sales" };
+    expect(canManage(dmz, rex)).toBe(false);
+    expect(canManage(dmz, { ...rex, unitId: "u1" })).toBe(false);
+    expect(canManage(dmz, { ...rex, section: undefined, unitId: "u1" })).toBe(true);
   });
 
   it("names no setting in a refusal: only an archived bot or another audience stops reach", () => {
@@ -388,7 +396,7 @@ describe("peerStatus", () => {
 describe("teammate availability stays out of the cached prompt half", () => {
   // The stable half keys engine reuse: a change there relaunches Claude and makes Codex, ACP and pi re-send their instructions.
   const team = (quill: Pick<RosterMember, "busy" | "activity">): RosterMember[] => [
-    { id: "chief", name: "Atlas", section: "Work", chiefOfStaff: true },
+    { id: "chief", name: "Atlas", section: "Work" },
     { id: "writer", name: "Quill", title: "Writer", description: "Drafts concise copy", section: "Work", ...quill },
     { id: "coder", name: "Patch", title: "Engineer", section: "Work" },
   ];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { everyoneChief, mapDelivery, mapMessageTargets, sentToSummary, type MapComposerBot } from "./map-composer";
+import { mapDelivery, mapMessageTargets, sentToSummary, type MapComposerBot } from "./map-composer";
 
 const bots = [
   { id: "maya", name: "Maya Chen", section: "Research" },
@@ -57,19 +57,19 @@ describe("Team map message targets", () => {
 
 describe("Team map delivery", () => {
   const team = [
-    { id: "chief", name: "Clive", chiefOfStaff: true },
-    { id: "design-chief", name: "Dana", section: "Design", chiefOfStaff: true },
+    { id: "chief", name: "Clive", defaultBot: { person: "ana" } },
+    { id: "design-chief", name: "Dana", section: "Design" },
     ...bots,
   ];
   const targets = (text: string, roster = team) => mapMessageTargets(text, roster, teams);
 
-  it("sends @everyone to the team's Chief alone, which passes it on", () => {
-    expect(mapDelivery(targets("@everyone we need mail today"), team, false)).toEqual({ botIds: ["chief"], chief: team[0] });
+  it("sends @everyone to the writer's DmzBot alone, with no coordinator over all of them, which passes it on", () => {
+    expect(mapDelivery(targets("@everyone we need mail today"), team, false, "ana")).toEqual({ botIds: ["chief"], chief: team[0] });
   });
 
-  it("still sends to a bot or team named directly, after the Chief", () => {
-    expect(mapDelivery(targets("@everyone mail, and @Nora Lind check the inbox"), team, false).botIds).toEqual(["chief", "nora"]);
-    expect(mapDelivery(targets("@Research @everyone status?"), team, false).botIds).toEqual(["chief", "maya", "theo"]);
+  it("still sends to a bot or team named directly, after it", () => {
+    expect(mapDelivery(targets("@everyone mail, and @Nora Lind check the inbox"), team, false, "ana").botIds).toEqual(["chief", "nora"]);
+    expect(mapDelivery(targets("@Research @everyone status?"), team, false, "ana").botIds).toEqual(["chief", "maya", "theo"]);
   });
 
   it("sends a stop to every bot, as its own words, so each bot stops at once", () => {
@@ -79,16 +79,10 @@ describe("Team map delivery", () => {
     expect(stop.chief).toBeUndefined();
   });
 
-  it("sends to everyone as before when there is no Chief, and leaves lines without @everyone alone", () => {
+  it("sends to everyone as before when nobody leads them all, and leaves lines without @everyone alone", () => {
     expect(mapDelivery(targets("@everyone hello", bots), bots, false)).toEqual({ botIds: ["maya", "theo", "theodora", "nora", "solo"] });
     expect(mapDelivery(targets("@Design start"), team, false)).toEqual({ botIds: ["design-chief", "theodora", "nora"] });
     expect(mapDelivery(targets("@Theo stop"), team, true)).toEqual({ botIds: ["theo"] });
-  });
-
-  it("prefers the Chief over the whole team to a department's, and never a hidden one", () => {
-    expect(everyoneChief(team)?.id).toBe("chief");
-    expect(everyoneChief(team.slice(1))?.id).toBe("design-chief");
-    expect(everyoneChief([{ id: "x", name: "X", chiefOfStaff: true, hidden: true }, ...bots])).toBeUndefined();
   });
 
   it("takes only the tags out of the words", () => {

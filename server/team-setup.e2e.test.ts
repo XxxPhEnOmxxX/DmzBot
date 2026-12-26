@@ -6,8 +6,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { removeTempDir } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
-// Server mode: the setup names a second Chief in another team. A person has one Chief of Staff per department
-// (shared/bot-owner.ts, chiefScope: owner and department), so Clive's Operations crown and Patch's Engineering one stand together.
+// Server mode: the owner's DmzBot sets up teams, applied at once, and adds to them.
 it("Clive sets up multi-provider teams at Ask with no card, keeps existing threads through setup and deletion, and adds a specialist it picked itself at once, with an Undo", async () => {
   const gates = mkdtempSync(join(tmpdir(), "dmz-team-setup-gates-"));
   const gate = join(gates, "finish");
@@ -33,9 +32,10 @@ it("Clive sets up multi-provider teams at Ask with no card, keeps existing threa
     const codex = catalog.find((item: any) => item.instanceId === "codex");
     expect(codex).toBeDefined();
     const selection = (instance: any) => ({ instanceId: instance.instanceId, model: instance.models.default });
-    const chief = (await api("POST", "/api/bots", { name: "Clive", title: "Chief of Staff", section: "Operations", modelSelection: selection(claude) }, 201)).bot;
+    const dmzbot = (await api("GET", "/api/bots")).bots.find((bot: any) => bot.defaultBot);
+    const chief = (await api("PATCH", `/api/bots/${dmzbot.id}`, { name: "Clive", section: "Operations", modelSelection: selection(claude) })).bot;
     // At Ask: team setup applies at once, since DmzBot adds no card of its own.
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, approvalMode: "ask", connectorTools: { slack: { tools: ["SLACK_SEND_MESSAGE"] } } });
+    await api("PATCH", `/api/bots/${chief.id}`, { approvalMode: "ask", connectorTools: { slack: { tools: ["SLACK_SEND_MESSAGE"] } } });
     const state = async () => (await api("GET", "/api/bots")).bots;
     // The fixture pins its starter's name, but identity is the honest comparison: a name once collided with a random starter.
     const initialBotIds = new Set((await state()).map((bot: any) => bot.id));

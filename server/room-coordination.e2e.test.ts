@@ -518,8 +518,9 @@ it("runs a room member's turn a restart cut again once, told so, and resumes the
   expect((await f.messages(f.source.activeTaskId)).filter((m: any) => /turn interrupted/.test(m.tool?.name ?? ""))).toEqual([]);
 }), 60_000);
 
-it("hands work a Chief addresses into its room to the bots it just made, which are not in the room, directly", () => withRooms(async f => {
-  await f.api(`/api/bots/${f.sender.id}`, { section: "Sales OS", chiefOfStaff: true, acknowledgePeerScope: true }, "PATCH");
+it("hands work a coordinator addresses into its room to the bots it just made, which are not in the room, directly", () => withRooms(async f => {
+  await f.api(`/api/bots/${f.sender.id}`, { section: "Sales OS" }, "PATCH");
+  await coordinate((method, path, body) => f.api(path, body, method), f.sender.id, []);
   const made = (name: string, key: string) => ({ tool: "create_bot", capture: { [key]: "\\[id: ([^\\]]+)\\]" },
     arguments: { name, role: `${name} lead`, instructions: `Own the ${name} part of the Sales OS.` } });
   f.plan[f.sender.id] = {

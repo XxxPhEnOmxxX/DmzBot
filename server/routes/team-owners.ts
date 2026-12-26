@@ -54,8 +54,7 @@ export function createTeamOwnerRoutes(deps: TeamOwnerRouteDeps): RouteHandler {
     const before = new Map(ids.map((id) => { const bot = deps.store.bot(id); return [id, bot && { owner: serverOwner(bot), visibility: bot.visibility }]; }));
     const changed = setReportsTo(deps.store, ids, person);
     if (!changed.ok) {
-      return changed.reason === "chief-conflict" ? { ok: false, status: 409, body: userError("serverError.owner.chiefConflict", { name: directory.nameOf(person) ?? "" }) }
-        : { ok: false, status: 404, body: userError("serverError.owner.unavailable") };
+      return { ok: false, status: 404, body: userError("serverError.owner.unavailable") };
     }
     for (const bot of changed.bots) {
       const was = before.get(bot.id)!;
