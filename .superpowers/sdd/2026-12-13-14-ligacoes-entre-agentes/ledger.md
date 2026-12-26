@@ -155,3 +155,7 @@ O registro da mudança tem o texto de cada uma.
 - E2e das histórias (a), (c) e do teclado na `main` (#591, #594); a (b) completa, com o anexo, também (#597).
 - Fechamento: Q910, Q912 e Q914 decididas, spec emendada, limites reunidos no registro. O estado não mudou: a prova no funcional é da sessão Chefe.
 
+## Correções depois do fechamento
+
+- `message_person` deixa de ser oferecida onde o recado não chega a ninguém (2026-12-25, #647).
+- A lista de ligações diz que o id da ligação não é um bot (2026-12-26, #669).

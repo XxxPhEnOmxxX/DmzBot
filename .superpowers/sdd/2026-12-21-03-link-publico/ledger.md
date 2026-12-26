@@ -16,9 +16,9 @@
 | F5 ferramenta do agente | #423 | 2026-12-25 | na main |
 | F6a só turno com pessoa renova o link (Q837, Q852) | #432 | 2026-12-25 | na main |
 | F6b mandato no servidor | #477, #492 | 2026-12-25 | na main |
-| F6c tela e conversa | — | 2026-12-25 | entregue ao Chefe |
+| F6c tela e conversa | #522 | 2026-12-25 | na main |
 | F8 log da borda (parcial) | #439 | 2026-12-25 | na main; só a URI provada, o resto pede a imagem de deploy |
-| F7 fechamento | — | 2026-12-25 | entregue ao Chefe, com a pendência da F8 |
+| F7 fechamento | #522 | 2026-12-25 | na main, com a pendência da F8 |
 
 ## Verificação não feita
 

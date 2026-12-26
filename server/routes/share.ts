@@ -251,11 +251,9 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
         if (typeof body?.group === "string") {
           const name = unitName(body.group);
           if (name === null) return json(res, 404, { error: "There is no such group." });
-          return json(res, 201, host.export({ scope: "department", section: name, unit: body.group, bots }, deps.routines(auth), undefined, owner, deps.leftOut?.(auth)).card);
+          return json(res, 201, host.export({ scope: "department", name, unit: body.group, bots }, deps.routines(auth), undefined, owner, deps.leftOut?.(auth)).card);
         }
-        if (typeof body?.department !== "string" || !body.department.trim()) return json(res, 400, { error: "Choose a department to share." });
-        const section = body.department.trim();
-        return json(res, 201, host.export({ scope: "department", section, bots }, deps.routines(auth), undefined, owner, deps.leftOut?.(auth)).card);
+        return json(res, 400, { error: "Choose a bot or a group to share." });
       } catch (error) {
         return answer(res, json, error);
       }
@@ -378,7 +376,7 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots" | "routin
     if (department && !coordinator) return reply(403, "Only a group's coordinator can share the team. Share yourself instead, or ask the person to use Share there.");
     try {
       if (body.action === "export") {
-        const team = { section: unitName(group!) ?? "", unit: group };
+        const team = { name: unitName(group!) ?? "", unit: group! };
         const target = department ? { scope: "department" as const, ...team, bots: deps.bots() } : { scope: "bot" as const, bot: ctx.bot };
         const made = host.export(target, deps.routines(ctx.actor), { bot: ctx.bot, threadId: ctx.threadId }, ctx.actor, deps.leftOut?.(ctx.actor));
         shown(ctx, made.card);

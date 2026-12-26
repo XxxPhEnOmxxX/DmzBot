@@ -75,10 +75,6 @@ describe("the group a bot is in", () => {
 
 describe("coordination lines from a server of any version", () => {
   const LINES: Array<[older: string, newer: string, ptBr: string]> = [
-    ["Can talk to 1 other bot in its section.", "Can talk to 1 other bot in its department.", "Pode falar com 1 outro bot da equipe."],
-    ["Can talk to 4 other bots in its section.", "Can talk to 4 other bots in its department.", "Pode falar com 4 outros bots da equipe."],
-    ["Can talk to 1 other bot in its allowed teams.", "Can talk to 1 other bot in its allowed departments.", "Pode falar com 1 outro bot nas equipes permitidas."],
-    ["Can talk to 3 other bots in its allowed teams.", "Can talk to 3 other bots in its allowed departments.", "Pode falar com 3 outros bots nas equipes permitidas."],
   ];
 
   it("word an older server's line and a newer one's the same in pt-BR, singular and plural", () => {

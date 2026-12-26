@@ -293,9 +293,13 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
     expect((await other.api("POST", "/api/share/export", { botId })).status).toBe(403);
     expect(await exportedByTool(other)).toContain("needs the permission bots.manage");
   }, 60_000);
-  it("export: a department leaves them out too, and says how many", async () => {
-    expect((await fixture.api("PATCH", `/api/bots/${botId}`, { section: "Ops" })).status).toBe(200);
-    const page = await manager.api("POST", "/api/share/export", { department: "Ops" });
+  it("export: a group's team leaves them out too, and says how many", async () => {
+    const unit = (await fixture.api("POST", "/api/org/units", { name: "Ops" })).body.unit.id;
+    const me = ((await fixture.api("GET", "/api/identity/me")).body as any).person.id;
+    expect((await fixture.api("PUT", `/api/org/units/${unit}/people/${me}`, { role: "responsible" })).status).toBe(200);
+    const moved = await fixture.api("PUT", `/api/bots/${botId}/unit`, { unitId: unit });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    const page = await manager.api("POST", "/api/share/export", { group: unit });
     expect([page.status, (page.body as any).counts.routines, (page.body as any).leftOutRoutines]).toEqual([201, 0, 2]);
   }, 60_000);
 

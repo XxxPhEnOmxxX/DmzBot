@@ -269,8 +269,8 @@ type BotRecord = {
     // Verify both pointer placement and the keyboard alternative, then retain
     // a non-default order through the later full page reload.
     const beforeReorder = await bots();
+    await expect.poll(async () => (await cardOrder(delivery) as string[]).toSorted()).toEqual([ben.id, dana.id].sort());
     const originalOrder = await cardOrder(delivery) as string[];
-    expect(originalOrder.toSorted()).toEqual([ben.id, dana.id].sort());
     const reordered = [...originalOrder].reverse();
     const reorderSelector = `[data-bot-id=${JSON.stringify(originalOrder[0])}]`;
     receipts.reorder = await drag(reorderSelector, { x: 0, y: 24 }, `[data-bot-id=${JSON.stringify(originalOrder[1])}]`);
