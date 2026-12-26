@@ -275,7 +275,7 @@ describe("a cloud computer goes to sleep after use and wakes on the next", () =>
     teamBox = rows.at(-1)!.id;
     ada = await newBot("Ada", { ...model("uses"), section: "Ops" });
     ben = await newBot("Ben", { ...model("slow"), section: "Ops", computer: "off" });
-    await apiOk("PATCH", `/api/team-computers/${requestId}`, { section: "", acknowledgeSharedAccess: true });
+    await apiOk("PATCH", `/api/team-computers/${requestId}`, { general: true, acknowledgeSharedAccess: true });
 
     rmSync(gate, { force: true });
     await send(ben.id, "Draft the quarterly plan");
