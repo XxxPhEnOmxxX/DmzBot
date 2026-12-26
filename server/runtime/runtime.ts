@@ -256,8 +256,8 @@ export class Runtime {
         return refuse(`Request budget exhausted: ${this.limits.requests} requests without progress`, "budget");
       }
     }
-    const chiefLineage = Boolean(req.requester.chief) || lineage.some(a => a.requester.chief === true);
-    const { level, source } = this.level({ own: req.levels.own, chief: req.levels.chief, origin: (root ?? req).origin.kind, chiefLineage,
+    const leadLineage = Boolean(req.requester.chief) || lineage.some(a => a.requester.chief === true);
+    const { level, source } = this.level({ own: req.levels.own, chief: req.levels.chief, origin: (root ?? req).origin.kind, leadLineage,
       driverKind: req.driverKind });
     const node: Assignment = {
       id: randomUUID(), rootId: parent ? parent.rootId : "", ...(parent ? { parentId: parent.id } : {}), depth: parent ? parent.depth + 1 : 0,

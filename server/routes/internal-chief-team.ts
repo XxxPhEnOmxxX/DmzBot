@@ -13,7 +13,7 @@ interface CatalogInstance {
   capabilities?: { effortLevels?: readonly string[] };
 }
 
-const NOT_CHIEF = "Only a group's coordinator or DmzBot may plan team setup";
+const NOT_TEAM_LEAD = "Only a group's coordinator or DmzBot may plan team setup";
 
 /** Only dispatch inside the internal capability gate. What a Chief of Staff reads before it changes its team. */
 export function createInternalChiefTeamRoutes(deps: {
@@ -32,7 +32,7 @@ export function createInternalChiefTeamRoutes(deps: {
   };
   return async ({ res, path, method, json }) => {
     if (method !== "GET" || (path !== "/api/internal/team-setup-catalog" && path !== "/api/internal/team-library")) return PASS;
-    if (!chief()) return json(res, 403, { error: NOT_CHIEF });
+    if (!chief()) return json(res, 403, { error: NOT_TEAM_LEAD });
     if (path === "/api/internal/team-library") {
       let teams: Awaited<ReturnType<typeof libraryTeamRoles>>;
       try {
@@ -41,12 +41,12 @@ export function createInternalChiefTeamRoutes(deps: {
         return json(res, 502, { error: "The team library can't be reached right now. Build the team from what the person asked." });
       }
       deps.requireActive();
-      return chief() ? json(res, 200, { teams }) : json(res, 403, { error: NOT_CHIEF });
+      return chief() ? json(res, 200, { teams }) : json(res, 403, { error: NOT_TEAM_LEAD });
     }
     const instances = await deps.instances();
     deps.requireActive();
     const current = chief();
-    if (!current) return json(res, 403, { error: NOT_CHIEF });
+    if (!current) return json(res, 403, { error: NOT_TEAM_LEAD });
     const groups = deps.groups?.();
     return json(res, 200, {
       ...(groups ? { groups } : {}),
