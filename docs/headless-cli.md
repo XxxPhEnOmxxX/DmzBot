@@ -356,7 +356,7 @@ Apply prints its plan, then makes the changes:
 
 ```text
 group "Launch Room": create · brief set (5 lines)
-bot "Room Lead": create (Chief of Launch Room · claude/claude-sonnet-5-5 · Full access · computer local)
+bot "Room Lead": create (coordinator of Launch Room · claude/claude-sonnet-5-5 · Full access · computer local)
 bot "Priya": update title "Buyer" → "Skeptical procurement manager"; soul 3 lines changed
 bot "Old visitor": not in file (kept; --prune deletes it)
 Plan: 6 to create, 1 to change, 0 unchanged, 0 to delete.
@@ -377,7 +377,7 @@ waiting up to `--wait-idle` (2 minutes) and then reporting it.
 
 Every change goes through the same requests the app makes, with the same
 checks. Apply adds no confirmations of its own: where the server needs one
-(Auto on this computer, a Chief's access to other teams), the file saying so
+(Auto on this computer), the file saying so
 is the confirmation.
 
 ### Fields
@@ -400,8 +400,8 @@ bots:                                       # at least one
     team: Launch Room
     title: Launch rehearsal lead
     description: TEXT
-    chief: true                             # Chief of Staff of its team (one per team); false removes it
-    manages: [Support]                      # other teams this Chief is also in charge of (every bot reaches every bot anyway)
+    chief: true                             # coordinator of its team's group (one per team); needs org.manage
+    manages: [Support]                      # needs chief: true; not applied, apply warns (a group above those teams covers them)
     soul: TEXT | { file: PATH }             # standing instructions, at most 24,000 bytes
     model: claude/claude-sonnet-5-5         # INSTANCE/MODEL; dmzbot models lists them
     effort: none | low | medium | high | xhigh | max
@@ -421,7 +421,7 @@ rooms:
 ```
 
 Paths are relative to the team file. Apply refuses (exit 2), naming where:
-an unknown field, a duplicate name, two Chiefs in one team, `manages` without
+an unknown field, a duplicate name, two bots with `chief` in one team, `manages` without
 `chief`, a model not written as `INSTANCE/MODEL`, a `cwd` that is not a full
 path on the server (`/work/room`, or `C:\work\room` on a Windows server; `~`
 is refused too: it would not mean the same there), a missing file or

@@ -67,7 +67,7 @@ a hand edit races the next save.
 | Which model picks between bots, and whose key decides | `decision-model.md` |
 | How a bot chooses a tool | `tool-selection.md` |
 | Work one bot hands to another, and what wakes it | `runtime-contract.md` |
-| Teams, shared departments, incidents | `team-sharing.md`, `team-incidents.md` |
+| Teams, shared groups, incidents | `team-sharing.md`, `team-incidents.md` |
 | Self-hosting, a VPS | `self-hosting.md`, `deploy-vps.md`, `byo-vps.md` |
 | The same bots on a phone or another computer: open the workspace's web link and sign in | `phone-web-app.md` |
 | Where a bot's files go, and how to get them out | `bot-box.md` |
