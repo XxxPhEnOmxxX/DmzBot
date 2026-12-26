@@ -99,7 +99,7 @@ Possuídos, em `~/.dmzbot` ou `DMZ_DATA_DIR` (`server/data-dir.ts`):
 
 Consumidos: eventos dos drivers, estado de Cloud e conectores, e o ledger de uso (`server/usage-ledger.ts`). Credenciais em `config.json` são só de escrita e nunca saem em evento, log ou resposta HTTP.
 
-Origens remotas: o build não tem destino para o check-in diário (`ANALYTICS_TARGET = null` em `server/analytics-target.ts`), origem da flag de thread-rows (`THREAD_ROWS_FLAG_URL = null`, valendo só a cópia empacotada) nem biblioteca de times (`TEAM_LIBRARY_SOURCE = null`: catálogo vazio, time não encontrado e nenhum papel para o Chief). Importar um time por link do GitHub continua.
+Origens remotas: o build não tem destino para o check-in diário (`ANALYTICS_TARGET = null` em `server/analytics-target.ts`), origem da flag de thread-rows (`THREAD_ROWS_FLAG_URL = null`, valendo só a cópia empacotada) nem biblioteca de times (`TEAM_LIBRARY_SOURCE = null`: catálogo vazio, time não encontrado e nenhum papel para o bot líder). Importar um time por link do GitHub continua.
 
 Riscos abertos:
 
