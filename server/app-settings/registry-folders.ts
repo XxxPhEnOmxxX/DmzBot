@@ -51,7 +51,7 @@ export function folderEntries(deps: FolderSettingDeps, writable: (spec: Writable
   };
   return [writable({
     id: "sidebar.folders", label: "My sidebar folders", where: "sidebar",
-    help: "The asking person's own folders in their sidebar; only their screen changes (bots.groups is the groups everyone shares). Send every folder, in order; a bot or room is in one at most.",
+    help: "The asking person's own folders in their sidebar; only their screen changes (the shared groups are the organization's). Send every folder, in order; a bot or room is in one at most.",
     synonyms: ["folder", "folders", "my folders", "organize", "organise", "tidy"], value: folderList, allowed: 'an array of {"name", "bots": [bot ids], "rooms": [room ids]}',
     current, read: () => (asker() ? JSON.stringify(current()) : NOBODY),
     describe: (folders: SidebarFolder[]) => {
