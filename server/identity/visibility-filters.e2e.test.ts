@@ -372,9 +372,14 @@ describe("what a person who may not use a bot is sent beyond the lists", () => {
     for (const id of [...madeIds, ...importedIds]) await server.answer("DELETE", `/api/bots/${id}`, owner);
   }, 60_000);
 
-  it("gives a bot a restricted Chief makes the Chief's own audience, and no card of its own at Ask", async () => {
+  it("gives a bot a restricted coordinator makes the coordinator's own audience, and no card of its own at Ask", async () => {
     const board = await sharedBot("Board Heron", "People");
-    expect((await server.answer("PATCH", `/api/bots/${board.id}`, owner, {}, { chiefOfStaff: true, approvalMode: "ask" })).status).toBe(200);
+    expect((await server.answer("PATCH", `/api/bots/${board.id}`, owner, {}, { approvalMode: "ask" })).status).toBe(200);
+    const unit = ((await server.answer("POST", "/api/org/units", owner, {}, { name: "Board" })).body as { unit: { id: string } }).unit.id;
+    const me = ((await get(owner, "/api/identity/me")).person as { id: string }).id;
+    expect((await server.answer("PUT", `/api/org/units/${unit}/people/${me}`, owner, {}, { role: "responsible" })).status).toBe(200);
+    expect((await server.answer("PUT", `/api/bots/${board.id}/unit`, owner, {}, { unitId: unit })).status).toBe(200);
+    expect((await server.answer("PUT", `/api/org/units/${unit}/coordinator`, owner, {}, { botId: board.id })).status).toBe(200);
     await restrictTo(board, {});
     const watcher = server.stream(bia);
     await watcher.waitFor((event) => event.event === "hello");
