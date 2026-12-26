@@ -13,7 +13,8 @@ describe("who gets a webhook automation's address", () => {
   it("the bot that owns it, and a Chief of Staff that reaches that bot", () => {
     expect(addressRefusal(ask({ id: "owner", section: "Ops" }))).toBeNull();
     expect(addressRefusal(ask({ id: "chief", chiefOfStaff: true, section: "Ops" }))).toBeNull();
-    expect(addressRefusal(ask({ id: "chief", chiefOfStaff: true, section: "Sales", managedSections: ["Ops"] }))).toBeNull();
+    // Extra departments a saved Chief was made responsible for are no longer read (ADR 0033).
+    expect(addressRefusal(ask({ id: "chief", chiefOfStaff: true, section: "Sales", managedSections: ["Ops"] }))).not.toBeNull();
   });
 
   it("never a teammate, a Chief that cannot reach the bot, or one whose audience differs on a shared workspace", () => {
