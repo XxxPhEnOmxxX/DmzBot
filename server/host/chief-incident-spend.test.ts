@@ -167,8 +167,8 @@ describe("a routine every 5 minutes on a server whose engines cannot start, for 
 });
 
 describe("twenty bots under one Chief whose routines all fail at once", () => {
-  it("start no more Chief turns in an hour than DMZ_CHIEF_INCIDENT_TURNS_PER_HOUR, and count the rest on one line", async () => {
-    vi.stubEnv("DMZ_CHIEF_INCIDENT_TURNS_PER_HOUR", "6");
+  it("start no more Chief turns in an hour than DMZ_INCIDENT_TURNS_PER_HOUR, and count the rest on one line", async () => {
+    vi.stubEnv("DMZ_INCIDENT_TURNS_PER_HOUR", "6");
     try {
       const w = world(20, (at) => `The AI stopped before it answered (${at})`);
       await w.passTo(START + INCIDENT_WINDOW_MS - MINUTE);
@@ -185,7 +185,7 @@ describe("twenty bots under one Chief whose routines all fail at once", () => {
 
 describe("eight teammates' runs that stall within the hour, past a Chief's share of 6", () => {
   it("tell the person of the 2 the Chief is not started for, and list and link them on its one line", () => {
-    vi.stubEnv("DMZ_CHIEF_INCIDENT_TURNS_PER_HOUR", "6");
+    vi.stubEnv("DMZ_INCIDENT_TURNS_PER_HOUR", "6");
     try {
       const w = world(8, () => "");
       for (let i = 0; i < 8; i++) {

@@ -682,8 +682,8 @@ export function memberGroup<T extends object>(group: T): T {
 /** A room as this viewer receives it: a member's without its floor, and a Chief it lacks named only to who sees that bot. */
 export function roomForViewer<T extends object>(group: T, visible: Pick<VisibleSet, "member" | "bot">): T {
   const room = visible.member ? memberGroup(group) : group;
-  const chief = (room as { chiefAbsent?: { botId: string } | null }).chiefAbsent;
-  return chief && !visible.bot(chief.botId) ? { ...room, chiefAbsent: null } : room;
+  const absent = (room as { chiefAbsent?: { botId: string } | null }).chiefAbsent;
+  return absent && !visible.bot(absent.botId) ? { ...room, chiefAbsent: null } : room;
 }
 
 export function memberBody(body: unknown, visible: VisibleSet): unknown {

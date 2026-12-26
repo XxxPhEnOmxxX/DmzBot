@@ -51,9 +51,9 @@ export const INCIDENT_WINDOW_MS = 60 * 60_000;
 
 export const INCIDENT_TURNS_PER_HOUR = 6;
 
-/** DMZ_CHIEF_INCIDENT_TURNS_PER_HOUR, a whole number from 1; anything else leaves the default. */
+/** DMZ_INCIDENT_TURNS_PER_HOUR, a whole number from 1; anything else leaves the default. */
 export const incidentTurnsPerHour = (env: NodeJS.ProcessEnv = process.env): number =>
-  envWhole(env.DMZ_CHIEF_INCIDENT_TURNS_PER_HOUR, INCIDENT_TURNS_PER_HOUR);
+  envWhole(env.DMZ_INCIDENT_TURNS_PER_HOUR, INCIDENT_TURNS_PER_HOUR);
 
 /** The incident turns each Chief started within the last hour, across all the threads it hears about. */
 export class IncidentTurnBudget {

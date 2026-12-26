@@ -477,7 +477,7 @@ describe("CodexDriver turns (fake app-server)", () => {
       process.env.FAKE_CODEX_DUMP = dump;
       await fx.instance.adapter.sendTurn({ threadId: "t-agents-http", text: "go", integrations: { agents: { command: process.execPath, args: ["/tmp/agents-proxy.js"], env: {
         ELECTRON_RUN_AS_NODE: "1", DMZ_HARNESS_URL: `http://127.0.0.1:${(harness.address() as AddressInfo).port}`, DMZ_BOT_ID: "captain", DMZ_THREAD_ID: "t-agents-http",
-        DMZ_COMMS_TOKEN: "peer-comms-secret", DMZ_CHIEF_OF_STAFF: "1",
+        DMZ_COMMS_TOKEN: "peer-comms-secret", DMZ_TEAM_TOOLS: "1",
       } } } });
       expect(await fx.recorder.until((event) => event.type === "turn.completed")).toMatchObject({ ok: true });
       const seen = JSON.parse(readFileSync(dump, "utf8"));

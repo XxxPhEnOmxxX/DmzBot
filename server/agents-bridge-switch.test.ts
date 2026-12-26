@@ -877,6 +877,6 @@ describe("the prompt of a bridged turn", () => {
     expect(later.stable).toBe(first.stable);
     expect(later.volatile).not.toBe(first.volatile);
     // and it is the same text for every bot and every turn that has it
-    expect(buildSystemPrompt("You are Pip.", "", [], { env: { DMZ_AGENTS_TOOL_BRIDGE: "1", DMZ_CHIEF_OF_STAFF: "1" } }).sections.find((entry) => entry.id === "tool-bridge")!.text).toBe(AGENTS_TOOL_BRIDGE_PROMPT);
+    expect(buildSystemPrompt("You are Pip.", "", [], { env: { DMZ_AGENTS_TOOL_BRIDGE: "1", DMZ_TEAM_TOOLS: "1" } }).sections.find((entry) => entry.id === "tool-bridge")!.text).toBe(AGENTS_TOOL_BRIDGE_PROMPT);
   });
 });

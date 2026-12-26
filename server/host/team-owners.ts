@@ -61,7 +61,7 @@ export function createTeamOwners(deps: TeamOwnersDeps) {
     /** What the Chief notices are told about owners. */
     noticeRouting: {
       askedPerson: routing.askedPerson,
-      personOf: (chief: BotRecord) => botOwner(chief) || null,
+      personOf: (lead: BotRecord) => botOwner(lead) || null,
       startedBy: (threadId: string) => deps.starters.get(threadId),
       open: (threadId: string, person: string) => deps.starters.set(threadId, person),
       /** Whether the conversation is this person's private one. */
