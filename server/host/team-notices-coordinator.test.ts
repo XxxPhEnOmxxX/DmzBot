@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { configureUnitAccess } from "../unit-access.ts";
-import { createChiefNotices } from "./chief-notices.ts";
+import { createTeamNotices } from "./team-notices.ts";
 
 const unit = (parentId: string | null) => ({ parentId, defaultLevel: "chat" as const, archived: false, name: "g" });
 
@@ -20,7 +20,7 @@ function fixture(more: Array<Record<string, unknown>> = [], privateThread = fals
   };
   const notified: unknown[] = [];
   const startTurn = vi.fn(async (_botId: string, _text: string, _opts: { threadId: string }) => undefined);
-  const notices = createChiefNotices({
+  const notices = createTeamNotices({
     store: store as never, notify: (one) => { notified.push(one); }, threadBusy: () => false, botAtThreadCapacity: () => false,
     groupTurnActive: () => false, startTurn, assignerOf: () => undefined, privateThread: () => privateThread,
   });

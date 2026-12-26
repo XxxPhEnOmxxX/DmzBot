@@ -1,7 +1,7 @@
 // The group's people reach a bot through the same questions its department's do (2026-12-13-11 F4).
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { audienceOf, departmentHasExtraPeople, departmentLevel, departmentShares } from "./department-access.ts";
+import { audienceOf, unitHasExtraPeople, unitLevel, unitShares } from "./unit-audience.ts";
 import { personKeyOf } from "./person-key.ts";
 import { configureUnitAccess } from "./unit-access.ts";
 
@@ -16,12 +16,12 @@ afterEach(() => configureUnitAccess(null));
 describe("a bot in a group", () => {
   it("is seen by the group's people beside whoever it was shared with, at the level the group gives", () => {
     expect(audienceOf(bot)).toEqual({ people: expect.arrayContaining(["extra@acme.test", mia, gina]) });
-    expect([departmentLevel(bot, undefined, mia), departmentLevel(bot, "gina@acme.test", gina), departmentLevel(bot, "other@acme.test", personKeyOf("other"))]).toEqual(["chat", "edit", "none"]);
-    expect([departmentShares(bot), departmentHasExtraPeople(bot)]).toEqual([true, true]);
+    expect([unitLevel(bot, undefined, mia), unitLevel(bot, "gina@acme.test", gina), unitLevel(bot, "other@acme.test", personKeyOf("other"))]).toEqual(["chat", "edit", "none"]);
+    expect([unitShares(bot), unitHasExtraPeople(bot)]).toEqual([true, true]);
   });
 
   it("stays as open as it was when open to everyone, and a private one with no group gives nobody anything", () => {
     expect(audienceOf({ ...bot, visibility: undefined })).toBe("everyone");
-    expect([audienceOf({ visibility: { people: [] } }), departmentShares({ visibility: { people: [] } })]).toEqual(["admins", false]);
+    expect([audienceOf({ visibility: { people: [] } }), unitShares({ visibility: { people: [] } })]).toEqual(["admins", false]);
   });
 });

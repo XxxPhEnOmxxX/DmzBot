@@ -1,5 +1,5 @@
 import { audienceCovered, canManageSetup, hasAuthority, peerAllowed } from "../peer-roster.ts";
-import { holdsTeamTools, managesSetup } from "../unit-chief.ts";
+import { holdsTeamTools, managesSetup } from "../unit-lead.ts";
 import type { BotRecord } from "../store.ts";
 import { libraryTeamRoles } from "../team-library.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -16,7 +16,7 @@ interface CatalogInstance {
 const NOT_TEAM_LEAD = "Only a group's coordinator or DmzBot may plan team setup";
 
 /** Only dispatch inside the internal capability gate. What a Chief of Staff reads before it changes its team. */
-export function createInternalChiefTeamRoutes(deps: {
+export function createInternalTeamRoutes(deps: {
   /** The calling bot as stored now; read again after every wait. */
   bot(): BotRecord | null;
   requireActive(): void;

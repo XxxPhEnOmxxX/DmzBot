@@ -2,12 +2,12 @@
 // one; a room that can't be changed then, or that never had them, says so to the person.
 import { botOwner } from "../../shared/bot-owner.ts";
 import type { GroupDefaultResponder } from "../../shared/wire.ts";
-import { chiefLevel } from "../chief-level.ts";
+import { teamPowers } from "../team-powers.ts";
 import { conversationLanguage, serverLine } from "../server-lines.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
-import { commonCoordinator } from "../unit-chief.ts";
+import { commonCoordinator } from "../unit-lead.ts";
 
-export interface ChiefRoomsDeps {
+export interface CoordinatorRoomsDeps {
   store: Pick<Store, "groups" | "appendMessage">;
   /** Changes the room as the person would, with the same refusals; throws when it may not change now. */
   updateRoom(groupId: string, patch: { memberIds?: string[]; defaultResponder: GroupDefaultResponder }): GroupRecord;
@@ -21,7 +21,7 @@ const ledBy = (room: Pick<GroupRecord, "defaultResponder">, botId: string): bool
 
 /** Whom to add: the coordinator of the group the room's bots share, when that bot is not in the room and no Chief-level
  * bot is (work a member hands out at that level already runs at it). */
-export function chiefAbsentFrom(room: Pick<GroupRecord, "dm" | "memberIds">, bots: readonly BotRecord[]): { botId: string; name: string } | undefined {
+export function coordinatorAbsentFrom(room: Pick<GroupRecord, "dm" | "memberIds">, bots: readonly BotRecord[]): { botId: string; name: string } | undefined {
   if (room.dm) return undefined;
   // Where bots have owners: only the coordinator of the one person who owns the room's bots, or nobody's, so no one
   // else's private bot is named.
@@ -29,11 +29,11 @@ export function chiefAbsentFrom(room: Pick<GroupRecord, "dm" | "memberIds">, bot
   const [owner] = owners.size === 1 ? owners : [];
   const coordinator = owners.size > 1 ? undefined : commonCoordinator(bots, room.memberIds);
   const lead = coordinator && (!botOwner(coordinator) || botOwner(coordinator) === owner) && !room.memberIds.includes(coordinator.id) ? coordinator : undefined;
-  const coordinatorHere = bots.some((bot) => !bot.hidden && room.memberIds.includes(bot.id) && chiefLevel(bot));
+  const coordinatorHere = bots.some((bot) => !bot.hidden && room.memberIds.includes(bot.id) && teamPowers(bot));
   return lead && !coordinatorHere ? { botId: lead.id, name: lead.name } : undefined;
 }
 
-export function createChiefRooms(deps: ChiefRoomsDeps) {
+export function createCoordinatorRooms(deps: CoordinatorRoomsDeps) {
   const { store } = deps;
 
   function retarget(room: GroupRecord, from: BotRecord, to: BotRecord): GroupRecord | null {
@@ -72,4 +72,4 @@ export function createChiefRooms(deps: ChiefRoomsDeps) {
   };
 }
 
-export type CoordinatorRooms = ReturnType<typeof createChiefRooms>;
+export type CoordinatorRooms = ReturnType<typeof createCoordinatorRooms>;

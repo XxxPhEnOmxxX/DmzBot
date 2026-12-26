@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeDepartmentBotDefaults } from "../shared/departments.ts";
-import { mergeBotCreationDefaults } from "./department-defaults.ts";
+import { mergeBotCreationDefaults } from "./bot-creation-defaults.ts";
 import { resolveBotCreationDefaults } from "./new-bot-defaults.ts";
 
 describe("department bot defaults", () => {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { NotificationLogEntry, NotifyKind } from "../shared/notification.ts";
-import { readPersonChiefWith, readTeamRolesWith } from "./chief-level.ts";
+import { readPersonPowersWith, readTeamRolesWith } from "./team-powers.ts";
 import { availableTools, catalogProfileFromEnv } from "./drivers/agents-catalog.ts";
 import { DMZBOT_TOOL_DEFINITIONS, DMZBOT_TOOL_NAMES } from "./drivers/agents-dmzbot-tools.ts";
 import { listUnread, markRead, type NotificationsHost } from "./dmzbot-notifications.ts";
@@ -154,8 +154,8 @@ describe("a person's own DmzBot in server mode", () => {
       own: { audienceOf: (threadId) => (threadId === "ana-chat" ? `member:${ana}` : threadId === "room" ? "room:r1" : `member:${diego}`), listing } };
     return { host, markedFor, announceRead: base.announceRead };
   }
-  beforeEach(() => readPersonChiefWith(() => false));
-  afterEach(() => readPersonChiefWith(null));
+  beforeEach(() => readPersonPowersWith(() => false));
+  afterEach(() => readPersonPowersWith(null));
 
   it("reads only what its person sees and marks it for that person alone, without bots.manage", () => {
     const { host, markedFor, announceRead } = server();

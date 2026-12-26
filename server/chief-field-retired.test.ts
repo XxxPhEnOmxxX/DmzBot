@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { chiefLevel } from "./chief-level.ts";
+import { teamPowers } from "./team-powers.ts";
 import { DATA_DIR } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
 import { Store } from "./store.ts";
@@ -25,6 +25,6 @@ describe("the department Chief's fields", () => {
     const read = new Store(selection).bot(bot.id)!;
 
     expect(stored(read)).toEqual([]);
-    expect(chiefLevel(read)).toBe(false);
+    expect(teamPowers(read)).toBe(false);
   });
 });

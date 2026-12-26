@@ -6,7 +6,7 @@ import { isCapabilityProfileId } from "../shared/capability-profiles.ts";
 import { allowsTool, type ToolScope } from "../shared/tool-scope.ts";
 import type { CapabilityUse } from "./capability-usage.ts";
 import { createToolBridge, type BridgeTool } from "./drivers/agents-bridge.ts";
-import { chiefLevel } from "./chief-level.ts";
+import { teamPowers } from "./team-powers.ts";
 import { claudeUpFrontBytes, withDeferMarks } from "./drivers/agents-claude-defer.ts";
 import { capabilitiesWithout } from "./tool-groups.ts";
 import { definitionListBytes, type ListedTool } from "./tool-list-budget.ts";
@@ -45,7 +45,7 @@ export function botCapabilities({ bot, profileOff = [], scope, tools, loading, c
   };
   const hidden = new Set(loading === "bridge" ? createToolBridge(tools.agents as readonly BridgeTool[]).hidden.map(({ name }) => name) : []);
   const toolBytes = (server: Server, list: readonly ListedTool[]) => {
-    if (loading === "claude") return claudeUpFrontBytes(withDeferMarks(list, chiefLevel(bot)), `mcp__${server}__`).total;
+    if (loading === "claude") return claudeUpFrontBytes(withDeferMarks(list, teamPowers(bot)), `mcp__${server}__`).total;
     const named = server === "agents" ? list.filter(({ name }) => hidden.has(name)) : [];
     return definitionListBytes(list.filter((tool) => !named.includes(tool))) + named.reduce((sum, { name }) => sum + Buffer.byteLength(`${name}, `), 0);
   };

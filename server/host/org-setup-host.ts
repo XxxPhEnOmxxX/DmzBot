@@ -5,8 +5,8 @@ import { personKeyOf } from "../person-key.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import { takeImportName } from "../../shared/import-name.ts";
 import { isPersonKey } from "../../shared/bot-access.ts";
-import { chiefLevel, readPersonOrgWith } from "../chief-level.ts";
-import { holdsTeamTools } from "../unit-chief.ts";
+import { teamPowers, readPersonOrgWith } from "../team-powers.ts";
+import { holdsTeamTools } from "../unit-lead.ts";
 import { appendAdminAction } from "../admin-activity.ts";
 import { appendDecision } from "../decision-log.ts";
 import type { createManages } from "../identity/manages.ts";
@@ -267,7 +267,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       const bot = deps.store().bot(capability.botId)!;
       const operations = (plan as { operations?: unknown } | null)?.operations;
       const creates = Array.isArray(operations) && operations.some((one) => (one as { action?: unknown })?.action === "create");
-      if (chiefLevel(bot) || !bot.unitId || !creates) return {};
+      if (teamPowers(bot) || !bot.unitId || !creates) return {};
       const placed = groupedCreation.forLead(capability, bot.unitId);
       return "error" in placed ? placed : { group: placed.group };
     },
@@ -280,7 +280,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
      * creates in its own group and nowhere else (ADR 0033). */
     forCreate(capability: Parameters<AgentDenials["deny"]>[0] & { generation: string; actor?: string }, reference: unknown) {
       const bot = deps.store().bot(capability.botId)!;
-      if (chiefLevel(bot)) return reference === undefined ? null : groupedCreation.forLead(capability, reference);
+      if (teamPowers(bot)) return reference === undefined ? null : groupedCreation.forLead(capability, reference);
       const placed = groupedCreation.forLead(capability, reference ?? bot.unitId);
       return "error" in placed || placed.group.unitId === bot.unitId ? placed : { status: 403, error: "A new bot goes in your group." };
     },

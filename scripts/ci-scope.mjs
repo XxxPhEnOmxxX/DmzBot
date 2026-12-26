@@ -225,7 +225,7 @@ export const VITEST_SUBSETS = {
       "server/routes/server-personal-mcp-sign-in.test.ts",
       "server/routine-run-card.test.ts",
       "server/routine-held-reasons.test.ts",
-      "server/host/chief-notices-retry.test.ts",
+      "server/host/team-notices-retry.test.ts",
       "server/connector-card-text.test.ts",
       "server/host/secret-cards.test.ts",
       "server/notify.test.ts",

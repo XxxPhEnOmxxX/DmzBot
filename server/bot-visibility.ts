@@ -4,7 +4,7 @@
 // only when they can see every bot in it, and bots reach each other only with the same audience (sameAudience): a room
 // transcript or a delegation would otherwise carry a restricted bot's words to people who cannot see it.
 import { unitName } from "./unit-access.ts";
-import { leadIds } from "./unit-chief.ts";
+import { leadIds } from "./unit-lead.ts";
 import { z } from "zod";
 
 import { accessFromVisibility, entryMatches, higherLevel, isPersonKey, personEntry, type BotAccess, type BotAccessLevel } from "../shared/bot-access.ts";
@@ -215,8 +215,8 @@ export interface VisibilityGroup {
   audienceFloor?: unknown;
 }
 
-/** What a department's people list gives (department-access.ts): read at check time, never stored on a bot. */
-export interface DepartmentRule {
+/** What a department's people list gives (unit-audience.ts): read at check time, never stored on a bot. */
+export interface UnitRule {
   /** Who sees the bot: its own sharing widened by its department's people. */
   audience(bot: VisibilityBot): BotVisibility;
   /** What the bot's department gives this address: none, chat, or edit for a Lead. */
@@ -236,7 +236,7 @@ export class VisibleSet {
   private readonly viewer: Viewer;
   private readonly ownerOf: (threadId: string) => ThreadOwner | undefined;
   private readonly audiences: ThreadAudiences | null;
-  private readonly department: DepartmentRule | null;
+  private readonly department: UnitRule | null;
   private threads: Map<string, ThreadOwner> | null = null;
   private readonly botMemo = new Map<string, boolean>();
 
@@ -246,7 +246,7 @@ export class VisibleSet {
     viewer: Viewer,
     ownerOf?: (threadId: string) => ThreadOwner | undefined,
     audiences?: ThreadAudiences,
-    department?: DepartmentRule,
+    department?: UnitRule,
   ) {
     this.viewer = viewer;
     this.audiences = audiences ?? null;

@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { WorkOrigin } from "../peer-provenance.ts";
-import { createChiefNotices } from "./chief-notices.ts";
+import { createTeamNotices } from "./team-notices.ts";
 import { createTeamOwners } from "./team-owners.ts";
 import { configureUnitAccess } from "../unit-access.ts";
 
@@ -47,7 +47,7 @@ function fixture(options: { ownChief?: boolean; local?: boolean; dmzEngine?: str
   });
   const notified: unknown[] = [], scheduled: Array<() => void> = [];
   const startTurn = vi.fn(async (_botId: string, _text: string, _opts: { threadId: string; origin?: WorkOrigin; unattended?: boolean }) => undefined);
-  const notices = createChiefNotices({
+  const notices = createTeamNotices({
     store: store as never, notify: (one) => { if (one) notified.push(one); }, threadBusy: () => false, botAtThreadCapacity: () => false,
     groupTurnActive: () => false, startTurn, assignerOf: () => undefined, schedule: (run) => { scheduled.push(run); },
     ...(options.local ? {} : { routing: owners.noticeRouting }),

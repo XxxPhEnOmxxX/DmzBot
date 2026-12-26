@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { configureUnitAccess } from "./unit-access.ts";
-import { coordinates, coordinatorsOf, holdsTeamTools, manages } from "./unit-chief.ts";
+import { coordinates, coordinatorsOf, holdsTeamTools, manages } from "./unit-lead.ts";
 
 const unit = (parentId: string | null, archived = false) => ({ parentId, defaultLevel: "chat" as const, archived, name: "g" });
 const bot = (id: string, unitId?: string, more: object = {}) => ({ id, name: id, unitId, ...more });
