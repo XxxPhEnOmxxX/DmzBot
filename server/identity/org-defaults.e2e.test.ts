@@ -122,7 +122,11 @@ describe("a bot the Chief makes in a group", () => {
     expect((await server.answer("PUT", `/api/org/units/${south}/people/${gid}`, owner, {}, { role: "responsible" })).status).toBe(200);
     expect((await write(owner, south, { capabilityProfile: "support", approvalMode: "auto" })).status).toBe(200);
     const chief = ((await create(owner, { name: "Chefia", section: "Ops", visibility: "everyone" })).body as Any).bot.id as string;
-    expect((await server.answer("PATCH", `/api/bots/${chief}`, owner, {}, { chiefOfStaff: true, approvalMode: "ask" })).status).toBe(200);
+    expect((await server.answer("PATCH", `/api/bots/${chief}`, owner, {}, { approvalMode: "ask" })).status).toBe(200);
+    // Chefia creates for the group as its coordinator.
+    expect((await server.answer("PUT", `/api/org/units/${south}/people/${(await me(owner)).id}`, owner, {}, { role: "responsible" })).status).toBe(200);
+    expect((await server.answer("PUT", `/api/bots/${chief}/unit`, owner, {}, { unitId: south })).status).toBe(200);
+    expect((await server.answer("PUT", `/api/org/units/${south}/coordinator`, owner, {}, { botId: chief })).status).toBe(200);
     const turn = await say(owner, chief, "make the counter clerk");
     expect((await call(turn, "GET", `team-setup-catalog?defaults_of=${south}`)).body).toMatchObject({ defaults: { capabilityProfile: "support" } });
     const make = (name: string, group: string) => call(turn, "POST", "create-bot", { fromBotId: chief, fromThreadId: turn.threadId, name, role: "Counter", instructions: "Serve.", group });
