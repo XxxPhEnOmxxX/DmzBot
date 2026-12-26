@@ -997,21 +997,4 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(JSON.stringify(seen.argv).length).toBeLessThan(8_000);
   });
 
-  it("uses instance credentials when launching an injected local model", async () => {
-    await fx.create(undefined, { UNSLOTH_STUDIO_AUTH_TOKEN: "unsloth-secret" });
-    const dump = join(fx.scratch, "dump.json");
-    process.env.FAKE_CLAUDE_DUMP = dump;
-
-    await fx.instance.adapter.sendTurn({
-      threadId: "t-local-model",
-      text: "hi",
-      model: "unsloth::local-model",
-    });
-    await fx.recorder.until((e) => e.type === "turn.completed");
-
-    const seen = JSON.parse(readFileSync(dump, "utf8"));
-    expect(seen.argv[seen.argv.indexOf("--model") + 1]).toBe("local-model");
-    expect(seen.env.ANTHROPIC_BASE_URL).toBe("http://127.0.0.1:8888");
-    expect(seen.env.ANTHROPIC_AUTH_TOKEN).toBe("unsloth-secret");
-  });
 });

@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { DATA_DIR, OPENCODE_PROVIDER_ENV, PROVIDER_CREDENTIAL_ENV, WORKSPACE_CREDENTIAL_ENV, stripWorkspaceCredentialEnv } from "./config.ts";
 import { newClaudeEndpoint } from "./claude-endpoints.ts";
-import { discoverOpenCodeModels, ensureOpenCodeInjectModel, resetOpenCodeModelCache } from "./drivers/acp/opencode-go.ts";
+import { discoverOpenCodeModels, resetOpenCodeModelCache } from "./drivers/acp/opencode-go.ts";
 import { readClaudeModelCatalog } from "./drivers/claude.ts";
 import { OPENROUTER_FAILURES, freeLabel } from "./drivers/openrouter-free.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
@@ -125,46 +125,6 @@ describe("OpenCode 2.x section", () => {
     expect(catalog.options.map((option) => option.variants)).toEqual([[{ id: "high", label: "High" }], undefined]);
     expect(section("### OpenCode")).toContain("DmzBot reads the model list from an ACP session on both OpenCode 1.x and 2.x, and each model's effort levels the same way");
     expect(section("## OpenCode 2.x")).not.toContain("picker shows only OpenCode's free models");
-  });
-});
-
-describe("OpenCode config file", () => {
-  const example = (page = PAGE) => {
-    const block = /```json\r?\n([\s\S]*?)```/u.exec(page.slice(page.indexOf("### OpenCode")));
-    expect(block, "the OpenCode section has no json example").not.toBeNull();
-    return block![1]!.replace(/^ {3}/gmu, "");
-  };
-  const configHome = (content: string) => {
-    const home = scratch("dmz-docs-opencode-json-");
-    const dir = join(home, ".config", "opencode");
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "opencode.json"), content);
-    return { home, path: join(dir, "opencode.json") };
-  };
-  const addLocalModel = (home: string) => ensureOpenCodeInjectModel("omlx::GLM-5.2-fp8", { HOME: home });
-
-  it.each(["\n", "\r\n"])("keeps the page's plain-JSON provider with %j line endings", (lineEnding) => {
-    const source = example(PAGE.replace(/\r?\n/gu, lineEnding));
-    const pasted = JSON.parse(source) as { provider: Record<string, unknown> };
-    const { home, path } = configHome(source);
-
-    expect(addLocalModel(home)).toBe("omlx/GLM-5.2-fp8");
-    const after = JSON.parse(readFileSync(path, "utf8")) as { provider: Record<string, unknown> };
-    expect(after.provider.myrouter).toEqual(pasted.provider.myrouter);
-    expect(after.provider.omlx).toBeTruthy();
-  });
-
-  it("loses a provider written with a comment, which is why the page asks for plain JSON", () => {
-    const commented = example().replace("\"myrouter\": {", "// my router\n    \"myrouter\": {");
-    const { home, path } = configHome(commented);
-
-    addLocalModel(home);
-    const after = JSON.parse(readFileSync(path, "utf8")) as { provider: Record<string, unknown> };
-    expect(after.provider.myrouter).toBeUndefined();
-
-    expect(section("### OpenCode")).toContain(
-      "Keep this file plain JSON, with no comments or trailing commas. DmzBot edits it when an OpenCode bot uses a model running on this computer.",
-    );
   });
 });
 

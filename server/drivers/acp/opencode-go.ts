@@ -1,11 +1,10 @@
 // OpenCode over ACP; Zen, Go, OpenRouter and local providers are models it discovers, not separate drivers.
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
 
 import { ATTACHMENTS_DIR } from "../../attachments.ts";
 import { DATA_DIR, OPENCODE_PROVIDER_ENV } from "../../config.ts";
-import { decodeInjectId, hostApiKey, localHost, mergeLocalInject } from "../local-inject.ts";
 import { engineHomes } from "../../engine-homes/engine-homes.ts";
 import { applyStandaloneSpawnEnv } from "../../engine-install.ts";
 import { OPENCODE_STANDALONE } from "./opencode-release.ts";
@@ -387,70 +386,6 @@ function withholdProviderKeysWhenManaged(
   }
 }
 
-/** Upsert an openai-compatible provider so OpenCode can select host/model. */
-export function ensureOpenCodeInjectModel(
-  modelId: string,
-  env: Record<string, string | undefined> = process.env,
-): string {
-  const inject = decodeInjectId(modelId);
-  if (!inject) return modelId;
-  const host = localHost(inject.host);
-  if (!host) return modelId;
-
-  const native = `${inject.host}/${inject.model}`;
-  const dir = opencodeConfigDir(env);
-  mkdirSync(dir, { recursive: true });
-  const path = join(dir, "opencode.json");
-  let config: Record<string, unknown> = { $schema: "https://opencode.ai/config.json" };
-  if (existsSync(path)) {
-    try {
-      config = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
-    } catch {}
-  }
-  const providers =
-    config.provider && typeof config.provider === "object" && !Array.isArray(config.provider)
-      ? { ...(config.provider as Record<string, unknown>) }
-      : {};
-  const previous = providers[inject.host];
-  const existing =
-    previous && typeof previous === "object" && !Array.isArray(previous)
-      ? { ...(previous as Record<string, unknown>) }
-      : {
-          npm: "@ai-sdk/openai-compatible",
-          name: host.label,
-          options: {},
-          models: {},
-        };
-  const options =
-    existing.options && typeof existing.options === "object" && !Array.isArray(existing.options)
-      ? { ...(existing.options as Record<string, unknown>) }
-      : {};
-  options.baseURL = host.baseUrl;
-  if (!options.apiKey) options.apiKey = hostApiKey(host, env);
-  const models =
-    existing.models && typeof existing.models === "object" && !Array.isArray(existing.models)
-      ? { ...(existing.models as Record<string, unknown>) }
-      : {};
-  if (!models[inject.model]) {
-    models[inject.model] = { name: `${inject.model} (${host.label})` };
-  }
-  providers[inject.host] = {
-    ...existing,
-    npm: existing.npm || "@ai-sdk/openai-compatible",
-    name: existing.name || host.label,
-    options,
-    models,
-  };
-  config.provider = providers;
-  // The provider entry carries its apiKey, so this file is the server user's alone: the mode applies only when
-  // the write creates it, so an existing file is chmodded too.
-  writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
-  try {
-    chmodSync(path, 0o600);
-  } catch {}
-  return native;
-}
-
 /** OpenCode 1.18 appends every process's log to one file under its xdg data folder. */
 export function openCodeLogPath(env: Record<string, string | undefined>): string {
   return join(env.XDG_DATA_HOME || join(env.HOME || env.USERPROFILE || homedir(), ".local", "share"), "opencode", "log", "opencode.log");
@@ -713,7 +648,7 @@ const support = (
     ownMcpOverHttp: true,
     // OpenCode 1.18.27's build agent lists 13 tools of its own (bash, read, edit, task, skill…); room for a newer CLI's.
     engineTools: 24,
-    resolveTurnModel: (model, env, catalog) => model ? declareTypedOpenCodeModel(env, model, catalog.options) ?? ensureOpenCodeInjectModel(model, env) : model,
+    resolveTurnModel: (model, env, catalog) => model ? declareTypedOpenCodeModel(env, model, catalog.options) ?? model : model,
     transformEnv: (env, config, instanceId, instanceEnvironment) => {
       withholdProviderKeysWhenManaged(env, config, instanceId, instanceEnvironment);
       declareLiveOpenCodeModels(env, sources.liveLists);
@@ -756,7 +691,7 @@ const support = (
         await refreshLiveModelLists(environment, { lists: sources.liveLists, fetch: sources.fetch, now: sources.now });
         declareLiveOpenCodeModels(environment, sources.liveLists);
         catalog = await loadCatalog(environment, config.cli, { refresh: fresh === true, allowEnv });
-        return mergeLocalInject(catalog, environment);
+        return catalog;
       } finally {
         generation++;
         priceCatalog = catalog;

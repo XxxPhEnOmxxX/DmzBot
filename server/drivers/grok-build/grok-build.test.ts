@@ -60,7 +60,6 @@ async function start(environment: Record<string, string> = {}, instanceId = `gro
     environment: {
       HOME: scratch,
       USERPROFILE: scratch,
-      DMZBOT_PROBE_LOCAL_INJECT: "0",
       FAKE_GROK_BUILD_LOG: join(scratch, "sdk.jsonl"),
       ...environment,
     },

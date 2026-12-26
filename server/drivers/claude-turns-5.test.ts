@@ -7,7 +7,6 @@ import { NATIVE_DIR } from "../config.ts";
 import { recordEvents } from "../testing/events.ts";
 import { BACKGROUND_CALL_TIMEOUT_MS } from "./claude-background.ts";
 import { ClaudeDriver } from "./claude.ts";
-import * as localInject from "./local-inject.ts";
 import { askAnswers, fakeAsks, useClaudeTurns } from "../testing/claude-driver-turns.ts";
 describe("ClaudeDriver turns (fake CLI)", () => {
   const fx = useClaudeTurns();
@@ -405,39 +404,6 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     await fx.recorder.until((e) => e.type === "turn.completed");
     expect(fx.recorder.events.filter((e) => e.type === "turn.retrying")).toHaveLength(1);
     expect(fx.recorder.events.filter((e) => e.type === "item.completed" && e.itemType === "assistant_text")).toHaveLength(0);
-  }, 30_000);
-
-  it("an interrupt during the relaunch window (after backoff, before the new process) still stops the turn", async () => {
-    // A custom model routes through the local-model probe; holding it open keeps the relaunch window deterministic.
-    const probe = vi.spyOn(localInject, "probeLocalInjects").mockImplementation(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      return [];
-    });
-    try {
-      process.env.FAKE_CLAUDE_TRANSIENTS = "1";
-      process.env.FAKE_CLAUDE_STATE = join(fx.scratch, "launches-relaunch-window");
-      process.env.FAKE_CLAUDE_RETRY_SCALE = "0.001";
-      await fx.create("hang"); // a relaunched CLI would run until killed
-      const threadId = "t-stop-relaunch-window";
-      await fx.instance.adapter.sendTurn({ threadId, text: "go", model: "custom-slow-model" });
-      await fx.recorder.until((e) => e.type === "turn.retrying");
-      const deadline = Date.now() + 5_000;
-      while (probe.mock.calls.length < 2 && Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 2));
-      }
-      expect(probe.mock.calls.length).toBe(2);
-      await fx.instance.adapter.interruptTurn(threadId);
-
-      const done = await Promise.race([
-        fx.recorder.until((e) => e.type === "turn.completed"),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 5_000)),
-      ]);
-      expect(done).toMatchObject({ ok: false, stopReason: "interrupted" });
-      expect(fx.recorder.events.filter((e) => e.type === "turn.started")).toHaveLength(1);
-      expect(fx.instance.adapter.hasSession(threadId)).toBe(false);
-    } finally {
-      probe.mockRestore();
-    }
   }, 30_000);
 
   it("skips malformed protocol lines without losing the turn", async () => {

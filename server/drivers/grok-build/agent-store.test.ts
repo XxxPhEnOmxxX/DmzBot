@@ -672,7 +672,6 @@ describe("GrokBuildDriver corrupt checkpoint recovery", () => {
         HOME: scratch,
         USERPROFILE: scratch,
         CURSOR_API_KEY: "key_paid_account_p2p2",
-        DMZBOT_PROBE_LOCAL_INJECT: "0",
       },
       config: GrokBuildDriver.decodeConfig({}),
     });
