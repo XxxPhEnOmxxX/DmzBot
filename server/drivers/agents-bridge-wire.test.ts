@@ -53,7 +53,7 @@ function profiles(): Record<string, Record<string, string>> {
             DMZ_SHARED_COMPUTERS_ENABLED: flag(shared),
             DMZ_VOICE_NOTES: flag(voice),
             DMZ_SPEECH: flag(voice),
-            DMZ_CHIEF_OF_STAFF: flag(chief),
+            DMZ_TEAM_TOOLS: flag(chief),
             DMZ_COMPUTER_SELECTION: "1",
           };
         }
@@ -64,7 +64,7 @@ function profiles(): Record<string, Record<string, string>> {
   all["skills+shared+voice+x+team"] = { ...all["skills+shared+voice+x"]!, DMZ_TEAM_PEOPLE: "1" };
   all["skills+shared+voice+x+team+images"] = { ...all["skills+shared+voice+x+team"]!, DMZ_IMAGE_GENERATION: "1" };
   all["default+legacy-switches"] = { ...all.default!, DMZ_ROOM_TURN: "1", DMZ_OWN_THREAD_CREATION: "1", DMZ_EXTERNAL_RUNTIME: "1", DMZ_ACTIVE_WAITS: "0" };
-  for (const name of ["default", "skills+shared+voice"]) all[`${name}+dmzbot`] = { ...all[name]!, DMZ_CHIEF: "1" };
+  for (const name of ["default", "skills+shared+voice"]) all[`${name}+dmzbot`] = { ...all[name]!, DMZ_DMZBOT_TOOLS: "1" };
   all["default+no-computer-pick"] = { ...all.default!, DMZ_COMPUTER_SELECTION: "0" };
   for (const name of ["default", "non-chief"]) all[`${name}+room`] = { ...all[name]!, DMZ_COMPUTER_SELECTION: "0", DMZ_ROOM: "1" };
   for (const name of ["default", "non-chief"]) all[`${name}+channel`] = { ...all[name]!, DMZ_COMPUTER_SELECTION: "0", DMZ_CHANNEL_EVENTS: "1" };
@@ -284,7 +284,7 @@ describe("agents proxy tools/list golden with the tool bridge on", () => {
       expect(namedHidden(wire), name).toEqual(twinNames.filter((tool) => !listed.has(tool)));
     }
     // So a bot that is not a Chief is not told the Chief-only tools exist.
-    const nonChief = Object.keys(PROFILES).filter((name) => PROFILES[name]!.DMZ_CHIEF_OF_STAFF === "0" && PROFILES[name]!.DMZ_ORG !== "1");
+    const nonChief = Object.keys(PROFILES).filter((name) => PROFILES[name]!.DMZ_TEAM_TOOLS === "0" && PROFILES[name]!.DMZ_ORG !== "1");
     expect(nonChief).toHaveLength(10);
     for (const name of nonChief) {
       for (const tool of CHIEF_ONLY_TOOLS) expect(wires[name], `${name}: ${tool}`).not.toContain(tool);

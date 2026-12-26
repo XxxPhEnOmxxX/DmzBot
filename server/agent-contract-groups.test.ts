@@ -9,7 +9,7 @@ const bot = (id: string, extra: Partial<RosterMember> = {}): RosterMember => ({ 
 
 describe("the agent contract and departments", () => {
   it("describes no team tool by department, and offers no field that names one", () => {
-    const tools = availableTools(catalogProfileFromEnv({ DMZ_CHIEF_OF_STAFF: "1" }));
+    const tools = availableTools(catalogProfileFromEnv({ DMZ_TEAM_TOOLS: "1" }));
     const shown = tools.filter((tool) => ["list_bots", "list_rooms", "manage_room", "propose_team_setup", "list_team_setup", "find_teammates", "coordinate_bots"].includes(tool.name));
     expect(shown.map((tool) => tool.name)).toContain("propose_team_setup");
     expect(JSON.stringify(shown)).not.toMatch(/department|newTeams|"section"/i);

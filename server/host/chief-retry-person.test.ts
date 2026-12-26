@@ -52,7 +52,7 @@ function fixture() {
   const retry = async (from: { actor?: string; messageId?: string; threadId?: string; outside?: boolean }, threadId = "fox-main") => {
     const coordinateBots = vi.fn(async () => ({ status: 200, body: {} }));
     startTurn.mockClear();
-    await notices.retryThread({ chief: store.bot("boss") as never, bot: fox as never, threadId, unattended: true, note: "NOTE-FROM-CHIEF", coordinateBots,
+    await notices.retryThread({ lead: store.bot("boss") as never, bot: fox as never, threadId, unattended: true, note: "NOTE-FROM-CHIEF", coordinateBots,
       from: { threadId: "notices-1", ...from } });
     return turns()[0]!;
   };

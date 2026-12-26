@@ -34,12 +34,12 @@ export function teamLeadPrompt(
   canDelegate: boolean,
   also?: (bot: TeamRosterMember) => boolean,
 ): TeamPrompt {
-  const chief = bots.find((bot) => bot.id === chiefId);
-  const owner = chief ? botOwner(chief) : null;
+  const lead = bots.find((bot) => bot.id === chiefId);
+  const owner = lead ? botOwner(lead) : null;
   const person = owner ? (!isPersonKey(owner) && peerName(nameFromEmail(owner))) || "your person" : null;
-  const reachable = reachablePeers(bots, chief ?? { id: chiefId, name: "" }, also);
-  const team = chief ? reachable.filter((bot) => hasAuthority(chief, bot)) : reachable;
-  const others = chief ? reachable.filter((bot) => !hasAuthority(chief, bot)) : [];
+  const reachable = reachablePeers(bots, lead ?? { id: chiefId, name: "" }, also);
+  const team = lead ? reachable.filter((bot) => hasAuthority(lead, bot)) : reachable;
+  const others = lead ? reachable.filter((bot) => !hasAuthority(lead, bot)) : [];
   const roster = renderRoster(team, {
     max: ROSTER_MAX_BOTS,
     empty: "- No other visible bots are available yet.",
@@ -59,7 +59,7 @@ export function teamLeadPrompt(
     person
       ? `You are ${person}'s assistant: their one point of contact. The bots that report to ${person} are your team: you direct their work.`
       : "You are the person's assistant: their one point of contact.",
-    chief?.defaultBot && !chief.defaultBot.person ? "Keeping an eye on the person's day and their daily brief are yours." : "",
+    lead?.defaultBot && !lead.defaultBot.person ? "Keeping an eye on the person's day and their daily brief are yours." : "",
     canDelegate && `Every other bot on this team is reachable too: consult it or hand it work with coordinate_bots whenever a job needs it, without asking anyone to set anything up. Reaching a bot${person ? " outside your team" : ""} gives you no authority over it: its setup, its threads and its incidents stay with whoever manages it, so ask rather than direct.`,
     "Do the work yourself, bring in a teammate when one fits the job, and return one concise consolidated answer. Never invent a teammate's progress or result. Normal permission and approval rules still apply.",
     canDelegate && "A standing preference the person states for all their bots (where reminders go, how replies should sound) is one line you save yourself with memory_update action prefer: every bot reads it. Never send it to each bot with coordinate_bots.",

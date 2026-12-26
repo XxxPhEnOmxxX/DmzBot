@@ -26,13 +26,13 @@ export function createInternalTeamRoutes(deps: {
   /** The groups the person behind the turn manages; absent when none. */
   groups?(): unknown;
 }): RouteHandler {
-  const chief = () => {
+  const lead = () => {
     const bot = deps.bot();
     return holdsTeamTools(bot) && !bot!.hidden ? bot : null;
   };
   return async ({ res, path, method, json }) => {
     if (method !== "GET" || (path !== "/api/internal/team-setup-catalog" && path !== "/api/internal/team-library")) return PASS;
-    if (!chief()) return json(res, 403, { error: NOT_TEAM_LEAD });
+    if (!lead()) return json(res, 403, { error: NOT_TEAM_LEAD });
     if (path === "/api/internal/team-library") {
       let teams: Awaited<ReturnType<typeof libraryTeamRoles>>;
       try {
@@ -41,11 +41,11 @@ export function createInternalTeamRoutes(deps: {
         return json(res, 502, { error: "The team library can't be reached right now. Build the team from what the person asked." });
       }
       deps.requireActive();
-      return chief() ? json(res, 200, { teams }) : json(res, 403, { error: NOT_TEAM_LEAD });
+      return lead() ? json(res, 200, { teams }) : json(res, 403, { error: NOT_TEAM_LEAD });
     }
     const instances = await deps.instances();
     deps.requireActive();
-    const current = chief();
+    const current = lead();
     if (!current) return json(res, 403, { error: NOT_TEAM_LEAD });
     const groups = deps.groups?.();
     return json(res, 200, {

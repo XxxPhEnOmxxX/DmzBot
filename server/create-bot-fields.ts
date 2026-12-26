@@ -14,14 +14,14 @@ export type CreateBotFields =
   | { status: number; error: string };
 
 /** The new bot's name, role and soul; with copyFromBotId, a bot the Chief manages lends its soul, role and model. */
-export function createBotFields(body: Record<string, unknown>, chief: RosterMember, bots: readonly CopySource[]): CreateBotFields {
+export function createBotFields(body: Record<string, unknown>, lead: RosterMember, bots: readonly CopySource[]): CreateBotFields {
   const name = String(body.name ?? "").trim();
   const role = String(body.role ?? "").trim();
   const instructions = String(body.instructions ?? "").trim();
   if (body.copyFromBotId === undefined) return { name, role, instructions, soul: instructions };
   const id = typeof body.copyFromBotId === "string" ? body.copyFromBotId.trim() : "";
   const source = bots.find((bot) => bot.id === id);
-  if (!source || !manages(chief, source as RosterMember, canManage)) {
+  if (!source || !manages(lead, source as RosterMember, canManage)) {
     return { status: 404, error: "copy_from_bot_id must be the exact id of a bot you look after; use list_bots" };
   }
   // Extra instructions come after the copied ones, so a handover note can add to them.

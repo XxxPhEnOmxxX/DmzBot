@@ -11,8 +11,8 @@ import type { Json } from "./agents-client.ts";
 import { agentsMcp } from "./agents-mcp.ts";
 
 const EVERYTHING = {
-  DMZ_BOT_ID: "bot-alias", DMZ_CHIEF_OF_STAFF: "1", DMZ_SKILL_AUTHORING_ENABLED: "1", DMZ_SHARED_COMPUTERS_ENABLED: "1",
-  DMZ_VOICE_NOTES: "1", DMZ_X_RESEARCH: "1", DMZ_RESEARCH: "1", DMZ_TEAM_PEOPLE: "1", DMZ_CHIEF: "1",
+  DMZ_BOT_ID: "bot-alias", DMZ_TEAM_TOOLS: "1", DMZ_SKILL_AUTHORING_ENABLED: "1", DMZ_SHARED_COMPUTERS_ENABLED: "1",
+  DMZ_VOICE_NOTES: "1", DMZ_X_RESEARCH: "1", DMZ_RESEARCH: "1", DMZ_TEAM_PEOPLE: "1", DMZ_DMZBOT_TOOLS: "1",
 };
 const LISTED = new Set(availableTools(catalogProfileFromEnv(EVERYTHING)).map((tool) => tool.name));
 
@@ -88,7 +88,7 @@ describe("the agents tools' aliases", () => {
     const call = (env: Record<string, string>, name: string) => agentsMcp({ ...EVERYTHING, DMZ_HARNESS_URL: "http://127.0.0.1:9", ...env })(
       { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: CALLS[name] } } as Json,
     );
-    expect(await call({ DMZ_CHIEF_OF_STAFF: "0" }, "create_room")).toMatchObject({ error: { code: -32602, message: "Unknown tool: create_room" } });
+    expect(await call({ DMZ_TEAM_TOOLS: "0" }, "create_room")).toMatchObject({ error: { code: -32602, message: "Unknown tool: create_room" } });
     expect(await call({ DMZ_X_RESEARCH: "0" }, "x_profile")).toMatchObject({ error: { message: "Unknown tool: x_profile" } });
     const reached = await call({}, "create_room") as { result?: { isError: boolean } };
     expect(reached.result?.isError).toBe(true);

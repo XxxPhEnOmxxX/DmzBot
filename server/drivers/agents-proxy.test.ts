@@ -490,7 +490,7 @@ beforeAll(async () => {
       DMZ_SKILL_AUTHORING_ENABLED: "1",
       DMZ_SHARED_COMPUTERS_ENABLED: "1",
       // A Chief's turn, so the Chief-only team tools are mounted too.
-      DMZ_CHIEF_OF_STAFF: "1",
+      DMZ_TEAM_TOOLS: "1",
       // A person's own request, which may pick its computer.
       DMZ_COMPUTER_SELECTION: "1",
     },
@@ -2533,7 +2533,7 @@ describe("with computer sharing off and no Chief of Staff (the defaults)", () =>
         DMZ_THREAD_ID: "thread-asker-routine",
         DMZ_COMMS_TOKEN: TOKEN,
         DMZ_SKILL_AUTHORING_ENABLED: "1",
-        // deliberately no DMZ_SHARED_COMPUTERS_ENABLED or DMZ_CHIEF_OF_STAFF
+        // deliberately no DMZ_SHARED_COMPUTERS_ENABLED or DMZ_TEAM_TOOLS
       },
       stdio: ["pipe", "pipe", "inherit"],
     });
@@ -2713,7 +2713,7 @@ describe("tool bridge", () => {
   }
 
   /** The main child's switches: a Chief with skills and shared computers. */
-  const CHIEF = { DMZ_SKILL_AUTHORING_ENABLED: "1", DMZ_SHARED_COMPUTERS_ENABLED: "1", DMZ_CHIEF_OF_STAFF: "1", DMZ_COMPUTER_SELECTION: "1" };
+  const CHIEF = { DMZ_SKILL_AUTHORING_ENABLED: "1", DMZ_SHARED_COMPUTERS_ENABLED: "1", DMZ_TEAM_TOOLS: "1", DMZ_COMPUTER_SELECTION: "1" };
   const CHIEF_ONLY = ["create_bot", "list_team_setup", "propose_team_setup", "propose_bot_deletion", "manage_room", "retry_thread"];
   const HOT = ["tool_result_read", "list_room_targets", "coordinate_bots", "list_bots", "list_rooms", "select_computer", "attach_file", "publish_page", "post_to_room", "post_to_thread", "request_credential", "request_sign_in", "fill_login", "share", "memory_update", "skill_manage"];
   let chief: Rpc;

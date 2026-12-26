@@ -21,7 +21,7 @@ const boot = (store: Store) => ensureDefaultBot(store, { dataDir: DATA_DIR });
 /** Who the daily brief comes from, as the server picks it. */
 const briefChief = (store: Store) => createBrief({ store, dataDir: DATA_DIR, watching: () => true, mainThread: (id) => store.bot(id)?.threadId,
   threadBusy: () => false, notify: () => {}, runs: () => [], needsYou: () => [], engineName: () => "Claude", hostTimeZone: () => "UTC", language: () => undefined, session: () => null,
-  address: () => undefined, failRun: () => {}, keep: () => {}, items: () => null }).chief();
+  address: () => undefined, failRun: () => {}, keep: () => {}, items: () => null }).briefBot();
 /** A new install from before DmzBot was marked: its first bot was DmzBot in silver, marked by nothing else. */
 function seededBefore(store: Store): BotRecord {
   const seeded = store.createBot({ name: "DmzBot", color: "silver" });
@@ -285,7 +285,7 @@ describe("DmzBot, every person's helper", () => {
     const place = boot(store)!;
     const member = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "user@example.com" })!;
     const admin = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "admin@example.com" })!;
-    const tools = (bot: BotRecord) => availableTools(catalogProfileFromEnv({ DMZ_CHIEF_OF_STAFF: teamPowers(bot) ? "1" : "0", DMZ_BOT_ID: bot.id })).map((tool) => tool.name);
+    const tools = (bot: BotRecord) => availableTools(catalogProfileFromEnv({ DMZ_TEAM_TOOLS: teamPowers(bot) ? "1" : "0", DMZ_BOT_ID: bot.id })).map((tool) => tool.name);
     expect(tools(place)).toEqual(expect.arrayContaining(["create_bot", "propose_team_setup", "retry_thread", "manage_room"]));
     expect([teamPowers(member), teamPowers(admin)]).toEqual([false, false]);
     readTeamRolesWith((email) => email === "admin@example.com" ? "admin" : email === "user@example.com" ? "member" : null);

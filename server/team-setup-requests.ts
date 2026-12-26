@@ -139,19 +139,19 @@ export class TeamSetupRequestService {
   private readonly options: Options;
   constructor(options: Options) { this.options = options; }
 
-  private chief(botId: string): BotRecord {
-    const chief = this.options.store.bot(botId);
-    if (!chief || chief.hidden || !holdsTeamTools(chief)) throw new TeamSetupError("Only a group's coordinator or DmzBot can propose team setup", 403);
-    return chief;
+  private requester(botId: string): BotRecord {
+    const lead = this.options.store.bot(botId);
+    if (!lead || lead.hidden || !holdsTeamTools(lead)) throw new TeamSetupError("Only a group's coordinator or DmzBot can propose team setup", 403);
+    return lead;
   }
 
   /** A Chief's rule over `target`, and for a group's coordinator its branch (unit-lead.ts). */
-  private may(chief: BotRecord, target: BotRecord, over: typeof manages = manages): boolean {
-    return over(chief, target, (from, to) => this.options.hasAuthority(from, to));
+  private may(lead: BotRecord, target: BotRecord, over: typeof manages = manages): boolean {
+    return over(lead, target, (from, to) => this.options.hasAuthority(from, to));
   }
 
-  private outside(chief: BotRecord, target: BotRecord): TeamSetupError {
-    return new TeamSetupError(teamPowers(chief) ? outsideAuthorityReason(chief, target) : OUTSIDE_BRANCH, 403);
+  private outside(lead: BotRecord, target: BotRecord): TeamSetupError {
+    return new TeamSetupError(teamPowers(lead) ? outsideAuthorityReason(lead, target) : OUTSIDE_BRANCH, 403);
   }
 
   private requesterScope(request: TeamSetupRequest): TeamSetupFields | undefined {
@@ -192,13 +192,13 @@ export class TeamSetupRequestService {
   }
 
   private validate(request: TeamSetupRequest, confirming: boolean, immediate = false): void {
-    const chief = this.chief(request.botId);
+    const lead = this.requester(request.botId);
     const refused = request.group && (this.options.groupRefusal ? this.options.groupRefusal(request.group) : "Groups are not available here.");
     if (refused) throw new TeamSetupError(refused, 403);
     if (!this.options.ownsThread(request.botId, request.threadId)) throw new TeamSetupError("The requesting conversation no longer exists", 409);
     if (immediate && !this.grant(request)) throw new TeamSetupError("This conversation can no longer apply team setup on its own; ask the owner", 409);
     if (confirming && !immediate && !this.options.store.messagesFor(request.threadId).some((message) => message.card?.requestId === request.requestId && !message.card.answered && !message.card.dismissed)) throw new TeamSetupError("This setup card is no longer pending", 409);
-    if (confirming && teamSetupRevision(chief, this.requesterScope(request)) !== request.requesterRevision) throw new TeamSetupError("The Chief's settings changed. This setup was cancelled; review a new proposal.", 409);
+    if (confirming && teamSetupRevision(lead, this.requesterScope(request)) !== request.requesterRevision) throw new TeamSetupError("The Chief's settings changed. This setup was cancelled; review a new proposal.", 409);
     const targets = new Set<string>();
     const projected = this.options.store.bots.map((bot) => ({ id: bot.id, name: bot.name, unitId: bot.unitId, hidden: bot.hidden, createdBy: bot.createdBy, reportsTo: bot.reportsTo }));
     for (const operation of request.operations) {
@@ -210,17 +210,17 @@ export class TeamSetupRequestService {
         if (!operation.fields.name?.trim() || !operation.fields.title?.trim() || !operation.fields.soul?.trim() || !operation.fields.modelSelection) throw new TeamSetupError("Each new bot needs a name, title, soul instructions, and exact model selection");
       } else {
         if (!target || target.hidden) throw new TeamSetupError("A target bot is outside this Chief's authorized team", 403);
-        if (!this.may(chief, target, managesSetup)) throw this.outside(chief, target);
+        if (!this.may(lead, target, managesSetup)) throw this.outside(lead, target);
         if (teamSetupRevision(target, operation.fields) !== operation.expectedRevision) throw new TeamSetupError(`@${target.name} changed. This setup was cancelled; review a new proposal.`, 409);
-        const sourceThreadId = immediate && target.id === chief.id ? request.threadId : undefined;
-        if (this.options.targetBusy(target.id, sourceThreadId) && (confirming || target.id !== chief.id)) throw new TeamSetupError(`Stop @${target.name}'s work before changing its setup`, 409);
+        const sourceThreadId = immediate && target.id === lead.id ? request.threadId : undefined;
+        if (this.options.targetBusy(target.id, sourceThreadId) && (confirming || target.id !== lead.id)) throw new TeamSetupError(`Stop @${target.name}'s work before changing its setup`, 409);
       }
       const fields = this.fields(operation.fields, target ?? undefined);
       if (confirming && target) this.options.validateChange?.(target, fields);
       // A coordinator that is no Chief puts a new bot in its own group (ADR 0033).
-      if (!teamPowers(chief) && !target && request.group?.unitId !== chief.unitId) throw new TeamSetupError("A new bot goes in your group.", 403);
+      if (!teamPowers(lead) && !target && request.group?.unitId !== lead.unitId) throw new TeamSetupError("A new bot goes in your group.", 403);
       const next = { id: operation.botId, name: fields.name ?? target!.name, unitId: target ? target.unitId : request.group?.unitId, hidden: false,
-        createdBy: target ? target.createdBy : botOwner(chief) ?? undefined, reportsTo: target?.reportsTo };
+        createdBy: target ? target.createdBy : botOwner(lead) ?? undefined, reportsTo: target?.reportsTo };
       const at = projected.findIndex((bot) => bot.id === operation.botId);
       if (at < 0) projected.push(next); else projected[at] = next;
     }
@@ -232,8 +232,8 @@ export class TeamSetupRequestService {
     }
     if (request.deletion) {
       const target = this.options.store.bot(request.deletion.botId);
-      if (!target || target.hidden || target.id === chief.id) throw new TeamSetupError("This deletion target is no longer an authorized teammate", 403);
-      if (!this.may(chief, target)) throw this.outside(chief, target);
+      if (!target || target.hidden || target.id === lead.id) throw new TeamSetupError("This deletion target is no longer an authorized teammate", 403);
+      if (!this.may(lead, target)) throw this.outside(lead, target);
       if (target.defaultBot) throw new TeamSetupError(defaultBotRefusal(target.name), 409);
       if (teamSetupRevision(target) !== request.deletion.expectedRevision || this.options.targetBusy(target.id)) throw new TeamSetupError("The deletion target changed or is working. Review a new deletion proposal.", 409);
     }
@@ -242,7 +242,7 @@ export class TeamSetupRequestService {
   private prepare(args: SetupArgs) {
     const parsed = planSchema.safeParse(args.plan);
     if (!parsed.success) throw new TeamSetupError(planProblem(parsed.error));
-    const chief = this.chief(args.botId);
+    const lead = this.requester(args.botId);
     const combined = new Map<string, typeof parsed.data.operations[number]>();
     for (const operation of parsed.data.operations) {
       const key = operation.action === "create" ? `create:${operation.key}` : `update:${operation.botId}`;
@@ -261,7 +261,7 @@ export class TeamSetupRequestService {
         if (operation.action === "create") throw new TeamSetupError("soulAppend only adds to an existing bot's instructions; give a new bot its full soul");
         if (requested.soul !== undefined) throw new TeamSetupError("Use either soul or soulAppend for a bot, not both");
         // A bot this Chief may not change is never read here; validate() refuses it.
-        if (target && !target.hidden && this.may(chief, target)) {
+        if (target && !target.hidden && this.may(lead, target)) {
           // Re-saving runs the whole text through redaction; never let an added rule rewrite what the bot already had.
           // Check the joined text: an added rule can complete a pattern that starts in the existing instructions.
           const kept = (target.soul ?? "").trimEnd();
@@ -278,21 +278,21 @@ export class TeamSetupRequestService {
       };
     });
     const requesterScope: TeamSetupFields = {};
-    for (const operation of operations) if (operation.botId === chief.id) Object.assign(requesterScope, operation.fields);
+    for (const operation of operations) if (operation.botId === lead.id) Object.assign(requesterScope, operation.fields);
     const request: TeamSetupRequest = { version: 1, requestId: newId(), botId: args.botId, threadId: args.threadId,
-      reason: redactSecretsInText(parsed.data.reason), createdAt: Date.now(), requesterRevision: teamSetupRevision(chief, requesterScope),
+      reason: redactSecretsInText(parsed.data.reason), createdAt: Date.now(), requesterRevision: teamSetupRevision(lead, requesterScope),
       newTeams: [], operations, ...(args.group ? { group: args.group } : {}) };
     this.validate(request, false);
     return request;
   }
 
   private prepareDeletion(args: DeletionArgs) {
-    const chief = this.chief(args.botId);
+    const lead = this.requester(args.botId);
     const target = this.options.store.bot(args.targetBotId);
     if (!target) throw new TeamSetupError("That bot no longer exists", 404);
     if (!args.reason.trim() || args.reason.length > 500) throw new TeamSetupError("A deletion reason of at most 500 characters is required");
     const request: TeamSetupRequest = { version: 1, requestId: newId(), botId: args.botId, threadId: args.threadId,
-      reason: redactSecretsInText(args.reason), createdAt: Date.now(), requesterRevision: teamSetupRevision(chief), newTeams: [], operations: [],
+      reason: redactSecretsInText(args.reason), createdAt: Date.now(), requesterRevision: teamSetupRevision(lead), newTeams: [], operations: [],
       deletion: { botId: target.id, name: target.name, expectedRevision: teamSetupRevision(target) } };
     this.validate(request, false);
     return request;
@@ -311,16 +311,16 @@ export class TeamSetupRequestService {
   }
 
   private grant(request: TeamSetupRequest): DirectApply | null {
-    const chief = this.options.store.bot(request.botId);
+    const lead = this.options.store.bot(request.botId);
     const targets = [...request.operations.flatMap((operation) => operation.action === "update" ? [operation.botId] : []), ...(request.deletion ? [request.deletion.botId] : [])];
-    if (!targets.every((id) => setupChangeCovered(chief, this.options.store.bot(id)))) return null;
+    if (!targets.every((id) => setupChangeCovered(lead, this.options.store.bot(id)))) return null;
     return this.options.autoApply?.(request.botId, request.threadId) ?? null;
   }
 
   private cardData(request: TeamSetupRequest, immediate = false): OptionCardData {
     const permission = this.options.canPersist(request.botId, request.threadId);
     if (!permission.ok) throw new TeamSetupError(permission.error, permission.status);
-    const chief = this.chief(request.botId);
+    const lead = this.requester(request.botId);
     const lines = [`Why: ${request.reason}`];
     if (request.deletion) lines.push(`Delete @${request.deletion.name} (${request.deletion.botId}).`, `Permanently removes this bot, all its conversations, memory, instructions, skills, and any computer owned only by it. ${dataCleanupOn() ? "The Data tables only it could reach are deleted too. " : ""}Generated project files and shared team computers remain. Active work or an unavailable provider can block deletion safely.`);
     for (const operation of request.operations) {
@@ -356,7 +356,7 @@ export class TeamSetupRequestService {
     if (!request.deletion) {
       lines.push("\nDefault models apply to groups, new threads and threads that never chose a model; a thread that chose one keeps it.");
       if (request.operations.some((operation) => operation.action === "create")) {
-        lines.push(`New bots stay owner-owned after creation: the same connected apps as @${chief.name}, ${request.group?.approvalMode ? "the group's approval level" : "the workspace's default access level"}, a private workspace by default, avatar untouched.`);
+        lines.push(`New bots stay owner-owned after creation: the same connected apps as @${lead.name}, ${request.group?.approvalMode ? "the group's approval level" : "the workspace's default access level"}, a private workspace by default, avatar untouched.`);
       }
       lines.push(touchesMcp(request) ? "Other execution permissions are unchanged." : "Existing execution permissions are unchanged.");
     }
