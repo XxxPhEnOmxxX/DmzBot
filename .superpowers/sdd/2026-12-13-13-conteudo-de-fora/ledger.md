@@ -29,6 +29,6 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-conteudo-de-fora.
 | Q882, fatia A: marca no texto que passa entre conversas | na `main` | #548 | 2026-12-25 |
 | Q882, fatia B: automação acordada por roteiro nasce marcada | na `main` | #552 | 2026-12-25 |
 | Q882, teste das duas rotas do Skill Burger | na `main` | #555 | 2026-12-25 |
-| F9, fechamento | documentos, testes, capturas e [relatório](report.md) feitos; falta a prova no funcional | | 2026-12-25 |
+| F9, fechamento | documentos, testes, capturas e [relatório](report.md) feitos; prova no funcional feita em 2026-12-26 (6 de 6) | | 2026-12-25 |
 | Correção: bot com MCP próprio volta a ter o motor adiantado | na `main` | #643 | 2026-12-25 |
 | Correção: em conversa marcada, a revisão de habilidades vira cartão | na `main` | #650 | 2026-12-26 |

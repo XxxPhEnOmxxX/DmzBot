@@ -1,6 +1,6 @@
 # Relatório — 2026-12-13-14, ligações entre agentes
 
-> Sobre a `main` em `b3eb7b5965` (2026-12-26). O código está na `main`; o estado da mudança não foi alterado, porque falta a prova no ambiente funcional. Uma linha “coberto” diz que o teste existe, não que a suíte inteira rodou.
+> Sobre a `main` em `b3eb7b5965` (2026-12-26). O código está na `main`; a mudança está `entregue`, com a prova no ambiente funcional no fim. Uma linha “coberto” diz que o teste existe, não que a suíte inteira rodou.
 
 ## O que foi entregue
 
@@ -8,7 +8,8 @@ L1 a L10b, L12a, L12b e os e2e das três histórias. O que cada fatia faz está 
 
 ## O que falta
 
-- Gate completo no fim da fila (regra vigente) e prova no ambiente funcional (sessão Chefe). Nela entram os nomes de argumentos da Composio, ainda não conferidos.
+- Gate completo no fim da fila (regra vigente).
+- Os nomes de argumentos da Composio seguem não conferidos: a validação no funcional não os cobriu.
 
 ## Critério → teste
 
@@ -41,3 +42,9 @@ L1 a L10b, L12a, L12b e os e2e das três histórias. O que cada fatia faz está 
 - Sem suíte inteira por fatia (regra vigente desde 24/12).
 - Na história (c) a ligação vem antes de o mandato nomear o agente, na ordem inversa da spec.
 - A história (c) da spec dizia “nas duas linhas de Automações”; emendada pela Q914 (2026-12-26): o agente de Estoque, que só atende, não tem linha, e o responsável dele acompanha na ligação.
+
+## Validação no ambiente funcional (2026-12-26, `main` `546e948864`)
+
+Feita pela sessão Chefe (por subagente), só por HTTP, sem navegador, com o motor Claude por assinatura.
+
+Passos 1 a 6 do roteiro: passaram. O passo 5 só foi provado sem o acesso direto ao bot; a terceira pessoa do passo 4 não existia. A observação do passo 2 (o bot usou o id da ligação como se fosse o do bot) foi tratada depois no #669, **não revalidado no funcional**.

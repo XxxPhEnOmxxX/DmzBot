@@ -1,6 +1,6 @@
 # 2026-12-13-13, conteúdo de fora: relatório (2026-12-25)
 
-A mudança **não está entregue**: faltam os itens de "O que falta".
+A mudança está **entregue**: a prova no ambiente funcional está no fim.
 
 ## O que entrou na `main`, por fatia
 
@@ -122,8 +122,14 @@ Visto nas primeiras capturas e consertado no PR #576: o título do cartão mostr
 - A suíte inteira.
 - O gate completo de CI (GitHub Actions está desligado).
 - Nenhum motor, provedor, conector ou correio real.
-- A prova no ambiente funcional (fica com quem coordena).
+- A prova no ambiente funcional não fazia parte desta entrega; a posterior está no fim.
 
 ## O que falta
 
-A prova no ambiente funcional. O estado da mudança só muda depois dela.
+O gate completo, no fim da fila.
+
+## Validação no ambiente funcional (2026-12-26, `main` `546e948864`)
+
+Feita pela sessão Chefe (por subagente), só por HTTP, sem navegador, com o motor Claude por assinatura.
+
+Passos 1 a 6 do roteiro: passaram. No passo 6, o aviso da carga recusada apareceu na Caixa de entrada daquela execução; um aviso separado da recusa de mandato não foi visto ali.
