@@ -76,6 +76,8 @@ export interface FillLoginInput {
   email?: string;
   /** Submit what was filled; false leaves that to the bot. */
   submit?: boolean;
+  /** This fill had no card (Q921): only the saved login on its own site, never an address of the bot's or a mailbox code. */
+  savedOnly?: boolean;
   /** The bot whose turn is filling it; the outcome text is scrubbed for that bot. */
   botId?: string;
   candidates(pageHost: string, pageUrl?: string): Promise<FillCandidate[]>;
@@ -96,6 +98,8 @@ export interface FillLoginOutcome {
   held?: SecretHold;
   /** The page wants an emailed code and no mailbox is connected: the person can be offered one. */
   wantsMailbox?: boolean;
+  /** A `savedOnly` fill that stopped at something only the person's yes covers. */
+  needsCard?: true;
 }
 
 /** How long a filled secret may stay on a page before it is cleared, with page scripts refused there meanwhile. */
@@ -446,13 +450,21 @@ export async function fillLogin(input: FillLoginInput, deps: FillLoginDeps): Pro
       : "The current page is not a web page fill_login can fill. Open the site's login page, then call fill_login." };
   }
   const pageHost = fillable.pageHost;
-  const runOptions = { submit: input.submit !== false, host: pageHost, topUrl: pageUrl, deps, now, sleep };
   const email = input.email?.trim();
+  const needsCard: FillLoginOutcome = { ok: false, needsCard: true, host: pageHost, text: `Filling ${pageHost} this way needs the person's yes.` };
+  if (input.savedOnly && email) return needsCard;
+  // The mailbox is only noted as wanted, never read: the run goes as far as the saved login takes it.
+  let wantedMail = false;
+  const runDeps = input.savedOnly && deps.emailCode
+    ? { ...deps, emailCode: async (): Promise<EmailCodeAnswer> => { wantedMail = true; return { kind: "skip" }; } }
+    : deps;
+  const runOptions = { submit: input.submit !== false, host: pageHost, topUrl: pageUrl, deps: runDeps, now, sleep };
   if (email !== undefined && email !== "") {
     if (!ADDRESS.test(email)) return { ok: false, host: pageHost, text: `${JSON.stringify(email.slice(0, 80))} is not an email address. Call fill_login with the person's whole address.` };
     return new LoginRun(addressOnly(pageHost, email, input.botId), { ...runOptions, addressOnly: true }).run();
   }
   const all = await input.candidates(pageHost, pageUrl);
+  if (input.savedOnly && !all.length) return needsCard;
   if (!all.length && deps.emailCode) {
     const run = new LoginRun(addressOnly(pageHost, "", input.botId), { ...runOptions, addressOnly: true });
     if (await run.onlyWantsACode()) return run.run();
@@ -477,9 +489,11 @@ export async function fillLogin(input: FillLoginInput, deps: FillLoginDeps): Pro
   }
   const login = chosen[0]!;
   if (!loginOriginCheck(pageUrl, login).ok || login.acceptsPage?.(pageUrl) === false) {
+    if (input.savedOnly) return needsCard;
     return { ok: false, host: pageHost, text: `This page's host (${pageHost}) is not one the saved login for ${loginLabel(login)} fills on.` };
   }
-  return new LoginRun(login, runOptions).run();
+  const outcome = await new LoginRun(login, runOptions).run();
+  return wantedMail ? { ...outcome, needsCard: true } : outcome;
 }
 
 const ADDRESS = /^[^\s@<>()",;:]{1,200}@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/iu;

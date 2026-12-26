@@ -742,3 +742,57 @@ describe("fill_login reaches fields inside open shadow roots", () => {
     expect(page.deepField("input[name=password]").value).toBe("");
   });
 });
+
+// Q921: what goes without a card in Auto is the saved login on its own site, and nothing else.
+describe("a fill that had no card (savedOnly)", () => {
+  const login = { host: "example.com", username: "alice@example.com" };
+  function run(url: string, html: string, saved: Login[], input: { email?: string } = {}) {
+    const made = setup(url, html, saved);
+    const asked: string[] = [];
+    const logins = saved.map((one, index): FillCandidate => ({ ...loginPlace(one.host!), id: `l${index}`, username: one.username, source: "settings", secrets: async () => ({ password: PASSWORD, totp: null }) }));
+    let clock = NOW;
+    const fill = () => fillLogin({ ...input, savedOnly: true, candidates: async (host) => logins.filter((one) => loginMatchesHost(one, host)), available: async () => [] }, {
+      engine: (args) => made.page.engine(args), insertText: (text) => made.page.insertText(text), press: (key) => made.page.press(key), click: (selector) => made.page.click(selector),
+      remember: () => {}, now: () => clock, sleep: async (ms) => { clock += ms; },
+      emailCode: async (ask) => { asked.push(ask.site); return { kind: "code", code: "123456", typed: () => {} }; },
+    });
+    return { page: made.page, fill, asked };
+  }
+
+  it("fills the saved login on its own site", async () => {
+    const f = run("https://example.com/login", LOGIN_FORM, [login]);
+    f.page.answer = () => ({ navigate: DASHBOARD });
+    const outcome = await f.fill();
+    expect(outcome).toMatchObject({ ok: true, filled: ["username", "password"] });
+    expect(outcome.needsCard).toBeUndefined();
+  });
+
+  it.each([
+    ["another site", "https://example.org/login"],
+    ["a name that only looks like it", "https://example.com.evil.test/login"],
+  ])("types nothing on %s and asks for the card", async (_name, url) => {
+    const f = run(url, LOGIN_FORM, [login]);
+    expect(await f.fill()).toMatchObject({ ok: false, needsCard: true });
+    expect(f.page.typed).toEqual([]);
+  });
+
+  it("types no address of its own choosing", async () => {
+    const f = run("https://example.com/login", LOGIN_FORM, [login], { email: "bob@example.com" });
+    expect(await f.fill()).toMatchObject({ ok: false, needsCard: true });
+    expect(f.page.typed).toEqual([]);
+  });
+
+  it("reads no code from the mailbox for a page with no saved login", async () => {
+    const f = run("https://example.org/2fa", `<input name="verification_code">`, [login]);
+    expect(await f.fill()).toMatchObject({ ok: false, needsCard: true });
+    expect(f.asked).toEqual([]);
+    expect(f.page.typed).toEqual([]);
+  });
+
+  it("reads no code from the mailbox after the saved login either", async () => {
+    const f = run("https://example.com/2fa", `<input name="verification_code">`, [login]);
+    expect(await f.fill()).toMatchObject({ ok: false, needsCard: true });
+    expect(f.asked).toEqual([]);
+    expect(f.page.typed).toEqual([]);
+  });
+});
