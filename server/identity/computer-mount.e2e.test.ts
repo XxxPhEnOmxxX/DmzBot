@@ -189,7 +189,7 @@ describe.skipIf(process.platform === "win32")("the computer tool of a turn in se
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const ada = await newBot("Ada", { section: "Ops" });
     const bia = await newBot("Bia", { section: "Ops" });
-    const assigned = await server.answer("PATCH", `/api/team-computers/${requestId}`, owner, {}, { section: "Ops", acknowledgeSharedAccess: true });
+    const assigned = await server.answer("PATCH", `/api/team-computers/${requestId}`, owner, {}, { general: true, acknowledgeSharedAccess: true });
     expect(assigned.status, JSON.stringify(assigned.body)).toBe(200);
 
     const { mcpServers } = await turn(`/api/bots/${ada.id}/messages`, ada.threadId);

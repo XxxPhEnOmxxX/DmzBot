@@ -1,7 +1,9 @@
 // `--json` prints a tool's result unchanged; plain output is a line per item.
-import { EXIT, flag, parseCount, parseDuration, requiredFlag, usageError } from "./args.ts";
+import { EXIT, flag, HeadlessError, parseCount, parseDuration, requiredFlag, usageError } from "./args.ts";
 import { conversationFor, conversationTitle, newSendId, readMessage, resolveTarget, type Target, type VerbContext, type VerbOutcome } from "./context.ts";
-import { serverWords } from "./client.ts";
+import { serverWords, type HeadlessClient } from "./client.ts";
+import { groupNames } from "./fleet.ts";
+import { groupNamed, type Group } from "./team-groups.ts";
 import { oneLine, shortId } from "./output.ts";
 import { describeSession, sessionPerson } from "./whoami.ts";
 import { stopConversation } from "./run.ts";
@@ -101,8 +103,9 @@ export async function list(ctx: VerbContext): Promise<VerbOutcome> {
   const bots = ctx.verb === "bots" || ctx.verb === "bots list";
   const tool = bots ? "list_bots" : ctx.verb === "channels" ? "list_channels" : "list_available_models";
   const result = await (await ctx.client()).tool(tool, {});
+  const groupOf = bots ? await groupNames(await ctx.client()) : () => undefined;
   const human = bots
-    ? (result.bots as Rec[]).map((bot) => `${bot.name}${bot.title ? ` — ${bot.title}` : ""} · ${bot.section ? `team ${bot.section}` : "no team"}${bot.chiefOfStaff ? " · Chief of Staff" : ""} · ${bot.activity === "waiting-on-you" ? "waiting on you" : bot.busy ? "working" : bot.waitingForTeammates ? "waiting on teammates" : "idle"} · id ${bot.id}`)
+    ? (result.bots as Rec[]).map((bot) => `${bot.name}${bot.title ? ` — ${bot.title}` : ""} · ${groupOf(bot.id) ? `group ${groupOf(bot.id)}` : "no group"} · ${bot.activity === "waiting-on-you" ? "waiting on you" : bot.busy ? "working" : bot.waitingForTeammates ? "waiting on teammates" : "idle"} · id ${bot.id}`)
     : ctx.verb === "channels"
       ? (result.channels as Rec[]).map((room) => `${room.name} · ${room.memberIds?.length ?? 0} members · ${room.working ? "working" : "idle"} · id ${room.id}`)
       : (result.instances as Rec[]).map((instance) => `${instance.instanceId} · ${instance.snapshot?.state ?? "unknown"}${instance.models?.default ? ` · default ${instance.models.default}` : ""}${Array.isArray(instance.models?.options) ? ` · ${instance.models.options.length} models` : ""}`);
@@ -186,28 +189,41 @@ function modelArgs(ctx: VerbContext, required: boolean): Rec {
   return { instance_id: instanceId, model: modelId, ...(effort ? { effort } : {}) };
 }
 
-/** The server keeps a team (a sidebar section) an admin's to set; a token is never one. Its refusal names the field. */
-const SECTION_REFUSAL = /"section" is an admin's to set/;
-const sectionRefused = (error: unknown): error is Error => (error as { status?: unknown })?.status === 403 && SECTION_REFUSAL.test(serverWords(String((error as Error).message)));
-const TEAM_HINT = "put it in a team from the sidebar, or create bots in teams in bulk with `dmzbot team apply FILE --as EMAIL` inside the server container";
+const GROUP_HINT = "put it in a group on the Groups page, or create bots in groups in bulk with `dmzbot team apply FILE --as EMAIL` inside the server container";
 
-async function inTeam<T>(team: string | undefined, create: () => Promise<T>): Promise<T> {
-  try {
-    return await create();
-  } catch (error) {
-    if (team && sectionRefused(error)) throw usageError("a token cannot place a bot in a team", TEAM_HINT);
-    throw error;
-  }
+/** The group `--team` names, refused before anything is made when there is none or this sign-in may not move a bot
+ * into it: the gains preview asks exactly what the move will. */
+async function groupToJoin(client: HeadlessClient, team: string): Promise<Group> {
+  const asked = async <T>(path: string): Promise<T> => {
+    try {
+      return await client.json<T>(path);
+    } catch (error) {
+      if ((error as { status?: unknown }).status === 403) throw usageError("this sign-in cannot put a bot in a group", GROUP_HINT);
+      throw error;
+    }
+  };
+  const group = groupNamed({ units: (await asked<{ units?: Group[] }>("/api/org")).units ?? [] }, team);
+  if (!group) throw new HeadlessError(`no group named "${team}"`, EXIT.notFound, "a group is made on the Groups page");
+  await asked(`/api/org/units/${encodeURIComponent(group.id)}/gains`);
+  return group;
 }
 
 export async function newBot(ctx: VerbContext): Promise<VerbOutcome> {
   const name = (flag(ctx.flags, "name") ?? ctx.positionals[0])?.trim();
   if (!name) throw usageError("--name is required (the new bot's name)");
-  const team = (flag(ctx.flags, "team") ?? flag(ctx.flags, "section"))?.trim();
+  const team = flag(ctx.flags, "team")?.trim();
   const title = flag(ctx.flags, "title");
   const client = await ctx.client();
-  const result = await inTeam(team, () => client.tool("create_bot", { name, ...(title ? { title } : {}), ...(team ? { section: team } : {}), ...modelArgs(ctx, false) }));
-  return { result, exitCode: EXIT.done, human: [`Created ${result.bot.name}${team ? ` in team ${team}` : ""} (id ${result.bot.id}).`] };
+  const group = team ? await groupToJoin(client, team) : undefined;
+  const result = await client.tool("create_bot", { name, ...(title ? { title } : {}), ...modelArgs(ctx, false) });
+  if (group) {
+    try {
+      await client.json(`/api/bots/${encodeURIComponent(result.bot.id)}/unit`, { method: "PUT", body: JSON.stringify({ unitId: group.id }) });
+    } catch (error) {
+      throw new HeadlessError(`${result.bot.name} was made (id ${result.bot.id}) and is in no group: ${serverWords(String((error as Error).message))}`, EXIT.failed, GROUP_HINT);
+    }
+  }
+  return { result, exitCode: EXIT.done, human: [`Created ${result.bot.name}${group ? ` in the group ${group.name}` : ""} (id ${result.bot.id}).`] };
 }
 
 export async function newChannel(ctx: VerbContext): Promise<VerbOutcome> {
@@ -223,8 +239,7 @@ export async function newChannel(ctx: VerbContext): Promise<VerbOutcome> {
     if (byName.length !== 1) throw usageError(byName.length ? `"${member}" names ${byName.length} bots: use their ids` : `no bot named "${member}"`, "dmzbot bots lists them");
     return byName[0]!.id as string;
   });
-  const team = (flag(ctx.flags, "team") ?? flag(ctx.flags, "section"))?.trim();
-  const result = await client.tool("create_channel", { name, member_ids: memberIds, ...(team ? { section: team } : {}) });
+  const result = await client.tool("create_channel", { name, member_ids: memberIds });
   return { result, exitCode: EXIT.done, human: [`Created room ${result.channel.name} with ${memberIds.length} members (id ${result.channel.id}).`] };
 }
 

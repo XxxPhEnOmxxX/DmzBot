@@ -12,7 +12,6 @@ import { isCodexEndpoint } from "../codex-endpoints.ts";
 import { DATA_DIR, MAX_MCP_CALL_TIMEOUT_MINUTES, MAX_ROOM_TURN_TIMEOUT_MINUTES, mcpCallTimeoutMinutes, MIN_MCP_CALL_TIMEOUT_MINUTES, MIN_ROOM_TURN_TIMEOUT_MINUTES, persistableInstanceConfigs, roomTurnTimeoutMinutes, type AppConfig } from "../config.ts";
 import type { InstanceConfig } from "../contracts.ts";
 import { createProviderCredentialStore } from "../provider-credential-store.ts";
-import { departmentGrants, type DepartmentGrant } from "../department-grants.ts";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
 import { endpointDisplayUrl, isAddedEndpoint, localServerAlreadyAdded } from "../openai-compat-endpoints.ts";
@@ -32,6 +31,7 @@ import { declarationActions, declareChange, DECLARE_ALLOWED, type DeclarationDep
 import { externalAgentEntries, type ExternalAgentSettingsDeps } from "./registry-external-agents.ts";
 import { networkEntries, type NetworkSettingsDeps } from "./registry-network.ts";
 import { orgEntries } from "./registry-org.ts";
+import { folderEntries, type FolderSettingDeps } from "./registry-folders.ts";
 import { pictureEntries } from "./registry-pictures.ts";
 import { windowEntries } from "./registry-window.ts";
 
@@ -88,6 +88,8 @@ export type WritableEntry = Base & Writable;
 
 export type AppRoute = "skills";
 export interface RegistryDeps {
+  /** Server mode: each person's own folders of the sidebar. */
+  folders?: FolderSettingDeps;
   cfg(): AppConfig;
   /** PUT /api/config as Settings does; a refusal comes back as its text. */
   saveConfig(patch: Record<string, unknown>): Promise<string | null>;
@@ -378,7 +380,7 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       "page:overview", ["sandbox", "isolation", "bot box", "bubblewrap"], botSandboxValue),
   ];
 
-  return [...safe, ...providers, engines, ...botEntries(deps, writable), ...pictureEntries(deps, writable), ...configEntries(deps, writable), ...windowEntries(windowPref, (id) => deps.window.read(id)), ...orgEntries(writable), ...(deps.network ? networkEntries(deps.network, writable) : []), ...(deps.externalAgents ? externalAgentEntries(deps.externalAgents, writable) : []), ...secret, ...owner];
+  return [...safe, ...providers, engines, ...botEntries(deps, writable), ...pictureEntries(deps, writable), ...configEntries(deps, writable), ...windowEntries(windowPref, (id) => deps.window.read(id)), ...orgEntries(writable), ...(deps.folders ? folderEntries(deps.folders, writable) : []), ...(deps.network ? networkEntries(deps.network, writable) : []), ...(deps.externalAgents ? externalAgentEntries(deps.externalAgents, writable) : []), ...secret, ...owner];
 }
 
 function botSandboxValue(): string {
@@ -420,6 +422,8 @@ export function routeBackedRegistry(deps: {
   order?: PersonOrder | null;
   /** Server mode: each person's own name, "about you" and photo. */
   profiles?: OwnProfile | null;
+  /** Server mode: each person's own folders of the sidebar. */
+  folders?: FolderSettingDeps;
 }): SettingEntry[] {
   // The owner's own turn, asked to change a setting by name: the routes the Settings window calls answer it as an admin
   // session of the server itself. (Passing the asking person's own session is a later step; 4b.3 keeps who may ask.)
@@ -445,13 +449,10 @@ export function routeBackedRegistry(deps: {
     const scope = adminActorScope.getStore();
     const target = deps.store.bots.find((bot) => bot.id === botId);
     if (!scope || target?.defaultBot?.person) return write();
-    const before = snapshot(botId), granted: DepartmentGrant[] = [];
-    const refused = await departmentGrants.run(granted, write);
+    const before = snapshot(botId);
+    const refused = await write();
     if (refused !== null) return refused;
-    const rows = [
-      ...(botId ? botChangeRows({ id: botId, name: deps.store.bots.find((bot) => bot.id === botId)?.name }, before, snapshot(botId), namedBotFields(body)) : []),
-      ...granted.flatMap((grant) => botChangeRows(grant, { managedSections: grant.before }, { managedSections: grant.after })),
-    ];
+    const rows = botId ? botChangeRows({ id: botId, name: deps.store.bots.find((bot) => bot.id === botId)?.name }, before, snapshot(botId), namedBotFields(body)) : [];
     for (const row of rows) appendAdminAction(scope.dataDir, { ...row, actor: scope.actor });
     return null;
   };
@@ -459,6 +460,7 @@ export function routeBackedRegistry(deps: {
   const network = deps.network;
   return createSettingsRegistry(asPerson({
     ...(deps.externalAgents ? { externalAgents: deps.externalAgents } : {}),
+    ...(deps.folders ? { folders: deps.folders } : {}),
     ...(network ? { network: { ...network, bots: () => deps.store.bots,
       saveBotList: (botId: string, list: string[]) => refusal(callRoute(deps.routes.botPatch, { method: "PATCH", path: `/api/bots/${encodeURIComponent(botId)}`, body: { networkAllow: list.length ? list : null }, auth })) } } : {}),
     cfg: deps.cfg, bots: () => deps.store.bots, profileOff: deps.profileOff, sections: () => deps.store.sections, credentials: deps.credentials, window: deps.window,

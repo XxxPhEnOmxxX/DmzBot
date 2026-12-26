@@ -122,6 +122,31 @@ describe("the step that asks what an automation may do by itself", () => {
     await expect(answer).resolves.toBe(false);
   });
 
+  it("offers the agents the bot has a link to, and saves whom it may ask", async () => {
+    fixture.view = view({ able: { classes: true, native: true, botAsksFirst: false, peers: [{ id: "stock", name: "Stock" }] } });
+    const answer = askMandate("r1", "Digest");
+    await tick();
+    press(control("Stock"));
+    press(button("Confirm"));
+    await expect(answer).resolves.toBe(true);
+    expect(sent()[0]![1]).toMatchObject({ mayAsk: [{ kind: "bot", id: "stock" }] });
+  });
+
+  it("keeps a name whose link is gone on the screen, to take it out, and says nothing where there is none", async () => {
+    fixture.view = view({ mandate: { classes: [], native: "refused", outside: "refuse", mayAsk: [{ kind: "bot", id: "old" }] }, able: { classes: true, native: true, botAsksFirst: false, peers: [{ id: "old", name: "old" }] } });
+    const { chooseMandate } = await import("./MandateDialog");
+    const answer = chooseMandate("r1", "Digest", fixture.view as never);
+    await tick();
+    press(control("old"));
+    press(button("Confirm"));
+    await answer;
+    expect(sent()[0]![1]).not.toHaveProperty("mayAsk");
+    fixture.view = view();
+    void askMandate("r2", "Other");
+    await tick();
+    expect(dialog()!.textContent).not.toContain("May ask");
+  });
+
   it("keeps what this screen does not show when it saves", async () => {
     const hidden = { publicPages: [{ bot: "bot", source: "site", days: 7 }], mayAsk: [{ kind: "bot", id: "other" }], overrides: [{ tool: "send", cls: "read" }] };
     fixture.view = view({ mandate: { classes: ["write"], native: "refused", outside: "refuse", ...hidden } });
@@ -141,5 +166,67 @@ describe("the step that asks what an automation may do by itself", () => {
     press(control("Waits for my approval"));
     expect(dialog()!.textContent).toContain("Hours to wait");
     expect(dialog()!.textContent).not.toContain("not done on that run");
+  });
+});
+
+describe("the public pages of a mandate", () => {
+  const PAGE = { bot: "bot", source: "status", days: 7 };
+  const given = { classes: ["write"], native: "refused", outside: "refuse", publicPages: [PAGE] };
+  const withPages = (mandate: unknown, pages = true) => view({ mandate, bot: "bot", able: { classes: true, native: true, botAsksFirst: false, pages } });
+  const open = async () => {
+    const { chooseMandate } = await import("./MandateDialog");
+    const answer = chooseMandate("r1", "Digest", fixture.view as never);
+    await tick();
+    return answer;
+  };
+  const type = (label: string, value: string) => {
+    const input = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    flushSync(() => input.dispatchEvent(new Event("input", { bubbles: true })));
+  };
+  const saved = () => (sent()[0]![1] as { publicPages?: unknown }).publicPages;
+
+  it("lists each page with its date, says what goes public, and keeps them on an unrelated save", async () => {
+    fixture.view = withPages(given);
+    void open();
+    await tick();
+    expect(dialog()?.textContent).toContain("status");
+    expect(dialog()?.textContent).toContain("7 days");
+    expect(dialog()?.textContent).toContain("including text read from outside");
+    press(control("Delete"));
+    press(button("Confirm"));
+    await tick();
+    expect(saved()).toEqual([PAGE]);
+  });
+
+  it("adds a page of the automation's bot, with or without a date", async () => {
+    fixture.view = withPages(null);
+    void open();
+    await tick();
+    type("File or folder", "site");
+    press(button("Add page"));
+    type("File or folder", "report.html");
+    type("Days (empty: no date)", "30");
+    press(button("Confirm"));
+    await tick();
+    expect(saved()).toEqual([{ bot: "bot", source: "site", days: null }, { bot: "bot", source: "report.html", days: 30 }]);
+  });
+
+  it("removes a page, and sends no list once none is left", async () => {
+    fixture.view = withPages(given);
+    void open();
+    await tick();
+    press(document.querySelector<HTMLButtonElement>('button[aria-label="Remove status"]')!);
+    press(button("Confirm"));
+    await tick();
+    expect(sent()).toHaveLength(1);
+    expect(saved()).toBeUndefined();
+  });
+
+  it("offers no page to whoever may not publish one", async () => {
+    fixture.view = withPages(null, false);
+    void open();
+    await tick();
+    expect(document.querySelector('input[aria-label="File or folder"]')).toBeNull();
   });
 });

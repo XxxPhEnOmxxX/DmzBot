@@ -17,6 +17,7 @@ import type { ApprovalMode } from "../../../shared/approval-mode";
 import { BOT_PROFILE_LIMITS } from "../../../shared/bot-profile";
 import { REPLY_STYLES, type ReplyStyle } from "../../../shared/reply-style";
 import { useBotLinks } from "../agent-links/AgentLinks";
+import { offersBotLinks } from "@/lib/agent-links";
 import { botConfirmProps, useTablesGo } from "../ArchivedBotsPanel";
 import { ApprovalChip, simpleApprovalLabel } from "../ComposerPlusMenu";
 import { ConfirmDialog } from "../ConfirmDialog";
@@ -80,7 +81,8 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
   const openComputer = useOpenComputer(bot);
   const places = usePlaceChoices(bot);
   const showsVault = useShowsBotVault();
-  const links = useBotLinks(bot).links;
+  const agentLinks = useBotLinks(bot);
+  const linkCount = agentLinks.links.length + (agentLinks.outside?.length ?? 0);
   const profileOff = useProfileOff(bot, popup === "capabilities", flushBotPatches);
   const [jobDraft, setJobDraft] = useState<string | null>(null);
   const { patch, approvalMode, engine } = derived;
@@ -325,7 +327,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
           value={enabledApps.length > 0 ? enabledApps.join(", ") : t("botPanel.appsNoneYet")}
           onClick={() => open("apps")}
         />
-        {links.length > 0 && <NavRow data-panel-row="links" icon={Link2} title={t("agentLinks.title")} value={String(links.length)} onClick={() => open("links")} />}
+        {offersBotLinks(agentLinks, bot, canManageBots) && <NavRow data-panel-row="links" icon={Link2} title={t("agentLinks.title")} value={String(linkCount)} onClick={() => open("links")} />}
         <NavRow
           data-panel-row="capabilities"
           icon={Blocks}
@@ -363,10 +365,10 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
 }
 
 function ManageConfirm({ bot, kind, actions }: { bot: Bot; kind: NonNullable<BotActions["confirm"]>; actions: BotActions }) {
-  const bots = useStoreSelector((s) => s.bots), tables = useTablesGo();
+  const tables = useTablesGo();
   return (
     <ConfirmDialog
-      {...botConfirmProps({ kind, bot }, bots, { archive: actions.confirmed, remove: actions.confirmed, archiveInstead: actions.archiveInstead }, tables)}
+      {...botConfirmProps({ kind, bot }, { archive: actions.confirmed, remove: actions.confirmed }, tables)}
       onCancel={actions.cancelConfirm}
     />
   );

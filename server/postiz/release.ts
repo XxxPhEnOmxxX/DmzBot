@@ -3,11 +3,13 @@
 // each at the address the entry has now. A fetch and a broker grant are marked with this, so the identity is the server:
 // another one pointing at the same address gets no mark of it. A server each person signs in to with their own key is a
 // company server too: its address is the administrator's.
+import { isIP } from "node:net";
+
 import { POSTIZ_SERVER } from "../../shared/postiz.ts";
 import type { AppConfig } from "../config.ts";
 import { isRemoteMcpServer, parseStoredMcpServer, type StoredRemoteMcpServer } from "../mcp-registry.ts";
-import { savedEntry, type InternalAddress } from "../internal-addresses.ts";
-import { type Connector, connectorOn } from "../safe-fetch.ts";
+import { released, savedEntry, type InternalAddress } from "../internal-addresses.ts";
+import { type Connector, connectorOn, isFixedBlock, resolveName } from "../safe-fetch.ts";
 import { postizEntryMethod } from "./connection.ts";
 
 type Config = Pick<AppConfig, "mcpServers" | "postiz">;
@@ -51,4 +53,16 @@ export function mcpReleaseFor(url: string): InternalAddress | null {
   });
   const scheme = target.protocol === "https:" ? "https" : "http";
   return company ? savedEntry("mcp", { scheme, host: target.hostname, port: Number(target.port) || (scheme === "https" ? 443 : 80) }) : null;
+}
+
+/** Security: whether the company server `name` sits on an internal address nobody released. Asked for a turn whose engine
+ * would connect to it by itself (no box, so no broker): the server's own fetches are checked at each connection. */
+export async function closedToTurns(name: string, url: string, resolve = resolveName): Promise<boolean> {
+  const connector = mcpConnector(name);
+  if (!connector || !URL.canParse(url)) return false;
+  const target = new URL(url), host = target.hostname.replace(/^\[|\]$/gu, "");
+  const scheme = target.protocol === "https:" ? "https" : "http";
+  const addresses = isIP(host) ? [host] : (await resolve(host)).map(({ address }) => address);
+  if (!addresses.some((address) => isFixedBlock(address))) return false;
+  return !released(connector.use, { scheme, host: target.hostname, port: Number(target.port) || (scheme === "https" ? 443 : 80) }, addresses);
 }

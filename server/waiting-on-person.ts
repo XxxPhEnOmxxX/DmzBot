@@ -57,6 +57,18 @@ export class UnansweredApprovals {
     if (this.byThread.size > MAX_THREADS) this.byThread.delete(this.byThread.keys().next().value!);
   }
 
+  /** What the automation's mandate, or the level with nobody watching, refused in the turn now running here. */
+  private readonly refused = new Map<string, string[]>();
+
+  refusedUnattended(threadId: string, tool: string | undefined, summary: string | undefined): void {
+    const actions = this.refused.get(threadId) ?? [];
+    const action = actionLine(tool, summary);
+    if (!actions.includes(action) && actions.length < MAX_ACTIONS) actions.push(action);
+    this.refused.delete(threadId);
+    this.refused.set(threadId, actions);
+    if (this.refused.size > MAX_THREADS) this.refused.delete(this.refused.keys().next().value!);
+  }
+
   answered(threadId: string, turnId: string | undefined, tool: string | undefined, summary: string | undefined): void {
     const noted = this.byThread.get(threadId);
     if (!turnId || noted?.turnId !== turnId) return;
@@ -75,11 +87,22 @@ export class UnansweredApprovals {
     return `${serverLine(language, noted.actions.length === 1 ? "server.teammates.approvalAsk.one" : "server.teammates.approvalAsk.many", { who, actions })}\nDefault: ${serverLine(language, "server.teammates.approvalAsk.retry")}`;
   }
 
+  /** A turn's result with what did not run in it said first. Asked once, as the turn ends: the refusals are spent. */
   annotate(threadId: string, turnId: string | undefined, text: string, ok: boolean): string {
-    const noted = this.byThread.get(threadId);
-    if (!noted || noted.turnId !== turnId) return text;
-    const one = noted.actions.length === 1;
-    const note = `[DmzBot: nobody answered the ${one ? "approval" : "approvals"} for ${noted.actions.map(action => `“${action}”`).join(", ")} in time, so ${one ? "it" : "they"} did not run. Do not report ${one ? "it" : "them"} as done; ${one ? "it needs" : "they need"} the person's approval.]`;
+    const noted = this.byThread.get(threadId), refused = this.refused.get(threadId) ?? [];
+    this.refused.delete(threadId);
+    const quoted = (actions: readonly string[]) => actions.map(action => `“${action}”`).join(", ");
+    const notes: string[] = [];
+    if (noted && noted.turnId === turnId) {
+      const one = noted.actions.length === 1;
+      notes.push(`[DmzBot: nobody answered the ${one ? "approval" : "approvals"} for ${quoted(noted.actions)} in time, so ${one ? "it" : "they"} did not run. Do not report ${one ? "it" : "them"} as done; ${one ? "it needs" : "they need"} the person's approval.]`);
+    }
+    if (refused.length) {
+      const one = refused.length === 1;
+      notes.push(`[DmzBot: this automation may not do ${quoted(refused)} by itself, so ${one ? "it" : "they"} did not run. Do not report ${one ? "it" : "them"} as done.]`);
+    }
+    if (!notes.length) return text;
+    const note = notes.join("\n");
     if (!text) return note;
     return ok ? `${note}\n\n${text}` : `${text}\n\n${note}`;
   }

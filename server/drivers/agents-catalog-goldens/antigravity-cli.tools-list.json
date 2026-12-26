@@ -738,13 +738,6 @@
           "reason": {
             "type": "string"
           },
-          "newTeams": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "maxLength": 60
-            }
-          },
           "operations": {
             "type": "array",
             "items": {
@@ -775,9 +768,6 @@
                     "title": {
                       "type": "string"
                     },
-                    "chiefOfStaff": {
-                      "type": "boolean"
-                    },
                     "description": {
                       "type": "string"
                     },
@@ -789,10 +779,6 @@
                     },
                     "cwd": {
                       "type": "string"
-                    },
-                    "section": {
-                      "type": "string",
-                      "maxLength": 60
                     },
                     "modelSelection": {
                       "type": "object",
@@ -1077,24 +1063,6 @@
       }
     },
     {
-      "name": "message_person",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "to": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "message"
-        ]
-      }
-    },
-    {
       "name": "share",
       "inputSchema": {
         "type": "object",
@@ -1293,7 +1261,9 @@
               "pause",
               "resume",
               "run_now",
-              "take"
+              "take",
+              "allow",
+              "deny"
             ]
           },
           "trigger_id": {

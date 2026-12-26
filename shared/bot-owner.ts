@@ -1,11 +1,10 @@
 // A Team Cloud bot's owner: the member it reports to. Its questions, approvals, failures and routine results reach that
-// member's inbox, and that member's Chief of Staff coordinates it. In server mode the owner is a person's key; in local
+// member's inbox. In server mode the owner is a person's key; in local
 // mode no bot carries these fields.
 import { personEntry } from "./bot-access.ts";
 
 export interface OwnedBot {
   section?: string;
-  chiefOfStaff?: boolean;
   createdBy?: string;
   reportsTo?: string;
   /** A Team Cloud member's own DmzBot is theirs, whoever else it might be said to report to. */
@@ -19,31 +18,6 @@ export const ownerEmail = (email: string): string => personEntry(email);
 export function botOwner(bot: Pick<OwnedBot, "createdBy" | "reportsTo" | "defaultBot">): string | null {
   const email = bot.defaultBot?.person?.trim() || bot.reportsTo?.trim() || bot.createdBy?.trim();
   return email ? ownerEmail(email) : null;
-}
-
-/** One Chief of Staff per key: a department's, and where bots have owners, each owner's apart. */
-export function chiefScope(bot: OwnedBot): string {
-  const owner = botOwner(bot);
-  const section = `section:${bot.section?.trim() || ""}`;
-  return owner ? `owner:${owner}|${section}` : section;
-}
-
-/** Two Chiefs of Staff in one scope. */
-export function chiefConflict(bots: readonly OwnedBot[]): boolean {
-  const seen = new Set<string>();
-  for (const bot of bots) {
-    if (!bot.chiefOfStaff) continue;
-    const scope = chiefScope(bot);
-    if (seen.has(scope)) return true;
-    seen.add(scope);
-  }
-  return false;
-}
-
-/** `chief` takes the crown of its scope: every other Chief there gives it up. */
-export function withOneChief<T extends OwnedBot & { id: string }>(bots: readonly T[], chief: OwnedBot & { id: string }): T[] {
-  const scope = chiefScope(chief);
-  return bots.map((bot) => (bot.id === chief.id || !bot.chiefOfStaff || chiefScope(bot) !== scope ? bot : { ...bot, chiefOfStaff: false }));
 }
 
 /** A person as the People list names them: their name, or for an address, the part before the @ as below. */

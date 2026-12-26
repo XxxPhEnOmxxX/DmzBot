@@ -2,7 +2,8 @@ import { resolveAvatarId } from "../shared/ipe-avatar.ts";
 import { newId, type ModelSelection } from "./contracts.ts";
 import { botBodyId } from "../shared/bot-body.ts";
 import { takeImportName } from "../shared/import-name.ts";
-import { MAX_TEAM_BACKUP_BYTES, parseTeamBackup, TEAM_BACKUP_WAYS_IN, type BackupTask, type TeamBackup } from "../shared/team-backup.ts";
+import type { BackupStructure } from "./team-backup-structure.ts";
+import { MAX_TEAM_BACKUP_BYTES, parseTeamBackup, TEAM_BACKUP_GROUPS_LEFT_OUT, TEAM_BACKUP_GROUPS_NOT_RESTORED, TEAM_BACKUP_WAYS_IN, type BackupTask, type TeamBackup } from "../shared/team-backup.ts";
 import { helperModelAllowed, type BotVisibility } from "../shared/wire.ts";
 import type { BotRecord, GroupRecord, Message, Store, TaskRecord } from "./store.ts";
 import type { Routine, RoutineManager } from "./routines.ts";
@@ -58,7 +59,7 @@ function messageText(message: Message) {
 }
 
 /** `shown`: on a Team Cloud someone else's private chat is never in the exporting person's backup. */
-export function createTeamBackup(store: Store, routines: Routine[], name: string, shown: (threadId: string) => boolean = () => true, effective: (bot: BotRecord) => BotRecord = (bot) => bot, ways?: { webhooks: readonly WebhookTrigger[]; apps: readonly AppTrigger[] }): TeamBackup {
+export function createTeamBackup(store: Store, routines: Routine[], name: string, shown: (threadId: string) => boolean = () => true, effective: (bot: BotRecord) => BotRecord = (bot) => bot, ways?: { webhooks: readonly WebhookTrigger[]; apps: readonly AppTrigger[] }, structure?: BackupStructure | null): TeamBackup {
   const warnings: string[] = [];
   const history = (record: BotRecord | GroupRecord): BackupTask[] => {
     const tasks = record.tasks?.length ? record.tasks : [{ threadId: record.threadId, title: "Conversation", createdAt: record.createdAt }];
@@ -94,7 +95,7 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
     const memberIds = group.memberIds.filter((id) => botIds.has(id));
     if (group.memberIds.some((id) => !store.bot(id))) warnings.push(`Room “${group.name}” contains deleted bots. Its conversation is included with the remaining members.`);
     return {
-      key: group.id, name: group.name, section: group.section, dm: Boolean(group.dm) && memberIds.length === 2,
+      key: group.id, name: group.name, dm: Boolean(group.dm) && memberIds.length === 2,
       bulletin: group.bulletin, memberIds,
       defaultResponder: group.defaultResponder.kind === "member" && !memberIds.includes(group.defaultResponder.botId)
         ? { kind: "mentions" as const }
@@ -120,17 +121,21 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
   const automations = exportAutomations(ways?.webhooks ?? [], ways?.apps ?? [], botIds, new Set(groups.map((group) => group.key)));
   if (automations.elsewhere) warnings.push(`${automations.elsewhere} webhook(s) or app event(s) are not included because their bot or room is not in this backup.`);
   if (automations.webhooks || automations.appEvents) warnings.push(TEAM_BACKUP_WAYS_IN);
+  const tree = structure?.read();
+  if (!tree && exported.some((bot) => bot.unitId)) warnings.push(TEAM_BACKUP_GROUPS_LEFT_OUT);
+  if (tree?.withheld) warnings.push(`${tree.withheld} group(s) go without their context and defaults: you do not manage them.`);
+  const unitKeys = new Set(tree?.units.map((unit) => unit.key));
   if (elsewhere) warnings.push(`${elsewhere} routine(s) are not included because their bot or room is not in this backup: its conversations are not yours to read.`);
   const document = parseTeamBackup({
     format: "dmzbot.backup", version: 1, name, exportedAt: Date.now(),
     warnings,
     bots: exported.map((bot) => ({
       key: bot.id, name: bot.name, title: bot.title, description: bot.description, soul: bot.soul,
-      section: bot.section, color: bot.color,
+      color: bot.color,
       ...(bot.avatarId ? { avatarId: bot.avatarId } : {}),
       mascotExpression: bot.mascotExpression ?? undefined, mascotBody: bot.mascotBody ?? undefined,
       mascotFaceColor: bot.mascotFaceColor ?? undefined, mascotBodyColor: bot.mascotBodyColor ?? undefined, mascotMaterial: bot.mascotMaterial ?? undefined,
-      chiefOfStaff: Boolean(bot.chiefOfStaff), hidden: Boolean(bot.hidden), playbooks: bot.playbooks ?? [],
+      hidden: Boolean(bot.hidden), playbooks: bot.playbooks ?? [],
       // Grants travel so the team's shape survives, but the import still lands every bot grant-less.
       ...(bot.connectorTools ? { connectorTools: structuredClone(bot.connectorTools) } : {}),
       ...(bot.toolScope !== undefined ? { toolScope: structuredClone(bot.toolScope) } : {}),
@@ -139,10 +144,13 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
       // A bot kept off the helper model stays off it wherever its notes and chats land.
       ...(helperModelAllowed(bot) ? {} : { helperModel: false }),
       memory: memoryFor(bot.id),
+      ...(bot.unitId && unitKeys.has(bot.unitId) ? { unitKey: bot.unitId, ...(bot.unitSubgroups ? { unitSubgroups: true as const } : {}) } : {}),
       // Someone else's private chat selected: the backup opens on the first conversation it carries instead.
       ...((tasks) => ({ activeTask: tasks.some((task) => task.key === bot.threadId) ? bot.threadId : tasks[0]?.key ?? bot.threadId, tasks }))(histories.get(bot.id)!),
     })),
     groups,
+    // A coordinator the exporter's file does not carry stays behind.
+    ...(tree ? { units: tree.units.map(({ coordinatorKey, ...unit }) => ({ ...unit, ...(coordinatorKey && botIds.has(coordinatorKey) ? { coordinatorKey } : {}) })) } : {}),
     webhooks: automations.webhooks, appEvents: automations.appEvents,
     // A routine's `accounts` name this installation's connected accounts, so a backup leaves them out.
     routines: validRoutines.map((routine) => ({
@@ -163,7 +171,7 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
 }
 
 /** Always additive: rollback owns only the fresh records and cannot touch an existing bot or chat. */
-export function importTeamBackup(store: Store, routines: RoutineManager, input: unknown, selection: ModelSelection, options: { visibility?: BotVisibility; createdBy?: string; author?: Editor; awaiting?(routines: readonly Routine[]): void } = {}) {
+export function importTeamBackup(store: Store, routines: RoutineManager, input: unknown, selection: ModelSelection, options: { visibility?: BotVisibility; createdBy?: string; author?: Editor; awaiting?(routines: readonly Routine[]): void; structure?: BackupStructure | null } = {}) {
   const backup = parseTeamBackup(input);
   const bots: BotRecord[] = [];
   const groups: GroupRecord[] = [];
@@ -174,16 +182,6 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
   const groupIds = new Map<string, string>();
   const takenNames = new Set(store.bots.map((bot) => bot.name.trim().toLowerCase()));
   const takenGroups = new Set(store.groups.map((group) => group.name.trim().toLowerCase()));
-  const takenSections = new Set([
-    ...store.sections.map((section) => section.toLowerCase()),
-    ...[...store.bots, ...store.groups].map((record) => record.section?.trim().toLowerCase() ?? ""),
-  ]);
-  const sections = new Map<string, string>();
-  const sectionFor = (section?: string) => {
-    const key = section?.trim() ?? "";
-    if (!sections.has(key)) sections.set(key, takeImportName(section?.trim() || "Imported bots", takenSections, 60));
-    return sections.get(key)!;
-  };
   const restore = (task: BackupTask, threadId: string) => {
     const ids = new Map(task.messages.map((message) => [message.id, newId()]));
     const messages: Message[] = task.messages.map((message) => ({
@@ -209,7 +207,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
         avatarId: resolveAvatarId(source.avatarId, source.mascotBody),
         mascotBody: botBodyId(source.mascotBody),
         mascotFaceColor: source.mascotFaceColor, mascotBodyColor: source.mascotBodyColor, mascotMaterial: source.mascotMaterial,
-        modelSelection: selection, section: sectionFor(source.section),
+        modelSelection: selection,
         // who may see the imported team is the importing admin's choice
         ...(options.visibility ? { visibility: options.visibility } : {}),
         ...(options.createdBy ? { createdBy: options.createdBy } : {}),
@@ -217,7 +215,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
       bots.push(bot);
       botIds.set(source.key, bot.id);
       store.patchBot(bot.id, { composio: false, computer: "off", browser: false, autoApprove: false,
-        connectorTools: {}, toolScope: source.toolScope, hidden: source.hidden, chiefOfStaff: source.chiefOfStaff, playbooks: source.playbooks,
+        connectorTools: {}, toolScope: source.toolScope, hidden: source.hidden, playbooks: source.playbooks,
         ...(source.toolsOff?.length ? { toolsOff: source.toolsOff } : {}), ...(source.memoryEnabled === false ? { memoryEnabled: false } : {}),
         ...(source.helperModel === false ? { helperModel: false } : {}) });
       if (source.memory) restoreMemory(bot.id, source.memory);
@@ -244,7 +242,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
       source.tasks.forEach((task, i) => restore(task, tasks[i].threadId));
     }
     for (const source of backup.groups) {
-      const group = store.createGroup(takeImportName(source.name, takenGroups), source.memberIds.map((id) => botIds.get(id)!), source.dm, sectionFor(source.section));
+      const group = store.createGroup(takeImportName(source.name, takenGroups), source.memberIds.map((id) => botIds.get(id)!), source.dm);
       groups.push(group);
       groupIds.set(source.key, group.id);
       const responder = source.defaultResponder;
@@ -292,15 +290,21 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
     const restored = new Map(routines.listRoutines().map((routine) => [routine.id, routine]));
     createdRoutines.splice(0, createdRoutines.length, ...createdRoutines.map((routine) => restored.get(routine.id) ?? routine));
     if (held.length) options.awaiting?.(createdRoutines.filter((routine) => held.includes(routine.id)));
-    return { name: backup.name, bots, groups, routines: createdRoutines };
+    // Last, so that a refusal here takes back everything made above.
+    const warnings: string[] = [];
+    if (backup.units?.length) {
+      if (!options.structure) warnings.push(TEAM_BACKUP_GROUPS_NOT_RESTORED);
+      else {
+        const answersFor = options.structure.write(backup.units, backup.bots.map((bot) => ({ id: botIds.get(bot.key)!, key: bot.key, unitKey: bot.unitKey, unitSubgroups: bot.unitSubgroups })));
+        if (answersFor) warnings.push(`You are now responsible for ${answersFor} restored group(s) that have bots. You can change that in the groups.`);
+      }
+    }
+    return { name: backup.name, bots: bots.map((bot) => store.bot(bot.id)!), groups, routines: createdRoutines, warnings };
   } catch (error) {
     for (const routine of createdRoutines) routines.remove(routine.id);
     // createBot/createGroup can throw after persisting, so every fresh ID is swept.
     for (const group of store.groups) if (!existingGroupIds.has(group.id)) store.deleteGroup(group.id);
     for (const bot of store.bots) if (!existingBotIds.has(bot.id)) store.deleteBot(bot.id);
-    for (const section of sections.values()) {
-      if (store.sections.includes(section)) store.changeEmptySection(section, null);
-    }
     throw error;
   }
 }

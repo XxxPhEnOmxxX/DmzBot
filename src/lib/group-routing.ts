@@ -5,6 +5,7 @@ import type { MentionablePerson } from "../../shared/person-mention";
 import { mentionsOnlyTeammates } from "../../shared/person-only-mention";
 import { resolveMentions } from "../../shared/room-mentions";
 import { t } from "./i18n";
+import { groupNameOf } from "@/state/group-names";
 
 export function jevRoomRoutingOn(config: ConfigStatus | null | undefined): boolean {
   return Boolean(config?.decider?.enabled && config.decider.jobs.roomRouting);
@@ -58,7 +59,7 @@ export function openTaskWorking(group: Pick<Group, "threadId" | "working" | "tas
 
 /** Who answers this line, as the room reads it. `ambiguous`: it @-tags a name several members share and none of them
  * was picked from the @ list, so the room refuses it and nobody answers. */
-export function roomRouteForComposer<T extends { id: string; name: string; section?: string; hidden?: boolean }>(
+export function roomRouteForComposer<T extends { id: string; name: string; section?: string; unitId?: string; hidden?: boolean }>(
   text: string,
   members: T[],
   group: Pick<Group, "defaultResponder">,
@@ -66,10 +67,10 @@ export function roomRouteForComposer<T extends { id: string; name: string; secti
   people: readonly MentionablePerson[] = [],
 ): { responders: T[]; ambiguous: boolean } {
   const available = members.filter((member) => !member.hidden);
-  if (tagsEveryone(text, [...available, ...taggableDepartments(available)].map((one) => one.name))) return { responders: available, ambiguous: false };
+  if (tagsEveryone(text, [...available, ...taggableDepartments(available, groupNameOf)].map((one) => one.name))) return { responders: available, ambiguous: false };
   const mentioned = resolveMentions(text, available, picked);
   if (mentioned.ambiguous.length) return { responders: [], ambiguous: true };
-  const tagged = [...new Set([...mentioned.bots, ...departmentMentions(text, available)])];
+  const tagged = [...new Set([...mentioned.bots, ...departmentMentions(text, available, groupNameOf)])];
   if (tagged.length) return { responders: tagged, ambiguous: false };
   if (mentionsOnlyTeammates(text, { people, botNames: available.map((one) => one.name) })) return { responders: [], ambiguous: false };
   const fallback = effectiveDefaultResponder(group, available);
@@ -87,8 +88,15 @@ export function roomRespondersForComposer<T extends { id: string; name: string; 
   return roomRouteForComposer(text, members, group, picked).responders;
 }
 
+/** The coordinator nearest over all these bots that is one of them, the same one the server picks. */
+export function commonLead<T extends { id: string; leadIds?: string[] }>(members: readonly T[]): T | undefined {
+  const [first, ...others] = members.map((member) => member.leadIds ?? []);
+  const lead = first?.find((id) => others.every((line) => line.includes(id)));
+  return members.find((member) => member.id === lead);
+}
+
 export function goalCoordinatorForComposer<
-  T extends { id: string; name: string; hidden?: boolean; chiefOfStaff?: boolean },
+  T extends { id: string; name: string; hidden?: boolean; leadIds?: string[] },
 >(
   text: string,
   members: T[],
@@ -110,5 +118,5 @@ export function goalCoordinatorForComposer<
     const configured = available.find((member) => member.id === lead);
     if (configured) return configured;
   }
-  return available.find((member) => member.chiefOfStaff) ?? available[0] ?? null;
+  return commonLead(available) ?? available[0] ?? null;
 }

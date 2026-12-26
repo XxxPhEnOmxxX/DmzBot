@@ -153,11 +153,10 @@ export function createPersonInbox(deps: PersonInboxDeps) {
 
   // A key is the owner as it is: server mode keeps keys, which differ by case, and no address stands behind them.
   const ownerKey = (bot: BotRecord) => { const owner = botOwner(bot); return owner ? (isPersonKey(owner) ? owner : deps.personKeyOf(owner)) : null; };
-  /** The person's own Chief (of no department, else any), else their own DmzBot. */
+  /** The person's own DmzBot. */
   function representativeOf(person: string): BotRecord | null {
     const own = (bot: BotRecord) => !bot.hidden && ownerKey(bot) === person;
-    const chiefs = store.bots.filter((bot) => bot.chiefOfStaff && own(bot));
-    return chiefs.find((bot) => !bot.section?.trim()) ?? chiefs[0] ?? store.bots.find((bot) => Boolean(bot.defaultBot?.person) && own(bot)) ?? null;
+    return store.bots.find((bot) => Boolean(bot.defaultBot?.person) && own(bot)) ?? null;
   }
 
   /** The person's inbox: the one it was, while its bot still represents them, else their own chat with that bot (the one

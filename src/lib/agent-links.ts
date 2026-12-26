@@ -4,12 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import { useIdentity } from "@/identity/use-identity";
 import { api } from "@/state/api";
 import type { LocaleKey } from "@/locales";
-import type { LinkView, LinkViewEnd, LinkViews } from "../../shared/agent-link-view";
+import type { LinkView, LinkViewEnd, LinkViews, OutsideEntry } from "../../shared/agent-link-view";
 import { intlLocale, t } from "./i18n";
 import { relativeTime } from "./memory";
 
 export interface AgentLinksState {
   links: LinkView[];
+  outside?: OutsideEntry[];
   settings?: LinkViews["settings"];
   status: "off" | "loading" | "ready" | "failed";
   reload(): void;
@@ -20,11 +21,11 @@ export interface AgentLinksState {
 /** Only a server with accounts has links; `wanted` false asks nothing. */
 export function useAgentLinks(wanted = true): AgentLinksState {
   const on = useIdentity().status === "server" && wanted;
-  const [state, setState] = useState<Pick<AgentLinksState, "links" | "status" | "settings">>({ links: [], status: "loading" });
+  const [state, setState] = useState<Pick<AgentLinksState, "links" | "status" | "settings" | "outside">>({ links: [], status: "loading" });
   const load = useCallback(async () => {
     try {
-      const { links, settings } = await api<LinkViews>("/api/agent-links");
-      setState({ links, settings, status: "ready" });
+      const { links, settings, outside } = await api<LinkViews>("/api/agent-links");
+      setState({ links, settings, outside, status: "ready" });
     } catch {
       setState({ links: [], status: "failed" });
     }
@@ -40,6 +41,11 @@ export function linksOfBot(links: readonly LinkView[], bot: { id: string }, ownA
   const at = (end: LinkViewEnd) => (ownAgent ? (end.kind === "person" && end.mine) || end.member === true : end.botId === bot.id);
   return links.filter((link) => link.side === "mine" && (at(link.from) || at(link.to)));
 }
+
+/** Whether a bot's panel, simple or Advanced, offers its Links page: there is a link to see, or who manages a shared
+ * bot may choose who asks it. */
+export const offersBotLinks = (state: AgentLinksState, bot: { defaultBot?: unknown }, manages: boolean | null): boolean =>
+  state.links.length + (state.outside?.length ?? 0) > 0 || (manages === true && !bot.defaultBot && state.status === "ready");
 
 const GROUP = { people: "agentLinks.group", "bots-coordinator": "agentLinks.groupCoordinator", "bots-all": "agentLinks.groupAllBots" } as const;
 
@@ -61,6 +67,11 @@ const APPS: Record<string, LocaleKey> = { googlecalendar: "agentLinks.app.google
 export function linkFactsLine(link: LinkView): string {
   const parts = [t("agentLinks.can", { list: link.can.map((ability) => t(`agentLinks.can.${ability}` as const)).join(", ") })];
   if (link.reads.length) parts.push(t("agentLinks.reads", { list: link.reads.map((app) => (APPS[app] ? t(APPS[app]) : app)).join(", ") }));
+  if (link.writes) {
+    parts.push(t("agentLinks.writes", { list: link.writes.actions.map((action) => t(`agentLinks.writes.${action}` as const)).join(", ") }));
+    if (link.writes.recipients.length) parts.push(t("agentLinks.writesTo", { list: link.writes.recipients.join(", ") }));
+    parts.push(t("agentLinks.writesChange"));
+  }
   parts.push(link.rounds === 1 ? t("agentLinks.rounds.one") : t("agentLinks.rounds.other", { count: link.rounds }));
   if (link.expiresAt !== null) parts.push(t("agentLinks.until", { date: new Date(link.expiresAt).toLocaleDateString(intlLocale(), { month: "short", day: "numeric" }) }));
   if (link.lastUsedAt !== undefined) parts.push(t("agentLinks.lastUsed", { when: relativeTime(link.lastUsedAt) }));
@@ -68,6 +79,11 @@ export function linkFactsLine(link: LinkView): string {
     const when = relativeTime(link.refusals.lastAt);
     parts.push(link.refusals.count === 1 ? t("agentLinks.refused.one", { when }) : t("agentLinks.refused.other", { count: link.refusals.count, when }));
     if (link.refusals.tool) parts.push(t("agentLinks.refusedTool", { tool: link.refusals.tool }));
+  }
+  if (link.running) {
+    const at = new Date(link.running.since), time = { hour: "numeric", minute: "2-digit" } as const;
+    const since = at.toDateString() === new Date().toDateString() ? at.toLocaleTimeString(intlLocale(), time) : at.toLocaleString(intlLocale(), { month: "short", day: "numeric", ...time });
+    parts.push(link.running.count === 1 ? t("agentLinks.running.one", { when: since }) : t("agentLinks.running.other", { count: link.running.count, when: since }));
   }
   return parts.join(" · ");
 }

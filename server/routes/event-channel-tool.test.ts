@@ -29,7 +29,6 @@ const LEVELS: Record<string, Record<string, "view" | "chat" | "edit">> = { [keyO
 const EDITS = [{ channel: { name: "Orders" } }, ...flow.nodes.map((add) => ({ add })), ...flow.links.map((link) => ({ link })), { slot: "north-team", to: { bots: ["a"] } }, { slot: "south-team", to: { bots: ["b"] } }];
 
 /** Renamed since: its key stayed, and another took its old name. */
-const DEPARTMENTS = new Map([["Field support", "Support"], ["Support", "Support-2"]]);
 
 /** By the address of who asks. "Night" is a name two groups have. */
 const UNITS: [string, string][] = [["u_desk", "Desk"], ["u_desk_night", "Desk / Night"], ["u_other", "Other"], ["u_other_night", "Other / Night"]];
@@ -46,8 +45,7 @@ function world(responds: Record<string, string[]> = {}) {
     ...lent.deps, store: store as never, dataDir: dir, ingress: () => ({ available: true, baseUrl: "https://bots.example.com" }),
     visible: (auth) => ({ level: (id) => levels(keyOf(auth))[id] ?? "none", thread: () => true }),
     people: { permissionsOf: (who) => new Set<Permission>([...(who === keyOf(boss) ? ["webhooks.create", "bots.manage"] as const : ["webhooks.create"] as const), ...(trusted.has(who) ? ["bots.trust"] as const : [])]) }, level: (who, id) => levels(who)[id] ?? "none",
-    bot: (id) => (names[id] ? { name: names[id], ready: true, owner: null, open: false } : null), departments: () => DEPARTMENTS,
-    team: (key) => { const name = [...DEPARTMENTS].find(([, one]) => one === key)?.[0]; return name === undefined ? null : { name, open: true }; },
+    bot: (id) => (names[id] ? { name: names[id], ready: true, owner: null, open: false } : null),
     parked: (_thread, _message, text) => { parked.push(text); return true; },
     units: () => new Map(UNITS), respondsFor: (who, unit) => (responds[who] ?? []).includes(unit), members: (filling) => ("bots" in filling ? filling.bots : "unit" in filling ? ["a"] : []),
   });
@@ -361,27 +359,6 @@ describe("reading a channel by a bot", () => {
     const one = world(), id = await one.make(), waiting = async (thread?: string) => JSON.parse((await one.call({ action: "read", channel_id: id }, thread ? { thread } : {})).text).waitingForAnswer;
     await one.call({ action: "turn_on", channel_id: id, revision: 1, mode: "on" });
     expect([await waiting(), await waiting("t2")]).toEqual([1, 0]);
-  });
-});
-
-describe("a department in a slot", () => {
-  it("is named by the bot and kept by its key, though it was renamed or another has its old name", async () => {
-    const one = world(), id = await one.make();
-    for (const [at, name, key] of [[1, "Field support", "Support"], [2, "Support", "Support-2"]] as const) {
-      expect(await one.call(change(id, at, { slot: "north-team", to: { team: name } }), { by: boss })).toMatchObject({ status: 200 });
-      expect(one.only().slots["north-team"]).toEqual({ team: key });
-      expect(JSON.parse((await one.call({ action: "read", channel_id: id }, { by: boss })).text).slots["north-team"]).toEqual({ team: name });
-      expect((await one.call({ action: "list" }, { by: boss })).text).toContain(`north-team: ${name};`);
-    }
-  });
-
-  it("is refused when there is none by that name, and to who could not choose it on the screen", async () => {
-    const one = world(), id = await one.make(), put = (team: string) => change(id, 1, { slot: "north-team", to: { team } });
-    expect(await one.call(put("Sales"), { by: boss })).toMatchObject({ status: 400, text: expect.stringContaining("Sales") });
-    const [there, not] = [await one.call(put("Support")), await one.call(put("Sales"))];
-    expect(there).toMatchObject({ status: 403 });
-    expect(not).toEqual(there);
-    expect(one.only().revision).toBe(1);
   });
 });
 

@@ -258,7 +258,7 @@ off. It keeps the notes in shape without the bot having to decide to:
   may reconcile one pair even with two entries; writes recheck for concurrent edits. The archive is written before
   the file it came from, so undoing the newest change never loses a line.
 - **A heavy bot.** When the person's own text a bot loads every turn (memory,
-  its instructions, About me, rules for every bot, a department's shared
+  its instructions, About me, rules for every bot, a group's
   context) passes 24 KB, and at least 8 KB of it is memory, the bot's
   settings show one line, *This bot loads a lot every turn.*, with **Tidy
   memory**, which runs this tidy-up. With Memory or its upkeep off the line
@@ -388,7 +388,7 @@ no bot has to be told it and nothing fans out to each bot
 turn acts for: their own chat, a group chat line of theirs, or work handed on
 from it, and nobody's once another person's words joined. Elsewhere it is the
 one person, when their own message began the work. A routine, a webhook, an
-outside app or a bot's own work saves no one's preference. A Chief of Staff
+outside app or a bot's own work saves no one's preference. DmzBot or a coordinator
 saves such a preference itself instead of sending it to each bot.
 
 ## Editing
@@ -437,7 +437,7 @@ guesses. Three things close that gap without attaching transcripts:
   they came from; a private chat recalled into a room is marked, and the
   room is told.
 
-A daily standup is then a room routine: the chief asks, each member answers
+A daily standup is then a room routine: the coordinator asks, each member answers
 from its brief and pulls detail with `session_search since`, and what was
 agreed shows up in each member's next 1:1 brief.
 
@@ -528,11 +528,8 @@ remembers** shows these notes on a team.
 
 ## Shared team memory integrity
 
-Team memory ownership uses persistent keys. Renaming a team preserves its notes
-and pending cards; deleting it retires the identity. Creating a new team with the
-old name never restores the retired notes. Existing version-1 team-memory files
-migrate atomically to version 2. Retired records remain on disk for recovery;
-team deletion is not a secure erase.
+A bot in a group reads and writes that group's memory. Bots in no group share the
+server's **General** memory.
 
 The team panel reports how many accepted notes load within the 6,000-byte prompt
 budget. Pin essential rules to load them first. Omitted notes remain available

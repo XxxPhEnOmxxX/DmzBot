@@ -7,6 +7,7 @@ import { PASS, type RouteContext } from "./pass.ts";
 
 const session = (email: string, token?: object) => ({ kind: "session", session: { email, userId: "u", ...(token ? { token } : {}) } }) as unknown as RequestAuth;
 const LINKS: LinkViews = { links: [] };
+const ASKERS = { groups: [{ id: "sales", name: "Sales" }], bots: [], people: [{ id: "bruno", name: "Bruno" }] };
 
 function setup() {
   const asked: string[] = [];
@@ -15,8 +16,14 @@ function setup() {
     views: async (auth) => { asked.push(auth.kind); return auth.kind === "session" && auth.session.email === "ana@example.test" ? LINKS : null; },
     act: (_auth, id, action) => { done.push([id, action]); return id === "l1"; },
     limit: (_auth, id, change) => { done.push([id, change]); return id === "l1"; },
-    create: (_auth, input) => { done.push(input); return input.toGroup === "taken" ? "exists" : input.toGroup === "stocking" ? "ok" : "forbidden"; },
+    create: (_auth, input) => {
+      done.push(input);
+      const to = "toBot" in input ? input.toBot : input.toGroup;
+      return to === "taken" ? "exists" : to === "stocking" || to === "billing" ? "ok" : "forbidden";
+    },
+    askers: (_auth, botId) => (botId === "billing" ? ASKERS : null),
     exchange: (_auth, id) => (id === "l1" ? [{ at: 1, request: "how many?" }] : null),
+    requests: (_auth, id) => (id === "l1" ? [{ at: 1, from: "Ana", state: "answered" }] : null),
     settings: (_auth, change) => { done.push(change); return true; },
   });
   const call = async (method: string, path: string, auth: RequestAuth, body: unknown = {}, type = "application/json") => {
@@ -81,6 +88,31 @@ describe("the links between agents, for the web", () => {
     expect(done).toHaveLength(3);
   });
 
+  // Who may ask a shared bot (L6h): only who manages it, and the candidates are only what they already see (the host's).
+  it("gives who may be let ask a shared bot, and one refusal for every other bot and viewer", async () => {
+    const { call } = setup();
+    const ana = session("ana@example.test");
+    expect(await call("GET", "/api/agent-links/askers/billing", ana)).toEqual({ status: 200, body: ASKERS });
+    expect(await call("GET", "/api/agent-links/askers/brunos-own", ana)).toEqual({ status: 403, body: { error: "forbidden" } });
+    expect(await call("GET", "/api/agent-links/askers/billing", session("ana@example.test", { scopes: [] }))).toMatchObject({ status: 403 });
+    expect(await call("POST", "/api/agent-links/askers/billing", ana)).toMatchObject({ status: 405 });
+  });
+
+  it("lets one kind of asker be named for a shared bot, and nothing that would link two people's agents", async () => {
+    const { call, done } = setup();
+    const ana = session("ana@example.test");
+    for (const kind of ["group", "bot", "person"]) {
+      expect(await call("POST", "/api/agent-links", ana, { toBot: "billing", from: { kind, id: "x" }, can: ["ask"] })).toEqual({ status: 200, body: { ok: true } });
+    }
+    expect(await call("POST", "/api/agent-links", ana, { toBot: "taken", from: { kind: "person", id: "x" } })).toMatchObject({ status: 409 });
+    expect(await call("POST", "/api/agent-links", ana, { toBot: "brunos-own", from: { kind: "person", id: "x" } })).toMatchObject({ status: 403 });
+    for (const bad of [{ toBot: "billing" }, { toBot: "billing", from: { kind: "external", id: "x" } }, { toBot: "billing", from: { kind: "person", id: "x" }, toGroup: "stocking" },
+      { toBot: "billing", from: { kind: "group", id: "x", scope: "bots-all" } }, { toPerson: "bruno", from: { kind: "person", id: "x" } }, { toBot: "billing", from: { kind: "person", id: "x" }, use: ["gmail"] }]) {
+      expect(await call("POST", "/api/agent-links", ana, bad), JSON.stringify(bad)).toMatchObject({ status: 400 });
+    }
+    expect(done).toHaveLength(5);
+  });
+
   it("gives what was asked and answered, and one refusal for everyone and everything else", async () => {
     const { call } = setup();
     const ana = session("ana@example.test");
@@ -90,6 +122,17 @@ describe("the links between agents, for the web", () => {
     expect(await call("GET", "/api/agent-links/nothing-there/exchange", ana)).toEqual(refused);
     expect(await call("GET", "/api/agent-links/l1/exchange", session("ana@example.test", { scopes: [] }))).toMatchObject({ status: 403 });
     expect(await call("POST", "/api/agent-links/l1/exchange", ana)).toMatchObject({ status: 405 });
+  });
+
+  it("gives the requests of a link to who may follow it, and refuses the rest alike", async () => {
+    const { call } = setup();
+    const ana = session("ana@example.test");
+    expect(await call("GET", "/api/agent-links/l1/requests", ana)).toEqual({ status: 200, body: { requests: [{ at: 1, from: "Ana", state: "answered" }] } });
+    const refused = await call("GET", "/api/agent-links/l2/requests", ana);
+    expect(refused).toEqual({ status: 403, body: { error: "forbidden" } });
+    expect(await call("GET", "/api/agent-links/nothing-there/requests", ana)).toEqual(refused);
+    expect(await call("GET", "/api/agent-links/l1/requests", session("ana@example.test", { scopes: [] }))).toMatchObject({ status: 403 });
+    expect(await call("POST", "/api/agent-links/l1/requests", ana)).toMatchObject({ status: 405 });
   });
 
   it("pauses, resumes and undoes where the server says the viewer may, and refuses the rest alike", async () => {

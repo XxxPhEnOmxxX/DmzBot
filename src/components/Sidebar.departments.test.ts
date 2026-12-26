@@ -47,10 +47,18 @@ import { SIDEBAR_DENSITY_KEY } from "@/lib/sidebar-preferences";
 import { PHONE_LAYOUT } from "@/lib/use-media-query";
 import { BotContextMenu, BotListItem, Sidebar, TeamMenuItems } from "./Sidebar";
 const drawSidebar = (Sidebar as unknown as { type: (props: import("react").ComponentProps<typeof Sidebar>) => import("react").ReactNode }).type;
-import { NEW_DEPARTMENT } from "./SidebarBotDrag";
+import { NEW_FOLDER } from "./SidebarBotDrag";
+import { folderMarker } from "@/lib/my-folders";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { TeamDialog } from "./lazy-screens";
+
+const WORK = userSectionId(folderMarker("Work"));
+const NEW = userSectionId(NEW_FOLDER);
+/** The heading of the folder being named. */
+const NAMING = "\u0000new";
+/** The folders last saved, as the server got them. */
+const saved = () => (fixture.requests.filter((request) => request.path === "/api/me/folders").at(-1)?.body as { folders: unknown } | undefined)?.folders;
+const work = (...bots: string[]) => ({ name: "Work", bots, rooms: [] });
 
 const bot = (id: string, extra: Partial<Bot> = {}): Bot => ({
   id, threadId: `${id}-thread`, name: id, title: "", description: "", notifications: true,
@@ -106,7 +114,14 @@ function drag(id: string) {
   row(id).botDrag!.row(id).onDragStart(at() as never);
 }
 
-beforeEach(() => {
+/** The person's folders, without the request that saved them. */
+async function myFoldersAre(...folders: Array<{ name: string; bots: string[]; rooms: string[] }>) {
+  changeMyFolders(() => folders, () => {});
+  await vi.waitFor(() => expect(fixture.requests).toHaveLength(1));
+  fixture.requests = [];
+}
+
+beforeEach(async () => {
   fixture.values = [];
   fixture.advanced = false;
   fixture.phone = false;
@@ -117,9 +132,9 @@ beforeEach(() => {
   fixture.dispatch.mockClear();
   fixture.state = {
     ...initialState,
-    bots: [bot("atlas"), bot("bea"), bot("cleo"), bot("dodo", { section: "Work" }), bot("echo", { section: "Work" })],
+    bots: [bot("atlas"), bot("bea"), bot("cleo"), bot("dodo", { section: "Sales" }), bot("echo")],
     groups: [room],
-    sections: ["Work"],
+    sections: ["Sales"],
   };
   vi.stubGlobal("window", Object.assign(new EventTarget(), {
     innerWidth: 1280, innerHeight: 800, setTimeout, clearTimeout,
@@ -127,6 +142,7 @@ beforeEach(() => {
   }));
   vi.stubGlobal("document", { body: {}, querySelector: () => null });
   vi.stubGlobal("requestAnimationFrame", () => 0);
+  forgetMyFoldersForTests();
   vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
     fixture.requests.push({ path, method: init.method ?? "GET", body: init.body ? JSON.parse(String(init.body)) : undefined });
     return new Response(JSON.stringify({ sections: ["Clients"], botIds: [] }), { status: 200 });
@@ -136,12 +152,15 @@ beforeEach(() => {
     setItem: (key: string, value: string) => { fixture.storage.set(key, value); },
     removeItem: (key: string) => { fixture.storage.delete(key); },
   });
+  await myFoldersAre(work("dodo", "echo"));
 });
 afterEach(() => vi.unstubAllGlobals());
 
+const { changeMyFolders, forgetMyFoldersForTests } = await import("@/lib/use-my-folders");
+
 describe("Simple's sidebar before anyone drags", () => {
   it("looks as it did: the same sections and rows, nothing marked, each row ready to drag", () => {
-    expect(sections()).toEqual([BOTS_SECTION_ID, CHANNELS_SECTION_ID, userSectionId("Work")]);
+    expect(sections()).toEqual([BOTS_SECTION_ID, CHANNELS_SECTION_ID, WORK]);
     expect(listed()).toEqual(["atlas", "bea", "cleo", "dodo", "echo"]);
     for (const props of rows()) {
       expect(props.botDrop).toBeNull();
@@ -177,12 +196,12 @@ describe("Simple's sidebar before anyone drags", () => {
     for (const props of icons) expect(props.botDrag).toBeUndefined();
   });
 
-  it("reorders inside the rail's own list, and nothing else: no department is created or left unseen", () => {
+  it("reorders inside the rail's own list, and nothing else: no folder is created or left unseen", () => {
     fixture.storage.set(SIDEBAR_DENSITY_KEY, "avatars");
     drag("cleo");
     row("atlas").botDrag!.row("atlas").onDrop(at(5) as never);
     expect(actions()).toEqual([{ type: "botsOrdered", botIds: ["cleo", "atlas", "bea"] }]);
-    expect(sections()).not.toContain(userSectionId(NEW_DEPARTMENT));
+    expect(sections()).not.toContain(NEW);
     fixture.dispatch.mockClear();
 
     drag("cleo");
@@ -190,13 +209,13 @@ describe("Simple's sidebar before anyone drags", () => {
     expect(row("atlas").botDrop).toBe("after");
     row("atlas").botDrag!.row("atlas").onDrop(at() as never);
     expect(actions()).toEqual([{ type: "botsOrdered", botIds: ["atlas", "cleo", "bea"] }]);
-    expect(sections()).not.toContain(userSectionId(NEW_DEPARTMENT));
+    expect(sections()).not.toContain(NEW);
   });
 
-  it("refuses in the rail a drop that would change department, which the person cannot see there", () => {
+  it("refuses in the rail a drop that would change folder, which the person cannot see there", () => {
     fixture.storage.set(SIDEBAR_DENSITY_KEY, "avatars");
     drag("dodo");
-    expect(section(userSectionId("Work")).onDragOver).toBeInstanceOf(Function);
+    expect(section(WORK).onDragOver).toBeInstanceOf(Function);
     const over = at();
     section(BOTS_SECTION_ID).onDragOver(over as never);
     expect(over.preventDefault).not.toHaveBeenCalled();
@@ -218,100 +237,97 @@ describe("dragging a bot", () => {
     expect(rows().every((props) => !props.botDrop && !props.botDragging)).toBe(true);
   });
 
-  it("onto the middle of a bot puts both in a new department, named in place, and Enter keeps the name", () => {
+  it("onto the middle of a bot puts both in a new folder of their own, named in place, and Enter keeps the name", async () => {
     drag("cleo");
     row("atlas").botDrag!.row("atlas").onDragOver(at() as never);
     expect(row("atlas").botDrop).toBe("group");
     row("atlas").botDrag!.row("atlas").onDrop(at() as never);
     expect(actions()).toEqual([]);
-    expect(sections()).toEqual([BOTS_SECTION_ID, CHANNELS_SECTION_ID, userSectionId("Work"), userSectionId(NEW_DEPARTMENT)]);
-    const naming = header(NEW_DEPARTMENT).naming!;
-    expect(naming.value).toBe("New department");
-    expect(naming.label).toBe("New department name");
+    expect(sections()).toEqual([BOTS_SECTION_ID, CHANNELS_SECTION_ID, WORK, NEW]);
+    const naming = header(NAMING).naming!;
+    expect(naming.value).toBe("New folder");
+    expect(naming.label).toBe("New folder name");
     expect(listed()).toEqual(["bea", "dodo", "echo", "atlas", "cleo"]);
     naming.onCommit("  ");
-    expect(actions()).toEqual([
-      { type: "updateBot", botId: "atlas", patch: { section: "New department" } },
-      { type: "updateBot", botId: "cleo", patch: { section: "New department" } },
-    ]);
-    expect(sections()).not.toContain(userSectionId(NEW_DEPARTMENT));
+    // A folder is the person's own: nothing of the bot changes.
+    expect(actions()).toEqual([]);
+    await vi.waitFor(() => expect(saved()).toEqual([work("dodo", "echo"), { name: "New folder", bots: ["atlas", "cleo"], rooms: [] }]));
+    expect(sections()).not.toContain(NEW);
   });
 
-  it("gives a new department the first free name, and Escape puts the bots back", () => {
-    fixture.state = { ...fixture.state, sections: ["Work", "New department"] };
+  it("gives a new folder the first free name, and Escape puts the bots back", async () => {
+    await myFoldersAre(work("dodo", "echo"), { name: "New folder", bots: [], rooms: [] });
     drag("cleo");
     row("bea").botDrag!.row("bea").onDrop(at() as never);
-    expect(header(NEW_DEPARTMENT).naming!.value).toBe("New department 2");
+    expect(header(NAMING).naming!.value).toBe("New folder 2");
     drag("atlas");
     const over = at();
-    section(userSectionId(NEW_DEPARTMENT)).onDragOver(over as never);
+    section(NEW).onDragOver(over as never);
     expect(over.preventDefault).not.toHaveBeenCalled();
-    expect(header(NEW_DEPARTMENT).dropInto).toBe(false);
-    header(NEW_DEPARTMENT).naming!.onCancel();
+    expect(header(NAMING).dropInto).toBe(false);
+    header(NAMING).naming!.onCancel();
     expect(listed()).toEqual(["atlas", "bea", "cleo", "dodo", "echo"]);
     expect(actions()).toEqual([]);
   });
 
-  it("into a department over its heading, or between its rows", () => {
+  it("into a folder over its heading, or between its rows", async () => {
     drag("atlas");
-    section(userSectionId("Work")).onDragOver(at() as never);
+    section(WORK).onDragOver(at() as never);
     expect(header("Work").dropInto).toBe(true);
-    section(userSectionId("Work")).onDrop(at() as never);
-    expect(actions()).toEqual([{ type: "updateBot", botId: "atlas", patch: { section: "Work" } }, { type: "botsOrdered", botIds: ["dodo", "echo", "atlas"] }]);
+    section(WORK).onDrop(at() as never);
+    expect(actions()).toEqual([{ type: "botsOrdered", botIds: ["dodo", "echo", "atlas"] }]);
+    await vi.waitFor(() => expect(saved()).toEqual([work("dodo", "echo", "atlas")]));
     fixture.dispatch.mockClear();
     drag("bea");
     row("echo").botDrag!.row("echo").onDragOver(at(26) as never);
     expect(row("echo").botDrop).toBe("before");
     row("echo").botDrag!.row("echo").onDrop(at(26) as never);
-    expect(actions()).toEqual([
-      { type: "updateBot", botId: "bea", patch: { section: "Work" } },
-      { type: "botsOrdered", botIds: ["dodo", "bea", "echo"] },
-    ]);
+    expect(actions()).toEqual([{ type: "botsOrdered", botIds: ["atlas", "dodo", "bea", "echo"] }]);
+    await vi.waitFor(() => expect(saved()).toEqual([work("dodo", "echo", "atlas", "bea")]));
   });
 
-  it("between rows or under the last one, by the nearest row; over a department's heading, into it", () => {
+  it("between rows or under the last one, by the nearest row; over a folder's heading, into it", async () => {
     drag("atlas");
     laidOut("dodo", "echo");
-    section(userSectionId("Work")).onDragOver(at(10) as never);
+    section(WORK).onDragOver(at(10) as never);
     expect(header("Work").dropInto).toBe(true);
-    section(userSectionId("Work")).onDragOver(at(85) as never);
+    section(WORK).onDragOver(at(85) as never);
     expect([header("Work").dropInto, row("echo").botDrop]).toEqual([false, "before"]);
-    section(userSectionId("Work")).onDragOver(at(400) as never);
+    section(WORK).onDragOver(at(400) as never);
     expect(row("echo").botDrop).toBe("after");
-    section(userSectionId("Work")).onDrop(at(85) as never);
-    expect(actions()).toEqual([{ type: "updateBot", botId: "atlas", patch: { section: "Work" } }, { type: "botsOrdered", botIds: ["dodo", "atlas", "echo"] }]);
+    section(WORK).onDrop(at(85) as never);
+    expect(actions()).toEqual([{ type: "botsOrdered", botIds: ["dodo", "atlas", "echo"] }]);
+    await vi.waitFor(() => expect(saved()).toEqual([work("dodo", "echo", "atlas")]));
     fixture.dispatch.mockClear();
     drag("cleo");
-    laidOut("atlas", "bea", "cleo");
-    section(BOTS_SECTION_ID).onDragOver(at(85) as never);
-    expect(row("bea").botDrop).toBe("before");
-    section(BOTS_SECTION_ID).onDragOver(at(170) as never);
-    expect(rows().some((props) => props.botDrop)).toBe(false);
+    laidOut("bea", "cleo");
+    section(BOTS_SECTION_ID).onDragOver(at(60) as never);
+    expect(row("bea").botDrop).toBe("after");
   });
 
-  it("out of a department to the end of the main list, or a place in it", () => {
+  it("out of a folder to the end of the main list, or a place in it", async () => {
     drag("echo");
     section(BOTS_SECTION_ID).onDragOver(at() as never);
     expect(row("cleo").botDrop).toBe("after");
     section(BOTS_SECTION_ID).onDrop(at() as never);
-    expect(actions()).toEqual([{ type: "updateBot", botId: "echo", patch: { section: "" } }]);
-    expect(fixture.requests).toEqual([]);
+    expect(actions().every((action) => action.type === "botsOrdered")).toBe(true);
+    await vi.waitFor(() => expect(saved()).toEqual([work("dodo")]));
     fixture.dispatch.mockClear();
     drag("dodo");
     row("bea").botDrag!.row("bea").onDrop(at(50) as never);
-    expect(actions()).toEqual([{ type: "updateBot", botId: "dodo", patch: { section: "" } }, { type: "botsOrdered", botIds: ["atlas", "bea", "dodo", "cleo"] }]);
+    expect(actions()).toEqual([{ type: "botsOrdered", botIds: ["atlas", "bea", "dodo", "cleo", "echo"] }]);
+    await vi.waitFor(() => expect(saved()).toEqual([work()]));
   });
 
-  it("offers a place to drop it out when every row is in a department", () => {
-    fixture.state = { ...fixture.state, bots: fixture.state.bots.map((candidate) => ({ ...candidate, section: "Work" })) };
+  it("offers a place to drop it out when every bot is in a folder", async () => {
+    await myFoldersAre(work("atlas", "bea", "cleo", "dodo", "echo"));
     expect(sections()).not.toContain(BOTS_SECTION_ID);
     drag("dodo");
     expect(sections()[0]).toBe(BOTS_SECTION_ID);
     section(BOTS_SECTION_ID).onDragOver(at() as never);
     expect(render().some((node) => node.props["data-bot-drop-slot"] !== undefined)).toBe(true);
     section(BOTS_SECTION_ID).onDrop(at() as never);
-    expect(actions()).toEqual([{ type: "updateBot", botId: "dodo", patch: { section: "" } }]);
-    expect(sections()).not.toContain(BOTS_SECTION_ID);
+    await vi.waitFor(() => expect(saved()).toEqual([work("atlas", "bea", "cleo", "echo")]));
   });
 
   it("never drops on group chats, and hands a heading's drag to the section order", () => {
@@ -338,7 +354,7 @@ describe("dragging a bot", () => {
     fixture.advanced = true;
     drag("dodo");
     row("atlas").botDrag!.row("atlas").onDrop(at() as never);
-    expect(header(NEW_DEPARTMENT).naming!.value).toBe("New department");
+    expect(header(NAMING).naming!.value).toBe("New folder");
   });
 });
 
@@ -377,11 +393,11 @@ describe("bots that are working or waiting on the person", () => {
   });
 });
 
-describe("who may drag a bot: whoever the bot menu offers Move to department", () => {
-  it("gives a Team Cloud member without the admin scope no row to drag and no Alt+Up/Down, and starts no drag", () => {
+describe("who may drag a bot", () => {
+  it("gives a member without bots.manage and no folders nothing to drag", async () => {
+    await myFoldersAre();
     const drawnEarlier = row("atlas").botDrag!;
     fixture.admin = false;
-    expect(listed()).toEqual(["atlas", "bea", "cleo", "dodo", "echo"]);
     expect(rows().map((props) => props.botDrag)).toEqual([undefined, undefined, undefined, undefined, undefined]);
     carried = transfer();
     drawnEarlier.row("atlas").onDragStart(at() as never);
@@ -390,53 +406,40 @@ describe("who may drag a bot: whoever the bot menu offers Move to department", (
     expect(actions()).toEqual([]);
   });
 
-  it("drops nothing from a drag begun before the session said they are a member", () => {
-    drag("atlas");
+  it("lets a member file into their own folders, and reorder nothing", async () => {
     fixture.admin = false;
-    section(userSectionId("Work")).onDragOver(at() as never);
-    section(userSectionId("Work")).onDrop(at() as never);
-    expect(actions()).toEqual([]);
-    expect(fixture.requests).toEqual([]);
-  });
-
-  it("lets an admin drag", () => {
-    fixture.admin = true;
-    for (const props of rows()) expect(props.botDrag!.row(props.bot.id).draggable).toBe(true);
     drag("atlas");
-    section(userSectionId("Work")).onDrop(at() as never);
-    expect(actions()).toEqual([{ type: "updateBot", botId: "atlas", patch: { section: "Work" } }, { type: "botsOrdered", botIds: ["dodo", "echo", "atlas"] }]);
+    row("cleo").botDrag!.row("cleo").onDrop(at(50) as never);
+    expect(actions()).toEqual([]);
+    drag("atlas");
+    section(WORK).onDrop(at() as never);
+    expect(actions()).toEqual([]);
+    await vi.waitFor(() => expect(saved()).toEqual([work("dodo", "echo", "atlas")]));
   });
 });
 
-describe("a department's menu in Simple", () => {
-  const openMenu = (name: string) => {
-    const button = { getBoundingClientRect: () => ({ right: 280, bottom: 300 }), focus: vi.fn(), isConnected: true } as unknown as HTMLButtonElement;
-    header(name).onMenu!(button);
-    return render().find((node) => node.type === TeamMenuItems)!.props as unknown as Parameters<typeof TeamMenuItems>[0];
-  };
+describe("a folder's menu", () => {
+  const button = () => ({ getBoundingClientRect: () => ({ right: 280, bottom: 300 }), focus: vi.fn(), isConnected: true }) as unknown as HTMLButtonElement;
+  const menu = () => render().find((node) => node.type === TeamMenuItems)!.props as unknown as Parameters<typeof TeamMenuItems>[0];
+  const openMenu = (name: string) => { header(name).onMenu!(button()); return menu(); };
 
-  it("renames it in place", async () => {
-    openMenu("Work").onRename!();
-    expect(render().some((node) => node.type === TeamDialog)).toBe(false);
+  it("renames it in place, in Simple and in Advanced", async () => {
+    openMenu("Work").onRename();
     const naming = header("Work").naming!;
-    expect([naming.value, naming.label]).toEqual(["Work", "Rename Work department"]);
+    expect(naming.value).toBe("Work");
     naming.onCommit("Clients");
-    await vi.waitFor(() => expect(actions()).toEqual([{ type: "sections", sections: ["Clients"] }]));
-    expect(fixture.requests).toEqual([{ path: "/api/sidebar-sections?section=Work", method: "PATCH", body: { name: "Clients" } }]);
+    await vi.waitFor(() => expect(saved()).toEqual([{ name: "Clients", bots: ["dodo", "echo"], rooms: [] }]));
+    expect(actions()).toEqual([]);
+    fixture.advanced = true;
+    header("Clients").onContextMenu!({ preventDefault: () => {}, clientX: 10, clientY: 10, currentTarget: { querySelector: () => button() } } as never);
+    menu().onRename();
+    expect(header("Clients").naming!.value).toBe("Clients");
   });
 
-  it("deletes it saying the bots stay, out of any department", () => {
-    openMenu("Work").onDelete!();
+  it("deletes it saying the bots stay", () => {
+    openMenu("Work").onDelete();
     const dialog = render().find((node) => node.type === ConfirmDialog && node.props.open === true)!;
-    expect(dialog.props.body).toBe("Its bots and group chats stay, with their conversations, outside any department. The department and its shared instructions are deleted. This cannot be undone.");
-  });
-
-  it("offers its group chat only where the person reads every bot of it, or it already exists", () => {
-    expect(openMenu("Work").onGroupChat).toBeTypeOf("function");
-    fixture.state = { ...fixture.state, bots: fixture.state.bots.map((one) => one.id === "dodo" ? { ...one, settingsOnly: true } : one) };
-    expect(openMenu("Work").onGroupChat).toBeUndefined();
-    fixture.state = { ...fixture.state, groups: [{ ...room, id: "work-room", section: "Work", defaultKind: "department" }] };
-    expect(openMenu("Work").onGroupChat).toBeTypeOf("function");
+    expect(dialog.props.body).toBe("Your bots and rooms stay. Only your folder goes.");
   });
 
   it("offers Move up and Move down only on the phone layout", () => {
@@ -446,16 +449,6 @@ describe("a department's menu in Simple", () => {
     const phone = openMenu("Work");
     expect(phone.onMoveUp).toBeTypeOf("function");
     expect(phone.onMoveDown).toBeTypeOf("function");
-  });
-
-  it("keeps Advanced's rename dialog", () => {
-    fixture.advanced = true;
-    const button = { getBoundingClientRect: () => ({ right: 280, bottom: 300 }), focus: vi.fn(), isConnected: true } as unknown as HTMLButtonElement;
-    const work = render().find((node) => node.type === SidebarSectionHeader && (node.props as unknown as HeaderProps).name === "Work")!.props as unknown as HeaderProps;
-    work.onContextMenu!({ preventDefault: () => {}, clientX: 10, clientY: 10, currentTarget: { querySelector: () => button } } as never);
-    (render().find((node) => node.type === TeamMenuItems)!.props as unknown as Parameters<typeof TeamMenuItems>[0]).onRename!();
-    expect(render().some((node) => node.type === TeamDialog)).toBe(true);
-    expect(header("Work").naming).toBeUndefined();
   });
 });
 
@@ -477,53 +470,21 @@ describe("a bot's menu in Simple", () => {
   const label = (node: ReactElement<Props>) => nodes(node.props.children).length
     ? Children.toArray(node.props.children).filter((part) => typeof part === "string").join("") : String(node.props.children);
 
-  it("moves it to a department, a new one or out of one, from Move to department", () => {
-    fixture.state = { ...fixture.state, sections: ["Work", "Home"] };
+  it("moves it to a folder, a new one or out of one, and names no department", async () => {
+    await myFoldersAre(work("dodo"), { name: "Later", bots: [], rooms: [] });
     const props = menuProps("dodo");
     const items = open(props);
-    expect(items.map(label)).toEqual(["Work", "Home", "New department…", "Remove from department"]);
+    expect(items.map(label)).toEqual(["Work", "Later", "New folder…", "Remove from folder"]);
     expect(items[0]!.props.disabled).toBe(true);
     (items[1]!.props.onClick as () => void)();
-    (items[3]!.props.onClick as () => void)();
-    expect(actions()).toEqual([
-      { type: "updateBot", botId: "dodo", patch: { section: "Home" } },
-      { type: "updateBot", botId: "dodo", patch: { section: "" } },
-    ]);
+    await vi.waitFor(() => expect(saved()).toEqual([work(), { name: "Later", bots: ["dodo"], rooms: [] }]));
+    expect(actions()).toEqual([]);
     (items[2]!.props.onClick as () => void)();
     expect(props.onNewSection).toHaveBeenCalledWith("dodo");
   });
 
-  it("offers only New department… to a bot in none, when there are no departments yet", () => {
-    fixture.state = { ...fixture.state, sections: [], bots: [bot("atlas"), bot("bea")] };
-    expect(open(menuProps("atlas")).map(label)).toEqual(["New department…"]);
-  });
-});
-
-describe("deleting a Chief of Staff", () => {
-  type MenuProps = Parameters<typeof BotContextMenu>[0];
-  const askToDelete = (target: Bot) => (render().find((node) => node.type === BotContextMenu)!.props as unknown as MenuProps).onDelete(target);
-  const openDialog = () => render().find((node) => node.type === ConfirmDialog && node.props.open === true);
-
-  it("offers Archive first, which keeps its chats, and archives it as an ordinary bot", async () => {
-    const chief = bot("atlas", { chiefOfStaff: true });
-    fixture.state = { ...fixture.state, bots: [chief, bot("bea")] };
-    askToDelete(chief);
-    const dialog = openDialog()!;
-    expect(dialog.props.body).toContain("Archive it instead to keep every conversation");
-    const alternative = dialog.props.alternative as { label: string; onClick: () => void };
-    expect(alternative.label).toBe("Archive instead");
-    alternative.onClick();
-    await vi.waitFor(() => expect(fixture.requests).toContainEqual({ path: "/api/bots/atlas", method: "PATCH", body: { hidden: true, chiefOfStaff: false } }));
-    expect(openDialog()).toBeUndefined();
-  });
-
-  it("offers nothing else for any other bot, or for the last bot there is", () => {
-    askToDelete(bot("bea"));
-    expect(openDialog()!.props.alternative).toBeUndefined();
-    const chief = bot("atlas", { chiefOfStaff: true });
-    fixture.values = [];
-    fixture.state = { ...fixture.state, bots: [chief] };
-    askToDelete(chief);
-    expect(openDialog()!.props.alternative).toBeUndefined();
+  it("offers only New folder… to who has none yet", async () => {
+    await myFoldersAre();
+    expect(open(menuProps("dodo")).map(label)).toEqual(["New folder…"]);
   });
 });

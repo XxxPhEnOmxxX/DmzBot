@@ -23,7 +23,7 @@ export function channelStatus({ state, collecting, pausedReason, requests }: Cha
 }
 
 export function channelWho({ slots }: ChannelView, botName: (id: string) => string): string {
-  const who = [...new Set(slots.flatMap(({ bots, team, name }) => (team ? [name ?? team] : (bots ?? []).map(botName))))];
+  const who = [...new Set(slots.flatMap(({ bots, unit, name }) => (unit ? [name ?? unit] : (bots ?? []).map(botName))))];
   return who.length ? t("eventChannels.wakes", { who: new Intl.ListFormat(activeLocale(), { type: "conjunction" }).format(who) }) : t("eventChannels.wakesNobody");
 }
 

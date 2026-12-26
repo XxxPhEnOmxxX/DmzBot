@@ -1,4 +1,4 @@
-// The one automatic retry of a failed turn, when the owner has a Chief of Staff, acts for whoever asked: with their
+// The one automatic retry of a failed turn, when a coordinator looks after the bot, acts for whoever asked: with their
 // permissions and what they say about themselves (the vault and apps read the same person of the turn) (2026-12-17-47).
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,7 +10,7 @@ import { startIdentityServer, type IdentityServer } from "../testing/identity-se
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-own-chief-retry-"));
 const dump = join(folder, "spawn.json");
-// One dump per process: a later launch (the DmzBot's report, a Chief's turn) never overwrites the one a test looks for.
+// One dump per process: a later launch (the DmzBot's report, a coordinator's turn) never overwrites the one a test looks for.
 const dumps = () => readdirSync(folder).filter((name) => name.startsWith("spawn.json.")).map((name) => join(folder, name))
   .sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs).map((file) => readFileSync(file, "utf8"));
 const clearDumps = () => { for (const name of readdirSync(folder)) if (name.startsWith("spawn.json.")) rmSync(join(folder, name), { force: true }); };
@@ -22,6 +22,18 @@ type Row = { role: string; text?: string };
 
 let server: IdentityServer;
 let owner: string, bia: string, bot: { id: string; threadId: string };
+/** A group holding these bots, with the first as its coordinator (ADR 0033). */
+async function coordinate(lead: { id: string }, others: Array<{ id: string }>) {
+  const asOwner = async (method: string, path: string, body?: unknown) => {
+    const answered = await server.answer(method, path, owner, {}, body);
+    expect(answered.status, `${method} ${path}: ${JSON.stringify(answered.body)}`).toBeLessThan(300);
+    return answered.body as { unit: { id: string }; person: { id: string } };
+  };
+  const unit = (await asOwner("POST", "/api/org/units", { name: "Ledger team" })).unit.id;
+  await asOwner("PUT", `/api/org/units/${unit}/people/${(await asOwner("GET", "/api/identity/me")).person.id}`, { role: "responsible" });
+  for (const one of [lead, ...others]) await asOwner("PUT", `/api/bots/${one.id}/unit`, { unitId: unit });
+  await asOwner("PUT", `/api/org/units/${unit}/coordinator`, { botId: lead.id });
+}
 const rows = async (who: string, threadId: string) => (await server.answer("GET", `/api/threads/${threadId}/messages`, who)).body.messages as Row[];
 const retried = (lines: Row[]) => lines.filter((row) => row.text?.startsWith("[From DmzBot · retry"));
 const ok = (answered: { status: number; body: unknown }) => expect(answered.status, JSON.stringify(answered.body)).toBeLessThan(300);
@@ -43,15 +55,15 @@ beforeAll(async () => {
   ok(await server.answer("PATCH", "/api/instances/claude", owner, {}, { cli: wrapper }));
   const make = async (name: string, model = MODEL.model) => (await server.answer("POST", "/api/bots", owner, {}, { name, modelSelection: { ...MODEL, model } })).body.bot as { id: string; threadId: string };
   bot = await make("Ledger");
-  // Another model, so the script below fails the Ledger's runs and never the Chief's.
+  // Another model, so the script below fails the Ledger's runs and never the coordinator's.
   const boss = await make("Boss", "claude-opus-5-5");
-  ok(await server.answer("PATCH", `/api/bots/${boss.id}`, owner, {}, { chiefOfStaff: true }));
+  await coordinate(boss, [bot]);
   for (const one of [bot, boss]) ok(await server.answer("PUT", `/api/bots/${one.id}/access`, owner, {}, { everyone: "chat", people: {} }));
   ok(await server.answer("PUT", "/api/me", owner, {}, { aboutMe: "ABOUT-OWNER I close the month." }));
 }, 150_000);
 afterAll(async () => { await server?.stop(); rmSync(folder, { recursive: true, force: true }); });
 
-describe("the automatic retry under a person's own Chief of Staff", () => {
+describe("the automatic retry under a coordinator", () => {
   it("acts for the person who asked", async () => {
     clearDumps();
     writeFileSync(failNext, "1");
@@ -73,7 +85,7 @@ describe("the automatic retry under a person's own Chief of Staff", () => {
     ok(await server.answer("POST", `/api/bots/${bot.id}/interrupt`, owner, {}, { threadId: bot.threadId }));
   }, 150_000);
 
-  it("acts for them too when their Chief, woken by the notice, runs it again", async () => {
+  it("acts for them too when the coordinator, woken by the notice, runs it again", async () => {
     const task = ((await server.answer("POST", `/api/bots/${bot.id}/tasks`, owner)).body.task as { threadId: string }).threadId;
     const read = latest;
     const tokenOf = (raw: string) => (JSON.parse(raw) as { mcpConfig: { mcpServers: { agents: { env: { DMZ_COMMS_TOKEN: string } } } } }).mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;

@@ -16,17 +16,20 @@ vi.mock("@/state/store", async (importOriginal) => ({
     fixture.calls.push(`${init.method ?? "GET"} ${path}${init.body ? ` ${init.body}` : ""}`);
     const answer = init.method ? fixture.change() : await fixture.channels;
     if (answer instanceof Error) throw answer;
-    return init.method ? answer : { channels: answer, ingress: { available: true }, departments: [{ key: "k-sales", name: "Sales" }, { key: "k-empty", name: "Empty" }] };
+    return init.method ? answer : { channels: answer, ingress: { available: true } };
   },
 }));
+const org = vi.hoisted(() => ({ view: null as unknown }));
+vi.mock("@/lib/use-org-view", () => ({ useOrgView: () => org.view }));
 const allowed = vi.hoisted(() => ({ create: true }));
 vi.mock("@/lib/use-permission", () => ({ useCan: () => allowed.create }));
 vi.mock("./ChannelImport", () => ({ ChannelImport: ({ channel, onImported }: { channel?: object; onImported: (one: ChannelView) => void }) => (channel ? null : createElement("div", null,
   createElement("button", null, "Take in a file"), createElement("button", { onClick: () => onImported({ id: "ch_file" } as ChannelView) }, "Taken in"))) }));
-vi.mock("./FlowEditor", () => ({ FlowEditor: ({ channel, created, testing, bots, teams, onClose, onSaved }: FlowEditorProps) => createElement("section", { "data-flow-editor": channel ?? "new", "data-bots": JSON.stringify({ bots, teams }), "data-created": String(created ?? false), "data-testing": String(testing ?? false) },
+vi.mock("./FlowEditor", () => ({ FlowEditor: ({ channel, created, testing, bots, onClose, onSaved }: FlowEditorProps) => createElement("section", { "data-flow-editor": channel ?? "new", "data-bots": JSON.stringify({ bots }), "data-created": String(created ?? false), "data-testing": String(testing ?? false) },
   createElement("button", { onClick: onClose }, "Back"), createElement("button", { onClick: () => onSaved({ id: "ch_new" } as ChannelView, true) }, "Create it")) }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => false }));
 const { TriggersPage } = await import("../TriggersPage");
+const { setGroupNames } = await import("@/state/group-names");
 
 const now = Date.now();
 const bot = (id: string, name: string, section?: string) => ({ id, name, section, threadId: `t-${id}`, hidden: false, messages: [] }) as unknown as Bot;
@@ -40,7 +43,7 @@ const channel = (over: Partial<ChannelView> = {}): ChannelView => ({
 let container: HTMLDivElement, root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  fixture.dispatch.mockReset(); fixture.calls = []; fixture.change = () => ({}); fixture.channels = [channel()]; allowed.create = true;
+  fixture.dispatch.mockReset(); fixture.calls = []; fixture.change = () => ({}); fixture.channels = [channel()]; allowed.create = true; org.view = null;
   fixture.state = { hydrated: true, bots: [bot("ana", "Ana", "Sales"), bot("bia", "Bia", "Support")], selectedId: "", routines: [routine("r1"), routine("r2")], webhooks: [], routineRuns: [], webhookAttempts: [], routinesLoadState: "ready", webhookIngress: { available: true, baseUrl: "http://127.0.0.1:8800" } };
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
@@ -76,12 +79,60 @@ it("lists the channels under the automations, and not over the calendar", async 
   expect(reads(), "the calendar has no use for them").toBe(before);
 });
 
-it("the department chosen leaves only the channels that wake someone there", async () => {
-  fixture.channels = [channel(), channel({ id: "ch_2", slots: [{ slot: "main", bots: ["bia"] }] }), channel({ id: "ch_3", slots: [{ slot: "main", team: "k", name: "Support" }] }), channel({ id: "ch_4", slots: [{ slot: "main" }] })];
+const groups = { units: [{ id: "s", name: "Sales", parentId: null }, { id: "n", name: "North", parentId: "s" }, { id: "o", name: "Support", parentId: null }] };
+const inGroups = () => {
+  org.view = groups;
+  fixture.state.bots = [{ ...bot("ana", "Ana"), unitId: "n" }, { ...bot("bia", "Bia"), unitId: "o" }];
+  fixture.state.routines = [{ ...routine("r1"), botId: "ana" }, { ...routine("r2"), botId: "bia" }];
+};
+const automations = () => [...container.querySelectorAll("[data-automation]")].map((row) => row.getAttribute("data-automation"));
+
+it("the group chosen, with the ones below it, leaves only its automations and the channels that wake someone there", async () => {
+  inGroups();
+  fixture.channels = [channel(), channel({ id: "ch_2", slots: [{ slot: "main", bots: ["bia"] }] }), channel({ id: "ch_3", slots: [{ slot: "main", unit: "n", name: "Sales / North" }] }), channel({ id: "ch_4", slots: [{ slot: "main" }] })];
   await show();
-  expect(rows()).toHaveLength(4);
-  await choose("All departments", "Support");
+  expect(automations()).toEqual(["r1", "r2"]);
+  await choose("All groups", "s");
+  expect(automations()).toEqual(["r1"]);
+  expect(rows()).toEqual(["ch_1", "ch_3"]);
+  await choose("All groups", "o");
+  expect(automations()).toEqual(["r2"]);
+  expect(rows()).toEqual(["ch_2"]);
+});
+
+it("a group in a slot is asked for its own bots, and its name is not taken for a department's", async () => {
+  inGroups();
+  fixture.state.bots = [{ ...bot("ana", "Ana", "Sales"), unitId: "n" }, { ...bot("bia", "Bia", "Support"), unitId: "o" }];
+  fixture.channels = [channel({ id: "ch_2", slots: [{ slot: "main", unit: "o", name: "Support" }] }), channel({ id: "ch_3", slots: [{ slot: "main", unit: "n", name: "Support" }] })];
+  await show();
+  await choose("All groups", "o");
+  expect(rows()).toEqual(["ch_2"]);
+});
+
+it("a channel wakes the group of its bots or of the group it names, and No group takes the bots in none", async () => {
+  inGroups();
+  fixture.state.bots = [{ ...bot("ana", "Ana", "Sales"), unitId: "n" }, { ...bot("bia", "Bia", "Support"), unitId: "o" }, bot("cid", "Cid", "Loose")];
+  fixture.channels = [channel(), channel({ id: "ch_2", slots: [{ slot: "main", bots: ["bia"] }] }), channel({ id: "ch_3", slots: [{ slot: "main", unit: "o", name: "Support" }] }), channel({ id: "ch_4", slots: [{ slot: "main" }] }), channel({ id: "ch_5", slots: [{ slot: "main", bots: ["cid"] }] })];
+  await show();
+  expect(rows()).toHaveLength(5);
+  await choose("All groups", "o");
   expect(rows()).toEqual(["ch_2", "ch_3"]);
+  const none = [...container.querySelector<HTMLSelectElement>('select[aria-label="All groups"]')!.options].find((option) => option.textContent === "No group")!;
+  await choose("All groups", none.value);
+  expect(rows()).toEqual(["ch_5"]);
+});
+
+it("says whose list is empty, and offers no group filter without groups", async () => {
+  inGroups();
+  fixture.state.routines = [{ ...routine("r1"), botId: "ana" }];
+  fixture.channels = [];
+  await show();
+  await choose("All groups", "o");
+  expect(container.textContent).toContain("No automations for Support yet.");
+  org.view = null;
+  await show();
+  expect(container.querySelector('select[aria-label="All groups"]')).toBeNull();
+  expect(automations()).toEqual(["r1"]);
 });
 
 it("the search of a long list finds channels too", async () => {
@@ -179,13 +230,13 @@ it("a bot's request opens the conversation it was made in", async () => {
   expect(fixture.dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "bia", threadId: "t9" });
 });
 
-it("opens the flow of a channel in place of the page, with its bots and the departments that have one, and comes back to its panel", async () => {
+it("opens the flow of a channel in place of the page, with its bots, and comes back to its panel", async () => {
   await show();
   await click("Orders");
   await click("Edit");
   const editor = () => container.querySelector<HTMLElement>("[data-flow-editor]");
   expect(editor()?.dataset.flowEditor).toBe("ch_1");
-  expect(JSON.parse(editor()!.dataset.bots!)).toEqual({ bots: [{ id: "ana", name: "Ana" }, { id: "bia", name: "Bia" }], teams: [{ key: "k-sales", name: "Sales" }] });
+  expect(JSON.parse(editor()!.dataset.bots!)).toEqual({ bots: [{ id: "ana", name: "Ana" }, { id: "bia", name: "Bia" }] });
   expect(container.querySelector("[data-automation]")).toBeNull();
   await click("Back");
   expect(panels()).toEqual(["ch_1"]);
@@ -246,4 +297,13 @@ it("offers the file only to who the server gives it to", async () => {
   allowed.create = false;
   await show();
   expect([panels(), exports()]).toEqual([["ch_1"], 0]);
+});
+
+it("says which group an automation's bot is in, and nothing of its department", async () => {
+  setGroupNames([{ id: "u1", name: "Vendas" }]);
+  fixture.state.bots = [{ ...bot("ana", "Ana", "Sales"), unitId: "u1" }, bot("bia", "Bia", "Support")];
+  await show();
+  expect(container.querySelector("[data-automation-bot-group]")?.textContent).toBe("Vendas");
+  expect(container.querySelector("[data-automation]")!.textContent).not.toContain("Sales");
+  setGroupNames([]);
 });

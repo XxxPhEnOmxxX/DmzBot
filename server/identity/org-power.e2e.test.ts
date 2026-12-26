@@ -70,7 +70,7 @@ describe("the responsible of a group, on the screen's routes", () => {
   it("changes neither who may use it, nor whose it is, nor what takes trust", async () => {
     expect(await status(gina, "PUT", `/api/bots/${branch}/access`, { everyone: "chat", people: {} })).toBe(403);
     expect(await status(gina, "PUT", `/api/bots/${branch}/reports-to`, { person: null })).toBe(403);
-    for (const patch of [{ visibility: ["x@example.test"] }, { section: "Vendas" }, { chiefOfStaff: true }, { approvalMode: "full" }, { computer: "vps" }]) {
+    for (const patch of [{ visibility: ["x@example.test"] }, { section: "Vendas" }, { approvalMode: "full" }, { computer: "vps" }]) {
       expect([Object.keys(patch)[0], await status(gina, "PATCH", `/api/bots/${branch}`, patch)]).toEqual([Object.keys(patch)[0], 403]);
     }
   }, 60_000);

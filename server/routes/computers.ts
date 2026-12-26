@@ -20,7 +20,7 @@ import { createComputerUsageRoutes } from "./computer-usage.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface ComputerRouteDeps {
-  store: Pick<Store, "bot" | "bots" | "sections" | "tasks">;
+  store: Pick<Store, "bot" | "bots" | "tasks">;
   cfg: AppConfig;
   sessions: Pick<SessionDirectory, "isLive">;
   teamComputers: Pick<TeamComputers, "get" | "create" | "assign" | "assignUnit" | "setProblem" | "list" | "forBot">;
@@ -116,13 +116,12 @@ export function createComputerRoutes(deps: ComputerRouteDeps): RouteHandler {
       }
       if (method === "PATCH" && found && !action) {
         const parsed = teamComputerAssignment.safeParse(body);
-        if (!parsed.success) return json(res, 400, { error: "Confirm shared desktop access with section or unit, and acknowledgeSharedAccess: true" });
-        const { unit } = parsed.data, section = unit === undefined ? parsed.data.section ?? null : null;
-        const target = { section, ...(unit === undefined ? {} : { unit }) };
-        const assigning = section !== null || unit !== undefined;
+        if (!parsed.success) return json(res, 400, { error: "Confirm shared desktop access with general or unit, and acknowledgeSharedAccess: true" });
+        const { unit } = parsed.data, general = unit === undefined && parsed.data.general === true;
+        const target = { general, ...(unit === undefined ? {} : { unit }) };
+        const assigning = general || unit !== undefined;
         const checkAssignment = () => {
           assertCurrentOwner();
-          if (section !== null && section !== "" && !store.sections.includes(section)) throw Object.assign(new Error("Create the team before assigning a computer"), { status: 404 });
           if (unit !== undefined && unitName(unit) === null) throw Object.assign(new Error("There is no such group"), { status: 404 });
           if (assigning && store.bots.some(bot => belongsToComputer(bot, target) && (
             botHasActiveTurn(bot.id) || routines?.activeRunForBot(bot.id) || botComputerControlSnapshot(bot.id).held || boatLifecycleBusyBots.has(bot.id)
@@ -134,7 +133,7 @@ export function createComputerRoutes(deps: ComputerRouteDeps): RouteHandler {
           if (assigning && !(await boat.findBoat(cfg, teamComputerOwner(found.id)))) return json(res, 409, { error: "Create or retry this computer before assigning it to a team" });
           checkAssignment();
           if (teamComputerInUse(found)) return json(res, 409, { error: "This team computer became busy; stop its work before assigning it" });
-          if (unit === undefined) teamComputers.assign(found.id, section);
+          if (unit === undefined) teamComputers.assign(found.id, general);
           else teamComputers.assignUnit(found.id, unit);
           return json(res, 200, { ok: true });
         } finally { release(); }

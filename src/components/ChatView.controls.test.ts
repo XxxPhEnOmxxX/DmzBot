@@ -208,11 +208,10 @@ describe("header name", () => {
     fixture.advanced = true;
   });
 
-  it("leaves a Chief's role out of the header when it only repeats the Chief of Staff badge", () => {
-    const header = (title: string) => renderToStaticMarkup(createElement(ChatView, { bot: { ...bot, chiefOfStaff: true, title } }));
-    expect(header("chief of staff ")).not.toContain("data-chathead-role");
-    expect(header("Operations lead")).toContain('<span title="Operations lead"');
-    expect(renderToStaticMarkup(createElement(ChatView, { bot: { ...bot, title: "Chief of Staff" } }))).toContain("data-chathead-role");
+  it("shows a bot's title in the header as written, whatever it says", () => {
+    const html = renderToStaticMarkup(createElement(ChatView, { bot: { ...bot, title: "Chief of Staff" } }));
+    expect(html).toContain('<span title="Chief of Staff"');
+    expect(html).not.toContain("lucide-crown");
   });
 
   it("draws no working dots in the header pill, keeping one width, while a status still tells a screen reader", () => {
@@ -602,12 +601,6 @@ describe("thread control placement", () => {
     fixture.advanced = true;
   });
 
-  it("keeps the Chief of Staff badge on one line instead of stacking a word per line", () => {
-    const markup = renderToStaticMarkup(createElement(ChatView, { bot: { ...bot, busy: false, chiefOfStaff: true } }));
-    const badge = /<span title="Chief of Staff" class="([^"]*)"><svg[^>]*lucide-crown[^]*?<\/svg> <span class="([^"]*)">Chief of Staff<\/span>/.exec(markup)!;
-    expect(badge[1].split(" ")).toEqual(expect.arrayContaining(["shrink-0", "whitespace-nowrap"]));
-    expect(badge[2].split(" ")).toContain("@max-4xl/chathead:sr-only");
-  });
 
   it("shows the selected thread's model and its level under the composer's field in Advanced", () => {
     fixture.menus = [];

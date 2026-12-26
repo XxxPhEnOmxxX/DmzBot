@@ -12,7 +12,7 @@ function fixture(answer: "applied" | "asks" | Error = "asks") {
   const given = new Map<string, object>();
   const choice = createMandateChoice({
     tool: { request: (...args: unknown[]) => { asked.push(args); if (answer instanceof Error) throw answer; return { is: answer }; } },
-    item: (id) => (id === "mine" ? { createdBy: MARTA } : id === "theirs" ? { createdBy: "p_ana" } : undefined),
+    item: (id) => (id === "mine" || id === "theirs" ? { createdBy: id === "mine" ? MARTA : "p_ana", botId: "bot" } : undefined),
     get: (id) => given.get(id) as never,
     unattended: () => false,
   });
@@ -50,6 +50,40 @@ describe("the mandate a bot's automation call asks for", () => {
     expect(made.asked[0]![2]).toEqual({ ...operate, ...hidden });
   });
 
+  it("takes whom it may ask, keeping the names it has when the call says none", () => {
+    const made = fixture();
+    const mayAsk = [{ kind: "bot", id: "stock" }];
+    made.say({ mandate: { ...operate, mayAsk } }, 201, { state: "applied", resultId: "mine" });
+    expect(made.asked[0]![2]).toEqual({ ...operate, mayAsk });
+    made.given.set("mine", { classes: [], native: "refused", outside: "refuse", mayAsk: [{ kind: "bot", id: "other" }] });
+    made.say({ mandate: { ...operate, mayAsk: [] } }, 201, { state: "applied", resultId: "mine" });
+    expect(made.asked[1]![2]).toEqual(operate);
+  });
+
+  it("reads the public pages asked for, of the automation's bot unless another is named", () => {
+    const made = fixture();
+    made.say({ mandate: { ...operate, public_pages: [{ source: "status/" }, { source: "site", days: 7 }] } }, 201, { state: "applied", resultId: "mine" });
+    expect(made.asked[0]![2]).toEqual({ ...operate, publicPages: [{ bot: "bot", source: "status/", days: null }, { bot: "bot", source: "site", days: 7 }] });
+  });
+
+  it("removes every public page only when told an empty list", () => {
+    const made = fixture();
+    made.given.set("mine", { classes: [], native: "refused", outside: "refuse", publicPages: [{ bot: "bot", source: "site", days: 7 }] });
+    made.say({ mandate: { ...operate, public_pages: [] } }, 201, { state: "applied", resultId: "mine" });
+    expect(made.asked[0]![2]).toEqual(operate);
+  });
+
+  it("reads them back as they are written", () => {
+    const made = fixture();
+    made.given.set("mine", { classes: [], native: "refused", outside: "refuse", publicPages: [{ bot: "bot", source: "site", days: 7 }] });
+    expect(made.choice.listed([{ id: "mine" }], MARTA)[0]).toMatchObject({ mandate: { public_pages: [{ source: "site", days: 7 }] } });
+    expect(made.choice.channel(turn).of("mine")).not.toHaveProperty("publicPages");
+  });
+
+  it("says how a public page is written when it has no mandate yet", () => {
+    expect(fixture().say({}, 201, { state: "applied", resultId: "mine" }).mandateNote).toContain("public_pages");
+  });
+
   it("keeps the change and says why the mandate was refused", () => {
     const made = fixture(Object.assign(new Error("Ask for this in your own private conversation."), { status: 403 }));
     expect(made.say({ mandate: operate }, 201, { state: "applied", resultId: "mine" }).mandateNote).toContain("own private conversation");
@@ -70,7 +104,7 @@ describe("the mandate a bot's automation call asks for", () => {
   });
 
   it("refuses a mandate the tool can't give: unknown classes and what only the screen sets", () => {
-    for (const bad of [{ classes: ["root"] }, { classes: [], mayAsk: [] }, { classes: [], overrides: [] }, "everything"]) {
+    for (const bad of [{ classes: ["root"] }, { classes: [], mayAsk: [{ kind: "group", id: "ops" }] }, { classes: [], overrides: [] }, "everything"]) {
       const made = fixture();
       expect(made.say({ mandate: bad }, 201, { state: "applied", resultId: "mine" }).mandateNote).toMatch(/not a mandate/i);
       expect(made.asked).toEqual([]);

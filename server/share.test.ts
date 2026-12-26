@@ -9,6 +9,7 @@ import { redactSecretsInText } from "../shared/redact.ts";
 import type { TemplateCard } from "../shared/share-card.ts";
 import { readShareFolder } from "../shared/share-folder.ts";
 import { createShareToolRoute, importSource, type ShareToolContext, readImport } from "./routes/share.ts";
+import { configureUnitAccess } from "./unit-access.ts";
 import { GithubTemplateError } from "./share-github.ts";
 import { createCommunityPublisher, type CommunityResult } from "./share-publish.ts";
 import type { ExportablePackageSkill } from "./package-export.ts";
@@ -50,7 +51,7 @@ function host(options: { submit?: (submission: unknown) => Promise<CommunityResu
   const bots = options.bots ?? [bot()];
   const publisher = createCommunityPublisher({ repository: COMMUNITY, access: () => options.signedIn === false ? null : { url: "https://admin.example.com/api/cloud/pages/token", token: "t" } });
   const share = createShareHost({
-    dataDir, bots: () => bots, groups: () => [], routines: () => [routine], brief: () => options.brief, ...(options.effective ? { effective: options.effective } : {}),
+    dataDir, bots: () => bots, groups: () => [], routines: () => [routine], group: () => (options.brief ? { context: options.brief } : {}), ...(options.effective ? { effective: options.effective } : {}),
     collectTeamSkills: (list) => ({ ok: true, skipped: [], skillsByBot: new Map(list.map((each) => [each.id,
       (options.skills ?? [{ name: "triage", description: "Sort the inbox.", instructions: skillText, enabled: true }]).map((skill) => ({ ...skill }))])) }),
     picture: options.picture ?? (() => undefined), botFolder: (id) => join(botFolder, id),
@@ -88,9 +89,12 @@ describe("making a template", () => {
     expect(JSON.stringify(agent)).not.toMatch(/analyst|toolsOn|setup/);
   });
 
-  it("never shows a department's shared instructions as its line, and says what arrives for a bot or a department", () => {
+  it("never shows a group's context as its line, says what arrives, and gives a department no brief", () => {
     const { share } = host({ brief: "We sell a team plan at 49 per seat.\nNever promise discounts." });
-    const department = share.export({ scope: "department", section: "Ops", bots: [bot()] }, [routine]);
+    const bare = host();
+    const plain = bare.share.export({ scope: "department", name: "Ops", unit: "u1", bots: [bot({ unitId: "u1" })] }, [routine]);
+    expect(bare.share.get(plain.card.id).details.brief).toBeUndefined();
+    const department = share.export({ scope: "department", name: "Ops", unit: "u1", bots: [bot({ unitId: "u1" })] }, [routine]);
     expect(department.card.tagline).toBe("");
     const departmentDetails = share.get(department.card.id).details;
     expect(departmentDetails.summary).toMatch(/^Shared from DmzBot\. Its bots, skills, group chats and routines arrive/);
@@ -113,7 +117,7 @@ describe("making a template", () => {
       { name: "drafts", description: "Old drafts.", instructions: off, enabled: false },
     ];
     const { share } = host({ skills });
-    for (const [target, part] of [[{ scope: "bot" as const, bot: bot() }, "skills[drafts]"], [{ scope: "department" as const, section: "Ops", bots: [bot()] }, "Helper: skills[drafts]"]] as const) {
+    for (const [target, part] of [[{ scope: "bot" as const, bot: bot() }, "skills[drafts]"], [{ scope: "department" as const, name: "Ops", unit: "u1", bots: [bot({ unitId: "u1" })] }, "Helper: skills[drafts]"]] as const) {
       const made = share.export(target, []);
       expect(made.card.counts.skills).toBe(1);
       expect(made.card.skipped).toContain(`skills switched off on the bot (${part})`);
@@ -235,7 +239,7 @@ describe("whose template it is", () => {
 
   it("gives each person their own last template, of a bot and of a department, and nobody else's", () => {
     const { share } = host();
-    for (const target of [{ scope: "bot" as const, bot: bot() }, { scope: "department" as const, section: "Ops", bots: [bot()] }]) {
+    for (const target of [{ scope: "bot" as const, bot: bot() }, { scope: "department" as const, name: "Ops", unit: "u1", bots: [bot({ unitId: "u1" })] }]) {
       const writer = turnOf("thread-1");
       const one = share.export(target, [], writer, "person-1");
       const two = share.export(target, [], writer, "person-2");
@@ -295,7 +299,7 @@ describe("publishing", () => {
     const pictured = clean({ id: "bot-2", name: "Painter" });
     const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
     const { share } = host({ bots: [clean(), pictured], picture: (each) => each.id === "bot-2" ? png : undefined, submit: async (submission) => { sent = submission as never; return { ok: false, reason: "failed", message: "x" }; } });
-    const made = share.export({ scope: "department", section: "Ops", bots: [clean(), pictured] }, [routine]);
+    const made = share.export({ scope: "department", name: "Ops", unit: "u1", bots: [clean(), pictured].map((one) => ({ ...one, unitId: "u1" })) }, [routine]);
     await share.publish(made.card.id);
     const files = sent!.files;
     expect(Object.keys(files).filter((path) => path.startsWith("avatars/"))).toHaveLength(1);
@@ -529,11 +533,11 @@ describe("a server that reads no folder from disk", () => {
 });
 
 describe("the share tool", () => {
-  function call(body: Record<string, unknown>, personMessage: string | null, roots: string[] = []) {
-    const { share } = host();
+  function call(body: Record<string, unknown>, personMessage: string | null, roots: string[] = [], who: BotRecord = bot()) {
+    const { share } = host({ bots: [who] });
     let reached = 0;
     const route = createShareToolRoute({
-      host: share, localFolders: false, bots: () => [bot()], routines: () => [], publicBot: (each) => each as never, publicGroup: (each) => each as never, broadcast: () => {},
+      host: share, localFolders: false, bots: () => [who], routines: () => [], publicBot: (each) => each as never, publicGroup: (each) => each as never, broadcast: () => {},
       importDeps: async () => { throw new Error("not reached"); },
       fetchTemplate: async () => { reached += 1; throw new GithubTemplateError("Nothing was found at that GitHub link.", 404); },
     });
@@ -541,7 +545,7 @@ describe("the share tool", () => {
     const ctx: ShareToolContext = {
       method: "POST", path: "/api/internal/share", res: {} as ServerResponse,
       json: ((_res: unknown, status: number, value: Record<string, unknown>) => { answer = { status, body: value }; }) as never,
-      readBody: async () => body, bot: bot(), threadId: "thread-1", personMessage, roots, post: () => "message-1",
+      readBody: async () => body, bot: who, threadId: "thread-1", personMessage, roots, post: () => "message-1",
     };
     return route(ctx).then(() => ({ ...answer!, reached }));
   }
@@ -563,6 +567,21 @@ describe("the share tool", () => {
     expect(await call({ action: "export" }, null)).toMatchObject({ status: 200, body: { text: expect.stringContaining("take out anything personal") } });
     expect(await call({ action: "export", department: true }, null)).toMatchObject({ status: 403 });
     expect(await call({ action: "publish" }, null)).toMatchObject({ status: 404 });
+  });
+
+  it("shares a group for its coordinator, and for no other bot of it", async () => {
+    configureUnitAccess({
+      read: () => ({ units: new Map([["sales", { parentId: null, defaultLevel: "chat" as const, archived: false, name: "Sales" }]]), people: new Map(), coordinators: new Map([["sales", "bot-1"]]) }),
+      active: () => new Set(),
+    });
+    try {
+      expect(await call({ action: "export", department: true }, null, [], bot({ unitId: "sales" }))).toMatchObject({ status: 200 });
+      expect(await call({ action: "export", department: true }, null, [], bot({ id: "bot-2", unitId: "sales" }))).toMatchObject({ status: 403 });
+      // A coordinator that left its group shares nothing but itself.
+      expect(await call({ action: "export", department: true }, null, [], bot())).toMatchObject({ status: 403 });
+    } finally {
+      configureUnitAccess(null);
+    }
   });
 
   it("takes exactly one import source of the right shape", () => {

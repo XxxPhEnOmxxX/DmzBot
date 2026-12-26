@@ -3,8 +3,7 @@ import { interruptIpe, resetIpe, resumeIpe } from "./ipe-activity";
 import { resetIpeConnection } from "./ipe-capability";
 import { api, ApiError, retryRequest, snapshotArrays } from "./api"; import { serverFetch } from "@/lib/relay-server";
 import { cancelGroupQueued, steerGroupQueued } from "./group-queue-actions"; import { claudeSignInWay, type ClaudeSignInWay } from "@/lib/claude-sign-in";
-import { capHeldInBackground, loadOlderPage, MESSAGE_PAGE_SIZE, olderThanHeld, reduceOlderMessages, reduceTrimHeldMessages } from "./message-history"; import { EMPTY_DEPARTMENT_META, type DepartmentMetaSnapshot } from "../../shared/departments";
-import { loadSnapshotBoundary, normalizeSnapshotFailure, readChatSnapshot } from "./chat-snapshot";
+import { capHeldInBackground, loadOlderPage, MESSAGE_PAGE_SIZE, olderThanHeld, reduceOlderMessages, reduceTrimHeldMessages } from "./message-history"; import { loadSnapshotBoundary, normalizeSnapshotFailure, readChatSnapshot } from "./chat-snapshot";
 import { openAfterFirstSnapshot } from "./first-snapshot";
 import { appendPeripheralUpdate, peripheralUpdate } from "./peripheral-snapshot";
 import { followHeldTails, noteAppPagePatch } from "./held-tails";
@@ -16,7 +15,6 @@ import { flushSync } from "react-dom";
 import type { BotMovedTo, BotVisibility, CardAnswerer, CloudBackend, ConnectorToolGrant, EffortLevel, InstalledPackageMetadata, LiveCallState, ServerFrame, GroupThreadUsage, ResolvedSender, SteerQueueReason, WireBot, WireGroup, WireTask, OptionCardData as WireOptionCard } from "../../shared/wire"; import type { InstanceEndpointInfo } from "../../shared/claude-endpoint";
 import { movesThreadToTop } from "../../shared/wire"; import type { DefaultBotFields } from "../../shared/default-bot";
 import { reorderIfMoved, reorderNamesIfMoved } from "../../shared/bot-order";
-import { withOneChief } from "../../shared/bot-owner";
 import { DATA_ROUTES, type DataSheet, type DataTable } from "../../shared/data-surface";
 import { withDataSheet, type DataLayers } from "@/lib/data-layers";
 import type { NotificationLogEntry } from "../../shared/notification";
@@ -83,7 +81,7 @@ import { reconcileSnapshotQueues, rememberConsumedQueueId, replaceBotQueues } fr
 export type { MascotColor } from "@/lib/mascot";
 export type { RoutineRunCardData } from "../../shared/routine-run";
 
-export interface OptionCardData extends Pick<WireOptionCard, "fixedOptions" | "lendingLift" | "webhookRequest" | "appTriggerRequest" | "yourComputer" | "computerAsk" | "waitRequest" | "stopped" | "mcpRequest" | "channelRequest" | "appSettingRequest" | "summaryCode" | "summaryParams" | "skillBatch"> {
+export interface OptionCardData extends Pick<WireOptionCard, "fixedOptions" | "lendingLift" | "webhookRequest" | "appTriggerRequest" | "yourComputer" | "computerAsk" | "waitRequest" | "stopped" | "mcpRequest" | "channelRequest" | "appSettingRequest" | "summaryCode" | "summaryParams" | "skillBatch" | "mandateRequest" | "takeRequest" | "pendingRequest"> {
   title: string;
   subtitle: string;
   options: string[];
@@ -173,7 +171,7 @@ export interface Message extends Pick<import("../../shared/wire").WireMessage, "
 
 export type GroupDefaultResponder = import("../../shared/wire").GroupDefaultResponder;
 
-export interface Group extends Pick<WireGroup, "memberContext" | "createdByMe" | "queue" | "chiefAbsent" | "farMembers" | "turnsPerMember" | "defaultKind" | "crossDepartment"> {
+export interface Group extends Pick<WireGroup, "memberContext" | "createdByMe" | "queue" | "chiefAbsent" | "farMembers" | "turnsPerMember" | "defaultKind"> {
   usage?: GroupThreadUsage | null;
   id: string;
   threadId: string;
@@ -289,6 +287,8 @@ export interface TaskUsage {
 export interface Bot extends DefaultBotFields, Pick<WireBot, "avatarId" | "lastImageCrop" | "mascotFaceColor" | "mascotBodyColor" | "mascotMaterial" | "access" | "yourAccess" | "yourManage" | "onlyPeopleAdded" | "departmentShared" | "departmentPlusPeople" | "settingsOnly" | "voicePlaybackRate" | "liveOverride" | "newThreadModel"> {
   /** The group the bot is in, on the copy of a signed-in person who sees it (server/bot-visibility.ts). Not part of the shared wire bot. */
   unitId?: string;
+  /** The coordinators over its group, nearest first; this person's copy only. */
+  leadIds?: string[];
   toolScope?: ToolScope;
   waitingForTeammates?: boolean;
   id: string;
@@ -332,8 +332,6 @@ export interface Bot extends DefaultBotFields, Pick<WireBot, "avatarId" | "lastI
   hidden?: boolean;
   section?: string;
   pinnedMessageId?: string;
-  chiefOfStaff?: boolean;
-  managedSections?: string[];
   createdBy?: string; reportsTo?: string;
   composio?: boolean;
   connectorTools?: Record<string, ConnectorToolGrant>;
@@ -472,6 +470,8 @@ export interface InstanceInfo extends InstanceEndpointInfo {
   cli?: string;
   cliDefault?: string;
   cliCandidates?: string[];
+  /** ADR 0024: only for who manages providers, on an AI that takes a key. The key itself is never sent. */
+  credential?: import("../../shared/provider-credential").ProviderCredentialStatus; declaration?: import("../../shared/provider-credential").ProviderDeclaration;
   claudeAccount?: { configDir: string; signInCommand: string; signInShell: "powershell" | "sh"; isDefault: boolean };
   freeUpSpace?: boolean; replyWaitMinutes?: number; /** ADR 0018 */ lightModel?: string; lightModelRefused?: true; customHeaders?: OpenAiCompatCustomHeadersSummary; modelsUnconfirmed?: true; /** Why the engine's last read of its list failed. */ modelsUnreadable?: "signedOut" | "timedOut" | "failed"; /** The app updated its own copy of this engine to this version lately. */ autoUpdated?: { version: string; at: number };
 }
@@ -487,6 +487,7 @@ export type SettingsPageId = "overview" | "devices" | "ai" | "bots" | "desktops"
 export type BotSettingsSection =
   | "overview"
   | "identity"
+  | "links"
   | "slack"
   | "soul"
   | "skills"
@@ -513,7 +514,7 @@ export interface ModelVariantSession {
 export interface AppState {
   bots: Bot[];
   groups: Group[];
-  sections?: string[]; departmentMeta: DepartmentMetaSnapshot;
+  sections?: string[];
   instances: InstanceInfo[]; /** How this viewer signs Claude in, from the last read of the AI list. */ claudeSignIn?: ClaudeSignInWay;
   instancesLoaded: boolean;
   modelVariantSessions: Record<string, ModelVariantSession>;
@@ -585,7 +586,7 @@ export type Action =
       type: "hydrate";
       bots: Bot[];
       groups: Group[];
-      sections?: string[]; departmentMeta?: DepartmentMetaSnapshot;
+      sections?: string[];
       computerControl: Record<string, ComputerControlState>;
       botQueuedMessages?: AppState["pendingQueued"];
       preserveNavigation?: boolean;
@@ -594,7 +595,7 @@ export type Action =
       resumeId?: string;
     }
   | { type: "botQueues"; queues: AppState["pendingQueued"] }
-  | { type: "sections"; sections: string[] } | { type: "sectionsOrdered"; sections: string[] } | { type: "departmentMeta"; departmentMeta: DepartmentMetaSnapshot }
+  | { type: "sections"; sections: string[] } | { type: "sectionsOrdered"; sections: string[] }
   | { type: "botsOrdered"; botIds: string[] } | { type: "groupsOrdered"; groupIds: string[] }
   | { type: "sectionDeleted"; section: string; sections: string[] }
   | { type: "showRoutines"; section?: "schedule" | "logs"; view?: "calendar" | "list"; botId?: string; routineId?: string; runStatus?: RoutineRunStatusFilter }
@@ -879,7 +880,7 @@ function reduceApp(state: AppState, action: Action): AppState {
           if (merged.description === null) merged.description = undefined;
           return keepGroupNavigation(previous, merged, action.preserveNavigation === true && navigatedSince(previous, action.navigationSince, state.transcriptGeneration), action.taskIdsAtStart);
         }),
-        sections: action.sections ?? [], departmentMeta: action.departmentMeta ?? state.departmentMeta,
+        sections: action.sections ?? [],
         computerControl: action.computerControl,
         selectedId,
         hydrated: true as const,
@@ -907,7 +908,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         bots: state.bots.map(bot => bot.section === action.section ? { ...bot, section: undefined } : bot),
         groups: state.groups.map(group => group.section === action.section ? { ...group, section: undefined } : group),
       };
-    case "sections": return { ...state, sections: action.sections }; case "departmentMeta": return { ...state, departmentMeta: action.departmentMeta };
+    case "sections": return { ...state, sections: action.sections };
     case "sectionsOrdered": { const sections = reorderNamesIfMoved(state.sections ?? [], action.sections); return sections ? { ...state, sections } : state; }
     // The server's fleet or room order (PUT /api/bots/order, /api/groups/order): a stable partial reorder, so the sidebar shows what a phone just did.
     case "botsOrdered": { const bots = reorderIfMoved(state.bots, action.botIds); return bots ? { ...state, bots } : state; }
@@ -1110,19 +1111,18 @@ function reduceApp(state: AppState, action: Action): AppState {
       }
       const settled = action.bot.busy === false && before?.busy && state.computerStarts[action.bot.id]
         ? reducer(state, { type: "computerStart", botId: action.bot.id, start: null }) : state;
-      const next = action.bot.chiefOfStaff ? { ...settled, bots: withOneChief(settled.bots, action.bot) } : settled;
       const switchedThread =
         typeof action.bot.threadId === "string" && action.bot.threadId !== before.threadId &&
         !action.bot.tasks?.some((task) => task.threadId === before.threadId);
-      let switching = next;
+      let switching = settled;
       if (switchedThread) {
-        const { [action.bot.threadId]: _stale, ...otherThreadEvents } = next.backgroundThreadEvents;
-        switching = { ...next, backgroundThreadEvents: otherThreadEvents };
+        const { [action.bot.threadId]: _stale, ...otherThreadEvents } = settled.backgroundThreadEvents;
+        switching = { ...settled, backgroundThreadEvents: otherThreadEvents };
       }
       if ((switchedThread || (before.awaitingThreadSnapshot && action.bot.threadId === before.threadId)) &&
           Array.isArray(action.bot.messages)) {
         // The slim deletion broadcast can beat the full snapshot; later duplicate snapshots must not overwrite newer messages.
-        return reducer(switching, { type: "taskSwitched", bot: { ...before, ...action.bot, computer: action.bot.computer, section: action.bot.section, capabilityProfile: action.bot.capabilityProfile, toolsOn: action.bot.toolsOn, toolsOff: action.bot.toolsOff, toolScope: action.bot.toolScope, managedSections: action.bot.managedSections, messages: action.bot.messages, browserProfile: action.bot.browserProfile, vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded, departmentShared: action.bot.departmentShared, departmentPlusPeople: action.bot.departmentPlusPeople, settingsOnly: action.bot.settingsOnly, yourManage: action.bot.yourManage, unitId: action.bot.unitId, liveVoice: action.bot.liveVoice, newThreadModel: action.bot.newThreadModel } });
+        return reducer(switching, { type: "taskSwitched", bot: { ...before, ...action.bot, computer: action.bot.computer, section: action.bot.section, capabilityProfile: action.bot.capabilityProfile, toolsOn: action.bot.toolsOn, toolsOff: action.bot.toolsOff, toolScope: action.bot.toolScope, messages: action.bot.messages, browserProfile: action.bot.browserProfile, vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded, departmentShared: action.bot.departmentShared, departmentPlusPeople: action.bot.departmentPlusPeople, settingsOnly: action.bot.settingsOnly, yourManage: action.bot.yourManage, unitId: action.bot.unitId, leadIds: action.bot.leadIds, liveVoice: action.bot.liveVoice, newThreadModel: action.bot.newThreadModel } });
       }
       const patched = updateBot(switching, action.bot.id, (b) => ({
         ...b,
@@ -1134,8 +1134,8 @@ function reduceApp(state: AppState, action: Action): AppState {
         browserProfile: action.bot.browserProfile,
         computer: action.bot.computer,
         capabilityProfile: action.bot.capabilityProfile, toolsOn: action.bot.toolsOn, toolsOff: action.bot.toolsOff, toolScope: action.bot.toolScope,
-        section: action.bot.section, managedSections: action.bot.managedSections,
-        vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded, departmentShared: action.bot.departmentShared, departmentPlusPeople: action.bot.departmentPlusPeople, settingsOnly: action.bot.settingsOnly, yourManage: action.bot.yourManage, unitId: action.bot.unitId, liveVoice: action.bot.liveVoice, liveOverride: action.bot.liveOverride, newThreadModel: action.bot.newThreadModel,
+        section: action.bot.section,
+        vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded, departmentShared: action.bot.departmentShared, departmentPlusPeople: action.bot.departmentPlusPeople, settingsOnly: action.bot.settingsOnly, yourManage: action.bot.yourManage, unitId: action.bot.unitId, leadIds: action.bot.leadIds, liveVoice: action.bot.liveVoice, liveOverride: action.bot.liveOverride, newThreadModel: action.bot.newThreadModel,
         tasks: action.bot.tasks ? mergeTaskStamps(b.tasks, action.bot.tasks) : b.tasks,
         // Old approvals must never be sent to the replacement thread while its transcript loads.
         messages: switchedThread ? [] : b.messages,
@@ -1470,7 +1470,6 @@ function reduceApp(state: AppState, action: Action): AppState {
       };
     }
     case "updateBot": {
-      const target = state.bots.find((bot) => bot.id === action.botId);
       const {
         applyToAllThreads: _allThreads,
         keepThreadModels: _keepThreadModels, threadId: _threadId, mainThreadChoice,
@@ -1480,7 +1479,6 @@ function reduceApp(state: AppState, action: Action): AppState {
         defaultBot, capabilityProfile,
         ...rest
       } = action.patch;
-      const next = action.patch.chiefOfStaff ? { ...state, bots: withOneChief(state.bots, { ...target, ...rest, id: action.botId }) } : state;
       const botPatch: Partial<Bot> = { ...rest, ...(imageModelSelection !== undefined && { imageModelSelection: imageModelSelection ?? undefined }), ...(phoneApps !== undefined && { phoneApps: phoneApps ?? undefined }), ...(capabilityProfile !== undefined && { capabilityProfile: capabilityProfile ?? undefined }), ...(liveOverride !== undefined && { liveOverride: liveOverride ?? undefined }), ...(typeof mainThreadChoice === "string" && { mainThreadId: mainThreadChoice }) };
       if (computer === null) botPatch.computer = undefined;
       else if (computer !== undefined) botPatch.computer = computer;
@@ -1490,7 +1488,7 @@ function reduceApp(state: AppState, action: Action): AppState {
       else if (connectorTools !== undefined) botPatch.connectorTools = connectorTools;
       if (connectorScopes === null) botPatch.connectorScopes = undefined;
       else if (connectorScopes !== undefined) botPatch.connectorScopes = connectorScopes;
-      return updateBot(next, action.botId, (b) => ({ ...b, ...botPatch }));
+      return updateBot(state, action.botId, (b) => ({ ...b, ...botPatch }));
     }
     case "threadActive": {
       const bot = state.bots.find((b) => b.threadId === action.threadId);
@@ -1636,7 +1634,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         ...bot,
         ...action.bot,
         computer: action.bot.computer,
-        capabilityProfile: action.bot.capabilityProfile, toolsOn: action.bot.toolsOn, toolsOff: action.bot.toolsOff, toolScope: action.bot.toolScope, managedSections: action.bot.managedSections,
+        capabilityProfile: action.bot.capabilityProfile, toolsOn: action.bot.toolsOn, toolsOff: action.bot.toolsOff, toolScope: action.bot.toolScope,
         vpsAlias: action.bot.vpsAlias, liveVoice: action.bot.liveVoice, liveOverride: action.bot.liveOverride, newThreadModel: action.bot.newThreadModel,
         messages: action.bot.messages ?? [],
         hasMore: action.bot.hasMore,
@@ -1732,7 +1730,7 @@ export const initialState: AppState = {
   transcriptGeneration: {},
   bots: [],
   groups: [],
-  sections: [], departmentMeta: EMPTY_DEPARTMENT_META,
+  sections: [],
   instances: [],
   instancesLoaded: false,
   config: null,
@@ -2778,13 +2776,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })
         .catch(() => {});
       const chat = () =>
-        readChatSnapshot(store.getState, readLastConversation() ?? undefined).then(({ bots, groups, sections, departmentMeta, computerControl, botQueuedMessages }) => {
+        readChatSnapshot(store.getState, readLastConversation() ?? undefined).then(({ bots, groups, sections, computerControl, botQueuedMessages }) => {
           if (!alive) return;
           rawDispatch({
             type: "hydrate",
             bots,
             groups: groups ?? [],
-            sections: sections ?? [], departmentMeta,
+            sections: sections ?? [],
             computerControl: computerControl ?? {},
             botQueuedMessages,
             preserveNavigation: selectionRevision.current !== navigationAtStart,
@@ -2861,7 +2859,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       switch (frame.kind) {
         case "sections": rawDispatch({ type: "sections", sections: frame.sections }); break;
-        case "departmentMeta": rawDispatch({ type: "departmentMeta", departmentMeta: frame.departmentMeta }); break;
         case "bots.order":
           rawDispatch({ type: "botsOrdered", botIds: frame.botIds });
           break;

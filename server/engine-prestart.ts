@@ -87,7 +87,7 @@ export interface EnginePrestartDeps {
 
 /** What a launch started ahead may mount: DmzBot's own servers (the browser's lists through the harness and opens no
  * browser until a turn calls it), connected apps, the person's own apps (their private conversations only: launchBelongsTo), and the bot's own MCP servers. Not a computer. */
-const STARTS_AHEAD = new Set(["agents", "data", "email", "hooks", "custom", "customResultBudgets", "mcpApps", "browser",
+const STARTS_AHEAD = new Set(["agents", "data", "email", "hooks", "mcpDoor", "custom", "customResultBudgets", "mcpApps", "browser",
   "composio", "composioOwn"]);
 
 /** The people a launch's bearers were made for (`connectorsFor`): the one whose own apps its connector bridge reaches. */
@@ -234,6 +234,9 @@ export function createEnginePrestart(deps: EnginePrestartDeps) {
       if (!launchBelongsTo(deps.person(input.threadId), Boolean(input.integrations?.composioOwn), [...(deps.credentials.get(input.threadId)?.values() ?? [])])) return input;
       const { text: _text, images: _images, transcript: _transcript, recalled: _recalled, recoveryText: _recovery, resumeCursor: _cursor, sessionReset: _reset,
         startupRecovery: _startup, mentionTurn: _mention, ...launch } = input;
+      // Security: the door's token is the turn's own. The launch is kept without it; the engine reads each turn's from a file.
+      const door = launch.integrations?.mcpDoor;
+      if (door) launch.integrations = { ...launch.integrations, mcpDoor: { url: door.url, token: "" } };
       const key = keyOf(botId, input.threadId);
       launches.delete(key);
       if (launches.size >= LAUNCHES_KEPT) launches.delete(launches.keys().next().value!);

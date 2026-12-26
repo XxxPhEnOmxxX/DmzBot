@@ -16,6 +16,8 @@ export interface MyWorkItem {
   title: string;
   ownerLabel: string;
   department?: string;
+  /** The bot of the item, or a room's members: what a group filter asks. */
+  botIds: string[];
   entry: AttentionThread;
   updatedAt: number;
   preview?: string;
@@ -177,7 +179,7 @@ export function buildMyWorkQueue(input: {
         botName: bot.name,
         task: { ...task, queued },
       };
-      items.push({ key, reason, title, ownerLabel: bot.name, department, entry, updatedAt, preview: preview.text });
+      items.push({ key, reason, title, ownerLabel: bot.name, department, botIds: [bot.id], entry, updatedAt, preview: preview.text });
     }
   }
 
@@ -227,6 +229,7 @@ export function buildMyWorkQueue(input: {
         reason,
         title,
         ownerLabel,
+        botIds: group.memberIds,
         department,
         entry,
         updatedAt,
@@ -242,16 +245,4 @@ export function buildMyWorkQueue(input: {
     return b.updatedAt - a.updatedAt;
   });
   return items;
-}
-
-/** Distinct named departments represented in the current queue, preserving first-seen order. */
-export function workQueueDepartments(items: readonly MyWorkItem[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const item of items) {
-    if (!item.department || seen.has(item.department)) continue;
-    seen.add(item.department);
-    out.push(item.department);
-  }
-  return out;
 }

@@ -153,6 +153,8 @@ export interface SendTurnInput {
    * command execution or reads outside the working folders, at the level `approvalMode` says (writes in the working
    * folder only). Sent only to drivers whose guestTurns is "confined". */
   linkLimited?: true;
+  /** A confined turn's only place to write without asking: this turn's own empty folder. */
+  writeFolder?: string;
   /** Why this turn is confined, in the owner's words, for a refusal to end with. */
   confinedWhy?: string;
   /** Images for this user turn only; kept out of replay transcripts. */
@@ -309,6 +311,8 @@ export interface ProviderAdapter {
     customMcp?: boolean;
     /** Its tool events say which MCP server a call ran on (server/turn-taint.ts). */
     namesMcpCalls?: boolean;
+    /** It asks the door before each call of a person's own server (integrations.mcpDoor), by itself or by a hook. */
+    asksMcpDoor?: boolean;
     /** A resumeCursor turn runs in that exact native session, or fails, or starts a new one from recoveryText (session.started says
      * `rebuilt`), never a blank one. */
     strictResume?: boolean;

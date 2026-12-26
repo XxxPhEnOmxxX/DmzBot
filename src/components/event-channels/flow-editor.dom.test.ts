@@ -50,7 +50,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); document.body.replaceChildren(); vi.unstubAllGlobals(); });
 
-const open = (channel: string | null = "ch_1", created = false, testing = false) => act(async () => root.render(createElement(FlowEditor, { channel, created, testing, bots: [{ id: "ana", name: "Ana" }], teams: [{ key: "k-sales", name: "Sales" }], groups: [{ id: "u_desk", name: "Support / Desk" }], onClose, onSaved })));
+const open = (channel: string | null = "ch_1", created = false, testing = false) => act(async () => root.render(createElement(FlowEditor, { channel, created, testing, bots: [{ id: "ana", name: "Ana" }], groups: [{ id: "u_desk", name: "Support / Desk" }], onClose, onSaved })));
 const button = (name: string) => [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((one) => (one.getAttribute("aria-label") ?? one.textContent) === name);
 const click = async (name: string) => { expect(button(name), name).toBeTruthy(); await act(async () => button(name)!.click()); };
 const write = (input: HTMLElement, value: string) => act(async () => {
@@ -263,18 +263,6 @@ it("the steps say who is woken by name, and never the id of a bot this person do
   await act(async () => [...container.querySelectorAll<HTMLElement>("[role=radio]")].find(({ textContent }) => textContent === "List")!.click());
   expect(shown()).toContain("A bot you don't see");
   expect(shown()).not.toContain("hidden-one");
-});
-
-it("the steps say a department by its name, one this person may not pick too", async () => {
-  const slot = "north-team", shown = () => container.querySelector('[data-flow-step="call"]')!.textContent;
-  for (const [team, name] of [["k-sales", "Sales"], ["k-other", "Support"]] as const) {
-    const given = detail();
-    server.detail = { ...given, channel: { ...given.channel, slots: [{ slot, team, name }] }, slots: { [slot]: { team } } };
-    await act(async () => root.render(null)); await open();
-    await act(async () => [...container.querySelectorAll<HTMLElement>("[role=radio]")].find(({ textContent }) => textContent === "List")!.click());
-    expect(shown()).toContain(`${name} department`);
-    expect(shown()).not.toContain(team);
-  }
 });
 
 it("a channel just created says it was saved, and the keyboard goes on from its name", async () => {

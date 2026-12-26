@@ -25,7 +25,7 @@ const STEP_BESIDE: Record<string, string> = {
 
 /** A window title, a variable's legend or a counter, where the dash separates two parts instead of joining clauses. */
 const DASH_ALLOWED = [
-  "team.defaults.title", "botIdentity.soul.bytesOver",
+  "botIdentity.soul.bytesOver",
   "apiInstances.customHeadersVarThreadId", "apiInstances.customHeadersVarBotId", "apiInstances.customHeadersVarTurnId",
   "apiInstances.customHeadersVarProviderId",
 ];

@@ -33,7 +33,7 @@ beforeEach(async () => {
   api.mockReset();
   api.mockImplementation(async (path: string, init?: { method?: string }) => {
     if (path.endsWith("/exchange")) return { entries: [{ at: 1, request: "@Keeper how many?", answer: "Seven." }, { at: 2, request: "@Keeper and now?" }] };
-    return init?.method ? { ok: true } : { links: [between, elsewhere] };
+    return init?.method ? { ok: true } : { links: [between, elsewhere], outside: [{ kind: "api", botId: "billing", bot: "Billing" }] };
   });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   flushSync(() => root.render(createElement(GroupLinks, { unitId: "b", units })));
@@ -47,12 +47,18 @@ describe("a group's links", () => {
     expect(host.textContent).not.toContain("Finance");
   });
 
+  it("shows nothing of what enters from outside, which belongs to no group", () => {
+    expect(host.textContent).not.toContain("Entries from outside");
+  });
+
   it("asks for a link from this group to the one chosen, coordinators only unless told otherwise", async () => {
     const select = host.querySelector("select")!;
     expect([...select.options].map((option) => option.textContent)).toEqual(["Choose a group", "Stocking"]);
     flushSync(() => { select.value = "s"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    named("Ask for this link").focus();
     flushSync(() => named("Ask for this link").click());
     await vi.waitFor(() => expect(api).toHaveBeenCalledWith("/api/agent-links", { method: "POST", body: JSON.stringify({ fromGroup: "b", toGroup: "s", allBots: false }) }));
+    await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector("[aria-haspopup=listbox]")));
   });
 
   it("shows each request with its answer, and says when there is none yet", async () => {

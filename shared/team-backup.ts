@@ -7,10 +7,13 @@ import {
   storedLimitResetDefinition, storedWeekdaysSchema,
 } from "./routine-schedule-schema.ts";
 import { TOOL_GROUPS } from "./tool-groups.ts";
+import { isCapabilityProfileId } from "./capability-profiles.ts";
 import { parseToolScope, type ToolScope } from "./tool-scope.ts";
 
 export const MAX_TEAM_BACKUP_BYTES = 50 * 1024 * 1024;
-export const TEAM_BACKUP_CONTENTS = "Bot profiles, instructions, sections, rooms, playbooks, routines, webhooks, app events, each bot's memory (MEMORY.md, topic notes and daily logs) and conversation text (all tasks and branches).";
+export const TEAM_BACKUP_CONTENTS = "Bot profiles, instructions, rooms, playbooks, routines, webhooks, app events, each bot's memory (MEMORY.md, topic notes and daily logs) and conversation text (all tasks and branches). Who manages the company's structure also takes its groups: tree, coordinators, context and new-bot defaults, never their people.";
+export const TEAM_BACKUP_GROUPS_LEFT_OUT = "Groups are not included: only someone who manages the company's structure backs them up.";
+export const TEAM_BACKUP_GROUPS_NOT_RESTORED = "The groups in this file were not restored: only someone who manages the company's structure restores them. Its bots arrived without a group.";
 export const TEAM_BACKUP_WAYS_IN = "Webhooks come back with a new address and secret, and app events need their account connected again. Both arrive off.";
 export const TEAM_BACKUP_EXCLUSIONS = "Files, images, custom avatars, account connections, webhook addresses and secrets, model settings and permissions are not included. Action cards are saved as text. Memory is saved with secrets removed. Imported routines start paused; on a server, one made by someone else waits for its author to turn it on.";
 
@@ -64,6 +67,7 @@ const task = z.object({
 const owner = {
   key,
   name,
+  /** Older files carry it: read, and ignored. */
   section: z.string().max(200).optional(),
   activeTask: key,
   tasks: z.array(task).min(1).max(10_000),
@@ -96,6 +100,21 @@ const memory = z.object({
   file: memoryText,
   topics: z.array(z.object({ name: z.string().regex(/^[\w][\w .-]{0,199}\.md$/), text: memoryText })).max(1_000),
   logs: z.array(z.object({ name: z.string().regex(/^\d{4}-\d{2}-\d{2}\.md$/), text: memoryText })).max(10_000),
+});
+
+// A group (ADR 0014). Nothing here names a person, so no file gives anyone access. The bounds are the server's
+// (server/identity/org.ts, server/unit-context.ts), and a default only ever narrows what a new bot may do.
+export const BACKUP_UNIT_LIMITS = { depth: 5, units: 500, name: 60, label: 40, textBytes: 24_000 } as const;
+const unitText = z.string().refine((value) => new TextEncoder().encode(value).byteLength <= BACKUP_UNIT_LIMITS.textBytes, { error: `group text must be at most ${BACKUP_UNIT_LIMITS.textBytes} bytes` });
+const unit = z.object({
+  key,
+  parentKey: key.optional(),
+  name: z.string().trim().min(1).max(BACKUP_UNIT_LIMITS.name),
+  label: z.string().max(BACKUP_UNIT_LIMITS.label),
+  defaultLevel: z.enum(["view", "chat"]),
+  context: unitText.optional(),
+  defaults: z.object({ soul: unitText.optional(), approvalMode: z.literal("ask").optional(), capabilityProfile: z.string().refine(isCapabilityProfileId, "no such profile").optional() }).strict().optional(),
+  coordinatorKey: key.optional(),
 });
 
 /** The private backup is the one portable format grants travel in, so the
@@ -141,7 +160,8 @@ const backupSchema = z.object({
     mascotFaceColor: mascotFaceColorSchema.optional(),
     mascotBodyColor: mascotBodyColorSchema.optional(),
     mascotMaterial: mascotMaterialSchema.optional(),
-    chiefOfStaff: z.boolean(),
+    // Written by older servers; accepted and never applied.
+    chiefOfStaff: z.boolean().optional(),
     hidden: z.boolean(),
     playbooks: z.array(playbook).max(200),
     connectorTools: connectorTools.optional(),
@@ -153,7 +173,11 @@ const backupSchema = z.object({
     /** Only false is written and applied: a file can keep a bot off the helper model, never put one on it. */
     helperModel: z.boolean().optional(),
     memory: memory.optional(),
+    /** The group the bot is in, by its key in `units`. */
+    unitKey: key.optional(),
+    unitSubgroups: z.literal(true).optional(),
   })).min(1).max(200),
+  units: z.array(unit).max(BACKUP_UNIT_LIMITS.units).optional(),
   groups: z.array(z.preprocess(knownRoomResponder, z.object({
     ...owner,
     memberIds: z.array(key).max(200),
@@ -187,6 +211,7 @@ const backupSchema = z.object({
 
 export type TeamBackup = z.infer<typeof backupSchema>;
 export type BackupTask = z.infer<typeof task>;
+export type BackupUnit = z.infer<typeof unit>;
 
 /** Validate the whole reference graph before an import can write anything.
  * All keys are file-local; none are ever used as destination record IDs. */
@@ -204,14 +229,21 @@ export function parseTeamBackup(input: unknown): TeamBackup {
   };
   const bots = unique(backup.bots.map((bot) => bot.key), "bot key");
   const groups = unique(backup.groups.map((group) => group.key), "room key");
-  const chiefs = new Set<string>();
-  for (const bot of backup.bots) {
-    if (!bot.chiefOfStaff) continue;
-    // Persisted section identity is its exact trimmed display label.
-    const section = bot.section?.trim() ?? "";
-    if (chiefs.has(section) || bot.hidden) throw new Error("Invalid backup: a section must have at most one visible Chief of Staff");
-    chiefs.add(section);
+  unique((backup.units ?? []).map((one) => one.key), "group key");
+  const units = new Map((backup.units ?? []).map((one) => [one.key, one]));
+  for (const one of units.values()) {
+    // A walk up longer than groups go is a loop or a tree too deep.
+    for (let at = one, depth = 1; at.parentKey !== undefined; depth++) {
+      const parent = units.get(at.parentKey);
+      if (!parent) throw new Error("Invalid backup: unknown parent group");
+      if (depth >= BACKUP_UNIT_LIMITS.depth) throw new Error("Invalid backup: groups go too deep or inside each other");
+      at = parent;
+    }
+    if (one.coordinatorKey !== undefined && !backup.bots.some((bot) => bot.key === one.coordinatorKey && bot.unitKey === one.key)) {
+      throw new Error("Invalid backup: a group's coordinator is not a bot of that group");
+    }
   }
+  if (backup.bots.some((bot) => bot.unitKey !== undefined && !units.has(bot.unitKey))) throw new Error("Invalid backup: unknown bot group");
   for (const group of backup.groups) {
     if (group.memberIds.some((id) => !bots.has(id))) throw new Error("Invalid backup: unknown room member");
     unique(group.memberIds, "room member");

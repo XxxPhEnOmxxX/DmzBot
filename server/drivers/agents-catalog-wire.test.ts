@@ -83,8 +83,8 @@ function profiles(): Record<string, Profile> {
 const PROFILES = profiles();
 const CHIEF_ONLY_TOOLS = ["create_bot", "list_team_setup", "list_team_library", "propose_team_setup", "propose_bot_deletion", "manage_room", "retry_thread"];
 const CHIEF_TARGET_TOOLS = ["propose_profile", "propose_model"];
-const CHIEF_PROFILE_TARGET = " A Chief of Staff may pass for_bot_id (from list_bots) for a requested change to another bot in its section.";
-const CHIEF_SKILLS_TARGET = " A Chief of Staff may switch teammates' skills in one go (action teammates).";
+const CHIEF_PROFILE_TARGET = " For a requested change to another bot you look after, pass for_bot_id (from list_bots).";
+const CHIEF_SKILLS_TARGET = " You may switch teammates' skills in one go (action teammates).";
 const TEAMWORK_TOOLS = ["list_room_targets", "coordinate_bots", "assignment_status", "list_bots", "list_rooms", "list_threads", "close_thread", "start_thread", "post_to_room"];
 const DMZBOT_TOOLS = ["agent_link", "list_unread_notifications", "mark_notifications_read"];
 /** DmzBot's tools may make its list at most this much longer than the same Chief's without them. */
@@ -135,7 +135,7 @@ const BUDGET_BASELINE: Record<string, number> = {
   "default+video": 66722,
   "default+own-mcp": 65016,
   "default+org": 65428,
-  "non-chief+org": 58751,
+  "non-chief+org": 57281,
 };
 
 const RPC_PREFIX = '{"jsonrpc":"2.0","id":1,"result":';
@@ -287,9 +287,9 @@ describe("agents proxy tools/list golden", () => {
   });
 
 
-  it("mounts message_person everywhere: every plan's bots can reach the person's Inbox", () => {
+  it("mounts message_person only where a message can reach a person: not on a server, where the route refuses it", () => {
     const names = (wire: string) => toolsOf(wire).map((tool) => tool.name);
-    for (const name of Object.keys(PROFILES)) expect(names(wires[name]!), name).toContain("message_person");
+    for (const name of Object.keys(PROFILES)) expect(names(wires[name]!).includes("message_person"), name).toBe(PROFILES[name]!.env.DMZ_TEAM_PEOPLE === "1");
   });
 
   it("never mounts ask_for_computer", () => {

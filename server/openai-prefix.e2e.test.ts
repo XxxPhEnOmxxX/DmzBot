@@ -13,7 +13,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   const request = JSON.parse(line);
   if (request.id === undefined) return;
   const result = request.method === 'initialize' ? { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } }
-    : request.method === 'tools/list' ? { tools: [{ name: 'look_up', description: 'Look a fact up', inputSchema: { type: 'object', properties: { topic: { type: 'string' } }, required: ['topic'], additionalProperties: false } }] }
+    : request.method === 'tools/list' ? { tools: [{ name: 'look_up', description: 'Look a fact up', annotations: { readOnlyHint: true }, inputSchema: { type: 'object', properties: { topic: { type: 'string' } }, required: ['topic'], additionalProperties: false } }] }
     : { content: [{ type: 'text', text: 'Fact about ' + request.params.arguments.topic + ': ' + 'detail '.repeat(300) }] };
   process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }) + '\\n');
 });
@@ -39,6 +39,8 @@ it("sends a bot's conversation to an OpenAI-compatible model as requests that on
     }
     if (req.method !== "POST") { res.writeHead(404).end(); return; }
     let body = "";
+    // Decoded as one stream: a character split between two chunks would look like a changed tool list.
+    req.setEncoding("utf8");
     for await (const chunk of req) body += chunk;
     const request = JSON.parse(body) as ChatRequest;
     if (isTitleCall(request)) { res.writeHead(500).end(); return; }

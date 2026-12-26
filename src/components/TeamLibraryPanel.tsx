@@ -1,9 +1,7 @@
 import { track } from "@/lib/analytics";
 import { useStoreDispatch } from "@/state/store-select";
 import { t } from "@/lib/i18n";
-import { addTemplate } from "@/lib/template-add";
-import { addImport, previewImport } from "@/lib/template-share";
-import { templateDetailsOf } from "@/lib/template-details";
+import { addImport, agreedOf, NOTHING_AGREED, olderTeamSource, previewImport, teamOfPackage, type Agreed, type ImportSource, type ImportTeam } from "@/lib/template-share";
 import { orgCardAction, orgPackagePreview, type OrgLibraryListing, type OrgLibraryPackage } from "@/lib/org-library";
 import type { PackageDocument } from "../../shared/package-format";
 import type { TemplateDetails } from "../../shared/share-card";
@@ -18,6 +16,7 @@ import { catalogFolderLink, catalogMatches, type TeamCatalog, type TeamCatalogEn
 import { ReadyBotGallery } from "./ReadyBotGallery";
 import { TeamCatalogCard } from "./TeamCatalogCard";
 import { OrgLibraryTab } from "./TeamLibraryPanelOrg";
+import { TeamChoice } from "./ImportDialog";
 import { TemplateDetailsBody } from "./TemplateCard";
 
 export interface TeamImportResult {
@@ -30,9 +29,8 @@ export interface TeamImportResult {
 /** What the preview is of: a community template folder (added through Import, as its link), an older community team
  * (its file, added as a file) or a package from the organization's library. */
 type Pending =
-  | { details: TemplateDetails; link: string; manifest?: undefined; org?: undefined }
-  | { details: TemplateDetails; manifest: unknown; link?: undefined; org?: undefined }
-  | { details: TemplateDetails; manifest?: undefined; link?: undefined; org: OrgLibraryPackage };
+  | { details: TemplateDetails; source: ImportSource; team?: ImportTeam; org?: undefined }
+  | { details: TemplateDetails; team?: ImportTeam; source?: undefined; org: OrgLibraryPackage };
 
 /** Templates: one gallery of ready-made bots, the organization's library and the community teams. Import and Share
  * live elsewhere ("+" → Import…, a department's Share). */
@@ -53,6 +51,7 @@ export function TeamLibraryPanel({
   const [catalogError, setCatalogError] = useState("");
   const [busySlug, setBusySlug] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
+  const [agreed, setAgreed] = useState<Agreed>(NOTHING_AGREED);
   const [importing, setImporting] = useState(false);
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
@@ -138,14 +137,12 @@ export function TeamLibraryPanel({
     setBusySlug(entry.slug);
     setError("");
     try {
-      // A folder goes through Import, which adds a one-bot template without making it a department.
+      // Every community template goes through Import: a folder by its link, an older team's file as it is.
       const link = catalog ? catalogFolderLink(catalog.repositoryUrl, entry) : null;
-      if (link) {
-        setPending({ details: await previewImport({ url: link }), link });
-        return;
-      }
-      const manifest: unknown = await api(`/api/team-library/teams/${entry.slug}`);
-      setPending({ details: templateDetailsOf(manifest), manifest });
+      const source = link ? { url: link } : olderTeamSource(await api(`/api/team-library/teams/${entry.slug}`));
+      const read = await previewImport(source);
+      setAgreed(NOTHING_AGREED);
+      setPending({ details: read.details, source, team: read.team });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -153,27 +150,17 @@ export function TeamLibraryPanel({
     }
   };
 
-  const importTeam = async (from: { manifest: unknown } | { link: string }, name: string) => {
+  const importTeam = async (from: ImportSource, name: string) => {
     setImporting(true);
     setError("");
     try {
-      let added: { bots: unknown[] }, connections = 0, presets = 0;
-      if ("link" in from) {
-        const response = await addImport({ url: from.link }, dispatch);
-        added = response;
-        connections = response.appsToConnect ?? 0;
-      } else {
-        const response = await addTemplate(from.manifest, dispatch);
-        added = response;
-        connections = response.connections?.length ?? 0;
-        presets = response.presets?.length ?? 0;
-      }
+      const added = await addImport(from, dispatch, agreedOf(pending?.team, agreed));
+      const connections = added.appsToConnect ?? 0;
       track("team_imported", { members: added.bots.length, source: "library", mode: "add", format: "package" });
       onImported({
         name,
         members: added.bots.length,
         ...(connections ? { connections } : {}),
-        ...(presets ? { presets } : {}),
       });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -187,8 +174,9 @@ export function TeamLibraryPanel({
     setOrgError("");
     try {
       // SAFETY: this endpoint is owned by the app and returns the verified release.
-      const preview = (await api(`/api/org-library/packages/${entry.packageId}`)) as { document: PackageDocument };
-      setPending({ details: orgPackagePreview(preview.document), org: entry });
+      const preview = (await api(`/api/org-library/packages/${entry.packageId}`)) as { document: PackageDocument; creates: boolean };
+      setAgreed(NOTHING_AGREED);
+      setPending({ details: orgPackagePreview(preview.document), org: entry, team: teamOfPackage(preview.document, preview.creates) });
       setError("");
     } catch (cause) {
       setOrgError(cause instanceof Error ? cause.message : String(cause));
@@ -207,7 +195,7 @@ export function TeamLibraryPanel({
       // SAFETY: this endpoint is owned by the app and returns the added records.
       const response = (await api("/api/org-library/add", {
         method: "POST",
-        body: JSON.stringify({ packageId: entry.packageId }),
+        body: JSON.stringify({ packageId: entry.packageId, ...agreedOf(pending?.team, agreed) }),
       })) as { alreadyAdded: boolean; bots?: Bot[]; groups?: Group[]; routines?: Routine[]; connections?: unknown[] };
       for (const bot of response.bots ?? []) dispatch({ type: "botAdded", bot });
       for (const group of response.groups ?? []) dispatch({ type: "groupPatched", group });
@@ -301,7 +289,10 @@ export function TeamLibraryPanel({
         {pending ? (
           <>
             <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-4 sm:px-8">
-              <div className="max-w-2xl"><TemplateDetailsBody details={pending.details} /></div>
+              <div className="max-w-2xl">
+              {pending.team && <TeamChoice team={pending.team} agreed={agreed} onChange={setAgreed} disabled={importing} />}
+              <TemplateDetailsBody details={pending.details} />
+            </div>
               {error && <div role="alert" className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-[13px] text-danger">{error}</div>}
             </div>
             <footer className="flex items-center justify-end gap-3 border-t border-hairline/35 px-6 py-4 sm:px-8">
@@ -317,7 +308,7 @@ export function TeamLibraryPanel({
                   </span>
                 )
               ) : (
-                <button onClick={() => void importTeam(pending.link ? { link: pending.link } : { manifest: pending.manifest }, pending.details.name)} disabled={importing} className={primary}>
+                <button onClick={() => void importTeam(pending.source!, pending.details.name)} disabled={importing} className={primary}>
                   {importing && <Loader2 size={15} className="animate-spin" />}
                   {importing ? t("templates.importing") : t("templates.addTeam")}
                 </button>
@@ -347,7 +338,7 @@ export function TeamLibraryPanel({
                     busy={orgBusy}
                     notice={orgNotice}
                     error={orgError}
-                    onAdd={(entry) => void addOrgPackage(entry)}
+                    onAdd={(entry) => void (entry.kind === "team" ? loadOrgDetails(entry) : addOrgPackage(entry))}
                     onDetails={(entry) => void loadOrgDetails(entry)}
                   />
                 </section>

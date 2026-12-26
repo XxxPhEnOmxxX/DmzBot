@@ -12,7 +12,7 @@ import { sameJson } from "@/state/same-json";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useActiveLocale } from "@/lib/use-active-locale";
 import { useTeamPeople } from "@/state/team-people";
-import { buildMyWorkQueue, workQueueDepartments } from "@/lib/team-work-queue";
+import { buildMyWorkQueue } from "@/lib/team-work-queue";
 import { InboxActive, inboxAttentionEntries, inboxOpenThread, readNewsThreads } from "./InboxActive";
 import { attentionUnpinAction, botFaces } from "../SidebarBotActivity";
 import { InboxReading } from "./InboxReading";
@@ -28,6 +28,9 @@ import { useInboxHold } from "./use-inbox-hold";
 import { roundButtonCls } from "../bot-panel/rows";
 import { matchesThreadFilter, threadFilterOn, threadOwners, type ThreadFilter } from "./thread-filter";
 import { ThreadFilterBar } from "./ThreadFilterBar";
+import { GroupFilterSelect } from "../GroupFilterSelect";
+import { useGroupFilter } from "@/lib/use-group-filter";
+import { useBotsApartFromTurns } from "@/state/apart-from-turns";
 
 
 export const InboxPanel = memo(function InboxPanel() {
@@ -44,7 +47,6 @@ export const InboxPanel = memo(function InboxPanel() {
   const [showDone, setShowDone] = useState(false);
   const [filter, setFilter] = useState<ThreadFilter>({});
   const [queueTab, setQueueTab] = useState<"all" | "my-work">("all");
-  const [myWorkDept, setMyWorkDept] = useState("all");
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
     event.preventDefault();
@@ -120,8 +122,7 @@ export const InboxPanel = memo(function InboxPanel() {
       || (item.preview?.toLowerCase().includes(needle) ?? false),
     );
   }, [myWorkAll, query]);
-  const myWorkDepartments = useMemo(() => workQueueDepartments(myWorkAll), [myWorkAll]);
-  const activeMyWorkDept = myWorkDept === "all" || myWorkDepartments.includes(myWorkDept) ? myWorkDept : "all";
+  const workGroup = useGroupFilter(useBotsApartFromTurns());
   const showMyWorkTabs = Boolean(team) || myWorkAll.length > 0;
   const fixes = inboxFixes(team?.needsYou, view).length;
   const count = forYouCount(view) + fixes;
@@ -197,13 +198,11 @@ export const InboxPanel = memo(function InboxPanel() {
               </label>
             )}
             <MyWorkList
-              items={myWork}
+              items={workGroup.within ? myWork.filter((item) => item.botIds.some(workGroup.within!)) : myWork}
+              groupPicker={<GroupFilterSelect options={workGroup.options} value={workGroup.value} label={t("inbox.myWork.groups")} className="w-full" quiet onChange={workGroup.choose} />}
               faces={faces}
               now={now}
               current={openThread}
-              departments={myWorkDepartments}
-              departmentFilter={activeMyWorkDept}
-              onDepartmentChange={setMyWorkDept}
               onOpen={jump}
             />
           </div>

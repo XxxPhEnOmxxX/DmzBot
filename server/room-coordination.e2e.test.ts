@@ -12,6 +12,7 @@ import { readHandoffs } from "./testing/handoff-rows.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { seedFixturePerson } from "./testing/server-fixture.ts";
 import { DmzBotApiError } from "../scripts/mcp-base-url.ts";
+import { coordinate } from "./testing/coordinate.ts";
 
 /** `request` of scripts/mcp-server.ts, as the fixture's owner through the proxy: the server takes nobody's. */
 const ownerRequest = async (session: Awaited<ReturnType<typeof launchVerificationServer>>, path: string, options: RequestInit = {}): Promise<any> => {
@@ -283,16 +284,15 @@ it("returns a provider failure to the sender and resumes it to handle the failur
 }), 45_000);
 
 it("receipts a retried duplicate of a failed hand-off as failed, not queued behind a resume that never comes", () => withRooms(async f => {
-  // The starter Chief is nobody's on a server, so it hears of nothing: the owner's own Chief covers department A.
-  const own = (await f.cli("new-bot", "--name", "Own chief")).bot;
-  await f.api(`/api/bots/${own.id}`, { section: "", chiefOfStaff: true, managedSections: ["A"], acknowledgePeerScope: true }, "PATCH");
+  // The coordinator of the group hears of the failed run.
+  const own = (await f.cli("new-bot", "--name", "Ops lead")).bot;
+  await coordinate((method, path, body) => f.api(path, body, method), own.id, [f.sender.id, f.target.id]);
   f.plan[own.id] = { reply: "Noted" };
   f.plan[f.target.id].fail = true;
   f.plan[f.sender.id].resumeSteps = [{ arguments: f.plan[f.sender.id].steps[0].arguments, expectError: true }];
   await f.start(); expect((await f.wait()).status).toBe("settled");
-  // The main Chief got department A when it was made, so it also hears of the failed run, in a turn of its own.
-  const chief = (await f.api("/api/bots")).bots.find((bot: any) => bot.id === own.id);
-  expect(chief.managedSections).toEqual(["A"]);
+  // It hears it in a turn of its own.
+  const chief = own;
   await expect.poll(() => f.provider().filter((turn: any) => turn.botId === chief.id)
     .map((turn: any) => /incident report.*Engineer's run in the room \\"Engineering\\" failed/.test(JSON.stringify(turn.prompt))), { timeout: 15_000 }).toEqual([true]);
   expect(f.provider().map((turn: any) => turn.botId).filter((id: string) => id !== chief.id)).toEqual([f.sender.id, f.target.id, f.sender.id]);
@@ -518,8 +518,9 @@ it("runs a room member's turn a restart cut again once, told so, and resumes the
   expect((await f.messages(f.source.activeTaskId)).filter((m: any) => /turn interrupted/.test(m.tool?.name ?? ""))).toEqual([]);
 }), 60_000);
 
-it("hands work a Chief addresses into its room to the bots it just made, which are not in the room, directly", () => withRooms(async f => {
-  await f.api(`/api/bots/${f.sender.id}`, { section: "Sales OS", chiefOfStaff: true, acknowledgePeerScope: true }, "PATCH");
+it("hands work a coordinator addresses into its room to the bots it just made, which are not in the room, directly", () => withRooms(async f => {
+  await f.api(`/api/bots/${f.sender.id}`, { section: "Sales OS" }, "PATCH");
+  await coordinate((method, path, body) => f.api(path, body, method), f.sender.id, []);
   const made = (name: string, key: string) => ({ tool: "create_bot", capture: { [key]: "\\[id: ([^\\]]+)\\]" },
     arguments: { name, role: `${name} lead`, instructions: `Own the ${name} part of the Sales OS.` } });
   f.plan[f.sender.id] = {

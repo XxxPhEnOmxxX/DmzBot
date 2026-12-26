@@ -146,8 +146,8 @@ export function createMandateGate(deps: {
       if (!verdict) return null;
       if (!verdict.ok) return verdict.text;
       if (!cardOnly(what.tool, call)) return null;
-      // A skill import's refusal is not told yet (spec question Q881).
-      if (what.tool === "propose_bot_deletion") tell(turn, what.tool, classOf({ tool: what.tool, server: "agents", args: what.args, threadId: turn.threadId }) ?? undefined, "needs-person");
+      // The mandate would allow these: the refusal is this door's own, so it is this door that tells of it.
+      tell(turn, what.tool, classOf({ tool: what.tool, server: "agents", args: what.args, threadId: turn.threadId }) ?? undefined, "needs-person");
       return PERSON;
     },
   };

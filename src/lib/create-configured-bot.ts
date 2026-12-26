@@ -45,7 +45,7 @@ export async function turnOnRoutines(routines: ReadonlyArray<{ id: string; name:
   return warnings;
 }
 
-/** File setup and native consent finish before Chief handover or routine activation can affect other work. */
+/** File setup and native consent finish before routine activation can affect other work. */
 export async function createConfiguredBot(
   draft: BotCreationDraft,
   request: typeof api = api,
@@ -57,7 +57,7 @@ export async function createConfiguredBot(
   ask?: AskMandate,
 ): Promise<{ bot: Bot; warnings: string[]; paused?: true }> {
   const template = await preparedBotTemplate(draft);
-  const { chiefOfStaff, managedSections, toolScope, modelSelection, section, avatarId: chosenAvatar, ...look } = template.profile;
+  const { toolScope, modelSelection, section, avatarId: chosenAvatar, ...look } = template.profile;
   const canCustomize = !serverDenies("bots.manage");
   const setToolScope = canCustomize && Object.hasOwn(template.profile, "toolScope");
   const avatarId = chosenAvatar && await supportsIpe() ? chosenAvatar : undefined;
@@ -131,17 +131,7 @@ export async function createConfiguredBot(
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(cleanup.length ? `${message}. Cleanup failed for ${cleanup.join(", ")}; remove them before retrying.` : message);
   }
-  // Creation is complete: never delete a bot whose routine may have run, undo a Chief handover, or invite a duplicate retry.
-  if (chiefOfStaff) {
-    try {
-      const result = await request<{ bot: Bot }>(`/api/bots/${bot.id}`, {
-        method: "PATCH", body: JSON.stringify({ chiefOfStaff, managedSections, acknowledgePeerScope: true }),
-      });
-      bot = { ...bot, ...result.bot };
-    } catch (error) {
-      warnings.push(t("newBot.warning.chiefOfStaff", { error: error instanceof Error ? error.message : String(error) }));
-    }
-  }
+  // Creation is complete: never delete a bot whose routine may have run, or invite a duplicate retry.
   warnings.push(...await turnOnRoutines(routines.filter(routine => routine.enabled), request, ask));
   return { bot, warnings, ...(response.paused ? { paused: true as const } : {}) };
 }

@@ -103,6 +103,19 @@ describe("dataRpc", () => {
     expect(reads).toBe(1);
   });
 
+  // Nothing was read when the address guard turned the load away, so the conversation is not marked.
+  it("does not tell of a load the address guard refused before opening anything", async () => {
+    const { deps } = harness();
+    let reads = 0;
+    deps.onRead = () => { reads++; };
+    const load = (source: string) => dataRpc({ method: "tools/call", params: { name: "data_load", arguments: { source, name: "t" } } }, deps);
+    deps.network = { internal: true, refused: () => {} };
+    expect(await load("http://127.0.0.1:1/x.csv")).toMatchObject({ isError: true });
+    deps.network = { internal: true, admit: () => null };
+    expect(await load("s3://bucket/x.csv")).toMatchObject({ isError: true });
+    expect(reads).toBe(0);
+  });
+
   it("publishes a receipt only for a successfully displayed result", async () => {
     const { deps } = harness();
     const published: string[] = [];
