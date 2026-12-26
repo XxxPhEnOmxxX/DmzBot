@@ -96,11 +96,11 @@ above passed. Before that rebase (main `0bb37982` plus #1708),
 `pnpm test:packaged-server` and `server/index.test.ts`,
 `server/independent-threads-api.test.ts`,
 `server/notification-routing.e2e.test.ts`, `server/comms.test.ts`,
-`server/identity/thread-targets.e2e.test.ts`, `server/chief-rooms.e2e.test.ts`,
+`server/identity/thread-targets.e2e.test.ts`, `server/coordinator-rooms.e2e.test.ts`,
 `server/direct-coordination.e2e.test.ts`, `server/request-auth.test.ts`,
 `server/decision-log.test.ts`, `server/decision-log-wiring.test.ts`,
 `server/identity/card-answerers.e2e.test.ts`,
-`server/runtime-coordinator.test.ts`, `server/chief-of-staff.test.ts`,
+`server/runtime-coordinator.test.ts`, `server/team-lead-prompt.test.ts`,
 `server/thread-capacity-api.test.ts`, `server/identity/server-mode.e2e.test.ts`
 and the Settings/People/session UI tests passed on macOS.
 
