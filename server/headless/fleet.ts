@@ -5,6 +5,7 @@ import { explain, type HeadlessClient } from "./client.ts";
 import { describeSession, sessionPerson } from "./whoami.ts";
 import type { VerbContext, VerbOutcome } from "./context.ts";
 import { shortId } from "./output.ts";
+import { groupNamed, type Group } from "./team-groups.ts";
 
 type Rec = Record<string, any>;
 
@@ -13,6 +14,12 @@ const DELETE_BATCH = 500;
 async function readBots(client: HeadlessClient): Promise<Rec[]> {
   const fleet = await client.json<Rec>("/api/bots?messages=0");
   return Array.isArray(fleet.bots) ? fleet.bots : [];
+}
+
+/** The groups `--team` may name. A server or a token that does not show them leaves `--team` as before. */
+async function teamGroups(client: HeadlessClient, ctx: Pick<VerbContext, "flags">): Promise<Group[]> {
+  if (flag(ctx.flags, "team") === undefined) return [];
+  return (await client.json<{ units?: Group[] }>("/api/org").catch(() => ({ units: [] }))).units ?? [];
 }
 
 const lower = (value: unknown) => String(value ?? "").trim().toLowerCase();
@@ -32,7 +39,7 @@ export function findBot(bots: readonly Rec[], wanted: string): Rec {
 export type Selection = { kind: "names"; bots: Rec[] } | { kind: "team"; team: string; bots: Rec[] } | { kind: "all"; bots: Rec[] };
 
 /** Names or ids, `--team NAME` or `--all`: exactly one of them. */
-export function selectBots(bots: readonly Rec[], ctx: Pick<VerbContext, "flags" | "positionals" | "verb">, positionals = ctx.positionals): Selection {
+export function selectBots(bots: readonly Rec[], ctx: Pick<VerbContext, "flags" | "positionals" | "verb">, positionals = ctx.positionals, units: readonly Group[] = []): Selection {
   const team = flag(ctx.flags, "team")?.trim();
   const all = ctx.flags.all === true;
   const ways = [positionals.length > 0, team !== undefined, all].filter(Boolean).length;
@@ -42,6 +49,15 @@ export function selectBots(bots: readonly Rec[], ctx: Pick<VerbContext, "flags" 
   }
   if (all) return { kind: "all", bots: [...bots] };
   if (team !== undefined) {
+    // A group of that name wins, even an empty one: a name never means two different sets.
+    const group = groupNamed({ units: [...units] }, team);
+    if (group) {
+      const within = new Set([group.id]);
+      for (const unit of within) for (const child of units) if (child.parentId === unit) within.add(child.id);
+      const grouped = bots.filter((bot) => within.has(bot.unitId));
+      if (!grouped.length) throw new HeadlessError(`no bots in the group "${group.name}"`, EXIT.notFound, "a bot joins a group on the Groups page");
+      return { kind: "team", team: group.name, bots: grouped };
+    }
     const members = bots.filter((bot) => lower(bot.section) === lower(team));
     if (!members.length) {
       const teams = [...new Set(bots.map((bot) => bot.section).filter(Boolean))];
@@ -242,7 +258,7 @@ export async function botsVerb(ctx: VerbContext): Promise<VerbOutcome> {
       ],
     };
   }
-  const selection = selectBots(bots, ctx);
+  const selection = selectBots(bots, ctx, ctx.positionals, await teamGroups(client, ctx));
   if (ctx.verb === "bots delete") return deleteBots(ctx, client, selection);
   if (ctx.verb === "bots pause" || ctx.verb === "bots resume") return pauseBots(ctx, client, selection, ctx.verb === "bots pause");
   return stopBots(ctx, client, selection);
@@ -250,7 +266,7 @@ export async function botsVerb(ctx: VerbContext): Promise<VerbOutcome> {
 
 export async function stopVerb(ctx: VerbContext): Promise<VerbOutcome> {
   const client = await ctx.client();
-  return stopBots(ctx, client, selectBots(await readBots(client), ctx));
+  return stopBots(ctx, client, selectBots(await readBots(client), ctx, ctx.positionals, await teamGroups(client, ctx)));
 }
 
 async function deleteThreads(ctx: VerbContext, client: HeadlessClient, bot: Rec, threads: readonly Rec[], clearing: boolean): Promise<VerbOutcome> {

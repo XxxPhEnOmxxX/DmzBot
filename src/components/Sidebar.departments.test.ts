@@ -430,7 +430,7 @@ describe("a department's menu in Simple", () => {
   it("deletes it saying the bots stay, out of any department", () => {
     openMenu("Work").onDelete!();
     const dialog = render().find((node) => node.type === ConfirmDialog && node.props.open === true)!;
-    expect(dialog.props.body).toBe("Its bots and group chats stay, with their conversations, outside any department. The department and its shared instructions are deleted. This cannot be undone.");
+    expect(dialog.props.body).toBe("Its bots and group chats stay, with their conversations, outside any department. The department is deleted. This cannot be undone.");
   });
 
   it("offers Move up and Move down only on the phone layout", () => {

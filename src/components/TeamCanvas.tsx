@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, BookOpen, Brain, Crown, MessageCircle, Monitor, MoreHorizontal } from "lucide-react";
+import { ArrowRight, BookOpen, Brain, MessageCircle, Monitor, MoreHorizontal } from "lucide-react";
 import { api, openBot, type AppState, type Bot } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { teamBotName, useTeamPeople } from "@/state/team-people";
@@ -10,10 +10,7 @@ import { teamMapStatus, type TeamMapEdge, type TeamMapSection } from "@/lib/team
 import { COMPUTER_DRAG_TYPE, layoutTeams, orderBots, parseBotOrders, parsePositions, reorderBot, teamSize, type Point } from "@/lib/team-canvas";
 import { bestColumns, polylinePath, teamGeometry, type TeamGeometry } from "@/lib/team-canvas-computers";
 import { botCardBoxes, handoffLines } from "@/lib/team-canvas-handoffs";
-import { departmentLinkLines, linkLabelSpot } from "@/lib/team-canvas-dept-links";
-import { activeDepartmentLinks, crossDepartmentEdge, departmentPairKey } from "@/lib/cross-dept-handoff";
-import { deptLinkLabel, deptLinkLabelSize, TeamCanvasDeptLinkLabels, TeamCanvasDeptLinks } from "./TeamCanvasDeptLinks";
-import type { DepartmentCoordination } from "../../shared/departments";
+import { crossDepartmentEdge } from "@/lib/cross-dept-handoff";
 import { teamComputersFor, type ShownFrame } from "@/lib/map-computers";
 import { browsingSiteOf, openBotBrowser } from "@/lib/map-browsing";
 import { activityPreview, botEngine } from "@/lib/failed-turn";
@@ -65,9 +62,8 @@ function BotCard({ bot, selected, moving, connected, tagged = false, sent, brows
       className="flex h-[82px] w-full cursor-grab items-center gap-3 rounded-t-xl px-4 text-left active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-accent">
       <BotAvatar bot={bot} size={38} surface="map" />
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5"><span className="truncate text-[14px] font-semibold">{name}</span>
-          {bot.chiefOfStaff && <Crown size={12} className="shrink-0 text-warning" aria-label={t("chat.chiefOfStaff")} />}</span>
-        <span className="mt-1 block truncate text-[11px] text-ink-secondary">{bot.title || (bot.chiefOfStaff ? t("chat.chiefOfStaff") : t("canvas.bot"))}</span>
+        <span className="flex items-center gap-1.5"><span className="truncate text-[14px] font-semibold">{name}</span></span>
+        <span className="mt-1 block truncate text-[11px] text-ink-secondary">{bot.title || t("canvas.bot")}</span>
       </span>
     </button>
     <div className="flex h-[43px] items-center gap-1 border-t border-hairline/30 px-2">
@@ -112,7 +108,7 @@ function currentActivity(bot: Bot | undefined, instances: AppState["instances"])
   return bot.tasks?.find((task) => task.busy && task.threadId !== bot.threadId && task.title.trim())?.title;
 }
 
-export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory, onComputer, onComputerDrop, onTeamComputer, teamComputers = {}, connectedBotIds = [], computers = NO_COMPUTERS, computerFrames = {}, onOpenComputer, taggedBotIds = [], browsingSites = {}, sent, bottomInset = 0, settling = false, edges = NO_EDGES, coordination }: {
+export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory, onComputer, onComputerDrop, onTeamComputer, teamComputers = {}, connectedBotIds = [], computers = NO_COMPUTERS, computerFrames = {}, onOpenComputer, taggedBotIds = [], browsingSites = {}, sent, bottomInset = 0, settling = false, edges = NO_EDGES }: {
   sections: TeamMapSection<Bot>[];
   /** Whether this person may move the bot to that card. */
   mayDrop: (bot: Bot, destination: string) => boolean;
@@ -141,7 +137,6 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
   settling?: boolean;
   /** Who hands work to whom: each one is drawn as a line between the two cards. */
   edges?: TeamMapEdge[];
-  coordination?: DepartmentCoordination;
 }) {
   const state = useStoreSelector((store) => ({
     bots: store.bots,
@@ -182,14 +177,6 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
   }, [geometries, sections, viewportSize]);
   const tiles = useMemo(() => layoutTeams(sections, positions, columnsFor), [sections, positions, columnsFor]);
   const handoffs = useMemo(() => handoffLines(edges, botCardBoxes(sections, tiles, geometries, botOrders)), [edges, sections, tiles, geometries, botOrders]);
-  const deptLinks = useMemo(() => departmentLinkLines(sections, tiles, coordination, state.bots), [sections, tiles, coordination, state.bots]);
-  const liveDeptLinks = useMemo(() => activeDepartmentLinks(edges, state.bots), [edges, state.bots]);
-  const placedDeptLinks = useMemo(() => deptLinks.map((line) => {
-    const others = [...handoffs.map((handoff) => handoff.path), ...deptLinks.filter((other) => other !== line).map((other) => other.path)];
-    const size = deptLinkLabelSize(deptLinkLabel(line, liveDeptLinks), liveDeptLinks.has(departmentPairKey(line.from, line.to)));
-    return { ...line, label: linkLabelSpot(line, size, others, tiles) };
-  }), [deptLinks, handoffs, liveDeptLinks, tiles]);
-  const linkedPairs = useMemo(() => new Set(deptLinks.map((line) => departmentPairKey(line.from, line.to))), [deptLinks]);
   content.current = {
     tiles, bottomInset,
     anchor: (element) => state.settingsOpen ? [...element.querySelectorAll<HTMLElement>("[data-bot-id]")].find((node) => node.dataset.botId === state.selectedId) : undefined,
@@ -456,7 +443,6 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
           </div>}
         </section>;
       })}
-      <TeamCanvasDeptLinks lines={deptLinks} live={liveDeptLinks} />
       {handoffs.length > 0 && <div aria-hidden className="pointer-events-none absolute left-0 top-0">
         <svg className="absolute left-0 top-0 overflow-visible" width={1} height={1}>
           {handoffs.map((line) => <path key={line.key} data-handoff-line data-state={line.state} d={line.path} fill="none" strokeLinecap="round"
@@ -467,14 +453,12 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
         {handoffs.filter((line) => line.state !== "connected").map((line) => {
           const [sourceBotId = "", targetBotId = ""] = line.key.split(":");
           const cross = crossDepartmentEdge({ sourceBotId, targetBotId, state: line.state }, inCard);
-          if (cross && linkedPairs.has(departmentPairKey(cross.from, cross.to))) return null;
           const status = t(line.state === "running" ? "canvas.edge.working" : "canvas.edge.queued");
           return <span key={line.key} data-handoff-label data-cross-department={cross ? "true" : undefined} style={{ left: line.label.x, top: line.label.y }}
             className={cn("absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-panel px-2 py-0.5 text-[11px] font-medium shadow-sm ring-1",
               line.state === "running" ? "text-success ring-success/30" : "text-warning ring-warning/30")}>{cross ? `${cross.from} → ${cross.to} · ${status}` : status}</span>;
         })}
       </div>}
-      <TeamCanvasDeptLinkLabels lines={placedDeptLinks} live={liveDeptLinks} />
     </div>
     {dragged && <div className="pointer-events-none absolute z-40 rounded-xl border border-accent/40 bg-card px-4 py-3 text-[13px] shadow-lg" style={{ left: dragged.point.x + 16, top: dragged.point.y + 16 }}>
       <span className="flex items-center gap-2"><BotAvatar bot={dragged.bot} size={24} animated={false} />{dragged.bot.name}</span>

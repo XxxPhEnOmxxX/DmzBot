@@ -21,11 +21,7 @@ export function useBotActions(bot: Bot) {
   const copy = useCopyFeedback(bot.threadId);
 
   const visibleBotCount = useStoreSelector((s) => s.bots.filter((candidate) => !candidate.hidden).length);
-  const archiveHint = bot.chiefOfStaff
-    ? t("sidebar.bot.archiveBlockedChief")
-    : visibleBotCount <= 1
-      ? t("sidebar.bot.archiveBlockedLast")
-      : undefined;
+  const archiveHint = visibleBotCount <= 1 ? t("sidebar.bot.archiveBlockedLast") : undefined;
 
   const togglePin = () => dispatch({ type: "updateBot", botId: bot.id, patch: { pinned: !bot.pinned } });
   const duplicate = () => dispatch({ type: "duplicateBot", botId: bot.id });

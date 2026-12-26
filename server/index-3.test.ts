@@ -282,11 +282,11 @@ describe("harness HTTP API", () => {
       const failed = await api("POST", "/api/team-computers", { requestId, name: "Build machine", acknowledgeCost: true });
       expect(failed.status).toBe(500);
       expect(failed.body.error).toMatch(/fixture refused create/);
-      expect(await record()).toMatchObject({ id: requestId, name: "Build machine", section: null, problem: expect.stringMatching(/fixture refused create/) });
+      expect(await record()).toMatchObject({ id: requestId, name: "Build machine", general: false, problem: expect.stringMatching(/fixture refused create/) });
       expect(managedBoatCreateBodies).toHaveLength(1);
       expect(managedBoatCreateBodies[0]).toMatchObject({ noEnv: true });
       const persisted = JSON.parse(readFileSync(join(home, ".dmzbot", "team-computers.json"), "utf8"));
-      expect(persisted.computers).toContainEqual(expect.objectContaining({ id: requestId, name: "Build machine", section: null }));
+      expect(persisted.computers).toContainEqual(expect.objectContaining({ id: requestId, name: "Build machine", general: false }));
       expect((await api("POST", "/api/team-computers", { requestId, name: "Different machine", acknowledgeCost: true })).status).toBe(409);
       expect((await api("POST", `/api/team-computers/${requestId}/provision`, {})).status).toBe(400);
       expect(managedBoatCreateBodies).toHaveLength(1);
@@ -297,37 +297,37 @@ describe("harness HTTP API", () => {
       await Promise.race([fx.managedBoatCreateGate.entered, pendingCreate.then(({ status }) => {
         throw new Error(`team computer retry returned ${status} before reaching the provider create gate`);
       })]);
-      expect(await record()).toMatchObject({ id: requestId, name: "Build machine", section: null });
+      expect(await record()).toMatchObject({ id: requestId, name: "Build machine", general: false });
       expect((await api("POST", `/api/team-computers/${requestId}/provision`, { acknowledgeCost: true })).status).toBe(409);
       fx.managedBoatCreateGate.release();
       expect((await pendingCreate).status).toBe(200);
       fx.managedBoatCreateGate = null;
       pendingCreate = undefined;
-      expect(await record()).toMatchObject({ id: requestId, name: "Build machine", section: null, state: "idle" });
+      expect(await record()).toMatchObject({ id: requestId, name: "Build machine", general: false, state: "idle" });
       expect((await record()).problem).toBeUndefined();
       expect(fx.managedBoatRows.find(row => row.id === fx.managedBoatCreateId)?.name).toBe(managedBoatNameForFixture(`computer_${requestId}`));
       const creates = managedBoatCreateBodies.length;
       expect([200, 201]).toContain((await api("POST", "/api/team-computers", { requestId, name: "Build machine", acknowledgeCost: true })).status);
       expect(managedBoatCreateBodies).toHaveLength(creates);
 
-      expect((await api("PATCH", `/api/team-computers/${requestId}`, { section })).status).toBe(400);
-      expect((await api("PATCH", `/api/team-computers/${requestId}`, { section: "No such fixture team", acknowledgeSharedAccess: true })).status).toBe(404);
-      expect((await record()).section).toBeNull();
+      expect((await api("PATCH", `/api/team-computers/${requestId}`, { general: true })).status).toBe(400);
+      expect((await api("PATCH", `/api/team-computers/${requestId}`, { section: "No such fixture team", acknowledgeSharedAccess: true })).status).toBe(400);
+      expect((await record()).general).toBe(false);
       rmSync(fakeClaudeDump, { force: true });
       expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "hold assignment until this turn stops" })).status).toBe(202);
       await readJsonFileWhenReady(fakeClaudeDump);
       boatRouteCalls.length = 0;
-      expect((await api("PATCH", `/api/team-computers/${requestId}`, { section, acknowledgeSharedAccess: true })).status).toBe(409);
-      expect((await record()).section).toBeNull();
+      expect((await api("PATCH", `/api/team-computers/${requestId}`, { general: true, acknowledgeSharedAccess: true })).status).toBe(409);
+      expect((await record()).general).toBe(false);
       expect(boatRouteCalls.every(call => call.method === "GET")).toBe(true);
       expect((await api("POST", `/api/bots/${bot.id}/interrupt`, {})).status).toBe(200);
       await expect.poll(async () => (await api("GET", "/api/bots?messages=0")).body.bots.find((entry: { id: string }) => entry.id === bot.id)?.busy,
         { timeout: 5_000 }).toBe(false);
-      expect((await api("PATCH", `/api/team-computers/${requestId}`, { section, acknowledgeSharedAccess: true })).status).toBe(200);
-      expect(await record()).toMatchObject({ id: requestId, section, state: "idle" });
+      expect((await api("PATCH", `/api/team-computers/${requestId}`, { general: true, acknowledgeSharedAccess: true })).status).toBe(200);
+      expect(await record()).toMatchObject({ id: requestId, general: true, state: "idle" });
       expect((await api("GET", "/api/bots?messages=0")).body.bots.find((entry: { id: string }) => entry.id === bot.id)).toMatchObject({ computer: "off", section });
       const saved = JSON.parse(readFileSync(join(home, ".dmzbot", "team-computers.json"), "utf8"));
-      expect(saved.computers).toContainEqual(expect.objectContaining({ id: requestId, section }));
+      expect(saved.computers).toContainEqual(expect.objectContaining({ id: requestId, general: true }));
       expect((await api("POST", `/api/team-computers/${requestId}/join`, {})).status).toBe(409);
       expect((await api("POST", `/api/team-computers/${requestId}/control`, { action: "take" })).status).toBe(200);
       expect((await api("POST", `/api/team-computers/${requestId}/join`, {})).body.joinUrl).toBe(`https://desktop.invalid/${fx.managedBoatCreateId}`);
@@ -340,7 +340,7 @@ describe("harness HTTP API", () => {
       botId = "";
       expect(managedBoatDeleteConfirmations.some(({ boxId }) => boxId === sharedBoatId)).toBe(false);
       expect(fx.managedBoatRows).toContainEqual(expect.objectContaining({ id: sharedBoatId, state: "archived" }));
-      expect(await record()).toMatchObject({ id: requestId, section, state: "archived" });
+      expect(await record()).toMatchObject({ id: requestId, general: true, state: "archived" });
       expect((await api("GET", "/api/bots?messages=0")).body.bots.some(
         (candidate: { id: string }) => candidate.id === bot.id,
       )).toBe(false);
@@ -350,7 +350,7 @@ describe("harness HTTP API", () => {
       fx.managedBoatCreateGate = null;
       if (botId) await api("POST", `/api/bots/${botId}/interrupt`, {}).catch(() => undefined);
       await api("POST", `/api/team-computers/${requestId}/control`, { action: "release" }).catch(() => undefined);
-      await api("PATCH", `/api/team-computers/${requestId}`, { section: null, acknowledgeSharedAccess: true }).catch(() => undefined);
+      await api("PATCH", `/api/team-computers/${requestId}`, { general: false, acknowledgeSharedAccess: true }).catch(() => undefined);
       fx.managedBoatRows = [];
       managedBoatCreatedIds.clear();
       if (botId) await api("DELETE", `/api/bots/${botId}`).catch(() => undefined);
@@ -408,7 +408,7 @@ describe("harness HTTP API", () => {
       fx.managedBoatCreateId = "bx_qrstuvwx";
       fx.managedBoatCreateName = "";
       expect((await api("POST", "/api/team-computers", { requestId, name: "Shared desktop", acknowledgeCost: true })).status).toBe(201);
-      expect((await api("PATCH", `/api/team-computers/${requestId}`, { section, acknowledgeSharedAccess: true })).status).toBe(200);
+      expect((await api("PATCH", `/api/team-computers/${requestId}`, { general: true, acknowledgeSharedAccess: true })).status).toBe(200);
       expect((await api("GET", "/api/bots?messages=0")).body.bots.find((bot: { id: string }) => bot.id === botIds[0])).not.toHaveProperty("computer");
       expect((await api("GET", "/api/bots?messages=0")).body.bots.find((bot: { id: string }) => bot.id === botIds[2]).computer).toBe("off");
       const room = (await api("POST", "/api/groups", { name: "Shared computer room", memberIds: [botIds[1]], section,
@@ -426,7 +426,7 @@ describe("harness HTTP API", () => {
       expect((await api("POST", `/api/bots/${botIds[0]}/computer/control`, { action: "take" })).status).toBe(200);
       expect((await api("GET", `/api/bots/${botIds[1]}/computer/control`)).body.held).toBe(true);
       expect((await api("POST", `/api/team-computers/${requestId}/sleep`, {})).status).toBe(409);
-      expect((await api("PATCH", `/api/team-computers/${requestId}`, { section: null, acknowledgeSharedAccess: true })).status).toBe(409);
+      expect((await api("PATCH", `/api/team-computers/${requestId}`, { general: false, acknowledgeSharedAccess: true })).status).toBe(409);
       expect((await api("POST", `/api/bots/${botIds[0]}/computer/control`, { action: "release" })).status).toBe(200);
 
       rmSync(fakeClaudeDump, { force: true });
@@ -465,7 +465,7 @@ describe("harness HTTP API", () => {
       for (const action of ["sleep", "provision"]) {
         expect((await api("POST", `/api/team-computers/${requestId}/${action}`, { acknowledgeCost: true })).status).toBe(409);
       }
-      expect((await api("PATCH", `/api/team-computers/${requestId}`, { section: null, acknowledgeSharedAccess: true })).status).toBe(409);
+      expect((await api("PATCH", `/api/team-computers/${requestId}`, { general: false, acknowledgeSharedAccess: true })).status).toBe(409);
       expect((await api("PATCH", `/api/bots/${botIds[0]}`, { computer: "off" })).status).toBe(409);
 
       rmSync(fakeClaudeDump, { force: true });
@@ -510,7 +510,7 @@ describe("harness HTTP API", () => {
       if (roomId) await api("POST", `/api/groups/${roomId}/interrupt`, {}).catch(() => undefined);
       for (const botId of botIds) await api("POST", `/api/bots/${botId}/interrupt`, {}).catch(() => undefined);
       await api("POST", `/api/team-computers/${requestId}/control`, { action: "release" }).catch(() => undefined);
-      await api("PATCH", `/api/team-computers/${requestId}`, { section: null, acknowledgeSharedAccess: true }).catch(() => undefined);
+      await api("PATCH", `/api/team-computers/${requestId}`, { general: false, acknowledgeSharedAccess: true }).catch(() => undefined);
       fx.managedBoatRows = [];
       managedBoatCreatedIds.clear();
       if (roomId) await api("DELETE", `/api/groups/${roomId}`).catch(() => undefined);
@@ -543,7 +543,7 @@ describe("harness HTTP API", () => {
       fx.managedBoatCreateId = "bx_queuedsk";
       fx.managedBoatCreateName = "";
       expect((await api("POST", "/api/team-computers", { requestId, name: "Queue desktop", acknowledgeCost: true })).status).toBe(201);
-      expect((await api("PATCH", `/api/team-computers/${requestId}`, { section, acknowledgeSharedAccess: true })).status).toBe(200);
+      expect((await api("PATCH", `/api/team-computers/${requestId}`, { general: true, acknowledgeSharedAccess: true })).status).toBe(200);
       const queueBaseline = claudePrompts().length;
       const promptsOnBox = () => claudePrompts().length - queueBaseline;
       const threadMessages = async (threadId: string) =>
@@ -596,7 +596,7 @@ describe("harness HTTP API", () => {
       for (const threadId of waiterThreads) await api("POST", `/api/bots/${botId}/interrupt`, { threadId }).catch(() => undefined);
       await api("POST", `/api/bots/${botId}/interrupt`, {}).catch(() => undefined);
       await api("POST", `/api/team-computers/${requestId}/control`, { action: "release" }).catch(() => undefined);
-      await api("PATCH", `/api/team-computers/${requestId}`, { section: null, acknowledgeSharedAccess: true }).catch(() => undefined);
+      await api("PATCH", `/api/team-computers/${requestId}`, { general: false, acknowledgeSharedAccess: true }).catch(() => undefined);
       fx.managedBoatRows = [];
       managedBoatCreatedIds.clear();
       if (botId) await api("DELETE", `/api/bots/${botId}`).catch(() => undefined);
@@ -677,7 +677,7 @@ describe("harness HTTP API", () => {
       botId = bot.id;
       holderThreadId = bot.threadId;
       expect((await isolatedApi("POST", "/api/team-computers", { requestId, name: "Park desktop", acknowledgeCost: true })).status).toBe(201);
-      expect((await isolatedApi("PATCH", `/api/team-computers/${requestId}`, { section, acknowledgeSharedAccess: true })).status).toBe(200);
+      expect((await isolatedApi("PATCH", `/api/team-computers/${requestId}`, { general: true, acknowledgeSharedAccess: true })).status).toBe(200);
       expect((await isolatedApi("POST", `/api/bots/${botId}/messages`, { text: "hold the desktop forever" })).status).toBe(202);
       await expect.poll(promptsOnParkBox, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
       const sibling = (await isolatedApi("POST", `/api/bots/${botId}/tasks`, { title: "Waiting sibling" })).body.task;

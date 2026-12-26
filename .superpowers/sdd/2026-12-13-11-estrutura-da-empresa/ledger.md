@@ -47,9 +47,21 @@ Fatias entregues na `main`:
 | R7 marcar tudo como lido na pasta pessoal | #605 | 2026-12-25 |
 | R7 instruções e memória General em Ajustes › Grupos | #607 | 2026-12-25 |
 | R7 ajustes para os bots do grupo na página do grupo | #609 | 2026-12-25 |
+| Ledger e relatório da retirada | #611 | 2026-12-26 |
+| R8-D documentos de usuário | #612 | 2026-12-26 |
+| R8 textos: memória de quem não tem grupo e modelo de grupo | #613, #614 | 2026-12-26 |
+| R6b telas sem Chefe de departamento | #616 | 2026-12-26 |
+| R8-B computador do time sem departamento | #618 | 2026-12-26 |
+| R7 chip de Automações mostra o grupo | #619 | 2026-12-26 |
+| R8-A contexto geral com rota própria | #620 | 2026-12-26 |
+| R8-B prova de navegador dos computadores | #625 | 2026-12-26 |
+| R8-C `--team` aceita nome de grupo | #626 | 2026-12-26 |
 
-Depois de #609 nada da retirada está na `main`: R6b (branch `dev/2026-12-13-11-r6b`), R6c–R6d, R5b, R4b, o resto da R7 e o resto da R8. O que muda para quem usa: [report](report.md).
+Em dia até #628 (os PRs #610, #615, #617, #621 a #624, #627 e #628 são de outras mudanças ou de testes). **Falta na `main`:** R5b, R6c (onde sai “também responsável por”, D5), R6d, R4b, o resto da R7 (barra, mapa por grupos, telas do bot), a R8 final, o teste item por item da F9 e a F10. O que muda para quem usa: [report](report.md).
 
 ## Notas
 
 - 2026-12-25 R1c (D9): o arquivo leva árvore, coordenador, contexto e padrões só quando quem exporta tem `org.manage`, e contexto e padrões só dos grupos que essa pessoa gerencia; nenhuma pessoa, modelo ou aprovação automática sai no arquivo. Quem restaura com `org.manage` vira responsável dos grupos restaurados que recebem bots (Q769); sem `org.manage` os bots voltam sem grupo e a resposta avisa. Não há tela de exportar ou importar backup: os avisos estão no arquivo e na resposta da rota.
+| F9 R1d filtro por grupo nas telas (branch `dev/2026-12-13-11-r1d`, a integrar) | — | 2026-12-25 |
+- 2026-12-25 R5b (exec-x1, dev/2026-12-13-11-r5b): itens 1 (parede), 2 (regras mortas do Team Cloud) e 5 (linhas do mapa) commitados; item 3 (ajuste e ponte) espera a R5a; item 4 ("também responsável por") passou à R6.
+- 2026-12-25 R5b (exec-x1): item 3 (ajuste de coordenação e ponte) commitado sobre a main com a R5a; catraca 2741 → 2095 (main com o #625). Entrega com a sessão Chefe.

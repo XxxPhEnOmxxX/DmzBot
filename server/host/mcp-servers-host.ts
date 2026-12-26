@@ -12,7 +12,8 @@ import { MCP_RESTART_ENV } from "../mcp-app-catalog.ts";
 import { grantMover, grantServersMark, storedGrantSpec, type GrantServer } from "../mcp-grant-spec.ts";
 import { createMcpHealth, nameList, toolLabel, type McpHealthDeps } from "../mcp-health.ts";
 import { probeMcpServer } from "../mcp-probe.ts";
-import { mcpConnector } from "../postiz/release.ts";
+import { closedToTurns, mcpConnector } from "../postiz/release.ts";
+import { userError } from "../user-errors.ts";
 import { connectorFetch } from "../safe-fetch.ts";
 import { startCheckTimeout } from "../mcp-start-time.ts";
 import { isRemoteMcpServer, parseStoredMcpServer, type StoredRemoteMcpServer, type StoredStdioMcpServer } from "../mcp-registry.ts";
@@ -20,7 +21,7 @@ import type { McpKeys } from "../vault/mcp-keys.ts";
 import { canUseMcpServer } from "../../shared/tool-scope.ts";
 import { mcpResource, type ResourceGrantChange } from "../../shared/resource-grants.ts";
 import type { ResourceGrants } from "../identity/resource-grants.ts";
-import { revokeMcpGrantsWhere } from "../bot-box/broker-mcp.ts";
+import { brokersTurns, revokeMcpGrantsWhere } from "../bot-box/broker-mcp.ts";
 import { mcpCutTakesEffect, watchMcpGrants } from "./mcp-grants.ts";
 import { brokeredServer, type BrokerPath } from "../bot-box/broker-probe.ts";
 import { createMcpUrlChecks, initializeAnswer, withoutRedirects } from "./mcp-url-checks.ts";
@@ -178,7 +179,21 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
     async settled(): Promise<void> { await Promise.all([checks.settled(), urls.settled()]); },
   };
 
-  const usable = (bot: Bot, servers: Record<string, McpServerSpec>): Record<string, McpServerSpec> => withRestarts(urls.usable(health.usable(bot.id, servers)), restarts);
+  /** Each bot's URL servers its next turn leaves out: on an internal address nobody released, with no box in between.
+   * Read again before every turn (prepare). */
+  const closed = new Map<string, Set<string>>();
+  const findClosed = async (bot: Bot): Promise<void> => {
+    const found = new Set<string>();
+    if (!brokersTurns()) {
+      for (const [name, server] of Object.entries(configured(bot))) {
+        if ("url" in server && await closedToTurns(name, server.url)) found.add(name);
+      }
+    }
+    closed.set(bot.id, found);
+  };
+  const open = (bot: Bot, servers: Record<string, McpServerSpec>): Record<string, McpServerSpec> =>
+    Object.fromEntries(Object.entries(servers).filter(([name]) => !closed.get(bot.id)?.has(name)));
+  const usable = (bot: Bot, servers: Record<string, McpServerSpec>): Record<string, McpServerSpec> => withRestarts(urls.usable(health.usable(bot.id, open(bot, servers))), restarts);
   const mounted = (bot: Bot): Record<string, McpServerSpec> => usable(bot, keyed(bot).servers);
   /** Which servers the bot has, for a question asked between turns: `mounted`, and those whose key a turn has yet to
    * read. Never to start or call one: theirs still holds the pointer. */
@@ -240,10 +255,11 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
           if (parsed?.ok && parsed.server.enabled) await deps.keys.warm(name, parsed.server);
         }
       }
+      await findClosed(bot);
       await health.prepare(bot.id, started(bot));
       moveGrants(bot);
     },
-    off: (bot: Bot): McpServerOff[] => [...health.off(bot.id, started(bot)), ...urls.off(started(bot)), ...keyed(bot).off.filter(({ name }) => canUseMcpServer(bot.toolScope, name))],
+    off: (bot: Bot): McpServerOff[] => [...[...closed.get(bot.id) ?? []].filter((name) => canUseMcpServer(bot.toolScope, name)).map((name) => ({ name, error: userError("serverError.addresses.mcpNotReleased").error })), ...health.off(bot.id, started(bot)), ...urls.off(started(bot).filter((name) => !closed.get(bot.id)?.has(name))), ...keyed(bot).off.filter(({ name }) => canUseMcpServer(bot.toolScope, name))],
     listing: <T extends { name: string }>(server: T): T & { offFor?: string[]; keyOff?: true } => {
       const offFor = [...health.offFor(server.name), ...urls.offFor(server.name)];
       const keyGone = deps.keys ? keyRemoved(deps.keys, deps.cfg(), server.name) : false;

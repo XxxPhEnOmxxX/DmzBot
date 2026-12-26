@@ -233,21 +233,16 @@ describe("BotListItem", () => {
     expect(markup).not.toContain('aria-label="Archive Atlas"');
   });
 
-  it("marks the Chief of Staff with one crown after the name, not a line of its own", () => {
+  it("gives no bot a role mark: a group's coordinator shows in Groups", () => {
     const markup = renderRow(bot({ chiefOfStaff: true, title: "Developer" }));
-    expect(markup).toContain('data-testid="chief-crown"');
-    expect(markup).toContain('aria-label="Chief of Staff"');
-    expect(markup.indexOf('data-testid="chief-crown"')).toBeGreaterThan(markup.indexOf(">Atlas<"));
-    expect(markup.indexOf('data-testid="bot-role"')).toBeGreaterThan(markup.indexOf('data-testid="chief-crown"'));
-    expect(markup).not.toContain("Chief of Staff</span>");
-    expect(markup).toContain('title="Atlas · Developer · Chief of Staff"');
-
-    expect(renderRow(bot())).not.toContain("Chief of Staff");
+    expect(markup).not.toContain('data-testid="chief-crown"');
+    expect(markup).not.toContain("Chief of Staff");
+    expect(markup).toContain('title="Atlas · Developer"');
   });
 
   it("keeps the title in an icons-only row's name and tooltip", () => {
     const icons = renderRow(bot({ chiefOfStaff: true, title: "  Developer " }), "icons");
-    expect(icons).toContain('aria-label="Atlas · Developer · Chief of Staff"');
+    expect(icons).toContain('aria-label="Atlas · Developer"');
     expect(icons).toContain('title="Atlas · Developer"');
     const untitled = renderRow(bot(), "icons");
     expect(untitled).toContain('aria-label="Atlas"');

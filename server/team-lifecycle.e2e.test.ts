@@ -124,7 +124,7 @@ it("retains empty teams, moves existing bots, and keeps legacy imports additive 
     expect(readRegistry(dataDir).bots.find((bot: any) => bot.id === a.id).tasks).toHaveLength(1);
     expect(readRegistry(dataDir).rooms.find((group: any) => group.id === room.id).tasks).toHaveLength(1);
     await api("/api/sidebar-sections", "POST", { name: "Must not overwrite recovery data" }, 500);
-    await api("/api/section-context?section=", "PUT", { text: "Must not replace the damaged file" }, 500);
+    await api("/api/general-context", "PUT", { text: "Must not replace the damaged file" }, 500);
     expect(readFileSync(registryFile, "utf8")).toBe(malformed);
     expect(readFileSync(logPath, "utf8")).toContain("[teams] Startup could not register team names");
     evidence.push({ malformedRegistryRestart: true, legacyBotAndGroupMigrated: true, conversationsRetained: true, laterTeamWritesRejected: true });

@@ -491,31 +491,20 @@ describe("harness HTTP API", () => {
 
 describe("section context API", () => {
   useIndexServer();
-  it("keeps only the server's General context: a department has none, and clearing it is explicit", async () => {
-    const work = (await api("POST", "/api/bots")).body.bot;
-    try {
-      await api("PATCH", `/api/bots/${work.id}`, { section: "Work" });
-      expect((await api("PUT", "/api/section-context?section=Work", { text: "# Goals" })).status).toBe(404);
-      expect((await api("GET", "/api/section-context?section=Work")).status).toBe(404);
+  it("keeps the server's General context, and clearing it is explicit", async () => {
+    const saved = await api("PUT", "/api/general-context", { text: "# Goals\n- Ship Friday" });
+    expect(saved.status).toBe(200);
+    expect(saved.body).toMatchObject({ text: "# Goals\n- Ship Friday" });
+    expect(saved.body.updatedAt).toEqual(expect.any(Number));
+    expect((await api("GET", "/api/general-context")).body.text).toBe("# Goals\n- Ship Friday");
 
-      const saved = await api("PUT", "/api/section-context?section=", { text: "# Goals\n- Ship Friday" });
-      expect(saved.status).toBe(200);
-      expect(saved.body).toMatchObject({ section: "", label: "General", text: "# Goals\n- Ship Friday" });
-      expect(saved.body.updatedAt).toEqual(expect.any(Number));
-      expect((await api("GET", "/api/section-context?section=%20")).body.text).toBe("# Goals\n- Ship Friday");
-
-      const cleared = await api("PUT", "/api/section-context?section=", { text: "  " });
-      expect(cleared.body).toMatchObject({ text: "", updatedAt: null });
-    } finally {
-      await api("DELETE", `/api/bots/${work.id}`);
-    }
+    const cleared = await api("PUT", "/api/general-context", { text: "  " });
+    expect(cleared.body).toMatchObject({ text: "", updatedAt: null });
   });
 
-  it("rejects missing, unknown, invalid, and oversized section context writes", async () => {
-    expect((await api("GET", "/api/section-context")).status).toBe(400);
-    expect((await api("PUT", "/api/section-context?section=Missing", { text: "x" })).status).toBe(404);
-    expect((await api("PUT", "/api/section-context?section=", { text: 7 })).status).toBe(400);
-    const oversized = await api("PUT", "/api/section-context?section=", { text: "x".repeat(24_001) });
+  it("rejects invalid and oversized General context writes", async () => {
+    expect((await api("PUT", "/api/general-context", { text: 7 })).status).toBe(400);
+    const oversized = await api("PUT", "/api/general-context", { text: "x".repeat(24_001) });
     expect(oversized.status).toBe(400);
     expect(oversized.body.error).toContain("24KB");
   });

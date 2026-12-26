@@ -138,8 +138,6 @@ describe("PermissionsSection parts", () => {
     expect(host.textContent).toContain("Approval level");
     expect(host.textContent).toContain("Sending on your behalf");
     expect(host.textContent).not.toContain("Chief of Staff");
-    render(base);
-    expect(host.textContent).toContain("Chief of Staff");
   });
 });
 
@@ -170,5 +168,12 @@ describe("Sending on your behalf", () => {
     expect(fetched).not.toHaveBeenCalled();
     flushSync(() => option("Ask every time")!.click());
     expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: "updateBot", botId: "pepper", patch: { outbound: { policy: "ask" } } });
+  });
+});
+
+describe("who leads", () => {
+  it("is not chosen here: a group's coordinator is set in Groups", () => {
+    render({ ...base, chiefOfStaff: true, managedSections: ["Ops"] });
+    expect(host.textContent).not.toContain("Chief of Staff");
   });
 });

@@ -68,10 +68,9 @@ export function meetsDmzBot<T extends ChiefCandidate>(bots: readonly T[], dmzbot
   return !chief || chief.id === dmzbot.id;
 }
 
-/** What the first run saves on DmzBot: seen, in the sidebar, and the Chief only where there is none, so a Chief
- * someone already has is never replaced. */
-export function createChiefPatch(dmzbot: DefaultBotFields, chief: { id: string } | undefined): { welcomed: true; sidebarHidden?: false; chiefOfStaff?: true } {
-  return { welcomed: true, ...(dmzbot.sidebarHidden ? { sidebarHidden: false as const } : {}), ...(chief ? {} : { chiefOfStaff: true as const }) };
+/** The first run appoints nobody (a group's coordinator is set in Groups); DmzBot it is meeting is put back in the sidebar. */
+export function welcomePatch(dmzbot: DefaultBotFields): { welcomed: true; sidebarHidden?: false } {
+  return { welcomed: true, ...(dmzbot.sidebarHidden ? { sidebarHidden: false as const } : {}) };
 }
 
 export type SetupStep = "ai" | "bots" | "apps";

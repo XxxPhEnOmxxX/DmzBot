@@ -20,7 +20,7 @@ const { ProposalStatus } = await import("./ProposalStatus");
 const { AccessSection } = await import("./AccessSection");
 const { PermissionsSection } = await import("./PermissionsSection");
 
-const CHIEF_COPY = "Chief-proposable";
+const CHIEF_COPY = "A bot that manages this one can propose this";
 const OWNER_COPY = "Owner-only";
 
 function makeBot(overrides: Partial<Bot> = {}): Bot {
@@ -146,7 +146,7 @@ describe("Edit Profile boundary markers in sections", () => {
       createElement(StoreProvider, null, createElement(AccessSection, { bot: makeBot(), derived: makeDerived() })),
     );
     expect(markup).toContain(
-      'Where this bot runs its shell and file tools.</div><div class="mt-1 text-[12px] leading-snug text-ink-secondary">Chief-proposable',
+      'Where this bot runs its shell and file tools.</div><div class="mt-1 text-[12px] leading-snug text-ink-secondary">A bot that manages this one can propose this',
     );
     expect(markup).toContain(
       'Where Scout works: Chooses for you</div><div class="mt-1 text-[12px] leading-snug text-ink-secondary">Owner-only',
@@ -163,14 +163,6 @@ describe("Edit Profile boundary markers in sections", () => {
     expect(markup).not.toContain(OWNER_COPY);
   });
 
-  it("marks the managed-teams group owner-only inside the Chief card", () => {
-    fixture.bots = [makeBot({ chiefOfStaff: true }), makeBot({ id: "chief-1", chiefOfStaff: true })];
-    const markup = renderToStaticMarkup(
-      createElement(StoreProvider, null, createElement(PermissionsSection, { bot: makeBot({ chiefOfStaff: true }), derived: makeDerived() })),
-    );
-    expect(markup).toContain(CHIEF_COPY);
-    expect(markup).toContain(OWNER_COPY);
-  });
 
   it("shows no Permissions markers without a covering Chief", () => {
     fixture.bots = [makeBot({ chiefOfStaff: true })];

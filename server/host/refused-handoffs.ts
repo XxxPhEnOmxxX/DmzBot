@@ -28,7 +28,8 @@ export interface RefusedHandoffDeps {
   /** The language of a line in this conversation. */
   language(threadId: string): string | undefined;
   /** An automation's request to another agent (peer-asks.ts). */
-  asks?: { refused(threadId: string, from: RosterMember, target: RosterMember): void; sent(threadId: string, from: RosterMember, named: string): void };
+  asks?: { refused(threadId: string, from: RosterMember, target: RosterMember): void; sent(threadId: string, from: RosterMember, named: string): void;
+    onlyByLink(threadId: string, from: RosterMember, raw: string): RosterMember | null };
   /** Shows the people in this conversation that `from` could not reach `target`. */
   showRefused?(threadId: string, from: RosterMember, target: RosterMember): void;
 }
@@ -54,7 +55,8 @@ export function createRefusedHandoffs(deps: RefusedHandoffDeps) {
       }
       for (const raw of named) {
         const target = status >= 400 ? unreachableTeammate(deps.bots(), from, raw, (bot) => deps.hides?.(from, bot) === true) : null;
-        if (target) deps.asks?.refused(threadId, from, target);
+        const asked = target ?? (status >= 400 ? deps.asks?.onlyByLink(threadId, from, raw) : null);
+        if (asked) deps.asks?.refused(threadId, from, asked);
         if (status < 400) deps.asks?.sent(threadId, from, raw);
       }
       if (!run) return;

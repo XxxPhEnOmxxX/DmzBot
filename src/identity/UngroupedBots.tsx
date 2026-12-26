@@ -25,7 +25,7 @@ export function UngroupedBots() {
       {open && (
         <Layer modal>
           {open === "instructions"
-            ? <GeneralContextDialog section="" label={label} onClose={close} />
+            ? <GeneralContextDialog label={label} onClose={close} />
             : <TeamMemoryDialog section="" label={label} onClose={close} />}
         </Layer>
       )}

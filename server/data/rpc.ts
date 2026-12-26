@@ -35,10 +35,23 @@ export async function dataRpc(
   deps.assertActive();
   const { assertActive, ...context } = deps;
   let shown: DataCard | undefined;
-  const result = await runDataTool({ ...context, connection: "bot", by: "bot" }, params.name as string, args as Record<string, unknown>, (card) => { shown = card; });
+  // Whether the address guard turned a load away, and whether anything was opened before it did (a redirect's first hop).
+  let refused = false, opened = false;
+  const guard = context.network;
+  const network = guard && { ...guard,
+    refused: () => { refused = true; guard.refused?.(); },
+    opening: (source: string) => { opened = true; guard.opening?.(source); },
+    ...(guard.admit ? { admit: (...asked: Parameters<NonNullable<typeof guard.admit>>) => {
+      const admitted = guard.admit!(...asked);
+      if (!admitted) refused = true;
+      return admitted;
+    } } : {}),
+  };
+  const result = await runDataTool({ ...context, ...(network ? { network } : {}), connection: "bot", by: "bot" }, params.name as string, args as Record<string, unknown>, (card) => { shown = card; });
   assertActive();
   const outside = params.name !== "data_export";
-  if (outside) deps.onRead?.();
+  // A load refused before opening anything read nothing from outside.
+  if (outside && !(result.isError && refused && !opened)) deps.onRead?.();
   if (!result.isError && shown) {
     const current = deps.sheet.card(shown.id);
     // Cleanup may yield while another edit replaces this result: never receipt that edit as ours.

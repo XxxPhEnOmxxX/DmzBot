@@ -17,7 +17,7 @@ const MAP_TEAMS = [
   { team: "Ops", bots: ["Atlas", "Wren", "Sol", "Juno"] },
 ];
 
-/** A Team map worth looking at: four teams whose bots each have their own cloud computer, one team sharing one, most
+/** A Team map worth looking at: four teams whose bots each have their own cloud computer, the bots in no group sharing one, most
  * of them working (the fixture engine holds every turn open) and one asleep. */
 export async function seedTeamMap(fixture: PreviewFixture): Promise<{ botIds: string[] }> {
   const api = fixtureApi(fixture);
@@ -35,7 +35,7 @@ export async function seedTeamMap(fixture: PreviewFixture): Promise<{ botIds: st
     }
   }
   const computer: { id: string } = await api("POST", "/api/team-computers", { name: "Ops desktop", requestId: crypto.randomUUID(), acknowledgeCost: true });
-  await api("PATCH", `/api/team-computers/${computer.id}`, { section: "Ops", acknowledgeSharedAccess: true });
+  await api("PATCH", `/api/team-computers/${computer.id}`, { general: true, acknowledgeSharedAccess: true });
   await api("POST", `/api/bots/${botIds[7]}/computer/sleep`, {});
   for (const [index, botId] of botIds.entries()) {
     if (index % 5 !== 3) await api("POST", `/api/bots/${botId}/messages`, { text: "Work on your task on your computer." });
