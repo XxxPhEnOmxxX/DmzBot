@@ -92,3 +92,20 @@ describe("the language of a line for the place, such as a new bot's greeting", (
     expect(set.languages.forPlace()).toBe("ko");
   });
 });
+
+describe("the language of a new bot's greeting", () => {
+  it("is the creator's account language in their own conversation, else the place's", () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "dmz-person-languages-"));
+    dirs.push(dataDir);
+    const languages = createPersonLanguages({
+      dataDir, configured: () => "ko",
+      privateTo: (threadId) => (threadId === "shared" ? null : threadId), account: (person) => (person === "ada" ? "pt-br" : ""),
+    });
+    languages.heard("ada", "de");
+    languages.heard("bia", "fr");
+    expect(languages.forOpening("ada")).toBe("pt-br");
+    expect(languages.forOpening("bia")).toBe("fr");
+    expect(languages.forOpening("caio")).toBe("ko");
+    expect(languages.forOpening("shared")).toBe("ko");
+  });
+});

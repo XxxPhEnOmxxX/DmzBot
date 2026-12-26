@@ -268,7 +268,7 @@ export class Store {
   private defaultSelection: () => ModelSelection;
   private completeNewBotSelection: (selection: ModelSelection) => ModelSelection;
   private driverKindOf: (instanceId: string) => string | undefined;
-  private initialLanguage: string | (() => string);
+  private initialLanguage: string | ((threadId: string) => string);
   private personName: (threadId: string) => string | undefined;
   /** How a new bot is shared; a Team Cloud sets its own rule. */
   newBotSharing: NewBotSharingRule = sharedUnlessRestricted;
@@ -286,7 +286,7 @@ export class Store {
     completeNewBotSelection: (selection: ModelSelection) => ModelSelection = (selection) => selection,
     /** Unknown counts as another driver, so Full and Custom fall back to Ask. */
     driverKindOf: (instanceId: string) => string | undefined = () => undefined,
-    initialLanguage: string | (() => string) = Intl.DateTimeFormat().resolvedOptions().locale,
+    initialLanguage: string | ((threadId: string) => string) = Intl.DateTimeFormat().resolvedOptions().locale,
     /** The person a new bot's greeting names: whoever's its first conversation is. Undefined where it is no one's. */
     personName: (threadId: string) => string | undefined = () => undefined,
   ) {
@@ -1173,7 +1173,7 @@ export class Store {
     // Before its transcript: clients need the bot/thread mapping to place either message.
     opts.beforeShown?.(bot); this.emit({ type: "bot", botId: bot.id });
     if (opts.seedMessages !== false) {
-      this.appendMessage(bot.threadId, { ...initialGreetingMessage(name, this.initialLanguage, !bot.soul?.trim() && !bot.description.trim(), this.personName(bot.threadId)), at: bot.createdAt });
+      this.appendMessage(bot.threadId, { ...initialGreetingMessage(name, () => (typeof this.initialLanguage === "function" ? this.initialLanguage(bot.threadId) : this.initialLanguage), !bot.soul?.trim() && !bot.description.trim(), this.personName(bot.threadId)), at: bot.createdAt });
     }
     return bot;
   }
