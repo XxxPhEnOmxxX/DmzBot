@@ -74,13 +74,15 @@ export function ProviderKey({ instance, className }: { instance: InstanceInfo; c
         <span data-provider-key-state="" className="text-ink-secondary">{t(copy[credential.state])}</span>
       </p>
       {!declarable && <p className="text-[12px] leading-relaxed text-ink-secondary">{t("providerToken.hint")}</p>}
+      {credential.sandboxOff && <p data-provider-notice="sandbox-off" role="alert" className="text-[12px] leading-relaxed text-danger">{t("providerToken.sandboxOff")}</p>}
+      {credential.loginFile && <p data-provider-notice="login-file" role="alert" className="break-words text-[12px] leading-relaxed text-danger">{t("providerToken.loginFile", { path: credential.loginFile })}</p>}
       {!declarable && <p data-terms-notice="" className="text-[12px] leading-relaxed text-ink-secondary">{t("providerTerms.sharedAccount")}</p>}
       {declaration && <p className="break-all font-mono text-[11px] text-ink-secondary">{declaration.baseUrl}</p>}
       {(declaration || !declarable) && (
         <form data-provider-key-form="" onSubmit={saveKey} className="flex flex-wrap items-center gap-2">
-          <input ref={secret} type="password" autoComplete="off" maxLength={8192} aria-label={t(copy.field, { name: instance.displayName })}
+          <input ref={secret} type="password" autoComplete="off" maxLength={8192} disabled={credential.sandboxOff} aria-label={t(copy.field, { name: instance.displayName })}
             placeholder={t(copy.placeholder)} className={cn(FIELD, "min-w-0 flex-1 basis-48 font-mono")} />
-          <button type="submit" disabled={busy} className={BUTTON}>
+          <button type="submit" disabled={busy || credential.sandboxOff} className={BUTTON}>
             {busy && <Loader2 size={13} className="animate-spin" />}{t(credential.state === "missing" ? copy.save : copy.replace)}
           </button>
           {credential.state !== "missing" && <button type="button" disabled={busy} onClick={() => setConfirming("credential")} className={BUTTON}>{t(copy.remove)}</button>}

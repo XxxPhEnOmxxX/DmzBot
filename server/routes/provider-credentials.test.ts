@@ -38,7 +38,7 @@ afterEach(async () => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-async function serve(auth: RequestAuth = ownerTestSession()) {
+async function serve(auth: RequestAuth = ownerTestSession(), sandbox?: { boxed(): boolean; loginFile(driver: string): string | undefined }) {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-provider-routes-"));
   dirs.push(dataDir);
   const credentials = createProviderCredentialStore(dataDir);
@@ -72,7 +72,7 @@ async function serve(auth: RequestAuth = ownerTestSession()) {
     activeGroupTurnForBot: () => null,
     visibleFor: () => ({ bot: () => true, thread: () => true }),
     providerCredentials: {
-      store: credentials, port: 8799,
+      store: credentials, port: 8799, ...(sandbox ? { sandbox } : {}),
       record: (entry: AuditEntry) => { audit.push(entry); },
       resolve: async (host: string) => (ADDRESSES[host] ? [{ address: ADDRESSES[host]!, family: 4 }] : []),
     },
@@ -309,5 +309,26 @@ describe("who may", () => {
     expect(row).not.toHaveProperty("declaration");
     expect(audit).toEqual([]);
     expect(everything()).not.toContain(SECRET);
+  });
+});
+
+describe("a Claude token on a server whose sandbox is off, or that keeps a sign-in file", () => {
+  it("is not saved with the sandbox off, where its turns would fail, and says why", async () => {
+    const { save, listed, credentials } = await serve(ownerTestSession(), { boxed: () => false, loginFile: () => undefined });
+    const refused = await save("claude");
+    expect([refused.status, refused.body.errorKey]).toEqual([409, "serverError.provider.tokenNeedsSandbox"]);
+    expect((await listed("claude")).credential).toEqual({ state: "missing", sandboxOff: true });
+    expect(credentials.state("claude", CLAUDE_TOKEN_DESTINATION)).toBe("missing");
+    // A declared provider's key is another path: it is saved as before.
+    expect((await serve(ownerTestSession(), { boxed: () => false, loginFile: () => undefined }).then(async (other) => { await other.declare("acme"); return other.save("acme"); })).body).toEqual({ state: "configured" });
+  });
+
+  it("names the sign-in file before and after the token is saved", async () => {
+    const path = "~/.claude/.credentials.json";
+    const { save, listed } = await serve(ownerTestSession(), { boxed: () => true, loginFile: (driver) => (driver === "claudeAgent" ? path : undefined) });
+    expect((await listed("claude")).credential).toEqual({ state: "missing", loginFile: path });
+    expect((await save("claude")).status).toBe(200);
+    expect((await listed("claude")).credential).toEqual({ state: "configured", loginFile: path });
+    expect((await listed("qwen")).credential).toEqual({ state: "missing" });
   });
 });

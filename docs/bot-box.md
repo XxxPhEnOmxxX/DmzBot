@@ -232,9 +232,8 @@ planted there: Codex's account and catalog reads name OpenAI's provider (a plant
 `DMZ_CLAUDE_INHERIT_USER_CONFIG` says (a call that loads the person's settings runs their `apiKeyHelper` and hooks).
 `server/drivers/planted-home-config.test.ts`, with `DMZ_REAL_ENGINE_CHECKS=1`, runs the real CLIs against a planted HOME.
 
-- The engine's own subscription login is in its box, because the engine runs there and refreshes it; any program the
-  bot runs in that box can read it. API keys stay in the environment until the credential broker (T0b) replaces them
-  with per-turn tokens.
+- A subscription only the engine's own program renews would put its login file in the box, where any program the bot
+  runs can read it: with the box on, such an AI is refused (see "Which AIs run in the box"), not run that way.
 - Sign-in masks are fixed when a box starts. A sign-in file made after that (an engine signed in for the first time), or
   one a process outside any box replaces by renaming a new file over it, is readable in a box that was already running
   until that box's process ends. Engines whose sign-in is not in `ENGINE_FOLDERS` keep theirs in HOME, readable from
@@ -246,6 +245,25 @@ planted there: Codex's account and catalog reads name OpenAI's provider (a plant
 - On a Team Cloud each Chrome of the bots' browsers runs in a box of its own (`BotBox.browserBox`, written into the
   launcher agent-browser runs; the agent-browser daemon is not boxed, and on a My
   Cloud no browser is.
+
+## Which AIs run in the box
+
+With the box on, a bot's process never holds a provider's key or a subscription's sign-in: only the broker's token
+(2026-12-14-27, ADR 0024).
+
+- **Claude by subscription:** someone with `providers.manage` pastes the token of `claude setup-token` in Settings →
+  AI → Providers. With the box off the token is not taken, because Claude turns fail with one saved.
+- **ChatGPT plan:** the server does the sign-in and renews it. From another computer, the person approves in their own
+  browser and pastes the address it returns to (ADR 0017).
+- **A key with an address** (Codex, Qwen, Hermes, Kimi, a declared engine, an internal model): the provider is declared
+  on the instance and the key saved there; the broker sends it only to the declared address.
+- **Refused, and listed with the reason before anyone tries:** a sign-in only the program renews, an engine whose key
+  cannot go through the broker (DeepSeek's own program, Grok Build), an engine with no declaration, and an AI whose
+  sign-in file is in the server's `HOME`. That last one names the file (`~/.claude/.credentials.json`,
+  `~/.codex/auth.json`); removing or renaming it is enough, with no restart. An AI reached by API is not affected.
+
+`server/provider-broker-boxed.e2e.test.ts`, `server/provider-refused.e2e.test.ts` and
+`server/bot-box-mandatory.e2e.test.ts` hold this with fake engines.
 
 ## The credential broker
 

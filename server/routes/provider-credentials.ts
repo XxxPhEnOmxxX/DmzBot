@@ -25,6 +25,8 @@ export interface ProviderCredentialDeps {
   port: number;
   /** How an internal address' name is looked up. */
   resolve(host: string): Promise<ReadonlyArray<{ address: string }>>;
+  /** Whether bots run inside the sandbox, and the sign-in file there that would stop one. */
+  sandbox?: { boxed(): boolean; loginFile(driver: string): string | undefined };
   /** Told of a key saved or removed, of a destination declared with no key lost, and of an instance removed. */
   refusals?: { credentialChanged(instanceId: string): void; declared(instanceId: string): void; forgotten(instanceId: string): void };
 }
@@ -49,13 +51,17 @@ const ROUTE = /^\/api\/instances\/([\w.-]+)\/(declaration|credential)$/;
 
 /** Each instance that takes a declaration, with it and the state of its key. Only for who manages providers: the member's
  * list drops both (instances.ts memberInstances). */
-export function withProviderCredentials(described: unknown, configs: InstanceConfigMap, store: ProviderCredentialStore): unknown {
+export function withProviderCredentials(described: unknown, configs: InstanceConfigMap, store: ProviderCredentialStore, sandbox?: ProviderCredentialDeps["sandbox"]): unknown {
   if (!Array.isArray(described)) return described;
   return described.map((instance: Record<string, unknown>) => {
     const id = String(instance.instanceId), declared = declaredProvider(configs[id]);
     if (!declared) {
       const held = configs[id] && takesClaudeToken(configs[id]);
-      return held ? { ...instance, credential: { state: store.state(id, CLAUDE_TOKEN_DESTINATION) } satisfies ProviderCredentialStatus } : instance;
+      if (!held) return instance;
+      const off = sandbox && !sandbox.boxed();
+      const loginFile = off ? undefined : sandbox?.loginFile(configs[id]!.driver);
+      const credential: ProviderCredentialStatus = { state: store.state(id, CLAUDE_TOKEN_DESTINATION), ...(off ? { sandboxOff: true } : {}), ...(loginFile ? { loginFile } : {}) };
+      return { ...instance, credential };
     }
     const credential: ProviderCredentialStatus = { state: store.state(id, declared.declaration) };
     return { ...instance, credential, ...(declared.declaration ? { declaration: declared.declaration } : {}) };
@@ -125,6 +131,7 @@ export async function providerCredentialRoute(ctx: RouteContext, deps: ProviderC
     }
     const parsed = credentialBody.safeParse(body);
     if (!parsed.success) return json(res, 400, { error: "Enter the key on one line, without spaces." });
+    if (token && deps.sandbox && !deps.sandbox.boxed()) return json(res, 409, userError("serverError.provider.tokenNeedsSandbox"));
     const destination = token ? CLAUDE_TOKEN_DESTINATION : declared!.declaration;
     if (!destination) return json(res, 409, { error: "Declare the provider's address before saving its key." });
     deps.store.set(instanceId, parsed.data.secret, destination);
