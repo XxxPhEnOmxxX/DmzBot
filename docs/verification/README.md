@@ -141,7 +141,7 @@ Use only mapped, tested commands:
 - [Per-bot tool selection and local-model checks](tool-selection.md)
 - [OpenCode model variants through ACP](opencode-variants.md)
 - [Bot setup, model scope, and file continuity](bot-continuity.md)
-- [Reviewed team setup and scoped deletion](team-setup.md)
+- [Team setup and scoped bot deletion](team-setup.md)
 - [DmzBot, everyone's helper](dmzbot.md)
 - [Profile proposal and credential-card lifecycle](proposal-cards.md)
 - [Full Access without duplicate approvals](full-access.md)
