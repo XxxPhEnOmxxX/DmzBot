@@ -37,7 +37,7 @@ export function approvalModeForOrigin(mode: ApprovalMode, origin: { peerInitiate
 /** Custom is a provider config of its own and is never compared. */
 const LEVEL_RANK: Partial<Record<ApprovalMode, number>> = { ask: 0, edits: 1, auto: 2, full: 3 };
 
-/** A Chief of Staff's level flows down: only a Chief's, only from the conversation it delegates from, only upward, and capped
+/** A lead bot's level flows down: only a lead's, only from the conversation it delegates from, only upward, and capped
  * at what the teammate's engine implements. A bot never raises itself this way; null keeps the teammate's own. */
 export function delegatedApprovalMode(input: {
   senderIsChief: boolean;
@@ -47,7 +47,7 @@ export function delegatedApprovalMode(input: {
   recipientDriverKind: string | undefined;
 }): ApprovalMode | null {
   if (!input.senderIsChief || input.sameBot) return null;
-  // A Chief's Custom reads as Approve for me for a teammate, like any peer-started Custom turn.
+  // A lead's Custom reads as Approve for me for a teammate, like any peer-started Custom turn.
   const sender = LEVEL_RANK[approvalModeForOrigin(input.senderMode, { peerInitiated: true })] ?? 0;
   const own = LEVEL_RANK[input.recipientMode];
   if (own === undefined) return null;

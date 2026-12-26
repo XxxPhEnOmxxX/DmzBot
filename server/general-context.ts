@@ -83,7 +83,7 @@ export function generalContextPrompt(): string {
   );
 }
 
-/** The department wall's rule for this bot. Unlike the directory below it is part of what an engine process is keyed on,
+/** The group wall's rule for this bot. Unlike the directory below it is part of what an engine process is keyed on,
  * so a warm process never keeps a rule the team has since changed. */
 export const reachRulePrompt = (rule: string): string => (rule ? `\n\n${rule}` : "");
 

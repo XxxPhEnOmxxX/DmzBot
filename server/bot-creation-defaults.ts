@@ -1,8 +1,8 @@
 import type { DepartmentBotDefaults } from "../shared/departments.ts";
 import type { BotDefaultsProfile, NewBotDefaults } from "./new-bot-defaults.ts";
 
-/** Combines workspace new-bot defaults with a department's own defaults.
- * Department defaults override workspace defaults for modelSelection, approvalMode, mcpServers, and soul.
+/** Combines workspace new-bot defaults with a group's own defaults.
+ * Group defaults override workspace defaults for modelSelection, approvalMode, mcpServers, and soul.
  * Explicit fields sent in the POST /api/bots request body (or body.settings) still override both via resolveBotCreationDefaults. */
 export function mergeBotCreationDefaults(
   orgDefaults: NewBotDefaults | undefined,

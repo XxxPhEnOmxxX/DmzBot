@@ -172,7 +172,7 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
     return group && !group.dm ? { name: group.name, group, origin: (messageId) => ({ botId: group.id, threadId, groupId: group.id, ...(messageId ? { messageId } : {}) }) } : null;
   }
 
-  /** Whom each room line that tagged a teammate or a department reached, until the room says which bots it woke. */
+  /** Whom each room line that tagged a teammate or a group reached, until the room says which bots it woke. */
   const reaching = new Map<string, { people: string[]; unseen: string[] }>();
   const REACHING_MAX = 200;
 
@@ -240,7 +240,7 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
   }
 
 
-  /** The room chose who answers a person's line: it carries whom it reached, when it tagged a teammate or a department. */
+  /** The room chose who answers a person's line: it carries whom it reached, when it tagged a teammate or a group. */
   function noteReach(threadId: string, messageId: string, bots: readonly { name: string }[]): void {
     const said = reaching.get(messageId);
     if (!said) return;

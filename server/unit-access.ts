@@ -1,5 +1,5 @@
 // What a bot's group gives each person (ADR 0014, item 2; 2026-12-13-11 F4): its people get the group's default level,
-// and its responsibles, those above included, edit. Read at check time like a department's list (unit-audience.ts,
+// and its responsibles, those above included, edit. Read at check time like a group's list (unit-audience.ts,
 // which adds this to its own), so a person who joins or leaves gains or loses the bot at once.
 // Security invariant: nobody here comes from a permission. `bots.manage` alone reads no conversation (ADR 0011), and a
 // person's own DmzBot is in no group.

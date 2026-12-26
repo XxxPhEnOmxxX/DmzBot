@@ -262,7 +262,7 @@ function libraryRoles(team: ParsedShareableTeam): LibraryRole[] {
   return pkg.agents.map((agent) => role(agent, agent.key === pkg.team?.leader));
 }
 
-/** Each ready-made team's name, one line and roles: enough for a Chief to create the team itself, one specialist at a
+/** Each ready-made team's name, one line and roles: enough for a lead to create the team itself, one specialist at a
  * time. A team whose file cannot be read keeps its name and summary with no roles. */
 export async function libraryTeamRoles(fetcher: Fetcher = fetch, source: TeamLibrarySource | null = TEAM_LIBRARY_SOURCE): Promise<LibraryTeamRoles[]> {
   if (!source) return [];

@@ -46,7 +46,7 @@ export interface UsageRow {
   /** Whether this turn ran under a flat subscription or metered billing when booked. */
   billing?: UsageBilling;
   trigger: UsageTrigger;
-  /** The bot's group when the row was booked, in place of the department. */
+  /** The bot's group when the row was booked, in place of the group. */
   unit?: string;
   unitName?: string;
   /** Trace fields, on rows booked since traces were recorded: older rows have none and show as untimed. */

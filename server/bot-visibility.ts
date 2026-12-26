@@ -215,15 +215,15 @@ export interface VisibilityGroup {
   audienceFloor?: unknown;
 }
 
-/** What a department's people list gives (unit-audience.ts): read at check time, never stored on a bot. */
+/** What a group's people list gives (unit-audience.ts): read at check time, never stored on a bot. */
 export interface UnitRule {
-  /** Who sees the bot: its own sharing widened by its department's people. */
+  /** Who sees the bot: its own sharing widened by its group's people. */
   audience(bot: VisibilityBot): BotVisibility;
-  /** What the bot's department gives this address: none, chat, or edit for a Lead. */
+  /** What the bot's group gives this address: none, chat, or edit for a Lead. */
   level(bot: VisibilityBot, email: string | undefined, person?: string): BotAccessLevel;
-  /** Whether the bot's department gives it to anyone but whoever looks after it. */
+  /** Whether the bot's group gives it to anyone but whoever looks after it. */
   shares(bot: VisibilityBot): boolean;
-  /** Whether individual people outside the bot's department were also added to it. */
+  /** Whether individual people outside the bot's group were also added to it. */
   extraPeople?(bot: VisibilityBot): boolean;
 }
 
@@ -293,7 +293,7 @@ export class VisibleSet {
     return this.viewer.kind === "member" && respondsForBot(this.viewer.person, id);
   }
 
-  /** What the bot's own sharing and its department give the person, whatever they manage. */
+  /** What the bot's own sharing and its group give the person, whatever they manage. */
   private sharedLevel(bot: VisibilityBot, who: { person?: string; email?: string }): BotAccessLevel {
     return higherLevel(memberLevel(bot, who), this.department?.level(bot, who.email, who.person) ?? "none");
   }
@@ -308,13 +308,13 @@ export class VisibleSet {
     return level === "chat" || level === "edit";
   }
 
-  /** The bot's department has people who see it: its shared chats are read by them. */
+  /** The bot's group has people who see it: its shared chats are read by them. */
   departmentShared(id: string): boolean {
     const bot = this.bots.get(id);
     return Boolean(bot && this.department?.shares(bot));
   }
 
-  /** Besides its department, individual people outside that department were also added to the bot. */
+  /** Besides its group, individual people outside that group were also added to the bot. */
   departmentPlusPeople(id: string): boolean {
     const bot = this.bots.get(id);
     return Boolean(bot && this.department?.extraPeople?.(bot));
@@ -367,7 +367,7 @@ export class VisibleSet {
     const memberMatch = members.every((member) => this.reads(member));
     // "Everyone" with no bot everyone sees is a room for people alone; any other room without a bot it knows stays hidden.
     if (members.length === 0 ? group.defaultKind !== "team" || group.memberIds.length > 0 : !memberMatch) return false;
-    // A department's own group is its people's: they see every bot in it, whatever the room's older floor says.
+    // A group's own group is its people's: they see every bot in it, whatever the room's older floor says.
     return viewerSees(this.viewer, group.audienceFloor);
   }
 
@@ -679,7 +679,7 @@ export function memberGroup<T extends object>(group: T): T {
   return rest as T;
 }
 
-/** A room as this viewer receives it: a member's without its floor, and a Chief it lacks named only to who sees that bot. */
+/** A room as this viewer receives it: a member's without its floor, and a lead it lacks named only to who sees that bot. */
 export function roomForViewer<T extends object>(group: T, visible: Pick<VisibleSet, "member" | "bot">): T {
   const room = visible.member ? memberGroup(group) : group;
   const absent = (room as { chiefAbsent?: { botId: string } | null }).chiefAbsent;

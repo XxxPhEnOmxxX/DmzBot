@@ -97,7 +97,7 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
   const { store, cfg } = deps;
   const mode = () => shareLearnedSkillsMode(cfg);
 
-  /** The department a bot is in can change while a turn holds an older record. */
+  /** The group a bot is in can change while a turn holds an older record. */
   const liveBot = (bot: BotRecord): BotRecord => store.bot(bot.id) ?? bot;
   /** The bot's own skills, and its library skills while the library is on; an imported skill of the same name yields. */
   const ownSkills = (bot: BotRecord, view: SkillViewContext = {}) =>

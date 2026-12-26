@@ -16,10 +16,10 @@ type Placed = Pick<OwnedBot, "createdBy" | "reportsTo" | "defaultBot"> & { visib
 
 const GRANTS = ["composio", "connectorTools", "connectorScopes", "mcpServers"] as const;
 
-/** The connected apps a bot a Chief creates starts with: a copy of the Chief's own grants and levels, never more.
- * Security: only a bot with the Chief's owner and exactly the Chief's audience (its department's people counted,
+/** The connected apps a bot a lead creates starts with: a copy of the lead's own grants and levels, never more.
+ * Security: only a bot with the lead's owner and exactly the lead's audience (its group's people counted,
  * unit-audience.ts) gets them, so nobody reaches an app
- * through it that they could not reach through the Chief; any other starts with connected apps and MCP servers off.
+ * through it that they could not reach through the lead; any other starts with connected apps and MCP servers off.
  * On a Team Cloud a grant names an app, never a connection: whose connection a turn uses stays the relay's call. */
 export function appsFromCreator(creator: AppGrants & Placed, created: Placed): AppGrants {
   if (botOwner(creator) !== botOwner(created) || !sameAudience(audienceOf(creator), audienceOf(created))) {

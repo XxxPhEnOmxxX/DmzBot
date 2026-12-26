@@ -145,7 +145,7 @@ export function createSkillBurgerRuns(deps: {
         const run = scriptRuns.take(parsed.data.run, turn.botId);
         if (!run) return json(res, 404, { error: "That run can't be resumed: it finished, was resumed already, or is more than a day old." });
         // The bot must still have the skill, by the same lookup a new run uses: one taken from it meanwhile (unassigned,
-        // switched off, or no longer given to its department) ends the run. A skill that is only broken for now keeps it
+        // switched off, or no longer given to its group) ends the run. A skill that is only broken for now keeps it
         // waiting, so the run goes on once its script is fixed.
         let still: ReturnType<ScriptLookup>;
         try {

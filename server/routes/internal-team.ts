@@ -15,7 +15,7 @@ interface CatalogInstance {
 
 const NOT_TEAM_LEAD = "Only a group's coordinator or DmzBot may plan team setup";
 
-/** Only dispatch inside the internal capability gate. What a Chief of Staff reads before it changes its team. */
+/** Only dispatch inside the internal capability gate. What a lead bot reads before it changes its team. */
 export function createInternalTeamRoutes(deps: {
   /** The calling bot as stored now; read again after every wait. */
   bot(): BotRecord | null;
@@ -56,7 +56,7 @@ export function createInternalTeamRoutes(deps: {
           : { id: bot.id, restricted: true }),
       instances: instances.map((instance) => ({ instanceId: instance.instanceId, driverKind: instance.driverKind, displayName: instance.displayName,
         state: instance.snapshot.state, models: instance.models, effortLevels: instance.capabilities?.effortLevels ?? [] })),
-      scope: "Bot model defaults apply to groups and new threads; existing threads retain their models. Requested team setup applies immediately, and the person can undo it. A restricted bot is seen by fewer people than this Chief, so its name, title and model are not listed, and a change to it always waits for the person's approval.",
+      scope: "Bot model defaults apply to groups and new threads; existing threads retain their models. Requested team setup applies immediately, and the person can undo it. A restricted bot is seen by fewer people than this lead, so its name, title and model are not listed, and a change to it always waits for the person's approval.",
     });
   };
 }

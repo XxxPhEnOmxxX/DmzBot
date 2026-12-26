@@ -879,7 +879,7 @@ const TEAM_ONLY_TOOL_NAMES = new Set([
   "create_bot", "list_team_setup", "list_team_library", "propose_team_setup", "propose_bot_deletion", "manage_room", "retry_thread",
 ]);
 /** What a coordinator is not shown where its engine sends every tool whole (about 3,300 bytes a turn): it then manages
- * rooms on screen and creates bots through propose_team_setup. Emptied, it is shown a Chief's whole set everywhere. */
+ * rooms on screen and creates bots through propose_team_setup. Emptied, it is shown a lead's whole set everywhere. */
 const COORDINATOR_UNDEFERRED_OMITS = new Set(["create_bot", "list_team_library", "manage_room"]);
 const TEAM_TARGET_TOOL_NAMES = new Set(["propose_profile", "propose_model", "reset_cloud_computer"]);
 const TEAM_TARGET_FIELDS = new Set(["for_bot_id", "browserProfile"]);
@@ -929,7 +929,7 @@ function catalogTools(profile: CatalogProfile) {
   const VOICE_READY_TOOLS = SHAREABLE_TOOLS.filter((tool) => tool.name === "send_voice_note" ? profile.voiceNotes : !SPEECH_TOOL_NAMES.has(tool.name) || profile.speech === true);
   const RESEARCH_READY_TOOLS = VOICE_READY_TOOLS.filter((tool) => !RESEARCH_TOOL_NAMES.has(tool.name) ||
     (profile.xResearch === true && (profile.research === true || X_TOOL_NAMES.has(tool.name))));
-  /** skill_manage without the teammates action: for every bot but a Chief, and for a Chief where the server turned it off. */
+  /** skill_manage without the teammates action: for every bot but a lead, and for a lead where the server turned it off. */
   const withoutTeammates = (tool: (typeof RESEARCH_READY_TOOLS)[number]) => {
     if (tool.name !== "skill_manage") return tool;
     const properties = Object.fromEntries(Object.entries(tool.inputSchema.properties).filter(([key]) => key !== "changes")

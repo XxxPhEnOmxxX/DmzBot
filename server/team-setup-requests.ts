@@ -20,7 +20,7 @@ import type { TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupGr
 const FIELD_LABELS: Record<string, string> = { name: "Name", title: "Title", description: "Description", cwd: "Working folder" };
 const modelSelectionText = (selection: ModelSelection) =>
   `${selection.instanceId}/${selection.model}${selection.variant ? ` (variant ${selection.variant})` : " (no variant)"}${selection.effort ? ` (effort ${selection.effort})` : ""}`;
-/** One setup may edit a whole department at once (a model switch, an added rule), but each new bot still needs a close review. */
+/** One setup may edit a whole group at once (a model switch, an added rule), but each new bot still needs a close review. */
 const MAX_SETUP_BOTS = 40;
 const MAX_NEW_BOTS = 8;
 const fieldsSchema = z.object({
@@ -145,7 +145,7 @@ export class TeamSetupRequestService {
     return lead;
   }
 
-  /** A Chief's rule over `target`, and for a group's coordinator its branch (unit-lead.ts). */
+  /** A lead's rule over `target`, and for a group's coordinator its branch (unit-lead.ts). */
   private may(lead: BotRecord, target: BotRecord, over: typeof manages = manages): boolean {
     return over(lead, target, (from, to) => this.options.hasAuthority(from, to));
   }
@@ -180,7 +180,7 @@ export class TeamSetupRequestService {
       result.modelSelection = selection;
     }
     if (mcpServers !== undefined) {
-      if (!current) throw new TeamSetupError("MCP servers can only be chosen for an existing bot; a new bot starts with the Chief's apps");
+      if (!current) throw new TeamSetupError("MCP servers can only be chosen for an existing bot; a new bot starts with the lead's apps");
       const names = [...new Set(mcpServers)];
       for (const name of names) {
         const problem = mcpServerNameError(name) ?? this.options.mcpServerProblem?.(name, current.id) ?? null;
@@ -198,7 +198,7 @@ export class TeamSetupRequestService {
     if (!this.options.ownsThread(request.botId, request.threadId)) throw new TeamSetupError("The requesting conversation no longer exists", 409);
     if (immediate && !this.grant(request)) throw new TeamSetupError("This conversation can no longer apply team setup on its own; ask the owner", 409);
     if (confirming && !immediate && !this.options.store.messagesFor(request.threadId).some((message) => message.card?.requestId === request.requestId && !message.card.answered && !message.card.dismissed)) throw new TeamSetupError("This setup card is no longer pending", 409);
-    if (confirming && teamSetupRevision(lead, this.requesterScope(request)) !== request.requesterRevision) throw new TeamSetupError("The Chief's settings changed. This setup was cancelled; review a new proposal.", 409);
+    if (confirming && teamSetupRevision(lead, this.requesterScope(request)) !== request.requesterRevision) throw new TeamSetupError("The lead's settings changed. This setup was cancelled; review a new proposal.", 409);
     const targets = new Set<string>();
     const projected = this.options.store.bots.map((bot) => ({ id: bot.id, name: bot.name, unitId: bot.unitId, hidden: bot.hidden, createdBy: bot.createdBy, reportsTo: bot.reportsTo }));
     for (const operation of request.operations) {
@@ -209,7 +209,7 @@ export class TeamSetupRequestService {
         if (target) throw new TeamSetupError("A proposed bot already exists. Review a new proposal.", 409);
         if (!operation.fields.name?.trim() || !operation.fields.title?.trim() || !operation.fields.soul?.trim() || !operation.fields.modelSelection) throw new TeamSetupError("Each new bot needs a name, title, soul instructions, and exact model selection");
       } else {
-        if (!target || target.hidden) throw new TeamSetupError("A target bot is outside this Chief's authorized team", 403);
+        if (!target || target.hidden) throw new TeamSetupError("A target bot is outside this lead's authorized team", 403);
         if (!this.may(lead, target, managesSetup)) throw this.outside(lead, target);
         if (teamSetupRevision(target, operation.fields) !== operation.expectedRevision) throw new TeamSetupError(`@${target.name} changed. This setup was cancelled; review a new proposal.`, 409);
         const sourceThreadId = immediate && target.id === lead.id ? request.threadId : undefined;
@@ -217,7 +217,7 @@ export class TeamSetupRequestService {
       }
       const fields = this.fields(operation.fields, target ?? undefined);
       if (confirming && target) this.options.validateChange?.(target, fields);
-      // A coordinator that is no Chief puts a new bot in its own group (ADR 0033).
+      // A coordinator that is no lead puts a new bot in its own group (ADR 0033).
       if (!teamPowers(lead) && !target && request.group?.unitId !== lead.unitId) throw new TeamSetupError("A new bot goes in your group.", 403);
       const next = { id: operation.botId, name: fields.name ?? target!.name, unitId: target ? target.unitId : request.group?.unitId, hidden: false,
         createdBy: target ? target.createdBy : botOwner(lead) ?? undefined, reportsTo: target?.reportsTo };
@@ -260,7 +260,7 @@ export class TeamSetupRequestService {
       if (soulAppend !== undefined) {
         if (operation.action === "create") throw new TeamSetupError("soulAppend only adds to an existing bot's instructions; give a new bot its full soul");
         if (requested.soul !== undefined) throw new TeamSetupError("Use either soul or soulAppend for a bot, not both");
-        // A bot this Chief may not change is never read here; validate() refuses it.
+        // A bot this lead may not change is never read here; validate() refuses it.
         if (target && !target.hidden && this.may(lead, target)) {
           // Re-saving runs the whole text through redaction; never let an added rule rewrite what the bot already had.
           // Check the joined text: an added rule can complete a pattern that starts in the existing instructions.
@@ -360,7 +360,7 @@ export class TeamSetupRequestService {
       }
       lines.push(touchesMcp(request) ? "Other execution permissions are unchanged." : "Existing execution permissions are unchanged.");
     }
-    if (!immediate) lines.push("After this decision the Chief continues once with the result.");
+    if (!immediate) lines.push("After this decision the lead continues once with the result.");
     const title = request.deletion ? `Delete @${request.deletion.name}?`
       : `Apply setup for ${request.operations.length} ${request.operations.length === 1 ? "bot" : "bots"}?`;
     const detail = lines.join("\n");

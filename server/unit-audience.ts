@@ -1,5 +1,5 @@
 // Who a bot is seen by beside its own sharing: the people of its group (unit-access.ts), read at check time, never
-// written onto the bot. A department's saved people list gives nothing.
+// written onto the bot. A group's saved people list gives nothing.
 // Security invariant: bots reach each other, and share a room, only with the same audience. The audience that rule
 // compares is audienceOf here (the bot's own sharing widened by its group's people), so a group person never reads,
 // through a bot they see, the words of a bot they cannot.
@@ -19,7 +19,7 @@ export function unitLevel(bot: UnitAudienceBot, email: string | undefined, perso
   return higherLevel((who && people.get(who)) || "none", (person && people.get(person)) || "none");
 }
 
-/** Who may open a department's own group, or change its people and brief: whoever manages bots.
+/** Who may open a group's own group, or change its people and brief: whoever manages bots.
  * Security: the routes this guards are client-scoped (request-auth.ts), so this is their only gate. */
 export function mayManageUnit(auth: RequestAuth, _section?: string): boolean {
   return auth.kind === "session" && may(auth, "bots.manage");

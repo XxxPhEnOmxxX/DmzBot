@@ -28,7 +28,7 @@ export interface Requester {
   threadId?: string;
   /** The routine run or the external runtime's own reference. */
   runId?: string;
-  /** The requester is a Chief of Staff conversation: its level may flow down. */
+  /** The requester is a lead bot conversation: its level may flow down. */
   chief?: boolean;
 }
 
@@ -238,7 +238,7 @@ export interface EnqueueRequest {
   brief: string;
   doneWhen?: string;
   rework?: boolean;
-  /** The requester's own level and, for a Chief lineage, the Chief
+  /** The requester's own level and, for a lead lineage, the lead
    * conversation's level, as the harness knows them. */
   levels: { own: Level; chief?: Level };
   /** The assignee's engine, for the level cap. */
