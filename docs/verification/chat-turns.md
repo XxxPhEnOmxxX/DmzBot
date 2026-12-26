@@ -205,17 +205,17 @@ pnpm exec vitest run server/comms.test.ts server/thread-capacity-api.test.ts -t 
 The approval fixtures use the isolated launcher and per-model fake-engine
 gates. A peer waits on a real approval-broker card. A card holds only its own
 thread: fresh coordinated work waits only while the card's thread holds the
-peer's last free slot, and then the Chief's conversation says once, in a
+peer's last free slot, and then the lead bot's conversation says once, in a
 notice that never reads as running, whose card it waits behind and where, as
-does the Chief's prompt. With a slot free, the work starts beside the open
+does its prompt. With a slot free, the work starts beside the open
 card. Approving the card lets its own turn go on, and one attributed result
-returns to the Chief without another user prompt. The approval cases follow a
-teammate's cards through the broker's own course: the Chief's chip says
+returns to the lead bot without another user prompt. The approval cases follow a
+teammate's cards through the broker's own course: the lead bot's chip says
 denied, or that nobody answered and the step did not run, never "got your
 approval". The fixture fires the broker's fifteen-minute deadline through a
 marker file (`server/testing/approval-clock-hooks.mjs`, loaded only when
 `DMZ_TEST_APPROVAL_CLOCK=1` reaches the isolated launcher). The result a
-Chief's coordination, a routine run's hand-off and a room's coordinator each
+lead bot's coordination, a routine run's hand-off and a room's coordinator each
 read then leads with the action that did not run; a failed teammate turn
 carries it after its failure, and an action the model asked again and was
 allowed is not named. Exact control commands, waits, transcripts and the
