@@ -113,12 +113,12 @@ If an older server creates the conversation without recording the ID, the CLI
 stops before sending. Retry with the printed `--task ID` and the same `--send-id`.
 
 BOTS is one or more bot names or ids, `--team NAME`, or `--all`. `--team` takes a group's bots, those of the groups
-below included. A script token does not see groups, so it names the bots or uses `--all`. The commands
-that delete or stop many things (`bots delete`, `threads clear`, `threads
-delete`, `stop --all`) first print exactly what they would touch, then ask. A
-script passes `--yes` instead (without it they exit 2), and `--dry-run` only
-prints the list. They need a named server: the one you signed in to, or
-`--url`/`--port`. There is no flag that skips a permission or an approval.
+below included. The commands that delete or stop many things (`bots delete`,
+`threads clear`, `threads delete`, `stop --all`) first print exactly what they
+would touch, then ask. A script passes `--yes` instead (without it they exit 2),
+and `--dry-run` only prints the list. They need a named server: the one you
+signed in to, or `--url`/`--port`. There is no flag that skips a permission or
+an approval.
 
 ```text
 $ dmzbot bots delete --team QA --dry-run
