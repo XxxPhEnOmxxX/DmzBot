@@ -70,10 +70,6 @@ it("discovers custom ACP models and preserves independent bot and thread choices
     ]));
     expect(receipts().filter((entry) => entry.method === "session/prompt")).toHaveLength(0);
     evidence.push({ discoveredModels: engine.models, capabilities: engine.capabilities });
-    const starters = (await api("GET", "/api/bots")).bots;
-    for (const starter of starters.filter((bot: any) => bot.defaultBot)) {
-      await api("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false });
-    }
     const a = (await control("new-bot", "--name", "Custom model A")).bot;
     const b = (await control("new-bot", "--name", "Custom model B")).bot;
     const threadA: string = a.activeTaskId ?? a.threadId;

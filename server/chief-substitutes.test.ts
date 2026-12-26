@@ -6,6 +6,7 @@ import { chiefTidies } from "./chief-of-staff.ts";
 import { defaultResponderFor, teamWideBots } from "./default-groups.ts";
 import { selectGroupGoalCoordinator } from "./group-goal-run.ts";
 import { memberBot } from "./bot-visibility.ts";
+import { createTeammatePrompts } from "./host/teammate-prompts.ts";
 import { proactiveOwner, readServerOwnerWith } from "./host/proactive-owner.ts";
 import { createBotPackageExport } from "./package-export.ts";
 import { configureUnitAccess } from "./unit-access.ts";
@@ -167,5 +168,24 @@ describe("setting up a bot of the branch that other people are shown", () => {
     }
     // A bot that coordinates nothing gets none of this.
     expect(managesSetup(clerk, { ...field, ...shown }, rule)).toBe(false);
+  });
+});
+
+describe("answering for the person what a teammate waits on", () => {
+  const listed = (who: ReturnType<typeof bot>) => {
+    const bots = [lead, clerk, field, ops, loose];
+    let managed: string[] = [];
+    const prompts = createTeammatePrompts({
+      store: { bots, bot: () => undefined } as never, outstandingDirect: () => [], openPersonCard: () => undefined, queuedStatus: () => "",
+      isUnattended: () => false, fullAccess: () => false, startedOutside: () => false, confined: () => false,
+      asksActingPerson: () => () => true, readableFrom: () => () => true,
+      waitingForPerson: (_chief, teammates) => { managed = teammates.map((one) => one.id); return []; },
+    });
+    return { acts: prompts.actsForPerson(who as never, "t"), note: prompts.questions(who as never, "t"), managed };
+  };
+
+  it("is the coordinator's over its branch, and nobody's who leads nothing", () => {
+    expect(listed(lead)).toEqual({ acts: true, note: "", managed: ["clerk", "field"] });
+    expect(listed(clerk)).toEqual({ acts: false, note: "", managed: [] });
   });
 });

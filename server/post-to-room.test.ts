@@ -57,9 +57,14 @@ const bot = async (name: string, section: string, instanceId = "claude") => {
   const { bot: made } = await ok("POST", "/api/bots", { name, section, modelSelection: { instanceId, model: "claude-sonnet-5" } });
   return { id: made.id as string, threadId: made.threadId as string };
 };
-const coordinator = async (name: string, section: string, managedSections: string[]) => {
+/** A bot that coordinates a new group, holding itself and the bots given. */
+const coordinator = async (name: string, section: string, members: Array<{ id: string }>) => {
   const made = await bot(name, section);
-  await ok("PATCH", `/api/bots/${made.id}`, { chiefOfStaff: true, managedSections, acknowledgePeerScope: true });
+  const unit = (await ok("POST", "/api/org/units", { name })).unit.id as string;
+  const me = (await ok("GET", "/api/identity/me")).person.id as string;
+  await ok("PUT", `/api/org/units/${unit}/people/${me}`, { role: "responsible" });
+  for (const one of [made, ...members]) await ok("PUT", `/api/bots/${one.id}/unit`, { unitId: unit });
+  await ok("PUT", `/api/org/units/${unit}/coordinator`, { botId: made.id });
   return made;
 };
 /** A bot, and the room it speaks from, where the person has written so a turn there has someone behind it. */
@@ -191,11 +196,11 @@ it("refuses a thread the sender has no claim on, and writes nothing into either 
   expect(await messagesOf(apart.threadId)).toHaveLength(0);
 }, hostTimeout(60_000));
 
-it("posts into a room whose members are in other departments, with or without a Chief that manages them", async () => {
+it("posts into a room whose members are in other departments, with or without a coordinator over them", async () => {
   const inside = await poster("Section Inside", "Section A");
   const outside = await bot("Section Outside", "Section B");
-  await bot("Finance Bot", "Finance");
-  const unmanaging = await coordinator("Finance Chief", "Coordinators", ["Finance"]);
+  const finance = await bot("Finance Bot", "Finance");
+  const unmanaging = await coordinator("Finance Chief", "Coordinators", [finance]);
   const mixed = await room("Cross section", [inside.id, outside.id, unmanaging.id]);
 
   const posted = await post(inside, mixed.id, "hello other section");
@@ -205,7 +210,7 @@ it("posts into a room whose members are in other departments, with or without a 
 
 it.each(["Coordinators", ""])("allows a section bot to post to and list a room holding its supervising coordinator in section %j", async (section) => {
   const member = await poster(`Build Member ${section || "none"}`, "Build");
-  const chief = await coordinator(`Build Chief ${section || "none"}`, section, ["Build"]);
+  const chief = await coordinator(`Build Chief ${section || "none"}`, section, [member]);
   const built = await room(`Build Room ${section || "none"}`, [member.id, chief.id]);
 
   expect((await rooms(member)).some((one) => one.id === built.id)).toBe(true);

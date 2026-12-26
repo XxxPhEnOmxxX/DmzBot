@@ -16,9 +16,8 @@ describe("the team tools of a group's coordinator", () => {
   configureUnitAccess({ read: () => ({ units: new Map([["u1", unit]]), people: new Map(), coordinators: new Map([["u1", "lead"]]) }), active: () => new Set() });
   afterAll(() => configureUnitAccess(null));
 
-  it("is told apart from a Chief in the bot's settings, and no other bot gets either switch", () => {
+  it("go to the coordinator, and no other bot gets either switch", () => {
     expect(roleToolEnv({ id: "lead", unitId: "u1" })).toMatchObject({ DMZ_CHIEF_OF_STAFF: "1", DMZ_COORDINATOR: "1" });
-    expect(roleToolEnv({ id: "lead", unitId: "u1", chiefOfStaff: true })).not.toHaveProperty("DMZ_COORDINATOR");
     const plain = roleToolEnv({ id: "clerk", unitId: "u1" });
     expect(plain.DMZ_CHIEF_OF_STAFF).toBe("0");
     expect(plain).not.toHaveProperty("DMZ_COORDINATOR");

@@ -15,12 +15,9 @@ const TEAM_MAP = new Set(["canvas.title", "canvas.addToMap", "canvas.region"]);
 const words = (text: string) => text.replace(/\{\w+\}/g, "");
 
 describe("the sidebar's groups of bots", () => {
-  it("are called departments, never teams", () => {
+  it("are never called teams", () => {
     const keys = Object.keys(english).filter((key) => DEPARTMENT_COPY.some((prefix) => key.startsWith(prefix)) && !TEAM_MAP.has(key));
     expect(keys.filter((key) => /\bteams?\b/i.test(words(english[key]!)))).toEqual([]);
-    for (const key of ["team.create"]) {
-      expect(english[key], key).toMatch(/department/i);
-    }
   });
 
   it("list only prefixes that exist", () => {

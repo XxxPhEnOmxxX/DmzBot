@@ -41,8 +41,10 @@ it("turns named skills on and off across a Chief's teammates with one call, and 
     return { ...bot, activeTaskId: bot.threadId };
   };
   try {
-    const chief = await made("Clive");
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
+    // The place's DmzBot, in the teammates' department: the bot that looks after them.
+    const starter = (await api("GET", "/api/bots")).bots.find((bot: any) => bot.defaultBot);
+    await api("PATCH", `/api/bots/${starter.id}`, { name: "Clive", section: "Operations" });
+    const chief = { ...starter, activeTaskId: starter.threadId };
     const ada = await made("Ada");
     const bea = await made("Bea");
     await api("PATCH", "/api/config", { features: { skillAuthoring: true } });
