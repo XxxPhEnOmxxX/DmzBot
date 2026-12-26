@@ -4258,7 +4258,7 @@ const routineReviewGate = createRoutineReviewGate({ statePath: join(DATA_DIR, "s
   currentSha: (botId, name) => listSkills(botId).find((skill) => skill.name === name)?.sha256 ?? skillsHost.sharedSha(botId, name),
   apply: (botId, threadId, change) => {
     const bot = store.bot(botId); if (!bot) return { ok: false, error: "unknown bot" };
-    const direct = reviewApplyLevel(appliesDirectly(botId, threadId), Boolean(routines?.runForThread(threadId)));
+    const direct = reviewApplyLevel(appliesDirectly(botId, threadId), Boolean(routines?.runForThread(threadId)), riskGate.holds(botId, threadId));
     if (!direct) return { ok: false, error: "this conversation cannot apply skill changes without review" };
     if (direct !== "propose" && change.action === "update" && skillsHost.editable(botId, change.name)) return skillsHost.applyReviewUpdate(bot, threadId, change, direct);
     const staged = stageSkillWrite(botId, {
