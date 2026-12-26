@@ -9,7 +9,7 @@ import { GB, storageReport } from "@/lib/storage-report-fixture";
 import { StorageView, type StorageViewProps } from "./StorageView";
 
 const NOW = 1_800_000_000_000 + 3_600_000;
-const NAMES: Record<string, string> = { chief: "Chief" };
+const NAMES: Record<string, string> = { dmzbot: "DmzBot" };
 let container: HTMLDivElement, root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -85,7 +85,7 @@ describe("Settings → Storage", () => {
   it("lists the largest bots by name, an unnamed bot as such, deleted bots apart, and says a bot's size counts its cache too", async () => {
     await show({ storage: storageReport(), now: used(30), measureInS: 0 });
     expect([...container.querySelectorAll("[data-storage-bot]")].map((row) => row.textContent)).toEqual([
-      "Chief7 GB", "Unnamed bot3 GB", "Deleted bots1.5 GB", "Other bots512 MB",
+      "DmzBot7 GB", "Unnamed bot3 GB", "Deleted bots1.5 GB", "Other bots512 MB",
     ]);
     expect(container.querySelector('[data-settings-block="storage-bots"] > p:last-child')?.textContent)
       .toBe("A bot's size includes its own cache and downloads, also counted under Cache and downloads.");
@@ -94,7 +94,7 @@ describe("Settings → Storage", () => {
   it("on a Team Cloud a bot this person isn't shown is a private bot, never its name", async () => {
     await show({ storage: storageReport(), now: used(30), measureInS: 0 }, { team: true });
     expect([...container.querySelectorAll("[data-storage-bot]")].map((row) => row.textContent)).toEqual([
-      "Chief7 GB", "Private bot3 GB", "Deleted bots1.5 GB", "Other bots512 MB",
+      "DmzBot7 GB", "Private bot3 GB", "Deleted bots1.5 GB", "Other bots512 MB",
     ]);
   });
 

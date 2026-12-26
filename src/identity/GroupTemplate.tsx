@@ -1,5 +1,5 @@
 // Saving a group as a team template (2026-12-13-11 F6b): the bots of the group itself, without its context or people.
-// Shown to who manages every bot, as a department's is; the server refuses anyone else.
+// Shown to who manages every bot, as every template is; the server refuses anyone else.
 import { useState } from "react";
 
 import { SettingsGroup, SettingsRows } from "@/components/SettingsPrimitives";

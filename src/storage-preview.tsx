@@ -30,7 +30,7 @@ const report = state === "first"
       { name: "engine_state", class: "precious", bytes: used * 0.04 * GB, files: 800 },
       { name: "other", class: "work", bytes: (used * 0.09 - 1.6) * GB, files: 300 },
     ],
-    bots: [{ id: "chief", bytes: used * 0.19 * GB, files: 20_000 }, { id: "research", bytes: used * 0.11 * GB, files: 9_000 },
+    bots: [{ id: "dmzbot", bytes: used * 0.19 * GB, files: 20_000 }, { id: "research", bytes: used * 0.11 * GB, files: 9_000 },
       { id: "bot-x7", bytes: used * 0.04 * GB, files: 2_000 }, { id: "inbox", bytes: used * 0.02 * GB, files: 900 }],
     botsRest: { bytes: used * 0.03 * GB, files: 1_000, count: 2 }, botsGone: { bytes: used * 0.025 * GB, files: 800, count: 1 }, other: null, skipped: null,
     linksCapped: false, linksUncheckedBytes: 0, resumes: 0, failed: false };
@@ -50,7 +50,7 @@ const ANSWERS: Record<string, unknown> = {
   "/api/instances": { instances: [] }, "/api/config": CONFIG,
   "/api/auth/session": { kind: "session", id: "s1", label: "Chrome on Mac", email: "maya@example.com", expiresAt: 0 },
   "/api/routines": { routines: [], runs: [] }, "/api/webhooks": { webhooks: [], attempts: [] },
-  "/api/bots": { bots: [{ id: "chief", name: "Chief", threadId: "t-chief" }, { id: "research", name: "Research", threadId: "t-research" }, { id: "inbox", name: "Inbox", threadId: "t-inbox" }], groups: [] },
+  "/api/bots": { bots: [{ id: "dmzbot", name: "DmzBot", threadId: "t-dmzbot" }, { id: "research", name: "Research", threadId: "t-research" }, { id: "inbox", name: "Inbox", threadId: "t-inbox" }], groups: [] },
   "/api/diagnostics/storage": storage,
 };
 const realFetch = window.fetch.bind(window);

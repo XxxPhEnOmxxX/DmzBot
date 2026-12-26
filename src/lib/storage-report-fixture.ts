@@ -15,7 +15,7 @@ export function storageReport(over: Partial<StorageReportWire> = {}): StorageRep
       { name: "other", class: "work", bytes: 2 * GB, files: 40 },
       { name: "attachments", class: "work", bytes: 1 * GB, files: 300 },
     ],
-    bots: [{ id: "chief", bytes: 7 * GB, files: 600 }, { id: "research", bytes: 3 * GB, files: 300 }],
+    bots: [{ id: "dmzbot", bytes: 7 * GB, files: 600 }, { id: "research", bytes: 3 * GB, files: 300 }],
     botsRest: { bytes: 2 * GB, files: 100, count: 2 }, botsGone: { bytes: 1.5 * GB, files: 60, count: 1 },
     ...over,
   };

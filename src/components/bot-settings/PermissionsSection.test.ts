@@ -25,7 +25,7 @@ function render(bot: Bot, trustedModesAvailable = false, others: Bot[] = [], dri
     patch: (patch: object) => dispatch({ type: "updateBot", botId: bot.id, patch }),
     engine: { instanceId: "claude", driverKind, displayName: "Claude" },
     canCoordinate: true, approvalMode: bot.approvalMode ?? "ask", trustedModesAvailable,
-    sectionName: "General", currentChief: undefined,
+    currentChief: undefined,
   } as unknown as Derived;
   flushSync(() => root.render(createElement(BotEditorStore, {
     value: { state: { ...initialState, bots: [bot, ...others] }, dispatch,
@@ -128,7 +128,7 @@ describe("PermissionsSection parts", () => {
   it("leaves Chief of Staff out of a page that asks only for approvals", () => {
     const derived = {
       patch: vi.fn(), engine: { instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude" },
-      canCoordinate: true, approvalMode: "ask", trustedModesAvailable: false, sectionName: "General", currentChief: undefined,
+      canCoordinate: true, approvalMode: "ask", trustedModesAvailable: false, currentChief: undefined,
     } as unknown as Derived;
     flushSync(() => root.render(createElement(BotEditorStore, {
       value: { state: { ...initialState, bots: [base] }, dispatch,
