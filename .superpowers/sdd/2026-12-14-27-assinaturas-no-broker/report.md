@@ -15,6 +15,7 @@ A mudança está **entregue** (#731). "Entregue" não inclui o que está no [reg
 ## Provas com conta real
 
 - **E2 (Claude): sim**, com o token do login da VM, por decisão do usuário. O token de `claude setup-token`, que é o que o cofre guarda, não foi provado.
+- **F8 no funcional, com a caixa ligada (26/12): sim**, turnos reais do Claude pelo broker, também com o token do login da VM (Q924). Achou a recusa da conversa antiga pela cópia do login na casa de motor, consertada no #734. Detalhe no [registro](../../../docs/changes/registro/2026-12-14-27.md#prova-no-funcional-com-a-caixa-ligada-2612).
 - **E1 (plano ChatGPT): sim** na terceira rodada, por retorno em `127.0.0.1`; as duas primeiras falharam por defeito da prova. A renovação não foi provada.
 
 ## O que muda para quem usa
@@ -34,4 +35,5 @@ A mudança está **entregue** (#731). "Entregue" não inclui o que está no [reg
 ## Gate e validação
 
 - Gate completo verde, 26/26 (run 51998581210), sobre a `main` `6580403499` (#728), com a caixa real.
-- Validação final no funcional sobre a `25f8e53827` (#722), só por API e **com a caixa desligada**: 4 verificações passaram, 0 falharam e 3 não foram validadas. Nenhum turno rodou na caixa no funcional.
+- Validação final no funcional sobre a `25f8e53827` (#722), só por API e **com a caixa desligada**: 4 verificações passaram, 0 falharam e 3 não foram validadas. Nenhum turno rodou na caixa nessa validação.
+- Depois dela, em 26/12, o funcional ligou a caixa e o Claude respondeu por ela (`6580403499` e `647adb9c13`). Observação aberta: uma amostra de `setup card answers: late after 6027 ms`, com prazo de 6 s. A conversa antiga de um bot do usuário não foi conferida.
