@@ -44,7 +44,7 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
     assert.equal(backup.bots.length, before.bots.filter((candidate: { name: string }) => candidate.name !== "Fixture Starter").length);
     const added = imported.bots.find((candidate: { name: string }) => candidate.name === "Backup probe 2");
     assert.ok(added);
-    assert.equal(added.section, "Original team 2");
+    assert.equal(added.section, undefined, "a restore makes no department");
     assert.equal(added.soul, soul);
     const after = await request("/api/bots");
     for (const existing of before.bots) assert.deepEqual(after.bots.find((candidate: { id: string }) => candidate.id === existing.id), existing);
