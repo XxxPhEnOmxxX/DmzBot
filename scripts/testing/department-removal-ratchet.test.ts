@@ -76,7 +76,7 @@ const ALLOWED: Record<string, number> = {
   "server/team-library.ts": 4,
   "server/team-memory.ts": 2,
   "server/team-mentions.ts": 21,
-  "server/team-setup-requests.ts": 7,
+  "server/team-setup-requests.ts": 6,
   "server/unit-access.ts": 2,
   "server/unit-context.ts": 2,
   "server/usage-ledger.ts": 1,
