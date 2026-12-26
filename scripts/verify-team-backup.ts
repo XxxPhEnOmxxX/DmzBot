@@ -81,10 +81,10 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
     // Older library files, repeated imports and project rooms all
     // use the same additive path. Compare EVERY existing record each time,
     // including previous imports, section Chiefs and room membership.
-    for (const [index, example] of [
+    for (const example of [
       { format: "legacy v1", path: "/api/teams/import?mode=add", body: { ...manifest, version: 1, team: { ...manifest.team, room: { name: "Ignored legacy room", defaultResponder: { kind: "everyone" } } } } },
       { format: "legacy v2 project", path: "/api/teams/import?mode=project&room=Template%20room", body: manifest },
-    ].entries()) {
+    ]) {
       const existing = await request("/api/bots");
       const existingDepartments = await departments();
       const result = await post(example.path, example.body);
