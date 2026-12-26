@@ -188,6 +188,8 @@ describe("keep-warm forks in the bot box", () => {
     chmodSync(FAKE_CLI, 0o755);
     const scratch = mkdtempSync(join(tmpdir(), "dmz-keepwarm-nobox-"));
     dirs.push(scratch);
+    // The box is mandatory (2026-12-14-27), and an earlier test's start still counts: off is the operator's word.
+    await botBox.start({ dataDir: DATA_DIR, home: homedir(), port: 8799, denyEnv: new Set(), env: { DMZ_BOT_BOX: "0" }, log: () => {} });
     const wrap = vi.spyOn(botBox, "wrap");
     const marker = join(scratch, "started.txt");
     process.env.FAKE_CLAUDE_STARTS_MCP = "notes";
