@@ -22,7 +22,7 @@ const { createBotHolds } = await import("./host/bot-holds.ts");
 const { TeamComputers } = await import("./team-computers.ts");
 const { createUsageAttribution, bookingGroup } = await import("./usage-attribution.ts");
 const { checkConfirmed, intoGroup } = await import("./routes/share.ts");
-const { departmentDirectoryPrompt } = await import("./section-context.ts");
+const { groupDirectoryPrompt } = await import("./section-context.ts");
 const { membersOf } = await import("./event-channels/groups.ts");
 const { createUnitRooms } = await import("./unit-rooms.ts");
 const { coordinates } = await import("./unit-chief.ts");
@@ -113,10 +113,10 @@ describe("what a group gives its bots (F9, item by item)", () => {
   });
 
   it("directory: the prompt names the people of the group and who answers for each group it reaches", () => {
-    const prompt = departmentDirectoryPrompt(clerk, [lead, buyer], []);
+    const prompt = groupDirectoryPrompt(clerk, [lead, buyer]);
     expect(prompt).toContain("You can reach 1 other group");
     expect(prompt).toContain("Gina (Ops)");
-    expect(departmentDirectoryPrompt(buyer, [], [])).toContain("People in your group (Ops): Gina (Lead).");
+    expect(groupDirectoryPrompt(buyer, [])).toContain("People in your group (Ops): Gina (Lead).");
   });
 
   it("event channel: a group fills a slot with the bots in it at that moment", () => {

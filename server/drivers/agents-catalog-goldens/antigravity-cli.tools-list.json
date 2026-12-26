@@ -738,13 +738,6 @@
           "reason": {
             "type": "string"
           },
-          "newTeams": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "maxLength": 60
-            }
-          },
           "operations": {
             "type": "array",
             "items": {
@@ -786,10 +779,6 @@
                     },
                     "cwd": {
                       "type": "string"
-                    },
-                    "section": {
-                      "type": "string",
-                      "maxLength": 60
                     },
                     "modelSelection": {
                       "type": "object",
