@@ -372,15 +372,13 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots" | "routin
     const body = (await ctx.readBody() ?? {}) as Record<string, unknown>;
     const reply = (status: number, text: string) => ctx.json(ctx.res, status, status < 300 ? { text } : { error: text });
     const department = body.department === true;
-    const section = ctx.bot.section?.trim() ?? "";
     const group = ctx.bot.unitId;
     // A group's coordinator shares its group (ADR 0033); what the turn's person may export is still asked before this.
     const coordinator = group !== undefined && unitStructure()?.coordinators?.get(group) === ctx.bot.id;
-    if (department && !coordinator && (!ctx.bot.chiefOfStaff || (!section && !group))) return reply(403, "Only a group's coordinator or a department's Chief of Staff can share the team. Share yourself instead, or ask the person to use Share there.");
+    if (department && !coordinator) return reply(403, "Only a group's coordinator can share the team. Share yourself instead, or ask the person to use Share there.");
     try {
       if (body.action === "export") {
-        // A Chief in a group shares that group's bots, as a Chief outside one shares the department's.
-        const team = group ? { section: unitName(group) ?? "", unit: group } : { section };
+        const team = { section: unitName(group!) ?? "", unit: group };
         const target = department ? { scope: "department" as const, ...team, bots: deps.bots() } : { scope: "bot" as const, bot: ctx.bot };
         const made = host.export(target, deps.routines(ctx.actor), { bot: ctx.bot, threadId: ctx.threadId }, ctx.actor, deps.leftOut?.(ctx.actor));
         shown(ctx, made.card);

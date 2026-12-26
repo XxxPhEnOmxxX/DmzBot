@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   activeBotsFirst,
-  departmentsIn,
   BOT_CHATS_SECTION_ID,
   BOTS_SECTION_ID,
   CHANNELS_SECTION_ID,
@@ -30,9 +29,9 @@ import {
   unreadSinceByBot,
   userSectionId,
   userSectionName,
-  withDepartmentOrder,
   withPrimaryTile,
   withUnreadSection,
+  folderMarker,
 } from "./sidebar-layout";
 
 describe("sidebar virtual sections", () => {
@@ -59,8 +58,17 @@ describe("sidebar virtual sections", () => {
     }
   });
 
+  it("lists a department's bots, its Chief and its rooms with the plain ones", () => {
+    const chief = { id: "lead", chiefOfStaff: true, section: "Sales" };
+    const mate = { id: "cleo", section: "Sales" };
+    const parts = partitionSidebarBots([chief, mate]);
+    expect(parts.unsectionedBots).toEqual([chief, mate]);
+    expect([parts.sectionedBots, parts.sectionChiefs, parts.unsectionedChief]).toEqual([[], [], null]);
+    expect(partitionSidebarGroups([{ id: "standup", section: "Sales" }]).unsectionedRooms.map((room) => room.id)).toEqual(["standup"]);
+  });
+
   it("shows pinned bots once without erasing their saved context", () => {
-    const bot = { id: "writer", section: "Work", pinned: true };
+    const bot = { id: "writer", section: folderMarker("Work"), pinned: true };
     const parts = partitionSidebarBots([
       { id: "chief", chiefOfStaff: true },
       bot,
@@ -71,17 +79,17 @@ describe("sidebar virtual sections", () => {
     expect(parts.pinnedBots).toEqual([bot]);
     expect(parts.sectionedBots).toEqual([]);
     expect(parts.unsectionedBots.map((candidate) => candidate.id)).toEqual(["plain"]);
-    expect(bot.section).toBe("Work");
+    expect(bot.section).toBe(folderMarker("Work"));
   });
 
   it("lists every bucket in the order the bots arrive, never by name", () => {
     // The server owns this order (PUT /api/bots/order); a reorder made on a phone must show up here unchanged.
     const parts = partitionSidebarBots([
       { id: "zed", name: "Zed", pinned: true },
-      { id: "yak", name: "Yak", section: "Work" },
+      { id: "yak", name: "Yak", section: folderMarker("Work") },
       { id: "xon", name: "Xon" },
       { id: "amy", name: "Amy", pinned: true },
-      { id: "bob", name: "Bob", section: "Work" },
+      { id: "bob", name: "Bob", section: folderMarker("Work") },
       { id: "cat", name: "Cat" },
     ]);
     expect(parts.pinnedBots.map((bot) => bot.id)).toEqual(["zed", "amy"]);
@@ -90,49 +98,49 @@ describe("sidebar virtual sections", () => {
   });
 
   it("shows DMs in Bot Chats without rewriting their comms context", () => {
-    const dm = { id: "dm", dm: true, section: "Work" };
-    const namedBotChats = { id: "named", section: "Bot Chats" };
+    const dm = { id: "dm", dm: true, section: folderMarker("Work") };
+    const namedBotChats = { id: "named", section: folderMarker("Bot Chats") };
     const parts = partitionSidebarGroups([
       dm,
-      { id: "project", section: "Work" },
+      { id: "project", section: folderMarker("Work") },
       namedBotChats,
       { id: "general" },
     ]);
     expect(parts.botChats).toEqual([dm]);
     expect(parts.sectionedRooms.map((room) => room.id)).toEqual(["project", "named"]);
     expect(parts.unsectionedRooms.map((room) => room.id)).toEqual(["general"]);
-    expect(dm.section).toBe("Work");
-    expect(namedBotChats.section).toBe("Bot Chats");
+    expect(dm.section).toBe(folderMarker("Work"));
+    expect(namedBotChats.section).toBe(folderMarker("Bot Chats"));
   });
 
   it("keeps unpinned section Chiefs in their actual section", () => {
-    const chief = { id: "chief", chiefOfStaff: true, section: "Work" };
+    const chief = { id: "chief", chiefOfStaff: true, section: folderMarker("Work") };
     const parts = partitionSidebarBots([chief]);
     expect(parts.sectionChiefs).toEqual([chief]);
     expect(parts.pinnedBots).toEqual([]);
   });
 
   it("lifts pinned bots from every group, the main Chief too, when pins are universal", () => {
-    const workChief = { id: "work-chief", chiefOfStaff: true, section: "Work", pinned: true };
-    const home = { id: "home", section: "Home", pinned: true };
+    const workChief = { id: "work-chief", chiefOfStaff: true, section: folderMarker("Work"), pinned: true };
+    const home = { id: "home", section: folderMarker("Home"), pinned: true };
     const looseChief = { id: "loose", chiefOfStaff: true, pinned: true };
-    const stay = { id: "stay", section: "Work" };
-    const hidden = { id: "hidden", section: "Home", pinned: true, hidden: true };
+    const stay = { id: "stay", section: folderMarker("Work") };
+    const hidden = { id: "hidden", section: folderMarker("Home"), pinned: true, hidden: true };
     const parts = partitionSidebarBots([workChief, home, looseChief, stay, hidden], { universalPins: true });
     expect(parts.pinnedBots.map((bot) => bot.id)).toEqual(["work-chief", "home", "loose"]);
     expect(parts.sectionChiefs).toEqual([]);
     expect(parts.unsectionedChief).toBeNull();
     expect(parts.sectionedBots).toEqual([stay]);
-    expect(workChief.section).toBe("Work");
-    expect(home.section).toBe("Home");
+    expect(workChief.section).toBe(folderMarker("Work"));
+    expect(home.section).toBe(folderMarker("Home"));
   });
 
   it("finds the viewer's own hidden DmzBot in a search, never someone else's", () => {
-    const mine = { id: "nova", defaultBot: {}, sidebarHidden: true, section: "C Suite" };
-    const theirs = { id: "theirs", defaultBot: { person: "sam@example.com" }, section: "C Suite" };
+    const mine = { id: "nova", defaultBot: {}, sidebarHidden: true, section: folderMarker("C Suite") };
+    const theirs = { id: "theirs", defaultBot: { person: "sam@example.com" }, section: folderMarker("C Suite") };
     expect(partitionSidebarBots([mine, theirs], { viewerEmail: null }).sectionedBots).toEqual([]);
     expect(partitionSidebarBots([mine, theirs], { viewerEmail: null, searching: true }).sectionedBots).toEqual([mine]);
-    const plain = { id: "plain", sidebarHidden: true, section: "C Suite" };
+    const plain = { id: "plain", sidebarHidden: true, section: folderMarker("C Suite") };
     expect(partitionSidebarBots([plain], { viewerEmail: null }).sectionedBots).toEqual([plain]);
     const hiddenMascot = { id: "maus", chiefOfStaff: true, sidebarHidden: true, defaultBot: {} };
     const sharedChief = { id: "shared", chiefOfStaff: true };
@@ -143,12 +151,12 @@ describe("sidebar virtual sections", () => {
 
   it("lists a group's pinned Chief with the pinned bots on every client; the main Chief keeps its own top slot", () => {
     const bots = [
-      { id: "work-chief", chiefOfStaff: true, section: "Work", pinned: true },
-      { id: "home-chief", chiefOfStaff: true, section: "Home", pinned: true },
+      { id: "work-chief", chiefOfStaff: true, section: folderMarker("Work"), pinned: true },
+      { id: "home-chief", chiefOfStaff: true, section: folderMarker("Home"), pinned: true },
       { id: "main-chief", chiefOfStaff: true, pinned: true },
       { id: "plain-pinned", pinned: true },
-      { id: "unpinned-chief", chiefOfStaff: true, section: "Work" },
-      { id: "member", section: "Work" },
+      { id: "unpinned-chief", chiefOfStaff: true, section: folderMarker("Work") },
+      { id: "member", section: folderMarker("Work") },
     ];
     const local = partitionSidebarBots(bots);
     expect(local.pinnedBots.map((bot) => bot.id)).toEqual(["work-chief", "home-chief", "plain-pinned"]);
@@ -345,8 +353,8 @@ describe("the primary tile", () => {
     expect(tilePinned({ id: "lead", chiefOfStaff: true, section: "Work" })).toBe(false);
   });
 
-  it("falls back to the person's DmzBot, and leaves a department's Chief in its department", () => {
-    const parts = partitionSidebarBots([bot("lead", { chiefOfStaff: true, section: "Work" }), bot("dmzbot"), bot("bea")]);
+  it("falls back to the person's DmzBot, and leaves a filed Chief in its folder", () => {
+    const parts = partitionSidebarBots([bot("lead", { chiefOfStaff: true, section: folderMarker("Work") }), bot("dmzbot"), bot("bea")]);
     const tiled = withPrimaryTile(parts, "dmzbot");
     expect(tiled.primary?.id).toBe("dmzbot");
     expect(tiled.unsectionedBots.map((candidate) => candidate.id)).toEqual(["bea"]);
@@ -487,13 +495,5 @@ describe("the unread section", () => {
     expect(withUnreadSection([], true)).toEqual([UNREAD_SECTION_ID]);
     expect(withUnreadSection([BOTS_SECTION_ID], false)).toEqual([BOTS_SECTION_ID]);
     expect(sidebarSectionLabel(UNREAD_SECTION_ID)).toBe("Unread");
-  });
-});
-
-describe("the workspace's department order", () => {
-  it("fills the places departments hold with the workspace's order and leaves the rest alone", () => {
-    const ids = [userSectionId("Ops"), BOTS_SECTION_ID, userSectionId("Sales"), userSectionId("Local only")];
-    expect(withDepartmentOrder(ids, ["Sales", "Gone", "Ops"])).toEqual([userSectionId("Sales"), BOTS_SECTION_ID, userSectionId("Ops"), userSectionId("Local only")]);
-    expect(departmentsIn(ids)).toEqual(["Ops", "Sales", "Local only"]);
   });
 });

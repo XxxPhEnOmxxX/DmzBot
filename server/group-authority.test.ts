@@ -19,8 +19,8 @@ describe("authority follows the group once no department tells two bots apart", 
     expect(canManage(bot("a", "sales", { section: "One" }), bot("b", "sales", { section: "Two" }))).toBe(false);
   });
 
-  it("leaves a Chief of Staff and a person's own DmzBot as they were", () => {
-    expect(canManage(bot("chief", undefined, { chiefOfStaff: true }), ops)).toBe(true);
+  it("leaves a person's own DmzBot as it was, and treats a saved Chief as any bot", () => {
+    expect(canManage(bot("chief", undefined, { chiefOfStaff: true }), ops)).toBe(false);
     expect(canManage(bot("mine", undefined, { defaultBot: {} }), ops)).toBe(true);
   });
 });
