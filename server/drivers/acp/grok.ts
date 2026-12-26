@@ -8,7 +8,6 @@ import { parse as parseYaml } from "yaml";
 import type { ModelCatalog, SendTurnInput } from "../../contracts.ts";
 import { harnessHome, splitCliString } from "../../env-path.ts";
 import type { DeviceSignIn, DeviceSignInState } from "../device-auth.ts";
-import { decodeInjectId, hostApiKey, localHost, mergeLocalInject } from "../local-inject.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
 import { LiveSwitchRefused } from "./driver-hooks.ts";
 import { grokLoginCheck } from "./grok-sign-in.ts";
@@ -167,90 +166,6 @@ export function grokModelNotOffered(model: string, sessionModels: readonly { mod
 /** Grok's answer to set_model for a model it does not know: JSON-RPC invalid params, or its "unknown model id" words. */
 function unknownGrokModel(error: unknown): boolean {
   return (error as { code?: unknown } | null)?.code === -32602 || /\bunknown model\b/i.test(error instanceof Error ? error.message : String(error));
-}
-
-function suggestGrokSlug(host: string, model: string, taken: Set<string>): string {
-  let base = `${host}-${model}`.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
-  if (!base || !/^[a-z]/.test(base)) base = `m-${base || "model"}`;
-  let slug = base;
-  let n = 2;
-  while (taken.has(slug)) {
-    slug = `${base}-${n}`;
-    n += 1;
-  }
-  return slug;
-}
-
-function quoteToml(value: string): string {
-  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
-}
-
-/** Write a [model.slug] block so `grok -m` can reach the injected host. */
-export function ensureGrokInjectSlug(
-  modelId: string,
-  env: Record<string, string | undefined> = process.env,
-): string {
-  const inject = decodeInjectId(modelId);
-  if (!inject) return modelId;
-  const host = localHost(inject.host);
-  if (!host) return modelId;
-
-  const path = join(grokHome(env), "config.toml");
-  let text = "";
-  try {
-    text = readFileSync(path, "utf8");
-  } catch {
-    text = "";
-  }
-
-  const taken = new Set<string>(currentEngineCatalog("grok").options.map((option) => option.id));
-  let current: { slug: string; model?: string; baseUrl?: string } | null = null;
-  const flush = () => {
-    if (!current) return;
-    taken.add(current.slug);
-    if (current.model === inject.model && current.baseUrl === host.baseUrl) {
-      found = current.slug;
-    }
-    current = null;
-  };
-  let found: string | null = null;
-  for (const line of text.split(/\r?\n/)) {
-    const stripped = line.trim();
-    if (stripped.startsWith("[model.") && stripped.endsWith("]")) {
-      flush();
-      let inner = stripped.slice("[model.".length, -1);
-      if (inner.startsWith('"') && inner.endsWith('"')) inner = inner.slice(1, -1);
-      current = { slug: inner };
-      continue;
-    }
-    if (stripped.startsWith("[")) {
-      flush();
-      continue;
-    }
-    if (!current || !stripped.includes("=")) continue;
-    const eq = stripped.indexOf("=");
-    const key = stripped.slice(0, eq).trim();
-    const value = unquote(stripped.slice(eq + 1));
-    if (key === "model") current.model = value;
-    if (key === "base_url") current.baseUrl = value;
-  }
-  flush();
-  if (found) return found;
-
-  const slug = suggestGrokSlug(inject.host, inject.model, taken);
-  const heading = /[^a-z0-9_-]/i.test(slug) ? `[model."${slug}"]` : `[model.${slug}]`;
-  const block = [
-    heading,
-    `model = ${quoteToml(inject.model)}`,
-    `base_url = ${quoteToml(host.baseUrl)}`,
-    `name = ${quoteToml(`${inject.model} (${host.label})`)}`,
-    `api_backend = "chat_completions"`,
-    `api_key = ${quoteToml(hostApiKey(host, env))}`,
-    "",
-  ].join("\n");
-  const next = text && !text.endsWith("\n") ? `${text}\n\n${block}` : `${text}${text ? "\n" : ""}${block}`;
-  writeFileSync(path, next);
-  return slug;
 }
 
 /** Grok 1.0.25 consumes native image blocks but advertises image:false; other versions negotiate. */
@@ -514,7 +429,7 @@ export const GROK_SUPPORT: AcpSupport = {
   images: true,
   acceptsUnadvertisedImages: grokAcceptsUnadvertisedImages,
   get models() { return currentEngineCatalog("grok"); },
-  resolveModels: (env) => mergeLocalInject(readGrokModelCatalog(env), env),
+  resolveModels: async (env) => readGrokModelCatalog(env),
   // Grok's levels vary by model and the CLI validates lazily (a rejected level only logs); grok-4.5 rejects xhigh.
   effortLevels: ["low", "medium", "high"],
   defaultCli: "grok",
@@ -540,9 +455,6 @@ export const GROK_SUPPORT: AcpSupport = {
   promptOutcome: grokPromptOutcome,
   reportedFailure: grokReportedFailure,
 
-  // With the instance HOME/GROK_HOME: ensureGrokInjectSlug defaults to process.env.
-  resolveTurnModel: (model, env) => (model ? ensureGrokInjectSlug(model, env) : model),
-
   // --permission-mode is global; -m and --reasoning-effort only apply between `agent` and `stdio`
   // (Grok 1.0.6; -m first is taken as a TUI option and ignored). Auto selects Grok's native
   // classifier, never bypassPermissions. xai-org/grok-build@37949780 crates/codegen/xai-grok-pager-bin/src/main.rs:1259-1273.
@@ -558,10 +470,7 @@ export const GROK_SUPPORT: AcpSupport = {
     ...(turn.effort ? ["--reasoning-effort", turn.effort] : []),
     "stdio",
   ],
-  oneShotModel: (model, env) => {
-    const resolved = ensureGrokInjectSlug(model, env);
-    return resolved !== "default" && SLUG.test(resolved) ? resolved : undefined;
-  },
+  oneShotModel: (model) => (model !== "default" && SLUG.test(model) ? model : undefined),
   spawnContractArgs: (config, turn) => grokContractArgs(GROK_SUPPORT.spawnArgs(config, turn), turn),
   loadReplayQuietMs: (turn) => narrowsNativeTools(turn.toolScope) ? undefined : GROK_LOAD_REPLAY_QUIET_MS,
   permissionRequest: grokPermissionRequest,
@@ -570,7 +479,7 @@ export const GROK_SUPPORT: AcpSupport = {
     if (!narrowsNativeTools(turn.toolScope)) return {};
     const profile = grokToolScopeProfile(turn.toolScope, init, grokInheritedProfile(config.cli, env, cwd), hasMcp);
       // Changing harnesses after session/new can discard an ACP profile and restore default tools.
-    if (turn.model) profile.model = ensureGrokInjectSlug(turn.model, env);
+    if (turn.model) profile.model = turn.model;
     return { _meta: { agentProfile: profile } };
   },
   toolScopeCacheKey: ({ config, env, cwd }) => JSON.stringify(grokInheritedProfile(config.cli, env, cwd) ?? null),

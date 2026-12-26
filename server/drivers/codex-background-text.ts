@@ -14,7 +14,6 @@ import { refusesModel } from "../quick-model-fallback.ts";
 import { decodeCodexSelection, OFFICIAL_CODEX_PROVIDER } from "./codex-catalog.ts";
 import { codexConfigProviderArgs } from "./codex-config-provider.ts";
 import { codexToolSurfaceArgs } from "./codex-tool-surface.ts";
-import { codexLocalProviderArgs } from "./local-inject.ts";
 
 export const CODEX_BACKGROUND_TIMEOUT_MS = 120_000;
 export const CODEX_BACKGROUND_MAX_CHARS = 200_000;
@@ -81,10 +80,9 @@ export async function runCodexBackgroundRoute(
   }
 }
 
-/** `--ignore-user-config` drops the person's own providers: a local host's or config.toml's comes along as overrides. */
+/** `--ignore-user-config` drops the person's own providers: config.toml's comes along as overrides. */
 export function codexBackgroundProviderArgs(env: Record<string, string | undefined>, modelId: string): string[] {
-  const local = codexLocalProviderArgs(env, modelId);
-  return local.length ? local : codexConfigProviderArgs(env, modelId);
+  return codexConfigProviderArgs(env, modelId);
 }
 
 /** Features off (codex-cli 0.160.1 `codex features list`); an older Codex ignores unknown names. */

@@ -4,9 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
-import { ensurePiInjectModel } from "./pi.ts";
 import { ownPiAgentDir, piAgentDir, readPiDefaultModel, withOwnPiAgentDir } from "./pi-agent-dir.ts";
-import { encodeInjectId } from "./local-inject.ts";
 
 /** The same file or folder: a link on most systems, a hard link where Windows refuses a file link. */
 const same = (a: string, b: string) => {
@@ -69,20 +67,6 @@ describe("DmzBot's own Pi agent folder", () => {
     const own = ownPiAgentDir({ ...env(), PI_CODING_AGENT_DIR: named }, "pi-1", dataDir, false)!;
     expect(same(join(own, "auth.json"), join(named, "auth.json"))).toBe(true);
     expect(existsSync(join(own, "AGENTS.md"))).toBe(false);
-  });
-
-  it("keeps DmzBot's local models out of the person's models.json, and picks up the person's later changes", () => {
-    const pointed = withOwnPiAgentDir(env(), "pi-1", dataDir, false);
-    const own = pointed.PI_CODING_AGENT_DIR!;
-    ensurePiInjectModel(encodeInjectId("omlx", "MiniMax-M3-4bit"), pointed);
-    expect(readFileSync(join(person, "models.json"), "utf8")).toBe('{"providers":{"mine":{"models":[]}}}');
-    expect(JSON.parse(readFileSync(join(own, "models.json"), "utf8")).providers.omlx).toBeDefined();
-    // Unchanged on the person's side: the turn's own rows stay.
-    ownPiAgentDir(env(), "pi-1", dataDir, false);
-    expect(JSON.parse(readFileSync(join(own, "models.json"), "utf8")).providers.omlx).toBeDefined();
-    writeFileSync(join(person, "models.json"), '{"providers":{"mine":{"models":[]},"theirs":{"models":[]}}}');
-    ownPiAgentDir(env(), "pi-1", dataDir, false);
-    expect(JSON.parse(readFileSync(join(own, "models.json"), "utf8")).providers.theirs).toBeDefined();
   });
 
   it("works with nothing to carry over, and links a login the person makes later", () => {

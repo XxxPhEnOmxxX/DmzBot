@@ -112,7 +112,6 @@ function rail(rendered: ReturnType<typeof render>) {
 
 const menu = (html: string) => html.slice(html.indexOf("data-model-picker-content"));
 
-const flush = async () => { for (let index = 0; index < 20; index++) await Promise.resolve(); };
 
 beforeEach(() => {
   fixture.values = [];
@@ -217,41 +216,10 @@ describe("the way into API keys", () => {
 });
 
 describe("the way into local models", () => {
-  it.each([["signed in", signedIn], ["signed out", signedOut]])("shows for a %s Claude with no local models found yet, and re-probes when opened", async (_state, make) => {
+  it.each([["signed in", signedIn], ["signed out", signedOut]])("is not shown for a %s Claude that lists no local model", (_state, make) => {
     fixture.instances = [make()];
-    let answer!: () => void;
-    fixture.refreshModels = vi.fn(() => new Promise<void>((resolve) => { answer = resolve; }));
-    const onClaude = bot("claude", "claude-opus-5-5");
-    const opened = open(onClaude);
-    const entry = opened.nodes.find((node) => node.props["data-model-local-entry"]);
-    expect(entry?.props["aria-label"]).toBe("Use a local model");
-    expect(entry?.props.disabled).toBe(false);
-
-    (entry!.props.onClick as () => void)();
-    expect(fixture.refreshModels).toHaveBeenCalledExactlyOnceWith("claude");
-    const looking = render(onClaude).html;
-    expect(looking).toContain("Looking for local models…");
-    expect(looking).toContain('role="status"');
-    expect(looking).not.toContain("No local models found");
-
-    fixture.instances = [make()];
-    fixture.instances[0].models.options = [...official, qwen];
-    answer();
-    await flush();
-    const found = render(onClaude).html;
-    expect(found).not.toContain("Looking for local models…");
-    expect(found).toContain(">qwen3 (Ollama)<");
-  });
-
-  it("says nothing was found once the probe settles empty", async () => {
-    fixture.instances = [signedIn()];
-    const onClaude = bot("claude", "claude-opus-5-5");
-    const entry = open(onClaude).nodes.find((node) => node.props["data-model-local-entry"])!;
-    (entry.props.onClick as () => void)();
-    await flush();
-    const html = render(onClaude).html;
-    expect(html).not.toContain("Looking for local models…");
-    expect(html).toContain("No local models found");
+    const opened = open(bot("claude", "claude-opus-5-5"));
+    expect(opened.nodes.find((node) => node.props["data-model-local-entry"])).toBeUndefined();
   });
 
   it("lets a signed-out Claude run a local model it already found", () => {
@@ -268,10 +236,8 @@ describe("the way into local models", () => {
     }));
   });
 
-  it("is offered by Claude whenever its CLI is present, and by other engines once they list a local model", () => {
-    expect(offersLocalModels(signedIn(), 0)).toBe(true);
-    expect(offersLocalModels(signedOut(), 0)).toBe(true);
-    expect(offersLocalModels(notFound(), 0)).toBe(false);
+  it("is offered by an engine once it lists a local model, Claude included", () => {
+    expect(offersLocalModels(signedIn(), 0)).toBe(false);
     expect(offersLocalModels(codex, 0)).toBe(false);
     expect(offersLocalModels(codex, 2)).toBe(true);
     expect(offersLocalModels(undefined, 0)).toBe(false);

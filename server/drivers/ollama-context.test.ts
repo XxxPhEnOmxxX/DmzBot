@@ -7,9 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { recordEvents } from "../testing/events.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 
-import { applyClaudeInject, decodeInjectId, encodeInjectId, injectedContextWindow, localHost, withLocalContext } from "./local-inject.ts";
 import { forgetServedModels, isContextName, isOllama, pickedName, servedModel, serveWithWindow, showFacts, windowFor } from "./ollama-context.ts";
-import type { ProviderInstance } from "../contracts.ts";
 
 const GB = 1024 ** 3;
 const ORIGIN = "http://127.0.0.1:11434";
@@ -183,50 +181,6 @@ describe("isOllama", () => {
     expect(await isOllama("http://a", ollama().server)).toBe(true);
     expect(await isOllama("http://b", (async () => new Response("{}", { status: 404 })) as unknown as typeof fetch)).toBe(false);
     expect(await isOllama("http://c", (async () => new Response('{"ok":true}')) as unknown as typeof fetch)).toBe(false);
-  });
-});
-
-describe("every engine picks up the name", () => {
-  const pick = encodeInjectId("ollama", "qwen3.5:4b");
-  const origin = localHost("ollama")!.baseUrl.replace(/\/v1$/, "");
-
-  it("decodes to the picked name until a turn has decided, then to the one with the window", async () => {
-    expect(decodeInjectId(pick)).toEqual({ host: "ollama", model: "qwen3.5:4b" });
-    expect(injectedContextWindow(pick)).toBeUndefined();
-    await serveWithWindow(origin, "qwen3.5:4b", ollama().server, 24 * GB);
-    expect(decodeInjectId(pick)).toEqual({ host: "ollama", model: "qwen3.5:4b-dmz-64k" });
-    expect(injectedContextWindow(pick)).toBe(65_536);
-  });
-
-  it("tells Claude Code the window it really has", async () => {
-    await serveWithWindow(origin, "qwen3.5:4b", ollama().server, 24 * GB);
-    const env: Record<string, string | undefined> = {};
-    expect(applyClaudeInject(env, pick)).toEqual({ model: "qwen3.5:4b-dmz-64k", injected: true });
-    expect(env).toMatchObject({ ANTHROPIC_MODEL: "qwen3.5:4b-dmz-64k", CLAUDE_CODE_MAX_CONTEXT_TOKENS: "65536" });
-  });
-
-  it("does not touch another host's pick", async () => {
-    const lmstudio = encodeInjectId("lmstudio", "qwen3.5:4b");
-    await serveWithWindow(origin, "qwen3.5:4b", ollama().server, 24 * GB);
-    expect(decodeInjectId(lmstudio)?.model).toBe("qwen3.5:4b");
-    expect(injectedContextWindow(lmstudio)).toBeUndefined();
-  });
-
-  it("settles the name before a turn starts, and only for an Ollama pick", async () => {
-    const sent: string[] = [];
-    const instance = { adapter: { sendTurn: async (input: { model?: string }) => { sent.push(decodeInjectId(input.model)?.model ?? String(input.model)); return { turnId: "t" }; } } } as unknown as ProviderInstance;
-    const realFetch = globalThis.fetch;
-    const lab = ollama();
-    globalThis.fetch = lab.server;
-    try {
-      const wrapped = withLocalContext(instance);
-      await wrapped.adapter.sendTurn({ threadId: "t", text: "hi", model: "claude-opus" });
-      expect(lab.asked).toEqual([]);
-      await wrapped.adapter.sendTurn({ threadId: "t", text: "hi", model: pick });
-    } finally {
-      globalThis.fetch = realFetch;
-    }
-    expect(sent).toEqual(["claude-opus", expect.stringMatching(/^qwen3\.5:4b-dmz-\d+k$/)]);
   });
 });
 

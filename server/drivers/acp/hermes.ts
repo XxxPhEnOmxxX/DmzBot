@@ -1,7 +1,7 @@
 // Hermes Agent (Nous Research's `hermes acp`), custom-only. ACP ignores `hermes -m` (cmd_acp does not
 // forward it), and OPENAI_API_KEY makes provider:auto resolve to OpenRouter without its key ("HTTP 401:
 // Missing Authentication header"), so injects write providers.<host> and set_model `custom:<host>:<model>`.
-import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
@@ -9,28 +9,12 @@ import { parse as parseYaml } from "yaml";
 import type { ModelCatalog } from "../../contracts.ts";
 import { findCliCandidates, harnessHome, resolveCliSpawn, splitCliString, whichWin } from "../../env-path.ts";
 import { killCliTree, resolveCli, spawnCli } from "../../procs.ts";
-import { decodeInjectId, hostApiKey, INJECT_SEP, localHost, mergeLocalInject } from "../local-inject.ts";
 import type { AcpSupport } from "./core.ts";
 import { declarableAcpDriver, type DeclaredProvider } from "./declared.ts";
 import { hermesPermissionRequest } from "./hermes-mcp-trust.ts";
 import { selectAdvertisedMode } from "./session-modes.ts";
 
 const EMPTY: ModelCatalog = { default: "", options: [] };
-
-export const HERMES_DMZBOT_SCREENSHOT_COMPAT = "HERMES_DMZBOT_SCREENSHOT_COMPAT";
-export const HERMES_DMZBOT_SCREENSHOT_COMPAT_MODEL = "HERMES_DMZBOT_SCREENSHOT_COMPAT_MODEL";
-
-export function bindHermesScreenshotCompat(
-  env: Record<string, string | undefined>,
-  modelId: string | null | undefined,
-): void {
-  delete env[HERMES_DMZBOT_SCREENSHOT_COMPAT];
-  delete env[HERMES_DMZBOT_SCREENSHOT_COMPAT_MODEL];
-  const inject = decodeInjectId(modelId);
-  if (!inject) return;
-  env[HERMES_DMZBOT_SCREENSHOT_COMPAT] = "1";
-  env[HERMES_DMZBOT_SCREENSHOT_COMPAT_MODEL] = inject.model;
-}
 
 function quoteYaml(value: string): string {
   if (/^[\w./:+-]+$/.test(value)) return value;
@@ -63,43 +47,11 @@ function upsertHermesProvider(text: string, hostId: string, baseUrl: string, key
   return lines.join("\n");
 }
 
-export function ensureHermesInjectProvider(
-  modelId: string,
-  env: Record<string, string | undefined> = process.env,
-): string {
-  const inject = decodeInjectId(modelId);
-  if (!inject) return modelId;
-  const host = localHost(inject.host);
-  if (!host) return modelId;
-
-  const dir = env.HERMES_HOME || harnessHome("hermes", env);
-  mkdirSync(dir, { recursive: true });
-  const path = join(dir, "config.yaml");
-  let text = "";
-  try {
-    text = readFileSync(path, "utf8");
-  } catch {
-    text = "";
-  }
-  const next = upsertHermesProvider(text, inject.host, host.baseUrl, `api_key: ${quoteYaml(hostApiKey(host, env))}`);
-  // The provider entry carries its api key, so this file is the server user's alone: the mode applies only when
-  // the write creates it, so an existing file is chmodded too.
-  if (next !== text) {
-    writeFileSync(path, next, { mode: 0o600 });
-    try {
-      chmodSync(path, 0o600);
-    } catch {}
-  }
-  return hermesAcpModelId(modelId) ?? modelId;
-}
-
 /** ACP session/set_model id; Hermes parse_model_input reads `custom:name:model`. */
 export function hermesAcpModelId(modelId: string | null | undefined): string | null {
-  const inject = decodeInjectId(modelId);
-  if (inject) return `custom:${inject.host}:${inject.model}`;
   // Hermes' own ACP ids are `<provider>:<model>` (`openrouter:qwen/qwen3.8-max`), forwarded untouched.
   const native = typeof modelId === "string" ? modelId.trim() : "";
-  if (native && !native.includes(INJECT_SEP) && /^[a-z0-9_-]+:[\w./:-]+$/i.test(native)) return native;
+  if (native && /^[a-z0-9_-]+:[\w./:-]+$/i.test(native)) return native;
   return null;
 }
 
@@ -230,39 +182,6 @@ function hermesInstalled(cli: string): boolean {
   });
 }
 
-const HERMES_PROBED_PROVIDERS = new Set(["ollama", "lmstudio"]);
-/** Hosts the IPv4 probe reaches; IPv6 loopback ([::1]) is not one of them. */
-const PROBED_LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost"]);
-
-function yamlMap(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-}
-
-function hermesUsesProbedProvider(env: Record<string, string | undefined>): boolean {
-  const dir = env.HERMES_HOME || harnessHome("hermes", env);
-  try {
-    const text = readFileSync(join(dir, "config.yaml"), "utf8");
-    const provider = hermesConfigDefault(text)?.provider.toLowerCase() ?? "";
-    const probe = HERMES_PROBED_PROVIDERS.has(provider) ? localHost(provider) : undefined;
-    if (!probe) return false;
-    const config = yamlMap(parseYaml(text));
-    const baseUrl =
-      yamlString(yamlMap(config.model).base_url) ||
-      yamlString(yamlMap(yamlMap(config.providers)[provider]).base_url) ||
-      yamlString(config.base_url);
-    if (!baseUrl) return true;
-    const configured = new URL(baseUrl);
-    const probed = new URL(probe.baseUrl);
-    return (
-      PROBED_LOOPBACK_HOSTS.has(configured.hostname) &&
-      configured.protocol === probed.protocol &&
-      configured.port === probed.port
-    );
-  } catch {
-    return false;
-  }
-}
-
 export const HERMES_ACP_MODELS_TIMEOUT_ENV = "HERMES_ACP_MODELS_TIMEOUT_MS";
 /** Hermes with several providers answers initialize in about a second but session/new, which carries
  * the models, in ~6-7 s. */
@@ -374,18 +293,17 @@ export async function resolveHermesModels(
   allowEnv: readonly string[] = [],
 ): Promise<ModelCatalog> {
   const cli = config?.cli || "hermes";
-  const catalog = await mergeLocalInject(EMPTY, env);
   const configured = hermesConfiguredModel(env);
   const remote = configured ? await fetchHermesAcpModels(cli, env, allowEnv) : [];
   const seen = new Set<string>();
-  const options = [...(configured ? [configured] : []), ...remote, ...catalog.options].filter((o) => {
+  const options = [...(configured ? [configured] : []), ...remote].filter((o) => {
     if (seen.has(o.id)) return false;
     seen.add(o.id);
     return true;
   });
   // A custom endpoint or a config we can't read (another HERMES_HOME, WSL) would leave no choice and no way to
   // create a Hermes bot: offer Hermes' own config.yaml model, which starts `hermes acp` without picking one.
-  if (!options.length && !hermesUsesProbedProvider(env) && hermesInstalled(cli)) {
+  if (!options.length && hermesInstalled(cli)) {
     options.push(hermesConfigOption(""));
   }
   return { default: options[0]?.id ?? "", options };
@@ -425,13 +343,6 @@ const support: AcpSupport = {
   models: EMPTY,
   effortLevels: ["none", "low", "medium", "high", "xhigh"],
   resolveModels: (env: Record<string, string | undefined>, config: any, _instanceId: string, _fresh?: boolean, allowEnv?: readonly string[]) => resolveHermesModels(env, config, allowEnv),
-  resolveTurnModel: (model, env) => {
-    // Never inherit a broad or stale compatibility grant from the parent; bind one concrete model.
-    bindHermesScreenshotCompat(env, model);
-    if (!model) return model;
-    ensureHermesInjectProvider(model, env);
-    return model;
-  },
   defaultCli: "hermes",
   nativeSource: "hermes.acp",
   loginNote: "Hermes CLI is not installed",

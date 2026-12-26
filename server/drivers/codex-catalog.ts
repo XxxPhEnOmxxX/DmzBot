@@ -11,7 +11,6 @@ import { killCliTree, spawnCli } from "../procs.ts";
 import { codexHome, codexReadArgs } from "./codex-identity.ts";
 import { MODEL_ID, SEP, TIERED_ID, codexTierOf } from "./codex-tier.ts";
 import { unconfirmedModelCatalog } from "../startup-model-catalog.ts";
-import { codexLocalProviderArgs, mergeLocalInject } from "./local-inject.ts";
 
 export const STATIC_CODEX_MODELS: ModelCatalog = {
   default: "gpt-5.6-sol",
@@ -67,9 +66,9 @@ export function codexThreadSelection(route: { routedProvider?: string; plan: boo
 
 /** Starts Codex on the chosen model's provider. codex-cli 0.167.0 refuses a turn whose thread provider differs from its
  * current one ("This chat uses custom, but your current provider is magpie"), whatever config.toml's model_provider says. */
-export function codexSelectedProviderArgs(env: Record<string, string | undefined>, modelId: string | null | undefined): string[] {
+export function codexSelectedProviderArgs(modelId: string | null | undefined): string[] {
   const provider = decodeCodexSelection(modelId).modelProvider;
-  return [...codexLocalProviderArgs(env, modelId), ...(provider ? ["-c", `model_provider=${JSON.stringify(provider)}`] : [])];
+  return provider ? ["-c", `model_provider=${JSON.stringify(provider)}`] : [];
 }
 
 interface CodexAppServerModel {
@@ -444,9 +443,9 @@ async function catalogAround(
 ): Promise<ModelCatalog> {
   // A relative CODEX_HOME or user home must not load a catalog from another directory.
   const home = codexHome(env);
-  if (!home) return mergeLocalInject(official, env, fetchImpl);
+  if (!home) return official;
   const mainText = readText(join(home, "config.toml"));
-  if (!mainText) return mergeLocalInject(official, env, fetchImpl);
+  if (!mainText) return official;
 
   const main = parseCodexToml(mainText);
   const listingProvider = listedByCli ? catalogFileProvider(main) : null;
@@ -515,12 +514,8 @@ async function catalogAround(
       ? main.model
       : null;
 
-  return mergeLocalInject(
-    {
+  return {
       default: configured && seen.has(configured) ? configured : official.default,
       options,
-    },
-    env,
-    fetchImpl,
-  );
+    };
 }

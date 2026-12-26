@@ -10,7 +10,6 @@ import { parseToolScope } from "../shared/tool-scope.ts";
 
 import { bridgedCallName } from "./agents-bridge-names.ts";
 import { TOOL_BRIDGE_ENV } from "./drivers/agents-bridge.ts";
-import { decodeInjectId } from "./drivers/local-inject.ts";
 import { servesLocalModel } from "./drivers/openai-compat.ts";
 import { resolveClaudeConfigDir } from "./drivers/claude.ts"; import { claudeCliSupports, parseClaudeCliVersion } from "./drivers/claude-cli-version.ts";
 import { claudeToolSearchOn, claudeToolSearchSetting } from "./drivers/claude-tool-search.ts";
@@ -39,9 +38,7 @@ export function agentsToolBridgeEnabled(cfg: BridgeConfig, env: NodeJS.ProcessEn
 
 /** A model on this machine or network reads the whole list on every turn, out of a small window and at laptop speed:
  * about 15,000 tokens before the person has said anything. A server marked local is treated the same. DMZ_AGENTS_TOOL_BRIDGE=0 still wins. */
-function runsLocalModel(bot: { modelSelection?: { model?: unknown } } | null | undefined, engine: BridgeEngine | null | undefined): boolean {
-  const model = bot?.modelSelection?.model;
-  if (typeof model === "string" && decodeInjectId(model)) return true;
+function runsLocalModel(engine: BridgeEngine | null | undefined): boolean {
   const config = engine?.config as { url?: unknown; local?: unknown } | undefined;
   return engine?.driverKind === "openai-compat" && typeof config?.url === "string" && servesLocalModel({ url: config.url, local: config.local === true });
 }
@@ -295,7 +292,7 @@ export function agentsToolBridgeRefusal(
   host?: EngineHost,
 ): string | null {
   try {
-    const localModel = runsLocalModel(bot, engine);
+    const localModel = runsLocalModel(engine);
     if (!agentsToolBridgeEnabled(cfg, env) && (env[TOOL_BRIDGE_ENV] === "0" || !localModel)) return "the switch is off";
     if (!localModel && claudeDefersAgentsTools(engine, env, host)) return "Claude Code defers the agents tools on this turn";
     // Security: selection gates match the name in the call, so any selection, even one that permits
