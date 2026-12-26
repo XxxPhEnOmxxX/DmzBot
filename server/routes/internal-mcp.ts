@@ -6,7 +6,7 @@ import type { McpChangeRequest } from "../../shared/mcp-request.ts";
 import type { WireMessage as Message } from "../../shared/wire.ts";
 import type { AppConfig } from "../config.ts";
 import { audienceWithin } from "../bot-visibility.ts";
-import { audienceOf } from "../department-access.ts";
+import { audienceOf } from "../unit-audience.ts";
 import { SERVER_PREFIXES } from "../drivers/agents-bridge.ts";
 import { MCP_CONFIG_BUSY, runsElsewhere, type McpConfig, type McpConfigRefusal } from "../host/mcp-config.ts";
 import { MCP_KEY_EXPIRED, type McpApplied, type McpServerCardAction, type McpUpdateFields } from "../host/mcp-requests.ts";

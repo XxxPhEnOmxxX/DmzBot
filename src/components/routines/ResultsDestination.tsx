@@ -2,21 +2,17 @@ import { Lock, Users } from "lucide-react";
 import { useId } from "react";
 import { RESULTS_JUST_ME } from "../../../shared/routines";
 import { t } from "@/lib/i18n";
+import { groupNameOf, useGroupNames } from "@/state/group-names";
 import type { Bot } from "@/state/store";
 import { Select } from "../Select";
 
-/** The department name to show in a shared chat's audience label, only when the bot is shared via its department. */
-function sharedUnitName(bot?: { departmentShared?: boolean; section?: string } | null): string | undefined {
-  return bot?.departmentShared ? bot.section?.trim() || undefined : undefined;
-}
-
-/** Who can read a team bot's shared chats; `department` the department whose people share the bot, and `plusPeople`
- * whether individual people outside that department were also added. */
-function sharedChatAudience(team: string, onlyPeopleAdded?: boolean, department?: string, plusPeople?: boolean): string {
-  if (onlyPeopleAdded && department) {
+/** Who can read a team bot's shared chats; `group` the group whose people share the bot, and `plusPeople`
+ * whether individual people outside that group were also added. */
+function sharedChatAudience(team: string, onlyPeopleAdded?: boolean, group?: string, plusPeople?: boolean): string {
+  if (onlyPeopleAdded && group) {
     return plusPeople
-      ? t("team.sharedHeaderDepartmentAndPeople", { department })
-      : t("team.sharedHeaderDepartment", { department });
+      ? t("team.sharedHeaderUnitAndPeople", { unit: group })
+      : t("team.sharedHeaderUnit", { unit: group });
   }
   return onlyPeopleAdded ? t("team.sharedHeaderPeople") : t("team.sharedHeader", { team });
 }
@@ -49,10 +45,12 @@ function onlyMine(bot: Bot, value: string | null | undefined, madeIn?: string): 
 /** On a team's Cloud, always in view in a routine's form: who will see the routine and what it reports, in the words
  * of the label by the message box. `madeIn`: the chat an existing routine was made in. */
 export function RoutineAudience({ team, bot, value, madeIn }: { team?: { name: string } | null; bot?: Bot; value: string | null | undefined; madeIn?: string }) {
+  useGroupNames(bot ? [bot] : []);
   if (!team || !bot) return null;
+  const group = bot.unitShared ? groupNameOf(bot) : undefined;
   const mine = onlyMine(bot, value, madeIn), Icon = mine ? Lock : Users;
   return <p role="note" data-routine-audience={mine ? "me" : "shared"} className="mt-2 flex items-center gap-1 text-[12px] leading-4 text-ink-secondary">
-    <Icon size={12} aria-hidden="true" className="shrink-0" /><span>{mine ? t("team.privateHeader") : sharedChatAudience(team.name, bot.onlyPeopleAdded, sharedUnitName(bot), bot.departmentPlusPeople)}</span>
+    <Icon size={12} aria-hidden="true" className="shrink-0" /><span>{mine ? t("team.privateHeader") : sharedChatAudience(team.name, bot.onlyPeopleAdded, group, bot.unitPlusPeople)}</span>
   </p>;
 }
 

@@ -13,7 +13,7 @@ export function ProposalStatus({ bot, kind }: { bot: Bot; kind: "lead" | "owner"
   if (draft || !covered) return null;
   return (
     <div className="mt-1 text-[12px] leading-snug text-ink-secondary">
-      {t(kind === "lead" ? "botSettings.proposal.chief" : "botSettings.proposal.owner")}
+      {t(kind === "lead" ? "botSettings.proposal.lead" : "botSettings.proposal.owner")}
     </div>
   );
 }

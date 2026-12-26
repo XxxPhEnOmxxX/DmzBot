@@ -2,7 +2,7 @@
 // list only grows. While the Chief exists it keeps precedence, so each case runs a team with no Chief in it.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { chiefTidies } from "./chief-of-staff.ts";
+import { leadTidies } from "./team-lead-prompt.ts";
 import { defaultResponderFor, teamWideBots } from "./default-groups.ts";
 import { selectGroupGoalCoordinator } from "./group-goal-run.ts";
 import { memberBot } from "./bot-visibility.ts";
@@ -11,7 +11,7 @@ import { proactiveOwner, readServerOwnerWith } from "./host/proactive-owner.ts";
 import { createBotPackageExport } from "./package-export.ts";
 import { configureUnitAccess } from "./unit-access.ts";
 import { setupChangeCovered } from "./peer-roster.ts";
-import { everyoneNote, leadIds, managesSetup } from "./unit-chief.ts";
+import { everyoneNote, leadIds, managesSetup } from "./unit-lead.ts";
 import { sameNameRefusal } from "./same-name-mentions.ts";
 import { suggestionBasis } from "./setup-suggestions.ts";
 
@@ -31,8 +31,8 @@ describe("closing a thread one teammate opened on another", () => {
   const opened = { openedBy: { botId: "x", name: "X", at: 1 } } as never;
 
   it("is the group coordinator's over its branch, and nobody's outside it", () => {
-    expect(chiefTidies(lead, opened, clerk, field)).toBe(true);
-    expect([chiefTidies(lead, opened, ops, field), chiefTidies(lead, opened, clerk, loose), chiefTidies(clerk, opened, lead, field)]).toEqual([false, false, false]);
+    expect(leadTidies(lead, opened, clerk, field)).toBe(true);
+    expect([leadTidies(lead, opened, ops, field), leadTidies(lead, opened, clerk, loose), leadTidies(clerk, opened, lead, field)]).toEqual([false, false, false]);
   });
 });
 
@@ -94,7 +94,7 @@ describe("a person's copy of a bot", () => {
     const visible = {
       everything: false, member: true, filtersThreads: true, thread: () => true, ownTask: (task: unknown) => task,
       level: () => "chat", groupOf: () => "field", leadsOf: (unitId: string) => leadIds(unitId), responsibleFor: () => false, reads: () => true,
-      departmentShared: () => false, departmentPlusPeople: () => false,
+      unitShared: () => false, unitPlusPeople: () => false,
     } as never;
     const copy = memberBot({ ...field, tasks: [] }, visible) as { leadIds?: string[] };
     // Not the coordinator of a sibling branch, nor any teammate.

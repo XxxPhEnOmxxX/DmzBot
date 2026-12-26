@@ -46,7 +46,7 @@ afterEach(() => {
 });
 
 /** Settings opened on `section`, with the server answering `storage` (a status code for a refusal) to the storage route. */
-async function openSettings({ storage, config = CONFIG, section = "overview", bots = [{ id: "chief", name: "Chief", threadId: "t1" }], me = MANAGER }: {
+async function openSettings({ storage, config = CONFIG, section = "overview", bots = [{ id: "dmzbot", name: "DmzBot", threadId: "t1" }], me = MANAGER }: {
   storage: unknown; config?: object; section?: string; bots?: object[]; me?: object;
 }) {
   vi.resetModules();
@@ -95,7 +95,7 @@ describe("who gets Settings → Storage", () => {
     expect(storageInNav()?.textContent).toContain("Storage");
     expect(document.querySelector("[data-settings-page-body='storage']")).not.toBeNull();
     expect(document.querySelector("[data-storage-summary]")?.getAttribute("data-band")).toBe("near");
-    expect(document.querySelector("[data-storage-bot]")?.textContent).toBe("Chief7 GB");
+    expect(document.querySelector("[data-storage-bot]")?.textContent).toBe("DmzBot7 GB");
     // Seeing it here is what keeps the sidebar's line for this band away.
     expect(localStorage.getItem("dmzbot.storageNotice.seen.v1:server:env-a")).toBe("near");
     expect(localStorage.getItem("dmzbot.storageNotice.seen.v1")).toBeNull();

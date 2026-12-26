@@ -98,7 +98,7 @@ export function repoFolderOf(link: string): RepoFolder | null {
   if (!kind) return { owner, repo, path: "" };
   if (!ref || !SEGMENT.test(ref)) return null;
   if (kind === "tree") return { owner, repo, ref, path: path.join("/") };
-  if (kind === "blob" && (path.at(-1) === MANIFEST_NAMES.bot || path.at(-1) === MANIFEST_NAMES.department)) return { owner, repo, ref, path: path.slice(0, -1).join("/") };
+  if (kind === "blob" && (path.at(-1) === MANIFEST_NAMES.bot || path.at(-1) === MANIFEST_NAMES.team)) return { owner, repo, ref, path: path.slice(0, -1).join("/") };
   return null;
 }
 
@@ -171,7 +171,7 @@ export async function readRepoFolder(connection: Extract<GithubConnection, { ok:
   const session = githubSession(connection);
   const ref = at.ref ?? (await defaultBranch(session, at.owner, at.repo)).branch;
   const where = { ...at, ref };
-  for (const name of [MANIFEST_NAMES.bot, MANIFEST_NAMES.department]) {
+  for (const name of [MANIFEST_NAMES.bot, MANIFEST_NAMES.team]) {
     const manifest = await fileBytes(session, where, name, MANIFEST_MAX_BYTES);
     if (!manifest) continue;
     const manifestText = new TextDecoder().decode(manifest);

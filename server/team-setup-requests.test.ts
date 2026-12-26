@@ -239,7 +239,7 @@ describe("reviewed Chief team setup", () => {
     expect((await h.resolve(target.requestId))?.result).toMatchObject({ state: "cancelled", error: "@Ada changed. This setup was cancelled; review a new proposal." });
     const chief = h.propose([{ action: "update", botId: h.chief.id, fields: { title: "Chief of Staff" } }]);
     h.chief.title = "Owner renamed the Chief";
-    expect((await h.resolve(chief.requestId))?.result).toMatchObject({ state: "cancelled", error: "The Chief's settings changed. This setup was cancelled; review a new proposal." });
+    expect((await h.resolve(chief.requestId))?.result).toMatchObject({ state: "cancelled", error: "The requester's settings changed. This setup was cancelled; review a new proposal." });
     expect(h.apply).not.toHaveBeenCalled();
   });
   it("keeps a plan that never touches the Chief valid across the Chief's own drift", async () => {

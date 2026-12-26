@@ -89,7 +89,7 @@ export interface DesiredBot {
   team?: string;
   title?: string;
   description?: string;
-  /** true: the Chief of Staff of its team; false: not; absent: left as it is. */
+  /** true: the coordinator of its team; false: not; absent: left as it is. */
   chief?: boolean;
   manages: string[];
   soul?: string;
@@ -246,11 +246,11 @@ export function checkTeamFile(input: TeamFileInput, file: string, dir: string): 
       ...(tools !== undefined ? { tools } : {}), skills,
     };
   });
-  const chiefs = new Map<string, string>();
+  const leads = new Map<string, string>();
   for (const bot of bots.filter((candidate) => candidate.chief === true)) {
     const team = key(bot.team ?? "");
-    if (chiefs.has(team)) throw usageError(`team "${bot.team ?? "(no team)"}" has two chiefs: ${chiefs.get(team)} and ${bot.name}`);
-    chiefs.set(team, bot.name);
+    if (leads.has(team)) throw usageError(`team "${bot.team ?? "(no team)"}" has two leads: ${leads.get(team)} and ${bot.name}`);
+    leads.set(team, bot.name);
   }
   const roomSeen = new Set<string>();
   const rooms: DesiredRoom[] = (input.rooms ?? []).map((room) => {

@@ -6,7 +6,7 @@ import { basename } from "node:path";
 
 import { baseBotId } from "../audience.ts";
 import { audienceEquals, audienceWithin, narrowestAudience, roomFeeds, routineRunVisible, routineVisible, VisibleSet, type PathSubject, type ThreadAudiences, type ThreadOwner, type Viewer } from "../bot-visibility.ts";
-import { audienceOf as botAudience, departmentHasExtraPeople, departmentLevel, departmentShares } from "../department-access.ts";
+import { audienceOf as botAudience, unitHasExtraPeople, unitLevel, unitShares } from "../unit-audience.ts";
 import { personKey } from "../person-key.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import { heldRoutineOf, runOf } from "../routine-list.ts";
@@ -31,7 +31,7 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
     return { kind: "member", ...email, person: personKey(auth.session), ...(auth.session.token ? { script: true as const } : { org: true as const }), ...(may(auth, "bots.manage") ? { manages: true as const } : {}) };
   }
 
-  const department = { audience: botAudience, level: departmentLevel, shares: departmentShares, extraPeople: departmentHasExtraPeople };
+  const unitRule = { audience: botAudience, level: unitLevel, shares: unitShares, extraPeople: unitHasExtraPeople };
   const threadOwners = new Map<string, ThreadOwner | null>();
   const visibleSets = new Map<string, VisibleSet>();
   function threadOwner(threadId: string): ThreadOwner | undefined {
@@ -51,7 +51,7 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
     const key = viewer.kind === "all" ? (viewer.email === undefined ? "*" : `admin:${address}`) : `member:${viewer.person ?? ""}:${viewer.org ? "org:" : ""}${viewer.manages ? "manages:" : ""}${address}`;
     let set = visibleSets.get(key);
     if (!set) {
-      set = new VisibleSet(store.bots, store.groups, viewer, threadOwner, deps.audiencesFor(viewer), department);
+      set = new VisibleSet(store.bots, store.groups, viewer, threadOwner, deps.audiencesFor(viewer), unitRule);
       if (visibleSets.size >= 1_000) visibleSets.clear();
       visibleSets.set(key, set);
     }

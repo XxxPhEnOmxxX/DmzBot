@@ -13,7 +13,7 @@ import type { AppConfig } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
 import { MAX_MCP_SERVERS_TOTAL, mcpServerNameError } from "../mcp-registry.ts";
 import { journalMemoryWrite } from "../memory-journal.ts";
-import { mergeBotCreationDefaults } from "../department-defaults.ts";
+import { mergeBotCreationDefaults } from "../bot-creation-defaults.ts";
 import { resolveBotCreationDefaults } from "../new-bot-defaults.ts";
 import { PRESET_UNAVAILABLE_MESSAGE, applyPresetToBot, presetOffered, type OrgInstallStatus, type PresetStore } from "../presets.ts";
 import type { UnitDefaults } from "../../shared/org.ts";
@@ -45,7 +45,7 @@ export interface BotCreateRouteDeps {
   serverPeople: Pick<PeopleDirectory, "isActive">;
   /** Starts writing personal answers for a new bot's setup card; never awaited. */
   personaliseSetupCard?(bot: BotRecord): void;
-  /** The Chief of Staff of a scope changed: these bots' flags did. */
+  /** The coordinator of a scope changed: these bots' flags did. */
   /** Making a bot straight into a group. */
   units?: NewBotUnit;
 }

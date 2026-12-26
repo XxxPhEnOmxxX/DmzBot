@@ -68,7 +68,7 @@ describe("Share a group in the real renderer", () => {
     await expect.poll(snapshot, { timeout: 20_000 }).toContain("Chats, memory and keys are never shared");
     const dialog = await snapshot();
     for (const line of ["Save Sales desk as a template", "Publishing isn't available here", "Save folder…"]) expect(dialog).toContain(line);
-    expect(await evaluate("document.querySelector('[data-share-department]').closest('[role=dialog]').querySelectorAll('input, textarea, select, [role=checkbox]').length")).toBe(0);
+    expect(await evaluate("document.querySelector('[data-share-unit]').closest('[role=dialog]').querySelectorAll('input, textarea, select, [role=checkbox]').length")).toBe(0);
     await ui("screenshot", "--out", join(ROOT, ".dmz-scratch", "verify-evidence", "share-group.png"));
     await click("Save folder…");
     await expect.poll(() => evaluate("window.__shareDownload ?? null"), { timeout: 10_000 }).toBe("Sales desk.zip");
@@ -80,7 +80,7 @@ describe("Share a group in the real renderer", () => {
     expect(zip).not.toContain("UIFIXTURESECRET");
     expect(zip).not.toContain("UI_FIXTURE_MEMORY");
     // Settings has a Close of its own behind the dialog.
-    expect(await evaluate("(() => { const dialog = document.querySelector('[data-share-department]').closest('[role=dialog]'); const close = [...dialog.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Close'); close?.click(); return Boolean(close); })()")).toBe(true);
+    expect(await evaluate("(() => { const dialog = document.querySelector('[data-share-unit]').closest('[role=dialog]'); const close = [...dialog.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Close'); close?.click(); return Boolean(close); })()")).toBe(true);
     process.stdout.write(`${JSON.stringify({ fixture: info!, groupShared: true, savedZip: true })}\n`);
   }, launchTimeout + 120_000);
 });

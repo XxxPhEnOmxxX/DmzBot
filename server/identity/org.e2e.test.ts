@@ -75,7 +75,7 @@ describe("groups on the server", () => {
   it("shows the responsible's DmzBot the group tools, adds with the person's yes and undoes a removal", async () => {
     const dmzBot = await dmzBotOf(gina);
     const turn = await say(gina, dmzBot, "who is in my groups");
-    expect(turn.env).toMatchObject({ DMZ_ORG: "1", DMZ_CHIEF_OF_STAFF: "0" });
+    expect(turn.env).toMatchObject({ DMZ_ORG: "1", DMZ_TEAM_TOOLS: "0" });
     const listed = await call(turn, "GET", "team-setup-catalog");
     expect(listed.body).toMatchObject({ groups: [{ id: south, name: "Sul" }] });
     expect((await propose(turn, dmzBot, { op: "create_group", name: "Y" })).status).toBe(403);

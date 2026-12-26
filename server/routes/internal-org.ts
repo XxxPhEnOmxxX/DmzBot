@@ -1,5 +1,5 @@
 // The groups over the internal team setup routes, for the person a bot's turn acts for (ADR 0014, item 4.2). The plan
-// about groups is its own: `group_setup` sends it with `org`; the bot plans of a Chief pass through. Security: with nobody in
+// about groups is its own: `group_setup` sends it with `org`; the bot plans of a lead pass through. Security: with nobody in
 // the conversation nothing is applied and no card is shown (ADR 0014, item 4.3; Q771).
 import { isOrgPlan, OrgSetupError, type OrgSetupRequests } from "../org-setup-requests.ts";
 import type { OrgHost } from "../host/org-host.ts";
@@ -15,7 +15,7 @@ export interface OrgTurn {
   owner: string | null;
   /** Started by a routine, webhook or channel: no person reads or answers. */
   unattended: boolean;
-  /** The catalog of a Chief, or of a group's coordinator, carries the groups itself (internal-chief-team.ts). */
+  /** The catalog of a lead, or of a group's coordinator, carries the groups itself (internal-team.ts). */
   chief: boolean;
   from?: { botId: string; name: string; color: string };
 }

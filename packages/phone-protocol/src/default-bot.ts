@@ -2,7 +2,7 @@ import { personEntry } from "./bot-access.ts";
 import type { HelperFollowupField } from "./helper-followup.ts";
 import type { MascotColor } from "./wire.ts";
 
-/** DmzBot: every person's built-in helper. A new install's first bot (its Chief of Staff too); an existing place or
+/** DmzBot: every person's built-in helper. A new install's first bot (its coordinator too); an existing place or
  * person without one is given one once. It can be renamed and recoloured, hidden from the sidebar, never deleted. */
 export const DEFAULT_BOT_NAME = "DmzBot";
 export const DEFAULT_BOT_COLOR: MascotColor = "chrome";

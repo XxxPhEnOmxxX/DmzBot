@@ -120,11 +120,11 @@ const MESSAGE_MAX = 12_000;
 const HANDOFF_REASON_MAX = 200;
 const HANDOFF_DONE_WHEN_MAX = 1_000;
 
-const CHIEF_PROFILE_TARGET = " For a requested change to another bot you look after, pass for_bot_id (from list_bots).";
-const CHIEF_SKILL_ACTION = "teammates";
+const TEAM_PROFILE_TARGET = " For a requested change to another bot you look after, pass for_bot_id (from list_bots).";
+const TEAM_SKILL_ACTION = "teammates";
 const CLASSIFY_ACTIONS = ["tools", "classify"];
 const CLASSIFY_TARGET = " tools lists how each tool counts; classify sets one when asked; lowering waits on a card.";
-const CHIEF_SKILLS_TARGET = " You may switch teammates' skills in one go (action teammates).";
+const TEAM_SKILLS_TARGET = " You may switch teammates' skills in one go (action teammates).";
 const APPLIES_AT_ONCE = " It applies at once, with an Undo where possible: read the result before saying it did.";
 const APPLIES_OUTCOME = APPLIES_AT_ONCE + " It never raises another bot's execution permissions.";
 
@@ -220,7 +220,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "reset_cloud_computer",
     description:
-      "Reset your cloud computer when it is stuck: it is deleted with everything on it once your turn ends, and your next turn makes a fresh one. Only for a stuck computer. End your turn after calling it." + CHIEF_PROFILE_TARGET,
+      "Reset your cloud computer when it is stuck: it is deleted with everything on it once your turn ends, and your next turn makes a fresh one. Only for a stuck computer. End your turn after calling it." + TEAM_PROFILE_TARGET,
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -652,7 +652,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "propose_profile",
     description:
-      "Change your own name, title, description, standing instructions (SOUL.md), working folder (cwd), notifications or speakReplies, as the person asked. Keep SOUL.md short: who you are and the rules you never break; put step-by-step procedure in a skill." + CHIEF_PROFILE_TARGET + APPLIES_OUTCOME,
+      "Change your own name, title, description, standing instructions (SOUL.md), working folder (cwd), notifications or speakReplies, as the person asked. Keep SOUL.md short: who you are and the rules you never break; put step-by-step procedure in a skill." + TEAM_PROFILE_TARGET + APPLIES_OUTCOME,
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -746,7 +746,7 @@ const TOOL_DEFINITIONS = [
       "Your skills (SKILL.md). A lasting rule from the person for how to do a kind of task (format, order, required fields, steps; \"from now on…\", a correction) goes in that task's skill this turn, not memory: patch your learned skill for it, or create one with person_rules true." +
       " patch swaps one exact, unique old_string for new_string (read the file first); update rewrites it all (last resort); create refuses an existing name. Change an imported, library or shared skill only when the person named it." +
       " Also import from GitHub or skills.sh (source; reviewed like create), turn your skills on or off, or delete one." +
-      " For several installs or writes, call batch once with full content and provenance. Its decision resumes you with per-item outcomes; verify each applied skill is enabled and matches the approved SKILL.md, and never repeat rejected or failed items." + CHIEF_SKILLS_TARGET + APPLIES_OUTCOME,
+      " For several installs or writes, call batch once with full content and provenance. Its decision resumes you with per-item outcomes; verify each applied skill is enabled and matches the approved SKILL.md, and never repeat rejected or failed items." + TEAM_SKILLS_TARGET + APPLIES_OUTCOME,
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -875,14 +875,14 @@ const TOOL_DEFINITIONS = [
 
 const SKILL_TOOL_NAMES = new Set(["skills_list", "skill_manage"]);
 // Never advertised when sharing is off: a model shown a tool it cannot use spends turns finding out.
-const CHIEF_ONLY_TOOL_NAMES = new Set([
+const TEAM_ONLY_TOOL_NAMES = new Set([
   "create_bot", "list_team_setup", "list_team_library", "propose_team_setup", "propose_bot_deletion", "manage_room", "retry_thread",
 ]);
 /** What a coordinator is not shown where its engine sends every tool whole (about 3,300 bytes a turn): it then manages
- * rooms on screen and creates bots through propose_team_setup. Emptied, it is shown a Chief's whole set everywhere. */
+ * rooms on screen and creates bots through propose_team_setup. Emptied, it is shown a lead's whole set everywhere. */
 const COORDINATOR_UNDEFERRED_OMITS = new Set(["create_bot", "list_team_library", "manage_room"]);
-const CHIEF_TARGET_TOOL_NAMES = new Set(["propose_profile", "propose_model", "reset_cloud_computer"]);
-const CHIEF_TARGET_FIELDS = new Set(["for_bot_id", "browserProfile"]);
+const TEAM_TARGET_TOOL_NAMES = new Set(["propose_profile", "propose_model", "reset_cloud_computer"]);
+const TEAM_TARGET_FIELDS = new Set(["for_bot_id", "browserProfile"]);
 const WATCHER_TOOL_NAMES = new Set(["create_options_card"]);
 
 const LOCAL_VM_TOOL_NAMES = new Set(["vm_exec"]);
@@ -929,21 +929,21 @@ function catalogTools(profile: CatalogProfile) {
   const VOICE_READY_TOOLS = SHAREABLE_TOOLS.filter((tool) => tool.name === "send_voice_note" ? profile.voiceNotes : !SPEECH_TOOL_NAMES.has(tool.name) || profile.speech === true);
   const RESEARCH_READY_TOOLS = VOICE_READY_TOOLS.filter((tool) => !RESEARCH_TOOL_NAMES.has(tool.name) ||
     (profile.xResearch === true && (profile.research === true || X_TOOL_NAMES.has(tool.name))));
-  /** skill_manage without the teammates action: for every bot but a Chief, and for a Chief where the server turned it off. */
+  /** skill_manage without the teammates action: for every bot but a lead, and for a lead where the server turned it off. */
   const withoutTeammates = (tool: (typeof RESEARCH_READY_TOOLS)[number]) => {
     if (tool.name !== "skill_manage") return tool;
     const properties = Object.fromEntries(Object.entries(tool.inputSchema.properties).filter(([key]) => key !== "changes")
-      .map(([key, value]) => [key, key === "action" && Array.isArray(value.enum) ? { ...value, enum: value.enum.filter((option: string) => option !== CHIEF_SKILL_ACTION) } : value]));
-    return { ...tool, description: tool.description.replace(CHIEF_SKILLS_TARGET, ""), inputSchema: { ...tool.inputSchema, properties } };
+      .map(([key, value]) => [key, key === "action" && Array.isArray(value.enum) ? { ...value, enum: value.enum.filter((option: string) => option !== TEAM_SKILL_ACTION) } : value]));
+    return { ...tool, description: tool.description.replace(TEAM_SKILLS_TARGET, ""), inputSchema: { ...tool.inputSchema, properties } };
   };
   const roleless = profile.org === true ? RESEARCH_READY_TOOLS : RESEARCH_READY_TOOLS.filter((tool) => tool.name !== GROUP_SETUP_TOOL.name);
   const ROLE_TOOLS = profile.chief
     ? roleless.map((tool) => (profile.teammateSkills === false ? withoutTeammates(tool) : tool))
-    : roleless.filter((tool) => !CHIEF_ONLY_TOOL_NAMES.has(tool.name)).map((tool) => {
+    : roleless.filter((tool) => !TEAM_ONLY_TOOL_NAMES.has(tool.name)).map((tool) => {
       if (tool.name === "skill_manage") return withoutTeammates(tool);
-      if (!CHIEF_TARGET_TOOL_NAMES.has(tool.name)) return tool;
-      const properties = Object.fromEntries(Object.entries(tool.inputSchema.properties).filter(([key]) => !CHIEF_TARGET_FIELDS.has(key)));
-      return { ...tool, description: tool.description.replace(CHIEF_PROFILE_TARGET, ""), inputSchema: { ...tool.inputSchema, properties } };
+      if (!TEAM_TARGET_TOOL_NAMES.has(tool.name)) return tool;
+      const properties = Object.fromEntries(Object.entries(tool.inputSchema.properties).filter(([key]) => !TEAM_TARGET_FIELDS.has(key)));
+      return { ...tool, description: tool.description.replace(TEAM_PROFILE_TARGET, ""), inputSchema: { ...tool.inputSchema, properties } };
     });
   return [...ROLE_TOOLS, ...(profile.dmzbot === true ? DMZBOT_TOOL_DEFINITIONS : [])];
 }

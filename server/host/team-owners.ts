@@ -1,5 +1,5 @@
 // The bots' owners, wired for the server: the people a bot can report to, whose a bot's asks are, and what a notification
-// or Chief notice reaches. An owner is a person's key, read in the people directory at each question.
+// or lead notice reaches. An owner is a person's key, read in the people directory at each question.
 import { isPersonKey } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import type { RoomThreadOwner } from "../../shared/room-threads.ts";
@@ -58,10 +58,10 @@ export function createTeamOwners(deps: TeamOwnersDeps) {
       payload.kind !== "notify" || routing.notificationReaches(ask, (payload.notification ?? {}) as Record<string, unknown>),
     /** The check of a room conversation's owner. */
     threadOwners: { resolveThreadOwner, threadOwnerChoices: choices },
-    /** What the Chief notices are told about owners. */
+    /** What the lead notices are told about owners. */
     noticeRouting: {
       askedPerson: routing.askedPerson,
-      personOf: (chief: BotRecord) => botOwner(chief) || null,
+      personOf: (lead: BotRecord) => botOwner(lead) || null,
       startedBy: (threadId: string) => deps.starters.get(threadId),
       open: (threadId: string, person: string) => deps.starters.set(threadId, person),
       /** Whether the conversation is this person's private one. */

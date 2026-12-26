@@ -102,6 +102,8 @@ describe.skipIf(process.platform === "win32")("an app's connection to a command 
     const scratch = mkdtempSync(join(tmpdir(), "dmz-app-nobox-"));
     dirs.push(scratch);
     const marker = join(scratch, "started.txt");
+    // The box is mandatory (2026-12-14-27), and an earlier test's start still counts: off is the operator's word.
+    await botBox.start({ dataDir: DATA_DIR, home: homedir(), port: 8799, denyEnv: new Set(), env: { DMZ_BOT_BOX: "0" }, log: () => {} });
     const connections = new AppConnections({ asBot: () => ({ id: "bot-a", cwd: join(scratch, "missing") }) });
     try {
       await expect(connections.request("own", server(marker), "resources/list", {}, AbortSignal.timeout(20_000))).rejects.toThrow();

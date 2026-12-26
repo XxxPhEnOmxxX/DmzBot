@@ -20,6 +20,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
 }));
 
 const { setTeamPeople } = await import("@/state/team-people");
+const { setGroupNames } = await import("@/state/group-names");
 const { UndoToast } = await import("./ShareBotButton");
 const { saveAccess } = await import("./access");
 const { ShareBotDialog } = await import("../lazy-screens");
@@ -202,8 +203,9 @@ it("removes a person, and switches between everyone in the team using it and onl
   expect(server.calls.at(-1)!.body).toEqual({ everyone: "none", people: {} });
 });
 
-it("offers a department's bot to its department as the narrowest choice, never as only the people added, and widens nothing", async () => {
-  await open(payroll({ yourAccess: "edit", section: "Marketing", access: { everyone: "none", people: {} } }));
+it("offers a group's bot to its group as the narrowest choice, never as only the people added, and widens nothing", async () => {
+  setGroupNames([{ id: "u1", name: "Marketing" }]);
+  await open(payroll({ yourAccess: "edit", unitId: "u1", unitShared: true, access: { everyone: "none", people: {} } }));
   expect(menuOf("General access").textContent).toBe("People in Marketing");
   expect(dialog()!.textContent).toContain("People in Marketing and anyone added above can find it.");
   expect(dialog()!.textContent).not.toContain("Only people added");
@@ -218,7 +220,7 @@ it("offers a department's bot to its department as the narrowest choice, never a
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await open(payroll({ yourAccess: "edit", section: "Marketing", access: { everyone: "chat", people: {} } }));
+  await open(payroll({ yourAccess: "edit", unitId: "u1", unitShared: true, access: { everyone: "chat", people: {} } }));
   await choose("General access", "none");
   expect(server.calls.at(-1)!.body).toEqual({ everyone: "none", people: {} });
   expect(document.querySelector("[data-access-toast]")!.textContent).toContain("Only people in Marketing and anyone added can find it now");

@@ -187,7 +187,7 @@ describe("tools that ask a person", () => {
 });
 
 describe("delegatedApprovalMode", () => {
-  const base = { senderIsChief: true, senderMode: "full" as const, sameBot: false, recipientMode: "ask" as const, recipientDriverKind: "claudeAgent" };
+  const base = { senderIsLead: true, senderMode: "full" as const, sameBot: false, recipientMode: "ask" as const, recipientDriverKind: "claudeAgent" };
   it("passes a Full-access Chief's access to the teammate it delegates to", () => {
     expect(delegatedApprovalMode(base)).toBe("full");
     for (const recipientDriverKind of ["codex", "claudeAgent", "antigravityAgent", "grokBuild", "opencodeGo"]) {
@@ -200,7 +200,7 @@ describe("delegatedApprovalMode", () => {
     expect(delegatedApprovalMode({ ...base, senderMode: "custom", recipientDriverKind: "codex" })).toBe("auto");
   });
   it("passes nothing on from an ordinary bot, a Chief on Ask, or a bot to itself", () => {
-    expect(delegatedApprovalMode({ ...base, senderIsChief: false })).toBeNull();
+    expect(delegatedApprovalMode({ ...base, senderIsLead: false })).toBeNull();
     expect(delegatedApprovalMode({ ...base, senderMode: "ask" })).toBeNull();
     expect(delegatedApprovalMode({ ...base, sameBot: true })).toBeNull();
   });

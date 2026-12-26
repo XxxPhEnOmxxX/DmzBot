@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest";
 import { availableTools, catalogProfileFromEnv, fullInputSchema } from "./agents-catalog.ts";
 import { DMZBOT_TOOL_DEFINITIONS } from "./agents-dmzbot-tools.ts";
 
-const listed = (env: Record<string, string>) => availableTools(catalogProfileFromEnv({ DMZ_BOT_ID: "maus", DMZ_CHIEF_OF_STAFF: "1", ...env }));
+const listed = (env: Record<string, string>) => availableTools(catalogProfileFromEnv({ DMZ_BOT_ID: "maus", DMZ_TEAM_TOOLS: "1", ...env }));
 
 describe("DmzBot's two notification tools on the wire", () => {
-  const maus = listed({ DMZ_CHIEF: "1" }).slice(-2) as Array<{ name: string; inputSchema: Record<string, any> }>;
+  const maus = listed({ DMZ_DMZBOT_TOOLS: "1" }).slice(-2) as Array<{ name: string; inputSchema: Record<string, any> }>;
 
-  it("are listed last, in this order, only with DMZ_CHIEF", () => {
+  it("are listed last, in this order, only with DMZ_DMZBOT_TOOLS", () => {
     expect(maus.map((tool) => tool.name)).toEqual(["list_unread_notifications", "mark_notifications_read"]);
-    for (const env of [{}, { DMZ_CHIEF: "0" }, { DMZ_CHIEF: "true" }] as Array<Record<string, string>>) {
+    for (const env of [{}, { DMZ_DMZBOT_TOOLS: "0" }, { DMZ_DMZBOT_TOOLS: "true" }] as Array<Record<string, string>>) {
       expect(listed(env).map((tool) => tool.name)).not.toEqual(expect.arrayContaining(["mark_notifications_read"]));
     }
   });

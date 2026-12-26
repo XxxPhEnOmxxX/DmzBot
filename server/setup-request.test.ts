@@ -3,7 +3,7 @@
 import { rmSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { chiefOfStaffSystemPrompt } from "./chief-of-staff.ts";
+import { teamLeadSystemPrompt } from "./team-lead-prompt.ts";
 import { DATA_DIR } from "./config.ts";
 import { ProfileRequestService } from "./profile-requests.ts";
 import type { ModelSelection } from "./contracts.ts";
@@ -317,6 +317,6 @@ describe("a DmzBot that sets itself up", () => {
     expect(applied.state).toBe("applied");
     const mine = s.store.bot(s.bot.id)!;
     expect(mine).toMatchObject({ name: "Inbox", soul: "Your only job is sorting the inbox every morning.", defaultBot: {} });
-    expect(chiefOfStaffSystemPrompt(mine.id, s.store.bots, true)).toContain("You are the person's assistant");
+    expect(teamLeadSystemPrompt(mine.id, s.store.bots, true)).toContain("You are the person's assistant");
   });
 });

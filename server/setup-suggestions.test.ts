@@ -23,7 +23,7 @@ const evaluation = JSON.parse(readFileSync(new URL("./testing/fixtures/setup-sug
 describe("the prompt", () => {
   it("is the one the recorded run used, for every scenario", () => {
     for (const { id, ctx } of evaluation.scenarios) {
-      const prompt = setupSuggestionPrompt({ name: ctx.name ?? undefined, title: ctx.title, department: ctx.department, apps: ctx.apps ?? [],
+      const prompt = setupSuggestionPrompt({ name: ctx.name ?? undefined, title: ctx.title, group: ctx.department, apps: ctx.apps ?? [],
         aboutMe: ctx.about || undefined, otherJobs: ctx.jobs ?? [], language: ctx.language, canBrowse: ctx.canBrowse ?? true });
       expect(prompt, id).toBe(evaluation.prompts[id]);
     }
@@ -127,7 +127,7 @@ describe("a grouped bot's card", () => {
   it("is written from the group's name in place of the department's", () => {
     configureUnitAccess({ read: () => ({ units: new Map([["u1", { parentId: null, defaultLevel: "chat", archived: false, name: "Front desk" }]]), people: new Map() }), active: () => new Set() });
     const made = { id: "n", name: "Ledger", title: "", description: "", unitId: "u1", section: "Finance" } as unknown as BotRecord;
-    expect(suggestionBasis(made, { bots: [made], shared: true, languageCode: "en", canBrowse: false }).department).toBe("Front desk");
+    expect(suggestionBasis(made, { bots: [made], shared: true, languageCode: "en", canBrowse: false }).group).toBe("Front desk");
   });
 });
 

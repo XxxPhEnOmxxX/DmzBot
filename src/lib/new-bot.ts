@@ -1,7 +1,7 @@
 import type { NewBotDefaults } from "../../shared/new-bot-defaults";
 import { api, type Action, type Bot, type ModelSelection } from "@/state/store";
 import { teamChats } from "@/state/team-chats";
-import { currentTeamPeople, departmentOwner, type TeamPeople } from "@/state/team-people";
+import { currentTeamPeople, commonOwner, type TeamPeople } from "@/state/team-people";
 import { openBot } from "@/state/thread-navigation";
 import type { BotSource } from "./analytics-allowlist";
 import { BotCreationDraft } from "./bot-creation-draft";
@@ -29,11 +29,11 @@ export function freeName(name: string, bots: ReadonlyArray<Pick<Bot, "name">>): 
   for (let next = 2; ; next++) if (!taken.has(`${name} ${next}`.toLowerCase())) return `${name} ${next}`;
 }
 
-/** Who a new team bot reports to: the person chosen, else whoever every bot of its department reports to, else this
+/** Who a new team bot reports to: the person chosen, else whoever every bot shown reports to, else this
  * person. */
 export function reportsToFor(chosen: string | null, bots: readonly Bot[], team: TeamPeople): string | null {
   if (chosen) return chosen;
-  return departmentOwner(bots.filter((bot) => !bot.hidden), team)?.email ?? team.me?.email ?? null;
+  return commonOwner(bots.filter((bot) => !bot.hidden), team)?.email ?? team.me?.email ?? null;
 }
 
 /** A bot just made joins the sidebar and, unless the caller keeps its own place, its chat opens: on a team's Cloud the
@@ -63,8 +63,8 @@ export function audiencePlacement(audience: NewBotAudience): Placement {
   return audience === "me" ? {} : { visibility: "everyone" };
 }
 
-/** A team's User makes a bot of their own, which takes the server's own defaults: its department, whom it answers to
- * and what it may do are an admin's. A Lead's choice of department or Everyone is applied by the routes they may use,
+/** A team's User makes a bot of their own, which takes the server's own defaults: its group, whom it answers to
+ * and what it may do are an admin's. A choice of Everyone is applied by the routes they may use,
  * after the bot exists. A person without server.manage in server mode may not read the host's New
  * bot defaults: the host applies them to an empty request. Auto on this computer needs the person's own OK, so a bot whose defaults ask for it starts on Ask.
  * `name`: the person's own choice, in place of a suggested one. */

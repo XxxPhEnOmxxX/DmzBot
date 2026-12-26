@@ -10,7 +10,7 @@ import { teamMapStatus, type TeamMapEdge, type TeamMapSection } from "@/lib/team
 import { COMPUTER_DRAG_TYPE, layoutTeams, orderBots, parseBotOrders, parsePositions, reorderBot, teamSize, type Point } from "@/lib/team-canvas";
 import { bestColumns, polylinePath, teamGeometry, type TeamGeometry } from "@/lib/team-canvas-computers";
 import { botCardBoxes, handoffLines } from "@/lib/team-canvas-handoffs";
-import { crossUnitEdge } from "@/lib/cross-dept-handoff";
+import { crossUnitEdge } from "@/lib/cross-unit-handoff";
 import { teamComputersFor, type ShownFrame } from "@/lib/map-computers";
 import { browsingSiteOf, openBotBrowser } from "@/lib/map-browsing";
 import { activityPreview, botEngine } from "@/lib/failed-turn";
@@ -456,7 +456,7 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
           const [sourceBotId = "", targetBotId = ""] = line.key.split(":");
           const cross = crossUnitEdge({ sourceBotId, targetBotId, state: line.state }, inCard);
           const status = t(line.state === "running" ? "canvas.edge.working" : "canvas.edge.queued");
-          return <span key={line.key} data-handoff-label data-cross-department={cross ? "true" : undefined} style={{ left: line.label.x, top: line.label.y }}
+          return <span key={line.key} data-handoff-label data-cross-unit={cross ? "true" : undefined} style={{ left: line.label.x, top: line.label.y }}
             className={cn("absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-panel px-2 py-0.5 text-[11px] font-medium shadow-sm ring-1",
               line.state === "running" ? "text-success ring-success/30" : "text-warning ring-warning/30")}>{cross ? `${cross.from} → ${cross.to} · ${status}` : status}</span>;
         })}

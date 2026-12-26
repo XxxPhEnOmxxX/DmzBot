@@ -59,22 +59,6 @@ describe("SidebarSectionHeader", () => {
     expect(html.indexOf("</button>")).toBeLessThan(html.indexOf('aria-label="Delete the Work folder"'));
   });
 
-  it("offers Save as template beside Delete in Advanced, and calls it on click", () => {
-    const onShare = vi.fn();
-    const element = SidebarSectionHeader({ name: "Work", collapsed: false, onToggle: () => {}, onShare, onDelete: () => {}, reorderable: true, dragging: false });
-    const html = renderToStaticMarkup(element);
-    expect(html).toContain('aria-label="Save Work as a template"');
-    expect(html.indexOf('aria-label="Save Work as a template"')).toBeLessThan(html.indexOf('aria-label="Delete the Work folder"'));
-    const find = (node: ReactNode): ReactElement<{ "aria-label"?: string; onClick?: () => void }> | undefined => {
-      if (!isValidElement<{ "aria-label"?: string; children?: ReactNode }>(node)) return undefined;
-      if (node.props["aria-label"] === "Save Work as a template") return node as ReactElement<{ onClick?: () => void }>;
-      for (const child of Children.toArray(node.props.children)) { const found = find(child); if (found) return found; }
-      return undefined;
-    };
-    find(element)!.props.onClick!();
-    expect(onShare).toHaveBeenCalledOnce();
-  });
-
   it("renders collapsed attention signals in the heading", () => {
     const html = renderToStaticMarkup(
       createElement(SidebarSectionHeader, {

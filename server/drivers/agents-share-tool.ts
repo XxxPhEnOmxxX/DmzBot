@@ -15,7 +15,7 @@ export const SHARE_TOOL_DEFINITIONS = [
       additionalProperties: false,
       properties: {
         action: { type: "string", enum: ["export", "publish", "publish_to_repo", "import"] },
-        department: { type: "boolean" },
+        team: { type: "boolean" },
         url: { type: "string" },
         path: { type: "string" },
         repo: { type: "string" },

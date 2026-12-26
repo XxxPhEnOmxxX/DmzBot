@@ -1,4 +1,4 @@
-// Templates: a bot or a department written as a folder (shared/share-folder.ts) that can be saved, published to the
+// Templates: a bot or a group written as a folder (shared/share-folder.ts) that can be saved, published to the
 // community repository or imported. Security: an export carries no chats, memory, keys, connection addresses, model,
 // approval level, folders or access lists, and every text passes redactPackageSecrets. An imported folder is untrusted:
 // it is read through parsePackageDocument (trust "file") and added by the package importer, additively, with routines
@@ -49,11 +49,11 @@ export class ShareError extends Error {
 }
 
 /** What a template is made of: one bot, or a team (a group's own bots, never those of the groups below it). `name` is
- * the group's; "department" is what a team template is still called on the wire. */
-export type TemplateExport = { scope: "bot"; bot: BotRecord } | { scope: "department"; name: string; unit: string; bots: readonly BotRecord[] };
+ * the group's; "team" is what a team template is still called on the wire. */
+export type TemplateExport = { scope: "bot"; bot: BotRecord } | { scope: "team"; name: string; unit: string; bots: readonly BotRecord[] };
 
 /** The bots a team template is made of. */
-const teamBots = (target: Extract<TemplateExport, { scope: "department" }>): BotRecord[] =>
+const teamBots = (target: Extract<TemplateExport, { scope: "team" }>): BotRecord[] =>
   target.bots.filter((bot) => !bot.hidden && bot.unitId === target.unit);
 
 export interface ShareHostDeps {
@@ -88,10 +88,10 @@ export interface ShareHostDeps {
 
 const recordSchema = z.object({
   id: z.string().regex(/^[a-f0-9]{16}$/),
-  scope: z.enum(["bot", "department"]),
+  scope: z.enum(["bot", "team"]),
   botId: z.string().optional(),
   section: z.string().optional(),
-  /** The group it was made of, when not a department: `section` then holds the group's name. */
+  /** The group it was made of, when not a group: `section` then holds the group's name. */
   unit: z.string().optional(),
   /** Who exported it; none where no person is behind it. Each person has their own. */
   owner: z.string().optional(),
@@ -119,7 +119,7 @@ const SKIP_WORDS: Record<string, string> = {
   skill_conflict: "a skill two bots have in different versions", bot_skill_limit: "skills past a bot's limit", team_skill_limit: "skills past the team's limit",
   skill_off: "skills switched off on the bot",
 };
-/** The line a template gets when its bot or department has no words of its own; a card leaves it out. */
+/** The line a template gets when its bot or group has no words of its own; a card leaves it out. */
 const plainTagline = (scope: TemplateScope) => `A ${scope === "bot" ? "bot" : "team"} shared from ${productName()}.`;
 const plainSummary = (scope: TemplateScope) => scope === "bot"
   ? `Shared from ${productName()}. The bot arrives as a new copy with its skills and routines; routines start paused and chat history never travels.`
@@ -221,7 +221,7 @@ export function readFolderFromDisk(chosen: string): ShareFolderFiles {
         if (isShareFolderPath(`avatars/${name}`)) take(join(prefix, "avatars", name));
       }
     }
-    const manifest = [MANIFEST_NAMES.bot, MANIFEST_NAMES.department].map((name) => files[prefix ? `${prefix}/${name}` : name]).find((value) => typeof value === "string");
+    const manifest = [MANIFEST_NAMES.bot, MANIFEST_NAMES.team].map((name) => files[prefix ? `${prefix}/${name}` : name]).find((value) => typeof value === "string");
     let named: string[] = [];
     try {
       named = typeof manifest === "string" ? namedFolderFiles(manifest) : [];
@@ -501,13 +501,13 @@ export function createShareHost(deps: ShareHostDeps) {
   }
 
   return {
-    /** Makes (or makes again) the template of a bot or a department. With `turn`, the folder is written in the folder of
-     * the bot that asked (the bot itself, or the Chief that shares its department) until that turn ends; the page's Share
+    /** Makes (or makes again) the template of a bot or a group. With `turn`, the folder is written in the folder of
+     * the bot that asked (the bot itself, or the lead that shares its group) until that turn ends; the page's Share
      * writes the server's own. */
     export(target: TemplateExport, routines: readonly Routine[], turn?: { bot: BotRecord; threadId: string }, owner?: string, leftOut: readonly Routine[] = []): { card: TemplateCard; dir: string; document: PackageDocument } {
       const writer = turn?.bot;
       const botId = target.scope === "bot" ? target.bot.id : writer?.id;
-      const unit = target.scope === "department" ? target.unit : undefined;
+      const unit = target.scope === "team" ? target.unit : undefined;
       const existing = [...records.values()].find((record) => record.status !== "gone" && record.scope === target.scope && record.owner === owner &&
         record.botId === botId && (target.scope === "bot" || record.unit === unit));
       const built = build(target, routines, namesFor(existing?.author ?? deps.suggestedCredit?.()), owner);
@@ -566,7 +566,7 @@ export function createShareHost(deps: ShareHostDeps) {
       return records.get(id);
     },
 
-    /** The template this person had this bot make last, of itself or (for a Chief) of its department. */
+    /** The template this person had this bot make last, of itself or (for a lead) of its group. */
     latest(botId: string, scope: TemplateScope, owner?: string): Readonly<TemplateRecord> | undefined {
       return [...records.values()].filter((record) => record.botId === botId && record.scope === scope && record.owner === owner && record.status !== "gone")
         .sort((a, b) => b.updatedAt - a.updatedAt)[0];

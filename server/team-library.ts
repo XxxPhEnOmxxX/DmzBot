@@ -27,7 +27,7 @@ export interface TeamCatalogEntry {
   readme: string;
   /** A template folder (`teams/<slug>`): read whole, with its skills and pictures, instead of the files made from it. */
   folder?: string;
-  /** A folder holding one bot (added without a department) or a department. */
+  /** A folder holding one bot (added without a group) or a group. */
   kind?: "bot" | "department";
   /** Each bot's face on the gallery card; `picture` is a path in the repository until the catalog route reads it. */
   avatars?: TeamCatalogAvatar[];
@@ -240,7 +240,7 @@ export async function fetchLibraryTeam(slug: string, fetcher: Fetcher = fetch, s
   return fetchShareable(`${source.rawRoot}/${entry.package ?? entry.manifest}`, fetcher);
 }
 
-const MAX_CHIEF_TEAMS = 30;
+const MAX_LED_TEAMS = 30;
 const MAX_ROLE_TEXT = 280;
 
 export interface LibraryRole { name: string; title: string; does?: string; lead?: true }
@@ -262,12 +262,12 @@ function libraryRoles(team: ParsedShareableTeam): LibraryRole[] {
   return pkg.agents.map((agent) => role(agent, agent.key === pkg.team?.leader));
 }
 
-/** Each ready-made team's name, one line and roles: enough for a Chief to create the team itself, one specialist at a
+/** Each ready-made team's name, one line and roles: enough for a lead to create the team itself, one specialist at a
  * time. A team whose file cannot be read keeps its name and summary with no roles. */
 export async function libraryTeamRoles(fetcher: Fetcher = fetch, source: TeamLibrarySource | null = TEAM_LIBRARY_SOURCE): Promise<LibraryTeamRoles[]> {
   if (!source) return [];
   const catalog = await fetchTeamCatalog(fetcher, source);
-  return Promise.all(catalog.teams.slice(0, MAX_CHIEF_TEAMS).map(async (entry) => ({
+  return Promise.all(catalog.teams.slice(0, MAX_LED_TEAMS).map(async (entry) => ({
     name: entry.name,
     summary: entry.summary,
     roles: await fetchShareable(`${source.rawRoot}/${entry.package ?? entry.manifest}`, fetcher).then(libraryRoles, () => []),

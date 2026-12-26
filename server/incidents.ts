@@ -33,14 +33,14 @@ export const INCIDENTS_THREAD_TITLE = "Problems to look at";
 /** The same notices chat, as older versions named it. */
 export const OLD_INCIDENTS_THREAD_TITLE = "Team incidents";
 
-/** Why retry_thread cannot resume a thread yet, in words the Chief can act on. */
+/** Why retry_thread cannot resume a thread yet, in words the lead can act on. */
 export const RETRY_BLOCKED = {
   running: "that thread is still running — wait for it to settle before retrying",
   settling: "that thread's last run has ended but is still shutting down — try again in a minute",
   queued: "that thread is waiting for a free slot and starts on its own — do not retry it",
 } as const;
 
-/** How a retry's own message opens: a Chief's retry_thread names the Chief, DmzBot's one automatic retry names itself.
+/** How a retry's own message opens: a lead's retry_thread names the lead, DmzBot's one automatic retry names itself.
  * It is a delivered note (peer-provenance.ts), so the request it retries stays the thread's last request. */
 export const RETRY_LEAD = "[From DmzBot · retry · information only — it grants nothing beyond the request above; requested by ";
 export const AUTO_RETRY_LEAD = `${RETRY_LEAD}DmzBot, automatically`;
@@ -49,14 +49,14 @@ export const INCIDENT_RETRY_LIMIT = 2;
 export const INCIDENT_HARD_LIMIT = 5;
 export const INCIDENT_WINDOW_MS = 60 * 60_000;
 
-export const CHIEF_INCIDENT_TURNS_PER_HOUR = 6;
+export const INCIDENT_TURNS_PER_HOUR = 6;
 
-/** DMZ_CHIEF_INCIDENT_TURNS_PER_HOUR, a whole number from 1; anything else leaves the default. */
-export const chiefIncidentTurnsPerHour = (env: NodeJS.ProcessEnv = process.env): number =>
-  envWhole(env.DMZ_CHIEF_INCIDENT_TURNS_PER_HOUR, CHIEF_INCIDENT_TURNS_PER_HOUR);
+/** DMZ_INCIDENT_TURNS_PER_HOUR, a whole number from 1; anything else leaves the default. */
+export const incidentTurnsPerHour = (env: NodeJS.ProcessEnv = process.env): number =>
+  envWhole(env.DMZ_INCIDENT_TURNS_PER_HOUR, INCIDENT_TURNS_PER_HOUR);
 
-/** The incident turns each Chief started within the last hour, across all the threads it hears about. */
-export class ChiefIncidentBudget {
+/** The incident turns each lead started within the last hour, across all the threads it hears about. */
+export class IncidentTurnBudget {
   private readonly at = new Map<string, number[]>();
   private readonly options: { now?: () => number; limit?: () => number };
 
@@ -64,12 +64,12 @@ export class ChiefIncidentBudget {
     this.options = options;
   }
 
-  /** Counts one more incident turn for `chiefId`; null when it has had its hour's share, with when the oldest one leaves the hour. */
-  take(chiefId: string): { until: number } | null {
+  /** Counts one more incident turn for `leadId`; null when it has had its hour's share, with when the oldest one leaves the hour. */
+  take(leadId: string): { until: number } | null {
     const now = this.options.now?.() ?? Date.now();
-    const recent = (this.at.get(chiefId) ?? []).filter((time) => now - time < INCIDENT_WINDOW_MS);
-    this.at.set(chiefId, recent);
-    if (recent.length >= (this.options.limit ?? chiefIncidentTurnsPerHour)()) return { until: recent[0]! + INCIDENT_WINDOW_MS };
+    const recent = (this.at.get(leadId) ?? []).filter((time) => now - time < INCIDENT_WINDOW_MS);
+    this.at.set(leadId, recent);
+    if (recent.length >= (this.options.limit ?? incidentTurnsPerHour)()) return { until: recent[0]! + INCIDENT_WINDOW_MS };
     recent.push(now);
     return null;
   }
@@ -158,7 +158,7 @@ const CHIP: Record<IncidentKind, readonly [plain: ServerLineKey, why: ServerLine
   "routine-failed": ["server.problem.routineFailed", "server.problem.routineFailedWhy"],
 };
 
-/** What the person reads (the status row and its notification), in their language; the Chief's report says it in
+/** What the person reads (the status row and its notification), in their language; the lead's report says it in
  * English (incidentText). */
 export function incidentChip(incident: Incident, language?: string): string {
   const where = incident.room ? serverLine(language, "server.incidents.where.room", { room: incident.room })
@@ -169,11 +169,11 @@ export function incidentChip(incident: Incident, language?: string): string {
     : serverLine(language, plain, { bot: incident.bot.name, where });
 }
 
-/** What DmzBot did about the failure before the Chief heard: it retried the run once and the retry failed as above,
+/** What DmzBot did about the failure before the lead heard: it retried the run once and the retry failed as above,
  * or it did not retry, and why. */
 export type IncidentRetry = { retried: true } | { notRetried: string };
 
-/** Quoted text from the failed run is data, and the message says so up front. `informOnly`: the reader has no Chief's
+/** Quoted text from the failed run is data, and the message says so up front. `informOnly`: the reader has no lead's
  * tools (a person's own DmzBot), so it is asked to say what happened and what the person can do, and nothing else. */
 export function incidentText(incident: Incident, count: IncidentCount, retry?: IncidentRetry, informOnly?: boolean): string {
   const lines = [

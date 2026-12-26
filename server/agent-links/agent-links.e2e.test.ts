@@ -464,7 +464,7 @@ describe("one person's agent asking another's through a link", () => {
     const [anaNew, brunoNew] = [await fresh(ana, anas), await fresh(bruno, brunos)];
     const brunoEmail = server.database((db) => String(db.prepare("SELECT email FROM people WHERE id = ?").get(ids.bruno)!.email));
     const inviting = await asks(ana, anaNew, "Link with Bruno");
-    expect(inviting.env.DMZ_CHIEF).toBe("1"); // the person's own DmzBot is offered the tool
+    expect(inviting.env.DMZ_DMZBOT_TOOLS).toBe("1"); // the person's own DmzBot is offered the tool
     const invited = await inviting.link({ action: "invite", with: brunoEmail, days: 30 });
     expect(invited.status, invited.text).toBe(200);
     const id = linkIn((await inviting.link({ action: "list" })).text);

@@ -1,4 +1,4 @@
-import { mentionedDepartmentNames } from "../shared/department-mention.ts";
+import { mentionedUnitNames } from "../shared/unit-mention.ts";
 import { tagsEveryone } from "../shared/everyone-mention.ts";
 import { teammateMentions, withoutPersonTags, type MentionablePerson } from "../shared/person-mention.ts";
 import { mentionsOnlyTeammates } from "../shared/person-only-mention.ts";
@@ -6,7 +6,7 @@ import type { RoomThreadOwner } from "../shared/room-threads.ts";
 import { personKey } from "./person-key.ts";
 import { mentionedBots, type BotRecord } from "./store.ts";
 
-export type DepartmentMembersMap = Record<string, ReadonlyArray<{ email?: string }>>;
+export type MentionableUnits = Record<string, ReadonlyArray<{ email?: string }>>;
 
 /** Whether the line @-tags at least one teammate, a name a bot shares being the bot's. */
 export function tagsTeammate(text: string, people: readonly MentionablePerson[], botNames: readonly string[]): boolean {
@@ -27,7 +27,7 @@ function tagsAnyVisibleBot(
   return mentionedBots(nonPersonText, [...peers], mentions).length > 0;
 }
 
-/** True when a room message @-mentions teammates (or a department's people) without addressing any bot or @everyone. */
+/** True when a room message @-mentions teammates (or a group's people) without addressing any bot or @everyone. */
 export function isPeopleOnlyGroupMention(input: {
   text: string;
   availableMembers: readonly Pick<BotRecord, "name" | "hidden">[];
@@ -36,21 +36,21 @@ export function isPeopleOnlyGroupMention(input: {
   mentions?: readonly string[];
   explicitRoomRespondersCount: number;
   people: readonly MentionablePerson[];
-  departmentMembers: DepartmentMembersMap;
+  mentionableUnits: MentionableUnits;
 }): boolean {
   if (input.explicitRoomRespondersCount > 0) return false;
   const everyoneTagged = tagsEveryone(input.text, input.availableMembers.map((one) => one.name));
   if (everyoneTagged) return false;
   if (tagsAnyVisibleBot(input.text, input.people, input.allBotNames, input.allBots, input.mentions)) return false;
-  const deptNames = Object.keys(input.departmentMembers);
+  const mentionUnitNames = Object.keys(input.mentionableUnits);
   if (mentionsOnlyTeammates(input.text, {
     people: input.people,
     botNames: input.allBotNames,
-    departmentNames: deptNames,
+    unitNames: mentionUnitNames,
   })) return true;
-  if (!deptNames.length) return false;
-  const taggedDepts = mentionedDepartmentNames(input.text, deptNames, input.allBotNames);
-  return taggedDepts.some((dept) => (input.departmentMembers[dept]?.length ?? 0) > 0);
+  if (!mentionUnitNames.length) return false;
+  const taggedUnits = mentionedUnitNames(input.text, mentionUnitNames, input.allBotNames);
+  return taggedUnits.some((dept) => (input.mentionableUnits[dept]?.length ?? 0) > 0);
 }
 
 /** True when every line in a group send (or queued batch) is a people-only mention that should not wake a bot. */
@@ -62,7 +62,7 @@ export function isPeopleOnlyGroupSend(input: {
   allBots: readonly Pick<BotRecord, "id" | "name" | "hidden">[];
   explicitRoomResponders: (text: string, mentions?: readonly string[]) => number;
   people: readonly MentionablePerson[];
-  departmentMembers: DepartmentMembersMap;
+  mentionableUnits: MentionableUnits;
 }): boolean {
   const allBotNames = input.allBots.filter((bot) => !bot.hidden).map((bot) => bot.name);
   const items = input.queuedGroup && input.queuedGroup.length > 0
@@ -76,11 +76,11 @@ export function isPeopleOnlyGroupSend(input: {
     allBots: input.allBots,
     explicitRoomRespondersCount: input.explicitRoomResponders(item.text, item.mentions),
     people: input.people,
-    departmentMembers: input.departmentMembers,
+    mentionableUnits: input.mentionableUnits,
   }));
 }
 
-/** True when a shared Team Cloud bot chat message @-mentions teammates (or a department's people) without addressing any bot. */
+/** True when a shared Team Cloud bot chat message @-mentions teammates (or a group's people) without addressing any bot. */
 export function isPeopleOnlyBotMention(input: {
   bot: Pick<BotRecord, "id" | "name" | "defaultBot">;
   isPrivateThread: boolean;
@@ -89,7 +89,7 @@ export function isPeopleOnlyBotMention(input: {
   allBotNames: readonly string[];
   allBots?: readonly Pick<BotRecord, "id" | "name" | "hidden">[];
   people: readonly MentionablePerson[];
-  departmentMembers: DepartmentMembersMap;
+  mentionableUnits: MentionableUnits;
 }): boolean {
   if (input.bot.defaultBot?.person || input.isPrivateThread) return false;
   if (mentionedBots(input.text, [input.bot], input.mentions).length > 0) return false;
@@ -97,15 +97,15 @@ export function isPeopleOnlyBotMention(input: {
     ? (input.allBots.some((candidate) => candidate.id === input.bot.id) ? input.allBots : [input.bot, ...input.allBots])
     : undefined;
   if (tagsAnyVisibleBot(input.text, input.people, input.allBotNames, bots, input.mentions)) return false;
-  const deptNames = Object.keys(input.departmentMembers);
+  const mentionUnitNames = Object.keys(input.mentionableUnits);
   if (mentionsOnlyTeammates(input.text, {
     people: input.people,
     botNames: input.allBotNames,
-    departmentNames: deptNames,
+    unitNames: mentionUnitNames,
   })) return true;
-  if (!deptNames.length) return false;
-  const taggedDepts = mentionedDepartmentNames(input.text, deptNames, input.allBotNames);
-  return taggedDepts.some((dept) => (input.departmentMembers[dept]?.length ?? 0) > 0);
+  if (!mentionUnitNames.length) return false;
+  const taggedUnits = mentionedUnitNames(input.text, mentionUnitNames, input.allBotNames);
+  return taggedUnits.some((dept) => (input.mentionableUnits[dept]?.length ?? 0) > 0);
 }
 
 /** Resolves a thread owner assignment against active Team Cloud people so only real org members can own threads. */

@@ -40,7 +40,7 @@ function profiles(): Record<string, Profile> {
               DMZ_SHARED_COMPUTERS_ENABLED: flag(shared),
               DMZ_VOICE_NOTES: flag(voice),
               DMZ_SPEECH: flag(voice),
-              DMZ_CHIEF_OF_STAFF: flag(chief),
+              DMZ_TEAM_TOOLS: flag(chief),
               DMZ_COMPUTER_SELECTION: "1",
             },
           };
@@ -57,7 +57,7 @@ function profiles(): Record<string, Profile> {
     env: { ...all.default!.env, DMZ_ROOM_TURN: "1", DMZ_OWN_THREAD_CREATION: "1", DMZ_EXTERNAL_RUNTIME: "1", DMZ_ACTIVE_WAITS: "0" },
   };
   // The person's DmzBot holds a Chief's powers and adds its notification pair; DMZBOT_ADDS bounds what that costs.
-  for (const name of ["default", "skills+shared+voice"]) all[`${name}+dmzbot`] = { env: { ...all[name]!.env, DMZ_CHIEF: "1" } };
+  for (const name of ["default", "skills+shared+voice"]) all[`${name}+dmzbot`] = { env: { ...all[name]!.env, DMZ_DMZBOT_TOOLS: "1" } };
   // A chat that can never pick its computer: its Works on is Off, or it works on its team's computer. A room is one too.
   all["default+no-computer-pick"] = { env: { ...all.default!.env, DMZ_COMPUTER_SELECTION: "0" } };
   for (const name of ["default", "non-chief"]) all[`${name}+room`] = { env: { ...all[name]!.env, DMZ_COMPUTER_SELECTION: "0", DMZ_ROOM: "1" } };
@@ -83,8 +83,8 @@ function profiles(): Record<string, Profile> {
 const PROFILES = profiles();
 const CHIEF_ONLY_TOOLS = ["create_bot", "list_team_setup", "list_team_library", "propose_team_setup", "propose_bot_deletion", "manage_room", "retry_thread"];
 const CHIEF_TARGET_TOOLS = ["propose_profile", "propose_model"];
-const CHIEF_PROFILE_TARGET = " For a requested change to another bot you look after, pass for_bot_id (from list_bots).";
-const CHIEF_SKILLS_TARGET = " You may switch teammates' skills in one go (action teammates).";
+const TEAM_PROFILE_TARGET = " For a requested change to another bot you look after, pass for_bot_id (from list_bots).";
+const TEAM_SKILLS_TARGET = " You may switch teammates' skills in one go (action teammates).";
 const TEAMWORK_TOOLS = ["list_room_targets", "coordinate_bots", "assignment_status", "list_bots", "list_rooms", "list_threads", "close_thread", "start_thread", "post_to_room"];
 const DMZBOT_TOOLS = ["agent_link", "list_unread_notifications", "mark_notifications_read"];
 /** DmzBot's tools may make its list at most this much longer than the same Chief's without them. */
@@ -250,8 +250,8 @@ describe("agents proxy tools/list golden", () => {
     const full = new Map(toolsOf(wires[FULL]!).map((tool) => [tool.name, JSON.stringify(tool)]));
     for (const [name, profile] of Object.entries(PROFILES)) {
       for (const tool of toolsOf(wires[name]!)) {
-        if (profile.env.DMZ_CHIEF_OF_STAFF === "0" && (CHIEF_TARGET_TOOLS.includes(tool.name) || tool.name === "skill_manage")) continue;
-        if (profile.env.DMZ_CHIEF === "1" && DMZBOT_TOOLS.includes(tool.name)) continue;
+        if (profile.env.DMZ_TEAM_TOOLS === "0" && (CHIEF_TARGET_TOOLS.includes(tool.name) || tool.name === "skill_manage")) continue;
+        if (profile.env.DMZ_DMZBOT_TOOLS === "1" && DMZBOT_TOOLS.includes(tool.name)) continue;
         if (profile.env.DMZ_CHANNEL_EVENTS === "1" && tool.name === "channel_event") continue;
         if (profile.env.DMZ_OWN_MCP === "1" && tool.name === "mcp_server") continue;
         if (profile.env.DMZ_TEAMMATE_SKILLS === "0" && tool.name === "skill_manage") continue;
@@ -349,7 +349,7 @@ describe("agents proxy tools/list golden", () => {
 
   it("ignores the switches that once picked a catalog profile", () => {
     expect(wires["default+legacy-switches"]).toBe(wires.default);
-    const profile = catalogProfileFromEnv({ DMZ_BOT_ID: "bot-golden", DMZ_CHIEF_OF_STAFF: "1", DMZ_COMPUTER_SELECTION: "1", DMZ_ROOM_TURN: "1", DMZ_OWN_THREAD_CREATION: "1", DMZ_EXTERNAL_RUNTIME: "1", DMZ_ACTIVE_WAITS: "0" });
+    const profile = catalogProfileFromEnv({ DMZ_BOT_ID: "bot-golden", DMZ_TEAM_TOOLS: "1", DMZ_COMPUTER_SELECTION: "1", DMZ_ROOM_TURN: "1", DMZ_OWN_THREAD_CREATION: "1", DMZ_EXTERNAL_RUNTIME: "1", DMZ_ACTIVE_WAITS: "0" });
     expect(JSON.stringify({ tools: availableTools(profile) })).toBe(wires.default);
     expect(profile).not.toHaveProperty("activeWaits");
     expect(profile).not.toHaveProperty("coordinating");
@@ -368,7 +368,7 @@ describe("agents proxy tools/list golden", () => {
 
   it("shows only a Chief of Staff the Chief-only tools, and for_bot_id on another bot's profile or model", () => {
     type SchemaTool = Tool & { description: string; inputSchema: { properties: Record<string, unknown> } };
-    const nonChief = Object.keys(PROFILES).filter((name) => PROFILES[name]!.env.DMZ_CHIEF_OF_STAFF === "0" && PROFILES[name]!.env.DMZ_ORG !== "1");
+    const nonChief = Object.keys(PROFILES).filter((name) => PROFILES[name]!.env.DMZ_TEAM_TOOLS === "0" && PROFILES[name]!.env.DMZ_ORG !== "1");
     expect(nonChief).toHaveLength(10);
     for (const name of nonChief) {
       const chiefTools = toolsOf(wires[name.startsWith("non-chief") ? name.replace("non-chief", "default") : name.replace("+non-chief", "")]!) as SchemaTool[];
@@ -381,19 +381,19 @@ describe("agents proxy tools/list golden", () => {
           const { for_bot_id: forBotId, browserProfile, ...properties } = chiefTool.inputSchema.properties;
           expect(forBotId, `${name}: ${chiefTool.name}`).toBeDefined();
           expect(browserProfile !== undefined, `${name}: ${chiefTool.name}`).toBe(chiefTool.name === "propose_profile");
-          expected = { ...chiefTool, description: chiefTool.description.replace(CHIEF_PROFILE_TARGET, ""), inputSchema: { ...chiefTool.inputSchema, properties } };
+          expected = { ...chiefTool, description: chiefTool.description.replace(TEAM_PROFILE_TARGET, ""), inputSchema: { ...chiefTool.inputSchema, properties } };
         }
         if (chiefTool.name === "skill_manage") {
           const { changes, action, ...properties } = chiefTool.inputSchema.properties as Record<string, { enum?: string[] }>;
           expect(changes, `${name}: skill_manage`).toBeDefined();
           expect(action!.enum, `${name}: skill_manage`).toContain("teammates");
-          expect(chiefTool.description).toContain(CHIEF_SKILLS_TARGET);
+          expect(chiefTool.description).toContain(TEAM_SKILLS_TARGET);
           const ownActions = { ...action, enum: action!.enum!.filter((option) => option !== "teammates") };
-          expected = { ...chiefTool, description: chiefTool.description.replace(CHIEF_SKILLS_TARGET, ""), inputSchema: { ...chiefTool.inputSchema, properties: { action: ownActions, ...properties } } };
+          expected = { ...chiefTool, description: chiefTool.description.replace(TEAM_SKILLS_TARGET, ""), inputSchema: { ...chiefTool.inputSchema, properties: { action: ownActions, ...properties } } };
         }
         expect(JSON.stringify(tools.get(chiefTool.name)), `${name}: ${chiefTool.name}`).toBe(JSON.stringify(expected));
       }
-      expect(chiefTools.find((tool) => tool.name === "propose_profile")!.description).toContain(CHIEF_PROFILE_TARGET);
+      expect(chiefTools.find((tool) => tool.name === "propose_profile")!.description).toContain(TEAM_PROFILE_TARGET);
       expect(JSON.stringify(CHIEF_TARGET_TOOLS.map((tool) => tools.get(tool)))).not.toContain("for_bot_id");
       expect(JSON.stringify(tools.get("propose_profile"))).not.toContain("browserProfile");
       for (const trigger of ["trigger_info", "trigger", "delete_trigger"]) {

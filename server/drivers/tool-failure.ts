@@ -1,5 +1,5 @@
 // Why a chat-engine turn (openai-chat.ts) stopped on a tool call that failed or was not allowed: which calls, so the
-// person, a routine's run log and a Chief read the cause. The calls' own output stays in their steps: a tool's error text
+// person, a routine's run log and a lead read the cause. The calls' own output stays in their steps: a tool's error text
 // ("403", "quota exceeded") must not read as the engine's own sign-in or usage limit to the failure classifiers.
 const SHOWN = 3;
 const NAME_CHARS = 80;

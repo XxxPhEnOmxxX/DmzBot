@@ -2,7 +2,7 @@ import { canManage, canReach } from "./peer-roster.ts";
 import { rmSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { chiefLevel, readTeamRolesWith } from "./chief-level.ts";
+import { teamPowers, readTeamRolesWith } from "./team-powers.ts";
 import { DATA_DIR } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
 import { defaultBotPatchRefusal, ensureDefaultBot, retireUnusedStarter, ownsDefaultBot, helperIntroMessage } from "./default-bot.ts";
@@ -21,7 +21,7 @@ const boot = (store: Store) => ensureDefaultBot(store, { dataDir: DATA_DIR });
 /** Who the daily brief comes from, as the server picks it. */
 const briefChief = (store: Store) => createBrief({ store, dataDir: DATA_DIR, watching: () => true, mainThread: (id) => store.bot(id)?.threadId,
   threadBusy: () => false, notify: () => {}, runs: () => [], needsYou: () => [], engineName: () => "Claude", hostTimeZone: () => "UTC", language: () => undefined, session: () => null,
-  address: () => undefined, failRun: () => {}, keep: () => {}, items: () => null }).chief();
+  address: () => undefined, failRun: () => {}, keep: () => {}, items: () => null }).briefBot();
 /** A new install from before DmzBot was marked: its first bot was DmzBot in silver, marked by nothing else. */
 function seededBefore(store: Store): BotRecord {
   const seeded = store.createBot({ name: "DmzBot", color: "silver" });
@@ -44,7 +44,7 @@ describe("DmzBot, every person's helper", () => {
     const maus = placeDmzBots(again)[0]!;
     expect(maus).toMatchObject({ name: "DmzBot", color: "chrome", defaultBot: {} });
     // The first bot of a new place is born ordinary: it manages as the DmzBot, not as a Chief.
-    expect([Boolean(maus.chiefOfStaff), chiefLevel(maus)]).toEqual([false, true]);
+    expect([Boolean(maus.chiefOfStaff), teamPowers(maus)]).toEqual([false, true]);
     expect(intros(again, maus)).toHaveLength(1);
   });
 
@@ -65,7 +65,7 @@ describe("DmzBot, every person's helper", () => {
     const before = structuredClone(store.bot(first.id));
     const maus = boot(store)!;
     expect(maus).toMatchObject({ name: "DmzBot", color: "chrome", defaultBot: {} });
-    expect(chiefLevel(maus)).toBe(true);
+    expect(teamPowers(maus)).toBe(true);
     expect(store.bot(first.id)).toEqual(before);
     expect(intros(store, maus)).toHaveLength(1);
     const restarted = new Store(selection);
@@ -164,7 +164,7 @@ describe("DmzBot, every person's helper", () => {
     const restarted = new Store(selection);
     boot(restarted);
     expect(placeDmzBots(restarted).map((bot) => [bot.id, bot.name])).toEqual([[maus.id, "Jarvis"]]);
-    expect(chiefLevel(restarted.bot(maus.id))).toBe(true);
+    expect(teamPowers(restarted.bot(maus.id))).toBe(true);
     expect(restarted.bots).toHaveLength(3);
   });
 
@@ -285,11 +285,11 @@ describe("DmzBot, every person's helper", () => {
     const place = boot(store)!;
     const member = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "user@example.com" })!;
     const admin = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "admin@example.com" })!;
-    const tools = (bot: BotRecord) => availableTools(catalogProfileFromEnv({ DMZ_CHIEF_OF_STAFF: chiefLevel(bot) ? "1" : "0", DMZ_BOT_ID: bot.id })).map((tool) => tool.name);
+    const tools = (bot: BotRecord) => availableTools(catalogProfileFromEnv({ DMZ_TEAM_TOOLS: teamPowers(bot) ? "1" : "0", DMZ_BOT_ID: bot.id })).map((tool) => tool.name);
     expect(tools(place)).toEqual(expect.arrayContaining(["create_bot", "propose_team_setup", "retry_thread", "manage_room"]));
-    expect([chiefLevel(member), chiefLevel(admin)]).toEqual([false, false]);
+    expect([teamPowers(member), teamPowers(admin)]).toEqual([false, false]);
     readTeamRolesWith((email) => email === "admin@example.com" ? "admin" : email === "user@example.com" ? "member" : null);
-    expect([chiefLevel(member), chiefLevel(admin)]).toEqual([false, true]);
+    expect([teamPowers(member), teamPowers(admin)]).toEqual([false, true]);
     expect(tools(member)).not.toContain("create_bot");
     expect(tools(admin)).toContain("create_bot");
   });

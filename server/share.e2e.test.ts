@@ -168,7 +168,7 @@ describe("templates on a throwaway server", () => {
     const card = await api("POST", "/api/share/export", { group: unit });
     expect((await api("POST", "/api/share/export", { department: section })).status, "no team is shared by department").toBe(400);
     expect(card.status, JSON.stringify(card.body)).toBe(201);
-    expect(card.body).toMatchObject({ scope: "department", name: section, counts: { bots: 3, routines: 2 } });
+    expect(card.body).toMatchObject({ scope: "team", name: section, counts: { bots: 3, routines: 2 } });
     const before = (await api("GET", `/api/share/${card.body.id}`)).body.details;
     const target = join(work, "department");
     mkdirSync(target);

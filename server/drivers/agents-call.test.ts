@@ -926,7 +926,7 @@ describe("reset_cloud_computer", () => {
     const tool = (env: Record<string, string>) => availableTools(catalogProfileFromEnv(env)).find((entry) => entry.name === "reset_cloud_computer");
     expect(tool({})).toBeUndefined();
     expect(Object.keys(tool({ DMZ_MEETINGS: "1" })?.inputSchema.properties ?? {})).toEqual(["why"]);
-    expect(Object.keys(tool({ DMZ_MEETINGS: "1", DMZ_CHIEF_OF_STAFF: "1" })?.inputSchema.properties ?? {})).toEqual(["why", "for_bot_id"]);
+    expect(Object.keys(tool({ DMZ_MEETINGS: "1", DMZ_TEAM_TOOLS: "1" })?.inputSchema.properties ?? {})).toEqual(["why", "for_bot_id"]);
   });
 });
 

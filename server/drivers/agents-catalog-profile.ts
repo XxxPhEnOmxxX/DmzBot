@@ -21,13 +21,13 @@ export interface CatalogProfile {
    * on): research_search, research_endpoint and research_call are mounted too. Absent means off. */
   research?: boolean;
   memoryEnabled?: boolean;
-  /** The section's Chief of Staff; the server refuses Chief-only tools to every other bot. */
+  /** The section's coordinator; the server refuses lead-only tools to every other bot. */
   chief: boolean;
-  /** A group's coordinator that is no Chief: `chief` is set too. */
+  /** A group's coordinator that is no lead: `chief` is set too. */
   coordinator?: boolean;
   /** The engine keeps tools behind a search until they are needed. */
   deferred?: boolean;
-  /** The server lets a Chief change its teammates' skills (skill_manage action teammates). Absent means it does. */
+  /** The server lets a lead change its teammates' skills (skill_manage action teammates). Absent means it does. */
   teammateSkills?: boolean;
   /** The bot's person manages a group (or holds `org.manage`): `group_setup` is listed. */
   org?: boolean;
@@ -35,7 +35,7 @@ export interface CatalogProfile {
   botId: string;
   /** A Team Cloud: message_person is mounted. */
   team?: boolean;
-  /** The person's DmzBot with a Chief's powers: its notification tools are mounted. */
+  /** The person's DmzBot with a lead's powers: its notification tools are mounted. */
   dmzbot?: boolean;
   /** A direct chat whose bot may pick where it works (Works on is not Off and no team computer is its own): select_computer
    * is mounted, and the harness refuses a pick on any turn but a person's own message. */
@@ -72,13 +72,13 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     xResearch: env.DMZ_X_RESEARCH === "1",
     research: env.DMZ_RESEARCH === "1",
     memoryEnabled: env.DMZ_MEMORY_ENABLED !== "0",
-    chief: env.DMZ_CHIEF_OF_STAFF === "1",
+    chief: env.DMZ_TEAM_TOOLS === "1",
     ...(env.DMZ_COORDINATOR === "1" ? { coordinator: true, deferred: env[DEFER_TOOLS_ENV] === "1" } : {}),
     teammateSkills: env.DMZ_TEAMMATE_SKILLS !== "0",
     org: env.DMZ_ORG === "1",
     botId: env.DMZ_BOT_ID ?? "",
     team: env.DMZ_TEAM_PEOPLE === "1",
-    dmzbot: env.DMZ_CHIEF === "1",
+    dmzbot: env.DMZ_DMZBOT_TOOLS === "1",
     computerSelection: env.DMZ_COMPUTER_SELECTION === "1",
     localVm: env.DMZ_LOCAL_VM !== "0",
     room: env.DMZ_ROOM === "1",

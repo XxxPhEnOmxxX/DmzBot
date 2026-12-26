@@ -225,7 +225,7 @@ export const VITEST_SUBSETS = {
       "server/routes/server-personal-mcp-sign-in.test.ts",
       "server/routine-run-card.test.ts",
       "server/routine-held-reasons.test.ts",
-      "server/host/chief-notices-retry.test.ts",
+      "server/host/team-notices-retry.test.ts",
       "server/connector-card-text.test.ts",
       "server/host/secret-cards.test.ts",
       "server/notify.test.ts",
@@ -376,6 +376,7 @@ export const JOB_TESTS = {
     "server/host/subject-box.linux.test.ts",
     "server/browser/subject-tabs.linux.test.ts",
     "server/memory-read-only.linux.test.ts",
+    "server/provider-broker-boxed.linux.test.ts", "server/provider-refused.linux.test.ts",
   ],
   // The tests that need DuckDB's real extensions, and the ones that need a real Postgres and MySQL: they skip in the shards.
   "database-load": ["server/data/database-servers.test.ts", "server/data/database-load.test.ts", "server/data/sql-file-access.test.ts"],

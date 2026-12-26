@@ -3,7 +3,7 @@
 // refusal, a spent cap, a fault of this server or its tool servers that a retry cannot fix); a busy target is waited
 // for, a usage limit with a known reset is waited out, and what only the owner can fix fails at once and is told to them
 // once per bot and cause, until one of that bot's runs completes.
-// A teammate's failed thread takes the same verdict (host/chief-notices.ts).
+// A teammate's failed thread takes the same verdict (host/team-notices.ts).
 import type { RuntimeEvent } from "../shared/runtime-events.ts";
 import type { ServerText } from "../shared/server-text.ts";
 import { isCountedSkip, type RoutineRetryCause } from "../shared/routines.ts";
@@ -98,7 +98,7 @@ const FIRST_START: Record<RoutineRetryCause, string> = {
   provider: "failed on a temporary AI error", usage_limit: "was refused by the AI's usage limit", failed: "failed",
 };
 
-/** Any failure gets one automatic retry, except a stall the turn watchdog stopped (its Chief hears instead), a
+/** Any failure gets one automatic retry, except a stall the turn watchdog stopped (its lead hears instead), a
  * stop someone pressed or typed, a refusal, a spent cap, and a fault a second start would meet again (no process could
  * start, a full disk, a tool server that is down). Routine runs and teammate threads both judge by this. */
 export function classifyRoutineFailure(failure: string, facts: RoutineFailureFacts = {}): RoutineFailureClass {
@@ -141,7 +141,7 @@ export function refusedRun(failure: string, facts: RoutineFailureFacts = {}): bo
   return facts.stopReason === "refusal" || facts.cause === "refused" || Boolean(engine && REFUSED_KINDS.has(engine));
 }
 
-/** Whether DmzBot runs a failed teammate thread once more by itself before its Chief hears of it. */
+/** Whether DmzBot runs a failed teammate thread once more by itself before its lead hears of it. */
 export function retriesTeammateThread(failure: string, facts: RoutineFailureFacts = {}): boolean {
   return classifyRoutineFailure(failure, facts).kind === "retry";
 }

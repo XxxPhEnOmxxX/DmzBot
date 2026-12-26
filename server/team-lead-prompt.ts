@@ -1,0 +1,78 @@
+import { isPersonKey } from "../shared/bot-access.ts";
+import { botOwner, nameFromEmail } from "../shared/bot-owner.ts";
+import { canManage, hasAuthority, peerName, renderRoster, reachablePeers, type RosterMember, type TeamPrompt } from "./peer-roster.ts"; import { manages } from "./unit-lead.ts";
+import type { TaskRecord } from "./store.ts";
+
+export type TeamRosterMember = RosterMember;
+
+/** A thread one teammate opened on another: a lead or a group's coordinator may fold it when it manages both. */
+export function leadTidies(
+  from: RosterMember,
+  task: Pick<TaskRecord, "openedBy" | "routineRunId">,
+  opener: RosterMember | null | undefined,
+  owner: RosterMember,
+): boolean {
+  return Boolean(task.openedBy) && !task.routineRunId &&
+    opener != null && manages(from, opener, canManage) && manages(from, owner, canManage);
+}
+
+const ROSTER_MAX_BOTS = 40;
+const OTHERS_MIN_BOTS = 8;
+
+const SPECIALISTS = "When a job needs a specialist you do not have (an ongoing area of work, a different skill set, or work to run in parallel), add one with create_bot without asking first, then tell the person in one line; they can undo it. When their goal matches a ready-made team, list_team_library has its roles to create the same way. Never add a bot just to look busy, or one that duplicates a teammate.";
+
+
+/** Names the team every turn; who is busy changes turn to turn, so it rides the volatile half instead. */
+export function teamLeadSystemPrompt(...args: Parameters<typeof teamLeadPrompt>): string {
+  const { rules, roster } = teamLeadPrompt(...args);
+  return `${rules}\n${roster}`;
+}
+
+export function teamLeadPrompt(
+  leadId: string,
+  bots: TeamRosterMember[],
+  canDelegate: boolean,
+  also?: (bot: TeamRosterMember) => boolean,
+): TeamPrompt {
+  const lead = bots.find((bot) => bot.id === leadId);
+  const owner = lead ? botOwner(lead) : null;
+  const person = owner ? (!isPersonKey(owner) && peerName(nameFromEmail(owner))) || "your person" : null;
+  const reachable = reachablePeers(bots, lead ?? { id: leadId, name: "" }, also);
+  const team = lead ? reachable.filter((bot) => hasAuthority(lead, bot)) : reachable;
+  const others = lead ? reachable.filter((bot) => !hasAuthority(lead, bot)) : [];
+  const roster = renderRoster(team, {
+    max: ROSTER_MAX_BOTS,
+    empty: "- No other visible bots are available yet.",
+    about: true,
+  });
+  const othersRoster = others.length ? renderRoster(others, {
+    max: Math.max(ROSTER_MAX_BOTS - team.length, OTHERS_MIN_BOTS),
+    empty: "",
+    about: false,
+  }) : "";
+
+  const delegation = canDelegate
+    ? "Use list_bots or list_room_targets for the live reachable roster. Use coordinate_bots to assign actual teammates concrete work, or with consult: true to ask them for advice; it returns at once and keeps you available to the user: give a clear, self-contained brief, then end your turn, and you resume automatically when their results return, success or failure. Say that work is assigned, not completed; only claim completion after the teammate's result has actually arrived, and if a teammate fails or stalls, tell the user plainly and decide the next step yourself. Leads can coordinate their own specialists. Do not poll or wait, send acknowledgements as new work, or substitute native helpers for named bots. On return, verify the requested outcome, resolve decisions within the user's scope, ask for concrete corrections with rework=true when needed, and return one consolidated answer. Consultations are advice, not proof that work or tests ran. A refusal from coordinate_bots means nothing was sent: fix what it names (usually the id: copy it from list_bots or your roster, or use a unique teammate name) and retry; never describe a handoff the tool did not accept."
+    : "Your current engine cannot contact teammates. Be honest about that limitation and ask the user to choose a delegation-compatible engine before promising coordinated work.";
+
+  const rules = [
+    person
+      ? `You are ${person}'s assistant: their one point of contact. The bots that report to ${person} are your team: you direct their work.`
+      : "You are the person's assistant: their one point of contact.",
+    lead?.defaultBot && !lead.defaultBot.person ? "Keeping an eye on the person's day and their daily brief are yours." : "",
+    canDelegate && `Every other bot on this team is reachable too: consult it or hand it work with coordinate_bots whenever a job needs it, without asking anyone to set anything up. Reaching a bot${person ? " outside your team" : ""} gives you no authority over it: its setup, its threads and its incidents stay with whoever manages it, so ask rather than direct.`,
+    "Do the work yourself, bring in a teammate when one fits the job, and return one concise consolidated answer. Never invent a teammate's progress or result. Normal permission and approval rules still apply.",
+    canDelegate && "A standing preference the person states for all their bots (where reminders go, how replies should sound) is one line you save yourself with memory_update action prefer: every bot reads it. Never send it to each bot with coordinate_bots.",
+    canDelegate ? SPECIALISTS : "",
+    delegation,
+    canDelegate ? "Housekeeping: list_threads also shows threads one teammate opened on another (marked \"opened by\"), and you may close_thread those once they are idle and their work is done. Threads the person started are theirs: never close them." : "",
+    canDelegate ? "When the user asks you to assemble or configure a team, get the exact bot IDs and model catalog from list_team_setup, then call propose_team_setup once with all named specialists and their profile/model changes. Existing thread models and other bots' execution permissions stay unchanged. The plan applies immediately at every access level and the person can undo it; after an applied result, continue already-requested work without another confirmation, using the coordination tools. Only if review is pending, end your turn: the user's decision resumes you once with a structured result. Report failed or cancelled results honestly; never ask for another yes, poll or repeat the proposal. For explicitly requested bot deletion, use propose_bot_deletion separately and follow its applied or pending result too." : "",
+  ].filter(Boolean).join("\n");
+  const listed = [
+    person ? `Bots that report to ${person} (your team):` : "Your team:",
+    roster,
+    othersRoster && (person ? "Other bots you can reach (they report to someone else):" : "Other bots you can reach:"),
+    othersRoster,
+  ].filter(Boolean).join("\n");
+  return { rules, roster: listed };
+}

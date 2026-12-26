@@ -1,7 +1,7 @@
 import { DEFER_TOOLS_ENV, claudeUpFrontBytes } from "../../server/drivers/agents-claude-defer.ts";
 import { agentsToolList } from "../../server/drivers/agents-mcp.ts";
 
-const BASE = { DMZ_BOT_ID: "bot-context", DMZ_CHIEF_OF_STAFF: "1", DMZ_COMPUTER_SELECTION: "1" };
+const BASE = { DMZ_BOT_ID: "bot-context", DMZ_TEAM_TOOLS: "1", DMZ_COMPUTER_SELECTION: "1" };
 /** A Chief's direct chat with nothing extra, and with every switch the catalog has. */
 export const CONTEXT_PROFILES: Record<string, Record<string, string>> = {
   default: BASE,

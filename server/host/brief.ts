@@ -216,7 +216,7 @@ export function createBrief(deps: BriefDeps) {
   };
 
   /** The bot the brief belongs to. */
-  const chief = (): BotRecord | null => (deps.bot ? deps.bot() : proactiveOwner(deps.store));
+  const briefBot = (): BotRecord | null => (deps.bot ? deps.bot() : proactiveOwner(deps.store));
 
   /** The brief's chat: chosen once, the bot's main chat at the time, and chosen again only if it is gone. */
   function home(bot: BotRecord): string | undefined {
@@ -288,7 +288,7 @@ export function createBrief(deps: BriefDeps) {
     });
   }
 
-  function facts(chiefBot: BotRecord, internalOnly: boolean): BriefFacts {
+  function facts(leadBot: BotRecord, internalOnly: boolean): BriefFacts {
     const at = now(), zone = timeZone(), day = today(), language = state.language ?? deps.language(), w = briefWords(language);
     const { needs: failed, done } = routineRows(dayStart(), w);
     // What an earlier build read leaves the card with the apps it came from.
@@ -308,8 +308,8 @@ export function createBrief(deps: BriefDeps) {
     });
     const unfencedRows: NeedRow[] = !unfenced ? []
       : helpersSort
-        ? [{ key: "unfenced:meetings", text: w.unpreparedMeetings, note: w.unpreparedNote(chiefBot.name), said: { text: words("brief.row.unpreparedMeetings"), note: words("brief.row.unpreparedNote", { name: chiefBot.name }) } }]
-        : [{ key: "unfenced:all", text: w.unsorted, note: w.unsortedNote(chiefBot.name), said: { text: words("brief.row.unfenced"), note: words("brief.row.unfencedNote", { name: chiefBot.name }) } }];
+        ? [{ key: "unfenced:meetings", text: w.unpreparedMeetings, note: w.unpreparedNote(leadBot.name), said: { text: words("brief.row.unpreparedMeetings"), note: words("brief.row.unpreparedNote", { name: leadBot.name }) } }]
+        : [{ key: "unfenced:all", text: w.unsorted, note: w.unsortedNote(leadBot.name), said: { text: words("brief.row.unfenced"), note: words("brief.row.unfencedNote", { name: leadBot.name }) } }];
     const meetings = read === undefined ? null : read.meetings
       .filter((meeting) => qualifies(meeting) || (meeting.ownedCalendar === true && meeting.status !== "cancelled" && !meeting.allDay && !meeting.selfDeclined))
       .filter((meeting) => meeting.end > at && localDate(meeting.start, zone) === day)
@@ -319,7 +319,7 @@ export function createBrief(deps: BriefDeps) {
       return header ? [{ messageId: row.messageId, threadId: row.threadId, from: header.from, subject: header.subject, needsReply: row.needsReply, ...(header.why ? { why: header.why, ...(header.whyText ? { whyText: header.whyText } : {}) } : {}),
         ...(row.app === "outlook" ? { app: "outlook" as const, ...(header.link ? { link: header.link } : {}) } : {}) }] : [];
     });
-    const dreamt = deps.ideas?.(chiefBot.id);
+    const dreamt = deps.ideas?.(leadBot.id);
     const ideas = (dreamt?.ideas ?? []).map((idea): BriefRow => ({ text: idea, note: w.noticedAcross(dreamt!.conversations), said: { note: words("brief.row.noticedAcross", { count: String(dreamt!.conversations) }) } }));
     return {
       now: at, ...(zone ? { timeZone: zone } : {}), ...(language ? { language } : {}), intro: state.introducedOn === undefined || state.introducedOn === day, ...(internalOnly ? { internalOnly } : {}),
@@ -356,7 +356,7 @@ export function createBrief(deps: BriefDeps) {
    * person. `worth`: the card has something in it, so an arrival may open it. */
   async function render(options: { create: boolean; notify: boolean; morning?: boolean; prune?: boolean }): Promise<{ botId: string; threadId: string; worth: boolean } | null> {
     if (!options.prune && !deps.watching()) return null;
-    const bot = chief();
+    const bot = briefBot();
     if (!bot) return null;
     if (rendering) {
       dirty = true;
@@ -423,7 +423,7 @@ export function createBrief(deps: BriefDeps) {
 
   /** A server card of its own in the brief's chat: a prep or a reminder. Null when there is no proactive bot or chat. */
   function postCard(built: BuiltCard): { bot: BotRecord; threadId: string; messageId: string } | null {
-    const bot = chief();
+    const bot = briefBot();
     const threadId = bot ? home(bot) : undefined;
     if (!bot || !threadId) return null;
     const messageId = post(bot, threadId, built);
@@ -544,7 +544,7 @@ export function createBrief(deps: BriefDeps) {
     if (relabel || returned || firstToday || persistedAt === undefined || at - persistedAt >= PERSIST_EVERY_MS) save();
     void source;
     if (!returned && !firstToday) {
-      const owner = relabel ? chief() : null;
+      const owner = relabel ? briefBot() : null;
       if (owner && currentCard(owner)) await render({ create: false, notify: false });
       return { returned: false };
     }
@@ -556,7 +556,7 @@ export function createBrief(deps: BriefDeps) {
    * and pushed. A watch run still sorting the night's mail gets a few minutes first; a busy chat, until it is free. */
   async function morning(): Promise<void> {
     const clock = deps.morning?.at(), zone = validZone(timeZone());
-    if (!clock || !zone || !deps.watching() || !chief()) return;
+    if (!clock || !zone || !deps.watching() || !briefBot()) return;
     const day = today();
     if (state.morningOn === day) return;
     const minutes = localMinutes(now(), zone), due = clockMinutesOf(clock);
@@ -623,7 +623,7 @@ export function createBrief(deps: BriefDeps) {
   }
 
   return {
-    chief, report, consume, active, serverPress, pressRecords, timeZone,
+    briefBot, report, consume, active, serverPress, pressRecords, timeZone,
     /** Something the brief shows changed outside a check (a watch run failed): edit today's card in place. */
     refresh: (): Promise<unknown> => render({ create: false, notify: true }),
     /** Today's card made again even with the brief off, so it never keeps what the person may no longer read. */
@@ -638,7 +638,7 @@ export function createBrief(deps: BriefDeps) {
     /** The language the person's app shows, else the one set in Settings. */
     language: (): string | undefined => state.language ?? deps.language(),
     card: (): WidgetRoot | undefined => {
-      const bot = chief();
+      const bot = briefBot();
       return bot ? currentCard(bot)?.row.widget?.root : undefined;
     },
     /** The newest brief card, from today or an earlier day, while it is still in its chat. */

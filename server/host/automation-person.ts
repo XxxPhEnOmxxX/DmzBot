@@ -24,7 +24,7 @@ export interface RunAudienceDeps {
 }
 
 /** Whose a run's notices are. Security invariant: nothing of a run of someone else's reaches the bot's owner or their
- * Chief, even one that failed before it had a conversation of its own to keep it private. */
+ * lead, even one that failed before it had a conversation of its own to keep it private. */
 export function createRunAudience(deps: RunAudienceDeps) {
   /** The person this run is for, when that is someone other than the bot's owner; null otherwise, and for one with no author. */
   function another(run: { routineId: string; botId: string }): string | null {

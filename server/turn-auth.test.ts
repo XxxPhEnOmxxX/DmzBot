@@ -4,7 +4,7 @@ import type { IncomingMessage } from "node:http";
 import { describe, expect, it } from "vitest";
 
 import { codexLiveCallRefusal, azureLiveCallRefusal } from "./live-access.ts";
-import { mayManageDepartment, mayOpenDepartmentGroup } from "./department-access.ts";
+import { mayManageUnit, mayOpenUnitRoom } from "./unit-audience.ts";
 import { createLimitResumeAccess } from "./host/limit-resume-access.ts";
 import { memberDeleteRefusal } from "./host/member-bots.ts";
 import { placeInboxViewer } from "./host/place-inbox.ts";
@@ -51,7 +51,7 @@ describe("a live turn's auth", () => {
 
   it("is neither owner nor admin", () => {
     expect([may(turn, "bots.manage"), may(turn, "server.manage")]).toEqual([false, false]);
-    expect([mayOpenDepartmentGroup(turn, "Ops"), mayManageDepartment(turn, "Ops")]).toEqual([false, false]);
+    expect([mayOpenUnitRoom(turn, "Ops"), mayManageUnit(turn, "Ops")]).toEqual([false, false]);
     expect(githubAudience(turn)).toBeNull();
     expect(codexLiveCallRefusal()).not.toBeNull();
     expect(azureLiveCallRefusal(turn)).not.toBeNull();

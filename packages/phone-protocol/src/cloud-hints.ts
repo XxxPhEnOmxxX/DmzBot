@@ -1,4 +1,4 @@
-/** The onboarding hint a Cloud's welcome records when it is done: the app opens on the Chief's chat from then on. */
+/** The onboarding hint a Cloud's welcome records when it is done: the app opens on the lead's chat from then on. */
 export const CLOUD_WELCOME_DONE = "cloud-welcome-done";
 
 /** A team session that ended because its person is no longer in the team (removed, or they left): the session read says so,

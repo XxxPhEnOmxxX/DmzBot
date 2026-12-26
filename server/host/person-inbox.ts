@@ -1,4 +1,4 @@
-// A Team Cloud person's inbox: their own conversation with their own Chief of Staff, or with their own DmzBot while they
+// A Team Cloud person's inbox: their own conversation with their own coordinator, or with their own DmzBot while they
 // crowned none. Everything addressed to them lands there as one line that says who it is from and where it came from:
 // a message a bot or a teammate passed them, an @mention, a question or approval card a bot asks them (a copy, answered
 // here as there), a routine's report and a failure routed to them. Each line is one notification, sent from there.
@@ -28,7 +28,7 @@ import { clip, oneLine } from "./text-clip.ts";
 export const PERSON_INBOX_FILE = "person-inbox.json";
 const INBOX_TITLE = "Inbox";
 const ASKS_IN_PLACE: ReadonlySet<Notification["kind"]> = new Set(["approval", "question", "sign-in", "secret"]);
-/** A person's own chat with their Chief by this title is the one their inbox takes over first. */
+/** A person's own chat with their lead by this title is the one their inbox takes over first. */
 const BRIEF_TITLE = "Brief";
 const MAX_ITEMS = 2_000;
 const KEEP_MS = 30 * 24 * 60 * 60_000;
@@ -113,7 +113,7 @@ export interface PersonInboxDeps {
   representative?: Representative;
   /** A bot's shared notes (its team layer). */
   notes(botId: string): string;
-  /** Gives a member who has neither a Chief nor a DmzBot yet the DmzBot every member gets. */
+  /** Gives a member who has neither a lead nor a DmzBot yet the DmzBot every member gets. */
   ensureOwnBot?(email: string): void;
   /** What waits on this inbox's person may have changed: its bot goes out to them again. */
   changed?(threadId: string): void;

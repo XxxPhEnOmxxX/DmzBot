@@ -1,14 +1,14 @@
 import { teammateMentions, withoutPersonTags, type MentionablePerson } from "./person-mention.ts";
 import { resolveMentions } from "./room-mentions.ts";
 
-/** Whether a person's message @-tags at least one teammate without targeting any bot, department, or @everyone.
+/** Whether a person's message @-tags at least one teammate without targeting any bot, group, or @everyone.
  * Used on Team Clouds so teammates can talk to each other inside a thread without waking a bot. */
 export function mentionsOnlyTeammates(
   text: string,
   options: {
     people: readonly MentionablePerson[];
     botNames: readonly string[];
-    departmentNames?: readonly string[];
+    unitNames?: readonly string[];
     hasExplicitBotOrDept?: boolean;
     everyoneTagged?: boolean;
   },
@@ -17,8 +17,8 @@ export function mentionsOnlyTeammates(
   const personNames = options.people.flatMap((person) => person.names);
   const nonPersonText = withoutPersonTags(text, personNames, options.botNames);
   if (resolveMentions(nonPersonText, options.botNames.map((name) => ({ name }))).bots.length > 0) return false;
-  const reserved = options.departmentNames?.length
-    ? [...options.botNames, ...options.departmentNames]
+  const reserved = options.unitNames?.length
+    ? [...options.botNames, ...options.unitNames]
     : options.botNames;
   return teammateMentions(text, options.people, reserved).length > 0;
 }

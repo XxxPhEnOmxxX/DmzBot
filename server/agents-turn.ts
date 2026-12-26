@@ -3,7 +3,7 @@
 // price: what the server lists comes from the conversation alone, and a turn that may not use a listed tool is told why
 // when it calls it.
 import { AGENTS_PROXY_ENV } from "./agents-bridge-switch.ts";
-import { roleToolEnv } from "./chief-level.ts";
+import { roleToolEnv } from "./team-powers.ts";
 import { mcpServerServes } from "./mcp-registry.ts";
 import { TOOLS_OFF_ENV } from "../shared/tool-groups.ts";
 import type { TeammateSkillsMode } from "./config-switches.ts";
@@ -23,7 +23,7 @@ export interface AgentsConversation {
   channelEvents?: boolean;
   /** `x`: a research credential is held (a treg key or a plan's); `research`: research works for it too; `appHosting`:
    * the plan's included app hosting reaches this server; `teammateSkills`: the server's setting, "off" leaving the
-   * Chief's teammates action out. */
+   * lead's teammates action out. */
   host: { skillAuthoring: boolean; skillBurger?: boolean; sharedComputers: boolean; team: boolean; voiceNotes: boolean; speech?: boolean; x: boolean; research: boolean; imageGeneration: boolean; videoGeneration?: boolean; meetings?: boolean; appHosting?: boolean; localVm: boolean; teammateSkills?: TeammateSkillsMode; mcpServers?: Readonly<Record<string, unknown>> };
 }
 

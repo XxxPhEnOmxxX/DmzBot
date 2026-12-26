@@ -7,7 +7,7 @@ export type NotifyKind =
   | "routine-failed"
   | "routine-deferred"
   | "turn-failed"
-  /** A run failed, stalled or could not start and no Chief of Staff was
+  /** A run failed, stalled or could not start and no coordinator was
    * there to take it: the person is the one who has to look. */
   | "incident"
   /** A bot asked the person to sign in to a website themselves

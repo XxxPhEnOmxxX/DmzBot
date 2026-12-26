@@ -1,0 +1,62 @@
+import { audienceCovered, canManageSetup, hasAuthority, peerAllowed } from "../peer-roster.ts";
+import { holdsTeamTools, managesSetup } from "../unit-lead.ts";
+import type { BotRecord } from "../store.ts";
+import { libraryTeamRoles } from "../team-library.ts";
+import { PASS, type RouteHandler } from "./table.ts";
+
+interface CatalogInstance {
+  instanceId: string;
+  driverKind: string;
+  displayName: string;
+  snapshot: { state: string };
+  models: unknown;
+  capabilities?: { effortLevels?: readonly string[] };
+}
+
+const NOT_TEAM_LEAD = "Only a group's coordinator or DmzBot may plan team setup";
+
+/** Only dispatch inside the internal capability gate. What a coordinator reads before it changes its team. */
+export function createInternalTeamRoutes(deps: {
+  /** The calling bot as stored now; read again after every wait. */
+  bot(): BotRecord | null;
+  requireActive(): void;
+  bots(): readonly BotRecord[];
+  instances(): Promise<readonly CatalogInstance[]>;
+  library?: typeof libraryTeamRoles;
+  /** The groups the person behind the turn manages; absent when none. */
+  groups?(): unknown;
+}): RouteHandler {
+  const lead = () => {
+    const bot = deps.bot();
+    return holdsTeamTools(bot) && !bot!.hidden ? bot : null;
+  };
+  return async ({ res, path, method, json }) => {
+    if (method !== "GET" || (path !== "/api/internal/team-setup-catalog" && path !== "/api/internal/team-library")) return PASS;
+    if (!lead()) return json(res, 403, { error: NOT_TEAM_LEAD });
+    if (path === "/api/internal/team-library") {
+      let teams: Awaited<ReturnType<typeof libraryTeamRoles>>;
+      try {
+        teams = await (deps.library ?? libraryTeamRoles)();
+      } catch {
+        return json(res, 502, { error: "The team library can't be reached right now. Build the team from what the person asked." });
+      }
+      deps.requireActive();
+      return lead() ? json(res, 200, { teams }) : json(res, 403, { error: NOT_TEAM_LEAD });
+    }
+    const instances = await deps.instances();
+    deps.requireActive();
+    const current = lead();
+    if (!current) return json(res, 403, { error: NOT_TEAM_LEAD });
+    const groups = deps.groups?.();
+    return json(res, 200, {
+      ...(groups ? { groups } : {}),
+      bots: deps.bots().filter((bot) => !bot.hidden && (bot.id === current.id || managesSetup(current, bot, (from, to) => hasAuthority(from, to) && (peerAllowed(from, to) || canManageSetup(from, to)))))
+        .map((bot) => audienceCovered(current, bot)
+          ? { id: bot.id, name: bot.name, title: bot.title, modelSelection: bot.modelSelection }
+          : { id: bot.id, restricted: true }),
+      instances: instances.map((instance) => ({ instanceId: instance.instanceId, driverKind: instance.driverKind, displayName: instance.displayName,
+        state: instance.snapshot.state, models: instance.models, effortLevels: instance.capabilities?.effortLevels ?? [] })),
+      scope: "Bot model defaults apply to groups and new threads; existing threads retain their models. Requested team setup applies immediately, and the person can undo it. A restricted bot is seen by fewer people than you, so its name, title and model are not listed, and a change to it always waits for the person's approval.",
+    });
+  };
+}

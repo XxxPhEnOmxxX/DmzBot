@@ -23,8 +23,8 @@ describe("user errors", () => {
   });
 
   it("keeps the English the department and page refusals had", () => {
-    expect(userError("serverError.department.shareSkillLimit", { count: 64 }).error).toBe("A department can share at most 64 skills. Choose fewer skills and try again.");
-    expect(userError("serverError.department.shareSkillClash", { skill: "pricing" }).error)
+    expect(userError("serverError.unit.shareSkillLimit", { count: 64 }).error).toBe("A department can share at most 64 skills. Choose fewer skills and try again.");
+    expect(userError("serverError.unit.shareSkillClash", { skill: "pricing" }).error)
       .toBe('Two bots in this department have different skills named "pricing". Leave that skill out and try again.');
     expect(userError("serverError.page.versionGone")).toEqual({ error: "That version of the page is no longer kept.", errorKey: "serverError.page.versionGone" });
   });

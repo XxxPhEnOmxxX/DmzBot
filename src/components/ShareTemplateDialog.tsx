@@ -49,7 +49,7 @@ function Shared({ card, action }: { card: TemplateCard; action?: PublishAction }
   </>;
 }
 
-/** A department saved as a template: into a folder first. Publishing to the community makes it public, so it is a second
+/** A group saved as a template: into a folder first. Publishing to the community makes it public, so it is a second
  * step that shows what it does before it is done. */
 function UnitTemplate({ card }: { card: TemplateCard }) {
   const actions = useTemplateActions(card);
@@ -82,9 +82,9 @@ function UnitTemplate({ card }: { card: TemplateCard }) {
   </>;
 }
 
-export type ShareTemplateTarget = { department: string } | { group: string; name: string } | { botId: string; name: string; action: PublishAction };
+export type ShareTemplateTarget = { group: string; name: string } | { botId: string; name: string; action: PublishAction };
 
-/** A department's or group's Save as template, or what a bot's Publish chose: its template, made at once. No fields, nothing to
+/** A group's Save as template, or what a bot's Publish chose: its template, made at once. No fields, nothing to
  * tick. */
 export function ShareTemplateDialog({ target, onClose }: { target: ShareTemplateTarget; onClose: () => void }) {
   const [card, setCard] = useState<TemplateCard | null>(null);
@@ -92,22 +92,22 @@ export function ShareTemplateDialog({ target, onClose }: { target: ShareTemplate
   const [attempt, setAttempt] = useState(0);
   const titleId = useId();
   const group = "group" in target ? target.group : null;
-  // A group's template is a team's, shown like a department's under the group's name.
-  const department = "department" in target ? target.department : "group" in target ? target.name : null;
+  // A group's template is a team's, shown under the group's name.
+  const teamName = "group" in target ? target.name : null;
   const botId = "botId" in target ? target.botId : null;
   useEffect(() => {
     let live = true;
     setError("");
-    exportTemplate(group !== null ? { group } : department !== null ? { department } : { botId: botId! }).then((made) => { if (live) setCard(made); },
+    exportTemplate(group !== null ? { group } : { botId: botId! }).then((made) => { if (live) setCard(made); },
       (cause: unknown) => { if (live) setError(cause instanceof Error && cause.message ? cause.message : t("template.failed")); });
     return () => { live = false; };
-  }, [group, department, botId, attempt]);
+  }, [group, botId, attempt]);
   return (
-    <TemplateModal title={department !== null ? t("template.saveDepartment", { name: department }) : t("template.publishTitle", { name: "name" in target ? target.name : "" })}
+    <TemplateModal title={teamName !== null ? t("template.saveUnit", { name: teamName }) : t("template.publishTitle", { name: "name" in target ? target.name : "" })}
       labelledBy={titleId} onClose={onClose}
       footer={<button type="button" className="ui-button ui-button-md" onClick={onClose}>{t("common.close")}</button>}>
-      <div data-share-department={department ?? undefined} data-publish-bot={botId ?? undefined}>
-        {card ? department !== null ? <UnitTemplate card={card} /> : <Shared card={card} action={"action" in target ? target.action : undefined} />
+      <div data-share-unit={teamName ?? undefined} data-publish-bot={botId ?? undefined}>
+        {card ? teamName !== null ? <UnitTemplate card={card} /> : <Shared card={card} action={"action" in target ? target.action : undefined} />
           : error ? <div role="alert" className="text-[13px] text-danger">
             <p dir="auto">{error}</p>
             <button type="button" className="ui-button ui-button-md mt-2" onClick={() => setAttempt((value) => value + 1)}>{t("common.tryAgain")}</button>

@@ -253,7 +253,7 @@ export function clientBotPatchViolation(body: unknown, ownDmzBot = false, teamMe
 
 /** A bot's profile, for who edits or owns it without the admin scope: who the bot is, how it looks, its
  * own playbooks, projects and library skills, and which of this place's models it runs on. Everything else (what it may
- * do and reach, where it runs, its department, whom it answers to or directs, whether it is the DmzBot or a package's
+ * do and reach, where it runs, its group, whom it answers to or directs, whether it is the DmzBot or a package's
  * bot) only an admin on the host sets. */
 const BOT_PROFILE_SETTINGS: ReadonlySet<string> = new Set([
   ...CLIENT_BOT_PATCH_FIELDS, ...BOT_PROFILE_PATCH_FIELDS, "hidden",
@@ -262,7 +262,7 @@ const BOT_PROFILE_SETTINGS: ReadonlySet<string> = new Set([
 
 /** What a Team Cloud member who can edit a bot may change: its profile and model (as a bot they bring in), which of the
  * team's connected apps and MCP servers it uses, and which built-in tool groups it is shown. Never what it may do on its
- * computer, where it runs, its department or whom it answers to or directs: those stay an admin's. */
+ * computer, where it runs, its group or whom it answers to or directs: those stay an admin's. */
 const EDITOR_BOT_PATCH_FIELDS: ReadonlySet<string> = new Set([
   ...BOT_PROFILE_SETTINGS, "threadId", "composio", "connectorTools", "connectorScopes", "mcpServers", "toolsOff", "toolsOn",
 ]);
@@ -287,7 +287,7 @@ export function memberBotPatchViolation(body: unknown, level: "view" | "chat" | 
 }
 
 /** What a Team Cloud member may say of a bot they make: what someone who can edit a bot may change, and nothing else.
- * Its sharing, its department, whom it answers to, what it may do and where it runs are not theirs to set at creation:
+ * Its sharing, its group, whom it answers to, what it may do and where it runs are not theirs to set at creation:
  * the bot starts private to them with the server's own defaults. The first field beyond that; null when there is none. */
 export function memberBotCreateViolation(body: Record<string, unknown>): string | null {
   const { settings, useDefaults: _useDefaults, ...asked } = body;

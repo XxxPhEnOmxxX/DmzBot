@@ -1,5 +1,5 @@
-// A Chief of Staff turns named skills on or off for several of its teammates in one call. Each change passes the rules a
-// bot's own switch does (skill-switch.ts), and they apply together or not at all: where the Chief's own skill changes
+// A coordinator turns named skills on or off for several of its teammates in one call. Each change passes the rules a
+// bot's own switch does (skill-switch.ts), and they apply together or not at all: where the lead's own skill changes
 // apply directly, with one receipt and one Undo; otherwise on one card, approved only while every skill is still the one
 // the card listed. Its record stays until Undo, which turns them back only while every skill is still as it was applied.
 // The server's `teammateSkills` setting (config-switches.ts) can send every such change to the card, or refuse them.
@@ -11,7 +11,7 @@ import { z } from "zod";
 import type { SkillRequestCardData, TeammateSkillChange } from "../../shared/skill-request.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
 import { writeFileAtomic } from "../atomic.ts";
-import { holdsTeamTools } from "../unit-chief.ts";
+import { holdsTeamTools } from "../unit-lead.ts";
 import { TEAMMATE_SKILLS_OFF, type TeammateSkillsMode } from "../config-switches.ts";
 import { appendDecision } from "../decision-log.ts";
 import { UNDO_STALE, type DirectApply } from "../direct-apply.ts";
@@ -40,7 +40,7 @@ type Step = { botId: string; name: string; on: boolean };
 type Checked = TeammateSkillChange & { contentSha256: string };
 
 const recordSchema = z.object({
-  chiefId: z.string(),
+  leadId: z.string(),
   changes: z.array(z.object({ botId: z.string(), name: z.string(), action: z.enum(["enable", "disable"]), contentSha256: z.string() })),
 });
 type TeammateSkillsRecord = z.infer<typeof recordSchema>;
@@ -146,7 +146,7 @@ export function createTeammateSkillsHost(deps: TeammateSkillsHostDeps) {
     return args.applied ? done : title;
   }
 
-  /** skill_manage action "teammates", from a Chief of Staff. */
+  /** skill_manage action "teammates", from a coordinator. */
   function stage(from: BotRecord, threadId: string, body: Record<string, unknown>, direct: DirectApply | null): Result {
     if (!holdsTeamTools(from)) return { status: 403, body: { error: "Only a group's coordinator or DmzBot can change its teammates' skills. Turn your own on or off with action enable or disable." } };
     const mode = deps.mode?.() ?? "apply";
@@ -160,7 +160,7 @@ export function createTeammateSkillsHost(deps: TeammateSkillsHostDeps) {
     const persistence = deps.persistence(from.id, threadId, !applies);
     if (!persistence.ok) return { status: persistence.status, body: { error: persistence.error } };
     const requestId = randomUUID();
-    const record: TeammateSkillsRecord = { chiefId: from.id, changes: asked.changes.map(({ botId, name, action, contentSha256 }) => ({ botId, name, action, contentSha256 })) };
+    const record: TeammateSkillsRecord = { leadId: from.id, changes: asked.changes.map(({ botId, name, action, contentSha256 }) => ({ botId, name, action, contentSha256 })) };
     writeRecord(requestId, record);
     if (applies) {
       const turned = turnAll(steps(asked.changes));
@@ -200,7 +200,7 @@ export function createTeammateSkillsHost(deps: TeammateSkillsHostDeps) {
     }
     if (!request.sha256 || args.reviewedSha256 !== request.sha256) return { claimed: true, status: 409, error: "reviewedSha256 must match the changes shown on the approval card" };
     const record = request.requestId === args.requestId ? readRecord(request.requestId) : null;
-    if (!record || record.chiefId !== args.botId) return { claimed: true, status: 422, error: "this approval card no longer matches its changes" };
+    if (!record || record.leadId !== args.botId) return { claimed: true, status: 422, error: "this approval card no longer matches its changes" };
     const problems = record.changes.flatMap((change) => {
       const target = store.bot(change.botId);
       if (!target) return [`${change.botId}: that bot no longer exists`];
@@ -225,7 +225,7 @@ export function createTeammateSkillsHost(deps: TeammateSkillsHostDeps) {
     | { claimed: true; state: "undone" }
     | { claimed: true; state: "invalid"; error: string; status: number; stale?: true } {
     const record = readRecord(request.requestId);
-    const changes = record?.chiefId === botId ? record.changes : [];
+    const changes = record?.leadId === botId ? record.changes : [];
     const refused = changes.flatMap((change) => {
       const why = deps.refusal(botId, change.botId);
       return why ? [`${botName(change.botId)}: ${why}`] : [];

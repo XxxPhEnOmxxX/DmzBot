@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { AUTO_RETRY_LEAD, RETRY_LEAD } from "../incidents.ts";
 import type { WorkOrigin } from "../peer-provenance.ts";
-import { createChiefNotices } from "./chief-notices.ts";
+import { createTeamNotices } from "./team-notices.ts";
 import { createTeamOwners } from "./team-owners.ts";
 import { configureUnitAccess } from "../unit-access.ts";
 
@@ -44,7 +44,7 @@ function fixture() {
   });
   const notified: unknown[] = [], scheduled: Array<() => void> = [];
   const startTurn = vi.fn(async (_botId: string, _text: string, _opts: { threadId: string; origin?: WorkOrigin; unattended?: boolean }) => undefined);
-  const notices = createChiefNotices({
+  const notices = createTeamNotices({
     store: store as never, notify: (one) => { if (one) notified.push(one); }, threadBusy: () => false, botAtThreadCapacity: () => false,
     groupTurnActive: () => false, startTurn, assignerOf: () => undefined, schedule: (run) => { scheduled.push(run); },
     routing: owners.noticeRouting, lastActorOf: (threadId) => latest.get(threadId) ?? null,
@@ -52,7 +52,7 @@ function fixture() {
   const retry = async (from: { actor?: string; messageId?: string; threadId?: string; outside?: boolean }, threadId = "fox-main") => {
     const coordinateBots = vi.fn(async () => ({ status: 200, body: {} }));
     startTurn.mockClear();
-    await notices.retryThread({ chief: store.bot("boss") as never, bot: fox as never, threadId, unattended: true, note: "NOTE-FROM-CHIEF", coordinateBots,
+    await notices.retryThread({ lead: store.bot("boss") as never, bot: fox as never, threadId, unattended: true, note: "NOTE-FROM-CHIEF", coordinateBots,
       from: { threadId: "notices-1", ...from } });
     return turns()[0]!;
   };

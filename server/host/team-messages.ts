@@ -10,7 +10,7 @@ import { z } from "zod";
 import { atLeast, isPersonKey, type BotAccessLevel } from "../../shared/bot-access.ts";
 import type { Notification } from "../../shared/notification.ts";
 import { mentionablePeople, teammateMentions } from "../../shared/person-mention.ts";
-import { mentionedDepartmentNames } from "../../shared/department-mention.ts";
+import { mentionedUnitNames } from "../../shared/unit-mention.ts";
 import type { InboxView } from "../../shared/inbox.ts";
 import { countsForYou } from "../../shared/inbox-reason.ts";
 import type { NeedsYouItem } from "../../shared/today.ts";
@@ -60,7 +60,7 @@ export interface TeamMessagesDeps {
   /** What one person may see, as their own session would. */
   sees(person: { email: string; role: TeamRole; key: string }): { bot(botId: string): boolean; thread(threadId: string): boolean; level?(botId: string): BotAccessLevel };
   /** The people of each group by its name, so an @Group mention reaches them too. */
-  departmentMembers?: () => Record<string, ReadonlyArray<{ email?: string }>>;
+  mentionableUnits?: () => Record<string, ReadonlyArray<{ email?: string }>>;
   notify(notification: Notification): void;
   /** The inbox of a place that is no team's. */
   place?: PlaceInbox | null;
@@ -172,7 +172,7 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
     return group && !group.dm ? { name: group.name, group, origin: (messageId) => ({ botId: group.id, threadId, groupId: group.id, ...(messageId ? { messageId } : {}) }) } : null;
   }
 
-  /** Whom each room line that tagged a teammate or a department reached, until the room says which bots it woke. */
+  /** Whom each room line that tagged a teammate or a group reached, until the room says which bots it woke. */
   const reaching = new Map<string, { people: string[]; unseen: string[] }>();
   const REACHING_MAX = 200;
 
@@ -186,9 +186,9 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
     const notified = new Set<string>(writer ? [writer.key] : []);
     const reached: string[] = [], unseen: string[] = [];
     let tagged = false;
-    const deptMap = deps.departmentMembers?.();
+    const unitMap = deps.mentionableUnits?.();
     const bots = botNames();
-    const competing = deptMap ? [...bots, ...Object.keys(deptMap)] : bots;
+    const competing = unitMap ? [...bots, ...Object.keys(unitMap)] : bots;
     for (const hit of teammateMentions(line.text, mentionable(), competing)) {
       const to = byKey(hit.key);
       tagged = true;
@@ -203,13 +203,13 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
         title: shown ? `${writerName} mentioned you in ${at.name}` : `Message from ${writerName}`, notify: "mention", representable: Boolean(writer),
       });
     }
-    if (deptMap) {
+    if (unitMap) {
       const people = current();
       const excerpt = oneLine(line.text, 280);
-      for (const dept of mentionedDepartmentNames(line.text, Object.keys(deptMap), bots)) {
+      for (const dept of mentionedUnitNames(line.text, Object.keys(unitMap), bots)) {
         tagged = true;
         let listed = 0, blind = 0;
-        for (const member of deptMap[dept] ?? []) {
+        for (const member of unitMap[dept] ?? []) {
           const email = member.email?.trim().toLowerCase();
           if (!email) continue;
           const to = people.find((one) => !one.left && one.email.toLowerCase() === email);
@@ -240,7 +240,7 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
   }
 
 
-  /** The room chose who answers a person's line: it carries whom it reached, when it tagged a teammate or a department. */
+  /** The room chose who answers a person's line: it carries whom it reached, when it tagged a teammate or a group. */
   function noteReach(threadId: string, messageId: string, bots: readonly { name: string }[]): void {
     const said = reaching.get(messageId);
     if (!said) return;

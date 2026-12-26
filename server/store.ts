@@ -26,7 +26,7 @@ import { lastChangeRequestUrl } from "../shared/thread-link.ts";
 import { REMOVED_COMPUTER_DRIVER, type ComputerEngineMove } from "./computer-engine-removal.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
 import type { GroupGoalRunCardData } from "../shared/group-goal-run.ts";
-import { tagsEveryone } from "../shared/everyone-mention.ts"; import { resolveMentions } from "../shared/room-mentions.ts"; import { unitName } from "./unit-access.ts"; import { departmentMentions, taggableDepartments } from "../shared/department-mention.ts";
+import { tagsEveryone } from "../shared/everyone-mention.ts"; import { resolveMentions } from "../shared/room-mentions.ts"; import { unitName } from "./unit-access.ts"; import { unitMentions, taggableUnits } from "../shared/unit-mention.ts";
 import type { HandedState } from "./delta-context.ts"; import { archivedOnResult } from "./host/finished-work.ts";
 import type { AgentPart, PartPair, RoomPart } from "./package-parts.ts";
 import type {
@@ -220,10 +220,10 @@ export function roomResponders<T extends { id: string; name: string; unitId?: st
   picked: readonly string[] = [],
 ): T[] {
   const available = members.filter((member) => !member.hidden);
-  const groupOf = (member: T) => (member.unitId ? unitName(member.unitId) : null); if (tagsEveryone(text, [...available, ...taggableDepartments(available, groupOf)].map((one) => one.name))) return available;
+  const groupOf = (member: T) => (member.unitId ? unitName(member.unitId) : null); if (tagsEveryone(text, [...available, ...taggableUnits(available, groupOf)].map((one) => one.name))) return available;
   const { bots, ambiguous } = resolveMentions(text, available, picked);
   const named = bots.filter((bot) => !ambiguous.some((sharing) => sharing.includes(bot)));
-  const mentioned = [...new Set([...named, ...departmentMentions(text, available, groupOf)])];
+  const mentioned = [...new Set([...named, ...unitMentions(text, available, groupOf)])];
   if (mentioned.length) return mentioned;
   if (defaultResponder.kind === "everyone") return available;
   if (defaultResponder.kind === "member") {
@@ -326,7 +326,7 @@ export class Store {
         delete b.autoStartVps;
         botsMigrated = true;
       }
-      // A department Chief no longer exists (ADR 0033): what an older server saved about one is dropped.
+      // A group lead no longer exists (ADR 0033): what an older server saved about one is dropped.
       const retired = b as BotRecord & { chiefOfStaff?: unknown; managedSections?: unknown };
       if ("chiefOfStaff" in retired || "managedSections" in retired) {
         delete retired.chiefOfStaff;
@@ -1171,9 +1171,9 @@ export class Store {
   }
 
   applyTeamSetup(request: TeamSetupRequest, newBotApproval?: Exclude<ApprovalMode, "custom">): TeamSetupResult {
-    const chief = this.bot(request.botId);
-    if (!chief) throw new Error("The requesting Chief no longer exists");
-    if (chief.lastTeamSetupReceipt?.requestId === request.requestId) return chief.lastTeamSetupReceipt.result;
+    const lead = this.bot(request.botId);
+    if (!lead) throw new Error("The requesting bot no longer exists");
+    if (lead.lastTeamSetupReceipt?.requestId === request.requestId) return lead.lastTeamSetupReceipt.result;
     const nextBots = [...this.bots];
     const changed: BotRecord[] = [];
     for (const operation of request.operations) {
@@ -1187,13 +1187,13 @@ export class Store {
           title: "", description: "", soul: "", notifications: true, color: rotationColor(nextBots.length), avatarId: pickAvatarId(nextBots), unread: false,
           resumeCursors: {}, createdAt, ...operation.fields, modelSelection,
           ...(newBotApproval ? { approvalMode: newBotApproval } : {}), autoApprove: newBotApproval === "auto", ...(request.group ? { unitId: request.group.unitId, ...(request.group.capabilityProfile ? { capabilityProfile: request.group.capabilityProfile } : {}) } : {}),
-          ...sharedAsMaker(chief),
-          // A Chief's new specialist reports to the Chief's own person.
-          ...(botOwner(chief) ? { createdBy: botOwner(chief)! } : {}),
+          ...sharedAsMaker(lead),
+          // A lead's new specialist reports to the lead's own person.
+          ...(botOwner(lead) ? { createdBy: botOwner(lead)! } : {}),
           tasks: [{ threadId: operation.threadId, title: UNTITLED_THREAD, createdAt, updatedAt: createdAt, resumeCursors: {},
             unread: false, activity: "idle", busy: false }],
         };
-        Object.assign(next, appsFromCreator(chief, next));
+        Object.assign(next, appsFromCreator(lead, next));
         if (!next.cwd) delete next.cwd;
         nextBots.unshift(next);
       } else {
@@ -1211,9 +1211,9 @@ export class Store {
       id: bot.id, name: bot.name, modelSelection: structuredClone(bot.modelSelection),
       action: request.operations[index].action === "create" ? "created" : "updated",
     })) };
-    const chiefAt = nextBots.findIndex((bot) => bot.id === chief.id);
-    const nextChief = { ...nextBots[chiefAt], lastTeamSetupReceipt: { requestId: request.requestId, result } };
-    nextBots[chiefAt] = nextChief;
+    const leadAt = nextBots.findIndex((bot) => bot.id === lead.id);
+    const nextLead = { ...nextBots[leadAt], lastTeamSetupReceipt: { requestId: request.requestId, result } };
+    nextBots[leadAt] = nextLead;
     this.saveBots(nextBots);
     this.bots = nextBots;
     for (const [index, bot] of changed.entries()) if (request.operations[index]!.action === "create") this.threadStarted(bot, bot.threadId, { first: true });
@@ -1223,7 +1223,7 @@ export class Store {
       }
       this.emit({ type: "bot", botId: bot.id });
     }
-    this.emit({ type: "bot", botId: chief.id });
+    this.emit({ type: "bot", botId: lead.id });
     return result;
   }
 
@@ -1259,12 +1259,12 @@ export class Store {
     if (bot.defaultBot) throw Object.assign(new Error(defaultBotRefusal(bot.name)), { status: 409 });
     let nextBots = this.bots.filter((b) => b.id !== id); this.threadsGoing([bot.threadId, ...(bot.tasks ?? []).map((t) => t.threadId)]);
     if (setupRequest) {
-      const chief = this.bot(setupRequest.botId);
-      if (!chief || chief.id === id || setupRequest.deletion?.botId !== id) throw new Error("The reviewed deletion no longer has a valid owner");
+      const lead = this.bot(setupRequest.botId);
+      if (!lead || lead.id === id || setupRequest.deletion?.botId !== id) throw new Error("The reviewed deletion no longer has a valid owner");
       const lastTeamSetupReceipt: NonNullable<BotRecord["lastTeamSetupReceipt"]> = { requestId: setupRequest.requestId, result: { state: "applied", newTeams: [], bots: [
         { id: bot.id, name: bot.name, action: "deleted" },
       ] } };
-      nextBots = nextBots.map((candidate) => candidate.id === chief.id ? { ...candidate, lastTeamSetupReceipt } : candidate);
+      nextBots = nextBots.map((candidate) => candidate.id === lead.id ? { ...candidate, lastTeamSetupReceipt } : candidate);
     }
     // Persist removal before deleting data: a failed save must leave the bot recoverable.
     this.registry.deleteOwner({ kind: "bot", id }, () => this.saveBots(nextBots));

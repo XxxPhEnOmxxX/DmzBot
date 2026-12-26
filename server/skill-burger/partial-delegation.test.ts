@@ -33,7 +33,7 @@ async function team(phase: "initial" | "review", batched: boolean) {
     host: {
       validate: () => undefined, busy: () => false, changed() {}, park() {},
       names: (node) => ({ requester: "Lead", assignee: node.botId }),
-      levelOf: () => ({ level: "ask" }), chiefOf: () => false,
+      levelOf: () => ({ level: "ask" }), leadOf: () => false,
       run: async (node) => ({ ok: true, text: `${roster.find((bot) => bot.id === node.botId)!.name}: ${accepted.find((one) => one.requestId === node.id)!.rework ? "corrected" : "initial"} report (${node.id})` }),
       report: (child) => completed.get(child.id)?.(),
     },

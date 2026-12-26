@@ -62,7 +62,7 @@ it.each([
   const coordinator = new RuntimeCoordinator({ dataDir: ":memory:", log() {}, host: {
     validate: () => undefined, busy: () => false, changed() {}, park() {},
     names: (node) => ({ requester: "Lead", assignee: bots.find((bot) => bot.id === node.botId)?.name ?? "Lead" }),
-    levelOf: () => ({ level: "ask" }), chiefOf: () => false,
+    levelOf: () => ({ level: "ask" }), leadOf: () => false,
     run: async (node, _resumed, _signal, composed) => {
       received.push({ bot: node.botId, mode: node.mode, message: node.text, envelope: composed.text });
       if (node.mode === "work") writeFileSync(join(root, `${node.botId}.artifact`), node.text);

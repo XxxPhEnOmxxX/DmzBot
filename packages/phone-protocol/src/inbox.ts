@@ -2,7 +2,7 @@ import type { ConnectorCardData } from "./connector-card.ts";
 import type { InboxSaidReason } from "./inbox-reason.ts";
 import type { OptionCardData, SecretRequestCardData, SignInRequestCardData } from "./wire.ts";
 
-/** On a Team Cloud, a line in a person's inbox: their own conversation with their own Chief of Staff (their own DmzBot
+/** On a Team Cloud, a line in a person's inbox: their own conversation with their own coordinator (their own DmzBot
  * when they crowned none), where everything addressed to them arrives. It says who it is from and where it came from,
  * so clients can label it and open that conversation. Replying to the line answers it: the answer goes back where it
  * came from. */
@@ -28,7 +28,7 @@ export interface InboxItem {
 
 /** A task's fields on a team's server when it is a person's inbox, sent to that person alone. */
 export interface InboxTask {
-  /** This person's inbox, the conversation with their Chief where everything for them arrives. */
+  /** This person's inbox, the conversation with their lead where everything for them arrives. */
   inbox?: true;
   /** The asks waiting on them there (questions, approvals, work handed on), each open where it was asked; absent when
    * none. */

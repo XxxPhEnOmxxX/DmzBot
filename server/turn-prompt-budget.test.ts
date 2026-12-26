@@ -2,7 +2,7 @@
 // Claude turn appends with --append-system-prompt-file, and what a Codex turn sets as developer instructions. Each may
 // move at most 2% either way (lower a number to lock in a win); a bigger change moves its baseline by hand.
 import { describe, expect, it } from "vitest";
-import { chiefOfStaffSystemPrompt } from "./chief-of-staff.ts";
+import { teamLeadSystemPrompt } from "./team-lead-prompt.ts";
 import { codexDeveloperInstructions, syncCodexInstructions } from "./drivers/codex-instructions.ts";
 import { volatileContextNote, withVolatileNote } from "./drivers/prompt-split.ts";
 import { meetingsUnavailablePrompt } from "./meetings-unavailable.ts";
@@ -38,7 +38,7 @@ async function measured(): Promise<Record<string, number>> {
   // A direct chat has the agents tools, so its reply habits carry the publishing sentence.
   const chat = buildSystemPrompt(botPersona(BOT), "", directChatParts(false), { env: {} });
   const setup = buildSystemPrompt(botPersona(BOT), "", directChatParts(true), { env: {} });
-  const chief = chiefOfStaffSystemPrompt(BOT.id, [{ ...BOT, chiefOfStaff: true }] as never, true);
+  const chief = teamLeadSystemPrompt(BOT.id, [{ ...BOT, chiefOfStaff: true }] as never, true);
   let resumed = "";
   await syncCodexInstructions("budget", "native-budget", chat.stable, "", true, async (_method, params) => {
     resumed = (params as { items: Array<{ content: Array<{ text: string }> }> }).items[0]!.content[0]!.text;

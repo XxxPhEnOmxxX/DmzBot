@@ -1,9 +1,9 @@
 // Who answers a bot's question. At Full access a question asked with an ask tool in work handed on that the
 // person started is not put to them: the bot takes its default, or hands a real choice to its requester.
-// Otherwise a question waits for the person, and an answer counts wherever it is given, also when their Chief or another
+// Otherwise a question waits for the person, and an answer counts wherever it is given, also when their lead or another
 // bot passes it on to the bot that asks, naming the question it answers. What the bot that handed work on sends to the
 // thread that work runs in goes into that work: it answers the question the work waits on, or reaches its running turn.
-// A Chief may also answer, for the person, a question a teammate it manages puts to them in a thread the Chief did not open.
+// A lead may also answer, for the person, a question a teammate it manages puts to them in a thread the lead did not open.
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import type { HandoffView } from "../coordinator.ts";
 import { peerDeliveryReceipt, type PeerDeliveryReceipt } from "../peer-delivery.ts";
@@ -151,7 +151,7 @@ export function createQuestionRouting(deps: QuestionRoutingDeps) {
       detail: "handed to the turn it is running on the work you gave it, which reads it at its next step; that work's one result still returns to you" });
   }
 
-  /** The question card `botId`'s turn in `threadId` waits on that a Chief may answer for the person: answerable in words, not
+  /** The question card `botId`'s turn in `threadId` waits on that a lead may answer for the person: answerable in words, not
    * one only the person can answer, and not in work an outside event started, whose questions stay theirs. */
   function forPerson(botId: string, threadId: string): { row: Message; question: string } | undefined {
     if (deps.unattended(botId, threadId)) return undefined;
@@ -160,21 +160,21 @@ export function createQuestionRouting(deps: QuestionRoutingDeps) {
     return row && !personOnly(question) ? { row, question } : undefined;
   }
 
-  /** What the Chief's turns list: the questions `teammates` (those it manages) wait on the person for, in threads the Chief
+  /** What the lead's turns list: the questions `teammates` (those it manages) wait on the person for, in threads the lead
    * did not open on them and it may read (`readable`); at most ten. */
-  function waitingForPerson(chief: BotRecord, teammates: readonly BotRecord[], readable: (threadId: string, botId: string) => boolean = () => true): Array<{ bot: string; threadId: string; thread: string; question: string; since: number }> {
+  function waitingForPerson(lead: BotRecord, teammates: readonly BotRecord[], readable: (threadId: string, botId: string) => boolean = () => true): Array<{ bot: string; threadId: string; thread: string; question: string; since: number }> {
     return teammates.flatMap((teammate) => store.tasks(teammate.id)
-      .filter((task) => task.activity === "waiting-on-you" && task.archivedAt === undefined && task.openedBy?.botId !== chief.id && readable(task.threadId, teammate.id))
+      .filter((task) => task.activity === "waiting-on-you" && task.archivedAt === undefined && task.openedBy?.botId !== lead.id && readable(task.threadId, teammate.id))
       .flatMap((task) => {
         const asked = forPerson(teammate.id, task.threadId);
         return asked ? [{ bot: teammate.name, threadId: task.threadId, thread: task.title, question: asked.question, since: asked.row.at }] : [];
       })).slice(0, 10);
   }
 
-  /** A Chief answers, for the person, the question card `target` waits on in `threadId`: a thread the Chief did not open on
-   * it, such as the person's own chat with it. The caller checks that the Chief manages `target` and may read that thread.
-   * Undefined when the thread waits on no question the Chief may answer, so the usual thread rules apply: a sign-in, an
-   * approval or a question only the person can answer stays theirs. The card shows the Chief's answer, and the person's own
+  /** A lead answers, for the person, the question card `target` waits on in `threadId`: a thread the lead did not open on
+   * it, such as the person's own chat with it. The caller checks that the lead manages `target` and may read that thread.
+   * Undefined when the thread waits on no question the lead may answer, so the usual thread rules apply: a sign-in, an
+   * approval or a question only the person can answer stays theirs. The card shows the lead's answer, and the person's own
    * answer still replaces it. */
   async function answerForPerson(input: { sender: BotRecord; senderThreadId: string; target: BotRecord; threadId: string; message: string }): Promise<PeerDeliveryReceipt | undefined> {
     const { sender, target, threadId, message } = input;

@@ -72,7 +72,7 @@ export function forgetDefaultBot(dataDir: string, person: string): void {
   writeFileAtomic(join(dataDir, LEDGER), JSON.stringify({ v: 1, places }), { mode: 0o600 });
 }
 
-/** A new install's own DmzBot from before it was marked: the place's oldest bot, still live, outside any department,
+/** A new install's own DmzBot from before it was marked: the place's oldest bot, still live, outside any group,
  * not installed from a package, and still named DmzBot or still in the colour a new install gave it. */
 export function seededDmzBot(bots: readonly BotRecord[]): BotRecord | undefined {
   const oldest = bots.reduce<BotRecord | undefined>((first, bot) => !first || bot.createdAt < first.createdAt ? bot : first, undefined);

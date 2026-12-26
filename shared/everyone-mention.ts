@@ -6,7 +6,7 @@ export const EVERYONE_TAGS = ["everyone", "all"] as const;
 const startsWithName = (rest: string, name: string) =>
   rest.slice(0, name.length).toLowerCase() === name.toLowerCase() && !isMentionNameContinuation(rest.slice(name.length));
 
-/** The tag's length when `rest` (the text after an at-sign) starts with it. A bot or department with that name, or with
+/** The tag's length when `rest` (the text after an at-sign) starts with it. A bot or group with that name, or with
  * a longer name that starts with it ("All Hands"), is tagged instead. */
 export function everyoneTagAt(rest: string, names: readonly string[] = []): number | undefined {
   const tag = EVERYONE_TAGS.find((candidate) => startsWithName(rest, candidate));

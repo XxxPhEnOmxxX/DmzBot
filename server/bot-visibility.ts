@@ -4,7 +4,7 @@
 // only when they can see every bot in it, and bots reach each other only with the same audience (sameAudience): a room
 // transcript or a delegation would otherwise carry a restricted bot's words to people who cannot see it.
 import { unitName } from "./unit-access.ts";
-import { leadIds } from "./unit-chief.ts";
+import { leadIds } from "./unit-lead.ts";
 import { z } from "zod";
 
 import { accessFromVisibility, entryMatches, higherLevel, isPersonKey, personEntry, type BotAccess, type BotAccessLevel } from "../shared/bot-access.ts";
@@ -215,15 +215,15 @@ export interface VisibilityGroup {
   audienceFloor?: unknown;
 }
 
-/** What a department's people list gives (department-access.ts): read at check time, never stored on a bot. */
-export interface DepartmentRule {
-  /** Who sees the bot: its own sharing widened by its department's people. */
+/** What a group's people list gives (unit-audience.ts): read at check time, never stored on a bot. */
+export interface UnitRule {
+  /** Who sees the bot: its own sharing widened by its group's people. */
   audience(bot: VisibilityBot): BotVisibility;
-  /** What the bot's department gives this address: none, chat, or edit for a Lead. */
+  /** What the bot's group gives this address: none, chat, or edit for a Lead. */
   level(bot: VisibilityBot, email: string | undefined, person?: string): BotAccessLevel;
-  /** Whether the bot's department gives it to anyone but whoever looks after it. */
+  /** Whether the bot's group gives it to anyone but whoever looks after it. */
   shares(bot: VisibilityBot): boolean;
-  /** Whether individual people outside the bot's department were also added to it. */
+  /** Whether individual people outside the bot's group were also added to it. */
   extraPeople?(bot: VisibilityBot): boolean;
 }
 
@@ -236,7 +236,7 @@ export class VisibleSet {
   private readonly viewer: Viewer;
   private readonly ownerOf: (threadId: string) => ThreadOwner | undefined;
   private readonly audiences: ThreadAudiences | null;
-  private readonly department: DepartmentRule | null;
+  private readonly unitRule: UnitRule | null;
   private threads: Map<string, ThreadOwner> | null = null;
   private readonly botMemo = new Map<string, boolean>();
 
@@ -246,11 +246,11 @@ export class VisibleSet {
     viewer: Viewer,
     ownerOf?: (threadId: string) => ThreadOwner | undefined,
     audiences?: ThreadAudiences,
-    department?: DepartmentRule,
+    unitRule?: UnitRule,
   ) {
     this.viewer = viewer;
     this.audiences = audiences ?? null;
-    this.department = department ?? null;
+    this.unitRule = unitRule ?? null;
     // Where conversations have audiences nobody's view is everything, an admin's included: each conversation has its own audience.
     this.everything = this.audiences === null && (viewer.kind === "all" ||
       (!bots.some((bot) => isRestricted(bot.visibility)) && !groups.some((group) => isRestricted(group.audienceFloor))));
@@ -293,9 +293,9 @@ export class VisibleSet {
     return this.viewer.kind === "member" && respondsForBot(this.viewer.person, id);
   }
 
-  /** What the bot's own sharing and its department give the person, whatever they manage. */
+  /** What the bot's own sharing and its group give the person, whatever they manage. */
   private sharedLevel(bot: VisibilityBot, who: { person?: string; email?: string }): BotAccessLevel {
-    return higherLevel(memberLevel(bot, who), this.department?.level(bot, who.email, who.person) ?? "none");
+    return higherLevel(memberLevel(bot, who), this.unitRule?.level(bot, who.email, who.person) ?? "none");
   }
 
   /** Security invariant: a subject's conversation is read by who uses the bot it was given to: seeing the bot, or
@@ -308,16 +308,16 @@ export class VisibleSet {
     return level === "chat" || level === "edit";
   }
 
-  /** The bot's department has people who see it: its shared chats are read by them. */
-  departmentShared(id: string): boolean {
+  /** The bot's group has people who see it: its shared chats are read by them. */
+  unitShared(id: string): boolean {
     const bot = this.bots.get(id);
-    return Boolean(bot && this.department?.shares(bot));
+    return Boolean(bot && this.unitRule?.shares(bot));
   }
 
-  /** Besides its department, individual people outside that department were also added to the bot. */
-  departmentPlusPeople(id: string): boolean {
+  /** Besides its group, individual people outside that group were also added to the bot. */
+  unitPlusPeople(id: string): boolean {
     const bot = this.bots.get(id);
-    return Boolean(bot && this.department?.extraPeople?.(bot));
+    return Boolean(bot && this.unitRule?.extraPeople?.(bot));
   }
 
   /** Whether the viewer sees the bot: its settings for whoever manages bots, else only what they read of it. */
@@ -337,7 +337,7 @@ export class VisibleSet {
     let seen = this.botMemo.get(id);
     if (seen === undefined) {
       const bot = this.bots.get(id);
-      seen = bot && this.someoneElsesOwn(bot) ? false : this.viewer.kind === "all" || Boolean(bot && viewerSees(this.viewer, this.department ? this.department.audience(bot) : bot.visibility));
+      seen = bot && this.someoneElsesOwn(bot) ? false : this.viewer.kind === "all" || Boolean(bot && viewerSees(this.viewer, this.unitRule ? this.unitRule.audience(bot) : bot.visibility));
       this.botMemo.set(id, seen);
     }
     return seen;
@@ -367,7 +367,7 @@ export class VisibleSet {
     const memberMatch = members.every((member) => this.reads(member));
     // "Everyone" with no bot everyone sees is a room for people alone; any other room without a bot it knows stays hidden.
     if (members.length === 0 ? group.defaultKind !== "team" || group.memberIds.length > 0 : !memberMatch) return false;
-    // A department's own group is its people's: they see every bot in it, whatever the room's older floor says.
+    // A group's own group is its people's: they see every bot in it, whatever the room's older floor says.
     return viewerSees(this.viewer, group.audienceFloor);
   }
 
@@ -619,7 +619,7 @@ function withLevel<T extends object>(bot: T, visible: VisibleSet): T {
   const { access: _access, ...rest } = record;
   const unitId = visible.groupOf(record.id);
   const leads = visible.leadsOf(unitId);
-  const audience = { ...(unitId ? { unitId } : {}), ...(leads.length ? { leadIds: leads } : {}), ...(visible.responsibleFor(record.id) ? { yourManage: true as const } : {}), ...(visible.reads(record.id) ? {} : { settingsOnly: true as const }), ...(isRestricted(record.visibility) ? { onlyPeopleAdded: true as const } : {}), ...(visible.departmentShared(record.id) ? { departmentShared: true as const } : {}), ...(visible.departmentPlusPeople(record.id) ? { departmentPlusPeople: true as const } : {}) };
+  const audience = { ...(unitId ? { unitId } : {}), ...(leads.length ? { leadIds: leads } : {}), ...(visible.responsibleFor(record.id) ? { yourManage: true as const } : {}), ...(visible.reads(record.id) ? {} : { settingsOnly: true as const }), ...(isRestricted(record.visibility) ? { onlyPeopleAdded: true as const } : {}), ...(visible.unitShared(record.id) ? { unitShared: true as const } : {}), ...(visible.unitPlusPeople(record.id) ? { unitPlusPeople: true as const } : {}) };
   return (yourAccess === "edit" ? { ...rest, access: accessOf(record), yourAccess, ...audience } : { ...rest, yourAccess, ...audience }) as T;
 }
 
@@ -679,11 +679,11 @@ export function memberGroup<T extends object>(group: T): T {
   return rest as T;
 }
 
-/** A room as this viewer receives it: a member's without its floor, and a Chief it lacks named only to who sees that bot. */
+/** A room as this viewer receives it: a member's without its floor, and a lead it lacks named only to who sees that bot. */
 export function roomForViewer<T extends object>(group: T, visible: Pick<VisibleSet, "member" | "bot">): T {
   const room = visible.member ? memberGroup(group) : group;
-  const chief = (room as { chiefAbsent?: { botId: string } | null }).chiefAbsent;
-  return chief && !visible.bot(chief.botId) ? { ...room, chiefAbsent: null } : room;
+  const absent = (room as { coordinatorAbsent?: { botId: string } | null }).coordinatorAbsent;
+  return absent && !visible.bot(absent.botId) ? { ...room, coordinatorAbsent: null } : room;
 }
 
 export function memberBody(body: unknown, visible: VisibleSet): unknown {

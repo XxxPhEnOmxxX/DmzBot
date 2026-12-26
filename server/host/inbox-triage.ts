@@ -2,7 +2,7 @@ import type { ServerText } from "../../shared/server-text.ts";
 import { inboxWhy } from "./inbox-words.ts";
 // The proactive inbox on the helper models: Clairic reads each new email (sender, the ask, any deadline or amount, whether
 // it waits on a reply, what kind of mail it is), and Clef decides important, needs a reply, or skip, hearing the senders
-// the person recently dismissed. Neither model can act, so this works whatever engine the Chief uses. Email text reaches
+// the person recently dismissed. Neither model can act, so this works whatever engine the lead uses. Email text reaches
 // them only as cleaned data. One failed decision fails the batch, which then waits for the next check: no email is
 // dropped half-sorted.
 import type { AppConfig } from "../config.ts";

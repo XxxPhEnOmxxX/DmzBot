@@ -51,7 +51,7 @@ describe("a refusal the server names by key", () => {
 
   it("says the department and page refusals in pt-BR, and their English exactly where there are no own words", () => {
     const clash = { error: 'Two bots in this department have different skills named "pricing". Leave that skill out and try again.',
-      errorKey: "serverError.department.shareSkillClash", errorParams: { skill: "pricing" } };
+      errorKey: "serverError.unit.shareSkillClash", errorParams: { skill: "pricing" } };
     const gone = { error: "That version of the page is no longer kept.", errorKey: "serverError.page.versionGone" };
     setLocale("pt-br");
     expect(serverErrorText(clash, clash.error)).toBe("Dois bots desta equipe têm habilidades diferentes chamadas “pricing”. Deixe essa habilidade de fora e tente novamente.");

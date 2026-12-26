@@ -1,0 +1,35 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { teamPowers, readPersonPowersWith, readTeamRolesWith } from "./team-powers.ts";
+import { personKeyOf } from "./person-key.ts";
+
+const ana = personKeyOf("ana"), diego = personKeyOf("diego");
+const own = (person: string) => ({ defaultBot: { person } });
+
+describe("a server person's own DmzBot holds a Chief's powers only while its person manages bots", () => {
+  afterEach(() => { readPersonPowersWith(null); readTeamRolesWith(() => null); });
+
+  it("has them when its person manages bots and is active, read again on every question", () => {
+    let manages = new Set([ana]);
+    readPersonPowersWith((person) => manages.has(person));
+    expect([teamPowers(own(ana)), teamPowers(own(diego))]).toEqual([true, false]);
+    manages = new Set();
+    expect(teamPowers(own(ana)), "after losing the permission").toBe(false);
+    manages = new Set([diego]);
+    expect([teamPowers(own(ana)), teamPowers(own(diego))]).toEqual([false, true]);
+  });
+
+  it("asks the directory with the key as it is, case and all", () => {
+    const asked: string[] = [];
+    readPersonPowersWith((person) => { asked.push(person); return true; });
+    teamPowers(own(` ${ana} `));
+    expect(asked).toEqual([ana]);
+    teamPowers(own(ana.toLowerCase()));
+    expect(asked, "a key is never lower-cased on the way").toEqual([ana, ana.toLowerCase()]);
+  });
+
+  it("has none without a resolved person: no person on the mark, or a person the directory does not know", () => {
+    readPersonPowersWith(() => false);
+    expect([teamPowers({ defaultBot: {} }), teamPowers(own(personKeyOf("nobody")))]).toEqual([false, false]);
+  });
+});

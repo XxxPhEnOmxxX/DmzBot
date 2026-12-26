@@ -5,8 +5,8 @@ import { personKeyOf } from "../person-key.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import { takeImportName } from "../../shared/import-name.ts";
 import { isPersonKey } from "../../shared/bot-access.ts";
-import { chiefLevel, readPersonOrgWith } from "../chief-level.ts";
-import { holdsTeamTools } from "../unit-chief.ts";
+import { teamPowers, readPersonOrgWith } from "../team-powers.ts";
+import { holdsTeamTools } from "../unit-lead.ts";
 import { appendAdminAction } from "../admin-activity.ts";
 import { appendDecision } from "../decision-log.ts";
 import type { createManages } from "../identity/manages.ts";
@@ -261,14 +261,14 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   };
   const groupedCreation = {
     groupRefusal: refusedFor,
-    /** For a team setup: where a coordinator that is no Chief puts a new bot, its own group (ADR 0033). Nothing to
-     * place, or a Chief: nothing. Refused as create-bot is. */
+    /** For a team setup: where a coordinator that is no lead puts a new bot, its own group (ADR 0033). Nothing to
+     * place, or a lead: nothing. Refused as create-bot is. */
     ownGroup(capability: Parameters<AgentDenials["deny"]>[0] & { generation: string; actor?: string }, plan: unknown) {
       const bot = deps.store().bot(capability.botId)!;
       const operations = (plan as { operations?: unknown } | null)?.operations;
       const creates = Array.isArray(operations) && operations.some((one) => (one as { action?: unknown })?.action === "create");
-      if (chiefLevel(bot) || !bot.unitId || !creates) return {};
-      const placed = groupedCreation.forChief(capability, bot.unitId);
+      if (teamPowers(bot) || !bot.unitId || !creates) return {};
+      const placed = groupedCreation.forLead(capability, bot.unitId);
       return "error" in placed ? placed : { group: placed.group };
     },
     groupPlaced({ unitId, by }: TeamSetupGroup, bot: { id: string; name: string }) {
@@ -276,16 +276,16 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       recordByAgent(by[0]!, bot, { unitId: null, subgroups: false }, { unitId, subgroups: false });
       told();
     },
-    /** For a create-bot call: where the bot goes, null when it goes in no group. A coordinator that is no Chief
+    /** For a create-bot call: where the bot goes, null when it goes in no group. A coordinator that is no lead
      * creates in its own group and nowhere else (ADR 0033). */
     forCreate(capability: Parameters<AgentDenials["deny"]>[0] & { generation: string; actor?: string }, reference: unknown) {
       const bot = deps.store().bot(capability.botId)!;
-      if (chiefLevel(bot)) return reference === undefined ? null : groupedCreation.forChief(capability, reference);
-      const placed = groupedCreation.forChief(capability, reference ?? bot.unitId);
+      if (teamPowers(bot)) return reference === undefined ? null : groupedCreation.forLead(capability, reference);
+      const placed = groupedCreation.forLead(capability, reference ?? bot.unitId);
       return "error" in placed || placed.group.unitId === bot.unitId ? placed : { status: 403, error: "A new bot goes in your group." };
     },
-    /** For the Chief's create-bot call: the group it names, or why not. Nobody in the conversation: refused and told. */
-    forChief(capability: Parameters<AgentDenials["deny"]>[0] & { generation: string; actor?: string }, reference: unknown) {
+    /** For the lead's create-bot call: the group it names, or why not. Nobody in the conversation: refused and told. */
+    forLead(capability: Parameters<AgentDenials["deny"]>[0] & { generation: string; actor?: string }, reference: unknown) {
       const bot = deps.store().bot(capability.botId)!, actor = capability.actor;
       if (!actor || !deps.identity.people.isActive(actor) || deps.unattended(capability.threadId, capability.generation)) {
         deps.denials.deny(capability, "org.manage", "actor-lacks", "POST /api/internal/create-bot");
@@ -320,7 +320,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
 
   /** Where an imported team template lands for who may change the structure (2026-12-13-11 F6b): a new group at the
    * root, under a name no group there has, with the importer as its only responsible. Nothing of the file but the name
-   * chooses anything. Null for anyone else, whose import stays a department. */
+   * chooses anything. Null for anyone else, whose import stays a group. */
   const groupShared = (unitId: string, person: string | undefined) => {
     const coordinator = deps.identity.org.read().coordinators.get(unitId);
     let context: string | undefined;
@@ -411,7 +411,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       const answered = await unitRoutes(ctx);
       return answered === PASS ? orgRoutes(ctx) : answered;
     },
-    /** The team setup routes of one internal call; mount them before the Chief's. */
+    /** The team setup routes of one internal call; mount them before the lead's. */
     internal(call: OrgCall) {
       const turn = (): OrgTurn => {
         call.requireActive();
@@ -433,7 +433,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
         }),
       });
     },
-    /** The `groups` of a Chief's catalog, when its person manages any. */
+    /** The `groups` of a lead's catalog, when its person manages any. */
     catalog(actor: string | undefined) {
       return actor && deps.identity.people.isActive(actor) && host.managesAny(actor) ? orgCatalog(host, actor, deps.store().bots) : undefined;
     },

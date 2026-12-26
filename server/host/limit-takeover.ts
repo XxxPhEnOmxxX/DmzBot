@@ -353,7 +353,7 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
     /** A turn of a room that runs on `to` while `from` is held: the person hears it once, and these are the rows the room
      * shows. Nothing is recorded to go back, since the member's own AI is tried again on its next turn. */
     carryOnRows,
-    /** True once per bot for each stretch of this limit or sign-out: the one incident its Chief is told about, not one per
+    /** True once per bot for each stretch of this limit or sign-out: the one incident its lead is told about, not one per
      * refused turn. */
     firstIncident(botId: string, from: ModelSelection, scope: TakeoverScope = "engine", resetsAt?: number): boolean {
       return notices.first(incidentKey(botId), limitedKey(from, scope), scope === "signed-out" ? now() + SIGNED_OUT_STRETCH_MS : resetsAt);

@@ -38,7 +38,7 @@ describe("template folders", () => {
     const back = readShareFolder(files);
     expect(back.kind).toBe("package");
     if (back.kind !== "package") return;
-    expect(back.scope).toBe("department");
+    expect(back.scope).toBe("team");
     expect(canonicalJson(back.document)).toBe(canonicalJson(document));
   });
 

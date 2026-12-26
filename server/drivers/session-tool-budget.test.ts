@@ -33,7 +33,7 @@ import type { SendTurnInput } from "../contracts.ts";
 
 const CLI_DROP_FLOOR = 58_700;
 const HARNESS = "http://127.0.0.1:8799";
-const CHIEF = { DMZ_CHIEF_OF_STAFF: "1", DMZ_COMPUTER_SELECTION: "1" };
+const CHIEF = { DMZ_TEAM_TOOLS: "1", DMZ_COMPUTER_SELECTION: "1" };
 const gemini = toolSchemaProfile("gemini")!;
 type Stdio = Extract<AcpMcpServer, { command: string }>;
 

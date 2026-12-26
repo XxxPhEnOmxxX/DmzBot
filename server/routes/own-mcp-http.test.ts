@@ -92,7 +92,7 @@ describe("DmzBot's own MCP servers over HTTP", () => {
       ((await (await post("agents", { jsonrpc: "2.0", id: 1, method: "tools/list" }, agentsHeaders(settings))).json()) as { result: { tools: Array<{ name: string }> } })
         .result.tools.map((tool) => tool.name);
     const worker = await list({ DMZ_BOT_ID: "w2", DMZ_THREAD_ID: "t2" });
-    const chief = await list({ DMZ_BOT_ID: "chief", DMZ_THREAD_ID: "t1", DMZ_CHIEF_OF_STAFF: "1" });
+    const chief = await list({ DMZ_BOT_ID: "chief", DMZ_THREAD_ID: "t1", DMZ_TEAM_TOOLS: "1" });
     expect(worker).toContain("coordinate_bots");
     expect(chief.length).toBeGreaterThan(worker.length);
     internalCalls.length = 0;

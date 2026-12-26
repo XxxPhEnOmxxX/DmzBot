@@ -7,7 +7,7 @@
 // - of DmzBot's own routes it may reach only the engine's hooks and the paging of its own long results;
 // - its system prompt keeps the bot's standing instructions, its saved memory and the rules for reading who sent a line,
 //   and nothing about the person or their work;
-// - what it says never reaches the person's other conversations, and its problems are no report to a Chief, whose turn has
+// - what it says never reaches the person's other conversations, and its problems are no report to a lead, whose turn has
 //   tools and would read its words.
 export const BOT_API_TOOLS: ReadonlySet<string> = new Set(["hooks"]);
 export const BOT_API_PARTS: ReadonlySet<string> = new Set(["memory", "webhook", "coordination"]);

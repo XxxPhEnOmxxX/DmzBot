@@ -1,4 +1,4 @@
-// What a bot's turn is told about its teammates' open work: the assignments it still waits on, and, for a Chief or a group's
+// What a bot's turn is told about its teammates' open work: the assignments it still waits on, and, for a lead or a group's
 // coordinator, the questions teammates it manages wait on the person for.
 import type { PersonWait } from "../../shared/person-wait.ts";
 import type { HandoffView } from "../coordinator.ts";
@@ -6,7 +6,7 @@ import type { PeerDeliveryOutcome } from "../peer-delivery.ts";
 import { escapeNotes } from "../peer-provenance.ts";
 import { canManage } from "../peer-roster.ts";
 import type { BotRecord, Store } from "../store.ts";
-import { holdsTeamTools, manages } from "../unit-chief.ts";
+import { holdsTeamTools, manages } from "../unit-lead.ts";
 import { SAY_LONG_WAIT, waitedLong, waitedWords, waitNow } from "./long-waits.ts";
 
 type WaitingQuestion = { bot: string; threadId: string; thread: string; question: string; since: number };
@@ -20,11 +20,11 @@ export interface TeammatePromptDeps {
   fullAccess(botId: string, threadId: string): boolean;
   /** The work in this thread was started by an outside event. */
   startedOutside(threadId: string): boolean;
-  /** Whether the person the turn in `chiefThreadId` acts for is the one a question in `threadId` of `botId` waits on. */
-  asksActingPerson(chiefThreadId: string): (threadId: string, botId: string) => boolean;
+  /** Whether the person the turn in `leadThreadId` acts for is the one a question in `threadId` of `botId` waits on. */
+  asksActingPerson(leadThreadId: string): (threadId: string, botId: string) => boolean;
   confined(threadId: string): boolean;
   readableFrom(threadId: string): (other: string) => boolean;
-  waitingForPerson(chief: BotRecord, teammates: readonly BotRecord[], readable: (threadId: string, botId: string) => boolean): WaitingQuestion[];
+  waitingForPerson(lead: BotRecord, teammates: readonly BotRecord[], readable: (threadId: string, botId: string) => boolean): WaitingQuestion[];
   now?(): number;
 }
 
@@ -44,14 +44,14 @@ export function coordinateResultMessage(reply: "none" | "poll" | "resume", answe
     : "End your turn after sending all work. These actual teammates will reply and resume you automatically. Do not poll or wait.";
 }
 
-/** Security invariant: a Chief answers a teammate's question only for the person it is for, and only in a turn that person drives.
+/** Security invariant: a lead answers a teammate's question only for the person it is for, and only in a turn that person drives.
  * A room's turn names its person only through its generation. */
 export function createAsksActingPerson(deps: {
   requester(threadId: string, generation?: string): string | null;
   askedPerson(botId: string, threadId: string): string | null;
 }) {
-  return (chiefThreadId: string, generation?: string): ((threadId: string, botId: string) => boolean) => {
-    const person = deps.requester(chiefThreadId, generation);
+  return (leadThreadId: string, generation?: string): ((threadId: string, botId: string) => boolean) => {
+    const person = deps.requester(leadThreadId, generation);
     return (threadId, botId) => person !== null && deps.askedPerson(botId, threadId) === person;
   };
 }
@@ -82,7 +82,7 @@ export function createTeammatePrompts(deps: TeammatePromptDeps) {
   /** Security invariant: only a turn the person is behind speaks for them. */
   const actsForPerson = (bot: BotRecord, threadId: string): boolean => holdsTeamTools(bot) && personBehind(bot.id, threadId);
 
-  /** A Chief's or a coordinator's turns list the questions teammates it manages wait on the person for, so it can answer one for them or send
+  /** A lead's or a coordinator's turns list the questions teammates it manages wait on the person for, so it can answer one for them or send
    * the person to the thread that asks. */
   function questions(bot: BotRecord, threadId: string): string {
     if (!actsForPerson(bot, threadId)) return "";
