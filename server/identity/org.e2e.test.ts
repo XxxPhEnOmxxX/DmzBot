@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { personKeyOf } from "../person-key.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 import { seedIdentity } from "../testing/server-fixture.ts";
@@ -170,6 +171,15 @@ describe("groups on the server", () => {
     expect((await messages(owner, turn.threadId)).some((message) => message.card?.orgRequest)).toBe(false);
     const log = JSON.parse(readFileSync(join(dirname(server.dumpPath), "automation-log.json"), "utf8")) as { events: { type: string }[] };
     expect(log.events.map((event) => event.type)).toContain("mandate-refused");
+  }, 120_000);
+
+  it("tells a bot whose list is empty that bots shared with different people are left out", async () => {
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Só dela" })).body.bot as { id: string }).id;
+    expect((await server.answer("PUT", `/api/bots/${bot}/access`, owner, {}, { everyone: "none", people: { [personKeyOf((await me(gina)).id)]: "chat", [personKeyOf((await me(caio)).id)]: "chat" } })).status).toBe(200);
+    const turn = await say(owner, bot, "who is there");
+    const listed = await call(turn, "GET", "agents");
+    await settle(turn);
+    expect(listed.body).toEqual({ bots: [], apart: true });
   }, 120_000);
 
   it("lets a bot reach another group's bot as the installation and the coordinators say", async () => {

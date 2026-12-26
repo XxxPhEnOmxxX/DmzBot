@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
+import { keptApart,
   canManage,
   canManageSetup,
   authorityRefusal,
@@ -178,6 +178,16 @@ describe("reach across bots", () => {
     expect(resolveTeammate([...fleet, { ...sales, hidden: true }], self, "Sales")).toMatchObject({ error: expect.stringContaining("No bot with id or name") });
     // Each member's own DmzBot is nobody else's to share: asking for one stays "no such bot".
     expect(resolveTeammate([...fleet, { ...sales, name: "DmzBot", defaultBot: { person: "ada@acme.test" } }], self, "DmzBot")).toMatchObject({ error: expect.stringContaining("No bot with id or name") });
+  });
+});
+
+describe("keptApart", () => {
+  const me: RosterMember = { id: "me", name: "Me", visibility: "admins" };
+  it("says whether a shared bot is left out for being shared with different people", () => {
+    expect(keptApart([me, { id: "open", name: "Open" }], me)).toBe(true);
+    expect(keptApart([me, { id: "same", name: "Same", visibility: "admins" }], me)).toBe(false);
+    // A hidden bot and a person's DmzBot are nobody's to be told about.
+    expect(keptApart([me, { id: "gone", name: "Gone", hidden: true }, { id: "dmz", name: "Dmz", defaultBot: {} }], me)).toBe(false);
   });
 });
 
