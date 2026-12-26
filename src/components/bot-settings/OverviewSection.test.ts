@@ -57,10 +57,10 @@ describe("OverviewSection", () => {
 
   it("says in its own words that a bot can reach every bot, and that a bot coordinates its group", () => {
     const markup = render(createElement(OverviewSection, {
-      overview: { ...sentences, reaches: ["Can talk to all 7 other bots, in any department.", "Coordinates its group."] },
+      overview: { ...sentences, reaches: ["Can talk to all 7 other bots.", "Coordinates its group."] },
       prompt: null, onOpen: vi.fn(),
     }));
-    expect(markup).toContain("Can talk to all 7 other bots, in any department.");
+    expect(markup).toContain("Can talk to all 7 other bots.");
     expect(markup).toContain("Coordinates its group.");
   });
 

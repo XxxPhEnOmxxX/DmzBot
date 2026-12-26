@@ -42,7 +42,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("the sidebar tiles", () => {
   it.each([true, false])("draws the main tile and a pinned tile the same: 95 by 92, radius 12, a 60px avatar over a one-line 12px regular name (main %s)", (primary) => {
-    const html = renderToStaticMarkup(createElement(SidebarBotTile, { ...props(bot({ chiefOfStaff: primary })), primary }));
+    const html = renderToStaticMarkup(createElement(SidebarBotTile, { ...props(bot()), primary }));
     expect(html).toMatch(new RegExp(`data-sidebar-tile="${primary ? "primary" : "pinned"}"[^>]*class="[^"]*\\bh-\\[92px\\] w-\\[95px\\][^"]*\\brounded-xl\\b`));
     expect(html).toContain('width:60px;height:60px');
     expect(html).toMatch(/truncate text-center text-\[12px\] leading-4 text-ink"[^>]*>DmzBot</);
@@ -51,7 +51,7 @@ describe("the sidebar tiles", () => {
 
   it("draws no role mark on any tile", () => {
     for (const primary of [true, false]) {
-      const html = renderToStaticMarkup(createElement(SidebarBotTile, { ...props(bot({ chiefOfStaff: true })), primary }));
+      const html = renderToStaticMarkup(createElement(SidebarBotTile, { ...props(bot()), primary }));
       expect(html).not.toContain('data-testid="chief-badge"');
       expect(html).not.toContain("Chief of Staff");
     }
@@ -107,7 +107,7 @@ describe("a tile with a dot", () => {
 });
 
 describe("the tile grid", () => {
-  const main = bot({ chiefOfStaff: true });
+  const main = bot();
   const pins = (count: number) => Array.from({ length: count }, (_, index) => bot({ id: `pin${index}`, name: `Pin ${index}`, pinned: true }));
   const grid = (primary: Bot | null, pinned: Bot[]) => {
     const bots = [...(primary ? [primary] : []), ...pinned];

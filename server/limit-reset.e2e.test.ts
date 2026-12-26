@@ -94,7 +94,6 @@ async function withLimitFixture(setup: { recovery?: unknown; features?: Record<s
     // of its own on Claude, whose prompts these tests count. Stepped down, only the conversations under test run.
     const { bots } = await api("GET", "/api/bots") as { bots: Array<{ id: string; defaultBot?: object }> };
     const starter = bots.find((bot) => bot.defaultBot)!;
-    await api("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false });
     await check({
       api, control, dataDir, evidence,
       restart: async () => {

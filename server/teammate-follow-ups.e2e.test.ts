@@ -39,7 +39,23 @@ function assignments(dataDir: string): Row[] {
 // Each test still gets its own server; the next one boots while this one runs.
 const takeServer = spareServers();
 
-async function scenario(test: (f: any) => Promise<void>) {
+/** A new group with `coordinator` leading it and `members` in it. */
+async function lead(api: (method: string, path: string, body?: unknown) => Promise<{ status: number; body: any }>, coordinator: string, members: string[]) {
+  const ok = async (method: string, path: string, body?: unknown) => {
+    const done = await api(method, path, body);
+    expect(done.status, JSON.stringify(done.body)).toBeLessThan(300);
+    return done.body;
+  };
+  const unit = (await ok("POST", "/api/org/units", { name: "Product", label: "Area", parentId: null, defaultLevel: "chat" })).unit.id;
+  const me = (await ok("GET", "/api/identity/me")).person.id;
+  await ok("PUT", `/api/org/units/${unit}/people/${me}`, { role: "responsible" });
+  for (const id of [coordinator, ...members]) await ok("PUT", `/api/bots/${id}/unit`, { unitId: unit });
+  await ok("PUT", `/api/org/units/${unit}/coordinator`, { botId: coordinator });
+}
+
+/** Clive is the person's own DmzBot, the bot that answers for them; `plain` makes him an ordinary bot, `"coordinator"` an
+ * ordinary bot that coordinates the group Mira is in, and `"outside"` the coordinator of a group she is not in. */
+async function scenario(test: (f: any) => Promise<void>, plain: boolean | "coordinator" | "outside" = false) {
   const session = await takeServer("", () => launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, []));
   const { url, dataDir } = session.info;
   try {
@@ -56,9 +72,14 @@ async function scenario(test: (f: any) => Promise<void>) {
       const made = (await api("POST", "/api/bots", { name, section })).body.bot;
       return { ...made, activeTaskId: made.threadId };
     };
-    const clive = await bot("Clive", "Leadership");
+    const dmzbot = async () => {
+      const { id } = (await api("GET", "/api/bots")).body.bots.find((one: any) => one.defaultBot);
+      const made = (await api("PATCH", `/api/bots/${id}`, { name: "Clive", section: "Engineering" })).body.bot;
+      return { ...made, activeTaskId: made.threadId };
+    };
+    const clive = plain ? await bot("Clive", "Leadership") : await dmzbot();
     const mira = await bot("Mira", "Engineering");
-    expect((await api("PATCH", `/api/bots/${clive.id}`, { chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true })).status).toBe(200);
+    if (typeof plain === "string") await lead(api, clive.id, plain === "coordinator" ? [mira.id] : []);
     const planPath = join(dataDir, "room-plan.json");
     const plan: Record<string, { script: unknown[] }> = { [clive.id]: { script: [] }, [mira.id]: { script: [] } };
     const script = (botId: string, ...entries: unknown[]) => {
@@ -255,7 +276,7 @@ const askThePerson = (f: any, key: string) => f.script(f.mira.id, { key: "M1", m
   reply: `${key}-RESULT: done with {{answer}}` });
 const asking = async (f: any, chat: string) => (await f.messages(chat)).find((message: any) => message.card?.subtitle === PERSON_QUESTION)?.card;
 
-it("P1 lets Clive, as Mira's Chief, answer for the person the question she asks them in their own chat, and her turn carries on with it", () => scenario(async (f) => {
+async function answersForPerson(f: any) {
   await f.askMeFirst();
   const chat = f.mira.activeTaskId as string;
   askThePerson(f, "P1");
@@ -278,11 +299,13 @@ it("P1 lets Clive, as Mira's Chief, answer for the person the question she asks 
   expect(await asking(f, chat)).toMatchObject({ answered: "answer", answeredText: "Keep it", answeredBy: { kind: "bot", name: "Clive" } });
   expect(f.children(), "no work was handed out").toEqual([]);
   expect(f.keys(f.mira.id)).toEqual(["M1"]);
-}), hostTimeout(120_000));
+}
 
-it("P2 refuses the person's chat with Mira to a bot that is not her Chief, and her question stays the person's", () => scenario(async (f) => {
+it("P1 lets Clive, as Mira's Chief, answer for the person the question she asks them in their own chat, and her turn carries on with it", () => scenario(answersForPerson), hostTimeout(120_000));
+it("P1 lets Clive, as the coordinator of Mira's group, answer for the person her question", () => scenario(answersForPerson, "coordinator"), hostTimeout(120_000));
+
+async function refusesBystander(f: any) {
   await f.askMeFirst();
-  expect((await f.api("PATCH", `/api/bots/${f.clive.id}`, { chiefOfStaff: false })).status).toBe(200);
   const chat = f.mira.activeTaskId as string;
   askThePerson(f, "P2");
   f.script(f.clive.id, { key: "C0", match: ["P2-SAG"], steps: [{ arguments: { bot_ids: [f.mira.id], message: "Keep it", thread: chat }, expectError: true }], reply: "C0: refused." });
@@ -295,9 +318,13 @@ it("P2 refuses the person's chat with Mira to a bot that is not her Chief, and h
   expect(f.replies("C0")).toEqual([`"${chat}" is not a thread you opened on Mira: use a threadId one of your coordinate_bots receipts gave, or one list_threads shows on them`]);
   expect((await asking(f, chat))?.answered).toBeUndefined();
   expect(f.children()).toEqual([]);
-}), hostTimeout(90_000));
+}
 
-it("P3 lets the person replace Clive's answer: the card shows theirs, and Mira gets it in a new turn", () => scenario(async (f) => {
+it("P2 refuses the person's chat with Mira to a bot that does not lead her, and her question stays the person's", () => scenario(refusesBystander, true), hostTimeout(90_000));
+
+it("P2 refuses a coordinator the chat with a bot outside its group, and her question stays the person's", () => scenario(refusesBystander, "outside"), hostTimeout(90_000));
+
+async function personReplaces(f: any) {
   await f.askMeFirst();
   const chat = f.mira.activeTaskId as string;
   askThePerson(f, "P3");
@@ -317,7 +344,10 @@ it("P3 lets the person replace Clive's answer: the card shows theirs, and Mira g
   expect(card).toMatchObject({ answered: "answer", answeredText: "Delete it" });
   expect(card.answeredBy?.kind).not.toBe("bot");
   expect(f.children(), "no work was handed out").toEqual([]);
-}), hostTimeout(120_000));
+}
+
+it("P3 lets the person replace Clive's answer: the card shows theirs, and Mira gets it in a new turn", () => scenario(personReplaces), hostTimeout(120_000));
+it("P3 lets the person replace the answer a coordinator gave for them", () => scenario(personReplaces, "coordinator"), hostTimeout(120_000));
 
 it("P4 keeps Mira's question from a Clive turn a webhook started: it is not listed, the thread is refused, and it stays the person's", () => scenario(async (f) => {
   await f.askMeFirst();

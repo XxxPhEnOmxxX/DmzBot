@@ -4,7 +4,7 @@ import { setLocale } from "./i18n";
 import { buildTeamMapEdges, teamMapBotCount, teamMapStatus, type TeamMapSnapshot } from "./team-map";
 
 const bots = [
-  { id: "chief", name: "Atlas", section: "Work", chiefOfStaff: true, busy: true },
+  { id: "chief", name: "Atlas", section: "Work", busy: true },
   { id: "maker", name: "Pixel", section: "Work" },
   { id: "home", name: "Mochi" },
   { id: "archived", name: "Old", hidden: true },

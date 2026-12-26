@@ -257,7 +257,7 @@ function reachesLines(facts: OverviewFacts): string[] {
   const limit = facts.unitReach;
   if (facts.engine?.agentsMcp && limit) {
     lines.push(UNIT_REACH_LINES[limit]);
-  } else if (facts.engine?.agentsMcp && peers > 0) lines.push(peers === 1 ? "Can talk to the other bot." : `Can talk to all ${peers} other bots, in any department.`);
+  } else if (facts.engine?.agentsMcp && peers > 0) lines.push(peers === 1 ? "Can talk to the other bot." : `Can talk to all ${peers} other bots.`);
   const group = facts.bot.unitId ? unitName(facts.bot.unitId) : null;
   if (group) lines.push(`In the group ${group}.`);
   if (coordinatesGroup(facts.bot)) lines.push("Coordinates its group.");

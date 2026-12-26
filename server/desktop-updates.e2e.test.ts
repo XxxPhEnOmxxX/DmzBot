@@ -117,11 +117,6 @@ describe.skipIf(process.platform === "win32")("a bot's old desktop after an app 
     }, Boolean, "the server starting");
     owner ??= seedOwner(data, base);
     ownerApi = fixtureApi(base, { cookie: owner.auth.cookie });
-    // Chief first makes the seeded bot its team's Chief, which answers a teammate's failed run with a Problems to look at turn
-    // of its own that quotes the failed request, on this computer: dumpFor would take it for the turn under test. Stepped
-    // down, each dump is the test's own. Only the first boot finds it a Chief.
-    const seeded = (await apiOk("GET", "/api/bots?messages=0")).bots.find((bot: any) => bot.defaultBot);
-    if (seeded) await apiOk("PATCH", `/api/bots/${seeded.id}`, { chiefOfStaff: false });
   }
   async function stop() {
     if (!child) return;

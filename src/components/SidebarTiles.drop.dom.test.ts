@@ -37,7 +37,7 @@ function fire(target: Element, type: string, dataTransfer?: ReturnType<typeof tr
   act(() => { target.dispatchEvent(event); });
 }
 
-const main = bot("main", { chiefOfStaff: true });
+const main = bot("main");
 const pins = [bot("pin0", { pinned: true }), bot("pin1", { pinned: true })];
 function grid(pinned: Bot[], pinnable = true) {
   const bots = [main, ...pinned];

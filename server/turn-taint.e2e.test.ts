@@ -24,7 +24,6 @@ async function setup() {
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
   const bot = async (name: string) => (await cli("new-bot", "--name", name)).bot;
   const clive = await bot("Clive"), reviewer = await bot("Reviewer");
-  await api(`/api/bots/${clive.id}`, { chiefOfStaff: true }, "PATCH");
   const planPath = join(session.info.dataDir, "room-plan.json");
   /** Which conversations read outside content, and from what kind of source. */
   const marks = (): Record<string, string[]> => {

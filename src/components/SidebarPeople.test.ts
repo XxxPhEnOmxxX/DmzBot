@@ -67,9 +67,9 @@ describe("the team's people in the sidebar", () => {
     expect(needsYouVersion(tasks(2), [], [])).toBe(needsYouVersion(tasks(2), [], []));
   });
 
-  it("finds the person's inbox in their own DmzBot, never in a bot that still carries the Chief mark", () => {
+  it("finds the person's inbox in their own DmzBot, never in another of their bots", () => {
     const dmzbot = bot({ id: "mm", name: "DmzBot", defaultBot: { person: BEN.email } });
-    const marked = bot({ id: "mc", name: "Ben's Chief", chiefOfStaff: true, reportsTo: BEN.email });
+    const marked = bot({ id: "mc", name: "Ben's Chief", reportsTo: BEN.email });
     expect(inboxBotOf([marked, dmzbot], BEN.email)?.id).toBe("mm");
     expect(inboxBotOf([marked], BEN.email)).toBeUndefined();
   });

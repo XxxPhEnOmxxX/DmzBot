@@ -62,7 +62,7 @@ const byCount = (count: string | undefined, single: LocaleKey, plural: LocaleKey
 
 /** Each meaning in both wordings a server of any version sends: section and teams, or department and departments. */
 const COORDINATION: readonly Coordination[] = [
-  { line: /^Can talk to all (\d+) other bots, in any department\.$/, key: () => "botOverview.line.talksToAll", params: ([, count]) => ({ count: Number(count) }) },
+  { line: /^Can talk to all (\d+) other bots\.$/, key: () => "botOverview.line.talksToAll", params: ([, count]) => ({ count: Number(count) }) },
   { line: /^Works with its group, the groups below it and other groups' coordinators\.$/, key: () => "botOverview.line.groupCrosses", params: () => ({}) },
   { line: /^Works with its group and the groups below it\.$/, key: () => "botOverview.line.groupBelow", params: () => ({}) },
   { line: /^Works with its group; other groups through its coordinator\.$/, key: () => "botOverview.line.groupThrough", params: () => ({}) },

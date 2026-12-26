@@ -151,10 +151,10 @@ describe("what a person's brief reads", () => {
     await vi.waitFor(() => expect(s.cards(ANA)).toContain("Weekly report"));
   });
 
-  it("keeps the place's own brief and watch from reading or showing anyone's mail, with a Chief and both people here", async () => {
+  it("keeps the place's own brief and watch from reading or showing anyone's mail, with a DmzBot of its own and both people here", async () => {
     const s = start();
     const clive = s.store.createBot({ name: "Clive" });
-    s.store.setChiefOfStaff(clive.id);
+    s.store.patchBot(clive.id, { defaultBot: {} });
     await s.arrive(ANA);
     await s.arrive(BIA);
     await s.watch(ANA);
@@ -164,7 +164,7 @@ describe("what a person's brief reads", () => {
     s.proactive.brief.tick();
     expect(s.server.asked.filter((one) => one.who === "place"), "the place's own apps").toEqual([]);
     const shown = (threadId: string) => JSON.stringify(s.store.messagesFor(threadId).map((row) => row.widget?.root));
-    expect(shown(clive.threadId), "the Chief's chat").not.toContain("Secret of");
+    expect(shown(clive.threadId), "the place's DmzBot chat").not.toContain("Secret of");
     expect(s.cards(ANA)).not.toContain("bia-mail");
     expect(s.cards(BIA)).not.toContain("ana-mail");
   });

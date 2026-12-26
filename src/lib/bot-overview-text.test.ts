@@ -97,14 +97,14 @@ describe("coordination lines from a server of any version", () => {
   });
 });
 
-describe("coordination across every department", () => {
-  const lines = ["Can talk to all 3 other bots, in any department.", "Coordinates its group.", "Can talk to the other bot.", "Talks only to the bots chosen for it."];
+describe("coordination across every bot", () => {
+  const lines = ["Can talk to all 3 other bots.", "Coordinates its group.", "Can talk to the other bot.", "Talks only to the bots chosen for it."];
 
   it("keeps the server's English and translates the current coordination lines", () => {
     for (const line of lines) expect(overviewLineText(line)).toBe(line);
     setLocale("pt-br");
     expect(lines.map((line) => overviewLineText(line))).toEqual([
-      "Pode falar com todos os outros 3 bots, de qualquer equipe.",
+      "Pode falar com todos os outros 3 bots.",
       "Coordena o grupo dele.",
       "Pode falar com o outro bot.",
       "Fala apenas com os bots escolhidos para ele.",
