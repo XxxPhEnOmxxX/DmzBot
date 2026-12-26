@@ -1,4 +1,5 @@
 // fill_login for one turn: filled by the server as one browser action, answered with a status in words, never a value.
+import { loginPageCheck } from "../../shared/logins.ts";
 import type { Surface } from "../../shared/wire.ts";
 import type { BotLogins } from "../bot-logins.ts";
 import { productName } from "../brand.ts";
@@ -120,5 +121,27 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
     }
   }
 
-  return { fillLoginForTurn };
+  /** The site (origin) a fill_login would type on and the login's name, for its approval card. No secret is read. */
+  async function loginTarget(bot: BotRecord, turn: Turn, rawUsername: unknown, rawEmail?: unknown): Promise<{ site: string; login?: string } | undefined> {
+    const threadId = turn.threadId;
+    if (deps.place(bot, threadId) !== "browser") return undefined;
+    const current = deps.current(bot, threadId);
+    if (current.browser === false || current.computer === "off" || !deps.builtInBrowserOn()) return undefined;
+    const browser = await deps.target(current, threadId);
+    if (!browser || !deps.claim(turn, `browser:${browser.session}`)) return undefined;
+    const data = await deps.loginInput(browser.session, browser.spec, browser.env).engine(["get", "url"]);
+    const pageUrl = typeof data?.url === "string" ? data.url : "";
+    const page = loginPageCheck(pageUrl);
+    if (!page.ok) return undefined;
+    const site = new URL(pageUrl).origin;
+    const email = typeof rawEmail === "string" ? rawEmail.trim().slice(0, 320) : "";
+    if (email) return { site, login: email };
+    const wanted = typeof rawUsername === "string" ? rawUsername.trim().toLowerCase() : "";
+    const logins = (await deps.logins.candidates(bot.id, page.pageHost, pageUrl, deps.reader(threadId)))
+      .filter((login) => !wanted || login.username.toLowerCase() === wanted);
+    const login = logins.length === 1 ? logins[0]!.username.trim() : "";
+    return { site, ...(login ? { login } : {}) };
+  }
+
+  return { fillLoginForTurn, loginTarget };
 }

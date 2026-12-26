@@ -770,10 +770,24 @@ describe("a fill that had no card (savedOnly)", () => {
   it.each([
     ["another site", "https://example.org/login"],
     ["a name that only looks like it", "https://example.com.evil.test/login"],
-  ])("types nothing on %s and asks for the card", async (_name, url) => {
+    ["a site with nothing saved at all", "https://example.net/login"],
+  ])("types nothing on %s and, with no login to release, asks for no card", async (_name, url) => {
     const f = run(url, LOGIN_FORM, [login]);
-    expect(await f.fill()).toMatchObject({ ok: false, needsCard: true });
+    const outcome = await f.fill();
+    expect(outcome).toMatchObject({ ok: false, text: expect.stringMatching(/^No saved login for .*request_sign_in/u) });
+    expect(outcome.needsCard).toBeUndefined();
     expect(f.page.typed).toEqual([]);
+  });
+
+  it("asks for no card when the saved login refuses this page, since a yes would fill nothing", async () => {
+    const made = setup("https://example.com/login", LOGIN_FORM, [login]);
+    const outcome = await fillLogin({
+      savedOnly: true, available: async () => [],
+      candidates: async () => [{ ...loginPlace("example.com"), id: "l0", username: login.username, source: "settings", secrets: async () => ({ password: PASSWORD, totp: null }), acceptsPage: () => false }],
+    }, { engine: (args) => made.page.engine(args), insertText: (text) => made.page.insertText(text), press: (key) => made.page.press(key), click: (selector) => made.page.click(selector), remember: () => {} });
+    expect(outcome).toMatchObject({ ok: false, text: expect.stringContaining("is not one the saved login") });
+    expect(outcome.needsCard).toBeUndefined();
+    expect(made.page.typed).toEqual([]);
   });
 
   it("types no address of its own choosing", async () => {
