@@ -345,11 +345,11 @@ apparmor="DENIED" operation="capable" profile="unpriv_bwrap" comm="chrome" capab
 
 Keep the Chrome profile, and give the service its own copy of bubblewrap with its own profile:
 
-1. Copy bubblewrap to a place the service user cannot change:
+1. Copy bubblewrap to a place the service user cannot change, and that only its group can reach. `dmzbot` is the service's user and group, as in the paths above; use your own if the service runs under another one:
 
    ```sh
-   sudo install -d -o root -g root -m 755 /opt/dmzbot-box/bin
-   sudo install -o root -g root -m 755 /usr/bin/bwrap /opt/dmzbot-box/bin/bwrap
+   sudo install -d -o root -g dmzbot -m 750 /opt/dmzbot-box /opt/dmzbot-box/bin
+   sudo install -o root -g dmzbot -m 750 /usr/bin/bwrap /opt/dmzbot-box/bin/bwrap
    ```
 
 2. Save this as `/etc/apparmor.d/dmzbot-bwrap`, owned by root:
@@ -380,8 +380,10 @@ Keep the Chrome profile, and give the service its own copy of bubblewrap with it
 What this costs in security:
 
 - The processes in the box no longer get the capability denial of Ubuntu's profile. What isolates them is still bubblewrap, the seccomp filter and the credential broker, the same as on a distribution that has no such profile.
-- The profile goes with the path, not with the service. The `PATH` line makes only DmzBot pick up the copy, but any user of the machine who runs `/opt/dmzbot-box/bin/bwrap` gets the same permission.
+- The profile goes with the path, not with the service, so the permissions of step 1 are what limit it: the folders and the file are open to root and to the group `dmzbot` only, and another user of the machine who tries `/opt/dmzbot-box/bin/bwrap` cannot run it. Anyone you add to that group gets the same permission as the service.
 
 The copy does not follow the system's package. Each time the `bubblewrap` package is updated, run the second `install` command of step 1 again, or the server keeps running the old program, without its fixes.
 
 This was measured once, on 2026-12-26, on Ubuntu 26.04 with `kernel.apparmor_restrict_unprivileged_userns=1` and the server outside Docker, as a systemd service. Other Ubuntu versions, 24.04 included, were not measured. A server in Docker uses the installer's profiles and not these steps.
+
+The limit to the service's group was measured the same day on the same machine, with a service user of its own, by changing the group and mode of a copy already in place (`chgrp` and `chmod 750` on both folders and the file): that user ran `bwrap --version`, and another user got `command not found`. Not measured: a complete start of the service and a browser opened after that change, and the two `install` commands of step 1 as written here.
