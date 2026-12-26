@@ -5,7 +5,7 @@ import { mentionedBots, roomResponders } from "./store.ts";
 import { configureUnitAccess } from "./unit-access.ts";
 
 const analyst = { id: "quill-analyst", name: "Quill", title: "Analyst" };
-// The bots' side of the role (peer-roster.ts) still reads the Chief field.
+// The bots are told only each title (peer-roster.ts); the person is also told who coordinates.
 const chief = { id: "quill-chief", name: "Quill", title: "", unitId: "ops", chiefOfStaff: true };
 const scout = { id: "scout", name: "Scout", title: "Support agent" };
 const room = [analyst, chief, scout];
@@ -58,7 +58,7 @@ describe("room routing with picks", () => {
 });
 
 describe("a bot's or another app's room line that tags a name two bots share", () => {
-  const ids = `Quill, Analyst (id ${analyst.id}); Quill, Chief of Staff (id ${chief.id})`;
+  const ids = `Quill, Analyst (id ${analyst.id}); Quill (id ${chief.id})`;
 
   it("is refused with each bot's role and id, and how to send it again", () => {
     expect(sameNameRefusalForBots("@Quill check this", room, undefined, "Launch", "posted")).toBe(
