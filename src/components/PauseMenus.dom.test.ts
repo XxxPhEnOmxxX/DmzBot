@@ -12,6 +12,7 @@ const fixture = vi.hoisted(() => ({
 vi.mock("@/state/api", () => ({ api: async (path: string, init: { body: string }) => { fixture.calls.push({ path, body: JSON.parse(init.body) }); return { stopped: 2 }; } }));
 vi.mock("@/state/store", () => ({ api: vi.fn(), useStore: () => ({ state: { config: fixture.config, bots: [], groups: [] }, dispatch: vi.fn() }) }));
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.admin }));
+vi.mock("@/lib/use-my-folders", () => ({ useMyFolders: () => [] }));
 import { TeamMenuItems } from "./SidebarTeamMenu";
 import { RoutineList } from "./routines/RoutineList";
 
@@ -25,8 +26,8 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
 
-const menu = (onRead = vi.fn()) => createElement(TeamMenuItems, { department: "Sales", onRead, onAddBots: vi.fn(), onRename: vi.fn(), onShare: vi.fn(), onDelete: vi.fn() });
-it("offers no pause on a department: a group is paused on the Groups page", async () => {
+const menu = (onRead = vi.fn()) => createElement(TeamMenuItems, { name: "Sales", onRead, onRename: vi.fn(), onDelete: vi.fn() });
+it("offers no pause on a folder: a group is paused on the Groups page", async () => {
   await act(async () => root.render(menu()));
   expect(container.querySelector("[data-team-pause]")).toBeNull();
 });
