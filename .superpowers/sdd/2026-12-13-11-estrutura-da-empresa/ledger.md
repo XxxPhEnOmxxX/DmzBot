@@ -124,3 +124,14 @@ Em dia até #711 (os demais PRs do intervalo são de outra mudança, de document
 | F9 R1d filtro por grupo nas telas (branch `dev/2026-12-13-11-r1d`, a integrar) | — | 2026-12-25 |
 - 2026-12-25 R5b (exec-x1, dev/2026-12-13-11-r5b): itens 1 (parede), 2 (regras mortas do Team Cloud) e 5 (linhas do mapa) commitados; item 3 (ajuste e ponte) espera a R5a; item 4 ("também responsável por") passou à R6.
 - 2026-12-25 R5b (exec-x1): item 3 (ajuste de coordenação e ponte) commitado sobre a main com a R5a; catraca 2741 → 2095 (main com o #625). Entrega com a sessão Chefe.
+
+## #712 em diante (26/12)
+
+- #713: pesos dos shards sem o teste apagado. #714 (R8-H, campo `section` de bot e sala). #715: testes do gate da 14-27, fora desta mudança. #716: teste do pedido de perfil, vermelho do gate 51972961754.
+- #705 e #719 (R8-J, web; o #719 conserta o rótulo de compartilhar, que ainda lia `bot.section`). #717, #718, #720 e #721 (R8-J, servidor; a catraca passou a contar "Chief").
+- #722: R8-J lote 3 (contratos). #723: nomes do preflight, fora desta mudança.
+- Teste atrasado do #722 (`group-template.e2e`, escopo `team`): ponta `3f6a37313d`; apareceu também no gate 51993568905.
+- Achado da validação no funcional (`25f8e53827`): `section` salvo em disco ainda saía em `GET /api/bots`; consertado em `cc5b99a460` (descarte na leitura; aviso antigo da "Everyone" passa ao atual).
+- Capturas das telas de grupos sobre a `main` `1b9adcdafb`, desktop e celular, claro e escuro (fora do repositório).
+- Desvio registrado: no #714, "Everyone" acima de 8 bots mudou por engano na própria branch e foi consertado antes do envio; os 5 vermelhos vistos na `main` antes dele já passavam na `main` seguinte.
+- Falta: gate completo verde sobre a `main` final, validação do conserto no funcional e estado "entregue".
