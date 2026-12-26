@@ -261,7 +261,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET", "PUT"], "/api/general-context"),
   base(["POST"], "/api/side-question"),
   base(["DELETE"], "/api/side-question/:id"),
-  base(["PUT"], "/api/sidebar-sections/bots"),
   base(["POST"], "/api/skill-burger-summary"),
   base(["GET", "POST"], "/api/skill-burgers"),
   base(["GET", "PATCH", "DELETE"], "/api/skill-burgers/:id"),
@@ -461,7 +460,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("bots.manage", "/api/capability-profiles/*"),
   need("bots.manage", "/api/team-memory/*"),
   need("bots.manage", "/api/profile/*"),
-  need("bots.manage", "/api/sidebar-sections/*", ALL, "departments"),
   need("bots.manage", "/api/share/*"),
   need("bots.create", "/api/share/import", ["POST"], "importing a bot package makes a bot"),
 

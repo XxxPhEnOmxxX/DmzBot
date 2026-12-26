@@ -1,4 +1,4 @@
-// The asking person's own folders of the sidebar (2026-12-13-11, D1), arranged by asking. Shared groups are `bots.groups`.
+// The asking person's own folders of the sidebar (2026-12-13-11, D1), arranged by asking. Shared groups are the organization's (the Groups page).
 import { z } from "zod";
 
 import type { SidebarFolder } from "../../shared/sidebar-folders.ts";
