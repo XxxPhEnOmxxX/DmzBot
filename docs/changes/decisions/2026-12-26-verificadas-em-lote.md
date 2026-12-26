@@ -3,9 +3,10 @@
 ## Decisão
 
 - **Citação:** “Pode colocar todas como verificada” e, à pergunta de quais mudanças, “As 148 entregues” (2026-12-26).
-- **Escopo:** as 148 mudanças que estavam `entregue` em `registro/` na `main` a6e59d592d (PR #737), listadas abaixo. As mudanças que só têm linha na tabela do [`README.md`](../README.md) e seguem `entregue` ficam fora; a da 2026-12-14-28, que também tem arquivo, acompanha o arquivo.
+- **Segunda pergunta e citação:** informado de que “a main tem 251 mudanças 'entregue', não 148” e perguntado “Marco também essas 103?”, o usuário respondeu: “Sim, as 251” (2026-12-26).
+- **Escopo:** 251 mudanças: as 148 que estavam `entregue` em `registro/` na `main` a6e59d592d (PR #737) e as 103 que só têm linha na tabela do [`README.md`](../README.md) e seguiam `entregue` na `main` da356792fc (PR #739), todas listadas abaixo. A 2026-12-14-28, que tem arquivo e linha, está entre as 148. Ficam fora as duas mudanças novas de 2026-12-26: a 2026-12-26-01, ainda fora da `main`, e a 2026-12-26-02.
 - **Validade:** ato único. Não vale para mudanças futuras nem para as que passem a `entregue` depois.
-- **Efeito:** o estado dessas mudanças passa a `verificada`. Com isso, a [limpeza automática](../pull-requests.md#limpeza) passa a poder apagar os worktrees e as branches locais delas que passem nas demais validações.
+- **Efeito:** o estado dessas mudanças passa a `verificada`; nas 103 só da tabela, na própria linha, sem criar arquivo. Com isso, a [limpeza automática](../pull-requests.md#limpeza) passa a poder apagar os worktrees e as branches locais delas que passem nas demais validações.
 
 ## O que foi marcado sem a prova do usuário no funcional
 
@@ -19,7 +20,9 @@
 
 As seções “Aguarda a prova do usuário” dos registros ficam como estavam.
 
-## Mudanças marcadas (148)
+As 103 antigas, que só têm linha na tabela, foram marcadas sem conferência mudança a mudança: não se levantou o que cada uma ainda tem sem prova. O texto das linhas, fora o estado, ficou como estava.
+
+## Mudanças marcadas com arquivo em `registro/` (148)
 
 2026-12-13-10, 2026-12-13-11, 2026-12-13-12, 2026-12-13-13, 2026-12-13-14, 2026-12-14-13, 2026-12-14-27, 2026-12-14-28,
 2026-12-14-30, 2026-12-14-34, 2026-12-15-12, 2026-12-16-03, 2026-12-17-03, 2026-12-17-04, 2026-12-17-18, 2026-12-17-20,
@@ -40,3 +43,19 @@ As seções “Aguarda a prova do usuário” dos registros ficam como estavam.
 2026-12-24-32, 2026-12-24-33, 2026-12-24-34, 2026-12-24-35, 2026-12-24-36, 2026-12-24-37, 2026-12-24-38, 2026-12-24-39,
 2026-12-24-41, 2026-12-24-42, 2026-12-24-43, 2026-12-24-44, 2026-12-24-45, 2026-12-25-01, 2026-12-25-02, 2026-12-25-03,
 2026-12-25-04, 2026-12-25-05, 2026-12-25-06, 2026-12-25-07.
+
+## Mudanças marcadas na tabela do `README.md` (103)
+
+2026-12-12-09, 2026-12-14-18, 2026-12-14-20, 2026-12-14-26, 2026-12-15-14, 2026-12-16-01, 2026-12-16-04, 2026-12-16-05,
+2026-12-16-06, 2026-12-16-07, 2026-12-16-08, 2026-12-16-09, 2026-12-16-10, 2026-12-16-11, 2026-12-16-12, 2026-12-16-13,
+2026-12-16-14, 2026-12-16-15, 2026-12-16-16, 2026-12-16-17, 2026-12-16-18, 2026-12-16-19, 2026-12-16-20, 2026-12-16-21,
+2026-12-16-22, 2026-12-16-23, 2026-12-16-24, 2026-12-16-25, 2026-12-17-01, 2026-12-17-02, 2026-12-17-05, 2026-12-17-06,
+2026-12-17-07, 2026-12-17-08, 2026-12-17-09, 2026-12-17-10, 2026-12-17-11, 2026-12-17-12, 2026-12-17-13, 2026-12-17-14,
+2026-12-17-16, 2026-12-17-17, 2026-12-17-19, 2026-12-17-21, 2026-12-17-23, 2026-12-17-24, 2026-12-17-25, 2026-12-17-26,
+2026-12-17-27, 2026-12-17-28, 2026-12-17-29, 2026-12-17-30, 2026-12-17-32, 2026-12-17-34, 2026-12-17-35, 2026-12-17-38,
+2026-12-17-39, 2026-12-17-42, 2026-12-17-43, 2026-12-17-44, 2026-12-17-45, 2026-12-17-46, 2026-12-17-47, 2026-12-17-48,
+2026-12-17-49, 2026-12-17-50, 2026-12-17-51, 2026-12-17-52, 2026-12-17-53, 2026-12-17-54, 2026-12-17-55, 2026-12-18-01,
+2026-12-18-02, 2026-12-18-03, 2026-12-18-04, 2026-12-18-05, 2026-12-18-06, 2026-12-18-07, 2026-12-18-08, 2026-12-19-01,
+2026-12-20-01, 2026-12-20-02, 2026-12-20-03, 2026-12-20-04, 2026-12-21-01, 2026-12-21-02, 2026-12-21-06, 2026-12-21-08,
+2026-12-21-09, 2026-12-21-10, 2026-12-21-11, 2026-12-21-12, 2026-12-21-13, 2026-12-21-14, 2026-12-21-15, 2026-12-21-16,
+2026-12-21-17, 2026-12-21-18, 2026-12-21-19, 2026-12-21-20, 2026-12-21-21, 2026-12-21-23, 2026-12-21-25.
