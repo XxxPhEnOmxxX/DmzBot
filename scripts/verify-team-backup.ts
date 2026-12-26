@@ -77,7 +77,7 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
     assert.equal(manifest.team.members.find((member: { name: string }) => member.name === "Backup probe")?.soul, soul);
     const fromManifest = await post("/api/teams/import?mode=add", manifest);
     assert.equal(fromManifest.bots.find((candidate: { name: string }) => candidate.name === "Backup probe 3").soul, soul);
-    assert.ok(fromManifest.bots.every((candidate: { section?: string }) => candidate.section === "Fixture manifest"));
+    assert.ok(fromManifest.bots.every((candidate: { section?: string }) => !candidate.section));
     // Older library files, repeated imports and project rooms all
     // use the same additive path. Compare EVERY existing record each time,
     // including previous imports, section Chiefs and room membership.
@@ -88,11 +88,10 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
       const existing = await request("/api/bots");
       const existingDepartments = await departments();
       const result = await post(example.path, example.body);
-      const section = `Fixture manifest ${index + 2}`;
       assert.ok(result.bots.length > 0);
-      assert.ok(result.bots.every((candidate: { section?: string; messages: unknown[] }) => candidate.section === section && candidate.messages.length === 0));
-      assert.ok(result.groups.every((candidate: { section?: string }) => candidate.section === section));
-      if (example.format.includes("project")) assert.equal(result.group.section, section);
+      assert.ok(result.bots.every((candidate: { section?: string; messages: unknown[] }) => !candidate.section && candidate.messages.length === 0));
+      assert.ok(result.groups.every((candidate: { section?: string }) => !candidate.section));
+      if (example.format.includes("project")) assert.ok(!result.group.section);
       const current = await request("/api/bots");
       const currentDepartments = await departments();
       assert.equal(current.bots.length, existing.bots.length + result.bots.length);
@@ -100,7 +99,7 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
       for (const value of existing.bots) assert.deepEqual(current.bots.find((candidate: { id: string }) => candidate.id === value.id), granted(value, existingDepartments, currentDepartments));
       for (const value of existing.groups) assert.deepEqual(current.groups.find((candidate: { id: string }) => candidate.id === value.id), value);
       assert.deepEqual(await command("messages", "--bot", bot.id, "--limit", "10"), transcript);
-      report({ command: "import template", format: example.format, section, existingBotsKept: existing.bots.length, existingRoomsKept: existing.groups.length });
+      report({ command: "import template", format: example.format, existingBotsKept: existing.bots.length, existingRoomsKept: existing.groups.length });
     }
     await command("send", "--bot", fromManifest.bots[0].id, "--text", "Confirm the imported template is ready. Reply once.");
     assert.equal((await command("wait", "--bot", fromManifest.bots[0].id, "--timeout", "30") as { status: string }).status, "settled");
@@ -112,7 +111,7 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
     assert.equal(resumed.status, "settled");
     await command("messages", "--bot", added.id, "--limit", "10");
     assert.deepEqual(await command("messages", "--bot", bot.id, "--limit", "10"), transcript);
-    const result = { ok: true, existingBotsKept: before.bots.length, importedBots: imported.bots.length, originalConversationUnchanged: true, importedConversationContinued: true, standingInstructionsPreserved: true, templateSectionsIsolated: true, logPath: fixture.info.logPath };
+    const result = { ok: true, existingBotsKept: before.bots.length, importedBots: imported.bots.length, originalConversationUnchanged: true, importedConversationContinued: true, standingInstructionsPreserved: true, templatesImportedWithoutDepartment: true, logPath: fixture.info.logPath };
     report(result);
     return result;
   } finally {
