@@ -85,13 +85,18 @@ type Bot = { id: string; name: string; threadId: string; chiefOfStaff?: boolean;
     for (const bot of await bots()) await expect.poll(() => linesTo(bot), { message: bot.name, timeout: 10_000 }).toContain("stop");
     await shot("everyone-stop");
 
-    // No Chief: everyone gets the line, as before.
+    // No Chief and no coordinator over them all: the line goes to the writer's DmzBot alone, which passes it on.
     await call("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: false });
     // The starter Chief a server-mode fixture lists is nobody's and stays a Chief of the team map: "no Chief" is both gone.
     for (const starter of ((await call("GET", "/api/bots?messages=0")).bots as Bot[]).filter((bot) => bot.chiefOfStaff)) await call("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false });
     await say("@everyone hello all");
-    await expect.poll(pageText).not.toContain("who passes it on");
+    await expect.poll(pageText, { timeout: 20_000 }).toMatch(/Goes to .+, who passes it on/u);
+    const name = /Goes to (.+), who passes it on/u.exec(await pageText())![1]!;
+    const own = (await bots()).find((bot) => bot.name === name && (bot as Bot & { defaultBot?: unknown }).defaultBot);
+    expect(own, `${name} is the writer's DmzBot`).toBeTruthy();
+    const held = new Map(await Promise.all((await bots()).map(async (bot) => [bot.id, (await linesTo(bot)).length] as const)));
     await send();
-    for (const bot of await bots()) await expect.poll(() => linesTo(bot), { message: bot.name, timeout: 10_000 }).toContain("@everyone hello all");
+    await expect.poll(() => linesTo(own!), { timeout: 10_000 }).toContain("@everyone hello all");
+    for (const bot of (await bots()).filter((one) => one.id !== own!.id)) expect(await linesTo(bot), bot.name).toHaveLength(held.get(bot.id) ?? 0);
   } finally { await waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }); }
 }, 720_000);
