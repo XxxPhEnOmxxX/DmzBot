@@ -2,7 +2,8 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { initialState, StoreProvider, type AppState, type Bot } from "@/state/store";
+import { initialState, StoreProvider, type AppState, type Bot, type Group } from "@/state/store";
+import { loadLocale, setLocale } from "@/lib/i18n";
 
 const spies = vi.hoisted(() => ({
   titleCalls: [] as string[],
@@ -43,7 +44,7 @@ vi.mock("@/state/api", async (original) => {
 });
 
 const { ThreadsPage, forgetConversationLines } = await import("./bot-panel/Conversations");
-const { BotListItem, botRowProps } = await import("./Sidebar");
+const { BotListItem, botRowProps, GroupListItem } = await import("./Sidebar");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -156,5 +157,29 @@ describe("row memoization in the bot panel's Threads page and BotListItem", () =
     };
     await act(async () => { root.render(renderFleet(state2)); });
     expect(spies.unreadCalls).toEqual(["bot-1"]);
+  });
+});
+
+describe("the group row and the page's language", () => {
+  afterEach(() => { setLocale("en"); });
+
+  it("renames the all-team group with the rest of the interface, without a reload", async () => {
+    const group: Group = {
+      id: "g-team", threadId: "t-team", name: "Everyone", memberIds: [], defaultResponder: { kind: "auto" },
+      bulletin: "", unread: false, createdAt: 0, messages: [], defaultKind: "team",
+    };
+    const onMenu = vi.fn();
+    // The same props each time, as the sidebar passes them: only the language changes.
+    const draw = () => createElement(StoreProvider, null,
+      createElement(GroupListItem, { group, density: "comfortable", onMenu }));
+    const name = () => host.querySelector("[data-sidebar-group-row] span.truncate")?.textContent;
+
+    await act(async () => { root.render(draw()); });
+    expect(name()).toBe("Everyone");
+    await act(async () => {
+      await loadLocale("pt-br");
+      root.render(draw());
+    });
+    expect(name()).toBe("Todos");
   });
 });

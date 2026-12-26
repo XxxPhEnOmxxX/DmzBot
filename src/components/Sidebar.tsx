@@ -1,5 +1,5 @@
 import { canChat } from "@/lib/can-chat";
-import { groupDisplayName } from "@/lib/group-name";
+import { groupDisplayName } from "@/lib/group-name"; import { memoInLocale } from "@/lib/locale-memo";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch } from "react";
 import { createPortal } from "react-dom";
 import { useCan, useNewBotMenus, useServerGrants } from "@/lib/use-permission";
@@ -137,7 +137,7 @@ export function openBotContextMenu(onMenu: (menu: MenuState) => void, botId: str
   onMenu({ botId, x: event.clientX, y: event.clientY });
 }
 
-export const GroupListItem = memo(function GroupListItem({ group, viewerEmail, density, query = "", onMenu, onOpen }: {
+export const GroupListItem = memoInLocale(function GroupListItem({ group, viewerEmail, density, query = "", onMenu, onOpen }: {
   group: Group;
   viewerEmail?: string | null;
   density: SidebarDensity;
