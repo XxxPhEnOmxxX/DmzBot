@@ -52,7 +52,7 @@ describe("buildBotOverview", () => {
 
   it("says a bot can talk to every other bot", () => {
     const open = baseFacts({ bot: baseFacts().bot, engine: { agentsMcp: true }, sectionPeers: 3 });
-    expect(buildBotOverview(open).reaches).toContain("Can talk to all 3 other bots, in any department.");
+    expect(buildBotOverview(open).reaches).toContain("Can talk to all 3 other bots.");
     expect(buildBotOverview({ ...open, sectionPeers: 1 }).reaches).toContain("Can talk to the other bot.");
   });
 
@@ -62,7 +62,7 @@ describe("buildBotOverview", () => {
     expect(limited("below")).toContain("Works with its group and the groups below it.");
     expect(limited("through")).toContain("Works with its group; other groups through its coordinator.");
     expect(limited("only")).toContain("Works only with its group.");
-    expect(limited("only").join(" ")).not.toContain("in any department");
+    expect(limited("only").join(" ")).not.toContain("Can talk to all");
   });
   // 2026-12-13-11 F9: what the department lines say of a department, a grouped bot says of its group.
   it("names the group a bot is in, and nothing for a bot in none or in an archived one", () => {
