@@ -8,7 +8,7 @@ import { botFieldsNeedTrust } from "../identity/trust-fields.ts";
 
 const of = (permission: Permission, ids: readonly string[]) => ids.map((id) => [id, permission] as const);
 const AREAS = new Map<string, Permission>([
-  ...of("bots.manage", ["bots.order", "bots.pinned", "bots.groups", "bots.approvalModes", "bots.name", "bots.color", "bots.model", "bots.archived",
+  ...of("bots.manage", ["bots.order", "bots.pinned", "bots.approvalModes", "bots.name", "bots.color", "bots.model", "bots.archived",
     "bots.tools", "bots.settings", "bots.picture", "bots.skills", "sidebar.showHelper"]),
   ...of("providers.manage", ["engines", "bots.defaultModel", "bots.keepWarm", "ai.backupModel", "ai.routing", "ai.images", "voice.baseUrl",
     "providers.anthropic.url", "providers.xai.url", "providers.groq.url", "providers.meta.url", "providers.openaiCompat.url", "providers.openaiCompat.model",

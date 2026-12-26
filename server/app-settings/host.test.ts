@@ -65,14 +65,12 @@ function fixture(options: { profileOff?: string[]; owner?: boolean; ownerRefusal
     },
     bots: () => (options.emptyRegistryBots ? [] : bots),
     profileOff: () => (options.profileOff ?? []) as never,
-    sections: () => ["Sales"],
     restoreThreadMode: () => {},
     reorderBots: async (botIds) => { bots.sort((a, b) => botIds.indexOf(a.id) - botIds.indexOf(b.id)); return null; },
     patchBot: async (botId, body) => { const refusal = options.patchRefusal ?? options.patchRefusalFor?.(botId); if (refusal) return refusal; botPatches.push({ botId, body }); Object.assign(bots.find((bot) => bot.id === botId)!, body); return null; },
     call: async (route, method, path, body) => { routeCalls.push({ route, method, path, body }); return null; },
     read: async (_route, path) => (path === "/api/skills-library" ? { skills: [{ name: "notes", enabled: false, everyBot: false }] } : null),
     pinBot: async (botId, pinned) => { (bots.find((bot) => bot.id === botId) as { pinned?: boolean }).pinned = pinned || undefined; return null; },
-    groupBots: async (name, botIds) => { for (const bot of bots) if (botIds.includes(bot.id)) (bot as { section?: string }).section = name || undefined; return null; },
     credentials: () => cfg,
     window: {
       read: (id) => windowValues.get(id),
@@ -259,16 +257,12 @@ describe("safe tier", () => {
     expect(saved).toContainEqual({ mcp: { callTimeoutMinutes: 10 } });
   });
 
-  it("reorders and groups bots through the registry, with typed values kept for undo", async () => {
+  it("reorders bots through the registry, with typed values kept for undo", async () => {
     const { host, set, bots, cards, turn } = fixture();
     expect((await set("bots.order", ["clive", "kiwi"])).status).toBe(200);
     expect(bots.map((bot) => bot.id)).toEqual(["clive", "kiwi"]);
     expect(await host.undo({ threadId: turn.threadId, requestId: String(cards()[0]!.card.requestId) })).toEqual({ claimed: true, state: "undone" });
     expect(bots.map((bot) => bot.id)).toEqual(["kiwi", "clive"]);
-    expect((await set("bots.groups", { Ops: ["clive"] })).status).toBe(200);
-    expect(bots.map((bot) => bot.section)).toEqual([undefined, "Ops"]);
-    expect(await host.undo({ threadId: turn.threadId, requestId: String(cards()[1]!.card.requestId) })).toEqual({ claimed: true, state: "undone" });
-    expect(bots.map((bot) => bot.section)).toEqual(["Sales", undefined]);
   });
 
   it("pins and unpins bots from the full list sent, refuses an unknown id, and Undo restores the earlier pins", async () => {

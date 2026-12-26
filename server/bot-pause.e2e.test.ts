@@ -42,7 +42,6 @@ it("pausing a bot stops its running work and refuses new work until it is resume
 }, 120_000);
 
 it("a department is no longer something to pause", async () => {
-  await ok("POST", "/api/sidebar-sections", { name: "Sales", botIds: [(await newBot("Bo")).id] });
   expect((await call("POST", "/api/paused", { kind: "department", id: "Sales", paused: true })).status).toBe(400);
   expect(await ok("GET", "/api/paused")).not.toHaveProperty("departments");
 }, 120_000);
