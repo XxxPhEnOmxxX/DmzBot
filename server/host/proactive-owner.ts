@@ -12,6 +12,9 @@ export function mainChief(store: Pick<Store, "bots">): BotRecord | null {
 
 let serverOwner: () => string | undefined = () => undefined;
 
+/** The person who owns the server, where there is one (identity.db). */
+export const serverOwnerPerson = (): string | undefined => serverOwner();
+
 /** How this file learns who owns the server, asked every time (identity.db). */
 export function readServerOwnerWith(resolver: (() => string | undefined) | null): void {
   serverOwner = resolver ?? (() => undefined);

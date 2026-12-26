@@ -40,20 +40,14 @@ const WONT_ORDER = [
 ];
 
 describe("buildBotOverview", () => {
-  it("describes additional departments only for an authorized Chief", () => {
-    const facts = baseFacts({ bot: { ...baseFacts().bot, chiefOfStaff: true, managedSections: ["Engineering", "Research"] }, engine: { agentsMcp: true }, sectionPeers: 3 });
-    expect(buildBotOverview(facts).reaches).toContain("Also in charge of these departments: Engineering, Research.");
-    expect(buildBotOverview(facts).managedSections).toEqual(facts.bot.managedSections);
-    facts.bot.chiefOfStaff = false;
-    expect(buildBotOverview(facts).reaches.join(" ")).not.toContain("Engineering");
-  });
-
-  it("says when a Chief is in charge of every department, only while it is the Chief", () => {
-    const facts = baseFacts({ bot: { ...baseFacts().bot, chiefOfStaff: true, managedSections: ["", "Research"] }, allDepartments: true, engine: { agentsMcp: true }, sectionPeers: 3 });
-    expect(buildBotOverview(facts).reaches).toContain("In charge of every department, including new ones.");
-    expect(buildBotOverview(facts).reaches.join(" ")).not.toContain("Also in charge of these departments");
-    facts.bot.chiefOfStaff = false;
-    expect(buildBotOverview(facts).reaches.join(" ")).not.toContain("every department, including new ones");
+  it("says a group's coordinator coordinates it, and reads nothing of a department's Chief", () => {
+    configureUnitAccess({ read: () => ({ units: new Map([["u1", { parentId: null, defaultLevel: "chat", archived: false, name: "Front desk" }]]), people: new Map(), coordinators: new Map([["u1", "lead"]]) }), active: () => new Set() });
+    const reaches = (patch: object) => buildBotOverview(baseFacts({ bot: { ...baseFacts().bot, unitId: "u1", ...patch }, allDepartments: true }));
+    expect(reaches({ id: "lead" }).reaches).toContain("Coordinates its group.");
+    const chief = reaches({ id: "other", chiefOfStaff: true, managedSections: ["Engineering"] });
+    expect(chief.reaches.join(" ")).not.toMatch(/Chief|Engineering|every department|Coordinates/);
+    expect(chief).not.toHaveProperty("managedSections");
+    configureUnitAccess(null);
   });
 
   it("says a bot can talk to every other bot", () => {

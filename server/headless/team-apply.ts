@@ -15,7 +15,7 @@ import { describeMs, EXIT, flag, HeadlessError, parseDuration, usageError } from
 import { explain, type HeadlessClient } from "./client.ts";
 import type { VerbContext, VerbOutcome } from "./context.ts";
 import { botFieldsNeedTrust } from "../identity/trust-fields.ts";
-import { sectionTeams, groupNamed, readGroups } from "./team-groups.ts";
+import { groupNamed, readGroups } from "./team-groups.ts";
 import { applyEngine, ENGINE_KINDS, readSecret } from "./engine.ts";
 import { everyTool, loadTeamFile, type DesiredBot, type TeamFile } from "./team-file.ts";
 
@@ -57,11 +57,10 @@ function changedLines(before: string, after: string): number {
   return Math.max(diff.filter((line) => line.startsWith("+")).length, diff.filter((line) => line.startsWith("-")).length);
 }
 
-export function botPatch(desired: DesiredBot, echo: Rec, team: string | undefined): { patch: Rec; changes: string[] } {
+export function botPatch(desired: DesiredBot, echo: Rec): { patch: Rec; changes: string[] } {
   const patch: Rec = {};
   const changes: string[] = [];
   if (echo.name !== desired.name) { patch.name = desired.name; changes.push(`renamed from "${echo.name}"`); }
-  if (team !== undefined && key(echo.section) !== key(team)) { patch.section = team; changes.push(`team "${echo.section ?? "none"}" → "${team}"`); }
   if (desired.title !== undefined && (echo.title ?? "") !== desired.title) { patch.title = desired.title; changes.push(`title "${echo.title ?? ""}" → "${desired.title}"`); }
   if (desired.description !== undefined && (echo.description ?? "") !== desired.description) { patch.description = desired.description; changes.push("description changed"); }
   if (desired.soul !== undefined && (echo.soul ?? "").trimEnd() !== desired.soul.trimEnd()) {
@@ -106,8 +105,8 @@ export function botPatch(desired: DesiredBot, echo: Rec, team: string | undefine
   return { patch, changes };
 }
 
-const describeNew = (bot: DesiredBot) => [
-  bot.chief === true ? `Chief of ${bot.team ?? "General"}` : bot.team ? `team ${bot.team}` : "",
+const describeNew = (bot: DesiredBot, grouped: boolean) => [
+  !grouped || !bot.team ? "" : bot.chief === true ? `coordinator of ${bot.team}` : `team ${bot.team}`,
   bot.model ? `${bot.model.instanceId}/${bot.model.model}` : "",
   bot.approval ? APPROVAL_LABEL[bot.approval] : "",
   bot.computer && bot.computer !== "auto" ? `computer ${bot.computer}` : "",
@@ -125,13 +124,13 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
   const groups = await readGroups(client);
   groups.structure &&= options.person !== undefined;
   if (groups.structure === false && groups.asked && !options.apply) {
-    options.progress?.({ event: "warning", warning: "no group is made: that takes org.manage, so teams are applied as sections" });
+    options.progress?.({ event: "warning", warning: "no group is made: that takes org.manage, so bots are applied without a team" });
   }
   const groupIds = new Map<string, string>();
   /** The group of a team, once it exists. */
   const unitOf = (team: string | undefined) => (team === undefined ? undefined : groupIds.get(key(team)));
   const findBot = (bots: Rec[], name: string, team?: string) => {
-    const inTeam = (bot: Rec) => Number(team !== undefined && (key(bot.section) === key(team) || (unitOf(team) !== undefined && groups.botUnit.get(bot.id) === unitOf(team))));
+    const inTeam = (bot: Rec) => Number(unitOf(team) !== undefined && groups.botUnit.get(bot.id) === unitOf(team));
     return bots.filter((bot) => key(bot.name) === key(name)).sort((a, b) => inTeam(b) - inTeam(a) || Number(Boolean(a.hidden)) - Number(Boolean(b.hidden)))[0];
   };
 
@@ -164,29 +163,18 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
     }
   }
 
-  const sections: string[] = [...((await client.json<Rec>("/api/sidebar-sections")).sections ?? [])];
-  const sectionNamed = (name: string) => sections.find((section) => key(section) === key(name));
   const teamNames: string[] = [];
-  for (const name of [...file.teams.map((team) => team.name), ...file.bots.flatMap((bot) => [bot.team, ...bot.manages]), ...file.rooms.map((room) => room.team)]) {
+  for (const name of [...file.teams.map((team) => team.name), ...file.bots.map((bot) => bot.team), ...file.rooms.map((room) => room.team)]) {
     if (name && !teamNames.some((known) => key(known) === key(name))) teamNames.push(name);
   }
-  const kept = groups.structure ? sectionTeams(file, sections) : new Set(teamNames.map(key));
+  // A team is a group. Who may not make groups gets the bots without one.
   for (const name of teamNames) {
     const brief = file.teams.find((team) => key(team.name) === key(name))?.brief;
     const briefWords = (current: string) => current.trim() ? `brief ${lines(changedLines(current, brief!))} changed` : `brief set (${lines(brief!.trimEnd().split("\n").length)})`;
-    if (kept.has(key(name))) {
-      const existing = sectionNamed(name);
-      const parts: string[] = [];
-      if (!existing) {
-        parts.push("create");
-        if (options.apply) await write("/api/sidebar-sections", { method: "POST", body: JSON.stringify({ name, botIds: [] }) });
-        sections.push(name);
-      }
-      // A department has no brief of its own: it goes to the group below, which takes someone with org.manage.
-      if (brief !== undefined && !groups.structure) note(`team "${name}": brief not written (a brief is a group's context, which takes org.manage)`, "kept");
-      note(`team "${name}": ${parts.join(" · ")}`, !parts.length ? "unchanged" : existing ? "changed" : "created");
+    if (!groups.structure) {
+      if (brief !== undefined) note(`team "${name}": brief not written (a brief is a group's context, which takes org.manage)`, "kept");
+      continue;
     }
-    if (!groups.structure) continue;
     const found = groupNamed(groups, name);
     const parts: string[] = found ? [] : ["create"];
     let id = found?.id;
@@ -204,10 +192,8 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
     }
     if (id) groupIds.set(key(name), id);
     if (parts.length) note(`group "${name}": ${parts.join(" · ")}`, found ? "changed" : "created");
-    else if (!kept.has(key(name))) note("", "unchanged");
+    else note("", "unchanged");
   }
-  /** The section a bot of the file goes in, where its team still has one. */
-  const teamOf = (bot: DesiredBot) => bot.team && kept.has(key(bot.team)) ? sectionNamed(bot.team) ?? bot.team : undefined;
 
   const instances: Rec[] = (await client.json<Rec>("/api/instances")).instances ?? [];
   // Check every bot before any bot is written, so one run lists every bad model or effort instead of stopping partway.
@@ -255,22 +241,22 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
   for (const desired of file.bots) {
     const existing = existingFor(desired);
     if (!existing) {
-      note(`bot "${desired.name}": create${describeNew(desired) ? ` (${describeNew(desired)})` : ""}`, "created");
+      note(`bot "${desired.name}": create${describeNew(desired, groups.structure) ? ` (${describeNew(desired, groups.structure)})` : ""}`, "created");
       created.add(key(desired.name));
       tally.needs.add("bots.create");
       // What the file sets on the new bot, taken against a bare one: the folder, computer and approval fields take bots.trust.
-      if (botFieldsNeedTrust(botPatch(desired, { name: desired.name }, teamOf(desired)).patch)) tally.needs.add("bots.trust");
+      if (botFieldsNeedTrust(botPatch(desired, { name: desired.name }).patch)) tally.needs.add("bots.trust");
       if (!options.apply) continue;
       const made = await write("/api/bots", { method: "POST", body: JSON.stringify({
         useDefaults: false, name: desired.name, ...(desired.title !== undefined ? { title: desired.title } : {}),
-        ...(desired.description !== undefined ? { description: desired.description } : {}), ...(teamOf(desired) ? { section: teamOf(desired) } : {}),
+        ...(desired.description !== undefined ? { description: desired.description } : {}),
         ...(desired.model ? { modelSelection: { ...desired.model, ...(desired.effort ? { effort: desired.effort } : {}) }, requireAvailableModel: true } : {}),
       }) });
-      const { patch } = botPatch(desired, made.bot, teamOf(desired));
+      const { patch } = botPatch(desired, made.bot);
       if (Object.keys(patch).length) await write(`/api/bots/${enc(made.bot.id)}`, { method: "PATCH", body: JSON.stringify(patch) });
       continue;
     }
-    const { patch, changes } = botPatch(desired, existing, teamOf(desired));
+    const { patch, changes } = botPatch(desired, existing);
     if (!changes.length) { note("", "unchanged"); continue; }
     note(`bot "${desired.name}": update ${changes.join("; ")}`, "changed");
     if (botFieldsNeedTrust(patch)) tally.needs.add("bots.trust");
@@ -325,25 +311,17 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
     }
   }
 
-  for (const desired of file.bots.filter((bot) => bot.chief !== undefined)) {
-    const bot = (current.bots ?? []).find((candidate: Rec) => candidate.id === botId(desired.name));
-    const managed = desired.manages.map((name) => sectionNamed(name) ?? name);
-    if (desired.chief === false) {
-      if (!bot?.chiefOfStaff) continue;
-      note(`bot "${desired.name}": no longer Chief of Staff`, "changed");
-      if (options.apply) await write(`/api/bots/${enc(bot.id)}`, { method: "PATCH", body: JSON.stringify({ chiefOfStaff: false }) });
-      continue;
-    }
-    if (bot?.chiefOfStaff === true && sameSet(bot.managedSections ?? [], managed)) continue;
-    if (!created.has(key(desired.name))) note(`bot "${desired.name}": Chief of Staff of ${desired.team ?? "General"}${managed.length ? `, also in charge of ${managed.join(", ")}` : ""}`, "changed");
-    if (options.apply) await write(`/api/bots/${enc(bot!.id)}`, { method: "PATCH", body: JSON.stringify({ chiefOfStaff: true, managedSections: managed, acknowledgePeerScope: true }) });
+  // A team file's `chief` names the coordinator of its team's group; `manages` has no counterpart.
+  for (const desired of file.bots) {
+    const warn = (said: string) => options.progress?.({ event: "warning", warning: `bot "${desired.name}": ${said}` });
+    if (desired.chief === true && !(groups.structure && desired.team)) warn("chief not applied, since a team is led by its group's coordinator and no group is made for it");
+    if (desired.manages.length) warn("manages not applied; a group above those teams, with a coordinator, covers them");
   }
-
-  // The Chief of a team also leads its group, while the two live together.
   for (const desired of groups.structure ? file.bots.filter((bot) => bot.chief === true && bot.team) : []) {
     const id = botId(desired.name);
     const unit = unitOf(desired.team);
     if (id !== undefined && unit !== undefined && groups.units.find((one) => one.id === unit)?.coordinatorId === id) continue;
+    if (!created.has(key(desired.name))) note(`bot "${desired.name}": coordinator of ${desired.team}`, "changed");
     if (options.apply) await write(`/api/org/units/${enc(unit!)}/coordinator`, { method: "PUT", body: JSON.stringify({ botId: id }) });
   }
 
@@ -355,19 +333,17 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
     const ids = memberIds as string[];
     const responder = room.responder === undefined ? undefined : room.responder === "everyone" || room.responder === "mentions" ? { kind: room.responder }
       : { kind: "member", bot_id: ids[room.members.findIndex((member) => key(member) === key(room.responder))]! };
-    const team = room.team ? sectionNamed(room.team) ?? room.team : undefined;
     const existing = rooms.find((group) => key(group.name) === key(room.name));
     if (!existing) {
       tally.needs.add("rooms.create");
-      note(`room "${room.name}": create (${room.members.length} member${room.members.length === 1 ? "" : "s"}${team ? `, team ${team}` : ""})`, "created");
-      if (options.apply) await tool("create_channel", { name: room.name, member_ids: ids, ...(team ? { section: team } : {}),
+      note(`room "${room.name}": create (${room.members.length} member${room.members.length === 1 ? "" : "s"})`, "created");
+      if (options.apply) await tool("create_channel", { name: room.name, member_ids: ids,
         ...(room.brief !== undefined ? { bulletin: room.brief.trimEnd() } : {}), ...(responder ? { default_responder: responder } : {}) });
       continue;
     }
     const change: Rec = {};
     const words: string[] = [];
     if (!sameSet(existing.memberIds ?? [], ids)) { change.member_ids = ids; words.push(`members → ${room.members.join(", ")}`); }
-    if (team !== undefined && key(existing.section) !== key(team)) { change.section = team; words.push(`team → ${team}`); }
     if (room.brief !== undefined && String(existing.bulletin ?? "").trimEnd() !== room.brief.trimEnd()) { change.bulletin = room.brief.trimEnd(); words.push("brief changed"); }
     const echo: Rec = existing.defaultResponder ?? {};
     if (responder && (echo.kind !== responder.kind || (responder.kind === "member" && echo.botId !== (responder as Rec).bot_id))) {
@@ -383,19 +359,23 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
   let tables: string | undefined;
   const withTables = async () => (tables ??= (await client.json<Rec>("/api/config")).features?.dataCleanup === true ? ", with the Data tables only it could reach" : "");
 
+  const roomNames = new Set(file.rooms.map((room) => key(room.name)));
   for (const team of file.teams) {
-    const section = sectionNamed(team.name);
     const unit = unitOf(team.name);
-    if (!section && !unit) continue;
-    const ofTeam = (bot: Rec) => (section !== undefined && key(bot.section) === key(section)) || (unit !== undefined && groups.botUnit.get(bot.id) === unit);
+    if (!unit) continue;
+    const ofTeam = (bot: Rec) => groups.botUnit.get(bot.id) === unit;
     const listed = new Set(file.bots.flatMap((bot) => [key(bot.name), ...(bot.was ? [key(bot.was)] : [])]));
+    // Its bots before this run and the file's, which have just joined it.
+    const members = new Set<string>([...(current.bots ?? []).filter(ofTeam).map((bot: Rec) => bot.id),
+      ...file.bots.filter((bot) => key(bot.team ?? "") === key(team.name)).flatMap((bot) => botId(bot.name) ?? [])]);
     for (const bot of (current.bots ?? []).filter((candidate: Rec) => !candidate.hidden && ofTeam(candidate) && !listed.has(key(candidate.name)))) {
       if (!options.prune || !team.prune) { note(`bot "${bot.name}": not in file (kept${team.prune ? "; --prune deletes it" : ""})`, "kept"); continue; }
       note(`bot "${bot.name}": delete (not in file)${await withTables()}`, "deleted");
       if (options.apply) await write(`/api/bots/${enc(bot.id)}`, { method: "DELETE" });
     }
-    const roomNames = new Set(file.rooms.map((room) => key(room.name)));
-    for (const group of rooms.filter((candidate) => section !== undefined && key(candidate.section) === key(section) && !roomNames.has(key(candidate.name)))) {
+    // A team's room is one made of its bots only; the group's own room is the server's.
+    const ofTeamRoom = (room: Rec) => !room.defaultKind && (room.memberIds ?? []).length > 0 && (room.memberIds as string[]).every((id) => members.has(id));
+    for (const group of rooms.filter((candidate) => ofTeamRoom(candidate) && !roomNames.has(key(candidate.name)))) {
       if (!options.prune || !team.prune) { note(`room "${group.name}": not in file (kept${team.prune ? "; --prune deletes it" : ""})`, "kept"); continue; }
       note(`room "${group.name}": delete (not in file)${await withTables()}`, "deleted");
       tally.needs.add("server.manage");
@@ -516,7 +496,7 @@ export async function teamExportVerb(ctx: VerbContext): Promise<VerbOutcome> {
   for (const [index, bot] of bots.entries()) {
     const entry: Rec = { name: bot.name, ...(teamOf(bot) ? { team: teamOf(bot) } : {}), ...(bot.title ? { title: bot.title } : {}),
       ...(bot.description ? { description: clean(bot.description, `bot "${bot.name}" description`) } : {}) };
-    if (bot.chiefOfStaff) Object.assign(entry, { chief: true, ...(bot.managedSections?.length ? { manages: bot.managedSections } : {}) });
+    if (teamOf(bot) && groups.units.find((unit) => unit.id === groups.botUnit.get(bot.id))?.coordinatorId === bot.id) entry.chief = true;
     if (bot.soul?.trim()) entry.soul = clean(bot.soul, `bot "${bot.name}" soul`);
     if (bot.modelSelection?.instanceId) {
       entry.model = `${bot.modelSelection.instanceId}/${bot.modelSelection.model}`;
@@ -543,10 +523,15 @@ export async function teamExportVerb(ctx: VerbContext): Promise<VerbOutcome> {
     botEntries.push(entry);
   }
   const byId = new Map((fleet.bots ?? []).map((bot: Rec) => [bot.id, bot.name]));
-  const roomEntries = (fleet.groups ?? []).filter((group: Rec) => !group.dm && inScope(group.section)).map((group: Rec) => {
+  /** A room made of one group's bots is that team's. */
+  const roomTeam = (room: Rec): string | undefined => {
+    const units = new Set((room.memberIds ?? []).map((id: string) => groups.botUnit.get(id)));
+    return (units.size === 1 ? unitNamed.get(([...units][0] ?? "") as string)?.name : undefined) ?? room.section;
+  };
+  const roomEntries = (fleet.groups ?? []).filter((group: Rec) => !group.dm && inScope(roomTeam(group))).map((group: Rec) => {
     const responder: Rec = group.defaultResponder ?? {};
     return {
-      name: group.name, ...(group.section ? { team: group.section } : {}), members: (group.memberIds ?? []).map((id: string) => byId.get(id) ?? id),
+      name: group.name, ...(roomTeam(group) ? { team: roomTeam(group) } : {}), members: (group.memberIds ?? []).map((id: string) => byId.get(id) ?? id),
       ...(String(group.bulletin ?? "").trim() ? { brief: clean(String(group.bulletin), `room "${group.name}" brief`) } : {}),
       ...(responder.kind === "everyone" || responder.kind === "mentions" ? { responder: responder.kind }
         : responder.kind === "member" && byId.has(responder.botId) ? { responder: byId.get(responder.botId) } : {}),

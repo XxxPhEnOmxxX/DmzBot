@@ -141,9 +141,9 @@ that reaches depends on who runs the tools:
 A request already on screen stays for you to answer, and an action already
 running finishes. A team change sets the level on working bots too.
 
-A department's sidebar menu has **Settings for all bots…**, for the owner
-or an admin. It sets one approval level (Ask, Auto-accept edits, Approve for
-me or Full access), or one model and effort, on every bot in that department. It
+A group's page in **Settings → Groups** has **Settings for all bots…**, for
+whoever manages bots. It sets one approval level (Ask, Auto-accept edits, Approve for
+me or Full access), or one model and effort, on every bot in that group (not the ones in the groups below it). It
 lists what each bot will get before anything changes, then saves the bots one
 at a time with the same request and checks as each bot's own settings. A bot
 whose engine does not offer the level, model or effort, or that is working

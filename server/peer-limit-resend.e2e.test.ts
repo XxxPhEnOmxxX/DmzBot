@@ -66,9 +66,6 @@ async function withHandoffFixture(helperPlan: Record<string, unknown>, check: (f
       const { instances } = await api("GET", "/api/instances") as { instances: any[] };
       return instances.find((instance) => instance.instanceId === "codex")?.models.options.length > 0;
     }, { timeout: 30_000 }).toBe(true);
-    // The starter Chief would answer a failed run with a turn of its own; stepped down, only the turns under test run.
-    const { bots } = await api("GET", "/api/bots") as { bots: Array<{ id: string; chiefOfStaff?: boolean }> };
-    await api("PATCH", `/api/bots/${bots.find((bot) => bot.chiefOfStaff)!.id}`, { chiefOfStaff: false });
     // Naming a department is the administrator's, which the fixture's script token is not: the owner's session makes these.
     const newBot = async (name: string, section: string) => {
       const { bot } = await api("POST", "/api/bots", { name, section });
