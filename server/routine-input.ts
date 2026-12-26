@@ -74,6 +74,11 @@ export function routineRunModel(routine: Pick<Routine, "id" | "botId" | "modelSe
 /** `kept`: the script an update leaves as it is, kept exactly as saved and approved: never read again from its code, so
  * a rename or a pause neither approves code edited on disk nor fails on a script that can't be read. */
 export function sanitizeInput(input: RoutineInput, after: number, kept?: RoutineScript): Omit<Routine, "id" | "createdAt" | "updatedAt" | "nextRunAt"> {
+  // Whatever is refused here is what was sent, so an HTTP answer is 400 unless the refusal says otherwise.
+  try { return cleanInput(input, after, kept); } catch (error) { throw Object.assign(error as Error, { status: (error as { status?: number }).status ?? 400 }); }
+}
+
+function cleanInput(input: RoutineInput, after: number, kept?: RoutineScript): ReturnType<typeof sanitizeInput> {
   const name = String(input.name ?? "").trim().slice(0, 80);
   const prompt = String(input.prompt ?? "").trim().slice(0, 20_000);
   const botId = String(input.botId ?? "").trim();
