@@ -116,5 +116,5 @@ Formato em disco ou nome externo: `chiefOfStaff` e `managedSections` (pacote e d
 
 ## Limites e não conferidos
 
-- A validação final no funcional é anterior ao conserto do `section` (#727), e só por API: 12 verificações passaram, 1 falhou (o `section`) e 1 não foi validada. As capturas das telas de grupos foram refeitas sobre a `main` do #723, com motor falso; não há captura do ambiente funcional.
+- A validação final no funcional (só por API: 12 verificações passaram, 1 falhou, o `section`, e 1 não foi validada) é anterior ao conserto (#727). O conserto foi conferido depois: conferido pela sessão Chefe em 2026-12-26, com o funcional na `main` `6580403499` (#728): `GET /api/bots` (10 bots) não traz `section`, `chiefOfStaff`, `managedSections` nem `department`. As capturas das telas de grupos foram refeitas sobre a `main` do #723, com motor falso; não há captura do ambiente funcional.
 - O DmzBot de uma pessoa gere todo bot que alcança, do mesmo público, sempre limitado ao que a pessoa do turno pode no alvo (Q922 = A).

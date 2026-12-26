@@ -128,4 +128,4 @@ Em dia até #711 (os demais PRs do intervalo são de outra mudança, de document
 - Achado da validação no funcional (`25f8e53827`): `section` salvo em disco ainda saía em `GET /api/bots`; consertado em `cc5b99a460` (descarte na leitura; aviso antigo da "Everyone" passa ao atual).
 - Capturas das telas de grupos sobre a `main` `1b9adcdafb`, desktop e celular, claro e escuro (fora do repositório).
 - Desvio registrado: no #714, "Everyone" acima de 8 bots mudou por engano na própria branch e foi consertado antes do envio; os 5 vermelhos vistos na `main` antes dele já passavam na `main` seguinte.
-- #727 (conserto do `section`) e #729 (entregue). Gate completo verde, 26/26 (run 51998581210), sobre a `main` do #728. O conserto não consta como revalidado no funcional.
+- #727 (conserto do `section`) e #729 (entregue). Gate completo verde, 26/26 (run 51998581210), sobre a `main` do #728. Conferido pela sessão Chefe em 2026-12-26, com o funcional na `main` `6580403499` (#728): `GET /api/bots` (10 bots) não traz `section`, `chiefOfStaff`, `managedSections` nem `department`.
