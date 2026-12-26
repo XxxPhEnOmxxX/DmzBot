@@ -122,7 +122,7 @@ type Computer = { id: string; name: string; general: boolean; state: string; pro
     expect((await record(machine.id))?.general).toBe(false);
     expect(await evaluate("document.querySelectorAll('[data-computer-dropping]').length")).toBe(0);
     expect(await drag("")).toBe(machine.id);
-    await expect.poll(snapshot).toContain('alertdialog "Assign Engineering desktop to General?"');
+    await expect.poll(snapshot).toContain('alertdialog "Assign Engineering desktop to No group?"');
     expect(await focused()).toBe("Cancel");
     expect((await record(machine.id))?.general).toBe(false);
     await ui("press", "--keys", "Escape");
@@ -149,7 +149,7 @@ type Computer = { id: string; name: string; general: boolean; state: string; pro
     await expect.poll(async () => (await record(machine.id))?.general).toBe(false);
     expect(await evaluate(`[...document.getElementById('computer-team-${machine.id}').options].map(option => option.value)`)).toEqual(["unassigned", "team:"]);
     await selectTeam("team:");
-    await expect.poll(snapshot).toContain('alertdialog "Assign Engineering desktop to General?"');
+    await expect.poll(snapshot).toContain('alertdialog "Assign Engineering desktop to No group?"');
     await click("Assign desktop");
     await expect.poll(async () => (await record(machine.id))?.general).toBe(true);
     expect((await api("GET", "/api/bots?messages=10")).bots).toEqual(before);
