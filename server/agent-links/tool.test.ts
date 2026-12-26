@@ -65,6 +65,14 @@ describe("the agent's link tool", () => {
     expect(at.lines).toEqual([["ana-chat", "invite", { from: "Ana Souza", to: "Bruno Lima", can: ["ask"] }]]);
   });
 
+  // The bot took a link's id for the teammate to call.
+  it("says in the list that a link's id is not a bot, and where the one to call is", () => {
+    const at = server();
+    expect(at.as("ana")({ action: "list" }).text).toBe("No links.");
+    at.as("ana")({ action: "invite", with: "bruno@acme.test" });
+    expect(at.as("ana")({ action: "list" }).text.split("\n").at(-1)).toBe("A link's id is not a bot: to ask through one, call the bot that list_bots shows \"by link\".");
+  });
+
   it("lets only the other owner accept, who is told and told how to undo", () => {
     const at = server();
     at.as("ana")({ action: "invite", with: "bruno@acme.test" });
