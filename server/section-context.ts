@@ -201,8 +201,8 @@ const MAX_GROUPS_NAMED = 8;
 
 /** The people of the bot's group, and the inter-department directory while departments last. */
 export function departmentDirectoryPrompt(
-  bot: { id: string; section?: string; unitId?: string; chiefOfStaff?: boolean; defaultBot?: unknown },
-  reachableBots: ReadonlyArray<{ id: string; name: string; title?: string; section?: string; unitId?: string; chiefOfStaff?: boolean; hidden?: boolean; defaultBot?: unknown }>,
+  bot: { id: string; section?: string; unitId?: string; defaultBot?: unknown },
+  reachableBots: ReadonlyArray<{ id: string; name: string; title?: string; section?: string; unitId?: string; hidden?: boolean; defaultBot?: unknown }>,
   allSections: readonly string[],
   canList = true,
 ): string {
@@ -227,10 +227,7 @@ export function departmentDirectoryPrompt(
     const deptPeers = bot.unitId ? every.filter((p) => !p.unitId) : every;
     if (every.length > 0 && deptPeers.length === 0) continue;
     if (deptPeers.length === 0) continue;
-    const chiefs = deptPeers.filter((p) => p.chiefOfStaff).map((p) => p.name);
-    const count = `${deptPeers.length} ${deptPeers.length === 1 ? "bot" : "bots"}`;
-    const detail = [chiefs.length && `Chief ${chiefs.join(", ")}`, count].filter(Boolean).join("; ");
-    otherSummaries.push(`- ${dept}: ${detail}`);
+    otherSummaries.push(`- ${dept}: ${deptPeers.length} ${deptPeers.length === 1 ? "bot" : "bots"}`);
   }
 
   if (otherSummaries.length > 0) {

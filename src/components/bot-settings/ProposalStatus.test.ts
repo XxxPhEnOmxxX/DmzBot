@@ -59,7 +59,6 @@ function makeDerived(): ReturnType<typeof import("./useBotSettingsDerived").useB
     browserSelectable: false,
     browserDisabledReason: "The built-in browser needs the DmzBot desktop app",
     sectionName: "General",
-    currentChief: undefined,
     botRoutines: [],
     activeBotRoutines: 0,
     localSelectable: false,
@@ -81,55 +80,38 @@ describe("ProposalStatus", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("shows both markers when another bot is the section's Chief", () => {
-    fixture.bots = [makeBot(), makeBot({ id: "chief-1", name: "Atlas", chiefOfStaff: true })];
-    expect(renderMarker(makeBot(), "chief")).toContain(CHIEF_COPY);
-    expect(renderMarker(makeBot(), "owner")).toContain(OWNER_COPY);
+  const lead = makeBot({ id: "lead", name: "Atlas" });
+  const covered = makeBot({ leadIds: ["lead"] });
+
+  it("shows both markers when a coordinator leads the bot", () => {
+    fixture.bots = [covered, lead];
+    expect(renderMarker(covered, "chief")).toContain(CHIEF_COPY);
+    expect(renderMarker(covered, "owner")).toContain(OWNER_COPY);
   });
 
-  it("hides both markers when no Chief covers the section", () => {
-    fixture.bots = [makeBot()];
+  it("hides both markers when nobody leads the bot, a saved Chief included", () => {
+    fixture.bots = [makeBot(), makeBot({ id: "chief-1", chiefOfStaff: true })];
     expect(renderMarker(makeBot(), "chief")).toBe("");
     expect(renderMarker(makeBot(), "owner")).toBe("");
   });
 
-  it("shows markers when a Chief of another section manages this one", () => {
-    fixture.bots = [
-      makeBot({ section: "General" }),
-      makeBot({ id: "chief-1", name: "Atlas", section: "Elsewhere", chiefOfStaff: true, managedSections: ["General"] }),
-    ];
-    expect(renderMarker(makeBot({ section: "General" }), "chief")).toContain(CHIEF_COPY);
-  });
-
-  it("hides markers for a Chief outside the section it does not manage", () => {
-    fixture.bots = [
-      makeBot({ section: "General" }),
-      makeBot({ id: "chief-1", name: "Atlas", section: "Elsewhere", chiefOfStaff: true, managedSections: ["Other"] }),
-    ];
-    expect(renderMarker(makeBot({ section: "General" }), "chief")).toBe("");
-  });
-
-  it("hides markers when the bot itself is the only Chief", () => {
-    fixture.bots = [makeBot({ chiefOfStaff: true })];
-    expect(renderMarker(makeBot(), "chief")).toBe("");
+  it("hides markers when the bot is its own only coordinator, or the coordinator is archived or not shown here", () => {
+    fixture.bots = [makeBot({ leadIds: ["bot-1"] })];
+    expect(renderMarker(makeBot({ leadIds: ["bot-1"] }), "chief")).toBe("");
+    fixture.bots = [covered, makeBot({ id: "lead", hidden: true })];
+    expect(renderMarker(covered, "chief")).toBe("");
+    fixture.bots = [covered];
+    expect(renderMarker(covered, "chief")).toBe("");
   });
 
   it("hides markers in the new-bot draft editor", () => {
-    fixture.bots = [makeBot(), makeBot({ id: "chief-1", chiefOfStaff: true })];
+    fixture.bots = [covered, lead];
     const markup = renderToStaticMarkup(createElement(
       BotEditorContext.Provider,
       { value: { request: api, draft: true } },
-      createElement(ProposalStatus, { bot: makeBot(), kind: "chief" }),
+      createElement(ProposalStatus, { bot: covered, kind: "chief" }),
     ));
     expect(markup).toBe("");
-  });
-
-  it("matches a Chief across section whitespace", () => {
-    fixture.bots = [
-      makeBot({ section: " General " }),
-      makeBot({ id: "chief-1", section: "General", chiefOfStaff: true }),
-    ];
-    expect(renderMarker(makeBot({ section: " General " }), "chief")).toContain(CHIEF_COPY);
   });
 });
 
@@ -140,10 +122,11 @@ describe("Edit Profile boundary markers in sections", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("marks the Access groups: working folder Chief-proposable, works-on owner-only", () => {
-    fixture.bots = [makeBot(), makeBot({ id: "chief-1", chiefOfStaff: true })];
+  it("marks the Access groups: working folder coordinator-proposable, works-on owner-only", () => {
+    const led = makeBot({ leadIds: ["lead"] });
+    fixture.bots = [led, makeBot({ id: "lead" })];
     const markup = renderToStaticMarkup(
-      createElement(StoreProvider, null, createElement(AccessSection, { bot: makeBot(), derived: makeDerived() })),
+      createElement(StoreProvider, null, createElement(AccessSection, { bot: led, derived: makeDerived() })),
     );
     expect(markup).toContain(
       'Where this bot runs its shell and file tools.</div><div class="mt-1 text-[12px] leading-snug text-ink-secondary">A bot that manages this one can propose this',
@@ -154,7 +137,7 @@ describe("Edit Profile boundary markers in sections", () => {
     expect(markup).toContain("Inbound triggers wired to this bot.");
   });
 
-  it("shows no Access markers without a covering Chief", () => {
+  it("shows no Access markers without a coordinator", () => {
     fixture.bots = [makeBot()];
     const markup = renderToStaticMarkup(
       createElement(StoreProvider, null, createElement(AccessSection, { bot: makeBot(), derived: makeDerived() })),
@@ -164,7 +147,7 @@ describe("Edit Profile boundary markers in sections", () => {
   });
 
 
-  it("shows no Permissions markers without a covering Chief", () => {
+  it("shows no Permissions markers without a coordinator", () => {
     fixture.bots = [makeBot({ chiefOfStaff: true })];
     const markup = renderToStaticMarkup(
       createElement(StoreProvider, null, createElement(PermissionsSection, { bot: makeBot({ chiefOfStaff: true }), derived: makeDerived() })),

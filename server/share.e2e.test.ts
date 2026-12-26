@@ -156,14 +156,13 @@ describe("templates on a throwaway server", () => {
     expect((await api("GET", `/api/share/${card.id}`)).status).toBe(404);
   }, 180_000);
 
-  it("a department exports and comes back as a new group with its bots, skills, group chat and Chief, with no brief of its own", async () => {
+  it("a department exports and comes back as a new group with its bots, skills and group chat, with no brief of its own", async () => {
     const seeded = await api("POST", "/api/teams/import", JSON.parse(readFileSync(join(import.meta.dirname, "..", "shared", "package-fixtures", "full-team.v2.json"), "utf8")));
     expect(seeded.status, JSON.stringify(seeded.body)).toBe(201);
     // An import makes no department (ADR 0033): the department being shared is put together here, as a person would.
-    const section = "Sales desk", lead = seeded.body.bots.find((bot: { name: string }) => bot.name.startsWith("Morgan"));
+    const section = "Sales desk";
     for (const bot of seeded.body.bots) expect((await api("PATCH", `/api/bots/${bot.id}`, { section })).status).toBe(200);
     for (const room of seeded.body.groups) expect((await api("PATCH", `/api/groups/${room.id}`, { section })).status).toBe(200);
-    expect((await api("PATCH", `/api/bots/${lead.id}`, { chiefOfStaff: true })).status).toBe(200);
     const card = await api("POST", "/api/share/export", { department: section });
     expect(card.status, JSON.stringify(card.body)).toBe(201);
     expect(card.body).toMatchObject({ scope: "department", name: section, counts: { bots: 3, routines: 2 } });
@@ -177,9 +176,11 @@ describe("templates on a throwaway server", () => {
     const preview = (await api("POST", "/api/share/import?preview=1", { path: saved.body.path })).body.details;
     expect(preview).toEqual(before);
     const read = (await api("POST", "/api/share/import?preview=1", { path: saved.body.path })).body.team;
-    expect(read).toMatchObject({ creates: true, leader: { name: expect.any(String) } });
+    expect(read).toMatchObject({ creates: true });
+    // A department has no coordinator to name as leader; a group's export does (identity/group-template.e2e).
+    expect(read.leader).toBeUndefined();
     expect(read.brief).toBeUndefined();
-    const added = await api("POST", "/api/share/import", { path: saved.body.path, leader: read.leader.key });
+    const added = await api("POST", "/api/share/import", { path: saved.body.path });
     expect(added.status, JSON.stringify(added.body)).toBe(201);
     // It comes back as a group, not as a department, with what the person read and agreed to (ADR 0033).
     expect(added.body).toMatchObject({ group: section });
@@ -189,6 +190,6 @@ describe("templates on a throwaway server", () => {
     const org = (await api("GET", "/api/org")).body;
     const made = org.units.find((unit: { name: string }) => unit.name === added.body.group);
     expect((await api("GET", `/api/org/units/${made.id}/context`)).body.text).toBe("");
-    expect(added.body.bots.find((each: { id: string }) => each.id === made.coordinatorId).name.startsWith(read.leader.name)).toBe(true);
+    expect(made.coordinatorId ?? null).toBeNull();
   }, 120_000);
 });
