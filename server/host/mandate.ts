@@ -59,7 +59,7 @@ export interface MandateDeps {
   confined(automationId: string): boolean;
   /** Whether that run is this bot's own, in this conversation, so it can go on after an answer. */
   resumable(runId: string, botId: string, threadId: string): boolean;
-  refused(turn: TurnRef, run: { responsible?: string; subject?: WorkSubject; runId?: string }, cls: ActionAsk["cls"], tool: string): void;
+  refused(turn: TurnRef & { args?: ActionAsk["args"] }, run: { responsible?: string; subject?: WorkSubject; runId?: string }, cls: ActionAsk["cls"], tool: string): void;
   /** The agents these bots have a link to (peer-asks.ts), and a bot's name. */
   peersOf?(botIds: readonly string[]): { id: string; name: string }[];
   botName?(botId: string): string | undefined;

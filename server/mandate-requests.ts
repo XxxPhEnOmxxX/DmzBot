@@ -37,6 +37,8 @@ export interface MandateRequestsDeps {
   adapter(instanceId: string): Adapter | undefined;
   stale(event: RequestOpened): boolean;
   release(threadId: string): void;
+  /** A request the bot's own level refused, or one that could not be checked: the mandate's own refusals tell this themselves. */
+  notRun(threadId: string, tool: string, command: string): void;
   /** The responsible's answer to a wait, and word that the bot heard it (host/mandate.ts, host/mandate-wait.ts). */
   settled(pendingId: string): Promise<SettledAnswer>;
   told(pendingId: string): void;
@@ -114,6 +116,7 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
 
   /** False when the engine did not take the answer. */
   async function respond(event: RequestOpened, asker: Bot, say: Say, message: string | null): Promise<boolean> {
+    if (message === LEVEL || message === UNSURE) deps.notRun(event.threadId, event.tool, event.summary);
     if (message) say({ role: "bot", kind: "activity", tool: { name: serverLine(conversationLanguage(event.threadId), "server.automations.mandate.refusedRow", { what: event.summary.slice(0, 120) }), ok: false } });
     deps.decide({ threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name, tool: event.tool, summary: event.summary, decision: message ? "auto-denied" : "auto-approved", source: "routine", unattended: true });
     const decision = message ? { behavior: "deny" as const, message } : { behavior: "allow" as const };
