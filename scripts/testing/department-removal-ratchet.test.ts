@@ -150,7 +150,7 @@ const ALLOWED: Record<string, number> = {
   "src/lib/folder-read.ts": 2,
   "src/lib/group-routing.ts": 5,
   "src/lib/map-computers.ts": 2,
-  "src/lib/mentions.ts": 8,
+  "src/lib/mentions.ts": 3,
   "src/lib/new-bot.ts": 13,
   "src/lib/place-view.ts": 1,
   "src/lib/sidebar-layout.ts": 2,

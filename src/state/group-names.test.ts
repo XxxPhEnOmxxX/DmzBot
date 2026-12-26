@@ -13,7 +13,7 @@ describe("group tags on screen (D6)", () => {
     expect(unitChoices(members)).toEqual([]);
     setGroupNames([{ id: "u1", name: "Front desk" }]);
     expect(groupNameOf(members[0]!)).toBe("Front desk");
-    expect(unitChoices(members).map((choice) => choice.name)).toEqual(["General", "Front desk"]);
+    expect(unitChoices(members).map((choice) => choice.name)).toEqual(["Front desk"]);
     expect(roomRouteForComposer("@Front desk", members, { defaultResponder: { kind: "mentions" } }).responders).toEqual([members[0]]);
   });
 });
