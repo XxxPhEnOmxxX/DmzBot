@@ -123,21 +123,21 @@ const file = (patch: Partial<TeamFile> = {}): TeamFile => ({
 const options = (patch: Partial<ApplyOptions> = {}): ApplyOptions => ({ apply: true, prune: false, rotateSecrets: false, waitIdleMs: 0, env: {}, person: "me", ...patch });
 
 describe("team apply", () => {
-  it("writes no brief without org.manage, says so, and makes the team all the same", async () => {
+  it("writes no brief and makes no team without org.manage, and says so", async () => {
     const { client, writes } = workspace();
     const applied = await reconcile(client, file({ teams: [{ name: "Launch Room", brief: "We rehearse a launch.", prune: true }] }), options());
-    expect(applied.lines.slice(0, 2)).toEqual([NO_BRIEF, 'team "Launch Room": create']);
-    expect(writes.filter((write) => write.includes("context"))).toEqual([]);
+    expect(applied.lines[0]).toBe(NO_BRIEF);
+    expect(writes.filter((write) => write.includes("context") || write.includes("sidebar") || write.includes("/api/org"))).toEqual([]);
   });
 
   it("plans without writing, applies what it planned, and then has nothing left to do", async () => {
-    const { client, writes, state } = workspace();
+    const { client, writes, state } = workspace({ structure: true });
     const plan = await reconcile(client, file(), options({ apply: false }));
     expect(plan.lines).toEqual([
-      'team "Launch Room": create',
+      'group "Launch Room": create',
       'bot "Room Lead": create (coordinator of Launch Room · claude/claude-sonnet-5 · Full access · computer off)',
       'bot "Priya": create (team Launch Room · Full access · computer browser)',
-      'room "Rehearsal": create (2 members, team Launch Room)',
+      'room "Rehearsal": create (2 members)',
     ]);
     expect(plan).toMatchObject({ created: 4, changed: 0, deleted: 0, writes: 0 });
     expect(writes).toEqual([]);
@@ -145,15 +145,17 @@ describe("team apply", () => {
     const applied = await reconcile(client, file(), options());
     expect(applied.lines).toEqual(plan.lines);
     expect(writes).toEqual([
-      "POST /api/sidebar-sections",
-      "POST /api/bots", "PATCH /api/bots/bot-1", "POST /api/bots", "PATCH /api/bots/bot-2",
-      "POST /api/bots/bot-1/skill-template", "tool create_channel",
+      "POST /api/org/units", "PUT /api/org/units/unit-1/people/me",
+      "POST /api/bots", "PATCH /api/bots/bot-2", "POST /api/bots", "PATCH /api/bots/bot-3",
+      "PUT /api/bots/bot-2/unit", "PUT /api/bots/bot-3/unit", "POST /api/bots/bot-2/skill-template",
+      "PUT /api/org/units/unit-1/coordinator", "tool create_channel",
     ]);
-    expect(state.bots.find((bot) => bot.name === "Priya")).toMatchObject({ section: "Launch Room", computer: "browser",
+    expect(state.bots.find((bot) => bot.name === "Priya")).toMatchObject({ computer: "browser",
       browserProfile: "guest", toolScope: { deny: ["mcp:mail:*"] } });
     expect(approvalModeFor(state.bots.find((bot) => bot.name === "Priya")!)).toBe("full");
     expect(state.bots.find((bot) => bot.name === "Room Lead")).toMatchObject({ soul: "Lead the rehearsal.", cwd: "/work/room" });
-    expect(state.bots.some((bot) => bot.chiefOfStaff)).toBe(false);
+    expect(state.bots.some((bot) => bot.section !== undefined)).toBe(false);
+    expect(state.groups.some((group) => group.section !== undefined)).toBe(false);
 
     writes.length = 0;
     const second = await reconcile(client, file(), options());
@@ -162,7 +164,7 @@ describe("team apply", () => {
   });
 
   it("changes only what differs, with the words for it", async () => {
-    const { client, writes } = workspace();
+    const { client, writes } = workspace({ structure: true });
     await reconcile(client, file(), options());
     writes.length = 0;
     const changed = file({ bots: [{ ...lead, soul: "Lead the rehearsal.\nWrite report.md.\n" }, { ...priya, title: "Careful buyer", approval: "auto" }] });
@@ -171,13 +173,14 @@ describe("team apply", () => {
       'bot "Room Lead": update soul 1 line changed',
       'bot "Priya": update title "Skeptical buyer" → "Careful buyer"; approval Full access → Auto',
     ]);
-    expect(writes).toEqual(["PATCH /api/bots/bot-1", "PATCH /api/bots/bot-2"]);
+    expect(writes).toEqual(["PATCH /api/bots/bot-2", "PATCH /api/bots/bot-3"]);
   });
 
   it("keeps bots and rooms the file leaves out, and deletes them only with --prune in a team marked prune", async () => {
-    const { client, writes, state } = workspace();
+    const { client, writes, state } = workspace({ structure: true });
     await reconcile(client, file(), options());
-    state.bots.push({ id: "old", name: "Old visitor", section: "Launch Room", busy: false });
+    state.bots.push({ id: "old", name: "Old visitor", busy: false });
+    state.botUnit.old = state.units[0]!.id;
     writes.length = 0;
     const kept = await reconcile(client, file(), options());
     expect(kept.lines).toEqual(['bot "Old visitor": not in file (kept; --prune deletes it)']);
@@ -190,11 +193,14 @@ describe("team apply", () => {
   });
 
   it("says a pruned bot or room takes its data tables, on a server that deletes them", async () => {
-    const { client, state } = workspace();
+    const { client, state } = workspace({ structure: true });
     await reconcile(client, file(), options());
     state.config.features = { dataCleanup: true };
-    state.bots.push({ id: "old", name: "Old visitor", section: "Launch Room", busy: false });
-    state.groups.push({ id: "stale", name: "Old room", section: "Launch Room", memberIds: ["old"] });
+    state.bots.push({ id: "old", name: "Old visitor", busy: false });
+    state.botUnit.old = state.units[0]!.id;
+    // A room of the team is one made of its bots only; the group's own room and a room with someone from outside stay.
+    state.groups.push({ id: "stale", name: "Old room", memberIds: ["old"] }, { id: "own", name: "Launch Room", memberIds: ["old"], defaultKind: "unit" },
+      { id: "mixed", name: "Cross", memberIds: ["old", "outsider"] });
     const pruned = await reconcile(client, file(), options({ prune: true }));
     expect(pruned.lines).toEqual([
       'bot "Old visitor": delete (not in file), with the Data tables only it could reach',
@@ -247,9 +253,10 @@ describe("team apply", () => {
 
   it("of two bots with the file's name, changes the one in the file's team, never the other team's", async () => {
     // someone else's Priya, in Sales, listed before the team's own
-    const { client, writes, state } = workspace({ sections: ["Sales", "Launch Room"], bots: [
+    const { client, writes, state } = workspace({ structure: true, units: [{ id: "s", name: "Sales" }, { id: "r", name: "Launch Room" }], bots: [
       { id: "sales-priya", name: "Priya", section: "Sales", title: "Account manager", soul: "Sell." },
       { id: "room-priya", name: "Priya", section: "Launch Room", title: "Buyer", approvalMode: "ask" }] });
+    Object.assign(state.botUnit, { "sales-priya": "s", "room-priya": "r" });
     const applied = await reconcile(client, file(), options());
     expect(applied.lines).toContain('bot "Priya": update title "Buyer" → "Skeptical buyer"; approval Ask → Full access; computer auto → browser; browser profile its own → guest; tools changed');
     expect(state.bots.find((bot) => bot.id === "sales-priya")).toEqual({ id: "sales-priya", name: "Priya", section: "Sales", title: "Account manager", soul: "Sell.",
@@ -260,7 +267,7 @@ describe("team apply", () => {
   });
 
   it("refuses a rename onto a name another bot has, before anything is written", async () => {
-    const { client, writes } = workspace({ sections: ["Launch Room"], bots: [
+    const { client, writes } = workspace({ bots: [
       { id: "m1", name: "Marcus", section: "Launch Room" }, { id: "m2", name: "Marcus Lee", section: "Launch Room" }] });
     const renamed = file({ bots: [lead, priya, { name: "Marcus Lee", was: "Marcus", team: "Launch Room", manages: [], skills: [] }] });
     await expect(reconcile(client, renamed, options({ apply: false }))).rejects.toThrow('bot "Marcus Lee": both "Marcus" (its was:) and "Marcus Lee" exist');
@@ -283,7 +290,7 @@ describe("team apply", () => {
   });
 
   it("refuses a tool selection the bot's engine cannot hold, before anything is written", async () => {
-    const { client, writes } = workspace();
+    const { client, writes } = workspace({ structure: true });
     // Codex limits MCP tools only: a built-in one in the selection would stop every turn it runs
     const visitor = { ...priya, model: { instanceId: "gpt", model: "gpt-6" }, tools: { deny: ["native:Bash"] } };
     await expect(reconcile(client, file({ bots: [lead, visitor] }), options({ apply: false })))
@@ -345,14 +352,13 @@ describe("team apply with groups", () => {
     expect(state.botUnit.a).toBe("s");
   });
 
-  it("keeps the department too where only it does the work, and makes its Chief the group's coordinator", async () => {
+  it("makes a team's chief its group's coordinator, with no department", async () => {
     const { client, state } = workspace({ structure: true });
     const briefed = file({ teams: [{ name: "Launch Room", brief: "We rehearse a launch.", prune: true }] });
     await reconcile(client, briefed, options());
     const group = state.units[0]!;
-    expect(state.sections).toEqual(["Launch Room"]);
+    expect(state.sections).toEqual([]);
     expect(state.unitContexts[group.id]).toBe("We rehearse a launch.");
-    expect(state.bots.map((bot) => bot.section)).toEqual(["Launch Room", "Launch Room"]);
     expect(state.bots.map((bot) => state.botUnit[bot.id])).toEqual([group.id, group.id]);
     expect(group.coordinatorId).toBe(state.bots.find((bot) => bot.name === "Room Lead")!.id);
     expect(await reconcile(client, briefed, options())).toMatchObject({ lines: [], writes: 0 });
@@ -368,15 +374,17 @@ describe("team apply with groups", () => {
     ]);
   });
 
-  it("applies as departments, saying so, for who may not make groups", async () => {
+  it("applies without teams, saying so, for who may not make groups", async () => {
     const { client, writes, state } = workspace({ structure: false });
     const said: unknown[] = [];
-    await reconcile(client, sales(), options({ apply: false, progress: (event) => said.push(event) }));
+    const plan = await reconcile(client, sales(), options({ apply: false, progress: (event) => said.push(event) }));
+    expect(plan.lines).toEqual(['team "Sales": brief not written (a brief is a group\'s context, which takes org.manage)', 'bot "Ana": create']);
     await reconcile(client, sales(), options());
-    expect(state.sections).toEqual(["Sales"]);
+    expect(state.sections).toEqual([]);
     expect(state.units).toEqual([]);
+    expect(state.bots[0]).not.toHaveProperty("section");
     expect(writes).not.toContain("POST /api/org/units");
-    expect(said).toEqual([{ event: "warning", warning: expect.stringContaining("no group") }]);
+    expect(said).toEqual([{ event: "warning", warning: expect.stringContaining("without a team") }]);
   });
 
   it("prunes the bots of the team's group the file leaves out", async () => {
@@ -410,6 +418,24 @@ describe("team export with groups", () => {
   });
 });
 
+describe("team export of a team's rooms", () => {
+  it("writes a room made of one group's bots under that team, and --team keeps it", async () => {
+    const { client, state } = workspace({ structure: true, units: [{ id: "s", name: "Sales" }, { id: "o", name: "Ops" }],
+      bots: [{ id: "a", name: "Ana" }, { id: "b", name: "Bea" }, { id: "c", name: "Cy" }],
+      groups: [{ id: "r", name: "Desk", memberIds: ["a", "b"] }, { id: "x", name: "Cross", memberIds: ["a", "c"] }] });
+    Object.assign(state.botUnit, { a: "s", b: "s", c: "o" });
+    const dir = mkdtempSync(join(tmpdir(), "dmz-team-export-"));
+    try {
+      const out = join(dir, "team.yaml");
+      const ctx = { positionals: [], flags: { out, team: ["sales"] }, env: {}, client: async () => client, output: new Output({ out: () => {}, err: () => {}, readStdin: async () => "" }, {}), io: { out: () => {}, err: () => {}, readStdin: async () => "" } } as unknown as VerbContext;
+      await teamExportVerb(ctx);
+      expect(loadTeamFile(out).rooms.map((room) => [room.name, room.team])).toEqual([["Desk", "Sales"]]);
+    } finally {
+      await removeTempDir(dir);
+    }
+  });
+});
+
 describe("botPatch", () => {
   const echo = { id: "b1", name: "Priya", section: "Launch Room", title: "Skeptical buyer", description: "", approvalMode: "full",
     computer: "browser", browserProfile: "guest", toolScope: { deny: ["native:Bash", "native:Write"] }, modelSelection: { instanceId: "claude", model: "claude-sonnet-5", effort: "high" } };
@@ -417,25 +443,25 @@ describe("botPatch", () => {
   const same: DesiredBot = { ...priya, tools: { deny: ["native:Write", "native:Bash"] } };
 
   it("finds nothing to change when the echo already matches, whatever the order of tool selectors", () => {
-    expect(botPatch({ ...same, model: { instanceId: "claude", model: "claude-sonnet-5" } }, echo, "Launch Room")).toEqual({ patch: {}, changes: [] });
-    expect(botPatch(priya, echo, "Launch Room")).toEqual({ patch: { toolScope: { deny: ["mcp:mail:*"] } }, changes: ["tools changed"] });
+    expect(botPatch({ ...same, model: { instanceId: "claude", model: "claude-sonnet-5" } }, echo)).toEqual({ patch: {}, changes: [] });
+    expect(botPatch(priya, echo)).toEqual({ patch: { toolScope: { deny: ["mcp:mail:*"] } }, changes: ["tools changed"] });
   });
 
   it("reads every way of selecting every tool as the same, and clears a selection to get there", () => {
     const everything: DesiredBot = { ...same, tools: null };
-    expect(botPatch(everything, { ...echo, toolScope: undefined }, "Launch Room")).toEqual({ patch: {}, changes: [] });
-    expect(botPatch(everything, { ...echo, toolScope: { deny: [] } }, "Launch Room")).toEqual({ patch: {}, changes: [] });
-    expect(botPatch(everything, echo, "Launch Room")).toEqual({ patch: { toolScope: null }, changes: ["tools: every tool"] });
-    expect(botPatch({ ...same, tools: { allow: [] } }, { ...echo, toolScope: undefined }, "Launch Room").patch).toEqual({ toolScope: { allow: [] } });
+    expect(botPatch(everything, { ...echo, toolScope: undefined })).toEqual({ patch: {}, changes: [] });
+    expect(botPatch(everything, { ...echo, toolScope: { deny: [] } })).toEqual({ patch: {}, changes: [] });
+    expect(botPatch(everything, echo)).toEqual({ patch: { toolScope: null }, changes: ["tools: every tool"] });
+    expect(botPatch({ ...same, tools: { allow: [] } }, { ...echo, toolScope: undefined }).patch).toEqual({ toolScope: { allow: [] } });
   });
 
   it("changes the model, keeps an effort the file does not name, and moves a bot to Auto computer with null", () => {
-    expect(botPatch({ ...same, model: { instanceId: "claude", model: "claude-haiku-5" } }, echo, "Launch Room")).toEqual({
+    expect(botPatch({ ...same, model: { instanceId: "claude", model: "claude-haiku-5" } }, echo)).toEqual({
       patch: { modelSelection: { instanceId: "claude", model: "claude-haiku-5", effort: "high" }, requireAvailableModel: true },
       changes: ["model claude/claude-sonnet-5 (high) → claude/claude-haiku-5 (high)"] });
-    expect(botPatch({ ...same, model: { instanceId: "codex", model: "gpt-6" } }, echo, "Launch Room").patch.modelSelection).toEqual({ instanceId: "codex", model: "gpt-6" });
-    expect(botPatch({ ...same, effort: "low" }, echo, "Launch Room").patch.modelSelection).toEqual({ instanceId: "claude", model: "claude-sonnet-5", effort: "low" });
-    expect(botPatch({ ...same, computer: "auto" }, echo, "Launch Room")).toEqual({ patch: { computer: null }, changes: ["computer browser → auto"] });
+    expect(botPatch({ ...same, model: { instanceId: "codex", model: "gpt-6" } }, echo).patch.modelSelection).toEqual({ instanceId: "codex", model: "gpt-6" });
+    expect(botPatch({ ...same, effort: "low" }, echo).patch.modelSelection).toEqual({ instanceId: "claude", model: "claude-sonnet-5", effort: "low" });
+    expect(botPatch({ ...same, computer: "auto" }, echo)).toEqual({ patch: { computer: null }, changes: ["computer browser → auto"] });
   });
 });
 
