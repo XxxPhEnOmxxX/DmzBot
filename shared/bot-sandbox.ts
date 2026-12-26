@@ -1,10 +1,10 @@
 // The bots' sandbox (server/bot-box) as a self-hosted server's admin sees it in Settings: GET /api/config `botSandbox`,
-// sent only by a server in the published server image or one told DMZ_BOT_BOX=required.
+// sent by every server but a Cloud home.
 
 /**
- * `on`: every bot spawn runs in the sandbox. `off`: bots run beside the server, as its own user, able to read its
- * settings and keys. `refusing`: the sandbox is required here but could not start, or its self-check failed a check
- * that must pass, so bots' commands are refused (never run unconfined).
+ * `on`: every bot spawn runs in the sandbox. `off`: the operator switched it off (DMZ_BOT_BOX=0), so bots run beside the
+ * server, as its own user, able to read its settings and keys. `refusing`: it could not start, or its self-check failed
+ * a check that must pass, so bots' commands are refused (never run unconfined).
  */
 export type BotSandboxState = "on" | "off" | "refusing";
 
@@ -13,7 +13,7 @@ export type BotSandboxState = "on" | "off" | "refusing";
  * namespaces: the host was not prepared), `start-failed` (it was found but could not open its gates),
  * `self-check-failed` (it started, and its own self-check failed a check that must pass), `podman` (the server image
  * under Podman, where it is not tried unless DMZ_BOT_BOX says so). */
-export type BotSandboxReason = "switched-off" | "not-linux" | "no-bwrap" | "userns-refused" | "not-cloud" | "start-failed" | "self-check-failed" | "podman";
+export type BotSandboxReason = "switched-off" | "not-linux" | "no-bwrap" | "userns-refused" | "start-failed" | "self-check-failed" | "podman";
 
 export interface BotSandboxStatus {
   state: BotSandboxState;

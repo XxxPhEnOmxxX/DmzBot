@@ -11,7 +11,9 @@ import { DATA_DIR, instanceConfigs, type AppConfig } from "../config.ts";
 import { ClaudeLoginController } from "../drivers/claude-login-auth.ts";
 import { flushNativeLogs } from "../drivers/native.ts";
 import { createSignInTrace } from "../sign-in-trace.ts";
-import type { ProviderAuthenticationStart, ProviderAuthenticationStatus } from "../contracts.ts";
+import type { ProviderAuthenticationStart, ProviderAuthenticationStatus, ProviderInstance } from "../contracts.ts";
+import { EngineHomes } from "../engine-homes/engine-homes.ts";
+import { withOwnSignIns } from "../engine-homes/own-claude.ts";
 import { ENGINE_LIST_REUSE_MS, ProviderRegistry } from "../harness/registry.ts";
 import { json, readBody } from "../harness/http.ts";
 import { ProviderAuthSessions } from "../provider-auth-sessions.ts";
@@ -121,6 +123,56 @@ describe("engine sign-in routes", () => {
 
     await call("POST", "/api/instances/a/auth/sign-out", {});
     expect(await probesAfterList()).toBe(5);
+  });
+});
+
+describe("sign-ins only the engine's program renews, on a server whose bots run in the sandbox", () => {
+  const post = (base: string, id: string, action: string) =>
+    fetch(`${base}/api/instances/${id}/auth/${action}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ flowId: "flow-1", code: "c" }) });
+
+  it("do not start or finish: the route answers as one that is off", async () => {
+    const { base } = await serve({ boxed: () => true });
+    for (const action of ["start", "complete"]) {
+      const answered = await post(base, "a", action);
+      expect([answered.status, ((await answered.json()) as { code?: string }).code], action).toEqual([404, "server_mode"]);
+    }
+  });
+
+  it("can still be left and cancelled", async () => {
+    const { base } = await serve({ boxed: () => true });
+    expect((await post(base, "a", "sign-out")).status).toBe(200);
+    expect(((await (await post(base, "a", "cancel")).json()) as { code?: string }).code).not.toBe("server_mode");
+  });
+
+  it("start as before for the ChatGPT plan, whose sign-in the server renews, and with the sandbox off", async () => {
+    const plan = await serve({ boxed: () => true, cfg: { instances: { a: { driver: "codex", config: { authMode: "chatgpt-plan" } } } } });
+    expect((await post(plan.base, "a", "start")).status).toBe(200);
+    const open = await serve({ boxed: () => false });
+    expect((await post(open.base, "a", "start")).status).toBe(200);
+  });
+
+  // A known gap, kept visible until F13 retires a person's own sign-in (Q832): that route answers before this check. When
+  // it goes, this test goes with it.
+  it("do not yet cover a person's own Claude sign-in on a Team Cloud, which answers before the check", async () => {
+    const root = mkdtempSync(join(tmpdir(), "dmz-boxed-own-sign-in-")), home = join(root, "home");
+    mkdirSync(home, { recursive: true });
+    try {
+      const homes = new EngineHomes();
+      homes.start({ dataDir: join(home, ".dmzbot"), serverHome: home, audienceOf: () => "team", threads: () => [], log: () => {} });
+      withOwnSignIns({
+        instanceId: "claude-own-boxed", driverKind: "claudeAgent", displayName: "Claude", authenticationMethod: "paste-code",
+        snapshot: async () => ({ state: "available" }), dispose: async () => {}, adapter: { sendTurn: async () => ({ turnId: "x" }) },
+      } as unknown as ProviderInstance, { entry: { driver: "claudeAgent" }, config: { cli: join(root, "no-claude-here") }, env: { HOME: home }, log: () => {} }, homes);
+      const start = vi.fn(async () => ({ phase: "waiting", flowId: "own-flow", authorizationUrl: "https://claude.ai/x", expiresAt: null }));
+      const { base } = await serve({ boxed: () => true, ownSignIns: { policy: () => undefined }, providerAuthSessions: { start } as unknown as InstanceRouteDeps["providerAuthSessions"] });
+      for (const kind of ["auth", "own-auth"]) {
+        const answered = await fetch(`${base}/api/instances/claude-own-boxed/${kind}/start`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+        expect(answered.status, kind).toBe(200);
+      }
+      expect(start).toHaveBeenCalledTimes(2);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

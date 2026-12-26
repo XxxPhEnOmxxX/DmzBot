@@ -9,6 +9,7 @@ import { BOX_BROKER_PORT, botBox } from "../bot-box/box.ts";
 import { SandboxNeededError } from "../bot-box/brokered-spawn.ts";
 import { DATA_DIR } from "../config.ts";
 import { usableDeclaration } from "../credential-declaration.ts";
+import { providerAnswered } from "../host/provider-refusals.ts";
 import { createProviderCredentialStore } from "../provider-credential-store.ts";
 import type { ProviderDeclaration } from "../../shared/provider-credential.ts";
 import { assertProviderReleased } from "./declared-release.ts";
@@ -54,7 +55,7 @@ export function codexRouteOf(instanceId: string, config: RoutedConfig, environme
   const brokered = () => sealed || botBox.enabled();
   const name = declaredGrantName(instanceId);
   const credential: DeclaredCredential = declaration
-    ? { ...declaration, name, current: (sentTo) => store.current(instanceId, sentTo) }
+    ? { ...declaration, name, current: (sentTo) => store.current(instanceId, sentTo), answered: providerAnswered(instanceId) }
     // The key stays where the server already keeps it: in the instance's own environment.
     : { keyEnv, header: "authorization", baseUrl: routed.url, name, current: async () => environment[keyEnv] || null };
   const args = (url: string) => (managed ? managedCodexArgs({ ...managed, url }) : endpointCodexArgs({ ...routed, url }, keyEnv));

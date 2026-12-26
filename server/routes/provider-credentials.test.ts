@@ -11,6 +11,7 @@ import type { AppConfig } from "../config.ts";
 import { json, readBody } from "../harness/http.ts";
 import { setReleaseSource, type InternalAddress } from "../internal-addresses.ts";
 import type { AuditEntry } from "../identity/audit.ts";
+import { CLAUDE_TOKEN_DESTINATION } from "../drivers/claude-token.ts";
 import { createProviderCredentialStore } from "../provider-credential-store.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { holding, ownerTestSession } from "../testing/session.ts";
@@ -51,6 +52,8 @@ async function serve(auth: RequestAuth = ownerTestSession()) {
     plain: { driver: "codex", config: {} },
     "chatgpt-declared": { driver: "codex", config: {} },
     coder: { driver: "codex", config: { endpoint: { url: "https://llm.acme.test/v1", models: ["m"] } } },
+    claude: { driver: "claudeAgent", config: {} },
+    "claude-keyed": { driver: "claudeAgent", config: { requireApiKey: true } },
   } } as unknown as AppConfig;
   const deps = {
     store: { bots: [], tasks: () => [] },
@@ -74,6 +77,8 @@ async function serve(auth: RequestAuth = ownerTestSession()) {
       resolve: async (host: string) => (ADDRESSES[host] ? [{ address: ADDRESSES[host]!, family: 4 }] : []),
     },
   } as unknown as InstanceRouteDeps;
+  const told: string[] = [];
+  deps.providerCredentials!.refusals = { credentialChanged: (id) => { told.push(id); }, declared: () => {}, forgotten: () => {} };
   const routes = [createInstanceRoutes(deps)];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -100,7 +105,7 @@ async function serve(auth: RequestAuth = ownerTestSession()) {
   const save = (id: string, secret = SECRET) => call("PUT", `/api/instances/${id}/credential`, { secret });
   const listed = async (id: string) => (await call("GET", "/api/instances")).body.instances.find((instance: any) => instance.instanceId === id);
   const everything = () => JSON.stringify([seen, audit]);
-  return { cfg, credentials, audit, call, declare, save, listed, everything };
+  return { cfg, credentials, audit, told, call, declare, save, listed, everything };
 }
 
 const events = (audit: AuditEntry[]) => audit.map((entry) => entry.event);
@@ -116,6 +121,24 @@ describe("a provider's declaration and key", () => {
     expect(await listed("droid")).not.toHaveProperty("credential");
     expect(await credentials.current("acme", declaration)).toBe(SECRET);
     expect(events(audit)).toEqual(["agents.provider-declared", "agents.provider-key-saved"]);
+    expect(everything()).not.toContain(SECRET);
+  });
+
+  it("keeps a Claude subscription's token the same way, with no declaration to make", async () => {
+    const { save, call, listed, credentials, audit, told, everything, declare } = await serve();
+    expect(await listed("claude")).toMatchObject({ credential: { state: "missing" } });
+    expect((await save("claude")).body).toEqual({ state: "configured" });
+    expect(await listed("claude")).toMatchObject({ credential: { state: "configured" } });
+    expect(await listed("claude")).not.toHaveProperty("declaration");
+    expect(await credentials.current("claude", CLAUDE_TOKEN_DESTINATION)).toBe(SECRET);
+    expect((await declare("claude")).status).toBe(400);
+    expect((await call("DELETE", "/api/instances/claude/credential")).body).toEqual({ state: "missing" });
+    expect(await credentials.current("claude", CLAUDE_TOKEN_DESTINATION)).toBeNull();
+    expect(events(audit)).toEqual(["agents.provider-key-saved", "agents.provider-key-removed"]);
+    expect(told).toEqual(["claude", "claude"]);
+    // One that runs on a key has no token to take.
+    expect((await save("claude-keyed")).status).toBe(400);
+    expect(await listed("claude-keyed")).not.toHaveProperty("credential");
     expect(everything()).not.toContain(SECRET);
   });
 

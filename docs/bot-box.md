@@ -58,27 +58,27 @@ box's own gates are never reached, 64 connections at most per box, and a box wit
 
 ## When it is on
 
-`server/bot-box/detect.ts`: on by default on a Cloud home (`DMZ_CLOUD_ROLE=home` or `team`), tried by default in the
-self-hosted server image (`DMZ_SERVER_IMAGE=1`, set by the Dockerfile's `server` target; not `DMZ_IMAGE`, which an
-install's `.env` uses for the image's name; builds from before the rename said `DMZ_IMAGE=server`, which still counts),
-off everywhere else (a server run from source) unless `DMZ_BOT_BOX=1`; `DMZ_BOT_BOX=0` turns it off. It is never on without a working
-unprivileged bubblewrap: if the kernel refuses user namespaces or the image has no `bwrap`, the box reports `off` with
-the reason, and the Admin shows it. Both images install `bubblewrap` and `socat` (the in-box bridges; without socat a
-bundled Node bridge does the same).
+`server/bot-box/detect.ts`: the box is mandatory on every server, run from the image, the installer or source
+(ADR 0024, section 4). `DMZ_BOT_BOX=0` is the only way to run without it, and Settings then keeps a warning that bots can
+read the server's settings and keys. It is never on without a working unprivileged bubblewrap: where there is none (no
+`bwrap`, a kernel that refuses user namespaces, a system that is not Linux, the server image under Podman without
+`DMZ_BOT_BOX=1`), the server starts, the log and the Admin say why, and every spawn the box would have wrapped is refused
+(`BoxRequiredError`, `EBOXREQUIRED`); providers reached by API, which run in the server's own process, keep answering.
+Both images install `bubblewrap` and `socat` (the in-box bridges; without socat a bundled Node bridge does the same).
+Test fixtures and `pnpm dev:server` set `DMZ_BOT_BOX=0`.
 
-`DMZ_BOT_BOX=required` is on with no way down: when the box cannot start, every spawn it would have wrapped is refused
-(`BoxRequiredError`, `EBOXREQUIRED`) instead of running unboxed, `/api/health/engines` counts no engine (so an update
-that leads there is rolled back by `deploy/update.sh`), and the log says so at every start. The installer
-(`deploy/install.sh`) sets it through `deploy/box/compose.box.yaml`, beside the four `security_opt` lines a stock Docker
-host needs, after preparing the host with `deploy/box/prepare-host.sh`. A self-hosted server's admin sees the state in
-Settings, under Updates (`botSandbox` in `/api/config`, sent only by the server image or with `required`).
+`DMZ_BOT_BOX=required` behaves the same and is what the installer (`deploy/install.sh`) sets through
+`deploy/box/compose.box.yaml`, beside the four `security_opt` lines a stock Docker host needs, after preparing the host
+with `deploy/box/prepare-host.sh`. A refusing box counts no engine at `/api/health/engines` (so an update that leads
+there is rolled back by `deploy/update.sh`). A self-hosted server's admin sees the state in Settings, under Updates
+(`botSandbox` in `/api/config`, sent by every server but a Cloud home), and can read it in chat (`app_settings`,
+`sandbox.bots`, read-only).
 
-With `required`, three more things refuse every spawn rather than let it run in a box that may not hold, each with its
-reason in the log and in Settings, until the server starts again without it:
+Three more things refuse every spawn rather than let it run in a box that may not hold, each with its reason in the log
+and in Settings, until the server starts again without it:
 
 - the box was found but could not open its gates (`start-failed`): the server keeps serving instead of crash-looping.
-  The server image does the same without `required`. Everywhere else (a Cloud home, a server run from source with `DMZ_BOT_BOX=1`) the
-  error stops the server's start, as it always did, so no bot runs unconfined where the box was meant to hold;
+  This is so wherever the box is mandatory: the start never fails because of it;
 - the self-check the server runs a few seconds after start fails a check that must pass, or gives no answer
   (`self-check-failed`). The checks that only warn (`BOX_WARN_ONLY_CHECKS` in `shared/bot-sandbox.ts`, the same list as
   the installer's `SANDBOX_WARN_ONLY`) never refuse. Turns in the seconds before the check has run are not held back;
@@ -146,8 +146,8 @@ lands in one folder, `cache` in the box's HOME, instead of all over it:
   tool downloads once more what the old folder held (an npx package, a model). Something run offline from the old place
   (`HF_HUB_OFFLINE=1` with a model there) fails until it is downloaded again. A later cleanup may delete the old folders
   in the table's third column.
-- **Box off, no change.** A Cloud whose box is off (`DMZ_BOT_BOX=0`, or no working bubblewrap) runs its bots unboxed
-  with today's environment.
+- **Box off, no change.** A Cloud whose box was switched off (`DMZ_BOT_BOX=0`) runs its bots unboxed with today's
+  environment.
 
 ### Tool caches: the cap
 
