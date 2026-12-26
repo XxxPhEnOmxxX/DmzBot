@@ -5,6 +5,8 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { readRegistry } from "./testing/registry.ts";
 import { launchRestartableServer } from "./testing/restartable-server.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { coordinate } from "./testing/coordinate.ts";
+import { coordinate } from "./testing/coordinate.ts";
 
 /** The control verbs. A department is an admin's to set, so the owner's session creates a bot given one, not the token. */
 async function verbs(session: Pick<Awaited<ReturnType<typeof launchVerificationServer>>, "auth" | "api">, args: string[]): Promise<any> {
@@ -117,7 +119,7 @@ it("moves no main thread for a teammate's work or results or a team incident; re
     const asker = (await cli("new-bot", "--name", "Asker", "--section", "Ops")).bot;
     const teammate = (await cli("new-bot", "--name", "Teammate", "--section", "Ops")).bot;
     const chief = (await cli("new-bot", "--name", "Chief", "--section", "Ops")).bot;
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
+    await coordinate(api, chief.id, [asker.id, teammate.id]);
     writeFileSync(join(dataDir, "room-plan.json"), JSON.stringify({
       [asker.id]: { script: [
         { key: "open", match: ["Open a side job that asks Teammate."],
