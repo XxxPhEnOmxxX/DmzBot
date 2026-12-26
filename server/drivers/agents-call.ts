@@ -343,7 +343,8 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     const r = await api(`/api/internal/agents?self=${encodeURIComponent(BOT_ID)}`);
     // `elsewhere`: the person's bots in their other places, which can't be reached from here, so none is "no such bot".
     const bots = (r.bots as Array<Json>) ?? [], elsewhere = typeof r.elsewhere === "string" && r.elsewhere ? `\n\n${r.elsewhere}` : "";
-    if (!bots.length) return { text: `No other bots you can reach yet.${elsewhere}` };
+    // `apart`: the list is empty because bots are shared with different people, which the model is told.
+    if (!bots.length) return { text: `No other bots you can reach yet.${r.apart ? " A bot shared with different people is not listed." : ""}${elsewhere}` };
     const lines = bots.map((b) => {
       const role = b.title ? ` — ${b.title}` : "";
       const about = b.description ? ` (${String(b.description).slice(0, 120)})` : "";
