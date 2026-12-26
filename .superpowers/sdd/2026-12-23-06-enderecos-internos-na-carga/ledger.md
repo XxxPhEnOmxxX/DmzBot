@@ -12,3 +12,5 @@ Spec e plano aprovados pelo usuário em 2026-12-24.
 - L4 (cartão do agente e aviso): desenho aprovado pelo Chefe em 2026-12-25; TDD, vermelho nos cinco arquivos de teste antes, verde depois; e2e em servidor isolado e prova visual.
 - L4b (campo do endereço sugerido quebra linha em tela estreita).
 - L6 (ADR 0031, charters, auto-hospedagem, e2e da recusa em rotina e relatório): desenho aprovado pelo Chefe em 2026-12-25; o e2e falhou com a ligação do registro retirada.
+- L4 entrou pelo #463 e L6 pelo #471 (2026-12-25).
+- Correção: carga recusada pela guarda de endereços não marca a conversa (2026-12-25, #623).

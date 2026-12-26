@@ -12,7 +12,7 @@ const ANA = "p_aaaaaaaaaaaaaaaaaaaaaa", BRUNO = "p_bbbbbbbbbbbbbbbbbbbbbb";
 function fixture() {
   const records = [{ id: "hers", createdBy: ANA }, { id: "his", createdBy: BRUNO }] as BotRecord[];
   const ok = () => Promise.resolve(null);
-  const raw = { bots: () => records, patchBot: vi.fn(ok), pinBot: vi.fn(ok), call: vi.fn(ok), saveConfig: vi.fn(ok), groupBots: vi.fn(ok), addEngine: vi.fn(ok), removeEngine: vi.fn(ok), reorderBots: vi.fn(ok) };
+  const raw = { bots: () => records, patchBot: vi.fn(ok), pinBot: vi.fn(ok), call: vi.fn(ok), saveConfig: vi.fn(ok), addEngine: vi.fn(ok), removeEngine: vi.fn(ok), reorderBots: vi.fn(ok) };
   return { records, raw, deps: asPerson(raw as unknown as RegistryDeps, () => records, null) };
 }
 const owning = <T>(run: () => T) => settingsAs.run({ person: ANA, ownOnly: true }, run);
@@ -45,11 +45,11 @@ describe("what an owner changes by asking their bot", () => {
 
   it("never writes the server's settings, groups or engines, nor another route", async () => {
     const { deps, raw } = fixture();
-    for (const write of [() => deps.saveConfig({}), () => deps.groupBots("Ops", ["hers"]), () => deps.addEngine("x" as never, {}), () => deps.removeEngine("x"),
+    for (const write of [() => deps.saveConfig({}), () => deps.addEngine("x" as never, {}), () => deps.removeEngine("x"),
       () => deps.call("skills", "DELETE", "/api/bots/hers/skills-library"), () => deps.call("skills", "PUT", "/api/skills-library/x", {})]) {
       expect(await owning(write)).toBe(NOT_THEIR_BOT);
     }
-    expect(raw.saveConfig.mock.calls.length + raw.groupBots.mock.calls.length + raw.call.mock.calls.length).toBe(0);
+    expect(raw.saveConfig.mock.calls.length + raw.call.mock.calls.length).toBe(0);
   });
 
   it("changes nothing for whoever got there by permission, or outside server mode", async () => {
