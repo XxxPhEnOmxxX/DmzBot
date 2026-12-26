@@ -16,7 +16,6 @@ function baseFacts(overrides: Partial<OverviewFacts> = {}): OverviewFacts {
       autoApprove: false,
       composio: undefined,
       browser: undefined,
-      chiefOfStaff: undefined,
     },
     routines: [],
     runs: [],

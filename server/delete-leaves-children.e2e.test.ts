@@ -24,13 +24,9 @@ it("deleting a conversation leaves the pinned, running and ordinary conversation
   };
   const gate = join(session.info.dataDir, "sent-work-ready");
   try {
-    // Server mode seeds an ownerless Chief in charge of every department; the Chiefs under test are these.
-    const starter = (await api("/api/bots")).bots.find((candidate: any) => candidate.name === "Fixture Starter");
-    await api(`/api/bots/${starter.id}`, { chiefOfStaff: false }, "PATCH");
     const chief = (await api("/api/bots", { name: "Clive", section: "Leadership" })).bot;
     const lead = (await api("/api/bots", { name: "Engineering lead", section: "Engineering" })).bot;
     const reviewer = (await api("/api/bots", { name: "Reviewer", section: "Engineering" })).bot;
-    await api(`/api/bots/${chief.id}`, { chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true }, "PATCH");
     writeFileSync(join(session.info.dataDir, "room-plan.json"), JSON.stringify({
       [chief.id]: { steps: [{ arguments: { bot_ids: [lead.id], message: "Own the release and send final QA to Reviewer.", thread: "new", reply: "none" } }], reply: "Release sent" },
       [lead.id]: { steps: [{ arguments: { bot_ids: [reviewer.id], message: "Own final release QA.", thread: "new", reply: "none" } }], reply: "QA sent onward" },

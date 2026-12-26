@@ -93,7 +93,7 @@ describe("a team template imported", () => {
     expect(made).toMatchObject({ parentId: null, defaultLevel: "chat", label: "" });
     const me = (await ok(owner, "GET", "/api/identity/me")).person as { id: string };
     expect((made.people as Json[]).map((one) => [one.id ?? one.personId, one.role])).toEqual([[me.id, "responsible"]]);
-    expect((added.bots as Json[]).map((bot) => [bot.section ?? "", bot.chiefOfStaff ?? false])).toEqual([["", false], ["", false]]);
+    expect((added.bots as Json[]).map((bot) => bot.section ?? "")).toEqual(["", ""]);
     const placed = ((await ok(owner, "GET", "/api/org")) as { movable: Json[] }).movable.filter((bot) => bot.unitId === made.id).map((bot) => bot.id);
     expect(placed.sort()).toEqual((added.bots as Json[]).map((bot) => bot.id).sort());
     expect((await ok(owner, "GET", `/api/org/units/${made.id}/context`)).text).toBe("");
@@ -131,7 +131,6 @@ describe("a team template imported", () => {
     const bare = (await org()).units.find((unit) => unit.name === plain.group)!;
     expect((await ok(owner, "GET", `/api/org/units/${bare.id}/context`)).text).toBe("");
     expect(await coordinatorOf(bare.id as string)).toBeFalsy();
-    expect((plain.bots as Json[]).some((bot) => bot.chiefOfStaff)).toBe(false);
 
     const agreed = await ok(owner, "POST", "/api/share/import", { files: briefed(), brief: shown.brief, leader: shown.leader.key });
     expect(agreed).toMatchObject({ brief: true });
@@ -167,7 +166,7 @@ describe("a team template imported", () => {
     expect(await names()).toEqual(before);
     expect(added).toMatchObject({ loose: true, brief: false });
     expect(added.group).toBeUndefined();
-    expect((added.bots as Json[]).map((bot) => [bot.section ?? "", bot.chiefOfStaff ?? false])).toEqual([["", false], ["", false]]);
+    expect((added.bots as Json[]).map((bot) => bot.section ?? "")).toEqual(["", ""]);
     const grouped = ((await ok(owner, "GET", "/api/org")) as { movable: Json[] }).movable.filter((bot) => bot.unitId).map((bot) => bot.id);
     expect((added.bots as Json[]).some((bot) => grouped.includes(bot.id as string))).toBe(false);
   }, 60_000);

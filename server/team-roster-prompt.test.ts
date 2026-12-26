@@ -22,7 +22,7 @@ describe("who is on the team and the engine process a conversation keeps", () =>
   });
 
   it("a Chief's rules do not change when a bot joins; only the roster does", () => {
-    const chief = bot("chief", { chiefOfStaff: true });
+    const chief = bot("chief", { defaultBot: {} });
     const before = chiefOfStaffPrompt("chief", [chief, ...team], true);
     const after = chiefOfStaffPrompt("chief", [chief, ...grown], true);
     expect(after.rules).toBe(before.rules);
