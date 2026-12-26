@@ -1142,7 +1142,7 @@ describe("agents-proxy MCP surface", () => {
       role: "Product designer",
       instructions: "Design and review the user experience.",
     });
-    expect(res.result.content[0].text).toContain("Created @Pixel in Work");
+    expect(res.result.content[0].text).toContain("Created @Pixel");
     expect(lastCreateBody).toEqual({
       fromBotId: "bot-asker",
       fromThreadId: "thread-asker-routine",
@@ -1159,7 +1159,7 @@ describe("agents-proxy MCP surface", () => {
     try {
       const res = await callTool("create_bot", { name: "Pixel", role: "Product designer", instructions: "Design." });
       const text = res.result.content[0].text;
-      expect(text).toContain("Created @Pixel in Work");
+      expect(text).toContain("Created @Pixel");
       expect(text).toContain("@Pixel has no cloud computer yet");
       expect(text).toContain("tell the person");
     } finally {
@@ -1182,7 +1182,7 @@ describe("agents-proxy MCP surface", () => {
       member_bot_ids: ["bot-1", "bot-2"],
       bulletin: "Ship fast.",
     });
-    expect(resCreate.result.content[0].text).toContain("Created room “Dev Team” in section “Work”");
+    expect(resCreate.result.content[0].text).toContain("Created room “Dev Team”");
     expect(lastCreateRoomBody).toEqual({
       fromBotId: "bot-asker",
       fromThreadId: "thread-asker-routine",

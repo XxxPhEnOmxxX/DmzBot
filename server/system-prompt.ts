@@ -60,7 +60,7 @@ export function teamAvailabilityPart(team: readonly RosterMember[]): PromptPart 
   return { id: "availability", label: "Team availability", text: teammateAvailabilityPrompt(team) };
 }
 
-/** Follows the "coordination" part, whose rules say how to read it. `directory` (departmentDirectoryPrompt) goes with the
+/** Follows the "coordination" part, whose rules say how to read it. `directory` (groupDirectoryPrompt) goes with the
  * roster: it too changes with the team's bots, so it stays out of the process key the same way. */
 export function teamRosterPart(roster: string, directory = ""): PromptPart {
   return { id: ROSTER_SECTION, label: "Team roster", text: directory + (roster ? `\n${roster}` : "") };

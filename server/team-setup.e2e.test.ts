@@ -57,7 +57,7 @@ it("Clive sets up multi-provider teams at Ask with no card, keeps existing threa
       await expect.poll(async () => !(await state()).find((bot: any) => bot.id === chief.id).busy, { timeout: 20_000 }).toBe(true);
     };
     const build = (name: string, team: string, modelSelection: unknown) => ({ action: "create", key: name, fields: {
-      name, title: `${team} specialist`, soul: `Own ${team.toLowerCase()} work. Return evidence and state uncertainty.`, section: "Operations", modelSelection,
+      name, title: `${team} specialist`, soul: `Own ${team.toLowerCase()} work. Return evidence and state uncertainty.`, modelSelection,
     } });
     const plan = { reason: "Set up Research, Engineering and Growth specialists as requested", operations: [
       build("Mira", "Research", selection(claude)), build("Patch", "Engineering", selection(codex)), build("Quill", "Growth", selection(claude)),
