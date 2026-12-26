@@ -46,7 +46,7 @@ import { permissionRefusal, trustRefusal, mayMoveCustom } from "../identity/trus
 import { FISH_AGENT_ID } from "../live-fish.ts"; import { defaultBotPatchRefusal, ownsDefaultBot } from "../default-bot.ts";
 import type { SessionDirectory } from "../identity/session-record.ts";
 import { parseConnectorTools } from "../connector-tools.ts";
-import { sectionKey, type BotRecord, type GroupRecord, type Store, type TaskRecord } from "../store.ts";
+import { type BotRecord, type GroupRecord, type Store, type TaskRecord } from "../store.ts";
 import * as vps from "../vps-computer.ts";
 import { vpsSshAliasForBot } from "../vps-hosts.ts";
 import { refusalBody, userError } from "../user-errors.ts";
@@ -93,8 +93,6 @@ export interface BotPatchRouteDeps {
   personMarkThread?(auth: RequestAuth, threadId: string, unread: boolean): boolean;
   /** The conversation this session sees the bot on (on a Team Cloud never someone else's private chat). */
   shownThread?(auth: RequestAuth, bot: BotRecord): string;
-  /** The Chief of Staff of a scope changed: these bots' flags did. */
-  chiefChanged?(changed: readonly BotRecord[]): void;
   /** The bots of the turns now running, each with the grants its turn reads. */
   turnBots?: { values(): Iterable<BotRecord> };
   vpsServerSwitched?(bot: BotRecord): void;
@@ -297,7 +295,6 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         Object.assign(patch, choice);
       }
       if (section !== undefined) patch.section = section ?? undefined;
-      if (body.chiefOfStaff === false) patch.chiefOfStaff = false;
       if (body.fallback !== undefined) {
         if (!Array.isArray(body.fallback) || body.fallback.length > 5) {
           return json(res, 400, { error: "fallback must be a list of up to five { instanceId, model } entries" });
@@ -515,9 +512,6 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
           });
         }
       }
-      if (body.chiefOfStaff !== undefined && typeof body.chiefOfStaff !== "boolean") {
-        return json(res, 400, { error: "chiefOfStaff must be true or false" });
-      }
       if (body.cloudBackend !== undefined) {
         const backendError = cloudBackendChangeError(Boolean(existingBot?.busy), activeVpsThreads.has(m[1]));
         if (backendError) return json(res, 409, { error: backendError });
@@ -569,9 +563,6 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         const checked = validateBotCwd(body.cwd);
         if (!checked.ok) return json(res, 400, { error: checked.error });
         patch.cwd = checked.cwd ?? undefined;
-      }
-      if (body.hidden === true && existingBot?.chiefOfStaff && body.chiefOfStaff !== false) {
-        return json(res, 400, { error: "this bot is still a lead: take that role off it before hiding it" });
       }
       // Type-checked, not copied: a string alwaysAllow would answer .includes() with substring matches.
       if (body.autoApprove !== undefined) {
@@ -642,24 +633,6 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
           return json(res, 400, { error: "Every thread's provider must support this approval level" });
         }
       }
-      if (body.managedSections !== undefined) {
-        const parsed = z.array(z.string().trim().max(60)).max(100).safeParse(body.managedSections);
-        if (!parsed.success) return json(res, 400, { error: "managedSections must be a list of up to 100 department names (60 characters each)" });
-        const sections = [...new Set(parsed.data)];
-        const newSections = sections.filter(section => !(existingBot?.managedSections ?? []).includes(section));
-        if (newSections.some(section => section !== "" && !store.sections.includes(section))) {
-          return json(res, 400, userError("serverError.department.createFirst"));
-        }
-        if (sections.length && !(body.chiefOfStaff === true || (existingBot?.chiefOfStaff && body.chiefOfStaff !== false))) {
-          return json(res, 400, userError("serverError.department.chiefResponsibility"));
-        }
-        if (newSections.length && body.acknowledgePeerScope !== true) {
-          return json(res, 400, userError("serverError.department.confirmResponsibility"));
-        }
-        patch.managedSections = sections;
-      }
-      // Losing the role revokes its grants: no dormant authority returns if it is elected again.
-      if (body.chiefOfStaff === false) patch.managedSections = [];
       // "everyone" (default), "admins" or { people: [...] }; members' PATCHes never get here.
       if (Object.hasOwn(body, "visibility")) {
         const shared = store.bot(m[1]);
@@ -683,11 +656,6 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         }
         patch.alwaysAllow = alwaysAllow;
       }
-      const chiefMovedSections =
-        Boolean(existingBot?.chiefOfStaff) &&
-        body.chiefOfStaff !== false &&
-        section !== undefined &&
-        sectionKey(existingBot?.section) !== sectionKey(section);
       let bot: BotRecord | null;
       const freshBrowserBot = store.bot(m[1]);
       if (memoryModel && freshBrowserBot) {
@@ -774,12 +742,6 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         settleBrowserChange(bot, { browserProfile: beforeBrowserProfile, browser: beforeBrowserEnabled }, { closeForBot: (id) => browserLive.closeForBot(id), forgetTemporaryBrowser });
         notifyVpsSwitch(bot);
       }
-      const chiefChanges =
-        body.chiefOfStaff === true || chiefMovedSections
-          ? store.setChiefOfStaff(bot.id)
-          : [];
-      if (chiefChanges === null) return json(res, 404, { error: "no such bot" });
-      if (chiefChanges.length) deps.chiefChanged?.(chiefChanges);
       if (beforeProfile) {
         const now = store.bot(bot.id)!;
         recordProfileChange(bot.id, "user", "api", beforeProfile, profileSnapshot(now));

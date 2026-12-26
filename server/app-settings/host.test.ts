@@ -942,15 +942,6 @@ describe("bulk bot settings (botIds)", () => {
     expect(await fx.undo()).toMatchObject({ claimed: true, state: "invalid", error: UNDO_STALE, stale: true });
   });
 
-  it("preserves chiefOfStaff demotion notice in bulk archive card after in-place patchBot mutation", async () => {
-    const fx = fixture();
-    (fx.bots[1] as { chiefOfStaff?: boolean }).chiefOfStaff = true;
-    fx.bots.push({ id: "plum", name: "Plum", color: "coral", threadId: "t-plum", approvalMode: "ask", modelSelection: { instanceId: "claude", model: "sonnet" } } as unknown as BotRecord);
-    const archived = await fx.set("bots.archived", JSON.stringify({ botIds: ["clive", "plum"], archived: true }));
-    expect(archived.status).toBe(200);
-    expect(fx.cards()[0]!.card.subtitle).toBe("Archive 2 bots (Clive, Plum): they leave the sidebar and keep their chats; Clive stops being Chief of Staff");
-  });
-
   it("releases the write reservation when all batch patchBot calls refuse", async () => {
     const fx = fixture({ patchRefusal: "busy" });
     for (let i = 0; i < WRITE_BUDGET + 2; i += 1) {

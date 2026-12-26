@@ -25,7 +25,8 @@ const { checkConfirmed, intoGroup } = await import("./routes/share.ts");
 const { groupDirectoryPrompt } = await import("./section-context.ts");
 const { membersOf } = await import("./event-channels/groups.ts");
 const { createUnitRooms } = await import("./unit-rooms.ts");
-const { coordinates } = await import("./unit-chief.ts");
+const { coordinates, holdsTeamTools } = await import("./unit-chief.ts");
+const { chiefLevel } = await import("./chief-level.ts");
 const { createUnitWall, unitWall } = await import("./unit-wall.ts");
 const { canReach, setUnitWall } = await import("./peer-roster.ts");
 type BotRecord = import("./store.ts").BotRecord;
@@ -142,7 +143,12 @@ describe("what a group gives its bots (F9, item by item)", () => {
   it("chief: the group's coordinator leads its bots, and no other group's", () => {
     expect([clerk, buyer, loose].map((one) => coordinates(lead, one))).toEqual([true, false, false]);
   });
-  it.todo("chief: nothing else names one, on a bot or on the server (R6c)");
+  it("chief: nothing else names one, on a bot or on the server", () => {
+    // A bot still carrying the old fields has no say: only its group's coordinator and the DmzBot look after a team.
+    const old = { ...loose, chiefOfStaff: true, managedSections: ["South"] };
+    expect([chiefLevel(old as never), holdsTeamTools(old as never), coordinates(old, clerk)]).toEqual([false, false, false]);
+    expect([holdsTeamTools(lead), chiefLevel({ defaultBot: {} } as never)]).toEqual([true, true]);
+  });
 
   it("coordination: bots of one group reach each other; across groups only as the reach setting allows", () => {
     const rule = (reach: "open" | "closed") => ({ reach: () => reach, units: () => units, coordinators: () => coordinators });
