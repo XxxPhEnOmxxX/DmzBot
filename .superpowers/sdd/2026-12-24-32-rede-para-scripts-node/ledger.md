@@ -12,3 +12,5 @@ A mudança segue `em andamento` até a prova por motor.
 ## Verificação do código
 
 Do #440, na branch juntada: os arquivos de teste tocados e as guardas de junção passam; typecheck 0; lint 0. A sessão autora relata 15 testes de caixa que já falhavam nesta VM com o código anterior e seguem iguais. Não rodados a suíte inteira, o gate completo, motor real nem outras versões do Node.
+
+Tentativa em 2026-12-26, no funcional, com a caixa ligada: o turno em Claude foi recusado antes de o motor partir, porque o login por assinatura está em arquivo e a caixa não recebe arquivo de login. A prova de Claude continua **não provada**; nenhum turno chegou ao modelo.
