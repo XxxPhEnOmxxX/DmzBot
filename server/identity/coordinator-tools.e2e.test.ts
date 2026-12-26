@@ -89,9 +89,8 @@ describe("creating bots and rooms", () => {
     expect(elsewhere.status, JSON.stringify(elsewhere.body)).toBe(403);
     const room = await asLead("/api/internal/create-room", { name: "Sales hall", memberIds: [clerk.id] });
     ok(room);
-    const section = ((await server.answer("GET", "/api/bots", owner)).body.bots as Array<{ id: string; section?: string }>).find((one) => one.id === lead.id)!.section ?? "";
-    ok(await asLead("/api/internal/team-setup-requests", { plan: { reason: "A second pair of hands", newTeams: [], operations: [{ action: "create", key: "scribe",
-      fields: { name: "Scribe", title: "Clerk", soul: "Write the ledger.", section, modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } } }] } }));
+    ok(await asLead("/api/internal/team-setup-requests", { plan: { reason: "A second pair of hands", operations: [{ action: "create", key: "scribe",
+      fields: { name: "Scribe", title: "Clerk", soul: "Write the ledger.", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } } }] } }));
     await vi.waitFor(async () => expect((await listed()).find((one) => one.name === "Scribe")?.unitId).toBe(sales), { timeout: 30_000, interval: 500 });
     const wide = await asLead("/api/internal/create-room", { name: "Both", memberIds: [outsider.id] });
     expect(wide.status, JSON.stringify(wide.body)).toBe(403);
@@ -144,7 +143,7 @@ describe("looking after another bot", () => {
     expect(catalog.body, JSON.stringify(catalog.body).slice(0, 300)).toHaveProperty("bots");
     expect((catalog.body.bots as Array<{ id: string }>).map((one) => one.id).sort()).toEqual(expect.arrayContaining([lead.id, clerk.id].sort()));
     expect((catalog.body.bots as Array<{ id: string }>).some((one) => one.id === outsider.id)).toBe(false);
-    expect(catalog.body.teams).toEqual([]);
+    expect(catalog.body).not.toHaveProperty("teams");
     await stop(lead);
     const asClerk = await turnOf(clerk, "CLERK-LISTS the team");
     // The person manages groups, so any of their bots reads those; the team's bots and models stay with who looks after it.
