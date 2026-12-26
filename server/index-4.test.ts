@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
-import { api, BASE, boatRouteCalls, boatStubPort, claudePrompts, COMPUTER_WAIT_CEILING_MS, deferredGate, departmentBots, drainSharedServer, events, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, fx, managedBoatCreatedIds, managedBoatDeleteConfirmations, managedBoatNameForFixture, managedBoatRejectedTokens, mintTestCapability, ownerAsks, readJsonFileWhenReady, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
+import { api, BASE, boatRouteCalls, boatStubPort, claudePrompts, COMPUTER_WAIT_CEILING_MS, deferredGate, drainSharedServer, events, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, fx, managedBoatCreatedIds, managedBoatDeleteConfirmations, managedBoatNameForFixture, managedBoatRejectedTokens, mintTestCapability, ownerAsks, readJsonFileWhenReady, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
 import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 

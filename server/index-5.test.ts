@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:f
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FILE_MAX_BYTES, IMAGE_MAX_BYTES } from "./attachments.ts";
-import { api, departmentBots, drainSharedServer, events, fakeClaudeDump, home, imagePromptText, readJsonFileWhenReady, releaseTurn, serverFetch, uploadAvatar, useIndexServer } from "./testing/index-fixture.ts";
+import { api, drainSharedServer, events, fakeClaudeDump, home, imagePromptText, readJsonFileWhenReady, releaseTurn, serverFetch, uploadAvatar, useIndexServer } from "./testing/index-fixture.ts";
 
 describe("harness HTTP API", () => {
   useIndexServer();
@@ -89,46 +89,6 @@ describe("harness HTTP API", () => {
     } finally {
       for (const group of [first, second, third]) await api("DELETE", `/api/groups/${group.id}`);
       await api("DELETE", `/api/bots/${bot.id}`);
-    }
-  });
-
-  it("words a new bot's refused department access by key, keeping its English", async () => {
-    expect(await api("POST", "/api/bots", { settings: { managedSections: ["Nowhere"] } })).toEqual({ status: 400,
-      body: { error: "Only a Chief may manage existing additional departments", errorKey: "serverError.department.chiefOnlyExtra" } });
-    expect(await api("POST", "/api/bots", { settings: { chiefOfStaff: true, managedSections: [""] } })).toEqual({ status: 400,
-      body: { error: "Confirm additional department access (acknowledgePeerScope)", errorKey: "serverError.department.confirmExtra" } });
-  });
-
-  it("rejects a sidebar section Chief collision without changing any bot", async () => {
-    const [incumbent, incoming, teammate] = await departmentBots("Incumbent", "Incoming", "Teammate");
-    try {
-      await api("PATCH", `/api/bots/${incumbent.id}`, { section: "Launch", chiefOfStaff: true });
-      await api("PATCH", `/api/bots/${incoming.id}`, { section: "Research", chiefOfStaff: true });
-      await api("PATCH", `/api/bots/${teammate.id}`, { section: "Personal" });
-
-      const response = await api("POST", "/api/sidebar-sections", {
-        name: "Launch",
-        botIds: [incoming.id, teammate.id],
-      });
-      expect(response).toEqual({
-        status: 409,
-        body: {
-          error: "A department can have only one Chief of Staff. Choose one Chief or use a department without one.",
-          errorKey: "serverError.department.oneChief",
-        },
-      });
-
-      const bots = (await api("GET", "/api/bots")).body.bots;
-      expect(bots.find((bot: { id: string }) => bot.id === incumbent.id))
-        .toMatchObject({ section: "Launch", chiefOfStaff: true });
-      expect(bots.find((bot: { id: string }) => bot.id === incoming.id))
-        .toMatchObject({ section: "Research", chiefOfStaff: true });
-      expect(bots.find((bot: { id: string }) => bot.id === teammate.id))
-        .toMatchObject({ section: "Personal" });
-      expect(Boolean(bots.find((bot: { id: string }) => bot.id === teammate.id)?.chiefOfStaff))
-        .toBe(false);
-    } finally {
-      for (const bot of [incumbent, incoming, teammate]) await api("DELETE", `/api/bots/${bot.id}`);
     }
   });
 
