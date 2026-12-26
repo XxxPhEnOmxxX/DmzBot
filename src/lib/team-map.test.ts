@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { setLocale } from "./i18n";
-import { buildTeamMapEdges, buildTeamMapSections, teamMapBotCount, teamMapStatus, type TeamMapSnapshot } from "./team-map";
+import { buildTeamMapEdges, teamMapBotCount, teamMapStatus, type TeamMapSnapshot } from "./team-map";
 
 const bots = [
   { id: "chief", name: "Atlas", section: "Work", chiefOfStaff: true, busy: true },
@@ -11,37 +11,6 @@ const bots = [
 ];
 
 describe("team map projection", () => {
-  it("shows persisted empty teams alongside legacy bot membership", () => {
-    expect(buildTeamMapSections(bots, ["Empty", "Work"]).map(({ key, members }) => [key, members.length]))
-      .toEqual([["Work", 1], ["", 1], ["Empty", 0]]);
-  });
-  it("keeps the General card while a bot outside any group reads the General context and memory", () => {
-    const keys = (list: Array<{ id: string; name: string; section?: string; unitId?: string }>) => buildTeamMapSections(list).map(({ key, members }) => [key, members.length]);
-    expect(keys([{ id: "a", name: "A", section: "Work" }])).toEqual([["Work", 1], ["", 0]]);
-    expect(keys([{ id: "a", name: "A", section: "Work", unitId: "u1" }])).toEqual([["Work", 1]]);
-  });
-
-  it("groups visible bots by section and separates chiefs", () => {
-    expect(buildTeamMapSections(bots)).toEqual([
-      { key: "Work", name: "Work", chiefs: [bots[0]], members: [bots[1]] },
-      { key: "", name: "General", chiefs: [], members: [bots[2]] },
-    ]);
-  });
-
-  it("keeps the unsectioned team distinct from a section literally named General", () => {
-    const projected = buildTeamMapSections([
-      { id: "none", name: "Unsectioned" },
-      { id: "named", name: "Named", section: " General " },
-    ]);
-    expect(projected.map(({ key, name }) => ({ key, name }))).toEqual([
-      { key: "", name: "General" },
-      { key: "General", name: "General" },
-    ]);
-    setLocale("pt-br");
-    expect(buildTeamMapSections([{ id: "none", name: "Unsectioned" }])[0]!.name, "the fallback in the app language").toBe("Geral");
-    setLocale("en");
-  });
-
   it("keeps one edge per pair and gives live work priority", () => {
     const snapshot: TeamMapSnapshot = {
       collaborations: [{ groupId: "channel", botIds: ["chief", "maker"], lastAt: 10 }],

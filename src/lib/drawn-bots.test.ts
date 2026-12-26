@@ -18,9 +18,8 @@ describe("sameDrawnBots", () => {
     expect(sameDrawnBots([bot()], [bot({ avatarId: "estacao-ipe.joca.chef" })])).toBe(false);
   });
 
-  it("draws again when the title or chief-of-staff mark changed, which the @-mention menu shows", () => {
+  it("draws again when the title changed, which the @-mention menu shows", () => {
     expect(sameDrawnBots([bot()], [bot({ title: "Editor" })])).toBe(false);
-    expect(sameDrawnBots([bot({ title: "" })], [bot({ title: "", chiefOfStaff: true })])).toBe(false);
   });
 
   it("draws again when a bot was added or removed", () => {

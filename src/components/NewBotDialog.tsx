@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Plus, Trash2, X } from "lucide-react";
 import { api, BotEditorStore, useStore, type Bot, type InstanceInfo, type ModelSelection } from "@/state/store";
-import { sameFields, useStoreSelector } from "@/state/store-select";
 import { BotCreationDraft, EMPTY_BOT_DEFAULTS } from "@/lib/bot-creation-draft";
 import { createConfiguredBot, savedBotDefaults } from "@/lib/create-configured-bot";
 import { BOT_ROLES, roleProfilePatch } from "@/lib/bot-roles";
@@ -216,23 +215,11 @@ export function CheckerModelLine({ bot, other, start, instances }: { bot: Bot; o
 
 function DraftSection({ active, draft, defaultsMode, canCustomize }: { active: Section; draft: BotCreationDraft; defaultsMode: boolean; canCustomize: boolean }) {
   const bot = draft.bot;
-  const { sections, bots } = useStoreSelector(
-    (s) => ({ sections: s.sections, bots: s.bots }),
-    sameFields,
-  );
   const derived = useBotSettingsDerived(bot);
   if (active === "Identity") return <div className="space-y-4">
     {canCustomize && <StartingRole draft={draft} defaultsMode={defaultsMode} />}
     <IdentitySection bot={bot} patch={derived.patch}
       namePlaceholder={defaultsMode ? t("newBot.randomName") : undefined} />
-    {canCustomize && <label className="block text-[13px] text-ink-secondary">{t("newBot.team")}
-      <Select size="lg" className="mt-1.5 w-full" value={bot.section ?? ""} onChange={event => {
-        const nextSection = event.target.value;
-        draft.patch({ section: nextSection });
-      }}>
-        <option value="">{t("team.noDepartment")}</option>{[...new Set([...(sections ?? []), ...bots.map(bot => bot.section ?? "")])].filter(Boolean).map(name => <option key={name}>{name}</option>)}
-      </Select>
-    </label>}
   </div>;
   if (active === "Soul") return <SoulSection bot={bot} patch={derived.patch} />;
   if (active === "Skills") return <SkillsSection bot={bot} />;
