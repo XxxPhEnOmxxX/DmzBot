@@ -54,7 +54,7 @@ async function server(env: NodeJS.ProcessEnv = {}) {
   await api("PATCH", "/api/instances/claude", { cli: wrapper });
   // Chief first makes the starter its team's Chief, which answers a teammate's failed run with a Problems to look at turn of
   // its own on the same engine. Stepped down, what these runs tell the owner is theirs alone.
-  const starter = (await api("GET", "/api/bots")).bots.find((candidate: any) => candidate.chiefOfStaff);
+  const starter = (await api("GET", "/api/bots")).bots.find((candidate: any) => candidate.defaultBot);
   await api("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false });
   const bot = (await runControlDmz(["new-bot", "--name", "Inbox bot"], { env: fixture!.auth!.env }) as any).bot;
   events = await openSse(`${url}/api/events`, {}, { as: fixture!.auth! });

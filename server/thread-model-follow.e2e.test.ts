@@ -71,8 +71,8 @@ async function withEngines(check: (fixture: Fixture) => Promise<void>) {
     await restart({});
     // Chief first makes the starter its team's Chief, which answers a teammate's failed run with a Problems to look at turn
     // of its own on Claude, whose prompts these tests count. Stepped down, only the threads under test run.
-    const { bots } = await api("GET", "/api/bots") as { bots: Array<{ id: string; chiefOfStaff?: boolean }> };
-    const starter = bots.find((bot) => bot.chiefOfStaff)!;
+    const { bots } = await api("GET", "/api/bots") as { bots: Array<{ id: string; defaultBot?: object }> };
+    const starter = bots.find((bot) => bot.defaultBot)!;
     await api("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false });
     await check({ api, control, restart, prompts: (instance) => lines(promptFile(instance)) });
   } finally {

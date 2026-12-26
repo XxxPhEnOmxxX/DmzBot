@@ -165,7 +165,12 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       },
       stage: (botId, unitId) => void (guardMove(botId, unitId), staged.set(botId, unitId)),
       unstage: () => staged.clear(),
-      place: (_person, botId, at) => void place(botId, at),
+      place: (person, botId, at) => {
+        const bot = deps.store().bot(botId);
+        const before = bot && { unitId: bot.unitId ?? null, subgroups: bot.unitSubgroups === true };
+        place(botId, at);
+        if (bot && before && (before.unitId !== at.unitId || before.subgroups !== at.subgroups)) recordByAgent(person, bot, before, at);
+      },
     },
     language: deps.language,
     store: {
@@ -223,6 +228,10 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     const label = deps.identity.people.byKey(personKey(auth.session))?.name ?? "";
     appendAdminAction(deps.dataDir, { ...row, actor: { kind: "session", sessionId: auth.session.id, label } });
   };
+  /** The screen's Activity row for a change of group a bot made for this person, who holds no session here. */
+  const recordByAgent = (person: string, bot: { id: string; name: string }, before: { unitId: string | null; subgroups: boolean }, after: { unitId: string | null; subgroups: boolean }) =>
+    appendAdminAction(deps.dataDir, { category: "visibility", action: "unit.update", target: { kind: "bot", id: bot.id, name: bot.name }, before, after,
+      actor: { kind: "session", sessionId: "", userId: person, label: deps.identity.people.byKey(person)?.name ?? "" } });
   /** A new bot made straight into a group: who may, what it starts with, and the trail a move leaves. */
   const newBot: NewBotUnit = {
     refusal(auth, unitId) {
@@ -264,6 +273,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     },
     groupPlaced({ unitId, by }: TeamSetupGroup, bot: { id: string; name: string }) {
       host.moveBot(by[0]!, bot, unitId, null);
+      recordByAgent(by[0]!, bot, { unitId: null, subgroups: false }, { unitId, subgroups: false });
       told();
     },
     /** For a create-bot call: where the bot goes, null when it goes in no group. A coordinator that is no Chief
