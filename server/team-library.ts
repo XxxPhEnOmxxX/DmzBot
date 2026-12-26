@@ -240,7 +240,7 @@ export async function fetchLibraryTeam(slug: string, fetcher: Fetcher = fetch, s
   return fetchShareable(`${source.rawRoot}/${entry.package ?? entry.manifest}`, fetcher);
 }
 
-const MAX_CHIEF_TEAMS = 30;
+const MAX_LED_TEAMS = 30;
 const MAX_ROLE_TEXT = 280;
 
 export interface LibraryRole { name: string; title: string; does?: string; lead?: true }
@@ -267,7 +267,7 @@ function libraryRoles(team: ParsedShareableTeam): LibraryRole[] {
 export async function libraryTeamRoles(fetcher: Fetcher = fetch, source: TeamLibrarySource | null = TEAM_LIBRARY_SOURCE): Promise<LibraryTeamRoles[]> {
   if (!source) return [];
   const catalog = await fetchTeamCatalog(fetcher, source);
-  return Promise.all(catalog.teams.slice(0, MAX_CHIEF_TEAMS).map(async (entry) => ({
+  return Promise.all(catalog.teams.slice(0, MAX_LED_TEAMS).map(async (entry) => ({
     name: entry.name,
     summary: entry.summary,
     roles: await fetchShareable(`${source.rawRoot}/${entry.package ?? entry.manifest}`, fetcher).then(libraryRoles, () => []),

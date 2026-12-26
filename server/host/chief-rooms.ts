@@ -29,8 +29,8 @@ export function chiefAbsentFrom(room: Pick<GroupRecord, "dm" | "memberIds">, bot
   const [owner] = owners.size === 1 ? owners : [];
   const coordinator = owners.size > 1 ? undefined : commonCoordinator(bots, room.memberIds);
   const lead = coordinator && (!botOwner(coordinator) || botOwner(coordinator) === owner) && !room.memberIds.includes(coordinator.id) ? coordinator : undefined;
-  const chiefHere = bots.some((bot) => !bot.hidden && room.memberIds.includes(bot.id) && chiefLevel(bot));
-  return lead && !chiefHere ? { botId: lead.id, name: lead.name } : undefined;
+  const coordinatorHere = bots.some((bot) => !bot.hidden && room.memberIds.includes(bot.id) && chiefLevel(bot));
+  return lead && !coordinatorHere ? { botId: lead.id, name: lead.name } : undefined;
 }
 
 export function createChiefRooms(deps: ChiefRoomsDeps) {
@@ -72,4 +72,4 @@ export function createChiefRooms(deps: ChiefRoomsDeps) {
   };
 }
 
-export type ChiefRooms = ReturnType<typeof createChiefRooms>;
+export type CoordinatorRooms = ReturnType<typeof createChiefRooms>;

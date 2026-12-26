@@ -32,7 +32,7 @@ export function createDelegatedLevel(deps: DelegatedLevelDeps) {
 
   /** The nearest Chief conversation at or above `from`: its own, or one that handed it the work, however deep. With none,
    * the nearest of a group coordinator whose branch holds `target` and every bot between them (ADR 0033). */
-  function chiefAbove(from: Hop | undefined, target: BotRecord): { chief: BotRecord; threadId: string } | undefined {
+  function leadAbove(from: Hop | undefined, target: BotRecord): { chief: BotRecord; threadId: string } | undefined {
     let hop = from, coordinator: { chief: BotRecord; threadId: string } | undefined;
     const passed = [target];
     for (let steps = 0; hop && steps < MAX_HOPS; steps++) {
@@ -47,14 +47,14 @@ export function createDelegatedLevel(deps: DelegatedLevelDeps) {
 
   /** The level work `from` hands `target` comes down with, or null to keep `own`. */
   function handedDown(from: Hop | undefined, target: BotRecord, own: ApprovalMode) {
-    const above = chiefAbove(from, target);
+    const above = leadAbove(from, target);
     if (!from || !above || from.botId === target.id || above.chief.id === target.id) return null;
-    const chiefMode = deps.sourceLevel(above.chief.id, above.threadId);
+    const leadMode = deps.sourceLevel(above.chief.id, above.threadId);
     const level = delegatedApprovalMode({
-      senderIsChief: true, senderMode: chiefMode, sameBot: from.botId === target.id || above.chief.id === target.id,
+      senderIsChief: true, senderMode: leadMode, sameBot: from.botId === target.id || above.chief.id === target.id,
       recipientMode: own, recipientDriverKind: deps.driverKind(target),
     });
-    return level ? { level, chief: above.chief, chiefMode } : null;
+    return level ? { level, chief: above.chief, leadMode } : null;
   }
 
   /** The teammate's thread switches to the level the work came down with, keeps it, and says so once. A thread this hand-off
@@ -95,7 +95,7 @@ export function createDelegatedLevel(deps: DelegatedLevelDeps) {
     const running = store.projectBotForTask(bot.id, target.threadId) ?? bot;
     const level = target.groupId ? roomTurn(bot, target.threadId, source) : deps.turnLevel(running, true, target.threadId);
     const passed = handedDown(source, bot, "ask");
-    return { level, ...(passed?.level === level ? { chief: passed.chiefMode } : {}), driverKind: deps.driverKind(running) };
+    return { level, ...(passed?.level === level ? { chief: passed.leadMode } : {}), driverKind: deps.driverKind(running) };
   }
 
   return { apply, roomTurn, levelOf };

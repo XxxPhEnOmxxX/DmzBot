@@ -8,7 +8,7 @@ import { AUTO_RETRY_LEAD, RETRY_BLOCKED } from "../incidents.ts";
 import { FROZE_BROWSING } from "../memory-freeze-restart.ts";
 import type { RoutineFailureFacts } from "../routine-recovery.ts";
 import { _queuedCount, cancelSteeredMessage, drainSteeredMessages, queuedSteerSnapshot } from "../steer-queue.ts";
-import { createChiefNotices, failedRequester, MEMORY_RETRY_MS, retriedMessage, MEMORY_RETRY_TEXT, ROOM_RETRY_TEXT, SERVER_MEMORY_RETRY_TEXT, type ChiefNoticeDeps } from "./chief-notices.ts";
+import { createChiefNotices, failedRequester, MEMORY_RETRY_MS, retriedMessage, MEMORY_RETRY_TEXT, ROOM_RETRY_TEXT, SERVER_MEMORY_RETRY_TEXT, type TeamNoticeDeps } from "./chief-notices.ts";
 import { configureUnitAccess } from "../unit-access.ts";
 
 const unit = { parentId: null, defaultLevel: "chat" as const, archived: false, name: "g" };
@@ -18,7 +18,7 @@ beforeAll(() => configureUnitAccess({
 }));
 afterAll(() => configureUnitAccess(null));
 
-function fixture(over: Partial<ChiefNoticeDeps> = {}) {
+function fixture(over: Partial<TeamNoticeDeps> = {}) {
   const bots = [
     { id: "chief", name: "Clive", unitId: "team", threadId: "chief-main", tasks: [] as Array<{ threadId: string; title: string }> },
     { id: "ada", name: "Ada", unitId: "team", threadId: "ada-main", tasks: [{ threadId: "ada-main", title: "Ada" }, { threadId: "ada-job", title: "Invoices" }] },
@@ -251,7 +251,7 @@ describe("DmzBot's one automatic retry of a teammate's failed thread", () => {
 
 describe("a run stopped to free memory", () => {
   const STOPPED = "Ran out of room, so I closed the browser to keep everything else running. (claude exited null before result)";
-  function roomFixture(over: Partial<ChiefNoticeDeps> = {}) {
+  function roomFixture(over: Partial<TeamNoticeDeps> = {}) {
     const waiting: Array<{ run: () => void; ms: number }> = [];
     const continued: Array<{ botId: string; threadId: string; text: string }> = [];
     const told: unknown[] = [];
@@ -387,7 +387,7 @@ describe("a problem in a conversation that runs confined", () => {
 describe("a run the server had no room to start", () => {
   const NO_ROOM = "There is no room to start another program (EAGAIN), so this task could not run. Nothing was sent to the AI. It starts again by itself when there is room.";
 
-  function shortFixture(over: Partial<ChiefNoticeDeps> = {}) {
+  function shortFixture(over: Partial<TeamNoticeDeps> = {}) {
     const waiting: Array<{ run: () => void; ms: number }> = [];
     const continued: Array<{ botId: string; threadId: string; text: string }> = [];
     const told: unknown[] = [];

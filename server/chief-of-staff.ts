@@ -3,7 +3,7 @@ import { botOwner, nameFromEmail } from "../shared/bot-owner.ts";
 import { canManage, hasAuthority, peerName, renderRoster, reachablePeers, type RosterMember, type TeamPrompt } from "./peer-roster.ts"; import { manages } from "./unit-chief.ts";
 import type { TaskRecord } from "./store.ts";
 
-export type ChiefTeamMember = RosterMember;
+export type TeamRosterMember = RosterMember;
 
 /** A thread one teammate opened on another: a Chief or a group's coordinator may fold it when it manages both. */
 export function chiefTidies(
@@ -30,9 +30,9 @@ export function chiefOfStaffSystemPrompt(...args: Parameters<typeof chiefOfStaff
 
 export function chiefOfStaffPrompt(
   chiefId: string,
-  bots: ChiefTeamMember[],
+  bots: TeamRosterMember[],
   canDelegate: boolean,
-  also?: (bot: ChiefTeamMember) => boolean,
+  also?: (bot: TeamRosterMember) => boolean,
 ): TeamPrompt {
   const chief = bots.find((bot) => bot.id === chiefId);
   const owner = chief ? botOwner(chief) : null;

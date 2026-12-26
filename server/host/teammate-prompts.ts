@@ -20,8 +20,8 @@ export interface TeammatePromptDeps {
   fullAccess(botId: string, threadId: string): boolean;
   /** The work in this thread was started by an outside event. */
   startedOutside(threadId: string): boolean;
-  /** Whether the person the turn in `chiefThreadId` acts for is the one a question in `threadId` of `botId` waits on. */
-  asksActingPerson(chiefThreadId: string): (threadId: string, botId: string) => boolean;
+  /** Whether the person the turn in `leadThreadId` acts for is the one a question in `threadId` of `botId` waits on. */
+  asksActingPerson(leadThreadId: string): (threadId: string, botId: string) => boolean;
   confined(threadId: string): boolean;
   readableFrom(threadId: string): (other: string) => boolean;
   waitingForPerson(chief: BotRecord, teammates: readonly BotRecord[], readable: (threadId: string, botId: string) => boolean): WaitingQuestion[];
@@ -50,8 +50,8 @@ export function createAsksActingPerson(deps: {
   requester(threadId: string, generation?: string): string | null;
   askedPerson(botId: string, threadId: string): string | null;
 }) {
-  return (chiefThreadId: string, generation?: string): ((threadId: string, botId: string) => boolean) => {
-    const person = deps.requester(chiefThreadId, generation);
+  return (leadThreadId: string, generation?: string): ((threadId: string, botId: string) => boolean) => {
+    const person = deps.requester(leadThreadId, generation);
     return (threadId, botId) => person !== null && deps.askedPerson(botId, threadId) === person;
   };
 }

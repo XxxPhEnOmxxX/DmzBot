@@ -768,15 +768,15 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
         const assigned = await startRoutine(chief.id, "ASSIGN_TO_PEER: have @LongWorker handle the long task.");
         expect(assigned.status).toBe(201);
 
-        let chiefBot: any;
+        let leadBot: any;
         let helperBot: any;
         await waitUntil(async () => {
-          chiefBot = await bot(chief.id);
+          leadBot = await bot(chief.id);
           helperBot = await bot(helper.id);
-          const acknowledged = chiefBot.messages.some(
+          const acknowledged = leadBot.messages.some(
             (message: any) => message.kind === "text" && message.text?.startsWith("assigned:") && message.text.includes('"requestId"'),
           );
-          return Boolean(acknowledged && !chiefBot.busy && helperBot.busy);
+          return Boolean(acknowledged && !leadBot.busy && helperBot.busy);
         }, 30_000, "Chief did not become available while its teammate worked");
 
         expect(helperBot.busy).toBe(true);
@@ -785,18 +785,18 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
           text: "CHIEF_FOLLOW_UP: are you still available while that runs?",
         })).status).toBe(202);
         await waitUntil(async () => {
-          chiefBot = await bot(chief.id);
+          leadBot = await bot(chief.id);
           helperBot = await bot(helper.id);
-          const answeredFollowUp = chiefBot.messages.some(
+          const answeredFollowUp = leadBot.messages.some(
             (message: any) => message.kind === "text" && message.text?.includes("hello from fake acp"),
           );
-          return Boolean(answeredFollowUp && !chiefBot.busy && helperBot.busy);
+          return Boolean(answeredFollowUp && !leadBot.busy && helperBot.busy);
         }, 20_000, "Chief stayed tied to the delegated worker");
 
         writeFileSync(gateFile, "go");
         await waitUntil(async () => {
-          chiefBot = await bot(chief.id);
-          const replied = chip(chiefBot.messages, "LongWorker replied");
+          leadBot = await bot(chief.id);
+          const replied = chip(leadBot.messages, "LongWorker replied");
           return Boolean(replied && replied.from?.botId === helper.id && replied.tool.ok === true);
         }, 20_000, "worker result did not return to the Chief conversation");
         const [work] = assignments(helper.id, chief.id);
@@ -806,10 +806,10 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
         expect(work.result.startsWith("echo: ")).toBe(true);
 
         await waitUntil(async () => {
-          chiefBot = await bot(chief.id);
-          return chiefBot.messages.some((message: any) => message.kind === "text" && message.text === WOKE_WITH_RESULT);
+          leadBot = await bot(chief.id);
+          return leadBot.messages.some((message: any) => message.kind === "text" && message.text === WOKE_WITH_RESULT);
         }, 20_000, "Chief did not wake with the delegated result");
-        expect(chiefBot.busy).toBeFalsy();
+        expect(leadBot.busy).toBeFalsy();
       } finally {
         writeFileSync(gateFile, "go");
         await waitUntil(async () => {
