@@ -13,7 +13,7 @@ prompting; update Qwen Code using its official installer and refresh models.
 Offline verification (no provider login or paid calls):
 
 ```sh
-pnpm exec vitest run server/drivers/acp/qwen-catalog.test.ts server/drivers/local-inject.test.ts server/drivers/local-inject-matrix.test.ts server/drivers/acp/acp.test.ts server/drivers/acp/approval-matrix.test.ts server/drivers/acp/opencode-go.test.ts
+pnpm exec vitest run server/drivers/acp/qwen-catalog.test.ts server/drivers/acp/acp.test.ts server/drivers/acp/approval-matrix.test.ts server/drivers/acp/opencode-go.test.ts
 node --experimental-strip-types scripts/verify-qwen-models.ts
 ```
 
@@ -49,5 +49,4 @@ Route identity follows Qwen Code's
 and [model registry](https://github.com/QwenLM/qwen-code/blob/main/packages/core/src/models/modelRegistry.ts).
 Invalid or indistinguishable routes fail explicitly rather than using a saved
 provider. Legacy bare model IDs resolve only when exactly one configured route
-matches. Live local models replace only the matching endpoint, not cloud models
-with the same name.
+matches.

@@ -48,7 +48,7 @@ export function MyWorkList({
             const { labelKey, Icon } = REASON_META[item.reason];
             const when = item.updatedAt > 0 ? relativeTime(item.updatedAt, now) : "";
             const active = isOpenThread(item.entry, current);
-            const where = [item.ownerLabel, item.department].filter(Boolean).join(" · ");
+            const where = [item.ownerLabel, item.folder].filter(Boolean).join(" · ");
             return (
               <li key={item.key} data-my-work-item={item.key} data-my-work-reason={item.reason}>
                 <button
@@ -71,7 +71,7 @@ export function MyWorkList({
                     </span>
                     <span className="flex min-w-0 items-baseline gap-1.5 text-[12px] leading-4">
                       <span data-my-work-item-reason className={cn("shrink-0 font-medium", item.reason === "approval" ? "text-warning" : "text-ink-secondary")}>{t(labelKey)}</span>
-                      {where && <span data-my-work-item-dept={item.department} className="min-w-0 truncate text-ink-tertiary">{where}</span>}
+                      {where && <span data-my-work-item-dept={item.folder} className="min-w-0 truncate text-ink-tertiary">{where}</span>}
                     </span>
                     {item.preview && <span className="block truncate text-[12px] leading-4 text-ink-tertiary">{item.preview}</span>}
                   </span>

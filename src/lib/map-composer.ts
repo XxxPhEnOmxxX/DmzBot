@@ -63,20 +63,20 @@ export function mapMessageTargets(text: string, bots: readonly MapComposerBot[],
 }
 
 /** Who a message from the Team map is delivered to. `@everyone` goes to one bot alone, which hands it to the bots it
- * concerns, so a bot it doesn't concern takes no turn: the team's Chief, else the coordinator over them all, else the
+ * concerns, so a bot it doesn't concern takes no turn: the coordinator over them all, else the
  * writer's DmzBot. A stop goes to every bot, as its own words without the tags, so each
  * bot's own send path stops it at once. A bot or team named directly always gets it. With none of the three, everyone gets it. */
 export function mapDelivery(targets: ReturnType<typeof mapMessageTargets>, bots: readonly MapComposerBot[], stop: boolean, viewer?: string | null): {
   botIds: string[];
   text?: string;
-  chief?: MapComposerBot;
+  lead?: MapComposerBot;
 } {
   if (!targets.tags.some((tag) => tag.kind === "everyone")) return { botIds: targets.botIds };
   if (stop) return { botIds: targets.botIds, text: targets.words };
-  const chief = commonLead(bots) ?? (viewer == null ? undefined : viewersDefaultBot(bots, viewer));
-  if (!chief) return { botIds: targets.botIds };
+  const lead = commonLead(bots) ?? (viewer == null ? undefined : viewersDefaultBot(bots, viewer));
+  if (!lead) return { botIds: targets.botIds };
   const named = targets.tags.filter((tag) => tag.kind !== "everyone").flatMap((tag) => tag.botIds);
-  return { botIds: [...new Set([chief.id, ...named])], chief };
+  return { botIds: [...new Set([lead.id, ...named])], lead };
 }
 
 /** The coordinator nearest all the bots that have one over them; DmzBots, which work for a person, are not counted. */

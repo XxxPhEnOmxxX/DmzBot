@@ -179,9 +179,6 @@ describe("which engines a turn is bridged on", () => {
       const configDir = folder();
       settings(join(configDir, "settings.json"), { env: { ENABLE_TOOL_SEARCH: "off" } });
       expect(agentsToolBridgeEnv(ON, bot, { ...searching, config: { configDir } }, {})).toEqual(on);
-      // a model on this machine still gets the bridge by default: it reads the whole list on every turn
-      const local = { id: "bot-local", modelSelection: { model: "ollama::qwen3.5:4b" } };
-      expect(agentsToolBridgeRefusal({}, local, searching, {})).toBeNull();
       // another engine is not Claude Code's tool search
       expect(agentsToolBridgeEnv(ON, bot, { driverKind: "openai-compat" }, {})).toEqual(on);
     });
@@ -528,15 +525,10 @@ describe("which engines a turn is bridged on", () => {
 });
 
 describe("a bot on a local model gets the bridge without the switch", () => {
-  const onOllama = { modelSelection: { model: "ollama::qwen3.5:4b" } };
   const onServer = (url: string) => ({ driverKind: "openai-compat", config: { url } });
 
   it.each(["http://127.0.0.1:1234/v1", "http://192.168.1.20:8080/v1", "http://mac-studio.local:11434/v1"])("on a server at %s", (url) => {
     expect(agentsToolBridgeRefusal({}, {}, onServer(url), {})).toBeNull();
-  });
-
-  it("picked from a local server, on the chat engine", () => {
-    expect(agentsToolBridgeRefusal({}, onOllama, onServer("https://openrouter.ai/api/v1"), {})).toBeNull();
   });
 
   it("on a tunnel address the person marked local", () => {
@@ -550,13 +542,13 @@ describe("a bot on a local model gets the bridge without the switch", () => {
   });
 
   it("not when the operator's variable says no", () => {
-    expect(agentsToolBridgeRefusal({}, onOllama, onServer("http://127.0.0.1:1234/v1"), { DMZ_AGENTS_TOOL_BRIDGE: "0" })).toBe("the switch is off");
+    expect(agentsToolBridgeRefusal({}, {}, onServer("http://127.0.0.1:1234/v1"), { DMZ_AGENTS_TOOL_BRIDGE: "0" })).toBe("the switch is off");
   });
 
   it("not past the rules everyone else keeps: a tool selection, or an engine that judges tools by name", () => {
-    expect(agentsToolBridgeRefusal({}, { ...onOllama, toolScope: { allow: ["native:read"] } }, onServer("http://127.0.0.1:1234/v1"), {})).toBe("the bot has a tool selection");
-    expect(agentsToolBridgeRefusal({}, onOllama, { driverKind: "codex" }, {})).toContain("Codex");
-    expect(agentsToolBridgeRefusal({}, onOllama, { driverKind: "piAgent" }, {})).toContain("Pi");
+    expect(agentsToolBridgeRefusal({}, { toolScope: { allow: ["native:read"] } }, onServer("http://127.0.0.1:1234/v1"), {})).toBe("the bot has a tool selection");
+    expect(agentsToolBridgeRefusal(ON, {}, { driverKind: "codex" }, {})).toContain("Codex");
+    expect(agentsToolBridgeRefusal(ON, {}, { driverKind: "piAgent" }, {})).toContain("Pi");
   });
 });
 

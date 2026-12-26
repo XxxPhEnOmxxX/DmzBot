@@ -146,6 +146,11 @@ export function reachRefusal(from: RosterMember, target: RosterMember, lookedAft
   return `${peerName(target.name)} cannot be reached from ${peerName(from.name)}. ${PEER_ACCESS_HELP}`;
 }
 
+/** Whether a shared bot is kept from `from` for being shared with different people. Names none. */
+export function keptApart(bots: readonly RosterMember[], from: RosterMember): boolean {
+  return bots.some((bot) => bot.id !== from.id && !bot.hidden && !bot.defaultBot && !sameAudience(audienceOf(from), audienceOf(bot)));
+}
+
 /** Why a hand-off that rooms play no part in stops at the rule between groups; null when it does not. */
 export function unitWallRefusal(from: RosterMember, target: RosterMember): string | null {
   return from.id === target.id || target.hidden ? null : unitRefusal(from, target);

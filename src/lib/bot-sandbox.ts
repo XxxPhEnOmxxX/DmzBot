@@ -9,7 +9,7 @@ export function sandboxInstallCommand(domain: string): string {
 
 /** The row's words: what the sandbox does here now, why when it is not on, and the one thing that turns it on. A check
  * that only warns is shown, quietly; one that must pass is red, and with `required` it refuses bots' commands. */
-export function botSandboxLines(status: BotSandboxStatus, domain: string): { value: string; detail: string; tone: "ok" | "danger" | "quiet"; command?: string } {
+export function botSandboxLines(status: BotSandboxStatus, domain: string): { value: string; detail: string; tone: "ok" | "danger"; command?: string } {
   const failed = status.checks?.failed ?? [];
   const must = mustPassFailures(failed);
   const warned = failed.filter((id) => !must.includes(id));
@@ -29,5 +29,5 @@ export function botSandboxLines(status: BotSandboxStatus, domain: string): { val
   // The installer's command is Docker's; under Podman the reason says what to do instead.
   const command = !status.podman && (status.reason === "userns-refused" || status.reason === "switched-off") ? sandboxInstallCommand(domain) : undefined;
   if (status.state === "refusing") return { value: t("botSandbox.refusing"), detail: `${t("botSandbox.refusingDetail")} ${why}`, tone: "danger", command };
-  return { value: t("botSandbox.off"), detail: `${t("botSandbox.offDetail")} ${why}`, tone: status.reason === "switched-off" ? "quiet" : "danger", command };
+  return { value: t("botSandbox.off"), detail: `${t("botSandbox.offDetail")} ${why}`, tone: "danger", command };
 }

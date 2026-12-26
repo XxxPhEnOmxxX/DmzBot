@@ -8,7 +8,6 @@ import { withBotMemoryCap } from "../bot-memory-cap.ts";
 import { engineMemory as memoryGate, withEngineMemory } from "../engine-memory.ts";
 import { withEngineHomes } from "../engine-homes/engine-homes.ts";
 import { withOwnSignIns } from "../engine-homes/own-claude.ts";
-import { withLocalContext } from "../drivers/local-inject.ts";
 import { engineStatusFile, snapshotFrom } from "./engine-status-file.ts";
 import {
   CALM_FAILURES_BELIEVED, cliPresent, heldSnapshot, inconclusiveFailure, PERSON_CHECK_MS, PROBE_QUEUE_WAIT_MS, PROBE_RETRY_MS, PROMPT_RETRIES, PROMPT_RETRY_MS,
@@ -185,6 +184,12 @@ export class ProviderRegistry {
   private readonly turnsProve: boolean;
   private readonly log: (line: string) => void;
 
+  /** Why an instance may not be chosen or run now, when something beyond its program says so (provider-refusals.ts). */
+  private refused: (instanceId: InstanceId) => ProviderSnapshot | undefined = () => undefined;
+  refuses(of: (instanceId: InstanceId) => ProviderSnapshot | undefined): void {
+    this.refused = of;
+  }
+
   constructor(
     drivers: readonly AnyProviderDriver[],
     options: { enginesBaseDir?: string; npmAvailable?: () => boolean; statusFile?: string; installStandalone?: InstallStandalone;
@@ -258,13 +263,13 @@ export class ProviderRegistry {
       // The RAW config: decodeConfig fills in the driver default, which would flag every instance as overridden.
       const rawCli = cliOfRaw(entry.config);
       if (rawCli) this.cliByInstance.set(instanceId, rawCli);
-      const live = withLocalContext(withUnaskedStops(withOwnSignIns(withEngineHomes(withBotMemoryCap(withEngineMemory(withEngineGate(withTurnScope(await driver.create({
+      const live = withUnaskedStops(withOwnSignIns(withEngineHomes(withBotMemoryCap(withEngineMemory(withEngineGate(withTurnScope(await driver.create({
         instanceId,
         displayName: entry.displayName ?? driver.metadata.displayName,
         environment: entry.environment ?? {},
         enabled: entry.enabled ?? true,
         config,
-      })))))), { entry, config })));
+      })))))), { entry, config }));
       this.shareSnapshot(live);
       this.watchTurns(instanceId, live);
       return { instanceId, live: decorate ? decorate(live) : live };
@@ -724,7 +729,7 @@ export class ProviderRegistry {
         }
         const inst = entry.live;
         const cli = this.cliByInstance.get(inst.instanceId);
-        const snapshot = withWslNotice(await statusOf(inst), cli);
+        const snapshot = this.refused(inst.instanceId) ?? withWslNotice(await statusOf(inst), cli);
         return {
           instanceId: inst.instanceId,
           driverKind: inst.driverKind,

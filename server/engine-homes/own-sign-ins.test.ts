@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { audienceMember, memberAudience, type Audience } from "../audience.ts";
 import { planBox } from "../bot-box/plan.ts";
 import { TurnAuthenticationRefusedError, type InstanceConfig, type ProviderInstance } from "../contracts.ts";
-import { encodeInjectId } from "../drivers/local-inject.ts";
 import { API_KEY_FLEET, CLAUDE_API_INSTANCE } from "../instance-fleets.ts";
 import { personKey } from "../person-key.ts";
 import { routeRule } from "../testing/route-rule.ts";
@@ -111,9 +110,7 @@ describe("a Claude subscription sign-in on a Team Cloud is each person's own", (
     await expect(wrapped.adapter.sendTurn({ threadId: "t-room", text: "hi" } as never)).rejects.toMatchObject({ errorKey: "serverError.engine.ownSignInShared" });
     await expect(wrapped.adapter.sendTurn({ threadId: "t-main", text: "hi" } as never)).rejects.toMatchObject({ errorKey: "serverError.engine.ownSignInShared" });
     expect(await wrapped.adapter.prestart!.start({ threadId: "t-bob", text: "" } as never)).toBe(false);
-    // A model served by a local host is no subscription's.
-    await expect(wrapped.adapter.sendTurn({ threadId: "t-bob", text: "hi", model: encodeInjectId("ollama", "qwen3") } as never)).resolves.toEqual({ turnId: "x" });
-    expect(sent).toEqual(["t-bob"]);
+    expect(sent).toEqual([]);
   });
 
   it("refuses a team chat, a room and a shared chat on a personal plan with the team-chat hint, even with a member signed in", async () => {

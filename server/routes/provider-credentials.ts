@@ -1,4 +1,5 @@
 // A provider's declaration and key (change 2026-12-14-27), for whoever holds providers.manage: written, never read back.
+// A Claude subscription's token is kept the same way, bound to Anthropic with no declaration to make (claude-token.ts).
 // A change of destination removes the saved key, and every change goes to the Audit without it.
 import { isIP } from "node:net";
 import { z } from "zod";
@@ -8,6 +9,7 @@ import type { ProviderCredentialStatus, ProviderDeclaration } from "../../shared
 import { BOX_BROKER_PORT, BOX_EGRESS_PORT } from "../bot-box/box.ts";
 import { persistableInstanceConfigs, type AppConfig } from "../config.ts";
 import { declarationProblem, declaredProvider, hasOwnAddress, usableDeclaration } from "../credential-declaration.ts";
+import { CLAUDE_TOKEN_DESTINATION, takesClaudeToken } from "../drivers/claude-token.ts";
 import { userError } from "../user-errors.ts";
 import type { InstanceConfigMap } from "../contracts.ts";
 import { released, targetOf } from "../internal-addresses.ts";
@@ -23,6 +25,10 @@ export interface ProviderCredentialDeps {
   port: number;
   /** How an internal address' name is looked up. */
   resolve(host: string): Promise<ReadonlyArray<{ address: string }>>;
+  /** Whether bots run inside the sandbox, and the sign-in file there that would stop one. */
+  sandbox?: { boxed(): boolean; loginFile(driver: string): string | undefined };
+  /** Told of a key saved or removed, of a destination declared with no key lost, and of an instance removed. */
+  refusals?: { credentialChanged(instanceId: string): void; declared(instanceId: string): void; forgotten(instanceId: string): void };
 }
 
 export interface ProviderCredentialHost {
@@ -45,11 +51,18 @@ const ROUTE = /^\/api\/instances\/([\w.-]+)\/(declaration|credential)$/;
 
 /** Each instance that takes a declaration, with it and the state of its key. Only for who manages providers: the member's
  * list drops both (instances.ts memberInstances). */
-export function withProviderCredentials(described: unknown, configs: InstanceConfigMap, store: ProviderCredentialStore): unknown {
+export function withProviderCredentials(described: unknown, configs: InstanceConfigMap, store: ProviderCredentialStore, sandbox?: ProviderCredentialDeps["sandbox"]): unknown {
   if (!Array.isArray(described)) return described;
   return described.map((instance: Record<string, unknown>) => {
     const id = String(instance.instanceId), declared = declaredProvider(configs[id]);
-    if (!declared) return instance;
+    if (!declared) {
+      const held = configs[id] && takesClaudeToken(configs[id]);
+      if (!held) return instance;
+      const off = sandbox && !sandbox.boxed();
+      const loginFile = off ? undefined : sandbox?.loginFile(configs[id]!.driver);
+      const credential: ProviderCredentialStatus = { state: store.state(id, CLAUDE_TOKEN_DESTINATION), ...(off ? { sandboxOff: true } : {}), ...(loginFile ? { loginFile } : {}) };
+      return { ...instance, credential };
+    }
     const credential: ProviderCredentialStatus = { state: store.state(id, declared.declaration) };
     return { ...instance, credential, ...(declared.declaration ? { declaration: declared.declaration } : {}) };
   });
@@ -65,6 +78,7 @@ const audited = (baseUrl: string) => {
 export function forgetProviderCredentials(deps: ProviderCredentialDeps | undefined, auth: RequestAuth, instanceId: string, entry: InstanceConfigMap[string]): void {
   if (!deps) return;
   deps.store.remove(instanceId);
+  deps.refusals?.forgotten(instanceId);
   const declaration = declaredProvider(entry)?.declaration;
   if (declaration?.internal) deps.record({ actor: actorOf(auth) ?? "system", event: "agents.internal-endpoint-removed", details: { resource: instanceId, address: audited(declaration.baseUrl) } });
 }
@@ -103,21 +117,26 @@ export async function providerCredentialRoute(ctx: RouteContext, deps: ProviderC
   const entry = Object.hasOwn(instances, instanceId) ? instances[instanceId] : undefined;
   if (!entry) return json(res, 404, { error: "unknown instance" });
   const declared = declaredProvider(entry);
-  if (!declared) return json(res, 400, hasOwnAddress(entry) ? userError("serverError.provider.codexOwnAddress") : { error: "This engine does not take a declared provider." });
+  const token = !declared && what === "credential" && takesClaudeToken(entry);
+  if (!declared && !token) return json(res, 400, hasOwnAddress(entry) ? userError("serverError.provider.codexOwnAddress") : { error: "This engine does not take a declared provider." });
 
   if (what === "credential") {
     if (method === "DELETE") {
       if (deps.store.remove(instanceId)) {
         record("agents.provider-key-removed");
+        deps.refusals?.credentialChanged(instanceId);
         host.changed();
       }
       return json(res, 200, { state: "missing" });
     }
     const parsed = credentialBody.safeParse(body);
     if (!parsed.success) return json(res, 400, { error: "Enter the key on one line, without spaces." });
-    if (!declared.declaration) return json(res, 409, { error: "Declare the provider's address before saving its key." });
-    deps.store.set(instanceId, parsed.data.secret, declared.declaration);
+    if (token && deps.sandbox && !deps.sandbox.boxed()) return json(res, 409, userError("serverError.provider.tokenNeedsSandbox"));
+    const destination = token ? CLAUDE_TOKEN_DESTINATION : declared!.declaration;
+    if (!destination) return json(res, 409, { error: "Declare the provider's address before saving its key." });
+    deps.store.set(instanceId, parsed.data.secret, destination);
     record("agents.provider-key-saved");
+    deps.refusals?.credentialChanged(instanceId);
     host.changed();
     return json(res, 200, { state: "configured" });
   }
@@ -150,6 +169,8 @@ export async function providerCredentialRoute(ctx: RouteContext, deps: ProviderC
     const internalBefore = before?.internal ? audited(before.baseUrl) : null, internalNow = next?.internal ? audited(next.baseUrl) : null;
     if (internalBefore && internalBefore !== internalNow) record("agents.internal-endpoint-removed", { address: internalBefore });
     if (internalNow && internalNow !== internalBefore) record("agents.internal-endpoint-declared", { address: internalNow });
+    if (removed) deps.refusals?.credentialChanged(instanceId);
+    else deps.refusals?.declared(instanceId);
     host.changed();
     return json(res, 200, { ...(next ? { declaration: next } : {}), credential: { state: deps.store.state(instanceId, next) }, credentialRemoved: removed });
   } finally {

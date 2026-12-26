@@ -15,6 +15,12 @@ export const ENGINE_CLI_REASON_CODES = [
   "cli-not-engine",
   "cli-test-output-limit",
   "cli-test-exit-error",
+  "provider-login",
+  "provider-login-file",
+  "provider-unprotected-key",
+  "provider-undeclared",
+  "provider-no-key",
+  "provider-key-refused",
 ] as const;
 
 export type EngineCliReasonCode = (typeof ENGINE_CLI_REASON_CODES)[number];

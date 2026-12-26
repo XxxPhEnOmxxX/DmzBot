@@ -386,7 +386,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
         activeView: activeView,
         automationsNeedYou: account?.automationsNeedYou ?? automationsNeedYou,
         onAutomations: () => dispatch({ type: "showRoutines", view: "list" }),
-        // Every place has its bots and departments to see on the map, with or without a team.
+        // Every place has its bots and groups to see on the map, with or without a team.
         onTeamMap: () => dispatch({ type: "showTeamMap" }),
         onPublishedApps: () => dispatch({ type: "showPublishedApps" }),
         onSkillBurgers: skillBurger ? () => dispatch({ type: "showSkillBurgers" }) : undefined,

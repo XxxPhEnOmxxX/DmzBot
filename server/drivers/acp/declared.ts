@@ -8,6 +8,7 @@ import { DATA_DIR } from "../../config.ts";
 import type { DriverCreateInput, ModelCatalog, ProviderDriver } from "../../contracts.ts";
 import { usableDeclaration } from "../../credential-declaration.ts";
 import { engineHomes } from "../../engine-homes/engine-homes.ts";
+import { providerAnswered } from "../../host/provider-refusals.ts";
 import { createProviderCredentialStore } from "../../provider-credential-store.ts";
 import type { ProviderDeclaration } from "../../../shared/provider-credential.ts";
 import { assertProviderReleased } from "../declared-release.ts";
@@ -51,7 +52,7 @@ export function declaredSupport(support: AcpSupport, input: DriverCreateInput<Ac
   const { instanceId } = input;
   const store = createProviderCredentialStore(DATA_DIR);
   const name = declaredGrantName(instanceId);
-  const credential: DeclaredCredential = { ...declaration, name, current: (sentTo) => store.current(instanceId, sentTo) };
+  const credential: DeclaredCredential = { ...declaration, name, current: (sentTo) => store.current(instanceId, sentTo), answered: providerAnswered(instanceId) };
   const provider: DeclaredProvider = { name, url: brokerHeaderUrl(BOX_BROKER_PORT, name), keyEnv: declaration.keyEnv, header: declaration.header, models: declaration.models ?? [] };
   const [first] = provider.models;
   const catalog: ModelCatalog | null = first ? { default: first, options: provider.models.map((id) => ({ id, label: id, custom: true as const })) } : null;

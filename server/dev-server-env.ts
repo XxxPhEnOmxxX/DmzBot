@@ -8,4 +8,6 @@ export function prepareDevServerEnvironment(env: NodeJS.ProcessEnv, _argv: reado
   env.DMZ_PUBLIC_URL = "https://dmz.example.test";
   env.DMZ_SIGNIN_SMTP_URL ??= "smtp://127.0.0.1:9";
   env.DMZ_SIGNIN_SMTP_FROM ??= "DmzBot <noreply@acme.test>";
+  // A developer's machine runs its own bots; DMZ_BOT_BOX=1 tries the sandbox here.
+  env.DMZ_BOT_BOX ??= "0";
 }

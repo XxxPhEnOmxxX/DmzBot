@@ -38,7 +38,7 @@ describe("the bots' sandbox row", () => {
       command: "sudo sh deploy/install.sh --domain bots.example.com",
     });
     const asked = botSandboxLines({ state: "off", reason: "switched-off", required: false, checks: null }, "bots.example.com");
-    expect(asked.tone).toBe("quiet");
+    expect(asked.tone).toBe("danger");
     expect(asked.detail).toMatch(/It was switched off on this server \(the installer's --no-sandbox, or DMZ_BOT_BOX=0\)\.$/);
     expect(asked.command).toBe(sandboxInstallCommand("bots.example.com"));
     expect(botSandboxLines({ state: "off", reason: "no-bwrap", required: false, checks: null }, "x.example.com").command).toBeUndefined();

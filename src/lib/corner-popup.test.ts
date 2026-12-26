@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AppState } from "@/state/store";
 import { firstChatQuiet, firstReplyPending } from "./corner-popup";
-import { EMPTY_ONBOARDING, MET_CHIEF_HINT } from "./onboarding";
+import { EMPTY_ONBOARDING, MET_DMZBOT_HINT } from "./onboarding";
 
 const state = (bots: unknown[], groups: unknown[] = [], hydrated = true) =>
   ({ bots, groups, ...(hydrated ? { hydrated: true } : {}) }) as unknown as Pick<AppState, "bots" | "groups" | "hydrated">;
@@ -24,7 +24,7 @@ describe("firstReplyPending", () => {
 });
 
 describe("firstChatQuiet", () => {
-  const met = { onboarding: { ...EMPTY_ONBOARDING, completedAt: "2026-10-27T00:00:00.000Z", version: 1, hintsSeen: [MET_CHIEF_HINT] } };
+  const met = { onboarding: { ...EMPTY_ONBOARDING, completedAt: "2026-10-27T00:00:00.000Z", version: 1, hintsSeen: [MET_DMZBOT_HINT] } };
   const withConfig = (config: unknown, bots: unknown[], hydrated = true) =>
     ({ ...state(bots, [], hydrated), config }) as unknown as Parameters<typeof firstChatQuiet>[0];
 

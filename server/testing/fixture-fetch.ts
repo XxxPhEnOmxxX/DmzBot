@@ -17,6 +17,9 @@ export function serverModeEnvironment(parentEnv: NodeJS.ProcessEnv): NodeJS.Proc
     DMZ_PUBLIC_URL: FIXTURE_PUBLIC_URL,
     DMZ_SIGNIN_SMTP_URL: "smtp://127.0.0.1:9",
     DMZ_SIGNIN_SMTP_FROM: "DmzBot <noreply@acme.test>",
+    // A fixture's bots are fakes, and the sandbox is mandatory everywhere else (ADR 0024, 4). A test of the box itself
+    // names DMZ_BOT_BOX over this, or starts the box itself.
+    DMZ_BOT_BOX: parentEnv.DMZ_BOT_BOX === "required" ? "required" : "0",
     ...(/^[A-Za-z0-9_-]{32,}$/.test(key) ? { [TEST_BOX_HOOK_ENV]: key } : {}),
     // Their refusals are the server's (server/personal-connections-test-hook.ts).
     ...(parentEnv.DMZ_TEST_COMPANY_APPS === "1" ? { DMZ_TEST_COMPANY_APPS: "1" } : {}),

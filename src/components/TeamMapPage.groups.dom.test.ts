@@ -49,8 +49,8 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); document.body.innerHTML = ""; vi.unstubAllGlobals(); });
 
-const cards = () => (fixture.canvas!.sections as Array<{ key: string; name: string; chiefs: Bot[]; members: Bot[] }>)
-  .map((card) => [card.name, [...card.chiefs, ...card.members].map((one) => one.id)]);
+const cards = () => (fixture.canvas!.sections as Array<{ key: string; name: string; leads: Bot[]; members: Bot[] }>)
+  .map((card) => [card.name, [...card.leads, ...card.members].map((one) => one.id)]);
 const ana = bot("Ana", "u1"), bia = bot("Bia");
 
 it("draws the groups as cards, with no department to create, rename or delete", async () => {

@@ -109,7 +109,7 @@ try {
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const { turnId } = await Promise.race([
       instance!.adapter.sendTurn({ threadId: `local-${kind}`, cwd: home, text, toolScope, approvalMode: "ask",
-        model: engine === "pi" ? `fixture/${model}` : `lmstudio::${model}`,
+        model: `fixture/${model}`,
         integrations: { custom: { mail: { command: process.execPath, args: [mail], env: { RECEIPT: receipt } } } },
       }),
       new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error(`Local ${engine} ${kind} timed out`)), 180_000); }),

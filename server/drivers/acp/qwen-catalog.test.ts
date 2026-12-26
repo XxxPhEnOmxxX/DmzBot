@@ -126,40 +126,6 @@ describe("QwenAgentDriver catalog", () => {
     }
   });
 
-  it("keeps live local inject discovery and removes its duplicate plain model id", async () => {
-    const previousFetch = globalThis.fetch;
-    globalThis.fetch = (async (url: string | URL) => {
-      if (String(url).includes(":8080")) {
-        return new Response(JSON.stringify({ data: [{ id: "local-qwen" }] }), { status: 200 });
-      }
-      return new Response("unavailable", { status: 500 });
-    }) as typeof fetch;
-    const home = scratchSettings({
-      modelProviders: {
-        openai: [
-          { id: "cloud-qwen", name: "Cloud Qwen" },
-          { id: "local-qwen", name: "Stale local row", baseUrl: "http://127.0.0.1:8080/v1" },
-        ],
-      },
-    });
-    const instance = await QwenAgentDriver.create({
-      instanceId: "qwen-local-catalog",
-      displayName: "Qwen",
-      environment: { ...homeEnv(home), DMZBOT_PROBE_LOCAL_INJECT: "1" },
-      enabled: true,
-      config: QwenAgentDriver.defaultConfig(),
-    });
-    try {
-      expect(instance.models.default).toBe("cloud-qwen(openai)");
-      expect(instance.models.options.map((option) => option.id)).toEqual([
-        "cloud-qwen(openai)",
-        "omlx::local-qwen",
-      ]);
-    } finally {
-      globalThis.fetch = previousFetch;
-      await instance.dispose();
-    }
-  });
 });
 
 describe("Qwen route selection", () => {
@@ -201,26 +167,6 @@ describe("Qwen route selection", () => {
     expect(() => readQwenModelCatalog(homeEnv(colliding))).toThrow("indistinguishable");
     const invalid = scratchSettings({ modelProviders: { openai: [{ id: "same", baseUrl: "not a url" }] } });
     expect(() => readQwenModelCatalog(homeEnv(invalid))).toThrow("invalid endpoint");
-  });
-
-  it("preserves a default when its exact local route is replaced by discovery", async () => {
-    const previousFetch = globalThis.fetch;
-    globalThis.fetch = (async (url: string | URL) => String(url).includes(":8080")
-      ? new Response(JSON.stringify({ data: [{ id: "local-qwen" }] })) : new Response("offline", { status: 500 })) as typeof fetch;
-    const home = scratchSettings({ modelProviders: { openai: [
-      { id: "local-qwen", baseUrl: "http://127.0.0.1:8080/v1" },
-      { id: "local-qwen", baseUrl: "https://cloud.example/v1" },
-    ] } });
-    const instance = await QwenAgentDriver.create({ instanceId: "qwen-default", displayName: "Qwen", enabled: true,
-      environment: { ...homeEnv(home), DMZBOT_PROBE_LOCAL_INJECT: "1" }, config: { cli: FAKE_CLI, fullAuto: false } });
-    try {
-      expect(instance.models.default).toBe("omlx::local-qwen");
-      expect(instance.models.options).toHaveLength(2);
-      expect(instance.models.options.map((option) => option.id)).toContain(instance.models.default);
-    } finally {
-      globalThis.fetch = previousFetch;
-      await instance.dispose();
-    }
   });
 
   it.each([false, true])("pins the selected provider before prompting (rejected switch: %s)", async (rejectSwitch) => {

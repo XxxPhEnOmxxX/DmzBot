@@ -4,11 +4,11 @@ import { layoutTeams, teamSize } from "./team-canvas";
 import type { TeamMapSection } from "./team-map";
 
 const bot = (id: string) => ({ id, name: id });
-const sales: TeamMapSection = { key: "Sales", name: "Sales", chiefs: [bot("chief")], members: [bot("ana"), bot("ben")] };
-const ops: TeamMapSection = { key: "Ops", name: "Ops", chiefs: [], members: [bot("cy")] };
+const sales: TeamMapSection = { key: "Sales", name: "Sales", leads: [bot("chief")], members: [bot("ana"), bot("ben")] };
+const ops: TeamMapSection = { key: "Ops", name: "Ops", leads: [], members: [bot("cy")] };
 
 describe("botCardBoxes", () => {
-  it("places chiefs left of members, each column centred under the team header", () => {
+  it("places leads left of members, each column centred under the team header", () => {
     const tiles = [{ key: "Sales", x: 100, y: 50, ...teamSize(sales) }];
     const boxes = botCardBoxes([sales], tiles, [null], {});
     expect(boxes.get("chief")).toEqual({ x: 120, y: 50 + 64 + 71, width: 236, height: 126 });

@@ -23,14 +23,14 @@ export interface TeamGeometry {
 }
 
 /**
- * With computers shown, a team is one column of rows, chiefs first, each bot's own computer beside its card and the
+ * With computers shown, a team is one column of rows, leads first, each bot's own computer beside its card and the
  * shared computer to the right of them all. Null when the team has no computer to draw: it keeps its usual layout.
  */
-export function teamGeometry(section: { chiefs: ReadonlyArray<{ id: string }>; members: ReadonlyArray<{ id: string }> }, computers: TeamComputers): TeamGeometry | null {
-  const bots = [...section.chiefs, ...section.members];
+export function teamGeometry(section: { leads: ReadonlyArray<{ id: string }>; members: ReadonlyArray<{ id: string }> }, computers: TeamComputers): TeamGeometry | null {
+  const bots = [...section.leads, ...section.members];
   const own = bots.filter((bot) => computers.own.has(bot.id));
   if (!own.length && !computers.team) return null;
-  const tree = section.chiefs.length > 0 && section.members.length > 0;
+  const tree = section.leads.length > 0 && section.members.length > 0;
   const rowHeight = own.length ? MONITOR_HEIGHT : CARD_HEIGHT;
   const rowTop = (index: number) => HEADER_HEIGHT + index * (rowHeight + GAP);
   const rowCenter = (index: number) => rowTop(index) + rowHeight / 2;
@@ -38,7 +38,7 @@ export function teamGeometry(section: { chiefs: ReadonlyArray<{ id: string }>; m
   const monitorX = cardsRight + LINK_WIDTH;
   const cards = bots.map((bot, index) => ({
     botId: bot.id,
-    x: TEAM_PADDING + (tree && index >= section.chiefs.length ? TREE_INDENT : 0),
+    x: TEAM_PADDING + (tree && index >= section.leads.length ? TREE_INDENT : 0),
     y: rowTop(index) + (rowHeight - CARD_HEIGHT) / 2,
   }));
   const monitors: TeamGeometry["monitors"] = [];
@@ -71,7 +71,7 @@ export function teamGeometry(section: { chiefs: ReadonlyArray<{ id: string }>; m
   const treeLines: Point[][] = [];
   if (tree) {
     const spine = TEAM_PADDING + TREE_INDENT / 2;
-    const firstMember = section.chiefs.length;
+    const firstMember = section.leads.length;
     treeLines.push([{ x: spine, y: cards[firstMember - 1].y + CARD_HEIGHT }, { x: spine, y: rowCenter(bots.length - 1) }]);
     for (let index = firstMember; index < bots.length; index++) treeLines.push([{ x: spine, y: rowCenter(index) }, { x: cards[index].x, y: rowCenter(index) }]);
   }

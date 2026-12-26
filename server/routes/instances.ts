@@ -44,6 +44,7 @@ import type { ProviderRegistry } from "../harness/registry.ts";
 import { productName } from "../brand.ts";
 import { checkEngine, type EngineCheck } from "../engine-check.ts";
 import { botBox } from "../bot-box/box.ts";
+import { signInIsOff } from "../boxed-sign-in.ts";
 import { completeFromBody, type ProviderAuthSessions } from "../provider-auth-sessions.ts";
 import { providerIconPatchSchema, withInstanceIcon } from "../provider-icon.ts";
 import { isLoopbackHost, isProxied, may, type RequestAuth } from "../request-auth.ts";
@@ -88,6 +89,8 @@ export interface InstanceRouteDeps {
   ownSignIns?: OwnSignInRouteDeps;
   /** The bots' sandbox is required here and did not start, so no engine can start a bot (bot-box/box.ts); replaced in tests. */
   boxRefusing?(): boolean;
+  /** Whether the bots run in the sandbox here, where a sign-in only its program renews is off (boxed-sign-in.ts). */
+  boxed?(): boolean;
 }
 
 /** GET /api/health/engines: how many engines could start a bot now, never which. The check an update makes that the new
@@ -133,7 +136,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
   } = deps;
   const detectModels = deps.endpointModelsReadable ?? endpointModelsReadable;
   const describeConfigured = async () => withLightModel(withEndpointUrls(withCodexEndpointInfo(withClaudeBedrockInfo(withClaudeEndpointInfo(await deps.describeInstances(), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {});
-  const describeInstances = async () => (deps.providerCredentials ? withProviderCredentials(await describeConfigured(), persistableInstanceConfigs(cfg), deps.providerCredentials.store) : describeConfigured());
+  const describeInstances = async () => (deps.providerCredentials ? withProviderCredentials(await describeConfigured(), persistableInstanceConfigs(cfg), deps.providerCredentials.store, deps.providerCredentials.sandbox) : describeConfigured());
   /** Bots, their backups and threads, the new-bot default, or a turn running on it: a provider in use can't go away. */
   const usesFor = (auth: RequestAuth) => providerUses({ store, cfg, running: busyProviderSelections }, deps.visibleFor(auth));
   const busyProviderSelections = () => busySelections({ store, threadBusy, botForThread, activeGroupTurnForBot }).map(({ selection }) => selection);
@@ -430,16 +433,18 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
           const usingAppCopy = installed !== true && await useAppCopy(instanceId, installed.useCli);
           return json(res, 200, { instances: await describeInstances(), ...(usingAppCopy ? { usingAppCopy: true } : {}) });
         }
+        if ((action === "auth/start" || action === "auth/complete") && registry.get(instanceId)
+          && signInIsOff(deps.cfg.instances?.[instanceId] ?? persistableInstanceConfigs(deps.cfg)[instanceId], deps.boxed)) {
+          return json(res, 404, { ...userError("serverError.providers.login", { name: registry.get(instanceId)!.displayName ?? instanceId }), code: "server_mode" });
+        }
         if (action === "auth/start") {
           const instance = registry.get(instanceId);
           if (!instance) return json(res, 404, { error: "unknown instance" });
-          // The official local OAuth callback terminates on this machine, not a remote browser.
-          if ((instance.authenticationMethod === "browser-pkce" || instance.authenticationMethod === "browser")
-            && (isProxied(req) || !isLoopbackHost(req.socket.remoteAddress))) {
-            if (instance.authenticationMethod === "browser") {
-              return json(res, 403, { error: `This sign-in happens in a browser on the computer running ${productName()}. Open ${productName()} there to sign in.` });
-            }
-            return json(res, 403, { error: `Continue with ChatGPT on the computer running ${productName()}: this sign-in finishes in a browser there. Open ${productName()} on that computer to sign in.` });
+          // The official local OAuth callback terminates on this machine, not a remote browser. The ChatGPT plan takes the
+          // address that browser ended on, pasted back (Q923); any other such sign-in is refused from away.
+          const away = isProxied(req) || !isLoopbackHost(req.socket.remoteAddress);
+          if (instance.authenticationMethod === "browser" && away) {
+            return json(res, 403, { error: `This sign-in happens in a browser on the computer running ${productName()}. Open ${productName()} there to sign in.` });
           }
           const started = await providerAuthSessions.start(instance, owner);
           if (started.phase === "succeeded") registry.forgetSnapshots();
@@ -448,7 +453,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
             providerAuthSessions.revokeOwner(owner);
             return json(res, 401, { error: "Your session ended. Start a new sign-in." });
           }
-          return json(res, 200, { auth: started });
+          return json(res, 200, { auth: away && instance.authenticationMethod === "browser-pkce" && started.phase === "waiting" ? { ...started, kind: "pasted-code" } : started });
         }
         if (action === "auth/sign-out") {
           const instance = registry.get(instanceId);

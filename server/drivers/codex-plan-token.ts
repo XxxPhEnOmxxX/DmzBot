@@ -14,11 +14,11 @@ export interface PlanTokenBridge {
 
 /** The token-sharing Responses bridge carries no hosted tool_search (Codex 0.159.0 sends none), so
  * a plan turn's MCP tools load up front. `renewing` hands Codex the token command in place of a fixed token. */
-export function chatgptPlanCodexArgs(renewing = false): string[] {
+export function chatgptPlanCodexArgs(renewing = false, baseUrl = "https://api.openai.com/v1"): string[] {
   return [
     "-c", 'model_provider="openai_chatgpt_plan"',
     "-c", 'model_providers.openai_chatgpt_plan.name="ChatGPT plan"',
-    "-c", 'model_providers.openai_chatgpt_plan.base_url="https://api.openai.com/v1"',
+    "-c", `model_providers.openai_chatgpt_plan.base_url=${JSON.stringify(baseUrl)}`,
     ...(renewing ? [
       "-c", `model_providers.openai_chatgpt_plan.auth.command=${JSON.stringify(process.execPath)}`,
       "-c", `model_providers.openai_chatgpt_plan.auth.args=[${JSON.stringify(SPAWNED_PROXIES.chatgptPlanToken)}]`,

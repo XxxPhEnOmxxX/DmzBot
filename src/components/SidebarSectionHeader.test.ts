@@ -26,14 +26,14 @@ describe("SidebarSectionHeader", () => {
     expect(html).not.toContain("uppercase");
   });
 
-  it("gives a department the same folder and heading type in Advanced, and leaves other headings quiet", () => {
+  it("gives a folder heading the same icon and heading type in Advanced, and leaves other headings quiet", () => {
     const heading = (props: Partial<Parameters<typeof SidebarSectionHeader>[0]> = {}) => renderToStaticMarkup(
       createElement(SidebarSectionHeader, { name: "Work", collapsed: false, onToggle: () => {}, reorderable: true, dragging: false, ...props }),
     );
-    const department = heading({ department: true });
-    expect(department.indexOf("lucide-folder-open")).toBeLessThan(department.indexOf(">Work</span>"));
-    expect(department).toContain("text-[15px] leading-5 font-semibold text-ink");
-    expect(heading({ department: true, collapsed: true })).not.toContain("lucide-folder-open");
+    const folder = heading({ folder: true });
+    expect(folder.indexOf("lucide-folder-open")).toBeLessThan(folder.indexOf(">Work</span>"));
+    expect(folder).toContain("text-[15px] leading-5 font-semibold text-ink");
+    expect(heading({ folder: true, collapsed: true })).not.toContain("lucide-folder-open");
     expect(heading()).not.toContain("lucide-folder");
     expect(heading()).toContain("text-[13px] leading-[18px] text-ink-secondary");
   });
@@ -149,27 +149,27 @@ describe("SidebarSectionHeader as a Simple-mode line", () => {
     expect(renderToStaticMarkup(line())).not.toContain("Actions for the Work folder");
   });
 
-  it("reads a department as a heading: a 15px semibold name in ink, on a 36px line set off from the rows above", () => {
-    const html = renderToStaticMarkup(line({ department: true }));
+  it("reads a folder heading as a heading: a 15px semibold name in ink, on a 36px line set off from the rows above", () => {
+    const html = renderToStaticMarkup(line({ folder: true }));
     expect(html).toContain("text-[15px] leading-5 font-semibold text-ink");
     expect(html).not.toContain("text-[13px]");
-    expect(String(line({ department: true }).props.className).split(" ")).toEqual(expect.arrayContaining(["mt-3", "h-9", "rounded-xl", "touch:h-10"]));
+    expect(String(line({ folder: true }).props.className).split(" ")).toEqual(expect.arrayContaining(["mt-3", "h-9", "rounded-xl", "touch:h-10"]));
     expect(renderToStaticMarkup(line())).not.toContain("font-semibold");
   });
 
-  it("leads a department with a folder in the avatar column, open while its rows show and closed once collapsed", () => {
-    const open = renderToStaticMarkup(line({ department: true }));
+  it("leads a folder heading with a folder in the avatar column, open while its rows show and closed once collapsed", () => {
+    const open = renderToStaticMarkup(line({ folder: true }));
     expect(open).toMatch(/<span data-section-mark-icon="" class="me-1 flex w-9 shrink-0 justify-center text-ink-secondary"><svg[^>]*lucide-folder-open[^>]*aria-hidden="true"/);
     expect(open.indexOf("lucide-folder-open")).toBeLessThan(open.indexOf(">Work</span>"));
-    const closed = renderToStaticMarkup(line({ department: true, collapsed: true }));
+    const closed = renderToStaticMarkup(line({ folder: true, collapsed: true }));
     expect(closed).toMatch(/lucide-folder(?!-open)/);
     expect(closed).not.toContain("lucide-folder-open");
     expect(renderToStaticMarkup(line())).not.toContain("lucide-folder");
-    expect(renderToStaticMarkup(line({ department: true, naming: { value: "Work", label: "Name", onCommit: () => {}, onCancel: () => {} } }))).toContain("lucide-folder-open");
+    expect(renderToStaticMarkup(line({ folder: true, naming: { value: "Work", label: "Name", onCommit: () => {}, onCancel: () => {} } }))).toContain("lucide-folder-open");
   });
 
-  it("toggles a department from its folder as well as its name", () => {
-    const toggle = nodes(line({ department: true }).props.children).find((node) => node.type === "button")!;
+  it("toggles a folder heading from its folder as well as its name", () => {
+    const toggle = nodes(line({ folder: true }).props.children).find((node) => node.type === "button")!;
     expect(renderToStaticMarkup(toggle)).toContain("lucide-folder-open");
   });
 

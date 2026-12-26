@@ -12,7 +12,6 @@ import { ConfirmDialog } from "./ConfirmDialog";
 
 export type BotConfirmKind = "archive" | "delete";
 
-/** `chief`: deleting a Chief of Staff, whose chats hold the team's whole setup, which archiving it would keep. */
 /** `tables`: the server deletes the data tables too, and the confirmation says so (data-cleanup). */
 export const withTables = (body: string, tables: boolean) => (tables ? `${body} ${t("sidebar.confirm.tablesToo")}` : body);
 

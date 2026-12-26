@@ -15,7 +15,7 @@ import { ChatErrorBanner, ChatNotice } from "../ChatErrorBanner";
 import { ChatBackdrop, GlassBar, GlassScrollFrame } from "../GlassScrollFrame";
 import { ManageMembersPanel } from "../ManageMembersPanel";
 import { RoomBulletin } from "../RoomBulletin";
-import { RoomChiefAbsent } from "../RoomChiefAbsent";
+import { RoomCoordinatorAbsent } from "../RoomCoordinatorAbsent";
 import { RoomHeader } from "../RoomHeader";
 import { RoomHoldsBanner } from "../RoomHoldsBanner";
 import { RoomWorkingFolder } from "../RoomWorkingFolder";
@@ -156,7 +156,7 @@ export function RoomFeedView({ group }: { group: Group }) {
             membersTriggerRef={membersTriggerRef} />
           <ChatErrorBanner message={error} onDismiss={() => dispatch({ type: "error", message: null })} />
           <ChatNotice notice={notice} />
-          {!simpleHeader && <RoomChiefAbsent group={group} />}
+          {!simpleHeader && <RoomCoordinatorAbsent group={group} />}
           <RoomHoldsBanner group={group} members={members} />
           {!simpleHeader && <RoomBulletin group={group} />}
           {folderOpen && <div className="w-full px-5"><div className="mb-1"><RoomWorkingFolder group={group} /></div></div>}

@@ -19,6 +19,8 @@ export interface DeviceSignInStatus {
   authorizationUrl: string | null;
   userCode?: string;
   expiresAt: string | null;
+  /** The browser is not on the server, so the address it ends on is pasted back (Q923). */
+  kind?: "pasted-code";
   message?: string;
   /** Why it ended, as a fixed code (shared/sign-in-outcome.ts); older servers send none. */
   reason?: SignInOutcome;
@@ -126,7 +128,7 @@ export function chatgptPlanLink(value: string | null): string | null {
 
 const chatgptButton = "flex w-full items-center justify-center gap-2 rounded-lg border border-black/20 bg-white px-3 py-2 text-[13px] font-semibold text-black hover:opacity-85 disabled:opacity-50";
 
-export function DeviceSignInProgress({ auth, browserPkce = false, provider = "codex" }: { auth: DeviceSignInStatus; browserPkce?: boolean; provider?: DeviceSignInProvider }) {
+export function DeviceSignInProgress({ auth, browserPkce = false, pasted = false, provider = "codex" }: { auth: DeviceSignInStatus; browserPkce?: boolean; pasted?: boolean; provider?: DeviceSignInProvider }) {
   const { state: codeCopy, copy: copyCode } = useCopyFeedback(auth.userCode ?? "");
   // On another place's page the provider's page opens in this computer's browser; the link can go to another one.
   const remotePlace = useRemoteSignInPlace();
@@ -178,7 +180,7 @@ export function DeviceSignInProgress({ auth, browserPkce = false, provider = "co
       {auth.expiresAt && Number.isFinite(Date.parse(auth.expiresAt)) && (
         <p className="text-[11px] text-ink-secondary">{t(!codeShown ? "engineSetup.chatgpt.expires" : "engineSetup.device.expires", { time: new Date(auth.expiresAt).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" }) })}</p>
       )}
-      <p className="text-[11px] leading-relaxed text-ink-secondary">{t(browserPkce ? "engineSetup.chatgpt.security" : copy.security)}</p>
+      <p className="text-[11px] leading-relaxed text-ink-secondary">{t(pasted ? "engineSetup.chatgpt.paste.security" : browserPkce ? "engineSetup.chatgpt.security" : copy.security)}</p>
     </div>
   );
 }
@@ -198,6 +200,9 @@ export function DeviceSignIn({ instanceId, browserPkce = false, provider = "code
   const [busy, setBusy] = useState(autoStart);
   const started = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  // Said by the start answer only; the status polls that follow do not repeat it.
+  const [paste, setPaste] = useState(false);
+  const [address, setAddress] = useState("");
   const base = `/api/instances/${encodeURIComponent(instanceId)}/auth`;
   const copy = DEVICE_SIGN_IN_COPY[provider];
   const failed = t(browserPkce ? "engineSetup.chatgpt.failed" : copy.failed);
@@ -250,6 +255,8 @@ export function DeviceSignIn({ instanceId, browserPkce = false, provider = "code
     try {
       const { auth: next }: { auth: DeviceSignInStatus } = await api(`${base}/start`, { method: "POST" });
       setAuth(next);
+      setPaste(next.kind === "pasted-code");
+      setAddress("");
       if (next.phase === "succeeded") await refresh();
       else if (browserPkce && next.phase === "waiting") {
         const link = chatgptPlanLink(next.authorizationUrl);
@@ -257,6 +264,27 @@ export function DeviceSignIn({ instanceId, browserPkce = false, provider = "code
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : failed);
+    } finally { setBusy(false); }
+  };
+
+  // Security: the address carries the sign-in code. It goes to the server once and leaves the field either way.
+  const complete = async () => {
+    const callbackUrl = address.trim();
+    if (!auth?.flowId || !callbackUrl) return;
+    setBusy(true);
+    setError(null);
+    setAddress("");
+    try {
+      await api(`${base}/complete`, { method: "POST", body: JSON.stringify({ flowId: auth.flowId, callbackUrl }) });
+      setAuth({ phase: "succeeded", flowId: null, authorizationUrl: null, expiresAt: null });
+      await refresh();
+    } catch (cause) {
+      const reason = cause instanceof ApiError ? cause.body?.reason : undefined;
+      if (reason === "wrong_code") setError(t("engineSetup.chatgpt.paste.wrongAddress"));
+      else if (reason === "expired") setAuth(endedFlow("expired", browserPkce));
+      else if (reason === "refused") setAuth({ phase: "failed", flowId: null, authorizationUrl: null, expiresAt: null, message: (cause as ApiError).message });
+      else if (deviceFlowUnavailable(cause)) setAuth(unavailableFlow(cause, browserPkce));
+      else setError(cause instanceof Error ? cause.message : failed);
     } finally { setBusy(false); }
   };
 
@@ -288,7 +316,19 @@ export function DeviceSignIn({ instanceId, browserPkce = false, provider = "code
     <div className="mt-3 space-y-2" data-device-sign-in={provider} data-chatgpt-plan-sign-in={browserPkce || undefined}>
       {!browserPkce && auth?.phase !== "succeeded" && <SignInPlaceNote />}
       {auth?.phase !== "succeeded" && <p data-terms-notice="" className="text-[12px] leading-relaxed text-ink-secondary">{t("providerTerms.sharedAccount")}</p>}
-      {auth && <DeviceSignInProgress auth={auth} browserPkce={browserPkce} provider={provider} />}
+      {auth && <DeviceSignInProgress auth={auth} browserPkce={browserPkce} pasted={paste} provider={provider} />}
+      {paste && auth?.phase === "waiting" && (
+        <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void complete(); }}>
+          <p className="text-[12px] leading-relaxed text-ink">{t("engineSetup.chatgpt.paste.hint")}</p>
+          <p className="text-[12px] font-medium leading-relaxed text-ink">{t("engineSetup.chatgpt.paste.warning")}</p>
+          <input aria-label={t("engineSetup.chatgpt.paste.label")} placeholder={t("engineSetup.chatgpt.paste.label")} value={address}
+            onChange={(event) => setAddress(event.target.value)} autoComplete="off" spellCheck={false}
+            className="w-full rounded-lg border border-hairline/50 bg-inset px-3 py-2 text-[13px] text-ink" />
+          <button type="submit" disabled={busy || !address.trim()} className="w-full rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110 disabled:opacity-50">
+            {busy ? t("engineSetup.chatgpt.paste.finishing") : t("engineSetup.chatgpt.paste.submit")}
+          </button>
+        </form>
+      )}
       {auth?.phase === "waiting" ? (
         <button type="button" disabled={busy} onClick={() => void cancel()} className="w-full rounded-lg bg-control px-3 py-2 text-[12px] font-medium text-ink disabled:opacity-50">
           {busy ? t("engineSetup.device.cancelling") : t("engineSetup.device.cancel")}

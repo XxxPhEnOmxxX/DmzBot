@@ -105,7 +105,7 @@ As credenciais de SMTP são só de escrita, também as guardadas no `identity.db
 
 Riscos abertos, com dono:
 - o auth do turno de um bot é próprio (`{ kind: "turn" }`, sem escopo nem confiança, recusado fora de `/api/internal/`; 2026-12-14-26, passo 4a.1, fechando [#turno-com-trust-service](../../changes/decisions.md#turno-com-trust-service)). Onde um código pergunta só "não é sessão?", ainda trataria o turno como um chamador de confiança: quem impede é o portão. O shell de um bot não é chamador de loopback nem de `service` (2026-12-13-05, Tarefa 4);
-- quem tem `bots.trust` pode chegar aos arquivos do servidor até a caixa ser obrigatória na partida: a recusa de partida existe (`server/bot-box/server-mode-box.ts`), mas a partida ainda não a chama, e o resto da 2026-12-13-05 passou à 2026-12-14-28.
+- quem tem `bots.trust` pode chegar aos arquivos do servidor onde o operador desliga a caixa (`DMZ_BOT_BOX=0`); sem isso ela é obrigatória, e onde não parte nenhum programa de bot roda (2026-12-14-27).
 Nenhuma instalação vai à internet antes da 2026-12-14-28 e da 2026-12-12-09.
 
 ## Contratos e relações

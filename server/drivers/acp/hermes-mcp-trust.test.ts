@@ -74,7 +74,6 @@ describe("Hermes MCP trust asks", () => {
         HOME: scratch,
         USERPROFILE: scratch,
         HERMES_HOME: join(scratch, ".hermes"),
-        DMZBOT_PROBE_LOCAL_INJECT: "0",
         FAKE_ACP_MODE: "permission",
         FAKE_ACP_PERMISSION_TOOL_CALL: JSON.stringify(trustAsk()),
         FAKE_ACP_PERMISSION_OPTIONS: JSON.stringify(OPTIONS),

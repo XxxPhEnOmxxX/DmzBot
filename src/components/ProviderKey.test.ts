@@ -117,4 +117,48 @@ describe("an AI's provider key in Settings", () => {
     expect(button("Own address")).toBeUndefined();
     expect(keyField()).not.toBeNull();
   });
+
+  it("asks a Claude account for the token of `claude setup-token`, with the provider's terms beside it", async () => {
+    const claude = { instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", declaration: undefined };
+    render(engine(claude));
+    expect(text()).toContain("Claude token");
+    expect(text()).not.toContain("Provider key");
+    expect(text()).toContain("claude setup-token");
+    expect(container.querySelector("[data-terms-notice]")?.textContent).toBe("The provider's terms may not allow one account used by several people.");
+    expect(keyField().placeholder).toBe("Paste the token");
+    expect(button("Save token")).toBeDefined();
+    render(engine({ ...claude, credential: { state: "configured" } }));
+    expect(text()).toContain("Token saved");
+    expect(button("Replace token")).toBeDefined();
+    flushSync(() => button("Remove token")!.click());
+    expect(text()).toContain("Remove the token of Claude?");
+    expect(text()).toContain("goes back to its sign-in, if it has one");
+  });
+
+  it("says nothing about tokens or terms for an engine with its own address", () => {
+    render(engine());
+    expect(text()).not.toContain("setup-token");
+    expect(container.querySelector("[data-terms-notice]")).toBeNull();
+  });
+});
+
+describe("a Claude token where the bots could not use it", () => {
+  const claude = (credential: InstanceInfo["credential"]) => engine({ instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", declaration: undefined, credential });
+  const notice = (name: string) => container.querySelector(`[data-provider-notice="${name}"]`)?.textContent ?? "";
+
+  it("warns of a sign-in file on the server, before and after the token is saved", () => {
+    for (const state of ["missing", "configured"] as const) {
+      render(claude({ state, loginFile: "~/.claude/.credentials.json" }));
+      expect(notice("login-file"), state).toContain("~/.claude/.credentials.json");
+    }
+    render(claude({ state: "configured" }));
+    expect(notice("login-file")).toBe("");
+  });
+
+  it("does not let a token be saved with the sandbox off, and says why", () => {
+    render(claude({ state: "missing", sandboxOff: true }));
+    expect(notice("sandbox-off")).not.toBe("");
+    expect(container.querySelector<HTMLButtonElement>('[data-provider-key-form] button[type="submit"]')!.disabled).toBe(true);
+    expect(container.querySelector<HTMLInputElement>('[data-provider-key-form] input')!.disabled).toBe(true);
+  });
 });

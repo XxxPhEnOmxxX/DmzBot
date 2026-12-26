@@ -15,7 +15,7 @@ import type { ToolScope } from "../../shared/tool-scope.ts";
 import { keyedStable } from "./prompt-split.ts";
 import { piAgentDir } from "./pi-agent-dir.ts";
 import { buildMcpServers, piToolMenu } from "./pi-mcp-servers.ts";
-import { ensurePiInjectModel, PI_DRIVER_KIND, piEnvironment, piThinkingLevel } from "./pi-models.ts";
+import { PI_DRIVER_KIND, piEnvironment, piThinkingLevel, splitPiModel } from "./pi-models.ts";
 import { PiProcess } from "./pi-process.ts";
 import { piSessionDir, piSessionPath, piTurnArgs } from "./pi-session.ts";
 
@@ -73,7 +73,7 @@ export interface PiLaunchInput {
  * the caller matches itself. */
 export function planPiLaunch({ cli, instanceId, env, turn, toolScope, askUser, contextWindow }: PiLaunchInput): PiLaunch {
   // Before any credential-bearing temp file, so a model setup failure leaves nothing to clean up.
-  const chosen = typeof turn.model === "string" && turn.model ? ensurePiInjectModel(turn.model, env) : null;
+  const chosen = typeof turn.model === "string" && turn.model ? splitPiModel(turn.model) : null;
   const mcpServers = buildMcpServers(turn);
   const sessionDir = piSessionDir(turn, instanceId);
   const sessionPath = piSessionPath(turn, sessionDir);

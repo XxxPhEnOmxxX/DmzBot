@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { CacheWarmPingResult } from "../contracts.ts";
+import type { DeclaredCredential } from "../bot-box/broker-env.ts";
 import type { CliSpawnOptions } from "../procs.ts";
 import { ASK_SERVER, claudeAskServer } from "./claude-asks.ts";
 import { loadClaudeSdk, runClaudeOnce, type ClaudeQueryOptions } from "./claude-sdk.ts";
@@ -43,6 +44,8 @@ export interface KeepWarmContract {
   toolScope: unknown;
   /** The hook token's folder, put in the box read-only as a turn's is. */
   hookTokenDir: string | null;
+  /** What the box serves for an instance on a subscription token (claude-token.ts). */
+  declared?: DeclaredCredential[];
 }
 
 /** `persist`: the fork is kept as a session of its own (a summary the conversation moves to), not thrown away. */
@@ -110,8 +113,8 @@ export function parseKeepWarmResult(stdout: string, stderr: string, code: number
  * (spawnCli boxes a spawn that names `box`; with the box off the spawn is unchanged). The box is asked for by name, never
  * by owner: a fork is not the bot's engine, so nothing tracks it as one. `dir` holds the fork's private files; the deny
  * hook in it is named only inside the settings file, so the folder is put in the box, read-only. */
-export function forkSpawnOptions(contract: Pick<KeepWarmContract, "hookTokenDir">, dir: string): Omit<CliSpawnOptions, "env" | "cwd" | "stdio"> {
-  return { engineHome: true, botWork: true, box: { ro: [dir, ...(contract.hookTokenDir ? [contract.hookTokenDir] : [])], engine: "claudeAgent" } };
+export function forkSpawnOptions(contract: Pick<KeepWarmContract, "hookTokenDir" | "declared">, dir: string): Omit<CliSpawnOptions, "env" | "cwd" | "stdio"> {
+  return { engineHome: true, botWork: true, box: { ro: [dir, ...(contract.hookTokenDir ? [contract.hookTokenDir] : [])], engine: "claudeAgent", ...(contract.declared ? { declared: contract.declared } : {}) } };
 }
 
 /** Never throws. */

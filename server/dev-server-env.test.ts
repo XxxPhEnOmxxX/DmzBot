@@ -25,6 +25,15 @@ describe("pnpm dev:server", () => {
     expect(plain).toMatchObject({ DMZ_PUBLIC_URL: "https://dmz.example.test", DMZ_SIGNIN_SMTP_URL: "smtp://127.0.0.1:9" });
   });
 
+  it("runs with the sandbox off unless the developer asked for it", () => {
+    const env = { DMZ_DATA_DIR: dataDir() } as NodeJS.ProcessEnv;
+    prepareDevServerEnvironment(env, []);
+    expect(env.DMZ_BOT_BOX).toBe("0");
+    const asked = { DMZ_DATA_DIR: dataDir(), DMZ_BOT_BOX: "1" } as NodeJS.ProcessEnv;
+    prepareDevServerEnvironment(asked, []);
+    expect(asked.DMZ_BOT_BOX).toBe("1");
+  });
+
   it("keeps an SMTP address the developer set", () => {
     const env = { DMZ_DATA_DIR: dataDir(), DMZ_SIGNIN_SMTP_URL: "smtp://127.0.0.1:2525" } as NodeJS.ProcessEnv;
     prepareDevServerEnvironment(env, []);

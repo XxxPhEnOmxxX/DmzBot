@@ -6,15 +6,14 @@ can still select the CLI's configured default. DmzBot selects the
 requires the returned value to match before sending a prompt. A rejected
 or unconfirmed switch fails the turn instead of using another provider.
 
-This applies to subscription models, configured Platform API models and
-local model aliases. It does not change the CLI's saved default or credentials.
+This applies to subscription models and configured Platform API models. It does not change the CLI's saved default or credentials.
 The CLI must support the ACP `model` config option; an unsupported switch
 fails before sending a prompt.
 
 Run the offline checks:
 
 ```sh
-pnpm exec vitest run server/drivers/acp/kimi-model-selection.test.ts server/drivers/acp/kimi-device-auth.test.ts server/drivers/local-inject.test.ts server/drivers/acp/approval-matrix.test.ts server/drivers/acp/acp.test.ts
+pnpm exec vitest run server/drivers/acp/kimi-model-selection.test.ts server/drivers/acp/kimi-device-auth.test.ts server/drivers/acp/approval-matrix.test.ts server/drivers/acp/acp.test.ts
 node --experimental-strip-types scripts/verify-kimi-models.ts
 pnpm exec tsc -p tsconfig.server.json --noEmit
 ```

@@ -58,27 +58,27 @@ box's own gates are never reached, 64 connections at most per box, and a box wit
 
 ## When it is on
 
-`server/bot-box/detect.ts`: on by default on a Cloud home (`DMZ_CLOUD_ROLE=home` or `team`), tried by default in the
-self-hosted server image (`DMZ_SERVER_IMAGE=1`, set by the Dockerfile's `server` target; not `DMZ_IMAGE`, which an
-install's `.env` uses for the image's name; builds from before the rename said `DMZ_IMAGE=server`, which still counts),
-off everywhere else (a server run from source) unless `DMZ_BOT_BOX=1`; `DMZ_BOT_BOX=0` turns it off. It is never on without a working
-unprivileged bubblewrap: if the kernel refuses user namespaces or the image has no `bwrap`, the box reports `off` with
-the reason, and the Admin shows it. Both images install `bubblewrap` and `socat` (the in-box bridges; without socat a
-bundled Node bridge does the same).
+`server/bot-box/detect.ts`: the box is mandatory on every server, run from the image, the installer or source
+(ADR 0024, section 4). `DMZ_BOT_BOX=0` is the only way to run without it, and Settings then keeps a warning that bots can
+read the server's settings and keys. It is never on without a working unprivileged bubblewrap: where there is none (no
+`bwrap`, a kernel that refuses user namespaces, a system that is not Linux, the server image under Podman without
+`DMZ_BOT_BOX=1`), the server starts, the log and the Admin say why, and every spawn the box would have wrapped is refused
+(`BoxRequiredError`, `EBOXREQUIRED`); providers reached by API, which run in the server's own process, keep answering.
+Both images install `bubblewrap` and `socat` (the in-box bridges; without socat a bundled Node bridge does the same).
+Test fixtures and `pnpm dev:server` set `DMZ_BOT_BOX=0`.
 
-`DMZ_BOT_BOX=required` is on with no way down: when the box cannot start, every spawn it would have wrapped is refused
-(`BoxRequiredError`, `EBOXREQUIRED`) instead of running unboxed, `/api/health/engines` counts no engine (so an update
-that leads there is rolled back by `deploy/update.sh`), and the log says so at every start. The installer
-(`deploy/install.sh`) sets it through `deploy/box/compose.box.yaml`, beside the four `security_opt` lines a stock Docker
-host needs, after preparing the host with `deploy/box/prepare-host.sh`. A self-hosted server's admin sees the state in
-Settings, under Updates (`botSandbox` in `/api/config`, sent only by the server image or with `required`).
+`DMZ_BOT_BOX=required` behaves the same and is what the installer (`deploy/install.sh`) sets through
+`deploy/box/compose.box.yaml`, beside the four `security_opt` lines a stock Docker host needs, after preparing the host
+with `deploy/box/prepare-host.sh`. A refusing box counts no engine at `/api/health/engines` (so an update that leads
+there is rolled back by `deploy/update.sh`). A self-hosted server's admin sees the state in Settings, under Updates
+(`botSandbox` in `/api/config`, sent by every server but a Cloud home), and can read it in chat (`app_settings`,
+`sandbox.bots`, read-only).
 
-With `required`, three more things refuse every spawn rather than let it run in a box that may not hold, each with its
-reason in the log and in Settings, until the server starts again without it:
+Three more things refuse every spawn rather than let it run in a box that may not hold, each with its reason in the log
+and in Settings, until the server starts again without it:
 
 - the box was found but could not open its gates (`start-failed`): the server keeps serving instead of crash-looping.
-  The server image does the same without `required`. Everywhere else (a Cloud home, a server run from source with `DMZ_BOT_BOX=1`) the
-  error stops the server's start, as it always did, so no bot runs unconfined where the box was meant to hold;
+  This is so wherever the box is mandatory: the start never fails because of it;
 - the self-check the server runs a few seconds after start fails a check that must pass, or gives no answer
   (`self-check-failed`). The checks that only warn (`BOX_WARN_ONLY_CHECKS` in `shared/bot-sandbox.ts`, the same list as
   the installer's `SANDBOX_WARN_ONLY`) never refuse. Turns in the seconds before the check has run are not held back;
@@ -146,8 +146,8 @@ lands in one folder, `cache` in the box's HOME, instead of all over it:
   tool downloads once more what the old folder held (an npx package, a model). Something run offline from the old place
   (`HF_HUB_OFFLINE=1` with a model there) fails until it is downloaded again. A later cleanup may delete the old folders
   in the table's third column.
-- **Box off, no change.** A Cloud whose box is off (`DMZ_BOT_BOX=0`, or no working bubblewrap) runs its bots unboxed
-  with today's environment.
+- **Box off, no change.** A Cloud whose box was switched off (`DMZ_BOT_BOX=0`) runs its bots unboxed with today's
+  environment.
 
 ### Tool caches: the cap
 
@@ -232,9 +232,8 @@ planted there: Codex's account and catalog reads name OpenAI's provider (a plant
 `DMZ_CLAUDE_INHERIT_USER_CONFIG` says (a call that loads the person's settings runs their `apiKeyHelper` and hooks).
 `server/drivers/planted-home-config.test.ts`, with `DMZ_REAL_ENGINE_CHECKS=1`, runs the real CLIs against a planted HOME.
 
-- The engine's own subscription login is in its box, because the engine runs there and refreshes it; any program the
-  bot runs in that box can read it. API keys stay in the environment until the credential broker (T0b) replaces them
-  with per-turn tokens.
+- A subscription only the engine's own program renews would put its login file in the box, where any program the bot
+  runs can read it: with the box on, such an AI is refused (see "Which AIs run in the box"), not run that way.
 - Sign-in masks are fixed when a box starts. A sign-in file made after that (an engine signed in for the first time), or
   one a process outside any box replaces by renaming a new file over it, is readable in a box that was already running
   until that box's process ends. Engines whose sign-in is not in `ENGINE_FOLDERS` keep theirs in HOME, readable from
@@ -246,6 +245,25 @@ planted there: Codex's account and catalog reads name OpenAI's provider (a plant
 - On a Team Cloud each Chrome of the bots' browsers runs in a box of its own (`BotBox.browserBox`, written into the
   launcher agent-browser runs; the agent-browser daemon is not boxed, and on a My
   Cloud no browser is.
+
+## Which AIs run in the box
+
+With the box on, a bot's process never holds a provider's key or a subscription's sign-in: only the broker's token
+(2026-12-14-27, ADR 0024).
+
+- **Claude by subscription:** someone with `providers.manage` pastes the token of `claude setup-token` in Settings →
+  AI → Providers. With the box off the token is not taken, because Claude turns fail with one saved.
+- **ChatGPT plan:** the server does the sign-in and renews it. From another computer, the person approves in their own
+  browser and pastes the address it returns to (ADR 0017).
+- **A key with an address** (Codex, Qwen, Hermes, Kimi, a declared engine, an internal model): the provider is declared
+  on the instance and the key saved there; the broker sends it only to the declared address.
+- **Refused, and listed with the reason before anyone tries:** a sign-in only the program renews, an engine whose key
+  cannot go through the broker (DeepSeek's own program, Grok Build), an engine with no declaration, and an AI whose
+  sign-in file is in the server's `HOME`. That last one names the file (`~/.claude/.credentials.json`,
+  `~/.codex/auth.json`); removing or renaming it is enough, with no restart. An AI reached by API is not affected.
+
+`server/provider-broker-boxed.e2e.test.ts`, `server/provider-refused.e2e.test.ts` and
+`server/bot-box-mandatory.e2e.test.ts` hold this with fake engines.
 
 ## The credential broker
 

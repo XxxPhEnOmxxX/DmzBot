@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { initialState, reducer, type AppState, type Bot, type BotAnnouncement, type Message } from "@/state/store";
-import { departmentUnread, folderUnreadThreadIds, markDepartmentRead, markFolderRead } from "./folder-read";
+import { folderUnreadThreadIds, markFolderRead, markSidebarFolderRead, sidebarFolderUnread } from "./folder-read";
 
 const bot: Bot = {
   id: "maus", threadId: "elsewhere", name: "Maus", title: "", description: "", notifications: true,
@@ -91,10 +91,10 @@ describe("mark a department as read", () => {
   ];
 
   it("covers the department's shown bots with unread conversations and its unread group chats, nothing else", () => {
-    const unread = departmentUnread("Ops", bots, groups);
+    const unread = sidebarFolderUnread("Ops", bots, groups);
     expect(unread.bots.map((b) => b.id)).toEqual(["ada", "eve"]);
     expect(unread.groups.map((g) => g.id)).toEqual(["standup"]);
-    expect(departmentUnread("Nowhere", bots, groups)).toEqual({ bots: [], groups: [] });
+    expect(sidebarFolderUnread("Nowhere", bots, groups)).toEqual({ bots: [], groups: [] });
   });
 
   it("reads every conversation of each bot, then each group chat, one request at a time", async () => {
@@ -104,7 +104,7 @@ describe("mark a department as read", () => {
       return path.startsWith("/api/groups/") ? { group: { id: "standup", unread: false } } : { bot: { id: "ada" } as BotAnnouncement };
     });
     const read = { bots: [] as string[], groups: [] as string[] };
-    await markDepartmentRead(departmentUnread("Ops", bots, groups), request, (b) => read.bots.push(b.id), (g) => read.groups.push(g.id));
+    await markSidebarFolderRead(sidebarFolderUnread("Ops", bots, groups), request, (b) => read.bots.push(b.id), (g) => read.groups.push(g.id));
     expect(calls).toEqual([
       '/api/bots/ada/read {"threadId":"ada-main"}', '/api/bots/ada/read {"threadId":"ada-side"}',
       '/api/bots/eve/read {"threadId":"eve-main"}', '/api/bots/eve/read {"threadId":"eve-side"}',
@@ -119,7 +119,7 @@ describe("mark a department as read", () => {
       if (path.includes("eve")) throw new Error("offline");
       return { bot: { id: "ada" } as BotAnnouncement };
     });
-    await expect(markDepartmentRead(departmentUnread("Ops", bots, groups), request, () => {}, () => {})).rejects.toThrow("offline");
+    await expect(markSidebarFolderRead(sidebarFolderUnread("Ops", bots, groups), request, () => {}, () => {})).rejects.toThrow("offline");
     expect(request.mock.calls.map(([path]) => path)).toEqual(["/api/bots/ada/read", "/api/bots/ada/read", "/api/bots/eve/read"]);
   });
 });

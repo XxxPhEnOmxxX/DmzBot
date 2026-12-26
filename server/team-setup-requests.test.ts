@@ -149,7 +149,7 @@ describe("reviewed Chief team setup", () => {
     expect(h.messages).toHaveLength(1);
     expect(request.title).toBe("Apply setup for 1 bot?");
     expect(h.messages[0].card?.teamSetupRequest?.operations).toHaveLength(1);
-    expect(request.detail).toContain("Every existing thread keeps its current model and permissions");
+    expect(request.detail).toContain("threads that never chose a model; a thread that chose one keeps it.");
     expect(h.peer.title).toBe("");
     expect((await h.resolve(request.requestId))?.result.state).toBe("applied");
     expect(h.peer).toMatchObject({ title: "Research lead", soul: "Verify sources.", modelSelection: { instanceId: "codex", model: "gpt-fixture" } });
@@ -364,6 +364,7 @@ describe("reviewed Chief team setup", () => {
     const request = h.service.proposeDeletion({ botId: h.chief.id, threadId: h.chief.threadId, targetBotId: h.peer.id, reason: "remove" });
     expect(request.detail).toContain("Permanently removes this bot");
     expect(request.detail).not.toContain("Data tables");
+    expect(request.detail).toContain("Generated project files and shared team computers remain.");
     vi.unstubAllEnvs();
   });
 

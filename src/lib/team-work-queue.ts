@@ -15,7 +15,7 @@ export interface MyWorkItem {
   reason: MyWorkReason;
   title: string;
   ownerLabel: string;
-  department?: string;
+  folder?: string;
   /** The bot of the item, or a room's members: what a group filter asks. */
   botIds: string[];
   entry: AttentionThread;
@@ -137,7 +137,7 @@ function groupTasksOf(group: Group): GroupTask[] {
 
 /**
  * Cross-team personal work queue: collects threads needing approval, non-closed group threads assigned to the viewer,
- * and active handoffs or unread `@mentions` across every visible department.
+ * and active handoffs or unread `@mentions` across every folder.
  */
 export function buildMyWorkQueue(input: {
   bots: readonly Bot[];
@@ -151,7 +151,7 @@ export function buildMyWorkQueue(input: {
 
   for (const bot of bots) {
     if (bot.hidden) continue;
-    const department = bot.section?.trim() || undefined;
+    const folder = bot.section?.trim() || undefined;
     for (const task of botTasksOf(bot)) {
       if (task.archivedAt || task.routineRunId) continue;
       const key = `bot:${bot.id}:${task.threadId}`;
@@ -179,13 +179,13 @@ export function buildMyWorkQueue(input: {
         botName: bot.name,
         task: { ...task, queued },
       };
-      items.push({ key, reason, title, ownerLabel: bot.name, department, botIds: [bot.id], entry, updatedAt, preview: preview.text });
+      items.push({ key, reason, title, ownerLabel: bot.name, folder, botIds: [bot.id], entry, updatedAt, preview: preview.text });
     }
   }
 
   for (const group of groups) {
     if (group.dm) continue;
-    const department = group.section?.trim() || undefined;
+    const folder = group.section?.trim() || undefined;
     const ownerLabel = groupDisplayName(group);
     for (const task of groupTasksOf(group)) {
       if (task.archivedAt) continue;
@@ -230,7 +230,7 @@ export function buildMyWorkQueue(input: {
         title,
         ownerLabel,
         botIds: group.memberIds,
-        department,
+        folder,
         entry,
         updatedAt,
         preview: preview.text,

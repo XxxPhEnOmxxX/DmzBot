@@ -57,6 +57,8 @@ export function createPeopleDirectory(db: DatabaseSync) {
     permissionsOf: (key: string): ReadonlySet<Permission> | null => heldBy(activeRows().find((person) => person.key === key)),
     /** The keys of the active people who may manage bots, the owner among them. */
     managersOfBots: (): string[] => activeRows().filter(manages).map((person) => person.key),
+    /** The keys of the active people who may manage the server's AI providers, the owner among them. */
+    managersOfProviders: (): string[] => activeRows().filter((person) => heldBy(person)?.has("providers.manage")).map((person) => person.key),
     /** Whether this person is active and holds bots.manage in their profile as it is now. */
     canManageBots: (key: string): boolean => activeRows().some((person) => person.key === key && manages(person)),
   };
