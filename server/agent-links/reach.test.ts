@@ -5,7 +5,7 @@ import type { AgentLink, LinkPolicy } from "../../shared/agent-link.ts";
 import type { BotAccessLevel } from "../../shared/bot-access.ts";
 import { createPersonalReach, type PersonalReach } from "../host/personal-reach.ts";
 import { createRoomAccess } from "../host/room-access.ts";
-import { resolveTeammate, setDepartmentWall, setUnitWall, type RosterMember } from "../peer-roster.ts";
+import { resolveTeammate, setUnitWall, type RosterMember } from "../peer-roster.ts";
 import { createUnitWall } from "../unit-wall.ts";
 import { factsOf, linkRecord, world } from "./fixtures.ts";
 import { createReach } from "./reach.ts";
@@ -27,18 +27,15 @@ const LEVELS: Record<string, BotAccessLevel> = { sales: "chat", stock: "chat", a
 const PRIVATE: Record<string, string | null> = { mine: keyOfPerson("mira"), bens: keyOfPerson("ben"), anas: keyOfPerson("ana"), shared: null };
 const THREADS = Object.keys(PRIVATE);
 
-interface Turn { behind?: boolean; acting?: string | null; links?: AgentLink[]; policy?: LinkPolicy; bridge?: boolean; mayAsk?: string[] }
+interface Turn { behind?: boolean; acting?: string | null; links?: AgentLink[]; policy?: LinkPolicy; mayAsk?: string[] }
 
-const personal = ({ behind = true, acting = keyOfPerson("mira"), bridge = true }: Turn = {}) => createPersonalReach({
+const personal = ({ behind = true, acting = keyOfPerson("mira") }: Turn = {}) => createPersonalReach({
   privateTo: (threadId) => PRIVATE[threadId] ?? null,
   personKey: key,
   level: (bot) => LEVELS[bot.id] ?? "none",
   personBehind: () => behind,
   actingFor: () => acting,
   routineBehind: () => false,
-  // The bridge between departments, which the admin turns on (shared/departments.ts).
-  crossDepartment: (from, to) => bridge && !from.defaultBot && !to.defaultBot && Boolean(from.section && to.section) && from.section !== to.section,
-  nobody: "nobody",
 });
 
 const facts = () => {
@@ -61,7 +58,7 @@ const door = (turn: Turn = {}) => createReach(personal(turn), {
   now: () => 100,
 });
 
-afterEach(() => { setDepartmentWall(null); setUnitWall(null); });
+afterEach(() => { setUnitWall(null); });
 
 const thrown = (run: () => void) => { try { run(); return null; } catch (error) { return (error as Error).message; } };
 /** Everything the server asks about a hand-off, for every pair of bots in every conversation. */
@@ -73,13 +70,10 @@ const answers = (reach: Door) => bots.flatMap((from) => THREADS.flatMap((threadI
     reach.hides(from, to, threadId),
     reach.reaches(from, to, threadId),
     reach.listed(from, to, threadId),
-    reach.crossDepartment(from, to),
-    reach.bridgeOnly(from, to),
     reach.handOnProblem(from, to, threadId, "turn"),
     reach.refusal(from, to, threadId),
     reach.carries(from, to, threadId, { threadId }),
     reach.carries(from, to, threadId, { id: "as_1", threadId, origin: { kind: "user", request: "x" } }),
-    reach.opener(from, to, "usual"),
     thrown(() => reach.checkHandOn(from, to, threadId, PRIVATE[threadId] ?? "usual")),
   ]),
 ]));
@@ -103,9 +97,9 @@ describe("with no link that applies, the door answers exactly as before", () => 
     expect(answers(door(turn))).toEqual(answers(personal(turn)));
   });
 
-  it("including with departments walled off and the bridge off", () => {
-    setDepartmentWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", ruleRefusal: () => null, reach: () => "closed" });
-    expect(answers(door({ bridge: false }))).toEqual(answers(personal({ bridge: false })));
+  it("including with groups walled off", () => {
+    setUnitWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", overview: () => undefined, line: () => "" });
+    expect(answers(door())).toEqual(answers(personal()));
   });
 });
 
@@ -183,11 +177,6 @@ describe("an active link between shared bots", () => {
     expect(toStock.byLink(sales, stock, "shared")).toBe(false);
     expect(toStock.handOnProblem(sales, stock, "shared", "turn")).toBeUndefined();
   });
-
-  it("does not pass over the team's own rules", () => {
-    setDepartmentWall({ allows: () => true, refusal: () => null, ruleRefusal: () => "rules", reach: () => "open" });
-    expect(linked().listed(sales, payroll, "shared")).toBe(false);
-  });
 });
 
 describe("the door in a room", () => {
@@ -205,10 +194,10 @@ describe("the door in a room", () => {
   it("lets a link through, apart or walled", () => {
     const link1 = link({ from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "payroll" }, grantedBy: "gina" });
     expect(problem(door({ links: [link1] }), payroll)).toBeUndefined();
-    setDepartmentWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", ruleRefusal: () => null, reach: () => "closed" });
+    setUnitWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", overview: () => undefined, line: () => "" });
     const link2 = link({ from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "stock" }, grantedBy: "gina" });
-    expect(problem(door({ links: [], bridge: false }), stock)).toBe("walled");
-    expect(problem(door({ links: [link2], bridge: false }), stock)).toBeUndefined();
+    expect(problem(door({ links: [] }), stock)).toBe("walled");
+    expect(problem(door({ links: [link2] }), stock)).toBeUndefined();
   });
 });
 

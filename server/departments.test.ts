@@ -2,14 +2,7 @@ import { configureUnitAccess } from "./unit-access.ts";
 import { rmSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import {
-  canCoordinateAcrossDepartments,
-  departmentsLinked,
-  filterDepartmentMeta,
-  normalizeDepartmentCoordination,
-  type DepartmentMetaSnapshot,
-} from "../shared/departments.ts";
-import { frameForMember, VisibleSet } from "./bot-visibility.ts";
+import { VisibleSet } from "./bot-visibility.ts";
 import {
   ensureTeamDefaultGroup,
   syncExistingDefaultGroups,
@@ -17,9 +10,6 @@ import {
 } from "./default-groups.ts";
 import {
   departmentDirectoryPrompt,
-  readDepartmentCoordination,
-  readDepartmentMeta,
-  writeDepartmentCoordination,
   SECTION_CONTEXTS_FILE,
 } from "./section-context.ts";
 import type { BotRecord, GroupRecord, Store } from "./store.ts";
@@ -74,7 +64,6 @@ function makeFakeStore(initialBots: BotRecord[], initialSections: string[]) {
         ...(dm ? { dm: true } : {}),
         ...(section ? { section } : {}),
         ...(setup?.defaultKind ? { defaultKind: setup.defaultKind } : {}),
-        ...(setup?.crossDepartment ? { crossDepartment: true } : {}),
       };
       groups.push(record);
       return record;
@@ -89,47 +78,8 @@ function makeFakeStore(initialBots: BotRecord[], initialSections: string[]) {
   return { store, bots, groups, sections };
 }
 
-describe("per-department coordination helpers", () => {
-  it("enforces inter-department coordination policy (off by default, all, chiefs, links, personal bots stay private)", () => {
-    const engLead = fakeBot({ id: "eng-chief", name: "Eng Chief", section: "Engineering", chiefOfStaff: true });
-    const engDev = fakeBot({ id: "eng-dev", name: "Eng Dev", section: "Engineering" });
-    const desLead = fakeBot({ id: "des-chief", name: "Design Chief", section: "Design", chiefOfStaff: true });
-    const desBot = fakeBot({ id: "des-bot", name: "Designer Bot", section: "Design" });
-    const salesBot = fakeBot({ id: "sales-bot", name: "Sales Bot", section: "Sales" });
-    const personal = fakeBot({ id: "personal", name: "My DmzBot", section: "Engineering", defaultBot: { person: "maya@acme.com", at: Date.now() } as BotRecord["defaultBot"] });
-
-    // Off by default
-    expect(canCoordinateAcrossDepartments(engLead, desLead, readDepartmentCoordination())).toBe(false);
-
-    // Enabled for all bots
-    const allPolicy = writeDepartmentCoordination({ enabled: true, mode: "all" });
-    expect(canCoordinateAcrossDepartments(engDev, desBot, allPolicy)).toBe(true);
-    expect(canCoordinateAcrossDepartments(engDev, engLead, allPolicy)).toBe(true);
-    expect(canCoordinateAcrossDepartments(engDev, fakeBot({ id: "eng-dev-2", name: "Eng Dev 2", section: "Engineering" }), allPolicy), "two non-Chiefs of one department").toBe(false);
-    expect(canCoordinateAcrossDepartments(engDev, engLead, { enabled: false, mode: "all" })).toBe(false);
-    expect(canCoordinateAcrossDepartments(fakeBot({ id: "g1", name: "G1" }), fakeBot({ id: "g2", name: "G2" }), allPolicy)).toBe(false);
-    expect(canCoordinateAcrossDepartments(personal, desBot, allPolicy)).toBe(false); // personal bot never bridged
-
-    // Chiefs-only mode (either side being a chief bridges across departments; two non-chiefs do not)
-    const chiefsPolicy = writeDepartmentCoordination({ enabled: true, mode: "chiefs" });
-    expect(canCoordinateAcrossDepartments(engLead, desLead, chiefsPolicy)).toBe(true);
-    expect(canCoordinateAcrossDepartments(engDev, desBot, chiefsPolicy)).toBe(false);
-    expect(canCoordinateAcrossDepartments(engLead, engDev, chiefsPolicy)).toBe(true);
-
-    // Specific links only (Engineering <-> Design, not Sales)
-    const linkedPolicy = writeDepartmentCoordination({
-      enabled: true,
-      mode: "all",
-      links: [["Design", "Engineering"]],
-    });
-    expect(departmentsLinked(linkedPolicy, "Engineering", "Design")).toBe(true);
-    expect(departmentsLinked(linkedPolicy, "Engineering", "Sales")).toBe(false);
-    expect(canCoordinateAcrossDepartments(engDev, desBot, linkedPolicy)).toBe(true);
-    expect(canCoordinateAcrossDepartments(engDev, salesBot, linkedPolicy)).toBe(false);
-  });
-
+describe("the department directory", () => {
   it("generates departmentDirectoryPrompt with own people and reachable departments", () => {
-    writeDepartmentCoordination({ enabled: true, mode: "all", links: [["Engineering", "Design"]] });
 
     const engBot = fakeBot({ id: "e1", name: "CodeBot", section: "Engineering" });
     const desBot = fakeBot({ id: "d1", name: "FigmaBot", section: "Design" });
@@ -146,7 +96,6 @@ describe("per-department coordination helpers", () => {
   });
 
   it("keeps the own department whole and gives each other one a line: Chief, bot count and Lead", () => {
-    writeDepartmentCoordination({ enabled: true, mode: "all" });
     const self = fakeBot({ id: "e1", name: "CodeBot", section: "Engineering" });
     const others = [
       fakeBot({ id: "d1", name: "DesignChief", section: "Design", chiefOfStaff: true, title: "Head of Design" }),
@@ -156,12 +105,11 @@ describe("per-department coordination helpers", () => {
 
     const prompt = departmentDirectoryPrompt(self, [self, ...others], ["Engineering", "Design"]);
     expect(prompt).toContain("list_bots");
-    expect(prompt).toContain("\n- Design: Chief DesignChief; 2 bots\n");
+    expect(prompt).toMatch(/\n- Design: Chief DesignChief; 2 bots$/);
     for (const absent of ["FigmaBot", "Head of Design", "Designer", "Bea"]) expect(prompt).not.toContain(absent);
   });
 
   it("tells a bot in a group only how many other groups it reaches, and stops counting their bots by department", () => {
-    writeDepartmentCoordination({ enabled: true, mode: "all" });
     const sections = ["Engineering", "Design", "Ops"];
     const self = fakeBot({ id: "me", name: "me", section: "Engineering", unitId: "u1" });
     const peers = [
@@ -187,7 +135,6 @@ describe("per-department coordination helpers", () => {
 
   it("fits ten departments of 25 bots in under 1.5 KB", () => {
     const sections = Array.from({ length: 10 }, (_, d) => `Department ${d + 1}`);
-    writeDepartmentCoordination({ enabled: true, mode: "all" });
     const bots = sections.flatMap((section, d) =>
       Array.from({ length: 25 }, (_, b) => fakeBot({ id: `b${d}-${b}`, name: `Bot ${d + 1}-${b + 1}`, title: "Research Analyst", section, chiefOfStaff: b === 0 })));
 
@@ -217,7 +164,6 @@ describe("per-department coordination helpers", () => {
     it("says nothing for a group with nobody, and leaves a bot with no group exactly as it was", () => {
       at([]);
       expect(departmentDirectoryPrompt(inGroup, [], [])).toBe("");
-      writeDepartmentCoordination({ enabled: true, mode: "all" });
       const loose = fakeBot({ id: "me", name: "me", section: "Engineering" }), peer = fakeBot({ id: "d", name: "d", section: "Design" });
       const read = () => departmentDirectoryPrompt(loose, [loose, peer], ["Engineering", "Design"]);
       configureUnitAccess(null);
@@ -268,20 +214,6 @@ describe("per-department coordination helpers", () => {
     });
   });
 
-  it("filters departmentMeta for restricted members", () => {
-    const meta: DepartmentMetaSnapshot = {
-      coordination: normalizeDepartmentCoordination({
-        reach: "chiefs",
-        enabled: true,
-        mode: "all",
-        links: [["Engineering", "Finance"], ["Engineering", "Design"]],
-      }),
-      ruleFloor: "closed",
-    };
-    const filtered = filterDepartmentMeta(meta, new Set(["Engineering", "Design"]));
-    expect(filtered.coordination.links).toEqual([["Design", "Engineering"]]);
-    expect([filtered.coordination.reach, filtered.ruleFloor], "someone who sees some departments sees the team's rule").toEqual(["chiefs", "closed"]);
-  });
 });
 
 describe("default groups", () => {
@@ -318,7 +250,6 @@ describe("default groups", () => {
     if (!("group" in hub)) throw new Error(hub.error);
     expect(hub.group.memberIds).toEqual(["atlas", "helper"]);
     expect(hub.group.audienceFloor).toBeUndefined();
-    expect(hub.group.crossDepartment).toBeFalsy();
     expect(hub.group.defaultResponder).toEqual({ kind: "member", botId: "atlas" });
     const sam = new VisibleSet([atlas, forge, echo, quill, helper] as never, [hub.group] as never, { kind: "member", email: "sam@acme.com" });
     expect(sam.group(hub.group.id)).toBe(true);
@@ -354,51 +285,5 @@ describe("default groups", () => {
     expect(fresh[0]!.audienceFloor).toBeUndefined();
   });
 
-  it("keeps a cross-department Everyone of restricted bots to the people it had, and opens a new Everyone", () => {
-    const echo = fakeBot({ id: "echo", name: "Echo", section: "Marketing", visibility: { people: ["mira@acme.com"] } });
-    const forge = fakeBot({ id: "forge", name: "Forge", section: "Engineering", visibility: { people: ["theo@acme.com"] } });
-    const { store } = makeFakeStore([echo, forge], ["Marketing", "Engineering"]);
-    const old = store.createGroup("Everyone", ["echo", "forge"], false, undefined, { defaultKind: "team", crossDepartment: true, defaultResponder: { kind: "member", botId: "echo" } });
-    syncExistingDefaultGroups({ store, roomAudienceConflict: () => null });
-    expect(store.group(old.id)).toMatchObject({ name: "Everyone (earlier)", memberIds: ["echo", "forge"], crossDepartment: true });
-    expect(store.groups.filter((group) => group.defaultKind === "team").map((group) => [group.name, group.memberIds])).toEqual([["Everyone", []]]);
-  });
 
-
-});
-
-describe("cross-department visibility & SSE frame filtering", () => {
-  it("allows a member to see a crossDepartment room if they can see at least one bot in it, while keeping normal rooms strict", () => {
-    const bots = [
-      { id: "eng-1", threadId: "tb-eng-1", section: "Engineering", visibility: { people: ["eng@acme.com"] } },
-      { id: "des-1", threadId: "tb-des-1", section: "Design", visibility: { people: ["des@acme.com"] } },
-    ];
-    const groups = [
-      { id: "strict-room", threadId: "t-strict", memberIds: ["eng-1", "des-1"], crossDepartment: false },
-      { id: "sync-room", threadId: "t-sync", memberIds: ["eng-1", "des-1"], crossDepartment: true },
-    ];
-    const engVisible = new VisibleSet(bots, groups, { kind: "member", email: "eng@acme.com" });
-    expect(engVisible.group("strict-room")).toBe(false);
-    expect(engVisible.group("sync-room")).toBe(true);
-
-    const outsiderVisible = new VisibleSet(bots, groups, { kind: "member", email: "outsider@acme.com" });
-    expect(outsiderVisible.group("sync-room")).toBe(false);
-
-    // departmentMeta SSE frame only exposes visible sections to restricted member
-    const meta = readDepartmentMeta();
-    const frame = frameForMember(
-      {
-        kind: "departmentMeta",
-        departmentMeta: {
-          ...meta,
-          coordination: { enabled: true, mode: "all", links: [["Engineering", "Design"], ["Engineering", "Finance"]] },
-        },
-      },
-      { visible: engVisible, webhook: () => undefined, freshBot: () => undefined, freshGroup: () => undefined },
-      { bots: new Set(), groups: new Set() },
-    );
-    expect(frame?.kind).toBe("departmentMeta");
-    const filteredMeta = frame?.departmentMeta as DepartmentMetaSnapshot | undefined;
-    expect(filteredMeta?.coordination.links, "no link to a department they do not see").toBeUndefined();
-  });
 });
