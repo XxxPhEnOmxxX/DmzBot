@@ -1,6 +1,6 @@
 # Relatório: 2026-12-14-28, resto da autoridade dos agentes
 
-Estado em 2026-12-25: entregue com o PR do fechamento.
+Estado em 2026-12-25: entregue com o PR do fechamento (#529).
 
 Spec: [autoridade dos agentes e mandato](../../../docs/contexts/provedores-e-ferramentas/specs/2026-12-24-autoridade-dos-agentes-e-mandato.md). Fatias e PRs: [ledger](ledger.md). O que cada fatia entregou: [registro](../../../docs/changes/registro/2026-12-14-28.md).
 
@@ -64,3 +64,9 @@ Suíte inteira, Windows, motor real, provedor real.
 4. Com uma conta Membro: tentar marcar uma classe num bot compartilhado (indisponível) e no próprio agente (permitido).
 5. Em Configurações → Segurança → Agentes de fora, cadastrar um agente com responsável; na conta do responsável, escolher o mandato em Automações.
 6. Numa rotina com "Espera a minha aprovação", rodar, pedir ao bot na sua conversa que libere e tocar Confirmar no cartão: a mesma execução retoma.
+
+## Validação no ambiente funcional (2026-12-26, `main` `546e948864`)
+
+Feita pela sessão Chefe (por subagente), só por HTTP, sem navegador, com o motor Claude por assinatura.
+
+Passaram os passos 2 e 6 do roteiro da validação. O passo 3 falhou em parte: a ação não saiu com um sim só, porque a linha de retomada mostrava o alvo cortado; corrigido depois no #665, **não revalidado no funcional**. Passos 1 (tela), 4 (internet da instalação) e 5 (perfil de outra pessoa) não foram feitos.
