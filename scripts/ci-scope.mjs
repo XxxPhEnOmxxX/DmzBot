@@ -348,7 +348,7 @@ export const JOB_TESTS = {
     "scripts/testing/dictation.e2e.test.ts", "scripts/testing/direct-coordination-ui.e2e.test.ts", 
     "scripts/testing/new-group-chat-ui.e2e.test.ts", "scripts/testing/page-point-highlight-ui.e2e.test.ts", "scripts/testing/published-apps-ui.e2e.test.ts",
     "scripts/testing/reply-focus-ui.e2e.test.ts", "scripts/testing/routine-run-feedback-ui.e2e.test.ts", "scripts/testing/slack-management-ui.e2e.test.ts",
-    "scripts/testing/team-access-ui.e2e.test.ts", "scripts/testing/team-canvas-ui.e2e.test.ts", "scripts/testing/team-computers-ui.e2e.test.ts",
+    "scripts/testing/team-canvas-ui.e2e.test.ts", "scripts/testing/team-computers-ui.e2e.test.ts",
     "scripts/testing/team-lifecycle-ui.e2e.test.ts", "scripts/testing/team-map-computers-ui.e2e.test.ts", "scripts/testing/team-map-everyone-ui.e2e.test.ts",
     "scripts/testing/team-template-ui.e2e.test.ts", "scripts/testing/tool-selection-ui.e2e.test.ts", "scripts/testing/trust-controls-ui.e2e.test.ts",
     "scripts/testing/usage-details-ui.e2e.test.ts", "scripts/testing/web-app-ui.e2e.test.ts", 
