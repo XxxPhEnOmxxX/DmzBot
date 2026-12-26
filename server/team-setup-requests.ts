@@ -324,7 +324,7 @@ export class TeamSetupRequestService {
     if (!permission.ok) throw new TeamSetupError(permission.error, permission.status);
     const chief = this.chief(request.botId);
     const lines = [`Why: ${request.reason}`];
-    if (request.deletion) lines.push(`Delete @${request.deletion.name} (${request.deletion.botId}).`, `Permanently removes this bot, all its conversations, memory, instructions, skills, and any computer owned only by it. ${dataCleanupOn() ? "The Data tables only it could reach are deleted too. " : ""}Generated project files and shared department computers remain. Active work or an unavailable provider can block deletion safely.`);
+    if (request.deletion) lines.push(`Delete @${request.deletion.name} (${request.deletion.botId}).`, `Permanently removes this bot, all its conversations, memory, instructions, skills, and any computer owned only by it. ${dataCleanupOn() ? "The Data tables only it could reach are deleted too. " : ""}Generated project files and shared team computers remain. Active work or an unavailable provider can block deletion safely.`);
     for (const operation of request.operations) {
       const current = this.options.store.bot(operation.botId);
       lines.push(`\n${operation.action === "create" ? "Create" : "Update"} @${operation.fields.name ?? current?.name} (${operation.action === "create" ? "new bot" : operation.botId})`);
@@ -356,7 +356,7 @@ export class TeamSetupRequestService {
       if (capabilityProfile) lines.push(`Capability profile, from the group: ${capabilityProfile}`);
     }
     if (!request.deletion) {
-      lines.push("\nDefault models apply to groups and new threads. Every existing thread keeps its current model and permissions.");
+      lines.push("\nDefault models apply to groups, new threads and threads that never chose a model; a thread that chose one keeps it.");
       if (request.operations.some((operation) => operation.action === "create")) {
         lines.push(`New bots stay owner-owned after creation: the same connected apps as @${chief.name}, ${request.group?.approvalMode ? "the group's approval level" : "the workspace's default access level"}, a private workspace by default, avatar untouched.`);
       }

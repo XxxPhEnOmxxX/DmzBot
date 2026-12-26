@@ -131,6 +131,7 @@ describe("ModelRequestService", () => {
     });
     expect(validateTarget).toHaveBeenCalledTimes(1);
     expect(proposal.detail).toContain("Whose default model: @Ada");
+    expect(proposal.detail).toContain("threads that never chose a model; a thread that chose one keeps it");
     refuse = "that bot is not in a team this Chief is allowed to manage";
     const result = service.resolve({ botId: chief.id, threadId: chief.threadId, requestId: proposal.requestId, behavior: "allow" });
     expect(result).toMatchObject({ claimed: true, state: "invalid", status: 404 });
