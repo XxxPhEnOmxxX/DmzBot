@@ -26,7 +26,8 @@ const { departmentDirectoryPrompt } = await import("./section-context.ts");
 const { membersOf } = await import("./event-channels/groups.ts");
 const { createUnitRooms } = await import("./unit-rooms.ts");
 const { coordinates } = await import("./unit-chief.ts");
-const { unitWall } = await import("./unit-wall.ts");
+const { createUnitWall, unitWall } = await import("./unit-wall.ts");
+const { canReach, setUnitWall } = await import("./peer-roster.ts");
 type BotRecord = import("./store.ts").BotRecord;
 type GroupRecord = import("./store.ts").GroupRecord;
 
@@ -149,5 +150,14 @@ describe("what a group gives its bots (F9, item by item)", () => {
     expect(unitWall(clerk, buyer, rule("closed"))).toBe("closed");
     expect(unitWall(clerk, buyer, rule("open"))).toBeNull();
   });
-  it.todo("coordination: the wall between sidebar groupings and its bridge are gone (R5b)");
+
+  it("coordination: the sidebar grouping walls nobody off any more, and nothing bridges two audiences", () => {
+    setUnitWall(createUnitWall({ reach: () => "coordinators", units: () => units, coordinators: () => new Map() }));
+    const sales = { ...loose, id: "sales", section: "Sales" }, support = { ...loose, id: "support", section: "Support" };
+    expect(canReach(sales, support)).toBe(true);
+    // A group with no coordinator reaches no other group, and no setting of the sidebar opens it.
+    expect(canReach(clerk, buyer)).toBe(false);
+    expect(canReach({ ...sales, visibility: { people: ["ana"] } }, support)).toBe(false);
+    setUnitWall(null);
+  });
 });
