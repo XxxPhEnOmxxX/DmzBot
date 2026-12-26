@@ -27,6 +27,8 @@ export interface PersonLanguagesDeps {
   configured(): string | undefined;
   /** The one person a conversation is private to (a member's own chat on a Team Cloud), else null. */
   privateTo?(threadId: string): string | null;
+  /** The language on the person's account, which their screen follows; empty is automatic. */
+  account?(person: string): string;
   now?: () => number;
 }
 
@@ -77,7 +79,13 @@ export function createPersonLanguages(deps: PersonLanguagesDeps) {
     /** A line in this conversation: its person's language when it is private to one person, else the place's, never that
      * of whoever spoke last where others read too. */
     forThread: (threadId: string): string | undefined => forLine(deps.privateTo?.(threadId) ?? undefined),
-    /** A line for everyone here, such as a new bot's greeting: the place's language, where an app's pick counts (the
+    /** A new bot's greeting and setup card, in the conversation of whoever made it: their account's language, else as
+     * any line of theirs; the place's where the conversation is no one person's. */
+    forOpening: (threadId: string): string => {
+      const person = deps.privateTo?.(threadId) ?? undefined;
+      return (person && deps.account?.(person)) || (forLine(person) ?? Intl.DateTimeFormat().resolvedOptions().locale);
+    },
+    /** A line for everyone here: the place's language, where an app's pick counts (the
      * server hears it only through these pings), else this computer's. */
     forPlace: (): string => forLine() ?? Intl.DateTimeFormat().resolvedOptions().locale,
   };

@@ -393,8 +393,8 @@ export interface SetupSuggestionsHost extends Pick<SetupSuggestionsDeps, "within
   config(): Pick<AppConfig, "features" | "profile">;
   /** Several people share this place. */
   shared(): boolean;
-  /** The app's language code ("en", "pt-BR"). */
-  languageCode(): string;
+  /** The language code ("en", "pt-BR") the bot's card in this conversation is written in. */
+  languageCode(threadId: string): string;
   engine(bot: BotRecord): EngineCapabilities | undefined;
   /** The built-in browser is on here. */
   browserOn(): boolean;
@@ -429,7 +429,7 @@ export function setupSuggestionsFor(host: SetupSuggestionsHost) {
     withinBudget: host.withinBudget,
     writer: host.writer,
     facts: (bot) => suggestionBasis(bot, { bots: host.store.bots, shared: host.shared(), aboutMe: host.config().profile?.aboutMe,
-      languageCode: host.languageCode(), canBrowse: host.engine(bot)?.browserMcp === true && host.browserOn() && bot.browser !== false }),
+      languageCode: host.languageCode(bot.threadId), canBrowse: host.engine(bot)?.browserMcp === true && host.browserOn() && bot.browser !== false }),
     apps: (bot) => {
       if (!host.engine(bot)?.composioMcp || bot.composio === false || !host.apps.configured()) return null;
       const allowed = bot.connectorTools ? new Set(Object.keys(bot.connectorTools)) : null;

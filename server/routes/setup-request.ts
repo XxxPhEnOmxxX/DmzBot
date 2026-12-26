@@ -10,8 +10,8 @@ import { refusalBody, userError } from "../user-errors.ts";
 
 export interface SetupRequestRouteDeps {
   store: SetupRequestStore;
-  /** The language the server writes the bot's lines in. */
-  language(): string | undefined;
+  /** The language the server writes the bot's lines in, in this conversation. */
+  language(threadId: string): string | undefined;
   /** Who this caller is where several people share the place (their reactor key); undefined where one person does. */
   presser(auth: RequestAuth): string | undefined;
   /** The conversation's AI has the tools a bot sets itself up with. */
@@ -50,7 +50,7 @@ export function createSetupRequestRoutes(deps: SetupRequestRouteDeps): RouteHand
     if (deps.store.taskByThread(botId, threadId) && !deps.canSetUp(botId, threadId)) return json(res, 409, userError("serverError.setup.noTools"));
     const key = `${botId}:${threadId}`;
     if (picking.has(key)) return json(res, 409, { ...userError("serverError.chat.answerSent") });
-    const asked = askForSetup(deps.store, botId, threadId, deps.language(), deps.presser(auth), picked !== undefined);
+    const asked = askForSetup(deps.store, botId, threadId, deps.language(threadId), deps.presser(auth), picked !== undefined);
     if (!asked.ok) return json(res, asked.status, refusalBody(asked));
     if (picked === undefined) return json(res, 200, asked);
     picking.add(key);
