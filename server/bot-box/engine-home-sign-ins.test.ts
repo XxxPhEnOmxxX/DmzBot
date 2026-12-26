@@ -2,7 +2,7 @@
 // data folder, fake values; the box is only planned, never run.
 import { randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -39,7 +39,9 @@ function spawnInHome(name: string, engine: string, env: Record<string, string>, 
     const wrapped = runner.wrap({ command: "engine", args: [], cwd, env: homed.env, ...(kind ? { engine: kind } : {}), home: homed.home, shared: homed.shared, signInFolders: homed.signInFolders });
     return { wrapped, home: homed.home };
   });
-  return { serverHome, wrap };
+  /** What the server did in the home before: the sync of its own sign-ins, on a spawn with no folder of its own. */
+  const syncedBefore = () => homes.within("thread-1", () => homes.forSpawn({ PATH: "/usr/bin", HOME: serverHome })!.home);
+  return { serverHome, dataDir, wrap, syncedBefore };
 }
 
 /** The sign-ins the box shows, at the server's own place or at the engine home's copy. */
@@ -103,5 +105,35 @@ describe.skipIf(checkoutUnderTmp)("another engine's sign-in in the server's HOME
   // What must not change: the engine's own sign-in would reach its process.
   it("a Claude bot with Claude's own login there is still refused", () => {
     expect(() => spawnInHome("claude-own", "claudeAgent", { ANTHROPIC_API_KEY: "fake-key" }, [CLAUDE_LOGIN]).wrap()).toThrow(/sign-in file/);
+  });
+});
+
+// An account that moves to a folder of its own (a saved Claude token, a ChatGPT plan) leaves in each engine home the copy
+// the server synced there while the sign-in was the file in its HOME (2026-12-14-27).
+const MOVED = [
+  { engine: "claudeAgent", variable: "CLAUDE_CONFIG_DIR", key: "ANTHROPIC_API_KEY", login: CLAUDE_LOGIN, file: ".credentials.json" },
+  { engine: "codex", variable: "CODEX_HOME", key: "OPENAI_API_KEY", login: ".codex/auth.json", file: "auth.json" },
+] as const;
+
+describe.skipIf(checkoutUnderTmp).each(MOVED)("a $engine account that moved to a folder of its own", ({ engine, variable, key, login, file }) => {
+  const account = (name: string) => join(root, name, ".dmzbot", "engine-accounts", "one");
+  const start = (name: string, logins: readonly string[]) => spawnInHome(name, engine, { [key]: "fake-key", [variable]: account(name) }, logins);
+
+  it("starts in a conversation that held the old copy, which its box does not show", () => {
+    const spawn = start(`moved-${engine}`, [login]);
+    const copy = join(spawn.syncedBefore(), login);
+    expect(existsSync(copy)).toBe(true);
+    renameSync(join(spawn.serverHome, login), join(spawn.serverHome, `${login}.off`));
+    const { wrapped, home } = spawn.wrap();
+    expect(shownLogins(wrapped.plan, spawn.serverHome, home, [login])).toEqual([]);
+    // Covered in the box only.
+    expect(existsSync(copy)).toBe(true);
+  });
+
+  it("is still refused for a sign-in file in the folder it runs on", () => {
+    const name = `moved-own-${engine}`;
+    const spawn = start(name, []);
+    put(join(account(name), file));
+    expect(() => spawn.wrap()).toThrow(/sign-in file/);
   });
 });

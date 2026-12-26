@@ -3,6 +3,8 @@
 // and the broker's address, and the broker asks the vault at each request, so a replaced or removed token holds from the
 // next one. Security: the instance then runs on a folder of its own, which holds no sign-in file, and its token is only
 // ever handed over by the sandbox's broker.
+import { mkdirSync } from "node:fs";
+
 import { declaredGrantName, type DeclaredCredential } from "../bot-box/broker-env.ts";
 import { botBox } from "../bot-box/box.ts";
 import { SandboxNeededError } from "../bot-box/brokered-spawn.ts";
@@ -37,6 +39,8 @@ export function claudeTokenRoute(instanceId: string, config: unknown, environmen
     box: () => {
       if (!saved()) return {};
       if (!botBox.enabled()) throw new SandboxNeededError();
+      // The box binds the folder the process is named, and a background call runs in no engine home that would make it.
+      mkdirSync(engineAccountDir(DATA_DIR, instanceId), { recursive: true, mode: 0o700 });
       return { declared: [{ ...CLAUDE_TOKEN_DESTINATION, name: declaredGrantName(instanceId), current: (sentTo) => store.current(instanceId, sentTo), answered: providerAnswered(instanceId) }] };
     },
   };

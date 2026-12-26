@@ -114,6 +114,22 @@ describe("Claude by token in the bots' sandbox", () => {
     await expectBrokered(read("text.json"));
   });
 
+  // The sandbox binds the folder the process is named: missing, bubblewrap starts nothing. A background call runs in no
+  // engine home, so no other step makes it.
+  it("a background call finds the account's folder there", async () => {
+    await start();
+    const own = join(DATA_DIR, "engine-accounts", ID);
+    rmSync(own, { recursive: true, force: true });
+    const boxed = vi.mocked(botBox.wrap).getMockImplementation()!;
+    const there: boolean[] = [];
+    vi.mocked(botBox.wrap).mockImplementation((request) => {
+      if (request.env.CLAUDE_CONFIG_DIR === own) there.push(existsSync(own));
+      return boxed(request);
+    });
+    await instance!.generateText!("remember");
+    expect(there).toEqual([true]);
+  });
+
   it("a removed token is refused at the next request, with no restart", async () => {
     await start();
     await turn();
