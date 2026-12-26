@@ -45,7 +45,7 @@ afterAll(async () => { await server?.stop(); });
 describe("a group saved as a template", () => {
   it("takes the group's own bots, its context and its coordinator, and nothing of the groups below", async () => {
     const card = await ok(owner, "POST", "/api/share/export", { group: south });
-    expect(card.scope).toBe("department");
+    expect(card.scope).toBe("team");
     expect((card.counts as Json).bots).toBe(2);
     expect(card.name).toBe("Sul");
     const { details } = await ok(owner, "GET", `/api/share/${card.id}`);
