@@ -15,7 +15,7 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
     report({ command: [...args, "--url", url], result });
     return result;
   };
-  // The owner's session: teams, Chiefs and imports are an admin's to change.
+  // The owner's session: teams and imports are an admin's to change.
   const request = async (path: string, init: RequestInit = {}): Promise<any> => {
     const response = await fixtureFetch(url + path, { ...init, headers: { "content-type": "application/json" } }, fixture.auth!);
     const body = await response.json();
@@ -27,7 +27,6 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
     const doctor = await command("doctor") as { ok: boolean };
     assert.equal(doctor.ok, true);
     const { bot } = await post("/api/bots", { name: "Backup probe", section: "Original team" }) as { bot: { id: string } };
-    await request(`/api/bots/${bot.id}`, { method: "PATCH", body: JSON.stringify({ chiefOfStaff: true }) });
     await post("/api/groups", { name: "Existing room", memberIds: [bot.id], section: "Original team" });
     const soul = "Keep the fixture's standing instructions. 🐭\n";
     await request(`/api/bots/${bot.id}/profile`, { method: "PATCH", body: JSON.stringify({ soul }) });
@@ -71,7 +70,7 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
     assert.ok(fromManifest.bots.every((candidate: { section?: string }) => !candidate.section));
     // Older library files, repeated imports and project rooms all
     // use the same additive path. Compare EVERY existing record each time,
-    // including previous imports, section Chiefs and room membership.
+    // including previous imports and room membership.
     for (const example of [
       { format: "legacy v1", path: "/api/teams/import?mode=add", body: { ...manifest, version: 1, team: { ...manifest.team, room: { name: "Ignored legacy room", defaultResponder: { kind: "everyone" } } } } },
       { format: "legacy v2 project", path: "/api/teams/import?mode=project&room=Template%20room", body: manifest },
@@ -81,7 +80,7 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
       assert.ok(result.bots.length > 0);
       assert.ok(result.bots.every((candidate: { section?: string; messages: unknown[] }) => !candidate.section && candidate.messages.length === 0));
       assert.ok(result.groups.every((candidate: { section?: string }) => !candidate.section));
-      if (example.format.includes("project")) assert.ok(!result.group.section);
+      if (example.format.includes("project")) assert.ok(result.group);
       const current = await request("/api/bots");
       assert.equal(current.bots.length, existing.bots.length + result.bots.length);
       assert.equal(current.groups.length, existing.groups.length + result.groups.length);
@@ -100,7 +99,7 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
     assert.equal(resumed.status, "settled");
     await command("messages", "--bot", added.id, "--limit", "10");
     assert.deepEqual(await command("messages", "--bot", bot.id, "--limit", "10"), transcript);
-    const result = { ok: true, existingBotsKept: before.bots.length, importedBots: imported.bots.length, originalConversationUnchanged: true, importedConversationContinued: true, standingInstructionsPreserved: true, templatesImportedWithoutDepartment: true, logPath: fixture.info.logPath };
+    const result = { ok: true, existingBotsKept: before.bots.length, importedBots: imported.bots.length, originalConversationUnchanged: true, importedConversationContinued: true, standingInstructionsPreserved: true, templatesArrivedLoose: true, logPath: fixture.info.logPath };
     report(result);
     return result;
   } finally {

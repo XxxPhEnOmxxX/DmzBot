@@ -53,10 +53,10 @@ export class ShareError extends Error {
 export type TemplateExport = { scope: "bot"; bot: BotRecord } | { scope: "department"; section: string; unit?: string; bots: readonly BotRecord[] };
 
 /** The bots a team template is made of. */
-const teamBots = (target: Extract<TemplateExport, { scope: "department" }>, coordinator?: string): BotRecord[] => target.unit === undefined
+const teamBots = (target: Extract<TemplateExport, { scope: "department" }>): BotRecord[] => target.unit === undefined
   ? target.bots.filter((bot) => !bot.hidden && (bot.section?.trim() ?? "") === target.section)
   // The template knows teams by name alone: the group's bots travel as one team of its name.
-  : target.bots.filter((bot) => !bot.hidden && bot.unitId === target.unit).map((bot) => ({ ...bot, section: target.section, chiefOfStaff: bot.id === coordinator }));
+  : target.bots.filter((bot) => !bot.hidden && bot.unitId === target.unit).map((bot) => ({ ...bot, section: target.section }));
 
 export interface ShareHostDeps {
   dataDir: string;
@@ -427,8 +427,8 @@ export function createShareHost(deps: ShareHostDeps) {
   function build(target: TemplateExport, routines: readonly Routine[], names: readonly string[], person?: string) {
     const group = target.scope !== "bot" && target.unit !== undefined ? deps.group?.(target.unit, person) : undefined;
     const bots = target.scope === "bot"
-      ? [{ ...target.bot, section: undefined, chiefOfStaff: false }]
-      : teamBots(target, group?.coordinator);
+      ? [{ ...target.bot, section: undefined }]
+      : teamBots(target);
     if (!bots.length) throw new ShareError(target.scope === "department" && target.unit !== undefined ? "This group has no bots to share." : "This department has no bots to share.");
     const skills = deps.collectTeamSkills(bots, "all");
     if (!skills.ok) throw new ShareError(skills.error);

@@ -1,6 +1,6 @@
 # 2026-12-13-11 — report (rascunho, 26/12)
 
-A mudança **não está concluída**: falta o resto da retirada (ledger) e a F10. Este rascunho vai até a `main` com o PR #635.
+A mudança **não está concluída**: falta o resto da retirada (ledger) e a F10. Este rascunho vai até a `main` com o PR #639.
 "Entrou" quer dizer juntado na `main`; a prova de cada fatia é a que o PR dela declara. **Gate completo, suíte inteira e prova no ambiente funcional não rodaram.** Telas das fatias da retirada não foram vistas num navegador.
 
 ## Critério → teste (decisões D1–D9)
@@ -12,7 +12,7 @@ Testes existentes na `main`; não foram rodados de novo para este rascunho.
 | D1 pastas pessoais | `server/identity/sidebar-folders.e2e.test.ts`, `src/components/Sidebar.my-folders.dom.test.ts` |
 | D2/D3 importar modelo | `server/identity/group-template.e2e.test.ts`, `src/components/ImportDialog.test.ts` |
 | D4 coordenador herda o Chefe | `server/unit-chief.test.ts`, `server/identity/coordinator-tools.e2e.test.ts` (um caso de rota por poder), `server/coordinator-prompt.test.ts`, `server/chief-substitutes.test.ts` |
-| D5 "também responsável por" | **falta: ainda não saiu (R6c)** |
+| D5 "também responsável por" | **falta: ainda não saiu (resto da R6c)** |
 | D6 `@Grupo` | `server/room-group-mention.test.ts`, `shared/department-mention.test.ts` |
 | D7 grupo não copia conectores | `server/unit-defaults.test.ts`, `server/identity/org-defaults.e2e.test.ts` |
 | D8 filtros e arquivos | `src/lib/group-filter.test.ts`, `src/components/automations/automations.test.ts` |
@@ -20,7 +20,7 @@ Testes existentes na `main`; não foram rodados de novo para este rascunho.
 
 ## Retirada, fatia a fatia
 
-Testes citados por arquivo e linha na `main` com o #635; **não foram rodados de novo para este relatório**.
+Testes citados por arquivo e linha na `main` com o #635 (as duas linhas do #639, com o #639); **não foram rodados de novo para este relatório**.
 
 | Fatia | O que saiu | O que fica no lugar | Teste | Perda aceita |
 | --- | --- | --- | --- | --- |
@@ -32,6 +32,8 @@ Testes citados por arquivo e linha na `main` com o #635; **não foram rodados de
 | R5b (#635) | parede entre departamentos, ajuste de coordenação e a ponte entre públicos; regras mortas do Team Cloud; linhas fixas no mapa | regra entre grupos (`server/unit-wall.ts`); para cruzar públicos, ligação entre grupos (2026-12-13-14) | `server/group-takes-over.test.ts` (item coordenação); `server/unit-wall.test.ts` | bot sem grupo não tem restrição de alcance; grupo sem coordenador não alcança outro; a ligação pede convite, aceite e pessoa ou mandato, e o turno que atende é confinado |
 | R6a (#601) | nada (só soma) | coordenador ou DmzBot onde não há Chefe | `server/chief-substitutes.test.ts:29,38,44,51` | — |
 | R6b (#616) | item, cartão, coroa, rótulo e falas sobre Chefe nas telas | coordenador, escolhido em Grupos | `src/components/SidebarBotListItem.test.ts:282`; `server/chief-substitutes.test.ts` | o campo e a API seguem até a R6c |
+| R6c, partes 1 e 2 (#639) | o Chefe no nascimento do primeiro bot e na adoção do DmzBot; Chefe e departamentos adicionais gravados pelo `team apply` | bot comum; o DmzBot ouve a falha sem dono; `chief: true` nomeia o coordenador | `server/host/chief-notices-dmzbot.test.ts`; `server/host/chief-notices-coordinator.test.ts`; `server/incidents.test.ts`; `server/headless/team-apply.test.ts:367` | `manages` de um arquivo deixa de ter efeito, com aviso |
+| R4b (#639) | departamento criado ou gravado pelo `team apply` | cada time é um grupo; o export escreve sob o time a sala feita só de bots de um grupo | `server/headless/team-apply.test.ts:126,355,377,421`; `server/identity/team-apply-groups.e2e.test.ts` | sem `org.manage` os bots entram sem time, com aviso; `--prune` só apaga a sala feita só de bots do grupo |
 | R7, parcial (#587, #605, #607, #609, #619) | filtros por departamento; chip de departamento em Automações | filtro e chip por grupo; "Marcar tudo como lido" na pasta; instruções e memória General em Ajustes › Grupos; ajustes dos bots na página do grupo | `src/lib/group-filter.test.ts:11`; `src/components/automations/automations.test.ts:539`; `src/components/SidebarTeamMenu.test.ts`; `src/identity/GroupBotSettings.dom.test.ts` | barra, mapa por grupos e criar departamento ainda não saíram |
 | R8-textos (#599, #613, #614) | "Chief of Staff" e "section" em descrições e textos | "um bot que você cuida"; "bots sem grupo" | `server/drivers/agents-catalog-wire.test.ts` | — |
 | R8-A (#620) | `/api/section-context?section=` | `/api/general-context` | `src/identity/groups.dom.test.ts`; `server/team-lifecycle.e2e.test.ts` | — |
@@ -58,6 +60,10 @@ Testes citados por arquivo e linha na `main` com o #635; **não foram rodados de
 - No mapa, só o cartão General recebe computador; o computador de um grupo se escolhe em Grupos. Automações mostra o grupo do bot.
 - A pasta pessoal ganha "Marcar tudo como lido"; a página do grupo ganha "Ajustes para todos os bots" (aprovação e modelo).
 
+**Chefe**
+- O primeiro bot de um lugar novo nasce como bot comum; adotar ou criar um DmzBot não nomeia ninguém.
+- A falha de um bot sem grupo, sem dono e sem pedido de ninguém vai ao DmzBot do lugar ou, em servidor, ao do dono do servidor; o coordenador do grupo continua na frente.
+
 **Coordenador**
 - Herda no próprio grupo e nos de baixo: ferramentas de gestão, incidentes, nível delegado, automações. Cria bot só no próprio grupo. Onde o motor não adia ferramentas, fica sem `create_bot`, `manage_room` e `list_team_library` (Q909 = C).
 - Onde não há Chefe: fecha conversas abertas entre colegas do ramo, lidera a meta da sala sem responsável, entra em "Todos" com mais de 8 bots, recebe o `@everyone` do mapa (senão o DmzBot de quem escreveu); a rotina do dia passa ao DmzBot do dono do servidor.
@@ -67,7 +73,7 @@ Testes citados por arquivo e linha na `main` com o #635; **não foram rodados de
 **Importar, exportar, backup e linha de comando**
 - Modelo importado vira grupo para quem tem `org.manage`, com o brief e o coordenador confirmados; sem isso, bots soltos. Atualização de modelo instalado não grava contexto.
 - A vaga de um canal aceita bots ou um grupo (`{team}` saiu). O modelo de um grupo leva coordenador e contexto, mostrado antes de publicar, nunca pessoas.
-- `team apply` e `team export` usam grupos; o formato não tem hierarquia.
+- `team apply` e `team export` usam grupos; o formato não tem hierarquia. `team apply` não cria nem grava departamento, Chefe nem departamentos adicionais; sem `org.manage` os bots entram sem time, com aviso. Com `--prune`, sala do time é a que só tem bots do grupo (a sala do próprio grupo fica).
 - `dmzbot --team NOME` aceita o nome de um grupo, com os bots dos grupos abaixo.
 - O backup de time leva grupos para quem tem `org.manage`, sem pessoas; quem restaura vira responsável.
 

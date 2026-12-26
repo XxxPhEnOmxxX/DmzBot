@@ -159,7 +159,8 @@ const backupSchema = z.object({
     mascotFaceColor: mascotFaceColorSchema.optional(),
     mascotBodyColor: mascotBodyColorSchema.optional(),
     mascotMaterial: mascotMaterialSchema.optional(),
-    chiefOfStaff: z.boolean(),
+    // Written by older servers; accepted and never applied.
+    chiefOfStaff: z.boolean().optional(),
     hidden: z.boolean(),
     playbooks: z.array(playbook).max(200),
     connectorTools: connectorTools.optional(),
@@ -242,14 +243,6 @@ export function parseTeamBackup(input: unknown): TeamBackup {
     }
   }
   if (backup.bots.some((bot) => bot.unitKey !== undefined && !units.has(bot.unitKey))) throw new Error("Invalid backup: unknown bot group");
-  const chiefs = new Set<string>();
-  for (const bot of backup.bots) {
-    if (!bot.chiefOfStaff) continue;
-    // Persisted section identity is its exact trimmed display label.
-    const section = bot.section?.trim() ?? "";
-    if (chiefs.has(section) || bot.hidden) throw new Error("Invalid backup: a section must have at most one visible Chief of Staff");
-    chiefs.add(section);
-  }
   for (const group of backup.groups) {
     if (group.memberIds.some((id) => !bots.has(id))) throw new Error("Invalid backup: unknown room member");
     unique(group.memberIds, "room member");

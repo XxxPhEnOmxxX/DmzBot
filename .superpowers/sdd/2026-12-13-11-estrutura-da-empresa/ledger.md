@@ -60,8 +60,10 @@ Fatias entregues na `main`:
 | Preparo do mapa de computadores no cartão General | #631 | 2026-12-26 |
 | F9 teste item por item (`server/group-takes-over.test.ts`) | #632 | 2026-12-26 |
 | R5b saem a parede, o ajuste de coordenação e a ponte | #635 | 2026-12-26 |
+| R6c, partes 1 e 2: o primeiro bot nasce sem Chefe, a falha sem dono vai ao DmzBot, o arquivo de equipe nomeia coordenador | #639 | 2026-12-26 |
+| R4b `team apply` faz grupos e não cria departamento | #639 | 2026-12-26 |
 
-Em dia até #635 (os PRs #610, #615, #617, #621 a #624, #627 a #629, #633 e #634 são de outras mudanças ou de testes). **Falta na `main`:** R6c (onde sai “também responsável por”, D5), R6d, R4b, o resto da R7 (barra, mapa por grupos, telas do bot), a R8 final e a F10. O teste item por item da F9 tem um só `todo`, o do Chefe (R6c). O que muda para quem usa: [report](report.md).
+Em dia até #639 (os PRs #636 e #638 são de outra mudança ou de teste). **Na fila, ainda não na `main`:** a prova da F10 no servidor (`dev/2026-12-13-11-f10-e2e`, `server/identity/org-journeys.e2e.test.ts`) e a troca de grupo feita pelo agente entrando na Atividade (`dev/2026-12-13-11-f10-atividade`). **Falta na `main`:** o resto da R6c (onde sai “também responsável por”, D5), R6d, o resto da R7 (barra, mapa por grupos, telas do bot), a R8 final e o resto da F10. O teste item por item da F9 tem um só `todo`, o do Chefe (R6c). O que muda para quem usa: [report](report.md).
 
 ## Notas
 

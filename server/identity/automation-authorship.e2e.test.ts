@@ -196,9 +196,11 @@ describe("an author on a server", () => {
     // Carla may make routines and does not own this bot: she may not take it over, and someone else's routine does not
     // exist for who does not manage bots (2026-12-17-46).
     expect((await server.answer("PATCH", `/api/routines/${id}`, carla, {}, { enabled: true })).status).toBe(404);
-    const taken = await server.answer("PATCH", `/api/routines/${id}`, ana, {}, { enabled: true });
-    expect(taken.body.routine).toMatchObject({ enabled: true, createdBy: await keyOf(ana) });
-    expect((taken.body.routine as Item).pausedReason).toBeUndefined();
+    // Turning it on would make it hers without reading it: she takes it over first.
+    expect((await server.answer("PATCH", `/api/routines/${id}`, ana, {}, { enabled: true })).status).toBe(409);
+    expect((await server.answer("POST", `/api/routines/${id}/take`, ana)).status).toBe(200);
+    await vi.waitFor(async () => expect(await routineOf(ana, id)).toMatchObject({ enabled: true, createdBy: await keyOf(ana) }));
+    expect((await routineOf(ana, id))!.pausedReason).toBeUndefined();
     expect((await audit()).map((line) => line.event)).toEqual(expect.arrayContaining(["agents.work-paused", "agents.work-resumed", "agents.work-taken"]));
     await holds(diego, all);
   });

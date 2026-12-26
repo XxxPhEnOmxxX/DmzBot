@@ -249,8 +249,8 @@ export function createBotPackageExport(input: {
     requirements: { apps: [...requirements.values()], capabilities: [] },
     agents,
   };
-  const chief = bots.find((bot) => bot.chiefOfStaff) ?? commonCoordinator(bots, bots.map((bot) => bot.id));
-  if (chief) definition.chiefOfStaff = idToKey.get(chief.id)!;
+  const leader = commonCoordinator(bots, bots.map((bot) => bot.id));
+  if (leader) definition.chiefOfStaff = idToKey.get(leader.id)!;
   if (rooms.length) definition.rooms = rooms;
   if (routines.length) definition.routines = routines;
   if (playbooks.length) definition.playbooks = playbooks;
@@ -669,7 +669,7 @@ export function createTeamPackageExport(input: TeamExportInput): TeamExportResul
     }];
   });
 
-  const chief = bots.find((bot) => bot.chiefOfStaff) ?? commonCoordinator(bots, bots.map((bot) => bot.id));
+  const chief = commonCoordinator(bots, bots.map((bot) => bot.id));
   const brief = input.brief?.trim() ? input.brief : undefined;
   const definition: PackageDefinition = {
     id: packageId,
