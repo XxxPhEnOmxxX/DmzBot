@@ -24,6 +24,7 @@ export const BROKER_PROCESS_TTL_MS = 24 * 60 * 60_000;
 /** A grant bound to a conversation (an MCP server's headers) slides this long past the last turn that used it. */
 export const BROKER_THREAD_TTL_MS = 24 * 60 * 60_000;
 const MAX_TOKENS = 10_000;
+const CLIENT_CREDENTIALS = new Set(["authorization", "proxy-authorization", "x-api-key", "api-key", "x-goog-api-key", "cookie"]);
 
 /** One thing a token may reach: a fixed upstream, with the real credential headers added by the broker. */
 export interface BrokerGrant {
@@ -36,6 +37,9 @@ export interface BrokerGrant {
   header?: string;
   /** The credential now, or null when there is none. Security: an error is none. */
   current?(): Promise<string | null>;
+  /** On a declared provider's grant: the status the provider itself answered one request with, and whose conversation.
+   * Security: a call inside the server's own process, so no bot can make it; nothing of the answer goes with it. */
+  answered?(status: number, threadId: string): void;
   /** An address declared internal: this host and port, and no other, may be on this machine or a private network. */
   internal?: { host: string; port: number };
   /** On an MCP server's grant for a turn: its name, so a tool call it refuses with HTTP 401 is answered in words (broker-mcp-refusal.ts). */
@@ -193,7 +197,7 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
     for (const name of Object.keys(input.grants)) if (!GRANT.test(name)) throw new Error(`Not a grant name: ${name.slice(0, 40)}`);
     const token = `${BROKER_TOKEN_PREFIX}${randomBytes(24).toString("hex")}`;
     const expiresAt = now() + (input.ttlMs ?? (bound === "process" ? BROKER_PROCESS_TTL_MS : BROKER_THREAD_TTL_MS));
-    const grants = Object.fromEntries(Object.entries(input.grants).map(([name, grant]) => [name, { upstream: grant.upstream, headers: trimmedHeaderValues(grant.headers), ...(grant.mcpServer ? { mcpServer: grant.mcpServer } : {}), ...(grant.mcpApp ? { mcpApp: { ...grant.mcpApp } } : {}), ...(grant.serve ? { serve: grant.serve } : {}), ...(grant.allowed ? { allowed: grant.allowed } : {}), ...(grant.connector ? { connector: grant.connector } : {}), ...(grant.header ? { header: grant.header } : {}), ...(grant.current ? { current: grant.current } : {}), ...(grant.internal ? { internal: { ...grant.internal } } : {}) }]));
+    const grants = Object.fromEntries(Object.entries(input.grants).map(([name, grant]) => [name, { upstream: grant.upstream, headers: trimmedHeaderValues(grant.headers), ...(grant.mcpServer ? { mcpServer: grant.mcpServer } : {}), ...(grant.mcpApp ? { mcpApp: { ...grant.mcpApp } } : {}), ...(grant.serve ? { serve: grant.serve } : {}), ...(grant.allowed ? { allowed: grant.allowed } : {}), ...(grant.connector ? { connector: grant.connector } : {}), ...(grant.header ? { header: grant.header } : {}), ...(grant.current ? { current: grant.current } : {}), ...(grant.answered ? { answered: grant.answered } : {}), ...(grant.internal ? { internal: { ...grant.internal } } : {}) }]));
     tokens.set(hashToken(token).toString("hex"), { hash: hashToken(token), botId: input.botId ?? null, threadId: input.threadId ?? null, expiresAt, grants, bound });
     return { token, botId: input.botId ?? null, threadId: input.threadId ?? null, expiresAt, grants };
   };
@@ -307,7 +311,8 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
     if (req.socket.destroyed) return;
     const headers = forwardableHeaders(req.headers);
     // The token the client sent under another name never goes on to a declared provider.
-    if (declared) for (const [name, value] of Object.entries(headers)) if (String(value).includes(token)) delete headers[name];
+    // Nor a credential of the bot's own beside the real one: it could make the provider answer 401 for everyone.
+    if (declared) for (const [name, value] of Object.entries(headers)) if (CLIENT_CREDENTIALS.has(name.toLowerCase()) || String(value).includes(token)) delete headers[name];
     for (const [name, value] of Object.entries(added)) headers[name.toLowerCase()] = value;
     headers.host = upstream.host;
     const send = requestFn ?? (upstream.protocol === "https:" ? httpsRequest : httpRequest);
@@ -324,6 +329,8 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
       forwarded = send({ protocol: upstream.protocol, host: upstream.hostname, port: upstream.port || (upstream.protocol === "https:" ? 443 : 80), method: req.method, path: `${upstream.pathname}${upstream.search}`, headers, ...(checked ? { lookup: pinnedLookup(checked) } : {}) }, (answer) => {
         // Security: a declared provider's redirect is never relayed, so nothing follows it with the token.
         if (declared && REDIRECTS.has(answer.statusCode ?? 0)) { answer.resume(); return refuse(502, "redirect_refused"); }
+        // Security: a listener that throws never touches the relay.
+        if (declared && answer.statusCode !== undefined) try { verdict.grant.answered?.(answer.statusCode, verdict.threadId ?? ""); } catch {}
         if (!mcpServer || answer.statusCode !== 401) return relay(answer);
         const decide = () => {
           const sentCredentials = Object.values(verdict.grant.headers).some((value) => value !== "");

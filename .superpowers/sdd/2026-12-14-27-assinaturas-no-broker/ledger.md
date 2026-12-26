@@ -14,12 +14,12 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-provedores-pelo-b
 | F11, ferramenta do agente | na `main` | #422 | 2026-12-25 |
 | F2b, proteger `providers/` | na `main` | #450 | 2026-12-25 |
 | Provas E2 e E1 | programas entregues; quem roda é o usuário; sem resultado | | |
-| F6, caixa obrigatória | por fazer | | |
-| F7, IA recusada visível | por fazer | | |
-| F8, Claude por token | espera a E2 | | |
-| F9, plano ChatGPT | espera a E1 | | |
+| F6, caixa obrigatória | entregue ao orquestrador; entra na junção | | |
+| F7, IA recusada visível | entregue ao orquestrador; entra na junção | | |
+| F8, Claude por token | entra na junção; E2 sim em 26/12 com o token do login, com ressalva por decisão do usuário; `setup-token` a provar no funcional | | |
+| F9, plano ChatGPT | entra na junção; E1 sim em 26/12 (renovação por provar no funcional); falta a forma de entrar em servidor remoto | | |
 | F10, tela do provedor | na `main` | #532 | 2026-12-25 |
+| F12, ligar | preparada (`dev/2026-12-14-27-f12`), entra no merge de F6 a F10 | | |
 | Perfil do Antigravity fora de `providers/` | na `main` | #608 | 2026-12-25 |
-| F12, ligar | por fazer | | |
 | F13, retiradas | por fazer (Q832) | | |
 | F14, fechamento | por fazer | | |

@@ -12,11 +12,17 @@ import type { ProviderCredentialStatus, ProviderDeclaration } from "../../shared
 import { ConfirmDialog } from "./ConfirmDialog";
 import { KEY_FIELD } from "./keys/KeyRow";
 
-const STATE: Record<ProviderCredentialStatus["state"], LocaleKey> = {
-  missing: "providerKey.state.missing",
-  configured: "providerKey.state.configured",
-  refused: "providerKey.state.refused",
-  expired: "providerKey.state.expired",
+type Copy = Record<ProviderCredentialStatus["state"] | "title" | "field" | "placeholder" | "save" | "replace" | "remove" | "removeTitle" | "removeBody", LocaleKey>;
+const KEY: Copy = {
+  missing: "providerKey.state.missing", configured: "providerKey.state.configured", refused: "providerKey.state.refused", expired: "providerKey.state.expired",
+  title: "providerKey.title", field: "providerKey.field", placeholder: "providerKey.placeholder", save: "providerKey.save", replace: "providerKey.replace",
+  remove: "providerKey.remove", removeTitle: "providerKey.removeTitle", removeBody: "providerKey.removeBody",
+};
+/** A Claude account takes the token of `claude setup-token`, not a provider's key. */
+const TOKEN: Copy = {
+  missing: "providerToken.state.missing", configured: "providerToken.state.configured", refused: "providerToken.state.refused", expired: "providerToken.state.expired",
+  title: "providerToken.title", field: "providerToken.field", placeholder: "providerToken.placeholder", save: "providerToken.save", replace: "providerToken.replace",
+  remove: "providerToken.remove", removeTitle: "providerToken.removeTitle", removeBody: "providerToken.removeBody",
 };
 /** The names an engine reads, where it fixes them or has usual ones; the server checks whatever is sent. */
 const USUAL_NAMES: Record<string, { keyEnv: string; baseUrlEnv?: string }> = {
@@ -38,6 +44,7 @@ export function ProviderKey({ instance, className }: { instance: InstanceInfo; c
   if (!credential) return null;
   // A Claude account takes a token and no declaration.
   const declarable = instance.driverKind !== "claudeAgent";
+  const copy = declarable ? KEY : TOKEN;
   const users = bots.filter((bot) => bot.modelSelection?.instanceId === instance.instanceId).map((bot) => bot.name);
 
   const send = async (what: "credential" | "declaration", method: "PUT" | "DELETE", body?: unknown) => {
@@ -63,18 +70,20 @@ export function ProviderKey({ instance, className }: { instance: InstanceInfo; c
   return (
     <div data-provider-key={instance.instanceId} className={cn("space-y-2 text-[13px]", className)}>
       <p className="flex flex-wrap items-baseline gap-x-2 text-ink">
-        <span>{t("providerKey.title")}</span>
-        <span data-provider-key-state="" className="text-ink-secondary">{t(STATE[credential.state])}</span>
+        <span>{t(copy.title)}</span>
+        <span data-provider-key-state="" className="text-ink-secondary">{t(copy[credential.state])}</span>
       </p>
+      {!declarable && <p className="text-[12px] leading-relaxed text-ink-secondary">{t("providerToken.hint")}</p>}
+      {!declarable && <p data-terms-notice="" className="text-[12px] leading-relaxed text-ink-secondary">{t("providerTerms.sharedAccount")}</p>}
       {declaration && <p className="break-all font-mono text-[11px] text-ink-secondary">{declaration.baseUrl}</p>}
       {(declaration || !declarable) && (
         <form data-provider-key-form="" onSubmit={saveKey} className="flex flex-wrap items-center gap-2">
-          <input ref={secret} type="password" autoComplete="off" maxLength={8192} aria-label={t("providerKey.field", { name: instance.displayName })}
-            placeholder={t("providerKey.placeholder")} className={cn(FIELD, "min-w-0 flex-1 basis-48 font-mono")} />
+          <input ref={secret} type="password" autoComplete="off" maxLength={8192} aria-label={t(copy.field, { name: instance.displayName })}
+            placeholder={t(copy.placeholder)} className={cn(FIELD, "min-w-0 flex-1 basis-48 font-mono")} />
           <button type="submit" disabled={busy} className={BUTTON}>
-            {busy && <Loader2 size={13} className="animate-spin" />}{t(credential.state === "missing" ? "providerKey.save" : "providerKey.replace")}
+            {busy && <Loader2 size={13} className="animate-spin" />}{t(credential.state === "missing" ? copy.save : copy.replace)}
           </button>
-          {credential.state !== "missing" && <button type="button" disabled={busy} onClick={() => setConfirming("credential")} className={BUTTON}>{t("providerKey.remove")}</button>}
+          {credential.state !== "missing" && <button type="button" disabled={busy} onClick={() => setConfirming("credential")} className={BUTTON}>{t(copy.remove)}</button>}
         </form>
       )}
       {declarable && (
@@ -86,8 +95,8 @@ export function ProviderKey({ instance, className }: { instance: InstanceInfo; c
       )}
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
       <ConfirmDialog open={confirming !== null} pending={busy}
-        title={t(confirming === "declaration" ? "providerKey.removeAddressTitle" : "providerKey.removeTitle", { name: instance.displayName })}
-        body={[t(confirming === "declaration" ? "providerKey.removeAddressBody" : "providerKey.removeBody", { name: instance.displayName }),
+        title={t(confirming === "declaration" ? "providerKey.removeAddressTitle" : copy.removeTitle, { name: instance.displayName })}
+        body={[t(confirming === "declaration" ? "providerKey.removeAddressBody" : copy.removeBody, { name: instance.displayName }),
           users.length ? t("providerKey.removeUsers", { bots: users.join(", ") }) : ""].filter(Boolean).join(" ")}
         confirmLabel={t("accounts.remove")} onCancel={() => setConfirming(null)} onConfirm={() => confirming && void send(confirming, "DELETE")} />
     </div>
