@@ -1,4 +1,3 @@
-import { botOwner } from "../shared/bot-owner.ts";
 import { coordinatesGroup } from "./unit-access.ts";
 import { audienceWithin, sameAudience } from "./bot-visibility.ts"; import { audienceOf, type DepartmentBot } from "./department-access.ts"; import type { DefaultBotFields } from "../shared/default-bot.ts";
 import type { BotActivity } from "./store.ts";
@@ -24,60 +23,31 @@ const sectionKey = (section?: string): string => section?.trim() || "";
 
 export const PEER_ACCESS_HELP = "Every bot can reach every other bot, in any department, and list_bots shows each one with its exact id. A bot it does not show is archived or shared with different people, so it cannot be reached. Never use computer control to get around this.";
 
-// Authority (supervising, incidents, setup changes, automations, a person's brief) follows the team,
-// a Chief's managedSections and Team Cloud ownership; two ordinary bots need the same group as well (hasAuthority). Reach
-// below never widens it.
+// Authority (supervising, incidents, setup changes, automations, a person's brief) follows the team; two ordinary bots
+// need the same group as well (hasAuthority), and a group's coordinator adds its branch (unit-chief.ts). Reach below
+// never widens it.
 
-/** A title, peer id, imported persona or room membership is not a grant; invalid saved grants fail closed. */
-export function hasTeamAuthority(
-  from: Pick<RosterMember, "section" | "chiefOfStaff" | "managedSections">,
-  section?: string,
-): boolean {
-  const target = sectionKey(section);
-  return target === sectionKey(from.section) || Boolean(from.chiefOfStaff &&
-    Array.isArray(from.managedSections) && from.managedSections.some(value =>
-      typeof value === "string" && sectionKey(value) === target));
+/** A title, peer id, imported persona or room membership is not a grant, and no saved grant widens the team. */
+export function hasTeamAuthority(from: Pick<RosterMember, "section" | "chiefOfStaff" | "managedSections">, section?: string): boolean {
+  return sectionKey(section) === sectionKey(from.section);
 }
 
-/** A Chief the owner put in charge of every department there is (General and each one ticked under "Also in charge of"),
- * which is why it also gets each new one (server/department-grants.ts). Never a Chief someone owns on a Team Cloud: it
- * answers for its person's bots, not for departments. */
-export function inChargeOfEvery(
-  bot: Pick<RosterMember, "section" | "chiefOfStaff" | "managedSections" | "createdBy" | "reportsTo" | "defaultBot">,
-  departments: readonly string[],
-): boolean {
-  if (bot.chiefOfStaff !== true || botOwner(bot)) return false;
-  return ["", ...departments].every(name => hasTeamAuthority(bot, name));
+/** No bot is in charge of every department any more (2026-12-13-11, R6c); kept until its callers go. */
+export function inChargeOfEvery(_bot: Pick<RosterMember, "section">, _departments: readonly string[]): boolean {
+  return false;
 }
 
-/** What widens `bot`'s departments, so a refused Chief can tell the person the one step instead of guessing. Only a
- * Chief of Staff's grants count (hasTeamAuthority), and only the person can change them. */
-export function managedDepartmentsHelp(bot: Pick<RosterMember, "name" | "chiefOfStaff">): string {
-  return bot.chiefOfStaff
-    ? `Only the person can add a department, in ${peerName(bot.name)}'s bot settings, Permissions, "Also in charge of".`
-    : "Only a Chief of Staff can be put in charge of more departments.";
-}
-
-/** Why the department rule keeps `chief` out of a department, and what changes that. Names are user-typed: flattened. */
-export function outsideDepartmentReason(chief: Pick<RosterMember, "name" | "chiefOfStaff">, target: { name?: string; section?: string }): string {
+/** Why the department rule keeps `from` out of a department, and what changes that. Names are user-typed: flattened. */
+export function outsideDepartmentReason(from: Pick<RosterMember, "name">, target: { name?: string; section?: string }): string {
   const department = peerName(sectionKey(target.section)) || "General";
-  return `${target.name ? `@${peerName(target.name)} is in` : "That is"} the ${department} department, which ${peerName(chief.name)} is not in charge of. ` +
-    managedDepartmentsHelp(chief);
+  return `${target.name ? `@${peerName(target.name)} is in` : "That is"} the ${department} department, which ${peerName(from.name)} is not in charge of. ` +
+    "Its group's coordinator sets it up, or the person does it on screen.";
 }
 
-/** A Team Cloud Chief its person owns: that person's email. */
-const ownedChief = (bot: Pick<RosterMember, "chiefOfStaff" | "createdBy" | "reportsTo">): string | null => bot.chiefOfStaff ? botOwner(bot) : null;
-
-/** A Chief someone owns has authority over exactly the bots that person owns, in any department, and they answer only to
- * it; everything else follows the department rule. */
+/** The team rule, and for two ordinary bots the group too: dropping the older rule below never gives every bot authority
+ * over every other. A person's own DmzBot keeps its team. */
 export function hasAuthority(from: RosterMember, target: RosterMember): boolean {
-  const chiefOf = ownedChief(from);
-  if (chiefOf) return botOwner(target) === chiefOf;
-  const targetChiefOf = ownedChief(target);
-  if (targetChiefOf) return botOwner(from) === targetChiefOf;
-  // Between two ordinary bots the group counts too, so that dropping the older rule below never gives every bot authority
-  // over every other. A Chief of Staff and a person's own DmzBot keep theirs.
-  if (!from.chiefOfStaff && !from.defaultBot && (from.unitId ?? "") !== (target.unitId ?? "")) return false;
+  if (!from.defaultBot && (from.unitId ?? "") !== (target.unitId ?? "")) return false;
   return hasTeamAuthority(from, target.section);
 }
 
@@ -86,25 +56,30 @@ export function canManage(from: RosterMember, target: RosterMember): boolean {
   return canReach(from, target) && hasAuthority(from, target);
 }
 
-/** May change `target`'s setup (profile, default model, skills): what canManage allows, and for a Chief of Staff also a
- * bot shared with different people in a department it is in charge of. Reach between the two stays as canReach says. */
+/** May change `target`'s setup (profile, default model, skills). */
 export function canManageSetup(from: RosterMember, target: RosterMember): boolean {
-  if (canManage(from, target)) return true;
-  return from.chiefOfStaff === true && from.id !== target.id && !target.hidden && !target.defaultBot &&
-    !ownedChief(from) && !ownedChief(target) && hasTeamAuthority(from, target.section);
+  return canManage(from, target);
 }
 
-/** Security invariant: a setup change `from` makes to `target` applies without the person's card only when everyone who
- * can see `from` can also see `target`; otherwise a person using a Chief could get a bot they cannot see changed unseen. */
-export function setupChangeCovered(from: (DepartmentBot & { id: string }) | null | undefined,
-  target: (DepartmentBot & { id: string }) | null | undefined): boolean {
+type Shown = (DepartmentBot & { id: string; unitId?: string; hidden?: boolean }) | null | undefined;
+
+/** Whether everyone who can see `from` can also see `target`. */
+export function audienceCovered(from: Shown, target: Shown): boolean {
   if (!from || !target) return false;
   return from.id === target.id || audienceWithin(audienceOf(from), audienceOf(target));
 }
 
+/** Security invariant: a setup change `from` makes to `target` applies without the person's card only when everyone who
+ * can see `from` can also see `target`; otherwise a person using it could get a bot they cannot see changed unseen. A
+ * group's coordinator changes a bot shown to other people than its own on the card alone. */
+export function setupChangeCovered(from: Shown, target: Shown): boolean {
+  if (!from || !target || !audienceCovered(from, target)) return false;
+  return from.id === target.id || !coordinatesGroup(from) || sameAudience(audienceOf(from), audienceOf(target));
+}
+
 /** Why `from` may not manage `target` when the department rule alone decided; otherwise null. */
 export function departmentRefusal(from: RosterMember, target: RosterMember): string | null {
-  if (!canReach(from, target) || ownedChief(from) || ownedChief(target) || hasTeamAuthority(from, target.section)) return null;
+  if (!canReach(from, target) || hasTeamAuthority(from, target.section)) return null;
   return outsideDepartmentReason(from, target);
 }
 
@@ -291,7 +266,7 @@ const CHOICES_MAX = 12;
 
 export function sharedNameChoices(matches: readonly RosterMember[]): string {
   const listed = matches.slice(0, CHOICES_MAX).map((bot) => {
-    const role = bot.chiefOfStaff ? "Chief of Staff" : peerName(bot.title ?? "");
+    const role = peerName(bot.title ?? "");
     return `${peerName(bot.name)}${role ? `, ${role}` : ""} (id ${bot.id})`;
   });
   return listed.join("; ") + (matches.length > CHOICES_MAX ? `; and ${matches.length - CHOICES_MAX} more` : "");
@@ -364,7 +339,7 @@ export function renderRoster(team: readonly RosterMember[], opts: RosterOptions)
     const role = clip(bot.title ?? "", ROSTER_ROLE_MAX) || "General assistant";
     const about = opts.about ? clip(bot.description ?? "", ROSTER_ABOUT_MAX) : "";
     const department = departments ? ` (${departmentLabel(bot)})` : "";
-    return `- ${name} — ${role}${department}${bot.chiefOfStaff ? " [Chief of Staff]" : ""}${about ? `: ${about}` : ""} [id: ${clip(bot.id, ROSTER_NAME_MAX)}]`;
+    return `- ${name} — ${role}${department}${about ? `: ${about}` : ""} [id: ${clip(bot.id, ROSTER_NAME_MAX)}]`;
   });
   return [lines.join("\n"), overflow > 0 ? `- …and ${overflow} more you can reach (use list_bots for the full roster).` : ""].filter(Boolean).join("\n");
 }
