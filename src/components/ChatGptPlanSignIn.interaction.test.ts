@@ -1,5 +1,5 @@
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({
   values: [] as unknown[], index: 0, effects: [] as (() => (() => void) | undefined)[],
@@ -22,6 +22,7 @@ vi.mock("@/state/store", async (original) => ({
 vi.mock("@/lib/analytics", () => ({ track: fixture.track }));
 const { DeviceSignIn } = await import("./DeviceSignIn");
 const { AddAccount } = await import("./EngineAccounts");
+const { ApiError } = await import("@/state/store");
 
 type Node = ReactElement<{ children?: ReactNode; onClick?: () => Promise<void> }>;
 function nodes(tree: ReactNode): Node[] {
@@ -78,6 +79,56 @@ it("cancels the same flow and never opens an untrusted authorization URL", async
   expect(fixture.values[0]).toMatchObject({ phase: "cancelled", flowId: null });
   expect(fixture.refreshModels).not.toHaveBeenCalled();
   expect(fixture.track).not.toHaveBeenCalled();
+});
+
+// Q923: the browser is not on the server, so the address it ended on is pasted here.
+describe("a pasted return address", () => {
+  type Field = ReactElement<{ onChange: (event: { target: { value: string } }) => void; value: string }>;
+  type Form = ReactElement<{ onSubmit: (event: { preventDefault: () => void }) => void }>;
+  const address = "http://127.0.0.1:50000/auth/callback?state=fixture&code=fixture";
+  const shown = () => JSON.stringify(render().map((node) => node.props.children));
+  const field = () => render().find((node) => node.type === "input") as Field | undefined;
+  const submit = async () => {
+    field()!.props.onChange({ target: { value: ` ${address} ` } });
+    (render().find((node) => node.type === "form") as Form).props.onSubmit({ preventDefault: () => {} });
+    await flush();
+  };
+  const start = async () => {
+    fixture.api.mockResolvedValueOnce({ auth: { ...waiting, kind: "pasted-code" } });
+    click();
+    await flush();
+  };
+
+  it("asks for it only when the server says so, warns where not to paste it, and finishes the sign-in", async () => {
+    fixture.api.mockResolvedValueOnce({ auth: waiting });
+    click();
+    await flush();
+    expect(field()).toBeUndefined();
+    fixture.values = [];
+    await start();
+    expect(shown()).toContain("Paste it only here. Never paste it into a chat or another site.");
+    fixture.api.mockResolvedValueOnce({ ok: true });
+    await submit();
+    expect(fixture.api).toHaveBeenLastCalledWith("/api/instances/chatgpt/auth/complete", { method: "POST", body: JSON.stringify({ flowId: "flow-one", callbackUrl: address }) });
+    expect(fixture.refreshModels).toHaveBeenCalledWith("chatgpt");
+    expect(field()).toBeUndefined();
+  });
+
+  it("keeps the field, emptied, after an address that is not this sign-in's", async () => {
+    await start();
+    fixture.api.mockRejectedValueOnce(new ApiError("server words", 400, { reason: "wrong_code" }));
+    await submit();
+    expect(field()!.props.value).toBe("");
+    expect(shown()).toContain("That is not the address of this sign-in.");
+  });
+
+  it("ends the sign-in when the provider refused it", async () => {
+    await start();
+    fixture.api.mockRejectedValueOnce(new ApiError("ChatGPT sign-in was not approved.", 400, { reason: "refused" }));
+    await submit();
+    expect(field()).toBeUndefined();
+    expect(fixture.values[0]).toMatchObject({ phase: "failed", message: "ChatGPT sign-in was not approved." });
+  });
 });
 
 it.each([undefined, "google-original"])("adds a named account, then hands its id back so its sign-in can start (%s)", async (antigravityInstanceId) => {

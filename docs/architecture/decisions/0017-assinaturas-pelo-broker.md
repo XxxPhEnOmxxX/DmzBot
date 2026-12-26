@@ -1,6 +1,8 @@
 # ADR 0017 — Assinaturas e demais provedores pelo broker
 
 > **Emendada pela [ADR 0024](0024-provedores-por-declaracao-e-caixa-obrigatoria.md)** (2026-12-24): §1 (motor por declaração; Grok Build e Bedrock saem), §6 (sem modelo reserva por instância) e §8 (experimentos). Aceita em 2026-12-24.
+>
+> **Emenda de 2026-12-26 (Q923):** §8 item 3, o login do plano ChatGPT em servidor remoto é o endereço de retorno colado na tela.
 
 | Campo | Valor |
 | --- | --- |
@@ -83,6 +85,8 @@ Vale no servidor, o único modo (ADR 0016).
 1. Claude por `setup-token`, o login do plano ChatGPT e o Grok Build dependem dos experimentos da Q371 a Q373, com conta real do usuário na VM de teste da 2026-12-12-09. O token é gerado e colado pelo usuário no servidor, nunca passa por chat, log nem argumento de processo, e o resultado é registrado sem dado da conta (Q372).
 2. O Grok Build entra só se o experimento provar as três condições da Q373; senão fica recusado e vira linha própria.
 3. O login do ChatGPT segue a forma que o experimento provar: código de aparelho com o cliente do DmzBot (A) ou retorno na URL pública do servidor (B); se nenhuma servir, login na máquina do Owner com envio do registro ao servidor (C) (Q371).
+
+   **Emenda de 2026-12-26 (Q923 = A, resposta do usuário).** A E1 mostrou que o emissor não anuncia código de aparelho e que só o retorno em `127.0.0.1` foi aceito. A forma C não é construída. Quem entra de outra máquina abre o endereço de autorização no próprio navegador, aprova, e cola na tela o endereço em que o navegador parou; o servidor troca o código com o verificador PKCE que guardou. A colagem só vale para a tentativa (mesma origem, caminho e `state`), uma vez, dentro de 15 minutos, e na sessão que a começou; o endereço não entra em log, auditoria nem mensagem. Viaja só um código de uso único; o envio do registro levaria o token de renovação para fora do servidor, e o registro nasceria com o identificador de outra máquina, que o DmzBot recusa. **Risco aceito:** acostumar o administrador a colar endereços facilita phishing; a tela avisa para colar só ali.
 
 ## Alternativas
 
