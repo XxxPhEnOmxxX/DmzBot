@@ -956,7 +956,6 @@ export type ServerFrame =
   | { kind: "hello"; cursor: string; resumed: boolean }
   /** From a computer's companion, on a phone's own stream, when where the phone may connect changes. It has no seq. */
   | ({ kind: "companion.endpoints" } & CompanionEndpointsSnapshot)
-  | { kind: "sections"; sections: string[] }
   | { kind: "bot.queued"; queues: BotQueuedMessages }
   | { kind: "message"; threadId: string; message: WireMessage }
   | { kind: "message.patch"; threadId: string; message: WireMessage }
