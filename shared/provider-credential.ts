@@ -17,4 +17,8 @@ export interface ProviderDeclaration {
 export interface ProviderCredentialStatus {
   state: "missing" | "configured" | "refused" | "expired";
   expiresAt?: number;
+  /** A Claude token: bots here run with no sandbox, where their turns fail with a token saved, so none is taken. */
+  sandboxOff?: boolean;
+  /** A Claude token: a sign-in file on the server (`~/...`) that keeps the AI from running until removed or renamed. */
+  loginFile?: string;
 }
