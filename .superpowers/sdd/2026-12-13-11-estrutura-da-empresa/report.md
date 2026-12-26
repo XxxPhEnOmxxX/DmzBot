@@ -1,6 +1,6 @@
 # 2026-12-13-11 — report (rascunho, 26/12)
 
-A mudança **não está concluída**: falta o resto da retirada (ledger) e a F10. Este rascunho vai até a `main` com o PR #628.
+A mudança **não está concluída**: falta o resto da retirada (ledger) e a F10. Este rascunho vai até a `main` com o PR #635.
 "Entrou" quer dizer juntado na `main`; a prova de cada fatia é a que o PR dela declara. **Gate completo, suíte inteira e prova no ambiente funcional não rodaram.** Telas das fatias da retirada não foram vistas num navegador.
 
 ## Critério → teste (decisões D1–D9)
@@ -20,7 +20,7 @@ Testes existentes na `main`; não foram rodados de novo para este rascunho.
 
 ## Retirada, fatia a fatia
 
-Testes citados por arquivo e linha na `main` com o #628; **não foram rodados de novo para este relatório**.
+Testes citados por arquivo e linha na `main` com o #635; **não foram rodados de novo para este relatório**.
 
 | Fatia | O que saiu | O que fica no lugar | Teste | Perda aceita |
 | --- | --- | --- | --- | --- |
@@ -29,6 +29,7 @@ Testes citados por arquivo e linha na `main` com o #628; **não foram rodados de
 | R3g (#604) | instruções próprias do departamento | contexto do grupo; sem grupo, instruções General | `server/identity/org-context.e2e.test.ts:42`; `server/section-context.test.ts` | texto gravado num departamento deixa de ser lido; sem `org.manage`, `team apply` não grava brief |
 | R4 (#595) | importação, biblioteca e canal criando ou citando departamento | grupo com confirmação; vaga de canal aceita bots ou grupo | `server/identity/group-template.e2e.test.ts:46,102` | restauração e exportação por departamento no backup continuam até a R8 |
 | R5a (#603) | sala entre departamentos e sala de departamento | sala comum e sala do grupo; as antigas viram salas comuns | `server/store.test.ts:38` | o atalho de um clique e o acompanhamento de membros para departamento sem grupo |
+| R5b (#635) | parede entre departamentos, ajuste de coordenação e a ponte entre públicos; regras mortas do Team Cloud; linhas fixas no mapa | regra entre grupos (`server/unit-wall.ts`); para cruzar públicos, ligação entre grupos (2026-12-13-14) | `server/group-takes-over.test.ts` (item coordenação); `server/unit-wall.test.ts` | bot sem grupo não tem restrição de alcance; grupo sem coordenador não alcança outro; a ligação pede convite, aceite e pessoa ou mandato, e o turno que atende é confinado |
 | R6a (#601) | nada (só soma) | coordenador ou DmzBot onde não há Chefe | `server/chief-substitutes.test.ts:29,38,44,51` | — |
 | R6b (#616) | item, cartão, coroa, rótulo e falas sobre Chefe nas telas | coordenador, escolhido em Grupos | `src/components/SidebarBotListItem.test.ts:282`; `server/chief-substitutes.test.ts` | o campo e a API seguem até a R6c |
 | R7, parcial (#587, #605, #607, #609, #619) | filtros por departamento; chip de departamento em Automações | filtro e chip por grupo; "Marcar tudo como lido" na pasta; instruções e memória General em Ajustes › Grupos; ajustes dos bots na página do grupo | `src/lib/group-filter.test.ts:11`; `src/components/automations/automations.test.ts:539`; `src/components/SidebarTeamMenu.test.ts`; `src/identity/GroupBotSettings.dom.test.ts` | barra, mapa por grupos e criar departamento ainda não saíram |
@@ -53,6 +54,7 @@ Testes citados por arquivo e linha na `main` com o #628; **não foram rodados de
 - Automações e "Meu trabalho" filtram só por grupo, com "Sem grupo". Sem nenhum grupo não há filtro. As etiquetas de departamento nas linhas seguem.
 - Arquivos da equipe: sai o seletor de departamento; `departments/<nome>` é pasta comum, sem mudar arquivo nem acesso.
 - As telas não falam mais de Chefe de departamento (menu, cartão de Permissões, coroa, rótulo, primeiro contato); o Chefe que existe pode ser arquivado. Quem lidera se escolhe em Grupos.
+- Sai a parede entre departamentos e o diálogo de coordenação: bot sem grupo fala com quem lê os mesmos; entre grupos vale o alcance do grupo.
 - No mapa, só o cartão General recebe computador; o computador de um grupo se escolhe em Grupos. Automações mostra o grupo do bot.
 - A pasta pessoal ganha "Marcar tudo como lido"; a página do grupo ganha "Ajustes para todos os bots" (aprovação e modelo).
 
@@ -76,4 +78,3 @@ Testes citados por arquivo e linha na `main` com o #628; **não foram rodados de
 
 - Sem prova no ambiente funcional, sem gate completo, sem capturas das telas da retirada.
 - Restauração de departamentos pelo backup e exportação por departamento continuam até a R7/R8 (decisão da sessão Chefe).
-- `scripts/testing/team-computers-preview.ts` ainda semeia um computador num departamento na `main` com o #628; o conserto vai em ponta própria.
