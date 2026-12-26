@@ -8,7 +8,6 @@ L1 a L10b, L12a, L12b e os e2e das três histórias. O que cada fatia faz está 
 
 ## O que falta
 
-- Gate completo no fim da fila (regra vigente).
 - Os nomes de argumentos da Composio seguem não conferidos: a validação no funcional não os cobriu.
 
 ## Critério → teste
@@ -48,3 +47,8 @@ L1 a L10b, L12a, L12b e os e2e das três histórias. O que cada fatia faz está 
 Feita pela sessão Chefe (por subagente), só por HTTP, sem navegador, com o motor Claude por assinatura.
 
 Passos 1 a 6 do roteiro: passaram. O passo 5 só foi provado sem o acesso direto ao bot; a terceira pessoa do passo 4 não existia. A observação do passo 2 (o bot usou o id da ligação como se fosse o do bot) foi tratada depois no #669, revalidado sobre a `main` `f6fd67137c` (#702): o bot foi ao `list_bots` e usou o id do bot.
+
+## Gate e validação finais (2026-12-26)
+
+- Gate completo verde, 26/26 (run 51998581210), sobre a `main` `6580403499` (#728).
+- Validação final no ambiente funcional sobre a `main` `25f8e53827` (#722), só por API, sem navegador: 7 verificações passaram (com o #669), 0 falharam e 2 não foram validadas ("quem pode pedir a este agente"; ligação em automação com mandato, com o teto de turnos).
