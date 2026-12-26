@@ -1,6 +1,6 @@
 import type { Bot, ConfigStatus, Group, GroupDefaultResponder } from "@/state/store";
 import { tagsEveryone } from "../../shared/everyone-mention";
-import { departmentMentions, taggableDepartments } from "../../shared/department-mention";
+import { unitMentions, taggableUnits } from "../../shared/unit-mention";
 import type { MentionablePerson } from "../../shared/person-mention";
 import { mentionsOnlyTeammates } from "../../shared/person-only-mention";
 import { resolveMentions } from "../../shared/room-mentions";
@@ -67,10 +67,10 @@ export function roomRouteForComposer<T extends { id: string; name: string; secti
   people: readonly MentionablePerson[] = [],
 ): { responders: T[]; ambiguous: boolean } {
   const available = members.filter((member) => !member.hidden);
-  if (tagsEveryone(text, [...available, ...taggableDepartments(available, groupNameOf)].map((one) => one.name))) return { responders: available, ambiguous: false };
+  if (tagsEveryone(text, [...available, ...taggableUnits(available, groupNameOf)].map((one) => one.name))) return { responders: available, ambiguous: false };
   const mentioned = resolveMentions(text, available, picked);
   if (mentioned.ambiguous.length) return { responders: [], ambiguous: true };
-  const tagged = [...new Set([...mentioned.bots, ...departmentMentions(text, available, groupNameOf)])];
+  const tagged = [...new Set([...mentioned.bots, ...unitMentions(text, available, groupNameOf)])];
   if (tagged.length) return { responders: tagged, ambiguous: false };
   if (mentionsOnlyTeammates(text, { people, botNames: available.map((one) => one.name) })) return { responders: [], ambiguous: false };
   const fallback = effectiveDefaultResponder(group, available);

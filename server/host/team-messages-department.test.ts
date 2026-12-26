@@ -14,7 +14,7 @@ afterEach(() => {
 describe("@department people notifications", () => {
   it("notifies people in the tagged department who can see the room, excluding the writer, and dedupes with @person", () => {
     const f = fixture({
-      departmentMembers: {
+      mentionableUnits: {
         Sales: [{ email: CLEO.email }, { email: BEN.email }],
       },
     });
@@ -36,7 +36,7 @@ describe("@department people notifications", () => {
 
   it("never leaks @department mentions from a private thread to a department member who cannot see it", () => {
     const f = fixture({
-      departmentMembers: {
+      mentionableUnits: {
         Sales: [{ email: BEN.email }, { email: ADA.email }],
       },
     });
@@ -46,7 +46,7 @@ describe("@department people notifications", () => {
 
   it("lets multi-word department names beat a shorter teammate first-name tag", () => {
     const f = fixture({
-      departmentMembers: {
+      mentionableUnits: {
         "Ben Operations": [{ email: ADA.email }],
       },
     });
@@ -59,7 +59,7 @@ describe("@department people notifications", () => {
 
 describe("whom a tagged room line reached", () => {
   it("names the people its tags reached and the bots the room woke", () => {
-    const f = fixture({ departmentMembers: { Sales: [{ email: CLEO.email }, { email: BEN.email }] } });
+    const f = fixture({ mentionableUnits: { Sales: [{ email: CLEO.email }, { email: BEN.email }] } });
     const line = f.said("room-thread", "@Sales can we confirm the Q4 forecast?", CLEO);
     f.team.noteReach("room-thread", line.id, [{ name: "Scout" }]);
     expect(f.lines("room-thread").find((one) => one.id === line.id)!.reach).toEqual({ people: ["Ben"], bots: ["Scout"], unseen: [] });
@@ -68,7 +68,7 @@ describe("whom a tagged room line reached", () => {
   });
 
   it("says which tagged department and teammate can't see the thread, without opening it to them", () => {
-    const f = fixture({ roomPeople: [CLEO.email], departmentMembers: { Design: [{ email: BEN.email }] } });
+    const f = fixture({ roomPeople: [CLEO.email], mentionableUnits: { Design: [{ email: BEN.email }] } });
     const line = f.said("room-thread", "@Design and @Ben please look", CLEO);
     f.team.noteReach("room-thread", line.id, []);
     expect(f.lines("room-thread").find((one) => one.id === line.id)!.reach).toEqual({ people: ["Ben"], bots: [], unseen: ["Ben", "Design"] });

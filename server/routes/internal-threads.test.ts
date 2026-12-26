@@ -139,7 +139,7 @@ function memoryCoordinator(): { coordinator: RuntimeCoordinator; runtime: runtim
   const host: CoordinatorHost = {
     validate: () => undefined, busy: () => false, run: async () => ({ ok: true, text: "" }),
     report: () => {}, changed: () => {}, names: () => ({ requester: "Lead", assignee: "Lead" }),
-    park: () => {}, levelOf: () => ({ level: "ask" }), chiefOf: () => false,
+    park: () => {}, levelOf: () => ({ level: "ask" }), leadOf: () => false,
   };
   const coordinator = new RuntimeCoordinator({ dataDir: ":memory:", host });
   factory.mockRestore();

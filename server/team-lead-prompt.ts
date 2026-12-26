@@ -29,15 +29,15 @@ export function teamLeadSystemPrompt(...args: Parameters<typeof teamLeadPrompt>)
 }
 
 export function teamLeadPrompt(
-  chiefId: string,
+  leadId: string,
   bots: TeamRosterMember[],
   canDelegate: boolean,
   also?: (bot: TeamRosterMember) => boolean,
 ): TeamPrompt {
-  const lead = bots.find((bot) => bot.id === chiefId);
+  const lead = bots.find((bot) => bot.id === leadId);
   const owner = lead ? botOwner(lead) : null;
   const person = owner ? (!isPersonKey(owner) && peerName(nameFromEmail(owner))) || "your person" : null;
-  const reachable = reachablePeers(bots, lead ?? { id: chiefId, name: "" }, also);
+  const reachable = reachablePeers(bots, lead ?? { id: leadId, name: "" }, also);
   const team = lead ? reachable.filter((bot) => hasAuthority(lead, bot)) : reachable;
   const others = lead ? reachable.filter((bot) => !hasAuthority(lead, bot)) : [];
   const roster = renderRoster(team, {

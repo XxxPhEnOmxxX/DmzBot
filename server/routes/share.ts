@@ -1,4 +1,4 @@
-// Templates over HTTP (the department Share modal, the chat card, Import) and behind the bots' `share` tool.
+// Templates over HTTP (the group Share modal, the chat card, Import) and behind the bots' `share` tool.
 import { unitStructure, unitName } from "../unit-access.ts";
 import { botEditor, editorOf } from "../host/automation-authority.ts";
 import type { ServerResponse } from "node:http";
@@ -31,7 +31,7 @@ export interface ShareRouteDeps {
   /** True on a desktop's own server: folders on this computer may be read and written. */
   localFolders: boolean;
   importDeps(auth: RequestAuth | null): Promise<PackageImportDeps>;
-  /** Makes the group a team template imported by this person lands in; null where it stays a department. */
+  /** Makes the group a team template imported by this person lands in; null where it stays a group. */
   templateGroup?(person: string): ((name: string) => TemplateGroup) | null;
   publicBot(bot: BotRecord): WireBot;
   publicGroup(group: GroupRecord): WireGroup;
@@ -147,14 +147,14 @@ export function intoGroup(group: TemplateGroup, bots: readonly BotRecord[], conf
   group.take(bots.map((bot) => bot.id), { ...(confirmed.brief !== undefined ? { context: confirmed.brief } : {}), ...(coordinator ? { coordinator } : {}) });
 }
 
-/** Adds a template's bots alongside everything here, never as a department: a team lands in a new group when the
+/** Adds a template's bots alongside everything here, never as a group: a team lands in a new group when the
  * person may create one (`inGroup`), else its bots come in loose and the brief stays out (ADR 0033). The answer has the shape `/api/teams/import` has, plus how many apps wait to be connected. */
 export function addTemplate(folder: ShareFolder, deps: PackageImportDeps, view: Pick<ShareRouteDeps, "publicBot" | "publicGroup" | "broadcast">, inGroup?: (name: string) => TemplateGroup, confirmed: Confirmed = {}) {
   let imported: PackageImportResult;
   let group: TemplateGroup | undefined;
   const team = folder.kind === "package" && folder.scope !== "bot" ? folder.document.package.team : undefined;
   checkConfirmed(confirmed, team, Boolean(inGroup));
-  /** A team import: in a new group when there is one for it, and never in a department. */
+  /** A team import: in a new group when there is one for it, and never in a group. */
   const run = (name: string, work: (options: { mode: "add" }) => PackageImportResult): PackageImportResult => {
     group = inGroup?.(name);
     try {
@@ -251,7 +251,7 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
         if (typeof body?.group === "string") {
           const name = unitName(body.group);
           if (name === null) return json(res, 404, { error: "There is no such group." });
-          return json(res, 201, host.export({ scope: "department", name, unit: body.group, bots }, deps.routines(auth), undefined, owner, deps.leftOut?.(auth)).card);
+          return json(res, 201, host.export({ scope: "team", name, unit: body.group, bots }, deps.routines(auth), undefined, owner, deps.leftOut?.(auth)).card);
         }
         return json(res, 400, { error: "Choose a bot or a group to share." });
       } catch (error) {
@@ -369,15 +369,15 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots" | "routin
     if (ctx.method !== "POST" || ctx.path !== "/api/internal/share") return PASS;
     const body = (await ctx.readBody() ?? {}) as Record<string, unknown>;
     const reply = (status: number, text: string) => ctx.json(ctx.res, status, status < 300 ? { text } : { error: text });
-    const department = body.department === true;
+    const wholeTeam = body.team === true;
     const group = ctx.bot.unitId;
     // A group's coordinator shares its group (ADR 0033); what the turn's person may export is still asked before this.
     const coordinator = group !== undefined && unitStructure()?.coordinators?.get(group) === ctx.bot.id;
-    if (department && !coordinator) return reply(403, "Only a group's coordinator can share the team. Share yourself instead, or ask the person to use Share there.");
+    if (wholeTeam && !coordinator) return reply(403, "Only a group's coordinator can share the team. Share yourself instead, or ask the person to use Share there.");
     try {
       if (body.action === "export") {
         const team = { name: unitName(group!) ?? "", unit: group! };
-        const target = department ? { scope: "department" as const, ...team, bots: deps.bots() } : { scope: "bot" as const, bot: ctx.bot };
+        const target = wholeTeam ? { scope: "team" as const, ...team, bots: deps.bots() } : { scope: "bot" as const, bot: ctx.bot };
         const made = host.export(target, deps.routines(ctx.actor), { bot: ctx.bot, threadId: ctx.threadId }, ctx.actor, deps.leftOut?.(ctx.actor));
         shown(ctx, made.card);
         const counts = made.card.counts;
@@ -389,7 +389,7 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots" | "routin
         ].join("\n"));
       }
       if (body.action === "publish") {
-        const record = host.latest(ctx.bot.id, department ? "department" : "bot", ctx.actor);
+        const record = host.latest(ctx.bot.id, wholeTeam ? "team" : "bot", ctx.actor);
         if (!record) return reply(404, "There is no template to publish yet. Call share with action export first.");
         const card = await host.publish(record.id);
         if (!record.cards.some((each) => each.threadId === ctx.threadId)) shown(ctx, card);
@@ -416,7 +416,7 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots" | "routin
           return reply(403, "Publish only to a repository the person named (owner/repo) in their own message just now. Ask them which one.");
         }
         if (ctx.actsForAdmin === false) return reply(403, "Only the team's owner or an admin can publish its templates to a repository. Tell the person.");
-        const record = host.latest(ctx.bot.id, department ? "department" : "bot", ctx.actor);
+        const record = host.latest(ctx.bot.id, wholeTeam ? "team" : "bot", ctx.actor);
         if (!record) return reply(404, "There is no template to publish yet. Call share with action export first.");
         const connection = deps.github ? await deps.github(ctx.githubPerson ?? null) : null;
         if (!connection?.ok) return reply(409, `${connection?.message ?? "Connect GitHub in Apps first."} Tell the person; the GitHub app is in Apps.`);

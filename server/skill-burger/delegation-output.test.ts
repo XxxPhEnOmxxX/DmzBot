@@ -51,7 +51,7 @@ async function recordedRun(bot: { id: string; name: string; title?: string }, re
     host: {
       validate: () => undefined, busy: () => false, changed() {}, park() {},
       names: () => ({ requester: "Lead", assignee: bot.name }),
-      levelOf: () => ({ level: "ask" }), chiefOf: () => false,
+      levelOf: () => ({ level: "ask" }), leadOf: () => false,
       run: async (node) => ({ ok: true, text: replies.get(node.id)! }),
       report: (child) => completed.get(child.id)?.(),
     },

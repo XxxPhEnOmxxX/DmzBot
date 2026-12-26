@@ -462,7 +462,7 @@ export const packageDocumentSchema = z.object({
       brief: z.string({ error: "must be text" }).refine((value) => utf8Bytes(value) <= TEAM_BRIEF_MAX_BYTES, {
         message: `must be at most ${TEAM_BRIEF_MAX_BYTES} bytes`,
       }).optional(),
-      /** The team's Chief of Staff. */
+      /** The team's coordinator. */
       leader: key.optional(),
     }).optional(),
     agents: z.array(agentSchema).max(200).default([]),

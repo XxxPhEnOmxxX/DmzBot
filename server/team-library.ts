@@ -27,7 +27,7 @@ export interface TeamCatalogEntry {
   readme: string;
   /** A template folder (`teams/<slug>`): read whole, with its skills and pictures, instead of the files made from it. */
   folder?: string;
-  /** A folder holding one bot (added without a department) or a department. */
+  /** A folder holding one bot (added without a group) or a group. */
   kind?: "bot" | "department";
   /** Each bot's face on the gallery card; `picture` is a path in the repository until the catalog route reads it. */
   avatars?: TeamCatalogAvatar[];

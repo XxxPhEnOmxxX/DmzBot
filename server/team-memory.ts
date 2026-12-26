@@ -88,8 +88,8 @@ export class TeamMemoryConflict extends Error {
   readonly status = 409;
   declare readonly errorKey?: UserErrorKey;
   constructor(message?: string) {
-    super(message ?? USER_ERROR["serverError.department.memoryChanged"]);
-    if (message === undefined) this.errorKey = "serverError.department.memoryChanged";
+    super(message ?? USER_ERROR["serverError.unit.memoryChanged"]);
+    if (message === undefined) this.errorKey = "serverError.unit.memoryChanged";
   }
 }
 export function teamMemoryRevision(entry: TeamMemoryEntry): string {

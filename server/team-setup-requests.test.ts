@@ -817,6 +817,6 @@ describe("team setup by a group's coordinator that is no Chief (ADR 0033)", () =
 
   it("names no Chief", () => {
     const t = setup();
-    expect(() => t.propose([{ action: "update", botId: t.mine.id, fields: { chiefOfStaff: true } }])).toThrow(/Chief/);
+    expect(() => t.propose([{ action: "update", botId: t.mine.id, fields: { chiefOfStaff: true } }])).toThrow(/coordinator is set in Groups|Unrecognized key/);
   });
 });

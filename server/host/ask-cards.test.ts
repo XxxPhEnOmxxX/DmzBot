@@ -285,7 +285,7 @@ describe("a handed-on turn owns its question", () => {
     const assigners: Array<string | undefined> = [];
     const turns: string[] = [];
     const coordinator = createCoordinator({ dataDir: ":memory:", now: () => 1_000, host: {
-      validate: () => undefined, busy: () => false, chiefOf: () => false,
+      validate: () => undefined, busy: () => false, leadOf: () => false,
       levelOf: () => ({ level: "ask" }), names: () => ({ assignee: "Ledger", requester: "Scout" }),
       changed: () => {},
       report: (node) => { if (node.parentId && node.status === "completed") { markFirstSettled(); markCompleted(); } },
@@ -396,7 +396,7 @@ describe("questions carried separately from a bounded handoff summary", () => {
     const parked: Array<{ node: HandoffView; question: string }> = [];
     let sent!: HostTurnResult;
     const coordinator = createCoordinator({ dataDir: ":memory:", now: () => 1_000, host: {
-      validate: () => undefined, busy: () => false, chiefOf: () => false,
+      validate: () => undefined, busy: () => false, leadOf: () => false,
       levelOf: () => ({ level: fixture.full ? "full" : "ask" }), names: () => ({ assignee: "Ledger", requester: "Scout" }),
       changed: () => {}, report: (node) => { if (node.parentId) markSettled(); },
       park: (node, question) => { parked.push({ node, question }); w.cards.park(node, question); markSettled(); },

@@ -9,7 +9,7 @@ import { removeTempDir } from "./testing/cleanup.ts";
 
 const host: CoordinatorHost = {
   validate: () => undefined, busy: () => true, run: async () => ({ ok: true, text: "" }), report() {}, changed() {}, park() {},
-  names: () => ({ requester: "person", assignee: "bot", person: "person" }), levelOf: () => ({ level: "ask" }), chiefOf: () => false,
+  names: () => ({ requester: "person", assignee: "bot", person: "person" }), levelOf: () => ({ level: "ask" }), leadOf: () => false,
 };
 
 describe("the reads a finished turn makes", () => {

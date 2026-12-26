@@ -31,8 +31,8 @@ export interface ImportedTemplate {
 
 const post = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) });
 
-/** What a template is made of: one bot, every bot in a team, or the bots of one group. */
-export type TemplateTarget = { botId: string } | { department: string } | { group: string };
+/** What a template is made of: one bot, or the bots of one group. */
+export type TemplateTarget = { botId: string } | { group: string };
 export const exportTemplate = (target: TemplateTarget) => api<TemplateCard>("/api/share/export", post(target));
 export const templateDetails = (id: string) => api<{ card: TemplateCard; details: TemplateDetails }>(`/api/share/${encodeURIComponent(id)}`);
 /** `author` is "Published by": "" publishes it as the community's. */
@@ -96,7 +96,7 @@ export function addedLine(added: Pick<ImportedTemplate, "appsToConnect"> & { loo
 export function countsLine(card: Pick<TemplateCard, "scope" | "counts">): string {
   const { bots, skills, routines, apps } = card.counts;
   return [
-    ...(card.scope === "department" ? [bots === 1 ? t("template.botsOne") : t("template.botsMany", { count: bots })] : []),
+    ...(card.scope === "team" ? [bots === 1 ? t("template.botsOne") : t("template.botsMany", { count: bots })] : []),
     ...(skills ? [skills === 1 ? t("template.skillsOne") : t("template.skillsMany", { count: skills })] : []),
     ...(routines ? [routines === 1 ? t("template.routinesOne") : t("template.routinesMany", { count: routines })] : []),
     ...(apps ? [apps === 1 ? t("template.appsOne") : t("template.appsMany", { count: apps })] : []),

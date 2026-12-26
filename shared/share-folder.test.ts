@@ -28,7 +28,7 @@ function oneBot(): PackageDocument {
 describe("template folders", () => {
   it("writes a department and reads back the same package, pictures and skills in files", () => {
     const document = fullTeam();
-    const files = writeShareFolder(document, "department");
+    const files = writeShareFolder(document, "team");
     expect(Object.keys(files).sort()).toEqual(["avatars/lead.png", "skills/objection-handling/SKILL.md", "skills/pricing-policy/SKILL.md",
       "skills/research-brief/SKILL.md", "team.md"]);
     const manifest = String(files["team.md"]);
@@ -38,7 +38,7 @@ describe("template folders", () => {
     const back = readShareFolder(files);
     expect(back.kind).toBe("package");
     if (back.kind !== "package") return;
-    expect(back.scope).toBe("department");
+    expect(back.scope).toBe("team");
     expect(canonicalJson(back.document)).toBe(canonicalJson(document));
   });
 
@@ -85,7 +85,7 @@ describe("template folders", () => {
     const files = writeShareFolder(oneBot(), "bot");
     expect(() => readShareFolder({ "bot.md": files["bot.md"]! })).toThrow(/skills\/triage\/SKILL.md is missing/);
     expect(() => readShareFolder({ ...files, "skills/triage/SKILL.md": skill("other") })).toThrow(/named other inside/);
-    const team = writeShareFolder(fullTeam(), "department");
+    const team = writeShareFolder(fullTeam(), "team");
     expect(() => readShareFolder({ ...team, "avatars/lead.png": new TextEncoder().encode("<svg onload=alert(1)>") })).toThrow(PackageFormatError);
     expect(() => readShareFolder({ ...team, "avatars/lead.png": new Uint8Array(70 * 1024) })).toThrow(/larger than 64 KB/);
   });
@@ -111,7 +111,7 @@ describe("template folders", () => {
   });
 
   it("names only skills and pictures for a remote reader to fetch", () => {
-    const team = writeShareFolder(fullTeam(), "department");
+    const team = writeShareFolder(fullTeam(), "team");
     expect(namedFolderFiles(String(team["team.md"])).sort()).toEqual(["avatars/lead.png", "skills/objection-handling/SKILL.md", "skills/pricing-policy/SKILL.md", "skills/research-brief/SKILL.md"]);
     expect(namedFolderFiles("---\nbotmrr: 2\nskills: [\"../../etc\"]\nagents:\n  - appearance: { avatar: \"../x.png\" }\n---\n")).toEqual([]);
   });

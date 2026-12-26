@@ -3,7 +3,7 @@ import { MASCOT_COLORS, type MascotColor } from "./mascot";
 import { isMentionBoundary, isMentionNameContinuation } from "../../shared/mention-boundary";
 import { personTagAt, personTagNames } from "../../shared/person-mention";
 import { everyoneTagAt } from "../../shared/everyone-mention";
-import { taggableDepartments } from "../../shared/department-mention";
+import { taggableUnits } from "../../shared/unit-mention";
 import { groupNameOf } from "@/state/group-names";
 import { blankCode } from "../../shared/skill-command";
 
@@ -47,7 +47,7 @@ export function mentionChoicesForQuery<T extends { name: string }>(pool: readonl
  * @everyone already reaches it. */
 export function unitChoices(members: readonly { name: string; section?: string; unitId?: string; hidden?: boolean }[]): Array<{ id: string; name: string; team: { count: number } }> {
   const bots = members.filter((member) => !member.hidden && member.name.trim()).length;
-  return taggableDepartments(members, groupNameOf).filter((group) => group.members.length < bots)
+  return taggableUnits(members, groupNameOf).filter((group) => group.members.length < bots)
     .map(({ name, members: inside }) => ({ id: `team:${name}`, name, team: { count: inside.length } }));
 }
 

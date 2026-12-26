@@ -60,7 +60,7 @@ async function recordedRun(options: { literal?: boolean; pair?: boolean; review?
   const coordinator = new RuntimeCoordinator({ dataDir: ":memory:", log() {}, host: {
     validate: () => undefined, busy: () => false, changed() {}, park() {},
     names: (node) => ({ requester: "Lead", assignee: bots.find((bot) => bot.id === node.botId)?.name ?? "Lead" }),
-    levelOf: () => ({ level: "ask" }), chiefOf: () => false,
+    levelOf: () => ({ level: "ask" }), leadOf: () => false,
     run: async (node) => {
       const bot = node.botId;
       briefs.push({ bot, message: node.text });

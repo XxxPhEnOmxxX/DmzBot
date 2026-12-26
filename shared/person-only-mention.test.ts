@@ -12,7 +12,7 @@ describe("mentionsOnlyTeammates", () => {
     expect(mentionsOnlyTeammates("@Mira can you check this before we send it?", {
       people,
       botNames: ["Closer", "Prospector"],
-      departmentNames: ["Sales", "Support"],
+      unitNames: ["Sales", "Support"],
     })).toBe(true);
   });
 

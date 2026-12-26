@@ -39,7 +39,7 @@ function loadFile(forWrite = false): SectionContextFile {
     if (general.success && Buffer.byteLength(general.data.text, "utf8") <= GENERAL_CONTEXT_MAX_BYTES) contexts[""] = general.data;
     return { version: 1, contexts };
   } catch (error) {
-    if (forWrite) throw userErrorThrown("serverError.department.readFailed");
+    if (forWrite) throw userErrorThrown("serverError.unit.readFailed");
     if (!warnedUnreadable) console.warn(`[teams] ${GENERAL_CONTEXTS_FILE} could not be read and was left unchanged: ${(error as Error).message}`);
     warnedUnreadable = true;
     return { version: 1, contexts };

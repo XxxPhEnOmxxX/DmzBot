@@ -268,7 +268,7 @@ export function createTeamNotices(deps: TeamNoticeDeps) {
     const count = (same?.count ?? 0) + 1;
     const chats = same?.chats.some((chat) => chat.threadId === from.threadId) ? same.chats : [...(same?.chats ?? []), from];
     const list = chats.slice(0, FOLDED_LISTED).map((chat) => chat.name).join("; ");
-    const name = serverLine(deps.threadLanguage?.(threadId), "server.incidents.folded", { count, chief: lead.name, list });
+    const name = serverLine(deps.threadLanguage?.(threadId), "server.incidents.folded", { count, lead: lead.name, list });
     const threadRef = { botId: from.botId, threadId: from.threadId, title: from.title };
     const line = same && store.patchMessage?.(threadId, same.messageId, { tool: { name, ok: false }, threadRef })
       || store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name, ok: false }, threadRef });

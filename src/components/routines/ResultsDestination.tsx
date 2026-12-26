@@ -11,8 +11,8 @@ import { Select } from "../Select";
 function sharedChatAudience(team: string, onlyPeopleAdded?: boolean, group?: string, plusPeople?: boolean): string {
   if (onlyPeopleAdded && group) {
     return plusPeople
-      ? t("team.sharedHeaderDepartmentAndPeople", { department: group })
-      : t("team.sharedHeaderDepartment", { department: group });
+      ? t("team.sharedHeaderUnitAndPeople", { unit: group })
+      : t("team.sharedHeaderUnit", { unit: group });
   }
   return onlyPeopleAdded ? t("team.sharedHeaderPeople") : t("team.sharedHeader", { team });
 }
@@ -47,10 +47,10 @@ function onlyMine(bot: Bot, value: string | null | undefined, madeIn?: string): 
 export function RoutineAudience({ team, bot, value, madeIn }: { team?: { name: string } | null; bot?: Bot; value: string | null | undefined; madeIn?: string }) {
   useGroupNames(bot ? [bot] : []);
   if (!team || !bot) return null;
-  const group = bot.departmentShared ? groupNameOf(bot) : undefined;
+  const group = bot.unitShared ? groupNameOf(bot) : undefined;
   const mine = onlyMine(bot, value, madeIn), Icon = mine ? Lock : Users;
   return <p role="note" data-routine-audience={mine ? "me" : "shared"} className="mt-2 flex items-center gap-1 text-[12px] leading-4 text-ink-secondary">
-    <Icon size={12} aria-hidden="true" className="shrink-0" /><span>{mine ? t("team.privateHeader") : sharedChatAudience(team.name, bot.onlyPeopleAdded, group, bot.departmentPlusPeople)}</span>
+    <Icon size={12} aria-hidden="true" className="shrink-0" /><span>{mine ? t("team.privateHeader") : sharedChatAudience(team.name, bot.onlyPeopleAdded, group, bot.unitPlusPeople)}</span>
   </p>;
 }
 

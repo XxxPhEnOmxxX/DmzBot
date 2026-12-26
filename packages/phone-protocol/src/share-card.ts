@@ -1,8 +1,8 @@
-/** A shareable template of one bot or one department, as its chat card and the department Share modal show it
+/** A shareable template of one bot or one group, as its chat card and the group Share modal show it
  * (WireMessage.template). The template itself is a folder of files (bot.md or team.md, skills/<name>/SKILL.md,
  * avatars/<key>.<ext>) that never holds chats, memory, keys or connection addresses. */
 export type TemplateStatus = "draft" | "publishing" | "published" | "failed" | "gone";
-export type TemplateScope = "bot" | "department";
+export type TemplateScope = "bot" | "team";
 
 export interface TemplateAvatar {
   key: string;

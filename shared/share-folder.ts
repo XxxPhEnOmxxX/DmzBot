@@ -1,4 +1,4 @@
-// A template folder, the one format a shared bot or department travels in:
+// A template folder, the one format a shared bot or group travels in:
 //   bot.md | team.md            BotMRR Markdown v2: YAML frontmatter with the package fields, and a readable body
 //   skills/<name>/SKILL.md      each skill the frontmatter names
 //   skills/<name>/<path>        the text files beside it that the frontmatter's skillFiles names
@@ -29,7 +29,7 @@ export type ShareFolderFiles = Record<string, string | Uint8Array>;
 export const SHARE_FOLDER_MAX_FILES = 300;
 /** All files together, before any parsing: a little over the package cap, since pictures are larger in base64. */
 export const SHARE_FOLDER_MAX_BYTES = PACKAGE_MAX_BYTES + 1024 * 1024;
-export const MANIFEST_NAMES = { bot: "bot.md", department: "team.md" } as const satisfies Record<TemplateScope, string>;
+export const MANIFEST_NAMES = { bot: "bot.md", team: "team.md" } as const satisfies Record<TemplateScope, string>;
 /** Older shapes a folder or repository may hold instead of bot.md or team.md. */
 const LEGACY_MARKDOWN = "botmrr.md";
 
@@ -63,7 +63,7 @@ export function safeFolderPath(path: string): string | null {
 /** Whether the reader ever opens this path: the manifest, a skill, a file beside one or a picture. Everything else in a
  * folder is ignored. */
 export function isShareFolderPath(path: string): boolean {
-  return path === MANIFEST_NAMES.bot || path === MANIFEST_NAMES.department || path === LEGACY_MARKDOWN ||
+  return path === MANIFEST_NAMES.bot || path === MANIFEST_NAMES.team || path === LEGACY_MARKDOWN ||
     /^[\w.-]+\.dmzbot\.json$/.test(path) || SKILL_PATH.test(path) || PICTURE_PATH.test(path) || isSkillFilePath(path);
 }
 
@@ -80,7 +80,7 @@ function bytesOf(value: string | Uint8Array): Uint8Array | null {
 
 /** The skill files the folder's bot.md or team.md names: only those are read, or counted against the folder's caps. */
 function namedSkillFiles(files: ReadonlyArray<readonly [string, string | Uint8Array]>): Set<string> {
-  const manifest = files.find(([path]) => path === MANIFEST_NAMES.bot || path === MANIFEST_NAMES.department)?.[1];
+  const manifest = files.find(([path]) => path === MANIFEST_NAMES.bot || path === MANIFEST_NAMES.team)?.[1];
   if (manifest === undefined) return new Set();
   try {
     return new Set(namedFolderFiles(textOf(manifest)!).filter(isSkillFilePath));
@@ -176,7 +176,7 @@ function folderPicture(files: ShareFolderFiles, value: unknown, crop: unknown) {
 
 const FOLDER_SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
-/** What a folder may leave out: the folder's name is its id, a first release is 1.0.0, and a department is named
+/** What a folder may leave out: the folder's name is its id, a first release is 1.0.0, and a group is named
  * after the template. */
 function withFolderDefaults(definition: Record<string, unknown>, slug: string | undefined): Record<string, unknown> {
   const name = typeof definition.name === "string" ? definition.name.trim() : "";
@@ -216,18 +216,18 @@ function packageFromFolder(metadata: Record<string, unknown>, files: ShareFolder
  * Throws PackageFormatError with a sentence. */
 export function readShareFolder(input: ShareFolderFiles, slug?: string): ShareFolder {
   const files = normalizeShareFolder(input);
-  const bot = textOf(files[MANIFEST_NAMES.bot]), team = textOf(files[MANIFEST_NAMES.department]);
+  const bot = textOf(files[MANIFEST_NAMES.bot]), team = textOf(files[MANIFEST_NAMES.team]);
   if (bot !== undefined && team !== undefined) throw refuse("A template folder holds bot.md or team.md, not both.");
   const manifest = bot ?? team;
   if (manifest !== undefined) {
-    const scope: TemplateScope = bot !== undefined ? "bot" : "department";
+    const scope: TemplateScope = bot !== undefined ? "bot" : "team";
     const { metadata } = frontmatterOf(manifest);
     if (metadata.botmrr === 1) return { kind: "package", scope, document: parsePackageDocument(manifest, { trust: "file" }) };
     if (metadata.botmrr !== BOTMRR_FOLDER_VERSION) throw new PackageFormatError("unsupported_version", "This template was made by a newer DmzBot. Update the app, then import it again.");
     return { kind: "package", scope, document: parsePackageDocument(packageFromFolder(metadata, files, slug), { trust: "file" }) };
   }
   const legacy = textOf(files[LEGACY_MARKDOWN]);
-  if (legacy !== undefined) return { kind: "package", scope: "department", document: parsePackageDocument(legacy, { trust: "file" }) };
+  if (legacy !== undefined) return { kind: "package", scope: "team", document: parsePackageDocument(legacy, { trust: "file" }) };
   const json = Object.keys(files).find((path) => path.endsWith(".dmzbot.json"));
   if (json) {
     let value: unknown;
@@ -237,7 +237,7 @@ export function readShareFolder(input: ShareFolderFiles, slug?: string): ShareFo
       throw new PackageFormatError("not_a_package", `${json} is not valid JSON.`);
     }
     const isPackage = Boolean(value) && typeof value === "object" && (value as { format?: unknown }).format === PACKAGE_FORMAT;
-    return isPackage ? { kind: "package", scope: "department", document: parsePackageDocument(value, { trust: "file" }) } : { kind: "manifest", manifest: value };
+    return isPackage ? { kind: "package", scope: "team", document: parsePackageDocument(value, { trust: "file" }) } : { kind: "manifest", manifest: value };
   }
   throw new PackageFormatError("not_a_package", "This folder has no bot.md or team.md.");
 }
@@ -278,10 +278,10 @@ function readableBody(document: PackageDocument, scope: TemplateScope): string {
     `# ${pkg.name}`,
     pkg.tagline,
     "## Activation",
-    `Add this ${scope === "bot" ? "bot" : "department"} in DmzBot with + → Import… and this folder's link, or give this file and its skills folder to any AI agent and ask it to work as ${scope === "bot" ? "this bot" : "these bots"}.`,
+    `Add this ${scope === "bot" ? "bot" : "team"} in DmzBot with + → Import… and this folder's link, or give this file and its skills folder to any AI agent and ask it to work as ${scope === "bot" ? "this bot" : "these bots"}.`,
     "## Mission",
     pkg.summary,
-    ...(pkg.team?.brief ? ["### Department brief", pkg.team.brief] : []),
+    ...(pkg.team?.brief ? ["### Team brief", pkg.team.brief] : []),
     "## Outcomes",
     bullet(pkg.outcomes, "None listed."),
     "## Connections",

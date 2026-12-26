@@ -27,7 +27,7 @@ export function reorderIfMoved<T extends { id: string }>(items: readonly T[], id
   return next.some((item, index) => item !== items[index]) ? next : null;
 }
 
-/** reorderStable for plain names, such as the departments or the sidebar's section ids. */
+/** reorderStable for plain names, such as the groups or the sidebar's section ids. */
 export function reorderNamesStable(names: readonly string[], order: readonly string[]): string[] {
   return reorderStable(names.map((id) => ({ id })), order).map((item) => item.id);
 }

@@ -172,7 +172,7 @@ export interface CoordinatorHost {
    * chain, the lead conversation's level. A lead's level flows into a room with the hand-off, never onto the shared thread,
    * so it resolves from `source`, the requester's node, whose parents lead up the chain. */
   levelOf(target: RoomAddress, source?: HandoffView): { level: Level; chief?: Level; driverKind?: string };
-  chiefOf(address: RoomAddress): boolean;
+  leadOf(address: RoomAddress): boolean;
   /** What the cut turn already did outward (sent, posted, paid): a turn that acted outward is not run again. */
   outward?(node: HandoffView): string[];
   /** The node's bot lives in a place that cannot be reached now: its queued work waits without a clock (runtime `away`). */

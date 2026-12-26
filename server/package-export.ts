@@ -294,7 +294,7 @@ function teamExportRefusal(key: UserErrorKey, params?: ServerTextParams): TeamEx
   return Object.assign(new TeamExportError(error), fields);
 }
 
-export const TEAM_TOO_LARGE_MESSAGE = USER_ERROR["serverError.department.shareTooLarge"];
+export const TEAM_TOO_LARGE_MESSAGE = USER_ERROR["serverError.unit.shareTooLarge"];
 
 export interface TeamExportInput {
   team: string;
@@ -494,7 +494,7 @@ function refuseSkillConflicts(bots: readonly BotRecord[], skillsByBot: ReadonlyM
       const first = firstByName.get(skill.name);
       if (!first) firstByName.set(skill.name, skill);
       else if (!sameSkill(first, skill)) {
-        throw teamExportRefusal("serverError.department.shareSkillClash", { skill: skill.name });
+        throw teamExportRefusal("serverError.unit.shareSkillClash", { skill: skill.name });
       }
     }
   }
@@ -505,7 +505,7 @@ export function createTeamPackageExport(input: TeamExportInput): TeamExportResul
   // `bots` is the team, its archived ones included: they never travel, and a room they sit in still is the team's.
   const team = input.team.trim();
   const bots = input.bots.filter((bot) => !bot.hidden);
-  if (!bots.length) throw teamExportRefusal("serverError.department.shareNoBots");
+  if (!bots.length) throw teamExportRefusal("serverError.unit.shareNoBots");
   const skipped: TeamExportSkip[] = [...(input.skipped ?? [])];
 
   const release = input.release?.trim() || nextPatchRelease(input.published?.lastRelease);
@@ -527,10 +527,10 @@ export function createTeamPackageExport(input: TeamExportInput): TeamExportResul
   else refuseSkillConflicts(bots, skillsByBot);
   const { packageSkills, agentSkills } = assignSkills(bots, skillsByBot);
   if (packageSkills.size > PACKAGE_MAX_SKILLS) {
-    throw teamExportRefusal("serverError.department.shareSkillLimit", { count: PACKAGE_MAX_SKILLS });
+    throw teamExportRefusal("serverError.unit.shareSkillLimit", { count: PACKAGE_MAX_SKILLS });
   }
   const crowded = bots.find((bot) => (agentSkills.get(bot.id)?.length ?? 0) > AGENT_MAX_SKILLS);
-  if (crowded) throw teamExportRefusal("serverError.department.shareBotSkillLimit", { name: crowded.name, count: String(AGENT_MAX_SKILLS) });
+  if (crowded) throw teamExportRefusal("serverError.unit.shareBotSkillLimit", { name: crowded.name, count: String(AGENT_MAX_SKILLS) });
   const requirements = requiredApps(bots);
 
   // Addresses and header names only; values stay on this computer.
@@ -708,8 +708,8 @@ export function createTeamPackageExport(input: TeamExportInput): TeamExportResul
   try {
     document = parsePackageDocument(redactedDocument, { trust: "file" });
   } catch (error) {
-    if (error instanceof PackageFormatError && error.code === "too_large") throw teamExportRefusal("serverError.department.shareTooLarge");
-    throw new TeamExportError(error instanceof Error ? error.message : "This department could not be shared.");
+    if (error instanceof PackageFormatError && error.code === "too_large") throw teamExportRefusal("serverError.unit.shareTooLarge");
+    throw new TeamExportError(error instanceof Error ? error.message : "This group could not be shared.");
   }
   const toRecord = (keys: ReadonlyMap<string, string>, include: (id: string) => boolean) =>
     Object.fromEntries([...keys].filter(([id]) => include(id)));

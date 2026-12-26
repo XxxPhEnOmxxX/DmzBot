@@ -86,10 +86,10 @@ describe("routine result destination", () => {
       }
       expect(line({ ...quotes, onlyPeopleAdded: true } as Bot, "main")).toContain("Shared · only people added and admins can see");
       setGroupNames([{ id: "u1", name: "Sales" }]);
-      const inGroup = { ...quotes, unitId: "u1", departmentShared: true } as Bot;
+      const inGroup = { ...quotes, unitId: "u1", unitShared: true } as Bot;
       expect(line(inGroup, "main"), "open to the team").toContain("Shared · everyone in Acme can see");
       expect(line({ ...inGroup, onlyPeopleAdded: true } as Bot, "main")).toContain("Shared · Sales and admins can see");
-      expect(line({ ...inGroup, onlyPeopleAdded: true, departmentPlusPeople: true } as Bot, "main")).toContain("Shared · Sales, people added, and admins can see");
+      expect(line({ ...inGroup, onlyPeopleAdded: true, unitPlusPeople: true } as Bot, "main")).toContain("Shared · Sales, people added, and admins can see");
       setGroupNames([]);
       expect(renderToStaticMarkup(createElement(RoutineAudience, { team: null, bot: quotes, value: null })), "nothing off a team").toBe("");
     });

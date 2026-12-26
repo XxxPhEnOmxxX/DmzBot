@@ -114,7 +114,7 @@ const BUDGET_BASELINE: Record<string, number> = {
   "skills+shared+voice+dmzbot": 22983,
   "default+no-computer-pick": 16979,
   "default+channel": 16997,
-  "non-chief+channel": 16880,
+  "non-chief+channel": 16542,
   "default+room": 16877,
   "non-chief+room": 16760,
   "skills+shared+voice+x+team+images": 23020,
@@ -127,7 +127,7 @@ const BUDGET_BASELINE: Record<string, number> = {
   "default+tools-off": 16146,
   "skills+teammates-off": 21788,
   "default+org": 18119,
-  "non-chief+org": 18039,
+  "non-chief+org": 17677,
 };
 
 type RpcAnswer = { id: number; result?: { tools?: unknown[]; content?: Array<{ text: string }>; isError?: boolean }; error?: { code: number; message: string } };
