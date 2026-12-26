@@ -88,7 +88,7 @@ describe("team-work-queue", () => {
     ];
 
     const items = buildMyWorkQueue({ bots, groups, pendingQueued: {}, viewer });
-    expect(items.map((item) => [item.key, item.reason, item.department])).toEqual([
+    expect(items.map((item) => [item.key, item.reason, item.folder])).toEqual([
       ["bot:bot-eng:t-approve", "approval", "Engineering"],
       ["group:g-design:g-t1", "assigned", "Design"],
       ["bot:bot-ops:t-handoff", "mention", "Operations"],

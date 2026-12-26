@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { forgetIdentity } from "@/identity/use-identity";
 import { publishLiveFrame } from "@/lib/live-events";
-import { departmentChoices } from "@/lib/mentions";
+import { unitChoices } from "@/lib/mentions";
 import { scriptFetch, settle } from "@/testing/identity-dom";
 import { useGroupNames } from "./group-names";
 
@@ -14,7 +14,7 @@ import { useGroupNames } from "./group-names";
 
 const ME = { match: /identity\/me$/, body: { person: { id: "p1", email: "gina@acme.test", name: "Gina", profile: { id: "x", kind: "custom", name: "X" } }, permissions: [] } };
 const members = [{ id: "ana", name: "Ana", unitId: "u1" }, { id: "bia", name: "Bia" }];
-const Offered = () => { useGroupNames(members); return createElement("p", null, departmentChoices(members).map((one) => one.name).join(", ")); };
+const Offered = () => { useGroupNames(members); return createElement("p", null, unitChoices(members).map((one) => one.name).join(", ")); };
 
 describe("the group names on screen", () => {
   afterEach(() => vi.unstubAllGlobals());

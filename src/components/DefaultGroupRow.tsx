@@ -1,6 +1,6 @@
 import { useMemo, useRef, type ReactNode } from "react";
 
-import { ensureDefaultGroup } from "@/lib/department-api";
+import { ensureDefaultGroup } from "@/lib/unit-api";
 import type { Bot, Group } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { useStoreDispatch } from "@/state/store-select";

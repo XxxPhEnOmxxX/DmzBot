@@ -29,7 +29,7 @@ export function openBlankChat(state: Pick<AppState, "selectedId" | "newChat">): 
 }
 
 /** Tells the server the person is here and which chat they have open, and opens the chat the answer names: the brief the
- * Chief posted for this arrival. */
+ * DmzBot posted for this arrival. */
 export function usePresence(source: PresenceSource, dispatch: (action: Action) => void): void {
   const showThreads = useShowThreads();
   const lastPing = useRef<number | null>(null);

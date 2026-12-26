@@ -78,7 +78,7 @@ export function ownerOf(bot: { createdBy?: string; reportsTo?: string }, team: P
   return known ?? (team?.perPerson ? null : { email: owner, name: nameFromEmail(owner), role: "member" });
 }
 
-/** The person every bot in a department reports to, when they all report to one person. */
+/** The person every bot in a unit reports to, when they all report to one person. */
 export function departmentOwner(bots: ReadonlyArray<{ createdBy?: string; reportsTo?: string }>, team: TeamPeople | null): TeamPerson | null {
   if (!team || bots.length === 0) return null;
   const owners = bots.map((bot) => ownerOf(bot, team));
@@ -116,8 +116,6 @@ export function mayRename(bot: { yourAccess?: string; defaultBot?: { person?: st
   return Boolean(person && team.me) && sameId(person!, personId(team.me!));
 }
 
-/** Whether the Chief of Staff choice is offered for a bot: always off a team; on one, to its admins, and never for a
- * person's own DmzBot, which reaches no bot everyone sees. */
 /** Whether this person may hand a bot to another owner: only who manages bots, never its owner. */
 export function mayChangeOwner(bot: { createdBy?: string; reportsTo?: string; defaultBot?: { person?: string } }, team: Pick<TeamPeople, "admin"> | null): boolean {
   return Boolean(team?.admin && !bot.defaultBot?.person);

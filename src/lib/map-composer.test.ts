@@ -64,7 +64,7 @@ describe("Team map delivery", () => {
   const targets = (text: string, roster = team) => mapMessageTargets(text, roster, teams);
 
   it("sends @everyone to the writer's DmzBot alone, with no coordinator over all of them, which passes it on", () => {
-    expect(mapDelivery(targets("@everyone we need mail today"), team, false, "ana")).toEqual({ botIds: ["chief"], chief: team[0] });
+    expect(mapDelivery(targets("@everyone we need mail today"), team, false, "ana")).toEqual({ botIds: ["chief"], lead: team[0] });
   });
 
   it("still sends to a bot or team named directly, after it", () => {
@@ -76,7 +76,7 @@ describe("Team map delivery", () => {
     const stop = mapDelivery(targets("@everyone   stop now"), team, true);
     expect(stop.botIds).toEqual(targets("@everyone").botIds);
     expect(stop.text).toBe("stop now");
-    expect(stop.chief).toBeUndefined();
+    expect(stop.lead).toBeUndefined();
   });
 
   it("sends to everyone as before when nobody leads them all, and leaves lines without @everyone alone", () => {

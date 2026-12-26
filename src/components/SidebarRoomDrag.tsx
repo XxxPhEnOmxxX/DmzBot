@@ -54,7 +54,7 @@ type RowHandlers = {
 const onRoomRow = (target: EventTarget, groupId: string) =>
   target instanceof Element && target.closest("[data-sidebar-group-row]")?.getAttribute("data-sidebar-group-row") === groupId;
 
-/** Dragging a room up or down inside the sidebar list it is in (a department, Rooms, Bot chats), and Alt+Up/Down on
+/** Dragging a room up or down inside the sidebar list it is in (a folder, Rooms, Bot chats), and Alt+Up/Down on
  * its row. Owners and admins only, and not while a search hides some rooms. Call it once per draw, before `list`
  * names the rooms each list shows (in order) and `wrap` puts each room's row in its drop target. */
 export function useSidebarRoomDrag({ dispatch, announce, enabled, groups }: {

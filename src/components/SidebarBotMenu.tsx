@@ -57,7 +57,7 @@ export function BotContextMenu({
   onNewFolder: (botId: string) => void;
   onNewTaskFolder: (botId: string) => void;
   onRename?: (botId: string) => void;
-  /** Simple: "New department…" names a department in the sidebar, with this bot in it. */
+  /** Simple: "New folder…" names a folder in the sidebar, with this bot in it. */
   onNewSection?: (botId: string) => void;
   /** Where the sidebar draws tiles (Simple, desktop): the main tile's bot, so Pin and Unpin follow the tiles. */
   tiles?: { primary: string | null };
@@ -218,7 +218,7 @@ export function BotContextMenu({
   );
   const divider = (key: string) => <div key={key} role="separator" className={MENU_ITEM_SEPARATOR} />;
 
-  // Only the owner or an admin pauses; a bot paused with its department is resumed from the department's menu.
+  // Only the owner or an admin pauses; a bot paused with its group is resumed where the group was paused.
   const pausedHere = isPausedHere(config, bot.id), everyBotPaused = isEveryBotPaused(config);
   const pause = mayPause !== true ? null : item(pausedHere ? <Play size={16} className="text-ink-secondary" /> : <Pause size={16} className="text-ink-secondary" />,
     t(pausedHere ? "pause.resumeBot" : "pause.pauseBot"),

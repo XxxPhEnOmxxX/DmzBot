@@ -10,7 +10,7 @@ import { teamMapStatus, type TeamMapEdge, type TeamMapSection } from "@/lib/team
 import { COMPUTER_DRAG_TYPE, layoutTeams, orderBots, parseBotOrders, parsePositions, reorderBot, teamSize, type Point } from "@/lib/team-canvas";
 import { bestColumns, polylinePath, teamGeometry, type TeamGeometry } from "@/lib/team-canvas-computers";
 import { botCardBoxes, handoffLines } from "@/lib/team-canvas-handoffs";
-import { crossDepartmentEdge } from "@/lib/cross-dept-handoff";
+import { crossUnitEdge } from "@/lib/cross-dept-handoff";
 import { teamComputersFor, type ShownFrame } from "@/lib/map-computers";
 import { browsingSiteOf, openBotBrowser } from "@/lib/map-browsing";
 import { activityPreview, botEngine } from "@/lib/failed-turn";
@@ -166,8 +166,8 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
   const geometries = useMemo<Array<TeamGeometry | null>>(() => sections.map((section) => {
     if (!computers.length) return null;
     const order = Object.hasOwn(botOrders, section.key) ? botOrders[section.key] : [];
-    const chiefs = orderBots(section.chiefs, order), members = orderBots(section.members, order);
-    return teamGeometry({ chiefs, members }, teamComputersFor(section.key, [...chiefs, ...members].map((bot) => bot.id), computers));
+    const leads = orderBots(section.leads, order), members = orderBots(section.members, order);
+    return teamGeometry({ leads, members }, teamComputersFor(section.key, [...leads, ...members].map((bot) => bot.id), computers));
   }), [sections, computers, botOrders]);
   const columnsFor = useMemo(() => {
     if (!geometries.some(Boolean)) return undefined;
@@ -207,11 +207,11 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
   };
   const personalOrder = (key: string) => Object.hasOwn(botOrders, key) ? botOrders[key] : [];
   /** Whether the card draws this bot apart, as who coordinates it. */
-  const leads = (section: TeamMapSection<Bot>, bot: Bot) => section.chiefs.some((one) => one.id === bot.id);
+  const isLead = (section: TeamMapSection<Bot>, bot: Bot) => section.leads.some((one) => one.id === bot.id);
   const saveBotOrder = (section: TeamMapSection<Bot>, lane: Bot[], bot: Bot, index: number) => {
     const next = { ...botOrders, [section.key]: [
       ...reorderBot(lane, bot.id, index),
-      ...orderBots(leads(section, bot) ? section.members : section.chiefs, personalOrder(section.key)).map((item) => item.id),
+      ...orderBots(isLead(section, bot) ? section.members : section.leads, personalOrder(section.key)).map((item) => item.id),
     ] };
     setBotOrders(next);
     if (storageKey.current) {
@@ -223,7 +223,7 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
   const arrangeBot = (bot: Bot, delta: number) => {
     const section = sections.find((item) => item.key === cardOf(bot));
     if (!section) return;
-    const lane = orderBots(leads(section, bot) ? section.chiefs : section.members, personalOrder(section.key));
+    const lane = orderBots(isLead(section, bot) ? section.leads : section.members, personalOrder(section.key));
     saveBotOrder(section, lane, bot, lane.findIndex((item) => item.id === bot.id) + delta);
   };
   useEffect(() => {
@@ -245,11 +245,11 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
     return section && viewport.current?.contains(section) ? section.dataset.teamKey ?? null : null;
   };
   /** The card a bot is drawn in. */
-  const cardOf = (bot: Bot) => sections.find((section) => section.chiefs.some((one) => one.id === bot.id) || section.members.some((one) => one.id === bot.id))?.key;
+  const cardOf = (bot: Bot) => sections.find((section) => section.leads.some((one) => one.id === bot.id) || section.members.some((one) => one.id === bot.id))?.key;
   const insertionAt = (bot: Bot, y: number) => {
     const section = sections.find((item) => item.key === cardOf(bot));
     if (!section) return null;
-    const lane = orderBots(leads(section, bot) ? section.chiefs : section.members, personalOrder(section.key));
+    const lane = orderBots(isLead(section, bot) ? section.leads : section.members, personalOrder(section.key));
     const remaining = lane.filter((item) => item.id !== bot.id);
     const cards = [...(viewport.current?.querySelectorAll<HTMLElement>("[data-bot-id]") ?? [])];
     const index = remaining.findIndex((item) => {
@@ -263,7 +263,7 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
       const element = event.target as HTMLElement;
       const botId = element.closest<HTMLElement>("[data-bot-id]")?.dataset.botId;
       const teamKey = element.closest<HTMLElement>("[data-arrange-team]")?.dataset.arrangeTeam;
-      const bot = botId ? sections.flatMap((section) => [...section.chiefs, ...section.members]).find((item) => item.id === botId) : undefined;
+      const bot = botId ? sections.flatMap((section) => [...section.leads, ...section.members]).find((item) => item.id === botId) : undefined;
       if (!bot && teamKey === undefined && element.closest("button, details, a, input, [data-team-key]")) return null;
       if (bot && (moving || !layoutLoaded)) return null;
       if (teamKey !== undefined && !layoutLoaded) return null;
@@ -308,9 +308,9 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
       }).finally(() => setMoving(null));
     },
   });
-  const botById = new Map(sections.flatMap((section) => [...section.chiefs, ...section.members]).map((bot) => [bot.id, bot] as const));
+  const botById = new Map(sections.flatMap((section) => [...section.leads, ...section.members]).map((bot) => [bot.id, bot] as const));
   /** Each bot with the name of its card as its team, for the label of work that crosses cards; none for "No group". */
-  const inCard = new Map(sections.flatMap((section) => [...section.chiefs, ...section.members].map((bot) => [bot.id, { id: bot.id, section: section.key ? section.name : undefined }] as const)));
+  const inCard = new Map(sections.flatMap((section) => [...section.leads, ...section.members].map((bot) => [bot.id, { id: bot.id, section: section.key ? section.name : undefined }] as const)));
   const computerById = new Map(computers.map((computer) => [computer.id, computer] as const));
   const shownState = (computer: MapComputer): MapComputerState => {
     const users = computer.botIds.flatMap((id) => botById.get(id) ?? []);
@@ -365,7 +365,7 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
       {sections.map((section, index) => {
         const tile = tiles[index];
         const geometry = geometries[index];
-        const hierarchy = section.chiefs.length > 0 && section.members.length > 0;
+        const hierarchy = section.leads.length > 0 && section.members.length > 0;
         const instructions = onInstructions(section.key, section.name), memory = onMemory(section.key, section.name);
         const dropping = computerDropKey === section.key || (dragged && dropKey === section.key && cardOf(dragged.bot) !== section.key);
         const computer = Object.hasOwn(teamComputers, section.key) ? teamComputers[section.key] : undefined;
@@ -394,7 +394,7 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
               className="flex min-w-0 max-w-[120px] shrink items-center gap-1.5 rounded-md px-1.5 py-2 text-[10px] text-ink-secondary hover:bg-control hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:pointer-events-none">
               <Monitor size={12} className="shrink-0" /><span className="truncate">{computer.name}</span>
             </button>}
-            <span className="text-[11px] tabular-nums text-ink-secondary">{section.chiefs.length + section.members.length}</span>
+            <span className="text-[11px] tabular-nums text-ink-secondary">{section.leads.length + section.members.length}</span>
             {(instructions || memory) && <details className="relative" onToggle={(event) => {
               if (event.currentTarget.open) {
                 const bounds = viewport.current?.getBoundingClientRect();
@@ -438,10 +438,10 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
                 onOpen={onOpenComputer ? () => onOpenComputer(computer) : undefined} />;
             })}
           </> : <div className="flex items-center px-5 pb-5">
-            {section.chiefs.length > 0 && <div className="flex flex-col gap-4">{orderBots(section.chiefs, personalOrder(section.key)).map(renderBot)}</div>}
+            {section.leads.length > 0 && <div className="flex flex-col gap-4">{orderBots(section.leads, personalOrder(section.key)).map(renderBot)}</div>}
             {hierarchy && <div className="flex w-10 shrink-0 justify-center text-ink-secondary/35" aria-hidden="true"><ArrowRight size={22} strokeWidth={1} /></div>}
             {section.members.length > 0 && <div className="flex flex-col gap-4">{orderBots(section.members, personalOrder(section.key)).map(renderBot)}</div>}
-            {section.chiefs.length + section.members.length === 0 && <p className="flex h-[126px] w-[236px] items-center justify-center rounded-xl border border-dashed border-hairline/70 px-6 text-center text-[12px] leading-relaxed text-ink-secondary">{t("canvas.dropHere")}</p>}
+            {section.leads.length + section.members.length === 0 && <p className="flex h-[126px] w-[236px] items-center justify-center rounded-xl border border-dashed border-hairline/70 px-6 text-center text-[12px] leading-relaxed text-ink-secondary">{t("canvas.dropHere")}</p>}
           </div>}
         </section>;
       })}
@@ -454,7 +454,7 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
         </svg>
         {handoffs.filter((line) => line.state !== "connected").map((line) => {
           const [sourceBotId = "", targetBotId = ""] = line.key.split(":");
-          const cross = crossDepartmentEdge({ sourceBotId, targetBotId, state: line.state }, inCard);
+          const cross = crossUnitEdge({ sourceBotId, targetBotId, state: line.state }, inCard);
           const status = t(line.state === "running" ? "canvas.edge.working" : "canvas.edge.queued");
           return <span key={line.key} data-handoff-label data-cross-department={cross ? "true" : undefined} style={{ left: line.label.x, top: line.label.y }}
             className={cn("absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-panel px-2 py-0.5 text-[11px] font-medium shadow-sm ring-1",

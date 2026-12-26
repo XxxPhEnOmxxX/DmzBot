@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { departmentChoices, mentionChoicesForQuery, mentionClassName, mentionQueryAt, mentionRanges, mentionRowDescription } from "./mentions";
+import { unitChoices, mentionChoicesForQuery, mentionClassName, mentionQueryAt, mentionRanges, mentionRowDescription } from "./mentions";
 import { setGroupNames } from "@/state/group-names";
 
 describe("ranking what the @ list offers", () => {
@@ -59,8 +59,8 @@ describe("mention display ranges", () => {
     const maya = { name: "Maya", unitId: "u1" };
     const theo = { name: "Theo", unitId: "u1" };
     const nora = { name: "Nora", unitId: "u2" };
-    expect(departmentChoices([maya, theo])).toEqual([]);
-    expect(departmentChoices([maya, theo, nora])).toEqual([
+    expect(unitChoices([maya, theo])).toEqual([]);
+    expect(unitChoices([maya, theo, nora])).toEqual([
       { id: "team:Research", name: "Research", team: { count: 2 } },
       { id: "team:Design", name: "Design", team: { count: 1 } },
     ]);

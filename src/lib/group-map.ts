@@ -13,7 +13,7 @@ export function buildGroupMapSections<T extends TeamMapBot>(bots: readonly T[], 
   }
   const card = (key: string, name: string, coordinator?: string): TeamMapSection<T> => {
     const inside = held.get(key) ?? [];
-    return { key, name, chiefs: inside.filter((bot) => bot.id === coordinator), members: inside.filter((bot) => bot.id !== coordinator) };
+    return { key, name, leads: inside.filter((bot) => bot.id === coordinator), members: inside.filter((bot) => bot.id !== coordinator) };
   };
   return [
     ...(held.has("") ? [card("", t("org.bots.noGroup"))] : []),

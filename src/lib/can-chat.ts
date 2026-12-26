@@ -5,5 +5,5 @@ import type { Bot } from "@/state/store";
 export const canChat = (bot: Pick<Bot, "yourAccess" | "settingsOnly">): boolean => bot.yourAccess !== "view" && !bot.settingsOnly;
 
 /** Whether this person reads the bot's conversations. Looser than canChat, for what only needs reading it, such as
- * opening a department's group: someone who only views a bot reads it. */
+ * opening a unit's room: someone who only views a bot reads it. */
 export const readsChats = (bot: Pick<Bot, "settingsOnly">): boolean => !bot.settingsOnly;

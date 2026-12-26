@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { fitTeams, layoutTeams, orderBots, parseBotOrders, parsePositions, reorderBot, teamSize, zoomAt, type Tile } from "./team-canvas";
 import type { TeamMapSection } from "./team-map";
 
-function section(key: string, chiefs = 0, members = 0): TeamMapSection {
+function section(key: string, leads = 0, members = 0): TeamMapSection {
   return {
     key,
     name: key || "General",
-    chiefs: Array.from({ length: chiefs }, (_, index) => ({ id: `${key}-chief-${index}`, name: "Chief" })),
+    leads: Array.from({ length: leads }, (_, index) => ({ id: `${key}-chief-${index}`, name: "Chief" })),
     members: Array.from({ length: members }, (_, index) => ({ id: `${key}-member-${index}`, name: "Member" })),
   };
 }

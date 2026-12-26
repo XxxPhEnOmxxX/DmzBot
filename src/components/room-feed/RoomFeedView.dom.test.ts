@@ -17,7 +17,7 @@ const identity = vi.hoisted(() => ({ status: "server" }));
 vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity, currentIdentity: () => identity }));
 vi.mock("../RoomHeader", () => ({ RoomHeader: () => null }));
 vi.mock("../RoomBulletin", () => ({ RoomBulletin: () => null }));
-vi.mock("../RoomChiefAbsent", () => ({ RoomChiefAbsent: () => null }));
+vi.mock("../RoomCoordinatorAbsent", () => ({ RoomCoordinatorAbsent: () => null }));
 vi.mock("../RoomHoldsBanner", () => ({ RoomHoldsBanner: () => null }));
 
 const { RoomFeedView } = await import("./RoomFeedView");

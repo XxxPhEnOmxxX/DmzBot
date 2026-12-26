@@ -64,18 +64,18 @@ export function completionPatch(now: Date = new Date()): { onboarding: { complet
   return { onboarding: { completedAt: now.toISOString(), version: WELCOME_VERSION } };
 }
 
-/** Kept by an install whose first run ended by meeting its Chief of Staff: its first conversation stays quiet (no
+/** Kept by an install whose first run ended by meeting its DmzBot: its first conversation stays quiet (no
  * corner notices until a reply, no spotlights). */
-export const MET_CHIEF_HINT = "met-chief-v1";
+export const MET_DMZBOT_HINT = "met-chief-v1";
 
-/** The first run's record: done, marked as the one that met the Chief (MET_CHIEF_HINT), and holding `also`. */
+/** The first run's record: done, marked as the one that met DmzBot (MET_DMZBOT_HINT), and holding `also`. */
 export function firstRunPatch(
   record: OnboardingStatus | undefined,
   now: Date = new Date(),
   also: readonly string[] = [],
 ): { onboarding: { completedAt: string; version: number; hintsSeen?: string[] } } {
   const have = record?.hintsSeen ?? [];
-  const added = [MET_CHIEF_HINT, ...also].filter((hint, index, all) => !have.includes(hint) && all.indexOf(hint) === index);
+  const added = [MET_DMZBOT_HINT, ...also].filter((hint, index, all) => !have.includes(hint) && all.indexOf(hint) === index);
   return { onboarding: { ...completionPatch(now).onboarding, ...(added.length ? { hintsSeen: [...have, ...added] } : {}) } };
 }
 

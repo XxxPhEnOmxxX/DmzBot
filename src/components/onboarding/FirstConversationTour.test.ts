@@ -2,7 +2,7 @@ import { createElement, type EffectCallback, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { withTourFinished } from "@/lib/guided-tour";
-import { EMPTY_ONBOARDING, MET_CHIEF_HINT, WELCOME_VERSION } from "@/lib/onboarding";
+import { EMPTY_ONBOARDING, MET_DMZBOT_HINT, WELCOME_VERSION } from "@/lib/onboarding";
 
 const fixture = vi.hoisted(() => ({ values: [] as unknown[], index: 0, effects: [] as EffectCallback[], advanced: true }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced }));
@@ -108,8 +108,8 @@ describe("first-conversation spotlights", () => {
   });
 
   it("show in Advanced mode whichever first run the install had", () => {
-    const record = { ...EMPTY_ONBOARDING, completedAt: "2026-10-27T00:00:00.000Z", version: WELCOME_VERSION, hintsSeen: [MET_CHIEF_HINT] };
-    store.state = { ...store.state, config: { onboarding: { ...record, hintsSeen: [...withTourFinished(record), MET_CHIEF_HINT] } } };
+    const record = { ...EMPTY_ONBOARDING, completedAt: "2026-10-27T00:00:00.000Z", version: WELCOME_VERSION, hintsSeen: [MET_DMZBOT_HINT] };
+    store.state = { ...store.state, config: { onboarding: { ...record, hintsSeen: [...withTourFinished(record), MET_DMZBOT_HINT] } } };
     render(false);
     for (const effect of fixture.effects) effect();
     expect(render(false)).not.toBeNull();
