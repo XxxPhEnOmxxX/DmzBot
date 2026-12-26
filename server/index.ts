@@ -2275,7 +2275,7 @@ for (const pending of startupCatalogs) {
     broadcast({ kind: "config", ...configStatus() });
   }, () => {});
 }
-testedAi.seed({ defaultBot: !true });  store.newBotSharing = privateUntilShared; store.threadStarted = teamHost.threadStarted; store.atStartup(() => nameSharingByPerson(store, identity.people)); readServerOwnerWith(() => identity.people.ownerKey()); readPersonChiefWith((person) => identity.people.canManageBots(person));
+testedAi.seed({ defaultBot: !true });  store.newBotSharing = privateUntilShared; store.threadStarted = teamHost.threadStarted; nameSharingByPerson(store, identity.people); readServerOwnerWith(() => identity.people.ownerKey()); readPersonChiefWith((person) => identity.people.canManageBots(person));
 if (skillsLibraryEnabled(cfg) || skillRenameRecoveryPending(skillsLibraryRoot())) {
   try {
     const recovery = recoverLibrarySkillRename({ bots: store.bots, patchAssigned: (id, assignedSkills) => { store.patchBot(id, { assignedSkills }); } }); if ("error" in recovery) throw new Error(recovery.error); const sweep = skillsLibraryEnabled(cfg) ? runSkillsLibraryBootSweep({
@@ -2352,7 +2352,7 @@ function previewSystemPrompt(bot: BotRecord, seen = (parts: PromptPart[]) => par
   });
   const peers = reachablePeers(store.bots, bot);
   const coordination = chiefLevel(bot)
-    ? chiefOfStaffSystemPrompt(bot.id, store.bots, true, undefined, store.sections)
+    ? chiefOfStaffSystemPrompt(bot.id, store.bots, true)
     : peers.length > 0
       ? peerRosterSystemPrompt(peers, bot)
       : "";
@@ -3514,12 +3514,9 @@ const threadPages = createThreadPagesHost({
   armedThreads: (botId) => [...checkBacks.threads(botId), ...botWaits.list(botId).map((wait) => wait.threadId)],
 });
 store.onChange((change) => {
-  if (change.type !== "message" && change.type !== "message.patch" && change.type !== "thread" && change.type !== "sections") forgetVisibility(); if (change.type === "bot") automationAuthority.botChanged(store.bot(change.botId));
+  if (change.type !== "message" && change.type !== "message.patch" && change.type !== "thread") forgetVisibility(); if (change.type === "bot") automationAuthority.botChanged(store.bot(change.botId));
   personRooms.forgetDeleted(change); conversationCapabilities.storeChanged(change); enginePrestart.storeChanged(change); if (change.type === "bot.deleted") dropBotToolUsage(change.botId);
   switch (change.type) {
-    case "sections":
-      broadcast({ kind: "sections", sections: store.sections });
-      break;
     case "message":
       broadcast({ kind: "message", threadId: change.threadId, message: pageMessage(change.message) });
       break;
@@ -6693,7 +6690,7 @@ async function beginTurn(
       }
       const tagged = integrations.agents ? taggedTeammates(providerText, sectionPeers, opts?.mentions) : [];
       const teamPrompt = (chiefLevel(bot)
-        ? chiefOfStaffPrompt(bot.id, store.bots, Boolean(integrations.agents), (peer) => personalReach.listed(bot, peer, threadId), store.sections)
+        ? chiefOfStaffPrompt(bot.id, store.bots, Boolean(integrations.agents), (peer) => personalReach.listed(bot, peer, threadId))
         : integrations.agents && sectionPeers.length > 0
           ? peerRosterPrompt(sectionPeers, bot)
           : { rules: "", roster: "" }); const coordinationRules = teamPrompt.rules + (integrations.agents ? personalReach.prompt(bot, threadId, sectionPeers) : "") + reachRulePrompt(unitLine(bot)) + networkSitesPrompt([]), directory = groupDirectoryPrompt(bot, sectionPeers, Boolean(integrations.agents)), coordinationPrompt = coordinationRules + directory;

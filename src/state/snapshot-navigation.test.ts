@@ -57,8 +57,8 @@ const applySnapshot = async (threadId = "a", taskIds = ["a", "b"]) => {
   const incomingBot = bot(threadId, "snapshot"), incomingRoom = room(threadId, "snapshot");
   incomingBot.tasks = incomingBot.tasks?.filter(task => taskIds.includes(task.threadId));
   incomingRoom.tasks = incomingRoom.tasks?.filter(task => taskIds.includes(task.threadId.slice(5)));
-  snapshot.resolve(json({ bots: [incomingBot], groups: [incomingRoom], sections: ["resynced"] }));
-  await vi.waitFor(() => expect(state.sections).toEqual(["resynced"]));
+  snapshot.resolve(json({ bots: [incomingBot], groups: [incomingRoom] }));
+  await vi.waitFor(() => expect(state.bots[0]?.name).toBe(incomingBot.name));
 };
 const switchBot = async (threadId: string) => {
   flushSync(() => dispatch({ type: "switchTask", botId: "bot", threadId }));
