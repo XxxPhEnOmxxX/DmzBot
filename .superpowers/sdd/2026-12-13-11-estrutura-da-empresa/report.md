@@ -117,5 +117,4 @@ Formato em disco ou nome externo: `chiefOfStaff` e `managedSections` (pacote e d
 ## Limites e não conferidos
 
 - Sem prova final no ambiente funcional sobre a `main` final e sem gate completo sobre ela. As capturas das telas de grupos (F10) são anteriores ao corte da barra e do mapa.
-- O campo `section` de bots e salas ainda existe na `main` do #711; faltam a retirada dele e o resto da R8-J (catraca: 836 ocorrências em 150 arquivos).
 - O DmzBot de uma pessoa gere todo bot que alcança, do mesmo público, sempre limitado ao que a pessoa do turno pode no alvo (Q922 = A).
