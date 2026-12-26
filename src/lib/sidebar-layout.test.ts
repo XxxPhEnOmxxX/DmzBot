@@ -58,24 +58,33 @@ describe("sidebar virtual sections", () => {
     }
   });
 
-  it("lists a department's bots, its Chief and its rooms with the plain ones", () => {
-    const chief = { id: "lead", chiefOfStaff: true, section: "Sales" };
+  it("lists a department's bots and rooms with the plain ones", () => {
+    const lead = { id: "lead", section: "Sales" };
     const mate = { id: "cleo", section: "Sales" };
-    const parts = partitionSidebarBots([chief, mate]);
-    expect(parts.unsectionedBots).toEqual([chief, mate]);
-    expect([parts.sectionedBots, parts.sectionChiefs, parts.unsectionedChief]).toEqual([[], [], null]);
+    const parts = partitionSidebarBots([lead, mate]);
+    expect(parts.unsectionedBots).toEqual([lead, mate]);
+    expect(parts.sectionedBots).toEqual([]);
     expect(partitionSidebarGroups([{ id: "standup", section: "Sales" }]).unsectionedRooms.map((room) => room.id)).toEqual(["standup"]);
+  });
+
+  it("lists a bot that still carries the retired Chief mark like any other, with no slot or bucket of its own", () => {
+    const marked = [
+      { id: "loose", chiefOfStaff: true },
+      { id: "filed", chiefOfStaff: true, section: folderMarker("Work") },
+      { id: "pinned", chiefOfStaff: true, pinned: true },
+    ];
+    const parts = partitionSidebarBots(marked);
+    expect(Object.keys(parts).sort()).toEqual(["pinnedBots", "sectionedBots", "unsectionedBots"]);
+    expect([parts.pinnedBots, parts.sectionedBots, parts.unsectionedBots].map((list) => list.map((bot) => bot.id))).toEqual([["pinned"], ["filed"], ["loose"]]);
   });
 
   it("shows pinned bots once without erasing their saved context", () => {
     const bot = { id: "writer", section: folderMarker("Work"), pinned: true };
     const parts = partitionSidebarBots([
-      { id: "chief", chiefOfStaff: true },
       bot,
       { id: "plain" },
       { id: "hidden", hidden: true, pinned: true },
     ]);
-    expect(parts.unsectionedChief?.id).toBe("chief");
     expect(parts.pinnedBots).toEqual([bot]);
     expect(parts.sectionedBots).toEqual([]);
     expect(parts.unsectionedBots.map((candidate) => candidate.id)).toEqual(["plain"]);
@@ -113,26 +122,15 @@ describe("sidebar virtual sections", () => {
     expect(namedBotChats.section).toBe(folderMarker("Bot Chats"));
   });
 
-  it("keeps unpinned section Chiefs in their actual section", () => {
-    const chief = { id: "chief", chiefOfStaff: true, section: folderMarker("Work") };
-    const parts = partitionSidebarBots([chief]);
-    expect(parts.sectionChiefs).toEqual([chief]);
-    expect(parts.pinnedBots).toEqual([]);
-  });
-
-  it("lifts pinned bots from every group, the main Chief too, when pins are universal", () => {
-    const workChief = { id: "work-chief", chiefOfStaff: true, section: folderMarker("Work"), pinned: true };
+  it("lifts pinned bots from every folder", () => {
+    const work = { id: "work", section: folderMarker("Work"), pinned: true };
     const home = { id: "home", section: folderMarker("Home"), pinned: true };
-    const looseChief = { id: "loose", chiefOfStaff: true, pinned: true };
     const stay = { id: "stay", section: folderMarker("Work") };
     const hidden = { id: "hidden", section: folderMarker("Home"), pinned: true, hidden: true };
-    const parts = partitionSidebarBots([workChief, home, looseChief, stay, hidden], { universalPins: true });
-    expect(parts.pinnedBots.map((bot) => bot.id)).toEqual(["work-chief", "home", "loose"]);
-    expect(parts.sectionChiefs).toEqual([]);
-    expect(parts.unsectionedChief).toBeNull();
+    const parts = partitionSidebarBots([work, home, stay, hidden]);
+    expect(parts.pinnedBots.map((bot) => bot.id)).toEqual(["work", "home"]);
     expect(parts.sectionedBots).toEqual([stay]);
-    expect(workChief.section).toBe(folderMarker("Work"));
-    expect(home.section).toBe(folderMarker("Home"));
+    expect(work.section).toBe(folderMarker("Work"));
   });
 
   it("finds the viewer's own hidden DmzBot in a search, never someone else's", () => {
@@ -142,31 +140,10 @@ describe("sidebar virtual sections", () => {
     expect(partitionSidebarBots([mine, theirs], { viewerEmail: null, searching: true }).sectionedBots).toEqual([mine]);
     const plain = { id: "plain", sidebarHidden: true, section: folderMarker("C Suite") };
     expect(partitionSidebarBots([plain], { viewerEmail: null }).sectionedBots).toEqual([plain]);
-    const hiddenMascot = { id: "maus", chiefOfStaff: true, sidebarHidden: true, defaultBot: {} };
-    const sharedChief = { id: "shared", chiefOfStaff: true };
-    const found = partitionSidebarBots([hiddenMascot, sharedChief], { viewerEmail: null, searching: true });
-    expect([found.unsectionedChief, ...found.unsectionedBots]).toEqual([hiddenMascot, sharedChief]);
-    expect(partitionSidebarBots([hiddenMascot, sharedChief], { viewerEmail: null }).unsectionedBots).toEqual([]);
-  });
-
-  it("lists a group's pinned Chief with the pinned bots on every client; the main Chief keeps its own top slot", () => {
-    const bots = [
-      { id: "work-chief", chiefOfStaff: true, section: folderMarker("Work"), pinned: true },
-      { id: "home-chief", chiefOfStaff: true, section: folderMarker("Home"), pinned: true },
-      { id: "main-chief", chiefOfStaff: true, pinned: true },
-      { id: "plain-pinned", pinned: true },
-      { id: "unpinned-chief", chiefOfStaff: true, section: folderMarker("Work") },
-      { id: "member", section: folderMarker("Work") },
-    ];
-    const local = partitionSidebarBots(bots);
-    expect(local.pinnedBots.map((bot) => bot.id)).toEqual(["work-chief", "home-chief", "plain-pinned"]);
-    expect(local.unsectionedChief?.id).toBe("main-chief");
-    expect(local.sectionChiefs.map((bot) => bot.id)).toEqual(["unpinned-chief"]);
-    expect(local.sectionedBots.map((bot) => bot.id)).toEqual(["member"]);
-    const universal = partitionSidebarBots(bots, { universalPins: true });
-    expect(universal.pinnedBots.map((bot) => bot.id)).toEqual(["work-chief", "home-chief", "main-chief", "plain-pinned"]);
-    expect(universal.unsectionedChief).toBeNull();
-    expect(universal.sectionChiefs.map((bot) => bot.id)).toEqual(["unpinned-chief"]);
+    const hiddenMascot = { id: "maus", sidebarHidden: true, defaultBot: {} };
+    const shared = { id: "shared" };
+    expect(partitionSidebarBots([hiddenMascot, shared], { viewerEmail: null, searching: true }).unsectionedBots).toEqual([hiddenMascot, shared]);
+    expect(partitionSidebarBots([hiddenMascot, shared], { viewerEmail: null }).unsectionedBots).toEqual([shared]);
   });
 
   it("shows pinned-circle thread rows only while the circle grid is showing", () => {
@@ -319,47 +296,26 @@ describe("Simple-mode section order", () => {
 describe("the primary tile", () => {
   const bot = (id: string, extra: Partial<{ chiefOfStaff: boolean; pinned: boolean; section: string }> = {}) => ({ id, ...extra });
 
-  it("is the unsectioned Chief of Staff, pinned or not, taken out of the lists", () => {
-    const parts = partitionSidebarBots([bot("chief", { chiefOfStaff: true, pinned: true }), bot("atlas", { pinned: true }), bot("bea")], { universalPins: true });
-    const tiled = withPrimaryTile(parts, undefined);
-    expect(tiled.primary?.id).toBe("chief");
-    expect(tiled.unsectionedChief).toBeNull();
-    expect(tiled.pinnedBots.map((candidate) => candidate.id)).toEqual(["atlas"]);
-    expect(tiled.unsectionedBots.map((candidate) => candidate.id)).toEqual(["bea"]);
-  });
-
-  it("makes an unpinned Chief of Staff a normal row, first in the bot list, with no tile", () => {
-    const parts = partitionSidebarBots([bot("atlas", { pinned: true }), bot("bea"), bot("chief", { chiefOfStaff: true, pinned: false })], { universalPins: true });
-    const tiled = withPrimaryTile(parts, undefined);
-    expect(tiled.primary).toBeNull();
-    expect(tiled.unsectionedChief).toBeNull();
-    expect(tiled.pinnedBots.map((candidate) => candidate.id)).toEqual(["atlas"]);
-    expect(tiled.unsectionedBots.map((candidate) => candidate.id)).toEqual(["chief", "bea"]);
-  });
-
-  it("leaves the person's DmzBot in the list when they unpin their Chief of Staff", () => {
-    const parts = partitionSidebarBots([bot("chief", { chiefOfStaff: true, pinned: false }), bot("dmzbot"), bot("bea")], { universalPins: true });
+  it("is the person's DmzBot, pinned or not yet, taken out of the lists", () => {
+    const parts = partitionSidebarBots([bot("dmzbot", { pinned: true }), bot("atlas", { pinned: true }), bot("bea")]);
     const tiled = withPrimaryTile(parts, "dmzbot");
-    expect(tiled.primary).toBeNull();
-    expect(tiled.unsectionedBots.map((candidate) => candidate.id)).toEqual(["chief", "dmzbot", "bea"]);
+    expect(tiled.primary?.id).toBe("dmzbot");
+    expect(tiled.pinnedBots.map((candidate) => candidate.id)).toEqual(["atlas"]);
+    expect(withPrimaryTile(partitionSidebarBots([bot("dmzbot"), bot("bea")]), "dmzbot").primary?.id).toBe("dmzbot");
   });
 
-  it("counts the main tile's bot as pinned, so its menu offers Unpin, and the main Chief until it is unpinned", () => {
+  it("is nobody once they unpin it, or when they have none, whoever still carries the Chief mark", () => {
+    const parts = partitionSidebarBots([bot("lead", { chiefOfStaff: true, pinned: true }), bot("dmzbot", { pinned: false }), bot("bea")]);
+    expect(withPrimaryTile(parts, "dmzbot").primary).toBeNull();
+    expect(withPrimaryTile(parts, undefined).primary).toBeNull();
+    expect(withPrimaryTile(parts, "dmzbot").unsectionedBots.map((candidate) => candidate.id)).toEqual(["dmzbot", "bea"]);
+  });
+
+  it("counts the main tile's bot as pinned, so its menu offers Unpin", () => {
     expect(tilePinned({ id: "dmzbot" }, "dmzbot")).toBe(true);
     expect(tilePinned({ id: "dmzbot", pinned: false })).toBe(false);
     expect(tilePinned({ id: "bea" }, "dmzbot")).toBe(false);
-    expect(tilePinned({ id: "chief", chiefOfStaff: true })).toBe(true);
-    expect(tilePinned({ id: "chief", chiefOfStaff: true, pinned: false })).toBe(false);
-    expect(tilePinned({ id: "lead", chiefOfStaff: true, section: "Work" })).toBe(false);
-  });
-
-  it("falls back to the person's DmzBot, and leaves a filed Chief in its folder", () => {
-    const parts = partitionSidebarBots([bot("lead", { chiefOfStaff: true, section: folderMarker("Work") }), bot("dmzbot"), bot("bea")]);
-    const tiled = withPrimaryTile(parts, "dmzbot");
-    expect(tiled.primary?.id).toBe("dmzbot");
-    expect(tiled.unsectionedBots.map((candidate) => candidate.id)).toEqual(["bea"]);
-    expect(tiled.sectionChiefs.map((candidate) => candidate.id)).toEqual(["lead"]);
-    expect(withPrimaryTile(parts, undefined).primary).toBeNull();
+    expect(tilePinned({ id: "bea", pinned: true })).toBe(true);
   });
 });
 
@@ -384,13 +340,11 @@ describe("the unread section", () => {
 
   it("takes unread bots out of their lists, newest unread conversation first, and leaves the lists otherwise as they were", () => {
     const parts = {
-      sectionChiefs: [{ id: "lead", unread: true, tasks: [thread(true, 50), thread(false, 90)] }],
-      sectionedBots: [read("w1"), { id: "w2", unread: true, tasks: [thread(true, 70), thread(true, 10)] }],
+      sectionedBots: [{ id: "lead", unread: true, tasks: [thread(true, 50), thread(false, 90)] }, read("w1"), { id: "w2", unread: true, tasks: [thread(true, 70), thread(true, 10)] }],
       unsectionedBots: [{ id: "a", unread: true, messages: [{ at: 5 }, { at: 60 }] }, read("b"), { id: "c", unread: true }],
     };
     const apart = unreadBotsApart(parts);
     expect(apart.unreadBots.map((bot) => bot.id)).toEqual(["w2", "a", "lead", "c"]);
-    expect(apart.sectionChiefs).toEqual([]);
     expect(apart.sectionedBots.map((bot) => bot.id)).toEqual(["w1"]);
     expect(apart.unsectionedBots.map((bot) => bot.id)).toEqual(["b"]);
     expect(parts.unsectionedBots).toHaveLength(3);
@@ -398,7 +352,6 @@ describe("the unread section", () => {
 
   it("counts a bot unread exactly as its row's dot does: a routine run or an archived conversation does not", () => {
     const parts = {
-      sectionChiefs: [],
       sectionedBots: [],
       unsectionedBots: [
         { id: "run", unread: true, tasks: [thread(true, 9, { routineRunId: "r" })] },
@@ -410,18 +363,18 @@ describe("the unread section", () => {
   });
 
   it("moves nothing while it is off", () => {
-    const parts = { sectionChiefs: [], sectionedBots: [], unsectionedBots: [{ id: "a", unread: true }] };
+    const parts = { sectionedBots: [], unsectionedBots: [{ id: "a", unread: true }] };
     expect(unreadBotsApart(parts, false)).toEqual({ ...parts, unreadBots: [] });
   });
 
   it("arranges the saved order of the rows left in place, whatever is shown first or listed as unread", () => {
     const unread = (id: string) => ({ id, unread: true });
-    const saved = { pinnedBots: [read("p1"), read("p2")], sectionChiefs: [unread("lead")], sectionedBots: [read("w1"), unread("w2"), read("w3")], unsectionedBots: [read("a"), unread("u"), read("b")] };
+    const saved = { pinnedBots: [read("p1"), read("p2")], sectionedBots: [unread("lead"), read("w1"), unread("w2"), read("w3")], unsectionedBots: [read("a"), unread("u"), read("b")] };
     const rows = sidebarBotRows(saved, (bot) => ["b", "w3", "p2"].includes(bot.id));
     const ids = (bots: { id: string }[]) => bots.map((bot) => bot.id);
     expect([ids(rows.pinnedBots), ids(rows.unsectionedBots), ids(rows.sectionedBots)]).toEqual([["p2", "p1"], ["b", "a"], ["w3", "w1"]]);
     expect(ids(rows.unreadBots).sort()).toEqual(["lead", "u", "w2"]);
-    expect(ids(rows.filed)).toEqual(["w3", "w1", "w2", "lead"]);
+    expect(ids(rows.filed)).toEqual(["w3", "lead", "w1", "w2"]);
     expect([ids(rows.inPlace.unsectionedBots), ids(rows.inPlace.sectionedBots)]).toEqual([["a", "b"], ["w1", "w3"]]);
 
     const searching = sidebarBotRows(saved, () => false, false);
@@ -437,7 +390,7 @@ describe("the unread section", () => {
     const opened = bots.map((bot) => (bot.id === "b" ? { ...bot, unread: false, messages: [{ at: 20 }, { at: 99 }] } : bot));
     const held = nextUnreadHold(null, "b", before);
     expect(held).toEqual({ id: "b", since: 20 });
-    const parts = { sectionChiefs: [], sectionedBots: [], unsectionedBots: opened };
+    const parts = { sectionedBots: [], unsectionedBots: opened };
     const apart = unreadBotsApart(parts, true, held);
     expect(apart.unreadBots.map((bot) => bot.id)).toEqual(["a", "b", "c"]);
     expect(apart.unsectionedBots).toEqual([]);
@@ -454,7 +407,7 @@ describe("the unread section", () => {
   it("lists a held bot by the normal rule again once it is marked unread or a new message arrives", () => {
     const held = { id: "b", since: 20 };
     const bots = (b: { unread: boolean; at: number }) => [{ id: "a", unread: true, messages: [{ at: 30 }] }, { id: "b", unread: b.unread, messages: [{ at: b.at }] }];
-    const listed = (b: { unread: boolean; at: number }) => unreadBotsApart({ sectionChiefs: [], sectionedBots: [], unsectionedBots: bots(b) }, true, held).unreadBots.map((bot) => bot.id);
+    const listed = (b: { unread: boolean; at: number }) => unreadBotsApart({ sectionedBots: [], unsectionedBots: bots(b) }, true, held).unreadBots.map((bot) => bot.id);
     expect(listed({ unread: false, at: 20 })).toEqual(["a", "b"]);
     expect(listed({ unread: true, at: 20 })).toEqual(["a", "b"]);
     expect(listed({ unread: true, at: 40 })).toEqual(["b", "a"]);
@@ -477,7 +430,7 @@ describe("the unread section", () => {
   });
 
   it("leaves a held row out of what a drag or Alt+Up/Down arranges", () => {
-    const saved = { pinnedBots: [], sectionChiefs: [], sectionedBots: [read("w1"), read("w2")], unsectionedBots: [read("a"), read("u"), read("b")] };
+    const saved = { pinnedBots: [], sectionedBots: [read("w1"), read("w2")], unsectionedBots: [read("a"), read("u"), read("b")] };
     const rows = sidebarBotRows(saved, () => false, true, { id: "u", since: 5 });
     const ids = (bots: { id: string }[]) => bots.map((bot) => bot.id);
     expect(ids(rows.unreadBots)).toEqual(["u"]);

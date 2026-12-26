@@ -50,6 +50,9 @@ import { BOTS_SECTION_ID, CHANNELS_SECTION_ID, PINNED_SECTION_ID, UNREAD_SECTION
 import { SIDEBAR_COLLAPSED_SECTIONS_KEY, SIDEBAR_DENSITY_KEY, SIDEBAR_SECTION_ORDER_KEY, SIDEBAR_WIDTH_KEY, SIMPLE_SIDEBAR_WIDTH_KEY, setSidebarDensity } from "@/lib/sidebar-preferences";
 import { folderMarker } from "@/lib/my-folders";
 import { changeMyFolders, forgetMyFoldersForTests } from "@/lib/use-my-folders";
+import { setTeamPeople } from "@/state/team-people";
+import { PHONE_LAYOUT } from "@/lib/use-media-query";
+import { PhoneHero } from "./SidebarPhoneHero";
 import { NewBotItems } from "./NewBotItems";
 import { Sidebar, TeamMenuItems } from "./Sidebar";
 import type { BotRowDrag } from "./SidebarBotDrag";
@@ -65,6 +68,9 @@ import { SidebarSearchPill, SidebarSearchToggle } from "./SidebarSimpleTop";
 import { SidebarRailSeparator, SidebarRailTop, SimpleRailFooter } from "./SidebarSimpleRail";
 
 const WORK = userSectionId(folderMarker("Work"));
+
+/** The mark of this person's own DmzBot. */
+const MINE = { defaultBot: { person: "me@example.com" } };
 
 const bot = (id: string, extra: Partial<Bot> = {}): Bot => ({
   id, threadId: `${id}-thread`, name: id, title: "", description: "", notifications: true,
@@ -108,6 +114,7 @@ beforeEach(() => {
   vi.stubGlobal("document", { body: {} });
   vi.stubGlobal("fetch", async () => new Response("{}", { status: 200 }));
   forgetMyFoldersForTests();
+  setTeamPeople({ me: { email: "me@example.com" }, people: [] } as unknown as Parameters<typeof setTeamPeople>[0]);
   changeMyFolders(() => [{ name: "Work", bots: ["dodo", "eve"], rooms: [] }], () => {});
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => fixture.storage.get(key) ?? null,
@@ -117,6 +124,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   setSidebarDensity("comfortable");
+  setTeamPeople(null);
   vi.unstubAllGlobals();
 });
 
@@ -133,8 +141,8 @@ describe("Simple-mode sidebar layout", () => {
     expect(tree.some((node) => node.type === SidebarTileGrid)).toBe(false);
   });
 
-  it("shows the Chief and the pinned bots as tiles above the rows, with no Pinned or Bots heading", () => {
-    fixture.state = { ...fixture.state, bots: [bot("chief", { chiefOfStaff: true, pinned: true }), bot("atlas", { pinned: true }), bot("bea"), bot("dodo", { section: "Work", pinned: true })] };
+  it("shows the person's DmzBot and the pinned bots as tiles above the rows, with no Pinned or Bots heading", () => {
+    fixture.state = { ...fixture.state, bots: [bot("chief", { ...MINE, pinned: true }), bot("atlas", { pinned: true }), bot("bea"), bot("dodo", { section: "Work", pinned: true })] };
     const { tree } = render();
     const grid = tree.find((node) => node.type === SidebarTileGrid)!.props as Parameters<typeof SidebarTileGrid>[0];
     expect(grid.primary?.id).toBe("chief");
@@ -145,7 +153,7 @@ describe("Simple-mode sidebar layout", () => {
   });
 
   it("fades the list's edges in both modes, with the top buttons and the tiles fixed above it", () => {
-    fixture.state = { ...fixture.state, bots: [bot("chief", { chiefOfStaff: true, pinned: true }), bot("atlas", { pinned: true }), bot("bea")] };
+    fixture.state = { ...fixture.state, bots: [bot("chief", { ...MINE, pinned: true }), bot("atlas", { pinned: true }), bot("bea")] };
     const simple = render();
     expect(simple.tree.find((node) => node.type === GlassScrollFrame)!.props.fade).toBe(true);
     const head = simple.tree.find((node) => node.type === GlassBar && node.props.edge === "top")!;
@@ -318,7 +326,7 @@ describe("Simple-mode sidebar layout", () => {
     fixture.state = { ...fixture.state, activeView: "web-panel", webPanelId: "board" };
     expect(render().tree.some((node) => node.type === SidebarTileGrid)).toBe(false);
     fixture.values = [];
-    fixture.state = { ...fixture.state, bots: [bot("chief", { chiefOfStaff: true, pinned: true }), bot("atlas", { pinned: true }), bot("bea")] };
+    fixture.state = { ...fixture.state, bots: [bot("chief", { ...MINE, pinned: true }), bot("atlas", { pinned: true }), bot("bea")] };
     const grid = render().tree.find((node) => node.type === SidebarTileGrid)!.props as Record<string, unknown>;
     expect(Object.keys(grid).sort()).toEqual(["dispatch", "pinnable", "pinned", "primary", "row"]);
     expect(grid.pinnable).toBe(true);
@@ -474,9 +482,9 @@ describe("unread bots keep their place", () => {
     expect(listedBots(tree)).toEqual(["atlas", "bea", "cora", "dodo", "eve"]);
   });
 
-  it("leaves pinned bots and the Chief where they are, in Simple and Advanced", () => {
+  it("leaves pinned bots and DmzBot where they are, in Simple and Advanced", () => {
     fixture.state = { ...fixture.state, bots: [
-      bot("chief", { chiefOfStaff: true, unread: true }), bot("atlas", { pinned: true, unread: true }), bot("bea", { unread: true }), bot("cora"),
+      bot("chief", { ...MINE, unread: true }), bot("atlas", { pinned: true, unread: true }), bot("bea", { unread: true }), bot("cora"),
     ] };
     let tree = render().tree;
     const grid = tree.find((node) => node.type === SidebarTileGrid)!.props as Parameters<typeof SidebarTileGrid>[0];
@@ -488,5 +496,27 @@ describe("unread bots keep their place", () => {
     tree = render().tree;
     expect(sectionOrder(tree)).toEqual([PINNED_SECTION_ID, CHANNELS_SECTION_ID, BOTS_SECTION_ID, WORK]);
     expect(listedBots(tree)).toEqual(["chief", "bea", "cora"]);
+  });
+});
+
+describe("the phone's large first bot", () => {
+  const onPhone = () => Object.assign(window, { matchMedia: (query: string) => ({ matches: query === PHONE_LAYOUT, addEventListener() {}, removeEventListener() {} }) });
+  const hero = (tree: ReactElement<Props>[]) => tree.find((node) => node.type === PhoneHero)?.props.bot as Bot | undefined;
+
+  it("is the person's DmzBot, not a bot that still carries the Chief mark, and not listed twice", () => {
+    onPhone();
+    fixture.state = { ...fixture.state, bots: [bot("atlas", { chiefOfStaff: true }), bot("dmzbot", MINE), bot("bea")] };
+    const { tree } = render();
+    expect(hero(tree)?.id).toBe("dmzbot");
+    // the large one is DmzBot's only place: no row repeats it
+    expect(listedBots(tree)).toEqual(["dmzbot", "atlas", "bea"]);
+  });
+
+  it("is nobody once DmzBot is unpinned", () => {
+    onPhone();
+    fixture.state = { ...fixture.state, bots: [bot("dmzbot", { ...MINE, pinned: false }), bot("bea")] };
+    const { tree } = render();
+    expect(hero(tree)).toBeUndefined();
+    expect(listedBots(tree)).toEqual(["dmzbot", "bea"]);
   });
 });
