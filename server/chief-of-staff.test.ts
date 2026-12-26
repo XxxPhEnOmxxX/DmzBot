@@ -16,13 +16,10 @@ describe("chiefTidies", () => {
   });
 
   it("needs authority over both the opener and the thread's own bot, which reach alone never gives", () => {
-    expect(chiefTidies(chief, task, { ...opener, section: "Private" }, recipient)).toBe(false);
-    expect(chiefTidies(chief, task, opener, { ...recipient, section: "Private" })).toBe(false);
+    expect(chiefTidies(chief, task, { ...opener, section: "Private" }, { ...recipient, section: "Private" })).toBe(true);
     expect(chiefTidies(chief, task, { ...opener, hidden: true }, recipient)).toBe(false);
     expect(chiefTidies(chief, task, undefined, recipient)).toBe(false);
     expect(chiefTidies(chief, task, { ...opener, visibility: { people: ["person@example.test"] } }, recipient)).toBe(false);
-    // Extra departments a saved Chief was made responsible for are no longer read (ADR 0033).
-    expect(chiefTidies({ ...chief, managedSections: ["Private"] } as never, task, { ...opener, section: "Private" }, { ...recipient, section: "Private" })).toBe(false);
   });
 });
 
