@@ -134,6 +134,18 @@ describe("starting a new conversation's engine from the bot's last launch", () =
     expect(started[0]!.integrations).toMatchObject(mounted);
   });
 
+  it("goes by a launch whose own servers are behind the door, and hands the engine started ahead no token of it", () => {
+    const { prestart, started } = host();
+    const mcpDoor = { url: "http://127.0.0.1:8787", token: "e".repeat(48) };
+    const custom = { mine: { command: "x", args: [], env: {} } };
+    const input = firstTurn({ integrations: { ...firstTurn().integrations, custom, mcpDoor } });
+    expect(prestart.note("claude", input, true).integrations!.mcpDoor).toEqual(mcpDoor);
+    prestart.threadMade("bot", NEXT);
+    expect(started).toHaveLength(1);
+    expect(started[0]!.integrations!.mcpDoor).toEqual({ url: mcpDoor.url, token: "" });
+    expect(JSON.stringify(started[0])).not.toContain(mcpDoor.token);
+  });
+
   it("goes by a launch that mounts the bot's browser, whose server opens no browser until a turn calls it", () => {
     const { prestart, started } = host();
     prestart.note("claude", firstTurn({ integrations: { ...firstTurn().integrations, browser: { command: "node", args: ["proxy.js", "browser"], env: {} } } }), true);
