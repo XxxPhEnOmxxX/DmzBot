@@ -180,9 +180,9 @@ describe("Simple-mode sidebar layout", () => {
     }
   });
 
-  it("keeps Advanced's Pinned heading and rows, with the Chief as a row", () => {
+  it("keeps Advanced's Pinned heading and rows, with an unpinned bot as a row", () => {
     fixture.advanced = true;
-    fixture.state = { ...fixture.state, bots: [bot("chief", { chiefOfStaff: true }), bot("atlas", { pinned: true }), bot("bea")] };
+    fixture.state = { ...fixture.state, bots: [bot("chief"), bot("atlas", { pinned: true }), bot("bea")] };
     const { tree } = render();
     expect(tree.some((node) => node.type === SidebarTileGrid)).toBe(false);
     expect(sectionOrder(tree)).toContain(PINNED_SECTION_ID);
@@ -380,8 +380,8 @@ describe("Simple-mode sidebar layout", () => {
     expect(render().tree.some((node) => node.type === SimpleRailFooter)).toBe(false);
   });
 
-  it("New bot makes a bot at once in both modes, Chief of Staff or not; both keep Templates and offer no new department", () => {
-    fixture.state = { ...fixture.state, bots: [bot("atlas", { chiefOfStaff: true }), bot("bea")] };
+  it("New bot makes a bot at once in both modes; both keep Templates and offer no new department", () => {
+    fixture.state = { ...fixture.state, bots: [bot("atlas"), bot("bea")] };
     const openMenu = () => {
       const plus = () => render().tree.find((node) => node.type === "button" && node.props["aria-label"] === "New or share")!;
       (plus().props.onClick as () => void)();
@@ -503,9 +503,9 @@ describe("the phone's large first bot", () => {
   const onPhone = () => Object.assign(window, { matchMedia: (query: string) => ({ matches: query === PHONE_LAYOUT, addEventListener() {}, removeEventListener() {} }) });
   const hero = (tree: ReactElement<Props>[]) => tree.find((node) => node.type === PhoneHero)?.props.bot as Bot | undefined;
 
-  it("is the person's DmzBot, not a bot that still carries the Chief mark, and not listed twice", () => {
+  it("is the person's DmzBot, not the first bot listed, and not listed twice", () => {
     onPhone();
-    fixture.state = { ...fixture.state, bots: [bot("atlas", { chiefOfStaff: true }), bot("dmzbot", MINE), bot("bea")] };
+    fixture.state = { ...fixture.state, bots: [bot("atlas"), bot("dmzbot", MINE), bot("bea")] };
     const { tree } = render();
     expect(hero(tree)?.id).toBe("dmzbot");
     // the large one is DmzBot's only place: no row repeats it

@@ -39,8 +39,6 @@ beforeAll(async () => { fixture = await launchVerificationServer({ ...process.en
 afterAll(async () => { await fixture?.close(); await removeTempDir(logDir); });
 
 it("pausing every bot stops what the routines spend, each due run leaving its row, and resuming brings them back", async () => {
-  const chief = ((await ok("GET", "/api/bots")).bots as Array<{ id: string; defaultBot?: object }>).find((bot) => bot.defaultBot);
-  if (chief) await ok("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: false });
   const bots = [await newBot("Ada"), await newBot("Bo"), await newBot("Cy")];
   const everyBot = ((await ok("GET", "/api/bots")).bots as Array<{ id: string }>).map((bot) => bot.id).sort();
 

@@ -30,7 +30,6 @@ async function fixture(test: (f: any) => Promise<void>) {
   try {
     const sender = (await sectionBot("Clive", "Leadership")).bot;
     const teammate = (await sectionBot("Analyst", "Engineering")).bot;
-    await api(`/api/bots/${sender.id}`, { chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true }, "PATCH");
     const dataDir = session.info.dataDir as string;
     const planPath = join(dataDir, "room-plan.json");
     const plan: Record<string, any> = {};

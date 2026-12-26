@@ -49,7 +49,7 @@ const bot = (id: string, section: string, extra: Partial<Bot> = {}): Bot => ({
   messages: [], unitId: section, ...extra,
 } as Bot);
 const team = (computers: boolean) => [
-  bot("chief", "Sales", { chiefOfStaff: true, ...(computers ? { computer: "cloud" } : {}) }),
+  bot("chief", "Sales", computers ? { computer: "cloud" } : {}),
   bot("ana", "Sales"), bot("ben", "Sales"), bot("cy", "Ops"), bot("dee", "Ops"),
 ];
 
