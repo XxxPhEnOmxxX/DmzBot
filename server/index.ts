@@ -341,7 +341,7 @@ import {
   type MemoryJournalEntry,
 } from "./memory-journal.ts";
 import { ensureTeamDefaultGroup, syncExistingDefaultGroups, type DefaultGroupsDeps } from "./default-groups.ts"; import { audienceOf, mayManageDepartment } from "./department-access.ts";
-import { NETWORK_CONNECTORS_FILE, NetworkConnectorStore, NetworkLinks, networkSitesPrompt } from "./network-connectors.ts"; import { networkConnectorScript } from "./network-connector-script.ts"; import { createNetworkConnectorRoutes } from "./routes/network-connectors.ts"; import { groupDirectoryPrompt, reachRulePrompt, readSections,
+import { NETWORK_CONNECTORS_FILE, NetworkConnectorStore, NetworkLinks, networkSitesPrompt } from "./network-connectors.ts"; import { networkConnectorScript } from "./network-connector-script.ts"; import { createNetworkConnectorRoutes } from "./routes/network-connectors.ts"; import { groupDirectoryPrompt, reachRulePrompt,
 
 } from "./section-context.ts"; import { teamContextPrompt } from "./unit-context.ts";
 import { applyStagedSkillWrite, applySkillWriteWithReceipt, getStagedSkillWrite, installOrgSkill, installSkill, parseSkillMd, scanSkillTextWarnings, listSkills, listStagedSkillWrites, readSkillFile, removeSkill, rejectStagedSkillWrite, setSkillEnabled, skillPackageStamps, stageSkillWrite, undoSkillWrite, enabledSkillFile } from "./skills.ts";
@@ -7566,9 +7566,8 @@ const modelRequests = new ModelRequestService({
   validateModel: validateModelProposal,
   driverCapabilities: driverCapabilitiesFor,
 });
-const teamSetupTeams = () => [...new Set(["", ...readSections(), ...store.bots.map((bot) => sectionKey(bot.section)), ...store.groups.map((group) => sectionKey(group.section))])];
 const teamSetupRequests = new TeamSetupRequestService({
-  store, teams: teamSetupTeams, hasTeamAuthority, canPersist: proposalPersistence, maxBots: MAX_WORKSPACE_BOTS,
+  store, hasTeamAuthority, canPersist: proposalPersistence, maxBots: MAX_WORKSPACE_BOTS,
   autoApply: appliesDirectly, newBotApproval: () => newBotApproval(cfg.newBotDefaults),
   validateChange: (before, fields) => assertTeamComputerChangeIdle(before, { ...before, ...fields }),
   mcpServerProblem: (name, botId) => mcpServerProblemFor(cfg.mcpServers, name, botId), ...orgSetup.groupedCreation, ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
@@ -10908,7 +10907,6 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
             return {
               id: b.id,
               name: b.name,
-              section: b.section?.trim() || "",
               model: b.modelSelection.model,
               busy: !!b.busy,
               status,
@@ -11146,7 +11144,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         return json(res, 201, proposed);
       }
       if (await dispatchRoutes([eventChannels.event({ thread: internalCapability.threadId, run: () => channelRunOf(internalCapability, { request: (id) => directRequestOwners.get(id), runOf: channelTurns.runOf, run: (id) => routines?.runById(id) ?? undefined }), active: () => internalCapabilityIsActive(internalCapability), readBody: readInternalBody }), eventChannels.tool({ person: internalCapability.actor ?? "", bot: internalSender, thread: internalCapability.threadId, room: Boolean(store.groupByThread(internalCapability.threadId)), outside: eventTurn(internalCapability.threadId), active: () => internalCapabilityIsActive(internalCapability), readBody: readInternalBody, mandate: mandateSurface.choice.channel({ botId: internalSender.id, threadId: internalCapability.threadId, generation: internalCapability.generation, actor: internalCapability.actor }) }), createCheckBackToolRoutes({ checkBacks, requireActive: requireActiveInternalCapability, readBody: readInternalBody, botId: () => internalSender.id, threadId: () => internalCapability.threadId, zone: () => proactive.brief.timeZone() ?? routineTimeZone(), origin: () => { const origin = turnOrigin(internalCapability); return origin.kind === "user" ? withPerson(origin, origin.person ?? threadPersonKey(internalCapability.threadId)) : origin; }, refusal: () => { const source = connectorThread(internalSender.id, internalCapability.threadId); return checkBackRefusal({ owned: source !== null, room: Boolean(source?.group), depth: internalCapability.depth, handedOff: Boolean(internalCapability.roomHandoffId), routineRun: Boolean(activeRoutineRunForThread(internalCapability.threadId)), outsideDriven: eventTurn(internalCapability.threadId), personStarted: turnOrigin(internalCapability).kind === "user" }); } }), createBurstProposalRoutes({ requireActive: requireActiveInternalCapability, readBody: readInternalBody, refusal: () => burstProposalRefusal({ owner: connectorThread(internalSender.id, internalCapability.threadId), self: selfThreadRefusal({ handoff: Boolean(internalCapability.roomHandoffId), requestLine: store.activePath(internalCapability.threadId).findLast((line) => line.role === "user" && line.kind === "text") }) }), model: () => burst.model(internalSender, internalCapability.threadId), propose: (plan) => burst.propose({ ...plan, botId: internalSender.id, threadId: internalCapability.threadId }) }), orgSetup.internal({ capability: internalCapability, requireActive: requireActiveInternalCapability, readBody: readInternalBody, owns: (botId, threadId) => Boolean(connectorThread(botId, threadId)) }), createInternalChiefTeamRoutes({ bot: () => store.bot(internalCapability.botId), groups: () => orgSetup.catalog(internalCapability.actor), requireActive: requireActiveInternalCapability,
-        teams: teamSetupTeams, bots: () => store.bots, instances: () => registry.describe() }), createInternalModelRoutes({ requireActive: requireActiveInternalCapability, menu: (search) => ownThreads.menu(internalCapability.botId, internalCapability.threadId, search) })], { req, res, url, path, method, auth, json, readBody })) return;
+        bots: () => store.bots, instances: () => registry.describe() }), createInternalModelRoutes({ requireActive: requireActiveInternalCapability, menu: (search) => ownThreads.menu(internalCapability.botId, internalCapability.threadId, search) })], { req, res, url, path, method, auth, json, readBody })) return;
       if (method === "POST" && path === "/api/internal/team-setup-requests") {
         const parsed = z.object({ fromBotId: z.string().optional(), fromThreadId: z.string().optional(), plan: z.unknown() }).strict().safeParse(await readInternalBody());
         if (!parsed.success) return json(res, 400, { error: "Invalid team setup request" });

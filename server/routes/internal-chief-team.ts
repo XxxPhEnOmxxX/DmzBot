@@ -1,4 +1,4 @@
-import { audienceCovered, canManageSetup, hasTeamAuthority, peerAllowed } from "../peer-roster.ts"; import { chiefLevel } from "../chief-level.ts";
+import { audienceCovered, canManageSetup, hasTeamAuthority, peerAllowed } from "../peer-roster.ts";
 import { holdsTeamTools, managesSetup } from "../unit-chief.ts";
 import type { BotRecord } from "../store.ts";
 import { libraryTeamRoles } from "../team-library.ts";
@@ -20,7 +20,6 @@ export function createInternalChiefTeamRoutes(deps: {
   /** The calling bot as stored now; read again after every wait. */
   bot(): BotRecord | null;
   requireActive(): void;
-  teams(): string[];
   bots(): readonly BotRecord[];
   instances(): Promise<readonly CatalogInstance[]>;
   library?: typeof libraryTeamRoles;
@@ -51,14 +50,13 @@ export function createInternalChiefTeamRoutes(deps: {
     const groups = deps.groups?.();
     return json(res, 200, {
       ...(groups ? { groups } : {}),
-      teams: chiefLevel(current) ? deps.teams().filter((name) => hasTeamAuthority(current, name)) : [],
       bots: deps.bots().filter((bot) => !bot.hidden && (bot.id === current.id || managesSetup(current, bot, (from, to) => hasTeamAuthority(from, to.section) && (peerAllowed(from, to) || canManageSetup(from, to)))))
         .map((bot) => audienceCovered(current, bot)
-          ? { id: bot.id, name: bot.name, title: bot.title, section: bot.section ?? "", modelSelection: bot.modelSelection }
-          : { id: bot.id, section: bot.section ?? "", restricted: true }),
+          ? { id: bot.id, name: bot.name, title: bot.title, modelSelection: bot.modelSelection }
+          : { id: bot.id, restricted: true }),
       instances: instances.map((instance) => ({ instanceId: instance.instanceId, driverKind: instance.driverKind, displayName: instance.displayName,
         state: instance.snapshot.state, models: instance.models, effortLevels: instance.capabilities?.effortLevels ?? [] })),
-      scope: "Bot model defaults apply to groups and new threads; existing threads retain their models. Requested team setup applies immediately, and the person can undo it. Existing unauthorized teams remain outside this Chief's scope. A restricted bot is seen by fewer people than this Chief, so its name, title and model are not listed, and a change to it always waits for the person's approval.",
+      scope: "Bot model defaults apply to groups and new threads; existing threads retain their models. Requested team setup applies immediately, and the person can undo it. A restricted bot is seen by fewer people than this Chief, so its name, title and model are not listed, and a change to it always waits for the person's approval.",
     });
   };
 }
