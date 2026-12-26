@@ -39,7 +39,8 @@ describe("profiles", () => {
     expect(preferences).toMatchObject({
       session: { restore_on_startup: 1 },
       credentials_enable_service: false,
-      profile: { password_manager_enabled: false },
+      // The leak warning opens in the tab and blocks the next sign-in there.
+      profile: { password_manager_enabled: false, password_manager_leak_detection: false },
       autofill: { profile_enabled: false, credit_card_enabled: false },
       signin: { allowed: false },
       translate: { enabled: false },

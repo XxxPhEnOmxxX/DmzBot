@@ -221,8 +221,7 @@ suite("a login saved from a card, and fill_login, on real Chrome in server mode"
     plan({ [bot.id]: { turns: [
       { steps: [open("a.b.localhost"), { tool: "fill_login", arguments: { submit: false }, expectError: true }], reply: "I need your yes first." },
       { steps: [{ tool: "fill_login", arguments: { submit: false } }, { ...readPassword, expectError: true }], reply: "Filled, not sent." },
-      { steps: [open("bob.localhost"), held], reply: "I need your yes first." },
-      { steps: [held], reply: "No login here." },
+      { steps: [open("bob.localhost"), held], reply: "No login here." },
       { steps: [open("www.b.localhost"), held], reply: "I need your yes first." },
       { steps: [held], reply: "The site refused it." },
     ] } });
@@ -247,16 +246,46 @@ suite("a login saved from a card, and fill_login, on real Chrome in server mode"
     expect(sent).toEqual([]);
 
     typed.length = 0;
-    await turn("Sign in to Bob's page.", 4);
-    expect(textOf(answered(3, "fill_login")[0])).toBe(`No saved login for bob.localhost. A login fills on its own site and the sign-in hosts saved with it, never on another site. Your saved logins: accounts.localhost (alice), b.localhost (${USERNAME}). Open that site's login page, or call request_sign_in so the person signs in.`);
+    // With nothing a yes would release, the answer comes in the same turn and no card is posted.
+    const cards = async () => ((await api("GET", `/api/threads/${bot.threadId}/messages`)).body.messages as any[]).filter((message) => message.card?.heldAction).length;
+    const before = await cards();
+    await send(bot, "Sign in to Bob's page.");
+    await settled(3);
+    expect(await cards()).toBe(before);
+    expect(textOf(answered(2, "fill_login")[0])).toBe(`No saved login for bob.localhost. A login fills on its own site and the sign-in hosts saved with it, never on another site. Your saved logins: accounts.localhost (alice), b.localhost (${USERNAME}). Open that site's login page, or call request_sign_in so the person signs in.`);
     expect(typed).toEqual([]);
 
     accept = null;
-    await turn("Try www.", 6);
-    expect(textOf(answered(5, "fill_login")[0])).toBe(`The site did not accept the login for ${USERNAME} on www.b.localhost. It said: “Incorrect password.”. Check the saved login in Settings → Vault, or call request_sign_in. The password was cleared from the page.`);
+    await turn("Try www.", 5);
+    expect(textOf(answered(4, "fill_login")[0])).toBe(`The site did not accept the login for ${USERNAME} on www.b.localhost. It said: “Incorrect password.”. Check the saved login in Settings → Vault, or call request_sign_in. The password was cleared from the page.`);
     expect(sent).toEqual([{ email: USERNAME, password: PASSWORD }]);
     expect(JSON.stringify(evidence())).not.toContain(PASSWORD);
   }, 300_000);
+
+  // Chrome checks a submitted password against known leaks and opens a warning in the tab, which then takes no more input:
+  // the password here is a published demo one, on a classic form that answers with a redirect. The check needs the network.
+  it("signs in again in the same tab with a password Chrome knows from a leak", async () => {
+    await clearLogins();
+    let posted = 0;
+    site.route("/classic", { body: `<!doctype html><title>Classic</title><form method="post" action="/classic-session"><label>Username <input name="username" type="text"></label><label>Password <input name="password" type="password"></label><button type="submit">Login</button></form>` });
+    site.route("/classic-session", (request) => {
+      request.resume();
+      posted += 1;
+      return { status: 303, headers: { location: "/invoices" }, body: "" };
+    });
+    const bot = await newBot("Returner", "full");
+    expect((await api("POST", "/api/logins", { site: "127.0.0.1", username: "tomsmith", password: "SuperSecretPassword!" })).status).toBe(201);
+    const turn = { steps: [{ server: "browser", tool: "agent_browser_open", arguments: { url: `${own()}/classic` } }, { tool: "fill_login", arguments: {} }], reply: "Done." };
+    plan({ [bot.id]: { turns: [turn, turn] } });
+    for (const count of [1, 2]) {
+      await send(bot, "Sign in to 127.0.0.1.");
+      await expect.poll(() => evidence().length, { timeout: 90_000 }).toBe(count);
+      const [filled] = answered(count - 1, "fill_login");
+      expect(filled.isError, textOf(filled)).toBeFalsy();
+      expect(posted).toBe(count);
+      expect(await runControlDmz(["wait", "--bot", bot.id, "--task", bot.threadId, "--timeout", "30", "--url", fixture.info.url], { env: fixture.auth!.env })).toMatchObject({ status: "settled" });
+    }
+  }, 240_000);
 
   it("fills a login kept to one bot on its guest browser even while another bot uses guest too, since each guest browser is its own", async () => {
     await clearLogins();
