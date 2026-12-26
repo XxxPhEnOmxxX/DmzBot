@@ -201,3 +201,9 @@ it("leaves the routines of the saved defaults paused and names the ones to turn 
   expect(update).not.toHaveBeenCalled();
   expect(sent.body.routinesToTurnOn).toEqual([{ id: "r1", name: "On" }]);
 });
+
+it("no longer makes a department Chief out of a new bot", async () => {
+  const { create } = fixture();
+  const made = await create({ name: "Lead", settings: { chiefOfStaff: true, managedSections: ["Sales"] }, acknowledgePeerScope: true });
+  expect(Object.keys(made).filter((key) => key === "chiefOfStaff" || key === "managedSections")).toEqual([]);
+});

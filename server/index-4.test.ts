@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
-import { api, BASE, boatRouteCalls, boatStubPort, claudePrompts, COMPUTER_WAIT_CEILING_MS, deferredGate, departmentBots, drainSharedServer, events, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, fx, managedBoatCreatedIds, managedBoatDeleteConfirmations, managedBoatNameForFixture, managedBoatRejectedTokens, mintTestCapability, ownerAsks, readJsonFileWhenReady, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
+import { api, BASE, boatRouteCalls, boatStubPort, claudePrompts, COMPUTER_WAIT_CEILING_MS, deferredGate, drainSharedServer, events, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, fx, managedBoatCreatedIds, managedBoatDeleteConfirmations, managedBoatNameForFixture, managedBoatRejectedTokens, mintTestCapability, ownerAsks, readJsonFileWhenReady, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
 import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 
@@ -650,32 +650,6 @@ describe("harness HTTP API", () => {
       if (botId) await api("DELETE", `/api/bots/${botId}`).catch(() => undefined);
       await api("PUT", "/api/config", { box: { token: "" } }).catch(() => undefined);
       boatRouteCalls.length = 0;
-    }
-  });
-
-  it("elects one Chief of Staff per section and preserves other section Chiefs", async () => {
-    const [workA, workB, personal] = await departmentBots("Work A", "Work B", "Personal");
-    try {
-      await api("PATCH", `/api/bots/${workA.id}`, { section: "Work", chiefOfStaff: true });
-      await api("PATCH", `/api/bots/${workB.id}`, { section: "Work" });
-      await api("PATCH", `/api/bots/${personal.id}`, { section: "Personal", chiefOfStaff: true });
-
-      let bots = (await api("GET", "/api/bots")).body.bots;
-      expect(bots.find((bot: { id: string }) => bot.id === workA.id).chiefOfStaff).toBe(true);
-      expect(bots.find((bot: { id: string }) => bot.id === personal.id).chiefOfStaff).toBe(true);
-
-      await api("PATCH", `/api/bots/${workB.id}`, { chiefOfStaff: true });
-      bots = (await api("GET", "/api/bots")).body.bots;
-      expect(bots.find((bot: { id: string }) => bot.id === workA.id).chiefOfStaff).toBe(false);
-      expect(bots.find((bot: { id: string }) => bot.id === workB.id).chiefOfStaff).toBe(true);
-      expect(bots.find((bot: { id: string }) => bot.id === personal.id).chiefOfStaff).toBe(true);
-
-      await api("PATCH", `/api/bots/${workB.id}`, { section: "Personal" });
-      bots = (await api("GET", "/api/bots")).body.bots;
-      expect(bots.find((bot: { id: string }) => bot.id === workB.id).chiefOfStaff).toBe(true);
-      expect(bots.find((bot: { id: string }) => bot.id === personal.id).chiefOfStaff).toBe(false);
-    } finally {
-      for (const bot of [workA, workB, personal]) await api("DELETE", `/api/bots/${bot.id}`);
     }
   });
 

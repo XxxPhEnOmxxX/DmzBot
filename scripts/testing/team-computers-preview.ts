@@ -26,7 +26,6 @@ export async function seedTeamMap(fixture: PreviewFixture): Promise<{ botIds: st
     await api("POST", "/api/sidebar-sections", { name: team });
     for (const [index, name] of bots.entries()) {
       const { bot } = await api("POST", "/api/bots", { name, section: team, title: index === 0 ? "Coordinator" : `${team} specialist` });
-      if (index === 0) await api("PATCH", `/api/bots/${bot.id}`, { chiefOfStaff: true, managedSections: [], acknowledgePeerScope: true });
       if (team !== "Ops" || index === 0) {
         await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud" });
         await api("POST", `/api/bots/${bot.id}/computer/provision`, {});

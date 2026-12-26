@@ -1,20 +1,18 @@
-// A person's Chiefs of Staff in server mode (2026-12-17-14): one for each department, and the department's room finds its
-// own person's. Two people, on the real server.
+// A room finds its group's coordinator, told only to who may see that bot (ADR 0033). Two people and the owner, on the real server.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
-type Bot = { id: string; chiefOfStaff?: boolean };
+type Bot = { id: string };
 type Room = { id: string; chiefAbsent: { botId: string; name: string } | null };
 
 let server: IdentityServer;
-let owner: string, ana: string, bia: string, caio: string;
+let owner: string, ana: string, caio: string;
 
 beforeAll(async () => {
   server = await startIdentityServer();
   owner = server.ownerCookie();
   ana = server.cookieFor(["bots.create", "bots.manage", "rooms.create"]);
-  bia = server.cookieFor(["bots.create", "bots.manage", "rooms.create"]);
   caio = server.cookieFor([]);
 }, 120_000);
 afterAll(async () => { await server?.stop(); });
@@ -26,16 +24,7 @@ async function make(cookie: string, name: string, section: string, shared = fals
   if (shared) expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, cookie, {}, { everyone: "chat", people: {} })).status).toBe(200);
   return bot;
 }
-const patch = (cookie: string, bot: Bot, body: unknown) => server.answer("PATCH", `/api/bots/${bot.id}`, cookie, {}, body);
-const crown = async (cookie: string, bot: Bot) => {
-  const patched = await patch(cookie, bot, { chiefOfStaff: true });
-  expect(patched.status, JSON.stringify(patched.body)).toBe(200);
-};
 const state = async (cookie: string) => (await server.answer("GET", "/api/bots", cookie)).body as { bots: Bot[]; groups: Room[] };
-const chiefs = async (cookie: string, among: Bot[]) => {
-  const seen = (await state(cookie)).bots;
-  return among.filter((bot) => seen.find((one) => one.id === bot.id)?.chiefOfStaff).map((bot) => bot.id);
-};
 /** A group holding these bots, with the first as its coordinator (ADR 0033). */
 async function coordinate(lead: { id: string }, others: Array<{ id: string }>) {
   const asOwner = async (method: string, path: string, body?: unknown) => {
@@ -73,29 +62,5 @@ describe("a group's room", () => {
     stream.close();
     // Whoever manages bots sees every bot, the coordinator too.
     expect(await absent(owner, hall.id)).toEqual({ botId: chief.id, name: "Lead" });
-  });
-});
-
-describe("a person's Chiefs of Staff", () => {
-  it("are one for each department, apart from another person's, and last a restart", async () => {
-    const sales = await make(ana, "Vera", "Sales"), support = await make(ana, "Sol", "Support"), second = await make(ana, "Sam", "Sales");
-    const hers = await make(bia, "Bo", "Sales");
-    await crown(ana, sales);
-    await crown(ana, support);
-    await crown(bia, hers);
-    expect(await chiefs(ana, [sales, support, second])).toEqual([sales.id, support.id]);
-    await server.restart();
-    expect(await chiefs(ana, [sales, support, second])).toEqual([sales.id, support.id]);
-    await crown(ana, second);
-    expect(await chiefs(ana, [sales, support, second])).toEqual([support.id, second.id]);
-    expect(await chiefs(bia, [hers])).toEqual([hers.id]);
-    // Without bots.manage, which shows every bot's settings, a person sees neither one's private Chief.
-    const theirs = (await state(caio)).bots.map((bot) => bot.id);
-    expect(theirs).not.toContain(second.id);
-    expect(theirs).not.toContain(hers.id);
-    // A second crown in Sales by moving one there is refused, and nothing moves.
-    const moved = await server.answer("POST", "/api/sidebar-sections", ana, {}, { name: "Sales", botIds: [support.id] });
-    expect([moved.status, moved.body.errorKey]).toEqual([409, "serverError.department.oneChief"]);
-    expect(await chiefs(ana, [support, second])).toEqual([support.id, second.id]);
   });
 });

@@ -71,12 +71,6 @@ export function useBotActions(bot: Bot) {
     else dispatch({ type: "deleteBot", botId: bot.id });
   };
 
-  const archiveInstead = (other: Pick<Bot, "id">) => {
-    setConfirm(null);
-    dispatch({ type: "toggleSettings", open: false });
-    void archive(other.id);
-  };
-
   return {
     togglePin,
     duplicate,
@@ -93,7 +87,6 @@ export function useBotActions(bot: Bot) {
     confirm,
     cancelConfirm: () => setConfirm(null),
     confirmed,
-    archiveInstead,
     deleting: state.deletingBots[bot.id] === true,
   };
 }

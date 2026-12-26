@@ -1,6 +1,6 @@
 // A webhook automation's private address, end to end on a real server with the scripted engine: the bot that owns it gets
-// it when it creates the automation and on request, so it can set up the sending app itself; a Chief of Staff that reaches
-// it does too; a teammate, a Chief with another audience and a run an outside event started do not; the transcript masks it.
+// it when it creates the automation and on request, so it can set up the sending app itself; the person's DmzBot, which looks
+// after it, does too; a teammate, another person's DmzBot and a run an outside event started do not; the transcript masks it.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -49,19 +49,14 @@ it("gives the address to the owning bot and its Chief, never to a teammate, anot
     // A department is an admin's to set, and the verbs' session is not one: the owner makes these bots.
     const courier = await made({ name: "Courier", section: "Operations" });
     const ledger = await made({ name: "Ledger", section: "Operations" });
-    const clive = await made({ name: "Clive", section: "Operations" });
-    await api("PATCH", `/api/bots/${clive.id}`, { chiefOfStaff: true });
-    // Another team's Chief that also manages Operations, but is shown to a different audience. In server mode each
-    // person has one Chief, so this one is Ada's: she makes it, and it is hers alone.
+    // The owner's DmzBot looks after what the owner made.
+    const own = ((await api("GET", "/api/bots")).bots as any[]).find((bot) => bot.defaultBot);
+    await api("PATCH", `/api/bots/${own.id}`, { name: "Clive", section: "Operations", hidden: false });
+    const clive = { id: own.id as string, activeTaskId: own.threadId as string };
+    // Another person's DmzBot works for another audience: Ada's is hers alone.
     const ada = seedFixturePerson(fixture.info.dataDir, fixture.info.url, { profile: "admin" });
-    const hers = await ada.api("POST", "/api/bots", { name: "Vera", section: "Finance" });
-    expect(hers.status, JSON.stringify(hers.body)).toBe(201);
-    const vera = { id: hers.body.bot.id as string };
-    const crowned = await ada.api("PATCH", `/api/bots/${vera.id}`, { chiefOfStaff: true, managedSections: ["Operations"], acknowledgePeerScope: true });
-    expect(crowned.status, JSON.stringify(crowned.body)).toBe(200);
-    // The fixture's starter bot is no Chief: nobody is made one but those named here.
-    const roster = (await api("GET", "/api/bots")).bots as any[];
-    expect(roster.filter((bot) => bot.chiefOfStaff).map((bot) => bot.name).sort()).toEqual(["Clive", "Vera"]);
+    const vera = ((await ada.api("GET", "/api/bots")).body.bots as any[]).find((bot) => bot.defaultBot && bot.id !== clive.id);
+    expect(vera, "Ada has a DmzBot of her own").toBeTruthy();
 
     // 1. Creating it hands the owner the address, which works; a careless reply repeating it is masked in the transcript.
     const created = await turn(courier, "Set up an address my WhatsApp watcher can send new messages to, and connect it yourself.", [
@@ -96,12 +91,12 @@ it("gives the address to the owning bot and its Chief, never to a teammate, anot
     expect(peer).toContain("Only Courier, which owns this automation, or a bot that manages it gets its address.");
     expect(peer).not.toContain(secret);
 
-    // 5. The section's Chief gets it.
+    // 5. The owner's DmzBot gets it.
     const chief = said(await turn(clive, "Get Courier's watcher address.", [ask(webhookId, courier.id)]), "list_triggers");
     expect(urlIn(chief), chief).toBe(address);
 
-    // 6. A Chief whose audience differs cannot reach that bot at all.
-    // Ada asks her own Chief, in her own conversation with it.
+    // 6. A DmzBot whose audience differs cannot reach that bot at all.
+    // Ada asks her own DmzBot, in her own conversation with it.
     const adas = turns().length;
     plans[vera.id] = { steps: [{ ...ask(webhookId, courier.id), expectError: true }], reply: "Done." };
     writeFileSync(planPath, JSON.stringify(plans));

@@ -8,7 +8,7 @@ import { USER_ERROR, userError, type UserErrorKey } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 const STORE_REFUSALS: readonly UserErrorKey[] = ["serverError.department.notFound", "serverError.department.nameRule",
-  "serverError.department.duplicate", "serverError.department.renameBusy", "serverError.department.emptyFirst", "serverError.department.deleteBusy", "serverError.department.generalChief"];
+  "serverError.department.duplicate", "serverError.department.renameBusy", "serverError.department.emptyFirst", "serverError.department.deleteBusy"];
 
 const ORDER_INVALID = "sections must be a non-empty array of distinct department names";
 
@@ -95,8 +95,7 @@ export function createSidebarSectionRoutes(deps: SidebarSectionRouteDeps): Route
         }
       }
       const result = store.updateTeamMembers(section, parsed.data.addBotIds, parsed.data.removeBotIds);
-      if (!result.ok) return json(res, result.reason === "unavailable" ? 404 : 409, result.reason === "chief-conflict" ? userError("serverError.department.moveChiefConflict")
-          : result.reason === "membership-changed" ? userError("serverError.department.membershipChanged")
+      if (!result.ok) return json(res, result.reason === "unavailable" ? 404 : 409, result.reason === "membership-changed" ? userError("serverError.department.membershipChanged")
           : { error: "One or more bots are unavailable" });
       deps.syncDefaultGroups?.();
       const visible = deps.visibleFor(auth);
@@ -119,11 +118,6 @@ export function createSidebarSectionRoutes(deps: SidebarSectionRouteDeps): Route
       }
       const result = store.setBotsSection(botIds, name);
       if (!result.ok) {
-        if (result.reason === "chief-conflict") {
-          return json(res, 409, {
-            ...userError("serverError.department.oneChief"),
-          });
-        }
         return json(res, 404, { error: "one or more bots are unavailable" });
       }
       if (name) deps.syncDefaultGroups?.();

@@ -441,7 +441,7 @@ export class TeamSetupRequestService {
       if (!bot) continue;
       const fields: Record<string, unknown> = {};
       for (const key of Object.keys(operation.fields) as Array<keyof TeamSetupFields>) {
-        if (key !== "cwd" && key !== "chiefOfStaff") fields[key] = structuredClone(bot[key]) ?? "";
+        if (key !== "cwd") fields[key] = structuredClone(bot[key]) ?? "";
       }
       before.push({ botId: bot.id, fields });
     }
