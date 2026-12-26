@@ -1,24 +1,32 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, afterAll, beforeAll } from "vitest";
 
 import { roomPostRefusal, sameNameRefusal, sameNameRefusalForBots, sharedNamesNote, unreachedMentionLines } from "./same-name-mentions.ts";
 import { mentionedBots, roomResponders } from "./store.ts";
+import { configureUnitAccess } from "./unit-access.ts";
 
 const analyst = { id: "quill-analyst", name: "Quill", title: "Analyst" };
-const chief = { id: "quill-chief", name: "Quill", title: "", chiefOfStaff: true };
+// The bots' side of the role (peer-roster.ts) still reads the Chief field.
+const chief = { id: "quill-chief", name: "Quill", title: "", unitId: "ops", chiefOfStaff: true };
 const scout = { id: "scout", name: "Scout", title: "Support agent" };
 const room = [analyst, chief, scout];
+
+beforeAll(() => configureUnitAccess({
+  read: () => ({ units: new Map([["ops", { parentId: null, defaultLevel: "chat" as const, archived: false, name: "g" }]]), people: new Map(), coordinators: new Map([["ops", "quill-chief"]]) }),
+  active: () => new Set(),
+}));
+afterAll(() => configureUnitAccess(null));
 
 describe("a person's room line that tags a name two bots share", () => {
   it("is refused in plain words that name each bot by its role", () => {
     expect(sameNameRefusal("@Quill can you check this?", room, undefined, undefined)).toBe(
-      'Two bots here are named "Quill": Quill, Analyst and Quill, Chief of Staff. Pick the one you mean from the @ list.',
+      'Two bots here are named "Quill": Quill, Analyst and Quill, Coordinator. Pick the one you mean from the @ list.',
     );
   });
 
   it("names three or more, and a bot with no role by its name alone", () => {
     const plain = { id: "quill-plain", name: "QUILL", title: "  " };
     expect(sameNameRefusal("hey @quill", [...room, plain], [], "en")).toBe(
-      '3 bots here are named "Quill": Quill, Analyst; Quill, Chief of Staff; QUILL. Pick the one you mean from the @ list.',
+      '3 bots here are named "Quill": Quill, Analyst; Quill, Coordinator; QUILL. Pick the one you mean from the @ list.',
     );
   });
 

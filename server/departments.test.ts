@@ -240,7 +240,7 @@ describe("default groups", () => {
   });
 
   it("seats in Everyone only bots everyone can see, whatever a department's bots are shared with", () => {
-    const atlas = fakeBot({ id: "atlas", name: "Atlas", section: "Engineering", chiefOfStaff: true, visibility: "everyone" });
+    const atlas = fakeBot({ id: "atlas", name: "Atlas", section: "Engineering", visibility: "everyone" });
     const forge = fakeBot({ id: "forge", name: "Forge", section: "Engineering", visibility: { people: ["theo@acme.com"] } });
     const echo = fakeBot({ id: "echo", name: "Echo", section: "Marketing", visibility: "admins" });
     const quill = fakeBot({ id: "quill", name: "Quill", section: "Marketing", visibility: "admins" });
@@ -250,7 +250,7 @@ describe("default groups", () => {
     if (!("group" in hub)) throw new Error(hub.error);
     expect(hub.group.memberIds).toEqual(["atlas", "helper"]);
     expect(hub.group.audienceFloor).toBeUndefined();
-    expect(hub.group.defaultResponder).toEqual({ kind: "member", botId: "atlas" });
+    expect(hub.group.defaultResponder).toEqual({ kind: "auto" });
     const sam = new VisibleSet([atlas, forge, echo, quill, helper] as never, [hub.group] as never, { kind: "member", email: "sam@acme.com" });
     expect(sam.group(hub.group.id)).toBe(true);
   });
@@ -270,7 +270,7 @@ describe("default groups", () => {
 
   it("never widens an Everyone an older server narrowed: it keeps its audience and threads under another name, and a new Everyone opens", () => {
     const echo = fakeBot({ id: "echo", name: "Echo", section: "Marketing", visibility: { people: ["mira@acme.com"] } });
-    const atlas = fakeBot({ id: "atlas", name: "Atlas", section: "Engineering", chiefOfStaff: true });
+    const atlas = fakeBot({ id: "atlas", name: "Atlas", section: "Engineering" });
     const { store } = makeFakeStore([echo, atlas], ["Marketing", "Engineering"]);
     const narrowed = store.createGroup("Everyone", ["echo"], false, undefined, { defaultKind: "team", defaultResponder: { kind: "member", botId: "echo" } });
     const tasks = [{ threadId: narrowed.threadId, title: "Pricing launch", createdAt: 1, updatedAt: 1 }];
@@ -281,7 +281,7 @@ describe("default groups", () => {
     expect(kept.defaultKind).toBeUndefined();
     const fresh = store.groups.filter((group) => group.defaultKind === "team");
     expect(fresh).toHaveLength(1);
-    expect(fresh[0]).toMatchObject({ name: "Everyone", memberIds: ["atlas"], defaultResponder: { kind: "member", botId: "atlas" } });
+    expect(fresh[0]).toMatchObject({ name: "Everyone", memberIds: ["atlas"], defaultResponder: { kind: "auto" } });
     expect(fresh[0]!.audienceFloor).toBeUndefined();
   });
 

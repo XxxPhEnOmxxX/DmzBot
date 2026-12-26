@@ -3,13 +3,15 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { chiefTidies } from "./chief-of-staff.ts";
-import { teamWideBots } from "./default-groups.ts";
+import { defaultResponderFor, teamWideBots } from "./default-groups.ts";
 import { selectGroupGoalCoordinator } from "./group-goal-run.ts";
 import { memberBot } from "./bot-visibility.ts";
 import { proactiveOwner, readServerOwnerWith } from "./host/proactive-owner.ts";
 import { createBotPackageExport } from "./package-export.ts";
 import { configureUnitAccess } from "./unit-access.ts";
 import { everyoneNote, leadIds } from "./unit-chief.ts";
+import { sameNameRefusal } from "./same-name-mentions.ts";
+import { suggestionBasis } from "./setup-suggestions.ts";
 
 const bot = (id: string, unitId?: string) => ({ id, name: id.toUpperCase(), unitId });
 const boss = bot("boss", "company"), lead = bot("lead", "sales"), clerk = bot("clerk", "sales"), field = bot("field", "field"), ops = bot("ops", "ops"), loose = bot("loose");
@@ -96,5 +98,50 @@ describe("a person's copy of a bot", () => {
     // Not the coordinator of a sibling branch, nor any teammate.
     expect(copy.leadIds).toEqual(["lead", "boss"]);
     expect(JSON.stringify(copy)).not.toMatch(/"(clerk|ops|loose)"/);
+  });
+});
+
+// R6c, block B: the server and the screens no longer read the Chief field, so a bot that still carries it is a plain bot.
+const stale = (id: string, unitId?: string) => ({ ...bot(id, unitId), chiefOfStaff: true });
+
+describe("who answers in Everyone", () => {
+  it("is the coordinator over the seated bots, else the first one there is", () => {
+    const answers = (...bots: ReturnType<typeof bot>[]) => defaultResponderFor(bots as never);
+    expect(answers(stale("clerk", "sales"), lead, field)).toEqual({ kind: "member", botId: "lead" });
+    expect(answers(clerk, ops, boss)).toEqual({ kind: "member", botId: "boss" });
+    expect(answers(loose, ops)).toEqual({ kind: "member", botId: "ops" });
+    expect(answers(stale("loose"), bot("other"))).toEqual({ kind: "auto" });
+  });
+});
+
+describe("a goal run or a room that opens with a former Chief among its members", () => {
+  const members = [stale("clerk", "sales"), lead];
+
+  it("is led by the coordinator", () => {
+    expect(selectGroupGoalCoordinator(members, { kind: "mentions" })?.id).toBe("lead");
+  });
+});
+
+describe("the role that tells two bots of one name apart", () => {
+  it("says which one coordinates its group", () => {
+    const twins = [{ ...bot("lead", "sales"), name: "Quill" }, { ...stale("clerk", "sales"), name: "Quill" }];
+    expect(sameNameRefusal("@Quill go", twins, undefined, undefined)).toContain("Quill, Coordinator and Quill");
+  });
+});
+
+describe("what other bots here are for", () => {
+  it("leaves the coordinators out, whose job is the others'", () => {
+    const made = (id: string, unitId: string | undefined, title: string) => ({ ...bot(id, unitId), title });
+    const bots = [made("lead", "sales", "Leads"), made("clerk", "sales", "Invoices"), { ...made("loose", undefined, "Mail"), chiefOfStaff: true }];
+    expect(suggestionBasis(bots[1] as never, { bots: bots as never, shared: false, languageCode: "en", canBrowse: false }).otherJobs).toEqual(["Mail"]);
+  });
+});
+
+describe("a former Chief where the place has no DmzBot", () => {
+  afterAll(() => readServerOwnerWith(null));
+
+  it("is not who watches over the day", () => {
+    readServerOwnerWith(null);
+    expect(proactiveOwner({ bots: [stale("loose")] } as never)).toBeNull();
   });
 });

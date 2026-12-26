@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { chiefOfStaffSystemPrompt } from "./chief-of-staff.ts";
-import { chiefForBot } from "./incidents.ts";
 import { canManage, canReach, hasAuthority, reachablePeers } from "./peer-roster.ts";
 
 const ADA = "ada@acme.test", BOB = "bob@acme.test";
@@ -34,13 +33,6 @@ describe("a person's Chief where bots have owners", () => {
     expect(hasAuthority(bot("seo"), bot("fox"))).toBe(false);
     expect(canManage(bot("ada-chief"), bot("fox"))).toBe(false);
     expect(canManage(bot("bob-chief"), bot("fox"))).toBe(true);
-  });
-
-  it("gets its own person's incidents, never another person's", () => {
-    expect(chiefForBot(team, bot("fox"))?.id).toBe("bob-chief");
-    expect(chiefForBot(team, bot("lead"))?.id).toBe("ada-chief");
-    // A person with no Chief: their bot's notices go to them, not to someone else's Chief.
-    expect(chiefForBot(team, { id: "x", name: "X", section: "Product A", createdBy: "cleo@acme.test" })).toBeNull();
   });
 
   it("is told whose Chief it is, lists that person's bots as its team and everyone else as reachable", () => {

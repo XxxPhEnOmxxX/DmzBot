@@ -65,7 +65,7 @@ export function WelcomeFlow({ onDone, embedded = false, hosted = false }: {
     setEmailGateDone("submitted");
     if (!embedded) markWelcomeFinished();
     const dmzbot = myDefaultBot(state.bots, viewer);
-    const meets = !hosted && meetsDmzBot(state.bots, dmzbot);
+    const meets = !hosted && meetsDmzBot(dmzbot);
     if (dmzbot && meets) {
       dispatch({ type: "updateBot", botId: dmzbot.id, patch: welcomePatch(dmzbot) });
       stageIntro(dmzbot.id);

@@ -31,6 +31,7 @@ import { CronScheduleFields, CronSchedulePreview } from "@/components/routines/C
 import { cronChoiceFor, cronDraftFor, cronEditorValue, isCronChoice, type CronChoice } from "@/components/routines/cron-editor";
 import { partlyDone, routineRunLabel, routineRunsOn, routineRunText, routineRunTime, routineScheduleState } from "@/lib/routine-display";
 import { useAdvancedMode } from "@/lib/interface-mode";
+import { commonLead } from "@/lib/group-routing";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { openRoomThreadThen } from "@/lib/room-feed";
 import { intlLocale, t } from "@/lib/i18n";
@@ -133,7 +134,7 @@ function preferredRoomLead(group: Group | undefined, bots: Bot[], preferredId?: 
   const explicitLeadId = group?.defaultResponder.kind === "member" ? group.defaultResponder.botId : undefined;
   return members.find((bot) => bot.id === preferredId)
     ?? members.find((bot) => bot.id === explicitLeadId)
-    ?? members.find((bot) => bot.chiefOfStaff)
+    ?? commonLead(members)
     ?? members[0];
 }
 
