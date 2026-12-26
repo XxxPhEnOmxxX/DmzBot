@@ -4762,7 +4762,7 @@
   "automations.why.expired": "expirou",
   "automations.event.provider-refused": "IA recusada",
   "automations.why.login": "o login dela não pode ser protegido",
-  "automations.why.login-file": "há um login dela em arquivo no servidor",
+  "automations.why.login-file": "o login dela está num arquivo que os bots poderiam ler",
   "automations.why.unprotected-key": "a chave dela não pode ser protegida",
   "automations.why.undeclared": "ela ainda não roda na caixa",
   "automations.why.no-key": "não há chave salva",

@@ -4887,7 +4887,7 @@
   "automations.why.expired": "expired",
   "automations.event.provider-refused": "AI refused",
   "automations.why.login": "its sign-in can't be protected",
-  "automations.why.login-file": "its sign-in file is on the server",
+  "automations.why.login-file": "its sign-in is in a file the bots could read",
   "automations.why.unprotected-key": "its key can't be protected",
   "automations.why.undeclared": "it can't run in the sandbox yet",
   "automations.why.no-key": "it has no key saved",
