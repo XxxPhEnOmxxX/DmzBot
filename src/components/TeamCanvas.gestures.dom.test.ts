@@ -302,3 +302,12 @@ it("a drag is not also a click, and the click after it is", async () => {
   handle.click();
   expect(clicks).toHaveBeenCalledTimes(2);
 });
+
+it("Alt+arrows order a card's members, whoever was a Chief among them", async () => {
+  fixture.set({ ...fixture.value.state, bots: [{ ...bot("ana", "Sales"), chiefOfStaff: true }, bot("ben", "Sales"), bot("cy", "Ops")] });
+  await settle();
+  const order = () => [...container.querySelectorAll<HTMLElement>('section[data-team-key="Sales"] [data-bot-id]')].map((card) => card.dataset.botId);
+  expect(order()).toEqual(["ana", "ben"]);
+  await press(find('[data-bot-id="ana"]'), "ArrowDown", { altKey: true });
+  expect(order()).toEqual(["ben", "ana"]);
+});

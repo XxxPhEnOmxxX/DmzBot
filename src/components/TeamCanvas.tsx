@@ -206,10 +206,12 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
     } catch {}
   };
   const personalOrder = (key: string) => Object.hasOwn(botOrders, key) ? botOrders[key] : [];
+  /** Whether the card draws this bot apart, as who coordinates it. */
+  const leads = (section: TeamMapSection<Bot>, bot: Bot) => section.chiefs.some((one) => one.id === bot.id);
   const saveBotOrder = (section: TeamMapSection<Bot>, lane: Bot[], bot: Bot, index: number) => {
     const next = { ...botOrders, [section.key]: [
       ...reorderBot(lane, bot.id, index),
-      ...orderBots(bot.chiefOfStaff ? section.members : section.chiefs, personalOrder(section.key)).map((item) => item.id),
+      ...orderBots(leads(section, bot) ? section.members : section.chiefs, personalOrder(section.key)).map((item) => item.id),
     ] };
     setBotOrders(next);
     if (storageKey.current) {
@@ -221,7 +223,7 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
   const arrangeBot = (bot: Bot, delta: number) => {
     const section = sections.find((item) => item.key === cardOf(bot));
     if (!section) return;
-    const lane = orderBots(bot.chiefOfStaff ? section.chiefs : section.members, personalOrder(section.key));
+    const lane = orderBots(leads(section, bot) ? section.chiefs : section.members, personalOrder(section.key));
     saveBotOrder(section, lane, bot, lane.findIndex((item) => item.id === bot.id) + delta);
   };
   useEffect(() => {
@@ -247,7 +249,7 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
   const insertionAt = (bot: Bot, y: number) => {
     const section = sections.find((item) => item.key === cardOf(bot));
     if (!section) return null;
-    const lane = orderBots(bot.chiefOfStaff ? section.chiefs : section.members, personalOrder(section.key));
+    const lane = orderBots(leads(section, bot) ? section.chiefs : section.members, personalOrder(section.key));
     const remaining = lane.filter((item) => item.id !== bot.id);
     const cards = [...(viewport.current?.querySelectorAll<HTMLElement>("[data-bot-id]") ?? [])];
     const index = remaining.findIndex((item) => {
