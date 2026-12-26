@@ -5,7 +5,6 @@ import { personEntry } from "./bot-access.ts";
 
 export interface OwnedBot {
   section?: string;
-  chiefOfStaff?: boolean;
   createdBy?: string;
   reportsTo?: string;
   /** A Team Cloud member's own DmzBot is theirs, whoever else it might be said to report to. */
@@ -19,13 +18,6 @@ export const ownerEmail = (email: string): string => personEntry(email);
 export function botOwner(bot: Pick<OwnedBot, "createdBy" | "reportsTo" | "defaultBot">): string | null {
   const email = bot.defaultBot?.person?.trim() || bot.reportsTo?.trim() || bot.createdBy?.trim();
   return email ? ownerEmail(email) : null;
-}
-
-/** A bot's department, kept apart per owner where bots have owners. */
-export function chiefScope(bot: OwnedBot): string {
-  const owner = botOwner(bot);
-  const section = `section:${bot.section?.trim() || ""}`;
-  return owner ? `owner:${owner}|${section}` : section;
 }
 
 /** A person as the People list names them: their name, or for an address, the part before the @ as below. */

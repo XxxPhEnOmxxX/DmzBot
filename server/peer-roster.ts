@@ -10,8 +10,6 @@ export interface RosterMember extends Pick<DefaultBotFields, "defaultBot"> {
   busy?: boolean;
   hidden?: boolean;
   section?: string;
-  chiefOfStaff?: boolean;
-  managedSections?: string[];
   createdBy?: string;
   reportsTo?: string;
   activity?: BotActivity;
@@ -28,13 +26,8 @@ export const PEER_ACCESS_HELP = "Every bot can reach every other bot, and list_b
 // never widens it.
 
 /** A title, peer id, imported persona or room membership is not a grant, and no saved grant widens the team. */
-export function hasTeamAuthority(from: Pick<RosterMember, "section" | "chiefOfStaff" | "managedSections">, section?: string): boolean {
+export function hasTeamAuthority(from: Pick<RosterMember, "section">, section?: string): boolean {
   return sectionKey(section) === sectionKey(from.section);
-}
-
-/** No bot is in charge of every department any more (2026-12-13-11, R6c); kept until its callers go. */
-export function inChargeOfEvery(_bot: Pick<RosterMember, "section">, _departments: readonly string[]): boolean {
-  return false;
 }
 
 /** Why the department rule keeps `from` out of a department, and what changes that. Names are user-typed: flattened. */

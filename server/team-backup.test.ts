@@ -364,7 +364,7 @@ describe("additive portable team backups", () => {
   });
 
   it("round-trips all bots, sections, rooms, tasks and branches without changing originals", () => {
-    const { store, routines, chief, scout, otherChief, archived, group } = fixture();
+    const { store, routines, chief, scout, archived, group } = fixture();
     const backup = createTeamBackup(store, routines.listRoutines(), "My team");
     const originalBots = structuredClone(store.bots);
     const originalGroups = structuredClone(store.groups);

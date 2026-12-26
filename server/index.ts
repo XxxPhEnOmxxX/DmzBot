@@ -120,7 +120,7 @@ import { createSkillReview, REVIEW_SOURCE, turnToolSteps } from "./skill-review.
 import { createSideJobs, helperSelection } from "./side-jobs.ts";
 import type { CaptureTurn, RoomLine } from "./memory-capture.ts";
 import { createAboutMe } from "./about-me.ts"; import { createPersonPreference } from "./host/person-preference.ts";
-import { canManage, canManageSetup, setupChangeCovered, canReach, departmentRefusal, unitLine, unitOverview, hasTeamAuthority, inChargeOfEvery, livePeerRoster, livePeerRosterBlock, peerName, peerRosterPrompt, peerRosterSystemPrompt, peerStatus, peerStatusWords, reachablePeers, resolveTeammate, roomPeerRosterSystemPrompt, roomRosterLine } from "./peer-roster.ts"; import { roomPostRefusal, sharedNamesNote, unreachedMentionLines } from "./same-name-mentions.ts";
+import { canManage, canManageSetup, setupChangeCovered, canReach, departmentRefusal, unitLine, unitOverview, hasTeamAuthority, livePeerRoster, livePeerRosterBlock, peerName, peerRosterPrompt, peerRosterSystemPrompt, peerStatus, peerStatusWords, reachablePeers, resolveTeammate, roomPeerRosterSystemPrompt, roomRosterLine } from "./peer-roster.ts"; import { roomPostRefusal, sharedNamesNote, unreachedMentionLines } from "./same-name-mentions.ts";
 
 
 
@@ -2464,7 +2464,7 @@ async function botOverview(bot: BotRecord, shown: { routine(routine: Routine): b
     engine,
     browserEnabled: builtInBrowserEnabled(cfg),
     connectedApps,
-    sectionPeers, unitReach: unitOverview(bot), allDepartments: inChargeOfEvery(bot, store.sections),
+    sectionPeers, unitReach: unitOverview(bot),
     timeZone,
     recent,
   });

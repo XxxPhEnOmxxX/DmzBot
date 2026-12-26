@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { chiefLevel, readTeamRolesWith } from "./chief-level.ts";
 import { DATA_DIR } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
-import { defaultBotPatchRefusal, ensureDefaultBot, ownsDefaultBot, helperIntroMessage } from "./default-bot.ts";
+import { defaultBotPatchRefusal, ensureDefaultBot, retireUnusedStarter, ownsDefaultBot, helperIntroMessage } from "./default-bot.ts";
 import { defaultBotPerson } from "../shared/default-bot.ts";
+import { configureUnitAccess } from "./unit-access.ts";
 import { personKeyOf } from "./person-key.ts";
 import * as mdb from "./message-db.ts";
 import { Store, type BotRecord } from "./store.ts";
@@ -21,10 +22,9 @@ const boot = (store: Store) => ensureDefaultBot(store, { dataDir: DATA_DIR });
 const briefChief = (store: Store) => createBrief({ store, dataDir: DATA_DIR, watching: () => true, mainThread: (id) => store.bot(id)?.threadId,
   threadBusy: () => false, notify: () => {}, runs: () => [], needsYou: () => [], engineName: () => "Claude", hostTimeZone: () => "UTC", language: () => undefined, session: () => null,
   address: () => undefined, failRun: () => {}, keep: () => {}, items: () => null }).chief();
-/** A new install from before DmzBot was marked: its first bot was DmzBot in silver, made its Chief. */
+/** A new install from before DmzBot was marked: its first bot was DmzBot in silver, marked by nothing else. */
 function seededBefore(store: Store): BotRecord {
   const seeded = store.createBot({ name: "DmzBot", color: "silver" });
-  store.setChiefOfStaff(seeded.id);
   return seeded;
 }
 
@@ -32,7 +32,7 @@ describe("DmzBot, every person's helper", () => {
   beforeEach(() => rmSync(DATA_DIR, { recursive: true, force: true }));
   afterEach(() => readTeamRolesWith(() => null));
 
-  it("gives a fresh install one DmzBot, its Chief, in chrome, introduced once", () => {
+  it("gives a fresh install one DmzBot, in chrome, introduced once", () => {
     const store = new Store(selection);
     store.seedIfEmpty();
     boot(store);
@@ -58,23 +58,20 @@ describe("DmzBot, every person's helper", () => {
     expect(canManage(own, fox)).toBe(false);
   });
 
-  it("gives an existing install without one a DmzBot once on update, beside its Chief, which stays exactly as it was", () => {
+  it("gives an existing install without one a DmzBot once on update, beside its first bot, which stays exactly as it was", () => {
     const store = new Store(selection);
-    const chief = store.createBot({ name: "Pixel" });
-    store.setChiefOfStaff(chief.id);
+    const first = store.createBot({ name: "Pixel" });
     store.createBot({ name: "Writer", title: "Writer", soul: "Write." });
-    const before = structuredClone(store.bot(chief.id));
+    const before = structuredClone(store.bot(first.id));
     const maus = boot(store)!;
     expect(maus).toMatchObject({ name: "DmzBot", color: "chrome", defaultBot: {} });
-    expect(maus.chiefOfStaff).toBeFalsy();
     expect(chiefLevel(maus)).toBe(true);
-    expect(store.bot(chief.id)).toEqual(before);
+    expect(store.bot(first.id)).toEqual(before);
     expect(intros(store, maus)).toHaveLength(1);
     const restarted = new Store(selection);
     boot(restarted);
     expect(placeDmzBots(restarted).map((bot) => bot.id)).toEqual([maus.id]);
     expect(restarted.bots).toHaveLength(3);
-    expect(restarted.bots.filter((bot) => bot.chiefOfStaff).map((bot) => bot.id)).toEqual([chief.id]);
   });
 
   it("adopts a new install's renamed DmzBot with its history instead of making another, and puts the intro on top of a new conversation", () => {
@@ -87,7 +84,7 @@ describe("DmzBot, every person's helper", () => {
     store.createBot({ name: "Writer" });
     const adopted = boot(store)!;
     expect(adopted.id).toBe(seeded.id);
-    expect(adopted).toMatchObject({ name: "Jarvis", color: "chrome", chiefOfStaff: true, defaultBot: {} });
+    expect(adopted).toMatchObject({ name: "Jarvis", color: "chrome", defaultBot: {} });
     expect(store.bots).toHaveLength(2);
     expect(history).toHaveLength(2);
     expect(store.messagesFor(first).map((message) => message.id)).toEqual(history);
@@ -116,8 +113,7 @@ describe("DmzBot, every person's helper", () => {
 
   it("leaves a place's own Chief as the Chief, and the brief comes from DmzBot, which says so", () => {
     const store = new Store(selection);
-    const chief = store.createBot({ name: "Clive" });
-    store.setChiefOfStaff(chief.id);
+    store.createBot({ name: "Clive" });
     const maus = boot(store)!;
     expect(store.bot(maus.id)?.chiefOfStaff).toBeFalsy();
     expect(briefChief(store)?.id).toBe(maus.id);
@@ -170,8 +166,7 @@ describe("DmzBot, every person's helper", () => {
   it("knows a renamed DmzBot by its mark: no second one on update, Chief tools kept", () => {
     const store = new Store(selection);
     store.createBot({ name: "Writer" });
-    const chief = store.createBot({ name: "Clive" });
-    store.setChiefOfStaff(chief.id);
+    store.createBot({ name: "Clive" });
     const maus = boot(store)!;
     store.patchBot(maus.id, { name: "Jarvis", color: "blue" });
     const restarted = new Store(selection);
@@ -179,6 +174,20 @@ describe("DmzBot, every person's helper", () => {
     expect(placeDmzBots(restarted).map((bot) => [bot.id, bot.name])).toEqual([[maus.id, "Jarvis"]]);
     expect(chiefLevel(restarted.bot(maus.id))).toBe(true);
     expect(restarted.bots).toHaveLength(3);
+  });
+
+  it("keeps the starter a move left unused when it coordinates a group", () => {
+    const store = new Store(selection);
+    store.seedIfEmpty();
+    const starter = boot(store)!;
+    store.patchBot(starter.id, { defaultBot: undefined, unitId: "u1" });
+    configureUnitAccess({ read: () => ({ units: new Map([["u1", { parentId: null, defaultLevel: "chat", archived: false, name: "Desk" }]]), people: new Map(), coordinators: new Map([["u1", starter.id]]) }), active: () => new Set() });
+    try {
+      retireUnusedStarter(store, DATA_DIR);
+      expect(store.bot(starter.id)?.hidden).toBeFalsy();
+    } finally { configureUnitAccess(null); }
+    retireUnusedStarter(store, DATA_DIR);
+    expect(store.bot(starter.id)?.hidden).toBe(true);
   });
 
   it("never takes a first bot that is not a new install's DmzBot: it gets a DmzBot beside it", () => {

@@ -6,8 +6,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { removeTempDir } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
-// Server mode: the setup names a second Chief in another team. A person has one Chief of Staff per department
-// (shared/bot-owner.ts, chiefScope: owner and department), so Clive's Operations crown and Patch's Engineering one stand together.
+// Server mode: the owner's DmzBot sets up teams, applied at once, and adds to them.
 it("Clive sets up multi-provider teams at Ask with no card, keeps existing threads through setup and deletion, and adds a specialist it picked itself at once, with an Undo", async () => {
   const gates = mkdtempSync(join(tmpdir(), "dmz-team-setup-gates-"));
   const gate = join(gates, "finish");
