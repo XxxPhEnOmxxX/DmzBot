@@ -440,7 +440,7 @@ describe("bot-first sidebar", () => {
     expect(disabled).not.toContain("New folder");
     expect(disabled).toContain("Delete all threads…");
     expect(disabled).toContain("Edit Profile");
-    expect(disabled).toContain("Move to department");
+    expect(disabled).toContain("Move to…");
   });
 
   it("gives the Simple bot menu New thread, View threads (the panel's Threads page) and Set as main thread", () => {

@@ -311,7 +311,7 @@ describe("harness HTTP API", () => {
       expect(managedBoatCreateBodies).toHaveLength(creates);
 
       expect((await api("PATCH", `/api/team-computers/${requestId}`, { general: true })).status).toBe(400);
-      expect((await api("PATCH", `/api/team-computers/${requestId}`, { section: "No such fixture team", acknowledgeSharedAccess: true })).status).toBe(400);
+      expect((await api("PATCH", `/api/team-computers/${requestId}`, { unit: "No such fixture group", acknowledgeSharedAccess: true })).status).toBe(404);
       expect((await record()).general).toBe(false);
       rmSync(fakeClaudeDump, { force: true });
       expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "hold assignment until this turn stops" })).status).toBe(202);

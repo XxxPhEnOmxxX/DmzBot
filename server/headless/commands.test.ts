@@ -51,7 +51,7 @@ describe("new-bot --team", () => {
 
   it.each([
     ["new-bot", ["new-bot", "Mira", "--team", "Work"], /Groups page/],
-    ["bots delete", ["bots", "delete", "--team", "Work", "--dry-run"], /name the bots, or use --all/],
+    ["bots delete", ["bots", "delete", "--team", "Work", "--dry-run"], /name the bots by name or id/],
   ])("%s with a token, which does not see groups, is refused and changes nothing", async (_verb, argv, hint) => {
     const { code, err, sent } = await run(argv, { org: refusal(403, "not allowed: only a signed-in person reads or changes groups") });
     expect(code).toBe(2);

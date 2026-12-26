@@ -1,6 +1,6 @@
 import { isPlaceId } from "../../shared/place-ids";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link2, ArrowRight, Box, Monitor, Plus, Users, UsersRound, X } from "lucide-react";
+import { Link2, ArrowRight, Box, Monitor, Plus, UsersRound, X } from "lucide-react";
 
 import { api, formatTime, openBot, openThread, type Bot } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
@@ -8,7 +8,7 @@ import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-se
 import {
   EMPTY_TEAM_MAP_SNAPSHOT,
   buildTeamMapEdges,
-  buildTeamMapSections,
+  
   teamMapBotCount,
   type TeamMapEdge,
   type TeamMapSnapshot,
@@ -21,10 +21,13 @@ import { GroupTree } from "./GroupTree";
 import { Segmented } from "./SettingsPrimitives";
 import { orgTree } from "@/lib/org-tree";
 import { useOrgView } from "@/lib/use-org-view";
+import { buildGroupMapSections, mayDropOnGroup } from "@/lib/group-map";
+import { loadGains, orgErrorText, setBotUnit } from "@/lib/org-api";
+import { GroupContext } from "@/identity/GroupContext";
+import { SettingsDialog } from "./settings/SettingsDialog";
 import { useOpenTreeBot } from "./SidebarGroups";
 import { AgentLinksDialog } from "./agent-links/AgentLinks";
 import { useIdentity } from "@/identity/use-identity";
-import { TeamDialog } from "./TeamDialog";
 import { GeneralContextDialog } from "./GeneralContextDialog";
 import { TeamMemoryDialog } from "./TeamMemoryDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -94,8 +97,8 @@ export function TeamMapPage() {
   const [error, setError] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [contextEditor, setContextEditor] = useState<string | null>(null);
-  const [memoryEditor, setMemoryEditor] = useState<{ section: string; label: string } | null>(null);
-  const [teamEditor, setTeamEditor] = useState<{ section?: string; rename?: boolean } | null>(null);
+  const [groupContext, setGroupContext] = useState<{ id: string; name: string } | null>(null);
+  const [memoryEditor, setMemoryEditor] = useState<{ section: string; unit?: string; label: string } | null>(null);
   const [linksOpen, setLinksOpen] = useState(false);
   const shared = useIdentity().status === "server";
   // With groups there are two readings of the team: the map of departments, and the tree of every group.
@@ -103,23 +106,18 @@ export function TeamMapPage() {
   const [view, setView] = useState<"map" | "groups">("map");
   const asGroups = view === "groups" && !!org?.units.length;
   const openTreeBot = useOpenTreeBot();
-  const [deletingTeam, setDeletingTeam] = useState<string | null>(null);
   const [computersOpen, setComputersOpen] = useState(false);
   const [createComputerRequest, setCreateComputerRequest] = useState(0);
   const [computers, setComputers] = useState<TeamComputer[]>([]);
   const [computerDrop, setComputerDrop] = useState<{ id: string; section: string } | null>(null);
   const clearComputerDrop = useCallback(() => setComputerDrop(null), []);
-  const [pendingMove, setPendingMove] = useState<{ bot: Bot; destination: string; resolve: (moved: boolean) => void } | null>(null);
+  const [pendingMove, setPendingMove] = useState<{ bot: Bot; destination: string; gains: string[]; resolve: (moved: boolean) => void; reject: (cause: unknown) => void } | null>(null);
   const pendingMoveRef = useRef(pendingMove);
   pendingMoveRef.current = pendingMove;
   useEffect(() => () => pendingMoveRef.current?.resolve(false), []);
   // On a Team Cloud the map is the team's: a bot nobody else can use (a person's own, one not shared yet) stays under "Just me".
   const bots = useMemo(() => state.bots.filter((bot) => !bot.hidden && !isPlaceId(bot.id)), [state.bots]);
-  const sections = useMemo(() => {
-    const names = [...new Set([...(state.sections ?? []), ...state.groups.flatMap((group) => group.section ? [group.section] : [])])];
-    const order = (key: string) => key === "" ? -1 : names.includes(key) ? names.indexOf(key) : names.length;
-    return buildTeamMapSections(bots, names).sort((a, b) => order(a.key) - order(b.key));
-  }, [bots, state.sections, state.groups]);
+  const sections = useMemo(() => buildGroupMapSections(bots, org?.units ?? []), [bots, org]);
   const edges = useMemo(() => buildTeamMapEdges(bots, snapshot), [bots, snapshot]);
   const anyComputer = bots.some((bot) => bot.computer === "cloud" && bot.cloudBackend !== "vps") || computers.some((computer) => computer.general);
   const { show: showComputers, loaded: computersChoiceLoaded, choose: setShowComputers } = useShowComputers(anyComputer);
@@ -137,7 +135,10 @@ export function TeamMapPage() {
   useEffect(() => () => window.clearTimeout(sentTimer.current), []);
   // The composer writes, so it offers and counts only the bots this person may talk to; the cards show them all.
   const chatBots = useMemo(() => bots.filter(canChat), [bots]);
-  const composerTeams = useMemo(() => sections.map((section) => ({ key: section.key, name: section.name, count: [...section.chiefs, ...section.members].filter(canChat).length })), [sections]);
+  const composerTeams = useMemo(() => sections.map((section) => {
+    const inside = [...section.chiefs, ...section.members];
+    return { key: section.key, name: section.name, count: inside.filter(canChat).length, botIds: inside.map((bot) => bot.id) };
+  }), [sections]);
 
   // `background`: the 3-second poll, which never wakes a Cloud home that went to sleep.
   const refresh = useCallback(async (background = false) => {
@@ -159,22 +160,25 @@ export function TeamMapPage() {
 
   const moveBot = async (bot: Bot, destination: string) => {
     setError(null);
-    try {
-      const result: { sections: string[]; bots: Bot[] } = await api("/api/sidebar-sections", {
-        method: "POST", body: JSON.stringify({ name: destination, botIds: [bot.id] }),
-      });
-      dispatch({ type: "sections", sections: result.sections });
-      for (const patched of result.bots) dispatch({ type: "botPatched", bot: patched });
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-      throw cause;
-    }
+    const result = await setBotUnit(bot.id, destination || null);
+    if (result.ok) return;
+    const message = orgErrorText(result.refusal);
+    setError(message);
+    throw new Error(message);
   };
 
-  const requestMove = (bot: Bot, destination: string) => new Promise<boolean>((resolve) => {
+  const cardName = (key: string) => sections.find((section) => section.key === key)?.name ?? key;
+  /** A question that could not name what the move brings is not asked, and nothing moves. */
+  const requestMove = async (bot: Bot, destination: string) => {
     pendingMoveRef.current?.resolve(false);
-    setPendingMove({ bot, destination, resolve });
-  });
+    setError(null);
+    const gains = destination ? await loadGains(destination, bot.id) : null;
+    if (gains && !gains.ok) {
+      setError(orgErrorText(gains.refusal));
+      return false;
+    }
+    return new Promise<boolean>((resolve, reject) => setPendingMove({ bot, destination, gains: gains?.data.gains ?? [], resolve, reject }));
+  };
   const cancelMove = useCallback(() => {
     pendingMoveRef.current?.resolve(false);
     setPendingMove(null);
@@ -211,7 +215,6 @@ export function TeamMapPage() {
             <div className="absolute right-0 top-full z-40 mt-2 w-52 max-md:right-3 rounded-xl border border-hairline/60 bg-panel p-1.5 shadow-xl" onClick={(event) => {
               const details = event.currentTarget.closest("details"); details?.querySelector("summary")?.focus(); details?.removeAttribute("open");
             }}>
-              <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] hover:bg-control" onClick={() => setTeamEditor({})}><Users size={14} />{t("team.create")}</button>
               <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] hover:bg-control" onClick={() => { setComputersOpen(true); setCreateComputerRequest((value) => value + 1); }}><Box size={14} />{t("canvas.cloudComputer")}</button>
             </div>
           </details>}
@@ -226,20 +229,18 @@ export function TeamMapPage() {
       {asGroups ? <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3"><div className="max-w-xl">
         <GroupTree nodes={orgTree(org!.units, bots)} label={t("canvas.view.groups")} onOpen={openTreeBot} />
       </div></div> : <>
-      <TeamCanvas sections={sections} edges={edges} canManage={admin === true} onMove={requestMove} taggedBotIds={taggedBotIds} browsingSites={browsingSites} sent={sent} bottomInset={chatBots.length ? 96 : 0}
-        settling={!computersChoiceLoaded || (showComputers && !mapComputers.answered)}
+      <TeamCanvas sections={sections} edges={edges} mayDrop={(bot, key) => mayDropOnGroup(org, admin === true, bot.id, key)} onMove={requestMove} taggedBotIds={taggedBotIds} browsingSites={browsingSites} sent={sent} bottomInset={chatBots.length ? 96 : 0}
+        settling={!org || !computersChoiceLoaded || (showComputers && !mapComputers.answered)}
         connectedBotIds={state.settingsOpen ? edges.flatMap((edge) => edge.sourceBotId === state.selectedId ? [edge.targetBotId] : edge.targetBotId === state.selectedId ? [edge.sourceBotId] : []) : []}
         onComputer={(bot) => openBotSettings(dispatch, "access", { botId: bot.id })}
         computers={showComputers && computersChoiceLoaded ? mapComputers.computers : undefined} computerFrames={mapComputers.frames}
         onOpenComputer={(computer) => computer.kind === "team" ? setComputersOpen(true) : dispatch({ type: "toggleComputer", open: true, botId: computer.id })}
         teamComputers={Object.fromEntries(computers.filter((computer) => computer.general).map((computer) => ["", { name: computer.name, state: computer.state }]))}
         onTeamComputer={() => setComputersOpen(true)}
-        onComputerDrop={(id, section) => { setComputersOpen(true); setComputerDrop({ id, section }); }}
-        onInstructions={setContextEditor}
-        onMemory={(section, label) => setMemoryEditor({ section, label })}
-        onEditTeam={(section, rename) => setTeamEditor({ section, rename })}
-        onDeleteTeam={setDeletingTeam}
-        isEmpty={(key) => ![...state.bots, ...state.groups].some((record) => record.section?.trim() === key)} />
+        onComputerDrop={(id, section) => { if (section) return; setComputersOpen(true); setComputerDrop({ id, section }); }}
+        onInstructions={(key, label) => (key ? (org?.units.some((unit) => unit.id === key && unit.manages) ? () => setGroupContext({ id: key, name: label }) : undefined)
+          : admin === true ? () => setContextEditor(t("teamSettings.general")) : undefined)}
+        onMemory={(key, label) => (admin === true ? () => setMemoryEditor(key ? { section: "", unit: key, label } : { section: "", label: t("teamSettings.general") }) : undefined)} />
       {chatBots.length > 0 && <MapComposer bots={chatBots} teams={composerTeams} onTagged={setTaggedBotIds} onSent={acknowledgeSent} />}
       </>}
       </div>
@@ -251,26 +252,18 @@ export function TeamMapPage() {
         <div className="mt-3 max-h-48 space-y-2 overflow-y-auto">{edges.slice(0, 12).map((edge) => <EdgeRow key={`${edge.sourceBotId}:${edge.targetBotId}`} edge={edge} bots={bots} />)}</div>
       </details>}
       {contextEditor !== null && <GeneralContextDialog label={contextEditor} onClose={() => setContextEditor(null)} />}
-      {teamEditor && <TeamDialog {...teamEditor} onClose={() => setTeamEditor(null)} />}
+      {groupContext && <SettingsDialog title={groupContext.name} onClose={() => setGroupContext(null)}><GroupContext unitId={groupContext.id} /></SettingsDialog>}
       {linksOpen && <AgentLinksDialog onClose={() => setLinksOpen(false)} />}
-      {memoryEditor && <TeamMemoryDialog key={memoryEditor.section} {...memoryEditor} onClose={() => setMemoryEditor(null)} />}
-      <ConfirmDialog open={pendingMove !== null} tone="neutral" title={t("canvas.moveConfirmTitle", { name: pendingMove?.bot.name ?? t("canvas.bot"), team: pendingMove?.destination || t("settings.section.general") })}
-        body={t("canvas.moveConfirmBody")}
-        confirmLabel={t("canvas.moveConfirm") } onCancel={cancelMove} onConfirm={() => {
+      {memoryEditor && <TeamMemoryDialog key={memoryEditor.unit ?? ""} {...memoryEditor} onClose={() => setMemoryEditor(null)} />}
+      <ConfirmDialog open={pendingMove !== null} tone="neutral"
+        title={pendingMove?.destination ? t("org.bots.readTitle", { bot: pendingMove.bot.name, group: cardName(pendingMove.destination) })
+          : t("canvas.moveConfirmTitle", { name: pendingMove?.bot.name ?? t("canvas.bot"), team: t("org.bots.noGroup") })}
+        body={pendingMove?.destination ? <>{t("org.bots.readBody")}{pendingMove.gains.length > 0 && <span className="mt-2 block break-words text-ink">{t("org.bots.gains", { bot: pendingMove.bot.name, resources: pendingMove.gains.join(", ") })}</span>}</> : t("canvas.moveConfirmBody")}
+        confirmLabel={pendingMove?.destination ? t("org.bots.confirm") : t("canvas.moveConfirm")} onCancel={cancelMove} onConfirm={() => {
           const move = pendingMoveRef.current;
           if (!move) return;
           setPendingMove(null);
-          void moveBot(move.bot, move.destination).then(() => move.resolve(true), () => move.resolve(false));
-        }} />
-      <ConfirmDialog open={deletingTeam !== null} title={t("team.deleteTitle", { name: deletingTeam ?? "" })}
-        body={t("team.deleteKeepBotsSimple")}
-        confirmLabel={t("team.delete")} onCancel={() => setDeletingTeam(null)} onConfirm={() => {
-          const name = deletingTeam;
-          setDeletingTeam(null);
-          if (!name) return;
-          void api(`/api/sidebar-sections?section=${encodeURIComponent(name)}`, { method: "DELETE" })
-            .then(({ sections: names }) => dispatch({ type: "sections", sections: names }))
-            .catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)));
+          void moveBot(move.bot, move.destination).then(() => move.resolve(true), move.reject);
         }} />
     </main>
   );

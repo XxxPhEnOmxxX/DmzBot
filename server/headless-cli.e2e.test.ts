@@ -137,7 +137,7 @@ rooms:
     // nor pick bots by group: it does not see groups
     const picked = await cli(["bots", "delete", "--team", "Launch Room", "--dry-run"]);
     expect(picked.code, picked.stderr).toBe(2);
-    expect(picked.stderr).toContain("name the bots, or use --all");
+    expect(picked.stderr).toContain("name the bots by name or id");
 
     // Scripted: the Chief hands the site to both visitors and writes the report once both reported; each saves a screenshot.
     writeFileSync(join(session.info.dataDir, "room-plan.json"), JSON.stringify({

@@ -33,7 +33,7 @@ async function teamGroups(client: HeadlessClient, ctx: Pick<VerbContext, "flags"
   try {
     return (await client.json<{ units?: Group[] }>("/api/org")).units ?? [];
   } catch (error) {
-    if ((error as { status?: unknown }).status === 403) throw usageError("this sign-in does not see groups, so it cannot pick bots by --team", "name the bots, or use --all");
+    if ((error as { status?: unknown }).status === 403) throw usageError("this sign-in does not see groups, so it cannot pick bots by --team", "name the bots by name or id (dmzbot status lists them), or use --all; a person picks by group in the web app, and `bots pause` and `bots resume` take --team with --as EMAIL inside the server container");
     throw error;
   }
 }

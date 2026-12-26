@@ -23,8 +23,8 @@ const DEFER = { [DEFER_TOOLS_ENV]: "1" };
 
 /** Bytes Claude Code sends up front for the agents server when the budget was last set; each may move at most 2%. */
 const UP_FRONT_BASELINE: Record<string, { whole: number; deferred: number }> = {
-  default: { whole: 4523, deferred: 1434 },
-  specialist: { whole: 1934, deferred: 1262 },
+  default: { whole: 4042, deferred: 1434 },
+  specialist: { whole: 1478, deferred: 1262 },
   fullest: { whole: 4523, deferred: 1731 },
 };
 
