@@ -72,7 +72,7 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   "reply-habits": 2461,
   "tool-bridge": 593,
   "sign-in": 2552,
-  "chief-of-staff": 4856,
+  "chief-of-staff": 4503,
   // +290 on purpose: how to do one kind of task (format, required fields, corrections) goes in that task's skill, not MEMORY.md.
   "memory-rules": 2338,
   "setup": 2396,
