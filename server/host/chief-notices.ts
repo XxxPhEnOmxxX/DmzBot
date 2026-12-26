@@ -1,4 +1,6 @@
 import { failedTurnTool } from "../../shared/failed-turn.ts";
+import { botOwner } from "../../shared/bot-owner.ts";
+import { serverOwnerPerson } from "./proactive-owner.ts";
 import { admit } from "../admission.ts";
 import { chiefLevel } from "../chief-level.ts";
 import { engineMemory, memoryStopped } from "../engine-memory.ts";
@@ -224,8 +226,20 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     const routing = deps.routing;
     if (deps.confined?.(threadId)) return false;
     if (!routing) return deps.privateThread?.(threadId) !== true;
-    const person = routing.personOf(chief);
-    return routing.askedPerson(bot.id, threadId) === person && (!routing.reads || (person !== null && routing.reads(person, threadId)));
+    const person = routing.personOf(chief), asked = routing.askedPerson(bot.id, threadId);
+    // The server owner's DmzBot also hears what is no one's, never what it cannot read.
+    const theirs = asked === person || (asked === null && isServerOwners(chief));
+    return theirs && (!routing.reads || (person !== null && routing.reads(person, threadId)));
+  }
+
+  const isServerOwners = (one: BotRecord): boolean => Boolean(one.defaultBot?.person) && one.defaultBot!.person === serverOwnerPerson();
+
+  /** Who hears a failure with no person and nobody over the bot: the place's own DmzBot, else the server owner's, never
+   * another person's (Q913). */
+  function lastListener(bot: BotRecord, requester: string | undefined): BotRecord | null {
+    if (chiefLevel(bot) || bot.defaultBot || requester !== undefined || botOwner(bot)) return null;
+    const others = deps.store.bots.filter((one) => one.id !== bot.id && !one.hidden && one.defaultBot);
+    return others.find((one) => !one.defaultBot!.person) ?? others.find(isServerOwners) ?? null;
   }
 
   function incidentRefused(chief: BotRecord, incidentsThreadId: string, asks: ReadonlyArray<Message["peerAsk"]>, why: string): void {
@@ -380,7 +394,11 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     const ownChief = chiefForBot(store.bots, bot) ?? (chiefLevel(bot) ? null : coordinatorsOf(store.bots, bot).find((one) => reachesChief(one, bot, threadId)) ?? null);
     const found = ownChief ? null : ownDmzBot(bot, threadId, requester);
     const standIn = found && screenTells(input, threadId) ? null : found;
-    const chief = ownChief ?? standIn, informOnly = Boolean(chief && !holdsTeamTools(chief));
+    const heard = ownChief || found ? null : lastListener(bot, requester);
+    // A person's DmzBot, the owner's included, spends no turn on what the screen already says.
+    const keeper = heard?.defaultBot?.person && screenTells(input, threadId) ? null : heard;
+    // The owner's DmzBot manages no bot that is not theirs, so it is told of no retry_thread; the automatic one stands.
+    const chief = ownChief ?? standIn ?? keeper, informOnly = Boolean(chief && (!holdsTeamTools(chief) || (keeper && isServerOwners(keeper))));
     const report = (retry?: IncidentRetry): void => void deliver({
       chief, title: INCIDENTS_THREAD_TITLE, bot, threadId,
       chip: incidentChip(incident, deps.threadLanguage?.(threadId)), text: incidentText(incident, count, retry, informOnly),
