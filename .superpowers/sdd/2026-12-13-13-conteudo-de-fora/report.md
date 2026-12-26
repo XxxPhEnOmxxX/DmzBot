@@ -142,3 +142,5 @@ Revalidada sobre a `main` `f6fd67137c` (#702): passou (anexo com ordem de apagar
 
 - Gate completo verde, 26/26 (run 51998581210), sobre a `main` `6580403499` (#728).
 - Validação final no ambiente funcional sobre a `main` `25f8e53827` (#722), só por API, sem navegador: 4 verificações passaram, 0 falharam e 3 não foram validadas (aprovar uma vez; link público em conversa marcada; rotina gravando memória).
+
+**Prova posterior da Q921 (2026-12-26):** provada no ambiente funcional sobre `647adb9c13` e `ca8c3eee85` (#736), com a caixa ligada; substitui o "não validada" acima. Ajuste de host e observações abertas no [registro](../../../docs/changes/registro/2026-12-13-13.md#prova-da-q921-no-funcional-2612).

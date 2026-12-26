@@ -32,5 +32,6 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-conteudo-de-fora.
 | F9, fechamento | documentos, testes, capturas e [relatório](report.md) feitos; prova no funcional feita em 2026-12-26 (6 de 6) | | 2026-12-25 |
 | Q921: login salvo sem cartão em Auto e Acesso total | na `main`; sem prova no funcional | #700 | 2026-12-26 |
 | Correção da Q921: sem login salvo não há cartão de aprovação; o cartão do `fill_login` diz o site e o login | na branch `dev/2026-12-26-login-salvo-sem-candidato`; testes focados, sem e2e de navegador e sem prova no funcional | | 2026-12-26 |
+| Q921 e a correção dela: prova no funcional | provada em 2026-12-26 sobre `647adb9c13` e `ca8c3eee85` (#736), com ajuste de AppArmor só no serviço de teste; sem gate completo depois do #736 | #736 | 2026-12-26 |
 | Correção: bot com MCP próprio volta a ter o motor adiantado | na `main` | #643 | 2026-12-25 |
 | Correção: em conversa marcada, a revisão de habilidades vira cartão | na `main` | #650 | 2026-12-26 |
