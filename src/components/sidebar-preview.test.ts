@@ -104,9 +104,9 @@ describe("sidebar previews", () => {
 
   it("says a helper's intro card by its first line in the reader's language instead of its stored English title", () => {
     const intro = message({ kind: "options", helperIntro: true, card: { title: "Hi! I'm Ada, your Chief of Staff.", options: [] } } as unknown as Partial<Message>);
-    expect(botPreview({ ...bot, chiefOfStaff: true } as Bot, [intro], [], false)).toBe("Hey! I'm Ada. I'm new here.");
+    expect(botPreview({ ...bot, defaultBot: {} } as Bot, [intro], [], false)).toBe("Hey! I'm Ada. I'm new here.");
     expect(botPreview(bot, [intro], [], false)).toBe("Hi! I'm Ada, your helper for everything here.");
-    expect(botPreview({ ...bot, chiefOfStaff: true } as Bot, [intro], [], true), "Advanced mode's one-bubble intro").toBe("Hi, I'm Ada, your helper for everything here.");
+    expect(botPreview({ ...bot, defaultBot: { person: "ben@acme.test" } } as Bot, [intro], [], true), "Advanced mode's one-bubble intro").toBe("Hi, I'm Ada, your helper for everything here.");
   });
 
   it("quotes the bot in a Simple group chat too", () => {
