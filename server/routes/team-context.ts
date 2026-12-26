@@ -2,7 +2,7 @@
 // group by id, in place of `section`.
 import { z } from "zod";
 
-import { SECTION_CONTEXT_MAX_BYTES, readGeneralContext, sectionContextLabel, writeGeneralContext } from "../section-context.ts";
+import { SECTION_CONTEXT_MAX_BYTES, readGeneralContext, writeGeneralContext } from "../section-context.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { TEAM_MEMORY_KINDS, TeamMemory, TeamMemoryConflict, type TeamMemoryKind, type TeamScope } from "../team-memory.ts";
 import { unitName } from "../unit-access.ts";
@@ -26,7 +26,7 @@ const memoryOf = (query: URLSearchParams): { scope: TeamScope | undefined; secti
   }
   const section = query.get("section");
   if (section === null) return null;
-  return { scope: section.trim() ? undefined : "", section: "", label: sectionContextLabel("") };
+  return { scope: section.trim() ? undefined : "", section: "", label: "General" };
 };
 
 export function createTeamContextRoutes(deps: TeamContextRouteDeps): RouteHandler {

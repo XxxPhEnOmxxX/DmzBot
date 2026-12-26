@@ -43,8 +43,8 @@ function DefaultGroupRow({ memberIds, draw, onOpened }: { memberIds: readonly st
 }
 
 /** "Everyone" before anyone opened it: once there are team bots. It seats only the bots everyone sees (server/default-groups.ts). */
-export function TeamHubDefaultRow({ bots, sections, draw, onOpened }: { bots: Bot[]; sections?: string[]; draw: DefaultGroupRowDraw; onOpened?: () => void }) {
+export function TeamHubDefaultRow({ bots, draw, onOpened }: { bots: Bot[]; draw: DefaultGroupRowDraw; onOpened?: () => void }) {
   const teamBots = bots.filter((b) => !b.hidden && !b.defaultBot);
-  if (teamBots.length === 0 || ((sections?.length ?? 0) === 0 && teamBots.length < 2)) return null;
+  if (teamBots.length < 2) return null;
   return <DefaultGroupRow memberIds={teamBots.filter((bot) => (bot.visibility ?? "everyone") === "everyone").map((bot) => bot.id)} draw={draw} onOpened={onOpened} />;
 }
