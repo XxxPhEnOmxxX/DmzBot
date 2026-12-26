@@ -26,12 +26,12 @@ export interface BotAccessFields {
   /** Team Cloud only, on everyone's copy: only the people added, whoever looks after the bot and the admins see it, so
    * its shared chats reach no further. */
   onlyPeopleAdded?: true;
-  /** Team Cloud only, on everyone's copy: the people of the bot's department see it and its shared chats, though its
+  /** Team Cloud only, on everyone's copy: the people of the bot's group see it and its shared chats, though its
    * own sharing names nobody (server/department-access.ts). */
-  departmentShared?: true;
-  /** Team Cloud only, on everyone's copy: besides the bot's department, individual people outside that department were
+  unitShared?: true;
+  /** Team Cloud only, on everyone's copy: besides the bot's group, individual people outside that group were
    * also added to the bot. */
-  departmentPlusPeople?: true;
+  unitPlusPeople?: true;
   /** Server mode only: the person this copy was sent to manages the bot and does not read its conversations: they may
    * configure it, not open a conversation with it. */
   settingsOnly?: true;

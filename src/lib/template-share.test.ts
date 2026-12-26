@@ -15,7 +15,7 @@ const inFolder = (file: File, path: string) => Object.defineProperty(file, "webk
 describe("a template's words", () => {
   it("counts only what it has, and bots only for a department", () => {
     expect(countsLine({ scope: "bot", counts: { bots: 1, skills: 0, routines: 1, apps: 2 } })).toBe("1 routine (paused) · 2 apps");
-    expect(countsLine({ scope: "department", counts: { bots: 1, skills: 1, routines: 0, apps: 0 } })).toBe("1 bot · 1 skill");
+    expect(countsLine({ scope: "team", counts: { bots: 1, skills: 1, routines: 0, apps: 0 } })).toBe("1 bot · 1 skill");
     expect(addedLine({ appsToConnect: 0 })).toBe("Added");
     expect(addedLine({ appsToConnect: 3 })).toBe("Added · 3 apps to connect");
   });
@@ -55,7 +55,7 @@ describe("a folder chosen in a browser", () => {
 describe("a gallery team's details", () => {
   it("reads a shared department with its lead, skills, paused routines and apps", () => {
     const details = templateDetailsOf(fixture("full-team.v2.json"));
-    expect(details).toMatchObject({ scope: "department", name: "Sales desk" });
+    expect(details).toMatchObject({ scope: "team", name: "Sales desk" });
     expect(details.bots.some((bot) => bot.lead)).toBe(true);
     expect(details.bots.map((bot) => bot.name)).toContain("Scout");
   });
@@ -74,7 +74,7 @@ describe("an older team file of the catalog", () => {
   it("is read by Import as the server reads a folder, brief and leader included", () => {
     const pkg = fixture("full-team.v2.json");
     const read = readShareFolder(olderTeamSource(pkg).files);
-    expect(read).toMatchObject({ kind: "package", scope: "department" });
+    expect(read).toMatchObject({ kind: "package", scope: "team" });
     expect(read.kind === "package" && read.document.package.team?.brief).toBeTruthy();
     const manifest = { format: "dmzbot.team", version: 2, team: { name: "Sales crew", members: [{ key: "a", name: "Lead finder", appearance: { color: "cyan" } }] } };
     expect(readShareFolder(olderTeamSource(manifest).files)).toMatchObject({ kind: "manifest" });

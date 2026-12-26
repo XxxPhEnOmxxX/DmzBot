@@ -39,7 +39,7 @@ export function ShareBotDialog({ bot, teamName, onClose, onChanged, headerMenu }
   // Security: a group's people see every bot of the group, so for a bot shared that way the narrowest choice is the
   // group, never "only people added".
   useGroupNames([bot]);
-  const group = !bot.defaultBot?.person && bot.departmentShared ? groupNameOf(bot) : undefined;
+  const group = !bot.defaultBot?.person && bot.unitShared ? groupNameOf(bot) : undefined;
 
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -128,7 +128,7 @@ export function ShareBotDialog({ bot, teamName, onClose, onChanged, headerMenu }
               <GeneralAccess access={access} teamName={teamName} group={group} disabled={busy}
                 onChange={(everyone) => void apply({ everyone, people: access.people }, everyone !== "none"
                   ? t("botAccess.toast.everyoneUse", { team: teamName })
-                  : group ? t("botAccess.toast.department", { department: group }) : t("botAccess.toast.onlyAdded"))} />
+                  : group ? t("botAccess.toast.unit", { unit: group }) : t("botAccess.toast.onlyAdded"))} />
             </>}
             {error && <p role="alert" className="mt-3 text-[13px] text-danger">{error}</p>}
           </div>
@@ -187,10 +187,10 @@ function GeneralAccess({ access, teamName, group, disabled, onChange }: {
   const hint = access.everyone === "view" ? t("botAccess.everyoneHint.view", { team: teamName })
     : access.everyone === "chat" ? t("botAccess.everyoneHint.chat", { team: teamName })
       : access.everyone === "edit" ? t("botAccess.everyoneHint.edit", { team: teamName })
-        : group ? t("botAccess.departmentHint", { department: group }) : t("botAccess.onlyAddedHint");
-  const only = group ? t("newBot.audience.department", { department: group }) : t("botAccess.onlyAdded"), all = t("botAccess.everyoneUse", { team: teamName });
+        : group ? t("botAccess.unitHint", { unit: group }) : t("botAccess.onlyAddedHint");
+  const only = group ? t("newBot.audience.unit", { unit: group }) : t("botAccess.onlyAdded"), all = t("botAccess.everyoneUse", { team: teamName });
   return (
-    <div className="flex items-center gap-3" data-share-general={access.everyone} data-share-department={group}>
+    <div className="flex items-center gap-3" data-share-general={access.everyone} data-share-unit={group}>
       <span aria-hidden="true" className={cn("inline-flex size-8 shrink-0 items-center justify-center rounded-full", everyone ? "bg-accent/15 text-accent" : "bg-ink/[0.08] text-ink-secondary")}>
         {everyone || group ? <Users size={16} /> : <Lock size={16} />}
       </span>

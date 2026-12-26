@@ -59,7 +59,7 @@ type Coordination = {
   params(match: RegExpExecArray): Record<string, string | number>;
 };
 
-/** Each meaning in both wordings a server of any version sends: section and teams, or department and departments. */
+/** Each meaning in both wordings a server of any version sends: section and teams, or group and groups. */
 const COORDINATION: readonly Coordination[] = [
   { line: /^Can talk to all (\d+) other bots\.$/, key: () => "botOverview.line.talksToAll", params: ([, count]) => ({ count: Number(count) }) },
   { line: /^Works with its group, the groups below it and other groups' coordinators\.$/, key: () => "botOverview.line.groupCrosses", params: () => ({}) },

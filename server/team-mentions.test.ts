@@ -7,7 +7,7 @@ describe("team mention routing helpers", () => {
     { key: "person:mira", name: "Mira Chen" },
     { key: "person:leo", name: "Leo Park" },
   ]);
-  const departmentMembers = {
+  const mentionableUnits = {
     Sales: [{ email: "mira@acme.test" }],
     Legal: [{ email: "leo@acme.test" }],
   };
@@ -19,7 +19,7 @@ describe("team mention routing helpers", () => {
       allBotNames: ["Closer"],
       explicitRoomRespondersCount: 0,
       people,
-      departmentMembers,
+      mentionableUnits,
     })).toBe(true);
   });
 
@@ -30,7 +30,7 @@ describe("team mention routing helpers", () => {
       allBotNames: ["Closer"],
       explicitRoomRespondersCount: 1,
       people,
-      departmentMembers,
+      mentionableUnits,
     })).toBe(false);
     expect(isPeopleOnlyGroupMention({
       text: "@Mira @OtherBot please check this",
@@ -38,7 +38,7 @@ describe("team mention routing helpers", () => {
       allBotNames: ["Closer", "OtherBot"],
       explicitRoomRespondersCount: 0,
       people,
-      departmentMembers,
+      mentionableUnits,
     })).toBe(false);
     expect(isPeopleOnlyGroupMention({
       text: "@everyone @Mira heads up",
@@ -46,7 +46,7 @@ describe("team mention routing helpers", () => {
       allBotNames: ["Closer"],
       explicitRoomRespondersCount: 0,
       people,
-      departmentMembers,
+      mentionableUnits,
     })).toBe(false);
   });
 
@@ -59,7 +59,7 @@ describe("team mention routing helpers", () => {
       allBots: members,
       explicitRoomResponders: () => 0,
       people,
-      departmentMembers,
+      mentionableUnits,
     })).toBe(false);
     expect(isPeopleOnlyGroupSend({
       text: "@Mira FYI\n\n@Leo please review",
@@ -68,7 +68,7 @@ describe("team mention routing helpers", () => {
       allBots: members,
       explicitRoomResponders: () => 0,
       people,
-      departmentMembers,
+      mentionableUnits,
     })).toBe(true);
   });
 
@@ -79,7 +79,7 @@ describe("team mention routing helpers", () => {
       allBotNames: ["Closer"],
       explicitRoomRespondersCount: 0,
       people,
-      departmentMembers,
+      mentionableUnits,
     })).toBe(true);
   });
 
@@ -88,27 +88,27 @@ describe("team mention routing helpers", () => {
     const other = { id: "b2", name: "Helper" };
     expect(isPeopleOnlyBotMention({
       bot, isPrivateThread: false, text: "@Mira did you already send the deck?",
-      allBots: [bot, other], allBotNames: ["Closer", "Helper"], people, departmentMembers,
+      allBots: [bot, other], allBotNames: ["Closer", "Helper"], people, mentionableUnits,
     })).toBe(true);
     expect(isPeopleOnlyBotMention({
       bot, isPrivateThread: true, text: "@Mira did you already send the deck?",
-      allBots: [bot, other], allBotNames: ["Closer", "Helper"], people, departmentMembers,
+      allBots: [bot, other], allBotNames: ["Closer", "Helper"], people, mentionableUnits,
     })).toBe(false);
     expect(isPeopleOnlyBotMention({
       bot, isPrivateThread: false, text: "@Closer @Mira please summarize this",
-      allBots: [bot, other], allBotNames: ["Closer", "Helper"], people, departmentMembers,
+      allBots: [bot, other], allBotNames: ["Closer", "Helper"], people, mentionableUnits,
     })).toBe(false);
     expect(isPeopleOnlyBotMention({
       bot, isPrivateThread: false, text: "@Mira @Helper please review",
-      allBots: [bot, other], allBotNames: ["Closer", "Helper"], people, departmentMembers,
+      allBots: [bot, other], allBotNames: ["Closer", "Helper"], people, mentionableUnits,
     })).toBe(false);
     expect(isPeopleOnlyBotMention({
       bot, isPrivateThread: false, text: "@Sales @Helper check numbers",
-      allBots: [bot, other], allBotNames: ["Closer", "Helper"], people, departmentMembers,
+      allBots: [bot, other], allBotNames: ["Closer", "Helper"], people, mentionableUnits,
     })).toBe(false);
     expect(isPeopleOnlyBotMention({
       bot, isPrivateThread: false, text: "@Mira heads up", mentions: ["b2"],
-      allBots: [bot, other], allBotNames: ["Closer", "Helper"], people, departmentMembers,
+      allBots: [bot, other], allBotNames: ["Closer", "Helper"], people, mentionableUnits,
     })).toBe(false);
   });
 

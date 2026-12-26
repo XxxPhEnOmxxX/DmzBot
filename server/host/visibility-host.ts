@@ -31,7 +31,7 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
     return { kind: "member", ...email, person: personKey(auth.session), ...(auth.session.token ? { script: true as const } : { org: true as const }), ...(may(auth, "bots.manage") ? { manages: true as const } : {}) };
   }
 
-  const department = { audience: botAudience, level: unitLevel, shares: unitShares, extraPeople: unitHasExtraPeople };
+  const unitRule = { audience: botAudience, level: unitLevel, shares: unitShares, extraPeople: unitHasExtraPeople };
   const threadOwners = new Map<string, ThreadOwner | null>();
   const visibleSets = new Map<string, VisibleSet>();
   function threadOwner(threadId: string): ThreadOwner | undefined {
@@ -51,7 +51,7 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
     const key = viewer.kind === "all" ? (viewer.email === undefined ? "*" : `admin:${address}`) : `member:${viewer.person ?? ""}:${viewer.org ? "org:" : ""}${viewer.manages ? "manages:" : ""}${address}`;
     let set = visibleSets.get(key);
     if (!set) {
-      set = new VisibleSet(store.bots, store.groups, viewer, threadOwner, deps.audiencesFor(viewer), department);
+      set = new VisibleSet(store.bots, store.groups, viewer, threadOwner, deps.audiencesFor(viewer), unitRule);
       if (visibleSets.size >= 1_000) visibleSets.clear();
       visibleSets.set(key, set);
     }

@@ -50,8 +50,6 @@ export interface BoardItem {
   forBotId?: string;
   /** A person's piece: no bot takes it, and it shows as theirs until they settle it. `key` is their person key. */
   forPerson?: { key: string; name: string };
-  /** Only a bot filed in this department may take it; it waits while the room has none free. */
-  forDepartment?: string;
   /** Set while `working` or `needs_person`. */
   holder?: BoardItemHolder;
   /** Times a bot took it since it was made or last reopened. */

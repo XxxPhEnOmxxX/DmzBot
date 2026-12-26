@@ -61,7 +61,7 @@ function planProblem(error: z.ZodError): string {
   const keys = issue.code === "unrecognized_keys" ? takenKeys(issue.path)
     : issue.code === "invalid_union" || issue.code === "invalid_type" ? takenKeys(issue.path) ?? takenKeys(issue.path.slice(0, -1)) : undefined;
   const gone = issue.code === "unrecognized_keys" && issue.keys.includes("chiefOfStaff")
-    ? " A bot is no longer made Chief: a group's coordinator is set in Groups (set_coordinator in group_setup)." : "";
+    ? " A bot is no longer made a lead: a group's coordinator is set in Groups (set_coordinator in group_setup)." : "";
   return `${where}${issue.message}${keys ? `. It takes ${keys}.` : ""}${gone}`;
 }
 

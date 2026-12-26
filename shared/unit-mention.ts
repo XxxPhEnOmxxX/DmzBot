@@ -8,34 +8,34 @@ export type GroupOf<T> = (member: T) => string | null | undefined;
 
 /** Each group with a visible member, in member order. A tag with the name of a member is no tag: that name is the
  * member's. */
-export function taggableDepartments<T extends Member>(members: readonly T[], groupOf?: GroupOf<T>): Array<{ name: string; members: T[] }> {
+export function taggableUnits<T extends Member>(members: readonly T[], groupOf?: GroupOf<T>): Array<{ name: string; members: T[] }> {
   const visible = members.filter((member) => !member.hidden && member.name.trim());
   const taken = new Set(visible.map((member) => member.name.trim().toLowerCase()));
-  const departments = new Map<string, { name: string; members: T[] }>();
+  const byName = new Map<string, { name: string; members: T[] }>();
   for (const member of visible) {
     const name = groupOf?.(member)?.trim();
     if (!name || taken.has(name.toLowerCase())) continue;
-    const department = departments.get(name.toLowerCase()) ?? { name, members: [] };
-    department.members.push(member);
-    departments.set(name.toLowerCase(), department);
+    const unit = byName.get(name.toLowerCase()) ?? { name, members: [] };
+    unit.members.push(member);
+    byName.set(name.toLowerCase(), unit);
   }
-  return [...departments.values()];
+  return [...byName.values()];
 }
 
-/** The named departments @-tagged in `text`, once each in canonical casing. A bot with the exact same name (or a longer
- * matching name like "@Sales Lead") wins over the department tag. */
-export function mentionedDepartmentNames(
+/** The named groups @-tagged in `text`, once each in canonical casing. A bot with the exact same name (or a longer
+ * matching name like "@Sales Lead") wins over the group tag. */
+export function mentionedUnitNames(
   text: string,
-  departmentNames: readonly string[],
+  unitNames: readonly string[],
   botNames: readonly string[] = [],
 ): string[] {
   const taken = new Set(botNames.map((name) => name.trim().toLowerCase()).filter(Boolean));
-  const cleanDepartments = [...new Set(departmentNames.map((name) => name.trim()).filter(Boolean))]
+  const cleanUnits = [...new Set(unitNames.map((name) => name.trim()).filter(Boolean))]
     .filter((name) => !taken.has(name.toLowerCase()));
-  if (!cleanDepartments.length) return [];
+  if (!cleanUnits.length) return [];
   const candidates = [
-    ...cleanDepartments.map((name) => ({ name, department: name as string | null })),
-    ...botNames.map((name) => name.trim()).filter(Boolean).map((name) => ({ name, department: null as string | null })),
+    ...cleanUnits.map((name) => ({ name, unit: name as string | null })),
+    ...botNames.map((name) => name.trim()).filter(Boolean).map((name) => ({ name, unit: null as string | null })),
   ].sort((a, b) => b.name.length - a.name.length);
   const tagged: string[] = [];
   for (let at = text.indexOf("@"); at !== -1; at = text.indexOf("@", at + 1)) {
@@ -43,18 +43,18 @@ export function mentionedDepartmentNames(
     const rest = text.slice(at + 1);
     const hit = candidates.find(({ name }) => rest.slice(0, name.length).toLowerCase() === name.toLowerCase()
       && !isMentionNameContinuation(rest.slice(name.length)));
-    if (hit?.department && !tagged.includes(hit.department)) tagged.push(hit.department);
+    if (hit?.unit && !tagged.includes(hit.unit)) tagged.push(hit.unit);
   }
   return tagged;
 }
 
-/** The members of each department the line @-tags, once each. The longest known name wins, so "@Design Lead" is the
- * bot of that name and not the Design department. */
-export function departmentMentions<T extends Member>(text: string, members: readonly T[], groupOf?: GroupOf<T>): T[] {
-  const departments = taggableDepartments(members, groupOf);
-  if (!departments.length) return [];
+/** The members of each group the line @-tags, once each. The longest known name wins, so "@Design Lead" is the
+ * bot of that name and not the Design group. */
+export function unitMentions<T extends Member>(text: string, members: readonly T[], groupOf?: GroupOf<T>): T[] {
+  const units = taggableUnits(members, groupOf);
+  if (!units.length) return [];
   const names = [
-    ...departments.map((department) => ({ name: department.name, members: department.members })),
+    ...units.map((unit) => ({ name: unit.name, members: unit.members })),
     ...members.filter((member) => !member.hidden && member.name.trim()).map((member) => ({ name: member.name, members: [] as T[] })),
   ].sort((a, b) => b.name.length - a.name.length);
   const tagged: T[] = [];

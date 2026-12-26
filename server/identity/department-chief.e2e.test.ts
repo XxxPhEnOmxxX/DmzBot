@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
 type Bot = { id: string };
-type Room = { id: string; chiefAbsent: { botId: string; name: string } | null };
+type Room = { id: string; coordinatorAbsent: { botId: string; name: string } | null };
 
 let server: IdentityServer;
 let owner: string, ana: string, caio: string;
@@ -42,7 +42,7 @@ async function room(cookie: string, name: string, members: Bot[], section: strin
   expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
   return made.body.group as Room;
 }
-const absent = async (cookie: string, id: string) => (await state(cookie)).groups.find((one) => one.id === id)?.chiefAbsent;
+const absent = async (cookie: string, id: string) => (await state(cookie)).groups.find((one) => one.id === id)?.coordinatorAbsent;
 
 describe("a group's room", () => {
   it("offers the group's coordinator, and tells nobody who cannot see that bot", async () => {
@@ -58,7 +58,7 @@ describe("a group's room", () => {
     const stream = server.stream(caio);
     expect((await server.answer("PATCH", `/api/groups/${hall.id}`, owner, {}, { name: "Ops floor" })).status).toBe(200);
     const frame = await stream.waitFor((one) => (one.data.group as { name?: string } | undefined)?.name === "Ops floor");
-    expect((frame.data.group as Room).chiefAbsent).toBeNull();
+    expect((frame.data.group as Room).coordinatorAbsent).toBeNull();
     stream.close();
     // Whoever manages bots sees every bot, the coordinator too.
     expect(await absent(owner, hall.id)).toEqual({ botId: chief.id, name: "Lead" });

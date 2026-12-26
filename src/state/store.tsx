@@ -171,7 +171,7 @@ export interface Message extends Pick<import("../../shared/wire").WireMessage, "
 
 export type GroupDefaultResponder = import("../../shared/wire").GroupDefaultResponder;
 
-export interface Group extends Pick<WireGroup, "memberContext" | "createdByMe" | "queue" | "chiefAbsent" | "farMembers" | "turnsPerMember" | "defaultKind"> {
+export interface Group extends Pick<WireGroup, "memberContext" | "createdByMe" | "queue" | "coordinatorAbsent" | "farMembers" | "turnsPerMember" | "defaultKind"> {
   usage?: GroupThreadUsage | null;
   id: string;
   threadId: string;
@@ -284,7 +284,7 @@ export interface TaskUsage {
   context?: { tokens: number; window?: number };
 }
 
-export interface Bot extends DefaultBotFields, Pick<WireBot, "avatarId" | "lastImageCrop" | "mascotFaceColor" | "mascotBodyColor" | "mascotMaterial" | "access" | "yourAccess" | "yourManage" | "onlyPeopleAdded" | "departmentShared" | "departmentPlusPeople" | "settingsOnly" | "voicePlaybackRate" | "liveOverride" | "newThreadModel"> {
+export interface Bot extends DefaultBotFields, Pick<WireBot, "avatarId" | "lastImageCrop" | "mascotFaceColor" | "mascotBodyColor" | "mascotMaterial" | "access" | "yourAccess" | "yourManage" | "onlyPeopleAdded" | "unitShared" | "unitPlusPeople" | "settingsOnly" | "voicePlaybackRate" | "liveOverride" | "newThreadModel"> {
   /** The group the bot is in, on the copy of a signed-in person who sees it (server/bot-visibility.ts). Not part of the shared wire bot. */
   unitId?: string;
   /** The coordinators over its group, nearest first; this person's copy only. */
@@ -1109,7 +1109,7 @@ function reduceApp(state: AppState, action: Action): AppState {
       if ((switchedThread || (before.awaitingThreadSnapshot && action.bot.threadId === before.threadId)) &&
           Array.isArray(action.bot.messages)) {
         // The slim deletion broadcast can beat the full snapshot; later duplicate snapshots must not overwrite newer messages.
-        return reducer(switching, { type: "taskSwitched", bot: { ...before, ...action.bot, computer: action.bot.computer, section: action.bot.section, capabilityProfile: action.bot.capabilityProfile, toolsOn: action.bot.toolsOn, toolsOff: action.bot.toolsOff, toolScope: action.bot.toolScope, messages: action.bot.messages, browserProfile: action.bot.browserProfile, vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded, departmentShared: action.bot.departmentShared, departmentPlusPeople: action.bot.departmentPlusPeople, settingsOnly: action.bot.settingsOnly, yourManage: action.bot.yourManage, unitId: action.bot.unitId, leadIds: action.bot.leadIds, liveVoice: action.bot.liveVoice, newThreadModel: action.bot.newThreadModel } });
+        return reducer(switching, { type: "taskSwitched", bot: { ...before, ...action.bot, computer: action.bot.computer, section: action.bot.section, capabilityProfile: action.bot.capabilityProfile, toolsOn: action.bot.toolsOn, toolsOff: action.bot.toolsOff, toolScope: action.bot.toolScope, messages: action.bot.messages, browserProfile: action.bot.browserProfile, vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded, unitShared: action.bot.unitShared, unitPlusPeople: action.bot.unitPlusPeople, settingsOnly: action.bot.settingsOnly, yourManage: action.bot.yourManage, unitId: action.bot.unitId, leadIds: action.bot.leadIds, liveVoice: action.bot.liveVoice, newThreadModel: action.bot.newThreadModel } });
       }
       const patched = updateBot(switching, action.bot.id, (b) => ({
         ...b,
@@ -1122,7 +1122,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         computer: action.bot.computer,
         capabilityProfile: action.bot.capabilityProfile, toolsOn: action.bot.toolsOn, toolsOff: action.bot.toolsOff, toolScope: action.bot.toolScope,
         section: action.bot.section,
-        vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded, departmentShared: action.bot.departmentShared, departmentPlusPeople: action.bot.departmentPlusPeople, settingsOnly: action.bot.settingsOnly, yourManage: action.bot.yourManage, unitId: action.bot.unitId, leadIds: action.bot.leadIds, liveVoice: action.bot.liveVoice, liveOverride: action.bot.liveOverride, newThreadModel: action.bot.newThreadModel,
+        vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded, unitShared: action.bot.unitShared, unitPlusPeople: action.bot.unitPlusPeople, settingsOnly: action.bot.settingsOnly, yourManage: action.bot.yourManage, unitId: action.bot.unitId, leadIds: action.bot.leadIds, liveVoice: action.bot.liveVoice, liveOverride: action.bot.liveOverride, newThreadModel: action.bot.newThreadModel,
         tasks: action.bot.tasks ? mergeTaskStamps(b.tasks, action.bot.tasks) : b.tasks,
         // Old approvals must never be sent to the replacement thread while its transcript loads.
         messages: switchedThread ? [] : b.messages,

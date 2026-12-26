@@ -97,7 +97,7 @@ describe("the shelf card", () => {
 describe("the preview and the provenance line", () => {
   it("previews an organization team with its bots, skills and paused routines, and a skills-only package without bots", () => {
     const preview = orgPackagePreview(parsePackageDocument({ ...fixture("full-team.v2.json") }));
-    expect(preview).toMatchObject({ scope: "department", name: "Sales desk", bots: expect.arrayContaining([expect.objectContaining({ name: "Scout", title: "Prospect researcher" })]) });
+    expect(preview).toMatchObject({ scope: "team", name: "Sales desk", bots: expect.arrayContaining([expect.objectContaining({ name: "Scout", title: "Prospect researcher" })]) });
     const shown = text(renderToStaticMarkup(createElement(TemplateDetailsBody, { details: preview })));
     expect(shown).toContain("Scout");
     expect(shown).toContain("Routines arrive paused");

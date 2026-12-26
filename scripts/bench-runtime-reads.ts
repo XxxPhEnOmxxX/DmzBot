@@ -14,7 +14,7 @@ const brief = "Synthetic request for measurement. ".repeat(12);
 const result = "Synthetic reply for measurement. ".repeat(20);
 const host: CoordinatorHost = {
   validate: () => undefined, busy: () => false, run: async () => ({ ok: true, text: "" }), report() {}, changed() {}, park() {},
-  names: () => ({ requester: "person", assignee: "bot", person: "person" }), levelOf: () => ({ level: "ask" }), chiefOf: () => false,
+  names: () => ({ requester: "person", assignee: "bot", person: "person" }), levelOf: () => ({ level: "ask" }), leadOf: () => false,
 };
 const median = (run: () => unknown, times = 7): number => {
   const samples: number[] = [];

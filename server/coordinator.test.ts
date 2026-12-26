@@ -18,7 +18,7 @@ function fakeHost(): CoordinatorHost {
     names: vi.fn((node: HandoffView) => ({ requester: "Chief", assignee: node.botId })),
     park: vi.fn(),
     levelOf: vi.fn(() => ({ level: "ask" as const })),
-    chiefOf: vi.fn(() => false),
+    leadOf: vi.fn(() => false),
   };
 }
 

@@ -11,7 +11,7 @@ export const PROFILE_REQUEST_FIELDS = ["name", "title", "description", "soul", "
 export type ProfileRequestField = (typeof PROFILE_REQUEST_FIELDS)[number];
 export type ProfileRequestChanges = Partial<Record<Exclude<ProfileRequestField, "notifications" | "speakReplies">, string>> &
   Partial<Record<"notifications" | "speakReplies", boolean>> & {
-    /** A Chief's change of another bot's browser profile: a profile id, "guest"
+    /** A lead's change of another bot's browser profile: a profile id, "guest"
      * (temporary browser) or "" (the bot's own browser). Kept out of
      * PROFILE_REQUEST_FIELDS, so profile versions and rollback never write it. */
     browserProfile?: string;
@@ -23,7 +23,7 @@ export interface ProfileRequestCardData {
   /** The proposing conversation; authority is fixed here. */
   botId: string;
   threadId: string;
-  /** Whose profile changes: the proposer, or a section peer named by a Chief. */
+  /** Whose profile changes: the proposer, or a section peer named by a lead. */
   targetBotId: string;
   targetName: string;
   createdAt: number;

@@ -48,9 +48,9 @@ describe("GitHub template links", () => {
 
   it("fetches the manifest, then only the skills and pictures it names, without following redirects", async () => {
     const base = `${RAW}/acme/teams/abc123/teams/sales-desk`;
-    const { fetcher, asked } = stubGithub(base, { ...writeShareFolder(team, "department"), "skills/extra/SKILL.md": "never asked for" });
+    const { fetcher, asked } = stubGithub(base, { ...writeShareFolder(team, "team"), "skills/extra/SKILL.md": "never asked for" });
     const folder = await fetchGithubTemplate("https://github.com/acme/teams/tree/abc123/teams/sales-desk", fetcher);
-    expect(folder.kind === "package" && folder.scope).toBe("department");
+    expect(folder.kind === "package" && folder.scope).toBe("team");
     expect(folder.kind === "package" && folder.document.package.skills?.entries.map((skill) => skill.name)).toEqual(["pricing-policy", "research-brief", "objection-handling"]);
     expect(asked.map((call) => call.url.slice(base.length + 1))).toEqual(["bot.md", "team.md", "skills/pricing-policy/SKILL.md", "skills/research-brief/SKILL.md", "skills/objection-handling/SKILL.md", "avatars/lead.png"]);
     expect(asked.every((call) => call.redirect === "error")).toBe(true);
@@ -60,7 +60,7 @@ describe("GitHub template links", () => {
     const input = structuredClone(team);
     input.package.skills!.entries[0]!.files = [{ path, content: `# Reference\nRead ${path}.\n` }];
     const document = parsePackageDocument(input);
-    const files = writeShareFolder(document, "department");
+    const files = writeShareFolder(document, "team");
     const prefix = "/acme/teams/main/teams/helper/";
     const requested: string[] = [];
     const server = createServer((request, response) => {
@@ -93,7 +93,7 @@ describe("GitHub template links", () => {
 
   it("falls back from main to master for a repository link and says so when nothing is there", async () => {
     const base = `${RAW}/acme/helper/master`;
-    const { fetcher } = stubGithub(base, writeShareFolder(team, "department"));
+    const { fetcher } = stubGithub(base, writeShareFolder(team, "team"));
     expect((await fetchGithubTemplate("https://github.com/acme/helper", fetcher)).kind).toBe("package");
     await expect(fetchGithubTemplate("https://github.com/acme/empty", stubGithub(`${RAW}/x`, {}).fetcher)).rejects.toThrow(/No bot.md or team.md/);
   });
@@ -112,10 +112,10 @@ describe("GitHub template links", () => {
   });
 
   it("reads a gallery team from its template folder when the catalog names one", async () => {
-    const folder = writeShareFolder(team, "department");
+    const folder = writeShareFolder(team, "team");
     const catalog = { format: "dmzbot.catalog", version: 1, teams: [{ slug: "sales-desk", name: "Sales desk", summary: "Sales.", category: "Sales",
       manifest: "teams/sales-desk/team.dmzbot.json", readme: "teams/sales-desk/README.md", members: 3, skills: [], requires: { apps: [] },
-      folder: "teams/sales-desk", kind: "department", main: "teams/sales-desk/team.md" }] };
+      folder: "teams/sales-desk", kind: "team", main: "teams/sales-desk/team.md" }] };
     const fetcher = (async (url: string) => {
       if (url === `${TEAM_LIBRARY_RAW_ROOT}/catalog.json`) return Response.json(catalog);
       const path = url.slice(`${TEAM_LIBRARY_RAW_ROOT}/teams/sales-desk/`.length);

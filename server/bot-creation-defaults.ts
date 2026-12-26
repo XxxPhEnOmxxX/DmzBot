@@ -1,4 +1,4 @@
-import type { DepartmentBotDefaults } from "../shared/departments.ts";
+import type { UnitBotDefaults } from "../shared/bot-units.ts";
 import type { BotDefaultsProfile, NewBotDefaults } from "./new-bot-defaults.ts";
 
 /** Combines workspace new-bot defaults with a group's own defaults.
@@ -6,7 +6,7 @@ import type { BotDefaultsProfile, NewBotDefaults } from "./new-bot-defaults.ts";
  * Explicit fields sent in the POST /api/bots request body (or body.settings) still override both via resolveBotCreationDefaults. */
 export function mergeBotCreationDefaults(
   orgDefaults: NewBotDefaults | undefined,
-  deptDefaults: DepartmentBotDefaults | undefined,
+  deptDefaults: UnitBotDefaults | undefined,
 ): NewBotDefaults | undefined {
   if (!deptDefaults) return orgDefaults;
   const mergedProfile: BotDefaultsProfile = { ...orgDefaults?.profile };

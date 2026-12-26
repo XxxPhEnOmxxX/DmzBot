@@ -26,7 +26,7 @@ import { lastChangeRequestUrl } from "../shared/thread-link.ts";
 import { REMOVED_COMPUTER_DRIVER, type ComputerEngineMove } from "./computer-engine-removal.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
 import type { GroupGoalRunCardData } from "../shared/group-goal-run.ts";
-import { tagsEveryone } from "../shared/everyone-mention.ts"; import { resolveMentions } from "../shared/room-mentions.ts"; import { unitName } from "./unit-access.ts"; import { departmentMentions, taggableDepartments } from "../shared/department-mention.ts";
+import { tagsEveryone } from "../shared/everyone-mention.ts"; import { resolveMentions } from "../shared/room-mentions.ts"; import { unitName } from "./unit-access.ts"; import { unitMentions, taggableUnits } from "../shared/unit-mention.ts";
 import type { HandedState } from "./delta-context.ts"; import { archivedOnResult } from "./host/finished-work.ts";
 import type { AgentPart, PartPair, RoomPart } from "./package-parts.ts";
 import type {
@@ -220,10 +220,10 @@ export function roomResponders<T extends { id: string; name: string; unitId?: st
   picked: readonly string[] = [],
 ): T[] {
   const available = members.filter((member) => !member.hidden);
-  const groupOf = (member: T) => (member.unitId ? unitName(member.unitId) : null); if (tagsEveryone(text, [...available, ...taggableDepartments(available, groupOf)].map((one) => one.name))) return available;
+  const groupOf = (member: T) => (member.unitId ? unitName(member.unitId) : null); if (tagsEveryone(text, [...available, ...taggableUnits(available, groupOf)].map((one) => one.name))) return available;
   const { bots, ambiguous } = resolveMentions(text, available, picked);
   const named = bots.filter((bot) => !ambiguous.some((sharing) => sharing.includes(bot)));
-  const mentioned = [...new Set([...named, ...departmentMentions(text, available, groupOf)])];
+  const mentioned = [...new Set([...named, ...unitMentions(text, available, groupOf)])];
   if (mentioned.length) return mentioned;
   if (defaultResponder.kind === "everyone") return available;
   if (defaultResponder.kind === "member") {
@@ -326,7 +326,7 @@ export class Store {
         delete b.autoStartVps;
         botsMigrated = true;
       }
-      // A department Chief no longer exists (ADR 0033): what an older server saved about one is dropped.
+      // A group lead no longer exists (ADR 0033): what an older server saved about one is dropped.
       const retired = b as BotRecord & { chiefOfStaff?: unknown; managedSections?: unknown };
       if ("chiefOfStaff" in retired || "managedSections" in retired) {
         delete retired.chiefOfStaff;

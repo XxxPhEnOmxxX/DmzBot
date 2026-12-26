@@ -64,11 +64,11 @@ export class IncidentTurnBudget {
     this.options = options;
   }
 
-  /** Counts one more incident turn for `chiefId`; null when it has had its hour's share, with when the oldest one leaves the hour. */
-  take(chiefId: string): { until: number } | null {
+  /** Counts one more incident turn for `leadId`; null when it has had its hour's share, with when the oldest one leaves the hour. */
+  take(leadId: string): { until: number } | null {
     const now = this.options.now?.() ?? Date.now();
-    const recent = (this.at.get(chiefId) ?? []).filter((time) => now - time < INCIDENT_WINDOW_MS);
-    this.at.set(chiefId, recent);
+    const recent = (this.at.get(leadId) ?? []).filter((time) => now - time < INCIDENT_WINDOW_MS);
+    this.at.set(leadId, recent);
     if (recent.length >= (this.options.limit ?? incidentTurnsPerHour)()) return { until: recent[0]! + INCIDENT_WINDOW_MS };
     recent.push(now);
     return null;

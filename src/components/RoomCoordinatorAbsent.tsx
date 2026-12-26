@@ -9,7 +9,7 @@ import { api, type Group } from "@/state/store";
 export function RoomCoordinatorAbsent({ group }: { group: Group }) {
   const dispatch = useStoreDispatch();
   const [busy, setBusy] = useState(false);
-  const lead = group.chiefAbsent;
+  const lead = group.coordinatorAbsent;
   if (!lead) return null;
   const add = () => {
     setBusy(true);
@@ -19,10 +19,10 @@ export function RoomCoordinatorAbsent({ group }: { group: Group }) {
   };
   return (
     <div className="w-full px-5">
-      <p data-testid="room-chief-absent" className="mb-1 px-2 text-[12px] text-ink-secondary">
-        {t("room.chiefAbsent.hint", { name: lead.name })}{" "}
+      <p data-testid="room-coordinator-absent" className="mb-1 px-2 text-[12px] text-ink-secondary">
+        {t("room.coordinatorAbsent.hint", { name: lead.name })}{" "}
         <button type="button" disabled={busy} onClick={add} className="cursor-pointer text-accent hover:underline disabled:cursor-default disabled:opacity-50">
-          {t("room.chiefAbsent.add", { name: lead.name })}
+          {t("room.coordinatorAbsent.add", { name: lead.name })}
         </button>
       </p>
     </div>

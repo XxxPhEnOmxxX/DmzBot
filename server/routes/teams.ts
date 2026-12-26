@@ -95,7 +95,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
     };
     if (method === "POST" && path === "/api/teams/export") {
       const body = await readBody(req, 8 * 1024 * 1024);
-      if (body?.format !== "backup") return json(res, 400, { error: "Only backups are exported here. Share a bot or a department as a template instead." });
+      if (body?.format !== "backup") return json(res, 400, { error: "Only backups are exported here. Share a bot or a group as a template instead." });
       const botShown = deps.botShown?.(auth), exportable = botShown ? store.bots.filter((bot) => botShown(bot.id)) : store.bots;
       const profileName = deps.authorName(auth);
       const name = typeof body.name === "string" && body.name.trim() ? body.name.trim() : profileName ? `${profileName}'s Team` : "My DmzBot Team";

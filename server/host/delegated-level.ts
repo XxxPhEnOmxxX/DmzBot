@@ -51,7 +51,7 @@ export function createDelegatedLevel(deps: DelegatedLevelDeps) {
     if (!from || !above || from.botId === target.id || above.lead.id === target.id) return null;
     const leadMode = deps.sourceLevel(above.lead.id, above.threadId);
     const level = delegatedApprovalMode({
-      senderIsChief: true, senderMode: leadMode, sameBot: from.botId === target.id || above.lead.id === target.id,
+      senderIsLead: true, senderMode: leadMode, sameBot: from.botId === target.id || above.lead.id === target.id,
       recipientMode: own, recipientDriverKind: deps.driverKind(target),
     });
     return level ? { level, lead: above.lead, leadMode } : null;
@@ -71,12 +71,12 @@ export function createDelegatedLevel(deps: DelegatedLevelDeps) {
     const key = passed.level === "edits" || passed.level === "auto" || passed.level === "full" ? NAMES[passed.level] : null;
     const level = key ? serverLine(language, key) : passed.level;
     const direct = passed.lead.id === from.id;
-    const line = teamPowers(passed.lead) ? (direct ? "server.delegatedLevel.chief" : "server.delegatedLevel.chiefVia")
+    const line = teamPowers(passed.lead) ? (direct ? "server.delegatedLevel.lead" : "server.delegatedLevel.leadVia")
       : direct ? "server.delegatedLevel.coordinator" : "server.delegatedLevel.coordinatorVia";
     store.appendMessage(threadId, {
       role: "bot",
       kind: "activity",
-      tool: { name: serverLine(language, line, { level, from: from.name, chief: passed.lead.name }), ok: true },
+      tool: { name: serverLine(language, line, { level, from: from.name, lead: passed.lead.name }), ok: true },
     });
   }
 

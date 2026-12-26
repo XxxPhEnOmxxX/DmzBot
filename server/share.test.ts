@@ -92,9 +92,9 @@ describe("making a template", () => {
   it("never shows a group's context as its line, says what arrives, and gives a department no brief", () => {
     const { share } = host({ brief: "We sell a team plan at 49 per seat.\nNever promise discounts." });
     const bare = host();
-    const plain = bare.share.export({ scope: "department", name: "Ops", unit: "u1", bots: [bot({ unitId: "u1" })] }, [routine]);
+    const plain = bare.share.export({ scope: "team", name: "Ops", unit: "u1", bots: [bot({ unitId: "u1" })] }, [routine]);
     expect(bare.share.get(plain.card.id).details.brief).toBeUndefined();
-    const department = share.export({ scope: "department", name: "Ops", unit: "u1", bots: [bot({ unitId: "u1" })] }, [routine]);
+    const department = share.export({ scope: "team", name: "Ops", unit: "u1", bots: [bot({ unitId: "u1" })] }, [routine]);
     expect(department.card.tagline).toBe("");
     const departmentDetails = share.get(department.card.id).details;
     expect(departmentDetails.summary).toMatch(/^Shared from DmzBot\. Its bots, skills, group chats and routines arrive/);
@@ -117,7 +117,7 @@ describe("making a template", () => {
       { name: "drafts", description: "Old drafts.", instructions: off, enabled: false },
     ];
     const { share } = host({ skills });
-    for (const [target, part] of [[{ scope: "bot" as const, bot: bot() }, "skills[drafts]"], [{ scope: "department" as const, name: "Ops", unit: "u1", bots: [bot({ unitId: "u1" })] }, "Helper: skills[drafts]"]] as const) {
+    for (const [target, part] of [[{ scope: "bot" as const, bot: bot() }, "skills[drafts]"], [{ scope: "team" as const, name: "Ops", unit: "u1", bots: [bot({ unitId: "u1" })] }, "Helper: skills[drafts]"]] as const) {
       const made = share.export(target, []);
       expect(made.card.counts.skills).toBe(1);
       expect(made.card.skipped).toContain(`skills switched off on the bot (${part})`);
@@ -239,7 +239,7 @@ describe("whose template it is", () => {
 
   it("gives each person their own last template, of a bot and of a department, and nobody else's", () => {
     const { share } = host();
-    for (const target of [{ scope: "bot" as const, bot: bot() }, { scope: "department" as const, name: "Ops", unit: "u1", bots: [bot({ unitId: "u1" })] }]) {
+    for (const target of [{ scope: "bot" as const, bot: bot() }, { scope: "team" as const, name: "Ops", unit: "u1", bots: [bot({ unitId: "u1" })] }]) {
       const writer = turnOf("thread-1");
       const one = share.export(target, [], writer, "person-1");
       const two = share.export(target, [], writer, "person-2");
@@ -299,7 +299,7 @@ describe("publishing", () => {
     const pictured = clean({ id: "bot-2", name: "Painter" });
     const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
     const { share } = host({ bots: [clean(), pictured], picture: (each) => each.id === "bot-2" ? png : undefined, submit: async (submission) => { sent = submission as never; return { ok: false, reason: "failed", message: "x" }; } });
-    const made = share.export({ scope: "department", name: "Ops", unit: "u1", bots: [clean(), pictured].map((one) => ({ ...one, unitId: "u1" })) }, [routine]);
+    const made = share.export({ scope: "team", name: "Ops", unit: "u1", bots: [clean(), pictured].map((one) => ({ ...one, unitId: "u1" })) }, [routine]);
     await share.publish(made.card.id);
     const files = sent!.files;
     expect(Object.keys(files).filter((path) => path.startsWith("avatars/"))).toHaveLength(1);
@@ -565,7 +565,7 @@ describe("the share tool", () => {
 
   it("makes and shows a card for export; a department only for its Chief", async () => {
     expect(await call({ action: "export" }, null)).toMatchObject({ status: 200, body: { text: expect.stringContaining("take out anything personal") } });
-    expect(await call({ action: "export", department: true }, null)).toMatchObject({ status: 403 });
+    expect(await call({ action: "export", team: true }, null)).toMatchObject({ status: 403 });
     expect(await call({ action: "publish" }, null)).toMatchObject({ status: 404 });
   });
 
@@ -575,10 +575,10 @@ describe("the share tool", () => {
       active: () => new Set(),
     });
     try {
-      expect(await call({ action: "export", department: true }, null, [], bot({ unitId: "sales" }))).toMatchObject({ status: 200 });
-      expect(await call({ action: "export", department: true }, null, [], bot({ id: "bot-2", unitId: "sales" }))).toMatchObject({ status: 403 });
+      expect(await call({ action: "export", team: true }, null, [], bot({ unitId: "sales" }))).toMatchObject({ status: 200 });
+      expect(await call({ action: "export", team: true }, null, [], bot({ id: "bot-2", unitId: "sales" }))).toMatchObject({ status: 403 });
       // A coordinator that left its group shares nothing but itself.
-      expect(await call({ action: "export", department: true }, null, [], bot())).toMatchObject({ status: 403 });
+      expect(await call({ action: "export", team: true }, null, [], bot())).toMatchObject({ status: 403 });
     } finally {
       configureUnitAccess(null);
     }

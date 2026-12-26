@@ -1,38 +1,38 @@
-// Default group markers, the department key and new-bot defaults.
+// Default group markers, the group key and new-bot defaults.
 // Pure data types & helpers shared across server, desktop/web frontend, and phone protocol.
 
-export interface DepartmentBotDefaults {
-  /** Default model selection for new bots created in this department. */
+export interface UnitBotDefaults {
+  /** Default model selection for new bots created in this group. */
   modelSelection?: {
     instanceId: string;
     model: string;
     effort?: "low" | "medium" | "high" | "max" | "xhigh";
   };
-  /** Default approval mode for new bots created in this department. */
+  /** Default approval mode for new bots created in this group. */
   approvalMode?: "ask" | "auto";
-  /** Default MCP servers mounted for new bots created in this department. */
+  /** Default MCP servers mounted for new bots created in this group. */
   mcpServers?: string[];
-  /** Default starting instructions (soul) for new bots created in this department. */
+  /** Default starting instructions (soul) for new bots created in this group. */
   soul?: string;
 }
 
 export type DefaultGroupKind = "team" | "unit";
 
-export function departmentSectionKey(section?: string | null): string {
+export function folderKey(section?: string | null): string {
   return section?.trim() || "";
 }
 
 const EFFORTS = new Set(["low", "medium", "high", "max", "xhigh"]);
 
-/** Normalizes per-department new-bot defaults, returning undefined when no defaults are set. */
-export function normalizeDepartmentBotDefaults(raw?: Partial<DepartmentBotDefaults> | null): DepartmentBotDefaults | undefined {
+/** Normalizes per-group new-bot defaults, returning undefined when no defaults are set. */
+export function normalizeUnitBotDefaults(raw?: Partial<UnitBotDefaults> | null): UnitBotDefaults | undefined {
   if (!raw || typeof raw !== "object") return undefined;
-  const out: DepartmentBotDefaults = {};
+  const out: UnitBotDefaults = {};
   if (raw.modelSelection && typeof raw.modelSelection === "object") {
     const instanceId = typeof raw.modelSelection.instanceId === "string" ? raw.modelSelection.instanceId.trim() : "";
     const model = typeof raw.modelSelection.model === "string" ? raw.modelSelection.model.trim() : "";
     const effort = typeof raw.modelSelection.effort === "string" && EFFORTS.has(raw.modelSelection.effort)
-      ? raw.modelSelection.effort as NonNullable<DepartmentBotDefaults["modelSelection"]>["effort"]
+      ? raw.modelSelection.effort as NonNullable<UnitBotDefaults["modelSelection"]>["effort"]
       : undefined;
     if (instanceId && model) out.modelSelection = effort ? { instanceId, model, effort } : { instanceId, model };
   }

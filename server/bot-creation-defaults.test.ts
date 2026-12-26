@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { normalizeDepartmentBotDefaults } from "../shared/departments.ts";
+import { normalizeUnitBotDefaults } from "../shared/bot-units.ts";
 import { mergeBotCreationDefaults } from "./bot-creation-defaults.ts";
 import { resolveBotCreationDefaults } from "./new-bot-defaults.ts";
 
 describe("department bot defaults", () => {
   it("normalizes and strips empty fields from department defaults", () => {
-    expect(normalizeDepartmentBotDefaults({ approvalMode: "ask", soul: "  Always cite CRM links.  ", mcpServers: ["hubspot", "hubspot", "  "] }))
+    expect(normalizeUnitBotDefaults({ approvalMode: "ask", soul: "  Always cite CRM links.  ", mcpServers: ["hubspot", "hubspot", "  "] }))
       .toEqual({ approvalMode: "ask", soul: "Always cite CRM links.", mcpServers: ["hubspot"] });
-    expect(normalizeDepartmentBotDefaults({})).toBeUndefined();
-    expect(normalizeDepartmentBotDefaults({ soul: "   ", mcpServers: [] })).toBeUndefined();
+    expect(normalizeUnitBotDefaults({})).toBeUndefined();
+    expect(normalizeUnitBotDefaults({ soul: "   ", mcpServers: [] })).toBeUndefined();
   });
 
   it("applies department defaults over workspace defaults while honoring explicit bot creation overrides", () => {

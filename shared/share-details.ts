@@ -10,7 +10,7 @@ export function packageDetails(document: PackageDocument, scope?: TemplateScope)
   const names = new Map(pkg.agents.map((agent) => [agent.key, agent.name]));
   const referenced = new Set(pkg.agents.flatMap((agent) => agent.skills ?? []));
   return {
-    scope: scope ?? (pkg.agents.length === 1 && !pkg.rooms?.length ? "bot" : "department"),
+    scope: scope ?? (pkg.agents.length === 1 && !pkg.rooms?.length ? "bot" : "team"),
     name: pkg.name,
     tagline: pkg.tagline,
     summary: pkg.summary,
@@ -55,7 +55,7 @@ export function manifestDetails(value: unknown): TemplateDetails | null {
   });
   const description = typeof team.team.description === "string" ? team.team.description.trim() : "";
   return {
-    scope: "department", name: team.team.name.trim(), tagline: description, ...(description ? { summary: description } : {}),
+    scope: "team", name: team.team.name.trim(), tagline: description, ...(description ? { summary: description } : {}),
     bots: members, skills: [], routines: [], apps: [], groupChats: [],
   };
 }

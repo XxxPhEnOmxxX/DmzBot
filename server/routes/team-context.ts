@@ -17,7 +17,7 @@ export interface TeamContextRouteDeps {
 }
 
 /** The memory a request is about: a group's, or the server's General one (`section=`, empty). Null when the request
- * names neither; no scope for a group that does not exist or a department, which has no memory of its own. */
+ * names neither; no scope for a group that does not exist or a group, which has no memory of its own. */
 const memoryOf = (query: URLSearchParams): { scope: TeamScope | undefined; section: string; label: string } | null => {
   const unit = query.get("unit");
   if (unit !== null) {
@@ -38,7 +38,7 @@ export function createTeamContextRoutes(deps: TeamContextRouteDeps): RouteHandle
       const about = memoryOf(url.searchParams);
       if (!about) return json(res, 400, { error: "section is required" });
       const { scope, section, label } = about;
-      if (scope === undefined) return json(res, 404, userError("serverError.department.notFound"));
+      if (scope === undefined) return json(res, 404, userError("serverError.unit.notFound"));
       if (method === "GET") {
         return json(res, 200, { section, label, entries: teamMemory.list(scope), loadedIds: teamMemory.promptSelection(scope).loadedIds });
       }
@@ -65,7 +65,7 @@ export function createTeamContextRoutes(deps: TeamContextRouteDeps): RouteHandle
       const about = memoryOf(url.searchParams);
       if (!about) return json(res, 400, { error: "section is required" });
       const { scope } = about;
-      if (scope === undefined) return json(res, 404, userError("serverError.department.notFound"));
+      if (scope === undefined) return json(res, 404, userError("serverError.unit.notFound"));
       const body = method === "DELETE" ? { expectedRevision: url.searchParams.get("revision") } : await readBody(req);
       if (!body || typeof body.expectedRevision !== "string" || !body.expectedRevision) return json(res, 428, { error: "Reload this memory and send its expectedRevision." });
       try {
@@ -87,7 +87,7 @@ export function createTeamContextRoutes(deps: TeamContextRouteDeps): RouteHandle
 
     // The instructions of the bots in no group. A group's context is /api/org/units/:id/context.
     if (path === "/api/general-context" && (method === "GET" || method === "PUT")) {
-      if (!deps.mayManage(auth, "")) return json(res, 404, userError("serverError.department.missing"));
+      if (!deps.mayManage(auth, "")) return json(res, 404, userError("serverError.unit.missing"));
 
       if (method === "GET") {
         const context = readGeneralContext();

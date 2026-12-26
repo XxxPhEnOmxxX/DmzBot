@@ -59,7 +59,7 @@ function fakeHost(script: Script = () => undefined): Host {
     changed(groups, threads) { host.changes.push({ groups: [...groups].sort(), threads: [...threads].sort() }); },
     names: (node, parent) => ({ requester: parent?.botId ?? "Marina", assignee: node.botId, person: "Marina" }),
     levelOf: target => host.levels[target.botId] ?? { level: "ask" },
-    chiefOf: address => host.chiefs.has(address.threadId),
+    leadOf: address => host.chiefs.has(address.threadId),
     async release(id, outcome) {
       const resolve = host.held.get(id);
       if (!resolve) throw new Error(`no held turn ${id}`);

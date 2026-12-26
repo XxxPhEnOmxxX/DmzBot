@@ -320,7 +320,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
 
   /** Where an imported team template lands for who may change the structure (2026-12-13-11 F6b): a new group at the
    * root, under a name no group there has, with the importer as its only responsible. Nothing of the file but the name
-   * chooses anything. Null for anyone else, whose import stays a department. */
+   * chooses anything. Null for anyone else, whose import stays a group. */
   const groupShared = (unitId: string, person: string | undefined) => {
     const coordinator = deps.identity.org.read().coordinators.get(unitId);
     let context: string | undefined;

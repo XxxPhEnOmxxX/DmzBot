@@ -40,13 +40,13 @@ const LEVEL_RANK: Partial<Record<ApprovalMode, number>> = { ask: 0, edits: 1, au
 /** A lead bot's level flows down: only a lead's, only from the conversation it delegates from, only upward, and capped
  * at what the teammate's engine implements. A bot never raises itself this way; null keeps the teammate's own. */
 export function delegatedApprovalMode(input: {
-  senderIsChief: boolean;
+  senderIsLead: boolean;
   senderMode: ApprovalMode;
   sameBot: boolean;
   recipientMode: ApprovalMode;
   recipientDriverKind: string | undefined;
 }): ApprovalMode | null {
-  if (!input.senderIsChief || input.sameBot) return null;
+  if (!input.senderIsLead || input.sameBot) return null;
   // A lead's Custom reads as Approve for me for a teammate, like any peer-started Custom turn.
   const sender = LEVEL_RANK[approvalModeForOrigin(input.senderMode, { peerInitiated: true })] ?? 0;
   const own = LEVEL_RANK[input.recipientMode];

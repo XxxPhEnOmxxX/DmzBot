@@ -205,7 +205,7 @@ it("removes a person, and switches between everyone in the team using it and onl
 
 it("offers a group's bot to its group as the narrowest choice, never as only the people added, and widens nothing", async () => {
   setGroupNames([{ id: "u1", name: "Marketing" }]);
-  await open(payroll({ yourAccess: "edit", unitId: "u1", departmentShared: true, access: { everyone: "none", people: {} } }));
+  await open(payroll({ yourAccess: "edit", unitId: "u1", unitShared: true, access: { everyone: "none", people: {} } }));
   expect(menuOf("General access").textContent).toBe("People in Marketing");
   expect(dialog()!.textContent).toContain("People in Marketing and anyone added above can find it.");
   expect(dialog()!.textContent).not.toContain("Only people added");
@@ -220,7 +220,7 @@ it("offers a group's bot to its group as the narrowest choice, never as only the
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await open(payroll({ yourAccess: "edit", unitId: "u1", departmentShared: true, access: { everyone: "chat", people: {} } }));
+  await open(payroll({ yourAccess: "edit", unitId: "u1", unitShared: true, access: { everyone: "chat", people: {} } }));
   await choose("General access", "none");
   expect(server.calls.at(-1)!.body).toEqual({ everyone: "none", people: {} });
   expect(document.querySelector("[data-access-toast]")!.textContent).toContain("Only people in Marketing and anyone added can find it now");
