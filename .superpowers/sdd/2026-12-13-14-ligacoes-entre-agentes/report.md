@@ -47,4 +47,4 @@ L1 a L10b, L12a, L12b e os e2e das três histórias. O que cada fatia faz está 
 
 Feita pela sessão Chefe (por subagente), só por HTTP, sem navegador, com o motor Claude por assinatura.
 
-Passos 1 a 6 do roteiro: passaram. O passo 5 só foi provado sem o acesso direto ao bot; a terceira pessoa do passo 4 não existia. A observação do passo 2 (o bot usou o id da ligação como se fosse o do bot) foi tratada depois no #669, **não revalidado no funcional**.
+Passos 1 a 6 do roteiro: passaram. O passo 5 só foi provado sem o acesso direto ao bot; a terceira pessoa do passo 4 não existia. A observação do passo 2 (o bot usou o id da ligação como se fosse o do bot) foi tratada depois no #669, revalidado sobre a `main` `f6fd67137c` (#702): o bot foi ao `list_bots` e usou o id do bot.

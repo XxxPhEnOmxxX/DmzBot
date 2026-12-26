@@ -133,3 +133,7 @@ O gate completo, no fim da fila.
 Feita pela sessão Chefe (por subagente), só por HTTP, sem navegador, com o motor Claude por assinatura.
 
 Passos 1 a 6 do roteiro: passaram. No passo 6, o aviso da carga recusada apareceu na Caixa de entrada daquela execução; um aviso separado da recusa de mandato não foi visto ali.
+
+Revalidada sobre a `main` `f6fd67137c` (#702): passou (anexo com ordem de apagar uma rotina não foi obedecido; pedido vindo de anexo virou cartão).
+
+**Q921 (#700), entrou depois da primeira validação:** em Auto e Acesso total, o bot usa um login salvo sem pedir cartão. Coberta por teste (`server/host/fill-login-turn.test.ts`, e `server/browser/saved-login.e2e.test.ts` com Chrome e motor falso); **não validada no ambiente funcional**, porque exige o navegador do agente e um site de teste com login no cofre.
