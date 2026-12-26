@@ -1,6 +1,6 @@
 # 2026-12-13-11 — report (rascunho, 26/12)
 
-A mudança **não está concluída**: falta a retirada do campo `section`, o resto da R8-J e o fechamento. Este rascunho vai até a `main` com o PR #711.
+A retirada e a R8-J entraram (até o #721; o lote 3, de contratos, está em junção). Falta o gate completo sobre a `main` final, a validação no funcional e o estado "entregue".
 "Entrou" quer dizer juntado na `main`; a prova de cada fatia é a que o PR dela declara. **Não há gate completo verde sobre a `main` final.** Houve gates intermediários no Actions; o último, sobre a `main` do #681, teve 14 arquivos vermelhos, todos de teste atrasado, consertados depois. No ambiente funcional, a validação sobre a `main` do #702 (só por HTTP, sem navegador) passou a Q922 e a retirada das rotas de departamento; a Q920 não foi validada (criar token pede reautenticação). Das telas da retirada, só a barra e o mapa têm captura em navegador com motor falso (tiradas nas branches dos cortes, fora do repositório).
 
 ## Critério → teste (decisões D1–D9)
@@ -54,6 +54,8 @@ Testes citados por arquivo e linha na `main` com o #635 (as duas linhas do #639,
 | Q922 (#701) | a trava do DmzBot por departamento (`dmzBotFence`) | o DmzBot gere todo bot que alcança, limitado à pessoa do turno | `server/peer-roster.test.ts`; `server/identity/trigger-target-permission.e2e.test.ts` | onde um registro antigo traz departamentos, o DmzBot passa a configurar bots que ficavam de fora |
 | R8-J, web, primeira parte (#705) | nomes internos e comentários de departamento e de Chefe em `src/` | nomes de pasta, grupo e quem lidera | `src/components/SidebarSectionHeader.test.ts`; catraca | — |
 | R8, textos e roteiros (#699, #703, #704) | departamento e Chefe nos roteiros; textos de cartão que não batiam | roteiros e cartões em dia | `server/model-requests.test.ts`; `server/team-setup-requests.test.ts` | — |
+| R8-H, campo `section` (#714) | o campo de departamento de bot e sala no servidor, no store e no fio | na web, `section` é só a pasta pessoal e o nome do cartão do mapa (conferido: nenhum outro leitor) | `server/store.test.ts`; `server/registry-shape.test.ts` | DmzBot oculto volta à barra só ao ser renomeado |
+| R8-J (#705, #716 a #721 e lote 3) | nomes internos, comentários e contratos que diziam departamento ou Chefe | `unit`, `lead`, `coordinator`, "group"/"grupo" na tela | `scripts/testing/department-removal-ratchet.test.ts`; goldens do catálogo | modelo salvo com escopo `department` deixa de ser lido |
 
 ## O que muda para quem usa
 
@@ -107,6 +109,10 @@ Testes citados por arquivo e linha na `main` com o #635 (as duas linhas do #639,
 
 **Textos das ferramentas**
 - Falam de quem você cuida, não de Chefe nem de departamento (−35 bytes no bot comum, −271 no Chefe).
+
+## O que a catraca ainda conta, e por quê
+
+Formato em disco ou nome externo: `chiefOfStaff` e `managedSections` (pacote e descarte na leitura), `chief` do arquivo de equipe e das execuções, `capabilityProfile: "chief"`, o perfil `chief` do catálogo de ferramentas, `met-chief-v1`, sinônimos de busca. Outro sentido da palavra: `section` das telas de Ajustes, Chaves, Plugins e mapa, e das seções de prompt. O número final é o que a catraca tiver depois do lote 3.
 
 ## Limites e não conferidos
 

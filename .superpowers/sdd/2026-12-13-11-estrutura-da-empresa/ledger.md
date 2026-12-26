@@ -124,3 +124,11 @@ Em dia até #711 (os demais PRs do intervalo são de outra mudança, de document
 | F9 R1d filtro por grupo nas telas (branch `dev/2026-12-13-11-r1d`, a integrar) | — | 2026-12-25 |
 - 2026-12-25 R5b (exec-x1, dev/2026-12-13-11-r5b): itens 1 (parede), 2 (regras mortas do Team Cloud) e 5 (linhas do mapa) commitados; item 3 (ajuste e ponte) espera a R5a; item 4 ("também responsável por") passou à R6.
 - 2026-12-25 R5b (exec-x1): item 3 (ajuste de coordenação e ponte) commitado sobre a main com a R5a; catraca 2741 → 2095 (main com o #625). Entrega com a sessão Chefe.
+
+## #712 em diante (26/12)
+
+- #713: pesos dos shards sem o teste apagado. #714 (R8-H, campo `section` de bot e sala). #715: testes do gate da 14-27, fora desta mudança. #716: teste do pedido de perfil, vermelho do gate 51972961754.
+- #705 e #719 (R8-J, web; o #719 conserta o rótulo de compartilhar, que ainda lia `bot.section`). #717, #718, #720 e #721 (R8-J, servidor; a catraca passou a contar "Chief").
+- R8-J lote 3 (contratos, `e9fca82321`): enviado à junção.
+- Desvio registrado: no #714, "Everyone" acima de 8 bots mudou por engano na própria branch e foi consertado antes do envio; os 5 vermelhos vistos na `main` antes dele já passavam na `main` seguinte.
+- Falta: gate completo sobre a `main` final, validação no funcional, capturas sobre a `main` final e estado "entregue".
