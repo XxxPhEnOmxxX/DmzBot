@@ -686,4 +686,30 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
     expect((await blind.api("PATCH", `/api/routines/${id}`, { prompt: "Do something else" })).status).toBe(200);
     expect(await theirs()).toMatchObject({ createdBy: personKeyOf(blind.person.id), prompt: "Do something else" });
   });
+
+  // Q919: a webhook and an app event follow the routine's rule.
+  it("changing what another person's webhook or app event does asks for the take over first too", async () => {
+    await made(author, "/api/webhooks", { name: "NAME-ASK", prompt: "PROMPT-ASK", botId });
+    await fixture.stop();
+    const file = join(fixture.dataDir, "app-triggers.json"), saved = JSON.parse(readFileSync(file, "utf8"));
+    const shared = saved.triggers.find((one: any) => one.id === "app-shared");
+    saved.triggers.push({ ...shared, id: "app-ask", name: "NAME-ASK", prompt: "PROMPT-ASK", createdBy: personKeyOf(author.person.id), enabled: true, pausedReason: undefined });
+    writeFileSync(file, JSON.stringify(saved));
+    await fixture.start();
+    for (const [path, list] of [["webhooks", "webhooks"], ["app-triggers", "triggers"]] as const) {
+      const theirs = async () => (await get(blind, `/api/${path}`))[list].find((one: any) => one.name === "NAME-ASK");
+      const before = await theirs();
+      expect(before, path).toMatchObject({ createdBy: personKeyOf(author.person.id), contentHidden: true });
+      const { id } = before;
+      for (const patch of [{ prompt: "Do something else" }, { enabled: false, prompt: "Do something else" }]) {
+        const refused = await blind.api("PATCH", `/api/${path}/${id}`, patch);
+        expect(refused.status, `${path} ${JSON.stringify(patch)}`).toBe(409);
+        expect((refused.body as any).error).toContain(`/api/${path}/${id}/take`);
+      }
+      expect(await theirs(), path).toMatchObject({ createdBy: personKeyOf(author.person.id), contentHidden: true, enabled: true });
+      expect((await blind.api("POST", `/api/${path}/${id}/take`)).status, path).toBe(200);
+      expect((await blind.api("PATCH", `/api/${path}/${id}`, { prompt: "Do something else" })).status, path).toBe(200);
+      expect(await theirs(), path).toMatchObject({ createdBy: personKeyOf(blind.person.id), prompt: "Do something else" });
+    }
+  }, 90_000);
 });

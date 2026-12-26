@@ -186,7 +186,7 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
       /** Makes it theirs without the take over. */
       const claims = () => {
         must();
-        if (by.summaryOnly) throw Object.assign(new Error(`You see only its summary, and this change would make it yours. Take it over first (on screen, or POST /api/${kind}s/${item.id}/take), then change it.`), { status: 409 });
+        if (by.summaryOnly) throw Object.assign(new Error(`You see only its summary, and this change would make it yours. Take it over first (on screen, or POST /api/${kind === "app" ? "app-triggers" : `${kind}s`}/${item.id}/take), then change it.`), { status: 409 });
       };
       if (change.enabled === true && off) {
         if (by.viaBot) throw refusal(PAUSED_FOR_AUTHORITY);
