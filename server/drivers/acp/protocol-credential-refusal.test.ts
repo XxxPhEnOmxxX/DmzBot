@@ -59,7 +59,7 @@ describe("a key delivered by the ACP authenticate, in server mode", () => {
     const log = join(scratch, "sdk.jsonl");
     instance = await GrokBuildDriver.create({
       instanceId: "grok-build-protocol", displayName: undefined, enabled: true,
-      environment: { HOME: scratch, DMZBOT_PROBE_LOCAL_INJECT: "0", FAKE_GROK_BUILD_LOG: log, CURSOR_API_KEY: "fake-key-7f3a" },
+      environment: { HOME: scratch, FAKE_GROK_BUILD_LOG: log, CURSOR_API_KEY: "fake-key-7f3a" },
       config: GrokBuildDriver.decodeConfig({}),
     });
     const recorder = recordEvents(instance.adapter);
@@ -88,7 +88,7 @@ describe("a key delivered by the ACP authenticate, in server mode", () => {
     vi.stubEnv("WINDSURF_API_KEY", "fake-key");
     instance = await DevinAgentDriver.create({
       instanceId: "devin-protocol", displayName: undefined, enabled: true,
-      environment: { HOME: scratch, DMZBOT_PROBE_LOCAL_INJECT: "0" },
+      environment: { HOME: scratch },
       config: DevinAgentDriver.decodeConfig({ cli }),
     });
     return instance;

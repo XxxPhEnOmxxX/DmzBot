@@ -563,7 +563,7 @@ describe("CodexDriver turns (fake app-server)", () => {
     expect(seen.env.DMZ_VM_TOKEN).toBe("vm-secret");
   });
 
-  it("sends the local provider when the picker id is custom-encoded", async () => {
+  it("names the picker id's own provider and injects no address or key for it", async () => {
     await fx.create({ environment: { UNSLOTH_STUDIO_AUTH_TOKEN: "unsloth-secret" } });
     const dump = join(fx.scratch, "dump.json");
     process.env.FAKE_CODEX_DUMP = dump;
@@ -579,9 +579,9 @@ describe("CodexDriver turns (fake app-server)", () => {
       modelProvider: "unsloth",
     });
     const seen = JSON.parse(readFileSync(dump, "utf8"));
-    expect(seen.argv).toContain("model_providers.unsloth.base_url=\"http://127.0.0.1:8888/v1\"");
-    expect(JSON.stringify(seen.argv)).not.toContain("unsloth-secret");
-    expect(seen.env.DMZBOT_LOCAL_UNSLOTH_API_KEY).toBe("unsloth-secret");
+    expect(seen.argv).toContain("model_provider=\"unsloth\"");
+    expect(JSON.stringify(seen.argv)).not.toContain("model_providers.unsloth.base_url");
+    expect(seen.env.DMZBOT_LOCAL_UNSLOTH_API_KEY).toBeUndefined();
   });
 
   it("streams agentMessage deltas without re-emitting the settled text", async () => {

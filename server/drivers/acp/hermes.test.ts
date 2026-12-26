@@ -15,43 +15,11 @@ import {
   HERMES_ACP_MODELS_TIMEOUT_ENV,
   HERMES_ACP_MODELS_DEFAULT_TIMEOUT_MS,
   HERMES_CONFIG_MODEL_ID,
-  HERMES_DMZBOT_SCREENSHOT_COMPAT,
-  HERMES_DMZBOT_SCREENSHOT_COMPAT_MODEL,
-  bindHermesScreenshotCompat,
   fetchHermesAcpModels,
   hermesAcpModelId,
   hermesConfiguredModel,
   resolveHermesModels,
 } from "./hermes.ts";
-
-describe("Hermes DmzBot screenshot compatibility binding", () => {
-  it("binds the exact leaf model for an injected local picker model", () => {
-    const env = {
-      [HERMES_DMZBOT_SCREENSHOT_COMPAT]: undefined,
-      [HERMES_DMZBOT_SCREENSHOT_COMPAT_MODEL]: undefined,
-    };
-
-    bindHermesScreenshotCompat(env, "omlx::gemma-4-31b-it-bf16");
-
-    expect(env[HERMES_DMZBOT_SCREENSHOT_COMPAT]).toBe("1");
-    expect(env[HERMES_DMZBOT_SCREENSHOT_COMPAT_MODEL]).toBe("gemma-4-31b-it-bf16");
-  });
-
-  it.each([undefined, "", "anthropic/claude-opus-4.6", "unknown::model"])(
-    "clears inherited compatibility for an unbound model %s",
-    (model) => {
-      const env = {
-        [HERMES_DMZBOT_SCREENSHOT_COMPAT]: "1",
-        [HERMES_DMZBOT_SCREENSHOT_COMPAT_MODEL]: "stale/model",
-      };
-
-      bindHermesScreenshotCompat(env, model);
-
-      expect(env[HERMES_DMZBOT_SCREENSHOT_COMPAT]).toBeUndefined();
-      expect(env[HERMES_DMZBOT_SCREENSHOT_COMPAT_MODEL]).toBeUndefined();
-    },
-  );
-});
 
 describe("hermesConfiguredModel", () => {
   const dirs: string[] = [];
@@ -201,10 +169,6 @@ describe("hermesAcpModelId", () => {
     expect(hermesAcpModelId("openrouter:deepseek/deepseek-v4-flash")).toBe(
       "openrouter:deepseek/deepseek-v4-flash",
     );
-  });
-
-  it("still maps local inject ids to Hermes' custom:<host>:<model> form", () => {
-    expect(hermesAcpModelId("ollama::llama3")).toBe("custom:ollama:llama3");
   });
 
   it("returns null for the config sentinel, so Hermes keeps its own default", () => {
@@ -385,20 +349,11 @@ describe("resolveHermesModels when Hermes has no model to list", () => {
     await expect(resolveHermesModels(env, { cli: plain })).resolves.toEqual({ default: "", options: [] });
   });
 
-  it("answers empty for an Ollama or LM Studio setup whose server is down, so earlier models stay", async () => {
+  it("offers Hermes' own default for an Ollama or LM Studio setup: DmzBot lists no local server itself", async () => {
     for (const provider of ["ollama", "lmstudio"]) {
       const { cli, env } = setup("", `model:\n  provider: ${provider}\n  default: llama3\n`);
-      await expect(resolveHermesModels(env, { cli })).resolves.toEqual({ default: "", options: [] });
-    }
-  });
-
-  it("offers the default for an Ollama base_url the local probe never checks (another host or port)", async () => {
-    for (const baseUrl of ["http://192.168.1.20:11434/v1", "http://127.0.0.1:11500/v1"]) {
-      const { cli, env } = setup("", `model:\n  provider: ollama\n  default: llama3\n  base_url: ${baseUrl}\n`);
       await expect(resolveHermesModels(env, { cli })).resolves.toEqual({ default: HERMES_CONFIG_MODEL_ID, options: [DEFAULT] });
     }
-    const { cli, env } = setup("", "model:\n  provider: lmstudio\n  default: qwen\nproviders:\n  lmstudio:\n    base_url: http://localhost:1234/v1\n");
-    await expect(resolveHermesModels(env, { cli })).resolves.toEqual({ default: "", options: [] });
   });
 
   it("finds Hermes behind a wrapper command, as it is launched", async () => {
@@ -505,7 +460,6 @@ describe("Hermes advertised ACP edit modes", () => {
         HOME: scratch,
         USERPROFILE: scratch,
         HERMES_HOME: hermesHome,
-        DMZBOT_PROBE_LOCAL_INJECT: "0",
         FAKE_ACP_DUMP: join(scratch, "launch.json"),
         ...environment,
       },

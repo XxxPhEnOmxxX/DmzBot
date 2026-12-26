@@ -54,7 +54,6 @@ it.runIf(process.platform === "linux")("closing one idle conversation leaves the
       HOME: scratch,
       USERPROFILE: scratch,
       HERMES_HOME: join(scratch, ".hermes"),
-      DMZBOT_PROBE_LOCAL_INJECT: "0",
       FAKE_ACP_HOLD_FILE: hold,
       FAKE_ACP_GATEWAY_PID_FILE: gatewayFile,
     },
