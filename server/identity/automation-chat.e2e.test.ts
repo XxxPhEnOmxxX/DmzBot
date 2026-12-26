@@ -209,6 +209,7 @@ describe("an automation a person makes on a bot several people use", () => {
   it("moves to a chat of whoever takes it over, and runs in nobody's once its author is gone", async () => {
     const before = await ran(bia, id, "ROUTINE-BIA now");
     await stop(bia, before);
+    expect((await server.answer("POST", `/api/routines/${id}/take`, owner)).status).toBe(200);
     const taken = await server.answer("PATCH", `/api/routines/${id}`, owner, {}, { prompt: "ROUTINE-TAKEN now" });
     expect(taken.status, JSON.stringify(taken.body)).toBe(200);
     const run = await ran(owner, id, "ROUTINE-TAKEN now");
