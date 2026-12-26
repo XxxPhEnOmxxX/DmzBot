@@ -155,12 +155,11 @@ describe("reach across bots", () => {
     expect(canReach(self, { ...fleet[4]!, visibility: "admins" })).toBe(false);
   });
 
-  it("keeps a person's DmzBot to its department until Q922 is answered, in a group or out of one", () => {
+  it("lets a person's DmzBot manage every bot it reaches, in a group or out of one", () => {
     const dmz: RosterMember = { id: "dmz", name: "Ada's DmzBot", defaultBot: {} };
     const rex: RosterMember = { id: "rex", name: "Rex", section: "Sales" };
-    expect(canManage(dmz, rex)).toBe(false);
-    expect(canManage(dmz, { ...rex, unitId: "u1" })).toBe(false);
-    expect(canManage(dmz, { ...rex, section: undefined, unitId: "u1" })).toBe(true);
+    expect([canManage(dmz, rex), canManage(dmz, { ...rex, unitId: "u1" })]).toEqual([true, true]);
+    expect(canManage(dmz, { ...rex, visibility: "admins" })).toBe(false);
   });
 
   it("names no setting in a refusal: only an archived bot or another audience stops reach", () => {

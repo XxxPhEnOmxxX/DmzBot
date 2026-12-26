@@ -371,8 +371,6 @@ describe("reviewed Chief team setup", () => {
     const h = harness();
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { soul: "New.", soulAppend: "More." } }])).toThrow(/either soul or soulAppend/);
     expect(() => h.propose([{ ...specialist("Mira"), fields: { ...specialist("Mira").fields, soul: undefined, soulAppend: "More." } }])).toThrow(/soulAppend only adds to an existing bot/);
-    const outsider = h.bot("Outsider", { section: "Private", soul: `Use key sk-${"b".repeat(24)} for the API.` });
-    expect(() => h.propose([{ action: "update", botId: outsider.id, fields: { soulAppend: "More." } }])).toThrow(/not one of the bots/);
     h.peer.soul = `Use key sk-${"a".repeat(24)} for the API.`;
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { soulAppend: "More." } }])).toThrow(/credential-like text/);
     // Clean on its own, but the added rule completes a pattern that reaches back into the existing text.
@@ -530,14 +528,10 @@ describe("team setup that applies on its own", () => {
     expect(h.apply).toHaveBeenCalledTimes(1);
   });
 
-  it("names the department and who sets it up when a bot is outside the Chief's departments", async () => {
+  it("lets a person's DmzBot change a bot an old record files elsewhere", async () => {
     const h = harness(); h.autoApply.mockReturnValue("full-access");
     const outsider = h.bot("Rex", { section: "Private" });
-    const unlock = "not one of the bots Clive manages. Its group's coordinator sets it up, or the person does it on screen.";
-    await expect(h.submit([{ action: "update", botId: outsider.id, fields: { title: "Must not apply" } }])).rejects.toThrow(`@Rex is ${unlock}`);
-    await expect(h.service.submitDeletion({ botId: h.chief.id, threadId: h.chief.threadId, targetBotId: outsider.id, reason: "remove" })).rejects.toThrow(`@Rex is ${unlock}`);
-    expect(outsider.title).toBe(""); expect(h.peer.section).toBe("Work");
-    expect(h.messages).toHaveLength(0); expect(h.apply).not.toHaveBeenCalled(); expect(h.deleteBot).not.toHaveBeenCalled();
+    expect(await h.submit([{ action: "update", botId: outsider.id, fields: { title: "Applied" } }])).toMatchObject({ state: "applied" });
   });
 
   it("retains model, scope, source, permission-field and deletion safety checks", async () => {

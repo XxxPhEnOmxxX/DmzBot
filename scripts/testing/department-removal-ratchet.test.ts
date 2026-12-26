@@ -54,7 +54,7 @@ const ALLOWED: Record<string, number> = {
   "server/inherited-apps.ts": 3,
   "server/new-bot-defaults.ts": 2,
   "server/package-export.ts": 8,
-  "server/peer-roster.ts": 9,
+  "server/peer-roster.ts": 5,
   "server/request-auth.ts": 3,
   "server/routes/bot-patch.ts": 5,
   "server/routes/bot-skills.ts": 1,
