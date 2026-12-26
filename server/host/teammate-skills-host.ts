@@ -148,7 +148,7 @@ export function createTeammateSkillsHost(deps: TeammateSkillsHostDeps) {
 
   /** skill_manage action "teammates", from a Chief of Staff. */
   function stage(from: BotRecord, threadId: string, body: Record<string, unknown>, direct: DirectApply | null): Result {
-    if (!holdsTeamTools(from)) return { status: 403, body: { error: "Only a Chief of Staff can change its teammates' skills. Turn your own on or off with action enable or disable." } };
+    if (!holdsTeamTools(from)) return { status: 403, body: { error: "Only a group's coordinator or DmzBot can change its teammates' skills. Turn your own on or off with action enable or disable." } };
     const mode = deps.mode?.() ?? "apply";
     if (mode === "off") return { status: 403, body: { error: TEAMMATE_SKILLS_OFF } };
     const asked = checked(from, body);

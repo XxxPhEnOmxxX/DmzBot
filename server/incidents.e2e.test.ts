@@ -185,7 +185,7 @@ it("refuses a retry from a room of a thread that failed the Chief's own private 
     // local case retried it from the room; the same retry from the Chief's own conversation is the first case in this file.
     const turnsBefore = (await messages(failed)).filter((m) => m.role === "user").length;
     const refused = await api("POST", "/api/internal/retry-thread", { fromBotId: chief.id, fromThreadId: room.threadId, toBotId: ada.id, toThreadId: failed }, inRoom, 403);
-    expect(refused.error).toMatch(/private to another person, so it can't be retried from here\. It can be retried only from that person's own conversation with the Chief/);
+    expect(refused.error).toMatch(/private to another person, so it can't be retried from here\. It can be retried only from that person's own conversation with the lead bot/);
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect((await messages(failed)).filter((m) => m.role === "user")).toHaveLength(turnsBefore);
     expect((await messages(room.threadId)).some((m) => m.kind === "activity" && (m.tool?.name ?? "").startsWith("Retried Ada's thread #"))).toBe(false);

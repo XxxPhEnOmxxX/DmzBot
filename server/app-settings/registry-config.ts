@@ -116,7 +116,7 @@ export function configEntries(deps: Pick<RegistryDeps, "cfg" | "saveConfig" | "b
     }),
     section({
       id: "bots.teammateSkills", label: "Lead bot can change teammates' skills",
-      help: "Whether a lead bot (Chief of Staff) may turn its teammates' skills on or off: apply (as the bot's approval level allows, the default), ask (always ask the person first on a card, at every approval level) or off (never).",
+      help: "Whether a lead bot (a group's coordinator or DmzBot) may turn its teammates' skills on or off: apply (as the bot's approval level allows, the default), ask (always ask the person first on a card, at every approval level) or off (never).",
       where: "teammate-skills", synonyms: ["lead bot", "chief", "chief of staff", "teammates' skills", "teammate skills", "approve skill changes", "other bots' skills"],
       value: z.enum(TEAMMATE_SKILLS_MODES), allowed: "apply, ask or off",
       current: () => teammateSkillsMode(cfg().teammateSkills), patch: (teammateSkills) => ({ teammateSkills }),

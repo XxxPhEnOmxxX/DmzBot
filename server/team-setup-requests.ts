@@ -147,7 +147,7 @@ export class TeamSetupRequestService {
 
   private chief(botId: string): BotRecord {
     const chief = this.options.store.bot(botId);
-    if (!chief || chief.hidden || !holdsTeamTools(chief)) throw new TeamSetupError("Only an active Chief of Staff can propose team setup", 403);
+    if (!chief || chief.hidden || !holdsTeamTools(chief)) throw new TeamSetupError("Only a group's coordinator or DmzBot can propose team setup", 403);
     return chief;
   }
 

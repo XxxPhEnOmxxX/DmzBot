@@ -64,7 +64,7 @@ describe("what a Chief of Staff reads about its team", () => {
     const library = vi.fn(async () => TEAMS);
     const { get } = await serve(bot("helper"), library);
     for (const path of ["/api/internal/team-library", "/api/internal/team-setup-catalog"]) {
-      expect(await get(path)).toEqual({ status: 403, body: { error: "Only an active Chief may plan team setup" } });
+      expect(await get(path)).toEqual({ status: 403, body: { error: "Only a group's coordinator or DmzBot may plan team setup" } });
     }
     expect(library).not.toHaveBeenCalled();
     const hidden = await serve(bot("archived", { defaultBot: {}, hidden: true }), library);
