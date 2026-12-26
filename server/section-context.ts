@@ -27,6 +27,8 @@ const sectionContextFileSchema = z.object({
   contexts: z.record(z.string(), sectionContextRecordSchema),
 });
 
+let warnedUnreadable = false;
+
 function loadFile(forWrite = false): SectionContextFile {
   const contexts: Record<string, SectionContextRecord> = Object.create(null);
   if (!existsSync(SECTION_CONTEXTS_FILE)) return { version: 1, contexts };
@@ -36,8 +38,10 @@ function loadFile(forWrite = false): SectionContextFile {
     const general = sectionContextRecordSchema.safeParse((input as SectionContextFile).contexts[""]);
     if (general.success && Buffer.byteLength(general.data.text, "utf8") <= SECTION_CONTEXT_MAX_BYTES) contexts[""] = general.data;
     return { version: 1, contexts };
-  } catch {
+  } catch (error) {
     if (forWrite) throw userErrorThrown("serverError.department.readFailed");
+    if (!warnedUnreadable) console.warn(`[teams] ${SECTION_CONTEXTS_FILE} could not be read and was left unchanged: ${(error as Error).message}`);
+    warnedUnreadable = true;
     return { version: 1, contexts };
   }
 }

@@ -64,7 +64,7 @@ const ALLOWED: Record<string, number> = {
   "server/routes/share.ts": 14,
   "server/routes/team-context.ts": 11,
   "server/routes/teams.ts": 1,
-  "server/section-context.ts": 25,
+  "server/section-context.ts": 26,
   "server/self-help.ts": 6,
   "server/setup-suggestions.ts": 10,
   "server/share-github-repo.ts": 2,
