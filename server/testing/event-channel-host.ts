@@ -7,7 +7,7 @@ import type { EventRunInput } from "../routine-events.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { TaskRecord } from "../store.ts";
 
-type Lent = Pick<EventChannelHostDeps, "store" | "runs" | "check" | "authority" | "conversation" | "need" | "members" | "departments" | "botState" | "tell" | "busy" | "spent" | "waits" | "stopTurn" | "deleteTasks" | "tools" | "mcp" | "parked">;
+type Lent = Pick<EventChannelHostDeps, "store" | "runs" | "check" | "authority" | "conversation" | "need" | "members" | "units" | "respondsFor" | "botState" | "tell" | "busy" | "spent" | "waits" | "stopTurn" | "deleteTasks" | "tools" | "mcp" | "parked">;
 type FakeRun = EventRunInput & { id: string; status: RoutineRun["status"] };
 
 export function fakeChannelHost(botIds: readonly string[]) {
@@ -42,7 +42,7 @@ export function fakeChannelHost(botIds: readonly string[]) {
     },
     check: () => undefined, authority: { editing: () => ({}), claim: () => {} }, conversation: () => ({ messages: [], said: () => false }), need: () => seen.need, tell: (news: unknown) => { seen.news.push(news); },
     parked: () => false, spent: (id: string) => seen.spent.has(id), waits: () => false, stopTurn: async () => undefined,
-    departments: () => new Map(), members: (filling: SlotFilling) => ("bots" in filling ? filling.bots : []), botState: () => "ready",
+    units: () => new Map(), respondsFor: () => false, members: (filling: SlotFilling) => ("bots" in filling ? filling.bots : []), botState: () => "ready",
     busy: (_bot: string, thread: string) => seen.busy.has(thread),
     deleteTasks(id: string, threads: readonly string[]) {
       tasks.set(id, tasks.get(id)!.filter(({ threadId }) => !threads.includes(threadId)));

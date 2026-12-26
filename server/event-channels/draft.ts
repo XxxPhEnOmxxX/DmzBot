@@ -12,7 +12,7 @@ import { simulate, type Tested } from "./simulate.ts";
 export function checkDraft(channel: Channel | null, edits: readonly unknown[]): { problems: FlowProblem[]; lines: ApprovalLine[]; after: ChannelContent | null } {
   const edited = applyEdits(channel ?? NEW_CHANNEL, edits);
   if (!edited.ok) return { problems: edited.problems, lines: [], after: null };
-  const { flow, slots, log } = edited, after = { flow, slots, log };
+  const { flow, slots, log, unit } = edited, after = { flow, slots, log, ...(unit === undefined ? {} : { unit }) };
   return { problems: [], lines: channel ? needsCard(channel, { change: after }) : [], after };
 }
 

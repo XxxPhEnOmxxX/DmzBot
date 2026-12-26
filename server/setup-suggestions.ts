@@ -3,6 +3,7 @@
 // name. While they are written the card takes no pick, and they change only in the change that ends that wait, so a
 // letter key always picks a job the person could read. Without anything to go on the fixed answers (initial-greeting.ts)
 // show; when no one can write them, the card keeps what it shows.
+import { coordinatesGroup, unitName } from "./unit-access.ts";
 import { redactSecretsInText } from "../shared/redact.ts";
 import { appLabel } from "./app-event-catalog.ts";
 import type { AppConfig } from "./config.ts";
@@ -193,9 +194,12 @@ const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolv
 
 const typedName = (name: string): string | undefined => (name.trim() && !isPickedBotName(name) ? name : undefined);
 
+/** Where the bot sits, as a hint of its job: its group, or the department of a bot in none. */
+const placeOf = (bot: Pick<BotRecord, "section" | "unitId">): string | undefined => (bot.unitId && unitName(bot.unitId)) || bot.section;
+
 /** What the prompt reads first: the typed name, the title and the department. */
-const calledKey = (bot: Pick<BotRecord, "name" | "title" | "section">): string =>
-  JSON.stringify([factLine(typedName(bot.name), 80), factLine(bot.title, 120), factLine(bot.section, 60)]);
+const calledKey = (bot: Pick<BotRecord, "name" | "title" | "section" | "unitId">): string =>
+  JSON.stringify([factLine(typedName(bot.name), 80), factLine(bot.title, 120), factLine(placeOf(bot), 60)]);
 
 /** One writing of a bot's card; a newer one for the same bot supersedes it. */
 interface CardJob {
@@ -372,10 +376,10 @@ export function suggestionBasis(bot: BotRecord, place: { bots: readonly BotRecor
   return {
     ...(typedName(bot.name) ? { name: bot.name } : {}),
     ...(bot.title ? { title: bot.title } : {}),
-    ...(bot.section ? { department: bot.section } : {}),
+    ...(placeOf(bot) ? { department: placeOf(bot) } : {}),
     ...(aboutMe ? { aboutMe } : {}),
     otherJobs: place.shared ? [] : place.bots
-      .filter((other) => other.id !== bot.id && !other.hidden && !other.movedTo && !other.defaultBot && !other.chiefOfStaff)
+      .filter((other) => other.id !== bot.id && !other.hidden && !other.movedTo && !other.defaultBot && !coordinatesGroup(other))
       .map((other) => other.title?.trim() || other.description?.split("\n")[0]?.trim() || "").filter(Boolean),
     language, languageCode: place.languageCode, canBrowse: place.canBrowse,
   };

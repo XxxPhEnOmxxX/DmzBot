@@ -180,3 +180,124 @@ describe("the list", () => {
     expect(container.textContent).not.toContain("Needs me");
   });
 });
+
+describe("an automation seen only in summary", () => {
+  const summary = (extra: Record<string, unknown> = {}) => hook("h1", "Daily totals", { prompt: undefined, endpointId: undefined, contentHidden: true, authorName: "Ana", ...extra });
+  const summaryPanel = async (extra: Record<string, unknown> = {}) => {
+    responsible = { name: "Ana", you: false };
+    const automation = automationsFrom({ routines: [], webhooks: [summary(extra)] as never, runs: [], bots: [bot] })[0]!;
+    mount(createElement(AutomationPanel, { automation, sentence: "When another app sends something, Scout", onClose: vi.fn(), onEdit: vi.fn(), onDeleted: vi.fn() }));
+    await settle();
+    await settle();
+  };
+  const list = async (extra: Record<string, unknown> = {}) => {
+    fixture.state = { ...fixture.state, webhooks: [summary(extra)] };
+    mount(createElement(TriggersPage, { onBack: vi.fn(), onOpenRoom: vi.fn() }));
+    await settle();
+  };
+
+  it("says whose the instructions are in the list, and nothing of what they ask", async () => {
+    await list();
+    expect(container.textContent).toContain("The instructions are Ana's.");
+    expect(container.textContent).not.toContain("does the work");
+  });
+
+  it("does not say it never ran: another's runs are only kept from them", async () => {
+    await list();
+    expect(container.textContent).not.toContain("hasn't run yet");
+    root!.unmount(); document.body.innerHTML = "";
+    await summaryPanel();
+    expect(container.textContent).not.toContain("It hasn't run yet.");
+    expect(container.textContent).not.toContain("Recent runs");
+  });
+
+  it("names no one when the author has no name", async () => {
+    await list({ authorName: undefined });
+    expect(container.textContent).toContain("The instructions are another person's.");
+  });
+
+  it("has no editor and no address, and takes over only after a yes that says the effect", async () => {
+    await summaryPanel();
+    expect(container.textContent).toContain("The instructions are Ana's.");
+    expect(buttons("Edit")).toHaveLength(0);
+    expect(buttons("Copy address")).toHaveLength(0);
+    expect(buttons("Pause")).toHaveLength(1);
+    expect(buttons("Delete")).toHaveLength(1);
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    flushSync(() => button("Take over").click());
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/become its author.*see its instructions/));
+    expect(calls("POST", "/api/webhooks/h1/take")).toHaveLength(0);
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    flushSync(() => button("Take over").click());
+    await settle();
+    expect(calls("POST", "/api/webhooks/h1/take")).toHaveLength(1);
+  });
+
+  it("offers one take-over, not two, when paused for want of authority", async () => {
+    await summaryPanel({ enabled: false, pausedReason: "author-inactive" });
+    expect(buttons("Reactivate and take over")).toHaveLength(1);
+    expect(buttons("Take over")).toHaveLength(0);
+  });
+
+  it("has no switch or Resume while paused for want of authority: turning it on would take it over unasked", async () => {
+    await summaryPanel({ enabled: false, pausedReason: "author-inactive" });
+    expect(buttons("Resume")).toHaveLength(0);
+    root!.unmount(); document.body.innerHTML = "";
+    await list({ enabled: false, pausedReason: "author-inactive" });
+    expect(container.querySelector('[data-automation="h1"] [role="switch"]')).toBeNull();
+  });
+
+  // Q897: it would run with the author's authority. Whoever only sees the summary takes it over first.
+  it("offers no Run now to who only sees the summary, whatever its state", async () => {
+    await summaryPanel();
+    expect(buttons("Run now")).toHaveLength(0);
+    expect(buttons("Take over")).toHaveLength(1);
+    root!.unmount(); document.body.innerHTML = "";
+    await summaryPanel({ enabled: false, pausedReason: "awaiting-author" });
+    expect(buttons("Run now")).toHaveLength(0);
+  });
+
+  it("can't be turned on by another while it waits for its author, only taken over", async () => {
+    await summaryPanel({ enabled: false, pausedReason: "awaiting-author" });
+    expect(container.textContent).toContain("Waiting for its author");
+    expect(buttons("Resume")).toHaveLength(0);
+    expect(buttons("Turn on")).toHaveLength(0);
+    expect(buttons("Take over")).toHaveLength(1);
+    root!.unmount(); document.body.innerHTML = "";
+    await list({ enabled: false, pausedReason: "awaiting-author" });
+    expect(container.querySelector('[data-automation="h1"] [role="switch"]')).toBeNull();
+    expect(container.textContent).toContain("Waiting for its author");
+  });
+
+  it("gives the author of one that waits the button that turns it on", async () => {
+    const automation = automationsFrom({ routines: [], webhooks: [hook("h1", "Daily totals", { enabled: false, pausedReason: "awaiting-author" })] as never, runs: [], bots: [bot] })[0]!;
+    mount(createElement(AutomationPanel, { automation, sentence: "s", onClose: vi.fn(), onEdit: vi.fn(), onDeleted: vi.fn() }));
+    await settle();
+    expect(buttons("Turn on")).toHaveLength(1);
+    expect(buttons("Run now")).toHaveLength(1);
+    expect(container.textContent).toContain("Waiting for its author");
+  });
+});
+
+describe("the follow-up of one seen only in summary", () => {
+  it("says how many wait and were refused, and nothing of what", async () => {
+    responsible = { name: "Ana", you: false };
+    activity = { summary: true, waiting: 2, refused: 5, events: [], pendings: [] } as never;
+    await panel({ prompt: undefined, contentHidden: true, authorName: "Ana" });
+    expect(container.textContent).toContain("Waiting for an answer: 2");
+    expect(container.textContent).toContain("Refused: 5");
+    expect(container.querySelector("[data-follow-up-event]")).toBeNull();
+    expect(buttons("Allow")).toHaveLength(0);
+  });
+});
+
+describe("results their author's lists don't show", () => {
+  it("stand where the runs would, with each state and answer", async () => {
+    activity = { events: [], pendings: [], runs: [{ id: "run-1", at: now - 1_000, status: "completed", answer: "Totals are 42." }, { id: "run-2", at: now - 2_000, status: "failed" }] } as never;
+    await panel();
+    expect(container.textContent).toContain("Totals are 42.");
+    expect(container.querySelectorAll("[data-run-result]")).toHaveLength(2);
+    expect(container.textContent).not.toContain("It hasn't run yet.");
+  });
+});

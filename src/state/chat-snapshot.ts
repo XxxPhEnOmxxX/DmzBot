@@ -3,14 +3,13 @@ import { chatSnapshotPath, MESSAGE_PAGE_SIZE, takeFirstSnapshot } from "./first-
 import { noteSnapshotTails } from "./held-tails";
 import { shortHeld } from "./message-history";
 import { hydratedSelectedId } from "./snapshot-navigation";
-import type { DepartmentMetaSnapshot } from "../../shared/departments";
 import type { Action, AppState, Bot, Group, Message } from "./store";
 
 export { SNAPSHOT_TAIL } from "./first-snapshot";
 
 type ThreadPage = { messages: Message[]; hasMore?: boolean; activeLeafId?: string | null };
 type Hydrate = Extract<Action, { type: "hydrate" }>;
-export type ChatSnapshot = { bots: Bot[]; groups?: Group[]; sections?: string[]; departmentMeta?: DepartmentMetaSnapshot; computerControl?: Hydrate["computerControl"]; botQueuedMessages?: Hydrate["botQueuedMessages"] };
+export type ChatSnapshot = { bots: Bot[]; groups?: Group[]; sections?: string[]; computerControl?: Hydrate["computerControl"]; botQueuedMessages?: Hydrate["botQueuedMessages"] };
 type Read = <T>(path: string) => Promise<T>;
 
 /**

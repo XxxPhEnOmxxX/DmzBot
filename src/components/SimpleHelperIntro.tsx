@@ -27,12 +27,12 @@ const LOOK_MS = 3_000;
 const ALL = 6;
 const DELAYS = [INTRO_TIMING.first, INTRO_TIMING.line, INTRO_TIMING.line, INTRO_TIMING.typing, INTRO_TIMING.followup, INTRO_TIMING.chips];
 
-/** DmzBot's three lines: who it is, what it does here, and that it is looking around. A DmzBot that is not the Chief
- * keeps its helper's lines; a Team Cloud member's leaves their day to the team's Chief. */
-export function introLines(input: { name: string; chief: boolean; person?: string; team?: string }): string[] {
+/** DmzBot's three lines: who it is, what it does here, and that it is looking around. Only the DmzBot of the place says it
+ * manages the other bots. */
+export function introLines(input: { name: string; manages: boolean; person?: string; team?: string }): string[] {
   const team = input.team ? t("helperIntro.team", { team: input.team }) : "";
-  const lead = input.chief ? t("helperIntro.lead.chiefOfStaff") : input.team ? t("helperIntro.lead.member") : t("helperIntro.lead.helper");
-  const hello = input.chief ? t("helperIntro.hello", { name: input.name })
+  const lead = input.manages ? t("helperIntro.lead.manages") : input.team ? t("helperIntro.lead.member") : t("helperIntro.lead.helper");
+  const hello = input.manages ? t("helperIntro.hello", { name: input.name })
     : input.person ? t("helperIntro.hi.helperNamed", { name: input.name, person: input.person }) : t("helperIntro.hi.helper", { name: input.name });
   return [hello, [lead, team].filter(Boolean).join(" "), t("helperIntro.lookingAround")];
 }
@@ -122,7 +122,7 @@ export function SimpleHelperIntro({ botId, threadId, message, answered, followup
   const bot = state.bots.find((candidate) => candidate.id === botId);
   const team = bot?.defaultBot?.person ? state.config?.team?.name : undefined;
   const person = greetingName(state.config?.profile?.name) || undefined;
-  const lines = introLines({ name: bot?.name ?? "DmzBot", chief: Boolean(bot?.chiefOfStaff), person, team });
+  const lines = introLines({ name: bot?.name ?? "DmzBot", manages: Boolean(bot?.defaultBot && !bot.defaultBot.person), person, team });
   const look = useLookAround(botId, !answered);
   const ai = thinksWith(bot, state.instances);
 

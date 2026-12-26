@@ -1,5 +1,5 @@
 import { boatCapableEngine } from "@/lib/remote-desktop"; import { isPlaceId } from "../../shared/place-ids";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react"; import { askMandate, turnOnWithMandate } from "@/components/mandate/MandateDialog";
 import {
   CheckCircle2,
   ChevronRight,
@@ -31,6 +31,7 @@ import { CronScheduleFields, CronSchedulePreview } from "@/components/routines/C
 import { cronChoiceFor, cronDraftFor, cronEditorValue, isCronChoice, type CronChoice } from "@/components/routines/cron-editor";
 import { partlyDone, routineRunLabel, routineRunsOn, routineRunText, routineRunTime, routineScheduleState } from "@/lib/routine-display";
 import { useAdvancedMode } from "@/lib/interface-mode";
+import { commonLead } from "@/lib/group-routing";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { openRoomThreadThen } from "@/lib/room-feed";
 import { intlLocale, t } from "@/lib/i18n";
@@ -133,8 +134,7 @@ function preferredRoomLead(group: Group | undefined, bots: Bot[], preferredId?: 
   const explicitLeadId = group?.defaultResponder.kind === "member" ? group.defaultResponder.botId : undefined;
   return members.find((bot) => bot.id === preferredId)
     ?? members.find((bot) => bot.id === explicitLeadId)
-    ?? members.find((bot) => bot.chiefOfStaff)
-    ?? members[0];
+    ?? commonLead(members) ?? members[0];
 }
 
 export function nextHour(): number {
@@ -502,8 +502,8 @@ export function EventEditor({
           attachments: routineTarget === "room-goal" ? [] : attachments as RoutineContextAttachment[],
           ...(routineTarget === "bot" ? { resultsThreadId, computer: runOn === "cloud" ? null : computer } : {}),
         };
-        const response = await editorRequest(existingRoutine ? `/api/routines/${existingRoutine.id}` : "/api/routines", { method: existingRoutine ? "PATCH" : "POST", body: JSON.stringify(input) });
-        dispatch({ type: "routinePatched", routine: response.routine });
+        if (existingRoutine && input.enabled && !(await askMandate(existingRoutine.id, name))) return; const response = await editorRequest(existingRoutine ? `/api/routines/${existingRoutine.id}` : "/api/routines", { method: existingRoutine ? "PATCH" : "POST", body: JSON.stringify(!existingRoutine && input.enabled ? { ...input, enabled: false } : input) });
+        dispatch({ type: "routinePatched", routine: response.routine }); if (!existingRoutine) await turnOnWithMandate(response.routine.id, response.routine.name, async () => dispatch({ type: "routinePatched", routine: (await editorRequest(`/api/routines/${response.routine.id}`, { method: "PATCH", body: JSON.stringify({ enabled: true }) })).routine }));
       } else {
         if (recurrence === "interval" || recurrence === "limit_reset" || isCronChoice(recurrence)) throw new Error(t("routines.error.callSchedule"));
         const nextSchedule = makeCalendarSchedule(recurrence, at, weekdays);
@@ -1069,14 +1069,15 @@ export function QuickComposer({
             prompt: description,
             botId: botIds[0],
             runOn: "computer",
-            enabled: true,
+            enabled: false,
             schedule: seed.limitReset ? { type: "limit_reset", engine: seed.limitReset.engine, repeat: "once" } : { type: "once", at: seed.at },
             durationMinutes,
             attachments: [],
             resultsThreadId,
           } satisfies RoutineInput),
         });
-        onSavedRoutine(response.routine);
+        let saved = response.routine; await turnOnWithMandate(saved.id, saved.name, async () => { saved = (await api(`/api/routines/${saved.id}`, { method: "PATCH", body: JSON.stringify({ enabled: true }) })).routine; });
+        onSavedRoutine(saved);
       } else {
         const response = await api("/api/calendar-calls", {
           method: "POST",
@@ -1349,7 +1350,7 @@ export function EventDetails({
         {routine && (
           <div className="flex items-center gap-2">
             <button onClick={runRoutineNow} disabled={working} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-[12px] font-semibold text-accent-ink hover:brightness-110 disabled:opacity-50">{starting ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />}{starting ? t("routines.starting") : t("routines.runNow")}</button>
-            <button disabled={working} onClick={() => void invoke(`/api/routines/${routine.id}`, "PATCH", { enabled: !routine.enabled })} title={t(routine.enabled ? "routines.drawer.pauseRoutine" : "routines.drawer.resumeRoutine")} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-hairline/50 bg-control px-3 py-2 text-[12px] font-medium text-ink hover:bg-raised-hover disabled:opacity-40">{routine.enabled ? <Pause size={13} /> : <Play size={13} />}{routine.enabled ? t("routines.pause") : t("routines.resume")}</button>
+            <button disabled={working} onClick={() => { const flip = () => invoke(`/api/routines/${routine.id}`, "PATCH", { enabled: !routine.enabled }); void (routine.enabled ? flip() : turnOnWithMandate(routine.id, routine.name, flip)); }} title={t(routine.enabled ? "routines.drawer.pauseRoutine" : "routines.drawer.resumeRoutine")} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-hairline/50 bg-control px-3 py-2 text-[12px] font-medium text-ink hover:bg-raised-hover disabled:opacity-40">{routine.enabled ? <Pause size={13} /> : <Play size={13} />}{routine.enabled ? t("routines.pause") : t("routines.resume")}</button>
           </div>
         )}
         <div className="flex flex-wrap items-center gap-1">
@@ -1417,7 +1418,7 @@ export function PausedList({
                   <div className="mt-0.5 truncate text-[11px] text-ink-secondary">{room ? `${t("routines.editor.teamGoal")} · ${room.name} · ` : ""}{scheduleLabel(routine.schedule)}</div>
                 </div>
                 {room && <button onClick={() => { onOpenRoom(room.id); onClose(); }} className="rounded-lg px-2 py-1.5 text-[11px] text-ink-secondary hover:bg-inset">{t("routines.group")}</button>}
-                <button onClick={() => dispatch({ type: "updateRoutine", routineId: routine.id, patch: { enabled: true } })} className="rounded-lg bg-accent/15 px-2.5 py-1.5 text-[11px] font-medium text-accent">{t("routines.resume")}</button>
+                <button onClick={() => void turnOnWithMandate(routine.id, routine.name, () => dispatch({ type: "updateRoutine", routineId: routine.id, patch: { enabled: true } }))} className="rounded-lg bg-accent/15 px-2.5 py-1.5 text-[11px] font-medium text-accent">{t("routines.resume")}</button>
                 <button onClick={() => onEdit(routine)} className="rounded-lg px-2 py-1.5 text-[11px] text-ink-secondary hover:bg-inset">{t("routines.edit")}</button>
               </div>
             );

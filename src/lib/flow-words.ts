@@ -20,10 +20,10 @@ export function durationText(ms: number): string {
 const nobody = (): string => t("eventChannels.edit.nobody");
 /** Who is in each slot that has someone, by name. */
 export type SlotNaming = Readonly<Record<string, string>>;
-export function slotNames(slots: ChannelContent["slots"], botName: (id: string) => string, teamName: (key: string) => string): SlotNaming {
+export function slotNames(slots: ChannelContent["slots"], botName: (id: string) => string, groupName: (id: string) => string = (id) => id): SlotNaming {
   const names = new Intl.ListFormat(activeLocale(), { type: "conjunction" });
   return Object.fromEntries(Object.entries(slots).flatMap(([slot, now]) => {
-    const who = "team" in now ? [teamName(now.team)] : now.bots.map(botName);
+    const who = "unit" in now ? [groupName(now.unit)] : now.bots.map(botName);
     return who.length ? [[slot, names.format(who)]] : [];
   }));
 }

@@ -2,7 +2,7 @@ import type { RoomCreateResponse, RoomUpdateResponse, WireGroup } from "../../sh
 import { validateBotCwd } from "../bot-cwd.ts";
 import { personKey } from "../person-key.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
-import { NO_SUCH_DEPARTMENT, type RoomAdmission } from "../default-groups.ts";
+import { type RoomAdmission } from "../default-groups.ts";
 import { NO_SUCH_CONVERSATION } from "../host/team-private.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { GroupDefaultResponder, GroupRecord, Store } from "../store.ts";
@@ -16,10 +16,9 @@ export interface GroupRouteDeps {
   publicGroupState(record: GroupRecord): WireGroup;
   /** A room as this person has read it (a Team Cloud); the room itself anywhere else. */
   groupFor?(auth: RequestAuth, group: WireGroup): WireGroup;
-  /** A Team Cloud: whether this person may open the department's own group (department-access.ts). */
-  mayOpenDepartment?(auth: RequestAuth, section: string): boolean;
-  ensureDefaultGroup?(target: { kind: "team" } | { kind: "department"; section: string }, admits: RoomAdmission): { group: GroupRecord; created: boolean } | { error: string; status: number };
-  createCrossDepartmentGroup?(input: { sections: string[]; botIds?: string[]; name?: string; bulletin?: string }, admits: RoomAdmission): { group: GroupRecord } | { error: string; status: number };
+  /** Whether this person is of the group, or answers for it from above: who may open its room. */
+  mayOpenUnit?(auth: RequestAuth, unitId: string): boolean;
+  ensureDefaultGroup?(target: { kind: "team" } | { kind: "unit"; unitId: string }, admits: RoomAdmission): { group: GroupRecord; created: boolean } | { error: string; status: number };
 }
 
 /** A room's default responder from a request body; null when it is not one, or names a bot outside the room. */
@@ -66,16 +65,13 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
     if (method === "POST" && path === "/api/groups/default" && deps.ensureDefaultGroup) {
       const body = await readBody(req);
       const kind = body?.kind;
-      if (kind !== "team" && kind !== "department") {
-        return json(res, 400, { error: "kind must be team or department" });
+      if (kind !== "team" && kind !== "unit") {
+        return json(res, 400, { error: "kind must be team or unit" });
       }
-      if (kind === "department") {
-        const section = typeof body?.section === "string" ? body.section.trim() : "";
-        if (!section) return json(res, 400, { error: "section is required for department default group" });
-        if ((!visible.everything && !visible.sections(store.sections).includes(section)) || deps.mayOpenDepartment?.(auth, section) === false) {
-          return json(res, NO_SUCH_DEPARTMENT.status, { error: NO_SUCH_DEPARTMENT.error });
-        }
-        const result = deps.ensureDefaultGroup({ kind: "department", section }, (memberIds, existing) => (!existing || deps.visibleFor(auth).group(existing.id)) && !unread(memberIds));
+      if (kind === "unit") {
+        const unitId = typeof body?.unitId === "string" ? body.unitId : "";
+        if (!deps.mayOpenUnit?.(auth, unitId)) return json(res, 404, { error: "No such group" });
+        const result = deps.ensureDefaultGroup({ kind: "unit", unitId }, (memberIds) => !unread(memberIds));
         if ("error" in result) return json(res, result.status, { error: result.error });
         return json(res, result.created ? 201 : 200, {
           group: { ...own(publicGroupState(result.group)), messages: store.messagesFor(result.group.threadId) },
@@ -91,30 +87,6 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
         group: { ...own(publicGroupState(result.group)), messages: store.messagesFor(result.group.threadId) },
         created: result.created,
       });
-    }
-    if (method === "POST" && path === "/api/groups/cross-department" && deps.createCrossDepartmentGroup) {
-      const body = await readBody(req);
-      const sections = Array.isArray(body?.sections) ? body.sections.filter((s: unknown): s is string => typeof s === "string") : [];
-      const botIds = Array.isArray(body?.botIds) ? body.botIds.filter((id: unknown): id is string => typeof id === "string") : undefined;
-      if (botIds) {
-        const hiddenMember = botIds.find((id: string) => store.bot(id) && !visible.bot(id));
-        if (hiddenMember) return json(res, 400, { error: `unknown channel member: ${hiddenMember}` });
-        if (unread(botIds)) return json(res, 404, { error: NO_SUCH_CONVERSATION });
-      }
-      if (!visible.everything) {
-        const visibleSectionSet = new Set(visible.sections(store.sections));
-        if (sections.some((section: string) => !visibleSectionSet.has(section.trim()))) {
-          return json(res, 403, { error: "You can only coordinate departments you have access to" });
-        }
-      }
-      const result = deps.createCrossDepartmentGroup({
-        sections,
-        botIds,
-        name: typeof body?.name === "string" ? body.name : undefined,
-        bulletin: typeof body?.bulletin === "string" ? body.bulletin : undefined,
-      }, (memberIds) => !unread(memberIds));
-      if ("error" in result) return json(res, result.status, { error: result.error });
-      return json(res, 201, { group: { ...own(publicGroupState(created(result.group))), messages: [] } } satisfies RoomCreateResponse);
     }
     m = path.match(/^\/api\/groups\/([\w-]+)\/setup$/);
     if (m && method === "PATCH") {
@@ -132,7 +104,7 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
       }
       if (talkedIn) return json(res, 409, { error: "room setup must be finished before the first message" });
 
-      const patch: Partial<Pick<GroupRecord, "cwd" | "defaultResponder" | "bulletin" | "setupCompletedAt" | "setupSkippedAt">> = {};
+      const patch: Partial<Pick<GroupRecord, "cwd" | "defaultResponder" | "bulletin" | "setupCompletedAt" | "setupSkippedAt" | "responderChosen">> = {};
       if (body.action === "complete") {
         const checked = validateBotCwd(body.cwd ?? null);
         if (!checked.ok) return json(res, 400, { error: checked.error });
@@ -142,6 +114,7 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
         if (!responder) return json(res, 400, { error: "invalid default responder" });
         patch.cwd = checked.cwd ?? undefined;
         patch.defaultResponder = responder;
+        patch.responderChosen = true;
         patch.bulletin = body.bulletin;
         patch.setupCompletedAt = group.setupCompletedAt ?? Date.now();
       } else {

@@ -65,6 +65,14 @@ describe("the agent's link tool", () => {
     expect(at.lines).toEqual([["ana-chat", "invite", { from: "Ana Souza", to: "Bruno Lima", can: ["ask"] }]]);
   });
 
+  // The bot took a link's id for the teammate to call.
+  it("says in the list that a link's id is not a bot, and where the one to call is", () => {
+    const at = server();
+    expect(at.as("ana")({ action: "list" }).text).toBe("No links.");
+    at.as("ana")({ action: "invite", with: "bruno@acme.test" });
+    expect(at.as("ana")({ action: "list" }).text.split("\n").at(-1)).toBe("A link's id is not a bot: to ask through one, call the bot that list_bots shows \"by link\".");
+  });
+
   it("lets only the other owner accept, who is told and told how to undo", () => {
     const at = server();
     at.as("ana")({ action: "invite", with: "bruno@acme.test" });
@@ -81,6 +89,9 @@ describe("the agent's link tool", () => {
     const at = server();
     at.at.inactive.add("bruno");
     const unknown = at.as("ana")({ action: "invite", with: "nobody@acme.test" });
+    // An address of another install lands here too: the answer must not leave the bot asking for a better one.
+    expect(at.as("ana")({ action: "invite", with: "https://example.invalid" })).toEqual(unknown);
+    expect(unknown.text).toBe("That can't be linked from here. Nothing was sent. Links only reach people, bots and groups of this install: another server or install can't be linked at all, so don't ask for its address or invite.");
     expect(at.as("ana")({ action: "invite", with: "bruno@acme.test" })).toEqual(unknown);
     expect(at.as("ana")({ action: "invite", with: "stock" })).toEqual(unknown);
     const none = at.as("ana")({ action: "end", link: "nope" });
@@ -251,9 +262,129 @@ describe("the agent's link tool", () => {
       expect(at.as("bruno", { outside: true })({ action: "limit", link: "l1", use: [] })).toMatchObject({ ok: true });
       expect(at.store.get("l1")).toMatchObject({ mode: "granted", released: {} });
     });
+
+    it("releases the person's memory with that agent by the same list, and says it", () => {
+      const at = invited();
+      const answer = at.as("bruno")({ action: "accept", link: "l1", use: ["memory", "gmail"] });
+      expect(answer).toMatchObject({ ok: true, text: expect.stringContaining("reads: gmail, memory") });
+      expect(at.store.get("l1")).toMatchObject({ mode: "granted", released: { sources: ["app:gmail", "memory"] } });
+      expect(at.lines.at(-1)).toEqual(["bruno-chat", "reads", { from: "Ana Souza", apps: ["gmail"], memory: true }]);
+      expect(at.as("bruno", { outside: true })({ action: "limit", link: "l1", use: [] })).toMatchObject({ ok: true });
+      expect(at.store.get("l1")).toMatchObject({ released: {} });
+    });
+
+    it("gives no memory from a conversation with outside content, nor on a link to a shared bot", () => {
+      const at = invited();
+      expect(at.as("bruno", { outside: true })({ action: "accept", link: "l1", use: ["memory"] })).toMatchObject({ ok: false });
+      at.as("ana")({ action: "invite", with: "billing" });
+      expect(at.as("adm")({ action: "accept", link: "l2", use: ["memory"] })).toMatchObject({ ok: false, text: expect.stringMatching(/own agent/) });
+    });
   });
 });
 
+
+// Writing on a link (L6b, Q896): a Gmail draft or a sent message, only to the addresses the owner lists.
+describe("releasing writes", () => {
+  const invited = () => {
+    const at = server();
+    at.as("ana")({ action: "invite", with: "bruno@acme.test" });
+    return at;
+  };
+  const accept = (at: ReturnType<typeof server>, over: Record<string, unknown>) => at.as("bruno")({ action: "accept", link: "l1", ...over });
+
+  it("keeps the classes, Gmail and the addresses in one form, and tells the owner what may now be written", () => {
+    const at = invited();
+    const answer = accept(at, { use: ["gmail", "write", "send-pay", "Carla <Carla@Example.com>", "carla@example.com."] });
+    expect(answer).toMatchObject({ ok: true, text: expect.stringContaining("writes: write, send-pay | to: carla@example.com") });
+    expect(at.store.get("l1")).toMatchObject({ mode: "granted", released: { sources: ["app:gmail"], classes: ["write", "send-pay"], recipients: ["carla@example.com"] } });
+    expect(at.lines).toContainEqual(["bruno-chat", "reads", { from: "Ana Souza", apps: ["gmail"], writes: { classes: ["write", "send-pay"], recipients: ["carla@example.com"] } }]);
+    expect(at.as("ana")({ action: "list" }).text, "the asking side is not shown the owner's addresses").not.toContain("carla");
+  });
+
+  it.each([
+    ["without Gmail", { use: ["send-pay", "carla@example.com"] }, /gmail/i],
+    ["without addresses", { use: ["gmail", "send-pay"] }, /address/i],
+    ["with an address outside ASCII", { use: ["gmail", "write", "carla@exаmple.com"] }, /ASCII/],
+    ["with an xn-- domain", { use: ["gmail", "write", "carla@xn--p1ai.com"] }, /xn--/],
+    ["with something that is no address", { use: ["gmail", "write", "carla"] }, /address/i],
+    ["with more than ten", { use: ["gmail", "write", ...Array.from({ length: 11 }, (_, n) => `p${n}@example.com`)] }, /10/],
+  ])("refuses %s, and says why", (_what, over, why) => {
+    const at = invited();
+    expect(accept(at, over)).toMatchObject({ ok: false, text: expect.stringMatching(why) });
+    expect(at.store.get("l1")!.released).toEqual({});
+  });
+
+  it("is only the owner's, on their own agent", () => {
+    const at = invited();
+    expect(accept(at, { use: ["gmail"] })).toMatchObject({ ok: true });
+    expect(at.as("ana")({ action: "limit", link: "l1", use: ["ana@acme.test"] })).toMatchObject({ ok: false, text: expect.stringMatching(/own agent/) });
+  });
+
+  it("adds an address only from a conversation that read nothing outside, and removes one from any", () => {
+    const at = invited();
+    accept(at, { use: ["gmail", "send-pay", "carla@example.com", "dani@example.com"] });
+    expect(at.as("bruno", { outside: true })({ action: "limit", link: "l1", use: ["carla@example.com", "evil@example.com"] })).toMatchObject({ ok: false });
+    expect(at.as("bruno", { outside: true })({ action: "limit", link: "l1", use: ["carla@example.com"] })).toMatchObject({ ok: true });
+    expect(at.store.get("l1")!.released).toEqual({ sources: ["app:gmail"], classes: ["send-pay"], recipients: ["carla@example.com"] });
+    expect(at.as("bruno", { outside: true })({ action: "limit", link: "l1", use: ["gmail"] })).toMatchObject({ ok: true });
+    expect(at.store.get("l1")!.released).toEqual({ sources: ["app:gmail"] });
+  });
+});
+
+describe("releasing events on the calendar", () => {
+  const at = () => {
+    const made = server();
+    made.as("ana")({ action: "invite", with: "bruno@acme.test" });
+    return made;
+  };
+  const accept = (made: ReturnType<typeof server>, use: string[]) => made.as("bruno")({ action: "accept", link: "l1", use });
+
+  it("needs no address to create events, and keeps one with send-pay for the invitations", () => {
+    const made = at();
+    expect(accept(made, ["googlecalendar", "write"])).toMatchObject({ ok: true, text: expect.stringContaining("writes: write") });
+    expect(made.store.get("l1")!.released).toEqual({ sources: ["app:googlecalendar"], classes: ["write"] });
+    expect(made.lines).toContainEqual(["bruno-chat", "reads", { from: "Ana Souza", apps: ["googlecalendar"], writes: { classes: ["write"], recipients: [] } }]);
+    expect(made.as("bruno")({ action: "limit", link: "l1", use: ["googlecalendar", "write", "send-pay", "carla@example.com"] })).toMatchObject({ ok: true });
+    expect(made.store.get("l1")!.released).toEqual({ sources: ["app:googlecalendar"], classes: ["write", "send-pay"], recipients: ["carla@example.com"] });
+  });
+
+  it.each([
+    ["send-pay with nothing to send with", ["googlecalendar", "send-pay", "carla@example.com"], /write/],
+    ["send-pay without an address", ["googlecalendar", "write", "send-pay"], /address/i],
+    ["an address that nothing would use", ["googlecalendar", "write", "carla@example.com"], /address/i],
+    ["write with no app of it", ["memory", "write"], /Calendar/],
+  ])("refuses %s", (_what, use, why) => {
+    const made = at();
+    expect(accept(made, use)).toMatchObject({ ok: false, text: expect.stringMatching(why) });
+    expect(made.store.get("l1")!.released).toEqual({});
+  });
+});
+
+describe("releasing deletion", () => {
+  const at = () => {
+    const made = server();
+    made.as("ana")({ action: "invite", with: "bruno@acme.test" });
+    return made;
+  };
+  const accept = (made: ReturnType<typeof server>, use: string[]) => made.as("bruno")({ action: "accept", link: "l1", use });
+
+  it("is released only when named, and takes no address", () => {
+    const made = at();
+    expect(accept(made, ["gmail", "googlecalendar", "delete"])).toMatchObject({ ok: true, text: expect.stringContaining("writes: delete") });
+    expect(made.store.get("l1")!.released).toEqual({ sources: ["app:googlecalendar", "app:gmail"], classes: ["delete"] });
+    expect(made.as("bruno")({ action: "limit", link: "l1", use: ["gmail", "write", "carla@example.com"] })).toMatchObject({ ok: true });
+    expect(made.store.get("l1")!.released.classes).toEqual(["write"]);
+  });
+
+  it.each([
+    ["delete with no app of it", ["memory", "delete"], /Calendar/],
+    ["an address nothing would use", ["gmail", "delete", "carla@example.com"], /address/i],
+  ])("refuses %s", (_what, use, why) => {
+    const made = at();
+    expect(accept(made, use)).toMatchObject({ ok: false, text: expect.stringMatching(why) });
+    expect(made.store.get("l1")!.released).toEqual({});
+  });
+});
 
 describe("letting a group's people ask", () => {
   const invite = { action: "invite", from_group: "sales", with: "billing" };
@@ -291,10 +422,10 @@ describe("letting a group's people ask", () => {
     expect(at.store.list()).toHaveLength(0);
   });
 
-  it("never takes a group as who is asked, and says why", () => {
+  it("asks a group only for another group's bots, and says so", () => {
     const answer = server().as("ana")({ action: "invite", with: "Sales" });
     expect(answer).toMatchObject({ ok: false });
-    expect(answer.text).toMatch(/only be who asks/);
+    expect(answer.text).toMatch(/from_group/);
   });
 
   it("is listed to who is in the group, who cannot undo it", () => {
@@ -304,5 +435,125 @@ describe("letting a group's people ask", () => {
     at.at.members.set("adm", []);
     expect(at.as("ana")({ action: "list" }).text).toMatch(/l1: Sales asks Billing/);
     expect(at.as("ana")({ action: "end", link: "l1" }).ok).toBe(false);
+  });
+});
+
+describe("linking two groups' bots", () => {
+  /** Ana answers for Sales and Bruno for Finance. */
+  const led = () => {
+    const at = server();
+    at.at.leads = new Map([["sales", "ana"], ["finance", "bruno"]]);
+    return at;
+  };
+  const invite = { action: "invite", from_group: "Sales", with: "finance" };
+  const salesBots = { kind: "group", id: "sales", scope: "bots-coordinator" };
+  const financeBots = { kind: "group", id: "finance", scope: "bots-coordinator" };
+
+  it("waits for who leads the asked group, one way only, coordinators by default", () => {
+    const at = led();
+    expect(at.as("ana")(invite)).toMatchObject({ ok: true });
+    expect(at.store.list()).toHaveLength(1);
+    expect(at.store.get("l1")).toMatchObject({ from: salesBots, to: financeBots, state: "pending", grantedBy: null });
+    expect(at.told).toEqual([["bruno", "invited", expect.objectContaining({ name: "Sales" })]]);
+    expect(at.as("ana")({ action: "accept", link: "l1" })).toMatchObject({ ok: false });
+    expect(at.as("bruno")({ action: "list" }).text).toMatch(/l1: Sales \(coordinator\) asks Finance \(coordinator\).*waiting for your yes/);
+    expect(at.as("bruno")({ action: "accept", link: "l1" })).toMatchObject({ ok: true });
+    expect(at.store.get("l1")).toMatchObject({ state: "active", grantedBy: "bruno" });
+  });
+
+  it("takes every bot of both groups only when asked to", () => {
+    const at = led();
+    expect(at.as("ana")({ ...invite, all_bots: true })).toMatchObject({ ok: true });
+    expect(at.store.get("l1")).toMatchObject({ from: { scope: "bots-all" }, to: { scope: "bots-all" } });
+    expect(at.as("bruno")({ action: "list" }).text).toMatch(/Sales \(all bots\) asks Finance \(all bots\)/);
+  });
+
+  it("holds at once when who leads the asked group says it", () => {
+    const at = led();
+    expect(at.as("bruno")(invite)).toMatchObject({ ok: true });
+    expect(at.store.get("l1")).toMatchObject({ state: "active", grantedBy: "bruno" });
+  });
+
+  it("is refused to who leads neither, to a group with itself, and after outside content", () => {
+    const at = led();
+    expect(at.as("adm")(invite)).toMatchObject({ ok: false });
+    expect(at.as("ana")({ ...invite, with: "sales" })).toMatchObject({ ok: false });
+    expect(at.as("ana", { outside: true })(invite).text).toMatch(/new conversation/);
+    expect(at.as("ana")({ action: "invite", with: "billing", all_bots: true })).toMatchObject({ ok: false });
+    expect(at.store.list()).toHaveLength(0);
+  });
+
+  it("says a link without a coordinator is paused, and the installation's nobody stops it", () => {
+    const at = led();
+    at.as("bruno")(invite);
+    at.at.coordinated.delete("sales");
+    expect(at.as("ana")({ action: "list" }).text).toMatch(/paused \(no-coordinator\)/);
+    at.store.setPolicy("nobody");
+    expect(at.as("ana")({ ...invite, from_group: "finance", with: "sales" })).toMatchObject({ ok: false });
+  });
+});
+
+describe("releasing files of the person's own (2026-12-13-14, L6d)", () => {
+  const POINTED = { name: "prices.txt", path: "/own/prices.txt" };
+  const pointing = () => server({ pointFile: (_turn, path) => (path === "prices.txt" ? POINTED : null) });
+  async function asked(s: ReturnType<typeof server>) {
+    await s.as("bruno")({ action: "invite", with: "Ana Souza", can: ["ask"] });
+    return (args: Record<string, unknown>) => s.as("ana")({ link: "l1", ...args });
+  }
+
+  it("keeps the pointed file on accept and drops it when use leaves it out, without telling the other side its path", async () => {
+    const s = pointing(), ana = await asked(s);
+    expect((await ana({ action: "accept", use: ["file:prices.txt"] })).ok).toBe(true);
+    expect(s.store.list()[0]).toMatchObject({ mode: "granted", released: { files: [POINTED] } });
+    expect(JSON.stringify(s.told)).not.toContain("prices");
+    expect((await ana({ action: "limit", use: [] })).ok).toBe(true);
+    expect(s.store.list()[0]!.released.files).toBeUndefined();
+  });
+
+  it("tells the owner the names, and takes a file only from their own agent's conversation", async () => {
+    const s = pointing(), ana = await asked(s);
+    expect((await ana({ action: "accept", use: ["file:prices.txt"] })).ok).toBe(true);
+    expect((await s.as("ana")({ action: "list" })).text).toContain("files: prices.txt");
+    expect((await s.as("bruno")({ action: "list" })).text).not.toContain("prices");
+    expect(s.lines.find(([, key]) => key === "reads")![2]).toMatchObject({ files: ["prices.txt"] });
+    s.at.personalBots.clear();
+    expect((await ana({ action: "limit", use: ["file:prices.txt"] })).ok).toBe(false);
+  });
+
+  it("changes nothing when the file cannot be released", async () => {
+    const s = pointing(), ana = await asked(s);
+    const refused = await ana({ action: "accept", use: ["file:/etc/passwd"] });
+    expect(refused).toMatchObject({ ok: false });
+    expect(refused.text).toMatch(/file/i);
+    expect(s.store.list()[0]).toMatchObject({ grantedBy: null, released: {} });
+  });
+});
+
+
+// Q863 (L6g): who manages a shared bot points files of that bot, talking with it; nothing else of it is released.
+describe("releasing files of a shared bot (2026-12-13-14, L6g)", () => {
+  const POINTED = { name: "terms.txt", path: "/billing/terms.txt" };
+  async function invited() {
+    const s = server({ pointFile: ({ botId }, path) => (botId === "billing" && path === "terms.txt" ? POINTED : null) });
+    await s.as("ana")({ action: "invite", with: "billing" });
+    const talking = (person: string, botId: string, args: Record<string, unknown>) => {
+      s.as(person);
+      return createLinkTool(s.deps).run({ botId, threadId: `${person}-chat`, generation: "g" }, { link: "l1", ...args });
+    };
+    return { ...s, talking };
+  }
+
+  it("is for who manages it, from a conversation with that bot, and only files", async () => {
+    const s = await invited();
+    expect(await s.talking("adm", "ana-bot", { action: "accept", use: ["file:terms.txt"] })).toMatchObject({ ok: false });
+    for (const use of [["memory"], ["gmail"], ["file:terms.txt", "googlecalendar"]]) {
+      expect(await s.talking("adm", "billing", { action: "accept", use })).toMatchObject({ ok: false });
+    }
+    expect(s.store.get("l1")).toMatchObject({ released: {} });
+    expect(await s.talking("adm", "billing", { action: "accept", use: ["file:terms.txt"] })).toMatchObject({ ok: true });
+    expect(s.store.get("l1")).toMatchObject({ mode: "granted", released: { files: [POINTED] } });
+    expect(s.lines.find(([, key]) => key === "reads")![2]).toMatchObject({ files: ["terms.txt"], shared: true });
+    // The asking side is told neither names nor paths.
+    expect((await s.talking("ana", "ana-bot", { action: "list" })).text).not.toContain("terms");
   });
 });

@@ -5,15 +5,14 @@ import type { Editor } from "./host/automation-authority.ts";
 import { mcpServerNameError, mcpServerRoom, parseStoredMcpServer } from "./mcp-registry.ts";
 import {
   AGENT_PARTS, agentReleaseValues, connectionLocalValue, connectionReleaseValue, pair, pairs, playbookValues,
-  ROOM_PARTS, roomReleaseValues, ROUTINE_PARTS, routineReleaseValues, scheduleValue, sha256Hex, TEAM_PARTS,
-  type AgentPart, type PartPair, type TeamPart,
+  ROOM_PARTS, roomReleaseValues, ROUTINE_PARTS, routineReleaseValues, scheduleValue, sha256Hex,
+  type AgentPart,
 } from "./package-parts.ts";
 import type { PresetRegistry } from "./presets.ts";
 import type { Routine, RoutineInput, RoutineManager } from "./routines.ts";
 import type { SkillListing, SkillPackageStamp } from "./skills.ts";
 import type { BotRecord, GroupRecord, InstalledPackageMetadata, Store } from "./store.ts";
 import { importedMemberProfile, type ParsedTeamManifest, type TeamManifestMember } from "./team-manifest.ts";
-import { takeImportName } from "../shared/import-name.ts";
 import { decodeBase64, type PackageAgent, type PackageDocument, type PackageTrust } from "../shared/package-format.ts";
 import type { BotVisibility, ModelSelection } from "../shared/wire.ts";
 
@@ -58,7 +57,6 @@ export interface PackageImportDeps {
     servers(): Readonly<Record<string, unknown>>;
     persist(next: Record<string, unknown>): void;
   };
-  sections: { writeBrief(section: string, text: string): void };
   images: { save(bytes: Uint8Array, mime: string): string };
   broadcast?: (event: { kind: "bot"; bot: BotRecord } | { kind: "group"; group: GroupRecord }) => void;
   defaultSelection: () => ModelSelection;
@@ -89,15 +87,11 @@ export interface PackageImportOptions {
   room?: string;
   /** Who may see the new bots: the admin's choice, never the file's. */
   visibility?: BotVisibility;
-  /** A one-bot template: its bot joins no department, so no section, brief or Chief is made. */
-  noDepartment?: boolean;
   org?: OrgImportContext;
 }
 
 export interface OrgInstallIndex {
   kind: "team" | "library";
-  section: string;
-  team: { parts: Partial<Record<TeamPart, PartPair>> };
   bots: Record<string, string>;
   rooms: Record<string, string>;
   routines: Record<string, string>;
@@ -109,7 +103,6 @@ export interface PackageImportResult {
   installId?: string;
   org?: OrgInstallIndex;
   name: string;
-  section: string;
   bots: BotRecord[];
   groups: GroupRecord[];
   group?: GroupRecord;
@@ -117,7 +110,6 @@ export interface PackageImportResult {
   offeredSkills: string[];
   connections: Array<{ key: string; name: string; label: string }>;
   skipped: ImportSkip[];
-  brief: boolean;
   notes: number;
   presets?: Array<{ id: string; key: string; name: string }>;
 }
@@ -189,12 +181,12 @@ export function importPackageDocument(
     if (library) {
       const registered = deps.presets?.register(document, { source: "org", installId: org.installId, org });
       return {
-        alreadyAdded: false, installId: org.installId, name: pkg.name, section: "", bots: [], groups: [], routines: [],
+        alreadyAdded: false, installId: org.installId, name: pkg.name, bots: [], groups: [], routines: [],
         offeredSkills: (pkg.skills?.entries ?? []).map((skill) => skill.name), connections: [],
         skipped: registered?.skipped ?? (pkg.presets ?? []).map((preset) => ({ part: `presets[${preset.key}]`, reason: "presets_not_supported_yet" as const })),
-        brief: false, notes: 0,
+        notes: 0,
         ...(registered ? { presets: [...registered.added, ...registered.existing] } : {}),
-        org: { kind: "library", section: "", team: { parts: {} }, bots: {}, rooms: {}, routines: {}, connections: {} },
+        org: { kind: "library", bots: {}, rooms: {}, routines: {}, connections: {} },
       };
     }
   }
@@ -208,9 +200,9 @@ function importLibraryFile(document: PackageDocument, presets: PresetRegistry): 
   const installId = randomUUID();
   const registered = presets.register(document, { source: "file", installId });
   return {
-    alreadyAdded: false, installId, name: pkg.name, section: "", bots: [], groups: [], routines: [],
+    alreadyAdded: false, installId, name: pkg.name, bots: [], groups: [], routines: [],
     offeredSkills: (pkg.skills?.entries ?? []).map((skill) => skill.name), connections: [],
-    skipped: registered.skipped, brief: false, notes: 0, presets: [...registered.added, ...registered.existing],
+    skipped: registered.skipped, notes: 0, presets: [...registered.added, ...registered.existing],
   };
 }
 
@@ -226,7 +218,6 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
   const { store } = deps;
   const pkg = source.kind === "package" ? source.document.package : null;
   const name = pkg?.name ?? (source.kind === "manifest" ? source.manifest.team.name : "");
-  const teamName = pkg?.team?.name ?? name;
   const org = options.trust === "org" ? options.org : undefined;
   const installId = pkg ? org?.installId ?? randomUUID() : undefined;
   const members = pkg
@@ -242,22 +233,13 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
   const createdServers: string[] = [];
   const createdPresets: string[] = [];
   const skipped: ImportSkip[] = [];
-  const orgIndex: OrgInstallIndex = { kind: "team", section: "", team: { parts: {} }, bots: {}, rooms: {}, routines: {}, connections: {} };
+  const orgIndex: OrgInstallIndex = { kind: "team", bots: {}, rooms: {}, routines: {}, connections: {} };
   const takenNames = new Set(store.bots.map((bot) => bot.name.trim().toLowerCase()));
   const botIds = new Map<string, string>();
   let group: GroupRecord | undefined;
-  let section: string | undefined;
   let notes = 0;
   try {
     const selection = deps.defaultSelection();
-    const existingSections = new Set(
-      [...store.sections, ...store.bots.map((bot) => bot.section), ...store.groups.map((candidate) => candidate.section)]
-        .filter((value): value is string => Boolean(value?.trim()))
-        .map((value) => value.trim().toLowerCase()),
-    );
-    // Always a new section: never merge into an existing one or replace its Chief.
-    section = options.noDepartment ? undefined : takeImportName(teamName, existingSections, 60);
-
     const serverForKey = new Map<string, string>();
     const connections: PackageImportResult["connections"] = [];
     if (pkg?.connections?.length) {
@@ -298,7 +280,6 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
         {
           ...importedMemberProfile(member, takenNames),
           modelSelection: selection,
-          section,
           ...(options.visibility ? { visibility: options.visibility } : {}),
           ...(deps.createdBy ? { createdBy: deps.createdBy } : {}),
         },
@@ -385,14 +366,10 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
       }
     }
 
-    // Brief first, leader last, so an interrupted organization add can tell a finished team from a partial one.
-    const brief = Boolean(section && pkg?.team?.brief?.trim());
-    if (brief) deps.sections.writeBrief(section!, pkg!.team!.brief!);
-
     const groupIds = new Map<string, string>();
     for (const room of pkg?.rooms ?? []) {
       const ids = room.members.map((key) => botIds.get(key)!);
-      let created = store.createGroup(room.name, ids, false, section);
+      let created = store.createGroup(room.name, ids, false);
       createdGroups.push(created);
       const responder = room.defaultResponder;
       const defaultResponder = responder.kind === "agent"
@@ -455,15 +432,6 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
       }
     }
 
-    if (section && pkg?.team?.leader) store.setChiefOfStaff(botIds.get(pkg.team.leader)!);
-    if (org && pkg?.team) {
-      orgIndex.section = section ?? "";
-      orgIndex.team.parts = pairs(TEAM_PARTS, {
-        name: pkg.team.name, brief: pkg.team.brief ?? "", leader: pkg.team.leader ?? null,
-      }, {
-        name: section ?? "", brief: brief ? pkg.team.brief! : "", leader: pkg.team.leader ? botIds.get(pkg.team.leader)! : null,
-      });
-    }
     let presets: PackageImportResult["presets"];
     if (source.kind === "package" && deps.presets && (pkg?.presets?.length || org)) {
       const registered = deps.presets.register(source.document, { source: org ? "org" : "file", installId: installId!, ...(org ? { org } : {}) });
@@ -474,7 +442,7 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
 
     if (!pkg && options.mode === "project" && importedBots.length > 0) {
       const roomName = options.room?.trim() || name;
-      group = store.createGroup(roomName, importedBots.map((bot) => bot.id), false, section);
+      group = store.createGroup(roomName, importedBots.map((bot) => bot.id), false);
       createdGroups.push(group);
       if (options.cwd) {
         group = store.patchGroup(group.id, { cwd: options.cwd }) ?? group;
@@ -490,7 +458,6 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
       ...(installId ? { installId } : {}),
       ...(org ? { org: orgIndex } : {}),
       name,
-      section: section ?? "",
       bots,
       groups: createdGroups.map((created) => store.group(created.id) ?? created),
       ...(group ? { group } : {}),
@@ -498,7 +465,6 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
       offeredSkills: (pkg?.skills?.entries ?? []).filter((skill) => !referenced.has(skill.name)).map((skill) => skill.name),
       connections,
       skipped,
-      brief,
       notes,
       ...(presets ? { presets } : {}),
     };
@@ -512,7 +478,6 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
       for (const serverName of createdServers) delete next[serverName];
       deps.mcp.persist(next);
     }
-    if (section && store.sections.includes(section)) store.changeEmptySection(section, null);
     throw error;
   }
 }

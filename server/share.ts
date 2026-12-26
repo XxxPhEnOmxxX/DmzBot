@@ -48,6 +48,14 @@ export class ShareError extends Error {
   }
 }
 
+/** What a template is made of: one bot, or a team (a group's own bots, never those of the groups below it). `name` is
+ * the group's; "department" is what a team template is still called on the wire. */
+export type TemplateExport = { scope: "bot"; bot: BotRecord } | { scope: "department"; name: string; unit: string; bots: readonly BotRecord[] };
+
+/** The bots a team template is made of. */
+const teamBots = (target: Extract<TemplateExport, { scope: "department" }>): BotRecord[] =>
+  target.bots.filter((bot) => !bot.hidden && bot.unitId === target.unit);
+
 export interface ShareHostDeps {
   dataDir: string;
   bots(): readonly BotRecord[];
@@ -55,7 +63,9 @@ export interface ShareHostDeps {
   effective?(bot: BotRecord): BotRecord;
   groups(): readonly GroupRecord[];
   routines(): readonly Routine[];
-  brief(section: string): string | undefined;
+  /** What a group gives its template: its coordinator, who travels as the team's leader, and its context, only for a
+   * person who manages the group. Never its people. */
+  group?(unitId: string, person: string | undefined): { context?: string; coordinator?: string };
   collectTeamSkills(bots: readonly BotRecord[], selection: "all"):
     | { ok: true; skillsByBot: Map<string, ExportablePackageSkill[]>; skipped: TeamExportSkip[] }
     | { ok: false; error: string };
@@ -81,6 +91,8 @@ const recordSchema = z.object({
   scope: z.enum(["bot", "department"]),
   botId: z.string().optional(),
   section: z.string().optional(),
+  /** The group it was made of, when not a department: `section` then holds the group's name. */
+  unit: z.string().optional(),
   /** Who exported it; none where no person is behind it. Each person has their own. */
   owner: z.string().optional(),
   dir: z.string(),
@@ -104,11 +116,11 @@ type TemplateRecord = z.output<typeof recordSchema>;
 const SKIP_WORDS: Record<string, string> = {
   picture_too_large: "a picture over 64 KB", picture_invalid: "a picture that couldn't be read", files_not_shared: "files attached to a routine",
   lead_not_in_group_chat: "a group chat goal whose lead isn't in the chat", skill_changed: "a skill that changed while it was being shared",
-  skill_conflict: "a skill two bots have in different versions", bot_skill_limit: "skills past a bot's limit", team_skill_limit: "skills past the department's limit",
+  skill_conflict: "a skill two bots have in different versions", bot_skill_limit: "skills past a bot's limit", team_skill_limit: "skills past the team's limit",
   skill_off: "skills switched off on the bot",
 };
 /** The line a template gets when its bot or department has no words of its own; a card leaves it out. */
-const plainTagline = (scope: TemplateScope) => `A ${scope === "bot" ? "bot" : "department"} shared from ${productName()}.`;
+const plainTagline = (scope: TemplateScope) => `A ${scope === "bot" ? "bot" : "team"} shared from ${productName()}.`;
 const plainSummary = (scope: TemplateScope) => scope === "bot"
   ? `Shared from ${productName()}. The bot arrives as a new copy with its skills and routines; routines start paused and chat history never travels.`
   : `Shared from ${productName()}. Its bots, skills, group chats and routines arrive as new copies; routines start paused and chat history never travels.`;
@@ -410,11 +422,10 @@ export function createShareHost(deps: ShareHostDeps) {
   const namesFor = (credit: string | undefined, more: ReadonlyArray<string | undefined> = []) =>
     personalNames([...(deps.personNames?.() ?? []), ...more], credit);
 
-  function build(target: { scope: "bot"; bot: BotRecord } | { scope: "department"; section: string; bots: readonly BotRecord[] }, routines: readonly Routine[], names: readonly string[]) {
-    const bots = target.scope === "bot"
-      ? [{ ...target.bot, section: undefined, chiefOfStaff: false }]
-      : target.bots.filter((bot) => !bot.hidden && (bot.section?.trim() ?? "") === target.section);
-    if (!bots.length) throw new ShareError("This department has no bots to share.");
+  function build(target: TemplateExport, routines: readonly Routine[], names: readonly string[], person?: string) {
+    const group = target.scope === "bot" ? undefined : deps.group?.(target.unit, person);
+    const bots = target.scope === "bot" ? [target.bot] : teamBots(target);
+    if (!bots.length) throw new ShareError("This group has no bots to share.");
     const skills = deps.collectTeamSkills(bots, "all");
     if (!skills.ok) throw new ShareError(skills.error);
     const skipped = [...skills.skipped];
@@ -442,18 +453,19 @@ export function createShareHost(deps: ShareHostDeps) {
       const picture = deps.picture(bot);
       if (picture) avatars[bot.id] = picture;
     }
-    const brief = target.scope === "department" ? deps.brief(target.section)?.trim() : undefined;
+    // Shown whole on the card before anything is published; importing it asks again (ADR 0033).
+    const brief = group?.context?.trim() || undefined;
     const lead = target.scope === "bot" ? target.bot : undefined;
     let credential = false;
     let exported;
     try {
       exported = createTeamPackageExport({
-        team: target.scope === "bot" ? "" : target.section,
-        name: lead ? lead.name : target.scope === "department" ? target.section : undefined,
+        team: target.scope === "bot" ? "" : target.name,
+        name: target.scope === "bot" ? target.bot.name : target.name,
         tagline: (lead && firstLine(lead.title || lead.description, 160)) || plainTagline(target.scope),
         summary: lead?.description?.trim().slice(0, 2_000) || plainSummary(target.scope),
         authorName: COMMUNITY_CREDIT,
-        bots,
+        bots: target.scope === "bot" ? bots : target.bots.filter((bot) => bot.unitId === target.unit),
         groups: target.scope === "bot" ? [] : deps.groups(),
         routines: target.scope === "bot" ? routines.filter((routine) => routine.botId === target.bot.id && routine.target !== "room-goal") : routines,
         ...(brief ? { brief } : {}),
@@ -492,13 +504,13 @@ export function createShareHost(deps: ShareHostDeps) {
     /** Makes (or makes again) the template of a bot or a department. With `turn`, the folder is written in the folder of
      * the bot that asked (the bot itself, or the Chief that shares its department) until that turn ends; the page's Share
      * writes the server's own. */
-    export(target: { scope: "bot"; bot: BotRecord } | { scope: "department"; section: string; bots: readonly BotRecord[] }, routines: readonly Routine[], turn?: { bot: BotRecord; threadId: string }, owner?: string, leftOut: readonly Routine[] = []): { card: TemplateCard; dir: string; document: PackageDocument } {
+    export(target: TemplateExport, routines: readonly Routine[], turn?: { bot: BotRecord; threadId: string }, owner?: string, leftOut: readonly Routine[] = []): { card: TemplateCard; dir: string; document: PackageDocument } {
       const writer = turn?.bot;
       const botId = target.scope === "bot" ? target.bot.id : writer?.id;
-      const section = target.scope === "department" ? target.section : undefined;
+      const unit = target.scope === "department" ? target.unit : undefined;
       const existing = [...records.values()].find((record) => record.status !== "gone" && record.scope === target.scope && record.owner === owner &&
-        (target.scope === "bot" ? record.botId === botId : record.section === section && record.botId === botId));
-      const built = build(target, routines, namesFor(existing?.author ?? deps.suggestedCredit?.()));
+        record.botId === botId && (target.scope === "bot" || record.unit === unit));
+      const built = build(target, routines, namesFor(existing?.author ?? deps.suggestedCredit?.()), owner);
       const id = existing?.id ?? randomBytes(8).toString("hex");
       const slug = built.document.package.id;
       const dir = writer ? join(deps.botFolder(writer.id), "templates", id, slug) : join(privateRoot, id, slug);
@@ -511,12 +523,12 @@ export function createShareHost(deps: ShareHostDeps) {
       try {
         writeFolder(dir, writeShareFolder(built.document, target.scope));
         const record: TemplateRecord = existing ?? {
-          id, scope: target.scope, ...(botId ? { botId } : {}), ...(owner ? { owner } : {}), ...(section !== undefined ? { section } : {}), dir, slug, status: "draft",
+          id, scope: target.scope, ...(botId ? { botId } : {}), ...(owner ? { owner } : {}), ...(unit !== undefined ? { unit } : {}), dir, slug, status: "draft",
           redacted: 0, skipped: [], avatars: [], cards: [], updatedAt: Date.now(),
         };
         records.set(id, record);
         // Only those of the bots this template is made of.
-        const shared = new Set(target.scope === "bot" ? [target.bot.id] : target.bots.filter((bot) => !bot.hidden && (bot.section?.trim() ?? "") === target.section).map((bot) => bot.id));
+        const shared = new Set((target.scope === "bot" ? [target.bot] : teamBots(target)).map((bot) => bot.id));
         const leftOutRoutines = leftOut.filter((routine) => shared.has(routine.botId)).length || undefined;
         const card = update(record, {
           leftOutRoutines,

@@ -23,7 +23,7 @@ const note = (id: number, more: object = {}) => ({ event: "NoteAdded", eventId: 
 
 /** The channel's file, its queue and its clock as the server has them; the bots, their engine and who is in the team are
  * the test's. `now`: what each bot could do with a turn; "off" is paused, deleted or out of the author's reach. */
-function world(filling: SlotFilling = { team: "sales" }, options: object = {}, south: SlotFilling = { bots: ["c"] }) {
+function world(filling: SlotFilling = { unit: "sales" }, options: object = {}, south: SlotFilling = { bots: ["c"] }) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-group-")), news: { type: string }[] = [], turns: { bot: string; thread: string; prompt: string }[] = [];
   const bots = ["a", "b", "c"].map((id) => ({ id, name: id.toUpperCase(), tasks: [] as TaskRecord[] }));
   const at = { team: ["a", "b"], now: { a: "free", b: "free", c: "free" } as Record<string, "free" | "busy" | "off">, channel: "" };
@@ -45,10 +45,10 @@ function world(filling: SlotFilling = { team: "sales" }, options: object = {}, s
       file: join(dir, "routines.json"), botState: (id) => (at.now[id] === "free" ? "ready" : "busy"), createTask: () => null, joinConversation: (run) => wake.threadOf(run),
       batchPrompt: (run) => wake.prompt(run), onRunChanged: (run) => { if (live) wake.runChanged(run); }, startTurn: async (bot, thread, prompt) => { turns.push({ bot, thread, prompt }); },
     });
-    const wake = createEventChannelWake({
+    const wake = createEventChannelWake({ ownerLacks: () => [],
       channels, threads, check: () => undefined, tell: (one) => { news.push(one); }, conversation: () => ({ messages: [], said: () => true }),
       runs: { enqueueWebhook: (input) => routines.enqueueWebhook(input), cancelRun: (id, reason) => routines.cancelRun(id, reason), runById: (id) => routines.runById(id) },
-      members: (one: SlotFilling) => ("team" in one ? at.team : one.bots), ready: () => [], botNow: (id: string) => at.now[id] ?? "off",
+      members: (one: SlotFilling) => ("bots" in one ? one.bots : at.team), ready: () => [], botNow: (id: string) => at.now[id] ?? "off",
       questions: { store: { activePath: () => [], messagesFor: () => [], patchMessage: () => null, onChange: () => () => {} }, waits: () => false, stopTurn: async () => {} },
     } as EventChannelWakeDeps);
     return { channels, routines, wake, stop() { if (!live) return; live = false; wake.stop(); routines.close(); channels.close(); } };
@@ -76,7 +76,7 @@ function world(filling: SlotFilling = { team: "sales" }, options: object = {}, s
 const who = (one: ReturnType<typeof world>) => one.turns.map(({ bot }) => bot);
 const told = (one: ReturnType<typeof world>, type: string) => one.news.filter((news) => news.type === type);
 
-describe.each<[string, SlotFilling]>([["a team", { team: "sales" }], ["a list of bots", { bots: ["a", "b"] }]])("a destination that is %s", (_name, filling) => {
+describe.each<[string, SlotFilling]>([["a group", { unit: "sales" }], ["a list of bots", { bots: ["a", "b"] }]])("a destination that is %s", (_name, filling) => {
   it("gives two subjects that come together to two bots", async () => {
     const one = world(filling);
     one.send(note(1), note(2));

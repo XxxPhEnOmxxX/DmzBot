@@ -1,4 +1,5 @@
 // The automation actions with app events added: pause, run now and delete reach /api/app-triggers for kind "app".
+import { askMandate, turnOnWithMandate } from "../mandate/MandateDialog";
 import { useState } from "react";
 
 import { appTriggerApi } from "@/lib/app-triggers";
@@ -39,6 +40,7 @@ export function useAllAutomationActions() {
       const changed: string[] = [];
       await attempt(SET_ALL_BUSY, async () => {
         for (const automation of automations) {
+          if (enabled && !(await askMandate(automation.id, automation.name))) continue;
           if (automation.kind === "app") await appTriggerApi.update(automation.id, { enabled });
           else await base.setEnabled(automation, enabled);
           changed.push(automation.id);
@@ -46,9 +48,13 @@ export function useAllAutomationActions() {
       });
       return changed;
     },
-    toggle: (automation: Automation) => automation.kind === "app"
-      ? void attempt(`toggle:${automation.id}`, () => appTriggerApi.update(automation.id, { enabled: !automation.enabled }))
-      : busy ? undefined : handOn(() => base.toggle(automation)),
+    /** Turning one on first asks what it may do by itself, when nobody has said. */
+    toggle: (automation: Automation) => {
+      const flip = () => automation.kind === "app"
+        ? void attempt(`toggle:${automation.id}`, () => appTriggerApi.update(automation.id, { enabled: !automation.enabled }))
+        : busy ? undefined : handOn(() => base.toggle(automation));
+      return automation.enabled ? flip() : void turnOnWithMandate(automation.id, automation.name, flip);
+    },
     runNow: (automation: Automation) => automation.kind === "app"
       ? attempt(`run:${automation.id}`, () => appTriggerApi.test(automation.id))
       : handOn(() => base.runNow(automation)),

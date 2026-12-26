@@ -1,6 +1,5 @@
 import type { EnvironmentDescriptor } from "./environment.ts";
 import type { CompanionEndpoint, PairingE2EDescriptor } from "./pairing-link.ts";
-import type { DepartmentMetaSnapshot } from "./departments.ts";
 import type { BotQueuedMessages, ComputerHelpRef, GroupTask, WireBot, WireGroup, WireMessage, WireTask } from "./wire.ts";
 
 /** The encrypted-link descriptor a paired phone is sent. `routes: "local"` restricts it to Wi-Fi and Tailscale; absent
@@ -97,7 +96,6 @@ export interface BotsResponse<Message = WireMessage> {
   bots: Array<WireBot & WireMessagePage<Message>>;
   botQueuedMessages: BotQueuedMessages;
   sections: string[];
-  departmentMeta?: DepartmentMetaSnapshot;
   groups: Array<WireGroup & WireMessagePage<Message>>;
   /** By bot id. */
   computerControl: Record<string, WireComputerControl>;
@@ -202,6 +200,8 @@ export interface BotCreateResponse<Message = WireMessage> {
   bot: WireBot & { messages: Message[]; activeLeafId: string | null };
   /** It was made but something after that didn't take; each in plain words. */
   warnings?: string[];
+  /** Routines it arrived with, still paused: the person chooses each one's mandate to turn it on (ADR 0021). */
+  routinesToTurnOn?: Array<{ id: string; name: string }>;
   /** Made asleep: the plan's awake limit is reached. */
   paused?: true;
 }

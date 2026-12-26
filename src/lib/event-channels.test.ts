@@ -38,7 +38,7 @@ it("a bot's request that waits for an answer comes before the channel's own stat
 it("says who it wakes, and that a slot has nobody", () => {
   const name = (id: string) => ({ b1: "Ana", b2: "Bia" })[id] ?? "?";
   expect(channelWho(channel({ slots: [{ slot: "north", bots: ["b1"] }, { slot: "south", bots: ["b2"] }] }), name)).toBe("Wakes Ana and Bia");
-  expect(channelWho(channel({ slots: [{ slot: "main", team: "t_1", name: "Support" }] }), name)).toBe("Wakes Support");
+  expect(channelWho(channel({ slots: [{ slot: "main", unit: "t_1", name: "Support" }] }), name)).toBe("Wakes Support");
   expect(channelWho(channel({ slots: [{ slot: "main" }] }), name)).toBe("Nobody to wake yet");
 });
 
@@ -72,7 +72,7 @@ it("the sample note says how old the sample is and how many events it saw", () =
 it("has words for all that can be missing to turn a channel on", () => {
   const every: Record<ReadinessCode, true> = {
     "no-secret": true, "no-call-secret": true, "author-inactive": true, "author-lacks-permission": true, "slot-empty": true, "slot-group": true, "bot-off": true, "bot-personal": true,
-    "author-lacks-access": true, "need-missing": true, "need-asks": true, "author-lacks-trust": true,
+    "author-lacks-access": true, "owner-gone": true, "author-lacks-group": true, "need-missing": true, "need-asks": true, "author-lacks-trust": true,
   };
   for (const code of Object.keys(every) as ReadinessCode[]) expect(lackText({ code, slot: "main" }, () => "Ana"), code).not.toBe("Something in “main” isn't ready.");
 });

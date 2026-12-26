@@ -20,7 +20,7 @@ function world(more: Partial<EventChannelHostDeps> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-host-")), lent = fakeChannelHost(["a", "b"]);
   const host = createEventChannelHost({
     ...lent.deps, dataDir: dir, ingress: () => ({ available: true, baseUrl: "https://bots.example.com" }),
-    visible: () => ({ level: () => "edit", thread: () => true }), people: { permissionsOf: () => new Set(["webhooks.create"]) }, level: () => "edit", bot: () => ({ name: "Bot", ready: true, owner: null, open: false }), team: () => null, ...more,
+    visible: () => ({ level: () => "edit", thread: () => true }), people: { permissionsOf: () => new Set(["webhooks.create"]) }, level: () => "edit", bot: () => ({ name: "Bot", ready: true, owner: null, open: false }), ...more,
   });
   cleanups.push(() => { host.close(); rmSync(dir, { recursive: true, force: true }); });
   const { id } = host.channels.create({ flow, slots: { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } }, log: true, by: "p_author" });
@@ -165,18 +165,8 @@ describe("the entry channels of a server", () => {
   });
 
   it("take a hidden bot for one that does not work", () => {
-    const parties = channelParties({ bot: (id) => ({ name: id, hidden: id === "h" }), bots: [] }, () => new Map());
+    const parties = channelParties({ bot: (id) => ({ name: id, hidden: id === "h" }), bots: [] });
     expect([parties.bot("a")!.ready, parties.bot("h")!.ready]).toEqual([true, false]);
-  });
-
-  it("know a team by the key that stays when its department is renamed", () => {
-    const departments = new Map([["Vendas", "team:1"]]), bots = [{ id: "a", section: "Vendas" }, { id: "b", section: "Suporte" }];
-    const parties = channelParties({ bot: () => null, bots }, () => departments);
-    expect([parties.team("team:1")?.name, parties.team("Vendas"), parties.members({ team: "team:1" })]).toEqual(["Vendas", null, ["a"]]);
-    departments.delete("Vendas");
-    departments.set("Comercial", "team:1");
-    bots[0]!.section = "Comercial";
-    expect([parties.team("team:1")?.name, parties.members({ team: "team:1" })]).toEqual(["Comercial", ["a"]]);
   });
 
   it("give no subject to a bot of a group that lacks what the flow needs", async () => {
@@ -214,4 +204,56 @@ it("a change by someone who may not take the channel over is refused by the same
   expect(revise("p_other").author).toBe("p_other");
   expect(claims).toMatchObject([{ type: "taken", by: "p_other", items: [{ kind: "channel", id, previous: "p_author" }] }]);
   expect(lent.seen.news).toEqual([{ channel: id, type: "taken", previous: "p_author" }]);
+});
+
+describe("a channel of a group", () => {
+  /** A channel of the desk's, whose north slot is the desk itself and whose author responds for it. */
+  function desk() {
+    const org = { living: true, responds: true, bots: [{ id: "a", unitId: "u_desk" }, { id: "b" }] };
+    const parties = channelParties({ bot: (id) => ({ name: id }), get bots() { return org.bots; } }, {
+      org: { read: () => ({ version: 1, units: new Map(org.living ? [["u_desk", { id: "u_desk", parentId: null, name: "Desk", label: "", defaultLevel: "chat" as const, archived: false }]] : []), people: new Map(), coordinators: new Map() }) },
+      manages: { respondsFor: () => org.responds },
+    });
+    const one = world({ ...parties, bot: () => ({ name: "Bot", ready: true, owner: null, open: false }) }), { host } = one;
+    const { id } = host.channels.create({ flow, slots: { "north-team": { unit: "u_desk" }, "south-team": { bots: ["b"] } }, log: true, by: "p_author", unit: "u_desk" });
+    host.channels.newSecret(id, "secret");
+    host.channels.setState(id, "on");
+    host.start();
+    let sent = 0;
+    const send = (region = "north") => host.intake.take(id, { header: () => undefined, headers: [], body: { event: "OrderChanged", eventId: `u${++sent}`, sentAt: "2026-12-23T12:00:00Z", order: { id: sent, status: "new", assigneeId: null, region, updatedAt: "2026-12-23T12:00:00Z" } } });
+    const run = () => vi.advanceTimersByTimeAsync(5_000);
+    return { ...one, org, id, send, run };
+  }
+
+  it("wakes the group's bots as they are now, and a listed one as before", async () => {
+    const { org, lent, send, run } = desk();
+    send("north");
+    send("south");
+    await run();
+    expect(lent.seen.runs.map(({ botId }) => botId).sort()).toEqual(["a", "b"]);
+    org.bots = [{ id: "c", unitId: "u_desk" }, org.bots[1]!];
+    send("north");
+    await run();
+    expect(lent.seen.runs.map(({ botId }) => botId)).toContain("c");
+  });
+
+  it.each([["its group is archived", "living"], ["its author no longer responds for it", "responds"]] as const)("pauses and wakes nobody once %s, keeping what was missed", async (_what, lost) => {
+    const { host, lent, org, id, send, run } = desk();
+    org[lost] = false;
+    send();
+    await run();
+    expect(lent.seen.runs).toEqual([]);
+    expect(host.channels.get(id)).toMatchObject({ state: "paused", pausedReason: "not-ready" });
+    expect(lent.seen.news).toContainEqual({ channel: id, type: "not-ready" });
+    expect(host.channels.missed(id)).toHaveLength(1);
+  });
+
+  it("wakes nobody while its group has no bot, and records it", async () => {
+    const { host, lent, org, id, send, run } = desk();
+    org.bots = [];
+    send();
+    await run();
+    expect(lent.seen.runs).toEqual([]);
+    expect(host.channels.trailPage(id, null, 10).lines.length).toBeGreaterThan(0);
+  });
 });

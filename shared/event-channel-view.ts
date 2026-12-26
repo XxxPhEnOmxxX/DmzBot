@@ -25,7 +25,9 @@ export interface ChannelView {
   log: boolean;
   /** `callSecret`: what its call sends to `origin`, and whether it was given. Never the value. */
   source: { mode: string; everyMinutes?: number; askedAt?: number | null; callSecret?: { name: string; origin: string; kept: boolean } };
-  slots: { slot: string; bots?: string[]; team?: string; name?: string }[];
+  slots: { slot: string; bots?: string[]; unit?: string; name?: string }[];
+  /** The group it belongs to; absent: the organisation's. */
+  unit?: ChannelGroup;
   last: { at: number; effect: ChannelEffect; why: string | null } | null;
   /** The last 24 hours; null while the channel keeps no record. */
   day: { woke: number; wouldWake: number; ignored: number; held: number; heldWhy: "per-minute" | "per-day" | "per-subject" | "inside" | null } | null;
@@ -42,6 +44,8 @@ export interface ChannelConfirmation { title: ChannelText; says: ChannelText[]; 
 export type ReadinessCode =
   /** `no-call-secret`: the one its call to the system sends. */
   | "no-secret" | "no-call-secret" | "author-inactive" | "author-lacks-permission"
+  /** Of a channel that belongs to a group: the group is archived, or its author no longer responds for it. */
+  | "owner-gone" | "author-lacks-group"
   /** `slot-group`: the slot its system is asked as takes one bot alone. */
   | "slot-empty" | "slot-group" | "bot-off" | "bot-personal" | "author-lacks-access"
   | "need-missing" | "need-asks" | "author-lacks-trust";
@@ -75,11 +79,11 @@ export interface ChannelFileConflict {
 /** `url` carries the secret itself when the system can send no header. */
 export interface ChannelAddress { url: string; header?: string; secret?: string }
 
-/** A department, by the key it keeps when it is renamed: what a slot is filled with. */
-export interface ChannelDepartment { key: string; name: string }
-/** `departments`: those this person may put in a channel. */
-export interface ChannelList { channels: ChannelView[]; ingress: { available: boolean }; departments: ChannelDepartment[] }
-export interface ChannelDetail { channel: ChannelView; flow: FlowDocument; slots: Record<string, SlotFilling>; log: boolean; fileValues: ChannelFileValues[] }
+/** A group (ADR 0014), by its id and its path of names. */
+export interface ChannelGroup { id: string; name: string }
+/** `groups`: those this person may put in a channel. */
+export interface ChannelList { channels: ChannelView[]; ingress: { available: boolean }; groups: ChannelGroup[] }
+export interface ChannelDetail { channel: ChannelView; flow: FlowDocument; slots: Record<string, SlotFilling>; log: boolean; unit?: string; fileValues: ChannelFileValues[] }
 /** Why an event was ignored, where what it looks like helps to put the flow right. */
 export type ChannelIgnoredWhy = "other-type" | "no-items" | "no-case" | "no-link" | "no-destination" | "unexpected";
 /** What some ignored events look like. `hidden`: their type may be someone's data, so it is not said. */

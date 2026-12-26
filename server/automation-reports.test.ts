@@ -97,6 +97,8 @@ function fixture(options: { threadLanguage?: (threadId: string) => string | unde
   const notified: Array<{ kind: string; threadId: string; detail: string }> = [];
   const notifiedRuns: string[] = [];
   const wrote: string[] = [];
+  /** Each time a run's text was handed to a conversation, with the lines that conversation held then. */
+  const handed: Array<{ from: string; to: string; before: number }> = [];
   const routines = {
     listRuns: () => [...runs.values()].map((run) => ({ ...run })).reverse(),
     noteReport: (id: string, report: RoutineRunReport | undefined) => {
@@ -115,6 +117,7 @@ function fixture(options: { threadLanguage?: (threadId: string) => string | unde
   const create = () => createAutomationReports({
     store, routines: () => manager, busy: (_botId, threadId) => busy.has(threadId),
     wrote: (_bot: BotRecord, threadId) => wrote.push(threadId),
+    handOver: (from, to) => handed.push({ from, to, before: store.messagesFor(to).length }),
     notify: (kind, _bot, threadId, detail, run) => { notified.push({ kind, threadId, detail }); notifiedRuns.push(run.id); },
     ...(options.threadLanguage ? { threadLanguage: options.threadLanguage } : {}),
   });
@@ -138,7 +141,7 @@ function fixture(options: { threadLanguage?: (threadId: string) => string | unde
   /** Everything written into the chat since the bot said hello. */
   const added = () => store.messagesFor(main).filter((message) => !greeting.has(message.id));
   return {
-    store, bot, main, runs, busy, notified, notifiedRuns, wrote, reports, finished, lines, added, create,
+    store, bot, main, runs, busy, notified, notifiedRuns, wrote, handed, reports, finished, lines, added, create,
     offline: () => { manager = null; },
     online: () => { manager = routines; },
   };
@@ -164,6 +167,18 @@ describe("automation reports", () => {
     expect(f.notified).toEqual([{ kind: "done", threadId: f.main, detail: "Inbox brief: Acme replied about the order." }]);
     expect(f.notifiedRuns, "the notice knows which run it reports on").toEqual([run.id]);
     expect(f.store.messagesFor(f.main).some((message) => message.kind === "routine.run")).toBe(false);
+  });
+
+  // What the run read from outside goes with its words (2026-12-13-13, Q882).
+  it("hands the run's conversation over to the chat before writing there, and not for a run with nothing to say", () => {
+    const f = fixture();
+    const quiet = f.finished("NOTHING NEW");
+    f.reports.runSettled(quiet, `turn-${quiet.id}`);
+    expect(f.handed).toEqual([]);
+    const run = f.finished("Acme replied about the order.");
+    const held = f.store.messagesFor(f.main).length;
+    f.reports.runSettled(run, `turn-${run.id}`);
+    expect(f.handed).toEqual([{ from: run.threadId, to: f.main, before: held }]);
   });
 
   it("ends the person's own unread mark on the chat with a report, and keeps it through a run with nothing new", () => {

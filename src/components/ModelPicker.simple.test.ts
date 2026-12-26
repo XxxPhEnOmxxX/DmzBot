@@ -23,7 +23,6 @@ const fixture = vi.hoisted(() => {
     instances: [] as InstanceInfo[],
     bots: [] as Bot[],
     config: {} as Record<string, unknown>,
-    departmentMeta: {} as Record<string, unknown>,
     dispatch: (() => {}) as (...args: unknown[]) => void,
     refreshModels: (() => Promise.resolve()) as (instanceId: string) => Promise<void>,
     refreshInstances: (() => Promise.resolve()) as () => Promise<void>,
@@ -49,7 +48,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
   useStore: () => ({
     state: {
       instances: fixture.instances, bots: fixture.bots, modelVariantSessions: {},
-      config: { ...fixture.config }, departmentMeta: fixture.departmentMeta,
+      config: { ...fixture.config },
     },
     dispatch: fixture.dispatch,
     refreshInstances: fixture.refreshInstances,
@@ -169,7 +168,6 @@ beforeEach(() => {
   fixture.instances = [claude()];
   fixture.bots = [];
   fixture.config = {};
-  fixture.departmentMeta = {};
   fixture.dispatch = vi.fn();
   fixture.refreshModels = vi.fn(() => Promise.resolve());
   fixture.refreshInstances = vi.fn(() => Promise.resolve());
@@ -282,14 +280,6 @@ describe("the model picker in Simple mode", () => {
     const home: InstanceInfo = { ...claude(false), instanceId: "claude-home", displayName: "Home" };
     fixture.instances = [claude(), home];
     fixture.config = { threadTitles: { model: { instanceId: "claude-home", model: "claude-opus-5-5" }, followUp: false, instances: [] } };
-    const opened = open(bot());
-    expect(group(opened, "claude-home")?.body).toEqual({ kind: "signIn" });
-  });
-
-  it("keeps the provider a department's new-bot default names", () => {
-    const home: InstanceInfo = { ...claude(false), instanceId: "claude-home", displayName: "Home" };
-    fixture.instances = [claude(), home];
-    fixture.departmentMeta = { defaults: { Design: { modelSelection: { instanceId: "claude-home", model: "claude-opus-5-5" } } } };
     const opened = open(bot());
     expect(group(opened, "claude-home")?.body).toEqual({ kind: "signIn" });
   });

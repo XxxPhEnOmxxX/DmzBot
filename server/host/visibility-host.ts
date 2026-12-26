@@ -6,7 +6,7 @@ import { basename } from "node:path";
 
 import { baseBotId } from "../audience.ts";
 import { audienceEquals, audienceWithin, narrowestAudience, roomFeeds, routineRunVisible, routineVisible, VisibleSet, type PathSubject, type ThreadAudiences, type ThreadOwner, type Viewer } from "../bot-visibility.ts";
-import { audienceOf as botAudience, departmentHasExtraPeople, departmentLevel, departmentShares, inDepartment } from "../department-access.ts";
+import { audienceOf as botAudience, departmentHasExtraPeople, departmentLevel, departmentShares } from "../department-access.ts";
 import { personKey } from "../person-key.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import { heldRoutineOf, runOf } from "../routine-list.ts";
@@ -28,10 +28,10 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
     // A turn is no person, so it is nobody here; the request gate does not ask this of a turn (index.ts).
     if (auth.kind === "turn") return { kind: "member" };
     const email = auth.session.email ? { email: auth.session.email } : {};
-    return { kind: "member", ...email, person: personKey(auth.session), ...(may(auth, "bots.manage") ? { manages: true as const } : {}) };
+    return { kind: "member", ...email, person: personKey(auth.session), ...(auth.session.token ? {} : { org: true as const }), ...(may(auth, "bots.manage") ? { manages: true as const } : {}) };
   }
 
-  const department = { audience: botAudience, level: departmentLevel, member: inDepartment, shares: departmentShares, extraPeople: departmentHasExtraPeople };
+  const department = { audience: botAudience, level: departmentLevel, shares: departmentShares, extraPeople: departmentHasExtraPeople };
   const threadOwners = new Map<string, ThreadOwner | null>();
   const visibleSets = new Map<string, VisibleSet>();
   function threadOwner(threadId: string): ThreadOwner | undefined {
@@ -48,7 +48,7 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
   function visibleTo(viewer: Viewer): VisibleSet {
     const address = viewer.email?.trim().toLowerCase() ?? "";
     // A person's view is theirs: by their key, their address (what the bots' sharing lists) and whether they manage bots.
-    const key = viewer.kind === "all" ? (viewer.email === undefined ? "*" : `admin:${address}`) : `member:${viewer.person ?? ""}:${viewer.manages ? "manages:" : ""}${address}`;
+    const key = viewer.kind === "all" ? (viewer.email === undefined ? "*" : `admin:${address}`) : `member:${viewer.person ?? ""}:${viewer.org ? "org:" : ""}${viewer.manages ? "manages:" : ""}${address}`;
     let set = visibleSets.get(key);
     if (!set) {
       set = new VisibleSet(store.bots, store.groups, viewer, threadOwner, deps.audiencesFor(viewer), department);
@@ -148,7 +148,7 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
   /** A room's floor stays at the narrowest audience it ever had, set before a restricted bot can leave; only an admin's
    * explicit reset widens it. */
   function settleRoomFloor(group: GroupRecord): void {
-    if (group.dm) return;
+    if (group.dm || group.defaultKind === "unit") return;
     const next = narrowestAudience([group.audienceFloor, ...roomMemberAudiences(group)]);
     if (audienceEquals(next, group.audienceFloor)) return;
     deps.store().patchGroup(group.id, { audienceFloor: next === "everyone" ? undefined : next });

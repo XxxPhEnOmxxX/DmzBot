@@ -9,8 +9,10 @@ import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 
 /** Who is making or changing an item: a person themselves, or a bot's turn that person asked for ("" for nobody). */
-export interface Editor { person: string; viaBot?: true; /** The server finishing a stopped turn of theirs; never from a request. */ continuation?: true; /** The person taking it over (host/take.ts). */ take?: true; /** Only the server restoring a backup: what it makes is off and waits for this person, who need not edit the bot yet. */ restored?: true; /** Undo of a change that had taken it over: it goes back to this person (kept-changes.ts). */ givesBack?: true }
-export type AutomationKind = "routine" | "webhook" | "app" | "channel";
+export interface Editor { person: string; viaBot?: true; /** The server finishing a stopped turn of theirs; never from a request. */ continuation?: true; /** The person taking it over (host/take.ts). */ take?: true; /** Only the server restoring a backup: what it makes is off and waits for this person, who need not edit the bot yet. */ restored?: true; /** Undo of a change that had taken it over: it goes back to this person (kept-changes.ts). */ givesBack?: true; /** They see only its summary (ADR 0027): a change that would make it theirs waits for the take over. */ summaryOnly?: true }
+/** `external-agent` (host/external-agents.ts) is not made by a person: it takes no permission of an area, only a responsible
+ * who reaches its bot. */
+export type AutomationKind = "routine" | "webhook" | "app" | "channel" | "external-agent";
 export interface AutomationItem { id: string; name: string; botId: string; botIds?: readonly string[]; /** Where any one bot of each group will do, instead of every one of `botIds`. */ botGroups?: readonly (readonly string[])[]; createdBy?: string; enabled: boolean; pausedReason?: AutomationPause; continuation?: true }
 /** How a manager lets its items be paused and resumed. */
 export interface AutomationSource {
@@ -25,7 +27,7 @@ export interface AutomationSource {
   runs?(): ReadonlyArray<{ id: string; routineId: string }>;
 }
 
-const AREA: Record<AutomationKind, Permission> = { routine: "routines.create", webhook: "webhooks.create", app: "webhooks.create", channel: "webhooks.create" };
+const AREA: Record<Exclude<AutomationKind, "external-agent">, Permission> & { "external-agent"?: undefined } = { routine: "routines.create", webhook: "webhooks.create", app: "webhooks.create", channel: "webhooks.create" };
 const PERSON = /^p_[\w-]{22}$/;
 
 export const editorOf = (auth: RequestAuth): Editor | undefined =>
@@ -61,14 +63,18 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
   const sources: AutomationSource[] = [];
   const removed: Array<(id: string) => void> = [];
   const tellRemoved = (id: string) => { for (const listener of removed) listener(id); };
-  const holds = (person: string, kind: AutomationKind) => people.permissionsOf(person)?.has(AREA[kind]) === true;
+  const holds = (person: string, kind: AutomationKind) => {
+    const area = AREA[kind];
+    return area !== undefined && people.permissionsOf(person)?.has(area) === true;
+  };
   /** Why the item may not run now; undefined when it may. */
   const blocked = (kind: AutomationKind, item: { createdBy?: string; botId: string; botIds?: readonly string[]; botGroups?: AutomationItem["botGroups"]; continuation?: true }): AutomationPause | undefined => {
     if (!item.createdBy) return "no-author";
     const permissions = people.permissionsOf(item.createdBy);
     if (!permissions) return "author-inactive";
     // A continuation is the person's own turn going on, not an automation they made.
-    if (!item.continuation && !permissions.has(AREA[kind])) return "author-lacks-permission";
+    const area = AREA[kind];
+    if (!item.continuation && area && !permissions.has(area)) return "author-lacks-permission";
     const author = item.createdBy, reaches = (botId: string) => !level || atLeast(level(author, botId), "chat");
     const talks = item.botGroups ? item.botGroups.every((group) => !group.length || group.some(reaches)) : (item.botIds ?? [item.botId]).every(reaches);
     return talks ? undefined : "author-lacks-access";
@@ -131,9 +137,11 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
     /** Every automation the sources have. */
     items: (): { kind: AutomationKind; item: AutomationItem }[] => sources.flatMap((source) => source.list().map((item) => ({ kind: source.kind, item }))),
     blocked,
-    /** Running it, or reading its address, is its author's, or someone's who could take it over. It stays the author's. */
+    /** Running it, or reading its address, is its author's, or a room's for who could take it over. It stays the
+     * author's. Who only sees another's summary takes it over first (Q897); a room's is whole to who reads it. */
     mayFire(kind: AutomationKind, item: AutomationItem & { botId: string }, by: Editor | undefined): void {
-      if (by && by.person !== item.createdBy && (item.pausedReason === "awaiting-author" || !mayTake(kind, item.id, [item.botId], by.person))) throw refusal(AUTHOR_ONLY);
+      const summaryOnly = item.createdBy !== undefined && !("groupId" in item && item.groupId);
+      if (by && by.person !== item.createdBy && (item.pausedReason === "awaiting-author" || summaryOnly || !mayTake(kind, item.id, [item.botId], by.person))) throw refusal(AUTHOR_ONLY);
       if (item.pausedReason === "awaiting-author") mayWire(kind, [item.botId], by);
     },
     /** Whether this person may take it over; one waiting for its author may be taken, though not run, by another. */
@@ -175,15 +183,20 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
       if (!own && change.enabled === true && item.pausedReason === "awaiting-author") {
         throw refusal(AUTHOR_ONLY);
       }
+      /** Makes it theirs without the take over. */
+      const claims = () => {
+        must();
+        if (by.summaryOnly) throw Object.assign(new Error(`You see only its summary, and this change would make it yours. Take it over first (on screen, or POST /api/${kind}s/${item.id}/take), then change it.`), { status: 409 });
+      };
       if (change.enabled === true && off) {
         if (by.viaBot) throw refusal(PAUSED_FOR_AUTHORITY);
-        must();
+        claims();
         return { createdBy: by.person, pausedReason: undefined, ...ordinary };
       }
       // Turning off one that was paused for its author makes it a person's pause: it does not come back alone.
       const stays = change.enabled === false && item.pausedReason !== "no-author" && item.pausedReason !== "awaiting-author" ? { pausedReason: undefined } : {};
       if (change.changed && !own) {
-        must();
+        claims();
         return { createdBy: by.person, ...(item.pausedReason ? { pausedReason: undefined } : {}), ...ordinary };
       }
       if (change.enabled === true && !item.enabled && !own) must();

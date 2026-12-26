@@ -1,5 +1,5 @@
-// A routine run that asks for an approval nobody is there to give: the real server and Claude permission broker, a
-// fake engine, and the broker's own fifteen-minute deadline brought forward by a marker file.
+// What a routine run asks with nobody watching: the real server and Claude permission broker, and a fake engine. An
+// approval is answered by the mandate at once, never carded (ADR 0021); a question still waits for the person.
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
@@ -20,8 +20,8 @@ afterEach(async () => {
   await fixture?.close();
 });
 
-it("waits for the person, tells them at once, and stops saying nobody answered the approval when it went unanswered", async () => {
-  fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_APPROVAL_CLOCK: "1", FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, []);
+it("denies an approval at once without a card, and still waits for the person on a question", async () => {
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, []);
   const { url, dataDir } = fixture.info;
   const dump = join(dataDir, "claude-turn.json");
   const api = async (method: string, path: string, body?: unknown) => {
@@ -56,25 +56,18 @@ it("waits for the person, tells them at once, and stops saying nobody answered t
   await new Promise<void>((resolve, reject) => { socket!.once("connect", resolve); socket!.once("error", reject); });
   const answers: any[] = [];
   socket.on("data", (chunk) => { for (const line of String(chunk).split("\n").filter(Boolean)) answers.push(JSON.parse(line)); });
-  socket.write(`${JSON.stringify({ t: "ask", id: randomUUID(), tool: "mcp__composio__COMPOSIO_SEARCH_TOOLS", input: { queries: [{ use_case: "read my inbox" }] } })}\n`);
+  socket.write(`${JSON.stringify({ t: "ask", id: randomUUID(), tool: "Bash", input: { command: "rm -rf ./old" } })}\n`);
+  await expect.poll(() => answers.map((answer) => answer.behavior), { timeout: hostTimeout(15_000) }).toEqual(["deny"]);
+  expect((await run()).status).toBe("running");
+  socket.write(`${JSON.stringify({ t: "ask", id: randomUUID(), kind: "question", tool: "ask_user", input: { question: "Which inbox should I read?" } })}\n`);
 
-  await expect.poll(run, { timeout: hostTimeout(15_000) }).toMatchObject({ status: "waiting", attention: "Waiting for your approval to use COMPOSIO_SEARCH_TOOLS" });
+  await expect.poll(run, { timeout: hostTimeout(15_000) }).toMatchObject({ status: "waiting", attention: "Which inbox should I read?" });
   await expect.poll(notified, { timeout: hostTimeout(15_000) }).toContainEqual(expect.objectContaining({
-    kind: "approval", title: "Inbox bot needs approval", body: "Inbox brief: Waiting for your approval to use COMPOSIO_SEARCH_TOOLS",
+    body: "Inbox brief: Which inbox should I read?",
   }));
   const waiting = await run();
   const chat = async () => (await api("GET", `/api/threads/${waiting.resultsThreadId ?? bot.threadId}/messages?limit=100`)).messages as any[];
   const copy = (await chat()).find((message: any) => message.automation?.runId === waiting.id && message.kind === "options");
-  expect(copy).toMatchObject({ card: { tool: "mcp__composio__COMPOSIO_SEARCH_TOOLS", requestType: "permission" }, automation: { needsYou: true } });
+  expect(copy).toMatchObject({ card: { requestType: "question" }, automation: { needsYou: true } });
 
-  // Nobody answers: the broker's own deadline passes.
-  writeFileSync(join(dataDir, "expire-approvals"), "");
-  const stopped = "Stopped: nobody answered the approval to use COMPOSIO_SEARCH_TOOLS";
-  await expect.poll(run, { timeout: hostTimeout(15_000) }).toMatchObject({ status: "failed", error: stopped });
-  await expect.poll(notified, { timeout: hostTimeout(15_000) }).toContainEqual(expect.objectContaining({ kind: "routine-failed", body: `Inbox brief: ${stopped}` }));
-  await expect.poll(async () => (await chat()).find((message) => message.id === copy.id)?.card?.answered, { timeout: hostTimeout(15_000) }).toBeTruthy();
-  await expect.poll(async () => (await chat()).find((message) => message.automation?.runId === waiting.id && message.kind === "text")?.text, { timeout: hostTimeout(15_000) })
-    .toBe(`This run didn't finish: ${stopped}`);
-  await expect.poll(async () => (await api("GET", "/api/bots")).bots.find((candidate: any) => candidate.id === bot.id)?.busy, { timeout: hostTimeout(15_000) }).toBe(false);
-  expect(answers.some((answer) => answer.behavior === "deny")).toBe(true);
 }, hostTimeout(90_000));

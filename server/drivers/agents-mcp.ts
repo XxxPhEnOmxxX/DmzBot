@@ -18,9 +18,10 @@ import { fitToolListForBudget, toolSchemaProfileFromEnv } from "../tool-schema-p
 /** What the agents server lists for `env`, before any tool limit. */
 export function agentsToolList(env: NodeJS.ProcessEnv) {
   const profile = catalogProfileFromEnv(env);
-  const available = availableTools(profile);
+  const only = env.DMZ_ONLY_TOOLS?.split(",");
+  const available = only ? availableTools(profile).filter((tool) => only.includes(tool.name)) : availableTools(profile);
   const bridge = env[TOOL_BRIDGE_ENV] === "1" ? createToolBridge(available) : undefined;
-  const listed = bridge ? bridge.listed : env[DEFER_TOOLS_ENV] === "1" ? withDeferMarks(available, profile.chief) : available;
+  const listed = bridge ? bridge.listed : env[DEFER_TOOLS_ENV] === "1" && !only ? withDeferMarks(available, profile.chief && !profile.coordinator) : available;
   // A share of the session's tool budget fits only what is shown; calls are checked against `available` as they are.
   return { profile, available, bridge, listed: toolsForShareProfile(listed as readonly ListedTool[], env[TOOL_SCHEMA_PROFILE_ENV], (line) => console.warn(`[agents] ${line}`), ownSchemasMayOpen("agents")) as typeof listed };
 }

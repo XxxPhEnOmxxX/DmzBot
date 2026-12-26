@@ -4,7 +4,6 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { CalendarSidebar } from "@/components/routines/CalendarSidebar";
 import { listedCall, type CalendarCall } from "@/lib/calendar-calls";
 import { cn } from "@/lib/cn";
-import { botInDepartment } from "@/lib/department-filter";
 import { activeLocale, t } from "@/lib/i18n";
 import { addDays, calendarRangeLabel, projectCalls, projectedRoutineItems, scheduleAt, startOfDay, startOfWeek } from "@/lib/routine-calendar";
 import { resetMarkers, useEngineLimits, type ResetMarker } from "@/lib/limit-resets";
@@ -22,9 +21,10 @@ const NO_BOTS: Bot[] = [];
 
 /** The schedules (and scheduled calls) on a week or day grid. An automation opens the same panel as the list; a call
  * keeps its own details. */
-export function AutomationsCalendar({ botFilter, department = "all", selectedAutomationId, onOpenAutomation, onOpenRoom }: {
+export function AutomationsCalendar({ botFilter, within, selectedAutomationId, onOpenAutomation, onOpenRoom }: {
   botFilter: string;
-  department?: string;
+  /** The bots of the chosen group; absent for all. */
+  within?: (botId: string) => boolean;
   selectedAutomationId?: string | null;
   onOpenAutomation: (id: string) => void;
   onOpenRoom: (id: string) => void;
@@ -60,14 +60,13 @@ export function AutomationsCalendar({ botFilter, department = "all", selectedAut
     const routineItems = projectedRoutineItems(owned, routineRuns.filter((run) => botIds.has(run.botId)), rangeStart, rangeEnd)
       .map((item) => ({ ...item, kind: "routine" as const, needsYou: Boolean(item.routine && !item.run && needsYou.has(item.routine.id)) }));
     const callItems = projectCalls(calls, rangeStart, rangeEnd).map((item) => ({ ...item, kind: "call" as const }));
-    const botOf = (id: string | undefined) => bots.find((bot) => bot.id === id);
     return [...routineItems, ...callItems]
       .filter((item) => item.kind === "call"
-        ? (item.call.timeOnly && department === "all") || item.call.botIds.some((id) => botInDepartment(botOf(id), department))
-        : botInDepartment(botOf(item.routine?.botId ?? item.run?.botId), department))
+        ? !within || item.call.botIds.some(within)
+        : !within || within(item.routine?.botId ?? item.run?.botId ?? ""))
       .filter((item) => botFilter === "all" || (item.kind === "call" ? item.call.botIds.includes(botFilter) : (item.routine?.botId ?? item.run?.botId) === botFilter))
       .sort((left, right) => left.at - right.at);
-  }, [routines, routineRuns, bots, calls, rangeStart, rangeEnd, botFilter, department]);
+  }, [routines, routineRuns, bots, calls, rangeStart, rangeEnd, botFilter, within]);
 
   const liveSelected = selected?.kind === "call"
     ? (() => { const call = calls.find((candidate) => candidate.id === selected.call.id); return call ? { ...selected, call } : null; })()

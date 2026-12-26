@@ -1,5 +1,6 @@
 // "When something happens in an app": pick the bot, the app and what happens in it, a few plain filters, and what the
 // bot does. Only connected apps the chosen bot may use are offered.
+import { turnOnWithMandate } from "../mandate/MandateDialog";
 import { useEffect, useRef, useState } from "react";
 import { Loader2, X } from "lucide-react";
 
@@ -66,10 +67,11 @@ export function AppEventEditor({ trigger, bots, initialBotId, onClose, onSaved }
       const saved = trigger
         ? await appTriggerApi.update(trigger.id, { name: name.trim() || trigger.name, prompt: prompt.trim(), filter: Object.keys(cleanFilter).length ? cleanFilter : null })
         : await appTriggerApi.create({
-          botId, app, event: chosen?.event ?? event, prompt: prompt.trim(), name: name.trim() || suggestedName(prompt, bot),
+          enabled: false, botId, app, event: chosen?.event ?? event, prompt: prompt.trim(), name: name.trim() || suggestedName(prompt, bot),
           ...(account ? { account } : {}), ...(Object.keys(cleanFilter).length ? { filter: cleanFilter } : {}),
           ...(Object.keys(config).length ? { config } : {}),
         });
+      if (!trigger) await turnOnWithMandate(saved.id, saved.name, () => appTriggerApi.update(saved.id, { enabled: true }));
       onSaved?.(saved);
       onClose();
     } catch (cause) {

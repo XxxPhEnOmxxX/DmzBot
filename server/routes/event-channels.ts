@@ -27,9 +27,9 @@ import { PASS, type RouteContext, type RouteHandler } from "./pass.ts";
 
 export interface EventChannelRouteDeps {
   channels: EventChannels;
-  ready(channel: Pick<Channel, "id" | "flow" | "slots">, author: string, to: "on" | "watching"): ChannelLack[];
+  ready(channel: Pick<Channel, "id" | "flow" | "slots" | "unit">, author: string, to: "on" | "watching"): ChannelLack[];
   /** The bots of a group that would get nothing while another does. */
-  leftOut(channel: Pick<Channel, "id" | "flow" | "slots">, author: string): ChannelLack[];
+  leftOut(channel: Pick<Channel, "id" | "flow" | "slots" | "unit">, author: string): ChannelLack[];
   ingress(): { available: boolean; baseUrl: string };
   names: CardNames;
   views: ChannelViews;
@@ -152,16 +152,16 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
 
   async function answer({ req, res, url, path, method, auth, json, readBody }: RouteContext): Promise<typeof PASS | void> {
     const person = editorOf(auth)?.person ?? "";
-    /** The body once whoever asks may ask, and may put in it the bots it names. */
-    const sentBy = async (): Promise<Record<string, unknown>> => {
+    /** The body once whoever asks may ask, and may put in it what it names. `channel`: the one changed. */
+    const sentBy = async (channel?: Channel): Promise<Record<string, unknown>> => {
       const body = await readBody(req) as Record<string, unknown> | null;
-      if (!views.mayPut(auth, body?.edits)) throw new Answer(403, FORBIDDEN);
+      if (!views.mayPut(auth, body?.edits, channel)) throw new Answer(403, FORBIDDEN);
       return body ?? {};
     };
     const detail = (channel: Channel): { channel: ChannelDetail["channel"] } => ({ channel: views.view(auth, channel) });
 
     if (path === BASE && method === "GET") {
-      const list: ChannelList = { channels: channels.list().filter((channel) => views.sees(auth, channel)).map((channel) => views.view(auth, channel)), ingress: { available: ingress().available }, departments: views.departments(auth) };
+      const list: ChannelList = { channels: channels.list().filter((channel) => views.sees(auth, channel)).map((channel) => views.view(auth, channel)), ingress: { available: ingress().available }, groups: views.groups(auth) };
       return json(res, 200, list);
     }
     if (path === `${BASE}/catalog` && method === "GET") return json(res, 200, channelCatalog());
@@ -191,7 +191,7 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
     if (!channel || !views.sees(auth, channel)) throw new Answer(404, GONE);
 
     if (method === "GET" && !part) {
-      const { flow, slots, log } = channel, whole: ChannelDetail = { ...detail(channel), flow, slots, log, fileValues: valuesOf(flow) };
+      const { flow, slots, log } = channel, whole: ChannelDetail = { ...detail(channel), flow, slots, log, ...(channel.unit ? { unit: channel.unit } : {}), fileValues: valuesOf(flow) };
       return json(res, 200, whole);
     }
     if (method === "GET" && part === "trail") {
@@ -227,7 +227,7 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
       return json(res, 200, address(channel));
     }
     if (method === "PUT" && !part) {
-      const sent = about(shapes.save, await sentBy()), { problems, lines, after } = checkDraft(channel, sent.edits);
+      const sent = about(shapes.save, await sentBy(channel)), { problems, lines, after } = checkDraft(channel, sent.edits);
       if (!after) throw new Answer(400, { problems });
       holds(channel, after, person);
       if (lines.length && sent.confirmed !== true) throw conflict({ confirm: card(channel, { change: after }, lines) });
@@ -235,34 +235,34 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
       return now();
     }
     if (method === "PUT" && part === "file") {
-      const { file, confirmed: yes } = about(shapes.file, await sentBy());
+      const { file, confirmed: yes } = about(shapes.file, await sentBy(channel));
       save(channel, fromFile(channel, file, person, yes, views.view(auth, channel).slots), person);
       return now();
     }
     if (method === "POST" && part === "check") {
-      const { problems, lines, after } = checkDraft(channel, about(shapes.check, await sentBy()).edits);
+      const { problems, lines, after } = checkDraft(channel, about(shapes.check, await sentBy(channel)).edits);
       const checked: ChannelDraftCheck = { problems, confirm: after && lines.length ? card(channel, { change: after }, lines) : null };
       return json(res, 200, checked);
     }
     if (method === "POST" && part === "test") {
-      const sent = about(shapes.test, await sentBy()), tested: ChannelDraftTest = testDraft(channel, sent.edits, sent.requests, { now: Date.now() });
+      const sent = about(shapes.test, await sentBy(channel)), tested: ChannelDraftTest = testDraft(channel, sent.edits, sent.requests, { now: Date.now() });
       res.setHeader("cache-control", "no-store");
       return json(res, 200, tested);
     }
     if (method === "POST" && part === "query") {
-      const { problems, after } = draftOf(channel, about(shapes.query, await sentBy()).edits);
+      const { problems, after } = draftOf(channel, about(shapes.query, await sentBy(channel)).edits);
       if (after && !pollCallOf(after.flow)) throw new Answer(400, { error: "This channel asks no system." });
       const queried: ChannelDraftQuery = { problems, queried: after && await query(channel, after) };
       res.setHeader("cache-control", "no-store");
       return json(res, 200, queried);
     }
     if (method === "POST" && part === "state") {
-      const sent = about(shapes.state, await sentBy());
+      const sent = about(shapes.state, await sentBy(channel));
       turn(channel, sent.to, person, sent.confirmed);
       return now();
     }
     if (method === "PUT" && part === "call-secret") {
-      const { name, value } = about(shapes.callSecret, await sentBy()), named = callSecretOf(channel.flow);
+      const { name, value } = about(shapes.callSecret, await sentBy(channel)), named = callSecretOf(channel.flow);
       if (named?.name !== name) throw new Answer(400, { error: "This channel's call names no such secret." });
       channels.setCallSecret(id, name, named.origin, value);
       void wake.applied({ cancelled: [] });
@@ -270,7 +270,7 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
     }
     if (method === "POST" && part === "secret") {
       if (pollCallOf(channel.flow)) throw new Answer(400, { error: "This channel asks its system, so it has no address." });
-      approved(channel, { turnOn: "collect" }, about(shapes.secret, await sentBy()).confirmed);
+      approved(channel, { turnOn: "collect" }, about(shapes.secret, await sentBy(channel)).confirmed);
       channels.newSecret(id, "secret");
       res.setHeader("cache-control", "no-store");
       return json(res, 200, address(channel));

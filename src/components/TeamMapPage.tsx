@@ -1,7 +1,6 @@
 import { isPlaceId } from "../../shared/place-ids";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { Link2, ArrowRight, BookOpen, Box, Loader2, Monitor, Network, Plus, Save, Users, UsersRound, X } from "lucide-react";
+import { Link2, ArrowRight, Box, Monitor, Plus, UsersRound, X } from "lucide-react";
 
 import { api, formatTime, openBot, openThread, type Bot } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
@@ -9,7 +8,7 @@ import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-se
 import {
   EMPTY_TEAM_MAP_SNAPSHOT,
   buildTeamMapEdges,
-  buildTeamMapSections,
+  
   teamMapBotCount,
   type TeamMapEdge,
   type TeamMapSnapshot,
@@ -18,17 +17,21 @@ import { canChat } from "@/lib/can-chat";
 import { cn } from "@/lib/cn";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { TeamCanvas } from "./TeamCanvas";
+import { GroupTree } from "./GroupTree";
+import { Segmented } from "./SettingsPrimitives";
+import { orgTree } from "@/lib/org-tree";
+import { useOrgView } from "@/lib/use-org-view";
+import { buildGroupMapSections, mayDropOnGroup } from "@/lib/group-map";
+import { loadGains, orgErrorText, setBotUnit } from "@/lib/org-api";
+import { GroupContext } from "@/identity/GroupContext";
+import { SettingsDialog } from "./settings/SettingsDialog";
+import { useOpenTreeBot } from "./SidebarGroups";
 import { AgentLinksDialog } from "./agent-links/AgentLinks";
 import { useIdentity } from "@/identity/use-identity";
-import { useDepartmentManageCheck } from "@/lib/use-department-lead";
-import { DepartmentDefaultsDialog } from "./DepartmentDefaultsDialog";
-import { DepartmentPeopleDialog } from "./DepartmentPeopleDialog";
-import { InterDepartmentDialog, REACH_LABEL } from "./InterDepartmentDialog";
-import { stricterReach } from "../../shared/department-reach";
-import { TeamDialog } from "./TeamDialog";
+import { GeneralContextDialog } from "./GeneralContextDialog";
 import { TeamMemoryDialog } from "./TeamMemoryDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { intlLocale, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { CanvasComputers } from "./CanvasComputers";
 import { useMapComputers, useShowComputers } from "@/lib/map-computers";
 import { useMapBrowsing } from "@/lib/map-browsing";
@@ -75,203 +78,6 @@ export function EdgeRow({ edge, bots }: { edge: TeamMapEdge; bots: Bot[] }) {
   );
 }
 
-interface SectionContextResponse {
-  section: string;
-  label: string;
-  text: string;
-  updatedAt: number | null;
-  maxBytes: number;
-}
-
-export function SectionContextDialog({ section, label, onClose }: { section: string; label: string; onClose: () => void }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const onCloseRef = useRef(onClose);
-  const savingRef = useRef(false);
-  const dirtyRef = useRef(false);
-  const [text, setText] = useState("");
-  const [savedText, setSavedText] = useState("");
-  const [maxBytes, setMaxBytes] = useState(24_000);
-  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const dirty = text !== savedText;
-  const bytes = useMemo(() => new TextEncoder().encode(text).byteLength, [text]);
-  onCloseRef.current = onClose;
-  savingRef.current = saving;
-  dirtyRef.current = dirty;
-
-  const requestClose = useCallback(() => {
-    if (savingRef.current) return;
-    if (dirtyRef.current && !window.confirm(t("team.instructionsDiscard"))) return;
-    onCloseRef.current();
-  }, []);
-
-  useEffect(() => {
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialogRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !savingRef.current) {
-        event.preventDefault();
-        requestClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const dialog = dialogRef.current;
-      if (!dialog) return;
-      const focusable = [...dialog.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
-      )];
-      if (focusable.length === 0) {
-        event.preventDefault();
-        dialog.focus();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      previousFocus?.focus();
-    };
-  }, [requestClose]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    void api(`/api/section-context?section=${encodeURIComponent(section)}`)
-      .then((result: SectionContextResponse) => {
-        if (cancelled) return;
-        setText(result.text);
-        setSavedText(result.text);
-        setUpdatedAt(result.updatedAt);
-        setMaxBytes(result.maxBytes);
-        window.setTimeout(() => textareaRef.current?.focus(), 0);
-      })
-      .catch((cause) => {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [section]);
-
-  const save = async () => {
-    if (bytes > maxBytes) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const result: SectionContextResponse = await api(
-        `/api/section-context?section=${encodeURIComponent(section)}`,
-        { method: "PUT", body: JSON.stringify({ text }) },
-      );
-      setSavedText(result.text);
-      setText(result.text);
-      setUpdatedAt(result.updatedAt);
-      setMaxBytes(result.maxBytes);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return createPortal(
-    // No backdrop blur: blurring the whole team map behind the dialog on every repaint is costly without GPU
-    // compositing (common on Linux).
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 sm:p-6"
-      onMouseDown={(event) => event.target === event.currentTarget && requestClose()}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="section-context-title"
-        tabIndex={-1}
-        className="animate-pop-in flex max-h-[min(680px,calc(100dvh-2rem))] w-full max-w-[680px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-panel shadow-2xl shadow-black/50 outline-none"
-      >
-        <header className="flex items-start justify-between gap-4 border-b border-hairline/40 px-6 pb-4 pt-6 sm:px-8 sm:pt-7">
-          <div>
-            <div className="flex items-center gap-2">
-              <BookOpen size={19} className="text-accent" />
-              <h2 id="section-context-title" className="text-[20px] font-semibold tracking-[-0.01em] text-ink">
-                {t("team.instructionsTitle", { name: label })}
-              </h2>
-            </div>
-            <p className="mt-1.5 max-w-[520px] text-[13px] leading-relaxed text-ink-secondary">
-              {t("team.instructionsHint")}
-            </p>
-          </div>
-          <button
-            onClick={requestClose}
-            disabled={saving}
-            aria-label={t("team.instructionsClose")}
-            className="flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-40"
-          >
-            <X size={19} />
-          </button>
-        </header>
-
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 sm:px-8">
-          {loading ? (
-            <div className="flex min-h-[260px] items-center justify-center text-ink-secondary">
-              <Loader2 size={20} className="animate-spin" aria-label={t("team.instructionsLoading")} />
-            </div>
-          ) : (
-            <>
-              <textarea
-                ref={textareaRef}
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-                placeholder={t("team.instructionsPlaceholder")}
-                aria-label={t("team.instructionsTitle", { name: label })}
-                className="min-h-[280px] w-full resize-y rounded-xl border border-hairline/60 bg-inset px-4 py-3 font-mono text-[13px] leading-relaxed text-ink outline-none placeholder:text-ink-tertiary focus:border-accent/50"
-              />
-              <div className="mt-2 flex items-start justify-between gap-4 text-[12px] text-ink-secondary">
-                <span>
-                  {t("team.instructionsFactHint")} {updatedAt ? ` ${t("team.instructionsLastSaved", { time: new Date(updatedAt).toLocaleString(intlLocale()) })}` : ""}
-                </span>
-                <span className={cn("shrink-0 tabular-nums", bytes > maxBytes && "text-danger")}>
-                  {t("team.instructionsBytes", { bytes: bytes.toLocaleString(intlLocale()), limit: maxBytes.toLocaleString(intlLocale()) })}
-                </span>
-              </div>
-            </>
-          )}
-          {error && <div className="mt-3 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</div>}
-        </div>
-
-        <footer className="flex items-center justify-end gap-2 border-t border-hairline/40 px-6 py-4 sm:px-8">
-          <button onClick={requestClose} disabled={saving} className="rounded-lg px-3.5 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-40">
-            {t("common.cancel")}
-          </button>
-          <button
-            onClick={() => void save()}
-            disabled={loading || saving || !dirty || bytes > maxBytes}
-            className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-40"
-          >
-            {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-            {t("team.instructionsSave")}
-          </button>
-        </footer>
-      </div>
-    </div>,
-    document.body,
-  );
-}
 
 /** How long a card acknowledges a message sent from the map; its border fades within this. */
 const SENT_HIGHLIGHT_MS = 1_400;
@@ -279,7 +85,6 @@ const SENT_HIGHLIGHT_MS = 1_400;
 export function TeamMapPage() {
   const dispatch = useStoreDispatch();
   const state = useStoreSelector((store) => ({
-    departmentMeta: store.departmentMeta,
     config: store.config,
     bots: store.bots,
     sections: store.sections,
@@ -287,39 +92,34 @@ export function TeamMapPage() {
     selectedId: store.selectedId,
     settingsOpen: store.settingsOpen,
   }), sameFields);
-  const admin = useCan("bots.manage"), canManageSection = useDepartmentManageCheck();
+  const admin = useCan("bots.manage");
   const [snapshot, setSnapshot] = useState<TeamMapSnapshot>(EMPTY_TEAM_MAP_SNAPSHOT);
   const [error, setError] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
-  const [contextEditor, setContextEditor] = useState<{ section: string; label: string } | null>(null);
-  const [memoryEditor, setMemoryEditor] = useState<{ section: string; label: string } | null>(null);
-  const [teamEditor, setTeamEditor] = useState<{ section?: string; rename?: boolean } | null>(null);
-  const [peopleEditor, setPeopleEditor] = useState<string | null>(null);
-  const [defaultsEditor, setDefaultsEditor] = useState<string | null>(null);
-  const [coordinationOpen, setCoordinationOpen] = useState(false);
+  const [contextEditor, setContextEditor] = useState<string | null>(null);
+  const [groupContext, setGroupContext] = useState<{ id: string; name: string } | null>(null);
+  const [memoryEditor, setMemoryEditor] = useState<{ section: string; unit?: string; label: string } | null>(null);
   const [linksOpen, setLinksOpen] = useState(false);
   const shared = useIdentity().status === "server";
-  const reach = stricterReach(state.departmentMeta.coordination.reach, state.departmentMeta.ruleFloor), coordinationSet = reach !== "open" || state.departmentMeta.coordination.enabled;
-  const mapCoordination = useMemo(() => ({ ...state.departmentMeta.coordination, reach }), [state.departmentMeta.coordination, reach]);
-  const [deletingTeam, setDeletingTeam] = useState<string | null>(null);
+  // With groups there are two readings of the team: the map of departments, and the tree of every group.
+  const org = useOrgView();
+  const [view, setView] = useState<"map" | "groups">("map");
+  const asGroups = view === "groups" && !!org?.units.length;
+  const openTreeBot = useOpenTreeBot();
   const [computersOpen, setComputersOpen] = useState(false);
   const [createComputerRequest, setCreateComputerRequest] = useState(0);
   const [computers, setComputers] = useState<TeamComputer[]>([]);
   const [computerDrop, setComputerDrop] = useState<{ id: string; section: string } | null>(null);
   const clearComputerDrop = useCallback(() => setComputerDrop(null), []);
-  const [pendingMove, setPendingMove] = useState<{ bot: Bot; destination: string; resolve: (moved: boolean) => void } | null>(null);
+  const [pendingMove, setPendingMove] = useState<{ bot: Bot; destination: string; gains: string[]; resolve: (moved: boolean) => void; reject: (cause: unknown) => void } | null>(null);
   const pendingMoveRef = useRef(pendingMove);
   pendingMoveRef.current = pendingMove;
   useEffect(() => () => pendingMoveRef.current?.resolve(false), []);
   // On a Team Cloud the map is the team's: a bot nobody else can use (a person's own, one not shared yet) stays under "Just me".
   const bots = useMemo(() => state.bots.filter((bot) => !bot.hidden && !isPlaceId(bot.id)), [state.bots]);
-  const sections = useMemo(() => {
-    const names = [...new Set([...(state.sections ?? []), ...state.groups.flatMap((group) => group.section ? [group.section] : [])])];
-    const order = (key: string) => key === "" ? -1 : names.includes(key) ? names.indexOf(key) : names.length;
-    return buildTeamMapSections(bots, names).sort((a, b) => order(a.key) - order(b.key));
-  }, [bots, state.sections, state.groups]);
+  const sections = useMemo(() => buildGroupMapSections(bots, org?.units ?? []), [bots, org]);
   const edges = useMemo(() => buildTeamMapEdges(bots, snapshot), [bots, snapshot]);
-  const anyComputer = bots.some((bot) => bot.computer === "cloud" && bot.cloudBackend !== "vps") || computers.some((computer) => computer.section !== null);
+  const anyComputer = bots.some((bot) => bot.computer === "cloud" && bot.cloudBackend !== "vps") || computers.some((computer) => computer.general);
   const { show: showComputers, loaded: computersChoiceLoaded, choose: setShowComputers } = useShowComputers(anyComputer);
   const mapComputers = useMapComputers(computersChoiceLoaded && showComputers);
   const busyBotIds = bots.filter((bot) => bot.busy).map((bot) => bot.id).join(" ");
@@ -335,7 +135,10 @@ export function TeamMapPage() {
   useEffect(() => () => window.clearTimeout(sentTimer.current), []);
   // The composer writes, so it offers and counts only the bots this person may talk to; the cards show them all.
   const chatBots = useMemo(() => bots.filter(canChat), [bots]);
-  const composerTeams = useMemo(() => sections.map((section) => ({ key: section.key, name: section.name, count: [...section.chiefs, ...section.members].filter(canChat).length })), [sections]);
+  const composerTeams = useMemo(() => sections.map((section) => {
+    const inside = [...section.chiefs, ...section.members];
+    return { key: section.key, name: section.name, count: inside.filter(canChat).length, botIds: inside.map((bot) => bot.id) };
+  }), [sections]);
 
   // `background`: the 3-second poll, which never wakes a Cloud home that went to sleep.
   const refresh = useCallback(async (background = false) => {
@@ -357,22 +160,25 @@ export function TeamMapPage() {
 
   const moveBot = async (bot: Bot, destination: string) => {
     setError(null);
-    try {
-      const result: { sections: string[]; bots: Bot[] } = await api("/api/sidebar-sections", {
-        method: "POST", body: JSON.stringify({ name: destination, botIds: [bot.id] }),
-      });
-      dispatch({ type: "sections", sections: result.sections });
-      for (const patched of result.bots) dispatch({ type: "botPatched", bot: patched });
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-      throw cause;
-    }
+    const result = await setBotUnit(bot.id, destination || null);
+    if (result.ok) return;
+    const message = orgErrorText(result.refusal);
+    setError(message);
+    throw new Error(message);
   };
 
-  const requestMove = (bot: Bot, destination: string) => new Promise<boolean>((resolve) => {
+  const cardName = (key: string) => sections.find((section) => section.key === key)?.name ?? key;
+  /** A question that could not name what the move brings is not asked, and nothing moves. */
+  const requestMove = async (bot: Bot, destination: string) => {
     pendingMoveRef.current?.resolve(false);
-    setPendingMove({ bot, destination, resolve });
-  });
+    setError(null);
+    const gains = destination ? await loadGains(destination, bot.id) : null;
+    if (gains && !gains.ok) {
+      setError(orgErrorText(gains.refusal));
+      return false;
+    }
+    return new Promise<boolean>((resolve, reject) => setPendingMove({ bot, destination, gains: gains?.data.gains ?? [], resolve, reject }));
+  };
   const cancelMove = useCallback(() => {
     pendingMoveRef.current?.resolve(false);
     setPendingMove(null);
@@ -390,20 +196,17 @@ export function TeamMapPage() {
           <p className="mt-1 text-[12px] text-ink-secondary">{t("canvas.description")}</p>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <button data-coordination-open onClick={() => setCoordinationOpen(true)} className={cn("flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-2 text-[12px] font-medium transition-colors", coordinationSet ? "border-accent/40 bg-accent/10 text-accent" : "border-hairline/60 bg-panel text-ink-secondary hover:bg-control hover:text-ink")}>
-            <Network size={14} />
-            {coordinationSet ? t("team.coordination.buttonChoice", { choice: t(REACH_LABEL[reach]) }) : t("team.coordination.button")}
-          </button>
+          {!!org?.units.length && <Segmented label={t("canvas.view.label")} value={view} onChange={setView} options={[{ value: "map", label: t("canvas.view.map") }, { value: "groups", label: t("canvas.view.groups") }]} />}
           {shared && <button data-links-open onClick={() => setLinksOpen(true)} className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-hairline/60 bg-panel px-3 py-2 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-control hover:text-ink">
             <Link2 size={14} />{t("agentLinks.title")}
           </button>}
-          <button onClick={() => setShowComputers(!showComputers)} aria-pressed={showComputers} title={t("canvas.showComputersHint")}
+          {!asGroups && <button onClick={() => setShowComputers(!showComputers)} aria-pressed={showComputers} title={t("canvas.showComputersHint")}
             className={cn("flex items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2 text-[12px] font-medium transition-colors", showComputers ? "border-accent/40 bg-accent/10 text-ink" : "border-hairline/60 bg-panel text-ink-secondary hover:bg-control hover:text-ink")}>
             <span aria-hidden className={cn("relative h-4 w-7 shrink-0 rounded-full transition-colors", showComputers ? "bg-accent" : "bg-control")}>
               <span className={cn("absolute top-0.5 size-3 rounded-full bg-white shadow-sm transition-[left]", showComputers ? "left-3.5" : "left-0.5")} />
             </span>
             {t("canvas.showComputers")}
-          </button>
+          </button>}
           <button onClick={() => setComputersOpen((value) => !value)} aria-label={t("canvas.computers")} aria-expanded={computersOpen} className="rounded-lg p-2 text-ink-secondary hover:bg-control hover:text-ink"><Monitor size={17} /></button>
           {admin === true && <details className="relative max-md:static" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.removeAttribute("open"); }} onKeyDown={(event) => {
             if (event.key === "Escape") { event.currentTarget.removeAttribute("open"); event.currentTarget.querySelector("summary")?.focus(); }
@@ -412,7 +215,6 @@ export function TeamMapPage() {
             <div className="absolute right-0 top-full z-40 mt-2 w-52 max-md:right-3 rounded-xl border border-hairline/60 bg-panel p-1.5 shadow-xl" onClick={(event) => {
               const details = event.currentTarget.closest("details"); details?.querySelector("summary")?.focus(); details?.removeAttribute("open");
             }}>
-              <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] hover:bg-control" onClick={() => setTeamEditor({})}><Users size={14} />{t("team.create")}</button>
               <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] hover:bg-control" onClick={() => { setComputersOpen(true); setCreateComputerRequest((value) => value + 1); }}><Box size={14} />{t("canvas.cloudComputer")}</button>
             </div>
           </details>}
@@ -424,62 +226,44 @@ export function TeamMapPage() {
       </div>}
       <div className="relative flex min-h-0 flex-1">
       <div className="relative flex min-h-0 min-w-0 flex-1">
-      <TeamCanvas sections={sections} edges={edges} coordination={mapCoordination} canManage={admin === true} onMove={requestMove} taggedBotIds={taggedBotIds} browsingSites={browsingSites} sent={sent} bottomInset={chatBots.length ? 96 : 0}
-        settling={!computersChoiceLoaded || (showComputers && !mapComputers.answered)}
+      {asGroups ? <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3"><div className="max-w-xl">
+        <GroupTree nodes={orgTree(org!.units, bots)} label={t("canvas.view.groups")} onOpen={openTreeBot} />
+      </div></div> : <>
+      <TeamCanvas sections={sections} edges={edges} mayDrop={(bot, key) => mayDropOnGroup(org, admin === true, bot.id, key)} onMove={requestMove} taggedBotIds={taggedBotIds} browsingSites={browsingSites} sent={sent} bottomInset={chatBots.length ? 96 : 0}
+        settling={!org || !computersChoiceLoaded || (showComputers && !mapComputers.answered)}
         connectedBotIds={state.settingsOpen ? edges.flatMap((edge) => edge.sourceBotId === state.selectedId ? [edge.targetBotId] : edge.targetBotId === state.selectedId ? [edge.sourceBotId] : []) : []}
         onComputer={(bot) => openBotSettings(dispatch, "access", { botId: bot.id })}
         computers={showComputers && computersChoiceLoaded ? mapComputers.computers : undefined} computerFrames={mapComputers.frames}
         onOpenComputer={(computer) => computer.kind === "team" ? setComputersOpen(true) : dispatch({ type: "toggleComputer", open: true, botId: computer.id })}
-        teamComputers={Object.fromEntries(computers.filter((computer) => computer.section !== null).map((computer) => [computer.section!, { name: computer.name, state: computer.state }]))}
+        teamComputers={Object.fromEntries(computers.filter((computer) => computer.general).map((computer) => ["", { name: computer.name, state: computer.state }]))}
         onTeamComputer={() => setComputersOpen(true)}
-        onComputerDrop={(id, section) => { setComputersOpen(true); setComputerDrop({ id, section }); }}
-        onInstructions={(section, label) => setContextEditor({ section, label })}
-        onMemory={(section, label) => setMemoryEditor({ section, label })}
-        onEditTeam={(section, rename) => setTeamEditor({ section, rename })}
-        onPeople={(section) => setPeopleEditor(section)}
-        onDefaults={(section) => setDefaultsEditor(section)}
-        leads={canManageSection}
-        onDeleteTeam={setDeletingTeam}
-        isEmpty={(key) => ![...state.bots, ...state.groups].some((record) => record.section?.trim() === key)} />
+        onComputerDrop={(id, section) => { if (section) return; setComputersOpen(true); setComputerDrop({ id, section }); }}
+        onInstructions={(key, label) => (key ? (org?.units.some((unit) => unit.id === key && unit.manages) ? () => setGroupContext({ id: key, name: label }) : undefined)
+          : admin === true ? () => setContextEditor(t("teamSettings.general")) : undefined)}
+        onMemory={(key, label) => (admin === true ? () => setMemoryEditor(key ? { section: "", unit: key, label } : { section: "", label: t("teamSettings.general") }) : undefined)} />
       {chatBots.length > 0 && <MapComposer bots={chatBots} teams={composerTeams} onTagged={setTaggedBotIds} onSent={acknowledgeSent} />}
+      </>}
       </div>
-      <CanvasComputers open={computersOpen} createRequest={createComputerRequest} drop={computerDrop} sections={sections}
+      <CanvasComputers open={computersOpen} createRequest={createComputerRequest} drop={computerDrop} sections={sections.filter((section) => !section.key)}
         onClose={() => setComputersOpen(false)} onDropHandled={clearComputerDrop} onChange={setComputers} />
       </div>
       {edges.length > 0 && <details className="shrink-0 border-t border-hairline/40 bg-panel px-6 py-3">
         <summary className="cursor-pointer text-[12px] text-ink-secondary">{t("canvas.whoHandsOn")} · {edges.length}</summary>
         <div className="mt-3 max-h-48 space-y-2 overflow-y-auto">{edges.slice(0, 12).map((edge) => <EdgeRow key={`${edge.sourceBotId}:${edge.targetBotId}`} edge={edge} bots={bots} />)}</div>
       </details>}
-      {contextEditor && (
-        <SectionContextDialog
-          section={contextEditor.section}
-          label={contextEditor.label}
-          onClose={() => setContextEditor(null)}
-        />
-      )}
-      {teamEditor && <TeamDialog {...teamEditor} onClose={() => setTeamEditor(null)} />}
-      {peopleEditor && <DepartmentPeopleDialog section={peopleEditor} onClose={() => setPeopleEditor(null)} />}
-      {defaultsEditor && <DepartmentDefaultsDialog key={defaultsEditor} section={defaultsEditor} onClose={() => setDefaultsEditor((current) => (current === defaultsEditor ? null : current))} />}
-      {coordinationOpen && <InterDepartmentDialog onClose={() => setCoordinationOpen(false)} />}
+      {contextEditor !== null && <GeneralContextDialog label={contextEditor} onClose={() => setContextEditor(null)} />}
+      {groupContext && <SettingsDialog title={groupContext.name} onClose={() => setGroupContext(null)}><GroupContext unitId={groupContext.id} /></SettingsDialog>}
       {linksOpen && <AgentLinksDialog onClose={() => setLinksOpen(false)} />}
-      {memoryEditor && <TeamMemoryDialog key={memoryEditor.section} {...memoryEditor} onClose={() => setMemoryEditor(null)} />}
-      <ConfirmDialog open={pendingMove !== null} tone="neutral" title={t("canvas.moveConfirmTitle", { name: pendingMove?.bot.name ?? t("canvas.bot"), team: pendingMove?.destination || t("settings.section.general") })}
-        body={t("canvas.moveConfirmBody")}
-        confirmLabel={t("canvas.moveConfirm") } onCancel={cancelMove} onConfirm={() => {
+      {memoryEditor && <TeamMemoryDialog key={memoryEditor.unit ?? ""} {...memoryEditor} onClose={() => setMemoryEditor(null)} />}
+      <ConfirmDialog open={pendingMove !== null} tone="neutral"
+        title={pendingMove?.destination ? t("org.bots.readTitle", { bot: pendingMove.bot.name, group: cardName(pendingMove.destination) })
+          : t("canvas.moveConfirmTitle", { name: pendingMove?.bot.name ?? t("canvas.bot"), team: t("org.bots.noGroup") })}
+        body={pendingMove?.destination ? <>{t("org.bots.readBody")}{pendingMove.gains.length > 0 && <span className="mt-2 block break-words text-ink">{t("org.bots.gains", { bot: pendingMove.bot.name, resources: pendingMove.gains.join(", ") })}</span>}</> : t("canvas.moveConfirmBody")}
+        confirmLabel={pendingMove?.destination ? t("org.bots.confirm") : t("canvas.moveConfirm")} onCancel={cancelMove} onConfirm={() => {
           const move = pendingMoveRef.current;
           if (!move) return;
           setPendingMove(null);
-          void moveBot(move.bot, move.destination).then(() => move.resolve(true), () => move.resolve(false));
-        }} />
-      <ConfirmDialog open={deletingTeam !== null} title={t("team.deleteTitle", { name: deletingTeam ?? "" })}
-        body={t("team.deleteKeepBotsSimple")}
-        confirmLabel={t("team.delete")} onCancel={() => setDeletingTeam(null)} onConfirm={() => {
-          const name = deletingTeam;
-          setDeletingTeam(null);
-          if (!name) return;
-          void api(`/api/sidebar-sections?section=${encodeURIComponent(name)}`, { method: "DELETE" })
-            .then(({ sections: names }) => dispatch({ type: "sections", sections: names }))
-            .catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)));
+          void moveBot(move.bot, move.destination).then(() => move.resolve(true), move.reject);
         }} />
     </main>
   );

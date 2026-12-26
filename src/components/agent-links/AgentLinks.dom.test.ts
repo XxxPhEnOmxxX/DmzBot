@@ -8,7 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LinkView } from "../../../shared/agent-link-view";
 import { setLocale } from "@/lib/i18n";
 import { linksOfBot } from "@/lib/agent-links";
-import { AgentLinksList } from "./AgentLinksList";
+import { AgentLinksList, OutsideEntries } from "./AgentLinksList";
+
+const api = vi.hoisted(() => vi.fn());
+vi.mock("@/state/api", () => ({ api }));
 
 const link = (over: Partial<LinkView> = {}): LinkView => ({
   id: "l1", from: { kind: "person", name: "Ana", mine: false }, to: { kind: "person", name: "Bruno", mine: true },
@@ -21,6 +24,11 @@ const link = (over: Partial<LinkView> = {}): LinkView => ({
 let host: HTMLDivElement;
 let root: Root;
 const open = vi.fn();
+/** As a person types: React reads the value through the input's own setter. */
+const type = (input: HTMLInputElement, value: string) => flushSync(() => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+});
 const act = vi.fn();
 const show = (links: LinkView[]) => { flushSync(() => root.render(createElement(AgentLinksList, { links, onOpen: open, onAct: act }))); return host.textContent ?? ""; };
 
@@ -41,6 +49,18 @@ describe("the list of links", () => {
     expect(text).toContain("Refused: Bash");
   });
 
+  it("says what the link may write, to whom, and that one's own agent changes it, with nothing to press", () => {
+    const text = show([link({ conversation: undefined, writes: { actions: ["draft", "send"], recipients: ["rui@acme.test", "eva@acme.test"] } })]);
+    expect(text).toContain("May write: create Gmail drafts, send email");
+    expect(text).toContain("Only to rui@acme.test, eva@acme.test");
+    expect(text).toContain("To change this, ask your agent");
+    expect(host.querySelector("button")).toBeNull();
+    const calendar = show([link({ writes: { actions: ["event"], recipients: [] } })]);
+    expect(calendar).toContain("May write: create calendar events");
+    expect(calendar).not.toContain("Only to");
+    expect(show([link()])).not.toContain("May write");
+  });
+
   it("opens the conversation that answers only where one is given, and offers no other action", () => {
     show([link()]);
     const buttons = [...host.querySelectorAll("button")];
@@ -51,12 +71,20 @@ describe("the list of links", () => {
     expect(host.querySelector("button")).toBeNull();
   });
 
+  it("keeps the keyboard on the button when pausing turns it into resuming", () => {
+    show([link({ actions: ["pause", "end"] })]);
+    const named = (text: string) => [...host.querySelectorAll("button")].find((button) => button.textContent === text)!;
+    named("Pause").focus();
+    show([link({ actions: ["resume", "end"], standing: { status: "paused", reason: "paused" } })]);
+    expect(document.activeElement).toBe(named("Resume"));
+  });
+
   it("names a group as a group, shows it on a member's own agent, and says why an archived one stopped", () => {
-    const group = link({ id: "g1", from: { kind: "group", name: "Sales", mine: false, member: true }, to: { kind: "bot", name: "Invoices", botId: "billing", mine: false }, conversation: undefined, refusals: undefined, lastUsedAt: undefined });
-    expect(show([group])).toContain("Group Sales → Invoices");
+    const group = link({ id: "g1", from: { kind: "group", name: "Sales", mine: false, member: true, scope: "people" }, to: { kind: "bot", name: "Invoices", botId: "billing", mine: false }, conversation: undefined, refusals: undefined, lastUsedAt: undefined });
+    expect(show([group])).toContain("People of Sales → Invoices");
     expect(show([{ ...group, standing: { status: "paused", reason: "no-group" } }])).toContain("Paused: the group was archived");
     expect(linksOfBot([group], { id: "mine-bot" }, true).map((one) => one.id)).toEqual(["g1"]);
-    expect(linksOfBot([{ ...group, from: { kind: "group", name: "Sales", mine: false } }], { id: "mine-bot" }, true)).toEqual([]);
+    expect(linksOfBot([{ ...group, from: { kind: "group", name: "Sales", mine: false, scope: "people" } }], { id: "mine-bot" }, true)).toEqual([]);
   });
 
   it.each([
@@ -101,5 +129,127 @@ describe("the list of links", () => {
     show([link({ conversation: undefined, actions: ["resume", "end"] })]);
     flushSync(() => named("Resume").click());
     expect(act).toHaveBeenLastCalledWith("l1", "resume");
+  });
+
+  const between = (over: Partial<LinkView> = {}) => link({
+    id: "g2", conversation: undefined, refusals: undefined, lastUsedAt: undefined, reads: [],
+    from: { kind: "group", name: "Buying", mine: true, groupId: "b", scope: "bots-coordinator" },
+    to: { kind: "group", name: "Stocking", mine: false, groupId: "s", scope: "bots-all" }, ...over,
+  });
+  const named = (name: string) => [...document.querySelectorAll("button")].find((one) => one.textContent?.trim() === name)!;
+
+  it("says which of a group's bots enter, and what its responsibles read and when it works", () => {
+    const text = show([between()]);
+    expect(text).toContain("Coordinator of Buying → All bots of Stocking");
+    expect(text).toContain("The responsibles of both groups read what the bots sent each other, never the conversation behind it.");
+    expect(text).toContain("It works only while someone is talking with the asking bot.");
+    expect(show([link()])).not.toContain("never the conversation behind it");
+  });
+
+  it("accepts and approves where the server offers it", () => {
+    show([between({ actions: ["accept", "approve"] })]);
+    flushSync(() => named("Accept").click());
+    expect(act).toHaveBeenLastCalledWith("g2", "accept");
+    flushSync(() => named("Approve").click());
+    expect(act).toHaveBeenLastCalledWith("g2", "approve");
+  });
+
+  it("changes the limits in a dialog, sending only what was filled in", () => {
+    show([between({ actions: ["limit"], can: ["ask", "work"] })]);
+    flushSync(() => named("Change limits").click());
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const [rounds] = [...dialog.querySelectorAll<HTMLInputElement>('input:not([type="checkbox"])')];
+    type(rounds!, "2");
+    flushSync(() => dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[1]!.click());
+    flushSync(() => named("Save").click());
+    expect(act).toHaveBeenLastCalledWith("g2", "limit", { can: ["ask"], rounds: 2 });
+  });
+
+  it("offers what was asked and answered only where the server says the viewer reads it", () => {
+    show([between()]);
+    expect(named("Requests and answers")).toBeUndefined();
+    show([between({ exchange: true })]);
+    expect(named("Requests and answers")).toBeDefined();
+  });
+
+  // Several buttons beside the text squeeze who asks whom into a column a word wide.
+  it("puts a row's buttons under its text once there are more than two", () => {
+    show([between({ exchange: true, actions: ["limit", "pause", "end"] })]);
+    expect(host.querySelector("li")!.className).not.toContain("sm:flex-row");
+    show([between({ actions: ["pause", "end"] })]);
+    expect(host.querySelector("li")!.className).toContain("sm:flex-row");
+  });
+});
+
+describe("the entries from outside", () => {
+  const show = (entries: Parameters<typeof OutsideEntries>[0]["entries"]) => { flushSync(() => root.render(createElement(OutsideEntries, { entries }))); return host.textContent ?? ""; };
+
+  it("says what enters by which bot, who answers and what is stopped, that it is no link, and offers nothing to press", () => {
+    const text = show([
+      { kind: "api", botId: "b", bot: "Billing" },
+      { kind: "agent", botId: "b", bot: "Billing", name: "Help desk", responsible: "Sam", stopped: true },
+      { kind: "agent", botId: "s", bot: "Stock", name: "Scanner", responsible: null },
+    ]);
+    expect(text).toContain("Bot API → Billing");
+    expect(text).toContain("Help desk → Billing");
+    expect(text).toContain("Responsible: Sam");
+    expect(text).toContain("No one responsible");
+    expect(text).toContain("Stopped");
+    expect(text).not.toContain("reach");
+    expect(text).toContain("An entry from outside is not a link");
+    expect(text).toContain("does not connect installations");
+    expect(host.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("shows nothing when there are none", () => {
+    expect(show([])).toBe("");
+  });
+});
+
+
+describe("each request over a link", () => {
+  const named = (name: string) => [...document.querySelectorAll("button")].find((one) => one.textContent?.trim() === name);
+
+  it("says on the row how many are under way and since when", () => {
+    const since = new Date().setHours(14, 3, 0, 0);
+    expect(show([link({ running: { count: 1, since } })])).toContain("1 request in progress since 2:03 PM");
+    expect(show([link({ running: { count: 2, since } })])).toContain("2 requests in progress since 2:03 PM");
+  });
+
+  it("opens them one by one for who the server says may, with what was done and no text", async () => {
+    api.mockResolvedValue({ requests: [
+      { at: Date.UTC(2026, 11, 25, 12), from: "Ana", state: "answered", sent: 1, drafted: 2, events: 1, refused: 3 },
+      { at: Date.UTC(2026, 11, 25, 13), from: "Bia", state: "running" },
+      { at: Date.UTC(2026, 11, 25, 14), from: "Ana", state: "unanswered" },
+    ] });
+    show([link()]);
+    expect(named("History")).toBeUndefined();
+    show([link({ history: true })]);
+    flushSync(() => named("History")!.click());
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Bia"));
+    expect(api).toHaveBeenCalledWith("/api/agent-links/l1/requests");
+    for (const words of ["Answered", "In progress", "No answer", "1 email sent", "2 drafts created", "1 calendar event created", "3 actions refused", "never what was said"]) expect(document.body.textContent).toContain(words);
+  });
+
+  it("says when there is none yet, and offers to try again when they can't be read", async () => {
+    api.mockRejectedValueOnce(new Error("no")).mockResolvedValue({ requests: [] });
+    show([link({ history: true })]);
+    flushSync(() => named("History")!.click());
+    await vi.waitFor(() => expect(named("Try again")).toBeDefined());
+    flushSync(() => named("Try again")!.click());
+    await vi.waitFor(() => expect(document.body.textContent).toContain("No request has come over this link yet."));
+  });
+});
+
+describe("the files a shared bot's link releases", () => {
+  it("names them to who manages it, and takes one away", () => {
+    show([link({ to: { kind: "bot", name: "Billing", botId: "billing", mine: true }, files: ["terms.txt", "prices.txt"], actions: ["pause", "end"] })]);
+    const open = [...host.querySelectorAll("button")].find((button) => button.textContent === "Files")!;
+    flushSync(() => open.click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("terms.txt");
+    flushSync(() => dialog.querySelector<HTMLButtonElement>('button[aria-label="Stop releasing prices.txt"]')!.click());
+    expect(act).toHaveBeenCalledWith("l1", "limit", { dropFile: { at: 1, name: "prices.txt" } });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });

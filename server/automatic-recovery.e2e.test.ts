@@ -83,11 +83,6 @@ async function withRecoveryFixture(
       const { instances } = await api("GET", "/api/instances") as { instances: any[] };
       return instances.find((instance) => instance.instanceId === "codex")?.models.options.some((option: any) => option.id === "gpt-fake-default");
     }, { timeout: 20_000 }).toBe(true);
-    // Chief first makes the starter its team's Chief, which answers a teammate's failed run with a Problems to look at turn
-    // of its own on Claude: the backup engine, whose prompts these tests count. Stepped down, only the runs under test run.
-    const { bots } = await api("GET", "/api/bots") as { bots: Array<{ id: string; chiefOfStaff?: boolean }> };
-    const starter = bots.find((bot) => bot.chiefOfStaff)!;
-    await api("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false });
     // Armed once the server is up: the failure is the turns' to meet, not the
     // model discovery the server runs while it starts.
     writeFileSync(failureFile, JSON.stringify(options.error ?? transient));
@@ -192,9 +187,6 @@ it("recovers a coordinated specialist and returns its result to the Chief exactl
   await withRecoveryFixture({ scripted: true }, async ({ api, control, calls, dataDir, evidence }) => {
     const { bot: chief } = await api("POST", "/api/bots", { name: "Recovery Chief", section: "Leadership" }, 201).then(({ bot }) => ({ bot: { ...bot, activeTaskId: bot.threadId as string } }));
     const { bot: specialist } = await api("POST", "/api/bots", { name: "Recovery specialist", section: "Engineering" }, 201).then(({ bot }) => ({ bot: { ...bot, activeTaskId: bot.threadId as string } }));
-    await api("PATCH", `/api/bots/${chief.id}`, {
-      chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true,
-    });
     await api("PATCH", `/api/bots/${specialist.id}/tasks/${specialist.activeTaskId}`, {
       modelSelection: primary, updateBotDefault: true, approvalMode: "ask",
     });

@@ -117,6 +117,29 @@ bots, conversations, or existing sessions. A different address is a separate
 sign-in for the browser, so keep your original tab open until the new one works.
 The setting does not change `DMZ_WEBHOOK_PUBLIC_URL` or existing webhook URLs.
 
+## Loading data from a source on your own network
+
+`data_load` reaches public addresses only. To let bots load from a database or a
+file server inside your network, someone who manages the agents' internet access
+(`agents.network`) releases the **exact address** (scheme, host and port) in
+**Settings → Security → Released internal addresses**, under **Data**. When that
+person is the one asking a bot in their own private conversation, the bot can
+put the same control in the chat.
+
+- Every bot with data tools loads from what is listed there. Give the database a
+  user that can only read.
+- The address takes no user, password, path or database name. `http`, `https`,
+  `postgres` and `mysql` are accepted.
+- The server records the IP addresses the name has when you save it. If they
+  change, save the entry again.
+- An internal MySQL address is connected to by IP, so `ssl-mode=verify_identity`
+  is refused there.
+- Loads follow **Agents' internet access** and the bot's own list. Object
+  storage (`s3`, `gs`, `r2`, `az`, `hf`) is refused while access is restricted:
+  use the file's `https://` address.
+- Conversations that answer another agent over a link never reach an internal
+  address.
+
 ## Running on a container platform (Railway, Render, Kubernetes, Cloud Run)
 
 The server image (`ghcr.io/xxxphenomxxx/dmzbot`) is built to run with the
@@ -193,7 +216,7 @@ engine would not fit, and starts it by itself when there is room:
 - If the system refuses to start a bot's engine anyway (`spawn EAGAIN`,
   `EMFILE`, `ENOMEM`), or the kernel stops an engine for memory, that is the
   server's shortage, not the AI's failure: nothing is sent to a backup AI
-  and no Chief is asked about it. The chat shows one line, the turn starts
+  and no lead bot is asked about it. The chat shows one line, the turn starts
   again by itself once, half a minute later, behind the same wait, and only
   if that fails too are you told. A failure that names its own cause (a usage
   limit, a sign-in) is always shown as it is.
@@ -475,15 +498,13 @@ alone.
   its bots allow** (`PATCH /api/groups/:id` with `{"resetAudience": true}`),
   which resets the floor to what the room's current bots allow and is
   recorded in the admin activity log.
-- **Departments.** A department (sidebar section) is listed to a user only when it
-  holds a bot or room they can see.
-- **Bots working together.** A bot reaches any teammate, in any department
-  (`coordinate_bots`, its roster and `list_bots`, @mentions, a Chief's team),
+- **Bots working together.** A bot reaches any teammate, in any group
+  (`coordinate_bots`, its roster and `list_bots`, @mentions, a lead bot's team),
   but only when exactly the same people can see both: otherwise one bot's
   thread could carry the other's answers to people who cannot see it. Bots nobody restricted all
   share "everyone", so nothing changes until an admin restricts one. A bot a
-  Chief creates (directly, or in a reviewed team setup) gets exactly the
-  Chief's audience, and a copy of the Chief's connected apps.
+  lead bot creates (directly, or in a reviewed team setup) gets exactly the
+  creator's audience, and a copy of its connected apps.
 - **Who sees everything.** Admin sessions see every bot. Users never receive
   a bot's audience list.
 - **Files.** An attachment is refused only when everything that uses it —
@@ -663,7 +684,7 @@ revoked), the person hears it once, in that conversation and as a
 notification: "Claude is signed out on the Cloud. Sign in again in Settings →
 AI to keep using it.", with a Sign in button that opens those settings. Each
 later refused turn still shows that it failed, with no second notice; its
-Chief gets one incident, not one a turn. An account out of credit, which some
+lead bot gets one incident, not one a turn. An account out of credit, which some
 engines stop the same way, is no sign-out.
 
 The backups a turn its AI never started would get carry on meanwhile (the
@@ -856,7 +877,27 @@ the same workspace and memory, but the server did not spawn it, so it holds
 none of the turn-scoped capabilities the peer-comms tools need and cannot hand
 work to its teammates.
 
-Give it a standing one with `external-runtimes.json` in the data directory,
+On a server with sign-in, whoever holds `server.manage` can register such a
+process in **Settings → Security → Agents from outside**: the bot, a name, the
+key (typed or generated there; only its fingerprint is kept, and it is never
+shown again) and the **responsible**, an active person who can chat with the
+bot. The server opens a new conversation of the responsible for it, so the
+administrator who registers it does not read what it hands on, and a change of
+responsible opens another one. The process runs the bridge below with the
+`threadId` that `GET /api/external-agents` gives.
+
+What it hands on is work of its responsible that no person asked for in the
+moment (the [automation mandate](architecture/decisions/0021-mandato-das-automacoes.md) decides what needs a grant). A teammate its
+responsible can't chat with works for nobody: no authority of theirs and no
+mandate there. It stops while the
+responsible is inactive or can't reach the bot, and they are told once. The
+administrator can also list them, change the responsible and revoke one by
+asking a bot; a new key is only typed on the screen.
+
+This lets a program reach the bots of this server. It does not connect one
+installation to another.
+
+The operator's own file keeps working: `external-runtimes.json` in the data directory,
 mapping the bot's id to a secret of at least 32 characters and one existing
 thread owned by that bot. Use the bot and task `threadId` from the
 `GET /api/bots` response; selecting a different thread in the sidebar will
@@ -873,6 +914,9 @@ TOKEN=$(openssl rand -hex 32)
 printf '{ "%s": {"token":"%s","threadId":"%s"} }\n' "$BOT_ID" "$TOKEN" "$THREAD_ID" > "$DMZ_DATA_DIR/external-runtimes.json"
 chmod 600 "$DMZ_DATA_DIR/external-runtimes.json"
 ```
+
+An agent of the file shows on that screen with no responsible until the
+administrator gives it one; without one it behaves as before.
 
 Keep the file private (`600`). A file other users can access is ignored with a warning. It is read on
 demand, so adding, removing or rotating a token needs no restart, including
@@ -977,7 +1021,8 @@ Muse Code and the ACP agents) keep their own limits, which this does not change.
 
 ## Lead bots and teammates' skills
 
-A lead bot (Chief of Staff) can turn its teammates' skills on or off in one
+A lead bot (the person's DmzBot, or a group's coordinator for the bots of its
+group and of those below) can turn its teammates' skills on or off in one
 call. Set `teammateSkills` in `config.json` to decide how:
 
 - `"apply"` (the default): the change applies as the lead bot's approval level
@@ -1048,14 +1093,14 @@ still include them. Otherwise, and always on a backup AI, after a usage-limit
 wait or for a routine that calls a /command, it sends the instructions again.
 
 Past these limits, something is held back and says so in one line: on the
-routine's run row, or in the Chief's "Problems to look at" chat.
+routine's run row, or in the lead bot's "Problems to look at" chat.
 
 | Setting | Default | What it bounds |
 | --- | --- | --- |
 | `DMZ_ROUTINE_FAILURES_BEFORE_SPACING` | `3` | The runs of one routine that may fail in a row before its next scheduled runs are spaced out. A run that completes, a change to the routine, turning it on again, or a run that failed only because the bot's AI is signed out, out of credit or at its usage limit ends the streak and the spacing. The skipped runs share one row: "Skipped 12 scheduled runs because its last runs failed, so its next tries are spaced out". From `1`. |
 | `DMZ_ROUTINE_FAILURE_SPACING_MS` | `3600000` (1 hour) | How long after the failure that starts the spacing the next run waits. From `60000`. |
 | `DMZ_ROUTINE_FAILURE_SPACING_MAX_MS` | `14400000` (4 hours) | How long after each later failure the next run waits. Never below `DMZ_ROUTINE_FAILURE_SPACING_MS`. |
-| `DMZ_CHIEF_INCIDENT_TURNS_PER_HOUR` | `6` | The turns a Chief of Staff is started for problems in an hour, across all the chats it hears about. Past that, the Chief is not started: you are notified of each such problem, and one line in its "Problems to look at" chat counts them, names the first five chats they came from and links the newest. From `1`. |
+| `DMZ_CHIEF_INCIDENT_TURNS_PER_HOUR` | `6` | The turns a lead bot is started for problems in an hour, across all the chats it hears about. Past that, it is not started: you are notified of each such problem, and one line in its "Problems to look at" chat counts them, names the first five chats they came from and links the newest. From `1`. |
 | `DMZ_STARTUP_ROUTINE_GAP_MS` | `1800000` (30 minutes) | On a server, how soon after the start that last ran them routines set to "Also run when DmzBot starts" may run again. A start within that time leaves one row per routine: "Not run at 4 starts because DmzBot started again soon after the start that last ran it". `0` runs them at every start. |
 | `DMZ_ROUTINE_RESTART_STAGGER_MS` | `30000` (30 seconds) | The time between the runs a restart cut off as each starts again, so they do not all start at once. From `0`. |
 | `DMZ_BURST_PART_MAX_RESTARTS` | `2` | The times a burst's part, or its merge, starts again after a restart cut it off. Past that the part fails with "Not started again: DmzBot restarted while this part ran 3 times.", and the parts are posted as they came instead of merged. From `0`. |
@@ -1067,10 +1112,10 @@ ran longer than the 3-hour limit". A routine that sets a limit of its own keeps
 it, whatever the server's environment says.
 
 A routine every minute (`* * * * *`) is still accepted and is spaced out the
-same way. Identical failures are told to you and to the Chief once: two
+same way. Identical failures are told to you and to the lead bot once: two
 failures that differ only in ids, paths, long numbers or times count as the
 same, while different exit codes, HTTP statuses or models do not.
-A Chief told of a failure that is this server's own is told not to retry it.
+A lead bot told of a failure that is this server's own is told not to retry it.
 
 Any value that is not a whole number in range leaves the default. Set them in
 the server's environment and restart it.
@@ -1116,12 +1161,12 @@ A paused bot's routines skip quietly and leave a row saying so.
 
 **Pause every bot** (any bot's menu in the sidebar, under More) pauses all of
 them at once, the bots made later included. It is the same pause as
-**Pause bot** ([Pausing a bot, a department or every bot](pausing-bots.md)): work in
+**Pause bot** ([Pausing a bot, a group or every bot](pausing-bots.md)): work in
 progress stops as Stop does, and until **Resume every bot** each routine or
 webhook run that comes due is let go with one line in its run log, "Every bot
 is paused, so <bot> takes no new work. Resume every bot from any bot's menu in
 the sidebar." A message to a bot is refused with the same line. Resuming leaves
-a bot or department that was paused by itself paused.
+a bot or group that was paused by itself paused.
 
 From a terminal on the server, to stop spending at once:
 

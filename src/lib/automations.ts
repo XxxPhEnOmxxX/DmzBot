@@ -22,6 +22,9 @@ export interface Automation {
   botId: string;
   instructions: string;
   enabled: boolean;
+  /** Server mode: another person's, seen only in summary (ADR 0027): no content, only whose it is. */
+  contentHidden?: true;
+  authorName?: string;
   /** Server mode: paused for want of authority; only taking it over turns it on. */
   pausedReason?: Routine["pausedReason"];
   schedule?: RoutineSchedule;
@@ -49,13 +52,24 @@ export interface Automation {
 const runTime = (run: RoutineRun) => run.startedAt ?? run.scheduledFor ?? run.createdAt;
 const newestFirst = (left: RoutineRun, right: RoutineRun) => runTime(right) - runTime(left);
 
+const whose = ({ contentHidden, authorName }: { contentHidden?: true; authorName?: string }) =>
+  contentHidden ? { contentHidden, ...(authorName ? { authorName } : {}) } : {};
+
+/** Restored from a backup: it waits for its author, and only they turn it on. */
+export const waitsForAuthor = (automation: Pick<Automation, "pausedReason">) => automation.pausedReason === "awaiting-author";
+
+/** Run now is offered where the server runs it: never on another's seen only in summary (Q897), and on one paused for want
+ * of authority only to the author of one that waits for them. */
+export const runNowOffered = (automation: Pick<Automation, "pausedReason" | "contentHidden">) =>
+  !automation.contentHidden && (!automation.pausedReason || waitsForAuthor(automation));
+
 /** With `bots`, an automation whose bot no longer exists is left out: it can never run, so it is never shown. */
 export function automationsFrom(sources: { routines: readonly Routine[]; webhooks: readonly WebhookTrigger[]; appTriggers?: readonly AppTrigger[]; runs: readonly RoutineRun[]; bots?: readonly { id: string }[] }): Automation[] {
   const runsOf = (id: string) => sources.runs.filter((run) => run.routineId === id).sort(newestFirst);
   const botIds = sources.bots && new Set(sources.bots.map((bot) => bot.id));
   return [
     ...sources.routines.map((routine): Automation => ({
-      kind: "schedule", id: routine.id, name: routine.name, botId: routine.botId, instructions: routine.prompt ?? "", enabled: routine.enabled, pausedReason: routine.pausedReason,
+      ...whose(routine), kind: "schedule", id: routine.id, name: routine.name, botId: routine.botId, instructions: routine.prompt ?? "", enabled: routine.enabled, pausedReason: routine.pausedReason,
       schedule: routine.schedule, nextRunAt: routine.enabled ? routine.nextRunAt : null, runs: runsOf(routine.id),
       ...(routine.checkedAt !== undefined ? { checkedAt: routine.checkedAt } : {}), ...(routine.checkTrouble ? { checkTrouble: routine.checkTrouble, ...(routine.checkTroubleCode ? { checkTroubleCode: routine.checkTroubleCode } : {}) } : {}),
       ...(routine.access === "read-and-draft" ? { readsAndDrafts: true } : {}), ...(routine.noStartStreak ? { noStartStreak: routine.noStartStreak } : {}),
@@ -63,11 +77,11 @@ export function automationsFrom(sources: { routines: readonly Routine[]; webhook
       ...(routine.script ? { script: routine.script, ...(routine.scriptRun ? { scriptRun: routine.scriptRun } : {}) } : {}),
     })),
     ...sources.webhooks.map((webhook): Automation => ({
-      kind: "webhook", id: webhook.id, name: webhook.name, botId: webhook.botId, instructions: webhook.prompt ?? "", enabled: webhook.enabled, pausedReason: webhook.pausedReason,
+      ...whose(webhook), kind: "webhook", id: webhook.id, name: webhook.name, botId: webhook.botId, instructions: webhook.prompt ?? "", enabled: webhook.enabled, pausedReason: webhook.pausedReason,
       eventTypes: webhook.eventTypes, nextRunAt: null, runs: runsOf(webhook.id),
     })),
     ...(sources.appTriggers ?? []).map((trigger): Automation => ({
-      kind: "app", id: trigger.id, name: trigger.name, botId: trigger.botId, instructions: trigger.prompt ?? "", enabled: trigger.enabled, pausedReason: trigger.pausedReason,
+      ...whose(trigger), kind: "app", id: trigger.id, name: trigger.name, botId: trigger.botId, instructions: trigger.prompt ?? "", enabled: trigger.enabled, pausedReason: trigger.pausedReason,
       appTrigger: trigger, nextRunAt: null, runs: runsOf(trigger.id),
     })),
   ].filter((automation) => !botIds || botIds.has(automation.botId));
@@ -236,7 +250,13 @@ export function sourcePhrase(name: string): string {
 }
 
 /** "Every weekday at 9 AM, Scout sends you a summary of your inbox"; "When your sales form sends something, Scout drafts…". */
-export function automationSentence(automation: Pick<Automation, "kind" | "name" | "instructions" | "schedule" | "appTrigger">, botName: string): string {
+export function automationSentence(automation: Pick<Automation, "kind" | "name" | "instructions" | "schedule" | "appTrigger" | "contentHidden" | "authorName">, botName: string): string {
+  if (automation.contentHidden) {
+    const when = automation.kind === "app" && automation.appTrigger ? appWhen(automation.appTrigger)
+      : automation.kind === "schedule" && automation.schedule ? plainWhen(automation.schedule)
+        : t("automations.hidden.whenApp", { source: sourcePhrase(automation.name) });
+    return `${t("automations.sentence.hidden", { when, bot: botName })} ${instructionsAre(automation)}`;
+  }
   const does = doesPhrase(automation.instructions);
   if (automation.kind === "app" && automation.appTrigger) return t("automations.sentence.appEvent", { when: appWhen(automation.appTrigger), bot: botName, does });
   if (automation.kind === "schedule" && automation.schedule) {
@@ -244,6 +264,9 @@ export function automationSentence(automation: Pick<Automation, "kind" | "name" 
   }
   return t("automations.sentence.app", { source: sourcePhrase(automation.name), bot: botName, does });
 }
+
+export const instructionsAre = (automation: Pick<Automation, "authorName">) =>
+  t("automations.hidden.instructions", { author: automation.authorName ?? t("automations.hidden.someone") });
 
 // ---- Status: Working / Paused / Needs you ----
 
@@ -311,6 +334,9 @@ export const STATUS_WORD: Record<AutomationStatus["state"], LocaleKey> = {
   working: "automations.status.working", paused: "automations.status.paused", "needs-you": "automations.status.needsYou", done: "automations.status.done",
 };
 
+export const statusWordKey = (automation: Pick<Automation, "pausedReason">, status: AutomationStatus): LocaleKey =>
+  waitsForAuthor(automation) ? "automations.status.awaitingAuthor" : STATUS_WORD[status.state];
+
 const RANK = { "needs-you": 0, working: 1, paused: 2, done: 3 } as const;
 
 /** Needs you first, then Working, then Paused, then Done; within each, the soonest next run, then by name. */
@@ -336,12 +362,13 @@ export function statusLine(automation: Automation, now = Date.now()): string {
   if (first) return automation.readsAndDrafts ? `${first} · ${t("automations.readsAndDrafts")}` : first;
   const status = automationStatus(automation, now);
   const latest = latestRun(automation);
-  const parts = [t(STATUS_WORD[status.state])];
+  const parts = [t(statusWordKey(automation, status))];
   if (latest?.status === "running") parts.push(t("automations.runningNow"));
   else if (automation.checkedAt !== undefined && (!latest || automation.checkedAt >= (latest.finishedAt ?? runTime(latest)))) parts.push(t("automations.checkedNothingNew", { when: lastWhen(automation.checkedAt, now) }));
   else if (latest) parts.push(`${t("automations.lastRan", { when: lastWhen(runTime(latest), now) })}${partlyDone(latest) ? " !" : isProblem(latest) ? " ✗" : ""}`);
-  else if (!automation.appTrigger) parts.push(t("automations.notRunYet"));
-  if (automation.appTrigger) parts.push(...appStatusParts(automation.appTrigger, Boolean(latest)), ...[skippedToday(automation.appTrigger, now) ?? []].flat());
+  // Another's runs are kept from who sees the summary: not seeing one does not mean there was none.
+  else if (!automation.appTrigger && !automation.contentHidden) parts.push(t("automations.notRunYet"));
+  if (automation.appTrigger) parts.push(...appStatusParts(automation.appTrigger, Boolean(latest) || Boolean(automation.contentHidden)), ...[skippedToday(automation.appTrigger, now) ?? []].flat());
   if (automation.nextRunAt != null) parts.push(t("automations.next", { when: nextWhen(automation.nextRunAt, now) }));
   if (automation.script) parts.push(t("automations.script.tag"));
   if (automation.readsAndDrafts) parts.push(t("automations.readsAndDrafts"));

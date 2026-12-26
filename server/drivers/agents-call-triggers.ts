@@ -213,10 +213,10 @@ function limitResetSchedule(engine: unknown, repeat: unknown): NormalizedSchedul
   return { schedule: { type: "limit_reset", ...(typeof engine === "string" ? { engine: engine.trim() } : {}), repeat: repeat === "every_reset" ? "every_reset" : "once" } };
 }
 
-type RoutineAction = "update" | "pause" | "resume" | "run_now" | "delete" | "take";
+type RoutineAction = "update" | "pause" | "resume" | "run_now" | "delete" | "take" | "allow" | "deny";
 
 function routineAction(value: unknown): RoutineAction | null {
-  return value === "update" || value === "pause" || value === "resume" || value === "run_now" || value === "delete" || value === "take"
+  return value === "update" || value === "pause" || value === "resume" || value === "run_now" || value === "delete" || value === "take" || value === "allow" || value === "deny"
     ? value
     : null;
 }
@@ -394,13 +394,16 @@ async function request(body: Json, context: ToolCallContext, done: string): Prom
     const error = typeof r.error === "string" ? r.error : `HTTP ${status}`;
     return { text: `The trigger change did not apply: ${error}\n\nDo not claim it was applied. Fix what the error says, or tell the person plainly what is missing.`, isError: true };
   }
+  if (r.mandate) return { text: r.mandate === "asks" ? "A card asks the person to confirm what it may do by itself. Nothing changed yet: do not say it is done." : "What it may do by itself is set now." };
   if (r.state === "already") return { text: "It already runs in this person's name; nothing to take over." };
+  if (body.action === "allow" || body.action === "deny") return { text: r.state === "asks" ? "A card asks the person to confirm the yes. Nothing is allowed yet: do not say it is done." : "Refused: that action will not be done." };
   if (r.state === "asks") return { text: "A card asks the person to confirm the takeover. Nothing changed yet: do not say it is done." };
-  return r.state === "pending" ? pendingText(r) : appliedText(r, done, String(body.action ?? ""));
+  const result = r.state === "pending" ? pendingText(r) : appliedText(r, done, String(body.action ?? ""));
+  return typeof r.mandateNote === "string" ? { ...result, text: `${result.text}\n\n${r.mandateNote}` } : result;
 }
 
 /** Everything a trigger call may carry beyond the fields it sets. */
-const CALL_KEYS = new Set(["action", "trigger_id", "for_bot_id"]);
+const CALL_KEYS = new Set(["action", "trigger_id", "for_bot_id", "mandate"]);
 const CREATE_ONLY = ["when", "app", "event", "account", "engine", "repeat"] as const;
 
 export async function callTriggerTool(name: string, args: Json, context: ToolCallContext): Promise<ToolCallResult> {
@@ -413,7 +416,7 @@ export async function callTriggerTool(name: string, args: Json, context: ToolCal
   }
   if (name === "trigger" && args.action === "create") {
     if (args.trigger_id !== undefined && args.trigger_id !== null) return { text: "trigger_id is for a trigger that exists; leave it out to create one.", isError: true };
-    return createTrigger(args, forBotId, context);
+    return createTrigger(args, forBotId, mandateOf(args), context);
   }
   const triggerId = typeof args.trigger_id === "string" ? args.trigger_id.trim() : "";
   // Deleting is its own tool, so an engine's remembered allow for trigger never covers it.
@@ -425,9 +428,11 @@ export async function callTriggerTool(name: string, args: Json, context: ToolCal
   if (createOnly) return { text: `${createOnly} applies only to action=create.`, isError: true };
   const { fields, error } = triggerFields(Object.fromEntries(Object.entries(args).filter(([key]) => !CALL_KEYS.has(key))));
   if (error) return { text: error, isError: true };
-  const body: Json = { action, triggerId, ...(forBotId ? { forBotId } : {}) };
+  const mandate = mandateOf(args);
+  if (mandate && action !== "update") return { text: "mandate goes with action=create or update.", isError: true };
+  const body: Json = { action, triggerId, ...(forBotId ? { forBotId } : {}), ...mandate };
   if (action === "update") {
-    if (!Object.keys(fields).length) return { text: `The update action needs at least one supported field to change.${TAKES()}`, isError: true };
+    if (!Object.keys(fields).length && !mandate) return { text: `The update action needs at least one supported field to change.${TAKES()}`, isError: true };
     body.changes = fields;
   } else if (Object.keys(fields).length) {
     return { text: name === "delete_trigger" ? "delete_trigger takes only trigger_id and for_bot_id." : `The ${action} action changes no fields; send them with action=update.`, isError: true };
@@ -477,7 +482,12 @@ async function listEvents(args: Json, context: ToolCallContext): Promise<ToolCal
   };
 }
 
-async function createTrigger(args: Json, forBotId: string | undefined, context: ToolCallContext): Promise<ToolCallResult> {
+function mandateOf(args: Json): { mandate: Json[string] } | undefined {
+  return args.mandate === undefined || args.mandate === null ? undefined : { mandate: args.mandate };
+}
+
+async function createTrigger(args: Json, forBotId: string | undefined, mandate: ReturnType<typeof mandateOf>, context: ToolCallContext): Promise<ToolCallResult> {
+  const send = (body: Json, done: string) => request({ ...body, ...mandate }, context, done);
   const when = args.when;
   if (when !== "schedule" && when !== "webhook" && when !== "app_event" && when !== "limit_reset") return { text: `trigger action=create needs when: "schedule", "app_event", "webhook" or "limit_reset".${TAKES()}`, isError: true };
   if (when !== "limit_reset") {
@@ -504,7 +514,7 @@ async function createTrigger(args: Json, forBotId: string | undefined, context: 
       ...(fields.filter ? { filter: fields.filter } : {}), ...(fields.config ? { config: fields.config } : {}), ...(fields.runOn ? { runOn: fields.runOn } : {}),
       ...(fields.sameConversation !== undefined ? { sameConversation: fields.sameConversation } : {}),
     };
-    return request({ action: "create", kind: "app", trigger, ...(forBotId ? { forBotId } : {}) }, context, `Created the app-event trigger “${String(fields.name)}”`);
+    return send({ action: "create", kind: "app", trigger, ...(forBotId ? { forBotId } : {}) }, `Created the app-event trigger “${String(fields.name)}”`);
   }
   if (when === "limit_reset") {
     const misplaced = ["schedule", "webhook_event_types", "webhook_payload_filter", "run_on_startup", "runOnStartup"].find((key) => args[key] !== undefined && args[key] !== null);
@@ -512,7 +522,7 @@ async function createTrigger(args: Json, forBotId: string | undefined, context: 
     const timing = limitResetSchedule(args.engine, args.repeat);
     if (timing.error) return { text: timing.error, isError: true };
     const { eventTypes: _unused, payloadFilter: _unusedFilter, ...routine } = fields;
-    return request({ action: "create", kind: "schedule", routine: { ...routine, schedule: timing.schedule }, ...(forBotId ? { forBotId } : {}) }, context,
+    return send({ action: "create", kind: "schedule", routine: { ...routine, schedule: timing.schedule }, ...(forBotId ? { forBotId } : {}) },
       `Created the trigger “${String(fields.name)}” for when the limit resets`);
   }
   const label = `the ${when === "webhook" ? "webhook" : "schedule"} trigger “${String(fields.name)}”`;
@@ -521,12 +531,12 @@ async function createTrigger(args: Json, forBotId: string | undefined, context: 
     if (fields.eventTypes) return { text: "webhook_event_types applies only to when=webhook.", isError: true };
     if (fields.payloadFilter) return { text: "webhook_payload_filter applies only to when=webhook.", isError: true };
     const { eventTypes: _unused, payloadFilter: _unusedFilter, ...routine } = fields;
-    return request({ action: "create", kind: "schedule", routine, ...(forBotId ? { forBotId } : {}) }, context, `Created ${label}`);
+    return send({ action: "create", kind: "schedule", routine, ...(forBotId ? { forBotId } : {}) }, `Created ${label}`);
   }
   const misplaced = SCHEDULE_ONLY.find((key) => args[key] !== undefined && args[key] !== null);
   if (misplaced) return { text: `A webhook trigger fires when its link is called, so it takes no ${misplaced}.`, isError: true };
   const webhook = { name: fields.name, instructions: fields.instructions, ...(fields.runOn ? { runOn: fields.runOn } : {}), ...(fields.eventTypes ? { eventTypes: fields.eventTypes } : {}),
     ...(fields.payloadFilter ? { payloadFilter: fields.payloadFilter } : {}),
     ...(fields.sameConversation !== undefined ? { sameConversation: fields.sameConversation } : {}) };
-  return request({ action: "create", kind: "webhook", webhook, ...(forBotId ? { forBotId } : {}) }, context, `Created ${label}`);
+  return send({ action: "create", kind: "webhook", webhook, ...(forBotId ? { forBotId } : {}) }, `Created ${label}`);
 }

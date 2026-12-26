@@ -78,6 +78,19 @@ describe("classOf on connected apps", () => {
     expect(of("mcp__composio__COMPOSIO_PROXY_EXECUTE")).toBe("send-pay");
   });
 
+  it("counts a change that invites someone as a send", () => {
+    const one = (slug: string, args: Record<string, unknown>) => of(slug, { server: "composio", args });
+    for (const invited of [{ attendees: ["a@example.com"] }, { attendees: "a@example.com" }, { attendees_info: [{ email: "a@example.com" }] }, { invitees: ["a@example.com"] }, { guests: ["a@example.com"] }, { optional_attendees: ["a@example.com"] }]) {
+      expect(one("GOOGLECALENDAR_CREATE_EVENT", invited), JSON.stringify(invited)).toBe("send-pay");
+    }
+    for (const alone of [{}, { attendees: [] }, { attendees: "" }, { attendees: null }, { max_attendees: 5 }, { guests_can_modify: true }]) {
+      expect(one("GOOGLECALENDAR_CREATE_EVENT", alone), JSON.stringify(alone)).toBe("write");
+    }
+    expect(of("COMPOSIO_MULTI_EXECUTE_TOOL", { server: "composio", args: { tools: [{ tool_slug: "OUTLOOK_CALENDAR_CREATE_EVENT", arguments: { attendees_info: [{ email: "a@example.com" }] } }] } })).toBe("send-pay");
+    expect(one("GOOGLECALENDAR_EVENTS_LIST", { attendees: ["a@example.com"] })).toBeNull();
+    expect(one("GOOGLECALENDAR_DELETE_EVENT", { attendees: ["a@example.com"] })).toBe("delete");
+  });
+
   it("answers a whole batch with its strongest class", () => {
     const batch = (...slugs: string[]) => of("COMPOSIO_MULTI_EXECUTE_TOOL", { server: "composio", ...items(...slugs) });
     expect(batch("GMAIL_FETCH_EMAILS", "GOOGLECALENDAR_EVENTS_LIST")).toBeNull();
@@ -192,4 +205,11 @@ describe("public links", () => {
     for (const action of ["switch_on", "set_validity"]) expect(of("page_links", { action }), action).toBe("send-pay");
     expect(of("page_links", { action: "new_address" })).toBe("write");
   });
+});
+
+it("classes the group defaults and the bot made in a group (2026-12-13-11 F6a3b)", () => {
+  const of = (operation: object) => classOf({ tool: "group_setup", server: "agents", args: { reason: "r", operations: [operation] }, threadId: "t" });
+  expect(of({ op: "get_group_defaults", group: "Sul" })).toBeNull();
+  expect(of({ op: "set_group_defaults", group: "Sul", defaults: {} })).toBe("write");
+  expect(of({ op: "create_bot", group: "Sul", name: "A", title: "B", instructions: "C" })).toBe("write");
 });

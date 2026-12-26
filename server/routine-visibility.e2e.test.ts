@@ -293,6 +293,16 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
     expect((await other.api("POST", "/api/share/export", { botId })).status).toBe(403);
     expect(await exportedByTool(other)).toContain("needs the permission bots.manage");
   }, 60_000);
+  it("export: a group's team leaves them out too, and says how many", async () => {
+    const unit = (await fixture.api("POST", "/api/org/units", { name: "Ops" })).body.unit.id;
+    const me = ((await fixture.api("GET", "/api/identity/me")).body as any).person.id;
+    expect((await fixture.api("PUT", `/api/org/units/${unit}/people/${me}`, { role: "responsible" })).status).toBe(200);
+    const moved = await fixture.api("PUT", `/api/bots/${botId}/unit`, { unitId: unit });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    const page = await manager.api("POST", "/api/share/export", { group: unit });
+    expect([page.status, (page.body as any).counts.routines, (page.body as any).leftOutRoutines]).toEqual([201, 0, 2]);
+  }, 60_000);
+
   // 2026-12-24-34. The second manager wrote none of them, and a summary is not exported.
   it("export: the bot's share tool carries what the page would, for whoever asks", async () => {
     expect(await exportedByTool(webhookWriter)).toEqual([]);
@@ -452,6 +462,8 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
   let manager: FixturePerson;
   /** Manages bots and may make automations, and is not given this bot's conversations. */
   let blind: FixturePerson;
+  /** Has no access to the bot at all. */
+  let outsider: FixturePerson;
 
   const later = () => ({ type: "once", at: Date.now() + 30 * 86_400_000 });
   const get = async (who: FixturePerson, path: string) => (await who.api("GET", path)).body as any;
@@ -468,6 +480,7 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
     author = person("ana", ["routines.create", "bots.manage", "webhooks.create", "bots.create", "bots.trust"]);
     manager = person("marta", ["bots.manage"]);
     blind = person("bia", ["bots.manage", "routines.create", "webhooks.create"]);
+    outsider = person("caio", ["routines.create"]);
     botId = ((await fixture.api("POST", "/api/bots", { name: "Helper", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).body as any).bot.id;
     expect((await fixture.api("PUT", `/api/bots/${botId}/access`, { everyone: "none", people: { [personKeyOf(author.person.id)]: "edit" } })).status).toBe(200);
     ownBotId = (await get(author, "/api/bots?messages=0")).bots.find((bot: any) => bot.defaultBot).id;
@@ -483,6 +496,10 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
       verificationSample: `SAMPLE-${mark}`, remote: { state: "active" }, createdBy: personKeyOf(author.person.id), received: 0, filtered: 0, createdAt: Date.now(), updatedAt: Date.now(),
     });
     writeFileSync(join(fixture.dataDir, "app-triggers.json"), JSON.stringify({ version: 1, pollerId: "fixture-poller-0001", cursor: 0, triggers: [app("SHARED", botId), app("OWN", ownBotId)] }));
+    // Unattended work of that app event: one action waits for its author, and one was refused.
+    const subject = { kind: "app", id: "app-shared" }, responsible = personKeyOf(author.person.id);
+    writeFileSync(join(fixture.dataDir, "mandate-pending.json"), JSON.stringify({ v: 1, pending: [{ id: "pend-1", botId, threadId: "t-hidden", generation: "g", cls: "send-pay", tool: "TOOL-HIDDEN", target: "TARGET-HIDDEN", subject, responsible, reason: "outside-mandate", state: "waiting", at: Date.now(), expiresAt: Date.now() + 3_600_000 }] }));
+    writeFileSync(join(fixture.dataDir, "automation-log.json"), JSON.stringify({ v: 1, told: [], events: [{ at: Date.now(), type: "mandate-refused", subject, responsible, cls: "delete", tool: "TOOL-HIDDEN", source: "mcp:SOURCE-HIDDEN", reason: "outside-mandate", needsAttention: false, count: 2 }] }));
     await fixture.start();
   }, 120_000);
 
@@ -502,6 +519,39 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
     expect((await handed(author)).webhooks.find((one: any) => one.botId === botId)).toMatchObject({ prompt: "PROMPT-SHARED-HOOK", endpointId: expect.any(String) });
   });
 
+  it("a summary names its author and keeps content, conversation and address out, on the list and in what a change answers", async () => {
+    const { routines, webhooks, apps } = await handed(manager);
+    const items = [["routines", routines[0].id, "routine"], ["webhooks", webhooks[0].id, "webhook"], ["app-triggers", apps[0].id, "trigger"]] as const;
+    const answered: any[] = [];
+    for (const [path, id, key] of items) {
+      // Pausing is open to who manages the bot, and answers with the item as they see it; its author turns it on again.
+      const paused = await blind.api("PATCH", `/api/${path}/${id}`, { enabled: false });
+      expect(paused.status, JSON.stringify(paused.body)).toBe(200);
+      answered.push((paused.body as any)[key]);
+      expect((await author.api("PATCH", `/api/${path}/${id}`, { enabled: true })).status).toBe(200);
+    }
+    for (const summary of [routines[0], webhooks[0], apps[0], ...answered]) {
+      expect(summary).toMatchObject({ contentHidden: true, authorName: "ana" });
+      expect(Object.keys(summary).filter((key) => /prompt|thread|script|config|account|sample|endpoint/i.test(key))).toEqual([]);
+      expect(JSON.stringify(summary)).not.toContain("acme.test");
+    }
+    expect((await get(author, "/api/routines")).routines.find((mine: any) => mine.botId === botId).authorName).toBeUndefined();
+    expect(JSON.stringify(await handed(outsider))).not.toContain('"ana"');
+  });
+
+  it("who only sees one in summary gets how many wait and were refused, and not what", async () => {
+    const activity = await get(manager, "/api/automations/app-shared/activity");
+    expect(activity).toEqual({ summary: true, waiting: 1, refused: 2, events: [], pendings: [] });
+    const mandate = await get(manager, "/api/automations/app-shared/mandate");
+    expect(Object.keys(mandate)).toEqual(["responsible"]);
+    const counts = await get(manager, "/api/automations/activity");
+    expect(counts.automations["app-shared"]).toEqual({ waiting: 1, mine: 0 });
+    expect(JSON.stringify([activity, mandate, counts])).not.toContain("HIDDEN");
+    expect((await manager.api("POST", "/api/automations/app-shared/pendings/pend-1", { allow: true })).status).toBe(403);
+    expect(JSON.stringify(await get(author, "/api/automations/app-shared/activity"))).toContain("TOOL-HIDDEN");
+    expect((await outsider.api("GET", "/api/automations/app-shared/activity")).status).toBe(404);
+  });
+
   it("nothing of an automation on another person's own DmzBot arrives", async () => {
     const all = JSON.stringify(await handed(manager));
     expect(all).not.toContain("NAME-OWN");
@@ -517,12 +567,14 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
       const hookId = (await get(author, "/api/webhooks")).webhooks.find((one: any) => one.botId === botId).id;
       expect((await author.api("PATCH", `/api/routines/${routineId}`, { prompt: "PROMPT-SHARED-EDITED" })).status).toBe(200);
       expect((await author.api("PATCH", `/api/webhooks/${hookId}`, { prompt: "PROMPT-SHARED-HOOK-EDITED" })).status).toBe(200);
-      for (const [kind, id, edited] of [["routine", routineId, "PROMPT-SHARED-EDITED"], ["webhook", hookId, "PROMPT-SHARED-HOOK-EDITED"]] as const) {
-        const about = (frame: any) => frame.kind === kind && frame[kind].id === id;
+      expect((await author.api("PATCH", "/api/app-triggers/app-shared", { prompt: "PROMPT-SHARED-APP-EDITED" })).status).toBe(200);
+      for (const [kind, key, id, edited] of [["routine", "routine", routineId, "PROMPT-SHARED-EDITED"], ["webhook", "webhook", hookId, "PROMPT-SHARED-HOOK-EDITED"], ["app-trigger", "trigger", "app-shared", "PROMPT-SHARED-APP-EDITED"]] as const) {
+        const about = (frame: any) => frame.kind === kind && frame[key]?.id === id;
         expect(JSON.stringify(await own.until(about))).toContain(edited);
         const sent = JSON.stringify(await events.until(about));
         expect(sent).toContain('"contentHidden":true');
-        expect(sent).not.toContain("PROMPT-");
+        expect(sent).toContain('"authorName":"ana"');
+        for (const hidden of ["PROMPT-", "acme.test", "ThreadId", "endpointId"]) expect(sent).not.toContain(hidden);
       }
     } finally {
       events.close();
@@ -540,11 +592,10 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
     // Its history says why each tick ended as it did.
     expect((await get(blind, `/api/routines?history=${routineId}`)).occurrences).toBeUndefined();
     expect((await get(author, `/api/routines?history=${routineId}`)).occurrences).toEqual(expect.any(Array));
-    const started = await blind.api("POST", `/api/routines/${routineId}/run`);
-    expect(started.status).toBe(201);
-    const { run } = started.body as any;
-    expect(Object.keys(run).sort()).toEqual(["botId", "id", "routineId", "status"]);
-    for (const step of ["cancel", "seen"]) expect((await blind.api("POST", `/api/routine-runs/${run.id}/${step}`)).status).toBe(404);
+    // Q897: nor may they run it, which would spend the author's authority; taking it over comes first.
+    expect((await blind.api("POST", `/api/routines/${routineId}/run`)).status).toBe(403);
+    expect((await blind.api("POST", `/api/webhooks/${hookId}/test`, {})).status).toBe(403);
+    expect((await blind.api("POST", "/api/app-triggers/app-shared/test", {})).status).toBe(403);
   }, 60_000);
 
   // Q758: it is made, runs and does not pause; the answer already reaches its author's inbox, not their run list.
@@ -565,6 +616,13 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
     expect(after.runs.filter((run: any) => run.routineId === routine.id)).toEqual([]);
     expect((await blind.api("GET", `/api/threads/${mine.lastReportedThreadId}/messages`)).status).toBe(404);
     expect(JSON.stringify(await get(manager, "/api/inbox"))).not.toContain("OUTPUT-BLIND");
+    // The follow-up carries the run's state and answer to who made it, and to no one else.
+    const followUp = await get(blind, `/api/automations/${routine.id}/activity`);
+    expect(followUp.runs).toEqual([{ id: expect.any(String), at: expect.any(Number), status: "completed", answer: "OUTPUT-BLIND" }]);
+    for (const other of [manager, author]) expect(JSON.stringify(await get(other, `/api/automations/${routine.id}/activity`))).not.toContain("OUTPUT-BLIND");
+    expect((await blind.api("POST", `/api/routines/${routine.id}/take`)).status).toBe(200);
+    expect((await author.api("POST", `/api/routines/${routine.id}/take`)).status).toBe(200);
+    expect((await get(author, `/api/automations/${routine.id}/activity`)).runs ?? []).toEqual([]);
   }, 90_000);
 
   it("take over: only with the permission and the bot, the author hears it once, and their mandate does not come along", async () => {
@@ -590,4 +648,42 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
     }
     expect((await get(blind, `/api/automations/${routineId}/mandate`)).mandate).toBeNull();
   }, 90_000);
+
+  // 13-10: run now is the author's authority, so who does not hold the area is refused, and nobody runs what has none.
+  it("run now: refused to who could not take it over, and to everyone once its author is gone", async () => {
+    const { routine } = await made(author, "/api/routines", { name: "NAME-RUN", prompt: "PROMPT-RUN", botId, runOn: "computer", schedule: later() });
+    const { webhook } = await made(author, "/api/webhooks", { name: "NAME-RUN", prompt: "PROMPT-RUN", botId });
+    expect((await author.api("POST", "/api/app-triggers/app-shared/take")).status).toBe(200);
+    const runs = [["routine", `/api/routines/${routine.id}/run`], ["webhook", `/api/webhooks/${webhook.id}/test`], ["app event", "/api/app-triggers/app-shared/test"]] as const;
+    for (const [kind, path] of runs) expect((await manager.api("POST", path, {})).status, `${kind} by who only manages bots`).toBe(403);
+    // The author leaves: what they made is nobody's to run until someone takes it over.
+    await fixture.stop();
+    for (const [file, list, ids] of [["routines.json", "routines", [routine.id]], ["webhooks.json", "webhooks", [webhook.id]], ["app-triggers.json", "triggers", ["app-shared"]]] as const) {
+      const saved = JSON.parse(readFileSync(join(fixture.dataDir, file), "utf8"));
+      for (const one of saved[list]) if ((ids as readonly string[]).includes(one.id)) one.createdBy = "p_removedperson000000000";
+      writeFileSync(join(fixture.dataDir, file), JSON.stringify(saved));
+    }
+    await fixture.start();
+    const refused: Record<string, number> = {};
+    for (const [kind, path] of runs) refused[kind] = (await blind.api("POST", path, {})).status;
+    expect(refused).toEqual({ routine: 403, webhook: 403, "app event": 403 });
+    expect((await get(blind, "/api/routines")).routines.find((one: any) => one.id === routine.id)).toMatchObject({ enabled: false, pausedReason: "author-inactive" });
+  }, 90_000);
+
+  it("changing what another person's routine does asks for the take over first, and then goes through", async () => {
+    await made(author, "/api/routines", { name: "NAME-ASK", prompt: "PROMPT-ASK", botId, runOn: "computer", schedule: later() });
+    const theirs = async () => (await get(blind, "/api/routines")).routines.find((one: any) => one.name === "NAME-ASK");
+    const before = await theirs();
+    expect(before).toMatchObject({ createdBy: personKeyOf(author.person.id), contentHidden: true });
+    const { id } = before;
+    for (const patch of [{ prompt: "Do something else" }, { schedule: later() }, { enabled: false, prompt: "Do something else" }]) {
+      const refused = await blind.api("PATCH", `/api/routines/${id}`, patch);
+      expect(refused.status, JSON.stringify(patch)).toBe(409);
+      expect((refused.body as any).error).toContain(`/api/routines/${id}/take`);
+    }
+    expect(await theirs()).toMatchObject({ createdBy: personKeyOf(author.person.id), contentHidden: true, enabled: true });
+    expect((await blind.api("POST", `/api/routines/${id}/take`)).status).toBe(200);
+    expect((await blind.api("PATCH", `/api/routines/${id}`, { prompt: "Do something else" })).status).toBe(200);
+    expect(await theirs()).toMatchObject({ createdBy: personKeyOf(blind.person.id), prompt: "Do something else" });
+  });
 });

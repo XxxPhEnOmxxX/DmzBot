@@ -1,12 +1,12 @@
 // The one door of reach (ADR 0023, item 1.4). It answers as server/host/personal-reach.ts does, over the same base rule
-// (the audiences and the department rule) and calculated paths (a person's own DmzBot, the department bridge), plus what
+// (the audiences and the rule between groups) and calculated paths (a person's own DmzBot, the department bridge), plus what
 // an active registered link adds. Every hand-off of the server goes through it.
 // Security: what only a link reaches is answered in that link's own conversation (turn.ts), which asks the link again each
 // time the work starts or reports back.
 import { LINK_ABILITIES, type AgentLink, type LinkAbility, type LinkEnd, type LinkPolicy } from "../../shared/agent-link.ts";
 import type { HandoffView } from "../coordinator.ts";
 import type { PersonalReach } from "../host/personal-reach.ts";
-import { canReach, peerName, reachablePeers, teamRuleRefusal, type RosterMember } from "../peer-roster.ts";
+import { canReach, peerName, reachablePeers, type RosterMember } from "../peer-roster.ts";
 import { coveringLink, linkStatus, sameEnd, type LinkFacts } from "./policy.ts";
 
 export interface ReachDeps {
@@ -18,6 +18,8 @@ export interface ReachDeps {
   privateTo(threadId: string): string | null;
   /** No routine, webhook, relay or guest drives this conversation now. */
   personBehind(botId: string, threadId: string): boolean;
+  /** With no person behind: the automation's mandate names this agent (host/mandate.ts `askPeer`). Absent: it never does. */
+  mayAsk?(botId: string, threadId: string, target: { id: string; name: string }): boolean;
   /** The link a conversation answers, when it is one of turn.ts. */
   linkIdOf(threadId: string): string | null;
   now?: () => number;
@@ -31,25 +33,36 @@ const endsOf = (bot: RosterMember, person: string | null): LinkEnd[] =>
 
 export function createReach(personal: PersonalReach, deps: ReachDeps) {
   const clock = () => deps.now?.() ?? Date.now();
-  /** The ends a bot asks as: itself, its person, and, for a person's own agent, the people of each group they are in now. */
+  /** The ends of a shared bot's own group now: all of its bots, and its coordinator when this is the one. */
+  const groupBotEnds = (bot: RosterMember): LinkEnd[] => {
+    const group = deps.facts.botGroup(bot.id);
+    if (!group) return [];
+    const scopes = group.coordinates ? ["bots-coordinator" as const, "bots-all" as const] : ["bots-all" as const];
+    return scopes.map((scope) => ({ kind: "group" as const, id: group.id, scope }));
+  };
+  /** The ends a bot asks as: itself, its person, for a person's own agent the people of each group they are in now, and
+   * for a shared bot its group's bots. */
   const askingEnds = (bot: RosterMember): LinkEnd[] => {
     const owner = deps.facts.personalOwner(bot.id);
-    return [...endsOf(bot, owner), ...(owner ? deps.facts.groupsOf(owner).map((id) => ({ kind: "group" as const, id, scope: "people" as const })) : [])];
+    return [...endsOf(bot, owner), ...(owner ? deps.facts.groupsOf(owner).map((id) => ({ kind: "group" as const, id, scope: "people" as const })) : []), ...groupBotEnds(bot)];
   };
+  /** The ends a bot is asked as: itself, its person and its group's bots. */
+  const answeringEnds = (bot: RosterMember): LinkEnd[] => [...endsOf(bot, deps.facts.personalOwner(bot.id)), ...groupBotEnds(bot)];
   /** A person's own agent speaks only from their private chats. */
   const speaksHere = (from: RosterMember, threadId: string): boolean => {
     const owner = deps.facts.personalOwner(from.id);
     return !owner || deps.privateTo(threadId) === deps.keyOfPerson(owner);
   };
-  /** A registered link that lets this turn ask `target` for `ability` (any of them when unnamed). None is used without a
-   * person behind the turn, nor from a conversation that answers a link (ADR 0023, item 1.5). */
-  const covering = (from: RosterMember, target: RosterMember, threadId: string, ability?: LinkAbility): AgentLink | null => {
+  /** A registered link that would let `from` ask `target` for `ability` (any of them when unnamed), whoever asks. None
+   * from a conversation that answers a link (ADR 0023, item 1.5). */
+  const registered = (from: RosterMember, target: RosterMember, threadId: string | null, ability?: LinkAbility): AgentLink | null => {
     if (from.id === target.id || target.hidden) return null;
     const links = deps.links();
-    if (!links.length || !deps.personBehind(from.id, threadId) || teamRuleRefusal(from, target) || !speaksHere(from, threadId)) return null;
-    const policy = deps.policy(), now = clock(), servingLink = deps.linkIdOf(threadId) !== null;
+    // No conversation: what the bot could ask at all, for the mandate's screen.
+    if (!links.length || (threadId !== null && !speaksHere(from, threadId))) return null;
+    const policy = deps.policy(), now = clock(), servingLink = threadId !== null && deps.linkIdOf(threadId) !== null;
     for (const asking of askingEnds(from)) {
-      for (const answering of endsOf(target, deps.facts.personalOwner(target.id))) {
+      for (const answering of answeringEnds(target)) {
         for (const wanted of ability ? [ability] : LINK_ABILITIES) {
           const link = coveringLink(links, { from: asking, to: answering, ability: wanted }, deps.facts, policy, now, { servingLink });
           if (link) return link;
@@ -58,10 +71,15 @@ export function createReach(personal: PersonalReach, deps: ReachDeps) {
     }
     return null;
   };
+  /** The link this turn may use: a person is behind it, or the automation's mandate names the other agent. */
+  const covering = (from: RosterMember, target: RosterMember, threadId: string, ability?: LinkAbility): AgentLink | null => {
+    const link = registered(from, target, threadId, ability);
+    return link && (deps.personBehind(from.id, threadId) || deps.mayAsk?.(from.id, threadId, target) === true) ? link : null;
+  };
   const linked = (from: RosterMember, target: RosterMember, threadId: string): boolean => covering(from, target, threadId) !== null;
   /** Reached by a registered link and by nothing else. */
   const byLink = (from: RosterMember, target: RosterMember, threadId: string): boolean =>
-    linked(from, target, threadId) && !canReach(from, target) && !personal.reaches(from, target, threadId) && !personal.crossDepartment(from, target);
+    linked(from, target, threadId) && !canReach(from, target) && !personal.reaches(from, target, threadId);
   const listed = (from: RosterMember, target: RosterMember, threadId: string): boolean =>
     personal.listed(from, target, threadId) || linked(from, target, threadId);
 
@@ -69,6 +87,9 @@ export function createReach(personal: PersonalReach, deps: ReachDeps) {
     ...personal,
     byLink,
     listed,
+    linkable: <T extends RosterMember>(from: RosterMember, bots: readonly T[]): T[] =>
+      bots.filter((bot) => !canReach(from, bot) && registered(from, bot, null) !== null),
+    linkTo: (from: RosterMember, target: RosterMember, threadId: string): AgentLink | null => registered(from, target, threadId),
     /** The link this work goes through when nothing else reaches `target`: the one that lets this kind of request
      * through, else any, so the refusal names what is not allowed. */
     linkFor(from: RosterMember, target: RosterMember, threadId: string, mode: "consult" | "work" | "notify"): AgentLink | null {
@@ -84,8 +105,8 @@ export function createReach(personal: PersonalReach, deps: ReachDeps) {
       const among = (end: LinkEnd, ends: LinkEnd[]) => ends.some((one) => sameEnd(one, end));
       const holds = link !== undefined && linkStatus(link, deps.facts, deps.policy(), clock()).status === "active"
         && among(link.from, askingEnds(from))
-        && among(link.to, endsOf(target, deps.facts.personalOwner(target.id)))
-        && speaksHere(from, fromThreadId) && !teamRuleRefusal(from, target);
+        && among(link.to, answeringEnds(target))
+        && speaksHere(from, fromThreadId);
       return holds ? null : linkOver(target);
     },
     /** A linked bot is named only in the conversation whose link reaches it. */

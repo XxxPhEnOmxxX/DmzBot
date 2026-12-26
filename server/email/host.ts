@@ -170,7 +170,7 @@ export function createEmailHost(deps: EmailHostDeps) {
       }
       case "EMAIL_MOVE_MESSAGES": {
         assertActive();
-        const asked = await deps.sendHold.change({ botId: capability.botId, threadId: capability.threadId, tool: name, detail: `${from}\nMove messages ${(args.uids as number[]).join(", ")} of ${box} to ${String(args.to ?? args.role)}`, brief: `${(args.uids as number[]).length} messages` }, assertActive, gone);
+        const asked = await deps.sendHold.change({ botId: capability.botId, threadId: capability.threadId, tool: name, detail: `${from}\nMove messages ${(args.uids as number[]).join(", ")} of ${box} to ${String(args.to ?? args.role)}`, brief: `${(args.uids as number[]).length} messages`, args }, assertActive, gone);
         if (!asked.ok) return { result: emailError(asked.text) };
         assertActive();
         const moved = await run.moveMessages(mailbox, guard, { mailbox: box, uids: args.uids, ...(args.to ? { to: args.to } : {}), ...(args.role ? { role: args.role } : {}) });

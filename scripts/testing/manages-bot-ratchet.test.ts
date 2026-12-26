@@ -28,6 +28,7 @@ const OVER_EVERY_BOT: Record<string, string> = {
   "server/host/team-owners.ts": "asks without an owner fall to managers of every bot; a group's responsible is not asked in their place",
   "server/host/person-briefs.ts": "same rule as team-owners.ts, for the daily brief",
   "server/host/run-owner.ts": "taking over another person's run is about their conversation, not the bot's settings",
+  "server/host/event-channel-readiness.ts": "who answers for a channel of a group: its responsible, or whoever manages every bot",
   "server/host/event-channel-view.ts": "entry channels are the team's, not one bot's",
   "server/host/stream-authority.ts": "live streams follow the session's permissions (F7)",
 };

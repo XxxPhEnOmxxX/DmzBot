@@ -38,12 +38,12 @@ function records(team = true) {
 }
 const admin = (email: string) => ({ kind: "session", session: { id: `s-${email}`, email } }) as unknown as RequestAuth;
 const row = (fields: Partial<UsageRow>): UsageRow => ({ at: "2026-11-10T10:00:00.000Z", botId: "quotes", botName: "Quotes", threadId: "main", instanceId: "claude", driverKind: "claudeAgent",
-  model: "claude-sonnet-5", input: 10, output: 5, costUsd: 0.01, trigger: { kind: "user", email: RUI }, section: "Sales", ...fields });
+  model: "claude-sonnet-5", input: 10, output: 5, costUsd: 0.01, trigger: { kind: "user", email: RUI }, unit: "u-sales", unitName: "Sales", ...fields });
 
 const rows = [
   row({ threadId: "rui-chat", turnId: "turn-1", parent: { threadId: "rui-chat", turnId: "turn-0" } as UsageRow["parent"] }),
   row({ threadId: "rui-run", trigger: { kind: "routine", routineId: "r-rui", label: "Salary check", runId: "run-1", email: RUI } }),
-  row({ threadId: "rui-maus-chat", botId: "ruis-maus", botName: "Confidant", section: "Rui's corner" }),
+  row({ threadId: "rui-maus-chat", botId: "ruis-maus", botName: "Confidant", unit: "u-rui", unitName: "Rui's corner" }),
   row({ threadId: "gone-chat", botId: "left-maus", botName: "Old confidant" }),
   row({ threadId: "ana-run", trigger: { kind: "routine", routineId: "r-ana", label: "Ana's digest", email: ANA } }),
   row({ threadId: "main", trigger: { kind: "routine", routineId: "r-team", label: "Standup" } }),

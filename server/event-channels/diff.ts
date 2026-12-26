@@ -149,6 +149,8 @@ export function approvalCases(before: ChannelRevision, change: ChannelChange, li
     ...linkLines(compared),
     ...limitLines(before, after),
     ...Object.keys(after.slots).filter((slot) => !isDeepStrictEqual(filling(before.slots[slot]), filling(after.slots[slot]))).map((slot): ApprovalLine => ({ case: "destination", name: slot })),
+    // Whose channel it is says who sees it: a yes, as for moving a destination.
+    ...((before.unit ?? null) === (after.unit ?? null) ? [] : [{ case: "destination", option: "unit" } as const]),
     ...((after.flow.perDay ?? DEFAULT_PER_DAY) > (before.flow.perDay ?? DEFAULT_PER_DAY) ? [{ case: "loosen", option: "perDay" } as const] : []),
     ...(before.log && !after.log ? [{ case: "loosen", option: "log" } as const] : []),
   ];

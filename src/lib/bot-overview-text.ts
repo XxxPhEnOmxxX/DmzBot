@@ -31,7 +31,7 @@ const EXACT: Record<string, LocaleKey> = {
   "Has no connected apps.": "botOverview.line.noApps",
   "Won't act on a schedule.": "botOverview.line.noSchedule",
   "Can talk to the other bot.": "botOverview.line.talksToOne",
-  "Works only with its department.": "botOverview.line.worksOnlyDepartment",
+  "Works only with its group.": "botOverview.line.groupOnly",
   "Talks only to the bots chosen for it.": "botOverview.line.talksToChosen",
   "Cannot initiate contact with other bots.": "botOverview.line.noPeerContact",
   "Command approvals use Ask mode; saved permissions and provider rules still apply.": "botOverview.line.askMode",
@@ -40,7 +40,7 @@ const EXACT: Record<string, LocaleKey> = {
   "Can't use a computer.": "botOverview.line.noComputer",
   "Profile proposal cards require your approval.": "botOverview.line.profileApproval",
   "Connected apps could not be checked.": "botOverview.line.appsUnchecked",
-  "In charge of every department, including new ones.": "botOverview.line.allDepartments",
+  "Coordinates its group.": "botOverview.line.coordinator",
 };
 
 const PREFERENCE: Record<string, LocaleKey> = {
@@ -51,49 +51,39 @@ const PREFERENCE: Record<string, LocaleKey> = {
   "browser only": "botOverview.preference.browser",
 };
 
-/** Only the unnamed department, which the server marks with "" in `managedSections`, gets its label; every name is data. */
-function managedTeams(english: string, managedSections: readonly string[] | undefined): string {
-  if (!managedSections || managedSections.map((name) => name || "General").join(", ") !== english) return english;
-  return managedSections.map((name) => name || t("botAccess.teams.general")).join(", ");
-}
-
 const preference = (words: string): string => (Object.hasOwn(PREFERENCE, words) ? t(PREFERENCE[words]!) : words);
 
 type Coordination = {
   line: RegExp;
   key(match: RegExpExecArray): LocaleKey;
-  params(match: RegExpExecArray, managedSections?: readonly string[]): Record<string, string | number>;
+  params(match: RegExpExecArray): Record<string, string | number>;
 };
-const byCount = (count: string | undefined, single: LocaleKey, plural: LocaleKey): LocaleKey => (Number(count) === 1 ? single : plural);
 
 /** Each meaning in both wordings a server of any version sends: section and teams, or department and departments. */
 const COORDINATION: readonly Coordination[] = [
-  { line: /^Can talk to all (\d+) other bots, in any department\.$/, key: () => "botOverview.line.talksToAll", params: ([, count]) => ({ count: Number(count) }) },
-  { line: /^Works with its department, and across departments with: (.+)\.$/, key: () => "botOverview.line.worksAcross", params: ([, names]) => ({ names: names! }) },
-  { line: /^Works with its department; other departments through (.+)\.$/, key: () => "botOverview.line.worksThrough", params: ([, chief]) => ({ chief: chief! }) },
-  { line: /^Also in charge of these departments: (.+)\.$/, key: () => "botOverview.line.alsoInCharge", params: ([, names], managedSections) => ({ departments: managedTeams(names!, managedSections) }) },
-  { line: /^Can talk to (\d+) other bots? in its (?:section|department)\.$/, key: ([, count]) => byCount(count, "botOverview.line.peersSectionOne", "botOverview.line.peersSectionMany"), params: ([, count]) => ({ count: Number(count) }) },
-  { line: /^Can talk to (\d+) other bots? in its allowed (?:teams|departments)\.$/, key: ([, count]) => byCount(count, "botOverview.line.peersTeamsOne", "botOverview.line.peersTeamsMany"), params: ([, count]) => ({ count: Number(count) }) },
-  { line: /^Coordinates its (?:section|department) as Chief of Staff\.$/, key: () => "botOverview.line.chief", params: () => ({ role: t("sidebar.bot.chiefOfStaff") }) },
-  { line: /^May also coordinate these (?:teams|departments): (.+)\.$/, key: () => "botOverview.line.alsoTeams", params: ([, names], managedSections) => ({ teams: managedTeams(names!, managedSections) }) },
+  { line: /^Can talk to all (\d+) other bots\.$/, key: () => "botOverview.line.talksToAll", params: ([, count]) => ({ count: Number(count) }) },
+  { line: /^Works with its group, the groups below it and other groups' coordinators\.$/, key: () => "botOverview.line.groupCrosses", params: () => ({}) },
+  { line: /^Works with its group and the groups below it\.$/, key: () => "botOverview.line.groupBelow", params: () => ({}) },
+  { line: /^Works with its group; other groups through its coordinator\.$/, key: () => "botOverview.line.groupThrough", params: () => ({}) },
+  { line: /^In the group (.+)\.$/, key: () => "botOverview.line.group", params: ([, name]) => ({ name: name! }) },
 ];
 
 /** A language with its own words for `key`; in any other the server's line is shown exactly as it came, never re-worded. */
 const ownWords = (key: LocaleKey): boolean => activeLocale() !== "en" && Object.hasOwn(locales[activeLocale()] ?? {}, key);
 
-function coordinationText(line: string, managedSections: readonly string[] | undefined): string | null {
+function coordinationText(line: string): string | null {
   for (const coordination of COORDINATION) {
     const match = coordination.line.exec(line);
     if (!match) continue;
     const key = coordination.key(match);
-    return ownWords(key) ? t(key, coordination.params(match, managedSections)) : line;
+    return ownWords(key) ? t(key, coordination.params(match)) : line;
   }
   return null;
 }
 
-export function overviewLineText(line: string, managedSections?: readonly string[]): string {
+export function overviewLineText(line: string): string {
   if (Object.hasOwn(EXACT, line)) return t(EXACT[line]!);
-  const coordination = coordinationText(line, managedSections);
+  const coordination = coordinationText(line);
   if (coordination !== null) return coordination;
   const apps = /^Can use (\d+) connected apps?: (.+)\.$/.exec(line);
   if (apps) return t(apps[1] === "1" ? "botOverview.line.appsOne" : "botOverview.line.appsMany", { count: Number(apps[1]), apps: apps[2]! });

@@ -73,6 +73,7 @@ function profiles(): Record<string, Record<string, string>> {
   all["default+hosting"] = { ...all.default!, DMZ_APP_HOSTING: "1" };
   all["skills+shared+voice+x+team+images+hosting+video"] = { ...all["skills+shared+voice+x+team+images+hosting"]!, DMZ_VIDEO_GENERATION: "1" };
   all["default+video"] = { ...all.default!, DMZ_VIDEO_GENERATION: "1" };
+  all["default+own-mcp"] = { ...all.default!, DMZ_OWN_MCP: "1" };
   all["default+tools-off"] = { ...all.default!, DMZ_TOOLS_OFF: "pages,meetings" };
   all["skills+teammates-off"] = { ...all.skills!, DMZ_TEAMMATE_SKILLS: "0" };
   for (const name of ["default", "non-chief"]) all[`${name}+org`] = { ...all[name]!, DMZ_ORG: "1" };
@@ -122,7 +123,8 @@ const BUDGET_BASELINE: Record<string, number> = {
   "default+hosting": 19379,
   "skills+shared+voice+x+team+images+hosting+video": 24299,
   "default+video": 18132,
-  "default+tools-off": 16602,
+  "default+own-mcp": 18132,
+  "default+tools-off": 16146,
   "skills+teammates-off": 21788,
   "default+org": 18119,
   "non-chief+org": 18039,
@@ -294,12 +296,13 @@ describe("agents proxy tools/list golden with the tool bridge on", () => {
   it("keeps the same hot tools whatever the role and features, except the ones a profile does not have", () => {
     const hotOf = (name: string) => toolsOf(wires[name]!).slice(0, -2).map((tool) => tool.name);
     const base = hotOf("default");
-    expect(base).toEqual(["tool_result_read", "list_room_targets", "coordinate_bots", "list_bots", "list_rooms", "select_computer", "attach_file", "publish_page", "post_to_room", "post_to_thread", "request_credential", "request_sign_in", "fill_login", "message_person", "share", "memory_update"]);
+    expect(base).toEqual(["tool_result_read", "list_room_targets", "coordinate_bots", "list_bots", "list_rooms", "select_computer", "attach_file", "publish_page", "post_to_room", "post_to_thread", "request_credential", "request_sign_in", "fill_login", "share", "memory_update"]);
     for (const name of Object.keys(PROFILES)) {
       const selects = PROFILES[name]!.DMZ_COMPUTER_SELECTION === "1";
       const off = toolsOffNames(toolsOffFromEnv(PROFILES[name]!.DMZ_TOOLS_OFF));
       // publish_app puts an app on the public web, so the host counts it as outbound and it is never behind use_tool.
-      expect(hotOf(name).filter((tool) => tool !== "send_voice_note" && tool !== "publish_app" && tool !== "skill_manage"), name).toEqual(base.filter((tool) => (selects || tool !== "select_computer") && !off.has(tool)));
+      expect(hotOf(name).includes("message_person"), name).toBe(PROFILES[name]!.DMZ_TEAM_PEOPLE === "1");
+      expect(hotOf(name).filter((tool) => tool !== "send_voice_note" && tool !== "publish_app" && tool !== "skill_manage" && tool !== "message_person"), name).toEqual(base.filter((tool) => (selects || tool !== "select_computer") && !off.has(tool)));
       expect(hotOf(name).includes("skill_manage"), name).toBe(PROFILES[name]!.DMZ_SKILL_AUTHORING_ENABLED === "1" && !off.has("skill_manage"));
       expect(hotOf(name).includes("publish_app"), name).toBe(PROFILES[name]!.DMZ_APP_HOSTING === "1");
       expect(hotOf(name).includes("send_voice_note"), name).toBe(PROFILES[name]!.DMZ_VOICE_NOTES === "1");

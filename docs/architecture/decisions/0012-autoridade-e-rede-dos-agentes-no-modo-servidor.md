@@ -12,6 +12,8 @@
 
 > **Emendada pela [ADR 0025](0025-catalogo-de-recursos-e-enderecos-internos.md)** (2026-12-24, mudança 2026-12-13-12), itens 5.5 e 5.6: a lista ganha as finalidades **Servidores MCP** (`mcp`: os servidores MCP por endereço que a empresa configurou, menos o `postiz` do cartão, cada um só no endereço configurado, com a chave da empresa ou a de cada pessoa, nas buscas do servidor e no broker) e **Consultas de canais** (`poll`: a sondagem de um canal, por chamada `http` ou script, nunca uma rotina). Cada finalidade aceita `http` e `https`, e nenhuma abre porta de banco. Uma finalidade não vale para outra.
 
+> **Emendada pela [ADR 0031](0031-enderecos-internos-na-carga-de-dados.md)** (2026-12-25, mudança 2026-12-23-06), itens 5.1, 5.3, 5.5 e 5.6: a carga de dados alcança o endereço liberado para dados e obedece à política de rede.
+
 > **Emendada pela [ADR 0021](0021-mandato-das-automacoes.md)** (2026-12-24, Q787): o item 1.6 ganha uma exceção para o que roda sozinho no agente pessoal da própria pessoa, que autoriza por mandato o que ela mesma pode fazer. Vale quando a 2026-12-14-28 for entregue.
 
 | Campo | Valor |

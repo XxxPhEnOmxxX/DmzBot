@@ -8,20 +8,22 @@ import type { ControlProps, StepForm } from "./control";
 import { Pick } from "./picks";
 import { CHANNEL_INPUT } from "../field";
 
-const NEW = { one: "bot:", team: "team:" };
+const NEW = { one: "bot:", group: "group:" };
 /** Every slot the channel fills, or a step names in whatever option. */
 const taken = ({ content: { flow, slots } }: StepForm): string[] => [...Object.keys(slots), ...JSON.stringify(flow.nodes).matchAll(/"(?:slot|as)":"([^"]+)"/g)].map((one) => (typeof one === "string" ? one : one[1]!));
 
-/** Who fills a slot: one bot, a department, or several bots. With `single`, only the first is offered; the others show where they already are. */
+/** Who fills a slot: one bot, a group, or several bots. With `single`, only the first is offered; the others show where they already are. */
 function Filling({ form, slot, label, single = false, onFill }: { form: StepForm; slot: string; label: string; single?: boolean; onFill: (to: SlotFilling | null) => void }) {
   const now = form.content.slots[slot], bots = now && "bots" in now ? now.bots : [], several = bots.length > 1;
   const free = form.bots.filter(({ personal }) => !personal);
   const nameOf = (id: string) => form.bots.find((bot) => bot.id === id)?.name ?? t("eventChannels.edit.otherBot");
-  const teams = single ? [] : form.teams.toSorted((a, b) => a.name.localeCompare(b.name));
-  const value = now && "team" in now ? NEW.team + now.team : bots[0] ? NEW.one + bots[0] : "";
-  const pick = (next: string | undefined) => onFill(!next ? null : next.startsWith(NEW.team) ? { team: next.slice(NEW.team.length) } : { bots: [next.slice(NEW.one.length)] });
-  const options = [...free.map(({ id, name }) => ({ value: NEW.one + id, label: name })), ...teams.map(({ key, name }) => ({ value: NEW.team + key, label: t("eventChannels.edit.department", { name }) }))];
-  if (value && !options.some((one) => one.value === value)) options.push({ value, label: now && "team" in now ? t("eventChannels.edit.department", { name: form.teams.find(({ key }) => key === now.team)?.name ?? now.team }) : nameOf(bots[0]!) });
+  const groups = single ? [] : form.groups.toSorted((a, b) => a.name.localeCompare(b.name));
+  const group = (id: string) => ({ value: NEW.group + id, label: t("eventChannels.edit.group", { name: form.groups.find((one) => one.id === id)?.name ?? id }) });
+  const chosen = !now ? null : "unit" in now ? group(now.unit) : bots[0] ? { value: NEW.one + bots[0], label: nameOf(bots[0]) } : null;
+  const value = chosen?.value ?? "";
+  const pick = (next: string | undefined) => onFill(!next ? null : next.startsWith(NEW.group) ? { unit: next.slice(NEW.group.length) } : { bots: [next.slice(NEW.one.length)] });
+  const options = [...free.map(({ id, name }) => ({ value: NEW.one + id, label: name })), ...groups.map(({ id }) => group(id))];
+  if (chosen && !options.some((one) => one.value === value)) options.push(chosen);
   const rest = free.filter(({ id }) => !bots.includes(id));
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1.5">

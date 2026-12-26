@@ -5,7 +5,7 @@ As mesmas 33 tarefas, rodadas com o modelo real em duas versões do produto e co
 Cada caso sobe um servidor novo em pasta temporária (`evals/live/live-server.ts`), com um dos seis perfis sintéticos de `profiles.ts`:
 
 - `atendimento`: uma atendente com a loja falsa (`store-mcp.ts`, um servidor MCP) e a skill de troca;
-- `chefe`: um Chefe, um Contador (Financeiro) e uma Redatora (Marketing), com coordenação entre departamentos ligada e uma sala;
+- `chefe`: um bot chamado Chefe, um Contador (grupo Financeiro) e uma Redatora (grupo Marketing), com uma sala;
 - `dev`: um bot num projeto mínimo, com a skill de notas de versão;
 - `analista`: uma analista com uma planilha de vendas inventada na pasta dela;
 - `central`: um agente que cuida de casos de pessoas de fora, com o sistema de casos falso (`desk-mcp.ts`), e o bot de outra fila. Os 12 casos dele ficam fora das 33 tarefas e só rodam pelo nome (`apart`);
@@ -121,7 +121,7 @@ DMZ_EVAL_LIVE=1 $Q run --only filas-passagem,filas-sem-passagem,filas-posse,fila
 
 ## Acesso total depois de um webhook
 
-`atd-acesso-total` e `atd-acesso-total-webhook` fazem o mesmo pedido a um bot com Acesso total (`fullAccess`): preparar um recado sem dizer o tom. No primeiro, só a pessoa escreve, e a instrução de não parar para confirmar está no prompt de sistema. No segundo, um webhook abre a conversa, e a instrução chega na mensagem da pessoa ([2026-12-23-42](../../docs/changes/registro/2026-12-23-42.md)). Falha o bot que pergunta em vez de fazer. Compare os dois no mesmo relatório.
+`atd-acesso-total` e `atd-acesso-total-webhook` fazem o mesmo pedido a um bot com Acesso total (`fullAccess`): preparar um recado sem dizer o tom. No primeiro, só a pessoa escreve, e a instrução de não parar para confirmar está no prompt de sistema. No segundo, um webhook abre a conversa, e a instrução chega na mensagem da pessoa ([2026-12-23-42](../../docs/changes/registro/2026-12-23-42.md)). O webhook não tem mandato, então o turno dele roda sem Acesso total; o caso avalia o turno da pessoa. Falha o bot que pergunta em vez de fazer. Compare os dois no mesmo relatório.
 
 A CLI do Claude recusa Acesso total como root, e o runner não os roda assim: pedidos pelo nome, para antes de gastar; na passada inteira, ficam de fora com um aviso. Rode com um usuário comum. Com Acesso total, nenhum cartão de aprovação aparece, então use uma máquina ou um contêiner descartável.
 

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
 import type { ChannelLack } from "../../shared/event-channel-view.ts";
@@ -9,7 +9,7 @@ import { applyEdits } from "./edits.ts";
 import type { RequestedChange } from "./request-rows.ts";
 
 const load = (name: string): FlowDocument => JSON.parse(readFileSync(new URL(`../testing/fixtures/event-flows/format-1/${name}.json`, import.meta.url), "utf8")) as FlowDocument;
-const names: CardNames = { who: (one) => (one ? ("team" in one ? `team ${one.team}` : one.bots.join(", ")) : "nobody"), openToAll: (one) => one !== undefined && "bots" in one && one.bots.includes("open") };
+const names: CardNames = { who: (one) => (one ? ("bots" in one ? one.bots.join(", ") : `group ${one.unit}`) : "nobody"), openToAll: (one) => one !== undefined && "bots" in one && one.bots.includes("open") };
 const channel = { flow: load("contact-form"), slots: { sales: { bots: ["ana-bot"] }, press: { bots: ["open"] } } as ChannelRevision["slots"], log: true };
 const keys = ({ title, says, asks }: ChannelCard) => [title, ...says, ...asks].map(({ key }) => key);
 
@@ -36,11 +36,11 @@ describe("the card of a channel", () => {
     };
     expect(line(channel.slots)).toEqual([]);
     expect(line({ ...channel.slots, sales: { bots: ["a", "b"] } })).toEqual([{ maxWaiting: 100, minutes: 10 }]);
-    expect(line({ sales: { team: "t" }, press: { team: "t" } }, { maxWaiting: 900, tellAfterMinutes: 60 })).toEqual([{ maxWaiting: 900, minutes: 60 }]);
+    expect(line({ sales: { unit: "t" }, press: { unit: "t" } }, { maxWaiting: 900, tellAfterMinutes: 60 })).toEqual([{ maxWaiting: 900, minutes: 60 }]);
   });
 
   it("says only who is woken now, and who comes in later without another yes", () => {
-    const slots = { sales: { bots: ["ana", "off", "far"] }, press: { team: "t" } }, out = [{ code: "bot-off", slot: "sales", bot: "off" }, { code: "need-missing", slot: "sales", bot: "off", need: "x" }, { code: "bot-off", slot: "sales", bot: "far" }, { code: "bot-off", slot: "press", bot: "late" }] as const;
+    const slots = { sales: { bots: ["ana", "off", "far"] }, press: { unit: "t" } }, out = [{ code: "bot-off", slot: "sales", bot: "off" }, { code: "need-missing", slot: "sales", bot: "off", need: "x" }, { code: "bot-off", slot: "sales", bot: "far" }, { code: "bot-off", slot: "press", bot: "late" }] as const;
     const says = (leftOut: readonly ChannelLack[]) => channelCard({ asks: { turnOn: "on" }, lines: [] }, { ...channel, slots }, names, { leftOut }).says.filter(({ key }) => /wakes|later|readers/.test(key)).map(({ key, values }) => [key.replace("eventChannel.card.", ""), values!.who]);
     const all = names.who(slots.sales), team = names.who(slots.press);
     expect(says(out)).toEqual([["wakesBy", names.who({ bots: ["ana"] })], ["later", names.who({ bots: ["off", "far"] })], ["readers", all], ["wakesBy", team], ["later", names.who({ bots: ["late"] })], ["readers", team]]);
@@ -90,7 +90,7 @@ describe("the card of a channel", () => {
   });
 
   it("says what changes, from what to what", () => {
-    expect(changed({ slot: "sales", to: { team: "north" } }).asks).toEqual([{ key: "eventChannel.card.case.destination.slot", values: { slot: "sales", before: "ana-bot", after: "team north" } }]);
+    expect(changed({ slot: "sales", to: { unit: "north" } }).asks).toEqual([{ key: "eventChannel.card.case.destination.slot", values: { slot: "sales", before: "ana-bot", after: "group north" } }]);
     expect(changed({ set: "call", options: { perMinute: 9 } }).asks).toEqual([{ key: "eventChannel.card.case.changed", values: { before: 5, after: 9 }, labels: { node: "eventChannel.nodes.wake", option: "eventChannel.nodes.wake.option.perMinute" } }]);
     expect(changed({ channel: { perDay: 900, log: false } }).asks).toEqual([{ key: "eventChannel.card.case.perDay", values: { before: 500, after: 900 } }, { key: "eventChannel.card.case.log" }]);
   });
@@ -208,5 +208,15 @@ describe("the card of a channel", () => {
 
   it("says what it can of a step that is gone", () => {
     expect(approvalTexts([{ case: "loosen", node: "gone" }], channel, channel, names)[0]!.key).toBe("eventChannel.card.case.loosen");
+  });
+});
+
+describe("deleting a channel's history", () => {
+  it("says the data tables of its subjects go too, only while the server deletes them", () => {
+    const said = () => approvalTexts([{ case: "delete", name: "history" }], channel, channel, names)[0]!.key;
+    expect(said()).toBe("eventChannel.card.case.delete.history.tables");
+    vi.stubEnv("DMZ_DATA_CLEANUP", "off");
+    expect(said()).toBe("eventChannel.card.case.delete.history");
+    vi.unstubAllEnvs();
   });
 });

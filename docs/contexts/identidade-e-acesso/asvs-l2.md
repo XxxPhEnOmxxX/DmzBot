@@ -81,7 +81,8 @@ Os testes sem pasta ficam em `server/identity/`; as catracas, em `scripts/testin
 | 4.3.1 Administração com verificação forte | atende | quem tem permissão administrativa sempre usa código (`mfa-policy.test.ts`, `profiles.test.ts`, "turns the code on when any administrative permission is held"); mudar perfil é ação sensível, com reautenticação (`shared/identity/sensitive-actions.ts`) |
 | 4.3.2 Sem listagem de diretórios e arquivos sensíveis | atende | respostas de identidade sem cache e com `no-referrer` (`http-guard.test.ts`, "never let a handler sniff, or cache an identity answer") |
 | 4.3.3 Autorização adicional e separação de deveres | parcial | programa no servidor exige `bots.trust` além da área (`authorization.e2e.test.ts`, "keeps a program apart from an address"); sempre sobra alguém além do dono para gerenciar (`delegation.test.ts`, "someone is left to manage"); sem autenticação adaptativa |
-| 4.x Autoridade e rede dos agentes | parcial | `agents.network` existe no catálogo e o limite de rede é da 2026-12-13-05; o shell dos bots segue com a confiança `service` até lá |
+| 4.x Autoridade dos agentes | parcial | o que roda sozinho só age dentro do mandato do responsável e das permissões de hoje dele (`server/identity/agent-authority.e2e.test.ts`, `server/identity/external-agents.e2e.test.ts`); nenhum chamador vale pelo endereço de origem (ADR 0012); parcial porque a recusa de comando pelo motor depende de o motor pedir permissão, e o Antigravity não pede |
+| 4.x Rede dos agentes | parcial | `agents.network` governa endereços internos e o modo de internet; o alcance do shell depende da caixa do bot (`server/host/load-network.ts`) |
 
 ## Auditoria e operação (V7 e V8, fora do escopo ASVS pedido)
 

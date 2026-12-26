@@ -1,5 +1,5 @@
-// @everyone on the Team map, in a real page on the fake engine: the line goes to the Chief alone, a stop goes to every bot as
-// its own words, and with no Chief it goes to every bot as before. Screenshots go to DMZ_EVERYONE_SHOTS when it is set.
+// @everyone on the Team map, in a real page on the fake engine: the line goes to the coordinator alone, a stop goes to every bot as
+// its own words, and with no coordinator it goes to the DmzBot of whoever wrote it. Screenshots go to DMZ_EVERYONE_SHOTS when it is set.
 import { spawn, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,9 +16,9 @@ const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.e
 const enabled = Boolean(binary) || process.env.DMZ_UI_E2E === "1";
 if (!enabled) console.log("skipping Team map @everyone UI: set DMZ_UI_E2E=1 to install the pinned browser");
 
-type Bot = { id: string; name: string; threadId: string; chiefOfStaff?: boolean; hidden?: boolean };
+type Bot = { id: string; name: string; threadId: string; defaultBot?: unknown; hidden?: boolean };
 
-(enabled ? it : it.skip)("sends @everyone to the Chief, a stop to every bot, and to everyone when there is no Chief", async () => {
+(enabled ? it : it.skip)("sends @everyone to the coordinator over them all, a stop to every bot, and to the writer's DmzBot when there is none", async () => {
   let child: ChildProcess | undefined;
   try {
     let stdout = "", stderr = "";
@@ -53,12 +53,14 @@ type Bot = { id: string; name: string; threadId: string; chiefOfStaff?: boolean;
     const pageText = () => evaluate("document.body.innerText") as Promise<string>;
 
     for (const name of ["Mail", "Books", "Calendar"]) await call("POST", "/api/bots", { name });
-    let chief = (await bots()).find((bot) => bot.chiefOfStaff);
-    if (!chief) {
-      const first = (await bots())[0]!;
-      await call("PATCH", `/api/bots/${first.id}`, { chiefOfStaff: true, acknowledgePeerScope: true });
-      chief = { ...first, chiefOfStaff: true };
-    }
+    // One group holds every bot that is nobody's DmzBot, and one of them coordinates it.
+    const unit = (await call("POST", "/api/org/units", { name: "Office" })).unit.id as string;
+    const me = (await call("GET", "/api/identity/me")).person.id as string;
+    await call("PUT", `/api/org/units/${unit}/people/${me}`, { role: "responsible" });
+    const grouped = (await bots()).filter((bot) => !bot.defaultBot);
+    for (const bot of grouped) await call("PUT", `/api/bots/${bot.id}/unit`, { unitId: unit });
+    const lead = grouped.find((bot) => bot.name === "Mail")!;
+    await call("PUT", `/api/org/units/${unit}/coordinator`, { botId: lead.id });
     await expect.poll(pageText, { timeout: 20_000 }).toContain("Calendar");
     if (!await press("Team map")) await press("Tools");
     await expect.poll(() => press("Team map").then(() => evaluate("Boolean(document.querySelector('textarea[aria-label=\"Message bots on the map\"]'))")), { timeout: 20_000 }).toBe(true);
@@ -69,15 +71,15 @@ type Bot = { id: string; name: string; threadId: string; chiefOfStaff?: boolean;
     };
     const send = () => ui("press", "--keys", "Enter");
 
-    // An ordinary line: the Chief gets it and says it passes it on; no other bot gets a line, so none takes a turn.
+    // An ordinary line: the coordinator gets it and says it passes it on; no other bot gets a line, so none takes a turn.
     await say("@everyone we need to fetch and send mail today");
-    await expect.poll(pageText).toContain(`Goes to ${chief.name}, who passes it on to the bots it concerns`);
+    await expect.poll(pageText).toContain(`Goes to ${lead.name}, who passes it on to the bots it concerns`);
     await shot("everyone-before-send");
     await send();
-    await expect.poll(pageText).toContain(`Sent to ${chief.name}, who passes it on`);
-    await shot("everyone-sent-to-chief");
-    await expect.poll(() => linesTo(chief!)).toContain("@everyone we need to fetch and send mail today");
-    for (const bot of (await bots()).filter((one) => one.id !== chief!.id)) expect(await linesTo(bot), bot.name).toHaveLength(before.get(bot.id) ?? 0);
+    await expect.poll(pageText).toContain(`Sent to ${lead.name}, who passes it on`);
+    await shot("everyone-sent-to-coordinator");
+    await expect.poll(() => linesTo(lead)).toContain("@everyone we need to fetch and send mail today");
+    for (const bot of (await bots()).filter((one) => one.id !== lead.id)) expect(await linesTo(bot), bot.name).toHaveLength(before.get(bot.id) ?? 0);
 
     // A stop reaches every bot at once, as its own words, so each bot's own send path stops it.
     await say("@everyone stop");
@@ -85,13 +87,14 @@ type Bot = { id: string; name: string; threadId: string; chiefOfStaff?: boolean;
     for (const bot of await bots()) await expect.poll(() => linesTo(bot), { message: bot.name, timeout: 10_000 }).toContain("stop");
     await shot("everyone-stop");
 
-    // No Chief: everyone gets the line, as before.
-    await call("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: false });
-    // The starter Chief a server-mode fixture lists is nobody's and stays a Chief of the team map: "no Chief" is both gone.
-    for (const starter of ((await call("GET", "/api/bots?messages=0")).bots as Bot[]).filter((bot) => bot.chiefOfStaff)) await call("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false });
+    // No coordinator over them all: the writer's own DmzBot gets it and passes it on.
+    await call("PUT", `/api/org/units/${unit}/coordinator`, { botId: null });
+    const own = (await bots()).find((bot) => bot.defaultBot)!;
+    const others = new Map(await Promise.all((await bots()).filter((bot) => bot.id !== own.id).map(async (bot) => [bot.id, (await linesTo(bot)).length] as const)));
     await say("@everyone hello all");
-    await expect.poll(pageText).not.toContain("who passes it on");
+    await expect.poll(pageText).toContain(`Goes to ${own.name}, who passes it on to the bots it concerns`);
     await send();
-    for (const bot of await bots()) await expect.poll(() => linesTo(bot), { message: bot.name, timeout: 10_000 }).toContain("@everyone hello all");
+    await expect.poll(() => linesTo(own), { timeout: 10_000 }).toContain("@everyone hello all");
+    for (const bot of (await bots()).filter((one) => one.id !== own.id)) expect(await linesTo(bot), bot.name).toHaveLength(others.get(bot.id) ?? 0);
   } finally { await waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }); }
 }, 720_000);

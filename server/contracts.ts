@@ -153,6 +153,8 @@ export interface SendTurnInput {
    * command execution or reads outside the working folders, at the level `approvalMode` says (writes in the working
    * folder only). Sent only to drivers whose guestTurns is "confined". */
   linkLimited?: true;
+  /** A confined turn's only place to write without asking: this turn's own empty folder. */
+  writeFolder?: string;
   /** Why this turn is confined, in the owner's words, for a refusal to end with. */
   confinedWhy?: string;
   /** Images for this user turn only; kept out of replay transcripts. */
@@ -211,6 +213,8 @@ export interface SendTurnInput {
     };
     /** Loopback URL and turn-scoped bearer for the engine's hook helper; hooks observe and inject context, never decide state. */
     hooks?: { url: string; token: string };
+    /** Where the server is asked before a person's own MCP server is called (mcp-door.ts), with a bearer good for that alone. */
+    mcpDoor?: { url: string; token: string };
     /** Peer-agent MCP proxy (list_bots / coordinate_bots); the harness owns turns, permissions and recursion limits. */
     agents?: { command: string; args: string[]; env: Record<string, string> };
     /** The built-in browser's MCP proxy: one tab per bot, in its own persistent partition. */
@@ -307,6 +311,8 @@ export interface ProviderAdapter {
     customMcp?: boolean;
     /** Its tool events say which MCP server a call ran on (server/turn-taint.ts). */
     namesMcpCalls?: boolean;
+    /** It asks the door before each call of a person's own server (integrations.mcpDoor), by itself or by a hook. */
+    asksMcpDoor?: boolean;
     /** A resumeCursor turn runs in that exact native session, or fails, or starts a new one from recoveryText (session.started says
      * `rebuilt`), never a blank one. */
     strictResume?: boolean;

@@ -10,9 +10,10 @@ import {
   parseUsageRange,
   readUsage,
   summarizeUsage,
+  usageCsv,
+  usageGroupOf,
   triggerKey,
   triggerLabel,
-  usageCsv,
   usageFileFor,
   usageLedgerParses,
   USAGE_GROUPINGS,
@@ -420,16 +421,16 @@ describe("usage summaries", () => {
     expect(usageCsv([rows[0]!]).split("\n")[0]).not.toContain("billable_usd");
   });
 
-  it("groups by department as booked, and counts a routine's or a teammate's work for a person as theirs", () => {
+  it("groups by the group as booked, and counts a routine's or a teammate's work for a person as theirs", () => {
     const booked: UsageRow[] = [
-      { ...rows[0]!, section: "Finance" },
-      { ...rows[2]!, section: "Finance", trigger: { kind: "routine", routineId: "r1", label: "Morning digest", email: "ada@example.test" } },
+      { ...rows[0]!, unit: "u9", unitName: "Finance" },
+      { ...rows[2]!, unit: "u9", unitName: "Finance", trigger: { kind: "routine", routineId: "r1", label: "Morning digest", email: "ada@example.test" } },
       { ...rows[3]!, trigger: { kind: "bot", botId: "b1", email: "bob@example.test" } },
       rows[1]!,
     ];
-    expect(summarizeUsage(booked, "department").groups.map((g) => [g.key, g.label, g.turns])).toEqual([
-      ["department:Finance", "Finance", 2],
-      ["department:", "", 2],
+    expect(summarizeUsage(booked, "group").groups.map((g) => [g.key, g.label, g.turns])).toEqual([
+      ["unit:u9", "Finance", 2],
+      ["unit:", "", 2],
     ]);
     expect(summarizeUsage(booked, "user").groups.map((g) => [g.key, g.turns])).toEqual([
       ["user:ada@example.test", 2],
@@ -470,7 +471,7 @@ describe("usage summaries", () => {
       { ...rows[1]!, botName: '=HYPERLINK("x")', trigger: { kind: "user", email: "a,b@example.test" } },
     ]);
     const lines = csv.trim().split("\n");
-    expect(lines[0]).toBe("time,bot,model,engine,triggered_by,input_tokens,output_tokens,cached_input_tokens,cost_usd,cost_source,thread,department,person");
+    expect(lines[0]).toBe("time,bot,model,engine,triggered_by,input_tokens,output_tokens,cached_input_tokens,cost_usd,cost_source,thread,group,person");
     expect(lines[1]).toBe("2026-09-01T10:00:00.000Z,Scout,claude-sonnet-5,claudeAgent,ada@example.test,1200,300,900,0.012,reported,t1,,ada@example.test");
     expect(lines[2]).toContain("\"'=HYPERLINK(\"\"x\"\")\"");
     expect(lines[2]).toContain('"a,b@example.test"');
@@ -489,5 +490,16 @@ describe("usage summaries", () => {
     expect(clerk).toMatchObject({ costUsd: 0.2, estimatedUsd: 0.2 });
     expect(summary.groups.find((g) => g.label === "Scout")!.estimatedUsd).toBeNull();
     expect(summarizeUsage([rows[1]!], "bot").total).toMatchObject({ costUsd: null, estimatedUsd: null, unpriced: 1 });
+  });
+});
+
+describe("a row spent for a group", () => {
+  it("is counted and exported under the group, never mixed with a row of no group", () => {
+    const rows = [
+      { at: "2026-12-25T00:00:00.000Z", ...row({ unit: "u1", unitName: "Sales" }) },
+      { at: "2026-12-25T00:01:00.000Z", ...row({ threadId: "t2" }) },
+    ] as UsageRow[];
+    expect(rows.map((one) => usageGroupOf(one, "group"))).toEqual([{ key: "unit:u1", label: "Sales" }, { key: "unit:", label: "" }]);
+    expect(usageCsv([rows[0]!]).split("\n")[1]).toContain(",Sales,");
   });
 });

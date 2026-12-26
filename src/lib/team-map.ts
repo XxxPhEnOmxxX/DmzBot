@@ -4,8 +4,8 @@ export interface TeamMapBot {
   id: string;
   name: string;
   hidden?: boolean;
+  unitId?: string;
   section?: string;
-  chiefOfStaff?: boolean;
   busy?: boolean;
   activity?: "working" | "waiting-on-you" | "idle" | "no-signal" | "dead" | "parked.computer";
 }
@@ -45,25 +45,6 @@ export const EMPTY_TEAM_MAP_SNAPSHOT: TeamMapSnapshot = {
   queued: [],
   running: [],
 };
-
-export function buildTeamMapSections<T extends TeamMapBot>(bots: T[], names: string[] = []): TeamMapSection<T>[] {
-  const sections = new Map<string, T[]>();
-  for (const bot of bots) {
-    if (bot.hidden) continue;
-    const key = bot.section?.trim() || "";
-    sections.set(key, [...(sections.get(key) ?? []), bot]);
-  }
-  for (const name of names) {
-    const key = name.trim();
-    if (key && !sections.has(key)) sections.set(key, []);
-  }
-  return [...sections].map(([key, sectionBots]) => ({
-    key,
-    name: key || t("teamSettings.general"),
-    chiefs: sectionBots.filter((bot) => bot.chiefOfStaff),
-    members: sectionBots.filter((bot) => !bot.chiefOfStaff),
-  }));
-}
 
 export function buildTeamMapEdges(bots: TeamMapBot[], snapshot: TeamMapSnapshot): TeamMapEdge[] {
   const visible = new Set(bots.filter((bot) => !bot.hidden).map((bot) => bot.id));

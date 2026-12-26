@@ -10,6 +10,14 @@ export interface FollowUpEvent {
   count: number;
 }
 
+/** A run its author's lists do not show, with what it answered. */
+export interface FollowUpResult {
+  id: string;
+  at: number;
+  status: string;
+  answer?: string;
+}
+
 export interface FollowUpPending {
   id: string;
   cls: string;
@@ -19,4 +27,6 @@ export interface FollowUpPending {
   at: number;
   expiresAt: number;
   mine: boolean;
+  /** A public page that waits (ADR 0026), for the responsible alone. */
+  page?: { pageId: string; requestId: string };
 }

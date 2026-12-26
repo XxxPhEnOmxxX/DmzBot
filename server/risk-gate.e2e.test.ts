@@ -1,8 +1,12 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { releaseMcpServers } from "./testing/mcp-release.ts";
+
+const FAKE_MCP = fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url));
 
 const READ_DATA = { server: "data", tool: "data_sql", arguments: { sql: "SELECT 1 AS one" } };
 const NEW_ROUTINE = { tool: "trigger", arguments: { action: "create", when: "schedule", name: "Morning brief", instructions: "Summarize the queue.", schedule: { type: "weekly", time: "09:00", weekdays: ["monday"] } } };
@@ -79,6 +83,11 @@ it("refuses a tool with no card of its own until the yes, then lets that same ca
     await f.allowAll();
     await expect.poll(async () => (await f.replies()).includes("Saved"), { timeout: 30_000 }).toBe(true);
     expect((await f.memory()).includes("The sheet has one row.")).toBe(true);
+    // The yes is in the decision log, without what the card showed (2026-12-13-13).
+    const rows = () => readdirSync(join(f.session.info.dataDir, "decisions")).flatMap((name) => readFileSync(join(f.session.info.dataDir, "decisions", name), "utf8").trim().split("\n"))
+      .map((line) => JSON.parse(line) as { tool?: string; decision: string; summary?: string }).filter((row) => row.tool === "memory_log");
+    await expect.poll(rows).toEqual([expect.objectContaining({ decision: "user-approved" })]);
+    expect(rows()[0]!.summary).toBeUndefined();
   } finally { await f.session.close(); }
 }, 90_000);
 
@@ -116,3 +125,46 @@ it("posts no such card in a routine, where nobody is watching", async () => {
     expect(await f.held()).toEqual([]);
   } finally { await f.session.close(); }
 }, 90_000);
+
+// Spec item 5: a rule that sends without asking also holds after outside content. The call names no room, so the
+// route refuses it on its own; what is under test is the card in front of them.
+it("lets a message go without a card after outside content only under a rule that sends without asking", async () => {
+  const f = await setup();
+  try {
+    const sends = [{ tool: "post_to_room", arguments: { group_id: "no-such-room", message: "Numbers are in" }, expectError: true }];
+    writeFileSync(f.planPath, JSON.stringify({ [f.botId]: { turns: [{ steps: [READ_DATA, ...sends], reply: "Sent" }, { steps: [READ_DATA, ...sends], reply: "Waiting" }] } }));
+    await f.api(`/api/bots/${f.botId}`, { outbound: { policy: "allow" } }, "PATCH");
+    await f.send("Read the sheet and tell them");
+    expect(await f.held()).toEqual([]);
+    await f.api(`/api/bots/${f.botId}`, { outbound: { policy: "ask" } }, "PATCH");
+    await f.send("Tell them again", "needs-user");
+    expect((await f.held()).map((message) => message.card.tool)).toEqual(["post_to_room"]);
+  } finally { await f.session.close(); }
+}, 90_000);
+
+// Classifying a server of the person's own (spec 2026-12-13-13, item 8).
+it("raises a tool's class at once, lowers it only after the yes, and never in a routine", async () => {
+  const f = await setup();
+  try {
+    releaseMcpServers(f.session.info.dataDir, ["notes"]);
+    await f.api("/api/mcp/servers", { name: "notes", command: process.execPath, args: ["--experimental-strip-types", "--no-warnings", FAKE_MCP] });
+    await f.api("/api/mcp/servers/notes", { enabled: true }, "PATCH");
+    const saved = () => (JSON.parse(readFileSync(join(f.session.info.dataDir, "config.json"), "utf8")).mcpServers.notes.toolClasses);
+    const classify = (cls: string, expectError = false) => ({ tool: "mcp_server", arguments: { action: "classify", name: "notes", tool: "read_notes", class: cls }, ...(expectError ? { expectError } : {}) });
+    writeFileSync(f.planPath, JSON.stringify({ [f.botId]: { turns: [
+      { steps: [{ tool: "mcp_server", arguments: { action: "tools", name: "notes" } }, classify("delete"), classify("write")], reply: "Asked" },
+      { steps: [], reply: "Done" },
+      { steps: [classify("read", true)], reply: "Ran" },
+    ] } }));
+    await f.send("Check how the notes tools count", "needs-user");
+    expect(saved(), "raised at once, and not yet lowered").toEqual({ read_notes: "delete" });
+    await f.allowAll();
+    await expect.poll(async () => (await f.replies()).includes("Done"), { timeout: 30_000 }).toBe(true);
+    expect(saved()).toEqual({ read_notes: "write" });
+
+    const made = await f.api("/api/routines", { name: "Classify", botId: f.botId, prompt: "Lower the notes tool.", schedule: { type: "once", at: Date.now() + 86_400_000 }, enabled: true });
+    await f.api(`/api/routines/${made.routine.id}/run`, {});
+    await expect.poll(async () => ((await f.api("/api/routines", undefined, "GET")).runs as Array<{ status: string }>).map((run) => run.status), { timeout: 30_000 }).toEqual(["completed"]);
+    expect(saved()).toEqual({ read_notes: "write" });
+  } finally { await f.session.close(); }
+}, 120_000);

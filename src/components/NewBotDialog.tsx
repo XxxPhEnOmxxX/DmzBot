@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Plus, Trash2, X } from "lucide-react";
 import { api, BotEditorStore, useStore, type Bot, type InstanceInfo, type ModelSelection } from "@/state/store";
-import { sameFields, useStoreSelector } from "@/state/store-select";
 import { BotCreationDraft, EMPTY_BOT_DEFAULTS } from "@/lib/bot-creation-draft";
 import { createConfiguredBot, savedBotDefaults } from "@/lib/create-configured-bot";
 import { BOT_ROLES, roleProfilePatch } from "@/lib/bot-roles";
@@ -16,7 +15,7 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { announceNewBot, startingTemplate, type BotDefaultsAnswer } from "@/lib/new-bot";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { NewBotGroup } from "@/identity/BotGroups";
-import { orgErrorText, setBotUnit } from "@/lib/org-api";
+import { loadDefaults } from "@/lib/org-api";
 import type { Routine } from "@/lib/routines";
 import { IdentitySection } from "./bot-settings/IdentitySection";
 import { SoulSection } from "./bot-settings/SoulSection";
@@ -125,6 +124,12 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onKey); if (previous?.isConnected) previous.focus(); };
   }, [isTop]);
+  /** The group the bot will be made in: its defaults show in the draft, to be kept or changed before creating. */
+  const chooseGroup = async (unitId: string | null) => {
+    groupRef.current = unitId;
+    const result = unitId ? await loadDefaults(unitId) : null;
+    if (groupRef.current === unitId) draft.applyGroupDefaults(result?.ok ? result.data.effective : {});
+  };
   const save = async () => {
     if (!ready || savingRef.current || parent.state.botCreationPending) return;
     savingRef.current = true; setSaving(true); setError("");
@@ -132,9 +137,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
     try {
       if (defaultsMode) await api("/api/config", { method: "PATCH", body: JSON.stringify({ newBotDefaults: await savedBotDefaults(draft) }) });
       else {
-        const { bot, warnings, paused } = await createConfiguredBot(draft);
-        const placed = groupRef.current ? await setBotUnit(bot.id, groupRef.current) : null;
-        if (placed && !placed.ok) parent.dispatch({ type: "error", message: orgErrorText(placed.refusal) });
+        const { bot, warnings, paused } = await createConfiguredBot(draft, undefined, undefined, undefined, undefined, groupRef.current ?? undefined);
         announceNewBot(parent.dispatch, bot, warnings, { showThreads, source: canCustomize && draft.preset ? "preset" : canCustomize && draft.role ? "template" : "blank", role: canCustomize ? draft.role : undefined, paused });
         try { await onCreated?.(bot); }
         catch (cause) { parent.dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }); }
@@ -172,7 +175,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
           className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-40"><X size={18} className="pointer-events-none" /></button>
       </div>
         {ready && checkerModel !== undefined && <CheckerModelLine bot={bot} {...checkerModel} instances={parent.state.instances} />}
-        {!defaultsMode && <NewBotGroup name={bot.name.trim() || title} onChange={(unitId) => { groupRef.current = unitId; }} />}
+        {!defaultsMode && <NewBotGroup name={bot.name.trim() || title} onChange={chooseGroup} />}
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
         <nav aria-label={t("newBot.sections")} className="flex shrink-0 gap-1 overflow-x-auto border-b border-hairline/40 p-2 sm:w-40 sm:flex-col sm:border-b-0 sm:border-r">
           {sections.map(label => <button key={label} type="button" onClick={() => setActive(label)} aria-current={shownSection === label ? "page" : undefined}
@@ -212,41 +215,11 @@ export function CheckerModelLine({ bot, other, start, instances }: { bot: Bot; o
 
 function DraftSection({ active, draft, defaultsMode, canCustomize }: { active: Section; draft: BotCreationDraft; defaultsMode: boolean; canCustomize: boolean }) {
   const bot = draft.bot;
-  const { departmentMeta, sections, bots } = useStoreSelector(
-    (s) => ({ departmentMeta: s.departmentMeta, sections: s.sections, bots: s.bots }),
-    sameFields,
-  );
   const derived = useBotSettingsDerived(bot);
-  const initialOrgSoulRef = useRef<string>(bot.soul ?? "");
-  const inheritedSoulRef = useRef<string | null>(bot.soul?.trim() ? (bot.soul ?? "") : null);
   if (active === "Identity") return <div className="space-y-4">
     {canCustomize && <StartingRole draft={draft} defaultsMode={defaultsMode} />}
     <IdentitySection bot={bot} patch={derived.patch}
       namePlaceholder={defaultsMode ? t("newBot.randomName") : undefined} />
-    {canCustomize && <label className="block text-[13px] text-ink-secondary">{t("newBot.team")}
-      <Select size="lg" className="mt-1.5 w-full" value={bot.section ?? ""} onChange={event => {
-        const nextSection = event.target.value;
-        const deptDefaults = !defaultsMode && nextSection ? departmentMeta.defaults?.[nextSection] : undefined;
-        const currentSoul = bot.soul ?? "";
-        const canReplaceSoul = !currentSoul.trim() || (inheritedSoulRef.current !== null && currentSoul === inheritedSoulRef.current);
-        const nextSoul = canReplaceSoul ? (deptDefaults?.soul ?? initialOrgSoulRef.current) : undefined;
-        if (canReplaceSoul) inheritedSoulRef.current = nextSoul?.trim() ? nextSoul : null;
-        draft.patch({
-          section: nextSection,
-          ...(deptDefaults?.approvalMode ? { approvalMode: deptDefaults.approvalMode } : {}),
-          ...(deptDefaults?.modelSelection ? { modelSelection: deptDefaults.modelSelection } : {}),
-          ...(deptDefaults?.mcpServers ? { mcpServers: [...deptDefaults.mcpServers] } : {}),
-          ...(nextSoul !== undefined ? { soul: nextSoul } : {}),
-        });
-      }}>
-        <option value="">{t("team.noDepartment")}</option>{[...new Set([...(sections ?? []), ...bots.map(bot => bot.section ?? "")])].filter(Boolean).map(name => <option key={name}>{name}</option>)}
-      </Select>
-      {!defaultsMode && bot.section && departmentMeta.defaults?.[bot.section] && (
-        <span data-dept-defaults-note={bot.section} className="mt-1 block text-[12px] text-ink-secondary">
-          {t("team.defaults.appliedHint", { department: bot.section })}
-        </span>
-      )}
-    </label>}
   </div>;
   if (active === "Soul") return <SoulSection bot={bot} patch={derived.patch} />;
   if (active === "Skills") return <SkillsSection bot={bot} />;

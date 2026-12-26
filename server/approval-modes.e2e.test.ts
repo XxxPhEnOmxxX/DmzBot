@@ -116,9 +116,6 @@ describe("approval levels in server mode", () => {
     await until("the server", async () => {
       try { return (await fetch(url + "/api/health", { signal: AbortSignal.timeout(1_000) })).ok; } catch { return false; }
     });
-    // Keep the starter bot from taking part.
-    const starter = ((await ok("GET", "/api/bots")).bots as any[]).find((bot) => bot.chiefOfStaff);
-    if (starter) await ok("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false });
   }, 120_000);
 
   afterAll(async () => {
@@ -183,6 +180,12 @@ describe("approval levels in server mode", () => {
   }, 90_000);
 
   describe("a turn another bot sends", () => {
+    /** The sender's own conversation has a person's message: what no person asked follows a mandate and shows no card
+     * (ADR 0021), so these cases need one to ask. */
+    const asked = async (senderId: string, senderThread: string) => {
+      await ok("POST", `/api/bots/${senderId}/messages`, { threadId: senderThread, text: "Ask your colleague" });
+      await settled(senderId, senderThread);
+    };
     const peer = async (senderId: string, senderThread: string, targetId: string, message: string) => {
       const capability = await rawPost("/api/testing/internal-capability", { botId: senderId, threadId: senderThread }, { "x-dmzbot-test-capability": CAPABILITY_KEY });
       expect(capability.status, JSON.stringify(capability.body)).toBe(201);
@@ -194,6 +197,7 @@ describe("approval levels in server mode", () => {
     it("runs in the target's Full level, auto-approved, and never inherits the sender's Full when the target asks", async () => {
       const target = await newBot("Peer target", "agy", agyModel);
       const sender = await newBot("Peer sender", "claude", claudeModel);
+      await asked(sender.id, sender.threadId);
       await setMode(sender.id, sender.threadId, "full");
       // The target's selected conversation is unrelated to the turn it receives.
       const selected = (await ok("POST", `/api/bots/${target.id}/tasks`, { title: "Unrelated selected conversation" })).task.threadId as string;
@@ -235,6 +239,7 @@ describe("approval levels in server mode", () => {
       const moved = await api("PATCH", `/api/bots/${target.id}/tasks/${target.threadId}`, { approvalMode: "custom" });
       expect(moved.status, JSON.stringify(moved.body)).toBe(200);
       await ok("PATCH", `/api/bots/${target.id}`, { approvalMode: "custom" });
+      await asked(sender.id, sender.threadId);
       const workThread = await peer(sender.id, sender.threadId, target.id, "Delegated Custom uses the native Auto reviewer");
       expect(workThread).not.toBe(target.threadId);
       const card = await until("the native approval card", () => pendingCard(workThread));

@@ -13,11 +13,11 @@ import type { AppConfig } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
 import { MAX_MCP_SERVERS_TOTAL, mcpServerNameError } from "../mcp-registry.ts";
 import { journalMemoryWrite } from "../memory-journal.ts";
-import type { DepartmentBotDefaults } from "../../shared/departments.ts";
 import { mergeBotCreationDefaults } from "../department-defaults.ts";
 import { resolveBotCreationDefaults } from "../new-bot-defaults.ts";
 import { PRESET_UNAVAILABLE_MESSAGE, applyPresetToBot, presetOffered, type OrgInstallStatus, type PresetStore } from "../presets.ts";
-import { may, memberBotCreateViolation } from "../request-auth.ts";
+import type { UnitDefaults } from "../../shared/org.ts";
+import { may, memberBotCreateViolation, type RequestAuth } from "../request-auth.ts";
 import { permissionRefusal, trustRefusal } from "../identity/trust-fields.ts";
 import type { RoutineManager } from "../routines.ts";
 import { installOrgSkill, installSkill, parseSkillMd, setSkillEnabled } from "../skills.ts";
@@ -46,9 +46,16 @@ export interface BotCreateRouteDeps {
   /** Starts writing personal answers for a new bot's setup card; never awaited. */
   personaliseSetupCard?(bot: BotRecord): void;
   /** The Chief of Staff of a scope changed: these bots' flags did. */
-  chiefChanged?(changed: readonly BotRecord[]): void;
-  /** Optional per-department defaults inherited by newly created bots in that department. */
-  departmentDefaults?(section: string): DepartmentBotDefaults | undefined;
+  /** Making a bot straight into a group. */
+  units?: NewBotUnit;
+}
+
+export interface NewBotUnit {
+  /** Why this caller may not put a new bot in the group; null when they may. */
+  refusal(auth: RequestAuth, unitId: string): { status: number; body: object } | null;
+  startsWith(unitId: string): UnitDefaults;
+  /** The bot was made in the group: the structure and the trail learn it. */
+  placed(auth: RequestAuth, bot: { id: string; name: string }, unitId: string): void;
 }
 
 const OWN_ID = /^[\w-]{8,128}$/;
@@ -101,8 +108,15 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       if ("error" in kept) return json(res, kept.error.includes("already") ? 409 : 400, { error: kept.error });
       const { id: _id, threadId: _threadId, ...rest } = body;
       body = rest;
-      const requestedSection = typeof body.section === "string" ? body.section.trim() : "";
-      const effectiveDefaults = mergeBotCreationDefaults(cfg.newBotDefaults, requestedSection ? deps.departmentDefaults?.(requestedSection) : undefined);
+      const { unitId, ...unplaced } = body;
+      body = unplaced;
+      if (unitId !== undefined) {
+        if (typeof unitId !== "string" || !deps.units) return json(res, 400, { error: "unitId must name a group" });
+        const refused = deps.units.refusal(auth, unitId);
+        if (refused) return json(res, refused.status, refused.body);
+      }
+      const group = typeof unitId === "string" ? deps.units!.startsWith(unitId) : undefined;
+      const effectiveDefaults = mergeBotCreationDefaults(cfg.newBotDefaults, group);
       const template = resolveBotCreationDefaults(effectiveDefaults, body);
       const settings = template.profile;
       if (body.preset !== undefined && (typeof body.preset !== "string" || !/^[\w-]{1,64}$/.test(body.preset))) {
@@ -124,12 +138,6 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       }
       if (settings.mcpServers?.some(name => mcpServerNameError(name) !== null) || (settings.mcpServers?.length ?? 0) > MAX_MCP_SERVERS_TOTAL) {
         return json(res, 400, { error: "Invalid MCP server selection" });
-      }
-      if (settings.managedSections?.length) {
-        if (!settings.chiefOfStaff || settings.managedSections.some(name => name !== "" && !store.sections.includes(name))) {
-          return json(res, 400, userError("serverError.department.chiefOnlyExtra"));
-        }
-        if (body.acknowledgePeerScope !== true) return json(res, 400, userError("serverError.department.confirmExtra"));
       }
       const checkedCwd = validateBotCwd(settings.cwd ?? null);
       if (!checkedCwd.ok) return json(res, 400, { error: checkedCwd.error });
@@ -182,7 +190,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         mascotMaterial: kept.id || settings.mascotMaterial !== undefined ? undefined : NEW_BOT_FINISH,
         ...(creator ? { createdBy: creator } : {}),
         ...(audience ? { visibility: audience } : {}) }, { ...(kept.id ? { ...kept, seedMessages: false } : {}), settle: (made) => {
-        const { chiefOfStaff: _chief, managedSections: _managed, toolScope: _toolScope, ...ordinary } = settings;
+        const { toolScope: _toolScope, ...ordinary } = settings;
         store.patchBot(made.id, {
           // Store creation completed the workspace defaults (effort included): the rest of the template must not undo them.
           ...ordinary, name: made.name, section, modelSelection: made.modelSelection,
@@ -193,9 +201,12 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           browserProfile: ordinary.browserProfile || undefined,
           voiceNoteEveryReply: ordinary.voiceNoteEveryReply ?? undefined,
           autoApprove: ordinary.approvalMode === "auto",
+          // Only takes away, so it holds whether or not the saved defaults were asked for.
+          ...(group?.capabilityProfile ? { capabilityProfile: group.capabilityProfile } : {}),
+          ...(typeof unitId === "string" ? { unitId } : {}),
         } as Partial<BotRecord>);
       } });
-      const createdRoutines: Array<{ id: string; enabled: boolean }> = [];
+      const createdRoutines: Array<{ id: string; name: string; enabled: boolean }> = [];
       try {
         const presetSkills = new Set(preset?.preset.skills ?? []);
         const presetNotes = new Set(Object.keys(preset?.preset.seed?.memory ?? {}));
@@ -223,7 +234,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         }
         for (const routine of template.routines) {
           const created = routines!.create({ ...routine, botId: bot.id, enabled: false }, undefined, editorOf(auth));
-          createdRoutines.push({ id: created.id, enabled: routine.enabled !== false });
+          createdRoutines.push({ id: created.id, name: routine.name, enabled: routine.enabled !== false });
         }
       } catch (error) {
         for (const routine of createdRoutines) routines!.remove(routine.id);
@@ -232,21 +243,13 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       }
       // Creation is complete: activation errors must not invite a duplicate retry or delete a bot whose routine may have run.
       const warnings: string[] = [];
-      if (settings.chiefOfStaff) {
-        try {
-          store.patchBot(bot.id, { managedSections: settings.managedSections ?? [] });
-          deps.chiefChanged?.(store.setChiefOfStaff(bot.id) ?? []);
-        } catch {
-          warnings.push("Bot created; review its Chief of Staff setting before delegating work.");
-        }
-      }
-      for (const routine of createdRoutines) if (routine.enabled) {
-        try { routines!.update(routine.id, { enabled: true }, undefined, editorOf(auth)); }
-        catch { warnings.push(`Bot created; routine ${routine.id} could not be activated.`); }
-      }
+      // Nothing is turned on before someone chooses its mandate (ADR 0021): the screen asks and turns each one on.
+      const routinesToTurnOn = createdRoutines.filter((routine) => routine.enabled).map(({ id, name }) => ({ id, name }));
+      if (typeof unitId === "string") deps.units!.placed(auth, bot, unitId);
       deps.personaliseSetupCard?.(bot);
       return json(res, 201, {
         ...(warnings.length ? { warnings } : {}),
+        ...(routinesToTurnOn.length ? { routinesToTurnOn } : {}),
         bot: {
           ...wireBot(bot),
           messages: store.messagesFor(bot.threadId),

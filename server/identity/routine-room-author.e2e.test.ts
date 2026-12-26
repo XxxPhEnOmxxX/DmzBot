@@ -47,11 +47,12 @@ async function turn(marker: string, begin: () => Promise<unknown>) {
   return Object.assign(call, { threadId: env.DMZ_THREAD_ID as string | undefined });
 }
 
-const routineOf = (cookie: string, at: Place, marker: string, target: Json) => async () => {
+const routineOf = (cookie: string, at: Place, marker: string, target: Json, classes: string[] = []) => async () => {
   const { routine } = await send(cookie, "POST", "/api/routines", { name: marker, prompt: marker, botId: at.bot, enabled: true, schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 }, ...target });
+  if (classes.length) await send(cookie, "PUT", `/api/automations/${routine.id}/mandate`, { classes, native: "refused", outside: "refuse" });
   await send(cookie, "POST", `/api/routines/${routine.id}/run`);
 };
-const goalRoutine = (cookie: string, at: Place, marker: string) => routineOf(cookie, at, marker, { target: "room-goal", groupId: at.room });
+const goalRoutine = (cookie: string, at: Place, marker: string, classes?: string[]) => routineOf(cookie, at, marker, { target: "room-goal", groupId: at.room }, classes);
 const goalAsked = (cookie: string, at: Place, marker: string) => () => send(cookie, "POST", `/api/groups/${at.room}/messages`, { text: marker, mode: "goal", threadId: at.threadId, sendId: randomUUID() });
 
 describe("a routine with a room goal", () => {
@@ -69,7 +70,7 @@ describe("a routine with a room goal", () => {
   }, 120_000);
 
   it("saves in the room's memory when its author manages bots", async () => {
-    const call = await turn("OWNER-GOAL", goalRoutine(owner, await place(), "OWNER-GOAL"));
+    const call = await turn("OWNER-GOAL", goalRoutine(owner, await place(), "OWNER-GOAL", ["write"]));
     const saved = await call("memory", { action: "append", text: "The Harbor term" });
     expect(saved.status, JSON.stringify(saved.said)).toBe(200);
   }, 120_000);
@@ -96,31 +97,27 @@ describe("a routine with a room goal", () => {
     expect((await call("create-room", {})).status, "the turn is over").toBe(401);
   }, 120_000);
 
-  it("adds an MCP server on the terms the same author's routine on the bot has: at once at Full access, else after a card", async () => {
-    const author = server.cookieFor(["routines.create", "connectors.manage"]);
+  it("adds an MCP server on the terms the same author's routine on the bot has: at once with the mandate, at Full access and at Ask, with no card; without it, refused", async () => {
+    const author = server.cookieFor(["routines.create", "connectors.manage", "bots.trust"]); // bots.trust gives the mandate
     for (const approvalMode of ["full", "ask"]) {
+      const bare = await place(owner, { approvalMode }), without = await turn(`NONE-${approvalMode}`, routineOf(author, bare, `NONE-${approvalMode}`, {}, []));
+      const refused = await without("mcp-servers", { action: "add", name: `none-${approvalMode}`, url: "http://127.0.0.1:9/mcp" });
+      expect(refused.status, JSON.stringify(refused.said)).toBe(409);
       const said: string[] = [];
       for (const target of ["bot", "room"]) {
         const at = await place(owner, { approvalMode }), marker = `MCP-${approvalMode}-${target}`, name = marker.toLowerCase();
-        const call = await turn(marker, target === "room" ? goalRoutine(author, at, marker) : routineOf(author, at, marker, {}));
+        const call = await turn(marker, target === "room" ? goalRoutine(author, at, marker, ["write"]) : routineOf(author, at, marker, {}, ["write"]));
         const added = await call("mcp-servers", { action: "add", name, url: "http://127.0.0.1:9/mcp" });
         expect(added.status, `${marker}: ${JSON.stringify(added.said)}`).toBe(201);
         // The other bots it names are the ones these tests made so far.
         said.push(JSON.stringify(added.said).replaceAll(name, "NAME").replace(/other bots too: .*?\. /, "other bots too. "));
         if (target !== "room") continue;
-        // Each run works in a conversation of its own in the room.
-        const threadId = call.threadId!;
-        const { messages } = await send(owner, "GET", `/api/threads/${threadId}/messages`);
-        const cards = (messages as Json[]).filter((line) => line.card?.requestId && !line.card.answered);
-        expect(cards.length, JSON.stringify(cards)).toBe(approvalMode === "ask" ? 1 : 0);
-        if (!cards.length) continue;
-        // Who answers is as it was: the bot's owner, never the author for being the author.
-        const answer = (cookie: string) => server.answer("POST", `/api/threads/${threadId}/respond`, cookie, {}, { requestId: cards[0]!.card.requestId, behavior: "allow" });
-        expect((await answer(author)).status).toBe(403);
-        expect((await answer(owner)).status).toBeLessThan(300);
+        // Each run works in a conversation of its own in the room. The mandate allowed it, so no card (Q879).
+        const { messages } = await send(owner, "GET", `/api/threads/${call.threadId}/messages`);
+        expect((messages as Json[]).filter((line) => line.card?.requestId), `${marker}`).toEqual([]);
       }
       expect(said[1], approvalMode).toBe(said[0]);
-      expect(said[0]!.includes("switched off"), said[0]).toBe(approvalMode === "ask");
+      expect(said[0], approvalMode).not.toContain("switched off");
     }
   }, 240_000);
 });

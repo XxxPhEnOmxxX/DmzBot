@@ -123,7 +123,7 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("only lets a section's Chief of Staff change another bot's profile, which applies at Ask with an Undo", async () => {
+  it("only lets a group's coordinator change another bot's profile, which applies at Ask with an Undo", async () => {
     const a = (await api("POST", "/api/bots", { name: "Ari" })).body.bot;
     const b = (await api("POST", "/api/bots", { name: "Bo" })).body.bot;
     try {
@@ -150,7 +150,11 @@ describe("harness HTTP API", () => {
       expect(refused.status).toBe(403);
       expect(await botTitle(b.id)).toBe("");
 
-      expect((await api("PATCH", `/api/bots/${a.id}`, { chiefOfStaff: true })).status).toBe(200);
+      const unit = (await api("POST", "/api/org/units", { name: "Scouting" })).body.unit.id as string;
+      const me = (await api("GET", "/api/identity/me")).body.person.id as string;
+      expect((await api("PUT", `/api/org/units/${unit}/people/${me}`, { role: "responsible" })).status).toBe(200);
+      for (const id of [a.id, b.id]) expect((await api("PUT", `/api/bots/${id}/unit`, { unitId: unit })).status).toBe(200);
+      expect((await api("PUT", `/api/org/units/${unit}/coordinator`, { botId: a.id })).status).toBe(200);
       const propose = () => serverFetch(`/api/internal/profile-requests`, {
         method: "POST",
         headers: internalHeaders,
@@ -166,7 +170,7 @@ describe("harness HTTP API", () => {
       expect((await api("POST", `/api/threads/${a.threadId}/undo`, { requestId: applied.requestId })).body).toMatchObject({ ok: true, undone: true });
       expect(await botTitle(b.id)).toBe("");
 
-      expect((await api("PATCH", `/api/bots/${a.id}`, { chiefOfStaff: false })).status).toBe(200);
+      expect((await api("PUT", `/api/org/units/${unit}/coordinator`, { botId: null })).status).toBe(200);
       expect((await propose()).status).toBe(403);
       expect(await botTitle(b.id)).toBe("");
     } finally {

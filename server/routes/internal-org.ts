@@ -15,7 +15,7 @@ export interface OrgTurn {
   owner: string | null;
   /** Started by a routine, webhook or channel: no person reads or answers. */
   unattended: boolean;
-  /** A Chief's catalog carries the groups itself (internal-chief-team.ts). */
+  /** The catalog of a Chief, or of a group's coordinator, carries the groups itself (internal-chief-team.ts). */
   chief: boolean;
   from?: { botId: string; name: string; color: string };
 }
@@ -51,8 +51,8 @@ export function orgCatalog(org: OrgHost, person: string, bots: readonly { id: st
 }
 
 export function createInternalOrgRoutes({ org, requests, turn, deny, changed, decided, readBody, bots }: InternalOrgDeps): RouteHandler {
-  /** One group's current text, for a bot about to propose another (Q788). The bot's owner bounds it too (ADR 0012). */
-  function readContext(now: OrgTurn, reference: string, res: RouteContext["res"], json: RouteContext["json"]) {
+  /** One group's current text or defaults, for a bot about to propose others (Q788). The bot's owner bounds it too (ADR 0012). */
+  function readGroup(now: OrgTurn, reference: string, res: RouteContext["res"], json: RouteContext["json"], read: (person: string, unitId: string) => object) {
     if (!now.actor || now.unattended) {
       deny(now);
       return json(res, 403, { error: NO_PERSON });
@@ -61,8 +61,8 @@ export function createInternalOrgRoutes({ org, requests, turn, deny, changed, de
     const unit = org.units().find((one) => one.id === reference) ?? (named.length === 1 ? named[0] : undefined);
     if (!unit) return json(res, 404, { error: "There is no such group, or more than one has that name: use its id." });
     try {
-      if (now.owner && now.owner !== now.actor) org.context(now.owner, unit.id);
-      return json(res, 200, { group: { id: unit.id, name: unit.name }, context: org.context(now.actor, unit.id).text });
+      if (now.owner && now.owner !== now.actor) read(now.owner, unit.id);
+      return json(res, 200, { group: { id: unit.id, name: unit.name }, ...read(now.actor, unit.id) });
     } catch (error) {
       if (!(error instanceof OrgError)) throw error;
       return json(res, error.code === "denied" ? 403 : 404, { error: error.message });
@@ -71,9 +71,10 @@ export function createInternalOrgRoutes({ org, requests, turn, deny, changed, de
 
   return async ({ res, path, method, json, url }: RouteContext) => {
     if (method === "GET" && path === "/api/internal/team-setup-catalog") {
-      const about = url.searchParams.get("context_of");
+      const about = url.searchParams.get("context_of"), starts = url.searchParams.get("defaults_of");
       const now = turn();
-      if (about !== null) return void readContext(now, about, res, json);
+      if (about !== null) return void readGroup(now, about, res, json, (person, id) => ({ context: org.context(person, id).text }));
+      if (starts !== null) return void readGroup(now, starts, res, json, (person, id) => ({ defaults: org.defaults(person, id).own }));
       if (now.chief) return PASS;
       return now.actor && org.managesAny(now.actor) ? void json(res, 200, { groups: orgCatalog(org, now.actor, bots()) }) : void json(res, 403, { error: NOT_MANAGER });
     }

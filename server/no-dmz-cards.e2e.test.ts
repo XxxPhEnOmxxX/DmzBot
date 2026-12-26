@@ -87,11 +87,16 @@ it("creates new bots at Full access by default, and keeps the narrower level a p
 });
 
 describe.each([["Full", "full"], ["Auto", "auto"]] as const)("a bot at %s", (prefix, level) => {
-  // Each level promotes its own Chief; a bot's capability acts for whoever wrote in
+  // Each level has its own group and coordinator; a bot's capability acts for whoever wrote in
   // the conversation, so the owner asks it for the work first.
+  let group = "";
   beforeAll(async () => {
     const chief = await bot(`${prefix} Chief`);
-    expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true })).status).toBe(200);
+    const unit = group = (await api("POST", "/api/org/units", { name: `${prefix} group` })).body.unit.id as string;
+    const me = (await api("GET", "/api/identity/me")).body.person.id as string;
+    expect((await api("PUT", `/api/org/units/${unit}/people/${me}`, { role: "responsible" })).status).toBe(200);
+    for (const id of [chief.id, (await bot(`${prefix} Mate`)).id]) expect((await api("PUT", `/api/bots/${id}/unit`, { unitId: unit })).status).toBe(200);
+    expect((await api("PUT", `/api/org/units/${unit}/coordinator`, { botId: chief.id })).status).toBe(200);
     expect((await api("POST", `/api/bots/${chief.id}/messages`, { text: "Set things up.", threadId: chief.threadId })).status).toBe(202);
     await vi.waitFor(async () => { if ((await bot(`${prefix} Chief`)).busy) throw new Error("the Chief is still working"); }, { timeout: 20_000, interval: 100 });
   }, 60_000);
@@ -173,8 +178,8 @@ describe.each([["Full", "full"], ["Auto", "auto"]] as const)("a bot at %s", (pre
       kind: "term", name: `${prefix} OKR`, detail: "The quarter's three goals." }, token);
     expect(saved.status, JSON.stringify(saved.body)).toBe(201);
     expect(saved.body.state).toBe("applied");
-    const section = encodeURIComponent(`${prefix} team`);
-    const terms = async () => ((await api("GET", `/api/team-memory?section=${section}`)).body.entries as any[]).filter((entry) => entry.status === "accepted").map((entry) => entry.name);
+    // The fact lands in the memory of the group its bots are in.
+    const terms = async () => ((await api("GET", `/api/team-memory?unit=${group}`)).body.entries as any[]).filter((entry) => entry.status === "accepted").map((entry) => entry.name);
     expect(await terms()).toContain(`${prefix} OKR`);
     await notice(threadId, saved.body.requestId);
     await decided(saved.body.requestId, level);

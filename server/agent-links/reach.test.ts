@@ -5,7 +5,8 @@ import type { AgentLink, LinkPolicy } from "../../shared/agent-link.ts";
 import type { BotAccessLevel } from "../../shared/bot-access.ts";
 import { createPersonalReach, type PersonalReach } from "../host/personal-reach.ts";
 import { createRoomAccess } from "../host/room-access.ts";
-import { resolveTeammate, setDepartmentWall, type RosterMember } from "../peer-roster.ts";
+import { resolveTeammate, setUnitWall, type RosterMember } from "../peer-roster.ts";
+import { createUnitWall } from "../unit-wall.ts";
 import { factsOf, linkRecord, world } from "./fixtures.ts";
 import { createReach } from "./reach.ts";
 
@@ -26,18 +27,15 @@ const LEVELS: Record<string, BotAccessLevel> = { sales: "chat", stock: "chat", a
 const PRIVATE: Record<string, string | null> = { mine: keyOfPerson("mira"), bens: keyOfPerson("ben"), anas: keyOfPerson("ana"), shared: null };
 const THREADS = Object.keys(PRIVATE);
 
-interface Turn { behind?: boolean; acting?: string | null; links?: AgentLink[]; policy?: LinkPolicy; bridge?: boolean }
+interface Turn { behind?: boolean; acting?: string | null; links?: AgentLink[]; policy?: LinkPolicy; mayAsk?: string[] }
 
-const personal = ({ behind = true, acting = keyOfPerson("mira"), bridge = true }: Turn = {}) => createPersonalReach({
+const personal = ({ behind = true, acting = keyOfPerson("mira") }: Turn = {}) => createPersonalReach({
   privateTo: (threadId) => PRIVATE[threadId] ?? null,
   personKey: key,
   level: (bot) => LEVELS[bot.id] ?? "none",
   personBehind: () => behind,
   actingFor: () => acting,
   routineBehind: () => false,
-  // The bridge between departments, which the admin turns on (shared/departments.ts).
-  crossDepartment: (from, to) => bridge && !from.defaultBot && !to.defaultBot && Boolean(from.section && to.section) && from.section !== to.section,
-  nobody: "nobody",
 });
 
 const facts = () => {
@@ -56,10 +54,11 @@ const door = (turn: Turn = {}) => createReach(personal(turn), {
   privateTo: (threadId) => PRIVATE[threadId] ?? null,
   personBehind: () => turn.behind ?? true,
   linkIdOf: (threadId) => (threadId.startsWith("link-") ? threadId.slice("link-".length) : null),
+  mayAsk: (_botId, _threadId, target) => turn.mayAsk?.includes(target.id) === true,
   now: () => 100,
 });
 
-afterEach(() => setDepartmentWall(null));
+afterEach(() => { setUnitWall(null); });
 
 const thrown = (run: () => void) => { try { run(); return null; } catch (error) { return (error as Error).message; } };
 /** Everything the server asks about a hand-off, for every pair of bots in every conversation. */
@@ -71,13 +70,10 @@ const answers = (reach: Door) => bots.flatMap((from) => THREADS.flatMap((threadI
     reach.hides(from, to, threadId),
     reach.reaches(from, to, threadId),
     reach.listed(from, to, threadId),
-    reach.crossDepartment(from, to),
-    reach.bridgeOnly(from, to),
     reach.handOnProblem(from, to, threadId, "turn"),
     reach.refusal(from, to, threadId),
     reach.carries(from, to, threadId, { threadId }),
     reach.carries(from, to, threadId, { id: "as_1", threadId, origin: { kind: "user", request: "x" } }),
-    reach.opener(from, to, "usual"),
     thrown(() => reach.checkHandOn(from, to, threadId, PRIVATE[threadId] ?? "usual")),
   ]),
 ]));
@@ -101,9 +97,9 @@ describe("with no link that applies, the door answers exactly as before", () => 
     expect(answers(door(turn))).toEqual(answers(personal(turn)));
   });
 
-  it("including with departments walled off and the bridge off", () => {
-    setDepartmentWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", ruleRefusal: () => null, reach: () => "closed" });
-    expect(answers(door({ bridge: false }))).toEqual(answers(personal({ bridge: false })));
+  it("including with groups walled off", () => {
+    setUnitWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", overview: () => undefined, line: () => "" });
+    expect(answers(door())).toEqual(answers(personal()));
   });
 });
 
@@ -181,11 +177,6 @@ describe("an active link between shared bots", () => {
     expect(toStock.byLink(sales, stock, "shared")).toBe(false);
     expect(toStock.handOnProblem(sales, stock, "shared", "turn")).toBeUndefined();
   });
-
-  it("does not pass over the team's own rules", () => {
-    setDepartmentWall({ allows: () => true, refusal: () => null, ruleRefusal: () => "rules", reach: () => "open" });
-    expect(linked().listed(sales, payroll, "shared")).toBe(false);
-  });
 });
 
 describe("the door in a room", () => {
@@ -203,10 +194,10 @@ describe("the door in a room", () => {
   it("lets a link through, apart or walled", () => {
     const link1 = link({ from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "payroll" }, grantedBy: "gina" });
     expect(problem(door({ links: [link1] }), payroll)).toBeUndefined();
-    setDepartmentWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", ruleRefusal: () => null, reach: () => "closed" });
+    setUnitWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", overview: () => undefined, line: () => "" });
     const link2 = link({ from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "stock" }, grantedBy: "gina" });
-    expect(problem(door({ links: [], bridge: false }), stock)).toBe("walled");
-    expect(problem(door({ links: [link2], bridge: false }), stock)).toBeUndefined();
+    expect(problem(door({ links: [] }), stock)).toBe("walled");
+    expect(problem(door({ links: [link2] }), stock)).toBeUndefined();
   });
 });
 
@@ -254,5 +245,118 @@ describe("a link from a group's people", () => {
   it("does not stand for a group's bots, whatever the group", () => {
     const botsOfSales = linkRecord({ id: "g2", from: { kind: "group", id: "sales", scope: "bots-all" }, to: { kind: "bot", id: "payroll" }, grantedBy: "gina" });
     expect(grouped({ mira: ["sales"] }, [botsOfSales]).byLink(mira, payroll, "mine")).toBe(false);
+  });
+});
+
+describe("a link between two groups' bots", () => {
+  // North: Lead coordinates, Clerk does not, Deep sits in a group under it. Money: Boss coordinates, Vault does not.
+  const restricted = { people: [EMAIL.ben!] };
+  const lead: RosterMember = { id: "lead", name: "Lead", unitId: "north" };
+  const clerk: RosterMember = { id: "clerk", name: "Clerk", unitId: "north" };
+  const deep: RosterMember = { id: "deep", name: "Deep", unitId: "north-deep" };
+  const boss: RosterMember = { id: "boss", name: "Boss", unitId: "money", visibility: restricted };
+  const vault: RosterMember = { id: "vault", name: "Vault", unitId: "money", visibility: restricted };
+  const members = [lead, clerk, deep, boss, vault];
+  const between = (scope: "bots-coordinator" | "bots-all", over: Partial<AgentLink> = {}) => linkRecord({
+    id: "gg", from: { kind: "group", id: "north", scope }, to: { kind: "group", id: "money", scope }, requestedBy: "gina", grantedBy: "gina", ...over,
+  });
+  const at = () => {
+    const known = world();
+    known.bots = new Set(members.map((bot) => bot.id));
+    known.leads = new Map([["north", "sam"], ["money", "gina"]]);
+    known.coordinated = new Set(["north", "money"]);
+    known.botGroups = new Map(members.map((bot) => [bot.id, bot.unitId!]));
+    known.coordinators = new Map([["north", "lead"], ["money", "boss"]]);
+    return known;
+  };
+  const opened = (links: AgentLink[], known = at(), policy: LinkPolicy = "owners") => createReach(personal(), {
+    links: () => links, policy: () => policy, facts: factsOf(known), keyOfPerson,
+    privateTo: (threadId) => PRIVATE[threadId] ?? null, personBehind: () => true,
+    linkIdOf: (threadId) => (threadId.startsWith("link-") ? threadId.slice("link-".length) : null), now: () => 100,
+  });
+
+  it("lets only the coordinator ask the other group's coordinator", () => {
+    const reach = opened([between("bots-coordinator")]);
+    expect(reach.byLink(lead, boss, "shared")).toBe(true);
+    expect(reach.byLink(clerk, boss, "shared")).toBe(false);
+    expect(reach.byLink(lead, vault, "shared")).toBe(false);
+    expect(reach.byLink(deep, boss, "shared")).toBe(false);
+    expect(reach.listed(boss, lead, "shared")).toBe(false); // one way
+  });
+
+  it("lets every bot of each group when the link says all, and none from a group under it", () => {
+    const reach = opened([between("bots-all")]);
+    expect(reach.byLink(clerk, vault, "shared")).toBe(true);
+    expect(reach.byLink(lead, boss, "shared")).toBe(true);
+    expect(reach.byLink(deep, boss, "shared")).toBe(false);
+    expect(reach.byLink(mira, boss, "mine")).toBe(false);
+  });
+
+  it("follows the coordinator and the bot's group as they are now", () => {
+    const known = at();
+    const links = [between("bots-coordinator")];
+    known.coordinators.set("north", "clerk");
+    expect(opened(links, known).byLink(lead, boss, "shared")).toBe(false);
+    expect(opened(links, known).byLink(clerk, boss, "shared")).toBe(true);
+    known.coordinators.delete("north");
+    known.coordinated.delete("north");
+    expect(opened(links, known).byLink(clerk, boss, "shared")).toBe(false);
+    const moved = at();
+    moved.botGroups.set("vault", "north");
+    expect(opened([between("bots-all")], moved).byLink(clerk, vault, "shared")).toBe(false);
+  });
+
+  it("passes over groups kept apart, and stops at the installation's nobody", () => {
+    const known = at();
+    const units = new Map([["north", { parentId: null }], ["money", { parentId: null }]]);
+    setUnitWall(createUnitWall({ reach: () => "closed", units: () => units, coordinators: () => known.coordinators }));
+    const open = { ...boss, visibility: undefined };
+    expect(opened([], known).listed(lead, open, "shared")).toBe(false);
+    expect(opened([between("bots-coordinator")], known).byLink(lead, open, "shared")).toBe(true);
+    expect(opened([between("bots-coordinator")], known).refusal(lead, open, "shared")).toBeNull();
+    expect(opened([between("bots-coordinator")], known, "nobody").listed(lead, open, "shared")).toBe(false);
+  });
+
+  it("gives nothing back once undone or once who asked stopped coordinating", () => {
+    const placed = { id: "n1", threadId: "link-gg" };
+    expect(opened([between("bots-coordinator")]).linkProblem(lead, boss, "shared", placed)).toBeNull();
+    expect(opened([between("bots-coordinator", { state: "ended", endedAt: 5 })]).linkProblem(lead, boss, "shared", placed)).toMatch(/no longer allows/);
+    const known = at();
+    known.coordinators.set("north", "clerk");
+    expect(opened([between("bots-coordinator")], known).linkProblem(lead, boss, "shared", placed)).toMatch(/no longer allows/);
+  });
+});
+
+describe("an automation asks through a link only when its mandate names the other agent (2026-12-13-14 L8)", () => {
+  const toPayroll = link({ id: "s", from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "payroll" }, grantedBy: "gina" });
+  const alone = (turn: Turn = {}) => door({ behind: false, acting: null, links: [toPayroll], ...turn });
+
+  it("goes through the link when both hold", () => {
+    const reach = alone({ mayAsk: ["payroll"] });
+    expect(reach.reaches(sales, payroll, "shared")).toBe(true);
+    expect(reach.linkFor(sales, payroll, "shared", "work")?.id).toBe("s");
+  });
+
+  it.each<[string, Turn]>([["the mandate does not name it", { mayAsk: ["stock"] }], ["there is no link", { mayAsk: ["payroll"], links: [] }]])("does not when %s", (_name, turn) => {
+    const reach = alone(turn);
+    expect(reach.reaches(sales, payroll, "shared")).toBe(false);
+    expect(reach.linkFor(sales, payroll, "shared", "work")).toBeNull();
+  });
+
+  it("says whether a link exists, whoever asks, so the refusal names what is missing", () => {
+    expect(alone().linkTo(sales, payroll, "shared")?.id).toBe("s");
+    expect(alone({ links: [] }).linkTo(sales, payroll, "shared")).toBeNull();
+  });
+
+  it("lists whom a bot could name: only the agents a link alone reaches", () => {
+    expect(alone().linkable(sales, bots).map((bot) => bot.id)).toEqual(["payroll"]);
+    expect(alone({ links: [] }).linkable(sales, bots)).toEqual([]);
+  });
+
+  it("never passes on from a conversation that answers a link", () => {
+    const onward = link({ id: "n", from: { kind: "bot", id: "payroll" }, to: { kind: "bot", id: "stock" }, grantedBy: "gina" });
+    const reach = alone({ links: [toPayroll, onward], mayAsk: ["stock"] });
+    expect(reach.linkFor(payroll, stock, "shared", "work")?.id).toBe("n");
+    expect(reach.linkFor(payroll, stock, "link-s", "work")).toBeNull();
   });
 });

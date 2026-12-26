@@ -1,4 +1,5 @@
 // The MCP servers a pi turn mounts, each gated by the turn's tool scope like every other engine's.
+import { behindDoor } from "../mcp-door-wrap.ts";
 import { canUseMcpServer, parseToolScope } from "../../shared/tool-scope.ts";
 import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
 import type { SendTurnInput } from "../contracts.ts";
@@ -65,9 +66,12 @@ export function buildMcpServers(turn: SendTurnInput): Record<string, unknown> | 
     const stdio = gated ?? mcpStdioServer(server, { nodeEnv: NODE_ENV_FLAG, ...(directory ? { directory: { name } } : {}) });
     if (!stdio) throw new Error("Pi MCP server configuration is invalid");
     const original = server as { scope?: string };
+    // Security: the person's own server is called through a process of ours, which asks the door first.
+    const door = turn.integrations?.mcpDoor;
+    const mount = door && Object.hasOwn(turn.integrations?.custom ?? {}, name) ? behindDoor(name, stdio, door, { threadId: turn.threadId, nodeEnv: NODE_ENV_FLAG }) : stdio;
     // A turn can't run without the agents server: give it the start time every other engine gives it. No other server
     // carries a start time of its own, so a custom server's config can't set one.
-    servers[name] = { ...stdio, ...(original.scope ? { scope: original.scope } : {}), ...(name === "agents" ? { startupMs: agentsStartupMs() } : {}), ...(directory ? { directory: true } : {}) };
+    servers[name] = { ...mount, ...(original.scope ? { scope: original.scope } : {}), ...(name === "agents" ? { startupMs: agentsStartupMs() } : {}), ...(directory ? { directory: true } : {}) };
   }
   return Object.keys(servers).length ? servers : null;
 }

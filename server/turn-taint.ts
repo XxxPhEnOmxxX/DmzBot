@@ -11,7 +11,7 @@ import { writeFileAtomic } from "./atomic.ts";
 import { eventOrigin, type WorkOrigin } from "./peer-provenance.ts";
 
 /** `link`: text that arrived through a link between agents (ADR 0023). `unknown`: the mark could not be read. */
-const KINDS = ["connector", "mcp", "email", "browser", "data", "web-search", "attachment", "event", "link", "unknown"] as const;
+const KINDS = ["connector", "mcp", "email", "browser", "data", "web-search", "attachment", "event", "script", "link", "unknown"] as const;
 const sourceSchema = z.object({ kind: z.enum(KINDS), name: z.string().optional() });
 export type OutsideSource = z.infer<typeof sourceSchema>;
 
@@ -49,7 +49,7 @@ export interface StoreNews {
 
 const same = (a: OutsideSource, b: OutsideSource): boolean => a.kind === b.kind && a.name === b.name;
 
-export function createTurnTaint({ file }: { file: string }) {
+export function createTurnTaint({ file, onRead }: { file: string; /** Each read, repeats included (host/work-events.ts). */ onRead?(threadId: string, source: OutsideSource): void }) {
   const threads = new Map<string, OutsideSource[]>();
   let fresh: Set<string> | undefined;
   try {
@@ -80,6 +80,12 @@ export function createTurnTaint({ file }: { file: string }) {
     save();
   };
 
+  /** A read as it happens: marked, then told. Telling never touches the mark. */
+  const read = (threadId: string, source: OutsideSource): void => {
+    add(threadId, [source]);
+    try { onRead?.(threadId, source); } catch (error) { console.error("turn taint: could not tell of a read", error); }
+  };
+
   const freshStart = (threadId: string): void => {
     const had = threads.delete(threadId);
     const cleared = fresh !== undefined && !fresh.has(threadId);
@@ -93,21 +99,31 @@ export function createTurnTaint({ file }: { file: string }) {
   };
   /** The conversation was deleted. */
   const forget = (threadId: string): void => {
+    guarded.delete(threadId); pending.delete(threadId);
     if (threads.delete(threadId)) save();
   };
 
+  // Servers whose calls the door judges before they run (F4c2): marked there, so a mark made as the call starts would
+  // hold the very call that first reads. Their end marks too, should the door not have run.
+  const guarded = new Map<string, ReadonlySet<string>>();
+  const pending = new Map<string, Map<string, OutsideSource>>();
+
   return {
     inherit,
-    markRead: (threadId: string, source: OutsideSource): void => add(threadId, [source]),
-    /** A turn mounts MCP servers of the person's own. An engine that doesn't say which server a call ran on can't mark at
-     * the call, so mounting marks. */
-    mcpMounted(threadId: string, servers: readonly string[], engineNamesCalls: boolean | undefined): void {
-      if (engineNamesCalls) return;
+    markRead: read,
+    /** A turn mounts MCP servers of the person's own. Behind the door (`behindDoor`) each call, resource and request of
+     * the server marks there. With no door, an engine that doesn't say which server a call ran on can't mark at the
+     * call, so mounting marks. */
+    mcpMounted(threadId: string, servers: readonly string[], engineNamesCalls: boolean | undefined, behindDoor?: boolean): void {
+      if (behindDoor) guarded.set(threadId, new Set(servers)); else guarded.delete(threadId);
+      if (engineNamesCalls || behindDoor) return;
       for (const name of servers) add(threadId, [{ kind: "mcp", name }]);
     },
-    /** An outside event's run is itself outside content: a webhook, an app event, a channel, an outside agent. */
-    turnStarted(threadId: string, origin: WorkOrigin | undefined): void {
-      if (eventOrigin(origin)) add(threadId, [{ kind: "event" }]);
+    /** An outside event's run is itself outside content: a webhook, an app event, a channel, an outside agent.
+     * `born` is what the conversation's run had read before the turn (host/outside-lineage.ts). */
+    turnStarted(threadId: string, origin: WorkOrigin | undefined, born?: OutsideSource | null): void {
+      const source = born ?? (eventOrigin(origin) ? { kind: "event" as const } : null);
+      if (source) read(threadId, source);
     },
     /** What the conversation store records: files that came in, a note posted from another conversation, Start fresh and
      * a conversation deleted. Subscribed to the store, so every door that writes there is covered. */
@@ -120,10 +136,26 @@ export function createTurnTaint({ file }: { file: string }) {
       // A voice note is the person speaking.
       if (message.role === "user" && (FILE_TAG.test(message.text ?? "") || message.attachments?.some((file) => file.kind !== "audio"))) add(threadId, [{ kind: "attachment" }]);
     },
-    observe(event: { type: string; threadId: string; itemType?: string; title?: string; mcpServer?: string }): void {
+    observe(event: { type: string; threadId: string; itemType?: string; itemId?: string; title?: string; mcpServer?: string }): void {
+      const waiting = pending.get(event.threadId);
+      if (event.type === "turn.completed") {
+        pending.delete(event.threadId);
+        for (const source of waiting?.values() ?? []) read(event.threadId, source);
+        return;
+      }
+      if (event.type === "item.completed") {
+        const source = event.itemId === undefined ? undefined : waiting?.get(event.itemId);
+        if (source) { waiting!.delete(event.itemId!); read(event.threadId, source); }
+        return;
+      }
       if (event.type !== "item.started") return;
       const source = sourceOfToolStart({ itemType: event.itemType ?? "", title: event.title, mcpServer: event.mcpServer });
-      if (source) add(event.threadId, [source]);
+      if (!source) return;
+      if (source.kind === "mcp" && event.itemId !== undefined && guarded.get(event.threadId)?.has(source.name ?? "")) {
+        pending.set(event.threadId, (waiting ?? new Map()).set(event.itemId, source));
+        return;
+      }
+      read(event.threadId, source);
     },
     freshStart,
     forget,

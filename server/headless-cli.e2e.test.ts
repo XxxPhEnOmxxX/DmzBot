@@ -111,8 +111,9 @@ rooms:
 
     const applied = await team(["apply", teamFile]);
     expect(applied.code, applied.stderr).toBe(0);
-    expect(applied.stdout).toContain('bot "Room Lead": create (Chief of Launch Room');
-    expect(applied.stdout).toContain('room "Debrief": create (3 members, team Launch Room)');
+    expect(applied.stdout).toContain('bot "Room Lead": create (coordinator of Launch Room');
+    expect(applied.stdout).toContain('room "Debrief": create (3 members)');
+    expect(applied.stdout).toContain('group "Launch Room": create');
     expect(applied.stdout).toContain("Applied: 5 created, 0 changed, 0 deleted.");
     const again = await team(["apply", teamFile, "--json"]);
     expect(again.code, again.stderr).toBe(0);
@@ -122,11 +123,21 @@ rooms:
     const bots = await botsNow();
     const byName = (name: string) => bots.find((bot) => bot.name === name);
     [lead, priya, marcus] = ["Room Lead", "Priya", "Marcus"].map(byName);
-    expect(lead).toMatchObject({ section: "Launch Room", chiefOfStaff: true, modelSelection: { instanceId: "claude", model } });
-    expect([priya, marcus].every((bot) => bot.section === "Launch Room")).toBe(true);
+    expect(lead).toMatchObject({ modelSelection: { instanceId: "claude", model } });
+    expect([lead, priya, marcus].map((bot) => bot.section || null)).toEqual([null, null, null]);
     const room = json(await cli(["channels", "--json"])).channels.find((channel: any) => channel.name === "Debrief");
-    expect(room).toMatchObject({ section: "Launch Room", bulletin: "Talk over what each visitor saw.", defaultResponder: { kind: "member", botId: lead.id } });
+    expect(room).toMatchObject({ bulletin: "Talk over what each visitor saw.", defaultResponder: { kind: "member", botId: lead.id } });
     expect(new Set(room.memberIds)).toEqual(new Set([lead.id, priya.id, marcus.id]));
+
+    // A script token may not move a bot into a group, so nothing is made.
+    const grouped = await cli(["new-bot", "Nadia", "--team", "Launch Room"]);
+    expect(grouped.code, grouped.stderr).toBe(2);
+    expect(grouped.stderr).toContain("Groups page");
+    expect((await botsNow()).map((bot) => bot.name)).not.toContain("Nadia");
+    // nor pick bots by group: it does not see groups
+    const picked = await cli(["bots", "delete", "--team", "Launch Room", "--dry-run"]);
+    expect(picked.code, picked.stderr).toBe(2);
+    expect(picked.stderr).toContain("name the bots by name or id");
 
     // Scripted: the Chief hands the site to both visitors and writes the report once both reported; each saves a screenshot.
     writeFileSync(join(session.info.dataDir, "room-plan.json"), JSON.stringify({

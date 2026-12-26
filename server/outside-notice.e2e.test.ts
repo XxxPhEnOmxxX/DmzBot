@@ -28,6 +28,8 @@ it("keeps one notice for a conversation a webhook opened, whoever writes in it",
   /** The turn's own row, and the system prompt its engine process was started with. */
   const played = () => { const row = rows().at(-1); return { threadId: row.threadId as string, pid: row.pid as number, stable: JSON.parse(readFileSync(session.fixtureDumpPath, "utf8")).systemPromptFile as string }; };
   const hook = await api("/api/webhooks", { name: "Customers", prompt: "Answer the customer.", botId: bot.id, sameConversation: true });
+  // Without the mandate the event's turn runs at Ask (ADR 0021) and the engine restarts between it and the person's.
+  await api(`/api/automations/${hook.webhook.id}/mandate`, { classes: [], native: "free", outside: "refuse" }, "PUT");
   let deliveries = 0;
   const deliver = async () => {
     const before = rows().length;

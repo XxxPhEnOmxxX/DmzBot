@@ -27,6 +27,17 @@ describe("turn taint", () => {
     expect(taint.turnReadOutside("t2")).toBe(false);
   });
 
+  it("tells of each read, not only the first of a source, and a listener that fails changes no mark", () => {
+    const seen: string[] = [];
+    const taint = createTurnTaint({ file, onRead: (threadId, source) => { seen.push(`${threadId}:${source.kind}`); throw new Error("no"); } });
+    taint.markRead("t1", { kind: "email" });
+    taint.markRead("t1", { kind: "email" });
+    taint.observe({ type: "item.started", threadId: "t1", itemType: "tool", title: "WebFetch" });
+    taint.turnStarted("t1", { kind: "outside", event: true });
+    expect(seen).toEqual(["t1:email", "t1:email", "t1:web-search", "t1:event"]);
+    expect(taint.readSources("t1").map((source) => source.kind)).toEqual(["email", "web-search", "event"]);
+  });
+
   it("survives a restart", () => {
     open().markRead("t1", { kind: "browser", name: "example.com" });
     expect(open().readSources("t1")).toEqual([{ kind: "browser", name: "example.com" }]);
@@ -116,6 +127,33 @@ describe("turn taint", () => {
     taint.storeChanged({ type: "thread.deleted", threadId: "posted" });
     expect(taint.turnReadOutside("posted")).toBe(false);
   });
+
+  it("leaves a server behind the door to the door: the start of a call marks nothing, its end does (2026-12-13-13, F4c2)", () => {
+    const taint = open();
+    taint.mcpMounted("t1", ["crm"], true, true);
+    taint.observe({ type: "item.started", threadId: "t1", itemType: "tool", itemId: "a", title: "mcp__crm__send" });
+    expect(taint.readSources("t1")).toEqual([]);
+    taint.observe({ type: "item.completed", threadId: "t1", itemType: "tool", itemId: "a" });
+    expect(taint.readSources("t1")).toEqual([{ kind: "mcp", name: "crm" }]);
+  });
+
+  it("marks a guarded call whose end never came when the turn ends, and marks other servers at the start", () => {
+    const taint = open();
+    taint.mcpMounted("t1", ["crm"], true, true);
+    taint.observe({ type: "item.started", threadId: "t1", itemType: "tool", itemId: "a", title: "mcp__crm__send" });
+    taint.observe({ type: "item.started", threadId: "t1", itemType: "tool", itemId: "b", title: "mcp__other__list" });
+    expect(taint.readSources("t1")).toEqual([{ kind: "mcp", name: "other" }]);
+    taint.observe({ type: "turn.completed", threadId: "t1" });
+    expect(taint.readSources("t1")).toEqual([{ kind: "mcp", name: "other" }, { kind: "mcp", name: "crm" }]);
+  });
+
+  it("marks at the start again once the conversation's turn has no door", () => {
+    const taint = open();
+    taint.mcpMounted("t1", ["crm"], true, true);
+    taint.mcpMounted("t1", ["crm"], true, false);
+    taint.observe({ type: "item.started", threadId: "t1", itemType: "tool", itemId: "a", title: "mcp__crm__send" });
+    expect(taint.readSources("t1")).toEqual([{ kind: "mcp", name: "crm" }]);
+  });
 });
 
 describe("source of a tool the engine ran", () => {
@@ -156,6 +194,7 @@ describe("mcpMounted", () => {
       expect(taint.readSources("unnamed")).toEqual([{ kind: "mcp", name: "crm" }, { kind: "mcp", name: "erp" }]);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
+
 });
 
 describe("the card that says the conversation read outside content", () => {

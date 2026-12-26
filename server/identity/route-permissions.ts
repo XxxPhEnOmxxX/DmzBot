@@ -77,9 +77,17 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("tokens.create", "/api/identity/me/tokens", ["POST"], "a script token is made by a person who may, and never by another token"),
 
   // ── People, profiles, security and audit ─────────────────────────────────────────────────────────────────────────────
-  // The links between agents, read only: each person's own, the whole structure for who administers (the route judges it).
+  // The links between agents, read: each person's own, the whole structure for who administers (the route judges it).
   base(["GET"], "/api/agent-links"),
-  // Pausing and undoing reach only a link that asks a shared bot, by who manages it (the route judges it).
+  // What each action may touch, and who reads what was asked and answered between two groups' bots, is the route's
+  // to judge: by responsibility, not by a permission.
+  base(["POST"], "/api/agent-links"),
+  base(["GET"], "/api/agent-links/:id/exchange"),
+  base(["GET"], "/api/agent-links/:id/requests"),
+  base(["GET"], "/api/agent-links/askers/:id"),
+  base(["POST"], "/api/agent-links/:id/accept"),
+  base(["POST"], "/api/agent-links/:id/approve"),
+  base(["POST"], "/api/agent-links/:id/limit"),
   base(["POST"], "/api/agent-links/:id/pause"),
   base(["POST"], "/api/agent-links/:id/resume"),
   base(["POST"], "/api/agent-links/:id/end"),
@@ -93,6 +101,8 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["PUT"], "/api/org/units/:id/coordinator"),
   need("org.manage", "/api/org/reach", ["PUT"]),
   base(["GET", "PUT"], "/api/org/units/:id/pause"),
+  base(["GET", "PUT"], "/api/org/units/:id/defaults"),
+  base(["GET"], "/api/org/units/:id/gains"),
 
   need("people.manage", "/api/identity/people/*"),
   need("people.manage", "/api/identity/invites/*"),
@@ -114,6 +124,8 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET", "PUT"], "/api/automations/:id/mandate"),
   // The follow-up (server/routes/automation-activity.ts): the yes or no is the responsible's alone.
   base(["GET"], "/api/automations/activity"),
+  // The person's own agents from outside, and nobody else's (server/routes/external-runtimes.ts).
+  base(["GET"], "/api/automations/external-agents"),
   base(["GET"], "/api/automations/:id/activity"),
   base(["POST"], "/api/automations/:id/pendings/:pendingId"),
   base(["POST"], "/api/attachments"),
@@ -225,6 +237,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/local-apps/:id/app"),
   base(["GET", "PUT"], "/api/me"),
   base(["GET", "PUT"], "/api/me/away-emails"),
+  base(["GET", "PUT"], "/api/me/folders"),
   base(["GET"], "/api/me/learned"),
   base(["POST"], "/api/me/learned/:id/remove"),
   base(["GET"], "/api/needs-you"),
@@ -245,13 +258,10 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["POST"], "/api/routine-runs/seen-all"),
   base(["GET"], "/api/routines"),
   base(["GET"], "/api/search"),
-  base(["GET", "PUT"], "/api/section-context"),
+  base(["GET", "PUT"], "/api/general-context"),
   base(["POST"], "/api/side-question"),
   base(["DELETE"], "/api/side-question/:id"),
   base(["PUT"], "/api/sidebar-sections/bots"),
-  base(["PUT"], "/api/sidebar-sections/defaults"),
-  base(["PUT"], "/api/sidebar-sections/members"),
-  base(["GET"], "/api/sidebar-sections/meta"),
   base(["POST"], "/api/skill-burger-summary"),
   base(["GET", "POST"], "/api/skill-burgers"),
   base(["GET", "PATCH", "DELETE"], "/api/skill-burgers/:id"),
@@ -311,7 +321,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("bots.manage", "/api/bots/:id/reports-to", ["PUT"], "who owns a bot is for who manages bots to say, not for its owner (Q477)"),
   need("rooms.create", "/api/groups", ["POST"], "a new room"),
   need("rooms.create", "/api/groups/default", ["POST"], "a new room"),
-  need("rooms.create", "/api/groups/cross-department", ["POST"], "a new room"),
   need("routines.create", "/api/routines/*", ALL, "a routine runs on its own, so making and changing one is its own permission"),
   need("connections.own", "/api/team/my-connections/*", ALL, "a person's own sign-ins to apps and servers"),
   need("connections.own", "/api/github/sign-in/*", ALL, "a person's own sign-in to GitHub"),
@@ -359,6 +368,8 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("connectors.manage", "/api/mcp/servers/*"),
   need("connectors.manage", "/api/postiz/*"),
   need("agents.network", "/api/agent-addresses"),
+  need("server.manage", "/api/external-agents"),
+  need("server.manage", "/api/external-agents/*"),
   need("agents.network", "/api/agent-network/*"),
   need("connections.own", "/api/email/*", ALL, "a person's own mailboxes"),
   need("connectors.manage", "/api/logins/*"),

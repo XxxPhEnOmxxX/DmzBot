@@ -4,7 +4,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { api, departmentBots, BASE, drainSharedServer, FAKE_MCP_SERVER, fakeClaudeDump, home, mintTestCapability, readJsonFileWhenReady, releaseTurn, serverFetch, useIndexServer } from "./testing/index-fixture.ts";
+import { api, BASE, drainSharedServer, FAKE_MCP_SERVER, fakeClaudeDump, home, mintTestCapability, readJsonFileWhenReady, releaseTurn, serverFetch, useIndexServer } from "./testing/index-fixture.ts";
 import { releaseMcpServers } from "./testing/mcp-release.ts";
 useIndexServer();
 
@@ -168,33 +168,33 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("ends a Chief of Staff's team section at the roster, in the preview and in a real turn", async () => {
-    const [bot] = await departmentBots("Atlas");
+  it("ends the team section of a bot with the team's tools at the roster, in the preview and in a real turn", async () => {
+    // The owner's DmzBot: a bot that holds the team's tools without coordinating a group.
+    const bot = (await api("GET", "/api/bots")).body.bots.find((entry: { defaultBot?: unknown }) => entry.defaultBot);
     let threadId: string | undefined;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
-        section: "Roster end",
-        chiefOfStaff: true,
+        hidden: false,
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       })).status).toBe(200);
-      const roster = "Current Roster end department (your team):\n- No other visible bots are available yet.";
+      const roster = "Bots that report to your person (your team):\n- No other visible bots are available yet.";
 
       const sections = (await api("GET", `/api/bots/${bot.id}/system-prompt`)).body.sections as Array<{ id: string; text: string }>;
       const team = sections.find((section) => section.id === "coordination")?.text ?? "";
-      expect(team).toContain("the Chief of Staff for the Roster end department: their one point of contact.");
+      expect(team).toContain("'s assistant: their one point of contact.");
       expect(team).toContain(roster);
       expect(team.split("\n").at(-1)).toMatch(/^- /);
 
       rmSync(fakeClaudeDump, { force: true });
-      // Nobody owns the bot, so its first conversation is nobody's; the person writes in one of their own.
+      // A conversation of its own, so nothing said before is in the turn.
       ({ threadId } = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Roster" })).body.task);
       expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "hello", threadId })).status).toBe(202);
       const system = (await readJsonFileWhenReady<{ systemPrompt: string }>(fakeClaudeDump, 15_000)).systemPrompt;
-      expect(system).toContain(roster);
+      // In a real turn a person is asking, so the roster lists whom that person reaches.
+      expect(system).toContain("Bots that report to your person (your team):\n- ");
       expect(system).not.toContain("DMZBOT STATUS");
     } finally {
       await api("POST", `/api/bots/${bot.id}/interrupt`, { threadId });
-      await api("DELETE", `/api/bots/${bot.id}`);
     }
   });
 
@@ -422,19 +422,6 @@ describe("harness HTTP API", () => {
         expect(userText(seen)).toContain('"cardId":"c_2"');
       } finally {
         await api("PATCH", "/api/config", { threads: { maxConcurrentPerBot: 3 } });
-        await api("POST", `/api/bots/${bot.id}/interrupt`);
-        await api("DELETE", `/api/bots/${bot.id}`);
-      }
-    });
-
-    it("tells a Chief that sets itself up to stay the Chief", async () => {
-      const bot = await blankBot("Chief setup");
-      try {
-        expect((await api("PATCH", `/api/bots/${bot.id}`, { chiefOfStaff: true })).status).toBe(200);
-        expect((await api("POST", `/api/bots/${bot.id}/setup-request`, { threadId: bot.threadId })).status).toBe(200);
-        const setup = await turn(bot.id, "keep an eye on my inbox", bot.threadId);
-        expect(setup.systemPrompt).toContain("You are also the Chief of Staff, and setting yourself up does not change that");
-      } finally {
         await api("POST", `/api/bots/${bot.id}/interrupt`);
         await api("DELETE", `/api/bots/${bot.id}`);
       }
@@ -720,7 +707,7 @@ describe("harness HTTP API", () => {
   it("keeps skill authoring on by default and persists an explicit opt-out", async () => {
     const before = await api("GET", "/api/config");
     expect(before.status).toBe(200);
-    expect(before.body.features).toEqual({ browser: false, skillAuthoring: true, skillReview: false, skillReviewSteps: 10, skillsLibrary: false, shareLearnedSkills: "off", showToolCalls: false, claudeUserMcp: false, continueAfterLimit: false, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: false, parallelRoomJobs: true, savedSteps: true, savedStepsHere: process.platform === "darwin", skillBurger: true, threadTabs: false, suggestedReplies: true, promotions: true, allPlaces: false, placesWorkTogether: false, moveBetweenPlaces: false, roomFeed: true, roomFeedSince: expect.any(Number) });
+    expect(before.body.features).toEqual({ browser: false, dataCleanup: true, skillAuthoring: true, skillReview: false, skillReviewSteps: 10, skillsLibrary: false, shareLearnedSkills: "off", showToolCalls: false, claudeUserMcp: false, continueAfterLimit: false, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: false, parallelRoomJobs: true, savedSteps: true, savedStepsHere: process.platform === "darwin", skillBurger: true, threadTabs: false, suggestedReplies: true, promotions: true, allPlaces: false, placesWorkTogether: false, moveBetweenPlaces: false, roomFeed: true, roomFeedSince: expect.any(Number) });
     const untouched = JSON.parse(readFileSync(join(home, ".dmzbot", "config.json"), "utf8"));
     expect(untouched.features?.skillAuthoring).toBeUndefined();
     expect(untouched.features?.skillReview).toBeUndefined();
@@ -730,7 +717,7 @@ describe("harness HTTP API", () => {
       features: { skillAuthoring: false },
     });
     expect(saved.status).toBe(200);
-    expect(saved.body.features).toEqual({ browser: false, skillAuthoring: false, skillReview: false, skillReviewSteps: 10, skillsLibrary: false, shareLearnedSkills: "off", showToolCalls: false, claudeUserMcp: false, continueAfterLimit: false, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: false, parallelRoomJobs: true, savedSteps: true, savedStepsHere: process.platform === "darwin", skillBurger: true, threadTabs: false, suggestedReplies: true, promotions: true, allPlaces: false, placesWorkTogether: false, moveBetweenPlaces: false, roomFeed: true, roomFeedSince: expect.any(Number) });
+    expect(saved.body.features).toEqual({ browser: false, dataCleanup: true, skillAuthoring: false, skillReview: false, skillReviewSteps: 10, skillsLibrary: false, shareLearnedSkills: "off", showToolCalls: false, claudeUserMcp: false, continueAfterLimit: false, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: false, parallelRoomJobs: true, savedSteps: true, savedStepsHere: process.platform === "darwin", skillBurger: true, threadTabs: false, suggestedReplies: true, promotions: true, allPlaces: false, placesWorkTogether: false, moveBetweenPlaces: false, roomFeed: true, roomFeedSince: expect.any(Number) });
 
     const disk = JSON.parse(readFileSync(join(home, ".dmzbot", "config.json"), "utf8"));
     // Earlier browser coverage may have persisted its own toggle: opting out must preserve sibling settings.
@@ -752,7 +739,7 @@ describe("harness HTTP API", () => {
 
     const tools = await api("PATCH", "/api/config", { features: { showToolCalls: true } });
     expect(tools.status).toBe(200);
-    expect(tools.body.features).toEqual({ browser: false, skillAuthoring: false, skillReview: false, skillReviewSteps: 10, skillsLibrary: false, shareLearnedSkills: "off", showToolCalls: true, claudeUserMcp: false, continueAfterLimit: false, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: false, parallelRoomJobs: true, savedSteps: true, savedStepsHere: process.platform === "darwin", skillBurger: true, threadTabs: false, suggestedReplies: true, promotions: true, allPlaces: false, placesWorkTogether: false, moveBetweenPlaces: false, roomFeed: true, roomFeedSince: expect.any(Number) });
+    expect(tools.body.features).toEqual({ browser: false, dataCleanup: true, skillAuthoring: false, skillReview: false, skillReviewSteps: 10, skillsLibrary: false, shareLearnedSkills: "off", showToolCalls: true, claudeUserMcp: false, continueAfterLimit: false, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: false, parallelRoomJobs: true, savedSteps: true, savedStepsHere: process.platform === "darwin", skillBurger: true, threadTabs: false, suggestedReplies: true, promotions: true, allPlaces: false, placesWorkTogether: false, moveBetweenPlaces: false, roomFeed: true, roomFeedSince: expect.any(Number) });
 
     const bot = (await api("POST", "/api/bots", {})).body.bot;
     try {

@@ -24,7 +24,7 @@ read-only.
 Every bot and conversation starts at **Full access**, the default T3 Code uses
 too: each engine runs in its own most permissive mode, and a real question or
 a missing credential still reaches you. That covers a bot made in New bot,
-through the API or by onboarding, each new thread, a Chief's new teammates,
+through the API or by onboarding, each new thread, a lead bot's new teammates,
 and bots imported from a team backup, a shared team file or the organization
 library. A level a person picks stays until someone changes it. On a hosted
 company workspace the default stays Ask, because Full access there comes only
@@ -141,9 +141,9 @@ that reaches depends on who runs the tools:
 A request already on screen stays for you to answer, and an action already
 running finishes. A team change sets the level on working bots too.
 
-A department's sidebar menu has **Settings for all bots…**, for the owner
-or an admin. It sets one approval level (Ask, Auto-accept edits, Approve for
-me or Full access), or one model and effort, on every bot in that department. It
+A group's page in **Settings → Groups** has **Settings for all bots…**, for
+whoever manages bots. It sets one approval level (Ask, Auto-accept edits, Approve for
+me or Full access), or one model and effort, on every bot in that group (not the ones in the groups below it). It
 lists what each bot will get before anything changes, then saves the bots one
 at a time with the same request and checks as each bot's own settings. A bot
 whose engine does not offer the level, model or effort, or that is working
@@ -184,13 +184,34 @@ DmzBot adds no review card of its own at any level: a bot's profile,
 working folder, model, skill, team setup and team memory changes apply at
 once and leave a one-line receipt with Undo, so the bot continues in the same
 turn. Routine requests keep their own rule until Triggers v2 replaces them,
-and on My Cloud a turn a guest or a webhook drove still waits for the owner. Invalid input, unavailable services, or failed
+and on My Cloud a turn a guest or a webhook drove still waits for the owner. A conversation that read
+content from outside is the exception below. Invalid input, unavailable services, or failed
 writes return errors, not a request to approve again. An expired native
 permission request is not turned into another Allow/Deny card.
 
-A turn a webhook, a routine, or another bot started runs in the bot's level
-like any other turn. The decision log records that nobody was at the keyboard
-when such a turn asked.
+**A conversation that read content from outside** (e-mail, a page, a file, a
+connected app, a custom MCP server, an outside event) keeps a mark until Start
+fresh ([ADR 0022](architecture/decisions/0022-conteudo-de-fora.md)). While a
+person is asking there, anything that sends, saves, deletes or gives access
+waits for that person's yes on a card at every level, Full access included, and
+publishing and messages follow the bot's Sending on your behalf rule: Send
+without asking still sends. Importing a skill from outside always waits for the
+card. Changing only your own background does not
+([ADR 0030](architecture/decisions/0030-aparencia-da-propria-pessoa.md)). Calls
+to a custom MCP server pass through this door on API models and on the CLI
+engines; what an engine runs natively never does.
+
+Work a bot hands on from a person's own request runs in the bot's level like
+any other turn. A turn a routine, a webhook, an app event, a channel or an agent
+from outside started, and the work it hands on, has nobody watching: it never
+shows an approval card. What it may send, save, delete or give access to, and
+whether it may run commands and change files, is decided beforehand by that
+automation's mandate ([ADR 0021](architecture/decisions/0021-mandato-das-automacoes.md)),
+which only narrows what its responsible may do. With no mandate it reads and
+replies. Where the mandate says to wait, the run waits for its responsible and
+no card is shown. Such a turn runs at Ask when the server has to see each
+request (commands and files refused, or a custom MCP server mounted). Refusing the engine's own commands depends on the engine asking for
+permission; Antigravity does not ask.
 
 ### Approvals relayed by another bot, a webhook or an outside page
 
@@ -215,8 +236,8 @@ The supported ways to have a bot act on your approval:
   client.
 - **Set the work up as that bot's own automation.** A routine, or a webhook
   automation whose instructions you write ("when an approved deploy arrives,
-  run the deploy checklist"), runs *on their behalf at your level*: the
-  instructions are your own set-up, and only the event it carries is
+  run the deploy checklist"), runs *on their behalf, within the mandate you
+  give it*: the instructions are your own set-up, and only the event it carries is
   information only (`server/webhooks.ts`). Keep the webhook's private address
   secret: anyone who has it can send a call. Narrow the instructions to the
   work you mean, and use its event-type or payload filter so calls of another
@@ -230,38 +251,40 @@ The supported ways to have a bot act on your approval:
 
 There is no signed-approval token that lets an outside page stand in for you.
 
-### A Chief of Staff's level covers the work it delegates
+### A lead bot's level covers the work it delegates
 
 Teammates start at Full access like every bot, but a person may have set one
-lower, and switching each thread a Chief opens back up by hand was where a
-team's owner spent their day. So **a Chief of Staff's level flows down**. Work
-it hands out with `coordinate_bots` — into the work thread the Chief's
-conversation has with a teammate, a fresh thread with `thread: "new"`, or a
-thread it opened earlier, named by its id —
-starts at the level of the Chief conversation it came from: Auto-accept edits,
-Approve for me, or Full access. The teammate's thread is switched to that
-level, keeps it, and opens with a line saying so ("Approve for me — delegated
-by Clive, a Chief of Staff on Approve for me"); you can still change it in
-that thread. Work a Chief hands out inside a room runs at the Chief's level
-for that turn. It flows down every hop, not just the first: when Ada, working
-for Clive, hands part of it to Bea, Bea's work runs at Clive's level too
-("Approve for me — delegated by Ada, from Clive, a Chief of Staff on Approve
-for me"), in threads and rooms alike. Each hand-off looks up its chain to the
-nearest Chief conversation (`server/host/delegated-level.ts`). The level is
-computed once when the assignment is written and recorded on it
-(docs/runtime-contract.md §3); the turn runs with exactly that level.
+lower, and switching each thread a lead bot opens back up by hand was where a
+team's owner spent their day. The lead bots are the person's DmzBot (on a Team
+Cloud only when its member is an Owner or Admin) and a group's coordinator. So
+**DmzBot's level flows down**. Work it hands out with `coordinate_bots` — into
+the work thread its conversation has with a teammate, a fresh thread with
+`thread: "new"`, or a thread it opened earlier, named by its id — starts at the
+level of the DmzBot conversation it came from: Auto-accept edits, Approve for
+me, or Full access. The teammate's thread is switched to that level, keeps it,
+and opens with a line saying so ("Approve for me — delegated by Clive, …"); you
+can still change it in that thread. Work DmzBot hands out inside a room runs at
+its level for that turn. It flows down every hop, not just the first: when Ada,
+working for Clive, hands part of it to Bea, Bea's work runs at Clive's level
+too, in threads and rooms alike. Each hand-off looks up its chain to the nearest
+DmzBot conversation (`server/host/delegated-level.ts`). With no DmzBot up the
+chain, a group coordinator's conversation passes its level the same way, to bots
+of its own group and of those below only, and only when every bot the work
+passed through is one of them (ADR 0033). The level is computed once when the
+assignment is written and recorded on it (docs/runtime-contract.md §3); the
+turn runs with exactly that level.
 
 The flow-down only ever raises: a thread already on a higher level keeps it, a
-teammate on Custom keeps its own configuration, and a Chief handing work out
+teammate on Custom keeps its own configuration, and a lead bot handing work out
 from an Ask conversation passes nothing on this way. A new thread the hand-off
-opens is different: it starts at the Chief conversation's own level, like a
-thread any conversation opens (above), so a Chief chat on Approve for me opens
+opens is different: it starts at the lead conversation's own level, like a
+thread any conversation opens (above), so a lead bot's chat on Approve for me opens
 a teammate's new thread at Approve for me even when that teammate is saved at
 Full access, and one on Ask opens it at Ask. Every engine runs Full access, so only
 Auto-accept edits can be capped: a teammate on an engine without it (Codex,
 whose Ask already writes the workspace) stays on its own level. The teammate's
 own default and its other conversations do not change. An ordinary bot's
-hand-off, with no Chief up its chain, uses the level of the recipient's thread:
+hand-off, with no lead bot up its chain, uses the level of the recipient's thread:
 the sending conversation's own when the hand-off opens that thread (above), and
 the thread's own when it reuses one. A consultation (`consult: true`)
 answers from what the teammate knows and acts on nothing, so no level travels
@@ -370,7 +393,7 @@ A new Antigravity bot starts on Auto, the default. Old Antigravity
 `auto` / `autoApprove` settings still behave as Ask and are displayed as Ask;
 they never become unrestricted access on upgrade. Switching back to Ask
 restores prompts on the next turn. Questions and missing-credential forms
-still require an answer. A Chief or
+still require an answer. A lead bot or
 teammate can hand work to this bot with `coordinate_bots` without downgrading
 its explicit Auto (full access) grant. It does not enable Auto on any other bot.
 

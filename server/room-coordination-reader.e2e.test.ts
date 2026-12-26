@@ -44,7 +44,11 @@ it("a person's turn neither sees nor writes into a room that person does not rea
   const owner = server.ownerCookie(), ana = server.cookieFor(["rooms.create"]);
   const make = async (name: string) => (await send(owner, "POST", "/api/bots", { name, visibility: "everyone" })).bot as { id: string };
   const chief = await make("Finance"), clerk = await make("Clerk"), vault = await make("Vault");
-  await send(owner, "PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, acknowledgePeerScope: true });
+  // Managing rooms from a turn takes a group's coordinator.
+  const unit = (await send(owner, "POST", "/api/org/units", { name: "Finance", label: "Team", parentId: null, defaultLevel: "chat" })).unit.id as string;
+  await send(owner, "PUT", `/api/org/units/${unit}/people/${(await send(owner, "GET", "/api/identity/me")).person.id}`, { role: "responsible" });
+  for (const bot of [chief, clerk, vault]) await send(owner, "PUT", `/api/bots/${bot.id}/unit`, { unitId: unit });
+  await send(owner, "PUT", `/api/org/units/${unit}/coordinator`, { botId: chief.id });
   const room = async (name: string, memberIds: string[]) => (await send(owner, "POST", "/api/groups", { name, memberIds })).group as { id: string; threadId: string };
   const desk = await room("Desk", [chief.id]);
   const open = await room("Open floor", [chief.id, clerk.id]);

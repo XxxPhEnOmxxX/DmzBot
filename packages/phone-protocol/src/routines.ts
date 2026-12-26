@@ -93,6 +93,8 @@ export interface RoutineScript {
 /** What a routine's script did last, and what it keeps for its next run. */
 export interface RoutineScriptRun {
   state?: RoutineScriptJson;
+  /** A run that read an app, the web or the browser saved the state (2026-12-13-13). */
+  read?: true;
   /** Runs that ended without an error. */
   runs: number;
   /** Errors in a row; a run that ends well sets it back to 0. */
@@ -184,6 +186,8 @@ export type AutomationPause = "no-author" | "author-inactive" | "author-lacks-pe
 export interface Routine {
   /** Server mode: another person's automation sent as its summary; every content field is absent (ADR 0027). */
   contentHidden?: true;
+  /** With contentHidden: the name the author chose, when they chose one. */
+  authorName?: string;
   /** Server mode: the key of the person it belongs to. */
   createdBy?: string;
   pausedReason?: AutomationPause;

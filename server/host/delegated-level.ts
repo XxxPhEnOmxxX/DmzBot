@@ -3,6 +3,8 @@
 import { approvalModeWidens, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { delegatedApprovalMode } from "../auto-approve.ts";
 import { chiefLevel } from "../chief-level.ts";
+import { conversationLanguage, serverLine } from "../server-lines.ts";
+import { coordinates } from "../unit-chief.ts";
 import type { HandoffView, RoomAddress } from "../coordinator.ts";
 import type { BotRecord, Store } from "../store.ts";
 
@@ -18,30 +20,29 @@ export interface DelegatedLevelDeps {
   /** The level a bot's turn in a thread runs at. */
   turnLevel: (bot: BotRecord, peerInitiated: boolean, threadId: string) => ApprovalMode;
   driverKind: (bot: BotRecord) => string | undefined;
-  /** `target` is reached from `from` across audiences by the department bridge alone (personal-reach.ts bridgeOnly). */
-  bridged: (from: BotRecord, target: BotRecord) => boolean;
   /** The floor of a person without bots.trust (approval-floor.ts), which no level handed down passes. */
   held: (botId: string, threadId: string) => boolean;
 }
 
-const NAMES: Partial<Record<ApprovalMode, string>> = { edits: "Auto-accept edits", auto: "Approve for me", full: "Full access" };
+const NAMES = { edits: "server.delegatedLevel.edits", auto: "server.delegatedLevel.auto", full: "server.delegatedLevel.full" } as const;
 const MAX_HOPS = 32;
 
 export function createDelegatedLevel(deps: DelegatedLevelDeps) {
   const { store } = deps;
 
-  /** The nearest Chief conversation at or above `from`: its own, or one that handed it the work, however deep. Security
-   * invariant: a level never crosses a hop the department bridge alone allowed, anywhere between that Chief and `target`. */
+  /** The nearest Chief conversation at or above `from`: its own, or one that handed it the work, however deep. With none,
+   * the nearest of a group coordinator whose branch holds `target` and every bot between them (ADR 0033). */
   function chiefAbove(from: Hop | undefined, target: BotRecord): { chief: BotRecord; threadId: string } | undefined {
-    let hop = from, below = target;
+    let hop = from, coordinator: { chief: BotRecord; threadId: string } | undefined;
+    const passed = [target];
     for (let steps = 0; hop && steps < MAX_HOPS; steps++) {
       const bot = store.bot(hop.botId);
-      if (bot && deps.bridged(bot, below)) return undefined;
       if (bot && chiefLevel(bot)) return { chief: bot, threadId: hop.threadId };
-      if (bot) below = bot;
+      if (bot && !coordinator && bot.id !== target.id && passed.every((one) => coordinates(bot, one) || one.id === bot.id)) coordinator = { chief: bot, threadId: hop.threadId };
+      if (bot) passed.push(bot);
       hop = hop.parentId ? deps.node(hop.parentId) : undefined;
     }
-    return undefined;
+    return coordinator;
   }
 
   /** The level work `from` hands `target` comes down with, or null to keep `own`. */
@@ -66,12 +67,16 @@ export function createDelegatedLevel(deps: DelegatedLevelDeps) {
     const saved = store.taskByThread(target.id, threadId)?.approvalMode;
     if (!passed || (opened ? approvalModeWidens(passed.level, saved ?? own) : saved === passed.level)) return;
     store.patchTask(target.id, threadId, { approvalMode: passed.level, autoApprove: false, alwaysAllow: [] });
-    const name = NAMES[passed.level] ?? passed.level;
-    const via = passed.chief.id === from.id ? "" : `from ${passed.chief.name}, `;
+    const language = conversationLanguage(threadId);
+    const key = passed.level === "edits" || passed.level === "auto" || passed.level === "full" ? NAMES[passed.level] : null;
+    const level = key ? serverLine(language, key) : passed.level;
+    const direct = passed.chief.id === from.id;
+    const line = chiefLevel(passed.chief) ? (direct ? "server.delegatedLevel.chief" : "server.delegatedLevel.chiefVia")
+      : direct ? "server.delegatedLevel.coordinator" : "server.delegatedLevel.coordinatorVia";
     store.appendMessage(threadId, {
       role: "bot",
       kind: "activity",
-      tool: { name: `${name} — handed on by ${from.name}, ${via}a Chief of Staff on ${name}`, ok: true },
+      tool: { name: serverLine(language, line, { level, from: from.name, chief: passed.chief.name }), ok: true },
     });
   }
 

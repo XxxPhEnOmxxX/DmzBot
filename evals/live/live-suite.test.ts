@@ -34,7 +34,7 @@ const live: LiveScenario = liveScenarioSchema.parse({
   id: "unit-live",
   title: "unit",
   behavior: "behavior",
-  bots: [{ key: "chief", name: "Chief", chiefOfStaff: true }],
+  bots: [{ key: "chief", name: "Chief" }],
   steps: [
     { kind: "send", bot: "chief", text: "do it" },
     { kind: "waitForBusy", bot: "chief", busy: false },

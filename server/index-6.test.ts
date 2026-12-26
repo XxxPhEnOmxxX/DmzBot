@@ -324,16 +324,17 @@ describe("harness HTTP API", () => {
 
       const created = await api("POST", `/api/teams/import?mode=project&cwd=${encodeURIComponent(folder)}`, exported.body);
       expect(created.status).toBe(201);
-      expect(created.body.group).toMatchObject({ name: "Client XY", cwd: folder, section: "Client XY" });
-      expect(created.body.bots.every((bot: { section?: string }) => bot.section === "Client XY")).toBe(true);
+      expect(created.body.group).toMatchObject({ name: "Client XY", cwd: folder });
+      expect(created.body.group.section ?? "").toBe("");
+      expect(created.body.bots.every((bot: { section?: string }) => !bot.section)).toBe(true);
       expect(created.body.group.memberIds.sort()).toEqual(created.body.bots.map((bot: { id: string }) => bot.id).sort());
       expect(created.body.group).not.toHaveProperty("pinnedCwd");
       expect((await api("GET", "/api/bots")).body.groups).toHaveLength(roomsBefore + 1);
       await stream.until((frame) => frame.kind === "group" && frame.group?.id === created.body.group.id);
 
       const named = await api("POST", "/api/teams/import?mode=project&room=Client%20XY%20-%20Ads", exported.body);
-      expect(named.body.group).toMatchObject({ name: "Client XY - Ads", section: "Client XY 2" });
-      expect(named.body.bots.every((bot: { section?: string }) => bot.section === "Client XY 2")).toBe(true);
+      expect(named.body.group).toMatchObject({ name: "Client XY - Ads" });
+      expect(named.body.bots.every((bot: { section?: string }) => !bot.section)).toBe(true);
       expect(named.body.group.cwd).toBeUndefined();
 
       for (const room of [created.body.group, named.body.group]) {
@@ -347,38 +348,7 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("allocates editable template sections without colliding with rooms or archived bots", async () => {
-    const stem = "X".repeat(60);
-    const seed = await api("POST", "/api/bots", { name: "Existing section owner", color: "blue", section: `${stem.slice(0, 58)} 2` });
-    expect(seed.status).toBe(201);
-    const original = seed.body.bot;
-    const createdRoom = await api("POST", "/api/groups", { name: "Existing section room", memberIds: [original.id], section: stem.toLowerCase() });
-    expect(createdRoom.status).toBe(201);
-    const room = createdRoom.body.group;
-    expect((await api("PATCH", `/api/bots/${original.id}`, { hidden: true })).status).toBe(200);
-    const before = (await api("GET", "/api/bots")).body;
-    const copies: string[] = [];
-    try {
-      for (const suffix of [3, 4]) {
-        const imported = await api("POST", "/api/teams/import", {
-          format: "dmzbot.team", version: 2,
-          team: { name: `${stem} long template name`, members: [{ key: "helper", name: "Template helper", section: "Must not choose destination", appearance: { color: "blue" } }] },
-        });
-        expect(imported.status).toBe(201);
-        copies.push(...imported.body.bots.map((bot: { id: string }) => bot.id));
-        expect(imported.body.bots[0].section).toBe(`${stem.slice(0, 58)} ${suffix}`);
-        expect((await api("PATCH", `/api/bots/${copies.at(-1)}`, { section: imported.body.bots[0].section })).status).toBe(200);
-      }
-      const after = (await api("GET", "/api/bots")).body;
-      for (const bot of before.bots) expect(after.bots.find((value: { id: string }) => value.id === bot.id)).toEqual(bot);
-      expect(after.groups).toEqual(before.groups);
-    } finally {
-      await api("DELETE", `/api/groups/${room.id}`);
-      for (const id of [original.id, ...copies]) await api("DELETE", `/api/bots/${id}`);
-    }
-  });
-
-  it("installs a complete bot package with a Chief, room, playbook, connector intent, and paused routine", async () => {
+  it("installs a complete bot package with room, playbook, connector intent, and paused routine", async () => {
     const packageFile = {
       format: "dmzbot.package",
       version: 1,
@@ -458,13 +428,13 @@ describe("harness HTTP API", () => {
     expect(installed.body.bots).toHaveLength(2);
     expect(installed.body.groups).toHaveLength(1);
     expect(installed.body.routines).toHaveLength(1);
-    expect(installed.body.bots.every((bot: { section?: string }) => bot.section === packageFile.package.name)).toBe(true);
-    expect(installed.body.groups[0].section).toBe(packageFile.package.name);
+    // An import makes no department (ADR 0033).
+    expect(installed.body.bots.every((bot: { section?: string }) => !bot.section)).toBe(true);
+    expect(installed.body.groups[0].section ?? "").toBe("");
 
     const scout = installed.body.bots.find((bot: { name: string }) => bot.name.startsWith("Package Scout"));
     const editor = installed.body.bots.find((bot: { name: string }) => bot.name.startsWith("Package Editor"));
     expect(scout).toMatchObject({
-      chiefOfStaff: true,
       composio: false,
       connectorTools: {},
       playbooks: [{ key: "signal-check", instructions: "Keep the source URL and confidence." }],
@@ -522,13 +492,11 @@ describe("harness HTTP API", () => {
       title: "Project Lead",
       autoApprove: true,
       alwaysAllow: ["Bash:git"],
-      chiefOfStaff: true,
       composio: true,
       computer: "off",
     });
     const beforeImport = (await api("GET", "/api/bots")).body;
     const groupsBefore = beforeImport.groups.length;
-    const chiefsBefore = beforeImport.bots.filter((bot: { chiefOfStaff?: boolean }) => bot.chiefOfStaff).map((bot: { id: string }) => bot.id).sort();
     const room = (await api("POST", "/api/groups", { memberIds: [trusted.id], name: "War Room" })).body.group;
 
     const smuggled = {
@@ -581,11 +549,9 @@ describe("harness HTTP API", () => {
       threadId: trusted.threadId,
       autoApprove: true,
       alwaysAllow: ["Bash:git"],
-      chiefOfStaff: true,
       composio: true,
       computer: "off",
     });
-    expect(after.bots.filter((bot: { chiefOfStaff?: boolean }) => bot.chiefOfStaff).map((bot: { id: string }) => bot.id).sort()).toEqual(chiefsBefore);
 
     const legacy = await api("POST", "/api/teams/import", {
       format: "dmzbot.team",

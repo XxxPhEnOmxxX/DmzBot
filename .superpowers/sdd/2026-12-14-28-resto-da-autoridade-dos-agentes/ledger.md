@@ -8,11 +8,15 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-autoridade-dos-ag
 | F1, recusa com registro | na `main` | #352 | 2026-12-24 |
 | F2, mandato: dado e decisão | na `main` | #363 (permissão em #371) | 2026-12-24 |
 | F3, ponta 1: mandato e acompanhamento no servidor | na `main` | #367 | 2026-12-24 |
-| F3, ponta 2: tela, ferramenta e ligar as portas | espera a 2026-12-13-13 F7 | | |
+| F3, ponta 2: tela, ferramenta e ligar as portas | na `main` | #493 (com a F7a e a F7b da 2026-12-13-13) | 2026-12-25 |
 | F4, rotas do acompanhamento | na `main` | #367 | 2026-12-24 |
-| F4, tela e ferramenta | em branch, por juntar | | |
+| F4, tela e ferramenta | na `main` | #465 | 2026-12-25 |
 | F5, perguntar sem `bots.trust` | na `main` | #362 | 2026-12-24 |
-| F6, agente de fora | por fazer | | |
+| F6, agente de fora | na `main` | #494 | 2026-12-25 |
 | F7, internet dos agentes: servidor | na `main` | #352 | 2026-12-24 |
 | F8, internet dos agentes: tela e ferramenta | na `main` | #393 | 2026-12-24 |
-| F9, fechamento | por fazer | | |
+| F9, e2e, charters e documentos | na `main` | #504 | 2026-12-25 |
+| Bot de modelo pede o mandato das rotinas que liga | na `main` | #511 | 2026-12-25 |
+| Agente de fora sem a opção de esperar | na `main` | #508 | 2026-12-25 |
+| Responder pendência por conversa (critério 6) | junção do fechamento | | |
+| Cartões nomeiam a automação | junção do fechamento | | |

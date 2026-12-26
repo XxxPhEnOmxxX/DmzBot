@@ -5,11 +5,14 @@
 // nine minutes; a card nobody here remembers runs nothing.
 import { createHash, randomUUID } from "node:crypto";
 
+import type { ToolClass } from "../../shared/action-class.ts";
 import type { OutboundPolicy } from "../../shared/outbound.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
-import { classOf } from "../action-class.ts";
+import { classOf, type ClassOfCall } from "../action-class.ts";
+import { MCP_CALL_ROUTE, mcpCallClass } from "../mcp-door.ts";
 import { HELD_NOTE } from "../auto-approve.ts";
 import { sendsWithoutAsking } from "../outbound-hold.ts";
+import { movesMoney } from "../risk-gate.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { conversationLanguage, serverLine } from "../server-lines.ts";
 import type { Store } from "../store.ts";
@@ -28,6 +31,8 @@ export interface HeldActionsDeps {
   /** Whoever the turn acts for (host/turn-actor.ts). */
   actorOf(threadId: string, generation: string): string | null;
   triggerKind(id: string): "schedule" | "app" | "webhook";
+  /** The class a person saved for a tool of their own MCP server; `server` lists the names mounted as one. */
+  savedToolClass(server: readonly string[], tool: string): ToolClass | undefined;
   /** The room this conversation belongs to: posting there is answering. */
   roomOf(threadId: string): string | undefined;
   bot(id: string): { name: string; color: string; outbound?: OutboundPolicy } | null | undefined;
@@ -40,7 +45,8 @@ export interface HeldActionsDeps {
 
 type Body = Record<string, unknown>;
 /** What a route would do, as the tool classOf knows; null when this call of it asks nothing. */
-type Describe = (body: Body, turn: HeldTurn, deps: HeldActionsDeps) => { tool: string; args: Body } | null;
+export type What = { tool: string; args: Body; mcp?: { servers: string[]; server: string; tool: string; declared: ClassOfCall["declared"] } };
+type Describe = (body: Body, turn: HeldTurn, deps: Pick<HeldActionsDeps, "roomOf" | "triggerKind"> & Partial<Pick<HeldActionsDeps, "ownLook">>) => What | null;
 
 const as = (tool: string, more: Body = {}): Describe => (body) => ({ tool, args: { ...body, ...more } });
 /** Reading, organising, answering, or native (commands, files, clicks: not classified). */
@@ -71,7 +77,18 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
   ...["connectors/mcp", "email/mcp", "team-memory", "bot-deletion-requests", "team-setup-requests", "profile-requests", "model-requests",
     "skills/stage", "agent-links"].map((path): [string, Rule] => [path, OWN]),
   ["people/message", as("message_person")],
-  ["post-to-room", (body, turn, deps) => (body.group_id === deps.roomOf(turn.threadId) ? null : { tool: "post_to_room", args: body })],
+  // A person's own MCP server, asked by whoever makes the call (drivers/chat-mcp-tools.ts) before it reaches the server.
+  ["mcp-call", (body) => {
+    const server = String(body.server ?? ""), tool = String(body.tool ?? "");
+    const aliases = Array.isArray(body.aliases) ? body.aliases.filter((one): one is string => typeof one === "string").slice(0, 20) : [];
+    const declared = { readOnlyHint: body.readOnlyHint === true, destructiveHint: body.destructiveHint === true };
+    return { tool: `${server}: ${tool}`.slice(0, 200), args: (body.arguments ?? {}) as Body, mcp: { servers: [server, ...aliases], server, tool, declared } };
+  }],
+  // Posting where the turn already speaks is answering (and the route refuses it).
+  ["post-to-room", (body, turn, deps) => {
+    const room = deps.roomOf(turn.threadId);
+    return room && body.groupId === room ? null : { tool: "post_to_room", args: body };
+  }],
   ["create-bot", as("create_bot")],
   ["create-room", as("manage_room", { action: "create" })],
   ["manage-room", as("manage_room")],
@@ -82,10 +99,11 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
   // The route publishes when the action is left out; looking up what is hosted is reading.
   ["apps/publish", (body) => (body.action === "status" ? null : { tool: "publish_app", args: { ...body, action: body.action ?? "publish" } })],
   ["share", as("share")],
-  ["mcp-servers", as("mcp_server")],
+  // Listing tools reads; a classification has its own card when it widens (routes/internal-mcp.ts).
+  ["mcp-servers", (body, turn, deps) => (body.action === "tools" || body.action === "classify" ? null : as("mcp_server")(body, turn, deps))],
   // Declaring where an AI's key goes is refused outright in such a conversation (app-settings/registry-declarations.ts):
   // a card here would ask for a yes that changes nothing.
-  ["app-settings", (body, turn, deps) => (declaresProvider(body) || deps.ownLook(turn, body) ? null : as("app_settings")(body, turn, deps))],
+  ["app-settings", (body, turn, deps) => (declaresProvider(body) || deps.ownLook?.(turn, body) ? null : as("app_settings")(body, turn, deps))],
   ["event-channel", as("event_flow")],
   ["skill-burgers/edit", as("workflow_edit", { action: "set_when" })],
   ["skill-burgers/undo", as("workflow_edit", { action: "undo" })],
@@ -100,6 +118,8 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
     const action = request.ok ? request.operation.action : "create";
     // Taking one over posts its own card, whatever the conversation read (host/take.ts).
     if (action === "take") return null;
+    // Answering what waits has its own checks and card (host/pending-tool.ts).
+    if (action === "allow" || action === "deny") return null;
     return { tool: action === "delete" ? "delete_trigger" : "trigger", args: { ...body, action } };
   }],
 ];
@@ -109,6 +129,9 @@ export const HELD_ROUTES: Readonly<Record<string, Rule>> = Object.fromEntries(RU
 const publishes = (path: string, { action }: Body): boolean =>
   (path === "/api/internal/apps/publish" && (action ?? "publish") === "publish")
   || (path === "/api/internal/share" && (action === "publish" || action === "publish_to_repo"));
+
+/** Messages, which a rule that sends without asking was chosen to let through, after outside content too. */
+const SENDS = new Set(["/api/internal/people/message", "/api/internal/post-to-room"]);
 
 /** Whether a call of this route is looked at. Only then may the door read its body: the engine's hooks read the
  * request stream themselves, and a second reader waits forever. */
@@ -162,16 +185,24 @@ export function createHeldActions(deps: HeldActionsDeps) {
       if (typeof rule !== "function") return null;
       const call = body && typeof body === "object" && !Array.isArray(body) ? body as Body : {};
       const bot = deps.bot(turn.botId);
-      // A rule a person chose for the bot was given beforehand: "allow" publishes even after outside content.
-      const chosen = publishes(path, call) ? bot?.outbound : undefined;
-      if (chosen && sendsWithoutAsking(chosen, true, false)) return null;
+      // A rule a person chose for the bot was given beforehand: "allow" sends and publishes even after outside content.
+      const published = publishes(path, call);
+      const free = Boolean(bot?.outbound && sendsWithoutAsking(bot.outbound, true, false));
+      if ((published || SENDS.has(path)) && free) return null;
+      // A person's own server may send or only change: which, the class says below.
+      const chosen = (published || path === MCP_CALL_ROUTE) && !free ? bot?.outbound : undefined;
       const held = deps.holds(turn.botId, turn.threadId);
       if (!held && !(chosen && !deps.unattended(turn))) return null;
       const why = held ? "approval.held.outsideContent" : "approval.held.outbound";
       const what = rule(call, turn, deps);
       if (!what) return null;
-      const cls = classOf({ tool: what.tool, server: "agents", args: what.args, threadId: turn.threadId });
-      if (cls === null) return null;
+      const cls = what.mcp
+        ? mcpCallClass(what.mcp.server, what.mcp.tool, what.mcp.declared, deps.savedToolClass(what.mcp.servers, what.mcp.tool))
+        : classOf({ tool: what.tool, server: "agents", args: what.args, threadId: turn.threadId });
+      // The rule lets a send through, never a payment after outside content. Named as a tool of a server, so that the first
+      // word of an upper-case name is not taken for a connected app's.
+      const lets = what.mcp && free && cls === "send-pay" && !(held && movesMoney(`mcp__own__${what.mcp.tool}`));
+      if (cls === null || lets) return null;
       const key = [turn.threadId, turn.botId, deps.actorOf(turn.threadId, turn.generation) ?? "", createHash("sha256").update(`${path}\n${stable(call)}`).digest("hex")].join("\n");
       const until = grants.get(key);
       grants.delete(key);

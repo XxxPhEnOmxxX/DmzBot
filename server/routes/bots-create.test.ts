@@ -22,7 +22,7 @@ beforeEach(() => {
   rmSync(DATA_DIR, { recursive: true, force: true });
 });
 
-function fixture(options: { cfg?: Partial<AppConfig>; serverPeople?: BotCreateRouteDeps["serverPeople"] } = {}) {
+function fixture(options: { cfg?: Partial<AppConfig>; serverPeople?: BotCreateRouteDeps["serverPeople"]; routines?: BotCreateRouteDeps["routines"] } = {}) {
   const store = new Store(() => sonnet);
   store.newBotSharing = privateUntilShared;
   const deps = {
@@ -34,7 +34,7 @@ function fixture(options: { cfg?: Partial<AppConfig>; serverPeople?: BotCreateRo
     paused: () => false,
     cloudOwnerKey: null,
     cloudRoutineAuthors: null,
-    routines: () => null,
+    routines: options.routines ?? (() => null),
     storedAvatarExists: () => false,
     defaultSelection: async () => sonnet,
     checkedModelSelection: (raw: unknown) => ({ ok: true, selection: raw as ModelSelection }),
@@ -187,4 +187,23 @@ describe("a new bot's finish", () => {
     const flatTemplate = fixture({ cfg: { newBotDefaults: { profile: { mascotMaterial: null }, memory: {}, skills: [], routines: [] } } });
     expect((await flatTemplate.create({ name: "Cy" })).mascotMaterial ?? null).toBeNull();
   });
+});
+
+it("leaves the routines of the saved defaults paused and names the ones to turn on, for a person to choose each mandate", async () => {
+  const made: Array<{ name: string; enabled: boolean }> = [];
+  const update = vi.fn();
+  const routines = () => ({ create: (input: { name: string; enabled: boolean }) => { made.push(input); return { id: `r${made.length}` }; }, update, remove: vi.fn() }) as unknown as ReturnType<BotCreateRouteDeps["routines"]>;
+  const schedule = { type: "daily", time: "09:00", weekdays: [1] };
+  const { post } = fixture({ routines, cfg: { newBotDefaults: { profile: {}, memory: {}, skills: [], routines: [{ name: "On", prompt: "p", schedule }, { name: "Off", prompt: "p", schedule, enabled: false }] } } as Partial<AppConfig> });
+  const sent = await post({});
+  expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+  expect(made.map((one) => one.enabled)).toEqual([false, false]);
+  expect(update).not.toHaveBeenCalled();
+  expect(sent.body.routinesToTurnOn).toEqual([{ id: "r1", name: "On" }]);
+});
+
+it("no longer makes a department Chief out of a new bot", async () => {
+  const { create } = fixture();
+  const made = await create({ name: "Lead", settings: { chiefOfStaff: true, managedSections: ["Sales"] }, acknowledgePeerScope: true });
+  expect(Object.keys(made).filter((key) => key === "chiefOfStaff" || key === "managedSections")).toEqual([]);
 });

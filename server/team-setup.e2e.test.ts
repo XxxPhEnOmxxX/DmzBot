@@ -6,8 +6,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { removeTempDir } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
-// Server mode: the setup names a second Chief in another team. A person has one Chief of Staff per department
-// (shared/bot-owner.ts, chiefScope: owner and department), so Clive's Operations crown and Patch's Engineering one stand together.
+// Server mode: the owner's DmzBot sets up teams, applied at once, and adds to them.
 it("Clive sets up multi-provider teams at Ask with no card, keeps existing threads through setup and deletion, and adds a specialist it picked itself at once, with an Undo", async () => {
   const gates = mkdtempSync(join(tmpdir(), "dmz-team-setup-gates-"));
   const gate = join(gates, "finish");
@@ -33,9 +32,10 @@ it("Clive sets up multi-provider teams at Ask with no card, keeps existing threa
     const codex = catalog.find((item: any) => item.instanceId === "codex");
     expect(codex).toBeDefined();
     const selection = (instance: any) => ({ instanceId: instance.instanceId, model: instance.models.default });
-    const chief = (await api("POST", "/api/bots", { name: "Clive", title: "Chief of Staff", section: "Operations", modelSelection: selection(claude) }, 201)).bot;
+    const dmzbot = (await api("GET", "/api/bots")).bots.find((bot: any) => bot.defaultBot);
+    const chief = (await api("PATCH", `/api/bots/${dmzbot.id}`, { name: "Clive", section: "Operations", modelSelection: selection(claude) })).bot;
     // At Ask: team setup applies at once, since DmzBot adds no card of its own.
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, approvalMode: "ask", connectorTools: { slack: { tools: ["SLACK_SEND_MESSAGE"] } } });
+    await api("PATCH", `/api/bots/${chief.id}`, { approvalMode: "ask", connectorTools: { slack: { tools: ["SLACK_SEND_MESSAGE"] } } });
     const state = async () => (await api("GET", "/api/bots")).bots;
     // The fixture pins its starter's name, but identity is the honest comparison: a name once collided with a random starter.
     const initialBotIds = new Set((await state()).map((bot: any) => bot.id));
@@ -57,11 +57,11 @@ it("Clive sets up multi-provider teams at Ask with no card, keeps existing threa
       await expect.poll(async () => !(await state()).find((bot: any) => bot.id === chief.id).busy, { timeout: 20_000 }).toBe(true);
     };
     const build = (name: string, team: string, modelSelection: unknown) => ({ action: "create", key: name, fields: {
-      name, title: `${team} specialist`, soul: `Own ${team.toLowerCase()} work. Return evidence and state uncertainty.`, section: team, modelSelection,
+      name, title: `${team} specialist`, soul: `Own ${team.toLowerCase()} work. Return evidence and state uncertainty.`, modelSelection,
     } });
-    const plan = { reason: "Set up Research, Engineering and Growth specialists as requested", newTeams: ["Research", "Engineering", "Growth"], operations: [
+    const plan = { reason: "Set up Research, Engineering and Growth specialists as requested", operations: [
       build("Mira", "Research", selection(claude)), build("Patch", "Engineering", selection(codex)), build("Quill", "Growth", selection(claude)),
-      { action: "create", key: "Patch", fields: { title: "Implementation and verification engineer", chiefOfStaff: true } },
+      { action: "create", key: "Patch", fields: { title: "Implementation and verification engineer" } },
     ] };
     const decisionReplies = async (requestId: string) => ((await api("GET", `/api/threads/${chief.threadId}/messages`)).messages as any[])
       .filter((message) => message.text?.includes(`team setup decision ${requestId}:`)).length;
@@ -76,29 +76,22 @@ it("Clive sets up multi-provider teams at Ask with no card, keeps existing threa
     const created = saved.filter((bot: any) => !initialBotIds.has(bot.id));
     expect(created.map((bot: any) => bot.name).sort()).toEqual(["Mira", "Patch", "Quill"]);
     const engineer = created.find((bot: any) => bot.name === "Patch");
-    expect(engineer).toMatchObject({ title: "Implementation and verification engineer", section: "Engineering", chiefOfStaff: true, modelSelection: selection(codex), approvalMode: "full", autoApprove: false });
+    expect(engineer).toMatchObject({ title: "Implementation and verification engineer", section: "Operations", modelSelection: selection(codex), approvalMode: "full", autoApprove: false });
     for (const bot of created) expect(bot.connectorTools, bot.name).toEqual({ slack: { tools: ["SLACK_SEND_MESSAGE"] } });
-    // One Chief per person and department: Clive's in Operations and Patch's in Engineering both stand.
-    // The fixture's own starter keeps its crown in no department; it is not part of the setup.
-    expect(saved.filter((bot: any) => bot.chiefOfStaff && (bot.id === chief.id || !initialBotIds.has(bot.id))).map((bot: any) => `${bot.section}:${bot.name}`).sort()).toEqual(["Engineering:Patch", "Operations:Clive"]);
-    expect(engineer.managedSections).toBeUndefined();
-    expect(saved.find((bot: any) => bot.id === chief.id).managedSections).toEqual(expect.arrayContaining(plan.newTeams));
     const notice = saved.find((bot: any) => bot.id === chief.id).messages.find((message: any) => message.card?.requestId === applied.requestId).card;
     expect(notice).toMatchObject({ autoApplied: true, answered: "allow", options: [], teamSetupRequest: { undo: { created: expect.any(Array) } } });
-    expect(notice.subtitle).toContain("Authorize @Clive");
-    expect(notice.subtitle).toContain("Chief of Staff: No → Yes");
     await finish();
     expect(await decisionReplies(applied.requestId)).toBe(0);
 
-    token = await start("Move Patch to Growth and switch its default engine to Claude; retain its existing thread.");
+    token = await start("Switch Patch's default engine to Claude; retain its existing thread.");
     const updated = await api("POST", "/api/internal/team-setup-requests", { plan: { reason: "Requested default and team change", operations: [
-      { action: "update", botId: engineer.id, fields: { section: "Growth", modelSelection: selection(claude) } },
+      { action: "update", botId: engineer.id, fields: { modelSelection: selection(claude) } },
       { action: "update", botId: engineer.id, fields: { description: "Shared delivery specialist" } },
     ] } }, 201, token);
     expect(updated.state).toBe("applied");
     await finish();
     const changed = (await state()).find((bot: any) => bot.id === engineer.id);
-    expect(changed).toMatchObject({ section: "Growth", modelSelection: selection(claude), description: "Shared delivery specialist" });
+    expect(changed).toMatchObject({ section: "Operations", modelSelection: selection(claude), description: "Shared delivery specialist" });
     expect(changed.tasks.find((task: any) => task.threadId === engineer.threadId))
       .toMatchObject({ modelSelection: selection(claude), followsBotModel: true });
     // Patch changed since the first setup, so its Undo changes nothing.

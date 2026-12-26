@@ -1,8 +1,8 @@
-# Sharing a bot or a department as a template
+# Sharing a bot or a group as a template
 
 A template is a folder (`bot.md` or `team.md`, `skills/<name>/SKILL.md`, `avatars/<key>.<ext>`) that holds no chats,
 memory, keys or connection addresses. A bot makes one of itself when asked in chat (the header Share sends the ask); a
-department's "…" → Share makes one at once. Publish sends it to the community repository through the DmzBot Admin;
+group is saved as one, at once, from Settings → Groups. Publish sends it to the community repository through the DmzBot Admin;
 without a DmzBot sign-in the card offers Save folder… and GitHub's upload page instead. Import (+ → Import…) adds one
 from a GitHub link or a folder.
 

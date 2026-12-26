@@ -2,10 +2,11 @@
 // its schedules, webhooks and app events, and how a trigger request is read before it reaches its service.
 import { z } from "zod";
 
-import type { FollowUpSummary } from "./host/automation-followup.ts";
+import type { FollowUpCounts, FollowUpSummary } from "./host/automation-followup.ts";
 import type { AppTrigger } from "../shared/app-triggers.ts";
 import { appWhenText } from "./app-trigger-requests.ts";
-import { canManage, type RosterMember } from "./peer-roster.ts";
+import { canManage, canReach, type RosterMember } from "./peer-roster.ts";
+import { coordinates } from "./unit-chief.ts";
 import { redactSecretsInText } from "./redact.ts";
 import type { Routine, RoutineRun } from "./routines.ts";
 import type { WebhookTrigger } from "./webhooks.ts";
@@ -192,7 +193,7 @@ export interface TriggerListing {
   now: string;
   timeZone: string;
   triggers?: AgentTrigger[];
-  trigger?: AgentTrigger & { recentFires: Array<ReturnType<typeof agentRun>>; followUp?: FollowUpSummary };
+  trigger?: AgentTrigger & { recentFires: Array<ReturnType<typeof agentRun>>; followUp?: FollowUpSummary | FollowUpCounts };
   error?: string;
   /** The id asked for is not this bot's: a plain answer, not a failed call. */
   missing?: boolean;
@@ -246,10 +247,10 @@ export function listTriggers(input: {
 }
 
 /** What was refused and what waits, on the trigger asked for; on the list, only how many wait (ADR 0021). */
-export function withFollowUp(listing: TriggerListing, read: ((id: string) => FollowUpSummary | null) | undefined): TriggerListing {
+export function withFollowUp(listing: TriggerListing, read: ((id: string) => FollowUpSummary | FollowUpCounts | null) | undefined): TriggerListing {
   if (!read) return listing;
   const counted = (one: AgentTrigger) => {
-    const waiting = read(one.id)?.waiting.length;
+    const told = read(one.id)?.waiting, waiting = Array.isArray(told) ? told.length : told;
     return waiting ? { ...one, waitingForAnswer: waiting } : one;
   };
   const followUp = listing.trigger && read(listing.trigger.id);
@@ -262,11 +263,11 @@ export function withFollowUp(listing: TriggerListing, read: ((id: string) => Fol
 
 const source = { fromBotId: z.string().min(1).max(128), fromThreadId: z.string().min(1).max(128), forBotId: z.unknown().optional() };
 const triggerRequestSchema = z.union([
-  z.object({ ...source, action: z.literal("create"), kind: z.literal("schedule"), routine: z.unknown() }).strict(),
-  z.object({ ...source, action: z.literal("create"), kind: z.literal("webhook"), webhook: z.unknown() }).strict(),
-  z.object({ ...source, action: z.literal("create"), kind: z.literal("app"), trigger: z.unknown() }).strict(),
-  z.object({ ...source, action: z.literal("update"), triggerId: z.string().min(1).max(200), changes: z.record(z.string(), z.unknown()) }).strict(),
-  z.object({ ...source, action: z.enum(["pause", "resume", "run_now", "delete", "take"]), triggerId: z.string().min(1).max(200) }).strict(),
+  z.object({ ...source, action: z.literal("create"), kind: z.literal("schedule"), routine: z.unknown(), mandate: z.unknown().optional() }).strict(),
+  z.object({ ...source, action: z.literal("create"), kind: z.literal("webhook"), webhook: z.unknown(), mandate: z.unknown().optional() }).strict(),
+  z.object({ ...source, action: z.literal("create"), kind: z.literal("app"), trigger: z.unknown(), mandate: z.unknown().optional() }).strict(),
+  z.object({ ...source, action: z.literal("update"), triggerId: z.string().min(1).max(200), changes: z.record(z.string(), z.unknown()), mandate: z.unknown().optional() }).strict(),
+  z.object({ ...source, action: z.enum(["pause", "resume", "run_now", "delete", "take", "allow", "deny"]), triggerId: z.string().min(1).max(200) }).strict(),
 ]);
 
 const WEBHOOK_FIELDS = new Set(["name", "instructions", "runOn", "eventTypes", "payloadFilter", "sameConversation"]);
@@ -274,15 +275,22 @@ const APP_FIELDS = new Set(["name", "instructions", "runOn", "filter", "config",
 
 export type ParsedTriggerRequest =
   | { ok: false; error: string }
-  | { ok: true; kind: "schedule"; forBotId: unknown; proposal: { action: string; routine?: unknown; routineId?: string; changes?: unknown } }
-  | { ok: true; kind: "webhook"; forBotId: unknown; operation: { action: string; webhook?: unknown; webhookId?: string; changes?: unknown } }
-  | { ok: true; kind: "app"; forBotId: unknown; operation: { action: string; trigger?: unknown; triggerId?: string; changes?: unknown } };
+  | ({ mandate?: unknown } & (
+    | { ok: true; kind: "schedule"; forBotId: unknown; proposal: { action: string; routine?: unknown; routineId?: string; changes?: unknown } }
+    | { ok: true; kind: "webhook"; forBotId: unknown; operation: { action: string; webhook?: unknown; webhookId?: string; changes?: unknown } }
+    | { ok: true; kind: "app"; forBotId: unknown; operation: { action: string; trigger?: unknown; triggerId?: string; changes?: unknown } }));
 
 /** A create names its kind; a change finds it from the trigger id (routine, webhook and app-event ids never collide). */
 export function parseTriggerRequest(body: unknown, kindOf: (id: string) => "schedule" | "app" | "webhook"): ParsedTriggerRequest {
   const parsed = triggerRequestSchema.safeParse(body);
   if (!parsed.success) return { ok: false, error: "invalid trigger request" };
   const request = parsed.data;
+  const chosen = "mandate" in request && request.mandate !== undefined ? { mandate: request.mandate } : {};
+  const read = readRequest(request, kindOf);
+  return read.ok ? { ...read, ...chosen } : read;
+}
+
+function readRequest(request: z.infer<typeof triggerRequestSchema>, kindOf: (id: string) => "schedule" | "app" | "webhook"): ParsedTriggerRequest {
   if (request.action === "create") {
     if (request.kind === "app") return { ok: true, kind: "app", forBotId: request.forBotId, operation: { action: "create", trigger: request.trigger } };
     return request.kind === "schedule"
@@ -310,6 +318,11 @@ export function parseTriggerRequest(body: unknown, kindOf: (id: string) => "sche
   return { ok: true, kind: "webhook", forBotId: request.forBotId, operation: { action: request.action, webhookId: request.triggerId, ...(changes ? { changes } : {}) } };
 }
 
+/** Who sets up another bot's automations: whoever may manage it, and its group's coordinator (ADR 0033). */
+export function mayAutomate(from: RosterMember, target: RosterMember): boolean {
+  return canManage(from, target) || (coordinates(from, target) && canReach(from, target));
+}
+
 /** An automation is part of a bot's setup: another bot named by for_bot_id needs the sender's authority, not just reach. */
 export function triggerTarget<T extends RosterMember>(from: T, forBotId: unknown, bot: (id: string) => T | null | undefined):
   { forBot?: { botId: string; name: string } } | { status: number; error: string } {
@@ -319,6 +332,6 @@ export function triggerTarget<T extends RosterMember>(from: T, forBotId: unknown
   if (id === from.id) return {};
   const target = bot(id);
   if (!target) return { status: 404, error: "no bot with that id — call list_bots and copy the exact id from the result" };
-  if (!canManage(from, target)) return { status: 403, error: "that bot's automations are set up by bots in its own department or by its Chief, or it is unavailable. You can still hand it the work itself with coordinate_bots, or tell the person what to set up there." };
+  if (!mayAutomate(from, target)) return { status: 403, error: "that bot's automations are set up by bots in its own department and group, by its group's coordinator or by its lead, or it is unavailable. You can still hand it the work itself with coordinate_bots, or tell the person what to set up there." };
   return { forBot: { botId: target.id, name: target.name } };
 }

@@ -6,6 +6,7 @@ import { isCapabilityProfileId } from "../shared/capability-profiles.ts";
 import { allowsTool, type ToolScope } from "../shared/tool-scope.ts";
 import type { CapabilityUse } from "./capability-usage.ts";
 import { createToolBridge, type BridgeTool } from "./drivers/agents-bridge.ts";
+import { chiefLevel } from "./chief-level.ts";
 import { claudeUpFrontBytes, withDeferMarks } from "./drivers/agents-claude-defer.ts";
 import { capabilitiesWithout } from "./tool-groups.ts";
 import { definitionListBytes, type ListedTool } from "./tool-list-budget.ts";
@@ -16,7 +17,7 @@ type Server = "agents" | "data" | "email";
 const NATIVE_BYTES: Partial<Record<CapabilityId, number>> = { files: 7_723, web: 21, subagents: 6_305 };
 
 export interface BotCapabilitiesInput {
-  bot: { toolsOff?: readonly string[]; memoryEnabled?: boolean; xResearch?: boolean; chiefOfStaff?: boolean; toolsOn?: readonly string[]; capabilityProfile?: string };
+  bot: { toolsOff?: readonly string[]; memoryEnabled?: boolean; xResearch?: boolean; toolsOn?: readonly string[]; capabilityProfile?: string; defaultBot?: { person?: string } };
   /** What the bot's profile turns off, its exceptions included. */
   profileOff?: readonly CapabilityId[];
   scope?: ToolScope;
@@ -44,7 +45,7 @@ export function botCapabilities({ bot, profileOff = [], scope, tools, loading, c
   };
   const hidden = new Set(loading === "bridge" ? createToolBridge(tools.agents as readonly BridgeTool[]).hidden.map(({ name }) => name) : []);
   const toolBytes = (server: Server, list: readonly ListedTool[]) => {
-    if (loading === "claude") return claudeUpFrontBytes(withDeferMarks(list, bot.chiefOfStaff === true), `mcp__${server}__`).total;
+    if (loading === "claude") return claudeUpFrontBytes(withDeferMarks(list, chiefLevel(bot)), `mcp__${server}__`).total;
     const named = server === "agents" ? list.filter(({ name }) => hidden.has(name)) : [];
     return definitionListBytes(list.filter((tool) => !named.includes(tool))) + named.reduce((sum, { name }) => sum + Buffer.byteLength(`${name}, `), 0);
   };

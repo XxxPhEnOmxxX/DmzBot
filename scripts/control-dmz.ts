@@ -64,7 +64,7 @@ read-only (every verb also takes --url URL):
   events --job THREAD_ID --until-settled
 
 mutating (an explicit --url or DMZBOT_URL/DMZ_PORT is required):
-  new-bot --name NAME [--section TEAM]
+  new-bot --name NAME [--team GROUP]
   new-channel --name NAME --members ID,ID
   send --bot ID --text TEXT [--task ID] [--dry-run]
   send-channel --channel ID --text TEXT [--task ID] [--dry-run]
@@ -163,6 +163,8 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
     ...(parentEnv.DMZ_BROWSER_SANDBOX === "0" ? { DMZ_BROWSER_SANDBOX: "0" } : {}),
     // A test that opens many bots' databases within a minute asks for small ones, so they fit the memory budget.
     ...(parentEnv.DMZ_DUCKDB_MEMORY_LIMIT ? { DMZ_DUCKDB_MEMORY_LIMIT: parentEnv.DMZ_DUCKDB_MEMORY_LIMIT } : {}),
+    // Deleting a bot or a room removes data tables unless this says off; a fixture may need to prove that.
+    ...(parentEnv.DMZ_DATA_CLEANUP ? { DMZ_DATA_CLEANUP: parentEnv.DMZ_DATA_CLEANUP } : {}),
     DMZ_PORT: String(port),
     DMZ_WEBHOOK_PORT: String(port + 1),
     // A caller's FAKE_CLAUDE_MODE overrides this below to drive failure paths.

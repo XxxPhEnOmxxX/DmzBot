@@ -159,6 +159,8 @@ export interface RoutineRun extends RoutineLineCodes, RoutineOwnerMark, WakeRetr
   access?: RoutineAccess;
   deliver?: RoutineDelivery;
   checkKey?: string;
+  /** The text this run was woken with may hold what its script read from outside (turn-taint.ts). */
+  outside?: boolean;
   createdAt: number;
   seenAt?: number;
 }
@@ -249,6 +251,8 @@ export interface RoutineManagerOptions {
   onRunDeferred?: (run: RoutineRun, alert?: RoutineAlert) => void;
   /** A run a restart cut off, before it starts again or fails: its old turn's work must not resume as well. */
   onRunCut?: (run: RoutineRun) => void;
+  /** This run has a question open with its responsible (host/mandate-wait.ts): it waits, and no restart starts it again. */
+  waitsOnResponsible?: (run: RoutineRun) => boolean;
   hasPendingDelegations?: (threadId: string) => boolean; /** What a run a restart cut ends with in place of starting again, or null (memory-freeze-restart.ts). */ restartCut?: (threadId: string, startedAt: number | undefined) => string | null; /** Why a run that ended well in this thread must fail instead (a hand-off refused, the lent computer refused), once; null when nothing was. */ refusedHandoff?: (threadId: string) => string | RefusedRunLine | null;
   /** The turn in this thread is a routine's own, not one a person started there while its run waits on teammates. */
   routineTurn?: (threadId: string) => boolean; /** The thread's latest turn is one a person started there by typing (false when not known, e.g. after a restart). */ personTurn?: (threadId: string) => boolean;
@@ -271,6 +275,7 @@ export interface RoutineManagerOptions {
 
 const WAKE_HORIZON_MS = 60 * 60_000;
 
+const RESPONSIBLE_WAIT = "Waiting for the person responsible to approve an action";
 export const ROUTINE_RESTARTED = "DmzBot restarted while this routine was running";
 const MAX_RUNS = 2_000;
 const earliest = (...times: Array<number | null>): number | null => times.reduce<number | null>((first, at) => at === null ? first : first === null ? at : Math.min(first, at), null);
@@ -331,8 +336,9 @@ export class RoutineManager {
     let restarts = 0;
     for (const run of this.runs.filter((candidate) => candidate.status === "running" || candidate.status === "waiting")) {
       const turnRan = run.status === "running"; settleAsk(run, undefined, this.now());
-      if (run.threadId && run.target === "bot" && this.options.hasPendingDelegations?.(run.threadId) === true) {
-        this.wait(run, ROUTINE_HANDOFF_WAIT);
+      const asked = run.target === "bot" && this.options.waitsOnResponsible?.(run) === true;
+      if (asked || (run.threadId && run.target === "bot" && this.options.hasPendingDelegations?.(run.threadId) === true)) {
+        this.wait(run, asked ? RESPONSIBLE_WAIT : ROUTINE_HANDOFF_WAIT);
         continue;
       } const froze = run.threadId && turnRan ? this.options.restartCut?.(run.threadId, run.startedAt) ?? null : null; // A run waiting on hand-offs keeps waiting; one whose turn ran through a memory freeze ends.
       if (froze !== null || !requeueOnce(run, "restarted", ROUTINE_RESTARTED, this.now(), restartRetryAt(this.now(), restarts++, this.ledger.retryAfterBoot(run)))) {
@@ -1149,7 +1155,7 @@ export class RoutineManager {
             resultsThreadId: resolveRoutineResultsThread(current, this.options.resolveResultsThread, allocations, this.now(), run.sourceThreadId),
           });
           if (run.timeoutMinutes === undefined) delete run.timeoutMinutes;
-          Object.assign(run, { prompt: result.run.prompt, checkKey: result.run.key });
+          Object.assign(run, { prompt: result.run.prompt, checkKey: result.run.key, ...(result.run.outside ? { outside: true } : {}) });
         } else if (queued && !result.trouble) {
           Object.assign(queued, { status: "completed", ...(result.quiet ?? nothingNewLine(current, result.read, hold !== undefined)), report: { state: "quiet" }, finishedAt: this.now() } satisfies Partial<RoutineRun>);
         }
@@ -1226,7 +1232,8 @@ export class RoutineManager {
       this.failureFacts.delete(run.id);
       const waitsOnTeammates = this.options.hasPendingDelegations?.(event.threadId) === true, handoffRefused = waitsOnTeammates ? null : this.options.refusedHandoff?.(event.threadId);
       if (handoffRefused) { const said = typeof handoffRefused === "string" ? { text: handoffRefused } : handoffRefused; this.failRun(Object.assign(run, { partial: (said.partial !== false && this.hasAnswered(run)) || undefined }, said.lendingRefused ? { lendingRefused: true as const } : {}), said.text); queueMicrotask(() => this.tickInBackground()); return cloneRun(run); }
-      if (waitsOnTeammates) this.wait(run, ROUTINE_HANDOFF_WAIT);
+      if (this.options.waitsOnResponsible?.(run) === true) this.wait(run, RESPONSIBLE_WAIT);
+      else if (waitsOnTeammates) this.wait(run, ROUTINE_HANDOFF_WAIT);
       else { Object.assign(run, { status: "completed", attention: undefined, finishedAt: this.now() } satisfies Partial<RoutineRun>, delivered ? { partial: true } : {}); this.ownerNotices = this.ownerNotices.filter((notice) => notice.botId !== run.botId); }
       if (!delivered) run.error = undefined;
     } else {

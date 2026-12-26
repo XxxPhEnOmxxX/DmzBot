@@ -17,11 +17,13 @@ const pending = (id: string, item: string, more: Partial<PendingAction> = {}): P
   subject: { kind: "routine", id: item }, responsible: MARCOS, reason: "outside-mandate", state: "waiting", at: 5, expiresAt: 100, ...more,
 });
 
-function setup(now: { author?: string; blind?: boolean } = {}) {
+function setup(now: { author?: string; blind?: boolean; summary?: boolean } = {}) {
   const pendings = [pending("p1", "r1"), pending("p2", "r2"), pending("p0", "r1", { state: "refused" })];
   const handler = createAutomationActivityRoutes({
     item: (id) => (id === "r1" || id === "r2" ? { id, name: "Digest", botId: "bot", createdBy: now.author ?? MARCOS, enabled: true } : undefined),
     sees: (auth, id) => { const person = (auth as { person?: string }).person; if (now.blind) return false; return person === MARCOS || (person === ANA && id === "r1"); },
+    summary: () => Boolean(now.summary),
+    results: (_auth, id) => (id === "r1" ? [{ id: "run-1", at: 7, status: "completed", answer: "OUTPUT-BLIND" }] : []),
     personOf: (auth) => (auth as { person?: string }).person,
     events: () => [event("r1", 1), event("r1", 3, { type: "mandate-answered", needsAttention: false }), event("r2", 2)],
     mandates: {
@@ -63,6 +65,20 @@ describe("one automation's follow-up", () => {
 
   it("does not exist for who can't see the automation", async () => {
     expect((await setup().call("GET", "/api/automations/r2/activity", ANA)).status).toBe(404);
+  });
+});
+
+describe("who only sees it in summary", () => {
+  it("gets the two counts, and no event, wait, tool, target or reason", async () => {
+    const { body } = await setup({ summary: true }).call("GET", "/api/automations/r1/activity", ANA);
+    expect(body).toEqual({ summary: true, waiting: 1, refused: 1, events: [], pendings: [] });
+  });
+});
+
+describe("the answers its author can't open", () => {
+  it("are given to the author alone", async () => {
+    expect((await setup().call("GET", "/api/automations/r1/activity", MARCOS)).body.runs).toEqual([{ id: "run-1", at: 7, status: "completed", answer: "OUTPUT-BLIND" }]);
+    expect((await setup().call("GET", "/api/automations/r1/activity", ANA)).body).not.toHaveProperty("runs");
   });
 });
 
@@ -110,7 +126,7 @@ describe("a resource taken from the automation's bot", () => {
   it("names the resource to its responsible and to who manages connections, not to whoever only sees the automation", async () => {
     const who = async (person: string, permissions: string[] = []) => {
       const handler = createAutomationActivityRoutes({
-        item: (id) => ({ id, name: "Digest", botId: "bot", createdBy: MARCOS, enabled: true }), sees: () => true,
+        item: (id) => ({ id, name: "Digest", botId: "bot", createdBy: MARCOS, enabled: true }), sees: () => true, summary: () => false, results: () => [],
         personOf: () => person, events: () => [revoked()], mandates: { pendings: () => [], answer: () => false },
       });
       let body: any;
@@ -124,5 +140,15 @@ describe("a resource taken from the automation's bot", () => {
     const other = await who(ANA);
     expect(other).toMatchObject({ type: "resource-revoked", reason: "release-withdrawn" });
     expect(other).not.toHaveProperty("source");
+  });
+});
+
+describe("a page that waits", () => {
+  it("names the page and the request to the responsible alone, so the screen can show its files", async () => {
+    const made = setup();
+    made.pendings[0]!.page = { pageId: "page1", requestId: "req1" };
+    const seen = async (person: string) => (await made.call("GET", "/api/automations/r1/activity", person)).body.pendings[0];
+    expect((await seen(MARCOS)).page).toEqual({ pageId: "page1", requestId: "req1" });
+    expect((await seen(ANA)).page).toBeUndefined();
   });
 });

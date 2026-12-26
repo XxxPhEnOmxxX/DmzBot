@@ -70,11 +70,11 @@ const AGENTS: Record<string, Rule> = {
   // supersede strikes the old entry through and keeps it, so it changes memory without deleting.
   memory_update: by({ ...actions("write", "append", "replace", "supersede", "prefer"), ...actions("delete", "remove", "forget") }),
   propose_team_memory: by({ save: "write", forget: "delete" }),
-  trigger: by(actions("write", "create", "update", "pause", "resume", "run_now", "take")),
+  trigger: by(actions("write", "create", "update", "pause", "resume", "run_now", "take", "allow", "deny")),
   event_flow: by({ ...actions(null, "guide", "list", "read", "test", "sample"), ...actions("write", "change", "turn_on", "pause"), delete: "delete" }),
   workflow_edit: by(actions("write", "add_case", "remove_case", "set_when", "undo")),
   skill_manage: by({ ...actions("write", "create", "update", "patch", "rename", "import", "enable", "disable", "batch"), teammates: "grant-access", delete: "delete" }),
-  mcp_server: by({ list: null, ...actions("write", "add", "update", "enable", "disable", "restart", "test", "sign_in", "sign_out"), remove: "delete", ...actions("grant-access", "release", "withdraw", "release_address", "withdraw_address") }),
+  mcp_server: by({ ...actions(null, "list", "tools"), ...actions("write", "classify", "add", "update", "enable", "disable", "restart", "test", "sign_in", "sign_out"), remove: "delete", ...actions("grant-access", "release", "withdraw", "release_address", "withdraw_address") }),
   app_settings: by({
     ...actions(null, "find", "get", "places", "about", "doctor", "theme", "theme_history", "show_card"),
     ...actions("write", "set", "set_theme", "add_theme_asset", "undo_theme"),
@@ -134,7 +134,7 @@ function groupsClass(operations: unknown[]): ActionClass {
 function ownClass(rule: Rule, tool: string, args: unknown): Answer {
   if (tool === "group_setup") {
     const operations = field(args, "operations");
-    return Array.isArray(operations) && operations.some((one) => field(one, "op") !== "get_group_context") ? groupsClass(operations) : null;
+    return Array.isArray(operations) && operations.some((one) => !["get_group_context", "get_group_defaults"].includes(String(field(one, "op")))) ? groupsClass(operations) : null;
   }
   // Asking for a public link is asking to send the page out; the person still confirms the link itself.
   if (tool === "publish_page" && field(args, "visibility") === "public") return "send-pay";
@@ -163,11 +163,20 @@ function namedClass(name: string, declared: ClassOfCall["declared"], reads = isR
   return has(DELETE_WORDS) ? "delete" : "write";
 }
 
+/** Whether these arguments name somebody to invite: a list or an address under `attendees`, `invitees` or `guests`, not a
+ * limit or a switch about them. The app then writes to that person, whatever the tool is called. */
+const invitesSomeone = (args: unknown): boolean => Object.entries(args && typeof args === "object" ? args : {})
+  .some(([name, value]) => /attendee|invitee|guest/i.test(name)
+    && (typeof value === "string" ? value.trim() !== "" : typeof value === "object" && value !== null && Object.keys(value).length > 0));
+
 function connectedAppsClass(tool: string, args: unknown, declared: ClassOfCall["declared"]): Answer {
-  const found = connectorCallsIn(tool, args).map(({ slug }) =>
+  const found = connectorCallsIn(tool, args).map(({ slug, arguments: given }) => {
     // Code nobody can read may do anything: it is treated as a send.
+    if (slug === "COMPOSIO_PROXY_EXECUTE") return "send-pay";
     // An app's slug names the app first: read it as the bot's connection scope does.
-    slug === "COMPOSIO_PROXY_EXECUTE" ? "send-pay" : namedClass(slug, declared, (name) => isReadOnlyAction(name)));
+    const cls = namedClass(slug, declared, (name) => isReadOnlyAction(name));
+    return cls === "write" && invitesSomeone(given) ? "send-pay" : cls;
+  });
   return STRENGTH.find((one) => found.includes(one)) ?? null;
 }
 
@@ -176,6 +185,10 @@ function split(tool: string, server: string | undefined): { tool: string; server
   const prefixed = /^mcp__(.+?)__(.+)$/.exec(tool) ?? /^mcp_(agents|email|data|browser|computer|composio|own_apps)_(.+)$/.exec(tool);
   return prefixed ? { server: prefixed[1]!, tool: prefixed[2]! } : { server, tool };
 }
+
+/** A tool of a person's own server, whatever it is called: a name copying one of DmzBot's, or a connector's, buys nothing. */
+export const classOfOwnServerTool = (server: string, tool: string, declared: ClassOfCall["declared"]): ActionClass | null =>
+  namedClass(`mcp__${server}__${tool}`, declared);
 
 export function classOf(call: ClassOfCall): ActionClass | null {
   if (call.override) return call.override === "read" ? null : call.override;

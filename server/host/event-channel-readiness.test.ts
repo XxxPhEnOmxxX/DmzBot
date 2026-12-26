@@ -14,13 +14,14 @@ function world() {
   const channel: Channel = { id: "ch_1", author: "p_old", state: "draft", pausedReason: null, connected: true, wasOn: false, revision: 1, flow: structuredClone(flow), slots: { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } }, log: true };
   const bots: Record<string, ChannelBot> = { a: { ready: true, owner: null }, b: { ready: true, owner: null } };
   const one = {
-    channel, bots, secret: true, held: new Set<Permission>(["webhooks.create", "bots.trust"]) as ReadonlySet<Permission> | null,
+    channel, bots, secret: true, units: ["u_desk"], responds: ["u_desk"], held: new Set<Permission>(["webhooks.create", "bots.trust"]) as ReadonlySet<Permission> | null,
     levels: { a: "chat", b: "edit" } as Record<string, "none" | "view" | "chat" | "edit">, need: "allowed" as NeedState, tool: "allowed" as NeedState,
   };
   const { lacks: ready } = createChannelReadiness({
     channels: { secret: () => (one.secret ? "s" : null), callSecret: () => null },
     people: { permissionsOf: (person) => (person === "p_new" ? one.held : null) },
     level: (_person, bot) => one.levels[bot] ?? "none", bot: (id) => bots[id] ?? null, need: () => one.need, tool: () => one.tool, members: (filling) => ("bots" in filling ? filling.bots : []),
+    units: () => new Map(one.units.map((id) => [id, id])), respondsFor: (person, unit) => person === "p_new" && one.responds.includes(unit),
   });
   return Object.assign(one, { check: (to?: "on" | "watching") => ready(channel, "p_new", to) });
 }
@@ -59,7 +60,7 @@ describe("what a channel lacks to be turned on", () => {
       const one = polling(app);
       one.channel.slots.reader = { bots: ["a", "b"] };
       for (const to of ["on", "watching"] as const) expect(one.check(to), to).toEqual([{ code: "slot-group", slot: "reader" }]);
-      one.channel.slots.reader = { team: "t" };
+      one.channel.slots.reader = { unit: "t" };
       expect(one.check()).toEqual([{ code: "slot-group", slot: "reader" }]);
     });
 
@@ -89,9 +90,9 @@ describe("what a channel lacks to be turned on", () => {
 
   it("is somebody in each slot the flow names", () => {
     const one = world();
-    one.channel.slots = { "north-team": { bots: ["a", "b"] }, unused: { team: "nobody" } };
+    one.channel.slots = { "north-team": { bots: ["a", "b"] }, unused: { unit: "nobody" } };
     expect(one.check()).toEqual([{ code: "slot-empty", slot: "south-team" }]);
-    one.channel.slots = { "north-team": { team: "nobody" }, "south-team": { bots: [] } };
+    one.channel.slots = { "north-team": { unit: "nobody" }, "south-team": { bots: [] } };
     expect(one.check()).toEqual([{ code: "slot-empty", slot: "north-team" }, { code: "slot-empty", slot: "south-team" }]);
   });
 
@@ -127,5 +128,25 @@ describe("what a channel lacks to be turned on", () => {
     one.secret = false;
     one.held = null;
     expect(one.check("watching")).toEqual([{ code: "no-secret" }, { code: "author-inactive" }]);
+  });
+});
+
+describe("a channel of a group", () => {
+  const owned = () => { const one = world(); one.channel.unit = "u_desk"; return one; };
+
+  it("is turned on by who responds for the group, or who manages every bot", () => {
+    expect(owned().check()).toEqual([]);
+    const boss = owned();
+    boss.responds = [];
+    boss.held = new Set<Permission>(["webhooks.create", "bots.trust", "bots.manage"]);
+    expect(boss.check()).toEqual([]);
+  });
+
+  it("lacks its author when they no longer respond for it, and lacks the group once it is archived", () => {
+    const one = owned();
+    one.responds = [];
+    for (const to of ["on", "watching"] as const) expect(one.check(to), to).toEqual([{ code: "author-lacks-group" }]);
+    one.units = [];
+    expect(one.check()).toEqual([{ code: "owner-gone" }]);
   });
 });

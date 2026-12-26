@@ -294,6 +294,25 @@ it("honors Ask every time at Full access before the first send for any prompt la
   expect((await repeated).body.result.isError).toBe(true);
 });
 
+it("asks before an event that invites someone, under Ask every time, and not before one that invites nobody", async () => {
+  // A conversation that read nothing from outside, so only the bot's sending rule can hold the call.
+  const b = await bot("Invitation fixture");
+  expect((await api("PATCH", `/api/bots/${b.id}`, { outbound: { policy: "ask" } })).status).toBe(200);
+  const token = await mint(b.id, b.threadId);
+  const event = (args: Record<string, unknown>) => relay(token, "COMPOSIO_MULTI_EXECUTE_TOOL", { tools: [{ tool_slug: "GOOGLECALENDAR_CREATE_EVENT", arguments: { summary: "Review", ...args } }] });
+  const before = relayed.length;
+  const invite = event({ attendees: ["sam@example.test"] });
+  const card = await pending(b.threadId);
+  expect(relayed).toHaveLength(before);
+  expect(card.card.subtitle).toContain("sam@example.test");
+  expect(card.card.outboundRequest.change).toBeUndefined();
+  await api("POST", `/api/threads/${b.threadId}/respond`, { requestId: card.card.requestId, behavior: "deny" });
+  expect((await invite).body.result.isError).toBe(true);
+  const alone = (await event({})).body;
+  expect(alone.result.isError, JSON.stringify(alone)).not.toBe(true);
+  expect(relayed).toHaveLength(before + 1);
+});
+
 it("sends nothing when the caller gave up before the person allowed the send", async () => {
   const b = outboundPolicyBot;
   const token = await mint(b.id, b.threadId);
@@ -462,6 +481,7 @@ it("sends 35 in a day at Full access with no sending rule, with no refusal and n
     reply: "Report: the reminder was sent." } }));
   const created = await api("POST", "/api/routines", { name: "Morning reminder", prompt: "Send the morning reminder email to the team.", botId: b.id, schedule: { type: "interval", everyMinutes: 1440, anchorAt: Date.now() + 86_400_000 } });
   expect(created.status, JSON.stringify(created.body)).toBe(201);
+  expect((await api("PUT", `/api/automations/${created.body.routine.id}/mandate`, { classes: ["send-pay"], native: "refused", outside: "refuse" })).status).toBe(200);
   const { run } = (await api("POST", `/api/routines/${created.body.routine.id}/run`)).body;
   let finished: any;
   await expect.poll(async () => (finished = (await api("GET", "/api/routines")).body.runs.find((item: any) => item.id === run.id))?.status, { timeout: 45_000 }).toBe("completed");
