@@ -18,7 +18,7 @@ export const CLAUDE_ALWAYS_LOADED_TOOL_NAMES: ReadonlySet<string> = new Set([
   "create_options_card",
 ]);
 
-/** A Chief hands work out on most turns: a deferred coordinate_bots costs every hand-off a ToolSearch request first. */
+/** A lead hands work out on most turns: a deferred coordinate_bots costs every hand-off a ToolSearch request first. */
 export const CLAUDE_TEAM_ALWAYS_LOADED_TOOL_NAMES: ReadonlySet<string> = new Set([...CLAUDE_ALWAYS_LOADED_TOOL_NAMES, "coordinate_bots"]);
 
 export const ALWAYS_LOAD_META = "anthropic/alwaysLoad";

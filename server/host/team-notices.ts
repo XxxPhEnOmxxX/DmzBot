@@ -41,26 +41,26 @@ export interface TeamNoticeDeps {
   /** Runs DmzBot's automatic retry after the failed turn's own handling is done; the host's next tick by default. */
   schedule?(run: () => void): void;
   /** Starts this thread's request again where it stopped: a continuation of the request the harness recorded, never a line
-   * of the person's. Absent: a run stopped for memory with no Chief to retry it is only reported. */
+   * of the person's. Absent: a run stopped for memory with no lead to retry it is only reported. */
   continueRequest?(botId: string, threadId: string, text: string): Promise<unknown>;
   /** A self-hosted server where turns wait for room: a run stopped for memory there is the server's shortage, as a start
-   * it had no room for is, and no Chief is asked about it. */
+   * it had no room for is, and no lead is asked about it. */
   selfHosted?(): boolean;
   /** Runs a retry after a run stopped for memory, MEMORY_RETRY_MS later by default, so the machine settles first. */
   later?(run: () => void, ms: number): void;
   /** Security invariant: a read-and-draft run's prompt and reply carry mail and invite text, so its failures and
-   * questions never reach a Chief as a notice. */
+   * questions never reach a lead as a notice. */
   quietThread?(botId: string, threadId: string): boolean;
-  /** A person's private chat on a Team Cloud: its notices go to that person, never into a Chief's thread the team reads. */
+  /** A person's private chat on a Team Cloud: its notices go to that person, never into a lead's thread the team reads. */
   privateThread?(threadId: string): boolean;
-  /** Security invariant: a confined conversation's words never start a Chief's turn at its own level, so its notices go to a person. */
+  /** Security invariant: a confined conversation's words never start a lead's turn at its own level, so its notices go to a person. */
   confined?(threadId: string): boolean;
   /** The language a line about this conversation is written in for its person (server/server-lines.ts). */
   threadLanguage?(threadId: string): string | undefined;
-  /** The incident turns a Chief may start in an hour, across threads (DMZ_INCIDENT_TURNS_PER_HOUR by default). */
+  /** The incident turns a lead may start in an hour, across threads (DMZ_INCIDENT_TURNS_PER_HOUR by default). */
   incidentTurnsPerHour?(): number;
   now?(): number;
-  /** A Team Cloud: a notice reaches a Chief only when the conversation's asks are its person's (a member's private chat
+  /** A Team Cloud: a notice reaches a lead only when the conversation's asks are its person's (a member's private chat
    * is theirs alone), into a notices chat of that person's own. */
   routing?: {
     askedPerson(botId: string, threadId: string): string | null;
@@ -78,7 +78,7 @@ export interface TeamNoticeDeps {
 
 /** How long a run stopped for memory waits before it starts again; the memory gate then holds it until there is room. */
 export const MEMORY_RETRY_MS = 30_000;
-/** The chats a Chief's line for the problems it was not started for names; its count covers the rest. */
+/** The chats a lead's line for the problems it was not started for names; its count covers the rest. */
 export const FOLDED_LISTED = 5;
 export const MEMORY_RETRY_TEXT = "[DmzBot started this again by itself, once: the last run was stopped to free memory on this Cloud. "
   + "Continue the request above from where it stopped and finish it. If the same problem comes back, say exactly what is blocking and stop.]";
@@ -100,34 +100,34 @@ export function failedRequester(coordinator: Pick<Coordinator, "inThread" | "nod
   return last && botId ? { botId, consult: last.mode === "consult" } : undefined;
 }
 
-/** What retry_thread tells the Chief: a retry of its own failed request comes back to it; any other result stays there. */
+/** What retry_thread tells the lead: a retry of its own failed request comes back to it; any other result stays there. */
 export function retriedMessage(botName: string, title: string, how: "request" | "turn"): string {
   return how === "request"
     ? `${botName}'s thread #${title} is running again as a new request from you: its result comes back to this conversation and resumes you.`
     : `${botName}'s thread #${title} is running again. Its result stays in that thread; you are not woken for it — check later with list_threads or session_search if you need to.`;
 }
 
-/** The turn a Chief calls retry_thread from, as the server knows it. `outside`: an outside event drives it. */
+/** The turn a lead calls retry_thread from, as the server knows it. `outside`: an outside event drives it. */
 export interface RetryingTurn { threadId: string; actor?: string; messageId?: string; outside?: boolean }
 
 export function createTeamNotices(deps: TeamNoticeDeps) {
   const { store } = deps;
   const incidentLedger = new IncidentLedger();
   const incidentBudget = new IncidentTurnBudget({ now: deps.now, limit: deps.incidentTurnsPerHour });
-  /** Each Chief's line that counts the problems it was not started for, while its hour's share is spent. */
+  /** Each lead's line that counts the problems it was not started for, while its hour's share is spent. */
   const folded = new Map<string, { threadId: string; messageId: string; count: number; until: number; chats: Array<{ botId: string; threadId: string; title: string; name: string }> }>();
   const schedule = deps.schedule ?? ((run: () => void) => { setTimeout(run, 0).unref?.(); });
   const later = deps.later ?? ((run: () => void, ms: number) => { setTimeout(run, ms).unref?.(); });
   /** Each thread's last request a run stopped for memory was started again for: once a request. */
   const roomRetries = new Map<string, string>();
-  /** Each private chat's last failure a Chief woken by its notice may run again for who asked: once, while nobody has
+  /** Each private chat's last failure a lead woken by its notice may run again for who asked: once, while nobody has
    * written there since. In memory: after a restart that retry acts for nobody. */
   const failures = new Map<string, { origin: WorkOrigin & { person?: string }; line: string | undefined }>();
   const lastUserLine = (threadId: string) => store.activePath(threadId).findLast((line) => line.role === "user")?.id;
 
-  /** Security invariant: a retry a Chief asks for acts for a person only when they asked for the failed turn, the chat is
-   * private to them, and the Chief's turn either acts for them or is the server's own notice about that chat, alone in
-   * their notices chat. Who the person is comes from the server's records, never from the Chief's or any text. */
+  /** Security invariant: a retry a lead asks for acts for a person only when they asked for the failed turn, the chat is
+   * private to them, and the lead's turn either acts for them or is the server's own notice about that chat, alone in
+   * their notices chat. Who the person is comes from the server's records, never from the lead's or any text. */
   function retriesFor(from: RetryingTurn, threadId: string): { origin: WorkOrigin; woken: boolean } | null {
     const routing = deps.routing;
     if (!routing?.privateOf || from.outside || store.groupByThread(threadId)) return null;
@@ -145,7 +145,7 @@ export function createTeamNotices(deps: TeamNoticeDeps) {
     return { origin: { kind: "user", request, person }, woken: false };
   }
 
-  /** A run stopped for memory that no Chief retries starts once more by itself; the person hears only if that one fails too,
+  /** A run stopped for memory that no lead retries starts once more by itself; the person hears only if that one fails too,
    * or can't start. Never a run whose thread someone wrote in since, or that is running or queued again. */
   function retryForRoom(bot: BotRecord, threadId: string, report: (retry?: IncidentRetry) => void, text = MEMORY_RETRY_TEXT): boolean {
     const continueRequest = deps.continueRequest;
@@ -165,7 +165,7 @@ export function createTeamNotices(deps: TeamNoticeDeps) {
     return true;
   }
 
-  /** Why a teammate's stopped thread cannot be retried now, in words a Chief can act on, or null. */
+  /** Why a teammate's stopped thread cannot be retried now, in words a lead can act on, or null. */
   function retryRefusal(botId: string, threadId: string): string | null {
     const blocked = deps.threadBusy(botId, threadId) ? (deps.threadSettling?.(threadId) ? "settling" : "running")
       : deps.threadQueued?.(botId, threadId) ? "queued" : null;
@@ -178,24 +178,24 @@ export function createTeamNotices(deps: TeamNoticeDeps) {
     return null;
   }
 
-  /** The one way a teammate's stopped thread runs again: a Chief's retry_thread and DmzBot's automatic retry both
-   * start it here, after the same refusal checks. Throws the refusal, or why the start failed. A Chief's retry of an idle
+  /** The one way a teammate's stopped thread runs again: a lead's retry_thread and DmzBot's automatic retry both
+   * start it here, after the same refusal checks. Throws the refusal, or why the start failed. A lead's retry of an idle
    * thread whose bot is busy elsewhere (at its turn limit, or in a room's turn) waits in that thread's queue instead, and
    * the queue starts it when the bot frees up. A thread that still runs, shuts down or already waits is refused as before. */
   async function retryThread(input: { lead: BotRecord; bot: BotRecord; threadId: string; unattended: boolean; note?: string; automatic?: true;
-    /** The turn that asked, for a Chief's own retry_thread: decides whom the retry acts for. */
+    /** The turn that asked, for a lead's own retry_thread: decides whom the retry acts for. */
     from?: RetryingTurn;
     /** The retrying turn's own origin, when an outside event drove it: the retry is its work too. */
     origin?: WorkOrigin;
-    /** The retrying Chief's own coordinate_bots, from its current turn; left out from a room, where it would address the room, not this thread. */
+    /** The retrying lead's own coordinate_bots, from its current turn; left out from a room, where it would address the room, not this thread. */
     coordinateBots?: (call: CoordinateBotsCall) => Promise<{ status: number; body: Record<string, unknown> }> }): Promise<"request" | "turn" | "queued"> {
     const refused = retryRefusal(input.bot.id, input.threadId);
     if (refused) throw new Error(refused);
     const acts = input.from && deps.routing ? retriesFor(input.from, input.threadId) : null;
     const origin = acts?.origin ?? input.origin;
-    // Security: a Chief woken by the notice read the failure's words, so none of its own go with the person's accounts.
+    // Security: a lead woken by the notice read the failure's words, so none of its own go with the person's accounts.
     const own = acts?.woken ? undefined : input.coordinateBots, note = acts?.woken ? undefined : input.note;
-    // The Chief's own request failed here: it asks again from its current turn, so the result wakes it as the first would have.
+    // The lead's own request failed here: it asks again from its current turn, so the result wakes it as the first would have.
     const failed = input.automatic || !own ? undefined : deps.failedRequester?.(input.threadId);
     if (own && failed?.botId === input.lead.id) {
       const said = note ? ` Note: ${quoteInNote(note, 300)}` : "";
@@ -221,7 +221,7 @@ export function createTeamNotices(deps: TeamNoticeDeps) {
     return "turn";
   }
 
-  /** A notice about this thread may go to `chief`: its asks are the Chief's person's, never another person's private chat. */
+  /** A notice about this thread may go to `chief`: its asks are the lead's person's, never another person's private chat. */
   function reachesLead(lead: BotRecord, bot: BotRecord, threadId: string): boolean {
     const routing = deps.routing;
     if (deps.confined?.(threadId)) return false;
@@ -260,7 +260,7 @@ export function createTeamNotices(deps: TeamNoticeDeps) {
     }
   }
 
-  /** Past its hour's share a Chief is not started again: the problems are counted on one line in its notices chat, which
+  /** Past its hour's share a lead is not started again: the problems are counted on one line in its notices chat, which
    * lists the chats they came from (the first FOLDED_LISTED) and links the newest. */
   function fold(lead: BotRecord, threadId: string, until: number, from: { botId: string; threadId: string; title: string; name: string }): void {
     const open = folded.get(lead.id), now = deps.now?.() ?? Date.now();
@@ -330,7 +330,7 @@ export function createTeamNotices(deps: TeamNoticeDeps) {
   }
 
   /** Server mode: with no coordinator over it, a person's DmzBot looks after their bots' failures, and only
-   * those of their private chats that nobody else asked for. Never of itself, and it gains no other power of a Chief.
+   * those of their private chats that nobody else asked for. Never of itself, and it gains no other power of a lead.
    * Security invariant: nothing from a room or from anyone else's chat reaches it. */
   function ownDmzBot(bot: BotRecord, threadId: string, requester: string | undefined): BotRecord | null {
     const routing = deps.routing, owner = routing?.personOf(bot);
@@ -363,10 +363,10 @@ export function createTeamNotices(deps: TeamNoticeDeps) {
     if (notification) deps.notify({ ...notification, forPerson: person });
   }
 
-  /** A failed teammate run gets one retry from DmzBot before its Chief hears; the Chief then hears how that retry ended.
+  /** A failed teammate run gets one retry from DmzBot before its lead hears; the lead then hears how that retry ended.
    * Never retried: a stall the turn watchdog stopped (kind "stalled"), a stop, a refusal or a cap (retriesTeammateThread,
-   * from the failure's words and `facts`), a run that answered a retry, and a thread whose asks are not the Chief's person's. */
-  /** `notified`: the person already heard of it another way (a usage limit's own notice), so only the Chief is told. */
+   * from the failure's words and `facts`), a run that answered a retry, and a thread whose asks are not the lead's person's. */
+  /** `notified`: the person already heard of it another way (a usage limit's own notice), so only the lead is told. */
   /** `failure`: the failure's own words when `detail` adds a name to them; only those are read for the kind of failure. */
   /** `askedBy`: in server mode, who asked for the turn that failed. */
   /** `requester`: the failed request's own origin, naming its person when the server knows it. */
@@ -405,12 +405,12 @@ export function createTeamNotices(deps: TeamNoticeDeps) {
       alreadyNotified: input.notified === true || input.kind === "could-not-start" || input.kind === "routine-failed",
     });
     const leadRetries = Boolean(lead && !group && reachesLead(lead, bot, threadId));
-    // What a Chief's retry may take up again as who asked: only what the automatic one would, and never a Chief's own retry.
+    // What a lead's retry may take up again as who asked: only what the automatic one would, and never a lead's own retry.
     const answered = store.activePath(threadId).findLast((line) => line.role === "user")?.text ?? "";
     if (requester && leadRetries && input.kind === "failed" && count.mayRetry && !(answered.startsWith(RETRY_LEAD) && !answered.startsWith(AUTO_RETRY_LEAD)) && retriesTeammateThread(input.detail, input.facts)) {
       failures.set(threadId, { origin: input.requester!, line: lastUserLine(threadId) });
     } else failures.delete(threadId);
-    // Before any Chief hears: a Chief's turn about it would be a paid one, started on the same full server.
+    // Before any lead hears: a lead's turn about it would be a paid one, started on the same full server.
     const noRoom = outOfProcesses(input.detail), stoppedHere = !noRoom && memoryStopped(input.detail) && (deps.selfHosted ?? (() => engineMemory.selfHosted()))();
     if (noRoom || stoppedHere) {
       const person = (retry?: IncidentRetry): void => void deliver({ lead: null, title: INCIDENTS_THREAD_TITLE, bot, threadId, chip: incidentChip(incident, deps.threadLanguage?.(threadId)),

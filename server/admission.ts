@@ -10,7 +10,7 @@ export type AdmissionSurface =
   | "unattended" // routines/webhooks: busy means a missed run
   | "peer" // delegations and resume drains: slot-aware admission
   | "opened-thread" // a bot's self-opened thread: queue behind a slot
-  | "incident"; // a report to the Chief's incidents thread: never refused
+  | "incident"; // a report to the lead's incidents thread: never refused
 
 export type AdmissionQueueReason = "capacity" | "group-turn";
 

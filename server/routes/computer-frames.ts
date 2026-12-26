@@ -28,7 +28,7 @@ export interface ComputerFramesRouteDeps {
 
 type MapBot = Pick<BotRecord, "id" | "name" | "unitId" | "computer" | "cloudBackend" | "hidden">;
 
-/** Auto bots of a department or group use its computer; a bot set to its own cloud computer, or one that already has one, gets its own. */
+/** Auto bots of a group or group use its computer; a bot set to its own cloud computer, or one that already has one, gets its own. */
 export function mapComputers(input: {
   bots: readonly MapBot[];
   teamComputers: readonly Pick<TeamComputerRecord, "id" | "name" | "general" | "unit">[];

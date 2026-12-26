@@ -24,7 +24,7 @@ export interface PersonMcpDeps {
   audienceOf(threadId: string): Audience;
   /** A server as config.json holds it. */
   stored(name: string): unknown;
-  /** Her own bot or DmzBot, and no one else may use it: not another person, a department or a room. */
+  /** Her own bot or DmzBot, and no one else may use it: not another person, a group or a room. */
   onlyHers(person: string, botId: string): boolean;
   /** The servers this bot has now (the company's list for it, as a turn would mount it). */
   mounted(bot: Bot): Record<string, unknown>;

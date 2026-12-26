@@ -300,7 +300,7 @@ export function roomRosterLine(member: { name: string; title?: string }): string
 export interface RosterOptions {
   max: number;
   empty: string;
-  /** Chief only: the free-text blurb would otherwise read as the harness's own voice in the system prompt. */
+  /** lead only: the free-text blurb would otherwise read as the harness's own voice in the system prompt. */
   about: boolean;
 }
 

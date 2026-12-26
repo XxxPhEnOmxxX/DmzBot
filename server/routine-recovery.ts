@@ -98,7 +98,7 @@ const FIRST_START: Record<RoutineRetryCause, string> = {
   provider: "failed on a temporary AI error", usage_limit: "was refused by the AI's usage limit", failed: "failed",
 };
 
-/** Any failure gets one automatic retry, except a stall the turn watchdog stopped (its Chief hears instead), a
+/** Any failure gets one automatic retry, except a stall the turn watchdog stopped (its lead hears instead), a
  * stop someone pressed or typed, a refusal, a spent cap, and a fault a second start would meet again (no process could
  * start, a full disk, a tool server that is down). Routine runs and teammate threads both judge by this. */
 export function classifyRoutineFailure(failure: string, facts: RoutineFailureFacts = {}): RoutineFailureClass {
@@ -141,7 +141,7 @@ export function refusedRun(failure: string, facts: RoutineFailureFacts = {}): bo
   return facts.stopReason === "refusal" || facts.cause === "refused" || Boolean(engine && REFUSED_KINDS.has(engine));
 }
 
-/** Whether DmzBot runs a failed teammate thread once more by itself before its Chief hears of it. */
+/** Whether DmzBot runs a failed teammate thread once more by itself before its lead hears of it. */
 export function retriesTeammateThread(failure: string, facts: RoutineFailureFacts = {}): boolean {
   return classifyRoutineFailure(failure, facts).kind === "retry";
 }

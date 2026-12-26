@@ -5,7 +5,7 @@ import type { TaskRecord } from "./store.ts";
 
 export type TeamRosterMember = RosterMember;
 
-/** A thread one teammate opened on another: a Chief or a group's coordinator may fold it when it manages both. */
+/** A thread one teammate opened on another: a lead or a group's coordinator may fold it when it manages both. */
 export function leadTidies(
   from: RosterMember,
   task: Pick<TaskRecord, "openedBy" | "routineRunId">,

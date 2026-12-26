@@ -45,7 +45,7 @@ export interface BotCreateRouteDeps {
   serverPeople: Pick<PeopleDirectory, "isActive">;
   /** Starts writing personal answers for a new bot's setup card; never awaited. */
   personaliseSetupCard?(bot: BotRecord): void;
-  /** The Chief of Staff of a scope changed: these bots' flags did. */
+  /** The lead bot of a scope changed: these bots' flags did. */
   /** Making a bot straight into a group. */
   units?: NewBotUnit;
 }

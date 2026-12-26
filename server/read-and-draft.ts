@@ -7,7 +7,7 @@
 //   checks handed it, to that thread's sender, once;
 // - what those reads return reaches it only as records;
 // - no browser, computer, phone or other tools are mounted, and nothing it says is captured into memory.
-// A new Cloud's first look is the Chief's own turn in its chat: through the relay it too may only read Gmail and Google
+// A new Cloud's first look is the lead's own turn in its chat: through the relay it too may only read Gmail and Google
 // Calendar and write a few reply drafts, so nothing it reads can make it send, accept or delete anything.
 import { connectorCallsIn, isReadOnlyTool, KNOWN_READ_SLUGS, type ConnectorCall } from "../shared/outbound.ts";
 import type { RuntimeEvent } from "../shared/runtime-events.ts";

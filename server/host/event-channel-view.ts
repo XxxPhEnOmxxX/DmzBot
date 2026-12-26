@@ -52,7 +52,7 @@ export function createChannelViews({ channels, refused, visible, people, level, 
    * that whoever does not chat with one of them never reads of its work. */
   const botsOf = (channel: Channel) => fillings(channel).flatMap((one) => ("bots" in one ? one.bots : "unit" in one ? members(one) : [])).filter((id) => bot(id) !== null);
   const hasTeam = (channel: Channel) => fillings(channel).some((one) => !("bots" in one));
-  /** Of a channel of a group: who responds for it and for each group in its slots. A department takes `bots.manage`. */
+  /** Of a channel of a group: who responds for it and for each group in its slots. A group takes `bots.manage`. */
   const respondsForIts = (who: ChannelAsker, channel: Channel) => channel.unit !== undefined && responds(who, channel.unit) && fillings(channel).every((one) => "bots" in one || ("unit" in one && responds(who, one.unit)));
 
   const isAuthor = (who: ChannelAsker, channel: Channel) => channel.author === askerOf(who);

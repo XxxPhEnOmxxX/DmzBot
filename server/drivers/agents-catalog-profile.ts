@@ -21,13 +21,13 @@ export interface CatalogProfile {
    * on): research_search, research_endpoint and research_call are mounted too. Absent means off. */
   research?: boolean;
   memoryEnabled?: boolean;
-  /** The section's Chief of Staff; the server refuses Chief-only tools to every other bot. */
+  /** The section's lead bot; the server refuses lead-only tools to every other bot. */
   chief: boolean;
-  /** A group's coordinator that is no Chief: `chief` is set too. */
+  /** A group's coordinator that is no lead: `chief` is set too. */
   coordinator?: boolean;
   /** The engine keeps tools behind a search until they are needed. */
   deferred?: boolean;
-  /** The server lets a Chief change its teammates' skills (skill_manage action teammates). Absent means it does. */
+  /** The server lets a lead change its teammates' skills (skill_manage action teammates). Absent means it does. */
   teammateSkills?: boolean;
   /** The bot's person manages a group (or holds `org.manage`): `group_setup` is listed. */
   org?: boolean;
@@ -35,7 +35,7 @@ export interface CatalogProfile {
   botId: string;
   /** A Team Cloud: message_person is mounted. */
   team?: boolean;
-  /** The person's DmzBot with a Chief's powers: its notification tools are mounted. */
+  /** The person's DmzBot with a lead's powers: its notification tools are mounted. */
   dmzbot?: boolean;
   /** A direct chat whose bot may pick where it works (Works on is not Off and no team computer is its own): select_computer
    * is mounted, and the harness refuses a pick on any turn but a person's own message. */

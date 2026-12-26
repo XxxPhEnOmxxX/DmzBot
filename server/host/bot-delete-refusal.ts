@@ -44,7 +44,7 @@ export function createBotDeleteRefusal(deps: BotDeleteRefusalDeps) {
     for (const group of rooms) {
       const inRoom = [...new Set([group.threadId, ...(group.tasks ?? []).map((task) => task.threadId)])];
       const othersWrote = inRoom.some(wrote);
-      // A department's or the company's room holds every bot by itself: it counts once this one has spoken in it.
+      // A group's or the company's room holds every bot by itself: it counts once this one has spoken in it.
       if (group.defaultKind) {
         if (othersWrote && inRoom.some((threadId) => store.messagesFor(threadId).some((line) => line.from?.botId === botId))) return true;
       } else if (group.createdBy !== owner || othersWrote || deps.roomViewers(group.id).some(another)) return true;

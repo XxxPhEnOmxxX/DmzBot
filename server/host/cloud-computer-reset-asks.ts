@@ -1,4 +1,4 @@
-// A bot resets a stuck cloud computer (its own, or as a Chief one of a bot it manages): a line in the chat says so,
+// A bot resets a stuck cloud computer (its own, or as a lead one of a bot it manages): a line in the chat says so,
 // and the computer is deleted the way Settings does, once its bot is not working; the line then says how it went.
 import type { ServerResponse } from "node:http";
 
@@ -31,7 +31,7 @@ export interface CloudComputerResetAsksDeps {
 }
 
 /** Why `target` has no cloud computer of its own to reset here, null when it may have one. Auto (no computer
- *  setting) counts: a bot on Auto can run on its own cloud computer, unless it uses its department's. */
+ *  setting) counts: a bot on Auto can run on its own cloud computer, unless it uses its group's. */
 export function noOwnCloudComputer(target: Pick<BotRecord, "name" | "computer" | "cloudBackend">, cloudOn: boolean, inherited: boolean): string | null {
   const own = cloudOn && (target.computer === undefined || target.computer === "cloud") && target.cloudBackend !== "vps" && !inherited;
   return own ? null : `${target.name} has no cloud computer of its own to reset here.`;
@@ -77,7 +77,7 @@ export function createCloudComputerResetAsks(deps: CloudComputerResetAsksDeps) {
     }
   }
 
-  /** A bot's call: says so in the chat and starts the reset. `targetBotId` names another bot, for a Chief. */
+  /** A bot's call: says so in the chat and starts the reset. `targetBotId` names another bot, for a lead. */
   async function start(from: BotRecord, threadId: string, body: Record<string, unknown>): Promise<Reply> {
     const targetId = typeof body.targetBotId === "string" && body.targetBotId.trim() ? body.targetBotId.trim() : from.id;
     const target = store.bot(targetId);

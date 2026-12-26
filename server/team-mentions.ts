@@ -27,7 +27,7 @@ function tagsAnyVisibleBot(
   return mentionedBots(nonPersonText, [...peers], mentions).length > 0;
 }
 
-/** True when a room message @-mentions teammates (or a department's people) without addressing any bot or @everyone. */
+/** True when a room message @-mentions teammates (or a group's people) without addressing any bot or @everyone. */
 export function isPeopleOnlyGroupMention(input: {
   text: string;
   availableMembers: readonly Pick<BotRecord, "name" | "hidden">[];
@@ -80,7 +80,7 @@ export function isPeopleOnlyGroupSend(input: {
   }));
 }
 
-/** True when a shared Team Cloud bot chat message @-mentions teammates (or a department's people) without addressing any bot. */
+/** True when a shared Team Cloud bot chat message @-mentions teammates (or a group's people) without addressing any bot. */
 export function isPeopleOnlyBotMention(input: {
   bot: Pick<BotRecord, "id" | "name" | "defaultBot">;
   isPrivateThread: boolean;
