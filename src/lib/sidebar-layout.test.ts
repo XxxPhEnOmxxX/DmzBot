@@ -67,11 +67,11 @@ describe("sidebar virtual sections", () => {
     expect(partitionSidebarGroups([{ id: "standup", section: "Sales" }]).unsectionedRooms.map((room) => room.id)).toEqual(["standup"]);
   });
 
-  it("lists a bot that still carries the retired Chief mark like any other, with no slot or bucket of its own", () => {
+  it("lists loose, filed and pinned bots with no other slot or bucket", () => {
     const marked = [
-      { id: "loose", chiefOfStaff: true },
-      { id: "filed", chiefOfStaff: true, section: folderMarker("Work") },
-      { id: "pinned", chiefOfStaff: true, pinned: true },
+      { id: "loose" },
+      { id: "filed", section: folderMarker("Work") },
+      { id: "pinned", pinned: true },
     ];
     const parts = partitionSidebarBots(marked);
     expect(Object.keys(parts).sort()).toEqual(["pinnedBots", "sectionedBots", "unsectionedBots"]);
@@ -294,7 +294,7 @@ describe("Simple-mode section order", () => {
 });
 
 describe("the primary tile", () => {
-  const bot = (id: string, extra: Partial<{ chiefOfStaff: boolean; pinned: boolean; section: string }> = {}) => ({ id, ...extra });
+  const bot = (id: string, extra: Partial<{ pinned: boolean; section: string }> = {}) => ({ id, ...extra });
 
   it("is the person's DmzBot, pinned or not yet, taken out of the lists", () => {
     const parts = partitionSidebarBots([bot("dmzbot", { pinned: true }), bot("atlas", { pinned: true }), bot("bea")]);
@@ -304,8 +304,8 @@ describe("the primary tile", () => {
     expect(withPrimaryTile(partitionSidebarBots([bot("dmzbot"), bot("bea")]), "dmzbot").primary?.id).toBe("dmzbot");
   });
 
-  it("is nobody once they unpin it, or when they have none, whoever still carries the Chief mark", () => {
-    const parts = partitionSidebarBots([bot("lead", { chiefOfStaff: true, pinned: true }), bot("dmzbot", { pinned: false }), bot("bea")]);
+  it("is nobody once they unpin it, or when they have none, whoever else is pinned", () => {
+    const parts = partitionSidebarBots([bot("lead", { pinned: true }), bot("dmzbot", { pinned: false }), bot("bea")]);
     expect(withPrimaryTile(parts, "dmzbot").primary).toBeNull();
     expect(withPrimaryTile(parts, undefined).primary).toBeNull();
     expect(withPrimaryTile(parts, "dmzbot").unsectionedBots.map((candidate) => candidate.id)).toEqual(["dmzbot", "bea"]);
