@@ -38,7 +38,7 @@ async function measured(): Promise<Record<string, number>> {
   // A direct chat has the agents tools, so its reply habits carry the publishing sentence.
   const chat = buildSystemPrompt(botPersona(BOT), "", directChatParts(false), { env: {} });
   const setup = buildSystemPrompt(botPersona(BOT), "", directChatParts(true), { env: {} });
-  const chief = chiefOfStaffSystemPrompt(BOT.id, [{ ...BOT, chiefOfStaff: true }] as never, true, undefined, [] as never);
+  const chief = chiefOfStaffSystemPrompt(BOT.id, [{ ...BOT, chiefOfStaff: true }] as never, true);
   let resumed = "";
   await syncCodexInstructions("budget", "native-budget", chat.stable, "", true, async (_method, params) => {
     resumed = (params as { items: Array<{ content: Array<{ text: string }> }> }).items[0]!.content[0]!.text;

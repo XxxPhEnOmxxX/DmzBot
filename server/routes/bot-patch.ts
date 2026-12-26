@@ -750,7 +750,6 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         for (const group of store.groups.filter((candidate) => candidate.memberIds.includes(bot!.id))) {
           broadcast({ kind: "group", group: publicGroupState(group) });
         }
-        broadcast({ kind: "sections", sections: store.sections });
         audienceChanged();
       }
       return json(res, 200, { bot: wireBot(store.bot(bot.id)!),
