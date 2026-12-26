@@ -47,7 +47,7 @@ const ANSWERS: Record<string, unknown> = {
   "/api/instances": { instances: [] }, "/api/config": CONFIG,
   "/api/auth/session": { kind: "session", id: "s1", label: "Chrome on Mac", email: "maya@example.com", expiresAt: 0 },
   "/api/routines": { routines: [], runs: [] }, "/api/webhooks": { webhooks: [], attempts: [] },
-  "/api/bots": { bots: [{ id: "chief", name: "Chief", threadId: "t-chief" }], groups: [] },
+  "/api/bots": { bots: [{ id: "dmzbot", name: "DmzBot", threadId: "t-dmzbot" }], groups: [] },
 };
 const realFetch = window.fetch.bind(window);
 window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {

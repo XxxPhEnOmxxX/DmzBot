@@ -1,5 +1,5 @@
 // The library skills a group gives its own bots (2026-12-13-11 F6b). Who manages the skills library sees it, as with the
-// skills given to a department; for anyone else the server refuses the list and nothing is shown.
+// skills given to a group; for anyone else the server refuses the list and nothing is shown.
 import { useCallback, useEffect, useState } from "react";
 
 import { SettingsGroup, SettingsRows, Switch } from "@/components/SettingsPrimitives";

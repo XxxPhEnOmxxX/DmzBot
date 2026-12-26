@@ -13,7 +13,7 @@ vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, c
 import { useViewerEmail } from "@/lib/default-bot";
 import { api } from "./api";
 import { openOwnTeamChat, ownChatOf, setTeamChats, teamChats, useTeamChats } from "./team-chats";
-import { currentTeamPeople, departmentOwner, mayChangeOwner, mayRename, ownerOf, schedulableBots, setTeamPeople, teamBotName, useTeamPeopleLoader } from "./team-people";
+import { currentTeamPeople, commonOwner, mayChangeOwner, mayRename, ownerOf, schedulableBots, setTeamPeople, teamBotName, useTeamPeopleLoader } from "./team-people";
 
 const BIA_KEY = "p_BiaAbCdEfGhIjKlMnOpQrS", ADA_KEY = "p_AdaZyXwVuTsRqPoNmLkJiH";
 const PEOPLE = [{ key: ADA_KEY, name: "Ada", email: "ada@acme.test" }, { key: BIA_KEY, name: "Bia", email: "bia@acme.test" }];
@@ -78,7 +78,7 @@ describe("a bot's owner in server mode", () => {
     identity.state = server();
     const team = await load();
     expect(ownerOf(mine, team)?.name).toBe("Bia");
-    expect(departmentOwner([mine, { createdBy: BIA_KEY }], team)?.name).toBe("Bia");
+    expect(commonOwner([mine, { createdBy: BIA_KEY }], team)?.name).toBe("Bia");
     expect(mayChangeOwner(mine, team), "its owner, who does not manage bots").toBe(false);
     expect(mayChangeOwner(mine, { ...team, admin: true })).toBe(true);
     expect(mayChangeOwner(dmzbot, { ...team, admin: true })).toBe(false);

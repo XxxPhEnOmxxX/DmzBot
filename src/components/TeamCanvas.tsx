@@ -10,7 +10,7 @@ import { teamMapStatus, type TeamMapEdge, type TeamMapSection } from "@/lib/team
 import { COMPUTER_DRAG_TYPE, layoutTeams, orderBots, parseBotOrders, parsePositions, reorderBot, teamSize, type Point } from "@/lib/team-canvas";
 import { bestColumns, polylinePath, teamGeometry, type TeamGeometry } from "@/lib/team-canvas-computers";
 import { botCardBoxes, handoffLines } from "@/lib/team-canvas-handoffs";
-import { crossUnitEdge } from "@/lib/cross-dept-handoff";
+import { crossUnitEdge } from "@/lib/cross-unit-handoff";
 import { teamComputersFor, type ShownFrame } from "@/lib/map-computers";
 import { browsingSiteOf, openBotBrowser } from "@/lib/map-browsing";
 import { activityPreview, botEngine } from "@/lib/failed-turn";

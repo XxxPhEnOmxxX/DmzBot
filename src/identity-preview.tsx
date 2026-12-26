@@ -108,7 +108,7 @@ const ORG = { version: 3, reach: "coordinators", structure: !member, ...(member 
     unit("u1", null, long ? longProfile : "Região Sul", "Região", { people: [inGroup("p2", "Carla Lima", "responsible")] }),
     unit("u2", "u1", "Loja Centro", "Loja", { ...(member ? {} : { coordinatorId: "b1" }), room: true, people: [inGroup("p4", "Diego Prado", "responsible"), inGroup("p7", long ? name : "Helena Vaz", "member"), inGroup("p10", "Paulo Teixeira", "member", false)] }),
     unit("u3", "u1", "Loja Norte", "Loja", member ? {} : { people: [], defaultLevel: "view" }),
-    unit("u4", null, "Financeiro", "Departamento", member ? {} : { people: [] }),
+    unit("u4", null, "Financeiro", "Área", member ? {} : { people: [] }),
   ] };
 
 let reauthNeeded = view === "reauth";

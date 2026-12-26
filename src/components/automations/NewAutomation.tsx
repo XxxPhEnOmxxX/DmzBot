@@ -12,7 +12,7 @@ import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-se
 
 export type SetUpKind = "schedule" | "webhook" | "app";
 
-/** The bot "+ New" talks to: an explicit preference (e.g. active department), else the one open now, else the most recently talked to. */
+/** The bot "+ New" talks to: an explicit preference (e.g. the active folder), else the one open now, else the most recently talked to. */
 export function defaultBot(bots: readonly Bot[], selectedId: string, preferredBotId?: string): Bot | undefined {
   if (preferredBotId) {
     const preferred = bots.find((bot) => bot.id === preferredBotId);
@@ -27,7 +27,7 @@ export function defaultBot(bots: readonly Bot[], selectedId: string, preferredBo
 /** "+ New": say what should happen and a bot sets it up in chat, exactly as if you had asked it there. */
 export function NewAutomation({ initialText = "", preferredBotId, onClose, onSetUpYourself }: {
   initialText?: string;
-  /** Optional bot id to pre-select (for example, when creating a routine while filtered to a department). */
+  /** Optional bot id to pre-select (for example, when creating a routine while filtered to a folder). */
   preferredBotId?: string;
   onClose: () => void;
   /** The bot this box would have asked, so the editor starts with it chosen. */

@@ -76,9 +76,9 @@ describe("the sidebar's line", () => {
 
 describe("the bots list", () => {
   it("names the largest bots by the app's own names, says Unnamed for a bot with none, and keeps deleted bots apart", () => {
-    const names: Record<string, string> = { chief: "Chief", research: "  " };
+    const names: Record<string, string> = { dmzbot: "DmzBot", research: "  " };
     expect(storageBots(storageReport(), (id) => names[id])).toEqual([
-      { key: "chief", name: "Chief", bytes: 7 * GB, kind: "bot" },
+      { key: "dmzbot", name: "DmzBot", bytes: 7 * GB, kind: "bot" },
       { key: "research", name: null, bytes: 3 * GB, kind: "bot" },
       { key: "gone", name: null, bytes: 1.5 * GB, kind: "gone" },
       { key: "rest", name: null, bytes: 0.5 * GB, kind: "rest" },
@@ -96,15 +96,15 @@ describe("the bots list", () => {
 describe("on a Team Cloud", () => {
   it("names only the bots this person may see, never a teammate's own DmzBot, and counts an unnamed one as a private bot", () => {
     const names = storageBotNames([
-      { id: "chief", name: "Chief" }, { id: "research", name: "Research", defaultBot: { person: "Ada@Example.com" } },
+      { id: "dmzbot", name: "DmzBot" }, { id: "research", name: "Research", defaultBot: { person: "Ada@Example.com" } },
       { id: "theirs", name: "Bo's DmzBot", defaultBot: { person: "bo@example.com" } },
     ], { me: "ada@example.com" });
-    expect([...names]).toEqual([["chief", "Chief"], ["research", "Research"]]);
+    expect([...names]).toEqual([["dmzbot", "DmzBot"], ["research", "Research"]]);
     expect([...storageBotNames([{ id: "mine", name: "DmzBot", defaultBot: { person: "ada@example.com" } }], { me: null })]).toEqual([["mine", "DmzBot"]]);
     expect(storageBots(storageReport(), (id) => names.get(id), undefined, true).map((row) => [row.key, row.kind, row.name])).toEqual([
-      ["chief", "bot", "Chief"], ["research", "bot", "Research"], ["gone", "gone", null], ["rest", "rest", null],
+      ["dmzbot", "bot", "DmzBot"], ["research", "bot", "Research"], ["gone", "gone", null], ["rest", "rest", null],
     ]);
-    expect(storageBots(storageReport(), (id) => (id === "chief" ? "Chief" : undefined), undefined, true).map((row) => row.kind)).toEqual(["bot", "private", "gone", "rest"]);
+    expect(storageBots(storageReport(), (id) => (id === "dmzbot" ? "DmzBot" : undefined), undefined, true).map((row) => row.kind)).toEqual(["bot", "private", "gone", "rest"]);
   });
 
   it("off a team every bot keeps its name, and one without a name is unnamed, not private", () => {

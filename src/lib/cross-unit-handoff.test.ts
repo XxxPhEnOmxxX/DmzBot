@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { crossUnitEdge } from "./cross-dept-handoff";
+import { crossUnitEdge } from "./cross-unit-handoff";
 import type { Bot } from "@/state/store";
 
 const makeBot = (overrides: Partial<Bot> & { id: string; name: string }): Bot => ({
@@ -9,7 +9,7 @@ const makeBot = (overrides: Partial<Bot> & { id: string; name: string }): Bot =>
   ...overrides,
 } as Bot);
 
-describe("cross-dept-handoff", () => {
+describe("cross-unit-handoff", () => {
   const engBot = makeBot({ id: "b-eng", name: "Eng Chief", section: "Engineering" });
   const engBot2 = makeBot({ id: "b-eng-2", name: "QA Bot", section: "Engineering" });
   const designBot = makeBot({ id: "b-des", name: "Design Chief", section: "Design" });

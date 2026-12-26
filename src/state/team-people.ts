@@ -78,8 +78,8 @@ export function ownerOf(bot: { createdBy?: string; reportsTo?: string }, team: P
   return known ?? (team?.perPerson ? null : { email: owner, name: nameFromEmail(owner), role: "member" });
 }
 
-/** The person every bot in a unit reports to, when they all report to one person. */
-export function departmentOwner(bots: ReadonlyArray<{ createdBy?: string; reportsTo?: string }>, team: TeamPeople | null): TeamPerson | null {
+/** The person every bot given reports to, when they all report to one person. */
+export function commonOwner(bots: ReadonlyArray<{ createdBy?: string; reportsTo?: string }>, team: TeamPeople | null): TeamPerson | null {
   if (!team || bots.length === 0) return null;
   const owners = bots.map((bot) => ownerOf(bot, team));
   const first = owners[0];
