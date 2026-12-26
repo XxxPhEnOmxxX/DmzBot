@@ -2468,7 +2468,7 @@ async function botOverview(bot: BotRecord, shown: { routine(routine: Routine): b
   });
 }
 
-/** Defense in depth against hand-edited records. Delegation uses the receiving bot's grant, never the sender's, except a Chief's (delegatedLevel). */
+/** Defense in depth against hand-edited records. Delegation uses the receiving bot's grant, never the sender's, except a lead's (delegatedLevel). */
 const approvalModeForTurn = (bot: BotRecord, peerInitiated = false, threadId = bot.threadId): ApprovalMode => {
   // Judged by the conversation the turn runs in, never whichever of the bot's conversations is active.
   if (botApiThread(threadId) || proactive.fence.confines(threadId) || approvalFloor.holds(bot.id, threadId)) return "ask";
@@ -2566,7 +2566,7 @@ function groupIsWorking(group: GroupRecord): boolean {
   return Boolean(group.busyBotId) || Boolean(groupTurnOperations.get(group.id)?.size);
 }
 
-// Shared by the public and Chief room tools: authorization stays at each ingress.
+// Shared by the public and lead room tools: authorization stays at each ingress.
 function createChannel(value: unknown): GroupRecord {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw Object.assign(new Error("channel must be a JSON object"), { status: 400 });
@@ -2700,7 +2700,7 @@ function updateChannel(groupId: string, value: unknown): GroupRecord {
       patch.pinnedMessageId = body.pinnedMessageId;
     } else throw Object.assign(new Error("pinnedMessageId must be a message id"), { status: 400 });
   }
-  // Admin-only, and the only way a room's floor widens; a Chief's PATCH never has it.
+  // Admin-only, and the only way a room's floor widens; a lead's PATCH never has it.
   const resetAudience = body.resetAudience !== undefined;
   if (resetAudience) {
     if (body.resetAudience !== true) throw Object.assign(new Error("resetAudience must be true"), { status: 400 });
@@ -3554,7 +3554,7 @@ store.onChange((change) => {
 
 const DEFAULT_PAGE = 50;
 
-/** A durable completion fence, not a replay queue: a Chief's earlier handoff must not become a final after a crash. */
+/** A durable completion fence, not a replay queue: a lead's earlier handoff must not become a final after a crash. */
 function settleTrackedRequest(threadId: string, incoming: ReadonlySet<string> = new Set()): void {
   const owner = directRequestOwners.get(threadId);
   const bot = store.botByThread(threadId);
@@ -5402,7 +5402,7 @@ bus.subscribe((event: RuntimeEvent) => {
       const failed = !event.ok && !stopped && !lazyClaimAlreadyReported && !computerParked && !capContinues && !routineRun && !activeRoutineRunForThread(event.threadId);
       const broken = failed && !coordinator.assignerOf(event.threadId) ? bot ?? (speaker ? store.bot(speaker.botId) : undefined) : undefined;
       const failureDetail = turnStops.failureCause(event) ?? "the run ended without a result";
-      // Filed once the thread has settled, so the Chief's retry finds it free. A turn the person stopped is cancelled, whatever its engine said.
+      // Filed once the thread has settled, so the lead's retry finds it free. A turn the person stopped is cancelled, whatever its engine said.
       const facts = { ...turnStops.read(event.threadId, event.turnId)?.flags, stopReason: directRequestOwners.get(event.threadId)?.stopped ? "cancelled" : event.stopReason };
       const requester = broken && !group ? withPerson(directRequestOwners.get(event.threadId)?.origin ?? OUTSIDE, turnActors.endedTurnActor(event.threadId, event.turnId)) : undefined; const held = facts.limit ?? (signedOutStop(facts.stopReason, failureDetail) ? "signed-out" as const : undefined); // a limit or a sign-out: one incident a stretch, the person told by its own notice
       const fileIncident = () => { if (broken && (!held || limitTakeover.firstIncident(broken.id, broken.modelSelection, held, facts.limitResetsAt))) reportIncident({ kind: "failed", bot: broken, threadId: event.threadId, detail: failureDetail, facts, notified: Boolean(held), askedBy: group ? turnActors.endedTurnActor(event.threadId, event.turnId) : undefined, requester }); }; if (failed && bot && !coordinator.assignerOf(event.threadId)) continueAfterLimit.turnStopped(bot.id, event.threadId, facts);
@@ -7874,7 +7874,7 @@ const roomTranscript = createRoomTranscript({ store, teammateReportContext });
 const roomPostBudgets = new Map<string, RoomPostBudget>();
 const ROOM_POST_MAX_CHARS = 4_000;
 
-// A bot resets a stuck cloud computer: its own, or as a Chief one of a bot it manages; Settings' reset, at once.
+// A bot resets a stuck cloud computer: its own, or as a lead one of a bot it manages; Settings' reset, at once.
 const cloudComputerResets = createCloudComputerResetAsks({ language: threadLanguage, store, refusal: (from, target) => target.id !== from.id && !manages(from, target, canManage) ? "You can ask to reset only your own cloud computer; a group's coordinator or DmzBot can also ask for a bot it manages." : noOwnCloudComputer(target, boat.boatConfigured(cfg), Boolean(inheritedTeamComputer(target))), computer: async (botId) => (await ownCloudComputer(cfg, botId, managedBoatOwners()))?.boxId ?? null, reset: async (botId, boxId) => { if (boatLifecycleBusyBots.has(botId)) throw Object.assign(new Error("this bot's cloud computer is being changed — wait for it to finish"), { status: 409 }); return resetBotCloudComputer(cfg, botId, managedBoatOwners(), (instance) => { if (computerProviderConfigTransitions.has("box")) throw Object.assign(new Error(providerTransitionMessage("box")), { status: 409 }); return claimManagedBoatMutation(instance); }, boxId); } });
 const { quotaSwitch, harnessCardOutcome } = createQuotaSwitchHost({ signedOutNotice: (threadId, instanceId, row) => void signInResume.noticed({ instanceId, threadId, messageId: row.id, at: row.at }), store, coordinator, registry, turnStops, providerConfigs, checkedTaskModelSwitch, threadBusy, directRequestOwners, startOrQueueDirectMessage, takeover: limitTakeover });
 
@@ -7949,7 +7949,7 @@ async function runClaimedGroupMemberTurn(
   }
   revokeEarlierTurnCapabilities(threadId);
   noteGroupTurn(spoken, botId);
-  // The same resolver as the readiness re-check below, or a Chief's delegated level makes every such turn retry and settle busy.
+  // The same resolver as the readiness re-check below, or a lead's delegated level makes every such turn retry and settle busy.
   const preparedApprovalMode = roomTurnApprovalMode(bot, threadId, orchestration);
   const preparedSelection = { ...bot.modelSelection };
   const preparedComposio = bot.composio;
@@ -11124,7 +11124,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (!parsed.success) return json(res, 400, { error: "Invalid team setup request" });
         const lead = store.bot(internalCapability.botId)!;
         const owner = connectorThread(lead.id, internalCapability.threadId);
-        if (!owner) return json(res, 403, { error: "Source conversation no longer belongs to the Chief" });
+        if (!owner) return json(res, 403, { error: "Source conversation no longer belongs to the lead" });
         const own = orgSetup.groupedCreation.ownGroup(internalCapability, parsed.data.plan); if ("error" in own) return json(res, own.status!, { error: own.error }); const proposed = await teamSetupRequests.submit({ botId: lead.id, threadId: internalCapability.threadId, plan: parsed.data.plan, ...own,
           canCommit: () => internalCapabilityIsActive(internalCapability),
           ...(owner.group ? { from: { botId: lead.id, name: lead.name, color: lead.color } } : {}) });
@@ -11138,7 +11138,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (!parsed.success) return json(res, 400, { error: "An exact bot id and deletion reason are required" });
         const lead = store.bot(internalCapability.botId)!;
         const owner = connectorThread(lead.id, internalCapability.threadId);
-        if (!owner) return json(res, 403, { error: "Source conversation no longer belongs to the Chief" });
+        if (!owner) return json(res, 403, { error: "Source conversation no longer belongs to the lead" });
         const proposed = await teamSetupRequests.submitDeletion({ botId: lead.id, threadId: internalCapability.threadId, targetBotId: parsed.data.targetBotId, reason: parsed.data.reason,
           canCommit: () => internalCapabilityIsActive(internalCapability),
           ...(owner.group ? { from: { botId: lead.id, name: lead.name, color: lead.color } } : {}) });
@@ -11388,7 +11388,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
             if (!recipient) throw new Error("The recipient no longer exists");
             // Work a person's request hands on opens in the receiving bot's chat with them when it may use their own apps.
             const folder = inMyFolderCwd(call.inMyFolder, { outsideRoom: !room }, store.taskByThread(internalSender.id, address.threadId)?.cwd, DATA_DIR), opener = (room ? null : handOnFor) ?? openerFrom(address.threadId); if (!room) personalReach.checkHandOn(internalSender, recipient, address.threadId, opener, call.answers ? { threadId: coordinator.node(call.answers)?.threadId } : undefined);
-            // A Chief answers, for the person, the question a teammate it manages waits on in a thread the Chief did not open.
+            // A lead answers, for the person, the question a teammate it manages waits on in a thread the lead did not open.
             const viaLink = personalReach.linkFor(internalSender, recipient, address.threadId, mode), linked = viaLink ? linkTurns.open(viaLink, { from: internalSender, target: recipient, fromThreadId: address.threadId, generation, mode, room: Boolean(room), files: call.files?.length ?? 0 }) : undefined; const forPerson = EXTERNAL || linked || room || fresh || post || call.answers || mode !== "work" || call.thread === "standing" || !teammatePrompts.actsForPerson(internalSender, internalCapability.threadId) || !manages(internalSender, recipient, canManage) || !threadReadableFrom(internalCapability.threadId)(call.thread) || !asksActingPerson(internalCapability.threadId, store.groupByThread(internalCapability.threadId) ? internalCapability.generation : undefined)(call.thread, recipient.id) ? undefined : await questionRouting.answerForPerson({ sender: internalSender, senderThreadId: address.threadId, target: recipient, threadId: call.thread, message: call.message });
             if (forPerson) { if (forPerson.outcome === "failed") refused.push(forPerson.detail); else answeredForPerson.add(forPerson); receipts.push(forPerson); continue; }
             const startedHere = (task: TaskRecord) => (teamHost.audienceOf(task.threadId) === teamHost.audienceOf(address.threadId)), light = linked || room || fresh ? null : lightPeer.route({ call, mode, room: Boolean(room), recipient, senderId: internalSender.id, sameAudience: startedHere }), standing = linked || room || fresh ? undefined : workThreadFor(store, { botId: target.botId, botName: recipient.name, fromBotId: internalSender.id, fromThreadId: address.threadId, thread: call.thread, notice: mode === "notify", any: Boolean(post),
@@ -11567,7 +11567,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const target = store.bot(botId);
         if (!target || target.id === from.id) return json(res, 404, { error: "no such teammate" });
         if (!manages(from, target, canManage)) {
-          return json(res, 403, { error: "that bot is not on this Chief's team — call list_bots for the ones you can reach" });
+          return json(res, 403, { error: "that bot is not on this lead's team — call list_bots for the ones you can reach" });
         }
         if (store.groupByThread(threadId)) return json(res, 400, { error: "that is a room thread — use coordinate_bots in the room instead" });
         const task = store.taskByThread(target.id, threadId);
@@ -11867,7 +11867,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (!body || typeof body !== "object" || Array.isArray(body)) {
           return json(res, 400, { error: "room request must be a JSON object" });
         }
-        // A Chief gathers only bots it can reach.
+        // A lead gathers only bots it can reach.
         const allowedIds = new Set([lead.id, ...reachablePeers(store.bots, lead).filter((bot) => teamPowers(lead) || coordinates(lead, bot)).map((bot) => bot.id)]);
         const allowedRoster = (ids: string[]) => ids.includes(lead.id) && ids.every((id) => allowedIds.has(id));
         if (body.section !== undefined) return json(res, 400, { error: "a room request takes no section" });
@@ -11924,7 +11924,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           }
           const next = action === "add_members" ? [...new Set([...room.memberIds, ...memberIds])]
             : action === "remove_members" ? room.memberIds.filter((id) => !memberIds.includes(id)) : memberIds;
-          if (!allowedRoster(next)) return json(res, 403, { error: "keep yourself in the room; only the user can remove its managing Chief" });
+          if (!allowedRoster(next)) return json(res, 403, { error: "keep yourself in the room; only the user can remove its managing lead" });
           patch.memberIds = next;
         }
         const updated = updateChannel(room.id, patch);
@@ -12077,7 +12077,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const mandated = () => mandateGate.calls(internalCapability, connectorCalls.map((one) => ({ tool: one.slug, server: "composio", args: one.arguments }))); const lasting = riskGate.holds(internalCapability.botId, internalCapability.threadId) ? appCallsToHold(connectorCalls, internalCapability.threadId) : null; const outboundTool = lasting ? lasting.calls[0].slug : sends; const accountRefusal = proactive.accountRefusal(internalCapability.threadId, connectorCalls); if (accountRefusal) return refuseOutbound(accountRefusal); // a checked run reads its checks' accounts only
         if (proactive.fence.refusesConnectorCall(currentSender, internalCapability.threadId, body)) return refuseOutbound(READ_AND_DRAFT_REFUSAL);
         const scopeRefusal = await teamConnections.callRefusal(internalCapability, connectorCalls); if (scopeRefusal) return refuseOutbound(scopeRefusal); const doomed = lasting && reserveGmailDrafts(connectorCalls, new Set(internalCapability.gmailDrafts)); if (doomed) return refuseOutbound(doomed); const unwatched = mandated(); if (unwatched && !unwatched.ok) return refuseOutbound(unwatched.text); // no card for a call that would be refused
-        // A room turn can run at a Chief's delegated level, which only the room handoff carries.
+        // A room turn can run at a lead's delegated level, which only the room handoff carries.
         const sendsFreely = () => roomTurnLevels.forRequest(internalCapability.threadId, internalCapability.botId,
           () => sourceApprovalMode(internalCapability.botId, internalCapability.threadId)) === "full"; const sandbox = appSandboxRule(body, sendsFreely);
         const access = connectorAccessDecision(currentSender.connectorScopes, connectorCalls, serviceSlugs);

@@ -43,7 +43,7 @@ export function leadIds(unitId: string | undefined): string[] {
   return above(unitId).flatMap((id) => coordinators?.get(id) ?? []);
 }
 
-/** For the one bot an @everyone line from the Team map reaches with no Chief (map-composer.ts). It goes in that turn's own
+/** For the one bot an @everyone line from the Team map reaches with no lead (map-composer.ts). It goes in that turn's own
  * text, so no other turn pays for it. */
 export function everyoneNote(bot: UnitBot, text: string): string {
   const leads = Boolean(bot.defaultBot) || (Boolean(bot.unitId) && unitStructure()?.coordinators?.get(bot.unitId!) === bot.id);
@@ -55,13 +55,13 @@ type TeamBot = UnitBot & Parameters<typeof canReach>[0];
 
 export const OUTSIDE_BRANCH = "that bot is not in your group or in one below it";
 
-/** Whether a bot holds the tools that look after a team: a Chief's, or a coordinator's over its group. */
+/** Whether a bot holds the tools that look after a team: a lead's, or a coordinator's over its group. */
 export function holdsTeamTools(bot: TeamBot | null | undefined): boolean {
   if (!bot) return false;
   return teamPowers(bot) || coordinatesGroup(bot);
 }
 
-/** Whether one of those tools may act on `target`. `rule` is the tool's own rule for a Chief; a coordinator adds its
+/** Whether one of those tools may act on `target`. `rule` is the tool's own rule for a lead; a coordinator adds its
  * branch and no more, so sharing a section with a bot gives a coordinator nothing over it. Reach stays as it is. */
 export function manages<T extends TeamBot>(from: T, target: T, rule: (from: T, target: T) => boolean): boolean {
   return (teamPowers(from) && rule(from, target)) || (coordinates(from, target) && canReach(from, target));

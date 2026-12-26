@@ -1,6 +1,6 @@
 // A failure whose cause is this server, one of its tool servers or a sign-in, not the AI's work: starting the same work
 // again meets it again and spends the person's AI budget for nothing. Read from the failure's own words, so every caller
-// (a routine's second start, a Chief's incident, a hand-off's resume, the turn admission) judges one failure one way.
+// (a routine's second start, a lead's incident, a hand-off's resume, the turn admission) judges one failure one way.
 
 /** process_start: the server could not start another process (out of processes or file handles);
  * out_of_room: no memory to start an engine, or an engine that had started was stopped for memory, killed by the kernel,

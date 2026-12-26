@@ -1,4 +1,4 @@
-// What the Chief did for the person, counted when it happens: emails it sorted, replies it drafted, meetings it prepared.
+// What the lead did for the person, counted when it happens: emails it sorted, replies it drafted, meetings it prepared.
 // Counts and times only, in value.json, so the recap, the morning brief's first line and the Admin's health report say
 // only what really happened.
 import { readFileSync } from "node:fs";

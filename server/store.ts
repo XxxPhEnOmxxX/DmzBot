@@ -1172,7 +1172,7 @@ export class Store {
 
   applyTeamSetup(request: TeamSetupRequest, newBotApproval?: Exclude<ApprovalMode, "custom">): TeamSetupResult {
     const lead = this.bot(request.botId);
-    if (!lead) throw new Error("The requesting Chief no longer exists");
+    if (!lead) throw new Error("The requesting lead no longer exists");
     if (lead.lastTeamSetupReceipt?.requestId === request.requestId) return lead.lastTeamSetupReceipt.result;
     const nextBots = [...this.bots];
     const changed: BotRecord[] = [];
@@ -1188,7 +1188,7 @@ export class Store {
           resumeCursors: {}, createdAt, ...operation.fields, modelSelection,
           ...(newBotApproval ? { approvalMode: newBotApproval } : {}), autoApprove: newBotApproval === "auto", ...(request.group ? { unitId: request.group.unitId, ...(request.group.capabilityProfile ? { capabilityProfile: request.group.capabilityProfile } : {}) } : {}),
           ...sharedAsMaker(lead),
-          // A Chief's new specialist reports to the Chief's own person.
+          // A lead's new specialist reports to the lead's own person.
           ...(botOwner(lead) ? { createdBy: botOwner(lead)! } : {}),
           tasks: [{ threadId: operation.threadId, title: UNTITLED_THREAD, createdAt, updatedAt: createdAt, resumeCursors: {},
             unread: false, activity: "idle", busy: false }],

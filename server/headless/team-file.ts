@@ -89,7 +89,7 @@ export interface DesiredBot {
   team?: string;
   title?: string;
   description?: string;
-  /** true: the Chief of Staff of its team; false: not; absent: left as it is. */
+  /** true: the lead bot of its team; false: not; absent: left as it is. */
   chief?: boolean;
   manages: string[];
   soul?: string;

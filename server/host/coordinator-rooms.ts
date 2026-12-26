@@ -19,7 +19,7 @@ const ledBy = (room: Pick<GroupRecord, "defaultResponder">, botId: string): bool
   return lead.kind === "member" ? lead.botId === botId : lead.kind === "auto" && lead.fallbackBotId === botId;
 };
 
-/** Whom to add: the coordinator of the group the room's bots share, when that bot is not in the room and no Chief-level
+/** Whom to add: the coordinator of the group the room's bots share, when that bot is not in the room and no lead-level
  * bot is (work a member hands out at that level already runs at it). */
 export function coordinatorAbsentFrom(room: Pick<GroupRecord, "dm" | "memberIds">, bots: readonly BotRecord[]): { botId: string; name: string } | undefined {
   if (room.dm) return undefined;

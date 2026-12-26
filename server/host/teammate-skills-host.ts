@@ -1,5 +1,5 @@
-// A Chief of Staff turns named skills on or off for several of its teammates in one call. Each change passes the rules a
-// bot's own switch does (skill-switch.ts), and they apply together or not at all: where the Chief's own skill changes
+// A lead bot turns named skills on or off for several of its teammates in one call. Each change passes the rules a
+// bot's own switch does (skill-switch.ts), and they apply together or not at all: where the lead's own skill changes
 // apply directly, with one receipt and one Undo; otherwise on one card, approved only while every skill is still the one
 // the card listed. Its record stays until Undo, which turns them back only while every skill is still as it was applied.
 // The server's `teammateSkills` setting (config-switches.ts) can send every such change to the card, or refuse them.
@@ -146,7 +146,7 @@ export function createTeammateSkillsHost(deps: TeammateSkillsHostDeps) {
     return args.applied ? done : title;
   }
 
-  /** skill_manage action "teammates", from a Chief of Staff. */
+  /** skill_manage action "teammates", from a lead bot. */
   function stage(from: BotRecord, threadId: string, body: Record<string, unknown>, direct: DirectApply | null): Result {
     if (!holdsTeamTools(from)) return { status: 403, body: { error: "Only a group's coordinator or DmzBot can change its teammates' skills. Turn your own on or off with action enable or disable." } };
     const mode = deps.mode?.() ?? "apply";

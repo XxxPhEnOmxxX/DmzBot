@@ -261,8 +261,8 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   };
   const groupedCreation = {
     groupRefusal: refusedFor,
-    /** For a team setup: where a coordinator that is no Chief puts a new bot, its own group (ADR 0033). Nothing to
-     * place, or a Chief: nothing. Refused as create-bot is. */
+    /** For a team setup: where a coordinator that is no lead puts a new bot, its own group (ADR 0033). Nothing to
+     * place, or a lead: nothing. Refused as create-bot is. */
     ownGroup(capability: Parameters<AgentDenials["deny"]>[0] & { generation: string; actor?: string }, plan: unknown) {
       const bot = deps.store().bot(capability.botId)!;
       const operations = (plan as { operations?: unknown } | null)?.operations;
@@ -276,7 +276,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       recordByAgent(by[0]!, bot, { unitId: null, subgroups: false }, { unitId, subgroups: false });
       told();
     },
-    /** For a create-bot call: where the bot goes, null when it goes in no group. A coordinator that is no Chief
+    /** For a create-bot call: where the bot goes, null when it goes in no group. A coordinator that is no lead
      * creates in its own group and nowhere else (ADR 0033). */
     forCreate(capability: Parameters<AgentDenials["deny"]>[0] & { generation: string; actor?: string }, reference: unknown) {
       const bot = deps.store().bot(capability.botId)!;
@@ -284,7 +284,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       const placed = groupedCreation.forLead(capability, reference ?? bot.unitId);
       return "error" in placed || placed.group.unitId === bot.unitId ? placed : { status: 403, error: "A new bot goes in your group." };
     },
-    /** For the Chief's create-bot call: the group it names, or why not. Nobody in the conversation: refused and told. */
+    /** For the lead's create-bot call: the group it names, or why not. Nobody in the conversation: refused and told. */
     forLead(capability: Parameters<AgentDenials["deny"]>[0] & { generation: string; actor?: string }, reference: unknown) {
       const bot = deps.store().bot(capability.botId)!, actor = capability.actor;
       if (!actor || !deps.identity.people.isActive(actor) || deps.unattended(capability.threadId, capability.generation)) {
@@ -411,7 +411,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       const answered = await unitRoutes(ctx);
       return answered === PASS ? orgRoutes(ctx) : answered;
     },
-    /** The team setup routes of one internal call; mount them before the Chief's. */
+    /** The team setup routes of one internal call; mount them before the lead's. */
     internal(call: OrgCall) {
       const turn = (): OrgTurn => {
         call.requireActive();
@@ -433,7 +433,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
         }),
       });
     },
-    /** The `groups` of a Chief's catalog, when its person manages any. */
+    /** The `groups` of a lead's catalog, when its person manages any. */
     catalog(actor: string | undefined) {
       return actor && deps.identity.people.isActive(actor) && host.managesAny(actor) ? orgCatalog(host, actor, deps.store().bots) : undefined;
     },
