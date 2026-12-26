@@ -23,7 +23,6 @@ const fixture = vi.hoisted(() => {
     instances: [] as InstanceInfo[],
     bots: [] as Bot[],
     config: {} as Record<string, unknown>,
-    departmentMeta: {} as Record<string, unknown>,
     dispatch: (() => {}) as (...args: unknown[]) => void,
     refreshModels: (() => Promise.resolve()) as (instanceId: string) => Promise<void>,
     refreshInstances: (() => Promise.resolve()) as () => Promise<void>,
@@ -49,7 +48,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
   useStore: () => ({
     state: {
       instances: fixture.instances, bots: fixture.bots, modelVariantSessions: {},
-      config: { ...fixture.config }, departmentMeta: fixture.departmentMeta,
+      config: { ...fixture.config },
     },
     dispatch: fixture.dispatch,
     refreshInstances: fixture.refreshInstances,
@@ -169,7 +168,6 @@ beforeEach(() => {
   fixture.instances = [claude()];
   fixture.bots = [];
   fixture.config = {};
-  fixture.departmentMeta = {};
   fixture.dispatch = vi.fn();
   fixture.refreshModels = vi.fn(() => Promise.resolve());
   fixture.refreshInstances = vi.fn(() => Promise.resolve());

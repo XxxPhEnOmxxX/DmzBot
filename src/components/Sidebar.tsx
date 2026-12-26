@@ -3,7 +3,7 @@ import { groupDisplayName } from "@/lib/group-name";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch } from "react";
 import { createPortal } from "react-dom";
 import { useCan, useNewBotMenus, useServerGrants } from "@/lib/use-permission";
-import { Archive, Check, ChevronRight, ClipboardCopy, FolderInput, FolderPlus, LayoutTemplate, Loader2, MessageSquarePlus, MoreHorizontal, Network, Pencil, Phone, Pin, Plus, Search, SquarePen, TextQuote, Trash2, Users, X } from "lucide-react";
+import { Archive, Check, ChevronRight, ClipboardCopy, FolderInput, FolderPlus, LayoutTemplate, Loader2, MessageSquarePlus, MoreHorizontal, Pencil, Phone, Pin, Plus, Search, SquarePen, TextQuote, Trash2, Users, X } from "lucide-react";
 import { botPendingQueued, botRoutineRuns, sameBotRowProps, sidebarState } from "./sidebar-state"; import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { useStoreRef } from "@/state/store-ref"; import { sameDrawnBots } from "@/lib/drawn-bots";
 import { api, formatTime, visibleMessages, currentTaskBot, botOpensTo, openBot, openThread, type Action, type AppState, type Bot, type BotProject, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { liveActivityLabel, sidebarMessage } from "@/lib/live-activity";
@@ -28,7 +28,7 @@ import { SidebarThreadLabels, ThreadFoldChevron, useFillOnLabel } from "./Sideba
 import { RoomMark, StackedMascots } from "./StackedMascots";
 import { nextRename } from "@/lib/rename";
 import { MIN_QUERY } from "@/lib/search-hit";
-import { SidebarDepartmentDialogs, TeamHubDefaultRow, type DefaultGroupRowDraw } from "./DefaultGroupRow"; import { ImportDialog, TeamDialog, TeamLibraryPanel } from "./lazy-screens";
+import { TeamHubDefaultRow, type DefaultGroupRowDraw } from "./DefaultGroupRow"; import { ImportDialog, TeamDialog, TeamLibraryPanel } from "./lazy-screens";
 import { SidebarNewChatPanel } from "./SidebarNewChatPanel";
 import { openCommandPalette } from "./CommandPalette";
 import { RenameTitle } from "./RenameTitle";
@@ -893,7 +893,6 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
     setTeamMenu({ name, x: Math.max(8, Math.min(x, window.innerWidth - 266)), y: Math.max(8, Math.min(y, window.innerHeight - 190)) });
   };
   const [deletingFolder, setDeletingFolder] = useState<string | null>(null);
-  const [interDeptOpen, setInterDeptOpen] = useState(false);
   const [roomMenu, setRoomMenu] = useState<{ groupId: string; x: number; y: number } | null>(null);
   const [roomSectionPicker, setRoomSectionPicker] = useState<{ groupId: string; x: number; y: number } | null>(null);
   const [deletingRoomId, setDeletingRoomId] = useState<string | null>(null);
@@ -1093,7 +1092,6 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             <Users size={16} className="text-ink-secondary" />{t("sidebar.newChannel.title")}
           </button>
           {canManageBots && <button onClick={() => { setPlusOpen(false); setNewTeam(true); }} role="menuitem" className={plusItem}><FolderPlus size={16} className="text-ink-secondary" />{t("sidebar.addDepartment")}</button>}
-          {((state.sections?.length ?? 0) >= 1 || state.departmentMeta.coordination.enabled) && <button onClick={() => { setPlusOpen(false); setInterDeptOpen(true); }} role="menuitem" className={plusItem}><Network size={16} className="text-ink-secondary" />{t("team.coordination.title")}</button>}
           <>
           {showTemplateLibrary && <button
             onClick={() => { setPlusOpen(false); setTeamLibraryOpen(true); }}
@@ -1403,7 +1401,6 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           if (own !== null) changeMyFolders((all) => deleteFolder(all, own), (message) => setTeamFeedback({ error: true, text: message }));
           setDeletingFolder(null);
         }} />
-      <SidebarDepartmentDialogs interDeptOpen={interDeptOpen} onCloseInterDept={() => setInterDeptOpen(false)} />
       <SectionPicker
           current={sectionPicker ? inFolders(folders, state.bots.filter((b) => b.id === sectionPicker.botId), "bots")[0]?.section : undefined}
           anchor={sectionPicker}

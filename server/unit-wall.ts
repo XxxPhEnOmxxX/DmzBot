@@ -1,7 +1,7 @@
 // What a bot's group lets it reach (ADR 0014, item 3; 2026-12-13-11 F5): one place for the rule between groups, asked by
-// canReach (peer-roster.ts) beside the department rule. It only ever narrows: the audiences decide first.
+// canReach (peer-roster.ts). It only ever narrows: the audiences decide first.
 // Only two bots that both have a group, in different groups, are held. A person's own DmzBot has no group.
-import type { UnitWallRule } from "./peer-roster.ts";
+import type { UnitOverview, UnitWallRule } from "./peer-roster.ts";
 
 /** "open": any group reaches any group. "coordinators": a group's coordinator reaches another group's coordinator.
  * "closed": groups stay apart. Under all three a coordinator reaches its own group and those below it. */
@@ -40,6 +40,13 @@ export function createUnitWall(source: UnitWallSource): UnitWallRule {
       const why = wall === "closed" ? "this installation keeps the bots of different groups apart"
         : "bots of different groups reach each other only through their groups' coordinators";
       return `${name} is in another group, and ${why}, so nothing was sent. Tell the person in one plain sentence: "${name} is in another group and can't be reached from here; whoever manages groups can change that in Settings, Groups."`;
+    },
+    overview(bot): UnitOverview | undefined {
+      const mine = bot.unitId, reach = source.reach();
+      if (!mine || reach === "open") return undefined;
+      const coordinator = source.coordinators().get(mine);
+      if (coordinator === bot.id) return reach === "coordinators" ? "crosses" : "below";
+      return reach === "coordinators" && coordinator ? "through" : "only";
     },
     line(bot) {
       const mine = bot.unitId, reach = source.reach();
