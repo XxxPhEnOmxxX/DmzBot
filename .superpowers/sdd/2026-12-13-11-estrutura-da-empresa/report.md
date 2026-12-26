@@ -1,7 +1,7 @@
 # 2026-12-13-11 — report (rascunho, 26/12)
 
-A mudança **não está concluída**: falta o fim da retirada (R8-H e R8-J, ledger) e da F10. Este rascunho vai até a `main` com o PR #692.
-"Entrou" quer dizer juntado na `main`; a prova de cada fatia é a que o PR dela declara. **O gate completo rodou uma vez no Actions, sobre a `main` `a07ae86e01`, com falhas consertadas depois; não há gate verde sobre a `main` do #692. A prova final no ambiente funcional não rodou.** Das telas da retirada, só a barra e o mapa têm captura em navegador com motor falso (tiradas nas branches dos cortes, fora do repositório).
+A mudança **não está concluída**: falta a retirada do campo `section`, o resto da R8-J e o fechamento. Este rascunho vai até a `main` com o PR #711.
+"Entrou" quer dizer juntado na `main`; a prova de cada fatia é a que o PR dela declara. **Não há gate completo verde sobre a `main` final.** Houve gates intermediários no Actions; o último, sobre a `main` do #681, teve 14 arquivos vermelhos, todos de teste atrasado, consertados depois. No ambiente funcional, a validação sobre a `main` do #702 (só por HTTP, sem navegador) passou a Q922 e a retirada das rotas de departamento; a Q920 não foi validada (criar token pede reautenticação). Das telas da retirada, só a barra e o mapa têm captura em navegador com motor falso (tiradas nas branches dos cortes, fora do repositório).
 
 ## Critério → teste (decisões D1–D9)
 
@@ -47,8 +47,13 @@ Testes citados por arquivo e linha na `main` com o #635 (as duas linhas do #639,
 | R6c, blocos A e B (#680, #683) | os campos de Chefe do bot, o "também responsável por" e o que os lia | coordenador do grupo e DmzBot | `server/chief-field-retired.test.ts`; `server/group-takes-over.test.ts` | quem só respondia por outro departamento deixa de alcançá-lo |
 | R8-E (#662) | criação e gravação de departamento pelo DmzBot e pelo MCP externo | grupos | `server/mcp-server.test.ts`; `server/headless/commands.test.ts` | — |
 | R8-F (#679) | departamento no contrato do agente e no diretório do prompt | só grupos | `server/drivers/agents-catalog-wire.test.ts` | parâmetro `section` e `--team` do token de script deixam de aceitar departamento |
-| R8-G (#692) | regras entre bots por departamento (autoridade, nome repetido, `@`) | o grupo; o DmzBot segue com a trava por departamento (Q922, aberta) | `server/peer-roster.test.ts`; `server/team-setup-requests.test.ts` | menção de departamento deixa de marcar |
+| R8-G (#692) | regras entre bots por departamento (autoridade, nome repetido, `@`) | o grupo; o DmzBot segue com a trava por departamento (até o #701) | `server/peer-roster.test.ts`; `server/team-setup-requests.test.ts` | menção de departamento deixa de marcar |
 | R8-H, pacotes (#689) e R8-I (#684, #687) | leitura de departamento em pacote e backup; textos e documentos | grupos | `server/team-backup.test.ts`; `server/package-export.test.ts`; `server/share.test.ts` | restaurar backup antigo não refaz departamento |
+| R8-H, rotas e lista (#693, #696) | rotas e store de departamento, ajuste `bots.groups`, "meu departamento" no bot novo, `sections` em `/api/bots` | grupos e pastas pessoais | `server/group-authority.test.ts`; `server/identity/lists-parity.e2e.test.ts` | arquivo ilegível de departamentos não impede mais criar bot |
+| Q920 (#697) | — (soma) | token de script lê nome e grupo-pai dos grupos | `server/routes/org.test.ts`; `server/identity/headless-cli-commands.e2e.test.ts` | `new-bot --team` com token segue recusado |
+| Q922 (#701) | a trava do DmzBot por departamento (`dmzBotFence`) | o DmzBot gere todo bot que alcança, limitado à pessoa do turno | `server/peer-roster.test.ts`; `server/identity/trigger-target-permission.e2e.test.ts` | onde um registro antigo traz departamentos, o DmzBot passa a configurar bots que ficavam de fora |
+| R8-J, web, primeira parte (#705) | nomes internos e comentários de departamento e de Chefe em `src/` | nomes de pasta, grupo e quem lidera | `src/components/SidebarSectionHeader.test.ts`; catraca | — |
+| R8, textos e roteiros (#699, #703, #704) | departamento e Chefe nos roteiros; textos de cartão que não batiam | roteiros e cartões em dia | `server/model-requests.test.ts`; `server/team-setup-requests.test.ts` | — |
 
 ## O que muda para quem usa
 
@@ -89,11 +94,15 @@ Testes citados por arquivo e linha na `main` com o #635 (as duas linhas do #639,
 - Conduz a sala do grupo e herda as do anterior, só onde ninguém escolheu quem responde. Compartilha como modelo os bots do próprio grupo.
 - Entre dois bots comuns, a autoridade pede o mesmo grupo (ou os dois sem grupo).
 
+**Departamentos e DmzBot**
+- A lista de departamentos deixa de existir no servidor e na web; o diálogo de bot novo perde "meu departamento"; a linha "Everyone" antes de aberta aparece a partir de dois bots da equipe.
+- O DmzBot pessoal gere todo bot que alcança (Q922), não só os do departamento dele.
+
 **Importar, exportar, backup e linha de comando**
 - Modelo importado vira grupo para quem tem `org.manage`, com o brief e o coordenador confirmados; sem isso, bots soltos. Atualização de modelo instalado não grava contexto.
 - A vaga de um canal aceita bots ou um grupo (`{team}` saiu). O modelo de um grupo leva coordenador e contexto, mostrado antes de publicar, nunca pessoas.
 - `team apply` e `team export` usam grupos; o formato não tem hierarquia. `team apply` não cria nem grava departamento, Chefe nem departamentos adicionais; sem `org.manage` os bots entram sem time, com aviso. Com `--prune`, sala do time é a que só tem bots do grupo (a sala do próprio grupo fica).
-- `dmzbot --team NOME` aceita o nome de um grupo, com os bots dos grupos abaixo.
+- `dmzbot --team NOME` aceita o nome de um grupo, com os bots dos grupos abaixo, também com token de script, que lê id, nome e grupo-pai dos grupos não arquivados e o grupo de cada bot que lista (Q920). `new-bot --team` com token segue recusado.
 - O backup de time leva grupos para quem tem `org.manage`, sem pessoas; quem restaura vira responsável.
 
 **Textos das ferramentas**
@@ -101,6 +110,6 @@ Testes citados por arquivo e linha na `main` com o #635 (as duas linhas do #639,
 
 ## Limites e não conferidos
 
-- Sem prova final no ambiente funcional e sem gate completo sobre a `main` final. As capturas das telas de grupos (F10) são anteriores ao corte da barra e do mapa.
-- O campo `section` de bots e salas, as rotas e o store de departamento ainda existem na `main` do #692 (R8-H e R8-J).
-- Q922 sem resposta: o DmzBot de uma pessoa continua gerindo só os bots do próprio departamento.
+- Sem prova final no ambiente funcional sobre a `main` final e sem gate completo sobre ela. As capturas das telas de grupos (F10) são anteriores ao corte da barra e do mapa.
+- O campo `section` de bots e salas ainda existe na `main` do #711; faltam a retirada dele e o resto da R8-J (catraca: 836 ocorrências em 150 arquivos).
+- O DmzBot de uma pessoa gere todo bot que alcança, do mesmo público, sempre limitado ao que a pessoa do turno pode no alvo (Q922 = A).
