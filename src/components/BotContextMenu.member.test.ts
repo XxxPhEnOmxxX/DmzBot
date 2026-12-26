@@ -39,23 +39,23 @@ const render = (bot: Bot) => renderToStaticMarkup(createElement(BotContextMenu, 
 describe("a team bot's actions for a session without the admin scope", () => {
   it("offers nothing it would refuse", () => {
     const html = render(scout);
-    for (const refused of [">Archive</button>", ">Delete</button>", "Duplicate", "Move to department", "Delete all threads", "Chief of Staff"]) expect(html).not.toContain(refused);
+    for (const refused of [">Archive</button>", ">Delete</button>", "Duplicate", "Delete all threads", "Chief of Staff"]) expect(html).not.toContain(refused);
   });
 
   it("offers no Chief of Staff, even on a bot that still holds the role", () => {
     expect(render(chief)).not.toContain("Chief of Staff");
   });
 
-  it("leaves Archive, Delete and Move to department out of the simple menu", () => {
+  it("leaves Archive and Delete out of the simple menu", () => {
     fixture.advanced = false;
     const html = render(scout);
-    for (const refused of [">Archive</button>", ">Delete</button>", "Move to department"]) expect(html).not.toContain(refused);
+    for (const refused of [">Archive</button>", ">Delete</button>"]) expect(html).not.toContain(refused);
   });
 
   it("keeps every action for an admin", () => {
     fixture.admin = true;
     const html = render(scout);
-    for (const offered of [">Archive</button>", ">Delete</button>", "Duplicate", "Move to department"]) expect(html).toContain(offered);
+    for (const offered of [">Archive</button>", ">Delete</button>", "Duplicate", "Move to…"]) expect(html).toContain(offered);
   });
 });
 

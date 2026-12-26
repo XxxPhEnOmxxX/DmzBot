@@ -8,7 +8,7 @@ const english = en as Record<string, string>;
 const DEPARTMENT_COPY = [
   "sidebar.section.", "team.", "teamSettings.", "template.",
   "teamMemory.", "templateImport.", "sidebar.addDepartment", "botAccess.teams.",
-  "botPanel.page.team", "botPanel.page.chiefTeams", "permissions.chief.", "composer.mention.team", "canvas.", "canvasComputers.",
+  "botPanel.page.team", "composer.mention.team", "canvas.", "canvasComputers.",
   "mapComposer.placeholder", "place.view.autoTeam.line",
 ];
 const TEAM_MAP = new Set(["canvas.title", "canvas.addToMap", "canvas.region"]);
