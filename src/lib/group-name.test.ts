@@ -27,33 +27,18 @@ describe("groupDisplayName", () => {
 });
 
 describe("groupDisplayBulletin", () => {
-  const departmentEnglish =
-    "Default team group for the Server department. Start a new thread for each project, request, or discussion.";
-  const teamEnglish = "Default all-team coordination group. Use threads here to coordinate across departments and keep everyone aligned.";
+  const teamEnglish = "Default all-team coordination group. Use threads here to coordinate and keep everyone aligned.";
 
-  it("localizes the default department and all-team bulletins, keeping any lines added under them", () => {
+  it("localizes the all-team bulletin, keeping any lines added under it", () => {
+    expect(groupDisplayBulletin({ bulletin: teamEnglish })).toBe("Default group for everyone. Use threads here to coordinate and keep everyone aligned.");
     setLocale("pt-br");
-    expect(groupDisplayBulletin({ bulletin: departmentEnglish })).toBe(
-      "Grupo padrão da equipe Server. Comece uma nova conversa para cada projeto, pedido ou discussão.",
-    );
-    expect(groupDisplayBulletin({ bulletin: `${teamEnglish}\nShip on Fridays.` })).toBe(
-      "Grupo padrão de todas as equipes. Use as conversas daqui para coordenar entre departamentos e manter todos alinhados.\nShip on Fridays.",
-    );
+    expect(groupDisplayBulletin({ bulletin: `${teamEnglish}\nShip on Fridays.` })).toBe("Grupo padrão de todos. Use as conversas daqui para coordenar e manter todos alinhados.\nShip on Fridays.");
   });
 
   it("shows an edited or cleared bulletin of a default group as written", () => {
     setLocale("pt-br");
     expect(groupDisplayBulletin({ bulletin: "Our own launch instructions." })).toBe("Our own launch instructions.");
-    expect(groupDisplayBulletin({ bulletin: `Read this first.\n${departmentEnglish}` })).toBe(`Read this first.\n${departmentEnglish}`);
+    expect(groupDisplayBulletin({ bulletin: `Read this first.\n${teamEnglish}` })).toBe(`Read this first.\n${teamEnglish}`);
     expect(groupDisplayBulletin({ bulletin: "" })).toBe("");
-  });
-
-  it("words the default in English the app's way: departments, not teams", () => {
-    expect(groupDisplayBulletin({ bulletin: departmentEnglish })).toBe(
-      "Default group for the Server department. Start a new thread for each project, request, or discussion.",
-    );
-    expect(groupDisplayBulletin({ bulletin: teamEnglish })).toBe(
-      "Default group for all departments. Use threads here to coordinate across departments and keep everyone aligned.",
-    );
   });
 });

@@ -58,7 +58,6 @@ type Coordination = {
   key(match: RegExpExecArray): LocaleKey;
   params(match: RegExpExecArray): Record<string, string | number>;
 };
-const byCount = (count: string | undefined, single: LocaleKey, plural: LocaleKey): LocaleKey => (Number(count) === 1 ? single : plural);
 
 /** Each meaning in both wordings a server of any version sends: section and teams, or department and departments. */
 const COORDINATION: readonly Coordination[] = [
@@ -67,8 +66,6 @@ const COORDINATION: readonly Coordination[] = [
   { line: /^Works with its group and the groups below it\.$/, key: () => "botOverview.line.groupBelow", params: () => ({}) },
   { line: /^Works with its group; other groups through its coordinator\.$/, key: () => "botOverview.line.groupThrough", params: () => ({}) },
   { line: /^In the group (.+)\.$/, key: () => "botOverview.line.group", params: ([, name]) => ({ name: name! }) },
-  { line: /^Can talk to (\d+) other bots? in its (?:section|department)\.$/, key: ([, count]) => byCount(count, "botOverview.line.peersSectionOne", "botOverview.line.peersSectionMany"), params: ([, count]) => ({ count: Number(count) }) },
-  { line: /^Can talk to (\d+) other bots? in its allowed (?:teams|departments)\.$/, key: ([, count]) => byCount(count, "botOverview.line.peersTeamsOne", "botOverview.line.peersTeamsMany"), params: ([, count]) => ({ count: Number(count) }) },
 ];
 
 /** A language with its own words for `key`; in any other the server's line is shown exactly as it came, never re-worded. */
