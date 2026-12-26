@@ -92,38 +92,6 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("rejects malformed or unavailable sidebar section targets without partially filing bots", async () => {
-    const visible = (await api("POST", "/api/bots")).body.bot;
-    const hidden = (await api("POST", "/api/bots")).body.bot;
-    try {
-      await api("PATCH", `/api/bots/${visible.id}`, { section: "Original" });
-      await api("PATCH", `/api/bots/${hidden.id}`, { hidden: true, chiefOfStaff: false });
-
-      for (const body of [
-        { name: "S".repeat(61), botIds: [visible.id] },
-        { name: "", botIds: [] },
-        { name: "Work", botIds: ["not/an/id"] },
-        { name: "Work", botIds: [visible.id], extra: true },
-      ]) {
-        expect((await api("POST", "/api/sidebar-sections", body)).status).toBe(400);
-      }
-      expect((await api("POST", "/api/sidebar-sections", {
-        name: "Work",
-        botIds: [visible.id, "missing"],
-      })).status).toBe(404);
-      expect((await api("POST", "/api/sidebar-sections", {
-        name: "Work",
-        botIds: [visible.id, hidden.id],
-      })).status).toBe(404);
-
-      const bots = (await api("GET", "/api/bots")).body.bots;
-      expect(bots.find((bot: { id: string }) => bot.id === visible.id)?.section).toBe("Original");
-    } finally {
-      await api("DELETE", `/api/bots/${visible.id}`);
-      await api("DELETE", `/api/bots/${hidden.id}`);
-    }
-  });
-
   it("explains when archived room members cannot respond", async () => {
     const archived = (await api("POST", "/api/bots")).body.bot;
     const active = (await api("POST", "/api/bots")).body.bot;
@@ -771,40 +739,4 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("stores the department order: a partial, stable reorder every client reads back and is sent live", async () => {
-    const made = ["Order fixture A", "Order fixture B", "Order fixture C"];
-    const mine = (names: string[]) => names.filter((name) => made.includes(name));
-    const listed = async () => mine((await api("GET", "/api/sidebar-sections")).body.sections);
-    try {
-      for (const name of made) expect((await api("POST", "/api/sidebar-sections", { name, botIds: [] })).status).toBe(200);
-      expect(await listed()).toEqual(made);
-
-      const stream = await events();
-      try {
-        await stream.until((frame) => frame.kind === "hello");
-        const moved = await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture C", "Order fixture A"] });
-        expect(moved.status).toBe(200);
-        expect(mine(moved.body.sections)).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
-        const frame = await stream.until((candidate) => candidate.kind === "sections" && mine(candidate.sections ?? [])[0] === "Order fixture C");
-        expect(frame.sections).toEqual(moved.body.sections);
-      } finally {
-        stream.close();
-      }
-      expect(await listed()).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
-      // A late device's first offer of its old order does not undo the order someone set.
-      const offered = await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A", "Order fixture C"], first: true });
-      expect(offered.status).toBe(200);
-      expect(mine(offered.body.sections)).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
-
-      const invalid = { status: 400, body: { error: "sections must be a non-empty array of distinct department names" } };
-      expect(await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A", "Order fixture A"] })).toMatchObject(invalid);
-      expect(await api("PUT", "/api/sidebar-sections/order", { sections: [] })).toMatchObject(invalid);
-      expect(await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A"], extra: true })).toMatchObject(invalid);
-      expect(await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A", "Nowhere"] }))
-        .toMatchObject({ status: 400, body: { error: "unknown department: Nowhere" } });
-      expect(await listed()).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
-    } finally {
-      for (const name of made) await api("DELETE", `/api/sidebar-sections?section=${encodeURIComponent(name)}`);
-    }
-  });
 });

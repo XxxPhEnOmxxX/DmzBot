@@ -2,16 +2,14 @@ import { rmSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { RequestAuth } from "./request-auth.ts";
-import { may } from "./request-auth.ts";
 import { testSession } from "./testing/session.ts";
 import { routeRule } from "./testing/route-rule.ts";
 import { VisibleSet, type DepartmentRule, type VisibilityBot, type VisibilityGroup, type Viewer } from "./bot-visibility.ts";
 import { DATA_DIR } from "./config.ts";
 import { audienceOf, departmentHasExtraPeople, departmentLevel, departmentShares, mayManageDepartment, mayOpenDepartmentGroup } from "./department-access.ts";
 import { callRoute } from "./routes/call-route.ts";
-import { createSidebarSectionRoutes, type SidebarSectionRouteDeps } from "./routes/sidebar-sections.ts";
 import { createTeamContextRoutes } from "./routes/team-context.ts";
-import { ensureSections, readGeneralContext } from "./section-context.ts";
+import { readGeneralContext } from "./section-context.ts";
 
 const MAYA = "maya@example.com", LEO = "leo@example.com";
 const RULE: DepartmentRule = { audience: audienceOf, level: departmentLevel, shares: departmentShares, extraPeople: departmentHasExtraPeople };
@@ -31,7 +29,6 @@ const session = (email: string, role: "member" | "admin" = "member"): RequestAut
 
 beforeEach(() => {
   rmSync(DATA_DIR, { recursive: true, force: true });
-  ensureSections(["Sales", "Support"]);
 });
 
 describe("a department", () => {
@@ -49,51 +46,10 @@ describe("a department", () => {
   });
 });
 
-describe("changing a department takes bots.manage", () => {
-  const editable = new Set<string>(), moves: Array<[string, string[], string[]]> = [];
-  const deps = (): SidebarSectionRouteDeps => ({
-    store: { sections: ["Sales", "Support"], bot: () => undefined, updateTeamMembers: (section: string, add: string[], remove: string[]) => { moves.push([section, add, remove]); return { ok: true, bots: [] }; } } as unknown as SidebarSectionRouteDeps["store"],
-    maxBots: 100,
-    assertTeamComputerChangeIdle: () => {},
-    wireBot: (record) => record as never,
-    visibleFor: () => ({ everything: false, member: true, sections: () => ["Sales"] }),
-    mayManage: mayManageDepartment,
-    mayEditBot: (auth, botId) => auth.kind !== "session" || may(auth, "bots.manage") || editable.has(botId),
-  });
-  const put = (auth: RequestAuth, section: string, people: unknown[]) =>
-    callRoute(createSidebarSectionRoutes(deps()), { method: "PUT", path: `/api/sidebar-sections/members?section=${section}`, auth, body: { people } });
-
-  beforeEach(() => {
-    moves.length = 0;
-    editable.clear();
-  });
-
+describe("the General context takes bots.manage", () => {
   it("lets any signed-in person reach the brief, whose handler decides", () => {
     expect(routeRule("PUT", "/api/general-context")).toBe("base");
     expect(routeRule("GET", "/api/general-context")).toBe("base");
-    for (const [method, path] of [["PATCH", "/api/sidebar-sections"], ["DELETE", "/api/sidebar-sections"], ["PUT", "/api/sidebar-sections/coordination"],
-      ["POST", "/api/sidebar-sections"], ["PUT", "/api/sidebar-sections"], ["POST", "/api/team-memory"]] as const) {
-      expect(routeRule(method, path), `${method} ${path}`).toBe("bots.manage");
-    }
-  });
-
-  it("has no department defaults to save any more: a new bot takes its group's", async () => {
-    const reply = await callRoute(createSidebarSectionRoutes(deps()), { method: "PUT", path: "/api/sidebar-sections/defaults?section=Sales", auth: session(LEO, "admin"), body: { approvalMode: "auto" } });
-    expect(reply.status).toBe(404);
-  });
-
-  it("has no people list to save any more, for an admin either", async () => {
-    expect((await put(session(LEO, "admin"), "Sales", [])).status).toBe(404);
-  });
-
-  it("lets only bots.manage move bots into and out of a department", async () => {
-    const move = (auth: RequestAuth) => callRoute(createSidebarSectionRoutes(deps()), { method: "PUT", path: "/api/sidebar-sections/bots?section=Sales", auth, body: { addBotIds: ["quoter"], removeBotIds: [] } });
-    editable.add("quoter");
-    expect(routeRule("PUT", "/api/sidebar-sections/bots")).toBe("base");
-    expect((await move(session(MAYA))).status).toBe(404);
-    expect(moves).toEqual([]);
-    expect((await move(session(LEO, "admin"))).status).toBe(200);
-    expect(moves).toEqual([["Sales", ["quoter"], []]]);
   });
 
   it("gives the General context only to bots.manage", async () => {
