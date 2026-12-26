@@ -1,4 +1,4 @@
-# Reviewed team setup by a lead bot
+# Team setup and bot deletion by DmzBot or a group coordinator
 
 Use an isolated fixture, never the live app or workspace. The deterministic
 integration recipe starts its own temporary server and installs only the
@@ -8,7 +8,7 @@ repository's fake Claude and fake Codex engines:
 pnpm exec vitest run server/team-setup.e2e.test.ts
 pnpm exec vitest run server/bot-deletion-write-failure.e2e.test.ts
 pnpm exec vitest run server/team-setup-requests.test.ts server/store.test.ts
-pnpm exec vitest run server/index.test.ts -t 'delet|Full and Custom bots'
+pnpm exec vitest run server/thread-model.test.ts
 pnpm typecheck
 pnpm lint
 ```
@@ -26,24 +26,40 @@ With Clive as the person's DmzBot or a group's coordinator, ask:
 > Set up Mira for research, Patch for engineering, and Quill for growth.
 > Give each a concise specialist role and standing instructions. Use suitable
 > models from the connected engines, including different providers where
-> available. Show me one combined setup review.
+> available.
 
 Clive discovers exact engines/models and the bots it may change with
 `list_team_setup`, then calls `propose_team_setup` once, with one operation per
 bot. The plan creates and changes bots only: making groups and moving bots
 between them is `group_setup` or the Groups page.
 
-After approval, try:
+The plan applies at once at every approval level, Ask included: the
+conversation gets a settled notice with the result and an Undo, and nothing
+asks Clive to continue. Undo restores the changed fields (not a working folder
+chosen at creation) and deletes the bots the setup created; it is refused once a
+bot it touched changed or a new one was used.
+
+A review card (**Apply setup** / **Cancel**) waits for the person instead when
+the conversation read outside content, or when the plan changes a bot that
+someone who sees Clive cannot see. A coordinator also gets the card for a bot
+of its branch that is shown to other people than itself. A person's DmzBot
+manages every bot it reaches. A coordinator manages the bots of its group and
+the groups below it, and creates only in its own group.
+
+Then try:
 
 > Change Patch's default model to a suitable model from
 > the other connected provider. Keep existing conversations and permissions.
 
-Only the bot default changes, for new threads and group work. Existing
-threads retain their models, approval levels and allowlists, including legacy
-threads that previously inherited defaults. A provider incompatible with the
-current permission level cancels the entire proposal; setup never silently
-downgrades or elevates execution permissions. New specialists use Ask and
-start with connected apps disabled. Existing peer allowlists remain in force.
+The bot default changes. A thread that chose its own model keeps it; one that
+never chose follows the new default. Threads keep their approval level and
+allowlists, except that a thread following the default goes back to Ask when its
+level does not carry over to the new engine. A provider incompatible with the
+bot's own permission level cancels the entire proposal.
+
+A new specialist gets the group's approval level, else the one in the saved New
+bot defaults or the workspace default. It gets the same connected apps as Clive
+when both have the same owner and audience, and none otherwise.
 
 A plan cannot make a bot lead others: a group's coordinator is chosen with
 `set_coordinator` in `group_setup` or on the Groups page, and the plan is refused
@@ -51,12 +67,14 @@ saying so.
 
 For deletion, ask separately:
 
-> Delete Patch. Show me the deletion confirmation first.
+> Delete Patch.
 
-`propose_bot_deletion` produces a separate destructive review naming the exact
-bot. Lifecycle guards reject active work. Before removing the bot, the server
-discovers and deletes its exact managed Boat, VPS container, and per-bot Local
-VM (including that VM's private workspace). Shared team computers are left
+`propose_bot_deletion` follows the same rule: the deletion applies at once, with
+a settled notice and no Undo, unless one of the conditions above holds, and then
+a separate destructive card names the exact bot. An unattended turn cannot
+delete a bot. Lifecycle guards reject active work. Before removing the bot, the
+server discovers and deletes its exact managed Boat, VPS container, and per-bot
+Local VM (including that VM's private workspace). Shared team computers are left
 alone. A provider outage, unresolved ownership, unmanaged name collision, or
 unconfirmed provider deletion keeps the bot so deletion can be retried. Bot
 conversations, memory, instructions and skills are then removed; generated
@@ -64,21 +82,19 @@ project files remain. A bot cannot delete itself, and DmzBot is never deleted.
 
 ## Assertions and failure boundaries
 
-The deterministic scenario checks unknown models, spoofed caller identity,
-coalescing, denial, approval, duplicate decisions, default-model
-changes, stale target edits, separate deletion and exactly one
-requester continuation per decision, unless the user stops the conversation.
-For both direct tasks and rooms it denies while Clive is still running, then
-presses Stop and checks that neither a fresh provider generation nor a reply
-appears, including after a duplicate decision. It also verifies that forged Origin
-headers from an active loopback bot cannot approve setup or deletion. A
-signed-in person can review; approval waits until every bot is idle. Denial is always safe to accept.
+The integration scenario checks, at Ask, unknown models, a spoofed caller,
+coalescing of two operations on one bot, immediate apply with no continuation,
+a changed default model that the bot's untouched thread follows, Undo refused
+after a later change, immediate deletion, a specialist Clive picks on its own
+(added at once, removed by Undo), and the same from a group conversation.
 
-Domain and Store tests cover injected permission fields, hidden/unauthorized
-targets, peer restrictions, busy/deleted/stale targets and source conversations,
-closed cards, model incompatibility,
-failed writes, receipt replay, and reload preservation of legacy task settings.
-Stopping or deleting the requesting conversation does not resurrect its card.
+Domain and Store tests cover the cards: denial, approval, duplicate decisions,
+a card closed by Stop (it neither applies nor resurrects), injected permission
+fields, hidden and unauthorized targets, busy, deleted or stale targets and
+source conversations, model incompatibility, failed writes, receipt replay, and
+reload preservation of legacy task settings. Only a person allowed to manage
+bots and change bots' trust can approve a card; approval is refused while a
+target bot is working.
 
 All bot changes and the result receipt use one atomic `bots.json` write before
 publishing bot mutations: if it fails, no bot or model change is applied.
@@ -95,6 +111,9 @@ successfully; unrelated call guests remain. No production fault hook is used.
 Later cleanup failure is reported distinctly from a failed/unapplied setup.
 
 ## Recorded app and real-model checks — 2026-09-13
+
+A dated record: at that time every setup waited for a review card, which today
+appears only in the cases above.
 
 The real renderer was driven through `control:dmz ui` in an isolated fixture:
 Clive's pending card displayed the exact Research/Mira setup and scope grant;
