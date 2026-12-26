@@ -87,7 +87,6 @@ export function TeamMapPage() {
   const state = useStoreSelector((store) => ({
     config: store.config,
     bots: store.bots,
-    sections: store.sections,
     groups: store.groups,
     selectedId: store.selectedId,
     settingsOpen: store.settingsOpen,

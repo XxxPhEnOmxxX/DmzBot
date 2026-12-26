@@ -134,7 +134,6 @@ beforeEach(async () => {
     ...initialState,
     bots: [bot("atlas"), bot("bea"), bot("cleo"), bot("dodo", { section: "Sales" }), bot("echo")],
     groups: [room],
-    sections: ["Sales"],
   };
   vi.stubGlobal("window", Object.assign(new EventTarget(), {
     innerWidth: 1280, innerHeight: 800, setTimeout, clearTimeout,

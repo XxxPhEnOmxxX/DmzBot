@@ -425,17 +425,6 @@ export class VisibleSet {
     return this.threads.get(threadId);
   }
 
-  sections(all: readonly string[]): string[] {
-    if (this.everything || this.viewer.kind === "all") return [...all];
-    const key = (value?: string) => value?.trim() || "";
-    const shown = new Set<string>();
-    for (const bot of this.bots.values()) if (this.bot(bot.id)) shown.add(key(bot.section));
-    for (const group of this.groups.values()) if (this.group(group.id)) shown.add(key(group.section));
-    // Who manages bots also reads a department with nothing in it; one holding only what they may not see stays unnamed.
-    const used = this.viewer.manages ? new Set([...this.bots.values(), ...this.groups.values()].map((entry) => key(entry.section))) : null;
-    return all.filter((section) => shown.has(key(section)) || used?.has(key(section)) === false);
-  }
-
   /** A deleted room whose routines the viewer still has (host/deleted-owners.ts). */
   goneRoom(groupId: string): boolean {
     return this.audiences?.roomGone?.(groupId) ?? false;
@@ -723,10 +712,6 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
   const str = (value: unknown) => (typeof value === "string" ? value : "");
   const field = (key: string) => (payload[key] && typeof payload[key] === "object" ? payload[key] as Record<string, unknown> : {});
   switch (kind) {
-    case "sections": {
-      const sections = Array.isArray(payload.sections) ? payload.sections.filter((s): s is string => typeof s === "string") : [];
-      return { ...payload, sections: visible.sections(sections) };
-    }
     case "bot.queued": {
       const queues = field("queues");
       return { ...payload, queues: Object.fromEntries(Object.entries(queues).filter(([threadId]) => visible.thread(threadId))) };
