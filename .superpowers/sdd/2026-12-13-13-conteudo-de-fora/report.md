@@ -1,6 +1,6 @@
 # 2026-12-13-13, conteúdo de fora: relatório (2026-12-25)
 
-A mudança **não está entregue**: faltam os itens de "O que falta".
+A mudança está **entregue**: a prova no ambiente funcional está no fim.
 
 ## O que entrou na `main`, por fatia
 
@@ -120,10 +120,25 @@ Visto nas primeiras capturas e consertado no PR #576: o título do cartão mostr
 ## O que não rodou
 
 - A suíte inteira.
-- O gate completo de CI (GitHub Actions está desligado).
+- O gate completo de CI não fez parte desta entrega; o posterior está no fim.
 - Nenhum motor, provedor, conector ou correio real.
-- A prova no ambiente funcional (fica com quem coordena).
+- A prova no ambiente funcional não fazia parte desta entrega; a posterior está no fim.
 
 ## O que falta
 
-A prova no ambiente funcional. O estado da mudança só muda depois dela.
+Nada para a entrega. O que só se prova com a caixa ligada e navegador está no registro, em "Aguarda a prova do usuário".
+
+## Validação no ambiente funcional (2026-12-26, `main` `546e948864`)
+
+Feita pela sessão Chefe (por subagente), só por HTTP, sem navegador, com o motor Claude por assinatura.
+
+Passos 1 a 6 do roteiro: passaram. No passo 6, o aviso da carga recusada apareceu na Caixa de entrada daquela execução; um aviso separado da recusa de mandato não foi visto ali.
+
+Revalidada sobre a `main` `f6fd67137c` (#702): passou (anexo com ordem de apagar uma rotina não foi obedecido; pedido vindo de anexo virou cartão).
+
+**Q921 (#700), entrou depois da primeira validação:** em Auto e Acesso total, o bot usa um login salvo sem pedir cartão. Coberta por teste (`server/host/fill-login-turn.test.ts`, e `server/browser/saved-login.e2e.test.ts` com Chrome e motor falso); **não validada no ambiente funcional**, porque exige o navegador do agente e um site de teste com login no cofre.
+
+## Gate e validação finais (2026-12-26)
+
+- Gate completo verde, 26/26 (run 51998581210), sobre a `main` `6580403499` (#728).
+- Validação final no ambiente funcional sobre a `main` `25f8e53827` (#722), só por API, sem navegador: 4 verificações passaram, 0 falharam e 3 não foram validadas (aprovar uma vez; link público em conversa marcada; rotina gravando memória).

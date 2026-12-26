@@ -159,3 +159,4 @@ O registro da mudança tem o texto de cada uma.
 
 - `message_person` deixa de ser oferecida onde o recado não chega a ninguém (2026-12-25, #647).
 - A lista de ligações diz que o id da ligação não é um bot (2026-12-26, #669).
+- Prova no funcional em 2026-12-26 (6 de 6): a mudança está `entregue`.
