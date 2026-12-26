@@ -142,7 +142,7 @@ describe("bot packages", () => {
   it("round-trips one Chief-of-Staff-readable Markdown playbook", () => {
     const markdown = renderBotPackageMarkdown(parseBotPackage(validPackage));
     expect(markdown).toContain("## Activation");
-    expect(markdown).toContain("Give this file to your Chief of Staff");
+    expect(markdown).toContain("Give this file to your lead agent");
     expect(markdown).not.toContain("autoApprove");
     expect(markdown).not.toContain("approvalMode");
     expect(parseBotPackage(markdown).package).toMatchObject({
@@ -285,7 +285,7 @@ describe("bot packages", () => {
     expect(() => parseBotPackage({
       ...validPackage,
       package: { ...validPackage.package, chiefOfStaff: "missing" },
-    })).toThrow("Unknown Chief of Staff");
+    })).toThrow("Unknown lead agent");
     expect(() => parseBotPackage({
       ...validPackage,
       package: {

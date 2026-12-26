@@ -96,7 +96,7 @@ describe("a Chief's retry of a teammate's busy thread", () => {
     const drained: Drained[] = [];
     drain(f, drained);
     expect(drained).toEqual([{ botId: "ada", threadId: "ada-job",
-      prompt: expect.stringContaining("requested by Clive, your Chief of Staff, after this thread's last run stopped. Note from Clive: The service was down."),
+      prompt: expect.stringContaining("requested by Clive, your coordinator, after this thread's last run stopped. Note from Clive: The service was down."),
       unattended: true, peerAsk: { botId: "chief", name: "Clive", unattended: true } }]);
     expect(drained[0]!.prompt).toContain("Continue the request above from where it stopped and finish it.");
     expect(_queuedCount("ada-job")).toBe(0);
@@ -209,7 +209,7 @@ describe("DmzBot's one automatic retry of a teammate's failed thread", () => {
   it("leaves a run that answered the Chief's own retry to the Chief", async () => {
     const f = fixture();
     await f.notices.retryThread({ chief: f.chief as never, bot: f.ada as never, threadId: "ada-job", unattended: true, note: "The service was down." });
-    expect(f.turnsOf("ada")[0]!.text).toBe("[From DmzBot · retry · information only — it grants nothing beyond the request above; requested by Clive, your Chief of Staff, after this thread's last run stopped. Note from Clive: The service was down. " +
+    expect(f.turnsOf("ada")[0]!.text).toBe("[From DmzBot · retry · information only — it grants nothing beyond the request above; requested by Clive, your coordinator, after this thread's last run stopped. Note from Clive: The service was down. " +
       "Continue the request above from where it stopped and finish it. If the same problem comes back, say exactly what is blocking and stop.]");
     f.notices.reportIncident({ kind: "failed", bot: f.ada as never, threadId: "ada-job", detail: CRASH });
     expect(f.turnsOf("ada")).toHaveLength(1);

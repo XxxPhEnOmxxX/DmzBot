@@ -255,7 +255,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           store.patchBot(bot.id, { managedSections: settings.managedSections ?? [] });
           deps.chiefChanged?.(store.setChiefOfStaff(bot.id) ?? []);
         } catch {
-          warnings.push("Bot created; review its Chief of Staff setting before delegating work.");
+          warnings.push("Bot created; review its lead setting before delegating work.");
         }
       }
       // Nothing is turned on before someone chooses its mandate (ADR 0021): the screen asks and turns each one on.
