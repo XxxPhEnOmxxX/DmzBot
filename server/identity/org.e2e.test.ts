@@ -110,6 +110,9 @@ describe("groups on the server", () => {
     const card = (await messages(owner, turn.threadId)).find((message) => message.card?.orgRequest)!.card!;
     expect((await server.answer("POST", `/api/threads/${turn.threadId}/respond`, owner, {}, { requestId: card.requestId, behavior: "allow" })).status).toBe(200);
     expect(await seen()).toBe(true);
+    const activity = async () => ((await server.answer("GET", "/api/admin-activity?what=all&limit=100", owner)).body.entries as { action: string; target?: { id?: string }; before?: { unitId?: string | null }; after?: { unitId?: string | null } }[])
+      .filter((row) => row.action === "unit.update" && row.target?.id === bot).map((row) => [row.before?.unitId, row.after?.unitId]);
+    await vi.waitFor(async () => expect(await activity()).toEqual([[null, south]]));
     // Its overview names the group (F9: what it said of a department).
     const shown = await server.answer("GET", `/api/bots/${bot}/overview`, owner);
     expect(shown.status, JSON.stringify(shown.body).slice(0, 300)).toBe(200);
@@ -123,6 +126,8 @@ describe("groups on the server", () => {
     const removed = await propose(second, dmzBot, { op: "move_bot", bot, group: "none" });
     expect(removed, JSON.stringify(removed.body)).toMatchObject({ status: 201, body: { state: "applied" } });
     expect(await seen()).toBe(false);
+    // Newest first, and one row per change: a plan that is only checked leaves none.
+    await vi.waitFor(async () => expect(await activity()).toEqual([[south, null], [null, south]]));
     await settle(second);
   }, 120_000);
 
