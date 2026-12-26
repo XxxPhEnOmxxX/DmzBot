@@ -182,6 +182,17 @@ const ASKED_AT_FILLED = join(DATA_DIR, "asked-at-filled");
 const messagesFile = (threadId: string) => join(DATA_DIR, `messages-${threadId}.json`);
 
 
+/** What an older server saved about a place or a lead no longer in use (ADR 0033): dropped as it is read. */
+const RETIRED_FIELDS = ["section", "chiefOfStaff", "managedSections"];
+function dropRetiredFields(record: object): boolean {
+  const had = RETIRED_FIELDS.filter((key) => key in record);
+  for (const key of had) delete (record as Record<string, unknown>)[key];
+  return had.length > 0;
+}
+export const TEAM_BULLETIN = "Default all-team coordination group. Use threads here to coordinate and keep everyone aligned.";
+/** The "Everyone" room's earlier default notice, shown as today's. */
+const OLD_TEAM_BULLETIN = "Default all-team coordination group. Use threads here to coordinate across departments and keep everyone aligned.";
+
 export function mentionedBots<T extends { id?: string; name: string; hidden?: boolean }>(text: string, peers: T[], picked: readonly string[] = []): T[] {
   return resolveMentions(text, peers, picked).bots;
 }
@@ -327,12 +338,7 @@ export class Store {
         botsMigrated = true;
       }
       // A group lead no longer exists (ADR 0033): what an older server saved about one is dropped.
-      const retired = b as BotRecord & { chiefOfStaff?: unknown; managedSections?: unknown };
-      if ("chiefOfStaff" in retired || "managedSections" in retired) {
-        delete retired.chiefOfStaff;
-        delete retired.managedSections;
-        botsMigrated = true;
-      }
+      if (dropRetiredFields(b)) botsMigrated = true;
       if (b.approvalMode !== undefined && !isApprovalMode(b.approvalMode)) {
         delete b.approvalMode;
         botsMigrated = true;
@@ -397,6 +403,8 @@ export class Store {
     if (recoverThreadGrantsOnce(DATA_DIR, this.bots)) botsMigrated = true;
     const botIds = new Set(this.bots.map((b) => b.id));
     for (const g of this.groups) {
+      if (dropRetiredFields(g)) groupsMigrated = true;
+      if (g.bulletin === OLD_TEAM_BULLETIN) { g.bulletin = TEAM_BULLETIN; groupsMigrated = true; }
       g.busyBotId = null;
       delete g.turnStartedAt;
       if (botsLoaded && !g.dm && g.memberIds.some((id) => !botIds.has(id))) {
