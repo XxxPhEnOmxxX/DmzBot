@@ -101,7 +101,6 @@ const ALLOWED: Record<string, number> = {
   "shared/share-details.ts": 2,
   "shared/share-folder.ts": 11,
   "shared/team-backup.ts": 1,
-  "skills/dmzbot-docs/SKILL.md": 1,
   "src/components/ActivitySection.tsx": 1,
   "src/components/CanvasComputers.tsx": 6,
   "src/components/Composer.tsx": 3,
