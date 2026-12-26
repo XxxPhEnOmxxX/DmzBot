@@ -105,8 +105,8 @@ export interface RunnerOptions {
   serverMode?: boolean;
 }
 
-/** Whether the server minted a bearer for a live turn (server/index.ts, Task 16). */
-export type TurnBearerLookup = (value: string) => boolean;
+/** Whether the server minted a bearer for the bot being launched and still holds it (host/turn-bearers.ts). */
+export type TurnBearerLookup = (value: string, botId: string | null) => boolean;
 
 /** Wraps spawns for one setup (the server's, or a self-check fixture's). */
 export class BoxRunner {
@@ -216,7 +216,7 @@ export class BoxRunner {
       if (this.options.serverMode) {
         assertProcessPlanIsBrokered({ plan, env: brokered.env, keyByProtocol: request.keyByProtocol }, {
           home: this.options.setup.home, dataDir: this.options.setup.dataDir, configuredEnv: request.configured ? request.allowEnv ?? [] : [],
-          ...(this.mintedBearer ? { mintedBearer: this.mintedBearer } : {}),
+          ...(this.mintedBearer ? { mintedBearer: (value: string) => this.mintedBearer!(value, botId) } : {}),
         });
       }
       const vouched = (request.allowEnv ?? []).filter((name) => /(?:KEY|TOKEN|SECRET)$/.test(name) && brokered.env[name] !== undefined && brokered.env[name] === request.env[name]);

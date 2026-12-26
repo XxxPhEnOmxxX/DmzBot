@@ -44,6 +44,7 @@ import type { ProviderRegistry } from "../harness/registry.ts";
 import { productName } from "../brand.ts";
 import { checkEngine, type EngineCheck } from "../engine-check.ts";
 import { botBox } from "../bot-box/box.ts";
+import { signInIsOff } from "../boxed-sign-in.ts";
 import { completeFromBody, type ProviderAuthSessions } from "../provider-auth-sessions.ts";
 import { providerIconPatchSchema, withInstanceIcon } from "../provider-icon.ts";
 import { isLoopbackHost, isProxied, may, type RequestAuth } from "../request-auth.ts";
@@ -88,6 +89,8 @@ export interface InstanceRouteDeps {
   ownSignIns?: OwnSignInRouteDeps;
   /** The bots' sandbox is required here and did not start, so no engine can start a bot (bot-box/box.ts); replaced in tests. */
   boxRefusing?(): boolean;
+  /** Whether the bots run in the sandbox here, where a sign-in only its program renews is off (boxed-sign-in.ts). */
+  boxed?(): boolean;
 }
 
 /** GET /api/health/engines: how many engines could start a bot now, never which. The check an update makes that the new
@@ -429,6 +432,10 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
           if (!installed) return json(res, 404, { error: "Installing this engine from Settings is not available on this server. Use the install command on the machine running DmzBot." });
           const usingAppCopy = installed !== true && await useAppCopy(instanceId, installed.useCli);
           return json(res, 200, { instances: await describeInstances(), ...(usingAppCopy ? { usingAppCopy: true } : {}) });
+        }
+        if ((action === "auth/start" || action === "auth/complete") && registry.get(instanceId)
+          && signInIsOff(deps.cfg.instances?.[instanceId] ?? persistableInstanceConfigs(deps.cfg)[instanceId], deps.boxed)) {
+          return json(res, 404, { ...userError("serverError.providers.login", { name: registry.get(instanceId)!.displayName ?? instanceId }), code: "server_mode" });
         }
         if (action === "auth/start") {
           const instance = registry.get(instanceId);
