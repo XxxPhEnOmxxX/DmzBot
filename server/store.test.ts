@@ -18,7 +18,6 @@ import {
 } from "./memory-journal.ts";
 import type { ModelSelection } from "./contracts.ts";
 import * as mdb from "./message-db.ts";
-import { hasTeamAuthority } from "./peer-roster.ts";
 import { flushLaterSaves } from "./save-batch.ts";
 import { Store, toWireTask, type BotRecord, type Message } from "./store.ts";
 import type { TeamSetupRequest } from "../shared/team-setup.ts";
@@ -257,7 +256,6 @@ describe("Store", () => {
     const manager = store.createBot({ section: "Office" });
     store.setChiefOfStaff(manager.id);
     store.patchBot(manager.id, { managedSections: ["Delivery", " Delivery ", "Other"] });
-    expect(hasTeamAuthority(manager, "Delivery")).toBe(true);
     const room = store.createGroup("Room", [chief.id], false, "Delivery");
     const message = store.appendMessage(chief.threadId, { role: "user", kind: "text", text: "Keep this conversation" });
     expect(store.renameSection("Delivery", "Launch")).toBeUndefined();
@@ -265,16 +263,12 @@ describe("Store", () => {
     expect(chief).toMatchObject({ section: "Launch", chiefOfStaff: true });
     expect(archived).toMatchObject({ section: "Launch", hidden: true });
     expect(manager.managedSections).toEqual(["Launch", "Other"]);
-    expect(hasTeamAuthority(manager, "Launch")).toBe(true);
     expect(room.section).toBe("Launch");
     const restored = new Store(selection);
     expect(restored.bot(chief.id)?.section).toBe("Launch");
-    expect(hasTeamAuthority(restored.bot(manager.id)!, "Launch")).toBe(true);
     expect(restored.group(room.id)?.section).toBe("Launch");
     expect(restored.messagesFor(chief.threadId)).toContainEqual(message);
     expect(restored.sections).not.toContain("Delivery");
-    store.setBotsSection([], "Delivery");
-    expect(hasTeamAuthority(manager, "Delivery")).toBe(false);
   });
 
   it("rejects rename conflicts and active work without changing teams", () => {
@@ -1434,41 +1428,6 @@ describe("Store", () => {
     expect(reloaded.bot("plain")?.autoApprove).toBe(false);
   });
 
-  it("gives a new department to a Chief in charge of every department once the write that made it is saved", async () => {
-    const store = new Store(selection);
-    const lead = store.createBot({ name: "Lead", section: "Ops" });
-    // Made Chief only after Ops was made: Ops is its own department, never one it was given.
-    store.patchBot(lead.id, { chiefOfStaff: true, managedSections: [""] });
-    const planner = store.createBot({ name: "Planner" });
-    store.setChiefOfStaff(planner.id);
-    store.applyTeamSetup({ version: 1, requestId: "setup-new-team", botId: planner.id, threadId: planner.threadId,
-      reason: "Requested", createdAt: 1, requesterRevision: "fixture", newTeams: ["Research"], operations: [
-        { action: "create", botId: "researcher", threadId: "researcher-thread", fields: { name: "Researcher", section: "Research", modelSelection: selection() } },
-      ] });
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(store.bot(lead.id)?.managedSections).toEqual(["", "Research"]);
-    // Planner was in charge of General alone; the setup's own grant is the only one it has.
-    expect(store.bot(planner.id)?.managedSections).toEqual(["Research"]);
-    const restored = new Store(selection);
-    expect(restored.bot("researcher")?.section).toBe("Research");
-    expect(restored.bot(lead.id)?.managedSections).toEqual(["", "Research"]);
-  });
-
-  it("gives the main Chief each department one run makes before the first grant lands, except one removed again", async () => {
-    const store = new Store(selection);
-    const chief = store.createBot({ name: "Chief" });
-    store.setChiefOfStaff(chief.id);
-    store.createBot({ name: "First", section: "First team" });
-    store.createBot({ name: "Second", section: "Second team" });
-    // A failed import rolls its new department back the same way.
-    const member = store.createBot({ name: "Imported", section: "Imported team" });
-    store.deleteBot(member.id);
-    expect(store.changeEmptySection("Imported team", null)).toBeUndefined();
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(store.bot(chief.id)?.managedSections).toEqual(["First team", "Second team"]);
-    expect(new Store(selection).bot(chief.id)?.managedSections).toEqual(["First team", "Second team"]);
-  });
-
   it("lands a created specialist in its proposed working folder, keeping the private workspace clean", () => {
     const store = new Store(selection);
     const chief = store.createBot({ name: "Chief", section: "Ops" });
@@ -1642,14 +1601,10 @@ describe("Store", () => {
 
     expect(store.changeEmptySection("Delivery", nextName)).toBeUndefined();
     expect(chief.managedSections).toEqual(["Delivery East", ""]);
-    expect(hasTeamAuthority(chief, "Delivery")).toBe(false);
     expect(announcements).toEqual([chief.id]);
     store.setBotsSection([], "Delivery");
     const reloaded = new Store(selection);
     expect(reloaded.sections).toContain("Delivery");
-    expect(hasTeamAuthority(reloaded.bot(chief.id)!, "Delivery")).toBe(false);
-    expect(hasTeamAuthority(reloaded.bot(chief.id)!, "Delivery East")).toBe(true);
-    expect(hasTeamAuthority(reloaded.bot(chief.id)!, "")).toBe(true);
   });
 
   it("keeps grants when an empty-team rename is a no-op or rejected", () => {

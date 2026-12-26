@@ -9,7 +9,8 @@ import { memberBot } from "./bot-visibility.ts";
 import { proactiveOwner, readServerOwnerWith } from "./host/proactive-owner.ts";
 import { createBotPackageExport } from "./package-export.ts";
 import { configureUnitAccess } from "./unit-access.ts";
-import { everyoneNote, leadIds } from "./unit-chief.ts";
+import { setupChangeCovered } from "./peer-roster.ts";
+import { everyoneNote, leadIds, managesSetup } from "./unit-chief.ts";
 import { sameNameRefusal } from "./same-name-mentions.ts";
 import { suggestionBasis } from "./setup-suggestions.ts";
 
@@ -143,5 +144,28 @@ describe("a former Chief where the place has no DmzBot", () => {
   it("is not who watches over the day", () => {
     readServerOwnerWith(null);
     expect(proactiveOwner({ bots: [stale("loose")] } as never)).toBeNull();
+  });
+});
+
+describe("setting up a bot of the branch that other people are shown", () => {
+  const shown = { visibility: { people: ["ada@example.test"] } };
+  const rule = () => false;
+  const coordinator = { ...lead, visibility: { people: ["bo@example.test"] } };
+
+  it("is the coordinator's, and only ever on the person's card", () => {
+    const target = { ...field, ...shown };
+    expect(managesSetup(coordinator, target, rule)).toBe(true);
+    expect(setupChangeCovered(coordinator, target)).toBe(false);
+    // Even where everyone who sees the coordinator also sees the bot: it is still another audience.
+    expect(setupChangeCovered(coordinator, { ...field, visibility: "everyone" })).toBe(false);
+    expect(setupChangeCovered(coordinator, { ...field, visibility: coordinator.visibility })).toBe(true);
+  });
+
+  it("is refused outside the branch, on a person's own DmzBot and on an archived bot", () => {
+    for (const target of [{ ...ops, ...shown }, { ...field, ...shown, defaultBot: { person: "p_ada" } }, { ...field, ...shown, hidden: true }]) {
+      expect(managesSetup(coordinator, target, rule), target.id).toBe(false);
+    }
+    // A bot that coordinates nothing gets none of this.
+    expect(managesSetup(clerk, { ...field, ...shown }, rule)).toBe(false);
   });
 });

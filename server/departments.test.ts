@@ -95,7 +95,7 @@ describe("the department directory", () => {
     void salesBot;
   });
 
-  it("keeps the own department whole and gives each other one a line: Chief, bot count and Lead", () => {
+  it("keeps the own department whole and gives each other one a line with its bot count, naming no Chief", () => {
     const self = fakeBot({ id: "e1", name: "CodeBot", section: "Engineering" });
     const others = [
       fakeBot({ id: "d1", name: "DesignChief", section: "Design", chiefOfStaff: true, title: "Head of Design" }),
@@ -105,8 +105,8 @@ describe("the department directory", () => {
 
     const prompt = departmentDirectoryPrompt(self, [self, ...others], ["Engineering", "Design"]);
     expect(prompt).toContain("list_bots");
-    expect(prompt).toMatch(/\n- Design: Chief DesignChief; 2 bots$/);
-    for (const absent of ["FigmaBot", "Head of Design", "Designer", "Bea"]) expect(prompt).not.toContain(absent);
+    expect(prompt).toMatch(/\n- Design: 2 bots$/);
+    for (const absent of ["DesignChief", "FigmaBot", "Head of Design", "Designer", "Bea"]) expect(prompt).not.toContain(absent);
   });
 
   it("tells a bot in a group only how many other groups it reaches, and stops counting their bots by department", () => {
@@ -139,7 +139,7 @@ describe("the department directory", () => {
       Array.from({ length: 25 }, (_, b) => fakeBot({ id: `b${d}-${b}`, name: `Bot ${d + 1}-${b + 1}`, title: "Research Analyst", section, chiefOfStaff: b === 0 })));
 
     const prompt = departmentDirectoryPrompt(bots[1]!, bots, sections);
-    expect(prompt).toContain("Department 10: Chief Bot 10-1; 25 bots");
+    expect(prompt).toContain("Department 10: 25 bots");
     expect(Buffer.byteLength(prompt, "utf8")).toBeLessThan(1536);
   });
 

@@ -28,8 +28,7 @@ describe("the server's other overview lines", () => {
   const lines = [
     "Can use 2 connected apps: gmail, googlecalendar.",
     "Can use 1 connected app: gmail.",
-    "Coordinates its department as Chief of Staff.",
-    "May also coordinate these departments: General, Research.",
+    "Coordinates its group.",
     "Connected apps could not be checked.",
     "Works in /Users/me/project.",
     "Command approvals follow the provider's custom configuration.",
@@ -50,8 +49,7 @@ describe("the server's other overview lines", () => {
     expect(lines.map((line) => overviewLineText(line))).toEqual([
       "Pode usar 2 apps conectados: gmail, googlecalendar.",
       "Pode usar 1 app conectado: gmail.",
-      "Coordena a equipe como Chefe de gabinete.",
-      "Também pode coordenar estas equipes: General, Research.",
+      "Coordena o grupo dele.",
       "Não foi possível verificar os apps conectados. Abra Apps para conferir as conexões.",
       "Trabalha em /Users/me/project.",
       "As aprovações de comandos seguem a configuração personalizada do provedor.",
@@ -68,16 +66,6 @@ describe("the server's other overview lines", () => {
   });
 });
 
-describe("department names in the overview", () => {
-  it("stay as data, and only the unnamed department the server marks is labelled", () => {
-    setLocale("pt-br");
-    expect(overviewLineText("May also coordinate these departments: General.", ["General"])).toBe("Também pode coordenar estas equipes: General.");
-    expect(overviewLineText("May also coordinate these departments: Research, General.", ["Research, General"])).toBe("Também pode coordenar estas equipes: Research, General.");
-    expect(overviewLineText("May also coordinate these departments: General, Research.", ["", "Research"])).toBe("Também pode coordenar estas equipes: Geral, Research.");
-    expect(overviewLineText("May also coordinate these departments: General, Research.")).toBe("Também pode coordenar estas equipes: General, Research.");
-  });
-});
-
 describe("the group a bot is in", () => {
   it("is worded in pt-BR, its name kept as data", () => {
     setLocale("pt-br");
@@ -91,8 +79,6 @@ describe("coordination lines from a server of any version", () => {
     ["Can talk to 4 other bots in its section.", "Can talk to 4 other bots in its department.", "Pode falar com 4 outros bots da equipe."],
     ["Can talk to 1 other bot in its allowed teams.", "Can talk to 1 other bot in its allowed departments.", "Pode falar com 1 outro bot nas equipes permitidas."],
     ["Can talk to 3 other bots in its allowed teams.", "Can talk to 3 other bots in its allowed departments.", "Pode falar com 3 outros bots nas equipes permitidas."],
-    ["Coordinates its section as Chief of Staff.", "Coordinates its department as Chief of Staff.", "Coordena a equipe como Chefe de gabinete."],
-    ["May also coordinate these teams: General, Research.", "May also coordinate these departments: General, Research.", "Também pode coordenar estas equipes: General, Research."],
   ];
 
   it("word an older server's line and a newer one's the same in pt-BR, singular and plural", () => {
@@ -103,36 +89,26 @@ describe("coordination lines from a server of any version", () => {
     }
   });
 
-  it("label the unnamed department when the server sends managedSections, and keep its names as data when it does not", () => {
-    setLocale("pt-br");
-    for (const line of ["May also coordinate these teams: General, Research.", "May also coordinate these departments: General, Research."]) {
-      expect(overviewLineText(line, ["", "Research"]), line).toBe("Também pode coordenar estas equipes: Geral, Research.");
-      expect(overviewLineText(line), line).toBe("Também pode coordenar estas equipes: General, Research.");
-    }
-  });
-
-  it("read in English byte for byte as the server sent them, with or without managedSections", () => {
+  it("read in English byte for byte as the server sent them", () => {
     setLocale("en");
     for (const line of LINES.flatMap(([older, newer]) => [older, newer])) {
       expect(overviewLineText(line), line).toBe(line);
-      expect(overviewLineText(line, ["", "Research"]), line).toBe(line);
     }
   });
 });
 
 describe("coordination across every department", () => {
-  const lines = ["Can talk to all 3 other bots, in any department.", "Also in charge of these departments: General, Research.", "Can talk to the other bot.", "Talks only to the bots chosen for it."];
+  const lines = ["Can talk to all 3 other bots, in any department.", "Coordinates its group.", "Can talk to the other bot.", "Talks only to the bots chosen for it."];
 
   it("keeps the server's English and translates the current coordination lines", () => {
-    for (const line of lines) expect(overviewLineText(line, ["", "Research"])).toBe(line);
+    for (const line of lines) expect(overviewLineText(line)).toBe(line);
     setLocale("pt-br");
-    expect(lines.map(line => overviewLineText(line, ["", "Research"]))).toEqual([
+    expect(lines.map((line) => overviewLineText(line))).toEqual([
       "Pode falar com todos os outros 3 bots, de qualquer equipe.",
-      "Também é responsável por estas equipes: Geral, Research.",
+      "Coordena o grupo dele.",
       "Pode falar com o outro bot.",
       "Fala apenas com os bots escolhidos para ele.",
     ]);
-    expect(overviewLineText(lines[1]!)).toBe("Também é responsável por estas equipes: General, Research.");
   });
 
   it("translates who a bot works with under the rule between groups", () => {

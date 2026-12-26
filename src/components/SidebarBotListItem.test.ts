@@ -405,7 +405,7 @@ describe("archive / delete confirmation", () => {
     const other = bot({ id: "other" });
     const renamed = bot({ name: "New name" });
     expect(currentArchivableBot([renamed, other], snapshot.id)).toBe(renamed);
-    expect(currentArchivableBot([bot({ chiefOfStaff: true }), other], snapshot.id)).toBeUndefined();
+    expect(currentArchivableBot([bot({ defaultBot: {} }), other], snapshot.id)).toBeUndefined();
     expect(currentArchivableBot([bot({ hidden: true }), other], snapshot.id)).toBeUndefined();
     expect(currentArchivableBot([snapshot], snapshot.id)).toBeUndefined();
     expect(currentArchivableBot([other, bot({ id: "third" })], snapshot.id)).toBeUndefined();

@@ -12,6 +12,7 @@ import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 import { asOwner } from "./ui-owner.ts";
 import { stopAfterTest } from "./ui-launcher.ts";
+import { releaseMcpServers } from "../../server/testing/mcp-release.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -200,6 +201,7 @@ describe("bot setup and tools in the real renderer", () => {
     await click("Turn fixture on");
     await expect.poll(registry, { timeout: 10_000 }).toMatchObject([{ name: "fixture", enabled: true }]);
     await press("Escape");
+    releaseMcpServers(info.dataDir, ["fixture"]); // the company releases it (ADR 0025): the bot's access lists only those
     const useFixture = `${created[0].name} can use fixture`;
     const fixtureSwitch = () => evaluate(`document.querySelector(${JSON.stringify(`[aria-label="${useFixture}"]`)})?.getAttribute('aria-checked') ?? null`);
     await openApps();
