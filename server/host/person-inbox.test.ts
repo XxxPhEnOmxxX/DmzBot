@@ -156,7 +156,7 @@ describe("what still waits on the person", () => {
 
 
 describe("the inbox itself", () => {
-  it("becomes the chat the person's brief was in, and moves when they crown another Chief", () => {
+  it("becomes the chat the person's brief was in, and moves when another bot becomes their DmzBot", () => {
     const f = fixture();
     const chief = f.bots.find((bot) => bot.id === "bens-chief")!;
     chief.tasks.push({ threadId: "brief-chat", title: "Brief" });
@@ -164,8 +164,9 @@ describe("the inbox itself", () => {
     expect(f.inboxOf(BEN)).toMatchObject({ threadId: "brief-chat" });
     expect(chief.tasks.find((task) => task.threadId === "brief-chat")!.title).toBe("Inbox");
     expect(f.team.inbox.personOf("brief-chat")).toBe(key(BEN.email));
-    chief.chiefOfStaff = false;
-    f.bots.find((bot) => bot.id === "reporter")!.chiefOfStaff = true;
+    const reporter = f.bots.find((bot) => bot.id === "reporter")!;
+    reporter.defaultBot = chief.defaultBot;
+    delete chief.defaultBot;
     expect(f.team.inbox.personOf("brief-chat")).toBeNull();
     expect(f.inboxOf(BEN).bot.id).toBe("reporter");
     expect(JSON.parse(readFileSync(join(f.dataDir, PERSON_INBOX_FILE), "utf8")).homes[key(BEN.email)].botId).toBe("reporter");
