@@ -70,7 +70,8 @@ export type LinkAnswer = { ok: boolean; text: string };
 
 const NOT_HERE = "Links are changed only when the person asks, in their own private conversation. Nothing changed.";
 const OUTSIDE = "This conversation has read content from outside, so nothing can be given from it. Nothing changed. Tell the person to ask again in a new conversation.";
-const CANT_LINK = "That can't be linked from here. Nothing was sent.";
+// The same words whether the other side does not exist or may not be linked, so it says nothing of who is here.
+const CANT_LINK = "That can't be linked from here. Nothing was sent. Links only reach people, bots and groups of this install: another server or install can't be linked at all, so don't ask for its address or invite.";
 const NO_LINK = "There is no such link here. Use list to see the links. Nothing changed.";
 const REFUSALS: Record<LinkRefusal, string> = {
   "no-person": NOT_HERE, invalid: "Those terms aren't valid. Nothing changed.", unknown: NO_LINK, "not-yours": NO_LINK,
