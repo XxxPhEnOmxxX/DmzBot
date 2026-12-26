@@ -34,7 +34,7 @@ const KINDS: Array<{ kind: Kind; titleKey: LocaleKey; hintKey: LocaleKey }> = [
   { kind: "term", titleKey: "teamMemory.kind.terms", hintKey: "teamMemory.kind.termsHint" },
 ];
 
-/** `unit`: a group's memory, by its id, instead of a department's. */
+/** `unit`: a group's memory, by its id, instead of General's. */
 export function TeamMemoryDialog({ section, unit, label, onClose }: { section: string; unit?: string; label: string; onClose: () => void }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const [entries, setEntries] = useState<Entry[] | null>(null);

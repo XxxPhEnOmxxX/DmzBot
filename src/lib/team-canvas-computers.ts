@@ -18,7 +18,7 @@ export interface TeamGeometry {
   monitors: Array<Point & { id: string }>;
   /** Polylines in the team's own coordinates, from a bot card's right edge to its computer's left edge. */
   links: Array<{ botId: string; computerId: string; points: Point[] }>;
-  /** The chief's line down the left side to each member card, when the team has both. */
+  /** The lead's line down the left side to each member card, when the team has both. */
   tree: Point[][];
 }
 

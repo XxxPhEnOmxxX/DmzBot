@@ -33,7 +33,7 @@ type Pending =
   | { details: TemplateDetails; team?: ImportTeam; source?: undefined; org: OrgLibraryPackage };
 
 /** Templates: one gallery of ready-made bots, the organization's library and the community teams. Import and Share
- * live elsewhere ("+" → Import…, a department's Share). */
+ * live elsewhere ("+" → Import…, a group's Share). */
 export function TeamLibraryPanel({
   onClose,
   onImported,

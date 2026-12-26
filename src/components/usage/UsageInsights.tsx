@@ -23,7 +23,7 @@ const CHART_TITLES: Record<InsightMetric, Record<UsageInsights["unit"], LocaleKe
   tokens: { day: "insights.dailyTokens", hour: "insights.hourlyTokens" },
 };
 type Board = "models" | "bots" | "people" | "engines" | "routines" | "groups" | "time";
-/** Names a bot, person, routine or department entry the way the rest of Usage does, in the viewer's language. */
+/** Names a bot, person, routine or unit entry the way the rest of Usage does, in the viewer's language. */
 export type GroupLabel = (groupBy: "bot" | "user" | "routine" | "group", entry: Pick<InsightEntry, "key" | "label">) => string;
 
 const ink = (share: number) => `color-mix(in oklab, var(--color-ink) ${share}%, var(--color-menu))`;

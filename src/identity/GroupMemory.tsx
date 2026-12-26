@@ -1,5 +1,5 @@
 // A group's team memory (2026-12-13-11 F6b): what its own bots remember together. Who manages team memory sees it, as
-// with a department's; for anyone else the server refuses it and nothing is shown.
+// with any team memory; for anyone else the server refuses it and nothing is shown.
 import { useEffect, useState } from "react";
 
 import { SettingsGroup, SettingsRows } from "@/components/SettingsPrimitives";

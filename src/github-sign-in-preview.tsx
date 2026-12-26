@@ -57,7 +57,7 @@ const ANSWERS: Record<string, unknown> = {
   "/api/instances": { instances: [] }, "/api/config": CONFIG,
   "/api/auth/session": { kind: "session", id: "s1", label: "Chrome on Mac", email: "maya@example.com", expiresAt: 0 },
   "/api/routines": { routines: [], runs: [] }, "/api/webhooks": { webhooks: [], attempts: [] },
-  "/api/bots": { bots: [{ id: "chief", name: "Chief", threadId: "t-chief" }], groups: [] },
+  "/api/bots": { bots: [{ id: "dmzbot", name: "DmzBot", threadId: "t-dmzbot" }], groups: [] },
   "/api/connectors/catalog": { cards: CARDS, source: "api", configured: true, mode: "managed", setup: "ready" },
   "/api/connectors/connected": { services, inventoryComplete: true, ...(view === "team-admin" ? { ownApps: true } : {}) },
   "/api/connectors/suggestions": { cards: [], pick: "picked" },
@@ -140,16 +140,16 @@ function ChatView() {
   useEffect(() => { void walkToRefusal(); }, []);
   const message = {
     id: "m-github", role: "bot" as const, kind: "connector" as const, at: AT,
-    text: "Chief couldn't push to acme-labs/website: GitHub isn't connected.",
+    text: "DmzBot couldn't push to acme-labs/website: GitHub isn't connected.",
     connector: { source: "github" as const, slug: "github-sign-in", label: "GitHub", status: "required" as const, resumeKey: "github-preview",
-      description: "Connect GitHub so Chief can push its work to your repositories." },
+      description: "Connect GitHub so DmzBot can push its work to your repositories." },
   };
   return (
     <div className="flex min-h-screen justify-center bg-app px-4 py-10 text-ink">
       <div className="flex w-full max-w-[720px] flex-col gap-4">
         <div className="max-w-[560px] self-end rounded-4xl bg-raised px-4 py-2.5 text-[15px] leading-[22px]">Push the landing page fix to acme-labs/website.</div>
         <div className="text-[15px] leading-[22px] text-ink">I made the fix on a branch, but pushing it needs GitHub.</div>
-        <ConnectorCard botId="chief" color="blue" threadId="t-chief" message={message as never} />
+        <ConnectorCard botId="dmzbot" color="blue" threadId="t-dmzbot" message={message as never} />
       </div>
     </div>
   );

@@ -58,7 +58,6 @@ function makeDerived(): ReturnType<typeof import("./useBotSettingsDerived").useB
     browserEnabled: false,
     browserSelectable: false,
     browserDisabledReason: "The built-in browser needs the DmzBot desktop app",
-    sectionName: "General",
     botRoutines: [],
     activeBotRoutines: 0,
     localSelectable: false,

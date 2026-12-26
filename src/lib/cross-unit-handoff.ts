@@ -7,7 +7,7 @@ export interface CrossDeptHandoffSummary {
   state: "running" | "queued";
 }
 
-const deptOf = (bot: Pick<Bot, "section"> | undefined | null): string => bot?.section?.trim() ?? "";
+const nameOf = (bot: Pick<Bot, "section"> | undefined | null): string => bot?.section?.trim() ?? "";
 
 /** When a live (`running` or `queued`) handoff edge crosses two different named units, return their names. */
 export function crossUnitEdge(
@@ -15,8 +15,8 @@ export function crossUnitEdge(
   botsById: ReadonlyMap<string, Pick<Bot, "id" | "section">>,
 ): CrossDeptHandoffSummary | null {
   if (edge.state === "connected") return null;
-  const from = deptOf(botsById.get(edge.sourceBotId));
-  const to = deptOf(botsById.get(edge.targetBotId));
+  const from = nameOf(botsById.get(edge.sourceBotId));
+  const to = nameOf(botsById.get(edge.targetBotId));
   if (!from || !to || from === to) return null;
   return { from, to, state: edge.state };
 }
