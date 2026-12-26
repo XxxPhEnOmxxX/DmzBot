@@ -110,12 +110,14 @@ describe("what is sent", () => {
     const made = bot({ id: "new", name: "Ledger", title: "Bookkeeper", section: "Finance" });
     const bots = [made, bot({ id: "a", title: "Travel planner" }), bot({ id: "b", description: "Plans meals\nand shops" }),
       bot({ id: "c", title: "Hidden", hidden: true }), bot({ id: "d", title: "Default", defaultBot: {} }),
-      bot({ id: "e", title: "Chief", chiefOfStaff: true }), bot({ id: "f", title: "Moved", movedTo: { team: { id: "t", name: "Team" }, state: "moved", at: 1 } })];
+      bot({ id: "e", title: "Lead", unitId: "u0" }), bot({ id: "f", title: "Moved", movedTo: { team: { id: "t", name: "Team" }, state: "moved", at: 1 } })];
+    configureUnitAccess({ read: () => ({ units: new Map([["u0", { parentId: null, defaultLevel: "chat", archived: false, name: "g" }]]), people: new Map(), coordinators: new Map([["u0", "e"]]) }), active: () => new Set() });
     const place = { bots, shared: false, aboutMe: "I keep the books for a bakery.", languageCode: "pt-BR", canBrowse: true };
     expect(suggestionBasis(made, place)).toEqual({ name: "Ledger", title: "Bookkeeper", department: "Finance", aboutMe: "I keep the books for a bakery.",
       otherJobs: ["Travel planner", "Plans meals"], language: "Brazilian Portuguese", languageCode: "pt-BR", canBrowse: true });
     expect(suggestionBasis(bot({ id: "new", name: "Pesto 2" }), { ...place, shared: true })).toEqual({ otherJobs: [], language: "Brazilian Portuguese",
       languageCode: "pt-BR", canBrowse: true });
+    configureUnitAccess(null);
   });
 });
 

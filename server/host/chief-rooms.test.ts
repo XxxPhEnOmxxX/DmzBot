@@ -5,7 +5,6 @@ import type { BotRecord, GroupRecord } from "../store.ts";
 import { configureUnitAccess } from "../unit-access.ts";
 import { chiefAbsentFrom, createChiefRooms, type ChiefRoomsDeps } from "./chief-rooms.ts";
 
-const bot = (id: string, chief = false, section = "Ops") => ({ id, name: id.toUpperCase(), section, chiefOfStaff: chief }) as unknown as BotRecord;
 const room = (id: string, memberIds: string[], defaultResponder: GroupDefaultResponder, extra: Partial<GroupRecord> = {}) =>
   ({ id, threadId: `${id}-thread`, section: "Ops", memberIds, defaultResponder, ...extra }) as unknown as GroupRecord;
 
@@ -27,73 +26,15 @@ function world(groups: GroupRecord[], refuse: ReadonlySet<string> = new Set()) {
   return { rooms: createChiefRooms(deps), lines, published, updates };
 }
 
-describe("rooms follow their Chief of Staff", () => {
-  const former = bot("old");
-  const chief = bot("new", true);
-
-  it("hands a room the old Chief led to the new one, added once, with one line saying so", () => {
-    const led = room("led", ["old", "mira"], { kind: "member", botId: "old" });
-    const auto = room("auto", ["old", "new"], { kind: "auto", fallbackBotId: "old" });
-    const w = world([led, auto]);
-    w.rooms.moved([former, chief]);
-    expect(led).toMatchObject({ memberIds: ["old", "mira", "new"], defaultResponder: { kind: "member", botId: "new" } });
-    expect(auto).toMatchObject({ memberIds: ["old", "new"], defaultResponder: { kind: "auto", fallbackBotId: "new" } });
-    expect(w.lines.map((line) => line.threadId)).toEqual(["led-thread", "auto-thread"]);
-    expect(w.lines[0]!.name).toBe("notice: NEW is the Chief of Staff now, so it leads this room in place of OLD.");
-  });
-
-  it("leaves a room the old Chief did not lead alone, and a one-to-one channel out of it", () => {
-    const other = room("other", ["old", "mira"], { kind: "member", botId: "mira" });
-    const mentions = room("mentions", ["old"], { kind: "mentions" });
-    const dm = room("dm", ["old", "mira"], { kind: "member", botId: "old" }, { dm: true });
-    const w = world([other, mentions, dm]);
-    w.rooms.moved([former, chief]);
-    expect(w.updates).toEqual([]);
-    expect(w.lines).toEqual([]);
-    expect(w.published).toEqual(["other", "mentions"]);
-  });
-
-  it("skips a room that may not change now, and still publishes it so its line shows", () => {
-    const busy = room("busy", ["old"], { kind: "member", botId: "old" });
-    const w = world([busy], new Set(["busy"]));
-    w.rooms.moved([former, chief]);
-    expect(busy.defaultResponder).toEqual({ kind: "member", botId: "old" });
-    expect(w.lines).toEqual([]);
-    expect(w.published).toEqual(["busy"]);
-    expect(chiefAbsentFrom(busy, [former, chief])).toEqual({ botId: "new", name: "NEW" });
-  });
-
-  it("does nothing when no Chief changed, and retargets nothing when a department loses its Chief", () => {
+describe("a change of who leads", () => {
+  it("reads again who is missing from every room, and nothing when no bot changed", () => {
     const led = room("led", ["old"], { kind: "member", botId: "old" });
-    const w = world([led]);
+    const dm = room("dm", ["old"], { kind: "member", botId: "old" }, { dm: true });
+    const w = world([led, dm]);
     w.rooms.moved([]);
     expect(w.published).toEqual([]);
-    w.rooms.moved([former]);
-    expect(w.updates).toEqual([]);
-    expect(w.published).toEqual(["led"]);
-  });
-});
-
-describe("a room without its department's Chief", () => {
-  const chief = bot("chief", true);
-
-  it("names the Chief only when it is absent from its own department's room", () => {
-    expect(chiefAbsentFrom(room("r", ["mira"], { kind: "mentions" }), [chief])).toEqual({ botId: "chief", name: "CHIEF" });
-    expect(chiefAbsentFrom(room("r", ["chief"], { kind: "mentions" }), [chief])).toBeUndefined();
-    expect(chiefAbsentFrom(room("r", ["mira"], { kind: "mentions" }, { section: "Growth" }), [chief])).toBeUndefined();
-    expect(chiefAbsentFrom(room("r", ["mira"], { kind: "mentions" }, { dm: true }), [chief])).toBeUndefined();
-    expect(chiefAbsentFrom(room("r", ["mira"], { kind: "mentions" }), [{ ...chief, hidden: true } as BotRecord])).toBeUndefined();
-  });
-
-  it("says nothing when another Chief of Staff is in the room, since work it hands out comes down at its level", () => {
-    const global = bot("global", true, "");
-    const teamChief = bot("lead", true, "Growth");
-    const general = (members: string[]) => room("r", members, { kind: "member", botId: members[0]! }, { section: "" });
-    expect(chiefAbsentFrom(general(["lead", "mira"]), [global, teamChief, bot("mira")])).toBeUndefined();
-    expect(chiefAbsentFrom(general(["mira"]), [global, teamChief, bot("mira")])).toEqual({ botId: "global", name: "GLOBAL" });
-    expect(chiefAbsentFrom(general(["lead"]), [global, { ...teamChief, hidden: true } as BotRecord])).toEqual({ botId: "global", name: "GLOBAL" });
-    // A department's room with another department's Chief among its members is quiet too.
-    expect(chiefAbsentFrom(room("r", ["mira", "lead"], { kind: "mentions" }), [chief, teamChief])).toBeUndefined();
+    w.rooms.moved([{ id: "old" } as never]);
+    expect([w.published, w.updates, w.lines]).toEqual([["led"], [], []]);
   });
 });
 
@@ -121,6 +62,21 @@ describe("rooms follow their group's coordinator", () => {
     expect(picked.defaultResponder).toEqual({ kind: "auto" });
   });
 
+  it("skips a room that may not change now, and still publishes it so its line shows", () => {
+    const busy = room("busy", ["old"], { kind: "member", botId: "old" });
+    const w = world([busy], new Set(["busy"]));
+    w.rooms.coordinatorChanged("sales", old, lead);
+    expect([busy.defaultResponder, w.lines, w.published]).toEqual([{ kind: "member", botId: "old" }, [], ["busy"]]);
+  });
+
+  it("leaves a one-to-one channel and a room the former one did not lead alone", () => {
+    const dm = room("dm", ["old"], { kind: "member", botId: "old" }, { dm: true });
+    const other = room("other", ["old", "mira"], { kind: "member", botId: "mira" });
+    const w = world([dm, other]);
+    w.rooms.coordinatorChanged("sales", old, lead);
+    expect([w.updates, w.lines, w.published]).toEqual([[], [], ["other"]]);
+  });
+
   it("never changes who is in another group's room", () => {
     const theirs = room("theirs", ["old"], { kind: "member", botId: "old" }, { defaultKind: "unit", unitId: "ops" });
     const w = world([theirs]);
@@ -143,6 +99,12 @@ describe("rooms follow their group's coordinator", () => {
       expect(absent(["a", "b"])).toEqual({ botId: "boss", name: "BOSS" });
       expect(absent(["b", "c"])).toEqual({ botId: "head", name: "HEAD" });
       expect(absent(["a", "boss"])).toBeUndefined();
+    });
+
+    it("says nothing of a room on its own, hidden coordinators, or a room with a DmzBot's level in it", () => {
+      structure();
+      expect(chiefAbsentFrom(room("r", ["a"], { kind: "mentions" }, { dm: true }), bots)).toBeUndefined();
+      expect(chiefAbsentFrom(room("r", ["a"], { kind: "mentions" }), bots.map((one) => ({ ...one, hidden: one.id === "boss" })))).toBeUndefined();
     });
 
     it("names nobody when a bot has no group or sits in another tree", () => {

@@ -6,7 +6,7 @@ import { chiefLevel } from "../chief-level.ts";
 import { engineMemory, memoryStopped } from "../engine-memory.ts";
 import { outOfProcesses } from "../process-shortage.ts";
 import {
-  AUTO_RETRY_LEAD, ChiefIncidentBudget, chiefForBot, INCIDENTS_THREAD_TITLE, OLD_INCIDENTS_THREAD_TITLE, IncidentLedger, incidentChip, incidentContext, incidentText, RETRY_BLOCKED, RETRY_LEAD,
+  AUTO_RETRY_LEAD, ChiefIncidentBudget, INCIDENTS_THREAD_TITLE, OLD_INCIDENTS_THREAD_TITLE, IncidentLedger, incidentChip, incidentContext, incidentText, RETRY_BLOCKED, RETRY_LEAD,
   type Incident, type IncidentKind, type IncidentRetry,
 } from "../incidents.ts";
 import { coordinatorsOf, holdsTeamTools } from "../unit-chief.ts";
@@ -208,7 +208,7 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     }
     const chief = peerName(input.chief.name);
     const lead = input.automatic
-      ? `${AUTO_RETRY_LEAD}, once, before telling ${input.chief.chiefOfStaff ? `${chief}, your Chief of Staff,` : "anyone"} that this thread's last run failed.`
+      ? `${AUTO_RETRY_LEAD}, once, before telling anyone that this thread's last run failed.`
       : `${RETRY_LEAD}${chief}, your Chief of Staff, after this thread's last run stopped.${note ? ` Note from ${chief}: ${quoteInNote(note, 300)}` : ""}`;
     const text = `${lead} Continue the request above from where it stopped and finish it. If the same problem comes back, say exactly what is blocking and stop.]`;
     const peerAsk = { botId: input.chief.id, name: input.chief.name, ...(input.unattended ? { unattended: true } : {}) };
@@ -329,12 +329,12 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     return "chief";
   }
 
-  /** Server mode: with no Chief of Staff of their own, a person's DmzBot looks after their bots' failures, and only
+  /** Server mode: with no coordinator over it, a person's DmzBot looks after their bots' failures, and only
    * those of their private chats that nobody else asked for. Never of itself, and it gains no other power of a Chief.
    * Security invariant: nothing from a room or from anyone else's chat reaches it. */
   function ownDmzBot(bot: BotRecord, threadId: string, requester: string | undefined): BotRecord | null {
     const routing = deps.routing, owner = routing?.personOf(bot);
-    if (!owner || bot.chiefOfStaff || store.groupByThread(threadId) || !routing!.privateOf?.(owner, threadId)) return null;
+    if (!owner || store.groupByThread(threadId) || !routing!.privateOf?.(owner, threadId)) return null;
     if (requester !== undefined && requester !== owner) return null;
     return store.bots.find((one) => one.id !== bot.id && !one.hidden && one.defaultBot?.person && routing!.personOf(one) === owner) ?? null;
   }
@@ -390,8 +390,8 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     if (count.muted) return;
     if (input.askedBy) tellAsker(input.askedBy, bot, incident);
     const requester = input.requester?.kind === "user" ? input.requester.person : undefined;
-    // With no Chief over it, the coordinator nearest the bot that may hear this conversation (ADR 0033). A Chief is over itself.
-    const ownChief = chiefForBot(store.bots, bot) ?? (chiefLevel(bot) ? null : coordinatorsOf(store.bots, bot).find((one) => reachesChief(one, bot, threadId)) ?? null);
+    // The coordinator nearest the bot that may hear this conversation (ADR 0033); never of a DmzBot, nor of itself.
+    const ownChief = coordinatorsOf(store.bots, bot).find((one) => reachesChief(one, bot, threadId)) ?? null;
     const found = ownChief ? null : ownDmzBot(bot, threadId, requester);
     const standIn = found && screenTells(input, threadId) ? null : found;
     const heard = ownChief || found ? null : lastListener(bot, requester);

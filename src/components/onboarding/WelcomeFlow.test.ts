@@ -117,8 +117,8 @@ describe("a new install with an AI working", () => {
     expect(f.onDone).toHaveBeenCalledExactlyOnceWith("maus");
   });
 
-  it("opens the chat that is there where DmzBot met the person already, another bot is the Chief, or there is no DmzBot", async () => {
-    for (const bots of [[{ ...maus, welcomed: true }], [{ ...maus, chiefOfStaff: false }, { ...maus, id: "research", defaultBot: undefined, chiefOfStaff: true }], []]) {
+  it("opens the chat that is there where DmzBot met the person already, or there is no DmzBot", async () => {
+    for (const bots of [[{ ...maus, welcomed: true }], []]) {
       f.onDone.mockReset();
       f.dispatch.mockReset();
       f.state = { ...f.state, bots };
