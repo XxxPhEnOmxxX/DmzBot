@@ -3,11 +3,12 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz, verificationServerEnvironment } from "../scripts/control-dmz.ts";
+import { detectBox } from "./bot-box/detect.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
@@ -16,7 +17,11 @@ const TOOL_KEY = "provider-refused-fixture-capability";
 const FAKE_CODEX = fileURLToPath(new URL("./testing/fake-codex-app-server.ts", import.meta.url));
 const FAKE_CLAUDE = fileURLToPath(new URL("./testing/fake-claude-cli.ts", import.meta.url));
 
-it.skipIf(process.platform !== "linux")("lists a refused AI with its reason, tells a lost key once, records the routine and lets the backup answer", async () => {
+// A real box, as the other *.linux suites: CI's "bot box" job runs it, and the shards, with no bubblewrap, skip it.
+const detection = detectBox({ env: process.env });
+const available = detection.box === "bwrap" && detection.tools !== null;
+
+it.skipIf(!available)("lists a refused AI with its reason, tells a lost key once, records the routine and lets the backup answer", async () => {
   const fixture = await launchVerificationServer(process.env);
   const { dataDir, url, logPath } = fixture.info;
   let restarted: ChildProcess | undefined;
@@ -52,6 +57,8 @@ it.skipIf(process.platform !== "linux")("lists a refused AI with its reason, tel
     writeFileSync(configPath, JSON.stringify(config));
     const env: NodeJS.ProcessEnv = verificationServerEnvironment({}, dataDir, Number(new URL(url).port));
     delete env.DMZ_BOT_BOX;
+    // The fixture's PATH may hold only this Node's folder, with no bubblewrap in it.
+    env.PATH = [env.PATH, dirname(detection.tools!.bwrap)].join(delimiter);
     // The launcher puts the temporary folder inside the data folder, which the sandbox hides: a program's own files go beside it.
     env.TMPDIR = scratch;
     env.DMZ_TEST_INTERNAL_CAPABILITY_KEY = TOOL_KEY;

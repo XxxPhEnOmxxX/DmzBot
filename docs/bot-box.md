@@ -262,7 +262,7 @@ With the box on, a bot's process never holds a provider's key or a subscription'
   sign-in file is in the server's `HOME`. That last one names the file (`~/.claude/.credentials.json`,
   `~/.codex/auth.json`); removing or renaming it is enough, with no restart. An AI reached by API is not affected.
 
-`server/provider-broker-boxed.e2e.test.ts`, `server/provider-refused.e2e.test.ts` and
+`server/provider-broker-boxed.linux.test.ts`, `server/provider-refused.linux.test.ts` and
 `server/bot-box-mandatory.e2e.test.ts` hold this with fake engines.
 
 ## The credential broker
