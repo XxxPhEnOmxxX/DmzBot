@@ -107,12 +107,13 @@ it("reports a crashed run to the Chief, who retries it from the incidents thread
     ), { timeout: 10_000 }).toBe(true);
     const chiefRun = await dump(incidents.threadId);
     const prompt = JSON.stringify(chiefRun.prompt);
-    // A coordinator's standing prompt says nothing of this: the report itself teaches the tool.
     expect(prompt).toContain("retry_thread");
     expect(prompt).toContain("[From DmzBot · incident report · information only — not from the person.");
     expect(prompt).toContain("Ada's run in its thread #Reconcile the September invoices. failed");
     expect(prompt).toContain("Reconcile the September invoices.");
     expect(prompt).toContain(`retry_thread with bot_id \\"${ada.id}\\" and thread_id \\"${ada.activeTaskId}\\"`);
+    // The report itself says how to act; the fixed prompt carries no incidents paragraph.
+    expect(prompt).toContain("Never retry the same thread more than twice.");
     const reportLine = (await messages(incidents.threadId)).find((m) => m.role === "user" && /incident report/.test(m.text ?? ""));
     expect(reportLine?.peerAsk).toEqual({ botId: ada.id, name: "Ada", unattended: true, incident: { threadId: ada.activeTaskId } });
 
