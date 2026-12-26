@@ -199,42 +199,12 @@ export const reachRulePrompt = (rule: string): string => (rule ? `\n\n${rule}` :
 /** How many other groups the prompt names a responsible for. */
 const MAX_GROUPS_NAMED = 8;
 
-/** The people of the bot's group, and the inter-department directory while departments last. */
-export function departmentDirectoryPrompt(
-  bot: { id: string; section?: string; unitId?: string; defaultBot?: unknown },
-  reachableBots: ReadonlyArray<{ id: string; name: string; title?: string; section?: string; unitId?: string; hidden?: boolean; defaultBot?: unknown }>,
-  allSections: readonly string[],
+/** The people of the bot's group, and who answers for each other group it reaches. */
+export function groupDirectoryPrompt(
+  bot: { id: string; unitId?: string; defaultBot?: unknown },
+  reachableBots: ReadonlyArray<{ unitId?: string; hidden?: boolean }>,
   canList = true,
 ): string {
-  const ownSection = sectionContextKey(bot.section);
-  const lines: string[] = [];
-
-  // Group reachable peers in OTHER departments so the bot knows how to coordinate across departments.
-  const otherDeptNames = new Set<string>();
-  for (const s of allSections) {
-    const key = sectionContextKey(s);
-    if (key && key !== ownSection) otherDeptNames.add(key);
-  }
-  for (const peer of reachableBots) {
-    const key = sectionContextKey(peer.section);
-    if (key && key !== ownSection) otherDeptNames.add(key);
-  }
-
-  const otherSummaries: string[] = [];
-  for (const dept of [...otherDeptNames].sort((a, b) => a.localeCompare(b))) {
-    const every = reachableBots.filter((p) => sectionContextKey(p.section) === dept && !p.hidden && p.id !== bot.id);
-    // Between bots in groups the group says where they are, so the department does not count them again.
-    const deptPeers = bot.unitId ? every.filter((p) => !p.unitId) : every;
-    if (every.length > 0 && deptPeers.length === 0) continue;
-    if (deptPeers.length === 0) continue;
-    otherSummaries.push(`- ${dept}: ${deptPeers.length} ${deptPeers.length === 1 ? "bot" : "bots"}`);
-  }
-
-  if (otherSummaries.length > 0) {
-    lines.push("Other departments you can coordinate with (list_bots gives their bots' names and ids; use coordinate_bots with the exact bot id when work spans departments):");
-    lines.push(...otherSummaries);
-  }
-
   // The bots and their groups come with list_bots, when the bot asks; here only who answers for each group, to hand work to.
   const groups = bot.unitId && canList ? [...new Set(reachableBots.flatMap((p) => (p.unitId && p.unitId !== bot.unitId && !p.hidden ? [p.unitId] : [])))] : [];
   const leads = groups.flatMap((unitId) => {
@@ -246,6 +216,5 @@ export function departmentDirectoryPrompt(
     : "";
   const members = bot.unitId && !bot.defaultBot ? unitMembers(bot.unitId) : [];
   const people = members.length ? `\n\nPeople in your group (${unitName(bot.unitId!)}): ${members.map((one) => (one.responsible ? `${one.name} (Lead)` : one.name)).join(", ")}.` : "";
-  if (lines.length === 0) return people + reach;
-  return `${people}\n\nDepartment & inter-department directory (user-managed reference):\n${lines.join("\n")}${reach}`;
+  return people + reach;
 }
