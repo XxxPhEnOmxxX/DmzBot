@@ -86,7 +86,7 @@ one of its conversations.
 | `bots`, `channels`, `models` | Your bots and what each is doing, your rooms, the engines and the models each offers. |
 | `bots get BOT` | One bot: its team, state, computer, model, approvals and conversations. |
 | `bots delete BOTS` | Deletes bots with their conversations (below). The DmzBot bot and a busy bot are refused. |
-| `bots pause BOTS`, `bots resume BOTS` | Pauses bots: their work stops and nothing new starts, across restarts, until resumed. `--team` pauses the team itself, so bots added to it later are paused too; `--all` pauses every bot. Inside the server container only, with `--as EMAIL` (a person who holds `server.manage`), like `stop --all`. |
+| `bots pause BOTS`, `bots resume BOTS` | Pauses bots: their work stops and nothing new starts, across restarts, until resumed. `--team` pauses the bots the team has now, one by one; `--all` pauses every bot. Inside the server container only, with `--as EMAIL` (a person who holds `server.manage`), like `stop --all`. |
 | `stop BOTS` (or `bots stop`) | Stops the work these bots are doing now, and pauses nothing: a new message or routine starts them again. |
 | `threads list BOT`, `threads clear BOT`, `threads delete BOT THREAD…` | A bot's conversations; `clear` deletes all of them and the bot starts one new, empty one. A conversation that is working is kept. |
 | `threads archive BOT THREAD…`, `threads unarchive BOT THREAD…` | Archives conversations by id, as the app's Archive does, or brings them back. `threads list` marks archived ones. |
@@ -100,7 +100,7 @@ one of its conversations.
 | `events` | The server's live events as JSON lines (below). |
 | `team apply FILE --as EMAIL`, `team export --out FILE --as EMAIL` | Makes the workspace match a team file, or writes one (below). On a server, only inside the container. |
 | `engine set KIND`, `engine list` | Gives the workspace an engine key without a screen (below). |
-| `new-bot`, `new-channel`, `set-model`, `edit` | Make a bot or a room, change a bot's model, rewrite an earlier message. |
+| `new-bot`, `new-channel`, `set-model`, `edit` | Make a bot or a room, change a bot's model, rewrite an earlier message. `new-bot --team GROUP` puts the new bot in that group, which takes a sign-in that may move bots; a script token is refused before anything is made. |
 | `mcp` | The DmzBot MCP server on stdin and stdout ([docs/mcp-server.md](mcp-server.md)). |
 
 The message for `send` and `run` can be the next word, `--text TEXT`,
@@ -112,7 +112,8 @@ still exists, `send --task new` and `run` reuse it, even after a server restart.
 If an older server creates the conversation without recording the ID, the CLI
 stops before sending. Retry with the printed `--task ID` and the same `--send-id`.
 
-BOTS is one or more bot names or ids, `--team NAME`, or `--all`. The commands
+BOTS is one or more bot names or ids, `--team NAME`, or `--all`. `--team` takes a group's bots, those of the groups
+below included. A script token does not see groups, so it names the bots or uses `--all`. The commands
 that delete or stop many things (`bots delete`, `threads clear`, `threads
 delete`, `stop --all`) first print exactly what they would touch, then ask. A
 script passes `--yes` instead (without it they exit 2), and `--dry-run` only
@@ -345,18 +346,17 @@ in the file is a group: the living group with that name (the top one, or the
 only one), or a new one at the top, which that person answers for. The file's
 bots are moved into it, the team's brief becomes the group's context, and a
 `chief` also becomes the group's coordinator. Nothing that exists is removed.
-While departments still exist, a team that has a Chief, is named in `manages`,
-has a room or already is a department is kept as a department too, and its
-brief stays there. Without `org.manage`, apply does it all with departments, as
-before, and says so. `team export` writes a grouped bot's group as its team. The
+No department is made or changed. Without `org.manage`, the bots are applied
+without a team, no brief is written, and apply says so. With `--prune`, a
+team's room is one whose members are all bots of its group. `team export` writes a grouped bot's group as its team, and a room of one group's bots under it. The
 file has no hierarchy, so on an empty server a group that was under another one
 is made at the top.
 
 Apply prints its plan, then makes the changes:
 
 ```text
-team "Launch Room": create · brief set (5 lines)
-bot "Room Lead": create (Chief of Launch Room · claude/claude-sonnet-5-5 · Full access · computer local)
+group "Launch Room": create · brief set (5 lines)
+bot "Room Lead": create (coordinator of Launch Room · claude/claude-sonnet-5-5 · Full access · computer local)
 bot "Priya": update title "Buyer" → "Skeptical procurement manager"; soul 3 lines changed
 bot "Old visitor": not in file (kept; --prune deletes it)
 Plan: 6 to create, 1 to change, 0 unchanged, 0 to delete.
@@ -377,7 +377,7 @@ waiting up to `--wait-idle` (2 minutes) and then reporting it.
 
 Every change goes through the same requests the app makes, with the same
 checks. Apply adds no confirmations of its own: where the server needs one
-(Auto on this computer, a Chief's access to other teams), the file saying so
+(Auto on this computer), the file saying so
 is the confirmation.
 
 ### Fields
@@ -392,7 +392,7 @@ engines:                                    # optional; needs full access
 defaults: BOT FIELDS                        # every bot gets these unless it sets its own
 teams:
   - name: Launch Room                       # 1-60 characters
-    brief: TEXT | { file: PATH }            # the team's shared instructions
+    brief: TEXT | { file: PATH }            # the group's context; needs org.manage
     prune: false                            # --prune may delete its bots and rooms the file leaves out
 bots:                                       # at least one
   - name: Room Lead                         # 1-100 characters, unique
@@ -400,8 +400,8 @@ bots:                                       # at least one
     team: Launch Room
     title: Launch rehearsal lead
     description: TEXT
-    chief: true                             # Chief of Staff of its team (one per team); false removes it
-    manages: [Support]                      # other teams this Chief is also in charge of (every bot reaches every bot anyway)
+    chief: true                             # coordinator of its team's group (one per team); needs org.manage
+    manages: [Support]                      # needs chief: true; not applied, apply warns (a group above those teams covers them)
     soul: TEXT | { file: PATH }             # standing instructions, at most 24,000 bytes
     model: claude/claude-sonnet-5-5         # INSTANCE/MODEL; dmzbot models lists them
     effort: none | low | medium | high | xhigh | max
@@ -421,7 +421,7 @@ rooms:
 ```
 
 Paths are relative to the team file. Apply refuses (exit 2), naming where:
-an unknown field, a duplicate name, two Chiefs in one team, `manages` without
+an unknown field, a duplicate name, two bots with `chief` in one team, `manages` without
 `chief`, a model not written as `INSTANCE/MODEL`, a `cwd` that is not a full
 path on the server (`/work/room`, or `C:\work\room` on a Windows server; `~`
 is refused too: it would not mean the same there), a missing file or

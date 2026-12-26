@@ -43,6 +43,15 @@ describe("the continuation of a run that waited", () => {
     expect(f.resumed[0]).toContain("Nobody answered about delete_trigger");
   });
 
+  // The line is all the bot reads about the yes: the label is shortened, and a call made from it is another action.
+  it("sends an allowed call back to the arguments of the call that waited, never to the label", async () => {
+    const f = setup([pending("a", "allowed", { tool: "publish_page", target: "path: /data/zz-vali…; title: T" }), pending("b", "allowed", { tool: "memory_log" })]);
+    await f.wait.sweep();
+    const [page, note] = f.resumed[0]!.split("\n");
+    expect(page).toBe("The person responsible allowed publish_page (label, shortened, not its arguments: path: /data/zz-vali…; title: T). Call it again now with exactly the arguments of your call that waited, each one in full; it goes through once.");
+    expect(note).toBe("The person responsible allowed memory_log. Call it again now with exactly the arguments of your call that waited, each one in full; it goes through once.");
+  });
+
   it("waits while another question of the run is open, while its turn runs, and while the engine is held", async () => {
     const open = setup([pending("a"), pending("b", "waiting")]);
     await open.wait.sweep();

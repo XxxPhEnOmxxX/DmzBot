@@ -171,7 +171,6 @@ Use only mapped, tested commands:
 - [Automatic thread titles](thread-titles.md)
 - [In-chat team coordination](room-coordination.md)
 - [Question cards: a teammate's question, in its chat and the person's inbox](question-cards.md)
-- [Chief authority over additional departments](team-access.md)
 - [Engines and Doctor](engines.md)
 - [Pi shell timeout bounds and recovery after tool errors](pi-shell-timeouts.md)
 - [Cline engine and native loopback qualification](cline.md)

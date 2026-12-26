@@ -19,7 +19,8 @@ export interface MandateWaitDeps {
 
 const about = (one: PendingAction) => `${one.tool}${one.target ? ` (${one.target})` : ""}`;
 const LINES: Record<Exclude<PendingAction["state"], "waiting">, (one: PendingAction) => string> = {
-  allowed: (one) => `The person responsible allowed ${about(one)}. Call it again now with exactly the same arguments; it goes through once.`,
+  // The yes is for the call's own arguments, which are never kept (mandate-action.ts): the bot has them in its conversation.
+  allowed: (one) => `The person responsible allowed ${one.tool}${one.target ? ` (label, shortened, not its arguments: ${one.target})` : ""}. Call it again now with exactly the arguments of your call that waited, each one in full; it goes through once.`,
   refused: (one) => `The person responsible said no to ${about(one)}. Do not try it again; go on without it.`,
   expired: (one) => `Nobody answered about ${about(one)} in time, so it was not done. Go on without it.`,
 };

@@ -77,7 +77,7 @@ class MemoryStore implements ProfileRequestStore {
   }
 }
 
-function harness(options: { name: string; chiefOfStaff?: boolean }) {
+function harness(options: { name: string }) {
   const store = new MemoryStore();
   const service = new ProfileRequestService({ store });
 
@@ -392,7 +392,7 @@ describe("ProfileRequestService", () => {
   });
 
   it("lets a validated target be another bot, re-checks it at confirm, and applies to the target", () => {
-    const { service, store, bot, addBot } = harness({ name: "Chief", chiefOfStaff: true });
+    const { service, store, bot, addBot } = harness({ name: "Chief" });
     const peer = addBot({ name: "Peer" });
     let refuse: string | null = null;
     service.validateTarget = () => refuse;
@@ -424,7 +424,7 @@ describe("ProfileRequestService", () => {
     const first = blank.service.propose({ botId: blank.bot.id, threadId: blank.bot.threadId, changes: { title: "Tracker" }, reason: "r" });
     expect(first.title).toBe("Set up Scout?");
 
-    const chief = harness({ name: "Chief", chiefOfStaff: true });
+    const chief = harness({ name: "Chief" });
     const peer = chief.addBot({ name: "Peer" });
     const cross = chief.service.propose({ botId: chief.bot.id, threadId: chief.bot.threadId, targetBotId: peer.id, changes: { name: "Peer2" }, reason: "r" });
     expect(cross.title).toBe("Update @Peer's profile?");

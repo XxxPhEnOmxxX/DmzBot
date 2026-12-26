@@ -150,7 +150,9 @@ describe("4. what the responsible loses", () => {
     await holds(marta, TRUSTED);
     expect(await runWrites(marta, runRoutine(marta, id), "Work on handover.")).toMatchObject({ status: 200 });
 
-    // Changing what it does passes the authorship, and the mandate does not go with it.
+    // Changing what it does passes the authorship, and the mandate does not go with it. Whoever sees only the
+    // summary takes it over first.
+    expect((await server.answer("POST", `/api/routines/${id}/take`, owner)).status).toBe(200);
     const taken = await server.answer("PATCH", `/api/routines/${id}`, owner, {}, { prompt: "Work on handover again." });
     expect(taken.body.routine, JSON.stringify(taken.body)).toMatchObject({ createdBy: await keyOf(owner) });
     expect(await mandateOf(owner, id)).toBeNull();

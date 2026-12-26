@@ -5,7 +5,8 @@
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 
-import { mandateSchema, type ActionAsk, type Mandate, type MandateAnswer, type PageAnswer, type MandateRefusal, type Peer, type SettledAnswer, type TurnRef, type UnattendedTurn, type WorkSubject } from "../../shared/mandate.ts";
+import type { ActionClass } from "../../shared/action-class.ts";
+import { mandateSchema, type ActionAsk, type Mandate, type MandateAnswer, type PageAnswer, type MandateRefusal, type SettledAnswer, type TurnRef, type UnattendedTurn, type WorkSubject } from "../../shared/mandate.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import type { AuditEntry } from "../identity/audit.ts";
 import { DRAFT_TOOL } from "../read-and-draft.ts";
@@ -58,15 +59,27 @@ export interface MandateDeps {
   confined(automationId: string): boolean;
   /** Whether that run is this bot's own, in this conversation, so it can go on after an answer. */
   resumable(runId: string, botId: string, threadId: string): boolean;
-  refused(turn: TurnRef, run: { responsible?: string; subject?: WorkSubject; runId?: string }, cls: ActionAsk["cls"], tool: string): void;
+  refused(turn: TurnRef & { args?: ActionAsk["args"] }, run: { responsible?: string; subject?: WorkSubject; runId?: string }, cls: ActionAsk["cls"], tool: string): void;
+  /** The agents these bots have a link to (peer-asks.ts), and a bot's name. */
+  peersOf?(botIds: readonly string[]): { id: string; name: string }[];
+  botName?(botId: string): string | undefined;
+  /** The agent from outside whose own request this turn is: it has no turn the server recorded. */
+  externalAgentOf?(turn: TurnRef): string | undefined;
+  /** Tells the responsible their automation could not ask another agent. */
+  peerRefused?(person: string, news: { botId: string; subject: WorkSubject; runId?: string; peer: string; reason: MandateRefusal }): void;
   waiting(person: string, news: { botId: string; subject: WorkSubject; runId?: string }): void;
   personId(key: string): string | undefined;
   audit(entry: AuditEntry): void;
   now?(): number;
 }
 
-/** Extension point of the agent network (2026-12-13-14): a turn answering a link is unattended with a "link" subject. */
-export type LinkSource = (turn: TurnRef) => WorkSubject | undefined;
+/** The bot an automation asks. */
+/** `link` is the one a refused request would have gone through. */
+export interface AskedPeer { id: string; name?: string; link?: string }
+
+/** A turn answering a link of the agent network (2026-12-13-14): the classes the link releases now, and who answers. */
+export interface LinkWork { subject: WorkSubject; responsible?: string; classes: readonly ActionClass[] }
+export type LinkSource = (turn: TurnRef) => LinkWork | undefined;
 
 /** Whether `next` lets the automation do nothing that `was` did not. */
 export function narrows(next: Mandate, was: Mandate): boolean {
@@ -107,9 +120,9 @@ export function createMandate(deps: MandateDeps) {
     return given && given.by === item.createdBy ? given.mandate : NOTHING;
   }
 
-  function behind(turn: TurnRef): { item?: AutomationItem; subject?: WorkSubject } | null {
+  function behind(turn: TurnRef): { item?: AutomationItem; subject?: WorkSubject; link?: LinkWork } | null {
     const link = linkOf?.(turn);
-    if (link) return { subject: link };
+    if (link) return { subject: link.subject, link };
     if (deps.turns.byAutomation(turn.threadId, turn.generation)) {
       const id = deps.turns.automationOf(turn.threadId, turn.generation);
       const item = id === undefined ? undefined : deps.authority.item(id);
@@ -129,7 +142,7 @@ export function createMandate(deps: MandateDeps) {
     const runId = deps.runOf(turn.threadId, turn.generation);
     return {
       ...(subject ? { subject } : {}),
-      ...(item?.createdBy ? { responsible: item.createdBy } : {}),
+      ...(item?.createdBy ? { responsible: item.createdBy } : found.link?.responsible ? { responsible: found.link.responsible } : {}),
       ...(runId === undefined ? {} : { runId }),
       override(tool, server) {
         if (!item?.createdBy) return undefined;
@@ -201,13 +214,24 @@ export function createMandate(deps: MandateDeps) {
     return { kind: "wait", pendingId: pending.id };
   }
 
+  /** What the link releases, under the person who released it: allowed or refused, never a card or a wait. */
+  function decideLink(link: LinkWork, action: ActionAsk, runId: string | undefined): MandateAnswer {
+    const person = link.responsible;
+    const reason: MandateRefusal | null = action.cls === "native" || action.cls === "grant-access" || !link.classes.includes(action.cls) ? "outside-link"
+      : !person || !mayAuthorise(person, action.botId) ? "responsible-lacks"
+      : action.cls === "send-pay" && deps.botAsksBeforeSending(action.botId) ? "bot-rule" : null;
+    if (!reason) return { kind: "allow" };
+    record("gate-refused", { subject: link.subject, ...(person ? { responsible: person } : {}), ...(runId === undefined ? {} : { runId }) }, action.threadId, action.cls, action.tool, reason);
+    return refuse(reason);
+  }
+
   function decide(action: ActionAsk): MandateAnswer {
     const found = behind(action);
     if (!found) return { kind: "not-unattended" };
     if (action.pendingId !== undefined) return again(found, identified(action));
     const { item, subject } = found;
     const runId = deps.runOf(action.threadId, action.generation);
-    if (subject?.kind === "link") return refuse("outside-link");
+    if (found.link) return decideLink(found.link, action, runId);
     if (!item || !subject) {
       deps.refused(action, runId === undefined ? {} : { runId }, action.cls, action.tool);
       return refuse("unknown-mandate");
@@ -289,16 +313,56 @@ export function createMandate(deps: MandateDeps) {
     return entry ? { kind: "allow", automation: item.id, days: entry.days } : outsideFor("outside-mandate", wait);
   }
 
+  function peerBehind(turn: TurnRef): ReturnType<typeof behind> {
+    const id = deps.externalAgentOf?.(turn);
+    if (id === undefined) return behind(turn);
+    const item = deps.authority.item(id), subject = item && deps.authority.subjectOf(id);
+    return item && subject ? { item, subject } : {};
+  }
+
+  /** Why the automation behind this turn may not ask `to`; null when it may, "person" when a person asked. */
+  function peerOutcome(turn: TurnRef, to: AskedPeer): MandateRefusal | "person" | null {
+    const found = peerBehind(turn);
+    if (!found) return "person";
+    const { item, subject } = found;
+    // Security: a turn that serves a link never asks on.
+    if (subject?.kind === "link") return "outside-link";
+    if (!item || !subject) return "unknown-mandate";
+    const person = item.createdBy;
+    if (!person || deps.authority.blocked(subject.kind as Parameters<MandateDeps["authority"]["blocked"]>[0], item)) return "responsible-lacks";
+    if (deps.confined(item.id)) return "outside-mandate";
+    if (!current(item).mayAsk?.some((one) => one.kind === "bot" && one.id === to.id)) return "outside-mandate";
+    return mayAuthorise(person, turn.botId) ? null : "responsible-lacks";
+  }
+
+  /** What the acompanhamento keeps of one request to another agent: its name, never what was asked. */
+  function peerLine(turn: TurnRef, to: AskedPeer, type: "peer-asked" | "mandate-refused", reason?: MandateRefusal) {
+    const { item, subject } = peerBehind(turn) ?? {};
+    if (!subject) return null;
+    const runId = deps.runOf(turn.threadId, turn.generation);
+    const about = { subject, ...(item?.createdBy ? { responsible: item.createdBy } : {}), ...(runId === undefined ? {} : { runId }) };
+    deps.log.record({
+      at: now(), type, subject, threadId: turn.threadId, tool: "coordinate_bots", source: to.name ?? to.id, needsAttention: type === "mandate-refused",
+      ...(about.responsible ? { responsible: about.responsible } : {}), ...(about.runId ? { runId: about.runId } : {}), ...(reason ? { reason } : {}),
+      ...(reason === "outside-mandate" && to.link ? { link: to.link } : {}),
+    });
+    return about;
+  }
+
   /** Throws what `give` would, and changes nothing. */
   function check(id: string, asked: Mandate, by: { person: string; unattended: boolean }) {
     const mandate = mandateSchema.parse(asked);
     const item = deps.authority.item(id), subject = item && deps.authority.subjectOf(id);
     if (!item || !subject || item.createdBy !== by.person) throw forbidden("Only the person responsible for this automation gives its mandate.");
     const bots = item.botIds ?? [item.botId];
+    // Security: a new name is one the screen offers, so nobody names an agent they have not been shown.
+    const known = new Set([...(current(item).mayAsk ?? []).map((one) => `${one.kind}/${one.id}`), ...(deps.peersOf?.(bots) ?? []).map((one) => `bot/${one.id}`)]);
+    if (mandate.mayAsk?.some((one) => !known.has(`${one.kind}/${one.id}`))) throw forbidden("Only an agent this bot has a link to can be named.");
     if (by.unattended) {
       if (!narrows(mandate, current(item))) throw forbidden("Work nobody is watching can't widen a mandate.");
     } else {
-      const classes = mandate.classes.length > 0 || mandate.overrides?.some((one) => one.cls === "read");
+      // Asking another agent alone is acting alone, as a class is.
+      const classes = mandate.classes.length > 0 || Boolean(mandate.mayAsk?.length) || mandate.overrides?.some((one) => one.cls === "read");
       if (classes && !bots.every((botId) => mayAuthorise(by.person, botId))) throw forbidden("Letting this run alone needs the bots.trust permission, or that the bot is your own agent.");
       if (mandate.native === "free" && !bots.every((botId) => mayFree(by.person, botId))) throw forbidden("Commands, files and the browser alone need the bots.trust permission.");
       for (const page of mandate.publicPages ?? []) {
@@ -364,10 +428,14 @@ export function createMandate(deps: MandateDeps) {
     },
     check: (id: string, asked: Mandate, by: { person: string; unattended: boolean }): void => void check(id, asked, by),
     /** What the automation's responsible may give it now, for the screen. */
-    able(id: string): { classes: boolean; native: boolean; botAsksFirst: boolean; wait: boolean; pages: boolean } {
+    able(id: string): { classes: boolean; native: boolean; botAsksFirst: boolean; wait: boolean; pages: boolean; peers?: { id: string; name: string }[] } {
       const item = deps.authority.item(id), person = item?.createdBy;
       const bots = item ? item.botIds ?? [item.botId] : [];
+      // What it may name, and what it already names though the link is gone.
+      const peers = new Map((deps.peersOf?.(bots) ?? []).map((one) => [one.id, one.name]));
+      for (const one of (item && current(item).mayAsk) ?? []) if (one.kind === "bot" && !peers.has(one.id)) peers.set(one.id, deps.botName?.(one.id) ?? one.id);
       return {
+        ...(peers.size ? { peers: [...peers].map(([id, name]) => ({ id, name })) } : {}),
         classes: Boolean(person) && bots.every((botId) => mayAuthorise(person!, botId)),
         native: Boolean(person) && bots.every((botId) => mayFree(person!, botId)),
         botAsksFirst: bots.some((botId) => deps.botAsksBeforeSending(botId)),
@@ -382,9 +450,22 @@ export function createMandate(deps: MandateDeps) {
     sweep(): void {
       for (const id of mandates.ids()) if (id.startsWith("ch_") && !deps.authority.item(id)) mandates.remove(id);
     },
-    /** Extension point (2026-12-13-14 L8): whether an automation may ask `to` through a link. Refuses until then. */
-    askPeer(turn: TurnRef, _to: Peer): MandateAnswer {
-      return behind(turn) ? refuse("outside-link") : { kind: "not-unattended" };
+    /** Whether an automation may ask `to` through a link (2026-12-13-14 L8). The link itself is reach's to check. Records nothing. */
+    askPeer(turn: TurnRef, to: AskedPeer): MandateAnswer {
+      const outcome = peerOutcome(turn, to);
+      return outcome === "person" ? { kind: "not-unattended" } : outcome ? refuse(outcome) : { kind: "allow" };
+    },
+    /** An automation's request to another agent did not leave: recorded, and its responsible told once per run and reason. */
+    peerRefused(turn: TurnRef, to: AskedPeer, linked: boolean): void {
+      const outcome = peerOutcome(turn, to);
+      if (outcome === "person") return;
+      const reason = linked ? outcome ?? "outside-link" : "outside-link";
+      const about = peerLine(turn, to, "mandate-refused", reason);
+      if (!about?.responsible || !about.subject || !deps.log.claimNotice(`peer:${about.runId ?? `${turn.threadId}/${turn.generation}`}:${reason}`)) return;
+      deps.peerRefused?.(about.responsible, { botId: turn.botId, subject: about.subject, ...(about.runId ? { runId: about.runId } : {}), peer: to.name ?? to.id, reason });
+    },
+    peerAsked(turn: TurnRef, to: AskedPeer): void {
+      if (peerOutcome(turn, to) !== "person") peerLine(turn, to, "peer-asked");
     },
     /** Publishing or updating one public page with nobody watching (ADR 0026). `source` is the file or folder as the
      * server resolved it, `roots` the bot's folders, resolved too. */
@@ -416,6 +497,14 @@ export function createMandate(deps: MandateDeps) {
       for (const one of pendings.all()) if (one.page && (one.state === "refused" || one.state === "expired")) settle(one.page, one.responsible, false);
     },
     registerLinkSource(source: LinkSource): void { linkOf = source; },
+
+    /** The classes the automation behind this turn may use; null when no automation is behind it. */
+    originClasses(threadId: string, generation: string): readonly ActionClass[] | null {
+      if (!deps.turns.byAutomation(threadId, generation)) return null;
+      const id = deps.turns.automationOf(threadId, generation);
+      const item = id === undefined ? undefined : deps.authority.item(id);
+      return item && !deps.confined(item.id) ? current(item).classes : [];
+    },
   };
 }
 

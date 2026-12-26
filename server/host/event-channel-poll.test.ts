@@ -139,7 +139,7 @@ describe("a call of a flow that was not saved", () => {
     expect(await one.run()).toEqual({ pages: [{ data: [] }] });
     expect(one.went).toEqual(["draft-bot app ORDERS_LIST"]);
     await trying({ kind: "mcp", server: "orders", tool: "list_orders" }).run();
-    for (const reader of [{ bots: [] }, { bots: ["one", "two"] }, { team: "k-sales" }]) {
+    for (const reader of [{ bots: [] }, { bots: ["one", "two"] }, { unit: "u_sales" }]) {
       const none = trying(APP, { slots: { reader } });
       await expect(none.run(), JSON.stringify(reader)).rejects.toMatchObject({ why: "no-bot" });
       expect(none.went).toEqual([]);

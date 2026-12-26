@@ -116,3 +116,13 @@ describe("approvals nobody answered", () => {
     expect(note.split("”")[0]!.length).toBeLessThan(220);
   });
 });
+
+describe("what an unattended turn was refused", () => {
+  it("is said once, ahead of the result, and not carried into the next turn", () => {
+    const notes = new UnansweredApprovals();
+    notes.refusedUnattended("t", "Bash", "npm run release-check");
+    notes.refusedUnattended("t", "Bash", "npm run release-check");
+    expect(notes.annotate("t", "u1", "All done.", true)).toBe("[DmzBot: this automation may not do “Bash: npm run release-check” by itself, so it did not run. Do not report it as done.]\n\nAll done.");
+    expect(notes.annotate("t", "u2", "Next.", true)).toBe("Next.");
+  });
+});

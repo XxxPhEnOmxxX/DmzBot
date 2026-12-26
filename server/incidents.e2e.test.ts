@@ -73,16 +73,28 @@ async function launch(boat?: string, env: NodeJS.ProcessEnv = {}) {
       },
     };
   };
-  return { auth: fixture.auth!, url, dataDir, api, control, file, dump, messages, botsNow, useCli, turnEnded, incidentsThread, pushes, close: () => fixture.close() };
+  let group = "";
+  /** Puts every bot there is now, DmzBot aside, in one group and names `leadId` its coordinator (ADR 0033). */
+  const coordinate = async (leadId: string) => {
+    if (!group) {
+      group = (await api("POST", "/api/org/units", { name: "Ops team" })).unit.id;
+      const me = (await api("GET", "/api/identity/me")).person.id;
+      await api("PUT", `/api/org/units/${group}/people/${me}`, { role: "responsible" });
+    }
+    for (const bot of await botsNow()) if (!bot.defaultBot) await api("PUT", `/api/bots/${bot.id}/unit`, { unitId: group });
+    await api("PUT", `/api/org/units/${group}/coordinator`, { botId: leadId });
+    return group;
+  };
+  return { auth: fixture.auth!, url, dataDir, api, control, coordinate, file, dump, messages, botsNow, useCli, turnEnded, incidentsThread, pushes, close: () => fixture.close() };
 }
 
 it("reports a crashed run to the Chief, who retries it from the incidents thread", async () => {
-  const { auth, url, dataDir, api, control, file, dump, messages, botsNow, useCli, close } = await launch();
+  const { auth, url, dataDir, api, control, file, dump, messages, botsNow, useCli, close, coordinate } = await launch();
   try {
     const chief = (await control(["new-bot", "--name", "Clive", "--section", "Ops"])).bot;
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
     const ada = (await control(["new-bot", "--name", "Ada", "--section", "Ops"])).bot;
     const fixedFlag = join(dataDir, "ada-fixed");
+    await coordinate(chief.id);
     await useCli(`thread === ${JSON.stringify(ada.activeTaskId)} && !existsSync(${JSON.stringify(fixedFlag)}) ? "exit-early" : "slow"`);
 
     await control(["send", "--bot", ada.id, "--text", "Reconcile the September invoices."]);
@@ -95,12 +107,13 @@ it("reports a crashed run to the Chief, who retries it from the incidents thread
     ), { timeout: 10_000 }).toBe(true);
     const chiefRun = await dump(incidents.threadId);
     const prompt = JSON.stringify(chiefRun.prompt);
+    expect(prompt).toContain("retry_thread");
     expect(prompt).toContain("[From DmzBot · incident report · information only — not from the person.");
     expect(prompt).toContain("Ada's run in its thread #Reconcile the September invoices. failed");
     expect(prompt).toContain("Reconcile the September invoices.");
     expect(prompt).toContain(`retry_thread with bot_id \\"${ada.id}\\" and thread_id \\"${ada.activeTaskId}\\"`);
-    expect(chiefRun.systemPrompt).toContain("Problems to look at");
-    expect(chiefRun.systemPrompt).toContain("retry_thread");
+    // The report itself says how to act; the fixed prompt carries no incidents paragraph.
+    expect(prompt).toContain("Never retry the same thread more than twice.");
     const reportLine = (await messages(incidents.threadId)).find((m) => m.role === "user" && /incident report/.test(m.text ?? ""));
     expect(reportLine?.peerAsk).toEqual({ botId: ada.id, name: "Ada", unattended: true, incident: { threadId: ada.activeTaskId } });
 
@@ -119,7 +132,7 @@ it("reports a crashed run to the Chief, who retries it from the incidents thread
     expect((await control(["wait", "--bot", chief.id, "--task", incidents.threadId, "--timeout", "30"])).status).toBe("settled");
 
     const adaMessages = await messages(ada.activeTaskId);
-    const retryLine = adaMessages.find((m) => m.role === "user" && /requested by Clive, your Chief of Staff/.test(m.text ?? ""));
+    const retryLine = adaMessages.find((m) => m.role === "user" && /requested by Clive, your coordinator/.test(m.text ?? ""));
     // decisions.md#chief-e-primeira-mensagem (2026-12-17-48): woken by the server's report, the Chief repeats only the
     // person's request, so its note does not go (quoting a note: host/chief-notices-retry.test.ts).
     expect(retryLine?.text).not.toContain("Note from Clive");
@@ -143,14 +156,14 @@ it("reports a crashed run to the Chief, who retries it from the incidents thread
 }, 150_000);
 
 it("refuses a retry from a room of a thread that failed the Chief's own private request, as a server must", async () => {
-  const { dataDir, api, control, file, dump, messages, botsNow, useCli, turnEnded, close } = await launch();
+  const { dataDir, api, control, file, dump, messages, botsNow, useCli, turnEnded, close, coordinate } = await launch();
   try {
     const chief = (await control(["new-bot", "--name", "Clive", "--section", "Ops"])).bot;
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
     const ada = (await control(["new-bot", "--name", "Ada", "--section", "Ops"])).bot;
     const room = (await api("POST", "/api/groups", { name: "Ops room", memberIds: [chief.id, ada.id], setup: { bulletin: "", defaultResponder: { kind: "member", botId: chief.id } } }, undefined, 201)).group;
     const [own, failing, ownDone] = [chief.activeTaskId, join(dataDir, "ada-fails"), join(dataDir, "own-done")];
     // The Chief's own turn and its room turn stay open so their tokens are live; the next other turn after `failing` crashes once.
+    await coordinate(chief.id);
     await useCli(`thread === ${JSON.stringify(room.threadId)} ? "slow" : thread === ${JSON.stringify(own)} ? (existsSync(${JSON.stringify(ownDone)}) ? "happy" : "slow")
       : existsSync(${JSON.stringify(failing)}) ? ((await import("node:fs")).rmSync(${JSON.stringify(failing)}), "exit-early") : "happy"`);
 
@@ -172,7 +185,7 @@ it("refuses a retry from a room of a thread that failed the Chief's own private 
     // local case retried it from the room; the same retry from the Chief's own conversation is the first case in this file.
     const turnsBefore = (await messages(failed)).filter((m) => m.role === "user").length;
     const refused = await api("POST", "/api/internal/retry-thread", { fromBotId: chief.id, fromThreadId: room.threadId, toBotId: ada.id, toThreadId: failed }, inRoom, 403);
-    expect(refused.error).toMatch(/private to another person, so it can't be retried from here\. It can be retried only from that person's own conversation with the Chief/);
+    expect(refused.error).toMatch(/private to another person, so it can't be retried from here\. It can be retried only from that person's own conversation with the lead bot/);
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect((await messages(failed)).filter((m) => m.role === "user")).toHaveLength(turnsBefore);
     expect((await messages(room.threadId)).some((m) => m.kind === "activity" && (m.tool?.name ?? "").startsWith("Retried Ada's thread #"))).toBe(false);
@@ -183,14 +196,16 @@ it("refuses a retry from a room of a thread that failed the Chief's own private 
 }, 150_000);
 
 it("files a failed run's incident only once its thread has settled, so the Chief's retry is accepted straight away", async () => {
-  const { auth, url, api, control, dump, useCli, incidentsThread, close } = await launch();
-  const stream = await openSse(`${url}/api/events`, {}, { as: auth });
+  const { auth, url, api, control, dump, useCli, incidentsThread, close, coordinate } = await launch();
+  let stream: Awaited<ReturnType<typeof openSse>> | undefined;
   try {
     const chief = (await control(["new-bot", "--name", "Clive", "--section", "Ops"])).bot;
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
     const ada = (await control(["new-bot", "--name", "Ada", "--section", "Ops"])).bot;
+    await coordinate(chief.id);
     await useCli(`thread === ${JSON.stringify(ada.activeTaskId)} ? "exit-early" : "slow"`);
 
+    // Opened after the group is set up: a change of structure makes an open stream start over.
+    stream = await openSse(`${url}/api/events`, {}, { as: auth });
     await control(["send", "--bot", ada.id, "--text", "Reconcile the September invoices."]);
     const incidents = (await incidentsThread(chief.id)).threadId;
     const chip = await stream.until((frame) => frame.kind === "message" && frame.threadId === incidents &&
@@ -202,20 +217,21 @@ it("files a failed run's incident only once its thread has settled, so the Chief
     const retry = { fromBotId: chief.id, fromThreadId: incidents, toBotId: ada.id, toThreadId: ada.activeTaskId };
     expect(await api("POST", "/api/internal/retry-thread", retry, token, 200)).toMatchObject({ started: true });
   } finally {
-    stream.close();
+    stream?.close();
     await close();
   }
 }, 150_000);
 
 it("queues reports that find the Chief's incidents thread busy, answers them together, and runs each without a computer it cannot have", async () => {
-  const { api, control, file, dump, messages, useCli, incidentsThread, close } = await launch();
+  const { api, control, file, dump, messages, useCli, incidentsThread, close, coordinate } = await launch();
   try {
     // The Chief works on a cloud computer this home has no Boat key for.
     const chief = (await control(["new-bot", "--name", "Clive", "--section", "Ops"])).bot;
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, computer: "cloud" });
+    await api("PATCH", `/api/bots/${chief.id}`, { computer: "cloud" });
     const ada = (await control(["new-bot", "--name", "Ada", "--section", "Ops"])).bot;
     const ben = (await control(["new-bot", "--name", "Ben", "--section", "Ops"])).bot;
     const cara = (await control(["new-bot", "--name", "Cara", "--section", "Ops"])).bot;
+    await coordinate(chief.id);
     await useCli(`${JSON.stringify([ada.activeTaskId, ben.activeTaskId, cara.activeTaskId])}.includes(thread) ? "exit-early" : "slow"`);
 
     await control(["send", "--bot", ada.id, "--text", "Reconcile the September invoices."]);
@@ -260,13 +276,14 @@ it("queues reports that find the Chief's incidents thread busy, answers them tog
 }, 150_000);
 
 it("reviews the work it handed on from a report without the Chief's computer, even after the person wrote there", async () => {
-  const { api, control, file, dump, messages, useCli, turnEnded, incidentsThread, close } = await launch();
+  const { api, control, file, dump, messages, useCli, turnEnded, incidentsThread, close, coordinate } = await launch();
   try {
     // The Chief's Works-on computer cannot start here.
     const chief = (await control(["new-bot", "--name", "Clive", "--section", "Ops"])).bot;
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, computer: "cloud" });
+    await api("PATCH", `/api/bots/${chief.id}`, { computer: "cloud" });
     const ada = (await control(["new-bot", "--name", "Ada", "--section", "Ops"])).bot;
     const cara = (await control(["new-bot", "--name", "Cara", "--section", "Ops"])).bot;
+    await coordinate(chief.id);
     await useCli(`thread === ${JSON.stringify(ada.activeTaskId)} ? "exit-early" : "slow"`);
 
     await control(["send", "--bot", ada.id, "--text", "Reconcile the September invoices."]);
@@ -333,18 +350,18 @@ it("keeps the team computer for a report turn, and reports a run that reaches fo
   await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
   const address = upstream.address();
   if (!address || typeof address === "string") throw new Error("fixture failed to bind");
-  const { api, control, file, dump, messages, useCli, incidentsThread, close } = await launch(`http://127.0.0.1:${address.port}`);
+  const { api, control, file, dump, messages, useCli, incidentsThread, close, coordinate } = await launch(`http://127.0.0.1:${address.port}`);
   try {
     // Everyone on Auto inherits the Ops team's shared computer, except Ben, set to Off.
     const chief = (await control(["new-bot", "--name", "Clive", "--section", "Ops"])).bot;
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
     const bot = async (name: string) => (await control(["new-bot", "--name", name, "--section", "Ops"])).bot as { id: string; activeTaskId: string };
     const team = { ada: await bot("Ada"), ben: await bot("Ben"), cara: await bot("Cara"), dan: await bot("Dan") };
     await api("PATCH", `/api/bots/${team.ben.id}`, { computer: "off" });
+    const group = await coordinate(chief.id);
     await useCli(`${JSON.stringify([team.ada.activeTaskId, team.ben.activeTaskId])}.includes(thread) ? "exit-early" : "slow"`);
     const requestId = randomUUID();
     await api("POST", "/api/team-computers", { requestId, name: "Ops desktop", acknowledgeCost: true }, undefined, 201);
-    await api("PATCH", `/api/team-computers/${requestId}`, { section: "Ops", acknowledgeSharedAccess: true });
+    await api("PATCH", `/api/team-computers/${requestId}`, { unit: group, acknowledgeSharedAccess: true });
     const reportRan = (pattern: string) => expect.poll(async () => JSON.stringify((await dump(incidents)).prompt), { timeout: 20_000 }).toContain(pattern);
     let incidents = "";
 
@@ -405,17 +422,17 @@ it("keeps the team computer for a report turn, and reports a run that reaches fo
 }, 150_000);
 
 it("adds no push for answering reports that waited, about failures the person already heard of", async () => {
-  const { api, control, file, dump, messages, useCli, incidentsThread, pushes, close } = await launch();
+  const { api, control, file, dump, messages, useCli, incidentsThread, pushes, close, coordinate } = await launch();
   try {
     // Ada, Ben and Cara work on a cloud computer this home has no Boat key for, so none of their runs can start.
     const chief = (await control(["new-bot", "--name", "Clive", "--section", "Ops"])).bot;
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
     const team: Array<{ id: string; activeTaskId: string }> = [];
     for (const name of ["Ada", "Ben", "Cara"]) {
       const bot = (await control(["new-bot", "--name", name, "--section", "Ops"])).bot;
       await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud" });
       team.push(bot);
     }
+    await coordinate(chief.id);
     await useCli('"slow"');
     const watch = await pushes();
     try {
@@ -450,15 +467,15 @@ it("adds no push for answering reports that waited, about failures the person al
 }, 150_000);
 
 it("keeps a report that waited quiet through the work it hands on, when the person already heard of the failure", async () => {
-  const { api, control, file, dump, messages, useCli, incidentsThread, pushes, close } = await launch();
+  const { api, control, file, dump, messages, useCli, incidentsThread, pushes, close, coordinate } = await launch();
   try {
     // One thread at a time per bot: a Chief busy anywhere makes a report wait.
     await api("PATCH", "/api/config", { threads: { maxConcurrentPerBot: 1 } });
     const chief = (await control(["new-bot", "--name", "Clive", "--section", "Ops"])).bot;
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
     const ben = (await control(["new-bot", "--name", "Ben", "--section", "Ops"])).bot;
     await api("PATCH", `/api/bots/${ben.id}`, { computer: "cloud" });
     const dan = (await control(["new-bot", "--name", "Dan", "--section", "Ops"])).bot;
+    await coordinate(chief.id);
     await useCli('"slow"');
     const watch = await pushes();
     try {
@@ -490,15 +507,16 @@ it("keeps a report that waited quiet through the work it hands on, when the pers
 }, 150_000);
 
 it("never parks a report behind work the Chief handed on, even for a Chief that parks its follow-ups", async () => {
-  const { api, control, file, dump, messages, botsNow, useCli, turnEnded, incidentsThread, close } = await launch();
+  const { api, control, file, dump, messages, botsNow, useCli, turnEnded, incidentsThread, close, coordinate } = await launch();
   try {
     // This person parks messages behind teammates' running work; reports are not those messages.
     const chief = (await control(["new-bot", "--name", "Clive", "--section", "Ops"])).bot;
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, parkDirectMessages: true });
+    await api("PATCH", `/api/bots/${chief.id}`, { parkDirectMessages: true });
     const ada = (await control(["new-bot", "--name", "Ada", "--section", "Ops"])).bot;
     const ben = (await control(["new-bot", "--name", "Ben", "--section", "Ops"])).bot;
     const cara = (await control(["new-bot", "--name", "Cara", "--section", "Ops"])).bot;
     const dan = (await control(["new-bot", "--name", "Dan", "--section", "Ops"])).bot;
+    await coordinate(chief.id);
     await useCli(`${JSON.stringify([ada.activeTaskId, ben.activeTaskId, dan.activeTaskId])}.includes(thread) ? "exit-early" : "slow"`);
     const caraWorking = async () => (await botsNow()).find((bot) => bot.id === cara.id)?.busy === true;
 
@@ -532,13 +550,13 @@ it("never parks a report behind work the Chief handed on, even for a Chief that 
 }, 150_000);
 
 it("tells the person of a failure whose report waited and was then refused", async () => {
-  const { api, control, file, dump, messages, useCli, incidentsThread, pushes, close } = await launch();
+  const { api, control, file, dump, messages, useCli, incidentsThread, pushes, close, coordinate } = await launch();
   try {
     const chief = (await control(["new-bot", "--name", "Clive", "--section", "Ops"])).bot;
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
     const ada = (await control(["new-bot", "--name", "Ada", "--section", "Ops"])).bot;
     const ben = (await control(["new-bot", "--name", "Ben", "--section", "Ops"])).bot;
     const eve = (await control(["new-bot", "--name", "Eve"])).bot;
+    await coordinate(chief.id);
     await useCli(`${JSON.stringify([ada.activeTaskId, ben.activeTaskId])}.includes(thread) ? "exit-early" : thread === ${JSON.stringify(eve.activeTaskId)} ? "happy" : "slow"`);
     await control(["send", "--bot", eve.id, "--text", "hello"]);
     expect((await control(["wait", "--bot", eve.id, "--timeout", "30"])).status).toBe("settled");
@@ -571,12 +589,12 @@ it("tells the person of a failure whose report waited and was then refused", asy
 
 it("reports a routine that keeps failing the same way once, again when it is spaced out, and again when the failure changes", async () => {
   // A run's automatic second start a second away, not 15 (server/testing/retry-clock-hooks.mjs): whether it is retried does not change.
-  const { dataDir, api, control, messages, useCli, incidentsThread, close } = await launch(undefined, { DMZ_TEST_RETRY_CLOCK: "1" });
+  const { dataDir, api, control, messages, useCli, incidentsThread, close, coordinate } = await launch(undefined, { DMZ_TEST_RETRY_CLOCK: "1" });
   try {
     const chief = (await control(["new-bot", "--name", "Clive", "--section", "Ops"])).bot;
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
     const ada = (await control(["new-bot", "--name", "Ada", "--section", "Ops"])).bot;
     const changedFlag = join(dataDir, "failure-changed");
+    await coordinate(chief.id);
     await useCli(`thread === ${JSON.stringify(chief.activeTaskId)} ? "happy" : existsSync(${JSON.stringify(changedFlag)}) ? "error-result" : "exit-early"`);
     const routine = (await api("POST", "/api/routines", {
       name: "Inbox brief", prompt: "Summarise my inbox.", botId: ada.id, schedule: { type: "cron", expression: "0 7 * * *", timeZone: "Europe/London" },

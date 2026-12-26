@@ -11,9 +11,9 @@ const dir = mkdtempSync(join(tmpdir(), "dmz-memory-scope-"));
 afterAll(async () => { await removeTempDir(dir); });
 
 describe("the team memory of a bot outside any group", () => {
-  it("is its department's, in the same bytes as before", () => {
+  it("is the General one, in the same bytes as before", () => {
     const memory = new TeamMemory(join(dir, "team-memory.json"));
-    const scope = teamScopeOf({ section: "" });
+    const scope = teamScopeOf({});
     expect(scope).toBe("");
     const { entry } = memory.propose(scope, { kind: "term", name: "SLA", detail: "One day." }, { botId: "", botName: "you", threadId: "", at: 1 });
     memory.resolve(scope, entry.id, "accept");
@@ -22,12 +22,20 @@ describe("the team memory of a bot outside any group", () => {
       + "\n--- BEGIN TEAM MEMORY ---\n- SLA: One day.\nLoaded 1 of 1 accepted notes. All accepted notes loaded.\n--- END TEAM MEMORY ---");
   });
 
-  it("never shares a key with a group, even for a department named like a group's id", () => {
+  it("keeps what a group learns apart from the General one", () => {
     const memory = new TeamMemory(join(dir, "keys.json"));
     const group = { unit: "u1", name: "Sul" };
     const { entry } = memory.propose(group, { kind: "term", name: "Till", detail: "Count twice." }, { botId: "", botName: "you", threadId: "", at: 1 });
     memory.resolve(group, entry.id, "accept");
-    expect(memory.list("u1")).toEqual([]);
+    expect(memory.list("")).toEqual([]);
     expect(new TeamMemory(join(dir, "keys.json")).list(group).map((one) => one.name)).toEqual(["Till"]);
+  });
+});
+
+// A department has no memory of its own any more: a bot outside any group reads the server's General one.
+describe("the team memory of a bot in a department and no group", () => {
+  it("is the General one, and a department's name opens nothing else", () => {
+    const bot: { section: string; unitId?: string } = { section: "Sales" };
+    expect(teamScopeOf(bot)).toBe("");
   });
 });

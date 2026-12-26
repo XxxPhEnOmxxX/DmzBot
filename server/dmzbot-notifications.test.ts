@@ -9,6 +9,7 @@ import { createDmzBotNotificationRoutes } from "./routes/dmzbot-notifications.ts
 import type { NotificationListing } from "./routes/notifications.ts";
 import { PASS } from "./routes/table.ts";
 import type { BotRecord } from "./store.ts";
+import { configureUnitAccess } from "./unit-access.ts";
 
 const NOW = 1_000_000_000;
 const TURN = { threadId: "main" };
@@ -93,7 +94,8 @@ describe("marking read", () => {
 describe("who may", () => {
   it("is DmzBot alone, and on a personal install", () => {
     const pip = { id: "pip", name: "Pip" } as BotRecord;
-    const chief = { id: "chief", name: "Chief", chiefOfStaff: true } as BotRecord;
+    const chief = { id: "chief", name: "Chief", unitId: "u1" } as BotRecord;
+    configureUnitAccess({ read: () => ({ units: new Map([["u1", { parentId: null, defaultLevel: "chat", archived: false, name: "g" }]]), people: new Map(), coordinators: new Map([["u1", "chief"]]) }), active: () => new Set() });
     const team = { id: "ada", name: "DmzBot", defaultBot: { person: "ada@example.com" } } as BotRecord;
     readTeamRolesWith(() => "admin");
     const { host, rows } = setup([entry("a", "done")], [MAUS, pip, chief, team]);
@@ -104,6 +106,7 @@ describe("who may", () => {
     expect(listUnread(host, "ada", TURN)).toMatchObject({ ok: false, error: expect.stringContaining("read in the app") });
     expect(markRead(host, "ada", TURN, ["a"])).toMatchObject({ ok: false });
     expect(rows[0]!.read).toBe(false);
+    configureUnitAccess(null);
   });
 
   it("refuses on any shared workspace, even for a DmzBot with no person", () => {

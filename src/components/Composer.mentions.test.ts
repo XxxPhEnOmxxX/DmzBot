@@ -44,7 +44,7 @@ const scout: Bot = {
   modelSelection: { instanceId: ENGINE, model: "fake" },
 };
 const analyst: Bot = { ...scout, id: "quill-analyst", threadId: "analyst-thread", name: "Quill", title: "Analyst", color: "teal" };
-const chief: Bot = { ...scout, id: "quill-chief", threadId: "chief-thread", name: "Quill", title: "", color: "purple", chiefOfStaff: true };
+const chief: Bot = { ...scout, id: "quill-chief", threadId: "chief-thread", name: "Quill", title: "Chief of Staff", color: "purple" };
 const room: Group = {
   id: "room", threadId: "room-thread", name: "Launch", memberIds: [scout.id, analyst.id, chief.id],
   defaultResponder: { kind: "member", botId: scout.id }, bulletin: "", unread: false, createdAt: 1, setupCompletedAt: 1, messages: [],

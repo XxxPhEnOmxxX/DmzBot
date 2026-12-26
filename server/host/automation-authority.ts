@@ -9,7 +9,7 @@ import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 
 /** Who is making or changing an item: a person themselves, or a bot's turn that person asked for ("" for nobody). */
-export interface Editor { person: string; viaBot?: true; /** The server finishing a stopped turn of theirs; never from a request. */ continuation?: true; /** The person taking it over (host/take.ts). */ take?: true; /** Only the server restoring a backup: what it makes is off and waits for this person, who need not edit the bot yet. */ restored?: true; /** Undo of a change that had taken it over: it goes back to this person (kept-changes.ts). */ givesBack?: true }
+export interface Editor { person: string; viaBot?: true; /** The server finishing a stopped turn of theirs; never from a request. */ continuation?: true; /** The person taking it over (host/take.ts). */ take?: true; /** Only the server restoring a backup: what it makes is off and waits for this person, who need not edit the bot yet. */ restored?: true; /** Undo of a change that had taken it over: it goes back to this person (kept-changes.ts). */ givesBack?: true; /** They see only its summary (ADR 0027): a change that would make it theirs waits for the take over. */ summaryOnly?: true }
 /** `external-agent` (host/external-agents.ts) is not made by a person: it takes no permission of an area, only a responsible
  * who reaches its bot. */
 export type AutomationKind = "routine" | "webhook" | "app" | "channel" | "external-agent";
@@ -183,15 +183,20 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
       if (!own && change.enabled === true && item.pausedReason === "awaiting-author") {
         throw refusal(AUTHOR_ONLY);
       }
+      /** Makes it theirs without the take over. */
+      const claims = () => {
+        must();
+        if (by.summaryOnly) throw Object.assign(new Error(`You see only its summary, and this change would make it yours. Take it over first (on screen, or POST /api/${kind}s/${item.id}/take), then change it.`), { status: 409 });
+      };
       if (change.enabled === true && off) {
         if (by.viaBot) throw refusal(PAUSED_FOR_AUTHORITY);
-        must();
+        claims();
         return { createdBy: by.person, pausedReason: undefined, ...ordinary };
       }
       // Turning off one that was paused for its author makes it a person's pause: it does not come back alone.
       const stays = change.enabled === false && item.pausedReason !== "no-author" && item.pausedReason !== "awaiting-author" ? { pausedReason: undefined } : {};
       if (change.changed && !own) {
-        must();
+        claims();
         return { createdBy: by.person, ...(item.pausedReason ? { pausedReason: undefined } : {}), ...ordinary };
       }
       if (change.enabled === true && !item.enabled && !own) must();

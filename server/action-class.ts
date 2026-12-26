@@ -70,7 +70,7 @@ const AGENTS: Record<string, Rule> = {
   // supersede strikes the old entry through and keeps it, so it changes memory without deleting.
   memory_update: by({ ...actions("write", "append", "replace", "supersede", "prefer"), ...actions("delete", "remove", "forget") }),
   propose_team_memory: by({ save: "write", forget: "delete" }),
-  trigger: by(actions("write", "create", "update", "pause", "resume", "run_now", "take")),
+  trigger: by(actions("write", "create", "update", "pause", "resume", "run_now", "take", "allow", "deny")),
   event_flow: by({ ...actions(null, "guide", "list", "read", "test", "sample"), ...actions("write", "change", "turn_on", "pause"), delete: "delete" }),
   workflow_edit: by(actions("write", "add_case", "remove_case", "set_when", "undo")),
   skill_manage: by({ ...actions("write", "create", "update", "patch", "rename", "import", "enable", "disable", "batch"), teammates: "grant-access", delete: "delete" }),
@@ -163,11 +163,20 @@ function namedClass(name: string, declared: ClassOfCall["declared"], reads = isR
   return has(DELETE_WORDS) ? "delete" : "write";
 }
 
+/** Whether these arguments name somebody to invite: a list or an address under `attendees`, `invitees` or `guests`, not a
+ * limit or a switch about them. The app then writes to that person, whatever the tool is called. */
+const invitesSomeone = (args: unknown): boolean => Object.entries(args && typeof args === "object" ? args : {})
+  .some(([name, value]) => /attendee|invitee|guest/i.test(name)
+    && (typeof value === "string" ? value.trim() !== "" : typeof value === "object" && value !== null && Object.keys(value).length > 0));
+
 function connectedAppsClass(tool: string, args: unknown, declared: ClassOfCall["declared"]): Answer {
-  const found = connectorCallsIn(tool, args).map(({ slug }) =>
+  const found = connectorCallsIn(tool, args).map(({ slug, arguments: given }) => {
     // Code nobody can read may do anything: it is treated as a send.
+    if (slug === "COMPOSIO_PROXY_EXECUTE") return "send-pay";
     // An app's slug names the app first: read it as the bot's connection scope does.
-    slug === "COMPOSIO_PROXY_EXECUTE" ? "send-pay" : namedClass(slug, declared, (name) => isReadOnlyAction(name)));
+    const cls = namedClass(slug, declared, (name) => isReadOnlyAction(name));
+    return cls === "write" && invitesSomeone(given) ? "send-pay" : cls;
+  });
   return STRENGTH.find((one) => found.includes(one)) ?? null;
 }
 

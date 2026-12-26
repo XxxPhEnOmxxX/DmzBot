@@ -603,7 +603,7 @@ function checkV1References(pkg: PackageDocumentV1["package"]): void {
   const skills = uniqueKeys((pkg.skills?.entries ?? []).map((skill) => skill.name), "skill");
   uniqueKeys((pkg.rooms ?? []).map((room) => room.key), "room");
   uniqueKeys((pkg.routines ?? []).map((routine) => routine.key), "routine");
-  if (pkg.chiefOfStaff && !agents.has(pkg.chiefOfStaff)) throw invalid(`Unknown Chief of Staff: ${pkg.chiefOfStaff}`);
+  if (pkg.chiefOfStaff && !agents.has(pkg.chiefOfStaff)) throw invalid(`Unknown lead agent: ${pkg.chiefOfStaff}`);
   for (const agent of pkg.agents) {
     for (const playbook of agent.playbooks ?? []) {
       if (!playbooks.has(playbook)) throw invalid(`Agent ${agent.key} references unknown playbook: ${playbook}`);

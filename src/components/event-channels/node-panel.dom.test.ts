@@ -16,7 +16,7 @@ import { NodePanel, type NodePanelProps } from "./NodePanel";
 
 const FLOWS = ["alarms", "contact-form", "poll-orders", "repository", "shared-inbox", "stock", "work-orders"];
 const load = (name: string) => JSON.parse(readFileSync(join(import.meta.dirname, `../../../server/testing/fixtures/event-flows/format-1/${name}.json`), "utf8")) as FlowDocument;
-const catalog = channelCatalog(), bots = [{ id: "ana", name: "Ana" }, { id: "bia", name: "Bia" }, { id: "caio", name: "Caio" }], teams = [{ key: "k-sales", name: "Sales" }];
+const catalog = channelCatalog(), bots = [{ id: "ana", name: "Ana" }, { id: "bia", name: "Bia" }, { id: "caio", name: "Caio" }];
 
 let container: HTMLDivElement, root: Root, content: ChannelContent, step: string, gestures: ChannelEdit[][];
 const onOpen = vi.fn(), onClose = vi.fn();
@@ -29,7 +29,7 @@ afterEach(async () => { await act(async () => root.unmount()); document.body.rep
 
 const draw = (more: Partial<NodePanelProps> = {}) => {
   const node = content.flow.nodes.find(({ id }) => id === step);
-  root.render(node ? createElement(NodePanel, { catalog, content, node, bots, teams, groups: [], problems: [], onOpen, onClose, onEdit: (...edits) => { gestures.push(edits); const next = editChannel(content, edits); expect(next.refused).toEqual([]); content = next.content; draw(more); }, ...more }) : null);
+  root.render(node ? createElement(NodePanel, { catalog, content, node, bots, groups: [], problems: [], onOpen, onClose, onEdit: (...edits) => { gestures.push(edits); const next = editChannel(content, edits); expect(next.refused).toEqual([]); content = next.content; draw(more); }, ...more }) : null);
 };
 /** The panel over a real draft: what it asks for is applied, and it is drawn again. */
 async function open(flow: string | FlowDocument, id: string, more: Partial<NodePanelProps> = {}) {
@@ -294,7 +294,7 @@ describe("fields, rules and destinations", () => {
     expect(content.flow.links).toEqual(links);
   });
 
-  it("fills a slot with a bot, a department or several bots", async () => {
+  it("fills a slot with a bot or several bots", async () => {
     await open("contact-form", "call");
     const who = () => one<HTMLSelectElement>(container, '[data-destination="0"] select[aria-label="Who to wake: sales"]');
     await write(who(), "bot:ana");
@@ -302,15 +302,11 @@ describe("fields, rules and destinations", () => {
     await write(one(container, '[data-destination="0"] select[aria-label="Add another bot"]'), "caio");
     expect(content.slots).toEqual({ sales: { bots: ["ana", "caio"] } });
     await click(named(container, "button", "Remove Ana"));
-    await write(who(), "team:k-sales");
-    // By the key the department keeps when it is renamed, and said by its name.
-    expect(content.slots).toEqual({ sales: { team: "k-sales" } });
-    expect(who().selectedOptions[0]!.textContent).toBe("Sales department");
     await write(who(), "");
     expect(content.slots).toEqual({});
   });
 
-  it("asks for the one bot whose access is used: no second one, and no department", async () => {
+  it("asks for the one bot whose access is used: no second one, and no group", async () => {
     await open("poll-orders", "in");
     const who = () => one<HTMLSelectElement>(option("poll.as"), "select"), offered = () => [...who().options].map(({ value }) => value).filter(Boolean);
     expect(offered()).toEqual(bots.map(({ id }) => `bot:${id}`));
@@ -323,10 +319,10 @@ describe("fields, rules and destinations", () => {
 
   it.each([["contact-form", "call", "to", "sales"], ["poll-orders", "in", "poll.as", "reader"]])("offers no bot of one person in %s, and names one that is already there", async (flow, id, path, slot) => {
     const mine = { id: "mine", name: "DmzBot", personal: true }, who = () => one<HTMLSelectElement>(option(path), path === "to" ? 'select[aria-label^="Who to wake"]' : "select"), values = () => [...who().options].map(({ value }) => value).filter(Boolean);
-    await open(flow, id, { bots: [...bots, mine], teams: [] });
+    await open(flow, id, { bots: [...bots, mine] });
     expect(values()).toEqual(bots.map((bot) => `bot:${bot.id}`));
     content = { ...content, slots: { [slot]: { bots: ["mine"] } } };
-    await act(async () => draw({ bots: [...bots, mine], teams: [] }));
+    await act(async () => draw({ bots: [...bots, mine] }));
     expect(who().selectedOptions[0]!.textContent).toBe("DmzBot");
     expect(option(path).textContent).not.toContain("There is no bot to choose yet");
     const another = option(path).querySelector<HTMLSelectElement>('select[aria-label="Add another bot"]');
@@ -336,23 +332,23 @@ describe("fields, rules and destinations", () => {
   it.each([["en", "There is no bot to choose yet. A bot that belongs to one person can't be used here."], ["pt-br", "Ainda não há bot para escolher. O bot de uma pessoa não pode ser usado aqui."]])("says in %s why there is nobody to choose", async (locale, words) => {
     setLocale(locale);
     try {
-      await open("poll-orders", "in", { bots: [{ id: "mine", name: "DmzBot", personal: true }], teams });
+      await open("poll-orders", "in", { bots: [{ id: "mine", name: "DmzBot", personal: true }] });
       expect(option("poll.as").textContent).toContain(words);
-      await open("contact-form", "call", { bots: [], teams });
-      expect(option("to").textContent, "a department can be chosen").not.toContain(words);
+      await open("contact-form", "call", { bots: [], groups: [{ id: "u_sales", name: "Sales" }] });
+      expect(option("to").textContent, "a group can be chosen").not.toContain(words);
     } finally { setLocale("en"); }
   });
 
-  it("shows several bots or a department already there, to be put right", async () => {
+  it("shows several bots or a group already there, to be put right", async () => {
     await open("poll-orders", "in");
     content = { ...content, slots: { reader: { bots: ["ana", "caio"] } } };
     await act(async () => draw());
     expect(option("poll.as").querySelector("select")).toBeNull();
     await click(named(option("poll.as"), "button", "Remove Ana"));
     expect(content.slots).toEqual({ reader: { bots: ["caio"] } });
-    content = { ...content, slots: { reader: { team: "k-sales" } } };
+    content = { ...content, slots: { reader: { unit: "u_sales" } } };
     await act(async () => draw());
-    expect(one<HTMLSelectElement>(option("poll.as"), "select").selectedOptions[0]!.textContent).toBe("Sales department");
+    expect(one<HTMLSelectElement>(option("poll.as"), "select").selectedOptions[0]!.textContent).toBe("Group u_sales");
   });
 
   it("a new destination gets a slot of its own, with who fills it, in one gesture", async () => {

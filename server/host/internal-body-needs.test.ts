@@ -10,7 +10,6 @@ const needs = createBodyNeeds({
   settingNeeds: (body) => (body.action === "get" ? ["usage.manage"] : []),
   mcpServers: () => ({ docs: { url: "https://docs.example/mcp" }, files: { command: "files-mcp" }, broken: "not a server" }),
   conversationOwner: (threadId) => (threadId === "anas" ? ANA : null),
-  section: (botId) => (botId === "nova" ? "Sales" : undefined),
   automationTurn: (turn) => turn.threadId === "run",
   ownBot: (turn) => (turn.threadId === "own" ? ANA : null),
   teamSkill: (_botId, name) => name === "shared-filing",
@@ -149,20 +148,15 @@ describe("a change to a bot", () => {
 describe("team-setup-requests", () => {
   const create = (fields: object = {}) => ({ action: "create", key: "a", fields: { name: "Atlas", ...fields } });
   const update = (botId: string, fields: object) => ({ action: "update", botId, fields });
-  const plan = (operations: unknown[], newTeams: string[] = []) => asked("team-setup-requests", { plan: { reason: "More hands", newTeams, operations } });
+  const plan = (operations: unknown[]) => asked("team-setup-requests", { plan: { reason: "More hands", operations } });
 
   it("asks for the permission of each thing it makes", () => {
     expect(plan([create()])).toEqual(["bots.create"]);
-    expect(plan([create({ section: "Sales" })])).toEqual(["bots.create"]);
-    expect(plan([create({ section: "Legal" })])).toEqual(["bots.create", "bots.manage"]);
-    expect(plan([create({ chiefOfStaff: true })])).toEqual(["bots.create", "bots.manage"]);
     expect(plan([create({ cwd: "C:/work" })])).toEqual(["bots.create", "bots.manage", "bots.trust"]);
-    expect(plan([create()], ["Legal"])).toEqual(["bots.manage", "bots.create"]);
   });
 
   it("asks for the right to edit each bot it changes", () => {
     expect(plan([update("atlas", { title: "Counts", soulAppend: "Be brief." }), update("orion", { modelSelection: { instanceId: "a", model: "b" } })])).toEqual([{ edits: "atlas" }, { edits: "orion" }]);
-    expect(plan([update("atlas", { section: "Sales" })])).toEqual([{ edits: "atlas" }, "bots.manage"]);
     expect(plan([create(), update("atlas", { cwd: "C:/work" })])).toEqual(["bots.create", { edits: "atlas" }, { manages: "atlas" }, "bots.trust"]);
   });
 

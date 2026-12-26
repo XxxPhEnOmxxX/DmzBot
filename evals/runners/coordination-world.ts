@@ -23,26 +23,13 @@ export class CoordinationWorld extends BaseWorld {
     this.dataDir = this.session.info.dataDir;
     this.planPath = join(this.dataDir, "room-plan.json");
     await this.initBase(this.session.info.url, this.planPath + ".evidence.jsonl", join(this.dataDir, "eval-gates"), this.session.auth);
-    // Create every bot first, then patch: a Chief's managedSections can only
-    // name a team that already exists, and teams materialize when a member is
-    // created with --section (the same order the e2e fixtures use).
     for (const bot of scenario.bots) {
       // The owner's session, not their script token: putting a bot in a team is an admin's act.
       const created = await this.api.post("/api/bots", { name: bot.name, ...(bot.section === undefined ? {} : { section: bot.section }) });
       if (created.status >= 300) throw new Error("bot creation failed: " + JSON.stringify(created.body));
       this.bots.set(bot.key, { id: created.body.bot.id, threadId: created.body.bot.threadId });
     }
-    for (const bot of scenario.bots) {
-      const patch: Record<string, unknown> = {};
-      if (bot.chiefOfStaff !== undefined) patch.chiefOfStaff = bot.chiefOfStaff;
-      if (bot.managedSections !== undefined) patch.managedSections = bot.managedSections;
-      if (bot.acknowledgePeerScope !== undefined) patch.acknowledgePeerScope = bot.acknowledgePeerScope;
-      else if ((bot.managedSections ?? []).length > 0) patch.acknowledgePeerScope = true;
-      if (Object.keys(patch).length > 0) {
-        const response = await this.api.patch("/api/bots/" + this.botId(bot.key), patch);
-        if (response.status >= 300) throw new Error("bot patch failed: " + JSON.stringify(response.body));
-      }
-    }
+    await this.appointCoordinators(scenario.bots);
     this.writePlan(scenario);
     // Library fixtures install straight into the server's data dir, approved:
     // the eval drives assignment visibility, not the review flow.

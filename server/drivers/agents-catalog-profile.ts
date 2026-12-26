@@ -1,4 +1,5 @@
 import type { CapabilityId } from "../../shared/capabilities.ts";
+import { DEFER_TOOLS_ENV } from "./agents-claude-defer.ts";
 import { toolsOffFromEnv } from "../../shared/tool-groups.ts";
 
 // The DMZ_* switches the harness gives the agents proxy, read into the profile agents-catalog.ts lists tools for.
@@ -22,6 +23,10 @@ export interface CatalogProfile {
   memoryEnabled?: boolean;
   /** The section's Chief of Staff; the server refuses Chief-only tools to every other bot. */
   chief: boolean;
+  /** A group's coordinator that is no Chief: `chief` is set too. */
+  coordinator?: boolean;
+  /** The engine keeps tools behind a search until they are needed. */
+  deferred?: boolean;
   /** The server lets a Chief change its teammates' skills (skill_manage action teammates). Absent means it does. */
   teammateSkills?: boolean;
   /** The bot's person manages a group (or holds `org.manage`): `group_setup` is listed. */
@@ -68,6 +73,7 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     research: env.DMZ_RESEARCH === "1",
     memoryEnabled: env.DMZ_MEMORY_ENABLED !== "0",
     chief: env.DMZ_CHIEF_OF_STAFF === "1",
+    ...(env.DMZ_COORDINATOR === "1" ? { coordinator: true, deferred: env[DEFER_TOOLS_ENV] === "1" } : {}),
     teammateSkills: env.DMZ_TEAMMATE_SKILLS !== "0",
     org: env.DMZ_ORG === "1",
     botId: env.DMZ_BOT_ID ?? "",

@@ -34,9 +34,6 @@ it("moves one bot and one conversation between Claude, GitHub Copilot and a cust
     expect(custom.models.options).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: "agent-default", custom: true }), expect.objectContaining({ id: "fixture-deep", custom: true }),
     ]));
-    for (const starter of (await api("GET", "/api/bots")).bots.filter((bot: any) => bot.chiefOfStaff)) {
-      await api("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false });
-    }
     const bot = (await cli("new-bot", "--name", "Engine hopper")).bot;
     const thread: string = bot.activeTaskId ?? bot.threadId;
     const claude = bot.modelSelection;

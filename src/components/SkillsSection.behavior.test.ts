@@ -24,7 +24,7 @@ vi.mock("@/lib/interface-mode", async (original) => ({ ...await original<typeof 
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: { bots: [{ id: "bot", name: "Pepper" }], sections: ["Sales", "Finance"], config: { features: { skillsLibrary: true } } } }) }));
 vi.mock("./bot-settings/BotEditorContext", () => ({ useBotEditor: () => ({ request: fixture.request }) }));
 
-import { DepartmentsRow, SkillsSection } from "./SkillsSection";
+import { SkillsSection } from "./SkillsSection";
 import { SkillsSection as BotSkillsSection } from "./bot-settings/SkillsSection";
 import type { Bot } from "@/state/store";
 
@@ -88,23 +88,6 @@ describe("Skills library review and assignment controls", () => {
       method: "PATCH",
       body: '{"everyBot":true}',
     }));
-  });
-
-  it("keeps departments the server saved when the reload after it fails, so the next edit builds on them", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (_url: string, options?: RequestInit) => options?.method === "PATCH"
-      ? response({ departments: (JSON.parse(String(options.body)) as { departments: string[] }).departments })
-      : response({ error: "the library could not be read" }, false)));
-    // The row adds a department to the ones it is shown, as its picker does.
-    const add = (name: string) => {
-      const row = render().find((node) => node.type === DepartmentsRow)! as unknown as ReactElement<Parameters<typeof DepartmentsRow>[0]>;
-      row.props.onChange([...(row.props.skill.departments ?? []), name]);
-    };
-    add("Sales");
-    await flush();
-    add("Finance");
-    await flush();
-    const patches = vi.mocked(fetch).mock.calls.filter(([, options]) => options?.method === "PATCH").map(([, options]) => options?.body);
-    expect(patches).toEqual(['{"departments":["Sales"]}', '{"departments":["Sales","Finance"]}']);
   });
 
   it("blocks a simultaneous second assignment and reads current assignments before the next PUT", async () => {
@@ -174,8 +157,8 @@ describe("Skills library review and assignment controls", () => {
     expect(fixture.request).toHaveBeenCalledWith("/api/skills-library/order-audit", expect.objectContaining({ method: "PATCH", body: '{"enabled":true}' }));
   });
 
-  it("switches a skill from the bot's department off for this bot only", async () => {
-    fixture.values = [[{ ...skill(), enabled: true, origin: "library", via: "department" }], [], [], "", [], false, "", "", null, { current: false }, "", null, "", false, ""];
+  it("switches a skill from the bot's group off for this bot only", async () => {
+    fixture.values = [[{ ...skill(), enabled: true, origin: "library", via: "group" }], [], [], "", [], false, "", "", null, { current: false }, "", null, "", false, ""];
     fixture.request.mockImplementation(async () => ({}));
     named(render(true), "Disable order-audit").props.onClick!();
     await flush();

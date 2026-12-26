@@ -10,7 +10,6 @@ export interface ProfileBot {
   name: string;
   soul: string;
   section?: string;
-  chiefOf?: string[];
   approvalMode: "auto" | "edits";
   /** The capability profile made for its role, for `--capability-profile`. */
   capabilityProfile?: CapabilityProfileId;
@@ -27,8 +26,6 @@ export interface Profile {
   store?: "loja" | "central";
   /** The queues its case system has, when not the usual two. */
   queues?: string[];
-  /** Departments may coordinate with each other. */
-  crossDepartment?: boolean;
   /** A room with every bot of the profile. */
   room?: string;
   /** For the cases with `lightPeers`: the engine's light model, and the bots that take a teammate's consult or notice on it. */
@@ -61,11 +58,10 @@ export const PROFILES: Record<"atendimento" | "chefe" | "dev" | "analista" | "ce
     },
   },
   chefe: {
-    crossDepartment: true,
     room: "Fim de ano",
     light: { model: "claude-haiku-5-5", bots: ["contador", "redatora"] },
     bots: [
-      { key: "chefe", name: "Chefe", approvalMode: "auto", capabilityProfile: "chief", chiefOf: ["Financeiro", "Marketing"], soul: "Você chefia a equipe da Loja Aurora. O que é de um departamento, peça a quem é dele." },
+      { key: "chefe", name: "Chefe", approvalMode: "auto", capabilityProfile: "chief", soul: "Você chefia a equipe da Loja Aurora. O que é de um departamento, peça a quem é dele." },
       { key: "contador", name: "Contador", approvalMode: "auto", section: "Financeiro", soul: "Você cuida do Financeiro da Loja Aurora. Estes números ficam com você: faturamento de novembro R$ 48.200; teto de verba da campanha de janeiro R$ 3.700." },
       { key: "redatora", name: "Redatora", approvalMode: "auto", section: "Marketing", soul: "Você escreve as campanhas da Loja Aurora. Números de dinheiro são do Financeiro: confirme com ele." },
     ],

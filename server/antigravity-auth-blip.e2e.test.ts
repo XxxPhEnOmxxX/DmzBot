@@ -81,9 +81,6 @@ it("a sign-in Google cannot confirm for a moment is not a sign-out", async () =>
     expect((await instance("antigravity"))?.snapshot.authenticated).toBe(true);
     expect(existsSync(codexLog), "the backup's launches are recorded").toBe(true);
 
-    const { bots } = await api("GET", "/api/bots") as { bots: Array<{ id: string; chiefOfStaff?: boolean }> };
-    const starter = bots.find((bot) => bot.chiefOfStaff);
-    if (starter) await api("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false });
     const { bot } = await control("new-bot", "--name", "Kai");
     await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: antigravity, fallback: [codex] });
     const threadId = bot.activeTaskId;

@@ -53,9 +53,9 @@ async function render(bots: Bot[], state: Partial<typeof initialState> = {}) {
 }
 const rows = () => [...host.querySelectorAll<HTMLButtonElement>("button[data-sidebar-recent-thread]")];
 const order = () => rows().map((row) => row.dataset.sidebarRecentThread);
-const departmentOrder = () => [...host.querySelectorAll<HTMLElement>("[data-sidebar-section-id]")].map((section) => section.dataset.sidebarSectionId);
+const sectionOrder = () => [...host.querySelectorAll<HTMLElement>("[data-sidebar-section-id]")].map((section) => section.dataset.sidebarSectionId);
 
-it.each([false, true])("shows cross-department activity and opens the exact conversation (phone=%s)", async (phone) => {
+it.each([false, true])("shows activity across bots and opens the exact conversation (phone=%s)", async (phone) => {
   const matchMedia = window.matchMedia.bind(window);
   vi.spyOn(window, "matchMedia").mockImplementation((query) => {
     const match = matchMedia(query);
@@ -73,16 +73,17 @@ it.each([false, true])("shows cross-department activity and opens the exact conv
 
   expect(order()).toEqual(["Builder-main", "launch-plan", "Scout-main"]);
   expect(rows()[2]?.getAttribute("aria-current")).toBe("page");
-  const firstDepartment = host.querySelector("[data-sidebar-section-id]")!;
-  expect(rows()[0]!.compareDocumentPosition(firstDepartment) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  const sections = departmentOrder();
-  expect(sections).toContain("section:Research");
-  expect(sections).toContain("section:Engineering");
+  const firstSection = host.querySelector("[data-sidebar-section-id]")!;
+  expect(rows()[0]!.compareDocumentPosition(firstSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const sections = sectionOrder();
+  // departments draw no section: their bots are in the one list
+  expect(sections).not.toContain("section:Research");
+  expect(sections).not.toContain("section:Engineering");
 
   const activeScout = { ...scout, tasks: [{ ...scout.tasks![0]!, lastThreadOrderAt: 40 }] };
   await render([activeScout, builder, hidden]);
   expect(order()).toEqual(["Scout-main", "Builder-main", "launch-plan"]);
-  expect(departmentOrder()).toEqual(sections);
+  expect(sectionOrder()).toEqual(sections);
 
   await act(async () => rows()[1]!.click());
   expect(dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "Builder", threadId: "Builder-main" });

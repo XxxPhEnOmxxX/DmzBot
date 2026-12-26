@@ -66,7 +66,7 @@ Presets reach a server from an organization's library or from an older preset
 file, which `/api/teams/import` still reads: the preview shows the preset bots and any skills the file only offers, and
 adding it puts the presets in the review's **Starting role** list and changes nothing else. A file with skills but no
 bots or presets has nothing to add and is refused with a sentence. Adding the same file twice offers its presets once.
-Bots and departments are shared as templates ([team-sharing.md](team-sharing.md)).
+Bots, departments and groups are shared as templates ([team-sharing.md](team-sharing.md)).
 
 ## Where presets are kept
 

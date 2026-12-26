@@ -28,6 +28,7 @@ export interface MandateSurfaceDeps {
   store: Pick<Store, "messagesFor" | "appendMessage" | "patchMessage" | "groupByThread">;
   privateTo(threadId: string): string | null;
   nameOf(key: string): string | null | undefined;
+  botName?(botId: string): string | undefined;
   visible(auth: RequestAuth): VisibleSet;
   routines(): readonly Parameters<typeof routineVisible>[0][];
   webhooks(): readonly Parameters<typeof webhookVisible>[0][];
@@ -86,6 +87,7 @@ export function createMandateSurface(deps: MandateSurfaceDeps) {
   const tool = createMandateTool({
     mandates: deps.mandates, item, ownLineOf: deps.turns.ownLineOf, askersOf: deps.turns.askersOf, privateTo: deps.privateTo,
     inRoom: (threadId) => Boolean(deps.store.groupByThread(threadId)), readOutside: deps.readOutside, language: conversationLanguage, personOf, store: deps.store,
+    nameOf: (botId) => deps.botName?.(botId),
   });
   const pending = createPendingTool({
     mandates: deps.mandates, item, sees, unattended: (turn) => deps.mandates.unattended(turn) !== null, ownLineOf: deps.turns.ownLineOf, askersOf: deps.turns.askersOf,

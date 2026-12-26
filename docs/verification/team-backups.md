@@ -65,20 +65,20 @@ malformed reference graphs, permission injection and rollback on failure.
 The scripted fixture does not by itself prove the native file picker or
 download UI; verify those separately in a renderer connected to a fixture.
 
-### Template sidebar UI
+### Template import UI
 
 ```sh
 DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/team-template-ui.e2e.test.ts --silent=false
 ```
 
 This owns a disposable `control-dmz ui` app. It sends a fixture conversation,
-creates two existing sections, imports a catalog template, then imports the
+puts a bot in an existing group, imports a catalog template, then imports the
 same template through the file input. It checks the preview copy, distinct
-new sections, and preservation of existing bots and their conversation.
+new groups, and preservation of existing bots and their conversation.
 The catalog download is simulated; the renderer, import API and persistence
 are real. The file-input change handler is exercised, not the OS file picker.
 The output includes the fixture log path and a sidebar screenshot saved at
-`.dmz-scratch/verify-evidence/template-import-sections.png`.
+`.dmz-scratch/verify-evidence/template-import-groups.png`.
 
 ## Explicit skills in setup packages
 

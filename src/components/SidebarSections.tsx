@@ -1,11 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from "react";
-import type { DepartmentOrder } from "./bot-sections";
+import { useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from "react";
 import { FOLDER_DRAG_TYPE } from "@/lib/folder-order";
 import { folderSections, inFolderOrder, type FolderOrder } from "@/lib/my-folders";
 import { holdOnScreen } from "@/lib/hold-on-screen";
 import { t } from "@/lib/i18n";
 import {
-  departmentsIn,
   mergeSectionOrder,
   moveSection,
   orderedSidebarSections,
@@ -16,7 +14,6 @@ import {
   TOOLS_SECTION_ID,
   simpleOrderedSections,
   userSectionId,
-  withDepartmentOrder,
   type SectionDropPlace,
 } from "@/lib/sidebar-layout";
 import {
@@ -33,17 +30,14 @@ import {
 const SECTION_DRAG_TYPE = "application/x-dmzbot-sidebar-section";
 
 /** The sidebar's sections on this device: which are collapsed, their saved order, and dragging or Alt+Up/Down a
- * heading to reorder them. Simple and Advanced each keep their own order, so a move in one leaves the other as it was.
- * With `departments`, the departments among them follow the workspace's order, the same on every device, and a move
- * saves it there; the built-in sections keep this device's places. */
-export function useSidebarSections({ simple, rail, density, query, label, sidebarRef, departments = null, folders = null }: {
+ * heading to reorder them. Simple and Advanced each keep their own order, so a move in one leaves the other as it was. */
+export function useSidebarSections({ simple, rail, density, query, label, sidebarRef, folders = null }: {
   simple: boolean;
   rail: boolean;
   density: SidebarDensity;
   query: string;
   label: (id: string) => string;
   sidebarRef: RefObject<HTMLElement | null>;
-  departments?: DepartmentOrder | null;
   /** This person's folders among them: their order is theirs, the same on their every device. */
   folders?: FolderOrder | null;
 }) {
@@ -62,17 +56,7 @@ export function useSidebarSections({ simple, rail, density, query, label, sideba
     headingHeld.current = null;
     restore?.();
   });
-  const shared = (ids: string[]) => inFolderOrder(departments ? withDepartmentOrder(ids, departments.order) : ids, folders?.order ?? []);
-
-  // Once per start: the order this device shows (Simple's in Simple or the rail) is offered to the workspace, which
-  // takes it only while nobody has set one, so the first device to update keeps its departments where they were.
-  const offered = useRef(false);
-  useEffect(() => {
-    if (!departments || offered.current || departments.order.length < 2) return;
-    offered.current = true;
-    const advanced = orderedSidebarSections(departments.order.map(userSectionId), savedOrder);
-    departments.offer(departmentsIn(ownOrder ? simpleOrderedSections(advanced, simpleOrder) : advanced));
-  }, [departments, savedOrder, simpleOrder, ownOrder]);
+  const shared = (ids: string[]) => inFolderOrder(ids, folders?.order ?? []);
 
   const focusHeader = (name: string) => requestAnimationFrame(() => {
     const header = [...(sidebarRef.current?.querySelectorAll<HTMLElement>("[data-section]") ?? [])].find((element) => element.dataset.section === name);
@@ -103,7 +87,7 @@ export function useSidebarSections({ simple, rail, density, query, label, sideba
       setCollapsedIds(next);
       saveCollapsedSections(next);
     },
-    /** A department's new name keeps its place and its collapsed state. */
+    /** A folder's new name keeps its place and its collapsed state. */
     renamed: (from: string, to: string) => {
       const replace = (ids: string[]) => [...new Set(ids.map((id) => (id === userSectionId(from) ? userSectionId(to) : id)))];
       setCollapsedIds((current) => { const next = replace(current); saveCollapsedSections(next); return next; });
@@ -122,7 +106,6 @@ export function useSidebarSections({ simple, rail, density, query, label, sideba
           (ownOrder ? setSimpleOrder : setSavedOrder)(merged);
           (ownOrder ? saveSimpleSectionOrder : saveSectionOrder)(merged);
         }
-        if (interactive && departments) void departments.save(departmentsIn(next).filter((name) => departments.order.includes(name)));
         if (interactive) folders?.save(folderSections(next));
         const position = next.indexOf(id);
         if (position >= 0) setAnnouncement(t("sidebar.section.moved", { name: label(id), position: position + 1, count: next.length }));

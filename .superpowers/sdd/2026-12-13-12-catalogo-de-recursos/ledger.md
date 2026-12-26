@@ -19,7 +19,7 @@
 | F8a Grupo, servidor | entregue | #478 | 2026-12-25 |
 | F8b Grupo, agente | entregue | #480 | 2026-12-25 |
 | F8c Grupo, tela | entregue | #489 | 2026-12-25 |
-| Fechamento (provas que faltavam, mover um grupo inteiro, relatório) | entregue | | |
+| Fechamento (provas que faltavam, mover um grupo inteiro, relatório) | entregue | #497, #510 | 2026-12-25 |
 
 As datas são as do commit de junção na `main`.
 

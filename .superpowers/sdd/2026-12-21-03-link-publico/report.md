@@ -28,3 +28,9 @@ Servidor isolado com motor falso, Midnight e Daylight, 1440 e 390 px: a tela do 
 - **Modelo real:** tudo foi provado com o motor falso. Nenhum pedido em linguagem natural a um modelo de verdade.
 - **Caddy real com WAF:** não rodado.
 - **Teclado na tela:** os controles são nativos e o foco segue o diálogo existente; ninguém percorreu a tela do mandato só pelo teclado.
+
+## Validação no ambiente funcional (2026-12-26, `main` `546e948864`)
+
+Feita pela sessão Chefe (por subagente), só por HTTP, sem navegador, com o motor Claude por assinatura.
+
+Passos 1 a 6 do roteiro: passaram (1 e 2 só pela API). O foco em Cancelar e a ausência de botões não foram conferidos na tela. A pendência do log do WAF continua.

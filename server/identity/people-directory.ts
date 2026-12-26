@@ -22,6 +22,7 @@ export function createPeopleDirectory(db: DatabaseSync) {
       return { key: personKeyOf(id), id, name: String(row.name).trim() || nameFromEmail(email), chosen: String(row.name).trim(), email, profileId: row.profileId as string | null, state: row.state as PersonState };
     });
   const activeRows = () => rows().filter((person) => person.state === "active");
+  const ownerKey = (): string | undefined => activeRows().find((person) => person.profileId === "owner")?.key;
   const heldBy = (person: { profileId: string | null } | undefined): ReadonlySet<Permission> | null => {
     const profile = person?.profileId ? getProfile(db, person.profileId) : null;
     return profile && profile.permissions;
@@ -33,6 +34,8 @@ export function createPeopleDirectory(db: DatabaseSync) {
     return found ? { key, id: found.id, name: found.name, email: found.email, state: found.state } : null;
   };
   return {
+    /** The active owner of the server. */
+    ownerKey,
     /** Everyone with an account, in any state: the inbox keeps a deactivated person's, and tells nobody else of it. */
     everyone: (): Array<DirectoryPerson & { state: PersonState }> => rows().map(({ key, id, name, email, state }) => ({ key, id, name, email, state })),
     active: (): DirectoryPerson[] => activeRows().map(({ key, id, name, email }) => ({ key, id, name, email })),

@@ -975,6 +975,8 @@ describe("Antigravity driver over shared ACP", () => {
     expect(turnSpawn?.[2].box).toMatchObject({ rw: [tokenDirectory], ro: [join(tokenDirectory, "dmz-skills")] });
     expect(dumpState.argv).toEqual(process.platform === "linux" ? ["--uid="] : []);
     expect(dumpState.env.GEMINI_HOME).toBe(antigravityProfileDirectory(instanceId));
+    // A turn's profile is an engine's own folder: a bot's box never shows the server's records under providers/.
+    expect(dumpState.env.GEMINI_HOME!.startsWith(join(DATA_DIR, "engine-accounts", "antigravity") + sep)).toBe(true);
     expect(dumpState.env.GEMINI_API_KEY).toBeUndefined();
     expect(dumpState.env.GOOGLE_API_KEY).toBeUndefined();
     expect(dumpState.env.AGY_ACP_DEFAULT_MODEL).toBeUndefined();

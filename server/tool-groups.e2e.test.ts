@@ -84,7 +84,6 @@ it("lists a bot none of the groups its person turned off, from its next conversa
     expect(noRoutines.launch.systemPrompt).toContain("Turned off for you: Routines and waits.");
 
     // The three profiles of the spec, as their lists: the first request teaches nothing that is off.
-    await api(`/api/bots/${busy.id}`, { chiefOfStaff: true }, "PATCH");
     for (const [bot, toolsOff] of [
       [quiet, ["automations", "skill-authoring", "setup", "credentials", "images", "voice", "pages", "data"]],
       [quiet, ["automations", "skill-authoring", "setup", "credentials", "images", "voice"]],

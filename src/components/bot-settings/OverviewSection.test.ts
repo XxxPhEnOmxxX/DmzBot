@@ -55,13 +55,13 @@ describe("OverviewSection", () => {
     expect(markup).not.toContain(">Identity</span>");
   });
 
-  it("says in its own words that a bot can reach every bot, and whose departments a Chief is in charge of", () => {
+  it("says in its own words that a bot can reach every bot, and that a bot coordinates its group", () => {
     const markup = render(createElement(OverviewSection, {
-      overview: { ...sentences, reaches: ["Can talk to all 7 other bots, in any department.", "Also in charge of these departments: Dev, Sales."] },
+      overview: { ...sentences, reaches: ["Can talk to all 7 other bots.", "Coordinates its group."] },
       prompt: null, onOpen: vi.fn(),
     }));
-    expect(markup).toContain("Can talk to all 7 other bots, in any department.");
-    expect(markup).toContain("Also in charge of these departments: Dev, Sales.");
+    expect(markup).toContain("Can talk to all 7 other bots.");
+    expect(markup).toContain("Coordinates its group.");
   });
 
   it("shows Loading… before the overview arrives", () => {
@@ -123,15 +123,15 @@ describe("OverviewSection", () => {
 describe("the overview's reach and limits in the person's language", () => {
   it("words the bots it can talk to, contact and Ask mode, each count by its own plural", async () => {
     const { setLocale } = await import("@/lib/i18n");
-    const overview = { ...sentences, reaches: ["Can talk to 1 other bot in its department.", "Can talk to 3 other bots in its allowed departments."],
+    const overview = { ...sentences, reaches: ["Can talk to the other bot.", "Can talk to all 3 other bots."],
       wont: ["Cannot initiate contact with other bots.", "Command approvals use Ask mode; saved permissions and provider rules still apply."] };
     const html = () => render(createElement(OverviewSection, { overview, prompt: null, onOpen: vi.fn() }));
-    expect(html()).toContain("Can talk to 1 other bot in its department.");
+    expect(html()).toContain("Can talk to the other bot.");
     setLocale("pt-br");
     try {
       const shown = html();
-      expect(shown).toContain("Pode falar com 1 outro bot da equipe.");
-      expect(shown).toContain("Pode falar com 3 outros bots nas equipes permitidas.");
+      expect(shown).toContain("Pode falar com o outro bot.");
+      expect(shown).toContain("Pode falar com todos os outros 3 bots.");
       expect(shown).toContain("Não pode iniciar contato com outros bots.");
       expect(shown).toContain("A aprovação de comandos está no modo “Pedir”. As permissões salvas e as regras do provedor continuam valendo.");
     } finally {
@@ -139,13 +139,13 @@ describe("the overview's reach and limits in the person's language", () => {
     }
   });
 
-  it("words an older server's overview, with no doesRoutines or managedSections, as it words a newer one's", async () => {
+  it("words an older server's overview, with no doesRoutines, as it words a newer one's", async () => {
     const { setLocale } = await import("@/lib/i18n");
     const older: BotOverview = { ...sentences, does: ["Paused: Nightly Backup."],
-      reaches: ["Can talk to 1 other bot in its section.", "Can talk to 2 other bots in its allowed teams.", "Coordinates its section as Chief of Staff.", "May also coordinate these teams: General, Research."] };
-    const newer: BotOverview = { ...sentences, does: ["Paused: Nightly Backup."], managedSections: ["", "Research"],
+      reaches: ["Can talk to the other bot.", "Can talk to all 2 other bots."] };
+    const newer: BotOverview = { ...sentences, does: ["Paused: Nightly Backup."],
       doesRoutines: [{ name: "Nightly Backup", paused: true, schedule: { type: "daily", time: "09:00", weekdays: [1] } }],
-      reaches: ["Can talk to 1 other bot in its department.", "Can talk to 2 other bots in its allowed departments.", "Coordinates its department as Chief of Staff.", "May also coordinate these departments: General, Research."] };
+      reaches: ["Can talk to the other bot.", "Can talk to all 2 other bots."] };
     const html = (overview: BotOverview) => render(createElement(OverviewSection, { overview, prompt: null, onOpen: vi.fn() }));
     for (const overview of [older, newer]) {
       const shown = html(overview);
@@ -154,13 +154,10 @@ describe("the overview's reach and limits in the person's language", () => {
     setLocale("pt-br");
     try {
       for (const shown of [html(older), html(newer)]) {
-        expect(shown).toContain("Pode falar com 1 outro bot da equipe.");
-        expect(shown).toContain("Pode falar com 2 outros bots nas equipes permitidas.");
-        expect(shown).toContain("Coordena a equipe como Chefe de gabinete.");
+        expect(shown).toContain("Pode falar com o outro bot.");
+        expect(shown).toContain("Pode falar com todos os outros 2 bots.");
       }
-      expect(html(older)).toContain("Também pode coordenar estas equipes: General, Research.");
       expect(html(older)).toContain("Paused: Nightly Backup.");
-      expect(html(newer)).toContain("Também pode coordenar estas equipes: Geral, Research.");
       expect(html(newer)).toContain("Pausada: Nightly Backup.");
     } finally {
       setLocale("en");

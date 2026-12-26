@@ -88,8 +88,15 @@ export function roomRespondersForComposer<T extends { id: string; name: string; 
   return roomRouteForComposer(text, members, group, picked).responders;
 }
 
+/** The coordinator nearest over all these bots that is one of them, the same one the server picks. */
+export function commonLead<T extends { id: string; leadIds?: string[] }>(members: readonly T[]): T | undefined {
+  const [first, ...others] = members.map((member) => member.leadIds ?? []);
+  const lead = first?.find((id) => others.every((line) => line.includes(id)));
+  return members.find((member) => member.id === lead);
+}
+
 export function goalCoordinatorForComposer<
-  T extends { id: string; name: string; hidden?: boolean; chiefOfStaff?: boolean },
+  T extends { id: string; name: string; hidden?: boolean; leadIds?: string[] },
 >(
   text: string,
   members: T[],
@@ -111,5 +118,5 @@ export function goalCoordinatorForComposer<
     const configured = available.find((member) => member.id === lead);
     if (configured) return configured;
   }
-  return available.find((member) => member.chiefOfStaff) ?? available[0] ?? null;
+  return commonLead(available) ?? available[0] ?? null;
 }

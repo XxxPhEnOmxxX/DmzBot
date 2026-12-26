@@ -34,7 +34,7 @@ function setup(options: { github?: GithubConnection; fetchTemplate?: () => Promi
   const dataDir = scratch(), botFolder = scratch();
   const publisher = createCommunityPublisher({ access: () => null, selfHosted: true });
   const host = createShareHost({
-    dataDir, bots: () => [helper], groups: () => [], routines: () => [], brief: () => undefined,
+    dataDir, bots: () => [helper], groups: () => [], routines: () => [],
     collectTeamSkills: () => ({ ok: true, skipped: [], skillsByBot: new Map([["bot-1", [{ name: "report", description: "Weekly report.", instructions: SKILL, enabled: true }]]]) }),
     skillFiles: () => [{ path: "scripts/report.py", content: SCRIPT }], picture: () => undefined, botFolder: (id) => join(botFolder, id), publisher, patch: () => {},
   });

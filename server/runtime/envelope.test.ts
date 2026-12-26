@@ -32,7 +32,7 @@ describe("composeEnvelope: assignment with person lineage", () => {
   });
 
   it("states the level, where it came from, and that nothing it allows needs confirmation", () => {
-    expect(envelope).toContain("Your level for this is Auto, passed down from the Chief: nothing it allows needs confirmation.");
+    expect(envelope).toContain("Your level for this is Auto, passed down from your lead: nothing it allows needs confirmation.");
     expect(composeEnvelope(assignment({ level: "edits", levelSource: "own" }), names))
       .toContain("Your level for this is Edits: nothing it allows needs confirmation.");
     expect(composeEnvelope(assignment({ level: "full", levelSource: "engine_cap" }), names))
@@ -444,7 +444,7 @@ describe("composeEnvelope at Full access: nothing a bot can settle waits on the 
 
   it("says to work it out the cheapest way first, take the default and say so, hand a real choice to the requester, and ask the person only what only they can do", () => {
     const envelope = composeEnvelope(full, { ...names, askTool: "mcp__ogb__ask_user" });
-    expect(envelope).toContain("Your level for this is Full access, passed down from the Chief: nothing it allows needs confirmation. At this level do not stop to ask Marina: "
+    expect(envelope).toContain("Your level for this is Full access, passed down from your lead: nothing it allows needs confirmation. At this level do not stop to ask Marina: "
       + "use what you know, a connected app, the web, a signed-in browser, then the computer; take the sensible default for any choice left, carry on, and say in one plain line what you chose. "
       + "If you truly cannot, end with `NEEDS INPUT:`, the question and `Default:` your pick, and @Chief decides. "
       + "Ask Marina only what only they can do (sign in, pay, a secret, their own account), after the rest: request_sign_in, request_credential or `NEEDS INPUT:`.");

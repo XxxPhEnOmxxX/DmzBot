@@ -34,16 +34,16 @@ const LEVELS: Record<string, Record<string, "view" | "chat" | "edit">> = {
   [keyOf(boss)]: { a: "edit", b: "edit", c: "edit" }, [keyOf(maker)]: { a: "edit", b: "edit" }, [keyOf(reader)]: { a: "chat", b: "chat" }, [keyOf(stranger)]: {},
 };
 
-async function world({ slots = { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } } as Record<string, { bots: string[] }>, author = maker, off = [] as string[], trusts = undefined as RequestAuth | undefined, departments = new Map<string, string>() } = {}) {
+async function world({ slots = { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } } as Record<string, { bots: string[] }>, author = maker, off = [] as string[], trusts = undefined as RequestAuth | undefined } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-routes-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   const bots: Record<string, { name: string }> = { a: { name: "Ana" }, b: { name: "Bia" }, c: { name: "Caio" } };
   const lent = fakeChannelHost(Object.keys(bots));
   const host = createEventChannelHost({
-    ...lent.deps, departments: () => departments, dataDir: dir, ingress: () => ({ available: true, baseUrl: "https://bots.example.com" }),
+    ...lent.deps, dataDir: dir, ingress: () => ({ available: true, baseUrl: "https://bots.example.com" }),
     visible: (auth) => { const levels = LEVELS[keyOf(auth)]!; return { level: (id) => levels[id] ?? "none", thread: () => true }; },
     people: { permissionsOf: (who) => new Set<Permission>(["webhooks.create", ...(trusts && keyOf(trusts) === who ? ["bots.trust" as const] : [])]) }, level: (who, id) => LEVELS[who]?.[id] ?? "none",
-    bot: (id) => (bots[id] ? { ...bots[id], ready: !off.includes(id), owner: null, open: false } : null), team: () => null,
+    bot: (id) => (bots[id] ? { ...bots[id], ready: !off.includes(id), owner: null, open: false } : null),
   });
   cleanup.push(() => host.close());
   const { channels } = host, { id } = channels.create({ flow, slots, log: true, by: keyOf(author) });
@@ -136,7 +136,6 @@ describe("who sees and changes a channel", () => {
       const [hidden, gone] = [await as(maker)(method, path, { ...more, edits: [into("c")] }), await as(maker)(method, path, { ...more, edits: [into("ghost")] })];
       expect(hidden, path).toEqual(gone);
       expect(hidden.status, path).toBe(403);
-      expect((await as(maker)(method, path, { ...more, edits: [{ slot: "north-team", to: { team: "sales" } }] })).status, path).toBe(403);
     }
   });
 
@@ -541,12 +540,10 @@ describe("a channel in use that someone else changes", () => {
   });
 });
 
-it("neither the address nor what was collected is for whoever only sees the channel, and departments are for who manages bots", async () => {
-  const { as, id, channels } = await world({ departments: new Map([["Sales", "d1"]]) });
+it("neither the address nor what was collected is for whoever only sees the channel", async () => {
+  const { as, id, channels } = await world();
   channels.newSecret(id, "secret");
   expect([(await as(reader)("GET", `/${id}/address`)).status, (await as(reader)("DELETE", `/${id}/samples`)).status]).toEqual([403, 403]);
-  const offered = await Promise.all([boss, maker, reader].map(async (who) => (await as(who)("GET")).body.departments));
-  expect(offered).toEqual([[{ key: "d1", name: "Sales" }], [], []]);
 });
 
 describe("what a channel ignored", () => {

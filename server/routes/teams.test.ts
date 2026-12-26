@@ -58,7 +58,7 @@ it("adds a team from the shelf to a new group with only what was confirmed, and 
   expect(plain.body).toMatchObject({ group: "Sales desk", brief: false, briefLeftOut: true });
   const agreed = await add({ brief: team.brief, leader: team.leader });
   expect(agreed.body).toMatchObject({ group: "Sales desk", brief: true });
-  expect(asked).toEqual([{ loose: true }, { loose: true }]);
+  expect(asked, "the shelf is told nothing about groups: the group is made after").toEqual([undefined, undefined]);
   expect(took).toEqual([
     { name: "Sales desk", ids: ["b-scout", "b-lead"], agreed: {} },
     { name: "Sales desk", ids: ["b-scout", "b-lead"], agreed: { context: team.brief, coordinator: "b-lead" } },

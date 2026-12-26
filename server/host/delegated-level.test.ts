@@ -7,9 +7,9 @@ import { createDelegatedLevel, type DelegatedLevelDeps, type Hop } from "./deleg
 
 // Clive (a Chief) handed work to Ada, and Ada's turn hands work on: the chain is the hand-off nodes' parents.
 function world(levels: Record<string, ApprovalMode>, nodes: Record<string, Hop>,
-  saved: Record<string, ApprovalMode> = {}, bridges = new Set<string>(), held = new Set<string>(), units: Record<string, string> = {}) {
+  saved: Record<string, ApprovalMode> = {}, held = new Set<string>(), units: Record<string, string> = {}) {
   const bots: Record<string, Partial<BotRecord>> = {
-    clive: { id: "clive", name: "Clive", chiefOfStaff: true }, ada: { id: "ada", name: "Ada" }, bea: { id: "bea", name: "Bea" }, ola: { id: "ola", name: "Ola" },
+    clive: { id: "clive", name: "Clive", defaultBot: {} }, ada: { id: "ada", name: "Ada" }, bea: { id: "bea", name: "Bea" }, ola: { id: "ola", name: "Ola" },
   };
   for (const [id, unitId] of Object.entries(units)) bots[id] = { id, name: id, ...bots[id], unitId };
   const patched: Array<{ botId: string; threadId: string; approvalMode?: ApprovalMode }> = [];
@@ -25,7 +25,7 @@ function world(levels: Record<string, ApprovalMode>, nodes: Record<string, Hop>,
   const sourceLevel = vi.fn(level);
   const delegated = createDelegatedLevel({
     store, node: id => nodes[id], sourceLevel, turnLevel: (bot, _peer, threadId) => level(bot.id, threadId),
-    driverKind: () => "claudeAgent", bridged: (from, target) => bridges.has(`${from.id}>${target.id}`), held: (botId) => held.has(botId),
+    driverKind: () => "claudeAgent", held: (botId) => held.has(botId),
   });
   return { ...delegated, patched, lines, sourceLevel, bot: (id: string) => bots[id] as BotRecord };
 }
@@ -75,8 +75,8 @@ describe("a Chief's level, every hop down", () => {
       { botId: "bea", threadId: "bea-work", approvalMode: "auto", autoApprove: false, alwaysAllow: [] },
     ]);
     expect(w.lines).toEqual([
-      "Approve for me — handed on by Clive, a Chief of Staff on Approve for me",
-      "Approve for me — handed on by Ada, from Clive, a Chief of Staff on Approve for me",
+      "Approve for me — handed on by Clive, which works on Approve for me",
+      "Approve for me — handed on by Ada, from Clive, which works on Approve for me",
     ]);
   });
 
@@ -87,31 +87,10 @@ describe("a Chief's level, every hop down", () => {
       w.apply(w.bot("clive"), "clive-chat", "root", w.bot("ada"), "ada-new", true);
       return { patched: w.patched.map((patch) => patch.approvalMode), lines: w.lines };
     };
-    const said = ["Approve for me — handed on by Clive, a Chief of Staff on Approve for me"];
+    const said = ["Approve for me — handed on by Clive, which works on Approve for me"];
     expect(opened("auto")).toEqual({ patched: ["auto"], lines: said });
     expect(opened("edits")).toEqual({ patched: ["auto"], lines: said });
     expect(opened("full")).toEqual({ patched: [], lines: [] });
-  });
-
-  it("hands no level across the department bridge, at any hop between the Chief and the teammate", () => {
-    const levels: Record<string, ApprovalMode> = { "clive:clive-chat": "full", "clive:room": "full" };
-    const direct = world(levels, chain, {}, new Set(["clive>ada"]));
-    direct.apply(direct.bot("clive"), "clive-chat", "root", direct.bot("ada"), "ada-work");
-    direct.apply(direct.bot("clive"), "clive-chat", "root", direct.bot("ada"), "ada-new", true);
-    expect(direct.patched).toEqual([]);
-    expect(direct.lines).toEqual([]);
-    expect(direct.levelOf({ botId: "ada", threadId: "ada-work" }, chain.root)).toEqual({ level: "ask", driverKind: "claudeAgent" });
-
-    const below = world(levels, chain, {}, new Set(["clive>ada"]));
-    below.apply(below.bot("ada"), "ada-work", "to-ada", below.bot("bea"), "bea-work");
-    expect(below.patched).toEqual([]);
-    expect(below.roomTurn(below.bot("bea"), "room", chain["room-ada"])).toBe("ask");
-
-    const last = world(levels, chain, {}, new Set(["ada>bea"]));
-    last.apply(last.bot("ada"), "ada-work", "to-ada", last.bot("bea"), "bea-work");
-    expect(last.patched).toEqual([]);
-    expect(last.roomTurn(last.bot("bea"), "room", chain["room-ada"])).toBe("ask");
-    expect(last.roomTurn(last.bot("ada"), "room", chain["room-root"]), "a hop on the same side still carries it").toBe("full");
   });
 
   it("runs a room turn at the level its hand-off's chain brings down", () => {
@@ -131,7 +110,7 @@ describe("a Chief's level, every hop down", () => {
 
 describe("the floor of a person without bots.trust, in a room", () => {
   it("is not passed by the level a Chief hands down", () => {
-    const w = world({ "clive:room": "full", ada: "full" }, chain, {}, new Set(), new Set(["ada"]));
+    const w = world({ "clive:room": "full", ada: "full" }, chain, {}, new Set(["ada"]));
     expect(w.roomTurn(w.bot("ada"), "room", chain["room-root"])).toBe("ask");
     expect(w.levelOf({ botId: "ada", threadId: "room", groupId: "g" }, chain["room-root"]).level).toBe("ask");
   });
@@ -146,7 +125,7 @@ describe("a group coordinator's level (ADR 0033)", () => {
   afterAll(() => configureUnitAccess(null));
 
   const withGroups = () => {
-    const w = world({ "lead:lead-chat": "auto" }, { start: { botId: "lead", threadId: "lead-chat" }, via: { botId: "other", threadId: "other-work", parentId: "start" } }, {}, new Set(), new Set(),
+    const w = world({ "lead:lead-chat": "auto" }, { start: { botId: "lead", threadId: "lead-chat" }, via: { botId: "other", threadId: "other-work", parentId: "start" } }, {}, new Set(),
       { lead: "sales", clerk: "sales", scout: "field", other: "ops" });
     return w;
   };
@@ -166,7 +145,7 @@ describe("a group coordinator's level (ADR 0033)", () => {
   });
 
   it("never stands in front of a Chief higher up the chain", () => {
-    const w = world({ "clive:clive-chat": "full", "lead:lead-work": "ask" }, { root: { botId: "clive", threadId: "clive-chat" }, mid: { botId: "lead", threadId: "lead-work", parentId: "root" } }, {}, new Set(), new Set(), { lead: "sales", clerk: "sales" });
+    const w = world({ "clive:clive-chat": "full", "lead:lead-work": "ask" }, { root: { botId: "clive", threadId: "clive-chat" }, mid: { botId: "lead", threadId: "lead-work", parentId: "root" } }, {}, new Set(), { lead: "sales", clerk: "sales" });
     w.apply(w.bot("lead"), "lead-work", "mid", w.bot("clerk"), "clerk-work");
     expect(w.patched.map((one) => [one.botId, one.approvalMode])).toEqual([["clerk", "full"]]);
   });

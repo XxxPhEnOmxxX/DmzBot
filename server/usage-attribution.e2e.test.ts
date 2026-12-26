@@ -127,23 +127,19 @@ posixOnly("usage attribution e2e", () => {
     expect(row).not.toHaveProperty("costSource");
   });
 
-  it("books each turn to the department its bot was in then, and moving the bot later keeps what was spent there", async () => {
+  it("books nothing to a department: a bot outside any group is under no group", async () => {
     const bot = await newBot("acpHappy", "grok-4.7");
     expect((await api("PATCH", `/api/bots/${bot.id}`, { section: "Finance" })).status).toBe(200);
     expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "for finance" })).status).toBe(202);
-    await waitFor(() => ledger(bot.id).length === 1, "the Finance turn to be booked");
+    await waitFor(() => ledger(bot.id).length === 1, "the turn to be booked");
     await waitFor(async () => (await getBot(bot.id)).busy === false, "the bot to go idle");
-    expect(ledger(bot.id)[0]).toMatchObject({ section: "Finance" });
-    expect((await api("PATCH", `/api/bots/${bot.id}`, { section: "Operations" })).status).toBe(200);
-    expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "for operations" })).status).toBe(202);
-    await waitFor(() => ledger(bot.id).length === 2, "the Operations turn to be booked");
-    await waitFor(async () => (await getBot(bot.id)).busy === false, "the bot to go idle");
-    const byDepartment = (await api("GET", "/api/usage?groupBy=department")).body.groups as Array<{ key: string; turns: number }>;
-    expect(byDepartment.find((group) => group.key === "department:Finance")).toMatchObject({ turns: 1 });
-    expect(byDepartment.find((group) => group.key === "department:Operations")).toMatchObject({ turns: 1 });
+    expect(ledger(bot.id)[0]).not.toHaveProperty("section");
+    const byGroup = (await api("GET", "/api/usage?groupBy=group")).body.groups as Array<{ key: string; label: string }>;
+    expect(byGroup.map((group) => [group.key, group.label])).toEqual([["unit:", ""]]);
+    expect((await api("GET", "/api/usage?groupBy=department")).status).toBe(400);
     const csv = await (await fixtureFetch(`${fixture.info.url}/api/usage.csv`, {}, fixture.auth!)).text();
-    expect(csv.split("\n")[0]).toMatch(/,thread,department,person$/);
-    expect(csv).toContain(",Finance,");
+    expect(csv.split("\n")[0]).toMatch(/,thread,group,person$/);
+    expect(csv).not.toContain(",Finance,");
   }, 40_000);
 
   it("a queued message leaves the running turn with its starter, and its own turn is booked to its sender", async () => {

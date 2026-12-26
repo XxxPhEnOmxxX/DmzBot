@@ -97,9 +97,12 @@ describe("a routine with a room goal", () => {
     expect((await call("create-room", {})).status, "the turn is over").toBe(401);
   }, 120_000);
 
-  it("adds an MCP server on the terms the same author's routine on the bot has: at once at Full access, else after a card", async () => {
+  it("adds an MCP server on the terms the same author's routine on the bot has: at once with the mandate, at Full access and at Ask, with no card; without it, refused", async () => {
     const author = server.cookieFor(["routines.create", "connectors.manage", "bots.trust"]); // bots.trust gives the mandate
     for (const approvalMode of ["full", "ask"]) {
+      const bare = await place(owner, { approvalMode }), without = await turn(`NONE-${approvalMode}`, routineOf(author, bare, `NONE-${approvalMode}`, {}, []));
+      const refused = await without("mcp-servers", { action: "add", name: `none-${approvalMode}`, url: "http://127.0.0.1:9/mcp" });
+      expect(refused.status, JSON.stringify(refused.said)).toBe(409);
       const said: string[] = [];
       for (const target of ["bot", "room"]) {
         const at = await place(owner, { approvalMode }), marker = `MCP-${approvalMode}-${target}`, name = marker.toLowerCase();
@@ -109,19 +112,12 @@ describe("a routine with a room goal", () => {
         // The other bots it names are the ones these tests made so far.
         said.push(JSON.stringify(added.said).replaceAll(name, "NAME").replace(/other bots too: .*?\. /, "other bots too. "));
         if (target !== "room") continue;
-        // Each run works in a conversation of its own in the room.
-        const threadId = call.threadId!;
-        const { messages } = await send(owner, "GET", `/api/threads/${threadId}/messages`);
-        const cards = (messages as Json[]).filter((line) => line.card?.requestId && !line.card.answered);
-        expect(cards.length, JSON.stringify(cards)).toBe(approvalMode === "ask" ? 1 : 0);
-        if (!cards.length) continue;
-        // Who answers is as it was: the bot's owner, never the author for being the author.
-        const answer = (cookie: string) => server.answer("POST", `/api/threads/${threadId}/respond`, cookie, {}, { requestId: cards[0]!.card.requestId, behavior: "allow" });
-        expect((await answer(author)).status).toBe(403);
-        expect((await answer(owner)).status).toBeLessThan(300);
+        // Each run works in a conversation of its own in the room. The mandate allowed it, so no card (Q879).
+        const { messages } = await send(owner, "GET", `/api/threads/${call.threadId}/messages`);
+        expect((messages as Json[]).filter((line) => line.card?.requestId), `${marker}`).toEqual([]);
       }
       expect(said[1], approvalMode).toBe(said[0]);
-      expect(said[0]!.includes("switched off"), said[0]).toBe(approvalMode === "ask");
+      expect(said[0], approvalMode).not.toContain("switched off");
     }
   }, 240_000);
 });

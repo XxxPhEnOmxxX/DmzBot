@@ -80,6 +80,9 @@ export function forgetBrokeredMcp(): void { remembered.clear(); }
 
 /** The turn's custom servers with every URL server's headers moved to the broker; unchanged when the broker is off.
  * `appFor`: the connected app a sign-in refusal points to instead, for a server sent no credentials (broker-mcp-refusal.ts). */
+/** Whether turns reach URL servers through the broker: what brokerRemoteMcp mounts by. */
+export const brokersTurns = (): boolean => botBox.broker() !== null;
+
 export function brokerRemoteMcp(
   custom: Record<string, McpServerSpec>,
   turn: BrokerTurn,

@@ -16,7 +16,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 let child: ChildProcess | undefined;
 let home: string, base: string, cli: string, logPath: string;
 const evidence: unknown[] = [];
-function tokenPath(id: string) { return join(home, "providers", "antigravity", createHash("sha256").update(id).digest("hex"), "antigravity-acp", "acp_token.json"); }
+function tokenPath(id: string) { return join(home, "engine-accounts", "antigravity", createHash("sha256").update(id).digest("hex"), "antigravity-acp", "acp_token.json"); }
 /** As the owner, unless the call brings its own session (a bearer or a cookie), or the server has no owner yet. */
 function request(url: string, init: RequestInit, headers: Record<string, string>) {
   return headers.authorization || !owner ? fetch(url, init) : fixtureFetch(url, init, owner.auth);

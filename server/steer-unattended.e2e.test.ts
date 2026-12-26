@@ -51,20 +51,20 @@ async function connectBroker(): Promise<Socket> {
   });
 }
 
-function ask(conn: Socket, id: string, command: string): { answered: () => boolean } {
-  let answered = false;
+function ask(conn: Socket, id: string, command: string): { answered: () => boolean; behavior: () => string | undefined } {
+  let answered = false, behavior: string | undefined;
   conn.on("data", (chunk: Buffer) => {
     for (const line of chunk.toString().split("\n")) {
       if (!line) continue;
       try {
         const msg = JSON.parse(line);
-        if (msg.t === "answer" && msg.id === id) answered = true;
+        if (msg.t === "answer" && msg.id === id) { answered = true; behavior = msg.behavior; }
       } catch {
       }
     }
   });
   conn.write(JSON.stringify({ t: "ask", id, kind: "permission", tool: "Bash", input: { command } }) + "\n");
-  return { answered: () => answered };
+  return { answered: () => answered, behavior: () => behavior };
 }
 
 posixOnly("a steered message does not lift the unattended mark on its own", () => {
@@ -159,13 +159,10 @@ posixOnly("a steered message does not lift the unattended mark on its own", () =
 
       // An ordinary command on purpose: the destructive guard would card `rm -rf` whatever the mark said.
       const second = ask(conn, "ask-after-steer", "ls -la ./dist");
-      await expect.poll(
-        async () => (await threadMessages(runThreadId)).some((m) => m.kind === "options" && m.card?.requestId === "ask-after-steer"),
-        { timeout: 20_000 },
-      ).toBe(true);
-      const card = (await threadMessages(runThreadId)).find((m) => m.card?.requestId === "ask-after-steer");
-      expect(card?.card?.answered, "the steered turn auto-approved — the self-POST lifted the unattended mark").toBeUndefined();
-      expect(second.answered()).toBe(false);
+      // Still unattended, so what needs a person's yes is refused without a card (2026-12-14-28), never approved.
+      await expect.poll(() => second.answered(), { timeout: 20_000 }).toBe(true);
+      expect(second.behavior(), "the steered turn auto-approved — the self-POST lifted the unattended mark").toBe("deny");
+      expect((await threadMessages(runThreadId)).some((m) => m.card?.requestId === "ask-after-steer")).toBe(false);
     } finally {
       conn.destroy();
       writeFileSync(finishGate, "finish");

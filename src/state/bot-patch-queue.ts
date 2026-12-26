@@ -43,7 +43,6 @@ export type BotUpdatePatch = Partial<
     | "welcomed"
     | "section"
     | "pinnedMessageId"
-    | "chiefOfStaff"
     | "composio"
     | "browser"
     | "browserProfile"

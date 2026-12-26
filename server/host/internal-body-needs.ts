@@ -28,7 +28,6 @@ export interface BodyNeedsDeps {
   mcpServers(): Record<string, unknown> | undefined;
   /** The person a conversation is theirs alone; null for a room's and for the bot's common one. */
   conversationOwner(threadId: string): string | null;
-  section(botId: string): string | undefined;
   /** Whether an automation began this turn (turn-actor.ts). */
   automationTurn?(turn: BodyTurn): boolean;
   /** The person asking their own bot in their own conversation (server-turn.ts), else null. */
@@ -121,18 +120,14 @@ export function createBodyNeeds(deps: BodyNeedsDeps) {
     "share": (body) => [SHARE.get(body.action) ?? "bots.manage"],
     "profile-requests": editing,
     "model-requests": editing,
-    "team-setup-requests": (body, turn) => {
+    "team-setup-requests": (body) => {
       // A plan about groups asks no permission of its own: the structure answers who may (internal-org.ts).
       if (isOrgPlan(body.plan)) return [];
       const plan = readTeamSetupPlan(body.plan);
       if (!plan) return ["bots.create"];
-      return [...(plan.newTeams.length ? ["bots.manage" as const] : []), ...plan.operations.flatMap((operation): BodyNeed[] => {
-        if (operation.action === "update") return [{ edits: operation.botId }, ...beyondEditing(operation.fields, operation.botId)];
-        // A new bot joins the department of the bot that makes it unless told otherwise.
-        const { section, ...fields } = operation.fields;
-        const elsewhere = section !== undefined && section !== (deps.section(turn.botId)?.trim() ?? "");
-        return ["bots.create", ...beyondEditing(elsewhere ? operation.fields : fields)];
-      })];
+      return plan.operations.flatMap((operation): BodyNeed[] => operation.action === "update"
+        ? [{ edits: operation.botId }, ...beyondEditing(operation.fields, operation.botId)]
+        : ["bots.create", ...beyondEditing(operation.fields)]);
     },
     // `prefer` goes into the About me of the person whose own words began the work, wherever it is said.
     "memory": (body, turn) => (body.action === "prefer" ? [] : notes(turn)),

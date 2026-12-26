@@ -116,11 +116,13 @@ it("runs a second engine of the same bot in the selected project folder while th
   await ok(api, "POST", `/api/bots/${created.id}/interrupt`, { threadId: taskB });
 }, 60_000);
 
-it("runs a webhook's unattended task at the bot's own level, still carding what the provider asks, while a sibling runs with the person", async () => {
+it("runs a webhook's unattended task at the bot's own level, answering with a no what would card, while a sibling runs with the person", async () => {
   const { api, models, task, create, session: s } = await start();
   const created = await create("Unattended fixture");
   await ok(api, "PATCH", `/api/bots/${created.id}`, { approvalMode: "auto" });
   const hook = await ok(api, "POST", "/api/webhooks", { name: "Fixture event", prompt: "UNATTENDED_ONLY", botId: created.id, runOn: "computer" });
+  // Without a mandate the engine is started at its asking level: this one leaves commands to the bot's own.
+  await ok(api, "PUT", `/api/automations/${hook.webhook.id}/mandate`, { classes: [], native: "free", outside: "refuse" });
   const delivered = await fetch(hook.credential.url, {
     method: "POST", body: "{}", headers: { "content-type": "application/json", authorization: `Bearer ${hook.credential.secret}` },
   });
@@ -142,17 +144,13 @@ it("runs a webhook's unattended task at the bot's own level, still carding what 
   expect(mode(attendedLaunch)).toBe("auto");
 
   const answers = await ask(s, sockets, models[0]!, "unattended-permission");
-  let card: any;
-  await expect.poll(async () => {
-    card = (await ok(api, "GET", `/api/threads/${unattended}/messages?limit=100`)).messages
-      .find((message: any) => message.card?.requestId === "unattended-permission");
-    return Boolean(card);
-  }, { timeout: 20_000 }).toBe(true);
-  expect(card.card.heldCode).toBe("approval.held.native");
-  expect(answers).toEqual([]);
+  await expect.poll(() => answers.length, { timeout: 20_000 }).toBe(1);
+  // No card waits where nobody is watching (2026-12-14-28): what needs a person's yes is answered with a no.
+  expect(answers).toEqual([expect.objectContaining({ behavior: "deny", message: expect.stringContaining("nobody is watching this run") })]);
+  const said = (await ok(api, "GET", `/api/threads/${unattended}/messages?limit=100`)).messages;
+  expect(said.filter((message: any) => message.card?.requestId)).toEqual([]);
   expect((await task(created.id, attended))?.activity).toBe("working");
   await ok(api, "POST", `/api/bots/${created.id}/interrupt`, { threadId: attended });
-  await expect.poll(async () => (await task(created.id, unattended))?.activity, { timeout: 10_000 }).toBe("waiting-on-you");
   await ok(api, "POST", `/api/bots/${created.id}/interrupt`, { threadId: unattended });
   release(s, models[0]!);
   release(s, models[1]!);

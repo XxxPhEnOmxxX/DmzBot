@@ -257,7 +257,7 @@ posixOnly("authorization decisions are logged", () => {
   );
 
   it(
-    "a webhook turn's card is logged as unattended, in the bot's own mode",
+    "a webhook turn's request with no mandate is refused without a card, and logged",
     async () => {
       const bot = await makePermissionBot({ name: "Nightshift", autoApprove: true });
 
@@ -278,14 +278,13 @@ posixOnly("authorization decisions are logged", () => {
 
       const threadId = await waitForRunThread(runId);
       expect(threadId, "the webhook never started a task").toBeTruthy();
-      const card = await waitForThreadCard(threadId!);
-      expect(card, "the webhook turn never asked").not.toBeNull();
-
-      const row = await waitForDecision((r) => r.threadId === threadId && r.decision === "card-shown");
-      expect(row, "the card never reached the decision log").not.toBeNull();
-      expect(row!.source).toBe("native-approval");
+      // Nobody is watching and no mandate was given (2026-12-14-28): the request is answered at once, with no card.
+      const row = await waitForDecision((r) => r.threadId === threadId && r.decision === "auto-denied");
+      expect(row, "the refusal never reached the decision log").not.toBeNull();
+      expect(row!.source).toBe("routine");
       expect(row!.unattended).toBe(true);
       expect(row!.botId).toBe(bot.id);
+      expect(await waitForThreadCard(threadId!, 1_000)).toBeFalsy();
     },
     90_000,
   );

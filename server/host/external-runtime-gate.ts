@@ -45,6 +45,7 @@ export function createExternalRuntimeGate(deps: ExternalRuntimeGateDeps) {
         : undefined;
     },
     runId: agents.runId,
+    agentOnThread: agents.onThread,
     /** The responsible behind this handed-on work, when an agent from outside began it. */
     ofWork(workId: string): { id: string; person: string; beyond: string[] } | undefined {
       const node = deps.work(workId), root = node && deps.work(node.rootId);

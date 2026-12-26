@@ -8,3 +8,8 @@
 - `grants` deixou de receber a ponta de quem pede: só a regra da ponta de fora a usava.
 - `server/no-other-instance.e2e.test.ts` entrou em `RENDERER_TESTS_ELSEWHERE` (`scripts/ci-scope.mjs`), pedido pela guarda.
 - Ficam: API do bot, runtime externo, o `CHECK` de `identity.db` que aceita `external` (tirar seria migração) e os arquivos de cadastro no disco, sem leitura.
+
+## Na `main`
+
+- Retirada: #457.
+- Correção: a recusa de ligação diz que outra instalação não se liga (2026-12-26, #666).

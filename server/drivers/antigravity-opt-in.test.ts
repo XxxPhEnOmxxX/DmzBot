@@ -50,7 +50,7 @@ function computer(options: { pinned?: boolean; cli?: boolean; cliSignIn?: boolea
     writeFileSync(join(root, "active.json"), JSON.stringify({ releaseId: CLI_ID }));
   }
   if (options.cliSignIn) {
-    const profile = join(baseDir, "providers", "antigravity", "a".repeat(64), "antigravity-acp");
+    const profile = join(baseDir, "engine-accounts", "antigravity", "a".repeat(64), "antigravity-acp");
     mkdirSync(profile, { recursive: true });
     writeFileSync(join(profile, "antigravity-oauth-token"), "{}");
     writeFileSync(join(profile, "acp_token.json"), "{}");

@@ -100,7 +100,8 @@ describe("bot draft dialog", () => {
     expect(dialog.html).toContain(">Model<");
     const identity = output(dialog.nodes.find(named("DraftSection"))!);
     expect(identity.some(named("StartingRole"))).toBe(allowed);
-    expect(identity.some(node => node.type === Select)).toBe(allowed);
+    // No department picker for anyone: a new bot's place is its group, chosen above the sections.
+    expect(identity.some(node => node.type === Select)).toBe(false);
     fixture.access = true;
     const access = output(render().nodes.find(named("DraftSection"))!).find(named("AccessSection"))!;
     expect(output(access).some(named("ToolSelectionCard"))).toBe(allowed);

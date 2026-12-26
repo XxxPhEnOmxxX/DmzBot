@@ -22,9 +22,9 @@ const CHART_TITLES: Record<InsightMetric, Record<UsageInsights["unit"], LocaleKe
   cost: { day: "insights.dailyCost", hour: "insights.hourlyCost" },
   tokens: { day: "insights.dailyTokens", hour: "insights.hourlyTokens" },
 };
-type Board = "models" | "bots" | "people" | "engines" | "routines" | "departments" | "time";
+type Board = "models" | "bots" | "people" | "engines" | "routines" | "groups" | "time";
 /** Names a bot, person, routine or department entry the way the rest of Usage does, in the viewer's language. */
-export type GroupLabel = (groupBy: "bot" | "user" | "routine" | "department", entry: Pick<InsightEntry, "key" | "label">) => string;
+export type GroupLabel = (groupBy: "bot" | "user" | "routine" | "group", entry: Pick<InsightEntry, "key" | "label">) => string;
 
 const ink = (share: number) => `color-mix(in oklab, var(--color-ink) ${share}%, var(--color-menu))`;
 const TYPE_COLORS = { input: ink(62), cached: ink(30), output: ink(100) } as const;
@@ -608,7 +608,7 @@ const BOARD_KEYS: Record<Board, LocaleKey> = {
   people: "usage.history.byUser",
   engines: "usage.history.byEngine",
   routines: "usage.history.byRoutine",
-  departments: "usage.history.byDepartment",
+  groups: "usage.history.byGroup",
   time: "usage.history.byDay",
 };
 
@@ -618,7 +618,7 @@ function entryColor(board: Board, entry: InsightEntry): string {
   return "var(--color-accent)";
 }
 
-const GROUP_OF: Partial<Record<Board, Parameters<GroupLabel>[0]>> = { bots: "bot", people: "user", routines: "routine", departments: "department" };
+const GROUP_OF: Partial<Record<Board, Parameters<GroupLabel>[0]>> = { bots: "bot", people: "user", routines: "routine", groups: "group" };
 
 function entryLabel(board: Board, entry: InsightEntry, instances: Parameters<typeof modelName>[1], groupLabel: GroupLabel): string {
   if (board === "models") return modelName(entry.label, instances, entry.driverKind);

@@ -14,6 +14,7 @@ import { botApiCurl } from "../shared/bot-api.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { BOT_API_REFUSAL } from "./bot-api-fence.ts";
 import { INCIDENTS_THREAD_TITLE } from "./incidents.ts";
+import { coordinate } from "./testing/coordinate.ts";
 
 let fixture: VerificationServer | undefined;
 let socket: Socket | undefined;
@@ -232,25 +233,23 @@ it("tells the model nothing about the person or their work, works in no folder o
   expect(JSON.stringify(next.prompt)).not.toContain("api-call-marker");
 }, hostTimeout(120_000));
 
-it("a failed call reports to no Chief, whose turn has tools, while a person's own failed turn still does", async () => {
+it("a failed call reports to no coordinator, whose turn has tools, while a person's own failed turn still does", async () => {
   fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "api-error", FAKE_CLAUDE_API_ERROR: "This request is not valid" }, undefined, undefined, undefined, undefined, []);
   const api = appApi();
-  // Server mode reports a failure only to the Chief of the person who asked, and the starter Chief is nobody's.
-  const owners = (await api("POST", "/api/bots", { name: "Owner chief" })).bot;
-  await api("PATCH", `/api/bots/${owners.id}`, { chiefOfStaff: true });
+  const lead = (await api("POST", "/api/bots", { name: "Ops lead" })).bot;
   const bot = (await api("POST", "/api/bots", { name: "Worker" })).bot;
+  await coordinate(api, lead.id, [bot.id]);
   const on = await api("POST", `/api/bots/${bot.id}/bot-api`, { enabled: true });
   const bots = async () => (await api("GET", "/api/bots")).bots as any[];
-  // Server mode has a Chief per person, beside the starter, which is nobody's: look in every one of them.
-  expect((await bots()).some((one) => one.chiefOfStaff), "the fixture has a Chief").toBe(true);
-  const reports = async () => (await bots()).filter((one) => one.chiefOfStaff).flatMap((one) => one.tasks).filter((task: any) => task.title === INCIDENTS_THREAD_TITLE);
+  // Every bot is looked in, not only the coordinator: no other one may hear of the call either.
+  const reports = async () => (await bots()).flatMap((one) => one.tasks).filter((task: any) => task.title === INCIDENTS_THREAD_TITLE);
 
   const failed = await call(on.url, on.key, { message: "caller-words-marker", wait: 20 });
   expect(failed.status).toBe(502);
   await new Promise((resolve) => setTimeout(resolve, 1_500));
   expect(await reports()).toEqual([]);
 
-  // The control: the same failure from a person reaches the Chief, so the silence above means something.
+  // The control: the same failure from a person reaches the coordinator, so the silence above means something.
   await api("POST", `/api/bots/${bot.id}/messages`, { threadId: await personsThread(api, bot.id), text: "persons-own-words" });
   await expect.poll(async () => (await reports()).length, { timeout: hostTimeout(45_000) }).toBeGreaterThan(0);
   const lines = (await api("GET", `/api/threads/${(await reports())[0].threadId}/messages`)).messages;

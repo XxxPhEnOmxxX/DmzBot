@@ -5,7 +5,7 @@ import { useStoreSelector } from "@/state/store-select";
 import { t } from "@/lib/i18n";
 import { BotAvatar } from "./Avatar";
 
-const HINT = { apart: "chat.handoffRefusedHint", department: "chat.handoffRefusedHintDepartment", rules: "chat.handoffRefusedHintRules" } as const;
+const HINT = { apart: "chat.handoffRefusedHint", rules: "chat.handoffRefusedHintRules" } as const;
 
 export function RefusedHandoffChip({ message }: { message: Message }) {
   const refused = message.handoffRefused;

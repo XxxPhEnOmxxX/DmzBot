@@ -90,7 +90,7 @@ describe("the bot menu in server mode", () => {
 describe("the people in the sidebar, in server mode", () => {
   it("are faces with initials, the viewer's own opening the inbox of the bot their key owns", () => {
     setTeamPeople(people({ admin: true }));
-    const inbox = bot({ chiefOfStaff: true, reportsTo: BIA_KEY, tasks: [{ threadId: "in", title: "Inbox", createdAt: 0, inbox: true, openAsks: 2 }] as Bot["tasks"] });
+    const inbox = bot({ defaultBot: { person: BIA_KEY }, reportsTo: BIA_KEY, tasks: [{ threadId: "in", title: "Inbox", createdAt: 0, inbox: true, openAsks: 2 }] as Bot["tasks"] });
     const markup = render(createElement(SidebarPeople, { compact: false }), { bots: [inbox], config: {} as AppState["config"] });
     expect(markup).toContain('data-avatar="initials"');
     expect(markup).not.toContain("<img");

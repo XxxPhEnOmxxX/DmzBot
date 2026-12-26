@@ -10,9 +10,9 @@ This replaces the two delegation systems, the six wake lanes, the dozen clocks a
 
 | Field | Meaning |
 |---|---|
-| `rootId`, `parentId`, `depth` | A tree. The root is the requesting conversation's own node (a person's message to a Chief, a routine run, an external call, a room member's turn: every turn is a root, PR 4 and PR 5). |
+| `rootId`, `parentId`, `depth` | A tree. The root is the requesting conversation's own node (a person's message to a bot, a routine run, an external call, a room member's turn: every turn is a root, PR 4 and PR 5). |
 | `origin` | Where the work started: `person` (with the person's request harness-quoted), `routine`, or `outside` (webhook, relay, guest, peer, api). Written once at the root, copied down, never changed. |
-| `requester` | Who asked: a person, a bot turn (bot + thread), a routine run, an external runtime. `chief: true` when it is a Chief of Staff conversation. |
+| `requester` | Who asked: a person, a bot turn (bot + thread), a routine run, an external runtime. `chief: true` when it is a conversation whose level may flow down (DmzBot's, or a coordinator's). |
 | `assignee` | Which bot, in which thread (a work thread, the standing thread, a room thread: `room_thread` is a member's own turn in a room, or work handed into one). |
 | `mode` | `work`, `consult` (answer, act on nothing), `notify` (one-way). |
 | `reply` | `resume` (wake the requester), `poll` (inbox only), `none`. |
@@ -52,7 +52,7 @@ queued ──admit──> running ──turn ends──> completed | failed | ca
 
 `level = max(own, inherited)` in the order `ask < edits < auto < full`. `custom` never travels.
 
-`inherited` is the Chief conversation's level only when the origin is `person` or `routine` **and** the requester is a Chief, or a Chief is an ancestor in the same root. Outside lineage inherits nothing: a thread a hand-off opens keeps the level it was opened at (the sending conversation's own, `server/host/spawn-level.ts`, never raised from outside lineage), and no level lands on it (`server/host/delegated-level.ts` asks `handsNoLevel`). Outside lineage is a guest's work, and on a Cloud someone besides its owner uses, the work an outside event starts (its run, and the origin its hand-offs carry, so this holds after the run ends and after a restart). On a Cloud only its owner uses, and on a desktop, an outside event's work hands its level on as the owner's own would.
+`inherited` is the lead conversation's level (DmzBot's, or a coordinator's over every bot the work passed) only when the origin is `person` or `routine` **and** the requester is such a lead, or one is an ancestor in the same root. Outside lineage inherits nothing: a thread a hand-off opens keeps the level it was opened at (the sending conversation's own, `server/host/spawn-level.ts`, never raised from outside lineage), and no level lands on it (`server/host/delegated-level.ts` asks `handsNoLevel`). Outside lineage is a guest's work, and on a Cloud someone besides its owner uses, the work an outside event starts (its run, and the origin its hand-offs carry, so this holds after the run ends and after a restart). On a Cloud only its owner uses, and on a desktop, an outside event's work hands its level on as the owner's own would.
 
 The inherited level is capped by what the assignee's engine really does (`shared/approval-mode.ts`): `full` passes on every engine (`supportsApprovalMode(kind, "full")` is always true, Full being the default level); `auto` only if `hasNativeAutoReview(kind)`, otherwise `edits` if supported, otherwise `own`. `levelSource` says which rule won. The permission mode a turn runs with must equal the level on its record (invariant I6).
 
@@ -123,7 +123,7 @@ Every turn that may hand work on, whatever started it, gets the same tools:
 - `assignment_status(id?)`: read-only; one assignment's status, outcome and result, or everything this conversation still waits on. External runtimes long-poll it; it never blocks a bot.
 - `usage_limits` reads each AI account's percent used, reset time and when that was checked, read-only: no credential, address or account id, an `unknown` status for no data and `unsupported` for an AI that reports no limits. A turn sees only accounts its audience may read, and a guest-driven turn is refused.
 - `start_thread` (on yourself) takes an optional `model_selection` (ids from the read-only `list_models`) and `report_back`: with it the thread is an assignment of the bot's own, and its result resumes the opener like a teammate's.
-- `list_bots`, `list_threads`, `close_thread`, `post_to_room`, `list_rooms`, the Chief tools and `retry_thread` are unchanged.
+- `list_bots`, `list_threads`, `close_thread`, `post_to_room`, `list_rooms`, the lead bot's tools and `retry_thread` are unchanged.
 
 Every turn of one conversation is listed the same tools, byte for byte, so the provider's cached prompt carries over from turn to turn; what a turn may not do it is told when it calls the tool. Only what is fixed for the conversation shapes the list: `select_computer` in a direct chat whose bot may pick where it works (`DMZ_COMPUTER_SELECTION`: Works on is not Off and no team computer is its own), refused with the reason on any turn but a person's own message; no `show_widget`, `show_html` or wait tools in a room (`DMZ_ROOM`), since a room refuses the first two and holds no wait; `wait_until`, `list_waits` and `cancel_wait` in every direct chat, with or without a wait (with none, the last two say there is nothing to list or cancel); the skill tools wherever skill authoring is on, refused in a room to every turn but the first answer to a person's message and, once each, the bots that answer @mentions.
 

@@ -110,6 +110,9 @@ describe("groups on the server", () => {
     const card = (await messages(owner, turn.threadId)).find((message) => message.card?.orgRequest)!.card!;
     expect((await server.answer("POST", `/api/threads/${turn.threadId}/respond`, owner, {}, { requestId: card.requestId, behavior: "allow" })).status).toBe(200);
     expect(await seen()).toBe(true);
+    const activity = async () => ((await server.answer("GET", "/api/admin-activity?what=all&limit=100", owner)).body.entries as { action: string; target?: { id?: string }; before?: { unitId?: string | null }; after?: { unitId?: string | null } }[])
+      .filter((row) => row.action === "unit.update" && row.target?.id === bot).map((row) => [row.before?.unitId, row.after?.unitId]);
+    await vi.waitFor(async () => expect(await activity()).toEqual([[null, south]]));
     // Its overview names the group (F9: what it said of a department).
     const shown = await server.answer("GET", `/api/bots/${bot}/overview`, owner);
     expect(shown.status, JSON.stringify(shown.body).slice(0, 300)).toBe(200);
@@ -123,6 +126,8 @@ describe("groups on the server", () => {
     const removed = await propose(second, dmzBot, { op: "move_bot", bot, group: "none" });
     expect(removed, JSON.stringify(removed.body)).toMatchObject({ status: 201, body: { state: "applied" } });
     expect(await seen()).toBe(false);
+    // Newest first, and one row per change: a plan that is only checked leaves none.
+    await vi.waitFor(async () => expect(await activity()).toEqual([[south, null], [null, south]]));
     await settle(second);
   }, 120_000);
 
@@ -265,6 +270,8 @@ describe("groups on the server", () => {
     };
     expect((await server.answer("PUT", "/api/org/reach", owner, {}, { reach: "coordinators" })).status).toBe(200);
     const east = await made("East"), west = await made("West");
+    const [maya] = seedIdentity({ dataDir: dirname(server.dumpPath), people: [{ profile: "member", email: "maya@example.test", name: "Maya Chen" }] });
+    expect((await server.answer("PUT", `/api/org/units/${east.unit}/people/${maya!.person.id}`, owner, {}, { role: "responsible" })).status).toBe(200);
     for (const one of [east, west]) expect((await server.answer("PUT", `/api/org/units/${one.unit}/coordinator`, owner, {}, { botId: one.bot })).status).toBe(200);
     const promptOf = () => (JSON.parse(readFileSync(dump, "utf8")) as { systemPrompt: string }).systemPrompt;
     const listOf = async (botId: string) => {
@@ -280,10 +287,13 @@ describe("groups on the server", () => {
     expect(Buffer.byteLength(line!, "utf8")).toBeLessThan(64);
     expect(line).not.toContain("West");
     expect(inside.peers.find((peer) => peer.id === west.bot)).toMatchObject({ group: "West", coordinator: true });
+    // The people of the bot's own group reach its prompt by the name they chose; one who chose none is left out.
+    expect(inside.prompt).toContain("People in your group (East): Maya Chen (Lead).");
 
     const loose = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Loose", visibility: "everyone" })).body.bot as { id: string }).id;
     const outside = await listOf(loose);
     expect(outside.prompt).not.toContain("other group");
+    expect(outside.prompt).not.toContain("People in your group");
     expect(outside.peers.length).toBeGreaterThan(0);
     expect(outside.peers.filter((peer) => peer.group !== undefined)).toEqual([]);
   }, 180_000);

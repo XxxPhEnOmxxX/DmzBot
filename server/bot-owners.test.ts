@@ -51,14 +51,4 @@ describe("forgetMember", () => {
       ["listed", { everyone: "none", people: { "@acme.test": "chat" } }],
     ]);
   });
-
-  it("uncrowns a Chief that would be a second one in its department once nobody owns it", () => {
-    const store = storeOf([
-      { id: "dept-chief", section: "Sales", chiefOfStaff: true },
-      { id: "bobs-chief", section: "Sales", chiefOfStaff: true, reportsTo: BOB },
-    ]);
-    forgetMember(store, BOB, () => {});
-    expect(store.bot("bobs-chief")).toMatchObject({ chiefOfStaff: false, reportsTo: undefined });
-    expect(store.bot("dept-chief")?.chiefOfStaff).toBe(true);
-  });
 });

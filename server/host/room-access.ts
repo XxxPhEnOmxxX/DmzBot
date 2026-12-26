@@ -1,5 +1,5 @@
 import type { HandoffView, RoomAddress } from "../coordinator.ts";
-import { departmentWallRefusal, peerAllowed, reachRefusal, teamRuleRefusal } from "../peer-roster.ts";
+import { unitWallRefusal, peerAllowed, reachRefusal } from "../peer-roster.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
 import type { PersonalReach } from "./personal-reach.ts";
 
@@ -38,17 +38,14 @@ const NOT_A_MEMBER = "The addressed agent isn't a member of this room; work sent
 const LEFT_THE_ROOM = "The addressed agent is no longer a member of this room, so its room job stopped; work sent to it again goes to it directly, in a thread of its own";
 
 export function createRoomAccess({ store, privateTo = () => null, askersOf = () => [], reads = () => false, personalReach }: RoomAccessDeps) {
-  // Security: the department rule limits a bot's own hand-offs, except to a fellow member of a room people put them both in.
-  // The team's own rules from its admin portal hold in a room too.
+  // Security: the rule between groups limits a bot's own hand-offs, except to a fellow member of a room people put them both in.
   function reachProblem(from: BotRecord, bot: BotRecord, parent: Pick<HandoffView, "threadId">, node: Pick<HandoffView, "threadId"> & Partial<Pick<HandoffView, "id" | "origin" | "groupId">>): string | undefined {
-    const ruled = teamRuleRefusal(from, bot);
-    if (ruled) return ruled;
     const together = node.groupId ? store.group(node.groupId)?.memberIds.includes(from.id) === true : false;
     const personal = personalReach?.();
     const viaLink = personal?.linkProblem?.(from, bot, parent.threadId, node);
     if (viaLink !== undefined) return viaLink ?? undefined;
     if (peerAllowed(from, bot)) {
-      const walled = together ? null : departmentWallRefusal(from, bot);
+      const walled = together ? null : unitWallRefusal(from, bot);
       return walled && !personal?.byLink?.(from, bot, parent.threadId) ? walled : undefined;
     }
     if (personal?.carries(from, bot, parent.threadId, node)) return undefined;

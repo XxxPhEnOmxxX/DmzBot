@@ -3,7 +3,7 @@
 // name. While they are written the card takes no pick, and they change only in the change that ends that wait, so a
 // letter key always picks a job the person could read. Without anything to go on the fixed answers (initial-greeting.ts)
 // show; when no one can write them, the card keeps what it shows.
-import { unitName } from "./unit-access.ts";
+import { coordinatesGroup, unitName } from "./unit-access.ts";
 import { redactSecretsInText } from "../shared/redact.ts";
 import { appLabel } from "./app-event-catalog.ts";
 import type { AppConfig } from "./config.ts";
@@ -379,7 +379,7 @@ export function suggestionBasis(bot: BotRecord, place: { bots: readonly BotRecor
     ...(placeOf(bot) ? { department: placeOf(bot) } : {}),
     ...(aboutMe ? { aboutMe } : {}),
     otherJobs: place.shared ? [] : place.bots
-      .filter((other) => other.id !== bot.id && !other.hidden && !other.movedTo && !other.defaultBot && !other.chiefOfStaff)
+      .filter((other) => other.id !== bot.id && !other.hidden && !other.movedTo && !other.defaultBot && !coordinatesGroup(other))
       .map((other) => other.title?.trim() || other.description?.split("\n")[0]?.trim() || "").filter(Boolean),
     language, languageCode: place.languageCode, canBrowse: place.canBrowse,
   };

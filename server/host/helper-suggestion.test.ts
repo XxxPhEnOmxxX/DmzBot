@@ -21,7 +21,7 @@ function setup() {
   dirs.push(dir);
   const store = new Store(() => ({ instanceId: "codex", model: "gpt-5.5" }));
   const chief = store.createBot({ name: "Chief" });
-  store.setChiefOfStaff(chief.id);
+  store.patchBot(chief.id, { defaultBot: {} });
   let settled = false;
   let busy = false;
   const make = () => createHelperSuggestion({

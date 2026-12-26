@@ -22,7 +22,7 @@ export function computerForBot(computers: readonly MapComputer[], botId: string)
 
 export function teamComputersFor(sectionKey: string, botIds: readonly string[], computers: readonly MapComputer[]): TeamComputers {
   const ids = new Set(botIds);
-  const team = computers.find((computer) => computer.kind === "team" && computer.section === sectionKey);
+  const team = computers.find((computer) => computer.kind === "team" && computer.general === true && sectionKey === "");
   return {
     own: new Map(computers.filter((computer) => computer.kind === "bot" && ids.has(computer.id)).map((computer) => [computer.id, computer.id])),
     ...(team ? { team: { id: team.id, botIds: team.botIds.filter((id) => ids.has(id)) } } : {}),

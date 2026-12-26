@@ -1,5 +1,5 @@
 import { memo, useState, type ReactNode } from "react";
-import { OutsideSourcesNote } from "@/components/OutsideSourcesNote";
+import { OutsideSourcesNote, saidBySources } from "@/components/OutsideSourcesNote";
 import { useStoreDispatch } from "@/state/store-select";
 import { ChevronDown, Monitor, Send, ShieldCheck, TriangleAlert } from "lucide-react";
 import { type Bot, type Message } from "@/state/store";
@@ -177,7 +177,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   const outbound = pending.message.card ? outboundSummary(pending.message.card) : undefined;
   const heldNote = outbound?.opaque && pending.heldCode === "approval.held.outbound"
     ? t("approval.opaqueCode")
-    : tFromServer(pending.heldCode, pending.held);
+    : saidBySources(pending.message.card) && !outbound ? undefined : tFromServer(pending.heldCode, pending.held);
   const { line, summary, inline, note, detail } = approvalWords(pending, botName ?? asker?.name);
   const detailsId = `approval-details-${pending.requestId}`;
   const hidden = detail && detail !== inline ? detail : "";

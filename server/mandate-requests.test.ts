@@ -6,7 +6,7 @@ import { createMandateRequests } from "./mandate-requests.ts";
 type Asked = { cls: string; tool: string; server?: string };
 
 function door(opts: { person?: boolean; level?: "full" | "ask"; native?: "free" | "refused"; classes?: string[]; fails?: boolean; noServers?: boolean; saved?: Record<string, "read" | "write" | "delete">; automation?: "read" | "delete"; waits?: { settled: Promise<unknown>; again: "allow" | "refuse" }; gone?: () => boolean } = {}) {
-  const asked: Asked[] = [], answered: Array<{ behavior: string; message?: string }> = [], said: string[] = [], interrupted: string[] = [], held: string[] = [];
+  const asked: Asked[] = [], answered: Array<{ behavior: string; message?: string }> = [], said: string[] = [], interrupted: string[] = [], held: string[] = [], decided: unknown[] = [];
   const requests = createMandateRequests({
     mandates: {
       unattended: () => (opts.person ? null : { override: () => opts.automation }),
@@ -32,7 +32,8 @@ function door(opts: { person?: boolean; level?: "full" | "ask"; native?: "free" 
     adapter: () => ({ respondToRequest: async (_thread, _request, decision) => { answered.push(decision); return "allowed-once"; }, interruptTurn: async (thread) => { interrupted.push(thread); } }),
     stale: () => opts.gone?.() ?? false,
     release: () => { held.push("watchdog released"); },
-    decide: () => {},
+    notRun: () => {},
+    decide: (row) => decided.push(row),
   });
   const send = async (tool: string, more: Partial<Record<string, unknown>> = {}) => {
     const event = { type: "request.opened", requestType: "permission", requestId: "r1", threadId: "t1", turnId: "u1", tool, summary: tool, ...more } as unknown as Extract<RuntimeEvent, { type: "request.opened" }>;
@@ -41,10 +42,16 @@ function door(opts: { person?: boolean; level?: "full" | "ask"; native?: "free" 
     return { taken, answer: answered.pop()?.behavior };
   };
   const open = async (tool: string) => requests.answers({ type: "request.opened", requestType: "permission", requestId: "r1", threadId: "t1", turnId: "u1", tool, summary: tool } as never, { id: "b1", name: "Clive", modelSelection: { instanceId: "claude" } }, () => {});
-  return { send, open, held, answered, asked, level: () => requests.engineLevel("b1", "t1", opts.level ?? "full") };
+  return { send, open, held, answered, asked, decided, level: () => requests.engineLevel("b1", "t1", opts.level ?? "full") };
 }
 
 describe("a permission request in a turn nobody watches", () => {
+  it("writes its verdict in the decision log as taken with nobody at the keyboard", async () => {
+    const { send, decided } = door({ classes: [] });
+    await send("Bash");
+    expect(decided).toEqual([expect.objectContaining({ decision: "auto-denied", source: "routine", unattended: true })]);
+  });
+
   it("leaves a person's turn alone", async () => {
     const { send, asked } = door({ person: true });
     expect(await send("Bash")).toEqual({ taken: false, answer: undefined });

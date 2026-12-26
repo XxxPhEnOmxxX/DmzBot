@@ -77,7 +77,7 @@ const personalRows: InboxRow[] = [
 const BASE = { title: "", description: "", notifications: true, unread: false, modelSelection: { instanceId: "claude", model: "claude-opus-5-5" } } as const;
 const bots: Bot[] = [
   { ...BASE, id: "ledger", name: "Ledger", title: "Developer", color: "teal", threadId: "ledger-work", tasks: [{ threadId: "ledger-work", title: "Pricing page: fix", createdAt: ago(600) }], messages: [] },
-  { ...BASE, id: "scout", name: "Scout", title: "Cleo's Chief", color: "orange", chiefOfStaff: team, threadId: "scout-inbox",
+  { ...BASE, id: "scout", name: "Scout", title: "Cleo's Chief", color: "orange", threadId: "scout-inbox",
     tasks: [{ threadId: "scout-inbox", title: "Inbox", createdAt: ago(6000), ...(team ? { inbox: true } : {}) }], messages: [] },
 ] as Bot[];
 

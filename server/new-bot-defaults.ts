@@ -21,7 +21,7 @@ export const botDefaultModelSchema = z.object({
   "choose either a model variant or an effort level");
 
 /** Saved defaults may still carry fields no bot has any more; they read as if absent. */
-const RETIRED_FIELDS = ["approvePeerComms", "peers"] as const;
+const RETIRED_FIELDS = ["approvePeerComms", "peers", "chiefOfStaff", "managedSections"] as const;
 function withoutRetiredFields(value: unknown): unknown {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value;
   const rest = { ...(value as Record<string, unknown>) };
@@ -43,8 +43,6 @@ export const botDefaultsProfileSchema = z.preprocess(withoutRetiredFields, profi
   cwd: z.string().max(4096).nullable().optional(),
   approvalMode: z.enum(["ask", "auto", "full", "custom"]).optional(),
   alwaysAllow: strings(200, 500).optional(),
-  chiefOfStaff: z.boolean().optional(),
-  managedSections: strings(100, 60).optional(),
   composio: z.boolean().optional(),
   browser: z.boolean().optional(),
   browserProfile: z.string().max(100).nullable().optional(),

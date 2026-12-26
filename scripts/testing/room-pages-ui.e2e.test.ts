@@ -18,6 +18,7 @@ import { agentBrowser, sessionEnv, UI_TOOLS_DIR, type UiHandle } from "./control
 import { fixtureApi } from "./preview-fixture.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 import { asOwner, previewOf } from "./ui-owner.ts";
+import { releaseMcpServers } from "../../server/testing/mcp-release.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const FAKE_APP = join(ROOT, "server", "testing", "fake-stdio-app-server.ts");
@@ -102,6 +103,7 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
 
     await api("POST", "/api/mcp/servers", { name: "board", command: process.execPath, args: ["--experimental-strip-types", "--no-warnings", FAKE_APP] });
     await api("PATCH", "/api/mcp/servers/board", { enabled: true });
+    releaseMcpServers(info.dataDir, ["board"]); // the company releases it (ADR 0025)
     expect(await api("POST", "/api/mcp/servers/board/test")).toMatchObject({ ok: true });
     const basil = (await api("POST", "/api/bots", { name: "Basil" })).bot;
     const room = (await api("POST", "/api/groups", {

@@ -14,4 +14,6 @@ Plano: docs/contexts/servidor-e-conversas/plans/2026-12-24-visibilidade-das-auto
 | F4c, webhooks e eventos de app no backup | na `main` | #454 | 2026-12-25 |
 | F5, tela | na `main` | #485 | 2026-12-25 |
 | F6, resultado no acompanhamento | na `main` | #490 | 2026-12-25 |
-| F7, fechamento ([relatório](report.md)) | entregue; em branch, por juntar | | |
+| F7, fechamento ([relatório](report.md)) | na `main` | #496 | 2026-12-25 |
+| Q897, sem "Rodar agora" para quem só vê o resumo | na `main` | #535 | 2026-12-25 |
+| Q917, editar o que só se vê em resumo pede assumir antes | na `main` | #648 | 2026-12-25 |

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { canReach, departmentWallRefusal, reachRefusal, refusalReason, setUnitWall, type RosterMember } from "./peer-roster.ts";
-import { createDepartmentWall } from "./department-wall.ts";
+import { canReach, unitWallRefusal, reachRefusal, refusalReason, setUnitWall, type RosterMember } from "./peer-roster.ts";
 import { createUnitWall, UNIT_REACHES, unitWall, type UnitReach, type UnitWallSource } from "./unit-wall.ts";
 
 // Groups: "north" has "north-night" under it; "south" is beside it.
@@ -100,7 +99,7 @@ describe("reach with the group rule in it", () => {
     setUnitWall(createUnitWall(source("coordinators")));
     expect(canReach(northHand, southHand)).toBe(false);
     expect(reachRefusal(northHand, southHand)).toContain("another group");
-    expect(departmentWallRefusal(northHand, southHand)).toContain("another group");
+    expect(unitWallRefusal(northHand, southHand)).toContain("another group");
     expect(refusalReason(northHand, southHand)).toBe("rules");
   });
 });
@@ -123,11 +122,19 @@ describe("what a grouped bot is told about reach", () => {
   });
 });
 
-describe("the line reaches the prompt", () => {
-  it("rides where the department rule's line goes, after it", () => {
-    setUnitWall(createUnitWall(source("coordinators")));
-    const wall = createDepartmentWall({ bots: () => [], coordination: () => ({}) as never });
-    expect(wall.prompt(northHand as never)).toContain("coordinator");
-    expect(wall.prompt(loose as never)).toBe("");
+describe("what a bot's overview says of its group's reach", () => {
+  const said = (reach: UnitReach, from: RosterMember, coordinators?: Record<string, string>) => createUnitWall(source(reach, coordinators)).overview(from);
+
+  it("says nothing for a bot without a group or while groups are open", () => {
+    expect(said("open", northHand)).toBeUndefined();
+    expect(said("coordinators", loose)).toBeUndefined();
+  });
+
+  it("goes by where the bot stands", () => {
+    expect(said("coordinators", northLead)).toBe("crosses");
+    expect(said("closed", northLead)).toBe("below");
+    expect(said("coordinators", northHand)).toBe("through");
+    expect(said("coordinators", southHand, {})).toBe("only");
+    expect(said("closed", northHand)).toBe("only");
   });
 });

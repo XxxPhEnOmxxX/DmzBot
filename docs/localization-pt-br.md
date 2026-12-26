@@ -243,15 +243,15 @@ the whole catalog in the same change.
 | browser | navegador | |
 | call (voice) | chamada | “tool call” → “chamada de ferramenta”. Not “ligação”. |
 | chat (the screen) | chat | The chat surface: “no chat”, “Abrir o chat”. A single thread is a `conversa`. |
-| Chief of Staff | chefe de gabinete | Role label: “Chefe de gabinete”; “Make Chief of Staff” → “Tornar chefe de gabinete”. |
 | Cloud (DmzBot Cloud) | Cloud | Masculine: “o Cloud”. Generic cloud → `nuvem`. |
 | cloud desktop | desktop na nuvem | Never “computador na nuvem”. |
 | company | empresa | Organization → `organização`. |
+| coordinator | coordenador | The bot that leads a group. |
 | computer | computador | “This computer” (place) → “Este computador”; “this Mac” → “este Mac”. |
 | connect, disconnect | conectar, desconectar | For apps, servers and devices. Signing in to an account is `entrar`. |
 | conversation | conversa | Same word as thread. |
 | delete | excluir | Destroys something. Different from remove. Never `deletar`. |
-| department | equipe | Same word as team. The sidebar's groups of bots: “New department…” → “Nova equipe…”. |
+| department | equipe | Retired with departments (2026-12-13-11); only in the strings not yet removed. |
 | desktop (a bot's desktop) | desktop | Masculine. “Bot desktops” → “Desktops dos bots”. |
 | device | dispositivo | “paired device” → “dispositivo pareado”. |
 | download | baixar (verb), download (noun) | “Baixe o original”; “o download terminou”. |

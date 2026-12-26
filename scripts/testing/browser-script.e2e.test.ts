@@ -19,6 +19,7 @@ import { SCRIPT_TOOL } from "../../server/browser/script-tool.ts";
 import { formScript, pagingScript, scriptFixtures, SINGLE_CALLS } from "../../server/browser/testing/script-pages.ts";
 import { removeTempDir } from "../../server/testing/cleanup.ts";
 import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { isOutsideMark } from "../../shared/outside-mark.ts";
 
 const forced = process.env.DMZ_UI_E2E === "1";
 const enabled = forced || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
@@ -78,7 +79,9 @@ describe("a browser script on agent-browser and its Chrome", () => {
   }, 60_000);
 
   const call = (name: string, args: Record<string, unknown> = {}) => router.agentRpc(session, spec, "tools/call", { name, arguments: args }) as Promise<Answer>;
-  const textOf = (answer: Answer) => answer.content.map((part) => part.text ?? "").join("\n");
+  // What the browser says comes marked as outside data, ahead of it.
+  const said = (answer: Answer) => answer.content.filter((part) => !isOutsideMark(part.text));
+  const textOf = (answer: Answer) => said(answer).map((part) => part.text ?? "").join("\n");
 
   run("lists the script tool with agent-browser's own tools", async () => {
     const listed = await router.agentRpc(session, spec, "tools/list", {}) as { tools: Array<{ name: string; description: string }> };
@@ -100,7 +103,7 @@ describe("a browser script on agent-browser and its Chrome", () => {
     const scriptMs = performance.now() - started;
     const text = textOf(answer);
     expect(answer.isError, text).toBeUndefined();
-    expect(answer.content).toHaveLength(1);
+    expect(said(answer)).toHaveLength(1);
     expect(text.split("\n")[0]).toBe(`Returned: {"who":"Ada / ada@example.com / pro / on","title":"Done"}`);
     expect(text).toMatch(/Steps: 8 ran in \d+ms\./u);
     expect(text).toMatch(/Page now:\nPage at http:\/\/127\.0\.0\.1:\d+\/done\?[^\n]*\n- heading "Welcome" \[level=1, ref=e\d+\]\n- button "Continue" \[ref=e\d+\]/u);

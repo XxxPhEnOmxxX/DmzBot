@@ -71,7 +71,7 @@ export function MentionMenu({ listRef, motion, choices, highlight, onPick, onHig
     >
       {choices.map((choice, i) => {
         const section = sectionOf(choice);
-        const description = choice.person ? "" : mentionRowDescription(choice.bot ? { kind: "bot", title: choice.bot.title.trim() || (choice.bot.chiefOfStaff ? t("chat.chiefOfStaff") : "") }
+        const description = choice.person ? "" : mentionRowDescription(choice.bot ? { kind: "bot", title: choice.bot.title.trim() }
           : choice.app ? { kind: "app" } : choice.team ? { kind: "team", count: choice.team.count }
             : choice.all ? { kind: "all", count: choice.all.count } : { kind: "everyone" });
         return (

@@ -1,23 +1,32 @@
 // Server mode: a person's DmzBot, standing in for a Chief, is not woken when the screen already says what happened and what
 // to do, nor for a turn that had already acted: the person gets the notification alone (2026-12-17-43).
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { WorkOrigin } from "../peer-provenance.ts";
 import { createChiefNotices } from "./chief-notices.ts";
 import { createTeamOwners } from "./team-owners.ts";
+import { configureUnitAccess } from "../unit-access.ts";
 
 const ANA = `p_${"a".repeat(22)}`, BOB = `p_${"b".repeat(22)}`;
 const person = (key: string, id: string) => ({ key, id, name: id, email: `${id}@acme.test` });
 const asked = (who: string): WorkOrigin => ({ kind: "user", request: "Sum the ledger", person: who });
 
-type Bot = { id: string; name: string; threadId: string; tasks: Array<{ threadId: string; title: string }>; chiefOfStaff?: boolean; reportsTo?: string; defaultBot?: { person: string }; modelSelection?: { instanceId: string; model: string } };
+type Bot = { id: string; name: string; threadId: string; tasks: Array<{ threadId: string; title: string }>; unitId?: string; reportsTo?: string; defaultBot?: { person: string }; modelSelection?: { instanceId: string; model: string } };
 type Line = { id: string; at: number; role: string; kind: string; text: string };
+
+const unit = { parentId: null, defaultLevel: "chat" as const, archived: false, name: "g" };
+beforeAll(() => configureUnitAccess({
+  read: () => ({ units: new Map([["team", unit]]), people: new Map(), coordinators: new Map([["team", "boss"]]) }),
+  active: () => new Set(),
+}));
+afterAll(() => configureUnitAccess(null));
 
 function fixture(options: { ownChief?: boolean; local?: boolean; dmzEngine?: string } = {}) {
   const bot = (id: string, extra: Partial<Bot>): Bot => ({ id, name: id, threadId: `${id}-main`, tasks: [{ threadId: `${id}-main`, title: id }], ...extra });
   const bots = [bot("fox", { reportsTo: ANA }), bot("dmz", { defaultBot: { person: ANA } }), bot("bobs-dmz", { defaultBot: { person: BOB } }),
-    ...(options.ownChief ? [bot("boss", { reportsTo: ANA, chiefOfStaff: true })] : [])];
+    ...(options.ownChief ? [bot("boss", { reportsTo: ANA, unitId: "team" })] : [])];
   const fox = bots[0]!;
+  if (options.ownChief) fox.unitId = "team";
   for (const one of bots) one.modelSelection = { instanceId: one.id === "dmz" ? options.dmzEngine ?? "claude" : "claude", model: "one" };
   fox.tasks.push({ threadId: "fox-bob", title: "Bob and Fox" }, { threadId: "room", title: "Hall" });
   const privacy: Record<string, string> = { "fox-main": ANA, "dmz-main": ANA, "fox-bob": BOB };

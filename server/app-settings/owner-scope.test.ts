@@ -37,7 +37,7 @@ describe("what an owner changes by asking their bot", () => {
 
   it("refuses the whole write when one field takes a permission", async () => {
     const { deps, raw } = fixture();
-    for (const body of [{ voiceNotes: false, xResearch: true }, { approvalMode: "full" }, { computer: "local" }, { cwd: "/tmp" }, { autoStartVps: true }, { chiefOfStaff: false }]) {
+    for (const body of [{ voiceNotes: false, xResearch: true }, { approvalMode: "full" }, { computer: "local" }, { cwd: "/tmp" }, { autoStartVps: true }]) {
       expect([body, await owning(() => deps.patchBot("hers", body))]).toEqual([body, expect.stringContaining("Nothing changed")]);
     }
     expect(raw.patchBot).not.toHaveBeenCalled();

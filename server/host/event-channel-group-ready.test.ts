@@ -14,7 +14,7 @@ function world(team: readonly string[], needs: Record<string, NeedState>) {
     channels: { secret: () => "x", callSecret: () => null }, people: { permissionsOf: () => new Set(["webhooks.create"]) }, level: (_person, id) => (id === "far" ? "none" : "chat"),
     bot: (): ChannelBot => ({ ready: true, owner: null }), need: (id) => needs[id] ?? "allowed", tool: () => "allowed", members: (one) => ("bots" in one ? one.bots : team),
   } satisfies ReadinessDeps);
-  const channel = { id: "ch", flow, slots: { "north-team": { team: "sales" }, "south-team": { bots: ["s"] } } as Record<string, SlotFilling> };
+  const channel = { id: "ch", flow, slots: { "north-team": { unit: "sales" }, "south-team": { bots: ["s"] } } as Record<string, SlotFilling> };
   return { lacks: () => lacks(channel, AUTHOR), leftOut: () => leftOut(channel, AUTHOR) };
 }
 const lacks = (...of: Parameters<typeof world>) => world(...of).lacks();

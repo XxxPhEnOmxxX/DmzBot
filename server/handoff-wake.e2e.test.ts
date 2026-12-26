@@ -17,18 +17,11 @@ it("starts a hand-off at once on a Cloud that just woke, with a dozen teammates 
     if (made.status >= 300) throw new Error(`new bot: ${made.status} ${JSON.stringify(made.body)}`);
     return { bot: { ...made.body.bot, activeTaskId: made.body.bot.threadId } };
   };
-  const send = async (path: string, options: RequestInit = {}): Promise<any> => {
-    const answer = await session.api!(options.method ?? "GET", path, options.body === undefined ? undefined : JSON.parse(String(options.body)));
-    if (answer.status >= 300) throw Object.assign(new Error(`${answer.status} ${JSON.stringify(answer.body)}`), { status: answer.status });
-    return answer.body;
-  };
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
-  const api = (path: string, body: unknown, method: string) => send(path, { method, body: JSON.stringify(body) }) as Promise<any>;
   try {
     const bots = [];
     for (let at = 0; at < 13; at += 1) bots.push((await sectionBot(`Teammate ${at}`, "Team")).bot);
     const [chief, teammate] = bots;
-    await api(`/api/bots/${chief.id}`, { chiefOfStaff: true, managedSections: ["Team"], acknowledgePeerScope: true }, "PATCH");
     writeFileSync(join(session.info.dataDir, "room-plan.json"), JSON.stringify({
       [chief.id]: { steps: [{ arguments: { bot_ids: [teammate.id], message: "Fetch the setting" } }], reply: "Asked", resumeReply: "Have it" },
       [teammate.id]: { reply: "Here it is" },

@@ -15,10 +15,9 @@ import {
 import { isNativeSkillEnabled } from "../native-skill-choices.ts";
 import { nativeSkillListing, nativeSkills, projectSkillListing, projectSkills, projectSkillsPrompt, readNativeSkillFile, type NativeSkill } from "../native-skills.ts";
 import { redactSecretsInText } from "../redact.ts";
-import { readSectionContext } from "../section-context.ts";
+import { teamContextText } from "../unit-context.ts";
 import { LEARN_SOURCE_PREFIX } from "../skill-learn.ts";
-import { readDepartmentSkills } from "../department-skills.ts";
-import { libraryGrantFor, librarySkillFilePath, listLibrarySkills, readLibrarySkillFile, readSkillLibraryIndex, renameLibrarySkill, skillsLibraryEnabled, skillsLibraryRoot } from "../skill-library.ts";
+import { libraryGrantFor, librarySkillFilePath, listLibrarySkills, readLibrarySkillFile, readSkillLibraryIndex, renameLibrarySkill, skillsLibraryEnabled } from "../skill-library.ts";
 import { findWorkflowSkill, skillBurgerEnabled, workflowSkillsPrompt } from "../skill-burger/store.ts";
 import { librarySkillFiles, ownSkillFiles, type StoredSkillFiles } from "../skill-side-files.ts";
 import {
@@ -107,11 +106,11 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
     const grant = libraryGrantFor(liveBot(bot), liveAssigned(bot));
     return listLibrarySkills().some((skill) => skill.name === name && grant(skill) !== null);
   };
-  /** What the bot is for, as its settings and its department's shared instructions say: what its skills from this
+  /** What the bot is for, as its settings and its group's shared context say: what its skills from this
    * computer are picked by. */
   const aboutBot = (bot: BotRecord): string => {
     const live = store.bot(bot.id) ?? bot;
-    return [live.name, live.description, live.soul, live.section, readSectionContext(live.section)?.text].filter(Boolean).join("\n");
+    return [live.name, live.description, live.soul, live.section, teamContextText(live)].filter(Boolean).join("\n");
   };
   const listBotSkills = (bot: BotRecord, threadId = bot.threadId, person?: string | null): SkillListing[] => {
     const own = ownSkills(bot, { threadId, ...(person !== undefined ? { person } : {}) });
@@ -327,9 +326,8 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
     if (!entry.source.startsWith(LEARN_SOURCE_PREFIX)) return { error: `skill "${change.name}" was imported — it cannot be renamed from here` };
     if (entry.reviewState !== "approved") return { error: `the library's "${change.name}" is switched off` };
     const audience = sourceAudience(self, threadId);
-    const departments = readDepartmentSkills(skillsLibraryRoot());
     const wider = bots.filter((other) => other.id !== self.id
-      && libraryGrantFor(other, other.assignedSkills ?? [], { departments })(entry) !== null
+      && libraryGrantFor(other, other.assignedSkills ?? [])(entry) !== null
       && !audienceWithin(other.visibility, audience));
     if (wider.length) {
       return { error: `skill "${change.name}" is also on for ${wider.map((other) => other.name).join(", ")}, which more people can see than can see this conversation — it is not renamed from here` };
@@ -572,9 +570,8 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
       if (!self) return { claimed: true, state: "invalid", error: `no shared skill named "${request.name}"`, status: 409 };
       // The forward rename refuses a wider audience, so its undo must too: neither may move a skill other people see.
       const audience = sourceAudience(self, threadId);
-      const departments = readDepartmentSkills(skillsLibraryRoot());
       const wider = bots.filter((other) => other.id !== self.id
-        && libraryGrantFor(other, other.assignedSkills ?? [], { departments })(entry) !== null
+        && libraryGrantFor(other, other.assignedSkills ?? [])(entry) !== null
         && !audienceWithin(other.visibility, audience));
       if (wider.length) {
         return { claimed: true, state: "invalid", status: 409, error: `skill "${request.name}" is also on for ${wider.map((other) => other.name).join(", ")}, which more people can see than can see this conversation — it is not renamed from here` };

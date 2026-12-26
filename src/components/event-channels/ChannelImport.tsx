@@ -83,7 +83,7 @@ export function ChannelImport({ channel, botName, onImported }: ChannelImportPro
 
 function Says({ conflict: { confirm, texts, otherFlow, leaving }, words, fresh, botName }: Asked & { fresh: boolean; botName: (id: string) => string }) {
   const id = useId(), phrases = confirm ? [...confirm.says, ...confirm.asks].flatMap((one) => serverText(one) ?? []) : [];
-  const gone = [...new Set(leaving.flatMap(({ bots, team, name }) => (team ? [name ?? team] : (bots ?? []).map(botName))))];
+  const gone = [...new Set(leaving.flatMap(({ bots, unit, name }) => (unit ? [name ?? unit] : (bots ?? []).map(botName))))];
   return (
     <span className="block max-h-[55vh] space-y-2 overflow-y-auto pe-1">
       {otherFlow && <span className="block break-words font-medium text-ink">{otherFlow.from.name === otherFlow.to.name ? t("eventChannels.file.otherSameName", { name: otherFlow.to.name }) : t("eventChannels.file.other", { from: otherFlow.from.name, to: otherFlow.to.name })}</span>}

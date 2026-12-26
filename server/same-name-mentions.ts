@@ -1,8 +1,9 @@
 import { parseMentionPicks, resolveMentions } from "../shared/room-mentions.ts";
 import { clip, peerName, sharedNameChoices } from "./peer-roster.ts";
 import { serverLine } from "./server-lines.ts";
+import { coordinatesGroup } from "./unit-access.ts";
 
-type Member = { id: string; name: string; title?: string; chiefOfStaff?: boolean; hidden?: boolean };
+type Member = { id: string; name: string; title?: string; unitId?: string; hidden?: boolean };
 
 /** Why a person's line cannot go into this room: it @-tags a name several active members share and none of them was
  * picked from the @ list. Null when it can go. */
@@ -16,7 +17,7 @@ export function sameNameRefusal(
   if (!sharing) return null;
   const choices = sharing.map((bot) => {
     const name = clip(bot.name, 80);
-    const role = clip(bot.title ?? "", 120) || (bot.chiefOfStaff ? serverLine(language, "server.rooms.sameName.chief") : "");
+    const role = clip(bot.title ?? "", 120) || (coordinatesGroup(bot) ? serverLine(language, "server.rooms.sameName.coordinator") : "");
     return role ? serverLine(language, "server.rooms.sameName.choice", { name, role }) : name;
   });
   const name = clip(sharing[0]!.name, 80);

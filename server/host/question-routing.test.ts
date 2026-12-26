@@ -6,7 +6,7 @@ import type { BotRecord, Message } from "../store.ts";
 import { createQuestionRouting, type QuestionRoutingDeps } from "./question-routing.ts";
 
 const bot = (id: string, name: string, extra: Partial<BotRecord> = {}) => ({ id, name, color: "teal", ...extra }) as BotRecord;
-const FUCHS = bot("fuchs", "Fuchs", { chiefOfStaff: true });
+const FUCHS = bot("fuchs", "Fuchs");
 const DACHS = bot("dachs", "Dachs");
 const OTTER = bot("otter", "Otter");
 

@@ -252,7 +252,12 @@ describe("the credential a conversation's turns carry", () => {
 
 describe("a team setup card", () => {
   it("is approved only by a person allowed to manage bots and change bots' trust, and says so", async () => {
-    expect((await server.answer("PATCH", `/api/bots/${bot.id}`, owner, {}, { chiefOfStaff: true })).status).toBe(200);
+    // Coordinating a group is what gives the bot the team setup tools.
+    const unit = ((await server.answer("POST", "/api/org/units", owner, {}, { name: "Hands" })).body.unit as { id: string }).id;
+    const me = ((await server.answer("GET", "/api/identity/me", owner)).body.person as { id: string }).id;
+    expect((await server.answer("PUT", `/api/org/units/${unit}/people/${me}`, owner, {}, { role: "responsible" })).status).toBe(200);
+    expect((await server.answer("PUT", `/api/bots/${bot.id}/unit`, owner, {}, { unitId: unit })).status).toBe(200);
+    expect((await server.answer("PUT", `/api/org/units/${unit}/coordinator`, owner, {}, { botId: bot.id })).status).toBe(200);
     const maker = server.cookieFor(["bots.create", "bots.manage"]);
     const instances = (await server.answer("GET", "/api/instances", owner)).body.instances as { instanceId: string; models: { default: string } }[];
     const room = await newRoom();

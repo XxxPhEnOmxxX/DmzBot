@@ -110,7 +110,7 @@ describe("describeEntry", () => {
     expect(changed(support)).toBe("Changed a capability profile: Customer support");
     setLocale("pt-br");
     expect(changed(support)).toBe("Alterou um perfil de capacidades: Atendimento");
-    expect(changed({ kind: "capability-profile", id: "chief", name: "Chief" })).toBe("Alterou um perfil de capacidades: Chefe de gabinete");
+    expect(changed({ kind: "capability-profile", id: "chief", name: "Coordinator" })).toBe("Alterou um perfil de capacidades: Coordenador");
   });
 
   it("keeps the recorded name of a profile this app does not know, and of anything else", () => {

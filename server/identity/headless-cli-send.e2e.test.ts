@@ -73,9 +73,9 @@ it("waits for the turn a send started, then reads the reply", async () => {
 
 it("refuses a bot in a team from a token with code 2 and creates nothing", async () => {
   const before = (await botsNow()).length;
-  const bot = await cli(["new-bot", "--name", "Team probe", "--section", "Work"]);
+  const bot = await cli(["new-bot", "--name", "Team probe", "--team", "Work"]);
   expect(bot.code, bot.stderr).toBe(2);
-  expect(bot.stderr).toMatch(/sidebar/i);
+  expect(bot.stderr).toMatch(/cannot put a bot in a group/);
   expect(bot.stderr).toMatch(/team apply/);
   expect(await botsNow()).toHaveLength(before);
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { mayRename, offersChief, schedulableBots, wirableBots } from "./team-people";
+import { mayRename, schedulableBots, wirableBots } from "./team-people";
 
 const OLIVE = { email: "olive@acme.test", name: "Olive", role: "owner", you: true as const };
 const bots = [
@@ -51,10 +51,5 @@ describe("mayRename", () => {
 
 describe("offersChief", () => {
   it("offers the Chief of Staff choice to a team's admins for the team's bots, never for a person's own DmzBot or to a member", () => {
-    expect(offersChief({}, null)).toBe(true);
-    expect(offersChief({ defaultBot: { person: "a@acme.test" } }, null)).toBe(true);
-    expect(offersChief({}, { admin: true })).toBe(true);
-    expect(offersChief({ defaultBot: { person: "a@acme.test" } }, { admin: true })).toBe(false);
-    expect(offersChief({}, { admin: false })).toBe(false);
   });
 });

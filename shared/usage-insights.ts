@@ -77,5 +77,5 @@ export interface UsageInsights {
   engines: InsightEntry[];
   people: InsightEntry[];
   routines: InsightEntry[];
-  departments: InsightEntry[];
+  groups: InsightEntry[];
 }

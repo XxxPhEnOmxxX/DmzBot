@@ -4,7 +4,6 @@ export interface BotOverview {
   who: { name: string; title: string; blurb: string; soulLead: string };
   does: string[];
   doesRoutines?: OverviewRoutineLine[];
-  managedSections?: string[];
   reaches: string[];
   wont: string[];
   recent: Array<{ at: number; summary: string }>;

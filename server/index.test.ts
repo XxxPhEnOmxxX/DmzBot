@@ -14,8 +14,7 @@ import { personKeyOf } from "./person-key.ts";
 import { fixtureApi, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 describe("harness HTTP API", () => {
-  // The starter bot keeps its Chief role here until the team-goal lead test below moves it (see useIndexServer).
-  useIndexServer({ starterChief: true });
+  useIndexServer();
   afterEach(drainSharedServer);
 
   it("restores a live unanswered provider question after a server restart", async () => {
@@ -545,9 +544,10 @@ describe("harness HTTP API", () => {
   });
 
   it("protects a team-goal lead and pauses the routine when its room is deleted", async () => {
-    const [lead, other] = await Promise.all([api("POST", "/api/bots"), api("POST", "/api/bots")]).then(
-      (created) => created.map((response) => response.body.bot),
-    );
+    const lead = (await api("POST", "/api/bots")).body.bot;
+    // The person's DmzBot: the one whose tools manage rooms (ADR 0033).
+    const other = (await api("GET", "/api/bots")).body.bots.find((bot: { defaultBot?: unknown }) => bot.defaultBot);
+    expect(other, "the server starts its owner's DmzBot").toBeTruthy();
     const room = (await api("POST", "/api/groups", {
       name: "Scheduled team",
       memberIds: [lead.id, other.id],
@@ -566,7 +566,6 @@ describe("harness HTTP API", () => {
     expect(created.status).toBe(201);
     const routineId = created.body.routine.id;
     try {
-      expect((await api("PATCH", `/api/bots/${other.id}`, { chiefOfStaff: true })).status).toBe(200);
       await ownerAsks({ botId: other.id }, other.threadId);
       const chiefToken = await mintTestCapability(BASE, other.id, other.threadId);
       const internalBlocked = await chiefRoomRequest(BASE, chiefToken, "manage-room", {
@@ -592,7 +591,6 @@ describe("harness HTTP API", () => {
       await api("DELETE", `/api/routines/${routineId}`).catch(() => undefined);
       await api("DELETE", `/api/groups/${room.id}`).catch(() => undefined);
       await api("DELETE", `/api/bots/${lead.id}`).catch(() => undefined);
-      await api("DELETE", `/api/bots/${other.id}`).catch(() => undefined);
     }
   });
 

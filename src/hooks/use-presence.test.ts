@@ -16,10 +16,10 @@ import { usePresence } from "./use-presence";
 
 const chief: Bot = {
   id: "chief", threadId: "chief-main", name: "Chief", title: "", description: "", notifications: true,
-  color: "green", unread: false, messages: [], modelSelection: { instanceId: "fake", model: "test" }, chiefOfStaff: true,
+  color: "green", unread: false, messages: [], modelSelection: { instanceId: "fake", model: "test" },
   tasks: [{ threadId: "chief-main", title: "Main", createdAt: 1 }, { threadId: "chief-2", title: "Plans", createdAt: 2 }],
 };
-const scout: Bot = { ...chief, id: "scout", threadId: "scout-main", name: "Scout", chiefOfStaff: false, tasks: [{ threadId: "scout-main", title: "Main", createdAt: 1 }] };
+const scout: Bot = { ...chief, id: "scout", threadId: "scout-main", name: "Scout", tasks: [{ threadId: "scout-main", title: "Main", createdAt: 1 }] };
 const loading: AppState = { ...initialState, bots: [], selectedId: "" };
 const loaded: AppState = { ...initialState, bots: [chief], selectedId: "chief", hydrated: true };
 const team: AppState = { ...loaded, bots: [chief, scout] };

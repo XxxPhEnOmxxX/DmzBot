@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { MENTION_PICKS_MAX, parseMentionPicks, resolveMentions } from "./room-mentions.ts";
 
 const analyst = { id: "quill-analyst", name: "Quill", title: "Analyst" };
-const chief = { id: "quill-chief", name: "quill", chiefOfStaff: true };
+const chief = { id: "quill-chief", name: "quill" };
 const scout = { id: "scout", name: "Scout" };
 const room = [analyst, chief, scout];
 const ids = (bots: Array<{ id: string }>) => bots.map((bot) => bot.id);

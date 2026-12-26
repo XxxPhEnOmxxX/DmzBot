@@ -15,59 +15,54 @@ afterEach(async () => { for (const dir of dirs.splice(0)) await removeTempDir(di
 function setup() {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-bot-holds-"));
   dirs.push(dataDir);
-  const bots = [
-    { id: "ada", name: "Ada", section: "Sales" },
-    { id: "bo", name: "Bo", section: "Sales" },
-    { id: "cy", name: "Cy", section: "Support" },
+  const bots: Array<{ id: string; name: string; unitId?: string }> = [
+    { id: "ada", name: "Ada", unitId: "sales" },
+    { id: "bo", name: "Bo", unitId: "sales" },
+    { id: "cy", name: "Cy", unitId: "support" },
     { id: "di", name: "Di" },
   ];
   const changed = vi.fn();
-  const make = () => createBotHolds({ dataDir, bots: () => bots, changed,
-    line: (_language, key, params) => `${key}:${params.bot}${params.department ? `:${params.department}` : ""}` });
+  const units = new Map([["sales", { parentId: null, name: "Sales" }], ["support", { parentId: null, name: "Support" }]]);
+  const make = () => createBotHolds({ dataDir, bots: () => bots, changed, units: () => units,
+    line: (_language, key, params) => `${key}:${params.bot}${params.group ? `:${params.group}` : ""}` });
   return { dataDir, bots, changed, make };
 }
 
-describe("pausing a bot or a department", () => {
-  it("pauses one bot, or every bot in a department, and says which way it was paused", () => {
+describe("pausing a bot or a group", () => {
+  it("pauses one bot, or every bot in a group, and says which way it was paused", () => {
     const { make, changed } = setup();
     const holds = make();
     expect(holds.heldBots()).toEqual([]);
     expect(holds.set("bot", "cy", true).newlyHeld).toEqual(["cy"]);
-    expect(holds.set("department", " Sales ", true).newlyHeld).toEqual(["ada", "bo"]);
+    expect(holds.set("unit", "sales", true).newlyHeld).toEqual(["ada", "bo"]);
     expect(holds.heldBots()).toEqual(["ada", "bo", "cy"]);
     expect(holds.held("di")).toBe(false);
     expect(holds.text("cy")).toBe("server.botHeld:Cy");
-    expect(holds.text("ada")).toBe("server.botHeldDepartment:Ada:Sales");
+    expect(holds.text("ada")).toBe("server.botHeldGroup:Ada:Sales");
     expect(holds.text("di")).toBeNull();
-    expect(holds.handoff("ada")).toContain("@Ada is paused by the person (its Sales department is paused)");
+    expect(holds.handoff("ada")).toContain("@Ada is paused by the person (its Sales group is paused)");
     expect(holds.handoff("di")).toBeNull();
     expect(changed).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the pause across restarts, in a file only this user reads", () => {
     const { make, dataDir } = setup();
-    make().set("department", "Support", true);
+    make().set("unit", "support", true);
     expect(make().heldBots()).toEqual(["cy"]);
     // Windows has no POSIX mode bits: Node reports 0o666 for any writable file there.
     if (process.platform !== "win32") expect(statSync(join(dataDir, "paused-bots.json")).mode & 0o777).toBe(0o600);
-    expect(JSON.parse(readFileSync(join(dataDir, "paused-bots.json"), "utf8"))).toMatchObject({ bots: [], departments: ["Support"] });
+    expect(JSON.parse(readFileSync(join(dataDir, "paused-bots.json"), "utf8"))).toMatchObject({ bots: [], units: ["support"] });
   });
 
-  it("resumes, follows a department's new name, and forgets what is gone", () => {
-    const { make, bots } = setup();
+  it("resumes, and forgets a bot that is gone", () => {
+    const { make } = setup();
     const holds = make();
     holds.set("bot", "di", true);
-    holds.set("department", "Sales", true);
-    expect(holds.set("department", "Sales", false).newlyHeld).toEqual([]);
+    holds.set("unit", "sales", true);
+    expect(holds.set("unit", "sales", false).newlyHeld).toEqual([]);
     expect(holds.held("ada")).toBe(false);
-    holds.set("department", "Sales", true);
-    holds.rename("Sales", "Revenue");
-    for (const bot of bots) if (bot.section === "Sales") bot.section = "Revenue";
-    expect(holds.state().departments).toEqual(["Revenue"]);
-    expect(holds.held("ada")).toBe(true);
-    holds.forget("bot", "di");
-    holds.forget("department", "Revenue");
-    expect(holds.state()).toEqual({ bots: [], departments: [] });
+    holds.forget("di");
+    expect(holds.state()).toEqual({ bots: [] });
   });
 });
 
@@ -77,7 +72,7 @@ describe("pausing every bot", () => {
     const holds = make();
     holds.set("bot", "cy", true);
     expect(holds.set("all", "", true).newlyHeld).toEqual(["ada", "bo", "di"]);
-    expect(holds.state()).toEqual({ bots: ["cy"], departments: [], all: true });
+    expect(holds.state()).toEqual({ bots: ["cy"], all: true });
     expect(holds.heldBots()).toEqual(["ada", "bo", "cy", "di"]);
     expect(holds.text("cy")).toBe("server.botHeldAll:Cy");
     expect(holds.handoff("di")).toContain("@Di is paused by the person (every bot is paused)");
@@ -88,10 +83,10 @@ describe("pausing every bot", () => {
     expect(holds.set("all", "", true).newlyHeld).toEqual([]);
 
     expect(holds.set("all", "", false).newlyHeld).toEqual([]);
-    expect(holds.state()).toEqual({ bots: ["cy"], departments: [] });
+    expect(holds.state()).toEqual({ bots: ["cy"] });
     expect(holds.heldBots()).toEqual(["cy"]);
     expect(holds.text("cy")).toBe("server.botHeld:Cy");
-    expect(make().state()).toEqual({ bots: ["cy"], departments: [] });
+    expect(make().state()).toEqual({ bots: ["cy"] });
   });
 });
 
@@ -110,19 +105,20 @@ describe("the pause routes", () => {
     const stop = vi.fn(async (ids: readonly string[]) => ids.length);
     const audit = vi.fn();
     const routes = createBotHoldRoutes({ groups: { name: () => null, manages: () => false }, holds, stop, audit, bots: () => ["ada", "bo"],
-      named: (kind, id) => (kind === "bot" ? ({ ada: "Ada", bo: "Bo" } as Record<string, string>)[id] ?? null : id === "Sales" ? "Sales" : null) });
+      named: (id) => ({ ada: "Ada", bo: "Bo" } as Record<string, string>)[id] ?? null });
 
     expect(await call(routes, "POST", { kind: "bot", id: "ada", paused: true })).toMatchObject({ status: 200, body: { bots: ["ada"], heldBots: ["ada"], stopped: 1 } });
-    expect(await call(routes, "POST", { kind: "department", id: "Sales", paused: true })).toMatchObject({ status: 200, body: { heldBots: ["ada", "bo"], stopped: 1 } });
+    expect(await call(routes, "POST", { kind: "bot", id: "bo", paused: true })).toMatchObject({ status: 200, body: { heldBots: ["ada", "bo"], stopped: 1 } });
     expect(stop.mock.calls).toEqual([[["ada"]], [["bo"]]]);
-    expect(await call(routes, "POST", { kind: "department", id: "Sales", paused: false })).toMatchObject({ status: 200, body: { heldBots: ["ada"], stopped: 0 } });
+    expect(await call(routes, "POST", { kind: "bot", id: "bo", paused: false })).toMatchObject({ status: 200, body: { heldBots: ["ada"], stopped: 0 } });
     expect(stop).toHaveBeenCalledTimes(2);
     expect(audit.mock.calls.map(([entry]) => entry)).toEqual([
       { kind: "bot", id: "ada", name: "Ada", paused: true },
-      { kind: "department", id: "Sales", name: "Sales", paused: true },
-      { kind: "department", id: "Sales", name: "Sales", paused: false },
+      { kind: "bot", id: "bo", name: "Bo", paused: true },
+      { kind: "bot", id: "bo", name: "Bo", paused: false },
     ]);
-    expect(await call(routes, "GET")).toMatchObject({ status: 200, body: { bots: ["ada"], departments: [], heldBots: ["ada"] } });
+    expect(await call(routes, "GET")).toMatchObject({ status: 200, body: { bots: ["ada"], heldBots: ["ada"] } });
+    expect(await call(routes, "POST", { kind: "department", id: "Sales", paused: true })).toMatchObject({ status: 400 });
     expect(await call(routes, "POST", { kind: "bot", id: "nobody", paused: true })).toMatchObject({ status: 404 });
     expect(await call(routes, "POST", { kind: "room", id: "x", paused: true })).toMatchObject({ status: 400 });
   });
@@ -157,7 +153,7 @@ describe("the pause routes", () => {
     const stop = vi.fn(async (ids: readonly string[]) => ids.length * 2);
     const audit = vi.fn();
     const routes = createBotHoldRoutes({ groups: { name: () => null, manages: () => false }, holds, stop, audit, bots: () => ["ada", "bo"],
-      named: (kind, id) => (kind === "bot" ? ({ ada: "Ada", bo: "Bo" } as Record<string, string>)[id] ?? null : null) });
+      named: (id) => ({ ada: "Ada", bo: "Bo" } as Record<string, string>)[id] ?? null });
 
     expect(await call(routes, "POST", { all: true }, "/api/turns/stop")).toEqual({ status: 200, body: { botIds: ["ada", "bo"], stopped: 4 } });
     expect(await call(routes, "POST", { botIds: ["bo", "bo"] }, "/api/turns/stop")).toEqual({ status: 200, body: { botIds: ["bo"], stopped: 2 } });
@@ -192,7 +188,7 @@ describe("pausing a group", () => {
     holds.set("all", "all", false);
     holds.set("bot", "cy", true);
     holds.set("unit", "south", false);
-    expect(holds.state()).toEqual({ bots: ["cy"], departments: [], units: ["desk"] });
+    expect(holds.state()).toEqual({ bots: ["cy"], units: ["desk"] });
     expect(holds.heldBots()).toEqual(["bo", "cy"]);
   });
 });

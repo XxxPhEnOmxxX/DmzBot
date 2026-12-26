@@ -153,6 +153,8 @@ export interface SendTurnInput {
    * command execution or reads outside the working folders, at the level `approvalMode` says (writes in the working
    * folder only). Sent only to drivers whose guestTurns is "confined". */
   linkLimited?: true;
+  /** A confined turn's only place to write without asking: this turn's own empty folder. */
+  writeFolder?: string;
   /** Why this turn is confined, in the owner's words, for a refusal to end with. */
   confinedWhy?: string;
   /** Images for this user turn only; kept out of replay transcripts. */

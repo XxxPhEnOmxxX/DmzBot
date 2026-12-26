@@ -4,7 +4,7 @@ import { createBotFields, type CopySource } from "./create-bot-fields.ts";
 const selection = { instanceId: "claude", model: "claude-fixture" };
 const bot = (id: string, section: string, extra: Partial<CopySource> = {}): CopySource =>
   ({ id, name: id, title: "Bug fixer", soul: "Fix bugs.", section, modelSelection: selection, ...extra });
-const chief = bot("chief", "Work", { chiefOfStaff: true });
+const chief = bot("chief", "Work", { defaultBot: {} });
 
 describe("createBotFields", () => {
   it("keeps the given fields when nothing is copied", () => {

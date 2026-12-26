@@ -57,6 +57,12 @@ export function cardText(card: PublishedPageCard): string {
   return `“${card.title}” is published for you: ${card.url}. Only you can open it.${card.linkRequest ? " A public link is waiting for your confirmation." : ""}`;
 }
 
+const OWNER_ONLY = "Only you can open it, on a device signed in to this server; anyone else who asks finds nothing. It is not on the public web.";
+
+/** What the bot reads about a page that has a public link too: it tells the person what it reads here. */
+export const withPublicLink = (text: string) => text.replace(" for you only:", ":")
+  .replace(OWNER_ONLY, "That address opens only for you, signed in to this server. The page also has a public link, which anyone who has it opens without an account.");
+
 /** A publish, with the folder's fingerprint when a live republish took it before reading the files. */
 type LivePublish = Pick<PublishInput, "botId" | "threadId" | "title" | "pageId" | "post" | "call" | "live" | "person" | "askLink" | "renewPublic"> & { signature?: string | null; refresh?: true };
 
@@ -192,7 +198,7 @@ export function createPagePublisher(deps: {
     if (input.renewPublic) deps.links?.refresh(pageId);
     const lines = [
       remembered ? `Updated “${title}” at the same link: ${url}` : `Published “${title}” for you only: ${url}`,
-      "Only you can open it, on a device signed in to this server; anyone else who asks finds nothing. It is not on the public web.",
+      OWNER_ONLY,
       "A card with the link, Copy link and Unpublish is in the chat. Publishing the same file or folder again updates this same link.",
       ...(live ? ["It is live: when a file in its folder changes, it is published again by itself (at most once a minute)."] : []),
       skippedNote(bundle.skipped),

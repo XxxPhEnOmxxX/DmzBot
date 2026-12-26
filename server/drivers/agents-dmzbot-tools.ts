@@ -19,7 +19,7 @@ export const DMZBOT_TOOL_DEFINITIONS = [
   ...LINK_TOOL_DEFINITIONS,
   {
     name: "list_unread_notifications",
-    description: "The person's unread notifications, newest first, when they ask what they missed or to tidy them up.",
+    description: "The person's unread notifications, newest first, when they ask what they missed or to tidy them.",
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
   },
   {

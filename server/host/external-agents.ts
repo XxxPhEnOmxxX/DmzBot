@@ -166,6 +166,10 @@ export function createExternalAgents(deps: ExternalAgentsDeps) {
       return one?.responsible && one.term === term ? { id: one.id, person: one.responsible } : undefined;
     },
     /** Why a call of this grant may not run now; undefined when it may, or when nobody is responsible yet. */
+    /** The agent, with someone responsible, whose own conversation this is. */
+    onThread: (threadId: string): string | undefined => [
+      ...records.map((one) => ({ id: one.id, threadId: one.app?.threadId })), ...[...fromFile()].map(([id, one]) => ({ id, threadId: one.threadId })),
+    ].find((one) => one.threadId === threadId && find(one.id)?.responsible)?.id,
     agentOf: (grant: { botId: string; agentId?: string }): string | undefined => {
       const id = grant.agentId ?? fileId(grant.botId);
       return find(id)?.responsible ? id : undefined;

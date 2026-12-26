@@ -130,8 +130,8 @@ describe("PATCH /api/team-computers/:id with a group", () => {
     expect(await patch({ unit: "south", acknowledgeSharedAccess: true }).catch((error: { status: number }) => error.status)).toBe(409);
     working = false;
     expect(await patch({ unit: "south", acknowledgeSharedAccess: true })).toBe(200);
-    expect(teamComputers.get(computer.id)).toMatchObject({ unit: "south", section: null });
-    expect(await patch({ section: null, acknowledgeSharedAccess: true })).toBe(200);
+    expect(teamComputers.get(computer.id)).toMatchObject({ unit: "south", general: false });
+    expect(await patch({ general: false, acknowledgeSharedAccess: true })).toBe(200);
     expect(teamComputers.get(computer.id)?.unit).toBeUndefined();
     configureUnitAccess(null);
     rmSync(directory, { recursive: true, force: true });

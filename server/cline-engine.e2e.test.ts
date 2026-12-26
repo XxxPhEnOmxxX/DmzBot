@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
-it("offers configured Cline to Chief team setup and runs a Cline specialist in the isolated server", async () => {
+it("offers configured Cline to the DmzBot team setup and runs a Cline specialist in the isolated server", async () => {
   const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, ["cline"]);
   const { url, dataDir } = fixture.info;
   const plan = join(dataDir, "room-plan.json");
@@ -17,8 +17,9 @@ it("offers configured Cline to Chief team setup and runs a Cline specialist in t
   };
   const cli = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   try {
-    const chief = (await cli("new-bot", "--name", "Fixture Chief")).bot;
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
+    // The place's DmzBot holds the team setup tools.
+    const starter = (await api("GET", "/api/bots")).bots.find((bot: any) => bot.defaultBot);
+    const chief = { ...starter, activeTaskId: starter.threadId };
     writeFileSync(plan, JSON.stringify({ [chief.id]: { turns: [{ steps: [{ tool: "list_team_setup", arguments: {} }], reply: "Catalog checked" }] } }));
     await cli("send", "--bot", chief.id, "--task", chief.activeTaskId, "--text", "Check the team catalog");
     expect((await cli("wait", "--bot", chief.id, "--task", chief.activeTaskId, "--timeout", "25")).status).toBe("settled");

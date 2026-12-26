@@ -1,15 +1,23 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { personKeyOf } from "../person-key.ts";
 import { createChiefNotices } from "./chief-notices.ts";
 import { createTeamOwners } from "./team-owners.ts";
+import { configureUnitAccess } from "../unit-access.ts";
 
 const BOB = "p_bobbobbobbobbobbobbobb", OLIVE = "p_oliveoliveoliveoliveo";
 
+const unit = { parentId: null, defaultLevel: "chat" as const, archived: false, name: "g" };
+beforeAll(() => configureUnitAccess({
+  read: () => ({ units: new Map([["team", unit], ["ana", unit]]), people: new Map(), coordinators: new Map([["team", "bobs-chief"], ["ana", "anas-chief"]]) }),
+  active: () => new Set(),
+}));
+afterAll(() => configureUnitAccess(null));
+
 function fixture() {
   const bots = [
-    { id: "bobs-chief", name: "Bob's Chief", chiefOfStaff: true, reportsTo: "bob@acme.test", threadId: "chief-main", tasks: [] as Array<{ threadId: string; title: string }> },
-    { id: "fox", name: "Fox", section: "Product A", reportsTo: "bob@acme.test", threadId: "fox-main", tasks: [{ threadId: "fox-main", title: "Fox" }, { threadId: "fox-olive", title: "Olive and Fox" }] },
+    { id: "bobs-chief", name: "Bob's Chief", unitId: "team", reportsTo: "bob@acme.test", threadId: "chief-main", tasks: [] as Array<{ threadId: string; title: string }> },
+    { id: "fox", name: "Fox", unitId: "team", reportsTo: "bob@acme.test", threadId: "fox-main", tasks: [{ threadId: "fox-main", title: "Fox" }, { threadId: "fox-olive", title: "Olive and Fox" }] },
   ];
   const starters = new Map<string, string>([["fox-olive", OLIVE]]);
   const lines: Array<{ threadId: string; row: unknown }> = [];
@@ -66,8 +74,8 @@ describe("a server Chief's notices, wired through the bot owners", () => {
 
   function server(reads: (threadId: string) => boolean) {
     const bots = [
-      { id: "anas-chief", name: "Ana's Chief", chiefOfStaff: true, reportsTo: ANA, threadId: "chief-main", tasks: [] as Array<{ threadId: string; title: string }> },
-      { id: "fox", name: "Fox", reportsTo: ANA, threadId: "fox-main", tasks: [{ threadId: "fox-main", title: "Fox" }] },
+      { id: "anas-chief", name: "Ana's Chief", unitId: "ana", reportsTo: ANA, threadId: "chief-main", tasks: [] as Array<{ threadId: string; title: string }> },
+      { id: "fox", name: "Fox", unitId: "ana", reportsTo: ANA, threadId: "fox-main", tasks: [{ threadId: "fox-main", title: "Fox" }] },
     ];
     const starters = new Map<string, string>();
     const store = {

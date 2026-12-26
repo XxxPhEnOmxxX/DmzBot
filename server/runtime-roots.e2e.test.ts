@@ -15,6 +15,7 @@ import { hostTimeout } from "./testing/host-timeout.ts";
 import { ownTurnText } from "./testing/room-handoff-agent.ts";
 import { isTitleCall } from "./testing/title-call.ts";
 import { COMPANY_APPS } from "./testing/company-apps.ts";
+import { coordinate } from "./testing/coordinate.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const RERUN_NOTE = "DmzBot restarted while your previous turn here was running";
@@ -570,7 +571,6 @@ it("T9 parks the root on a sign-in card and runs it again with the signed-in lin
 
 it("T10 parks a teammate's turn on its credential card, tells the Chief at once, and the key answers the teammate", () => scenario(async (f) => {
   const mira = await f.bot("Mira", "Engineering");
-  expect((await f.api("PATCH", `/api/bots/${f.clive.id}`, { chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true })).status).toBe(200);
   const brief = "T10-BRIEF: set up the Grok model for the export; ask for the key you need.";
   f.script(f.clive.id,
     { key: "C0", match: ["T10-JOB"], steps: [{ arguments: { bot_ids: [mira.id], message: brief } }], reply: "C0: Mira is on it." },
@@ -656,7 +656,7 @@ type StallFixture = {
   dataDir: string;
   clive: { id: string };
   roots(): Array<{ status: string; outcome?: string; executions: number; cards?: string[]; assignee: { botId: string } }>;
-  api(method: string, path: string, body?: unknown): Promise<{ body: { bots: Array<{ id: string; chiefOfStaff?: boolean; managedSections?: string[] }> } }>;
+  api(method: string, path: string, body?: unknown): Promise<{ body: unknown }>;
   own(record: unknown): string;
   messages(threadId: string): Promise<Array<{ id: string; kind: string; tool?: { name: string }; secret?: CardState; connector?: CardState; signIn?: CardState }>>;
   turns(botId: string): Array<{ planKey?: string }>;
@@ -666,10 +666,14 @@ type StallFixture = {
   said(threadId: string, text: string): Promise<number>;
 };
 
-const stallOverCards = async (f: StallFixture, job: string, ids: string[]) => {
-  // The starter Chief is nobody's on a server, so it hears of nothing: the owner's own Chief covers Clive's department.
-  const made = (await f.api("POST", "/api/bots", { name: "Own chief" })).body as unknown as { bot: { id: string } };
-  await f.api("PATCH", `/api/bots/${made.bot.id}`, { section: "", chiefOfStaff: true, managedSections: ["Leadership"], acknowledgePeerScope: true });
+/** Puts Clive under a coordinator, who hears of the stall. Before the turn: its report reads the bot as that turn began. */
+const overseeClive = async (f: StallFixture): Promise<{ id: string }> => {
+  const { bot } = (await f.api("POST", "/api/bots", { name: "Ops lead" })).body as { bot: { id: string } };
+  await coordinate(async (method, path, body) => (await f.api(method, path, body)).body, bot.id, [f.clive.id]);
+  return bot;
+};
+
+const stallOverCards = async (f: StallFixture, chief: { id: string }, job: string, ids: string[]) => {
   const marker = join(f.dataDir, "stall-turns");
   writeFileSync(marker, "now");
   try { await expect.poll(() => f.roots()[0]?.status, { timeout: 20_000 }).not.toBe("running"); } finally { rmSync(marker, { force: true }); }
@@ -679,9 +683,7 @@ const stallOverCards = async (f: StallFixture, job: string, ids: string[]) => {
     .toEqual(["error: no activity for 20 minutes — the turn was stopped"]);
   const cards = (await f.messages(job)).filter((message) => ids.includes(message.id));
   expect(cards.map((message) => (message.secret ?? message.connector ?? message.signIn)?.stopped)).toEqual(ids.map(() => true));
-  // The main Chief got Clive's department when it was made, so it also hears of the stall, in a run of its own.
-  const chief = (await f.api("GET", "/api/bots?messages=0")).body.bots.find((bot) => bot.id === made.bot.id)!;
-  expect(chief.managedSections).toEqual(["Leadership"]);
+  // The coordinator hears it in a run of its own.
   await expect.poll(() => f.roots().filter((row) => row.assignee.botId === chief.id).map((row) => row.status), { timeout: 30_000 }).toEqual(["completed"]);
   expect(f.turns(chief.id).map((record) => /incident report[\s\S]*Clive's run .* stopped after showing no activity/.test(f.own(record)))).toEqual([true]);
 };
@@ -701,10 +703,11 @@ it("T12 a turn the watchdog stops after it posted a credential card fails as sta
   f.script(f.clive.id, { key: "C0", match: ["T12-JOB"], steps: [{ tool: "request_credential", arguments: { credential_id: "xaiApiKey", reason: "T12 fixture model" } }],
     gateFile: f.gate("c0"), reply: "T12-LATE: never shown." });
   const job = f.clive.activeTaskId;
+  const chief = await overseeClive(f);
   await f.say(f.clive.id, job, "T12-JOB: set up the Grok model; ask me for the key you need.");
   await expect.poll(async () => (await f.messages(job)).find((message: { kind: string }) => message.kind === "secret")?.id, { timeout: 30_000 }).toBeTruthy();
   const card = (await f.messages(job)).find((message: { kind: string }) => message.kind === "secret");
-  await stallOverCards(f, job, [card.id]);
+  await stallOverCards(f, chief, job, [card.id]);
   expect((await f.api("PUT", "/api/config", { xai: { key: "xai-fixture-key" } })).status).toBe(200);
   const provided = await f.api("POST", `/api/bots/${f.clive.id}/secret-cards/${card.id}/provided`, { threadId: job });
   expect(provided.status, JSON.stringify(provided.body)).toBe(200);
@@ -719,12 +722,13 @@ it("T12 a turn the watchdog stops after it posted connector cards fails as stall
       expect((await f.api("PUT", "/api/config", { composio: { apiKey: "ak_good" } })).status).toBe(200);
       f.script(f.clive.id, { key: "C0", match: ["T12C-JOB"], readyFile: f.ready("c0"), gateFile: f.gate("c0"), reply: "T12C-LATE: never shown." });
       const job = f.clive.activeTaskId;
+      const chief = await overseeClive(f);
       await f.say(f.clive.id, job, "T12C-JOB: wire up my mail and chat.");
       await expect.poll(() => existsSync(f.ready("c0")), { timeout: 30_000 }).toBe(true);
       const requested = await f.internal("/api/internal/connectors/request", { botId: f.clive.id, threadId: job, resumeKey: "t12-resume-key-0001", items: ["gmail", "slack"] }, f.token("composio"));
       expect(requested.status, JSON.stringify(requested.body)).toBe(200);
       const [gmail, slack] = requested.body.messageIds as string[];
-      await stallOverCards(f, job, [gmail, slack]);
+      await stallOverCards(f, chief, job, [gmail, slack]);
       composio.connect("gmail");
       composio.connect("slack");
       expect((await f.api("GET", `/api/bots/${f.clive.id}/connector-cards/${gmail}/status?threadId=${job}`)).body).toMatchObject({ connected: true });
@@ -743,10 +747,11 @@ it("T12 a turn the watchdog stops after it posted a sign-in card fails as stalle
   f.script(f.clive.id, { key: "C0", match: ["T12S-JOB"], steps: [{ tool: "request_sign_in", arguments: { site: "https://example.com/dashboard", reason: "The dashboard is behind a login." } }],
     gateFile: f.gate("c0"), reply: "T12S-LATE: never shown." });
   const job = f.clive.activeTaskId;
+  const chief = await overseeClive(f);
   await f.say(f.clive.id, job, "T12S-JOB: check my example.com dashboard.");
   await expect.poll(async () => (await f.messages(job)).find((message: { kind: string }) => message.kind === "signin")?.id, { timeout: 30_000 }).toBeTruthy();
   const card = (await f.messages(job)).find((message: { kind: string }) => message.kind === "signin");
-  await stallOverCards(f, job, [card.id]);
+  await stallOverCards(f, chief, job, [card.id]);
   const done = await f.api("POST", `/api/bots/${f.clive.id}/sign-in-cards/${card.id}/done`, { threadId: job });
   expect(done.status, JSON.stringify(done.body)).toBe(200);
   expect(done.body).toEqual({ done: true, resumed: false });

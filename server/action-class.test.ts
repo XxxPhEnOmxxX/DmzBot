@@ -78,6 +78,19 @@ describe("classOf on connected apps", () => {
     expect(of("mcp__composio__COMPOSIO_PROXY_EXECUTE")).toBe("send-pay");
   });
 
+  it("counts a change that invites someone as a send", () => {
+    const one = (slug: string, args: Record<string, unknown>) => of(slug, { server: "composio", args });
+    for (const invited of [{ attendees: ["a@example.com"] }, { attendees: "a@example.com" }, { attendees_info: [{ email: "a@example.com" }] }, { invitees: ["a@example.com"] }, { guests: ["a@example.com"] }, { optional_attendees: ["a@example.com"] }]) {
+      expect(one("GOOGLECALENDAR_CREATE_EVENT", invited), JSON.stringify(invited)).toBe("send-pay");
+    }
+    for (const alone of [{}, { attendees: [] }, { attendees: "" }, { attendees: null }, { max_attendees: 5 }, { guests_can_modify: true }]) {
+      expect(one("GOOGLECALENDAR_CREATE_EVENT", alone), JSON.stringify(alone)).toBe("write");
+    }
+    expect(of("COMPOSIO_MULTI_EXECUTE_TOOL", { server: "composio", args: { tools: [{ tool_slug: "OUTLOOK_CALENDAR_CREATE_EVENT", arguments: { attendees_info: [{ email: "a@example.com" }] } }] } })).toBe("send-pay");
+    expect(one("GOOGLECALENDAR_EVENTS_LIST", { attendees: ["a@example.com"] })).toBeNull();
+    expect(one("GOOGLECALENDAR_DELETE_EVENT", { attendees: ["a@example.com"] })).toBe("delete");
+  });
+
   it("answers a whole batch with its strongest class", () => {
     const batch = (...slugs: string[]) => of("COMPOSIO_MULTI_EXECUTE_TOOL", { server: "composio", ...items(...slugs) });
     expect(batch("GMAIL_FETCH_EMAILS", "GOOGLECALENDAR_EVENTS_LIST")).toBeNull();

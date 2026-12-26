@@ -8,9 +8,9 @@ vi.mock("@/state/store-select", () => ({ useStoreSelector: () => undefined }));
 const { RefusedHandoffChip } = await import("./RefusedHandoffChip");
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-it("says why a hand-off was refused: shared apart, the department rule, or the team's own rules", async () => {
+it("says why a hand-off was refused: shared apart or the rule between groups", async () => {
   setLocale("en");
-  const hint = async (reason?: "department" | "rules") => {
+  const hint = async (reason?: "rules") => {
     const host = document.createElement("div"), root = createRoot(host);
     await act(async () => root.render(createElement(RefusedHandoffChip, { message: { handoffRefused: { botId: "f", name: "Finder", ...(reason ? { reason } : {}) } } as never })));
     const title = host.querySelector("[data-handoff-refused]")?.getAttribute("title");
@@ -18,6 +18,5 @@ it("says why a hand-off was refused: shared apart, the department rule, or the t
     return title;
   };
   expect(await hint()).toBe("Finder is shared with different people, so nothing was sent.");
-  expect(await hint("department")).toBe("Finder is in another department, and the team's department rule doesn't allow this hand-off, so nothing was sent.");
-  expect(await hint("rules")).toBe("The team's rules keep this bot from handing work to Finder, so nothing was sent.");
+  expect(await hint("rules")).toBe("The rule between groups keeps this bot from handing work to Finder, so nothing was sent.");
 });

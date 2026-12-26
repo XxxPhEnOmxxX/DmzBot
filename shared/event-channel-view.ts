@@ -25,7 +25,7 @@ export interface ChannelView {
   log: boolean;
   /** `callSecret`: what its call sends to `origin`, and whether it was given. Never the value. */
   source: { mode: string; everyMinutes?: number; askedAt?: number | null; callSecret?: { name: string; origin: string; kept: boolean } };
-  slots: { slot: string; bots?: string[]; team?: string; unit?: string; name?: string }[];
+  slots: { slot: string; bots?: string[]; unit?: string; name?: string }[];
   /** The group it belongs to; absent: the organisation's. */
   unit?: ChannelGroup;
   last: { at: number; effect: ChannelEffect; why: string | null } | null;
@@ -79,12 +79,10 @@ export interface ChannelFileConflict {
 /** `url` carries the secret itself when the system can send no header. */
 export interface ChannelAddress { url: string; header?: string; secret?: string }
 
-/** A department, by the key it keeps when it is renamed: what a slot is filled with. */
-export interface ChannelDepartment { key: string; name: string }
 /** A group (ADR 0014), by its id and its path of names. */
 export interface ChannelGroup { id: string; name: string }
-/** `departments` and `groups`: those this person may put in a channel. */
-export interface ChannelList { channels: ChannelView[]; ingress: { available: boolean }; departments: ChannelDepartment[]; groups: ChannelGroup[] }
+/** `groups`: those this person may put in a channel. */
+export interface ChannelList { channels: ChannelView[]; ingress: { available: boolean }; groups: ChannelGroup[] }
 export interface ChannelDetail { channel: ChannelView; flow: FlowDocument; slots: Record<string, SlotFilling>; log: boolean; unit?: string; fileValues: ChannelFileValues[] }
 /** Why an event was ignored, where what it looks like helps to put the flow right. */
 export type ChannelIgnoredWhy = "other-type" | "no-items" | "no-case" | "no-link" | "no-destination" | "unexpected";

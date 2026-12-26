@@ -29,7 +29,7 @@
     },
     {
       "name": "list_room_targets",
-      "description": "Discover actual DmzBot teammates you can reach, in every department, and rooms. Works in a normal bot conversation too; no room is required. Returns bot and room IDs, roles and working folders, never other conversations' history. Use these bots, not native coding helpers with similar names, when the user asks their team to work together.",
+      "description": "Discover actual DmzBot teammates you can reach and rooms. Works in a normal bot conversation too; no room is required. Returns bot and room IDs, roles and working folders, never other conversations' history. Use these bots, not native coding helpers with similar names, when the user asks their team to work together.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -124,7 +124,7 @@
     },
     {
       "name": "list_bots",
-      "description": "List every other bot (agent) you can contact, in every department, with its department, model and current status. Call this to discover exact teammate IDs before assigning work or asking advice with coordinate_bots.",
+      "description": "List every other bot (agent) you can contact, with its model and current status. Call this to discover exact teammate IDs before assigning work or asking advice with coordinate_bots.",
       "inputSchema": {
         "type": "object",
         "properties": {}
@@ -493,7 +493,7 @@
     },
     {
       "name": "share",
-      "description": "Share yourself (or, as Chief, your department) as a template, no chats, memory or keys: export shows a card; publish to the community GitHub, publish_to_repo to repo (path: its folder); import a link the person gave.",
+      "description": "Share yourself (or, as coordinator, your group) as a template, no chats, memory or keys: export shows a card; publish to the community GitHub, publish_to_repo to repo (path: its folder); import a link the person gave.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -574,7 +574,7 @@
     },
     {
       "name": "skill_manage",
-      "description": "Your skills (SKILL.md). A lasting rule from the person for how to do a kind of task (format, order, required fields, steps; \"from now on…\", a correction) goes in that task's skill this turn, not memory: patch your learned skill for it, or create one with person_rules true. patch swaps one exact, unique old_string for new_string (read the file first); update rewrites it all (last resort); create refuses an existing name. Change an imported, library or shared skill only when the person named it. Also import from GitHub or skills.sh (source; reviewed like create), turn your skills on or off, or delete one. For several installs or writes, call batch once with full content and provenance. Its decision resumes you with per-item outcomes; verify each applied skill is enabled and matches the approved SKILL.md, and never repeat rejected or failed items. A Chief of Staff may switch teammates' skills in one go (action teammates). It applies at once, with an Undo where possible: read the result before saying it did. It never raises another bot's execution permissions.",
+      "description": "Your skills (SKILL.md). A lasting rule from the person for how to do a kind of task (format, order, required fields, steps; \"from now on…\", a correction) goes in that task's skill this turn, not memory: patch your learned skill for it, or create one with person_rules true. patch swaps one exact, unique old_string for new_string (read the file first); update rewrites it all (last resort); create refuses an existing name. Change an imported, library or shared skill only when the person named it. Also import from GitHub or skills.sh (source; reviewed like create), turn your skills on or off, or delete one. For several installs or writes, call batch once with full content and provenance. Its decision resumes you with per-item outcomes; verify each applied skill is enabled and matches the approved SKILL.md, and never repeat rejected or failed items. You may switch teammates' skills in one go (action teammates). It applies at once, with an Undo where possible: read the result before saying it did. It never raises another bot's execution permissions.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

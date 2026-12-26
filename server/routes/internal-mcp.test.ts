@@ -1309,3 +1309,23 @@ describe("internal mcp_server and how a tool counts", () => {
     expect([f.stored("notes")?.resultBudget, classes(f.stored("notes"))]).toEqual([100, { create_note: "delete" }]);
   });
 });
+
+// Q879 (2026-12-13-13): the mandate's door runs before this route and refuses what the mandate does not cover.
+describe("mcp_server in work nobody watches, below Full access", () => {
+  const off: StoredMcpServer = { command: "node", args: ["notes.js"], env: {}, enabled: false };
+
+  it("applies what reached it with no card: add, change, turn on and remove", async () => {
+    const f = fixture({ full: false, unattended: true, servers: { notes: off } });
+    for (const step of [{ action: "add", name: "desk", command: "node" }, { action: "update", name: "notes", args: ["other.js"] }, { action: "enable", name: "notes" }, { action: "remove", name: "notes" }]) {
+      const { status, body } = await f.post(step);
+      expect([status < 300 && status !== 202, f.chat.length], `${step.action}: ${JSON.stringify(body)}`).toEqual([true, 0]);
+    }
+    expect([f.stored("desk")?.enabled, f.stored("notes")]).toEqual([true, undefined]);
+  });
+
+  it("still starts no server that is off just to read its tools or to test it", async () => {
+    const f = fixture({ full: false, unattended: true, servers: { notes: off } });
+    for (const action of ["tools", "test"]) expect((await f.post({ action, name: "notes" })).status, action).toBe(403);
+    expect(f.stored("notes")?.enabled).toBe(false);
+  });
+});

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { sectionContextSystemPrompt } from "./section-context.ts";
+import { generalContextPrompt, writeGeneralContext } from "./section-context.ts";
 import { configureUnitContext, createUnitContexts, teamContextPrompt, UNIT_CONTEXT_MAX_BYTES } from "./unit-context.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-unit-context-"));
@@ -41,7 +41,7 @@ describe("a group's context in a bot's prompt", () => {
   it("leaves a bot with no group, or whose groups say nothing, byte for byte as before", () => {
     const contexts = setUp();
     for (const bot of [{ section: "Sales" }, { section: "Sales", unitId: "south" }, { unitId: "gone" }]) {
-      expect(teamContextPrompt(bot)).toBe(sectionContextSystemPrompt(bot.section));
+      expect(teamContextPrompt(bot)).toBe(generalContextPrompt());
     }
     contexts.write("south", "x", "p1");
     expect(teamContextPrompt({ unitId: "south", defaultBot: true })).toBe("");
@@ -118,5 +118,20 @@ describe("the versions of a group's context", () => {
     rmSync(history);
     mkdirSync(history);
     expect(teamContextPrompt({ unitId: "south" })).toBe(prompt);
+  });
+});
+
+// A department has no context of its own: General is the server's, for bots in no group.
+describe("the server's General context", () => {
+  it("is read by a bot outside any group, whatever its department, and by no grouped bot", () => {
+    const contexts = setUp();
+    writeGeneralContext("Open at nine.", 1);
+    try {
+      expect(teamContextPrompt({ section: "Sales" } as { unitId?: string })).toContain("Open at nine.");
+      contexts.write("south", "South only.", "p1");
+      expect(teamContextPrompt({ unitId: "south" })).not.toContain("Open at nine.");
+    } finally {
+      writeGeneralContext("", 2);
+    }
   });
 });

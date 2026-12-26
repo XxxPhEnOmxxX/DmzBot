@@ -21,7 +21,6 @@ async function installation() {
   const { RoutineManager } = await import("./routines.ts");
   const skills = await import("./skills.ts");
   const workspace = await import("./workspace.ts");
-  const sections = await import("./section-context.ts");
   const presets = await import("./presets.ts");
   const importer = await import("./package-import.ts");
   const exporter = await import("./package-export.ts");
@@ -44,7 +43,6 @@ async function installation() {
     skills: { install: skills.installSkill, setEnabled: skills.setSkillEnabled, installOrg: skills.installOrgSkill },
     memory: { writeIndex: workspace.writeMemoryFile, writeTopic: workspace.writeMemoryTopic },
     mcp: { servers: () => mcp.servers, refusal: () => undefined, persist: (next: Record<string, unknown>) => { mcp.servers = next; } },
-    sections: { writeBrief: (section: string, text: string) => void sections.writeSectionContext(section, text) },
     images: { save: () => "/api/attachments/fixture.png" },
     defaultSelection: () => ({ instanceId: "claude", model: "default-model" }),
     presets: presetStore,
@@ -109,7 +107,7 @@ describe("preset store", () => {
     const app = await installation();
     const result = app.importer.importPackageDocument(app.parsePackageDocument(fixture("library-only.v2.json")), { trust: "file", mode: "add" }, app.deps);
     if (result.alreadyAdded) throw new Error("unexpected");
-    expect(result).toMatchObject({ name: "Sales skills", section: "", bots: [], groups: [], routines: [], offeredSkills: ["objection-handling", "follow-up"], connections: [], brief: false, notes: 0 });
+    expect(result).toMatchObject({ name: "Sales skills", bots: [], groups: [], routines: [], offeredSkills: ["objection-handling", "follow-up"], connections: [], notes: 0 });
     expect(result.presets).toEqual([{ id: expect.any(String), key: "support", name: "Support agent" }]);
     expect(app.store.bots).toEqual([]);
     expect(app.store.sections).toEqual([]);
@@ -241,7 +239,7 @@ describe("sharing my New bot defaults as a preset", () => {
     profile: {
       name: "Sky", title: "Support", description: "Answers customers.", soul: "Be kind.\n", color: "blue", mascotExpression: "happy",
       modelSelection: { instanceId: "claude", model: "opus" }, computer: "local", cwd: "/Users/me/secret", approvalMode: "full",
-      alwaysAllow: ["Bash(*)"], chiefOfStaff: true, managedSections: ["Ops"], composio: true, browser: true,
+      alwaysAllow: ["Bash(*)"], composio: true, browser: true,
       browserProfile: "work", mcpServers: ["crm"], section: "Support", parkDirectMessages: true, avatarCrop: "rounded",
     },
     memory: { "MEMORY.md": "- Customers first.\n", "memory/tone.md": "Warm.\n" },

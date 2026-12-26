@@ -888,7 +888,12 @@ describe("a Chief of Staff tidying its team (MOCA-202)", () => {
     const qa = await createBot("Quinn", "gated");
     const rio = await createBot("Rio", "gated");
     try {
-      expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true })).status).toBe(200);
+      // Charlie coordinates Parker and Quinn; Rio is outside the group.
+      const unit = (await api("POST", "/api/org/units", { name: "Release", label: "Team", parentId: null, defaultLevel: "chat" })).body.unit.id as string;
+      const me = (await api("GET", "/api/identity/me")).body.person.id;
+      await api("PUT", `/api/org/units/${unit}/people/${me}`, { role: "responsible" });
+      for (const one of [chief, pm, qa]) await api("PUT", `/api/bots/${one.id}/unit`, { unitId: unit });
+      expect((await api("PUT", `/api/org/units/${unit}/coordinator`, { botId: chief.id })).status).toBe(200);
       const theirs = (await api("POST", `/api/bots/${qa.id}/tasks`, { title: "Quinn's own audit" })).body.task.threadId as string;
       // Parker hands Quinn work, and Quinn's turn is stopped: the handoff
       // never completes, so nothing auto-closes the thread Parker opened.

@@ -1,30 +1,34 @@
-// A department room's Chief of Staff where bots have owners (server mode): the Chief of the one person who owns the room's bots.
-import { describe, expect, it } from "vitest";
+// Whom a room is offered where bots have owners (server mode): the coordinator of the one person who owns the room's bots.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { BotRecord, GroupRecord } from "../store.ts";
+import { configureUnitAccess } from "../unit-access.ts";
 import { chiefAbsentFrom } from "./chief-rooms.ts";
 
 const ANA = "p_anaanaanaanaanaanaanaa", BIA = "p_biabiabiabiabiabiabiab";
-const bot = (id: string, createdBy?: string, chief = false, section = "Ops") => ({ id, name: id, section, chiefOfStaff: chief, createdBy }) as unknown as BotRecord;
-const room = (memberIds: string[]) => ({ memberIds, section: "Ops" }) as unknown as GroupRecord;
+const bot = (id: string, createdBy?: string) => ({ id, name: id, unitId: "ops", createdBy }) as unknown as BotRecord;
+const room = (memberIds: string[]) => ({ memberIds }) as unknown as GroupRecord;
 
-describe("a room's Chief where bots have owners", () => {
-  const bots = [bot("ana-chief", ANA, true), bot("bia-chief", BIA, true), bot("ana-clerk", ANA), bot("bia-clerk", BIA)];
+describe("a room's coordinator where bots have owners", () => {
+  let lead = "lead";
+  beforeAll(() => configureUnitAccess({
+    read: () => ({ units: new Map([["ops", { parentId: null, defaultLevel: "chat" as const, archived: false, name: "g" }]]), people: new Map(), coordinators: new Map([["ops", lead]]) }),
+    active: () => new Set(),
+  }));
+  afterAll(() => configureUnitAccess(null));
+  const clerks = [bot("ana-clerk", ANA), bot("bia-clerk", BIA)];
 
-  it("is the Chief of the one person who owns the room's bots", () => {
-    expect(chiefAbsentFrom(room(["ana-clerk"]), bots)).toEqual({ botId: "ana-chief", name: "ana-chief" });
-    expect(chiefAbsentFrom(room(["bia-clerk"]), bots)).toEqual({ botId: "bia-chief", name: "bia-chief" });
+  it("is offered to the one person who owns both it and the room's bots", () => {
+    lead = "lead";
+    expect(chiefAbsentFrom(room(["ana-clerk"]), [bot("lead", ANA), ...clerks])).toEqual({ botId: "lead", name: "lead" });
   });
 
-  it("is nobody where two people's bots share the room", () => {
-    expect(chiefAbsentFrom(room(["ana-clerk", "bia-clerk"]), bots)).toBeUndefined();
+  it("is nobody where two people's bots share the room, or where it is someone else's", () => {
+    expect(chiefAbsentFrom(room(["ana-clerk", "bia-clerk"]), [bot("lead", ANA), ...clerks])).toBeUndefined();
+    expect(chiefAbsentFrom(room(["ana-clerk"]), [bot("lead", BIA), ...clerks])).toBeUndefined();
   });
 
-  it("is never the Chief of someone with no bot in the room", () => {
-    expect(chiefAbsentFrom(room(["ana-clerk"]), [bot("bia-chief", BIA, true), bot("ana-clerk", ANA)])).toBeUndefined();
-  });
-
-  it("falls back to the department's own Chief, which nobody owns", () => {
-    expect(chiefAbsentFrom(room(["ana-clerk"]), [bot("house", undefined, true), bot("ana-clerk", ANA)])).toEqual({ botId: "house", name: "house" });
+  it("is offered where nobody owns it", () => {
+    expect(chiefAbsentFrom(room(["ana-clerk"]), [bot("lead"), ...clerks])).toEqual({ botId: "lead", name: "lead" });
   });
 });

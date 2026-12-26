@@ -128,14 +128,6 @@ describe("work handed on acts for whoever the turn that handed it on acted for",
     expect(people.handedRun("node-1")).toEqual({ person: ADA, since: expect.any(Number) });
   });
 
-  it("work handed across audiences acts for nobody, while the turn that handed it on keeps its person", () => {
-    const { people } = world({ threads: { ada: [said("m1", 10, ADA)] }, direct: { ada: request("root-1", { messageId: "m1" }) } });
-    people.handOn({ threadId: "ada", generation: "root-1" }, { id: "bridged", rootId: "root-1" }, false, undefined, true);
-    expect(people.handedOrigin(userOrigin(ADA), "bridged")).toEqual(userOrigin());
-    expect(people.handedRun("bridged")).toBeUndefined();
-    expect(people.handedOrigin(userOrigin(), "root-1")).toEqual(userOrigin(ADA));
-  });
-
   it("a delegated turn acts for its person only while nobody else has written in its conversation", () => {
     const direct = { work: request("g2", { messageId: "a1", origin: userOrigin(ADA) }) };
     expect(world({ threads: { work: [ask("a1", 20), botLine("b1", 21)] }, direct }).people.requester("work", "g2")).toBe(ADA);
@@ -188,11 +180,10 @@ describe("work a room goal's step handed on", () => {
     expect(after.connectionPerson("other", "resumed")).toBeNull();
   });
 
-  it("is nobody's when it was handed across audiences, or when nobody is known to have asked", () => {
+  it("is nobody's when nobody is known to have asked", () => {
     const { people } = world({ rooms: ["room"], askers: { step: ADA } });
-    people.handOn({ threadId: "room", generation: "step" }, { id: "bridged", rootId: "step" }, false, undefined, true);
     people.handOn({ threadId: "room", generation: "unknown" }, { id: "plain", rootId: "unknown" });
-    expect([people.askerOfWork("bridged"), people.askerOfWork("plain")]).toEqual([undefined, undefined]);
+    expect(people.askerOfWork("plain")).toBeUndefined();
   });
 });
 
@@ -370,16 +361,13 @@ describe("whose connections serve a turn a routine began (2026-12-17-21)", () =>
     expect(new HandedPeople(join(dir, "handed-people.json")).get("node-1")).toMatchObject({ person: ADA, run: "run-1" });
   });
 
-  it("acts for nobody in a room, across audiences, after another person wrote, or once the routine is no longer theirs", () => {
+  it("acts for nobody in a room, after another person wrote, or once the routine is no longer theirs", () => {
     const run = { kind: "outside", routine: "r1", run: "run-1" } as const;
     const work = { work: request("gw", { messageId: "a1", origin: run }) };
     expect(world({ threads, direct: work, own }).people.connectionPerson("work", "gw")).toBe(ADA);
     expect(world({ threads: { ...threads, work: [ask("a1", 20), said("m2", 21, BEN)] }, direct: work, own }).people.connectionPerson("work", "gw"), "Ben wrote after").toBeNull();
     expect(world({ threads, direct: work }).people.connectionPerson("work", "gw"), "off or changed since").toBeNull();
     expect(world({ threads, rooms: ["room"], own, direct: { room: request("gm", { origin: run }) }, runs: { gm: { cancelled: false } } }).people.connectionPerson("room", "gm")).toBeNull();
-    const { people } = world({ threads, direct, own });
-    people.handOn(turn, { id: "bridged", rootId: "gr" }, false, undefined, true);
-    expect(people.handedOrigin(routineOrigin, "bridged")).toEqual(routineOrigin);
   });
 
   it("a thread it opens carries the run, and no other turn's does", () => {

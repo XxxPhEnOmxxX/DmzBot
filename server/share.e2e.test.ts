@@ -132,7 +132,7 @@ describe("templates on a throwaway server", () => {
     expect(preview.body.details).toMatchObject({ scope: "bot", name: "Sales helper", routines: [{ name: "Morning quotes" }] });
     const added = await api("POST", "/api/share/import", { path: saved.body.path });
     expect(added.status, JSON.stringify(added.body)).toBe(201);
-    expect(added.body).toMatchObject({ section: "", appsToConnect: 1, bots: [{ name: "Sales helper 2", title: "Quotes", color: "green" }] });
+    expect(added.body).toMatchObject({ appsToConnect: 1, bots: [{ name: "Sales helper 2", title: "Quotes", color: "green" }] });
     const copy = added.body.bots[0];
     expect(copy.section ?? "").toBe("");
     expect(copy.soul).toContain("Quote from the list.");
@@ -156,11 +156,17 @@ describe("templates on a throwaway server", () => {
     expect((await api("GET", `/api/share/${card.id}`)).status).toBe(404);
   }, 180_000);
 
-  it("a department exports and comes back as a new department with its bots, skills, group chat, brief and Chief", async () => {
+  it("a group exports and comes back as a new group with its bots, skills and group chat, with no brief of its own", async () => {
     const seeded = await api("POST", "/api/teams/import", JSON.parse(readFileSync(join(import.meta.dirname, "..", "shared", "package-fixtures", "full-team.v2.json"), "utf8")));
     expect(seeded.status, JSON.stringify(seeded.body)).toBe(201);
-    const section = seeded.body.section as string;
-    const card = await api("POST", "/api/share/export", { department: section });
+    // The group being shared is put together here, as a person would; its rooms are those made of its bots.
+    const section = "Sales desk";
+    const unit = (await api("POST", "/api/org/units", { name: section })).body.unit.id;
+    const me = (await api("GET", "/api/identity/me")).body.person.id;
+    expect((await api("PUT", `/api/org/units/${unit}/people/${me}`, { role: "responsible" })).status).toBe(200);
+    for (const bot of seeded.body.bots) expect((await api("PUT", `/api/bots/${bot.id}/unit`, { unitId: unit })).status).toBe(200);
+    const card = await api("POST", "/api/share/export", { group: unit });
+    expect((await api("POST", "/api/share/export", { department: section })).status, "no team is shared by department").toBe(400);
     expect(card.status, JSON.stringify(card.body)).toBe(201);
     expect(card.body).toMatchObject({ scope: "department", name: section, counts: { bots: 3, routines: 2 } });
     const before = (await api("GET", `/api/share/${card.body.id}`)).body.details;
@@ -173,17 +179,21 @@ describe("templates on a throwaway server", () => {
     const preview = (await api("POST", "/api/share/import?preview=1", { path: saved.body.path })).body.details;
     expect(preview).toEqual(before);
     const read = (await api("POST", "/api/share/import?preview=1", { path: saved.body.path })).body.team;
-    expect(read).toMatchObject({ creates: true, brief: expect.any(String), leader: { name: expect.any(String) } });
-    const added = await api("POST", "/api/share/import", { path: saved.body.path, brief: read.brief, leader: read.leader.key });
+    expect(read).toMatchObject({ creates: true });
+    // This group has no coordinator to name as leader (identity/group-template.e2e has one).
+    expect(read.leader).toBeUndefined();
+    expect(read.brief).toBeUndefined();
+    const added = await api("POST", "/api/share/import", { path: saved.body.path });
     expect(added.status, JSON.stringify(added.body)).toBe(201);
-    // It comes back as a group, not as a department, with what the person read and agreed to (ADR 0033).
-    expect(added.body).toMatchObject({ section: "", group: section, brief: true });
+    // It comes back as another group beside the first, with what the person read and agreed to (ADR 0033).
+    expect(added.body.group).toMatch(/^Sales desk/);
+    expect(added.body.group).not.toBe(section);
     expect(added.body.bots).toHaveLength(3);
     expect(added.body.groups.map((group: { name: string }) => group.name)).toEqual(before.groupChats.map((group: { name: string }) => group.name));
     expect(added.body.routines.every((routine: { enabled: boolean }) => !routine.enabled)).toBe(true);
     const org = (await api("GET", "/api/org")).body;
     const made = org.units.find((unit: { name: string }) => unit.name === added.body.group);
-    expect((await api("GET", `/api/org/units/${made.id}/context`)).body.text).toBe(read.brief);
-    expect(added.body.bots.find((each: { id: string }) => each.id === made.coordinatorId).name.startsWith(read.leader.name)).toBe(true);
+    expect((await api("GET", `/api/org/units/${made.id}/context`)).body.text).toBe("");
+    expect(made.coordinatorId ?? null).toBeNull();
   }, 120_000);
 });

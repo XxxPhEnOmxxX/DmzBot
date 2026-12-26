@@ -31,7 +31,6 @@ export function SidebarSectionHeader({
   naming,
   dropInto = false,
   department = false,
-  deleteLabel = "sidebar.section.deleteAria",
 }: {
   name: string;
   /** How many rows the section holds, for a section whose size is the point of it. */
@@ -53,13 +52,11 @@ export function SidebarSectionHeader({
   /** Keep the ⋯ button's space when this line has none, so chevrons line up with lines that do (Simple). */
   reserveMenu?: boolean;
   menuOpen?: boolean;
-  /** A name field in place of the name, for a department being made or renamed. */
+  /** A name field in place of the name, for a folder being made or renamed. */
   naming?: SectionNaming;
-  /** A dragged bot would go into this department. */
+  /** A dragged bot would go into this folder. */
   dropInto?: boolean;
   department?: boolean;
-  /** A personal folder says it is one. */
-  deleteLabel?: "sidebar.section.deleteAria" | "sidebar.folders.deleteAria";
 }) {
   const reorderable = canReorder && !naming;
   const Mark = collapsed ? Folder : FolderOpen;
@@ -138,8 +135,8 @@ export function SidebarSectionHeader({
         {onMenu && !naming && (
           <button
             type="button"
-            aria-label={t("team.actions", { name })}
-            title={t("team.actions", { name })}
+            aria-label={t("sidebar.folders.actionsAria", { name })}
+            title={t("sidebar.folders.actionsAria", { name })}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             onClick={(event) => onMenu(event.currentTarget)}
@@ -199,8 +196,8 @@ export function SidebarSectionHeader({
         <button
           type="button"
           onClick={onDelete}
-          aria-label={t(deleteLabel, { name })}
-          title={t(deleteLabel, { name })}
+          aria-label={t("sidebar.folders.deleteAria", { name })}
+          title={t("sidebar.folders.deleteAria", { name })}
           className="flex size-6 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-danger/10 hover:text-danger"
         >
           <Trash2 size={13} aria-hidden="true" />

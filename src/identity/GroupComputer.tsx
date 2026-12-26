@@ -34,7 +34,7 @@ export function GroupComputer({ unitId }: { unitId: string }) {
   };
 
   const own = computers.find((computer) => computer.unit === unitId);
-  const free = computers.filter((computer) => computer.section === null && !computer.unit);
+  const free = computers.filter((computer) => !computer.general && !computer.unit);
   if (!own && !free.length) return null;
   return (
     <SettingsGroup label={t("org.computerTitle")} block="group-computer" footnote={t("org.computerHint")}>

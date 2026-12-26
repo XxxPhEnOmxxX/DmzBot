@@ -18,8 +18,6 @@ export const ROOM_PARTS = ["name", "bulletin", "members", "defaultResponder"] as
 export type RoomPart = typeof ROOM_PARTS[number];
 export const ROUTINE_PARTS = ["name", "prompt", "schedule", "target"] as const;
 export type RoutinePart = typeof ROUTINE_PARTS[number];
-export const TEAM_PARTS = ["name", "brief", "leader"] as const;
-export type TeamPart = typeof TEAM_PARTS[number];
 
 export const sha256Hex = (bytes: Uint8Array | string): string => createHash("sha256").update(bytes).digest("hex");
 

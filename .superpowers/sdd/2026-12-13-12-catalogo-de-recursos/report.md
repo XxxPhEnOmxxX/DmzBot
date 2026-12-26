@@ -38,3 +38,9 @@ Q886 respondida: o aviso fica no painel da automação, fora do filtro “Precis
 - Os e2e de tela de `scripts/testing/` e o build empacotado.
 - Qualquer provedor, modelo ou serviço real; tudo com motor e servidores falsos em servidor isolado.
 - CI do GitHub Actions, desligado.
+
+## Validação no ambiente funcional (2026-12-26, `main` `546e948864`)
+
+Feita pela sessão Chefe (por subagente), só por HTTP, sem navegador, com o motor Claude por assinatura.
+
+Passaram os passos 1, 3, 4, 5 e 6 (1, 3 e 5 só pela API; no 3, a ferramenta aparecendo no turno não foi provada; no 6, o endereço interno é salvo e ligado, e a recusa só vem no teste da conexão). Passo 2 não foi feito: não havia servidor MCP de teste que respondesse.

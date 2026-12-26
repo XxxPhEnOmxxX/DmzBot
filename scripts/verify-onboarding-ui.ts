@@ -66,11 +66,11 @@ await evaluate("fetch('/api/bots').then(r => r.json()).then(data => Promise.all(
 // A new install opens in Simple mode; this page's own writes after the clear would otherwise read as an earlier run.
 await evaluate("localStorage.clear(); sessionStorage.clear(); localStorage.setItem('dmz-advanced-mode', '0'); setTimeout(() => { location.search = '?onboarding=1'; }, 0); true");
 // With an AI working (the fixture's fake engine), the first run shows no screen: it lands in DmzBot's chat.
-const first = await evaluate("fetch('/api/bots').then(r => r.json()).then(data => data.bots.find(bot => bot.chiefOfStaff && !bot.hidden))");
-assert.ok(first?.name, "the Chief");
+const first = await evaluate("fetch('/api/bots').then(r => r.json()).then(data => data.bots.find(bot => bot.defaultBot && !bot.hidden))");
+assert.ok(first?.name, "DmzBot");
 const composer = `Message ${first.name}`;
 await textVisible(composer);
-await textVisible(`Hey! I'm ${first.name}. I'm new here.`);
+await textVisible(`Hi! I'm ${first.name}, your helper for everything here.`);
 await textVisible("I looked around");
 await screenshot("chat");
 const snap = await snapshot();

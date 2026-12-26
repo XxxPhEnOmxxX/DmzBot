@@ -3,12 +3,13 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { INCIDENT_WINDOW_MS, incidentText } from "../incidents.ts";
 import { failureShape } from "../routine-outcomes.ts";
 import { RoutineManager, type RoutineRun } from "../routines.ts";
 import { createChiefNotices } from "./chief-notices.ts";
+import { configureUnitAccess } from "../unit-access.ts";
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
 const START = Date.parse("2026-11-16T08:00:00Z");
@@ -23,14 +24,21 @@ afterEach(() => {
 const deadTool = (at: number) => `MCP server "crm" could not start (pid ${4000 + (at / MINUTE) % 997}) at ${new Date(at).toISOString()}; check its command and installation`;
 const spawnRefused = (at: number) => `spawn /usr/local/bin/claude EAGAIN (pid ${30000 + Math.floor(at / MINUTE) % 997})`;
 
+const unit = { parentId: null, defaultLevel: "chat" as const, archived: false, name: "g" };
+beforeAll(() => configureUnitAccess({
+  read: () => ({ units: new Map([["team", unit]]), people: new Map(), coordinators: new Map([["team", "chief"]]) }),
+  active: () => new Set(),
+}));
+afterAll(() => configureUnitAccess(null));
+
 function world(botCount: number, failure: (at: number) => string, refuseStart = false) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-chief-incident-spend-"));
   dirs.push(dir);
   let now = START, made = 0;
   vi.useFakeTimers({ now, toFake: ["Date"] });
   const bots = [
-    { id: "chief", name: "Clive", chiefOfStaff: true, section: "", threadId: "chief-main", tasks: [] as Array<{ threadId: string; title: string }> },
-    ...Array.from({ length: botCount }, (_, i) => ({ id: `bot-${i}`, name: `Bot ${i}`, section: "", threadId: `bot-${i}-main`, tasks: [] as Array<{ threadId: string; title: string }> })),
+    { id: "chief", name: "Clive", unitId: "team", threadId: "chief-main", tasks: [] as Array<{ threadId: string; title: string }> },
+    ...Array.from({ length: botCount }, (_, i) => ({ id: `bot-${i}`, name: `Bot ${i}`, unitId: "team", threadId: `bot-${i}-main`, tasks: [] as Array<{ threadId: string; title: string }> })),
   ];
   const lines = new Map<string, Array<Record<string, unknown>>>();
   const store = {

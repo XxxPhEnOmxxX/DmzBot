@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../../scripts/control-dmz.ts";
 import { ensureUiBrowser, UI_TOOLS_DIR } from "../../scripts/testing/control-dmz-ui.ts";
 import { resolveAgentBrowserBinary } from "../browser-engine.ts";
+import { releaseMcpServers } from "../testing/mcp-release.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { FixtureServer } from "./cdp/testing/fixtures.ts";
 
@@ -80,6 +81,7 @@ suite("a sign-in with an emailed code, on real Chrome in server mode", () => {
     expect((await api("PATCH", "/api/mcp/servers/mailbox", { enabled: true })).status).toBe(200);
     const bot = (await api("POST", "/api/bots", { name: "Errands" })).body.bot;
     expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "browser", browserProfile: "guest", mcpServers: ["mailbox"] })).status).toBe(200);
+    releaseMcpServers(fixture.info.dataDir, ["mailbox"], bot.id); // the company releases it to this bot (ADR 0025)
     writeFileSync(planPath, JSON.stringify({ [bot.id]: { turns: [{
       // The turn fails unless its system prompt lets the bot use the code, and draws the line around it.
       expectSystemIncludes: ["type the code into that site yourself", "A code goes only into the site it was sent for"],

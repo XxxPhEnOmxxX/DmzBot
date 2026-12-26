@@ -42,9 +42,9 @@ describe("sidebar rows", () => {
 
   it("translates the row's own copy and its actions", () => {
     setLocale("pt-br");
-    const markup = renderRow(bot({ chiefOfStaff: true, busy: true }));
+    const markup = renderRow(bot({ busy: true }));
 
-    expect(markup).toContain("Chefe de gabinete");
+    expect(markup).not.toContain("Chefe de gabinete");
     expect(markup).toContain(`>${t("chat.activity.thinking")}</span>`);
     expect(markup).not.toContain("Chief of Staff");
 

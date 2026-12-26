@@ -160,26 +160,6 @@ describe("the admin activity log, beyond settings and MCP", () => {
     expect(configRows.map((row) => [row.who === "Owner", row.changed])).toEqual(expect.arrayContaining([[true, ["budgets.monthlyUsd"]], [false, ["decisions.retentionDays"]]]));
   }, 60_000);
 
-  it("records a new department a Chief in charge of every department got, put down to who made it", async () => {
-    // Only a Chief nobody owns is in charge of every department (peer-roster.ts inChargeOfEvery): on a server, the Chief the
-    // server starts with. A person's own Chiefs answer for their bots, so a department never widens them.
-    type Starter = { id: string; name: string; chiefOfStaff?: boolean; createdBy?: string; managedSections?: string[]; defaultBot?: unknown };
-    const listed = async () => (await server.answer("GET", "/api/bots?messages=0", owner)).body.bots as Starter[];
-    const chief = (await listed()).find((one) => one.chiefOfStaff && !one.createdBy && !one.defaultBot);
-    expect(chief, "the server starts with a Chief nobody owns").toBeTruthy();
-    const mine = await bot("Own Heron");
-    expect((await server.answer("PATCH", `/api/bots/${mine.id}`, owner, {}, { chiefOfStaff: true, managedSections: [""], acknowledgePeerScope: true })).status).toBe(200);
-    const before = (await listed()).find((one) => one.id === chief!.id)!.managedSections ?? [];
-    expect((await server.answer("POST", "/api/sidebar-sections", owner, {}, { name: "Heron research", botIds: [] })).status).toBe(200);
-    await settle();
-    const after = (await listed()).find((one) => one.id === chief!.id)!.managedSections ?? [];
-    expect(after).toEqual([...before, "Heron research"]);
-    const rows = (await rowsOf("?what=bot", owner)).filter((row) => row.action === "bot.update" && row.target?.id === chief!.id && JSON.stringify(row.after).includes("Heron research"));
-    expect(rows[0]).toMatchObject({ who: "Owner", target: { kind: "bot", id: chief!.id, name: chief!.name }, changed: ["managedSections"], before: { managedSections: before }, after: { managedSections: after } });
-    // A Chief a person made does not get it.
-    expect((await listed()).find((one) => one.id === mine.id)!.managedSections).toEqual([""]);
-  }, 60_000);
-
   it("records a person changed and their sessions ended in the identity audit, with who did it and no token", async () => {
     // On a server people are not in the settings file: who changes them is the identity audit's to say (ADR 0005).
     const other = server.cookieFor([]);

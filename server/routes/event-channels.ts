@@ -161,7 +161,7 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
     const detail = (channel: Channel): { channel: ChannelDetail["channel"] } => ({ channel: views.view(auth, channel) });
 
     if (path === BASE && method === "GET") {
-      const list: ChannelList = { channels: channels.list().filter((channel) => views.sees(auth, channel)).map((channel) => views.view(auth, channel)), ingress: { available: ingress().available }, departments: views.departments(auth), groups: views.groups(auth) };
+      const list: ChannelList = { channels: channels.list().filter((channel) => views.sees(auth, channel)).map((channel) => views.view(auth, channel)), ingress: { available: ingress().available }, groups: views.groups(auth) };
       return json(res, 200, list);
     }
     if (path === `${BASE}/catalog` && method === "GET") return json(res, 200, channelCatalog());

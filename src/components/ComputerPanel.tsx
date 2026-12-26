@@ -118,7 +118,7 @@ export function ComputerPanel({
     botId: string;
     computer: Bot["computer"];
     cloudBackend: CloudBackend;
-    section: string;
+    unitId: string;
   } | null>(null);
   const [resolvedComputerSelection, setResolvedComputerSelection] = useState<{
     botId: string;
@@ -127,7 +127,7 @@ export function ComputerPanel({
     cloudBackend: CloudBackend;
   } | null>(null);
   const [teamComputer, setTeamComputer] = useState<{
-    id: string; name: string; botId: string; section: string;
+    id: string; name: string; botId: string; unitId: string;
   } | null>(null);
   const cloudBackend = bot.cloudBackend ?? "box";
   const computerSelectionPersisted = Boolean(
@@ -135,7 +135,7 @@ export function ComputerPanel({
       && persistedComputerSelection.botId === bot.id
       && persistedComputerSelection.computer === profileBot.computer
       && persistedComputerSelection.cloudBackend === cloudBackend
-      && persistedComputerSelection.section === (bot.section?.trim() ?? ""),
+      && persistedComputerSelection.unitId === (bot.unitId ?? ""),
   );
   const computerStatusCurrent = Boolean(
     resolvedComputerSelection
@@ -145,7 +145,7 @@ export function ComputerPanel({
       && resolvedComputerSelection.cloudBackend === cloudBackend,
   );
   const currentTeamComputer = computerStatusCurrent && livePlace === "auto" && cloudBackend === "box"
-    && teamComputer?.botId === bot.id && teamComputer.section === (bot.section?.trim() ?? "")
+    && teamComputer?.botId === bot.id && teamComputer.unitId === (bot.unitId ?? "")
     ? teamComputer : null;
   const cloudPreviewReady = computerStatusCurrent && shouldPollCloudPreview({
     computer: bot.computer,
@@ -177,18 +177,18 @@ export function ComputerPanel({
         cloudBackend,
         persistedBot,
       })) return;
-      if (persistedBot && (persistedBot.section?.trim() ?? "") !== (bot.section?.trim() ?? "")) return;
+      if (persistedBot && (persistedBot.unitId ?? "") !== (bot.unitId ?? "")) return;
       setPersistedComputerSelection({
         botId: bot.id,
         computer: profileBot.computer,
         cloudBackend,
-        section: bot.section?.trim() ?? "",
+        unitId: bot.unitId ?? "",
       });
     });
     return () => {
       alive = false;
     };
-  }, [bot.id, profileBot.computer, bot.section, cloudBackend, flushBotPatches]);
+  }, [bot.id, profileBot.computer, bot.unitId, cloudBackend, flushBotPatches]);
   const [boatState, setBoatState] = useState<string | null>(null);
   const [polledFrame, setPolledFrame] = useState<{ png: string; mime: string } | null>(null);
   const [previewError, setPreviewError] = useState<Error | string | null>(null);
@@ -410,7 +410,7 @@ export function ComputerPanel({
         }
         if (action === "team-boat") {
           setTeamComputer({ id: status.teamComputer.id, name: status.teamComputer.name,
-            botId: bot.id, section: bot.section?.trim() ?? "" });
+            botId: bot.id, unitId: bot.unitId ?? "" });
           setBoatState(typeof status.box?.state === "string" ? status.box.state : status.configured ? "missing" : "unavailable");
           setError(typeof status.problem === "string" ? status.problem : null);
           setPhase("team-boat");
@@ -436,7 +436,7 @@ export function ComputerPanel({
     bot.id,
     bot.threadId,
     bot.computer,
-    bot.section,
+    bot.unitId,
     bot.autoStartVps, bot.vpsAlias,
     cloudBackend,
     retry,

@@ -285,15 +285,12 @@ export function botEntries(deps: Pick<RegistryDeps, "bots" | "profileOff" | "eng
       synonyms: ["archive", "unarchive", "restore bot", "hide bot", "show bot", "hidden"],
       value: forBot({ archived: z.boolean() }), allowed: `{${BOT_TARGET},"archived":true|false}`, read: () => deps.bots().filter((one) => one.hidden).map((one) => one.name).join(", "),
       effect: (one, { archived }) => one.defaultBot && archived ? { refusal: `${one.name} is this place's own bot and is never archived. To take it out of the sidebar use sidebar.showHelper.` }
-        : { change: archived ? `Archive ${one.name}: it leaves the sidebar and keeps its chats${one.chiefOfStaff ? ", and stops being Chief of Staff" : ""}` : `Bring ${one.name} back to the sidebar` },
-      bulkEffect: (bots, { archived }) => {
-        const chiefs = archived ? bots.filter((one) => one.chiefOfStaff).map((one) => one.name) : [];
-        return archived
-          ? `Archive ${formatBots(bots)}: they leave the sidebar and keep their chats${chiefs.length ? `; ${chiefs.join(", ")} stops being Chief of Staff` : ""}`
-          : `Bring ${formatBots(bots)} back to the sidebar`;
-      },
+        : { change: archived ? `Archive ${one.name}: it leaves the sidebar and keeps its chats` : `Bring ${one.name} back to the sidebar` },
+      bulkEffect: (bots, { archived }) => archived
+        ? `Archive ${formatBots(bots)}: they leave the sidebar and keep their chats`
+        : `Bring ${formatBots(bots)} back to the sidebar`,
       was: (one, { botId }) => ({ botId, archived: one.hidden === true }),
-      patch: (one, { archived }) => ({ hidden: archived, ...(archived && one.chiefOfStaff ? { chiefOfStaff: false } : {}) }),
+      patch: (_one, { archived }) => ({ hidden: archived }),
     }),
     writable({
       id: "sidebar.showHelper", label: "Show DmzBot in the sidebar", help: "Whether this place's own bot, DmzBot, has a row in the sidebar; it keeps working either way.", where: "show-helper",

@@ -77,13 +77,15 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
     if (routineMatch && method === "PATCH") {
       const id = routineMatch[1]!;
       const body = await readBody(req as IncomingMessage);
-      const refused = routineBodyRefusal(body, routines.listRoutines().find((candidate) => candidate.id === id));
+      const held = routines.listRoutines().find((candidate) => candidate.id === id);
+      const refused = routineBodyRefusal(body, held);
       if (refused) return json(res, refused.status, { error: refused.error });
+      const editor = editorOf(auth), by = editor && held && !routineWhole(held, visible) ? { ...editor, summaryOnly: true as const } : editor;
       const authors = deps.phonesRoutineAuthors;
       const before = authors ? routines.listRoutines().find((candidate) => candidate.id === id) : undefined;
       const wasOwners = Boolean(before && authors?.authored(before.id, before));
       const writer = auth.kind === "session" && !deps.cloudOwnerSession(auth) ? deps.actorKey(auth) : deps.cloudNobodyKey;
-      const routine = deps.withRoutineWriter(writer, () => routines.update(id, deps.teamRoutines.justMe(auth, body, id) as never, undefined, editorOf(auth)));
+      const routine = deps.withRoutineWriter(writer, () => routines.update(id, deps.teamRoutines.justMe(auth, body, id) as never, undefined, by));
       if (routine) deps.phonesRoutineEdited(auth, routine, wasOwners || Boolean(body && typeof body === "object" && "prompt" in body));
       return routine ? json(res, 200, { routine: routineForViewer(routine, visible) }) : json(res, 404, { error: "no such routine" });
     }

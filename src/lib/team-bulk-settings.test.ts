@@ -14,7 +14,6 @@ import {
   teamResultCounts,
 } from "./team-bulk-settings";
 import { TeamSettingsRows } from "@/components/TeamSettingsDialog";
-import { TeamMenuItems } from "@/components/Sidebar";
 
 const engine = (instanceId: string, driverKind: string, models: string[], extra: Partial<InstanceInfo> = {}) => ({
   instanceId, driverKind, displayName: instanceId[0]!.toUpperCase() + instanceId.slice(1), enabled: true,
@@ -159,13 +158,6 @@ describe("team-wide settings", () => {
     const markup = renderToStaticMarkup(createElement(TeamSettingsRows, { rows: results }));
     expect(markup).toContain("Skipped: This provider does not support the selected approval level");
     expect(markup).toContain("Already set");
-  });
-
-  it("is offered in the team menu only when the caller passes the owner's action", () => {
-    const base = { onAddBots: vi.fn(), onRename: vi.fn(), onShare: vi.fn(), onDelete: vi.fn() };
-    expect(renderToStaticMarkup(createElement(TeamMenuItems, base))).not.toContain("Settings for all bots");
-    const markup = renderToStaticMarkup(createElement(TeamMenuItems, { ...base, onSetForAll: vi.fn() }));
-    expect(markup).toContain("Settings for all bots…");
   });
 
   it("scopes team effort choices and model switches to per-model effortLevels, including ultra", () => {

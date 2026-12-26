@@ -70,7 +70,7 @@ function lineage(a: Assignment, names: EnvelopeNames, person: string): string {
 }
 
 function levelLine(a: Assignment): string {
-  const from = a.levelSource === "chief" ? ", passed down from the Chief"
+  const from = a.levelSource === "chief" ? ", passed down from your lead"
     : a.levelSource === "engine_cap" ? ", the most your engine takes of the level passed down" : "";
   return `Your level for this is ${LEVEL_LABEL[a.level]}${from}: nothing it allows needs confirmation.`;
 }

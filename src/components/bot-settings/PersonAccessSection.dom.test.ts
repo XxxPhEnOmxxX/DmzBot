@@ -80,7 +80,7 @@ it("gives each other person a named level control, and says it is only the owner
 it("does not claim only the owner uses a bot its group or department already gives to people", async () => {
   await draw(createElement(PersonAccessSection, { bot: bot({ departmentShared: true }) }));
   expect(host.textContent).not.toContain("Only you use this bot.");
-  expect(host.textContent).toContain("People in its group or department use it too.");
+  expect(host.textContent).toContain("People in its group use it too.");
 });
 
 it("says only the owner uses it to a manager who is not the owner", async () => {

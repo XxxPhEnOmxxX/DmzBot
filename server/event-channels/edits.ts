@@ -8,7 +8,7 @@ import { validateFlow } from "./format.ts";
 
 const MAX_EDITS = 200;
 const link = z.tuple([z.string().max(200), z.string().max(200)]);
-const filling = z.union([z.strictObject({ bots: z.array(z.string().min(1).max(200)).min(1).max(50) }), z.strictObject({ team: z.string().min(1).max(200) }), z.strictObject({ unit: z.string().min(1).max(200) })]);
+const filling = z.union([z.strictObject({ bots: z.array(z.string().min(1).max(200)).min(1).max(50) }), z.strictObject({ unit: z.string().min(1).max(200) })]);
 const edit: z.ZodType<ChannelEdit> = z.union([
   z.strictObject({ add: z.looseObject({ id: z.string(), type: z.string() }) }),
   z.strictObject({ set: z.string(), options: z.record(z.string(), z.unknown()) }),

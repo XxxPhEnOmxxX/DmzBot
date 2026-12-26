@@ -16,7 +16,7 @@ import { isSkillName, parseSkillMd, SKILL_FILE_MAX_BYTES } from "../shared/skill
 import type { SkillPackageStamp } from "./skills.ts";
 import type { PromptPart } from "./system-prompt.ts";
 import { replaySkillRenameRecovery, skillRenameRecoveryPending, writeSkillRenameRecovery, type RenameRecoveryBot, type SkillRenameRecovery } from "./skill-rename-recovery.ts";
-import { DEPARTMENT_SKILLS_FILE, GROUP_SKILLS_FILE, parseDepartmentAssignments, readDepartmentSkills, readGroupSkills, setSkillDepartments, setSkillGroups, type DepartmentSkills } from "./department-skills.ts";
+import { GROUP_SKILLS_FILE, parseSkillAssignments, readGroupSkills, setSkillGroups } from "./department-skills.ts";
 import { unitName } from "./unit-access.ts";
 
 export function skillsLibraryEnabled(cfg: AppConfig): boolean {
@@ -425,37 +425,36 @@ export function setLibrarySkillOptOut(botId: string, name: string, optedOut: boo
   writeFileAtomic(path, `${JSON.stringify([...names].sort(), null, 2)}\n`, { mode: 0o600 });
 }
 
-/** The bot a library skill is resolved for: its department and its group decide the skills they pass on. */
+/** The bot a library skill is resolved for: its group decides the skills it passes on. */
 export interface LibraryBot {
   id: string;
   section?: string;
   unitId?: string;
 }
 
-export type LibraryGrant = "assigned" | "everyBot" | "department" | "group";
+export type LibraryGrant = "assigned" | "everyBot" | "group";
 
 export interface LibraryGrantOptions {
   dataDir?: string;
-  /** Read once by a caller resolving many bots, or one from a library outside `dataDir`. */
-  departments?: DepartmentSkills;
+  /** The library the group grants are read from. */
+  root?: string;
 }
 
 /** Why `bot` has a library skill, or null. An explicit assignment wins over the bot's own opt-out; every bot and the
- * bot's department pass a skill on unless the bot opted out. */
+ * bot's group pass a skill on unless the bot opted out. */
 export function libraryGrantFor(
   bot: LibraryBot,
   assigned: Iterable<string>,
-  { dataDir = DATA_DIR, departments = readDepartmentSkills(skillsLibraryRoot(dataDir)) }: LibraryGrantOptions = {},
+  { dataDir = DATA_DIR, root = skillsLibraryRoot(dataDir) }: LibraryGrantOptions = {},
 ): (skill: { name: string; everyBot?: boolean }) => LibraryGrant | null {
   const explicit = new Set(assigned);
   const optedOut = librarySkillOptOuts(bot.id, dataDir);
-  const department = departments.forSection(bot.section);
-  const group = bot.unitId ? readGroupSkills(skillsLibraryRoot(dataDir)).forUnit(bot.unitId) : null;
+  const group = bot.unitId ? readGroupSkills(root).forUnit(bot.unitId) : null;
   return (skill) => {
     if (explicit.has(skill.name)) return "assigned";
     if (optedOut.has(skill.name)) return null;
     if (skill.everyBot) return "everyBot";
-    return group?.has(skill.name) ? "group" : department.has(skill.name) ? "department" : null;
+    return group?.has(skill.name) ? "group" : null;
   };
 }
 
@@ -473,7 +472,7 @@ export function librarySkillsForBot(
   });
 }
 
-/** Drops one bot's assignment. A skill it has from every bot or its department is opted out here so the others keep it. */
+/** Drops one bot's assignment. A skill it has from every bot or its group is opted out here so the others keep it. */
 export function unassignLibrarySkill(
   bot: LibraryBot,
   name: string,
@@ -488,21 +487,10 @@ export function unassignLibrarySkill(
     : { unassigned: true };
 }
 
-export function setLibrarySkillDepartments(
-  name: string,
-  departments: readonly string[],
-  root: string = skillsLibraryRoot(),
-): { departments: string[] } | { absent: true } | { error: string } {
-  if (!readSkillLibraryIndex(root)[name]) return { absent: true };
-  const result = setSkillDepartments(name, departments, root);
-  if (!("error" in result)) skillLibraryEvents.emit("invalidate", { kind: "departments", name });
-  return result;
-}
-
 export function setLibrarySkillGroups(name: string, groups: readonly string[], root: string = skillsLibraryRoot()): { groups: string[] } | { absent: true } | { error: string } {
   if (!readSkillLibraryIndex(root)[name]) return { absent: true };
   const result = setSkillGroups(name, groups, root, (unitId) => unitName(unitId) !== null);
-  if (!("error" in result)) skillLibraryEvents.emit("invalidate", { kind: "departments", name });
+  if (!("error" in result)) skillLibraryEvents.emit("invalidate", { kind: "groups", name });
   return result;
 }
 
@@ -706,7 +694,6 @@ function libraryReferenceFiles(root: string, dataDir: string): string[] {
     join(root, "shared-assignments.json"),
     join(root, "share-notes.json"),
     join(root, "skill-burger-savers.json"),
-    join(root, DEPARTMENT_SKILLS_FILE),
     join(root, GROUP_SKILLS_FILE),
     ...libraryOptOutFiles(dataDir),
   ];
@@ -721,9 +708,9 @@ function renamedReferenceText(file: SkillRenameRecovery["references"][number]["f
       if (!Array.isArray(value) || !value.every((name) => typeof name === "string")) throw new Error("invalid library opt-outs");
       const moved = movedNameList(value, from, to);
       if (moved) after = `${JSON.stringify(moved, null, 2)}\n`;
-    } else if (file === DEPARTMENT_SKILLS_FILE || file === GROUP_SKILLS_FILE) {
-      const assignments = parseDepartmentAssignments(value);
-      if (!assignments) throw new Error("invalid department skills");
+    } else if (file === GROUP_SKILLS_FILE) {
+      const assignments = parseSkillAssignments(value);
+      if (!assignments) throw new Error("invalid group skills");
       if (moveNamesInLists(assignments, from, to)) after = `${JSON.stringify(assignments, null, 2)}
 `;
     } else {

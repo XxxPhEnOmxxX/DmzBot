@@ -204,9 +204,8 @@ describe("usedInstanceIds", () => {
         threadTitles: { model: { instanceId: "titles", model: "m" } },
         automaticRecovery: { enabled: true, backup: { instanceId: "recovery", model: "m" } },
       },
-      departmentMeta: { defaults: { Design: { modelSelection: { instanceId: "department", model: "m" } } } },
     });
-    expect([...used].sort()).toEqual(["claude", "codex", "department", "grok", "images", "new-thread", "recovery", "routine", "titles"]);
+    expect([...used].sort()).toEqual(["claude", "codex", "grok", "images", "new-thread", "recovery", "routine", "titles"]);
     expect(used.has("off")).toBe(false);
     expect([...usedInstanceIds({ bots: [], config: { automaticRecovery: { enabled: false, backup: { instanceId: "recovery", model: "m" } } } })]).toEqual([]);
   });

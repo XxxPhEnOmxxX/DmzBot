@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { chiefFor, meetsDmzBot, createChiefPatch, hiddenFromSidebar, INTRO_CHIPS, introChips, myDefaultBot, setupSteps, someoneElsesDefaultBot } from "./default-bot";
+import { meetsDmzBot, welcomePatch, hiddenFromSidebar, INTRO_CHIPS, introChips, myDefaultBot, setupSteps, someoneElsesDefaultBot } from "./default-bot";
 import { partitionSidebarBots } from "./sidebar-layout";
 import type { DefaultBotFields } from "../../shared/default-bot";
 
@@ -82,42 +82,14 @@ describe("what DmzBot offers to set up", () => {
   });
 });
 
-describe("the first run's Chief step", () => {
-  const maus = { id: "maus", defaultBot: {}, chiefOfStaff: true };
-
-  it("shows for a DmzBot not yet introduced, where it is the Chief or there is none", () => {
-    expect(meetsDmzBot([maus], maus)).toBe(true);
-    expect(meetsDmzBot([{ ...maus, chiefOfStaff: false }], { ...maus, chiefOfStaff: false })).toBe(true);
+describe("the first run", () => {
+  it("introduces DmzBot only while it has not met the person", () => {
+    expect(meetsDmzBot({})).toBe(true);
+    expect([meetsDmzBot({ welcomed: true }), meetsDmzBot({ hidden: true }), meetsDmzBot(undefined)]).toEqual([false, false, false]);
   });
 
-  it("is skipped where another bot is the Chief, once DmzBot has met the person, and with no DmzBot", () => {
-    const other = { ...maus, chiefOfStaff: false };
-    expect(meetsDmzBot([other, { id: "research", chiefOfStaff: true }], other)).toBe(false);
-    expect(meetsDmzBot([{ ...maus, welcomed: true }], { ...maus, welcomed: true })).toBe(false);
-    expect(meetsDmzBot([{ id: "research" }], undefined)).toBe(false);
-  });
-
-  it("keeps a Chief in another department out of it", () => {
-    const other = { ...maus, chiefOfStaff: false };
-    expect(meetsDmzBot([other, { id: "sales", chiefOfStaff: true, section: "Sales" }], other)).toBe(true);
-  });
-});
-
-describe("who becomes the Chief of Staff on the first run", () => {
-  type Candidate = { id: string; defaultBot?: { person?: string }; chiefOfStaff?: boolean; section?: string; hidden?: boolean };
-  const maus: Candidate = { id: "maus", defaultBot: {}, chiefOfStaff: true };
-  const research: Candidate = { id: "research" };
-
-  it("finds the Chief in DmzBot's own department, never a department's or a hidden one", () => {
-    expect(chiefFor([maus, research], maus)?.id).toBe("maus");
-    expect(chiefFor([{ ...maus, chiefOfStaff: false }, { ...research, chiefOfStaff: true }], maus)?.id).toBe("research");
-    expect(chiefFor([{ ...maus, chiefOfStaff: false }, { id: "sales", section: "Sales", chiefOfStaff: true }], maus)).toBeUndefined();
-    expect(chiefFor([{ ...maus, chiefOfStaff: false }, { id: "old", chiefOfStaff: true, hidden: true }], maus)).toBeUndefined();
-  });
-
-  it("the first run makes DmzBot the Chief only where there is none, and never takes the role from a Chief someone has", () => {
-    expect(createChiefPatch({ defaultBot: {} }, undefined)).toEqual({ welcomed: true, chiefOfStaff: true });
-    expect(createChiefPatch({ defaultBot: {} }, maus)).toEqual({ welcomed: true });
-    expect(createChiefPatch({ defaultBot: {}, sidebarHidden: true }, maus), "back in the sidebar").toEqual({ welcomed: true, sidebarHidden: false });
+  it("appoints nobody, and puts a hidden DmzBot back in the sidebar", () => {
+    expect(welcomePatch({ defaultBot: {} })).toEqual({ welcomed: true });
+    expect(welcomePatch({ defaultBot: {}, sidebarHidden: true })).toEqual({ welcomed: true, sidebarHidden: false });
   });
 });

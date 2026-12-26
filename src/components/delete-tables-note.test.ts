@@ -9,7 +9,7 @@ import { archivedDeleteAllCopy, botConfirmCopy, roomDeleteCopy } from "./Sidebar
 afterEach(() => setLocale("en"));
 
 const copies = (tables: boolean) => [
-  botConfirmCopy("delete", "Willow", false, tables), botConfirmCopy("delete", "Willow", true, tables),
+  botConfirmCopy("delete", "Willow", tables),
   archivedDeleteAllCopy(tables), roomDeleteCopy({ name: "Launch plan" }, tables), roomDeleteCopy({ name: "Ada", dm: true }, tables),
 ].map((copy) => copy.body);
 
@@ -18,6 +18,6 @@ describe("the delete confirmations", () => {
     setLocale(locale);
     for (const body of copies(true)) expect(body).toContain(words);
     for (const body of copies(false)) expect(body).not.toContain(words);
-    expect(botConfirmCopy("archive", "Willow", false, true).body).not.toContain(words);
+    expect(botConfirmCopy("archive", "Willow", true).body).not.toContain(words);
   });
 });

@@ -123,7 +123,7 @@ describe("the brief on a non-Claude engine, sorted by the helper models", () => 
     let now = Date.parse("2026-10-22T08:00:00Z");
     const store = new Store(() => ({ instanceId: "codex", model: "gpt-5.5" }));
     const chief = store.createBot({ name: "Chief" });
-    store.setChiefOfStaff(chief.id);
+    store.patchBot(chief.id, { defaultBot: {} });
     const inbox: EmailHeader[] = [];
     const runs: RoutineRun[] = [];
     const reads: ConnectedReads = {

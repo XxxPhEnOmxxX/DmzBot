@@ -27,3 +27,12 @@ describe("Desktops & browser wording", () => {
     expect(ptBr["settings.browser.idleTimeoutHint"]).toContain("enquanto o servidor estiver ligado");
   });
 });
+
+// A desktop belongs to the bots in no group or to a group (2026-12-13-11): the map's panel names no department.
+describe("the map's desktops panel", () => {
+  it.each([["en", en], ["pt-br", ptBr]] as const)("speaks of groups in %s", (_locale, catalog) => {
+    const named = Object.entries(catalog as Record<string, string>)
+      .filter(([key, value]) => key.startsWith("canvasComputers.") && /department|departamento|\bteam\b|equipe/i.test(value.replace(/\{\w+\}/g, "")));
+    expect(named).toEqual([]);
+  });
+});

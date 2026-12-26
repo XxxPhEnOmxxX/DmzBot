@@ -110,14 +110,14 @@ describe("a routine's connections", () => {
     expect(await read(), "with it back").toEqual(new Set([cleosUser]));
   }, 240_000);
 
-  it("reads nothing of the author's when someone else presses Run now, and says so", async () => {
+  it("is not run by someone who only sees its summary, so nothing of the author's is read", async () => {
     const office = ((await ok(server.ownerCookie(), "POST", "/api/bots", { name: "Office", visibility: "everyone" })) as { bot: Bot }).bot;
     expect((await server.answer("PUT", `/api/bots/${office.id}/access`, server.ownerCookie(), {}, { everyone: "chat", people: {} })).status).toBe(200);
     const id = await make(ana, office.id, "Shared mail", { checks: ["mail"] });
     const from = fake.toolCalls.length;
-    const started = await runNow(bia, id);
-    const run = await ended(ana, started);
-    expect(run.outputCode).toBe("routines.server.needsAccount");
+    // She sees only its summary, so she would have to take it over first (Q897).
+    expect((await server.answer("POST", `/api/routines/${id}/run`, bia, {}, {})).status).toBe(403);
+    expect(((await ok(ana, "GET", "/api/routines")).runs as Array<Run & { routineId: string }>).filter((run) => run.routineId === id)).toEqual([]);
     expect(fake.toolCalls.length, "nothing read, in anyone's account").toBe(from);
   }, 120_000);
 

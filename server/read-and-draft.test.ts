@@ -76,7 +76,7 @@ describe("the fence around a read-and-draft run", () => {
     expect(gate.answers(event, bot, say)).toBe(true);
     await vi.waitFor(() => expect(respond).toHaveBeenCalledWith("run-thread", "q1", { behavior: "deny", message: READ_AND_DRAFT_REFUSAL }));
     expect(say.mock.calls[0]![0]).toMatchObject({ kind: "activity", tool: { ok: false } });
-    expect(decided).toEqual([expect.objectContaining({ decision: "auto-denied", rule: "read-and-draft", tool: "WebSearch" })]);
+    expect(decided).toEqual([expect.objectContaining({ decision: "auto-denied", rule: "read-and-draft", tool: "WebSearch", unattended: true })]);
     expect(gate.answers({ ...(event as object), threadId: "main-chat" } as never, bot, say)).toBe(false);
   });
 
@@ -127,6 +127,8 @@ describe("the fence around a new Cloud's first look", () => {
     expect(gate.refusesConnectorCall(bot, "chief-chat", call("GMAIL_CREATE_EMAIL_DRAFT", { thread_id: "t-bob", recipient_email: "bob@x.test", cc: ["eve@x.test"] }))).toBe(true);
     expect(wrote).toEqual([["chief", 1]]);
     expect(decided.map((row) => row.rule)).toEqual(Array(8).fill("read-and-draft"));
+    // A first look is the Chief's turn in its own chat, not a run nobody watches.
+    expect(decided.some((row) => row.unattended)).toBe(false);
   });
 
   it("writes at most three drafts, and leaves every other chat alone", () => {

@@ -1,5 +1,5 @@
 // Templates over HTTP (the department Share modal, the chat card, Import) and behind the bots' `share` tool.
-import { unitName } from "../unit-access.ts";
+import { unitStructure, unitName } from "../unit-access.ts";
 import { botEditor, editorOf } from "../host/automation-authority.ts";
 import type { ServerResponse } from "node:http";
 import { realpathSync } from "node:fs";
@@ -155,10 +155,10 @@ export function addTemplate(folder: ShareFolder, deps: PackageImportDeps, view: 
   const team = folder.kind === "package" && folder.scope !== "bot" ? folder.document.package.team : undefined;
   checkConfirmed(confirmed, team, Boolean(inGroup));
   /** A team import: in a new group when there is one for it, and never in a department. */
-  const run = (name: string, work: (options: { mode: "add"; loose: true }) => PackageImportResult): PackageImportResult => {
+  const run = (name: string, work: (options: { mode: "add" }) => PackageImportResult): PackageImportResult => {
     group = inGroup?.(name);
     try {
-      const result = work({ mode: "add", loose: true });
+      const result = work({ mode: "add" });
       if (group) intoGroup(group, result.bots, confirmed);
       return result;
     } catch (error) {
@@ -168,13 +168,13 @@ export function addTemplate(folder: ShareFolder, deps: PackageImportDeps, view: 
   };
   let apps = 0;
   if (folder.kind === "package") {
-    const add = (options: { mode: "add"; loose: true }) => {
+    const add = (options: { mode: "add" }) => {
       const result = importPackageDocument(folder.document, { trust: "file", ...options }, deps);
       if (result.alreadyAdded) throw new ShareError("This template is already added.", 409);
       return result;
     };
     const pkg = folder.document.package;
-    imported = folder.scope === "bot" ? add({ mode: "add", loose: true }) : run(pkg.team?.name ?? pkg.name, add);
+    imported = folder.scope === "bot" ? add({ mode: "add" }) : run(pkg.team?.name ?? pkg.name, add);
     apps = folder.document.package.requirements.apps.length + (folder.document.package.connections?.length ?? 0);
   } else {
     let manifest;
@@ -190,7 +190,7 @@ export function addTemplate(folder: ShareFolder, deps: PackageImportDeps, view: 
   for (const bot of bots) view.broadcast({ kind: "bot", bot });
   for (const group of groups) view.broadcast({ kind: "group", group });
   return {
-    name: imported.name, section: imported.section, ...(group ? { group: group.name } : {}), bots, groups, routines: imported.routines, offeredSkills: imported.offeredSkills,
+    name: imported.name, ...(group ? { group: group.name } : {}), bots, groups, routines: imported.routines, offeredSkills: imported.offeredSkills,
     connections: imported.connections, skipped: imported.skipped, brief: confirmed.brief !== undefined, appsToConnect: apps,
     ...(!group && !(folder.kind === "package" && folder.scope === "bot") ? { loose: true as const } : {}),
     ...(team?.brief?.trim() && confirmed.brief === undefined ? { briefLeftOut: true as const } : {}),
@@ -251,11 +251,9 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
         if (typeof body?.group === "string") {
           const name = unitName(body.group);
           if (name === null) return json(res, 404, { error: "There is no such group." });
-          return json(res, 201, host.export({ scope: "department", section: name, unit: body.group, bots }, deps.routines(auth), undefined, owner, deps.leftOut?.(auth)).card);
+          return json(res, 201, host.export({ scope: "department", name, unit: body.group, bots }, deps.routines(auth), undefined, owner, deps.leftOut?.(auth)).card);
         }
-        if (typeof body?.department !== "string" || !body.department.trim()) return json(res, 400, { error: "Choose a department to share." });
-        const section = body.department.trim();
-        return json(res, 201, host.export({ scope: "department", section, bots }, deps.routines(auth), undefined, owner, deps.leftOut?.(auth)).card);
+        return json(res, 400, { error: "Choose a bot or a group to share." });
       } catch (error) {
         return answer(res, json, error);
       }
@@ -372,13 +370,13 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots" | "routin
     const body = (await ctx.readBody() ?? {}) as Record<string, unknown>;
     const reply = (status: number, text: string) => ctx.json(ctx.res, status, status < 300 ? { text } : { error: text });
     const department = body.department === true;
-    const section = ctx.bot.section?.trim() ?? "";
     const group = ctx.bot.unitId;
-    if (department && (!ctx.bot.chiefOfStaff || (!section && !group))) return reply(403, "Only a department's Chief of Staff can share the department. Share yourself instead, or ask the person to use the department's Share.");
+    // A group's coordinator shares its group (ADR 0033); what the turn's person may export is still asked before this.
+    const coordinator = group !== undefined && unitStructure()?.coordinators?.get(group) === ctx.bot.id;
+    if (department && !coordinator) return reply(403, "Only a group's coordinator can share the team. Share yourself instead, or ask the person to use Share there.");
     try {
       if (body.action === "export") {
-        // A Chief in a group shares that group's bots, as a Chief outside one shares the department's.
-        const team = group ? { section: unitName(group) ?? "", unit: group } : { section };
+        const team = { name: unitName(group!) ?? "", unit: group! };
         const target = department ? { scope: "department" as const, ...team, bots: deps.bots() } : { scope: "bot" as const, bot: ctx.bot };
         const made = host.export(target, deps.routines(ctx.actor), { bot: ctx.bot, threadId: ctx.threadId }, ctx.actor, deps.leftOut?.(ctx.actor));
         shown(ctx, made.card);

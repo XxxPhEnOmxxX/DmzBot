@@ -1,5 +1,5 @@
-// A group saved as a team template (2026-12-13-11 F6b): the group's own bots, never those of a group below (Q855), and
-// nothing of the group itself: no context, no people.
+// A group saved as a team template (2026-12-13-11 F6b, R4): the group's own bots, never those of a group below (Q855),
+// with its coordinator as leader and its context, as who exports it may read it; never its people.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -37,12 +37,13 @@ beforeAll(async () => {
   for (const [name, unitId] of [["Caixa", south], ["Estoque", south], ["Filial", desk]] as const) {
     const bot = (await ok(owner, "POST", "/api/bots", { name })).bot as Json;
     await ok(owner, "PUT", `/api/bots/${bot.id}/unit`, { unitId });
+    if (name === "Caixa") await ok(owner, "PUT", `/api/org/units/${south}/coordinator`, { botId: bot.id });
   }
 }, 180_000);
 afterAll(async () => { await server?.stop(); });
 
 describe("a group saved as a template", () => {
-  it("takes the group's own bots and nothing of the group or of the groups below", async () => {
+  it("takes the group's own bots, its context and its coordinator, and nothing of the groups below", async () => {
     const card = await ok(owner, "POST", "/api/share/export", { group: south });
     expect(card.scope).toBe("department");
     expect((card.counts as Json).bots).toBe(2);
@@ -50,7 +51,15 @@ describe("a group saved as a template", () => {
     const { details } = await ok(owner, "GET", `/api/share/${card.id}`);
     const written = JSON.stringify(details) + JSON.stringify(card);
     expect(written).not.toContain("Filial");
-    expect(written).not.toContain("SECRETCONTEXT");
+    const shown = details as Json;
+    expect(shown.brief).toBe("SECRETCONTEXT of the south");
+    expect((shown.bots as Json[]).filter((bot) => bot.lead).map((bot) => bot.name)).toEqual(["Caixa"]);
+    expect(written).not.toContain("example.test");
+  }, 60_000);
+
+  it("offers the server's groups to whoever fills a slot of an entry channel", async () => {
+    const { groups } = await ok(owner, "GET", "/api/event-channels");
+    expect((groups as Json[]).map((group) => group.name)).toContain("Sul");
   }, 60_000);
 
   it("is refused for a group that is not there, or one without bots", async () => {
@@ -84,7 +93,7 @@ describe("a team template imported", () => {
     expect(made).toMatchObject({ parentId: null, defaultLevel: "chat", label: "" });
     const me = (await ok(owner, "GET", "/api/identity/me")).person as { id: string };
     expect((made.people as Json[]).map((one) => [one.id ?? one.personId, one.role])).toEqual([[me.id, "responsible"]]);
-    expect((added.bots as Json[]).map((bot) => [bot.section ?? "", bot.chiefOfStaff ?? false])).toEqual([["", false], ["", false]]);
+    expect((added.bots as Json[]).map((bot) => bot.section ?? "")).toEqual(["", ""]);
     const placed = ((await ok(owner, "GET", "/api/org")) as { movable: Json[] }).movable.filter((bot) => bot.unitId === made.id).map((bot) => bot.id);
     expect(placed.sort()).toEqual((added.bots as Json[]).map((bot) => bot.id).sort());
     expect((await ok(owner, "GET", `/api/org/units/${made.id}/context`)).text).toBe("");
@@ -119,14 +128,12 @@ describe("a team template imported", () => {
 
     const plain = await importing(owner, briefed());
     expect(plain.brief).toBe(false);
-    expect(plain.section).toBe("");
     const bare = (await org()).units.find((unit) => unit.name === plain.group)!;
     expect((await ok(owner, "GET", `/api/org/units/${bare.id}/context`)).text).toBe("");
     expect(await coordinatorOf(bare.id as string)).toBeFalsy();
-    expect((plain.bots as Json[]).some((bot) => bot.chiefOfStaff)).toBe(false);
 
     const agreed = await ok(owner, "POST", "/api/share/import", { files: briefed(), brief: shown.brief, leader: shown.leader.key });
-    expect(agreed).toMatchObject({ brief: true, section: "" });
+    expect(agreed).toMatchObject({ brief: true });
     const made = (await org()).units.find((unit) => unit.name === agreed.group)!;
     expect((await ok(owner, "GET", `/api/org/units/${made.id}/context`)).text).toBe(BRIEF);
     expect(await coordinatorOf(made.id as string)).toBe((agreed.bots as Json[])[0]!.id);
@@ -157,9 +164,9 @@ describe("a team template imported", () => {
     expect((await preview(who, briefed())).team).toEqual({ creates: false, brief: BRIEF, leader: expect.anything() });
     const added = await importing(who, briefed());
     expect(await names()).toEqual(before);
-    expect(added).toMatchObject({ section: "", loose: true, brief: false });
+    expect(added).toMatchObject({ loose: true, brief: false });
     expect(added.group).toBeUndefined();
-    expect((added.bots as Json[]).map((bot) => [bot.section ?? "", bot.chiefOfStaff ?? false])).toEqual([["", false], ["", false]]);
+    expect((added.bots as Json[]).map((bot) => bot.section ?? "")).toEqual(["", ""]);
     const grouped = ((await ok(owner, "GET", "/api/org")) as { movable: Json[] }).movable.filter((bot) => bot.unitId).map((bot) => bot.id);
     expect((added.bots as Json[]).some((bot) => grouped.includes(bot.id as string))).toBe(false);
   }, 60_000);

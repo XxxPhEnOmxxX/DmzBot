@@ -188,6 +188,6 @@ export function summarizeInsights(
     engines: entries(rowsNow, (row) => usageGroupOf(row, "engine"), isPlan),
     people: entries(rowsNow, (row) => usageGroupOf(row, "user"), isPlan),
     routines: entries(rowsNow, (row) => usageGroupOf(row, "routine"), isPlan),
-    departments: entries(rowsNow, (row) => usageGroupOf(row, "department"), isPlan),
+    groups: entries(rowsNow, (row) => usageGroupOf(row, "group"), isPlan),
   };
 }

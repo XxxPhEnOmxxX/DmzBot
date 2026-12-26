@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:f
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FILE_MAX_BYTES, IMAGE_MAX_BYTES } from "./attachments.ts";
-import { api, departmentBots, drainSharedServer, events, fakeClaudeDump, home, imagePromptText, readJsonFileWhenReady, releaseTurn, serverFetch, uploadAvatar, useIndexServer } from "./testing/index-fixture.ts";
+import { api, drainSharedServer, events, fakeClaudeDump, home, imagePromptText, readJsonFileWhenReady, releaseTurn, serverFetch, uploadAvatar, useIndexServer } from "./testing/index-fixture.ts";
 
 describe("harness HTTP API", () => {
   useIndexServer();
@@ -89,89 +89,6 @@ describe("harness HTTP API", () => {
     } finally {
       for (const group of [first, second, third]) await api("DELETE", `/api/groups/${group.id}`);
       await api("DELETE", `/api/bots/${bot.id}`);
-    }
-  });
-
-  it("words a new bot's refused department access by key, keeping its English", async () => {
-    expect(await api("POST", "/api/bots", { settings: { managedSections: ["Nowhere"] } })).toEqual({ status: 400,
-      body: { error: "Only a Chief may manage existing additional departments", errorKey: "serverError.department.chiefOnlyExtra" } });
-    expect(await api("POST", "/api/bots", { settings: { chiefOfStaff: true, managedSections: [""] } })).toEqual({ status: 400,
-      body: { error: "Confirm additional department access (acknowledgePeerScope)", errorKey: "serverError.department.confirmExtra" } });
-  });
-
-  it("gives a Chief in charge of every department each new one, live, and nothing to a Chief in charge of only some", async () => {
-    const [whole, partial] = await departmentBots("Whole", "Partial");
-    const made: string[] = [];
-    const department = async (name: string) => {
-      made.push(name);
-      expect((await api("POST", "/api/sidebar-sections", { name, botIds: [] })).status).toBe(200);
-    };
-    const managed = async (id: string) => ((await api("GET", "/api/bots?messages=0")).body.bots
-      .find((entry: { id: string }) => entry.id === id).managedSections ?? []) as string[];
-    try {
-      await department("Whole fixture");
-      await department("Partial fixture");
-      for (const [bot, section] of [[whole, "Whole fixture"], [partial, "Partial fixture"]] as const) {
-        expect((await api("PATCH", `/api/bots/${bot.id}`, { section })).status).toBe(200);
-      }
-      const others = ((await api("GET", "/api/sidebar-sections")).body.sections as string[]).filter((name) => name !== "Whole fixture");
-      expect((await api("PATCH", `/api/bots/${whole.id}`, { chiefOfStaff: true, managedSections: ["", ...others], acknowledgePeerScope: true })).status).toBe(200);
-      expect((await api("PATCH", `/api/bots/${partial.id}`, { chiefOfStaff: true, managedSections: [""], acknowledgePeerScope: true })).status).toBe(200);
-
-      const stream = await events();
-      try {
-        await stream.until((frame) => frame.kind === "hello");
-        await department("New fixture A");
-        const frame = await stream.until((candidate) => candidate.kind === "bot" && candidate.bot?.id === whole.id &&
-          Boolean(candidate.bot.managedSections?.includes("New fixture A")));
-        expect(frame.bot.chiefOfStaff).toBe(true);
-      } finally {
-        stream.close();
-      }
-      expect(await managed(whole.id)).toEqual(["", ...others, "New fixture A"]);
-      expect(await managed(partial.id)).toEqual([""]);
-
-      // The owner can still untick it, and a Chief no longer in charge of every department gets no new one.
-      expect((await api("PATCH", `/api/bots/${whole.id}`, { managedSections: ["", ...others] })).status).toBe(200);
-      await department("New fixture B");
-      expect(await managed(whole.id)).toEqual(["", ...others]);
-      expect(await managed(partial.id)).toEqual([""]);
-    } finally {
-      for (const bot of [whole, partial]) await api("DELETE", `/api/bots/${bot.id}`);
-      for (const name of made) await api("DELETE", `/api/sidebar-sections?section=${encodeURIComponent(name)}`);
-    }
-  });
-
-  it("rejects a sidebar section Chief collision without changing any bot", async () => {
-    const [incumbent, incoming, teammate] = await departmentBots("Incumbent", "Incoming", "Teammate");
-    try {
-      await api("PATCH", `/api/bots/${incumbent.id}`, { section: "Launch", chiefOfStaff: true });
-      await api("PATCH", `/api/bots/${incoming.id}`, { section: "Research", chiefOfStaff: true });
-      await api("PATCH", `/api/bots/${teammate.id}`, { section: "Personal" });
-
-      const response = await api("POST", "/api/sidebar-sections", {
-        name: "Launch",
-        botIds: [incoming.id, teammate.id],
-      });
-      expect(response).toEqual({
-        status: 409,
-        body: {
-          error: "A department can have only one Chief of Staff. Choose one Chief or use a department without one.",
-          errorKey: "serverError.department.oneChief",
-        },
-      });
-
-      const bots = (await api("GET", "/api/bots")).body.bots;
-      expect(bots.find((bot: { id: string }) => bot.id === incumbent.id))
-        .toMatchObject({ section: "Launch", chiefOfStaff: true });
-      expect(bots.find((bot: { id: string }) => bot.id === incoming.id))
-        .toMatchObject({ section: "Research", chiefOfStaff: true });
-      expect(bots.find((bot: { id: string }) => bot.id === teammate.id))
-        .toMatchObject({ section: "Personal" });
-      expect(Boolean(bots.find((bot: { id: string }) => bot.id === teammate.id)?.chiefOfStaff))
-        .toBe(false);
-    } finally {
-      for (const bot of [incumbent, incoming, teammate]) await api("DELETE", `/api/bots/${bot.id}`);
     }
   });
 

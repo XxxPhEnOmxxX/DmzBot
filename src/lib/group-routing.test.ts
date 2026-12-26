@@ -90,7 +90,7 @@ describe("roomRespondersForComposer", () => {
 
 describe("who answers when two room members share a name", () => {
   const analyst = { id: "quill-analyst", name: "Quill" };
-  const chief = { id: "quill-chief", name: "Quill", chiefOfStaff: true };
+  const chief = { id: "quill-chief", name: "Quill" };
   const scout = { id: "scout", name: "Scout" };
   const members = [analyst, chief, scout];
   const led = { defaultResponder: { kind: "member", botId: "scout" } } as const;
@@ -115,7 +115,7 @@ describe("who answers when two room members share a name", () => {
 describe("goalCoordinatorForComposer", () => {
   const members = [
     { id: "first", name: "First" },
-    { id: "chief", name: "Chief", chiefOfStaff: true },
+    { id: "chief", name: "Chief" },
     { id: "writer", name: "Writer" },
   ];
 
@@ -135,12 +135,13 @@ describe("goalCoordinatorForComposer", () => {
     )?.id).toBe("writer");
   });
 
-  it("falls back to the in-room Chief for mentions-only goal channels", () => {
-    expect(goalCoordinatorForComposer(
-      "finish this",
-      members,
-      { defaultResponder: { kind: "mentions" } },
-    )?.id).toBe("chief");
+  it("falls back to the coordinator over all the room's bots for mentions-only goal channels, else the first", () => {
+    const mentions = { defaultResponder: { kind: "mentions" } } as const;
+    const team = [{ id: "first", name: "First", leadIds: ["writer"] }, { id: "writer", name: "Writer", leadIds: ["writer"] }];
+    expect(goalCoordinatorForComposer("finish this", team, mentions)?.id).toBe("writer");
+    // One bot outside the coordinator's groups: no coordinator is over them all.
+    expect(goalCoordinatorForComposer("finish this", [...team, { id: "loose", name: "Loose" }], mentions)?.id).toBe("first");
+    expect(goalCoordinatorForComposer("finish this", members, mentions)?.id).toBe("first");
   });
 });
 

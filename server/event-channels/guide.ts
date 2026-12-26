@@ -3,7 +3,7 @@ import { channelCatalog } from "./catalog.ts";
 
 const HOW = `A channel is a flow: nodes joined by links. It goes from a source to wake or state.
 Build: change with edits, test example bodies in events, turn_on. Without channel_id, change makes a channel; with it, send the revision from read.
-Edits: {"add":{"id":"in","type":"source",...options}} | {"set":"in","options":{...}} (whole options; null removes) | {"remove":"in"} | {"link":["rules.done","close"]} (a node or its port to a node; linking again moves it) | {"unlink":[from,to]} | {"channel":{"name","perDay","log","unit" (owner group)}} | {"slot":"team","to":{"bots":["<id>"]} or {"unit":"<group>"} or {"team":"<department>"} or null}. Any node may take a "name", 60 letters.
+Edits: {"add":{"id":"in","type":"source",...options}} | {"set":"in","options":{...}} (whole options; null removes) | {"remove":"in"} | {"link":["rules.done","close"]} (a node or its port to a node; linking again moves it) | {"unlink":[from,to]} | {"channel":{"name","perDay","log","unit" (owner group)}} | {"slot":"team","to":{"bots":["<id>"]} or {"unit":"<group>"} or null}. Any node may take a "name", 60 letters.
 No example? Make a source with one field and a wake, then turn_on mode collect: a person agrees and copies the address into the system. sample shows the fields that came, never values; once on, those of ignored events.
 turn_on mode: watch decides and logs but wakes nobody; on wakes. mandate:{classes:[send-pay|write|delete|grant-access]}: unattended rights; say why.
 First ask the person how long to wait for more events and how long idle closes a subject. Suggest: people's messages, 4 s and 24 h; status changes or polling, no wait and 168 h.

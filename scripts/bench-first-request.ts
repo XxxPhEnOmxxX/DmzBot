@@ -67,8 +67,9 @@ const claudeBody = async (d: any): Promise<any> => {
 const CASES = ONLY ? ALL.filter(([l]) => ONLY.includes(l)) : ALL;
 try {
   const bots: any = {};
-  for (const [k, n] of [["plain", "Lia"], ["chief", "Nora"], ["other", "Otto"]]) bots[k!] = (await runControlDmz(["new-bot", "--name", n!], { env })).bot;
-  await api("PATCH", `/api/bots/${bots.chief.id}`, { chiefOfStaff: true });
+  for (const [k, n] of [["plain", "Lia"], ["other", "Otto"]]) bots[k!] = (await runControlDmz(["new-bot", "--name", n!], { env })).bot;
+  // A Chief's tools are the person's DmzBot's (ADR 0033).
+  bots.chief = ((await api("GET", "/api/bots")) as any).bots.find((b: any) => b.defaultBot);
   const chat = async (bot: any) => { const t = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "bench" })) as any; return t; };
   const reset = { toolsOff: [], capabilityProfile: null, memoryEnabled: true, toolScope: null };
   if (!process.env.SKIP_CLAUDE) for (const [label, chief, patch] of CASES) {

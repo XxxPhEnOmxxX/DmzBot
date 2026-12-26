@@ -40,9 +40,9 @@ async function withLimitedRoom(choose: (f: { api: (method: string, path: string,
     }, { timeout: 30_000 }).toBe(true);
     const { instances } = await api("GET", "/api/instances") as { instances: any[] };
     const codex = { instanceId: "codex", model: instances.find((instance) => instance.instanceId === "codex").models.default as string };
-    // A Chief's turn on the same fake Claude would work and end the limit, which a real limit would refuse as well.
-    const { bots } = await api("GET", "/api/bots") as { bots: Array<{ id: string; chiefOfStaff?: boolean }> };
-    for (const chief of bots.filter((entry) => entry.chiefOfStaff)) await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: false });
+    // The starter DmzBot hears these failures: it runs on another AI, since a turn of its own on the same fake Claude would work and end the limit, which a real limit would refuse as well.
+    const { bots } = await api("GET", "/api/bots") as { bots: Array<{ id: string; defaultBot?: object }> };
+    for (const starter of bots.filter((entry) => entry.defaultBot)) await api("PATCH", `/api/bots/${starter.id}`, { modelSelection: codex });
     const { bot } = await cli("new-bot", "--name", "Analyst");
     expect(bot.modelSelection?.instanceId ?? (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === bot.id).modelSelection.instanceId).toBe("claude");
     const { channel } = await tool("create_channel", { name: "Numbers", member_ids: [bot.id] });

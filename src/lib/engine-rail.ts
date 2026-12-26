@@ -1,7 +1,6 @@
 import type { Bot, InstanceInfo } from "@/state/store";
 import type { ConfigStatus } from "@/state/config-status";
 import type { Routine } from "@/lib/routines";
-import type { DepartmentMetaSnapshot } from "../../shared/wire";
 import { otherSignInOfSameSubscription } from "../../shared/limit-backup";
 import { isGlmOrigin } from "../../shared/glm-provider";
 import { recoveryCapabilityProblem } from "../../shared/recovery-compatibility";
@@ -57,13 +56,12 @@ interface EngineUses {
     threadTitles?: Pick<NonNullable<ConfigStatus["threadTitles"]>, "model">;
     automaticRecovery?: Pick<NonNullable<ConfigStatus["automaticRecovery"]>, "enabled" | "backup">;
   } | null;
-  departmentMeta?: Pick<DepartmentMetaSnapshot, "defaults">;
 }
 
 /** Every engine the app is set to run: a bot's own model, a chat thread, a backup, the image route, the new-thread
- * default, an enabled routine, the configured thread-title model, a department's new-bot default, or automatic
+ * default, an enabled routine, the configured thread-title model, or automatic
  * recovery's backup. The side-job helper is server config and is not visible here. */
-export function usedInstanceIds({ bots, routines = [], config, departmentMeta }: EngineUses): Set<string> {
+export function usedInstanceIds({ bots, routines = [], config }: EngineUses): Set<string> {
   const used = new Set<string>();
   const add = (selection: { instanceId?: string } | null | undefined) => {
     if (selection?.instanceId) used.add(selection.instanceId);
@@ -77,7 +75,6 @@ export function usedInstanceIds({ bots, routines = [], config, departmentMeta }:
   }
   for (const routine of routines) if (routine.enabled) add(routine.modelSelection);
   add(config?.threadTitles?.model);
-  for (const defaults of Object.values(departmentMeta?.defaults ?? {})) add(defaults.modelSelection);
   if (config?.automaticRecovery?.enabled) add(config.automaticRecovery.backup);
   return used;
 }

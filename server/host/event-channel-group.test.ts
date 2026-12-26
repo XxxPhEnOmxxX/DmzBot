@@ -23,7 +23,7 @@ const note = (id: number, more: object = {}) => ({ event: "NoteAdded", eventId: 
 
 /** The channel's file, its queue and its clock as the server has them; the bots, their engine and who is in the team are
  * the test's. `now`: what each bot could do with a turn; "off" is paused, deleted or out of the author's reach. */
-function world(filling: SlotFilling = { team: "sales" }, options: object = {}, south: SlotFilling = { bots: ["c"] }) {
+function world(filling: SlotFilling = { unit: "sales" }, options: object = {}, south: SlotFilling = { bots: ["c"] }) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-group-")), news: { type: string }[] = [], turns: { bot: string; thread: string; prompt: string }[] = [];
   const bots = ["a", "b", "c"].map((id) => ({ id, name: id.toUpperCase(), tasks: [] as TaskRecord[] }));
   const at = { team: ["a", "b"], now: { a: "free", b: "free", c: "free" } as Record<string, "free" | "busy" | "off">, channel: "" };
@@ -76,7 +76,7 @@ function world(filling: SlotFilling = { team: "sales" }, options: object = {}, s
 const who = (one: ReturnType<typeof world>) => one.turns.map(({ bot }) => bot);
 const told = (one: ReturnType<typeof world>, type: string) => one.news.filter((news) => news.type === type);
 
-describe.each<[string, SlotFilling]>([["a team", { team: "sales" }], ["a list of bots", { bots: ["a", "b"] }]])("a destination that is %s", (_name, filling) => {
+describe.each<[string, SlotFilling]>([["a group", { unit: "sales" }], ["a list of bots", { bots: ["a", "b"] }]])("a destination that is %s", (_name, filling) => {
   it("gives two subjects that come together to two bots", async () => {
     const one = world(filling);
     one.send(note(1), note(2));

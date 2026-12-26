@@ -305,18 +305,18 @@ describe("setupCommandText", () => {
   });
 });
 
-describe("a Chief that sets itself up", () => {
-  it("keeps its Chief role whatever a setup turn writes to its profile", () => {
+describe("a DmzBot that sets itself up", () => {
+  it("stays the DmzBot whatever a setup turn writes to its profile", () => {
     const s = setup();
-    s.store.setChiefOfStaff(s.bot.id);
+    s.store.patchBot(s.bot.id, { defaultBot: {} });
     const service = new ProfileRequestService({ store: s.store, autoApply: () => "full-access" });
     const applied = service.submit({ botId: s.bot.id, threadId: s.threadId, reason: "Set myself up for the inbox", changes: {
       name: "Inbox", title: "Inbox helper", description: "Sorts the inbox every morning.",
       soul: "Your only job is sorting the inbox every morning.", notifications: false,
     } });
     expect(applied.state).toBe("applied");
-    const chief = s.store.bot(s.bot.id)!;
-    expect(chief).toMatchObject({ name: "Inbox", soul: "Your only job is sorting the inbox every morning.", chiefOfStaff: true });
-    expect(chiefOfStaffSystemPrompt(chief.id, s.store.bots, true)).toContain("You are the person's assistant and the Chief of Staff");
+    const mine = s.store.bot(s.bot.id)!;
+    expect(mine).toMatchObject({ name: "Inbox", soul: "Your only job is sorting the inbox every morning.", defaultBot: {} });
+    expect(chiefOfStaffSystemPrompt(mine.id, s.store.bots, true)).toContain("You are the person's assistant");
   });
 });

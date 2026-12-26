@@ -37,9 +37,8 @@ function fixture(options: { limitResetAt?: (engine: string) => number | null } =
   const otherChief = store.createBot({ name: "Ava", section: "Operations" }, { seedMessages: false });
   const archived = store.createBot({ name: "Archived" }, { seedMessages: false });
   store.patchBot(archived.id, { hidden: true });
-  store.patchBot(chief.id, { chiefOfStaff: true, autoApprove: true, approvalMode: "full", alwaysAllow: ["Bash"], cwd: "/private/old-workspace", composio: true,
+  store.patchBot(chief.id, { autoApprove: true, approvalMode: "full", alwaysAllow: ["Bash"], cwd: "/private/old-workspace", composio: true,
     playbooks: [{ key: "research", name: "Research", summary: "Find evidence", triggers: ["research"], instructions: "Cite sources" }] });
-  store.setChiefOfStaff(otherChief.id);
   const root = store.appendMessage(chief.threadId, { role: "user", kind: "text", text: "Original question", at: 100 });
   const answer = store.appendMessage(chief.threadId, { role: "bot", kind: "text", text: "Original answer", at: 101 });
   store.branchMessage(chief.threadId, root.id, "Edited question");
@@ -364,8 +363,8 @@ describe("additive portable team backups", () => {
     expect(routine.nextRunAt).toBeNull();
   });
 
-  it("round-trips all bots, sections, Chiefs, rooms, tasks and branches without changing originals", () => {
-    const { store, routines, chief, scout, otherChief, archived, group } = fixture();
+  it("round-trips all bots, rooms, tasks and branches without changing originals", () => {
+    const { store, routines, chief, scout, archived, group } = fixture();
     const backup = createTeamBackup(store, routines.listRoutines(), "My team");
     const originalBots = structuredClone(store.bots);
     const originalGroups = structuredClone(store.groups);
@@ -381,23 +380,21 @@ describe("additive portable team backups", () => {
     expect(importedChief.soul).toBe(chief.soul);
     expect(importedChief.soulHash).toBe(soulHash(chief.soul!));
     expect(readFileSync(soulFile(importedChief.id), "utf8")).toBe(chief.soul);
-    expect(importedChief).toMatchObject({ section: "Engineering 2", chiefOfStaff: true, description: chief.description, computer: "off", composio: false, browser: false, resumeCursors: {}, playbooks: chief.playbooks });
+    expect(importedChief).toMatchObject({ description: chief.description, computer: "off", composio: false, browser: false, resumeCursors: {}, playbooks: chief.playbooks });
     expect(approvalModeFor(importedChief)).toBe("full");
-    expect(result.bots.find((bot) => bot.name === "Ava 2")).toMatchObject({ section: "Operations 2", chiefOfStaff: true });
     expect(result.bots.find((bot) => bot.name === "Archived 2")).toMatchObject({ hidden: true });
     expect(importedChief).not.toHaveProperty("cwd");
     expect(importedChief).not.toHaveProperty("alwaysAllow");
     expect(importedChief.tasks?.every((task) => task.activity === "idle" && task.busy === false
       && task.unread === false && task.modelSelection === undefined
       && store.projectBotForTask(importedChief.id, task.threadId)?.modelSelection.instanceId === selection().instanceId)).toBe(true);
-    expect(store.bot(otherChief.id)?.chiefOfStaff).toBe(true);
     expect(store.bot(archived.id)?.hidden).toBe(true);
     expect(importedScout.avatarId).toBe(scout.avatarId);
     expect(importedScout.mascotBody).toBe(scout.mascotBody);
     expect(importedScout.mascotFaceColor).toBe("black");
     expect(importedScout.mascotBodyColor).toBe("#12ab9f");
     expect(importedScout.mascotMaterial).toBe("fluffy");
-    expect(result.groups[0]).toMatchObject({ name: "Project room 2", section: "Engineering 2", memberIds: [importedChief.id, importedScout.id], defaultResponder: { kind: "member", botId: importedChief.id } });
+    expect(result.groups[0]).toMatchObject({ name: "Project room 2", memberIds: [importedChief.id, importedScout.id], defaultResponder: { kind: "member", botId: importedChief.id } });
     expect(result.groups[0].tasks?.map((task) => [task.title, task.createdAt])).toEqual(group.tasks?.map((task) => [task.title, task.createdAt]));
     const roomMessage = store.messagesFor(result.groups[0].threadId)[0];
     expect(roomMessage).toMatchObject({ text: "Room answer", from: { botId: importedScout.id }, peerPost: { unattended: true } });
@@ -425,7 +422,7 @@ describe("additive portable team backups", () => {
     expect(reloaded.bot(importedChief.id)?.tasks).toEqual(importedChief.tasks);
     expect(reloaded.messagesFor(chief.threadId)).toEqual(store.messagesFor(chief.threadId));
     const second = importTeamBackup(store, routines, backup, selection());
-    expect(second.bots.find((bot) => bot.name === "Mira 3")).toMatchObject({ section: "Engineering 3", chiefOfStaff: true });
+    expect(second.bots.find((bot) => bot.name === "Mira 3")).toBeDefined();
     expect(store.bot(importedChief.id)).toEqual(importedChief);
   });
 
@@ -505,7 +502,7 @@ describe("additive portable team backups", () => {
     expect(restoredDm.dm).toBe(true);
   });
 
-  it.each(["unknown-version", "duplicate-bot", "cycle", "dangling-room", "dangling-task", "duplicate-chief", "oversized-soul"])("rejects %s before any writes", (corruption) => {
+  it.each(["unknown-version", "duplicate-bot", "cycle", "dangling-room", "dangling-task", "oversized-soul"])("rejects %s before any writes", (corruption) => {
     const { store, routines } = fixture();
     const backup = createTeamBackup(store, routines.listRoutines(), "My team");
     const before = readFileSync(join(DATA_DIR, "bots.json"), "utf8");
@@ -516,7 +513,6 @@ describe("additive portable team backups", () => {
     if (corruption === "cycle") source.tasks[0].messages[0].parentId = source.tasks[0].messages[0].id;
     if (corruption === "dangling-room") backup.groups[0].memberIds.push("missing");
     if (corruption === "dangling-task") source.activeTask = "missing";
-    if (corruption === "duplicate-chief") backup.bots.find((bot) => bot.name === "Scout")!.chiefOfStaff = true;
     if (corruption === "oversized-soul") source.soul = "🐭".repeat(6_001);
     expect(() => importTeamBackup(store, routines, backup, selection())).toThrow("Invalid backup");
     expect(readFileSync(join(DATA_DIR, "bots.json"), "utf8")).toBe(before);
@@ -595,19 +591,25 @@ describe("additive portable team backups", () => {
     expect(new Store(selection).sections).toEqual(beforeSections);
   });
 
-  it("keeps case-distinct sections and their Chiefs separate", () => {
+  it("writes no department, and reads an older file that names them without making any", () => {
     const { store, routines } = fixture();
-    const second = store.createBot({ name: "Another chief", section: "engineering" }, { seedMessages: false });
-    store.setChiefOfStaff(second.id);
-    const imported = importTeamBackup(store, routines, createTeamBackup(store, routines.listRoutines(), "My team"), selection());
-    const chief = imported.bots.find((bot) => bot.name === "Mira 2")!;
-    const other = imported.bots.find((bot) => bot.name === "Another chief 2")!;
-    expect(chief.chiefOfStaff).toBe(true);
-    expect(other.chiefOfStaff).toBe(true);
-    expect(chief.section?.toLowerCase()).not.toBe(other.section?.toLowerCase());
-    const reloaded = new Store(selection);
-    expect(reloaded.bot(chief.id)?.chiefOfStaff).toBe(true);
-    expect(reloaded.bot(other.id)?.chiefOfStaff).toBe(true);
+    const backup = portableBackup(store, routines, "My team");
+    for (const record of [...backup.bots, ...backup.groups]) expect(record).not.toHaveProperty("section");
+    const older = { ...backup, bots: backup.bots.map((bot) => ({ ...bot, section: "Legal" })), groups: backup.groups.map((group) => ({ ...group, section: "Legal" })) };
+    const before = [...store.sections];
+    const result = importTeamBackup(store, routines, older, selection());
+    expect(result.bots).toHaveLength(backup.bots.length);
+    for (const record of [...result.bots, ...result.groups]) expect(record.section).toBeUndefined();
+    expect(store.sections).toEqual(before);
+  });
+
+  it("accepts an older file that names Chiefs, two in one section included, and makes none", () => {
+    const { store, routines } = fixture();
+    const backup = portableBackup(store, routines, "Older file");
+    for (const bot of backup.bots) bot.chiefOfStaff = true;
+    const imported = importTeamBackup(store, routines, backup, selection());
+    expect(imported.bots).toHaveLength(backup.bots.length);
+    expect(imported.bots.some((bot) => "chiefOfStaff" in bot)).toBe(false);
   });
 
   it("backs a widget up as its text fallback and restores it as plain text, with the answer still a reply to it", () => {
@@ -615,7 +617,7 @@ describe("additive portable team backups", () => {
     const shown = createAgentCard({ store, bot: scout, threadId: scout.threadId, input: { tool: "show_widget", widget: WIDGET_SAMPLES.spendTable } });
     if (!shown.ok) throw new Error(shown.error);
     store.appendMessage(scout.threadId, { role: "user", kind: "text", text: "Looks right", replyToId: shown.messageId });
-    const fallback = "**Spend by bot** · Last 7 days · $42.10\nBot | Runs | Cost\nScout | 38 | $21.40\nChief of Staff | 7 | $9.85\nKiwi | 52 | $6.35\nJev | 11 | $4.50";
+    const fallback = "**Spend by bot** · Last 7 days · $42.10\nBot | Runs | Cost\nScout | 38 | $21.40\nCoordinator | 7 | $9.85\nKiwi | 52 | $6.35\nJev | 11 | $4.50";
     const backup = createTeamBackup(store, routines.listRoutines(), "My team");
     const saved = backup.bots.find((bot) => bot.key === scout.id)!.tasks[0].messages;
     expect(saved.map((message) => [message.role, message.text])).toEqual([["bot", fallback], ["user", "Looks right"]]);

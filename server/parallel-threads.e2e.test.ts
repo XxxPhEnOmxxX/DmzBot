@@ -322,7 +322,7 @@ describe.each(["desktop"] as const)("two threads of a bot on the team's shared c
     expect(made.status, JSON.stringify(made.body)).toBe(201);
     const { botId, threads } = await botWithThreads(f, CLAUDE, 2);
     expect((await f.api("PATCH", `/api/bots/${botId}`, { section: "Ops" })).status).toBe(200);
-    const assigned = await f.api("PATCH", `/api/team-computers/${requestId}`, { section: "Ops", acknowledgeSharedAccess: true });
+    const assigned = await f.api("PATCH", `/api/team-computers/${requestId}`, { general: true, acknowledgeSharedAccess: true });
     expect(assigned.status, JSON.stringify(assigned.body)).toBe(200);
 
     await send(f, botId, threads[0]!, "First job");

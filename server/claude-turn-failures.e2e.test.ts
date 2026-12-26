@@ -9,6 +9,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { rebuiltSessionNotice } from "./resume-recovery.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { coordinate } from "./testing/coordinate.ts";
 
 /** Pesto's account, as the CLI's rate_limit_event reported it on Oct 9. */
 const weekly = (resetsAt: number) => ({
@@ -111,12 +112,12 @@ async function launch() {
   return { api, control, opsBot, messages, play, told, handOff, close };
 }
 
-it("reports an account's weekly limit with its reset to the person and the Chief, never as setup or an update", async () => {
+it("reports an account's weekly limit with its reset to the person and the coordinator, never as setup or an update", async () => {
   const { api, control, opsBot, messages, play, told, close } = await launch();
   try {
     const chief = await opsBot("Tango");
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
     const pesto = await opsBot("Pesto");
+    await coordinate(api, chief.id, [pesto.id]);
     play(pesto.id, "usage-limit", weekly(Math.floor(Date.now() / 1000) + 3 * 86_400));
 
     await control(["send", "--bot", pesto.id, "--text", "Hey talk to @Tango"]);

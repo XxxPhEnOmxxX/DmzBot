@@ -5,19 +5,12 @@ import type { UsageTrigger } from "./usage-ledger.ts";
 const ADA = "ada@acme.test";
 
 function world(running: Record<string, UsageTrigger> = {}) {
-  const sections: Record<string, string> = { payroll: "Finance", helpdesk: " " };
-  return createUsageAttribution({ section: (botId) => sections[botId], threadTrigger: (threadId) => running[threadId] });
+  return createUsageAttribution({ threadTrigger: (threadId) => running[threadId] });
 }
 const row = (botId: string, trigger: UsageTrigger, turnId?: string, parent?: string, parentThread = "t") =>
   ({ botId, trigger, ...(turnId ? { turnId } : {}), ...(parent ? { parent: { threadId: parentThread, turnId: parent } } : {}) });
 
-describe("who and which department a usage row was spent for", () => {
-  it("stamps the bot's department as it is when booked, and none for a blank one", () => {
-    const attribute = world();
-    expect(attribute(row("payroll", { kind: "owner" }))).toMatchObject({ section: "Finance" });
-    expect(attribute(row("helpdesk", { kind: "owner" }))).not.toHaveProperty("section");
-  });
-
+describe("who and which group a usage row was spent for", () => {
   it("leaves a routine's row as it was, even under a delegating turn", () => {
     const attribute = world();
     attribute(row("payroll", { kind: "user", email: ADA }, "turn-ada"));
@@ -43,14 +36,13 @@ describe("who and which department a usage row was spent for", () => {
 });
 
 describe("the group a usage row was spent for", () => {
-  it("stamps the group as it is when booked, in place of the department, and keeps it when the bot moves", () => {
+  it("stamps the group as it is when booked, and keeps it when the bot moves", () => {
     let group = { id: "south", name: "Sul" };
-    const attribute = createUsageAttribution({ section: () => "Finance", group: (botId) => (botId === "payroll" ? group : undefined) });
+    const attribute = createUsageAttribution({ group: (botId) => (botId === "payroll" ? group : undefined) });
     const booked = attribute(row("payroll", { kind: "owner" }));
     expect(booked).toMatchObject({ unit: "south", unitName: "Sul" });
-    expect(booked).not.toHaveProperty("section");
     group = { id: "north", name: "Norte" };
     expect(booked).toMatchObject({ unit: "south" });
-    expect(attribute(row("helpdesk", { kind: "owner" }))).toMatchObject({ section: "Finance" });
+    expect(attribute(row("helpdesk", { kind: "owner" }))).not.toHaveProperty("unit");
   });
 });

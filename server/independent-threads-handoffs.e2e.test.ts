@@ -117,7 +117,7 @@ it("holds coordinated work behind a peer's approval only while that card holds i
   }
 }, 90_000);
 
-it.each(["finish", "fail"] as const)("tells a delegating bot that its teammate's approval went unanswered, so the step did not run (turn ends: %s)", async (ending) => {
+it.each(["finish", "fail"] as const)("tells a delegating bot that the automation may not do its teammate's step, so it did not run (turn ends: %s)", async (ending) => {
   const session = await launchGated();
   const sockets: Socket[] = [];
   try {
@@ -140,21 +140,17 @@ it.each(["finish", "fail"] as const)("tells a delegating bot that its teammate's
     const handoff = () => readHandoffs(session.info.dataDir).find((node) => node.id === requestId);
     expect(handoff()).toMatchObject({ botId: peer.id, mode: "work", reply: "resume" });
     release(session, models[0]!);
-    const unanswered = await ask(session, sockets, models[1]!, "unanswered-delegated", { command: "npm run release-check" });
-    const peerCard = async () => {
-      for (const task of (await botsOf(api)).find((bot) => bot.id === peer.id).tasks as any[]) {
-        const found = (await threadMessages(api, task.threadId)).find((message: any) => message.card?.requestId === "unanswered-delegated");
-        if (found) return found;
-      }
-      return undefined;
-    };
-    await expect.poll(async () => Boolean(await peerCard()), { timeout: 15_000 }).toBe(true);
-    await expireApprovals(session, unanswered, "unanswered-delegated");
+    // Nobody is at a routine's work and its mandate gives nothing: the server refuses the request at once, with no card.
+    const answers = await ask(session, sockets, models[1]!, "refused-delegated", { command: "npm run release-check" });
+    await expect.poll(() => answers[0]?.behavior, { timeout: 15_000 }).toBe("deny");
+    for (const task of (await botsOf(api)).find((bot) => bot.id === peer.id).tasks as any[]) {
+      expect((await threadMessages(api, task.threadId)).filter((message: any) => message.card)).toEqual([]);
+    }
     // whole, so the engine never reads the gate half-written
     const gate = modelFile(session, models[1]!, "gate");
     writeFileSync(`${gate}.tmp`, ending);
     renameSync(`${gate}.tmp`, gate);
-    const note = "[DmzBot: nobody answered the approval for “Bash: npm run release-check” in time, so it did not run.";
+    const note = "[DmzBot: this automation may not do “Bash: npm run release-check” by itself, so it did not run.";
     const reported = async () => (await threadMessages(api, (await runThread())!))
       .find((message: any) => message.roomRequest?.id === requestId && message.roomRequest.phase === "result")?.tool;
     await expect.poll(reported, { timeout: 20_000 }).toBeTruthy();
@@ -170,7 +166,7 @@ it.each(["finish", "fail"] as const)("tells a delegating bot that its teammate's
     }
     const woken = async () => JSON.stringify((await launched(session, models[0]!)).prompt);
     await expect.poll(woken, { timeout: 20_000 }).toContain("[From @Delegated Peer (bot) · report on assignment");
-    expect(await woken()).toContain("nobody answered the approval for “Bash: npm run release-check” in time, so it did not run. Do not report it as done; it needs the person's approval.");
+    expect(await woken()).toContain("this automation may not do “Bash: npm run release-check” by itself, so it did not run. Do not report it as done.");
   } finally {
     for (const socket of sockets) socket.destroy();
     await session.close();

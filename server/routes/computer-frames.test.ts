@@ -13,8 +13,8 @@ const bots = [
   { id: "gus", name: "Gus", section: "Ops", computer: "off" as const },
 ];
 const teamComputers = [
-  { id: "11111111-1111-4111-8111-111111111111", name: "Design desktop", section: "Design" },
-  { id: "22222222-2222-4222-8222-222222222222", name: "Spare", section: null },
+  { id: "11111111-1111-4111-8111-111111111111", name: "Design desktop", general: true },
+  { id: "22222222-2222-4222-8222-222222222222", name: "Spare", general: false },
 ];
 
 describe("map computers", () => {
@@ -24,7 +24,7 @@ describe("map computers", () => {
     expect(nodes).toEqual([
       { id: "ada", kind: "bot", name: "Ada", botIds: ["ada"], state: "off" },
       { id: "gus", kind: "bot", name: "Gus", botIds: ["gus"], state: "asleep" },
-      { id: "computer_11111111-1111-4111-8111-111111111111", kind: "team", name: "Design desktop", section: "Design", botIds: ["cy"], state: "off" },
+      { id: "computer_11111111-1111-4111-8111-111111111111", kind: "team", name: "Design desktop", general: true, botIds: ["ben", "cy", "fay"], state: "off" },
     ]);
   });
 
@@ -72,7 +72,7 @@ describe("GET /api/computers/frames", () => {
 });
 
 describe("a group's computer on the map", () => {
-  it("is shared by the group's own Auto bots, and a grouped bot leaves its department's", () => {
+  it("is shared by the group's own Auto bots, and a grouped bot leaves the General one", () => {
     const rows = mapComputers({
       bots: [
         { id: "ada", name: "Ada", section: "Design", unitId: "south" },
@@ -80,8 +80,8 @@ describe("a group's computer on the map", () => {
         { id: "cy", name: "Cy", section: "Design" },
       ],
       teamComputers: [
-        { id: "33333333-3333-4333-8333-333333333333", name: "Design desktop", section: "Design" },
-        { id: "44444444-4444-4444-8444-444444444444", name: "South desktop", section: null, unit: "south" },
+        { id: "33333333-3333-4333-8333-333333333333", name: "Design desktop", general: true },
+        { id: "44444444-4444-4444-8444-444444444444", name: "South desktop", general: false, unit: "south" },
       ],
       machine: () => undefined,
       working: () => false,

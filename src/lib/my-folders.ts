@@ -1,11 +1,7 @@
 import type { SidebarFolder } from "../../shared/sidebar-folders";
-import { userSectionId, userSectionName } from "./sidebar-layout";
+import { folderMarker, folderNameOf, userSectionId, userSectionName } from "./sidebar-layout";
 
-/** In the sidebar's own copy of a bot or room, the "section" of one the person filed: a mark no name typed there has, so
- * a folder and a workspace section of the same name stay two lists. */
-const MARK = "\u2063";
-export const folderMarker = (name: string) => `${MARK}${name}`;
-export const folderNameOf = (section: string): string | null => (section.startsWith(MARK) ? section.slice(MARK.length) : null);
+export { folderMarker, folderNameOf };
 
 type Kind = "bots" | "rooms";
 

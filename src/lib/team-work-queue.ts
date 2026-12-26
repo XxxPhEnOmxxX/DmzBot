@@ -246,15 +246,3 @@ export function buildMyWorkQueue(input: {
   });
   return items;
 }
-
-/** Distinct named departments represented in the current queue, preserving first-seen order. */
-export function workQueueDepartments(items: readonly MyWorkItem[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const item of items) {
-    if (!item.department || seen.has(item.department)) continue;
-    seen.add(item.department);
-    out.push(item.department);
-  }
-  return out;
-}

@@ -1,4 +1,4 @@
-import type { ChannelDepartment, ChannelGroup } from "../../../../shared/event-channel-view";
+import type { ChannelGroup } from "../../../../shared/event-channel-view";
 import { useState } from "react";
 
 import type { CatalogField, ChannelCatalog, FlowNode, FlowProblem } from "../../../../shared/event-channel";
@@ -11,7 +11,6 @@ export interface StepForm {
   node: FlowNode;
   /** Those this person sees. `personal`: it belongs to one person, so no channel may use it. */
   bots: readonly { id: string; name: string; personal?: boolean }[];
-  teams: readonly ChannelDepartment[];
   /** The groups this person may put in a channel, and those the channel already names. */
   groups: readonly ChannelGroup[];
   problems: readonly FlowProblem[];

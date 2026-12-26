@@ -112,5 +112,7 @@ it("keeps every way of reaching another bot when subagents are off", async () =>
   const plain = await turn(await newBot("Team", [])), alone = await turn(await newBot("Alone", ["subagents", "web"]));
   expect(alone.denied).toEqual(["WebSearch", "WebFetch", "Agent", "SendMessage", ...plain.denied]);
   expect(alone.tools).toEqual(plain.tools);
-  expect(alone.tools).toEqual(expect.arrayContaining(["coordinate_bots", "post_to_thread", "message_person"]));
+  expect(alone.tools).toEqual(expect.arrayContaining(["coordinate_bots", "post_to_thread"]));
+    // A server has nobody to pass it to yet (2026-12-13-14): offered, it would only ever fail.
+    expect(alone.tools).not.toContain("message_person");
 }, 180_000);

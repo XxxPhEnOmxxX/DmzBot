@@ -12,6 +12,11 @@ const fixture = vi.hoisted(() => ({
   dispatch: vi.fn(),
   api: vi.fn(async (..._args: unknown[]) => ({}) as unknown),
 }));
+// Two groups, which the bots below sit in by `unitId`.
+vi.mock("@/lib/use-org-view", () => {
+  const view = { units: [{ id: "dev", name: "Dev", parentId: null }, { id: "social", name: "Social", parentId: null }] };
+  return { useOrgView: (on: boolean) => (on ? view : null) };
+});
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   useStore: () => ({ state: fixture.state, dispatch: fixture.dispatch }),
@@ -382,40 +387,38 @@ describe("the Automations list switch", () => {
       expect(setAll()).toBeNull();
     });
 
-    it("keeps one set per list shown: a department's Pause all is not resumed from another", async () => {
-      fixture.state.bots = [{ ...botA, section: "Social" }, { ...botB, section: "Dev" }] as unknown as Bot[];
-      fixture.state.sections = ["Dev", "Social"];
+    it("keeps one set per list shown: a group's Pause all is not resumed from another", async () => {
+      fixture.state.bots = [{ ...botA, unitId: "social" }, { ...botB, unitId: "dev" }] as unknown as Bot[];
       fixture.state.webhooks = [];
       fixture.state.routines = [routine, evening, { ...routine, id: "dev-1", name: "Dev check", botId: "bot-b" }, { ...routine, id: "dev-2", name: "Dev deploy", botId: "bot-b" }];
       mountPage();
       answerWrites();
-      const department = container.querySelector<HTMLSelectElement>('select[aria-label="All departments"]')!;
-      const pick = (value: string) => { department.value = value; department.dispatchEvent(new Event("change", { bubbles: true })); };
-      flushSync(() => pick("Dev"));
+      const groups = container.querySelector<HTMLSelectElement>('select[aria-label="All groups"]')!;
+      const pick = (value: string) => { groups.value = value; groups.dispatchEvent(new Event("change", { bubbles: true })); };
+      flushSync(() => pick("dev"));
       flushSync(() => setAll()!.click());
       await vi.waitFor(() => expect(setAll()!.textContent).toBe("Resume all"));
       expect(sorted(writes())).toEqual([["/api/routines/dev-1", false], ["/api/routines/dev-2", false]]);
-      flushSync(() => pick("Social"));
+      flushSync(() => pick("social"));
       expect(setAll()!.textContent).toBe("Pause all");
       flushSync(() => pick("all"));
       expect(setAll()!.textContent).toBe("Pause all");
-      flushSync(() => pick("Dev"));
+      flushSync(() => pick("dev"));
       expect(setAll()!.textContent).toBe("Resume all");
     });
 
     it("Undo still turns back on what Pause all paused after the list shown changed", async () => {
-      fixture.state.bots = [{ ...botA, section: "Social" }, { ...botB, section: "Dev" }] as unknown as Bot[];
-      fixture.state.sections = ["Dev", "Social"];
+      fixture.state.bots = [{ ...botA, unitId: "social" }, { ...botB, unitId: "dev" }] as unknown as Bot[];
       fixture.state.webhooks = [];
       fixture.state.routines = [routine, evening, { ...routine, id: "dev-1", name: "Dev check", botId: "bot-b" }, { ...routine, id: "dev-2", name: "Dev deploy", botId: "bot-b" }];
       mountPage();
       answerWrites();
-      const department = container.querySelector<HTMLSelectElement>('select[aria-label="All departments"]')!;
-      const pick = (value: string) => { department.value = value; department.dispatchEvent(new Event("change", { bubbles: true })); };
-      flushSync(() => pick("Dev"));
+      const groups = container.querySelector<HTMLSelectElement>('select[aria-label="All groups"]')!;
+      const pick = (value: string) => { groups.value = value; groups.dispatchEvent(new Event("change", { bubbles: true })); };
+      flushSync(() => pick("dev"));
       flushSync(() => setAll()!.click());
       await vi.waitFor(() => expect(document.querySelector("[role=status]")?.textContent).toContain("Paused 2 automations."));
-      flushSync(() => pick("Social"));
+      flushSync(() => pick("social"));
       flushSync(() => undo()!.click());
       await vi.waitFor(() => expect(sorted(writes().slice(2))).toEqual([["/api/routines/dev-1", true], ["/api/routines/dev-2", true]]));
     });
@@ -533,59 +536,56 @@ describe("the Automations list switch", () => {
     });
   });
 
-  describe("by department", () => {
-    const sectioned = [{ ...botA, section: "Social" }, { ...botB, section: "Dev" }, { ...botB, id: "bot-c", name: "Atlas", threadId: "thread-c" }] as unknown as Bot[];
-    const department = () => container.querySelector<HTMLSelectElement>('select[aria-label="All departments"]');
-    const pick = (value: string) => { department()!.value = value; department()!.dispatchEvent(new Event("change", { bubbles: true })); };
+  describe("by group", () => {
+    const grouped = [{ ...botA, unitId: "social" }, { ...botB, unitId: "dev" }, { ...botB, unitId: undefined, id: "bot-c", name: "Atlas", threadId: "thread-c" }] as unknown as Bot[];
+    const groups = () => container.querySelector<HTMLSelectElement>('select[aria-label="All groups"]');
+    const pick = (value: string) => { groups()!.value = value; groups()!.dispatchEvent(new Event("change", { bubbles: true })); };
 
-    it("offers no department question when no bot sits in a department", () => {
+    it("offers no group question when no bot sits in a group", () => {
       fixture.state.routines = [routine];
       mountPage();
-      expect(department()).toBeNull();
+      expect(groups()).toBeNull();
     });
 
-    it("lists only the chosen department's automations, and the General ones for bots outside any", () => {
-      fixture.state.bots = sectioned;
-      fixture.state.sections = ["Dev", "Social"];
+    it("lists only the chosen group's automations, and the ungrouped ones under No group", () => {
+      fixture.state.bots = grouped;
       fixture.state.routines = [routine, { ...routine, id: "dev-routine", name: "Dev check", botId: "bot-b" }, { ...routine, id: "general-routine", name: "General check", botId: "bot-c" }];
       fixture.state.webhooks = [];
       mountPage();
-      expect([...department()!.options].map((option) => option.textContent)).toEqual(["All departments", "Dev", "Social", "General"]);
+      expect([...groups()!.options].map((option) => option.textContent)).toEqual(["All groups", "Dev", "Social", "No group"]);
       expect(["routine-1", "dev-routine", "general-routine"].every((id) => row(id))).toBe(true);
-      flushSync(() => pick("Dev"));
+      flushSync(() => pick("dev"));
       expect(row("dev-routine")).not.toBeNull();
       expect(container.querySelector('[data-automation="routine-1"]')).toBeNull();
       expect(container.querySelector('[data-automation="general-routine"]')).toBeNull();
-      flushSync(() => pick([...department()!.options].find((option) => option.textContent === "General")!.value));
+      flushSync(() => pick([...groups()!.options].find((option) => option.textContent === "No group")!.value));
       expect(row("general-routine")).not.toBeNull();
       expect(container.querySelector('[data-automation="dev-routine"]')).toBeNull();
     });
 
-    it("falls back to everyone when the chosen department no longer holds a bot", () => {
-      fixture.state.bots = sectioned;
-      fixture.state.sections = ["Dev", "Social"];
+    it("falls back to everyone when the chosen group no longer holds a bot", () => {
+      fixture.state.bots = grouped;
       fixture.state.routines = [routine, { ...routine, id: "dev-routine", name: "Dev check", botId: "bot-b" }, { ...routine, id: "general-routine", name: "General check", botId: "bot-c" }];
       fixture.state.webhooks = [];
       mountPage();
       const rerender = () => flushSync(() => root!.render(createElement(TriggersPage, { onBack: vi.fn(), onOpenRoom: vi.fn() })));
-      flushSync(() => pick("Dev"));
+      flushSync(() => pick("dev"));
       expect(container.querySelector('[data-automation="routine-1"]')).toBeNull();
-      fixture.state.bots = sectioned.map((bot) => bot.id === "bot-b" ? { ...bot, section: "Social" } : bot);
+      fixture.state.bots = grouped.map((bot) => bot.id === "bot-b" ? { ...bot, unitId: "social" } : bot);
       rerender();
-      expect(department()!.value).toBe("all");
-      expect([...department()!.options].map((option) => option.textContent)).toEqual(["All departments", "Social", "General"]);
+      expect(groups()!.value).toBe("all");
+      expect([...groups()!.options].map((option) => option.textContent)).toEqual(["All groups", "Social", "No group"]);
       expect(["routine-1", "dev-routine", "general-routine"].every((id) => row(id))).toBe(true);
-      flushSync(() => pick([...department()!.options].find((option) => option.textContent === "General")!.value));
-      fixture.state.bots = sectioned.map((bot) => ({ ...bot, section: "Social" }));
+      flushSync(() => pick([...groups()!.options].find((option) => option.textContent === "No group")!.value));
+      fixture.state.bots = grouped.map((bot) => ({ ...bot, unitId: "social" }));
       rerender();
-      // One department left and no General: nothing to choose between, so the filter hides.
-      expect(department()).toBeNull();
+      // Everyone in one group: it is still offered, and nothing is ungrouped.
+      expect([...groups()!.options].map((option) => option.textContent)).toEqual(["All groups", "Social"]);
       expect(row("general-routine")).not.toBeNull();
     });
 
-    it("narrows the bot question to that department's bots and clears a bot picked before", () => {
-      fixture.state.bots = sectioned;
-      fixture.state.sections = ["Dev", "Social"];
+    it("narrows the bot question to that group's bots and clears a bot picked before", () => {
+      fixture.state.bots = grouped;
       fixture.state.webhooks = [];
       fixture.state.routines = Array.from({ length: 9 }, (_, index) => ({ ...routine, id: `r-${index}`, name: `Check ${index}`, botId: index < 5 ? "bot-a" : "bot-b" }));
       mountPage();
@@ -594,26 +594,25 @@ describe("the Automations list switch", () => {
       expect([...bots().options].map((option) => option.textContent)).toEqual(["All bots", "Scout", "Ledger", "Atlas"]);
       flushSync(() => change(bots(), "bot-a"));
       expect(container.querySelectorAll("[data-automation]")).toHaveLength(5);
-      flushSync(() => pick("Dev"));
+      flushSync(() => pick("dev"));
       expect(bots().value).toBe("all");
       expect([...bots().options].map((option) => option.textContent)).toEqual(["All bots", "Ledger"]);
       expect(container.querySelectorAll("[data-automation]")).toHaveLength(4);
     });
 
-    it("clears a bot picked in a department that then disappears, so nothing stays filtered under All departments", async () => {
-      fixture.state.bots = sectioned;
-      fixture.state.sections = ["Dev", "Social"];
+    it("clears a bot picked in a group that then disappears, so nothing stays filtered under All groups", async () => {
+      fixture.state.bots = grouped;
       fixture.state.webhooks = [];
       fixture.state.routines = Array.from({ length: 9 }, (_, index) => ({ ...routine, id: `r-${index}`, name: `Check ${index}`, botId: index < 5 ? "bot-a" : "bot-b" }));
       mountPage();
       const bots = () => container.querySelector<HTMLSelectElement>('select[aria-label="All bots"]')!;
-      flushSync(() => pick("Dev"));
+      flushSync(() => pick("dev"));
       flushSync(() => { bots().value = "bot-b"; bots().dispatchEvent(new Event("change", { bubbles: true })); });
       expect(container.querySelectorAll("[data-automation]")).toHaveLength(4);
-      fixture.state.bots = sectioned.map((bot) => bot.id === "bot-b" ? { ...bot, section: "Social" } : bot);
+      fixture.state.bots = grouped.map((bot) => bot.id === "bot-b" ? { ...bot, unitId: "social" } : bot);
       flushSync(() => root!.render(createElement(TriggersPage, { onBack: vi.fn(), onOpenRoom: vi.fn() })));
       await vi.waitFor(() => expect(container.querySelectorAll("[data-automation]")).toHaveLength(9));
-      expect(department()!.value).toBe("all");
+      expect(groups()!.value).toBe("all");
       expect(bots().value).toBe("all");
     });
   });
@@ -670,30 +669,6 @@ describe("the calendar", () => {
     expect(container.querySelector('[data-event-card][aria-label^="Orphan check"]')).toBeNull();
   });
 
-  it("shows only the chosen department's events", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(2026, 9, 14, 8, 0));
-    const at = new Date(2026, 9, 14, 17, 0).getTime();
-    const daily = (id: string, name: string, botId: string) => ({ id, name, prompt: `${name}.`, target: "bot", botId, runOn: "computer", enabled: true,
-      schedule: { type: "daily", time: "17:00", weekdays: [0, 1, 2, 3, 4, 5, 6] }, durationMinutes: 30, nextRunAt: at, createdAt: 0, updatedAt: 0 });
-    fixture.state.bots = [{ ...botA, section: "Social" }, { ...botB, section: "Dev" }] as unknown as Bot[];
-    fixture.state.routines = [daily("social", "Social post", "bot-a"), daily("dev", "Dev check", "bot-b")];
-    fixture.state.groups = [];
-    const cards = (department: string) => {
-      const container = mount(createElement(AutomationsCalendar, { botFilter: "all", department, onOpenAutomation: vi.fn(), onOpenRoom: vi.fn() }));
-      const count = (name: string) => container.querySelectorAll(`[data-event-card][aria-label^="${name}"]`).length;
-      const counts = { social: count("Social post"), dev: count("Dev check") };
-      root!.unmount();
-      container.remove();
-      return counts;
-    };
-    const everyone = cards("all");
-    expect(everyone.social).toBeGreaterThan(0);
-    expect(everyone.dev).toBeGreaterThan(0);
-    expect(cards("Dev")).toEqual({ social: 0, dev: everyone.dev });
-    expect(cards("Social")).toEqual({ social: everyone.social, dev: 0 });
-  });
-
   it("shows only the events and calls of the bots the chosen group takes", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 9, 14, 8, 0));
@@ -713,16 +688,16 @@ describe("the calendar", () => {
     expect(shown("Social sync")).toBe(0);
   });
 
-  it("keeps a call when any of its bots is in the chosen department", async () => {
+  it("keeps a call when any of its bots is in the chosen group", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 9, 14, 8, 0));
     const at = new Date(2026, 9, 14, 17, 0).getTime();
     const call = (id: string, name: string, botIds: string[]) => ({ id, name, description: "", botIds, schedule: { type: "once", at }, durationMinutes: 30, attachments: [], nextRunAt: at, createdAt: 0, updatedAt: 0 });
-    fixture.state.bots = [{ ...botA, section: "Social" }, { ...botB, section: "Dev" }] as unknown as Bot[];
+    fixture.state.bots = [{ ...botA, unitId: "social" }, { ...botB, unitId: "dev" }] as unknown as Bot[];
     fixture.state.routines = [];
     fixture.state.groups = [];
     fixture.api.mockImplementation(async (path: unknown) => path === "/api/calendar-calls" ? { calls: [call("social", "Social sync", ["bot-a"]), call("dev", "Dev sync", ["bot-b"]), call("both", "All hands", ["bot-a", "bot-b"])] } : {});
-    const container = mount(createElement(AutomationsCalendar, { botFilter: "all", department: "Dev", onOpenAutomation: vi.fn(), onOpenRoom: vi.fn() }));
+    const container = mount(createElement(AutomationsCalendar, { botFilter: "all", within: (id: string) => id === "bot-b", onOpenAutomation: vi.fn(), onOpenRoom: vi.fn() }));
     const shown = (name: string) => container.querySelectorAll(`[data-event-card][aria-label^="${name}"]`).length;
     await vi.waitFor(() => expect(shown("Dev sync")).toBeGreaterThan(0));
     expect(shown("All hands")).toBeGreaterThan(0);
@@ -733,12 +708,12 @@ describe("the calendar", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 9, 14, 8, 0));
     const at = new Date(2026, 9, 14, 17, 0).getTime();
-    fixture.state.bots = [{ ...botA, section: "Dev" }] as unknown as Bot[];
+    fixture.state.bots = [{ ...botA, unitId: "dev" }] as unknown as Bot[];
     fixture.state.routines = [];
     fixture.state.groups = [];
     fixture.api.mockImplementation(async (path: unknown) => path === "/api/calendar-calls"
       ? { calls: [{ id: "once", schedule: { type: "once", at } }, { id: "daily", schedule: { type: "daily", time: "10:00", weekdays: [0, 1, 2, 3, 4, 5, 6] } }] } : { ok: true });
-    const show = (props: { botFilter: string; department?: string }) => mount(createElement(AutomationsCalendar, { ...props, onOpenAutomation: vi.fn(), onOpenRoom: vi.fn() }));
+    const show = (props: { botFilter: string; within?: (id: string) => boolean }) => mount(createElement(AutomationsCalendar, { ...props, onOpenAutomation: vi.fn(), onOpenRoom: vi.fn() }));
     let container = show({ botFilter: "all" });
     const cards = () => [...container.querySelectorAll<HTMLButtonElement>("[data-event-card]")];
     // The one at 17:00, and the daily one from today, a Wednesday, to Sunday.
@@ -753,7 +728,7 @@ describe("the calendar", () => {
     await vi.waitFor(() => expect(cards()).toHaveLength(5));
     expect(fixture.api).toHaveBeenCalledWith("/api/calendar-calls/once", { method: "DELETE" });
     // Whose bots they are is not known here, so no filter claims them.
-    for (const props of [{ botFilter: "bot-a" }, { botFilter: "all", department: "Dev" }]) {
+    for (const props of [{ botFilter: "bot-a" }, { botFilter: "all", within: (id: string) => id === "bot-a" }]) {
       root!.unmount();
       container = show(props);
       await new Promise((done) => setTimeout(done, 20));

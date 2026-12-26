@@ -23,7 +23,7 @@ function setup(options: { driver?: string; configured?: () => boolean; services?
   dirs.push(dir);
   const store = new Store(() => ({ instanceId: "claude", model: "claude-sonnet-5" }));
   const chief = store.createBot({ name: "Chief" });
-  store.setChiefOfStaff(chief.id);
+  store.patchBot(chief.id, { defaultBot: {} });
   const reads: string[] = [];
   const accounts: Array<string | undefined> = [];
   const relay = async (_cfg: AppConfig, payload: never) => {

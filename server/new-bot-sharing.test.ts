@@ -92,13 +92,12 @@ describe("how a new bot is shared", () => {
   it("a bot a Chief makes is shared exactly as the Chief is, so the two can reach each other", () => {
     const store = teamStore();
     const mine = store.createBot({ name: "Ada's Chief", section: "Sales", createdBy: ADA });
-    store.patchBot(mine.id, { chiefOfStaff: true });
     store.applyTeamSetup(setup(store.bot(mine.id)!, "private-helper"));
     expect(store.bot("private-helper")).toMatchObject({ access: PRIVATE, visibility: { people: [ADA] }, createdBy: ADA });
     expect(memberLevel(store.bot("private-helper")!, { email: MARTA })).toBe("none");
 
     const shared = store.createBot({ name: "Team Chief", section: "Ops", createdBy: RUI, visibility: "everyone" });
-    store.patchBot(shared.id, { chiefOfStaff: true, access: { everyone: "none", people: { [MARTA]: "chat" } }, visibility: { people: [RUI, MARTA] } });
+    store.patchBot(shared.id, { access: { everyone: "none", people: { [MARTA]: "chat" } }, visibility: { people: [RUI, MARTA] } });
     store.applyTeamSetup(setup(store.bot(shared.id)!, "shared-helper"));
     expect(store.bot("shared-helper")).toMatchObject({ access: { everyone: "none", people: { [MARTA]: "chat" } }, visibility: { people: [RUI, MARTA] } });
     expect(sharedAsMaker({})).toEqual({});
@@ -121,7 +120,7 @@ describe("how a new bot is shared", () => {
 
 describe("a Team Cloud member's own bot", () => {
   const ADMIN_ONLY = ["approvalMode", "autoApprove", "alwaysAllow", "cwd", "computer", "cloudBackend", "vpsAlias", "browser", "browserProfile", "section",
-    "reportsTo", "createdBy", "chiefOfStaff", "managedSections", "toolScope", "helperModel", "visibility", "access", "preset", "id", "threadId", "defaultBot"];
+    "reportsTo", "createdBy", "toolScope", "helperModel", "visibility", "access", "preset", "id", "threadId", "defaultBot"];
 
   it("takes at creation only what someone who can edit a bot may change", () => {
     expect(memberBotCreateViolation({})).toBeNull();

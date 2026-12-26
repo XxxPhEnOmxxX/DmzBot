@@ -314,7 +314,7 @@ export function createTestedAi(deps: TestedAiDeps) {
       const first = store.needsSeed();
       store.seedIfEmpty(options);
       listen();
-      const bot = first ? store.bots.find((candidate) => candidate.chiefOfStaff) ?? store.bots[0] : undefined;
+      const bot = first ? store.bots[0] : undefined;
       if (!bot) return;
       saved.follower = { botId: bot.id, selection: structuredClone(bot.modelSelection) };
       save();

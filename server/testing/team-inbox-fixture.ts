@@ -43,12 +43,12 @@ export function teamInbox(options: { server?: boolean; team?: boolean; place?: b
     { id: "scout", name: "Scout", color: "blue", threadId: "scout-main", createdBy: CLEO.email, tasks: [
       { threadId: "scout-main", title: "Scout" }, { threadId: "cleo-private", title: "Cleo and Scout" }, { threadId: "ben-private", title: "Ben and Scout" },
     ] },
-    { id: "bens-chief", name: "Ben's Chief", color: "green", threadId: "mc-main", chiefOfStaff: true, reportsTo: BEN.email, tasks: [{ threadId: "mc-main", title: "Ben's Chief" }] },
-    { id: "cleos-chief", name: "Cleo's Chief", color: "red", threadId: "pc-main", chiefOfStaff: true, reportsTo: CLEO.email, tasks: [{ threadId: "pc-main", title: "Cleo's Chief" }] },
+    { id: "bens-chief", name: "Ben's Chief", color: "green", threadId: "mc-main", defaultBot: { person: BEN.email }, reportsTo: BEN.email, tasks: [{ threadId: "mc-main", title: "Ben's Chief" }] },
+    { id: "cleos-chief", name: "Cleo's Chief", color: "red", threadId: "pc-main", defaultBot: { person: CLEO.email }, reportsTo: CLEO.email, tasks: [{ threadId: "pc-main", title: "Cleo's Chief" }] },
     { id: "reporter", name: "Reporter", title: "Writes the reports", color: "teal", threadId: "rep-main", reportsTo: BEN.email, activity: "working",
       tasks: [{ threadId: "rep-main", title: "Reporter" }, { threadId: "rep-q4", title: "Q4 report", activity: "working" }] },
-  ].filter((bot) => !(options.noChiefFor ?? []).includes(bot.reportsTo ?? "") || !bot.chiefOfStaff) as Bot[];
-  if (options.server) for (const bot of bots) { if (bot.createdBy) bot.createdBy = k(bot.createdBy); if (bot.reportsTo) bot.reportsTo = k(bot.reportsTo); }
+  ].filter((bot) => !(options.noChiefFor ?? []).includes(bot.reportsTo ?? "") || !bot.defaultBot) as Bot[];
+  if (options.server) for (const bot of bots) { if (bot.createdBy) bot.createdBy = k(bot.createdBy); if (bot.reportsTo) bot.reportsTo = k(bot.reportsTo); if (bot.defaultBot) bot.defaultBot = { person: k(bot.defaultBot.person!) }; }
   const groups = [{ id: "room", name: "Launch", threadId: "room-thread", memberIds: ["scout"], tasks: [{ threadId: "room-thread", title: "Pricing page" }] }];
   const roomPeople = new Set((options.roomPeople ?? [CLEO.email, BEN.email]).map(key));
   let made = 0, ids = 0, clock = 0;

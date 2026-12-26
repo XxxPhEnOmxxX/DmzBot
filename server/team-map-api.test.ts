@@ -38,26 +38,3 @@ it("shows coordinate_bots work on the team map while it runs, with ids only", as
     await fixture.close();
   }
 }, 45_000);
-
-// A second server-mode check beside team-setup.e2e: a person has one Chief in each team.
-it("keeps one Chief per person in each team", async () => {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, []);
-  try {
-    const api = async (method: string, path: string, body?: unknown) => {
-      const response = await fixtureFetch(`${fixture.info.url}${path}`, { method, headers: { "content-type": "application/json" },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture.auth!);
-      expect(response.status, `${method} ${path}`).toBeLessThan(300);
-      return response.json() as Promise<any>;
-    };
-    const first = (await api("POST", "/api/bots", { name: "Research lead", section: "Research" })).bot;
-    const second = (await api("POST", "/api/bots", { name: "Engineering lead", section: "Engineering" })).bot;
-    const chiefs = async () => (await api("GET", "/api/bots?messages=0")).bots
-      .filter((bot: any) => [first.id, second.id].includes(bot.id) && bot.chiefOfStaff).map((bot: any) => bot.id);
-    await api("PATCH", `/api/bots/${first.id}`, { chiefOfStaff: true });
-    expect(await chiefs()).toEqual([first.id]);
-    await api("PATCH", `/api/bots/${second.id}`, { chiefOfStaff: true });
-    expect((await chiefs()).sort()).toEqual([first.id, second.id].sort());
-  } finally {
-    await fixture.close();
-  }
-}, 60_000);

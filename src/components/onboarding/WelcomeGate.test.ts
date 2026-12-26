@@ -88,11 +88,11 @@ describe("who gets the welcome flow", () => {
     expect(gate(LOCAL_VIEWER).tree, "and is gone").toBeNull();
   });
 
-  it("with no choice made, lands with the Chief of Staff wherever it sits in the list, else the first bot", () => {
+  it("with no choice made, lands with the first bot on show", () => {
     const finish = () => gate(LOCAL_VIEWER).tree!.props.onDone!(null);
     store.state = { ...store.state, bots: [{ id: "old", hidden: true, chiefOfStaff: true }, { id: "helper" }, { id: "chief", chiefOfStaff: true }] };
     finish();
-    expect(store.dispatch).toHaveBeenCalledWith({ type: "select", id: "chief" });
+    expect(store.dispatch).toHaveBeenCalledWith({ type: "select", id: "helper" });
     fixture.values = [];
     store.dispatch.mockReset();
     store.state = { ...store.state, bots: [{ id: "old", hidden: true }, { id: "helper" }] };

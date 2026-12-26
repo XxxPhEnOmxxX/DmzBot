@@ -126,12 +126,10 @@ describe("who owns a bot on a server", () => {
     expect(store.bot("reports")!.reportsTo).toBeUndefined();
   });
 
-  it("stays the person's on their own DmzBot, and refuses a second Chief of Staff by name", async () => {
-    const { put } = server([{ id: "c1", name: "C1", chiefOfStaff: true, createdBy: ANA }, { id: "c2", name: "C2", chiefOfStaff: true, createdBy: DIEGO }]);
+  it("stays the person's on their own DmzBot", async () => {
+    const { put } = server();
     const own = await put(mia, "dmz", { person: DIEGO });
     expect([own.status, own.body.errorKey, own.body.errorParams]).toEqual([409, "serverError.owner.personal", { bot: "DmzBot", name: "Ana" }]);
-    const second = await put(mia, "c1", { person: DIEGO });
-    expect([second.status, second.body.errorKey, second.body.errorParams]).toEqual([409, "serverError.owner.chiefConflict", { name: "Diego" }]);
   });
 
   it("is changed for many bots at once only by who manages bots", async () => {

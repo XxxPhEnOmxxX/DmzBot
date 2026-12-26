@@ -20,8 +20,6 @@ export interface DelegatedLevelDeps {
   /** The level a bot's turn in a thread runs at. */
   turnLevel: (bot: BotRecord, peerInitiated: boolean, threadId: string) => ApprovalMode;
   driverKind: (bot: BotRecord) => string | undefined;
-  /** `target` is reached from `from` across audiences by the department bridge alone (personal-reach.ts bridgeOnly). */
-  bridged: (from: BotRecord, target: BotRecord) => boolean;
   /** The floor of a person without bots.trust (approval-floor.ts), which no level handed down passes. */
   held: (botId: string, threadId: string) => boolean;
 }
@@ -33,17 +31,15 @@ export function createDelegatedLevel(deps: DelegatedLevelDeps) {
   const { store } = deps;
 
   /** The nearest Chief conversation at or above `from`: its own, or one that handed it the work, however deep. With none,
-   * the nearest of a group coordinator whose branch holds `target` and every bot between them (ADR 0033). Security invariant: a level never
-   * crosses a hop the department bridge alone allowed, anywhere between that bot and `target`. */
+   * the nearest of a group coordinator whose branch holds `target` and every bot between them (ADR 0033). */
   function chiefAbove(from: Hop | undefined, target: BotRecord): { chief: BotRecord; threadId: string } | undefined {
-    let hop = from, below = target, coordinator: { chief: BotRecord; threadId: string } | undefined;
+    let hop = from, coordinator: { chief: BotRecord; threadId: string } | undefined;
     const passed = [target];
     for (let steps = 0; hop && steps < MAX_HOPS; steps++) {
       const bot = store.bot(hop.botId);
-      if (bot && deps.bridged(bot, below)) return coordinator;
       if (bot && chiefLevel(bot)) return { chief: bot, threadId: hop.threadId };
       if (bot && !coordinator && bot.id !== target.id && passed.every((one) => coordinates(bot, one) || one.id === bot.id)) coordinator = { chief: bot, threadId: hop.threadId };
-      if (bot) passed.push(below = bot);
+      if (bot) passed.push(bot);
       hop = hop.parentId ? deps.node(hop.parentId) : undefined;
     }
     return coordinator;

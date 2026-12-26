@@ -95,7 +95,7 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
     const memberIds = group.memberIds.filter((id) => botIds.has(id));
     if (group.memberIds.some((id) => !store.bot(id))) warnings.push(`Room “${group.name}” contains deleted bots. Its conversation is included with the remaining members.`);
     return {
-      key: group.id, name: group.name, section: group.section, dm: Boolean(group.dm) && memberIds.length === 2,
+      key: group.id, name: group.name, dm: Boolean(group.dm) && memberIds.length === 2,
       bulletin: group.bulletin, memberIds,
       defaultResponder: group.defaultResponder.kind === "member" && !memberIds.includes(group.defaultResponder.botId)
         ? { kind: "mentions" as const }
@@ -131,11 +131,11 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
     warnings,
     bots: exported.map((bot) => ({
       key: bot.id, name: bot.name, title: bot.title, description: bot.description, soul: bot.soul,
-      section: bot.section, color: bot.color,
+      color: bot.color,
       ...(bot.avatarId ? { avatarId: bot.avatarId } : {}),
       mascotExpression: bot.mascotExpression ?? undefined, mascotBody: bot.mascotBody ?? undefined,
       mascotFaceColor: bot.mascotFaceColor ?? undefined, mascotBodyColor: bot.mascotBodyColor ?? undefined, mascotMaterial: bot.mascotMaterial ?? undefined,
-      chiefOfStaff: Boolean(bot.chiefOfStaff), hidden: Boolean(bot.hidden), playbooks: bot.playbooks ?? [],
+      hidden: Boolean(bot.hidden), playbooks: bot.playbooks ?? [],
       // Grants travel so the team's shape survives, but the import still lands every bot grant-less.
       ...(bot.connectorTools ? { connectorTools: structuredClone(bot.connectorTools) } : {}),
       ...(bot.toolScope !== undefined ? { toolScope: structuredClone(bot.toolScope) } : {}),
@@ -182,16 +182,6 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
   const groupIds = new Map<string, string>();
   const takenNames = new Set(store.bots.map((bot) => bot.name.trim().toLowerCase()));
   const takenGroups = new Set(store.groups.map((group) => group.name.trim().toLowerCase()));
-  const takenSections = new Set([
-    ...store.sections.map((section) => section.toLowerCase()),
-    ...[...store.bots, ...store.groups].map((record) => record.section?.trim().toLowerCase() ?? ""),
-  ]);
-  const sections = new Map<string, string>();
-  const sectionFor = (section?: string) => {
-    const key = section?.trim() ?? "";
-    if (!sections.has(key)) sections.set(key, takeImportName(section?.trim() || "Imported bots", takenSections, 60));
-    return sections.get(key)!;
-  };
   const restore = (task: BackupTask, threadId: string) => {
     const ids = new Map(task.messages.map((message) => [message.id, newId()]));
     const messages: Message[] = task.messages.map((message) => ({
@@ -217,7 +207,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
         avatarId: resolveAvatarId(source.avatarId, source.mascotBody),
         mascotBody: botBodyId(source.mascotBody),
         mascotFaceColor: source.mascotFaceColor, mascotBodyColor: source.mascotBodyColor, mascotMaterial: source.mascotMaterial,
-        modelSelection: selection, section: sectionFor(source.section),
+        modelSelection: selection,
         // who may see the imported team is the importing admin's choice
         ...(options.visibility ? { visibility: options.visibility } : {}),
         ...(options.createdBy ? { createdBy: options.createdBy } : {}),
@@ -225,7 +215,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
       bots.push(bot);
       botIds.set(source.key, bot.id);
       store.patchBot(bot.id, { composio: false, computer: "off", browser: false, autoApprove: false,
-        connectorTools: {}, toolScope: source.toolScope, hidden: source.hidden, chiefOfStaff: source.chiefOfStaff, playbooks: source.playbooks,
+        connectorTools: {}, toolScope: source.toolScope, hidden: source.hidden, playbooks: source.playbooks,
         ...(source.toolsOff?.length ? { toolsOff: source.toolsOff } : {}), ...(source.memoryEnabled === false ? { memoryEnabled: false } : {}),
         ...(source.helperModel === false ? { helperModel: false } : {}) });
       if (source.memory) restoreMemory(bot.id, source.memory);
@@ -252,7 +242,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
       source.tasks.forEach((task, i) => restore(task, tasks[i].threadId));
     }
     for (const source of backup.groups) {
-      const group = store.createGroup(takeImportName(source.name, takenGroups), source.memberIds.map((id) => botIds.get(id)!), source.dm, sectionFor(source.section));
+      const group = store.createGroup(takeImportName(source.name, takenGroups), source.memberIds.map((id) => botIds.get(id)!), source.dm);
       groups.push(group);
       groupIds.set(source.key, group.id);
       const responder = source.defaultResponder;
@@ -315,9 +305,6 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
     // createBot/createGroup can throw after persisting, so every fresh ID is swept.
     for (const group of store.groups) if (!existingGroupIds.has(group.id)) store.deleteGroup(group.id);
     for (const bot of store.bots) if (!existingBotIds.has(bot.id)) store.deleteBot(bot.id);
-    for (const section of sections.values()) {
-      if (store.sections.includes(section)) store.changeEmptySection(section, null);
-    }
     throw error;
   }
 }

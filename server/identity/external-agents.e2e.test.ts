@@ -5,6 +5,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { linkRecord } from "../agent-links/fixtures.ts";
+import { agentLinkStore } from "./agent-links.ts";
+import { createPeopleDirectory } from "./people-directory.ts";
 import { personKeyOf } from "../person-key.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
@@ -193,4 +196,39 @@ describe("an agent from outside", () => {
     // The operator's file agent stays, with nobody responsible; the revoked one does not.
     expect((await server.answer("GET", "/api/agent-links", owner)).body.outside).toMatchObject([{ kind: "agent", name: "Legacy gateway", responsible: null }]);
   });
+  it("asks another agent through a link only when its mandate names that agent", async () => {
+    const stock = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Stock", visibility: { people: [] } })).body.bot as { id: string }).id;
+    const first = "clerk-agent-key-0123456789abcdefghij";
+    const clerk = await server.answer("POST", "/api/external-agents", owner, {}, { botId: desk, name: "Clerk", key: first, responsible: biaKey });
+    expect(clerk.status, JSON.stringify(clerk.body)).toBe(201);
+    const agentId = clerk.body.id as string;
+    const ask = () => server.answer("POST", "/api/internal/coordinate-bots", undefined, { authorization: `Bearer ${first}` }, { botIds: [stock], message: "count the crates", consult: true });
+    const notices = async (who: string) => JSON.stringify((await server.answer("GET", "/api/inbox", who)).body).split("could not ask").length - 1;
+    const told = await notices(bia);
+    // No link yet: refused, noted on the agent from outside, and its responsible told.
+    expect((await ask()).status).toBeGreaterThanOrEqual(400);
+    expect((await server.answer("GET", `/api/automations/${agentId}/activity`, bia)).body.events).toContainEqual(expect.objectContaining({ type: "mandate-refused", reason: "outside-link", source: "Stock" }));
+    expect(await notices(bia)).toBe(told + 1);
+    server.database((db) => { const by = createPeopleDirectory(db).everyone()[0]!.id; agentLinkStore(db).insert(linkRecord({ id: "desk-stock", from: { kind: "bot", id: desk }, to: { kind: "bot", id: stock }, requestedBy: by, grantedBy: by })); });
+    const refused = await ask();
+    expect(refused.status, JSON.stringify(refused.body)).toBeGreaterThanOrEqual(400);
+    const path = `/api/automations/${agentId}/mandate`, none = { classes: [], native: "refused", outside: "refuse" };
+    // Ana may name it once she may let this run alone.
+    await server.answer("PUT", `/api/bots/${desk}/access`, owner, {}, { everyone: "chat", people: {} });
+    expect((await server.answer("PUT", path, bia, {}, { ...none, mayAsk: [{ kind: "bot", id: stock }] })).status).toBe(403);
+    expect((await server.answer("GET", path, bia)).body.able).toMatchObject({ peers: [{ id: stock, name: "Stock" }] });
+    const events = async (who: string, id: string) => (await server.answer("GET", `/api/automations/${id}/activity`, who)).body.events as object[];
+    expect(await events(bia, agentId)).toContainEqual(expect.objectContaining({ type: "mandate-refused", reason: "outside-mandate", source: "Stock" }));
+
+    const marta = server.cookieFor(["routines.create", "bots.trust"]), second = "second-agent-key-0123456789abcdefghij";
+    const martaKey = personKeyOf(((await server.answer("GET", "/api/identity/me", marta)).body.person as { id: string }).id);
+    const made = await server.answer("POST", "/api/external-agents", owner, {}, { botId: desk, name: "Warehouse", key: second, responsible: martaKey });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const id = made.body.id as string;
+    expect((await server.answer("PUT", `/api/automations/${id}/mandate`, marta, {}, { ...none, mayAsk: [{ kind: "bot", id: stock }] })).status).toBe(200);
+    const handed = await server.answer("POST", "/api/internal/coordinate-bots", undefined, { authorization: `Bearer ${second}` }, { botIds: [stock], message: "count the crates", consult: true });
+    expect(handed.status, JSON.stringify(handed.body)).toBe(200);
+    expect(await events(marta, id)).toContainEqual(expect.objectContaining({ type: "peer-asked", source: "Stock" }));
+    expect((await server.answer("DELETE", `/api/external-agents/${id}`, owner)).status).toBe(200);
+  }, 90_000);
 });

@@ -85,7 +85,7 @@ export function FollowUp({ automation, followUp, reload }: { automation: Automat
           {events.map((event, index) => (
             <li key={index} data-follow-up-event={event.type} className="text-ink-secondary">
               <span className="text-ink">{codeText("automations.event", event.type)}</span>
-              {[what(event.cls, event.tool), event.source?.replace(/^(mcp|app):/, ""), codeText("automations.why", event.reason), lastWhen(event.at), event.count > 1 ? `×${event.count}` : ""].filter(Boolean).map((part) => ` · ${part}`)}
+              {[what(event.cls, event.tool === "coordinate_bots" ? undefined : event.tool), event.source?.replace(/^(mcp|app):/, ""), codeText("automations.why", event.reason), lastWhen(event.at), event.count > 1 ? `×${event.count}` : ""].filter(Boolean).map((part) => ` · ${part}`)}
             </li>
           ))}
         </ul>

@@ -4,7 +4,8 @@ import type { Released } from "../../shared/agent-link.ts";
 import { isPersonKey } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import { defaultBotPerson } from "../../shared/default-bot.ts";
-import { appsReleased, MEMORY_SOURCE } from "../agent-links/apps.ts";
+import { appsReleased, classesReleased, MEMORY_SOURCE, needsAddresses } from "../agent-links/apps.ts";
+import { recipientsOf } from "../agent-links/recipients.ts";
 import type { LinkFacts } from "../agent-links/policy.ts";
 import { createReach, type ReachDeps } from "../agent-links/reach.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
@@ -87,9 +88,14 @@ export function linkFacts({ people, bot, manages, org, appHeld }: LinkFactsDeps)
       const coordinator = org?.read().coordinators.get(groupId);
       return coordinator !== undefined && botGroup(coordinator)?.id === groupId;
     },
-    // Apps to read, each one the person's own now, and their memory; classes and files are not released yet.
+    // Apps to read, each one the person's own now, and their memory; the writes of those apps, with the addresses where
+    // one goes to somebody. Deleting is not released yet; files are judged when pointed and when copied (agent-links/files.ts).
     holds(id: string, released: Released): boolean {
-      if (released.classes?.length || released.files) return false;
+      const classes = released.classes ?? [], recipients = released.recipients ?? [];
+      if (classes.length || recipients.length) {
+        const read = recipientsOf(recipients);
+        if (!classes.length || classesReleased(released).length !== classes.length || "refused" in read || needsAddresses(released) !== read.addresses.length > 0) return false;
+      }
       const sources = (released.sources ?? []).filter((source) => source !== MEMORY_SOURCE), key = byId(id)?.key;
       const apps = appsReleased(released);
       return sources.length === apps.length && apps.every((app) => key !== undefined && appHeld?.(key, app) === true);
@@ -99,11 +105,11 @@ export function linkFacts({ people, bot, manages, org, appHeld }: LinkFactsDeps)
 
 export function createLinkReach(
   personal: PersonalReach,
-  deps: LinkFactsDeps & Pick<ReachDeps, "privateTo" | "personBehind" | "linkIdOf"> & { store: Pick<AgentLinkStore, "list" | "policy"> },
+  deps: LinkFactsDeps & Pick<ReachDeps, "privateTo" | "personBehind" | "mayAsk" | "linkIdOf"> & { store: Pick<AgentLinkStore, "list" | "policy"> },
 ) {
   const facts = linkFacts(deps);
   return createReach(personal, {
     links: () => deps.store.list(), policy: () => deps.store.policy(), facts,
-    keyOfPerson: facts.keyOfPerson, privateTo: deps.privateTo, personBehind: deps.personBehind, linkIdOf: deps.linkIdOf,
+    keyOfPerson: facts.keyOfPerson, privateTo: deps.privateTo, personBehind: deps.personBehind, mayAsk: deps.mayAsk, linkIdOf: deps.linkIdOf,
   });
 }

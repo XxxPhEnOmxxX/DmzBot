@@ -12,6 +12,7 @@ import {
   teamEffortChoices,
   teamModelChoices,
   teamResultCounts,
+  type BotSet,
   type TeamApprovalMode,
   type TeamChange,
   type TeamPlanRow,
@@ -47,7 +48,8 @@ export function TeamSettingsRows({ rows }: { rows: ReadonlyArray<TeamPlanRow | T
   );
 }
 
-export function TeamSettingsDialog({ team, onClose }: { team: string; onClose: () => void }) {
+export function TeamSettingsDialog({ team, onClose }: { team: BotSet; onClose: () => void }) {
+  const group = typeof team !== "string", name = typeof team === "string" ? team : team.name;
   const state = useStoreSelector((s) => ({ bots: s.bots, instances: s.instances }), sameFields);
   const dispatch = useStoreDispatch();
   const [tab, setTab] = useState<Tab>("approval");
@@ -105,8 +107,8 @@ export function TeamSettingsDialog({ team, onClose }: { team: string; onClose: (
         className="max-h-[90vh] w-full max-w-[460px] overflow-y-auto rounded-2xl border border-hairline/50 bg-panel p-5 text-ink shadow-2xl"
         onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
         <div className="mb-2 flex items-center justify-between gap-3">
-          <h2 id="team-settings-title" className="text-[17px] font-semibold">{t("teamSettings.title", { name: team || t("teamSettings.general") })}</h2>
-          <button type="button" aria-label={t("teamSettings.close")} disabled={running} onClick={close} className="rounded-lg p-1.5 text-ink-secondary hover:bg-raised"><X size={18} /></button>
+          <h2 id="team-settings-title" className="text-[17px] font-semibold">{t("teamSettings.title", { name: name || t("teamSettings.general") })}</h2>
+          <button type="button" aria-label={t(group ? "teamSettings.closeGroup" : "teamSettings.close")} disabled={running} onClick={close} className="rounded-lg p-1.5 text-ink-secondary hover:bg-raised"><X size={18} /></button>
         </div>
         {results && counts ? (
           <>
@@ -120,7 +122,7 @@ export function TeamSettingsDialog({ team, onClose }: { team: string; onClose: (
           </>
         ) : (
           <>
-            <p className="mb-3 text-[13px] leading-relaxed text-ink-secondary">{t("teamSettings.intro", { count: bots.length })}</p>
+            <p className="mb-3 text-[13px] leading-relaxed text-ink-secondary">{t(group ? "teamSettings.introGroup" : "teamSettings.intro", { count: bots.length })}</p>
             <div className="mb-3 flex gap-1 rounded-lg bg-inset p-0.5" role="tablist">
               <button type="button" role="tab" aria-selected={tab === "approval"} disabled={running} className={tabClass(tab === "approval")} onClick={() => setTab("approval")}>{t("teamSettings.tab.approval")}</button>
               <button type="button" role="tab" aria-selected={tab === "model"} disabled={running} className={tabClass(tab === "model")} onClick={() => setTab("model")}>{t("teamSettings.tab.model")}</button>

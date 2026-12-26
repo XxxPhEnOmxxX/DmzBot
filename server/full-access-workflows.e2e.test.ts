@@ -94,8 +94,10 @@ async function journey() {
     return { ...bot, activeTaskId: bot.threadId };
   };
   try {
-    const chief = await seededBot("Clive", "Operations");
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
+    // The place's DmzBot, in Operations: the bot that looks after that department and hands its level on.
+    const starter = (await bots()).find(bot => bot.defaultBot);
+    await api("PATCH", `/api/bots/${starter.id}`, { name: "Clive", section: "Operations" });
+    const chief = { ...starter, name: "Clive", section: "Operations", activeTaskId: starter.threadId };
     const ask = (await api("POST", `/api/bots/${chief.id}/tasks`, { title: "Ask sibling" }, 201)).task;
     const peer = await seededBot("Ada", "Operations");
     // Ada's own level is an explicit Ask, so the Chief's Full has something to raise.
@@ -128,18 +130,18 @@ async function journey() {
 
     const skill = (name: string, instruction: string) => `---\nname: ${name}\ndescription: Summarize fixture-only monthly activity.\n---\n\n# Monthly fixture review\n\n${instruction}\n`;
     const schedule = { type: "cron", expression: "0 9 1 * *", timeZone: "America/New_York" };
-    const specialist = (name: string, section: string) => ({ action: "create", key: name,
-      fields: { name, title: "Research specialist", soul: "Use only fixture evidence.", section, modelSelection } });
+    const specialist = (name: string) => ({ action: "create", key: name,
+      fields: { name, title: "Research specialist", soul: "Use only fixture evidence.", modelSelection } });
     const created = await run(chief, chief.activeTaskId,
-      "Set up my monthly reporting profile, save its reusable skill, schedule 9am New York time on the first of each month, and create Mira in Research.", [
+      "Set up my monthly reporting profile, save its reusable skill, schedule 9am New York time on the first of each month, and create Mira in Operations.", [
         step("propose_profile", { title: "Monthly reporting Chief", soul: "Report only verified fixture results.", reason: "Requested reporting profile" }),
         step("list_triggers", {}),
         step("create_trigger", { when: "schedule", name: "Monthly fixture report", instructions: "Summarize fixture-only monthly results.", schedule }),
         step("skills_list", {}),
         step("skill_manage", { action: "create", skill_md: skill("monthly-fixture-review", "Read fixture notes and summarize the month."), source: "conversation" }),
         step("list_team_setup", {}),
-        step("propose_team_setup", { reason: "Requested Research specialist and Chief description", newTeams: ["Research"], operations: [
-          specialist("Mira", "Research"), { action: "update", botId: chief.id, fields: { description: "Coordinates monthly fixture reports" } },
+        step("propose_team_setup", { reason: "Requested Research specialist and Chief description", operations: [
+          specialist("Mira"), { action: "update", botId: chief.id, fields: { description: "Coordinates monthly fixture reports" } },
         ] }),
         step("create_bot", { name: "Theo", role: "Totals checker", instructions: "Check fixture totals before each report." }),
       ], {});
@@ -150,13 +152,13 @@ async function journey() {
       expect(entry.response.result.content[0].text).not.toContain("End this turn and wait");
     }
     const updatedChief = (await bots()).find(bot => bot.id === chief.id);
-    expect(updatedChief).toMatchObject({ title: "Monthly reporting Chief", description: "Coordinates monthly fixture reports", soul: "Report only verified fixture results.", approvalMode: "full", managedSections: ["Research"] });
+    expect(updatedChief).toMatchObject({ title: "Monthly reporting Chief", description: "Coordinates monthly fixture reports", soul: "Report only verified fixture results.", approvalMode: "full" });
     const createdTheo = created.evidence.find((item: any) => item.step?.tool === "create_bot");
-    expect(createdTheo.response.result.content[0].text).toMatch(/^Created @Theo in Operations/);
+    expect(createdTheo.response.result.content[0].text).toMatch(/^Created @Theo \[id: /);
     expect((await bots()).find(bot => bot.name === "Theo")).toMatchObject({ section: "Operations", title: "Totals checker",
       soul: "Check fixture totals before each report.", approvalMode: "full", autoApprove: false });
     const mira = (await bots()).find(bot => bot.name === "Mira");
-    expect(mira).toMatchObject({ section: "Research", approvalMode: "full", autoApprove: false });
+    expect(mira).toMatchObject({ section: "Operations", approvalMode: "full", autoApprove: false });
     const apps = (bot: any) => ({ composio: bot.composio, connectorTools: bot.connectorTools, connectorScopes: bot.connectorScopes, mcpServers: bot.mcpServers });
     for (const made of [mira, (await bots()).find(bot => bot.name === "Theo")]) expect(apps(made)).toEqual(apps(updatedChief));
     const routine = (await api("GET", "/api/routines")).routines.find((item: any) => item.name === "Monthly fixture report");
@@ -169,7 +171,7 @@ async function journey() {
 
     const dump = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8"));
     const lateToken = dump.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
-    await api("POST", "/api/internal/team-setup-requests", { plan: { reason: "Late fixture token", operations: [specialist("Must not exist", "Operations")] } }, 401, lateToken);
+    await api("POST", "/api/internal/team-setup-requests", { plan: { reason: "Late fixture token", operations: [specialist("Must not exist")] } }, 401, lateToken);
 
     await run(chief, chief.activeTaskId, "Update the named monthly skill, pause the report, update Mira, then delete Mira as requested.", [
       step("skill_manage", { action: "update", skill_name: "monthly-fixture-review", skill_md: skill("monthly-fixture-review", "Read fixture notes, verify totals, and report missing data."), source: "conversation" }),
@@ -197,14 +199,14 @@ async function journey() {
     expect(peerTurn.permissionMode).toBe("bypassPermissions");
     expect((await bots()).find(bot => bot.id === peer.id).approvalMode ?? "ask").toBe("ask");
     expect(await unanswered(peerTurn.threadId)).toHaveLength(0);
-    expect((await messages(peerTurn.threadId)).some(message => message.kind === "activity" && /^Full access — handed on by Clive, a Chief of Staff on Full access$/.test(message.tool?.name ?? ""))).toBe(true);
+    expect((await messages(peerTurn.threadId)).some(message => message.kind === "activity" && /^Full access — handed on by Clive, which works on Full access$/.test(message.tool?.name ?? ""))).toBe(true);
     evidence.push({ delegatedFullAccess: { peerThreadId: peerTurn.threadId, permissionMode: peerTurn.permissionMode } });
 
     const askTurn = await run(chief, ask.threadId, "Change my own profile, routine and named skill, and add a specialist in this Ask task.", [
       step("propose_profile", { title: "Applied in Ask", reason: "Applies at every level" }),
       step("create_trigger", { when: "schedule", name: "Own Ask report", instructions: "Report from the Ask task.", schedule }),
       step("skill_manage", { action: "create", skill_md: skill("own-ask-review", "Applies at once as the bot's own skill."), source: "conversation" }),
-      step("propose_team_setup", { reason: "Ask task specialist", operations: [specialist("Ask specialist", "Operations")] }),
+      step("propose_team_setup", { reason: "Ask task specialist", operations: [specialist("Ask specialist")] }),
     ], {});
     expect(askTurn.permissionMode).not.toBe("bypassPermissions");
     expect(await unanswered(ask.threadId)).toHaveLength(0);

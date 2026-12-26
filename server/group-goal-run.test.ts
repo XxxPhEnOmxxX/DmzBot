@@ -17,7 +17,7 @@ import {
 
 const members = [
   { id: "scout-id", name: "Scout" },
-  { id: "chief-id", name: "Miso", chiefOfStaff: true },
+  { id: "chief-id", name: "Miso" },
   { id: "old-id", name: "Old", hidden: true },
 ];
 
@@ -64,10 +64,10 @@ describe("group goal runs", () => {
     expect(parsed.decision).toEqual({ status: "completed", detail: "done" });
   });
 
-  it("honors an explicit active lead, then an in-room Chief", () => {
-    expect(selectGroupGoalCoordinator(members, { kind: "member", botId: "scout-id" })?.id).toBe("scout-id");
-    expect(selectGroupGoalCoordinator(members, { kind: "everyone" })?.id).toBe("chief-id");
-    expect(selectGroupGoalCoordinator(members, { kind: "member", botId: "old-id" })?.id).toBe("chief-id");
+  it("honors an explicit active lead, else the first active member", () => {
+    expect(selectGroupGoalCoordinator(members, { kind: "member", botId: "chief-id" })?.id).toBe("chief-id");
+    expect(selectGroupGoalCoordinator(members, { kind: "everyone" })?.id).toBe("scout-id");
+    expect(selectGroupGoalCoordinator(members, { kind: "member", botId: "old-id" })?.id).toBe("scout-id");
   });
 
   it("resolves only an exact active room member", () => {

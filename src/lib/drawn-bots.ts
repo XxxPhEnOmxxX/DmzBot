@@ -1,8 +1,8 @@
 import type { Bot } from "@/state/store";
 
 const drawn = (bot: Bot) => [
-  // title and chiefOfStaff: the @-mention menu describes each bot by them.
-  bot.id, bot.name, bot.title, bot.chiefOfStaff, bot.hidden, bot.sidebarHidden, JSON.stringify(bot.defaultBot ?? null), bot.color, bot.avatarId, bot.mascotBody, bot.mascotExpression,
+  // title: the @-mention menu describes each bot by it.
+  bot.id, bot.name, bot.title, bot.hidden, bot.sidebarHidden, JSON.stringify(bot.defaultBot ?? null), bot.color, bot.avatarId, bot.mascotBody, bot.mascotExpression,
   bot.mascotFaceColor, bot.mascotBodyColor, bot.mascotMaterial, bot.avatarUrl, bot.avatarCrop, bot.avatarZoom, bot.avatarFocusX, bot.avatarFocusY,
 ].join("\u0001");
 

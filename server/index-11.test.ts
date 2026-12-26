@@ -112,6 +112,18 @@ describe("harness HTTP API", () => {
       expect({ status: response.status, body }).toEqual({
         status, body: status === 200 ? { result: { isError: true, content: [{ type: "text", text: message }] } } : { error: message },
       });
+      // A refused upload read nothing; a browser call that is answered marks the conversation (2026-12-13-13). The call is a
+      // script with no step, which starts no real browser: any page tool would start Chrome and hold this file for long.
+      if (mode === "size") {
+        const taint = join(home, ".dmzbot", "turn-taint.json");
+        expect(existsSync(taint) && readFileSync(taint, "utf8")).not.toContain(bot.threadId);
+        const read = await serverFetch(`/api/internal/browser/mcp`, {
+          method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${dump.mcpConfig.mcpServers.browser.env.DMZ_MCP_TOKEN_BROWSER}` },
+          body: JSON.stringify({ method: "tools/call", params: { name: "agent_browser_script", arguments: { script: "return 1;" } } }),
+        });
+        expect(read.status).toBe(200);
+        expect((JSON.parse(readFileSync(taint, "utf8")) as { threads: Record<string, unknown> }).threads[bot.threadId]).toEqual([{ kind: "browser" }]);
+      }
     } finally {
       writeFileSync(gate + ".release", "");
       await api("POST", `/api/bots/${bot.id}/interrupt`, {}).catch(() => undefined);
@@ -144,7 +156,7 @@ describe("harness HTTP API", () => {
       expect(((await asked.json()) as { browserProfile: unknown }).browserProfile).toEqual({
         id: "work",
         name: '"Work"',
-        changedBy: expect.stringMatching(/the person, in this bot's Browser tab; a Chief of Staff can set it for an idle teammate/),
+        changedBy: expect.stringMatching(/the person, in this bot's Browser tab; a group's coordinator or DmzBot can set it for an idle teammate/),
       });
     } finally {
       await api("POST", `/api/bots/${bot.id}/interrupt`, {}).catch(() => undefined);

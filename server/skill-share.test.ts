@@ -16,7 +16,7 @@ const { learnSource } = await import("./skill-learn.ts");
 const SKILL = (name: string, body = "Do the thing.") =>
   `---\nname: ${name}\ndescription: Cuts a rough edit the way this team does.\n---\n\n# ${name}\n\n${body}\n`;
 
-interface Bot { id: string; name: string; section?: string; assignedSkills?: string[]; visibility?: unknown }
+interface Bot { id: string; name: string; unitId?: string; assignedSkills?: string[]; visibility?: unknown }
 
 let bots: Bot[];
 let author: Bot;
@@ -39,9 +39,9 @@ function learn(botId: string, name: string, body?: string) {
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "dmz-skill-share-lib-"));
-  author = { id: id("author"), name: "Cutter", section: "Editing", assignedSkills: [] };
-  mate = { id: id("mate"), name: "Colorist", section: " Editing ", assignedSkills: ["existing-skill"] };
-  other = { id: id("other"), name: "Accountant", section: "Finance" };
+  author = { id: id("author"), name: "Cutter", unitId: "Editing", assignedSkills: [] };
+  mate = { id: id("mate"), name: "Colorist", unitId: "Editing", assignedSkills: ["existing-skill"] };
+  other = { id: id("other"), name: "Accountant", unitId: "Finance" };
   bots = [author, mate, other];
 });
 
@@ -142,8 +142,8 @@ describe("sharing learned skills with the team", () => {
 
   it("skips a teammate more people can see than could see where the skill was learned", () => {
     author.visibility = "admins";
-    const wide = { id: id("wide"), name: "Assistant", section: "Editing", assignedSkills: [] as string[] };
-    const narrow = { id: id("narrow"), name: "Archivist", section: "Editing", assignedSkills: [] as string[], visibility: "admins" };
+    const wide = { id: id("wide"), name: "Assistant", unitId: "Editing", assignedSkills: [] as string[] };
+    const narrow = { id: id("narrow"), name: "Archivist", unitId: "Editing", assignedSkills: [] as string[], visibility: "admins" };
     bots.push(wide, narrow);
     learn(author.id, "rough-cut");
     const result = share.shareLearnedSkill({ author, bots, name: "rough-cut", patchAssigned, root });

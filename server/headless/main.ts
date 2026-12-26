@@ -99,8 +99,8 @@ dmzbot computers sleep BOT            put it to sleep; it wakes when the bot nee
   ${T}`,
   interrupt: `dmzbot interrupt TARGET [--tree] [--dry-run]\n  Press Stop on a conversation. --tree also stops every teammate still working on its job.
   ${T}`,
-  "new-bot": "dmzbot new-bot NAME [--title T] [--team T] [--model INSTANCE/MODEL] [--effort E]\n  Make a bot.",
-  "new-channel": "dmzbot new-channel NAME --members A,B [--team T]\n  Make a room from bots, by name or id.",
+  "new-bot": "dmzbot new-bot NAME [--title T] [--team GROUP] [--model INSTANCE/MODEL] [--effort E]\n  Make a bot.",
+  "new-channel": "dmzbot new-channel NAME --members A,B\n  Make a room from bots, by name or id.",
   "set-model": "dmzbot set-model BOT --model INSTANCE/MODEL [--effort E] [--task ID] [--dry-run]\n  Change an idle bot's model (or one idle conversation's, with --task).",
   edit: "dmzbot edit BOT --message ID (TEXT | --text TEXT) [--task ID] [--dry-run]\n  Rewrite an earlier message of yours and have the bot answer again from there.",
   export: `dmzbot export TARGET --out DIR [--root ID] [--since MS] [--max-files 200] [--max-screens 100] [--max-bytes 500MB] [--force]

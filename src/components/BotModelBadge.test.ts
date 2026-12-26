@@ -94,8 +94,8 @@ describe("BotModelBadge", () => {
     const mark = renderToStaticMarkup(createElement(BotEngineMark, { bot: bot("gateway", "google/gemini-3"), instances: [gateway] }));
     expect(mark).toContain(GEMINI_PATH);
     expect(mark).toContain('aria-label="Model: Gemini 3 (Google Gemini) · Connection: Work gateway"');
-    expect(botTooltip({ ...bot("gateway", "google/gemini-3"), title: " Research ", chiefOfStaff: true }, [gateway]))
-      .toBe("Atlas · Research · Chief of Staff · Model: Gemini 3 (Google Gemini) · Connection: Work gateway");
+    expect(botTooltip({ ...bot("gateway", "google/gemini-3"), title: " Research " }, [gateway]))
+      .toBe("Atlas · Research · Model: Gemini 3 (Google Gemini) · Connection: Work gateway");
   });
 
   it("draws nothing for an engine that is not installed", () => {

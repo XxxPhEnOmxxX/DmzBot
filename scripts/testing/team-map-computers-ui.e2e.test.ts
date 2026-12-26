@@ -56,7 +56,7 @@ type Receipts = { calls: Array<{ method: string; path: string }>; shots: Record<
     await evaluate("location.reload(); true");
     await openMap();
 
-    // 13 bots with their own computer and the Ops team's shared one; the asleep one is never captured.
+    // 13 bots with their own computer and the shared one of the bots in no group; the asleep one is never captured.
     await expect.poll(async () => (await screens()).length, { timeout: 20_000 }).toBe(14);
     await expect.poll(async () => (await screens()).filter((screen) => screen.src?.startsWith("blob:")).length, { timeout: 30_000 }).toBe(13);
     const asleep = (await screens()).find((screen) => screen.src === null)!;

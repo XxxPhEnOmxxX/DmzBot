@@ -1,10 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { redactSecretsInText } from "./redact.ts";
 import { createBotPackageExport, createTeamPackageExport, shareableAddress, TEAM_TOO_LARGE_MESSAGE, TeamExportError } from "./package-export.ts";
 import { parseBotPackage, renderBotPackageMarkdown } from "./bot-package.ts";
 import type { Routine } from "./routines.ts";
 import type { BotRecord, GroupRecord } from "./store.ts";
+import { configureUnitAccess } from "./unit-access.ts";
+
+// The template's leader is the coordinator of the group the exported bots share.
+const unit = (name: string) => ({ parentId: null, defaultLevel: "chat" as const, archived: false, name });
+beforeAll(() => configureUnitAccess({
+  read: () => ({ units: new Map([["desk", unit("Desk")], ["crew", unit("Crew")]]), people: new Map(), coordinators: new Map([["desk", "lead"], ["crew", "private-id"]]) }),
+  active: () => new Set(),
+}));
+afterAll(() => configureUnitAccess(null));
 
 describe("package export", () => {
   it("preserves the exact cron and timezone through export and import", () => {
@@ -42,7 +51,7 @@ describe("package export", () => {
           unread: false,
           modelSelection: { instanceId: "private-engine", model: "secret-model", effort: "medium" },
           resumeCursors: { provider: "secret-session" },
-          chiefOfStaff: true,
+          unitId: "crew",
           composio: true,
           connectorTools: { gmail: { tools: "*" } },
           cwd: "/private/path",
@@ -243,11 +252,11 @@ describe("whole-team export (package v2)", () => {
     id, threadId: `thread-${id}`, name, title: `${name} title`, description: `${name} description`,
     notifications: true, color: "green", unread: false,
     modelSelection: { instanceId: "private-engine", model: "secret-model" }, resumeCursors: { provider: "secret-session" },
-    createdAt: 1, section: "Sales desk", ...extra,
+    createdAt: 1, ...extra,
   });
   const room = (id: string, name: string, memberIds: string[], extra: Partial<GroupRecord> = {}): GroupRecord => ({
     id, threadId: `room-thread-${id}`, name, memberIds, defaultResponder: { kind: "mentions" }, bulletin: "",
-    unread: false, createdAt: 1, section: "Sales desk", ...extra,
+    unread: false, createdAt: 1, ...extra,
   });
   const routine = (id: string, name: string, botId: string, extra: Partial<Routine> = {}): Routine => ({
     id, name, prompt: `${name} prompt`, target: "bot", botId, runOn: "computer", enabled: true,
@@ -258,15 +267,16 @@ describe("whole-team export (package v2)", () => {
   });
   const fixture = () => {
     const bots = [
-      bot("lead", "Morgan", { chiefOfStaff: true, soul: "Coordinate the desk.\n", avatarUrl: "/api/attachments/a.png", avatarCrop: "rounded",
+      bot("lead", "Morgan", { unitId: "desk", soul: "Coordinate the desk.\n", avatarUrl: "/api/attachments/a.png", avatarCrop: "rounded",
         mcpServers: ["crm", "local-tool", "plain-http"], playbooks: [{ key: "qualify", name: "Qualify", summary: "Check fit", triggers: ["qualify"], instructions: "Ask four questions." }] }),
-      bot("scout", "Scout", { mcpServers: ["crm"] }),
+      bot("scout", "Scout", { unitId: "desk", mcpServers: ["crm"] }),
       bot("hidden", "Archived", { hidden: true }),
-      bot("other", "Elsewhere", { section: "Support" }),
     ];
     const groups = [
-      room("desk", "Deal desk", ["lead", "scout", "other", "hidden"], { defaultResponder: { kind: "member", botId: "lead" }, bulletin: "Cite sources." }),
-      room("support-room", "Support room", ["other"], { section: "Support" }),
+      room("desk", "Deal desk", ["lead", "scout", "hidden"], { defaultResponder: { kind: "member", botId: "lead" }, bulletin: "Cite sources." }),
+      room("support-room", "Support room", ["other"]),
+      room("mixed", "Mixed room", ["lead", "other"]),
+      room("team-own", "Sales desk everyone", ["lead", "scout"], { defaultKind: "unit" }),
       room("dm", "DM", ["lead", "scout"], { dm: true }),
       room("foreign-only", "Only outsiders", ["other"]),
     ];
@@ -308,7 +318,7 @@ describe("whole-team export (package v2)", () => {
       mcp: { transport: "http", url: "https://mcp.example.com/crm", valueNames: ["Authorization"] } }]);
     expect(pkg.skills?.entries.map((entry) => entry.name)).toEqual(["pricing", "research"]);
     const text = JSON.stringify(result.document);
-    expect(text).not.toMatch(/Archived|Elsewhere|Support|Only outsiders|"DM"|real-value-never-shared|secret-model|secret-session|thread-|private\/x\.txt|"seed"/);
+    expect(text).not.toMatch(/Archived|Mixed room|Support room|Sales desk everyone|Only outsiders|"DM"|real-value-never-shared|secret-model|secret-session|thread-|private\/x\.txt|"seed"/);
     expect(result.skipped).toEqual([
       { part: "connections[local-tool]", reason: "stdio_server" },
       { part: "connections[plain-http]", reason: "insecure_address" },
@@ -361,7 +371,6 @@ describe("whole-team export (package v2)", () => {
     const first = createTeamPackageExport(fixture());
     const renamed = fixture();
     renamed.team = "Revenue desk";
-    for (const record of [...renamed.bots, ...renamed.groups]) if (record.section === "Sales desk") record.section = "Revenue desk";
     renamed.bots[0] = { ...renamed.bots[0]!, name: "Morgan Lee" };
     renamed.groups[0] = { ...renamed.groups[0]!, name: "Pipeline room" };
     renamed.routines[0] = { ...renamed.routines[0]!, name: "Morning digest" };
@@ -377,7 +386,7 @@ describe("whole-team export (package v2)", () => {
   it("never gives a new bot a key recorded for one that left", () => {
     const first = createTeamPackageExport(fixture());
     const input = fixture();
-    input.bots[1] = { ...input.bots[1]!, section: "Support" };
+    input.bots.splice(1, 1);
     input.bots.push(bot("newcomer", "Scout"));
     const second = createTeamPackageExport({ ...input, published: first.published });
     expect(second.document.package.agents.map((agent) => agent.key)).toEqual(["morgan", "scout-2"]);
@@ -386,7 +395,7 @@ describe("whole-team export (package v2)", () => {
 
   it("starts from the release a team was installed from", () => {
     const input = fixture();
-    input.bots = input.bots.map((record) => record.section === "Sales desk" && !record.hidden
+    input.bots = input.bots.map((record) => !record.hidden
       ? { ...record, installedPackage: { id: "acme-sales", name: "Acme sales", release: "2.4.0", requiredApps: [], agentKey: record.id === "lead" ? "boss" : "finder" } }
       : record);
     const result = createTeamPackageExport(input);
@@ -395,7 +404,7 @@ describe("whole-team export (package v2)", () => {
   });
 
   it("refuses plainly when there is nothing to share, a bad version or too much", () => {
-    expect(() => createTeamPackageExport({ ...fixture(), team: "Empty" })).toThrow("Add a bot to this department before sharing it.");
+    expect(() => createTeamPackageExport({ ...fixture(), bots: [] })).toThrow("Add a bot to this department before sharing it.");
     expect(() => createTeamPackageExport({ ...fixture(), release: "one" })).toThrow("Use a version like 1.2.3.");
     const huge = fixture();
     huge.skillsByBot = new Map([["lead", Array.from({ length: 17 }, (_, index) => ({
@@ -404,7 +413,7 @@ describe("whole-team export (package v2)", () => {
     expect(() => createTeamPackageExport(huge)).toThrow(TEAM_TOO_LARGE_MESSAGE);
     expect(TEAM_TOO_LARGE_MESSAGE).toBe("This department is too large to share (4 MB). Leave out pictures, starter notes or some skills and try again.");
     const caught = (run: () => unknown) => { try { run(); } catch (error) { return error; } throw new Error("expected a refusal"); };
-    expect(caught(() => createTeamPackageExport({ ...fixture(), team: "Empty" }))).toMatchObject({ errorKey: "serverError.department.shareNoBots" });
+    expect(caught(() => createTeamPackageExport({ ...fixture(), bots: [] }))).toMatchObject({ errorKey: "serverError.department.shareNoBots" });
     expect(caught(() => createTeamPackageExport(huge))).toMatchObject({ errorKey: "serverError.department.shareTooLarge" });
     const badVersion = caught(() => createTeamPackageExport({ ...fixture(), release: "one" }));
     expect(badVersion).toMatchObject({ errorKey: "serverError.share.version" });

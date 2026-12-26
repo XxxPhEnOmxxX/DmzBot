@@ -48,7 +48,7 @@ const turnParts = () => {
 describe("toolScopePrompt", () => {
   // Golden: the harness text as it was before the selection reached the prompt. A bot without one gets these bytes.
   it("leaves every text and part of a bot without a selection byte for byte", () => {
-    expect(createHash("sha256").update(HARNESS.join("\u0000")).digest("hex")).toBe("32669413d373106c8fe2cda66e36773983f1f04b797d8b4bc9a7eb1d059c5696");
+    expect(createHash("sha256").update(HARNESS.join("\u0000")).digest("hex")).toBe("cd38307f18062e5596fb33f4e9d5803f50a5e83a72351015cba9281e5dbcd20d");
     for (const scope of [undefined, { allow: ["native:*", "mcp:agents:*", "mcp:browser:*", "mcp:data:*", "mcp:composio:*", "mcp:email:*"] }]) {
       const can = toolScopePrompt(scope);
       for (const text of HARNESS) expect(can.say(text)).toBe(text);

@@ -42,20 +42,19 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("the sidebar tiles", () => {
   it.each([true, false])("draws the main tile and a pinned tile the same: 95 by 92, radius 12, a 60px avatar over a one-line 12px regular name (main %s)", (primary) => {
-    const html = renderToStaticMarkup(createElement(SidebarBotTile, { ...props(bot({ chiefOfStaff: primary })), primary }));
+    const html = renderToStaticMarkup(createElement(SidebarBotTile, { ...props(bot()), primary }));
     expect(html).toMatch(new RegExp(`data-sidebar-tile="${primary ? "primary" : "pinned"}"[^>]*class="[^"]*\\bh-\\[92px\\] w-\\[95px\\][^"]*\\brounded-xl\\b`));
     expect(html).toContain('width:60px;height:60px');
     expect(html).toMatch(/truncate text-center text-\[12px\] leading-4 text-ink"[^>]*>DmzBot</);
     expect(html).not.toContain("data-provider-mark");
   });
 
-  it("gives the crown to the main tile only, and only when it is the Chief", () => {
-    const tileHtml = (extra: Partial<Bot>, primary: boolean) => renderToStaticMarkup(createElement(SidebarBotTile, { ...props(bot(extra)), primary }));
-    const main = tileHtml({ chiefOfStaff: true }, true);
-    expect(main).toContain('data-testid="chief-badge"');
-    expect(main).toContain('title="DmzBot · Chief of Staff"');
-    expect(tileHtml({ chiefOfStaff: true }, false)).not.toContain('data-testid="chief-badge"');
-    expect(tileHtml({}, true)).not.toContain('data-testid="chief-badge"');
+  it("draws no role mark on any tile", () => {
+    for (const primary of [true, false]) {
+      const html = renderToStaticMarkup(createElement(SidebarBotTile, { ...props(bot()), primary }));
+      expect(html).not.toContain('data-testid="chief-badge"');
+      expect(html).not.toContain("Chief of Staff");
+    }
   });
 
   it("fills the selected tile and marks it current, and shows working, waiting and unread as a dot on the avatar", () => {
@@ -108,7 +107,7 @@ describe("a tile with a dot", () => {
 });
 
 describe("the tile grid", () => {
-  const main = bot({ chiefOfStaff: true });
+  const main = bot();
   const pins = (count: number) => Array.from({ length: count }, (_, index) => bot({ id: `pin${index}`, name: `Pin ${index}`, pinned: true }));
   const grid = (primary: Bot | null, pinned: Bot[]) => {
     const bots = [...(primary ? [primary] : []), ...pinned];
@@ -126,7 +125,6 @@ describe("the tile grid", () => {
     expect(html).toMatch(/^(?:<link[^>]*>)?<div data-sidebar-tiles="" class="flex max-h-\[40vh\] flex-wrap justify-center gap-x-1 gap-y-3 overflow-y-auto /);
     expect(html.match(/\bh-\[92px\] w-\[95px\]/g)).toHaveLength(count + 1);
     expect(html.match(/display:inline-grid;width:60px;height:60px/g)).toHaveLength(count + 1);
-    expect(html.match(/data-testid="chief-badge"/g)).toHaveLength(1);
   });
 
   it("places the main bot where the saved order has it, like any pinned tile", () => {

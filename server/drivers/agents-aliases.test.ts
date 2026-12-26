@@ -108,7 +108,7 @@ describe("the agents action tools", () => {
   /** Every call each action tool makes, by its action or by the id that picks it. */
   const CALLS_OF: Record<string, Record<string, number>> = {
     trigger_info: { list: READ, events: READ, script: READ },
-    trigger: { create: CHANGE, update: CHANGE, pause: CHANGE, resume: CHANGE, run_now: CHANGE, take: CHANGE },
+    trigger: { create: CHANGE, update: CHANGE, pause: CHANGE, resume: CHANGE, run_now: CHANGE, take: CHANGE, allow: CHANGE, deny: CHANGE },
     delete_trigger: { delete: DELETE },
     manage_room: { create: CHANGE, add_members: CHANGE, remove_members: CHANGE, set_members: CHANGE, rename: CHANGE, set_bulletin: CHANGE, new_thread: CHANGE },
     session_search: { search: READ, read: READ },
@@ -152,6 +152,11 @@ describe("a tool selection over the agents action tools", () => {
     expect(allowsTool(noCreate, tool("trigger"))).toBe(true);
     expect(allowsTool(noCreate, tool("trigger"), { action: "create" })).toBe(false);
     expect(allowsTool(noCreate, tool("trigger"), { action: "pause", trigger_id: "t-1" })).toBe(true);
+    // Answering what an automation left waiting is managing it: a bot without manage_trigger answers nothing.
+    for (const action of ["allow", "deny"]) {
+      expect(allowsTool({ deny: ["mcp:agents:manage_trigger"] }, tool("trigger"), { action, trigger_id: "p-1" }), action).toBe(false);
+      expect(allowsTool(noCreate, tool("trigger"), { action, trigger_id: "p-1" }), action).toBe(true);
+    }
     expect(allowsTool(noCreate, tool("create_trigger"), {})).toBe(false);
     const onlyCreate = { allow: ["mcp:agents:create_trigger"] };
     expect(allowsTool(onlyCreate, tool("trigger"))).toBe(true);

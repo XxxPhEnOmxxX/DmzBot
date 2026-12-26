@@ -1,6 +1,4 @@
 import { useState } from "react";
-import { Crown } from "lucide-react";
-
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useCan } from "@/lib/use-permission";
@@ -9,14 +7,12 @@ import type { ApprovalMode } from "../../../shared/approval-mode";
 import { effectiveOutboundPolicy, type OutboundPolicy } from "../../../shared/outbound";
 import { ApprovalModeSelector } from "../ApprovalModeSelector";
 import { CommandAllowlistDialog } from "../CommandAllowlistDialog";
-import { Switch } from "../SettingsPrimitives";
-import { ManagedTeamsSettings } from "./ManagedTeamsSettings";
 import { ProposalStatus } from "./ProposalStatus";
 import type { useBotSettingsDerived } from "./useBotSettingsDerived";
 import { useBotEditor } from "./BotEditorContext";
-import { sameItems, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { useStoreDispatch } from "@/state/store-select";
 
-export type PermissionsPart = "chief" | "approval" | "outbound";
+export type PermissionsPart = "approval" | "outbound";
 
 export function PermissionsSection({
   bot,
@@ -27,11 +23,10 @@ export function PermissionsSection({
   derived: ReturnType<typeof useBotSettingsDerived>;
   parts?: readonly PermissionsPart[];
 }) {
-  const { patch, engine, canCoordinate, approvalMode, trustedModesAvailable, sectionName, currentChief } = derived;
-  const teams = useStoreSelector((s) => ["", ...(s.sections ?? []), ...[...s.bots, ...s.groups].map(member => member.section?.trim() || "")], sameItems), dispatch = useStoreDispatch();
+  const { patch, engine, approvalMode, trustedModesAvailable } = derived;
+  const dispatch = useStoreDispatch();
   const canTrust = useCan("bots.trust");
   const { draft } = useBotEditor();
-  const displaySectionName = sectionName === "General" ? t("botAccess.teams.general") : sectionName;
   const [commandAllowlistTarget, setCommandAllowlistTarget] = useState<{ botId: string; botName: string } | null>(null);
   const shows = (part: PermissionsPart) => !parts || parts.includes(part);
   const applyEverywhere = (mode: "ask" | "full") =>
@@ -51,56 +46,6 @@ export function PermissionsSection({
 
   return (
     <div className="flex flex-col gap-4">
-      {shows("chief") && <div
-        className={cn(
-          "rounded-xl border p-4",
-          bot.chiefOfStaff ? "border-accent/40 bg-accent/10" : "border-hairline/40 bg-card",
-        )}
-      >
-        <div className="flex items-center gap-3">
-          <span
-            className={cn(
-              "flex size-8 shrink-0 items-center justify-center rounded-lg",
-              bot.chiefOfStaff ? "bg-accent text-white" : "bg-control text-ink-secondary",
-            )}
-          >
-            <Crown size={17} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="text-[15px] font-medium text-ink">{t("permissions.chief.title")}</div>
-            <div className="text-[12px] text-ink-secondary">{t("permissions.chief.oneFor", { section: displaySectionName })}</div>
-          </div>
-          <Switch
-            checked={Boolean(bot.chiefOfStaff)}
-            aria-label={t("permissions.chief.title")}
-            disabled={!bot.chiefOfStaff && !canCoordinate}
-            onClick={() => patch({ chiefOfStaff: !bot.chiefOfStaff })}
-            title={!bot.chiefOfStaff && !canCoordinate ? t("permissions.cannotCoordinate") : undefined}
-            className="disabled:cursor-not-allowed"
-          />
-        </div>
-        <div className="mt-3 text-[13px] leading-relaxed text-ink-secondary">
-          {bot.chiefOfStaff && !canCoordinate
-            ? t("permissions.chief.unsupportedCurrent")
-            : bot.chiefOfStaff
-              ? t("permissions.chief.active", { section: displaySectionName })
-              : !canCoordinate
-                ? t("permissions.chief.unsupported")
-                : currentChief
-                  ? t("permissions.chief.replace", { section: displaySectionName, current: currentChief.name })
-                  : t("permissions.chief.make", { section: displaySectionName })}
-        </div>
-        <ProposalStatus bot={bot} kind="chief" />
-        {bot.chiefOfStaff && <ManagedTeamsSettings
-          key={bot.id + JSON.stringify(bot.managedSections ?? [])}
-          name={bot.name} ownTeam={bot.section?.trim() || ""}
-          teams={teams}
-          allowed={bot.managedSections ?? []}
-          onSave={managedSections => patch({ managedSections, acknowledgePeerScope: true })}
-        />}
-        {bot.chiefOfStaff && <ProposalStatus bot={bot} kind="owner" />}
-      </div>}
-
       {shows("approval") && <div className="rounded-xl bg-card p-4">
         <div className="text-[15px] font-medium text-ink">{t("permissions.approval.title")}</div>
         <div className="mt-0.5 text-[13px] text-ink-secondary">

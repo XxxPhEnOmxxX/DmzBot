@@ -107,10 +107,8 @@ describe("a bot's owner without bots.manage", () => {
     await deleted(ana, botId);
   });
 
-  it("deletes their Chief of Staff, as the rule has it, and never their DmzBot", async () => {
-    const chief = await botOfAna(false);
-    await ok("PATCH", `/api/bots/${chief}`, admin, { chiefOfStaff: true });
-    await deleted(ana, chief);
+  it("deletes a bot of their own, and never their DmzBot", async () => {
+    await deleted(ana, await botOfAna(false));
     const own = ((await ok("GET", "/api/bots", ana, undefined)).bots as { id: string; defaultBot?: unknown }[]).find((bot) => bot.defaultBot)!;
     expect((await remove(ana, own.id)).status).toBe(409);
   }, 90_000);

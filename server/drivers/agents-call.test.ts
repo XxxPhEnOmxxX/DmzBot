@@ -157,7 +157,7 @@ describe("team creation with every optional field filled in", () => {
     await callTool("propose_team_setup", {
       reason: "Shop team",
       operations: [
-        { action: "create", key: "buyer", fields: { name: "Buyer", description: null, cwd: null, chiefOfStaff: null } },
+        { action: "create", key: "buyer", fields: { name: "Buyer", description: null, cwd: null } },
         { action: "update", botId: "b-1", fields: { description: "" } },
       ],
     }, recording(calls, { state: "applied" }));

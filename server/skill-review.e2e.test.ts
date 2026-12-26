@@ -102,7 +102,12 @@ it("reviews a Codex bot's conversation through Codex's own background call", asy
     await turn(bot, "Write the weekly report from the notes.");
     await turn(bot, "Shorter please, five bullets at most.");
     await expect.poll(async () => (await messages(bot)).find((message) => message.card?.skillRequest)?.card, { timeout: 20_000 })
-      .toMatchObject({ answered: "allow", autoApplied: true, title: 'Skill "weekly-report" enabled' });
+      .toMatchObject({ title: 'Enable skill "weekly-report"?' });
+    // The fake turns search the web, so the conversation read outside content: the skill waits for the person's yes.
+    const card = (await messages(bot)).find((message) => message.card?.skillRequest)!.card!;
+    expect(card.answered).toBeUndefined();
+    await api(`/api/bots/${bot.id}/skills/weekly-report`, "GET", undefined, 404);
+    await api(`/api/threads/${bot.threadId}/respond`, "POST", { requestId: card.requestId, behavior: "allow", reviewedSha256: card.skillRequest!.sha256 });
     expect((await api<{ text: string }>(`/api/bots/${bot.id}/skills/weekly-report`)).text).toContain("Keep it to five bullets.");
     // SAFETY: the fake CLI appends exactly this shape, one object per line
     const review = readFileSync(textLog, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as { argv: string[]; prompt: string })

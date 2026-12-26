@@ -3,8 +3,9 @@
 export interface TeamComputer {
   id: string;
   name: string;
-  section: string | null;
-  /** The group it is assigned to, in place of a department, with the group's name. */
+  /** Assigned to the bots in no group. */
+  general: boolean;
+  /** The group it is assigned to, with the group's name. */
   unit?: string;
   unitName?: string;
   state: string;

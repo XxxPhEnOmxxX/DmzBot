@@ -1,4 +1,4 @@
-// Pausing a bot, a department, a group or every bot: GET what is paused; POST {kind, id, paused} pauses or resumes one
+// Pausing a bot, a group or every bot: GET what is paused; POST {kind, id, paused} pauses or resumes one
 // ({kind: "all", paused} every bot), and pausing also stops the work its bots are doing now. POST /api/turns/stop stops
 // that work without pausing ({all: true} or {botIds}). Admin-scope routes: on a Team Cloud only an owner or admin pauses.
 import type { IncomingMessage } from "node:http";
@@ -13,8 +13,8 @@ export interface BotHoldRouteDeps {
   holds: BotHolds;
   /** The groups: a name when it exists, and whether this person (by key) manages it (ADR 0014 2.5). */
   groups: { name(unitId: string): string | null; manages(person: string, unitId: string): boolean };
-  /** The bot's or department's name when it exists here; null when it does not. */
-  named(kind: "bot" | "department", id: string): string | null;
+  /** The bot's name when it exists here; null when it does not. */
+  named(botId: string): string | null;
   /** Stops every running turn, routine run and hand-off of these bots; how many conversations it stopped. */
   stop(botIds: readonly string[]): Promise<number>;
   /** Every bot's id. */
@@ -24,7 +24,7 @@ export interface BotHoldRouteDeps {
 }
 
 const body = z.union([
-  z.object({ kind: z.enum(["bot", "department"]), id: z.string().trim().min(1).max(200), paused: z.boolean() }).strict(),
+  z.object({ kind: z.literal("bot"), id: z.string().trim().min(1).max(200), paused: z.boolean() }).strict(),
   z.object({ kind: z.literal("all"), paused: z.boolean() }).strict(),
 ]);
 const stopBody = z.union([
@@ -43,7 +43,7 @@ export function createBotHoldRoutes(deps: BotHoldRouteDeps): RouteHandler {
       const parsed = stopBody.safeParse(await readBody(req, 64_000).catch(() => null));
       if (!parsed.success) return void json(res, 400, { error: "Send all: true, or botIds: the bots whose work to stop." });
       const botIds = "all" in parsed.data ? deps.bots() : [...new Set(parsed.data.botIds)];
-      const missing = botIds.filter((id) => deps.named("bot", id) === null);
+      const missing = botIds.filter((id) => deps.named(id) === null);
       if (missing.length) return void json(res, 404, { error: `No such bot: ${missing.join(", ")}.`, missing });
       return void json(res, 200, { botIds, stopped: await deps.stop(botIds) });
     }
@@ -63,11 +63,11 @@ export function createBotHoldRoutes(deps: BotHoldRouteDeps): RouteHandler {
     if (method === "GET") return void json(res, 200, { ...deps.holds.state(), heldBots: deps.holds.heldBots() });
     if (method !== "POST") return PASS;
     const parsed = body.safeParse(await readBody(req, 4_096).catch(() => null));
-    if (!parsed.success) return void json(res, 400, { error: "Send kind (bot or department) with id, or kind all, and paused (true or false)." });
+    if (!parsed.success) return void json(res, 400, { error: "Send kind bot with id, or kind all, and paused (true or false)." });
     const { kind, paused } = parsed.data;
     const id = parsed.data.kind === "all" ? ALL.id : parsed.data.id;
-    const name = parsed.data.kind === "all" ? ALL.name : deps.named(parsed.data.kind, id);
-    if (name === null) return void json(res, 404, { error: kind === "bot" ? "No such bot." : "No such department." });
+    const name = parsed.data.kind === "all" ? ALL.name : deps.named(id);
+    if (name === null) return void json(res, 404, { error: "No such bot." });
     return apply(kind, id, name, paused);
 
     async function apply(kind: PauseKind, id: string, name: string, paused: boolean): Promise<void> {

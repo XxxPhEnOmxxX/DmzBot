@@ -15,7 +15,7 @@ export interface InternalTurnGateDeps {
   people: { permissionsOf(key: string): ReadonlySet<Permission> | null };
   bot(id: string): OwnedBot | null | undefined;
   /** What the rules for a body read (internal-body-needs.ts). */
-  body: Omit<BodyNeedsDeps, "section">;
+  body: BodyNeedsDeps;
   /** Whether this person reads the room now. */
   readsRoom?(person: string, groupId: string): boolean;
   /** Each call refused for want of a permission (agent-denials.ts). */
@@ -34,7 +34,7 @@ export function createInternalTurnGate({ people, bot, body, readsRoom, onRefused
     useOnly: new Set(EVERYDAY_PERMISSIONS),
     respondsFor: respondsForBot,
   });
-  const needsOf = createBodyNeeds({ ...body, section: (id) => bot(id)?.section });
+  const needsOf = createBodyNeeds(body);
   return {
     /** Null to let the call through; else the body of its 403. The line's own permission is asked for first, and the body is
      * read only where the line leaves the rest to it. */

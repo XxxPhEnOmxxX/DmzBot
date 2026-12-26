@@ -83,27 +83,6 @@ describe("the Team files page", () => {
     expect(rows[1]!.querySelector("a[download]")?.getAttribute("href")).toBe("/api/team-files/file?path=handbook.md&download=1");
   });
 
-  it("shows a department's own files without the Organization's intro, space or a breadcrumb that repeats it", async () => {
-    fixture.state = { ...fixture.state, bots: [{ id: "b1", section: "Engineering" }], sections: ["Engineering"] };
-    try {
-      await render();
-      expect(host.textContent).toContain("One folder for everyone on Acme");
-      expect(host.querySelector("nav"), "no breadcrumb at the top of a folder").toBeNull();
-      const scope = host.querySelector<HTMLSelectElement>("select[aria-label='Files scope']")!;
-      await act(async () => { scope.value = "Engineering"; scope.dispatchEvent(new Event("change", { bubbles: true })); });
-      await act(async () => {});
-      expect(host.textContent).not.toContain("One folder for everyone");
-      expect(host.querySelector("[data-team-files-used]")).toBeNull();
-      expect(host.querySelector("nav")).toBeNull();
-      const empty = host.querySelector<HTMLElement>("[data-team-files-empty]")!;
-      expect(empty.querySelector("p")?.textContent).toBe("No files in Engineering yet");
-      expect([...empty.querySelectorAll("button")].map((one) => one.textContent)).toEqual(["Upload"]);
-      expect([...host.querySelectorAll("button")].filter((one) => one.textContent === "Upload"), "one Upload while it is empty").toHaveLength(1);
-    } finally {
-      fixture.state = { ...fixture.state, bots: [], sections: [] };
-    }
-  });
-
   it("opens a folder with breadcrumbs back, and previews text", async () => {
     await render();
     await act(async () => button("Open payroll").click());
@@ -173,19 +152,24 @@ describe("its words", () => {
 });
 
 describe("folders made for a department", () => {
-  it("are ordinary folders: with no department left they are listed at the root and open like any other", async () => {
-    const at = (path: string, name: string) => ({ ...listings[""]!, path, entries: [{ name, path: path ? `${path}/${name}` : name, kind: "folder" as const, size: 0, modifiedAt: NOW, canDelete: false, mine: false }] });
+  it("are ordinary folders: no scope picker, listed at the root and opened like any other", async () => {
+    fixture.state = { ...fixture.state, bots: [{ id: "b1", section: "Sales" }], sections: ["Sales"] };
+    const at = (path: string, name: string) => ({ ...listings[""], path, entries: [{ ...listings[""].entries[0], name, path: path ? `${path}/${name}` : name }] });
     fixture.api.mockImplementation(async (url: string) => {
-      const path = decodeURIComponent(/path=(.*)$/.exec(url)?.[1] ?? "");
+      const path = decodeURIComponent(url.split("path=")[1] ?? "");
       return path === "" ? at("", "departments") : path === "departments" ? at("departments", "Sales") : { ...listings[""], path, entries: [] };
     });
-    fixture.state.bots = []; fixture.state.sections = [];
-    await act(async () => root.render(createElement(TeamFilesPage)));
-    const open = async (name: string) => act(async () => [...host.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.getAttribute("aria-label") === `Open ${name}`)!.click());
-    expect(host.querySelector("[data-team-files-scope-select]")).toBeNull();
-    await open("departments");
-    await open("Sales");
-    expect(host.querySelector("[data-team-files-scope]")!.getAttribute("data-team-files-scope")).toBe("all");
-    expect(fixture.api.mock.calls.map(([url]) => url)).toContain(`/api/team-files?path=${encodeURIComponent("departments/Sales")}`);
+    try {
+      await render();
+      expect(host.querySelector("[data-team-files-scope-select]")).toBeNull();
+      for (const name of ["departments", "Sales"]) {
+        await act(async () => button(`Open ${name}`).click());
+        await act(async () => {});
+      }
+      expect(fixture.api.mock.calls.map(([url]) => url)).toContain(`/api/team-files?path=${encodeURIComponent("departments/Sales")}`);
+      expect([...host.querySelectorAll("nav button")].map((one) => one.textContent)).toEqual(["Team files", "departments", "Sales"]);
+    } finally {
+      fixture.state = { ...fixture.state, bots: [], sections: [] };
+    }
   });
 });

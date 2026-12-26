@@ -21,9 +21,9 @@ const render = () => renderToStaticMarkup(createElement(ApprovalCard, { bot: { n
 
 beforeEach(() => { fixture.admin = false; });
 
-it("offers no Undo on a department memory notice to a session that may not review team memory", () => {
+it("offers no Undo on a team memory notice to a session that may not review team memory", () => {
   const html = render();
-  expect(html).toContain("Luna saved to department memory: Person: Ada Lovelace");
+  expect(html).toContain("Luna saved to team memory: Person: Ada Lovelace");
   expect(html).not.toContain(">Undo<");
 });
 
@@ -42,6 +42,6 @@ it("says the bot removed the entry when its notice is a removal", () => {
   const removed: Message = { ...saved, card: { ...saved.card!, title: "Forgotten for the team",
     teamMemoryRequest: { ...saved.card!.teamMemoryRequest!, forget: true } } };
   const html = renderToStaticMarkup(createElement(ApprovalCard, { bot: { name: "Luna" }, message: removed, threadId: "thread-1" }));
-  expect(html).toContain("Luna removed from department memory: Person: Ada Lovelace");
+  expect(html).toContain("Luna removed from team memory: Person: Ada Lovelace");
   expect(html).toContain(">Undo<");
 });

@@ -6,20 +6,23 @@ import { AUTO_RETRY_LEAD, RETRY_LEAD } from "../incidents.ts";
 import type { WorkOrigin } from "../peer-provenance.ts";
 import { createChiefNotices } from "./chief-notices.ts";
 import { createTeamOwners } from "./team-owners.ts";
+import { configureUnitAccess } from "../unit-access.ts";
 
 const ANA = `p_${"a".repeat(22)}`, BOB = `p_${"b".repeat(22)}`;
 const person = (key: string, id: string) => ({ key, id, name: id, email: `${id}@acme.test` });
 const asked = (who: string): WorkOrigin => ({ kind: "user", request: "Sum the ledger", person: who });
 
-type Bot = { id: string; name: string; threadId: string; tasks: Array<{ threadId: string; title: string }>; chiefOfStaff?: boolean; reportsTo?: string; defaultBot?: { person: string }; modelSelection?: { instanceId: string; model: string } };
+type Bot = { id: string; name: string; threadId: string; tasks: Array<{ threadId: string; title: string }>; unitId?: string; reportsTo?: string; defaultBot?: { person: string }; modelSelection?: { instanceId: string; model: string } };
 type Line = { id: string; at: number; role: string; kind: string; text: string };
 
 function fixture() {
+  // "boss" leads "fox" as the coordinator of their group, where the fixture has one.
+  configureUnitAccess({ read: () => ({ units: new Map([["ops", { parentId: null, defaultLevel: "chat", archived: false, name: "Ops" }]]), people: new Map(), coordinators: new Map([["ops", "boss"]]) }), active: () => new Set() });
   const options = { ownChief: true, local: false, dmzEngine: undefined as string | undefined };
   const latest = new Map<string, string>([["fox-main", ANA]]);
   const bot = (id: string, extra: Partial<Bot>): Bot => ({ id, name: id, threadId: `${id}-main`, tasks: [{ threadId: `${id}-main`, title: id }], ...extra });
-  const bots = [bot("fox", { reportsTo: ANA }), bot("dmz", { defaultBot: { person: ANA } }), bot("bobs-dmz", { defaultBot: { person: BOB } }),
-    ...(options.ownChief ? [bot("boss", { reportsTo: ANA, chiefOfStaff: true })] : [])];
+  const bots = [bot("fox", { reportsTo: ANA, unitId: "ops" }), bot("dmz", { defaultBot: { person: ANA } }), bot("bobs-dmz", { defaultBot: { person: BOB } }),
+    ...(options.ownChief ? [bot("boss", { reportsTo: ANA, unitId: "ops" })] : [])];
   const fox = bots[0]!;
   for (const one of bots) one.modelSelection = { instanceId: one.id === "dmz" ? options.dmzEngine ?? "claude" : "claude", model: "one" };
   fox.tasks.push({ threadId: "fox-bob", title: "Bob and Fox" }, { threadId: "room", title: "Hall" });

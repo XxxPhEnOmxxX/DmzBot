@@ -10,17 +10,16 @@ const ask = (from: Record<string, unknown>, extra: Partial<{ outsideDriven: bool
   ({ from: { name: "Asker", ...from } as never, owner, outsideDriven: false, ...extra });
 
 describe("who gets a webhook automation's address", () => {
-  it("the bot that owns it, and a Chief of Staff that reaches that bot", () => {
+  it("the bot that owns it, and a bot that manages it", () => {
     expect(addressRefusal(ask({ id: "owner", section: "Ops" }))).toBeNull();
-    expect(addressRefusal(ask({ id: "chief", chiefOfStaff: true, section: "Ops" }))).toBeNull();
-    expect(addressRefusal(ask({ id: "chief", chiefOfStaff: true, section: "Sales", managedSections: ["Ops"] }))).toBeNull();
+    expect(addressRefusal(ask({ id: "dmz", defaultBot: {}, section: "Ops" }))).toBeNull();
   });
 
-  it("never a teammate, a Chief that cannot reach the bot, or one whose audience differs on a shared workspace", () => {
-    const only = "Only Courier, which owns this automation, or a Chief of Staff gets its address.";
+  it("never a teammate, a manager that cannot reach the bot, or one whose audience differs on a shared workspace", () => {
+    const only = "Only Courier, which owns this automation, or a bot that manages it gets its address.";
     expect(addressRefusal(ask({ id: "peer", section: "Ops" }))).toBe(only);
-    expect(addressRefusal(ask({ id: "chief", chiefOfStaff: true, section: "Sales" }))).toBe(only);
-    expect(addressRefusal(ask({ id: "chief", chiefOfStaff: true, section: "Ops", visibility: { people: ["ada@example.com"] } }))).toBe(only);
+    expect(addressRefusal(ask({ id: "dmz", defaultBot: {}, section: "Sales" }))).toBe(only);
+    expect(addressRefusal(ask({ id: "dmz", defaultBot: {}, section: "Ops", visibility: { people: ["ada@example.com"] } }))).toBe(only);
   });
 
   it("never in a turn an outside event drives, even for the owner", () => {

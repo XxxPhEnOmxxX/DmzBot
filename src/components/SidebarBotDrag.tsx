@@ -8,10 +8,10 @@ import { nextRename } from "@/lib/rename";
 import { BOTS_SECTION_ID, userSectionName } from "@/lib/sidebar-layout";
 import { BOT_ROW_DRAG_TYPE, botDropPlace, botListOf, planBotDrop, sameBotDrop, savedPlacement, stepBot, unusedName, type BotDrop, type BotDropPlace, type BotMove } from "@/lib/sidebar-bot-drop";
 import type { Action, Bot } from "@/state/store";
-import { renameDepartment, saveBotOrder, useMayMoveBots } from "./bot-sections";
+import { saveBotOrder, useMayMoveBots } from "./bot-sections";
 
-/** The department being named, before it exists. The server trims names and never keeps a control character. */
-export const NEW_DEPARTMENT = "\u0000new";
+/** The folder being named, before it exists. A name typed never keeps a control character. */
+export const NEW_FOLDER = folderMarker("\u0000new");
 
 type DropHandlers = { onDragOver: (event: DragEvent<HTMLElement>) => void; onDrop: (event: DragEvent<HTMLElement>) => void };
 
@@ -30,7 +30,6 @@ type Arranged = { enabled: boolean; lists: Map<string, string[]>; shown: Map<str
 /** A list as the sidebar draws it: working or waiting bots first, each part in its saved order. */
 const drawnOrder = (ids: readonly string[], floating: ReadonlySet<string>) => [...ids.filter((id) => floating.has(id)), ...ids.filter((id) => !floating.has(id))];
 const carries = (event: DragEvent<HTMLElement>) => event.dataTransfer.types.includes(BOT_ROW_DRAG_TYPE);
-const failure = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
 export function botRowDropClass(drop: BotDropPlace | null | undefined, dragging: boolean | undefined): string {
   return cn(dragging && "opacity-40", drop === "group" && "rounded-[8px] bg-accent/10 outline outline-2 -outline-offset-2 outline-accent/70");
@@ -41,10 +40,10 @@ export function BotDropLine({ place }: { place: BotDropPlace | null | undefined 
   return <span aria-hidden="true" className={cn("pointer-events-none absolute inset-x-2 z-10 h-0.5 rounded-full bg-accent", place === "before" ? "-top-[2px]" : "-bottom-[2px]")} />;
 }
 
-/** Dragging bots between the rows outside any department and each department's, onto a bot to start a department,
- * Alt+Up/Down, and the name field a new or renamed department shows in its heading. With `withinList` a drop may only
+/** Dragging bots between the rows outside any folder and each folder's, onto a bot to start a folder,
+ * Alt+Up/Down, and the name field a new or renamed folder shows in its heading. With `withinList` a drop may only
  * reorder the bot inside the list it already belongs to: the icons-only rail draws no department heading, so it shows
- * neither the department a bot would join nor the field that names a new one. */
+ * neither the folder a bot would join nor the field that names a new one. */
 export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onError, onCancelled }: {
   dispatch: Dispatch<Action>;
   announce: (text: string) => void;
@@ -96,7 +95,7 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
     if (!move) return null;
     const from = botListOf(latest.current.lists, botId);
     // Without bots.manage a person only arranges their own folders: into one, or out of it.
-    if (!mayMoveNow.current && move.kind === "move" && !(from !== move.section && (folderNameOf(move.section) !== null || (move.section === "" && folderNameOf(from ?? "") !== null)))) return null;
+    if (!mayMoveNow.current && move.kind === "move" && from === move.section) return null;
     if (!latest.current.withinList) return move;
     if (move.kind !== "move" || move.section !== from) return null;
     return move;
@@ -158,20 +157,16 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
       onNamed(name);
       return;
     }
-    const to = nextRename(current.section, draft);
-    const from = current.section;
-    const own = folderNameOf(from);
-    if (to && own !== null) {
-      changeMyFolders((all) => renameFolder(all, own, to), onError);
-      onRenamed(from, folderMarker(to));
-      return;
-    }
-    if (to) renameDepartment(dispatch, from, to).then(() => onRenamed(from, to), (cause) => onError(failure(cause)));
+    const from = current.section, own = folderNameOf(from) ?? from;
+    const to = nextRename(own, draft);
+    if (!to) return;
+    changeMyFolders((all) => renameFolder(all, own, to), onError);
+    onRenamed(from, folderMarker(to));
   };
 
   return {
-    pending: naming?.kind === "new" ? [NEW_DEPARTMENT] : [],
-    preview: <T extends Bot>(bots: T[]): T[] => naming?.kind === "new" ? bots.map((bot) => (naming.botIds.includes(bot.id) ? { ...bot, section: NEW_DEPARTMENT } : bot)) : bots,
+    pending: naming?.kind === "new" ? [NEW_FOLDER] : [],
+    preview: <T extends Bot>(bots: T[]): T[] => naming?.kind === "new" ? bots.map((bot) => (naming.botIds.includes(bot.id) ? { ...bot, section: NEW_FOLDER } : bot)) : bots,
     startNew: (botIds: string[]) => startNew(botIds),
     startRename: (section: string) => setNaming({ kind: "rename", section }),
     /** `main` and `sectioned` in their saved order; `floats` says which bots the sidebar draws first in their list. A drop
@@ -182,7 +177,7 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
       // Without bots.manage there is something to drag only once the person has folders of their own.
       const movable = enabled && (mayMove || myFolders().length > 0);
       const lists = new Map<string, string[]>([["", main.map((bot) => bot.id)]]);
-      for (const name of departments) if (name !== NEW_DEPARTMENT) lists.set(name, sectioned.filter((bot) => bot.section === name).map((bot) => bot.id));
+      for (const name of departments) if (name !== NEW_FOLDER) lists.set(name, sectioned.filter((bot) => bot.section === name).map((bot) => bot.id));
       const floating = new Set(floats ? [...main, ...sectioned].filter(floats).map((bot) => bot.id) : []);
       const drawn = new Map([...lists].map(([name, ids]) => [name, drawnOrder(ids, floating)]));
       latest.current = { enabled: movable, lists, shown: drawn, floating, bots, taken, withinList };
@@ -230,16 +225,16 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
         }),
         slot: active !== null && mainIds.length === 0 && listOf.get(active) !== ""
           ? <div data-bot-drop-slot="" className={cn("mx-2 flex h-10 items-center justify-center rounded-[8px] border border-dashed text-[13px] leading-[18px]",
-            shown?.kind === "end" && shown.list === "" ? "border-accent bg-accent/10 text-ink" : "border-ink/20 text-ink-secondary")}>{t("sidebar.section.removeFromDepartment")}</div>
+            shown?.kind === "end" && shown.list === "" ? "border-accent bg-accent/10 text-ink" : "border-ink/20 text-ink-secondary")}>{t("sidebar.folders.remove")}</div>
           : null,
         naming: (name: string | null): SectionNaming | undefined => {
           if (!naming || name === null) return undefined;
-          const wanted = naming.kind === "new" ? NEW_DEPARTMENT : naming.section;
+          const wanted = naming.kind === "new" ? NEW_FOLDER : naming.section;
           const value = name !== wanted ? null : naming.kind === "new" ? naming.name : folderNameOf(name) ?? name;
           if (value === null) return undefined;
           return {
             value,
-            label: naming.kind === "new" ? t("sidebar.folders.newAria") : t(folderNameOf(name) === null ? "team.renameAria" : "sidebar.folders.renameAria", { name: folderNameOf(name) ?? name }),
+            label: naming.kind === "new" ? t("sidebar.folders.newAria") : t("sidebar.folders.renameAria", { name: folderNameOf(name) ?? name }),
             onCommit: (draft) => finishNaming(naming, draft),
             onCancel: () => { setNaming(null); onCancelled(); },
           };

@@ -6,8 +6,8 @@ export interface MapComputer {
   id: string;
   kind: "bot" | "team";
   name: string;
-  /** The team a shared computer belongs to; absent for a bot's own computer. */
-  section?: string;
+  /** A shared computer of the bots in no group. */
+  general?: boolean;
   botIds: string[];
   state: MapComputerState;
   /** `data` (base64) comes only when the caller does not already hold this version; the event stream carries turn frames. */

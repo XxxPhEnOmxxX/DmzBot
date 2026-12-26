@@ -2,7 +2,6 @@ import { useSyncExternalStore } from "react";
 
 import { api } from "@/state/api";
 import { personId, useTeamPeople } from "@/state/team-people";
-import { chiefScope, type OwnedBot } from "../../shared/bot-owner";
 import { defaultBotPerson, viewersDefaultBot, type DefaultBotFields } from "../../shared/default-bot";
 
 export { DEFAULT_BOT_NAME } from "../../shared/default-bot";
@@ -52,26 +51,14 @@ export function myDefaultBot<T extends DefaultBotFields>(bots: readonly T[], vie
   return viewer === undefined ? undefined : viewersDefaultBot(bots, viewer);
 }
 
-type ChiefCandidate = DefaultBotFields & OwnedBot & { id: string; hidden?: boolean };
-
-/** The Chief of Staff in DmzBot's scope (its department, or its person on a Team Cloud), if one is there to see. */
-export function chiefFor<T extends ChiefCandidate>(bots: readonly T[], dmzbot: T | undefined): T | undefined {
-  const scope = chiefScope(dmzbot ?? {});
-  return bots.find((bot) => bot.chiefOfStaff && !bot.hidden && chiefScope(bot) === scope);
+/** Whether the first run has DmzBot introduce itself: one it has not met yet. */
+export function meetsDmzBot(dmzbot: { welcomed?: boolean; hidden?: boolean } | undefined): boolean {
+  return Boolean(dmzbot && !dmzbot.welcomed && !dmzbot.hidden);
 }
 
-/** The first run introduces DmzBot as the Chief only for a DmzBot not yet introduced, where no other bot is the Chief
- * in its scope; otherwise it opens the chat that is there. */
-export function meetsDmzBot<T extends ChiefCandidate>(bots: readonly T[], dmzbot: (T & { welcomed?: boolean }) | undefined): boolean {
-  if (!dmzbot || dmzbot.welcomed || dmzbot.hidden) return false;
-  const chief = chiefFor(bots, dmzbot);
-  return !chief || chief.id === dmzbot.id;
-}
-
-/** What the first run saves on DmzBot: seen, in the sidebar, and the Chief only where there is none, so a Chief
- * someone already has is never replaced. */
-export function createChiefPatch(dmzbot: DefaultBotFields, chief: { id: string } | undefined): { welcomed: true; sidebarHidden?: false; chiefOfStaff?: true } {
-  return { welcomed: true, ...(dmzbot.sidebarHidden ? { sidebarHidden: false as const } : {}), ...(chief ? {} : { chiefOfStaff: true as const }) };
+/** The first run appoints nobody (a group's coordinator is set in Groups); DmzBot it is meeting is put back in the sidebar. */
+export function welcomePatch(dmzbot: DefaultBotFields): { welcomed: true; sidebarHidden?: false } {
+  return { welcomed: true, ...(dmzbot.sidebarHidden ? { sidebarHidden: false as const } : {}) };
 }
 
 export type SetupStep = "ai" | "bots" | "apps";

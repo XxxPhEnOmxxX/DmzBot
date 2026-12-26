@@ -1,12 +1,12 @@
-// What a bot's turn is told about its teammates' open work: the assignments it still waits on, and, for a Chief, the
-// questions teammates it manages wait on the person for.
+// What a bot's turn is told about its teammates' open work: the assignments it still waits on, and, for a Chief or a group's
+// coordinator, the questions teammates it manages wait on the person for.
 import type { PersonWait } from "../../shared/person-wait.ts";
-import { chiefLevel } from "../chief-level.ts";
 import type { HandoffView } from "../coordinator.ts";
 import type { PeerDeliveryOutcome } from "../peer-delivery.ts";
 import { escapeNotes } from "../peer-provenance.ts";
 import { canManage } from "../peer-roster.ts";
 import type { BotRecord, Store } from "../store.ts";
+import { holdsTeamTools, manages } from "../unit-chief.ts";
 import { SAY_LONG_WAIT, waitedLong, waitedWords, waitNow } from "./long-waits.ts";
 
 type WaitingQuestion = { bot: string; threadId: string; thread: string; question: string; since: number };
@@ -80,13 +80,13 @@ export function createTeammatePrompts(deps: TeammatePromptDeps) {
     !unattendedWork(botId, threadId) && !deps.confined(threadId);
 
   /** Security invariant: only a turn the person is behind speaks for them. */
-  const actsForPerson = (bot: BotRecord, threadId: string): boolean => chiefLevel(bot) && personBehind(bot.id, threadId);
+  const actsForPerson = (bot: BotRecord, threadId: string): boolean => holdsTeamTools(bot) && personBehind(bot.id, threadId);
 
-  /** A Chief's turns list the questions teammates it manages wait on the person for, so it can answer one for them or send
+  /** A Chief's or a coordinator's turns list the questions teammates it manages wait on the person for, so it can answer one for them or send
    * the person to the thread that asks. */
   function questions(bot: BotRecord, threadId: string): string {
     if (!actsForPerson(bot, threadId)) return "";
-    const teammates = store.bots.filter((teammate) => teammate.id !== bot.id && !teammate.hidden && canManage(bot, teammate));
+    const teammates = store.bots.filter((teammate) => teammate.id !== bot.id && !teammate.hidden && manages(bot, teammate, canManage));
     const now = deps.now?.() ?? waitNow();
     const readable = deps.readableFrom(threadId), asked = deps.asksActingPerson(threadId);
     const waiting = deps.waitingForPerson(bot, teammates, (other, botId) => readable(other) && asked(other, botId))

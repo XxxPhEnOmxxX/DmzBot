@@ -135,7 +135,7 @@ describe("bot menu bulk reads", () => {
 });
 
 describe("Advanced mode's bot menu", () => {
-  const paused = (all: boolean) => { state = { ...state, config: { ...state.config!, pausedByPerson: { bots: [], departments: [], ...(all ? { all: true as const } : {}) }, heldBots: all ? [bot.id] : [] } }; };
+  const paused = (all: boolean) => { state = { ...state, config: { ...state.config!, pausedByPerson: { bots: [], ...(all ? { all: true as const } : {}) }, heldBots: all ? [bot.id] : [] } }; };
 
   it("offers Pause bot and Pause every bot while nothing is paused", () => {
     paused(false); draw();
@@ -165,10 +165,10 @@ describe("Simple mode's bot menu", () => {
   it("leads with Pin, Move and Mark as read, then the thread items, then Rename, then Publish, Copy conversation ID and More, and ends with Archive and Delete", () => {
     draw();
     expect([...sheet().querySelectorAll("button")].map((node) => node.textContent)).toEqual([
-      "Pin", "Move to department", "Mark as read", "New thread", "View threads", "Rename", "Publish", "Copy conversation ID", "More", "Archive", "Delete",
+      "Pin", "Move to…", "Mark as read", "New thread", "View threads", "Rename", "Publish", "Copy conversation ID", "More", "Archive", "Delete",
     ]);
     expect([...sheet().children].map((node) => node.getAttribute("role") === "separator" ? "|" : node.textContent)).toEqual([
-      "Pin", "Move to department", "Mark as read", "|", "New thread", "View threads", "|", "Rename", "|", "Publish", "Copy conversation ID", "More", "|", "Archive", "Delete",
+      "Pin", "Move to…", "Mark as read", "|", "New thread", "View threads", "|", "Rename", "|", "Publish", "Copy conversation ID", "More", "|", "Archive", "Delete",
     ]);
     flushSync(() => button("Rename").click());
     expect(onRename).toHaveBeenCalledWith(bot.id);
@@ -200,7 +200,7 @@ describe("Simple mode's bot menu", () => {
     expect(String(fetch.mock.calls[0]![0])).toContain("/api/paused");
     expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual({ kind: "all", paused: true });
 
-    state = { ...state, config: { ...state.config!, pausedByPerson: { bots: [], departments: [], all: true }, heldBots: [bot.id] } };
+    state = { ...state, config: { ...state.config!, pausedByPerson: { bots: [], all: true }, heldBots: [bot.id] } };
     menu = { botId: bot.id, x: 50, y: 50 };
     draw();
     flushSync(() => more().click());
@@ -224,7 +224,7 @@ describe("Simple mode's bot menu", () => {
     point(more(), 200);
     await wait(320);
     expect(flyout()).not.toBeNull();
-    expect([...flyout()!.querySelectorAll("button")].map((node) => node.textContent)).toEqual(["Edit profile", "Pause bot", "Pause every bot", "Make Chief of Staff", "Duplicate", "Delete all conversations…"]);
+    expect([...flyout()!.querySelectorAll("button")].map((node) => node.textContent)).toEqual(["Edit profile", "Pause bot", "Pause every bot", "Duplicate", "Delete all conversations…"]);
     point(pin, 80);
     await wait(20);
     expect(flyout()).toBeNull();

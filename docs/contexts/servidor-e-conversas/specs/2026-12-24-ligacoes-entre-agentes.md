@@ -22,14 +22,14 @@ O grupo Financeiro tem o agente “Cobranças”, que roda sozinho. A responsáv
 - *Quem autorizou:* Gina, quando criou a ligação (Q783).
 - *O que cada um lê:* Ana lê a resposta e o arquivo. Gina vê que houve o pedido, de quem, e o resultado; a conversa privada de Ana, nunca.
 - *Onde volta:* na conversa de Ana.
-- *Acompanhamento:* na tela de Automações, na linha do “Cobranças”: pedido, ação feita ou recusada. Se o agente precisar de algo que a ligação não libera, recusa, e Gina é avisada.
+- *Acompanhamento:* na ligação, na tela de Ligações: as recusas e o Histórico (pedido, de quem, como terminou), sem o texto. Se o agente precisar de algo que a ligação não libera, recusa, e Gina é avisada. (Emenda de 2026-12-26, [Q912](../../../changes/decisions/2026-12-26-ligacoes-q910-q912.md): antes dizia a tela de Automações.)
 
 **c) Dois agentes operacionais se pedem trabalho sem ninguém olhando.**
 Um agente de Compras, acordado por um sistema, pede a um agente de Estoque a reserva de itens. Antes de ligar, a responsável de Compras pôs no mandato “pode pedir a: Estoque”, e o responsável do Estoque criou a ligação para reservar.
 - *Quem autorizou:* os dois responsáveis, na configuração.
 - *O que cada um lê:* cada responsável vê as execuções do próprio agente; Compras recebe o resultado.
 - *Onde volta:* na execução de Compras, que continua.
-- *Acompanhamento:* nas duas linhas de Automações. Sem ligação ou fora do mandato: não acontece, fica registrado e o responsável é avisado. Ninguém espera um cartão.
+- *Acompanhamento:* na linha de Automações de quem tem a automação; o agente que só atende não tem linha lá, e quem responde por ele acompanha na ligação. (Emenda de 2026-12-26, [Q914](../../../changes/registro/2026-12-13-14.md): antes dizia “nas duas linhas de Automações”.) Sem ligação ou fora do mandato: não acontece, fica registrado e o responsável é avisado. Ninguém espera um cartão.
 
 ## Escopo
 
@@ -47,6 +47,7 @@ Um agente de Compras, acordado por um sistema, pede a um agente de Estoque a res
 - **Grupo como ponta** tem dois sentidos: os agentes das pessoas do grupo, ou os bots do grupo (para filas que se passam trabalho). Nos bots, entra só o coordenador por padrão, ou todos, se quem cria escolher (Q791). Sem coordenador, no padrão a ligação fica parada e a tela diz por quê.
 - **Entre grupos:** a ligação grupo→grupo é criada pela tela ou pela conversa e tem uma sala que só os responsáveis dos dois leem.
 - **O que se libera** (Q780, Q781): por padrão, o agente atende só com o que quem pede já pode e com o conhecimento comum do bot. O dono pode liberar mais: agenda ou outro app dele, memória, arquivos e classes de ação (enviar e pagar, gravar e alterar, apagar), nunca além do que ele próprio pode.
+- **Bot compartilhado** (emenda de 2026-12-26, [Q910](../../../changes/decisions/2026-12-26-ligacoes-q910-q912.md)): libera só arquivos que quem o gerencia apontar; apps e classes de ação, não.
 - **Ajuste da instalação** (Q779): “só os donos combinam” (nos grupos, os responsáveis), “precisa do admin” ou “ninguém”. Vale entre agentes de pessoas diferentes e entre grupos.
 - **Ligação e grupos:** o ajuste entre grupos “nunca” vale só para o alcance padrão; uma ligação explícita passa, e quem desliga ligações, inclusive entre grupos, é o ajuste da instalação acima (Q699, dos grupos).
 - **Validade** (Q785): opcional. Idas e voltas por pedido têm limite.

@@ -32,9 +32,4 @@ describe("a server person's own DmzBot holds a Chief's powers only while its per
     readPersonChiefWith(() => false);
     expect([chiefLevel({ defaultBot: {} }), chiefLevel(own(personKeyOf("nobody")))]).toEqual([false, false]);
   });
-
-  it("leaves the Chief of Staff its powers", () => {
-    readPersonChiefWith(() => false);
-    expect(chiefLevel({ chiefOfStaff: true })).toBe(true);
-  });
 });

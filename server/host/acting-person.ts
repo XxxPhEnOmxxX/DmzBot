@@ -209,14 +209,13 @@ export function createActingPeople(deps: ActingPeopleDeps) {
     /** Work this turn hands on now acts for whoever this turn acts for; the first hand-on of a turn that started its
      * work is kept for that turn too, so it still acts for them if a restart runs it again. `lends`: this turn could use
      * the person's lent computer (cloud-lending-turns handsOnLending). `lender`: whom work that `lends` acts for when the
-     * turn began with an unnamed line (the desktop app's own window on a server of one person's own) nobody else joined.
-     * `forNobody`: the work itself acts for nobody (handed across audiences), while this turn keeps its own person. */
-    handOn(turn: { threadId: string; generation: string }, work: { id: string; rootId: string }, lends = false, lender?: string, forNobody = false): void {
+     * turn began with an unnamed line (the desktop app's own window on a server of one person's own) nobody else joined. */
+    handOn(turn: { threadId: string; generation: string }, work: { id: string; rootId: string }, lends = false, lender?: string): void {
       const person = requester(turn.threadId, turn.generation) ?? (lends && lender && unnamedAlone(turn.threadId, turn.generation) ? lender : null);
       const own = person ? null : routine(turn.threadId, turn.generation);
       const record = (id: string) => deps.handed.record(id, person ?? own?.person ?? null, lends, own?.run);
-      if (!forNobody) record(work.id);
-      if (!forNobody && !person && !own) deps.handed.recordAsker(work.id, deps.asker?.(turn.threadId, turn.generation) ?? null);
+      record(work.id);
+      if (!person && !own) deps.handed.recordAsker(work.id, deps.asker?.(turn.threadId, turn.generation) ?? null);
       if (work.rootId === turn.generation) record(work.rootId);
     },
     /** A handed-on origin with the person its work was handed on for, if any. */

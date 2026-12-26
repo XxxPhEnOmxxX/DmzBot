@@ -1,11 +1,11 @@
-import { Crown, MoreHorizontal } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { stateForBot } from "@/lib/mascot";
 import type { Bot } from "@/state/store";
 import { BotAvatar } from "./Avatar";
 import { openBotContextMenu, useVisibleMessages, type MenuState } from "./Sidebar";
 
-/** The phone's home leads with the chief of staff, large and centred, instead of a row. */
+/** The phone's home leads with its first bot, large and centred, instead of a row. */
 export function PhoneHero({ bot, selected, onOpen, onMenu }: { bot: Bot; selected: boolean; onOpen: () => void; onMenu: (menu: MenuState) => void }) {
   const visible = useVisibleMessages(bot);
   return (
@@ -21,12 +21,8 @@ export function PhoneHero({ bot, selected, onOpen, onMenu }: { bot: Bot; selecte
       >
         <span className="relative flex">
           <BotAvatar bot={bot} state={stateForBot({ ...bot, messages: visible })} size={88} surface="full" />
-          <span className="absolute -bottom-0.5 -right-0.5 flex rounded-full border-2 border-app bg-raised p-1">
-            <Crown size={13} strokeWidth={2.25} className="text-accent" aria-hidden="true" />
-          </span>
         </span>
         <span className="text-[17px] font-semibold leading-6 text-ink">{bot.name}</span>
-        <span className="text-[13px] leading-4 text-ink-secondary">{t("sidebar.bot.chiefOfStaff")}</span>
       </button>
       <button type="button" data-bot-actions={bot.id} aria-label={t("sidebar.bot.actions", { name: bot.name })} title={t("sidebar.bot.actions", { name: bot.name })} aria-haspopup="menu"
         onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); onMenu({ botId: bot.id, x: rect.left, y: rect.bottom }); }}

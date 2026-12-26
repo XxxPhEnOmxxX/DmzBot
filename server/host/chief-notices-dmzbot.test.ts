@@ -1,27 +1,39 @@
 // Server mode: with no Chief of Staff of their own, a person's DmzBot gives their bots' failed turns the one automatic
 // retry and hears how it ended (2026-12-17-43), and gains no other power of a Chief.
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { readPersonChiefWith } from "../chief-level.ts";
+import { readServerOwnerWith } from "./proactive-owner.ts";
 import { AUTO_RETRY_LEAD } from "../incidents.ts";
 import type { WorkOrigin } from "../peer-provenance.ts";
 import { createChiefNotices } from "./chief-notices.ts";
 import { createTeamOwners } from "./team-owners.ts";
 import { createTurnActors } from "./turn-actor.ts";
+import { configureUnitAccess } from "../unit-access.ts";
 
 const ANA = `p_${"a".repeat(22)}`, BOB = `p_${"b".repeat(22)}`;
 const person = (key: string, id: string) => ({ key, id, name: id, email: `${id}@acme.test` });
 const asked = (who: string): WorkOrigin => ({ kind: "user", request: "Sum the ledger", person: who });
 
-type Bot = { id: string; name: string; threadId: string; tasks: Array<{ threadId: string; title: string }>; chiefOfStaff?: boolean; reportsTo?: string; defaultBot?: { person: string }; modelSelection?: { instanceId: string; model: string } };
+type Bot = { id: string; name: string; threadId: string; tasks: Array<{ threadId: string; title: string }>; unitId?: string; reportsTo?: string; defaultBot?: { person: string }; modelSelection?: { instanceId: string; model: string } };
 type Line = { id: string; at: number; role: string; kind: string; text: string };
+
+const unit = { parentId: null, defaultLevel: "chat" as const, archived: false, name: "g" };
+beforeAll(() => configureUnitAccess({
+  read: () => ({ units: new Map([["team", unit]]), people: new Map(), coordinators: new Map([["team", "boss"]]) }),
+  active: () => new Set(),
+}));
+afterAll(() => configureUnitAccess(null));
 
 function fixture(options: { ownChief?: boolean; local?: boolean; dmzEngine?: string } = {}) {
   const bot = (id: string, extra: Partial<Bot>): Bot => ({ id, name: id, threadId: `${id}-main`, tasks: [{ threadId: `${id}-main`, title: id }], ...extra });
   const bots = [bot("fox", { reportsTo: ANA }), bot("dmz", { defaultBot: { person: ANA } }), bot("bobs-dmz", { defaultBot: { person: BOB } }),
-    ...(options.ownChief ? [bot("boss", { reportsTo: ANA, chiefOfStaff: true })] : [])];
+    ...(options.ownChief ? [bot("boss", { reportsTo: ANA, unitId: "team" })] : [])];
   const fox = bots[0]!;
+  if (options.ownChief) fox.unitId = "team";
   for (const one of bots) one.modelSelection = { instanceId: one.id === "dmz" ? options.dmzEngine ?? "claude" : "claude", model: "one" };
+  bots.push(bot("shared", {}));
+  bots.at(-1)!.modelSelection = { instanceId: "claude", model: "one" };
   fox.tasks.push({ threadId: "fox-bob", title: "Bob and Fox" }, { threadId: "room", title: "Hall" });
   const privacy: Record<string, string> = { "fox-main": ANA, "dmz-main": ANA, "fox-bob": BOB };
   const paths = new Map<string, Line[]>();
@@ -116,10 +128,10 @@ describe("a person's DmzBot, when they have no Chief of Staff", () => {
 });
 
 describe("a person with a Chief of Staff of their own, or local mode", () => {
-  it("keeps the Chief as it was, and leaves DmzBot out", () => {
+  it("goes to the coordinator over it, and leaves DmzBot out", () => {
     const f = fixture({ ownChief: true });
     f.fail({ requester: asked(ANA) });
-    expect(f.turns()).toEqual([expect.objectContaining({ botId: "fox", text: expect.stringContaining("boss, your Chief of Staff") })]);
+    expect(f.turns()).toEqual([expect.objectContaining({ botId: "fox", peerAsk: expect.objectContaining({ botId: "boss" }) })]);
   });
 
   it("leaves DmzBot out when the bot that failed is their Chief, and off a server", () => {
@@ -172,4 +184,33 @@ describe("the automatic retry under a Chief of their own", () => {
     t.fail({ threadId: "fox-bob", requester: asked(BOB) });
     expect(t.turns()).toEqual([]);
   });
+});
+
+// A bot nobody owns, in no group, failing at work nobody asked for (Q913): the server owner's DmzBot hears and retries.
+describe("a failure with no person and no one over the bot", () => {
+  const fail = (f: ReturnType<typeof fixture>) => f.fail({ botId: "shared", threadId: "shared-main" });
+  const withOwner = (key: string | undefined, run: () => void) => {
+    readServerOwnerWith(() => key);
+    try { run(); } finally { readServerOwnerWith(null); }
+  };
+
+  it("reaches the server owner's DmzBot, which starts it once more by itself", () => withOwner(BOB, () => {
+    const f = fixture();
+    fail(f);
+    expect(f.turns().map((turn) => [turn.botId, turn.text.startsWith(AUTO_RETRY_LEAD)])).toEqual([["shared", true]]);
+  }));
+
+  it("tells that DmzBot, and no one else's, how it ended", () => withOwner(BOB, () => {
+    const f = fixture();
+    f.paths.set("shared-main", [{ id: "r", at: 1, role: "user", kind: "text", text: `${AUTO_RETRY_LEAD} go on` }]);
+    fail(f);
+    expect(f.turns().map((turn) => turn.botId)).toEqual(["bobs-dmz"]);
+    expect(f.turns()[0]!.text).not.toContain("retry_thread");
+  }));
+
+  it("reaches nobody where the server has no owner's DmzBot", () => withOwner(undefined, () => {
+    const f = fixture();
+    fail(f);
+    expect(f.turns()).toEqual([]);
+  }));
 });

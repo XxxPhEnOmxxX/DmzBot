@@ -56,9 +56,13 @@ describe("someone else's routine that fails before it has a conversation", () =>
     expect(await ownersView()).not.toContain("ALIEN-ONE");
   }, 120_000);
 
-  it("reaches neither the owner nor the owner's Chief of Staff", async () => {
+  it("reaches neither the owner nor the owner's coordinator of the bot's group", async () => {
     const chief = (await server.answer("POST", "/api/bots", owner, {}, { name: "Boss" })).body.bot as { id: string };
-    expect((await server.answer("PATCH", `/api/bots/${chief.id}`, owner, {}, { chiefOfStaff: true })).status).toBe(200);
+    const unit = ((await server.answer("POST", "/api/org/units", owner, {}, { name: "Ledger" })).body as { unit: { id: string } }).unit.id;
+    const me = ((await server.answer("GET", "/api/identity/me", owner)).body as { person: { id: string } }).person.id;
+    expect((await server.answer("PUT", `/api/org/units/${unit}/people/${me}`, owner, {}, { role: "responsible" })).status).toBe(200);
+    for (const id of [bot, chief.id]) expect((await server.answer("PUT", `/api/bots/${id}/unit`, owner, {}, { unitId: unit })).status).toBe(200);
+    expect((await server.answer("PUT", `/api/org/units/${unit}/coordinator`, owner, {}, { botId: chief.id })).status).toBe(200);
     await failsBeforeItsConversation("ALIEN-TWO");
     await new Promise((done) => setTimeout(done, 1_000));
     expect(await ownersView()).not.toContain("ALIEN-TWO");

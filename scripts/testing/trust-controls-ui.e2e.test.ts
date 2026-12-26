@@ -78,6 +78,8 @@ describe("trust controls in the real renderer", () => {
       .find(([, entry]) => entry.role === "button" && entry.name === "Open Pepper's profile");
     expect(profile).toBeDefined();
     await ui("click", "--ref", `@${profile![0]}`);
+    // The profile panel is a lazy chunk: wait for it to be drawn.
+    await expect.poll(snapshot, { timeout: 60_000 }).toContain('"Permissions"');
     await click("Permissions");
     await click("Send without asking");
     await expect.poll(async () => (await saved()).outbound, { timeout: 10_000 }).toEqual({ policy: "allow" });
@@ -128,8 +130,8 @@ describe("trust controls in the real renderer", () => {
     await click("Team map");
     const openMemory = async () => {
       await expect.poll(() => evaluate('Boolean(document.querySelector(\'[data-team-key=""] details\'))'), { timeout: 10_000 }).toBe(true);
-      await evaluate(`(() => { const menu = document.querySelector('[data-team-key=""] details'); if (!menu) throw new Error('No General team menu'); if (!menu.open) menu.querySelector('summary').click(); return true; })()`);
-      await click("General department memory");
+      await evaluate(`(() => { const menu = document.querySelector('[data-team-key=""] details'); if (!menu) throw new Error("No menu for the bots in no group"); if (!menu.open) menu.querySelector('summary').click(); return true; })()`);
+      await click("No group memory");
     };
     await openMemory();
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Nothing shared yet.");
@@ -157,14 +159,14 @@ describe("trust controls in the real renderer", () => {
     expect(await evaluate("document.querySelector('[aria-label=\"Remove MCHQ\"]')?.disabled")).toBe(true);
     await evaluate("document.querySelector('[aria-label=\"Remove MCHQ\"]').click(); true");
     expect(await memory()).toHaveLength(1);
-    await click("Close department memory");
+    await click("Close memory");
     await openMemory();
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("MCHQ detail");
     await evaluate("window.releaseMemoryEdit(); true");
     await expect.poll(memory, { timeout: 10_000 }).toMatchObject([{ name: "MCHQ", detail: "Reviewed HQ" }]);
     // An old dialog's completion must not write its response into the new
     // dialog; reopen reads the current persisted value.
-    await click("Close department memory");
+    await click("Close memory");
     await openMemory();
     await expect.poll(() => evaluate("document.querySelector('[aria-label=\"MCHQ detail\"]')?.value"), { timeout: 10_000 }).toBe("Reviewed HQ");
     await ui("screenshot", "--out", `${info.logPath}.team-memory.png`);

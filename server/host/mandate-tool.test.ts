@@ -36,6 +36,7 @@ function setup(over: Partial<MandateToolDeps> = {}) {
     runOf: () => undefined, waitSetByPerson: () => false, botApiThread: () => false,
     permissionsOf: (key) => permissions.get(key) ?? null, ownerOf: () => null, ownAgent: () => false,
     botAsksBeforeSending: () => false, confined: () => false, resumable: () => true, refused: () => {}, waiting: () => {}, personId: (key) => key, audit: () => {},
+    peersOf: () => [{ id: "stock", name: "Stock" }],
   });
   const messages: Array<{ id: string; card?: OptionCardData }> = [];
   const tool = createMandateTool({
@@ -54,6 +55,15 @@ function setup(over: Partial<MandateToolDeps> = {}) {
 const turn = (more: Partial<MandateTurn> = {}): MandateTurn => ({ botId: "bot", threadId: "t1", generation: "g", actor: MARCOS, unattended: false, ...more });
 
 describe("giving a class by conversation", () => {
+  it("asks on the card before the automation may ask another agent, and names it", () => {
+    const { tool, mandates, messages, answer } = setup({ nameOf: (id) => (id === "stock" ? "Stock" : undefined) });
+    expect(tool.request(turn(), "r1", { ...NONE, mayAsk: [{ kind: "bot", id: "stock" }] })).toEqual({ is: "asks" });
+    expect(messages.at(-1)!.card!.subtitle).toContain("Stock");
+    expect(mandates.get("r1")).toBeUndefined();
+    void answer("allow");
+    expect(mandates.get("r1")?.mayAsk).toEqual([{ kind: "bot", id: "stock" }]);
+  });
+
   it("changes nothing until the person says yes on the card, and applies once", () => {
     const { tool, mandates, messages, answer } = setup();
     expect(tool.request(turn(), "r1", SEND)).toEqual({ is: "asks" });

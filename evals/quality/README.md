@@ -5,7 +5,7 @@ As mesmas 33 tarefas, rodadas com o modelo real em duas versões do produto e co
 Cada caso sobe um servidor novo em pasta temporária (`evals/live/live-server.ts`), com um dos seis perfis sintéticos de `profiles.ts`:
 
 - `atendimento`: uma atendente com a loja falsa (`store-mcp.ts`, um servidor MCP) e a skill de troca;
-- `chefe`: um Chefe, um Contador (Financeiro) e uma Redatora (Marketing), com coordenação entre departamentos ligada e uma sala;
+- `chefe`: um bot chamado Chefe, um Contador (grupo Financeiro) e uma Redatora (grupo Marketing), com uma sala;
 - `dev`: um bot num projeto mínimo, com a skill de notas de versão;
 - `analista`: uma analista com uma planilha de vendas inventada na pasta dela;
 - `central`: um agente que cuida de casos de pessoas de fora, com o sistema de casos falso (`desk-mcp.ts`), e o bot de outra fila. Os 12 casos dele ficam fora das 33 tarefas e só rodam pelo nome (`apart`);

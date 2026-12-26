@@ -31,7 +31,6 @@ it("rejects a misspelled start_thread recipient without creating work, then deli
   try {
     const sender = await made("Coordinator");
     const recipient = await made("Reviewer");
-    await api("PATCH", `/api/bots/${sender.id}`, { chiefOfStaff: true });
     const taskIds = async () => (await api("GET", "/api/bots")).bots
       .filter((bot: any) => [sender.id, recipient.id].includes(bot.id))
       .map((bot: any) => ({ id: bot.id, threads: bot.tasks.map((task: any) => task.threadId) }));

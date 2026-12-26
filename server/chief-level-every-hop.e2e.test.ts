@@ -42,8 +42,11 @@ it("carries a Chief's level down every hop it hands out, in threads and in a roo
     return { ...bot, activeTaskId: bot.threadId as string };
   };
   try {
-    const chief = await newBot("Clive");
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
+    // A Chief's level is the person's DmzBot's to hand on (ADR 0033).
+    const dmzbot = (await api("GET", "/api/bots")).bots.find((bot: any) => bot.defaultBot);
+    expect(dmzbot, "the server starts its owner's DmzBot").toBeTruthy();
+    const { bot: renamed } = await api("PATCH", `/api/bots/${dmzbot.id}`, { name: "Clive", section: "Operations" });
+    const chief = { ...renamed, activeTaskId: renamed.threadId as string };
     const ada = await newBot("Ada");
     const bea = await newBot("Bea");
     const ola = await newBot("Ola");
@@ -72,8 +75,8 @@ it("carries a Chief's level down every hop it hands out, in threads and in a roo
     expect(current.find(bot => bot.id === ada.id).approvalMode).toBe("ask");
     expect(current.find(bot => bot.id === bea.id).approvalMode).toBe("ask");
     expect(current.find(bot => bot.id === bea.id).tasks.find((task: any) => task.threadId === beaTurn.threadId).approvalMode).toBe("auto");
-    expect(await chips(adaTurn.threadId)).toEqual(["Approve for me — handed on by Clive, a Chief of Staff on Approve for me"]);
-    expect(await chips(beaTurn.threadId)).toEqual(["Approve for me — handed on by Ada, from Clive, a Chief of Staff on Approve for me"]);
+    expect(await chips(adaTurn.threadId)).toEqual(["Approve for me — handed on by Clive, which works on Approve for me"]);
+    expect(await chips(beaTurn.threadId)).toEqual(["Approve for me — handed on by Ada, from Clive, which works on Approve for me"]);
 
     // Ola's own Approve for me came from the person, not a Chief: no Chief's level comes down with it, but the work thread it
     // opens on Bea takes the level of Ola's conversation, as any thread a conversation opens does (spawn-level.ts).

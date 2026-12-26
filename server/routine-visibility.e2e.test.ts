@@ -293,9 +293,13 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
     expect((await other.api("POST", "/api/share/export", { botId })).status).toBe(403);
     expect(await exportedByTool(other)).toContain("needs the permission bots.manage");
   }, 60_000);
-  it("export: a department leaves them out too, and says how many", async () => {
-    expect((await fixture.api("PATCH", `/api/bots/${botId}`, { section: "Ops" })).status).toBe(200);
-    const page = await manager.api("POST", "/api/share/export", { department: "Ops" });
+  it("export: a group's team leaves them out too, and says how many", async () => {
+    const unit = (await fixture.api("POST", "/api/org/units", { name: "Ops" })).body.unit.id;
+    const me = ((await fixture.api("GET", "/api/identity/me")).body as any).person.id;
+    expect((await fixture.api("PUT", `/api/org/units/${unit}/people/${me}`, { role: "responsible" })).status).toBe(200);
+    const moved = await fixture.api("PUT", `/api/bots/${botId}/unit`, { unitId: unit });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    const page = await manager.api("POST", "/api/share/export", { group: unit });
     expect([page.status, (page.body as any).counts.routines, (page.body as any).leftOutRoutines]).toEqual([201, 0, 2]);
   }, 60_000);
 
@@ -665,4 +669,21 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
     expect(refused).toEqual({ routine: 403, webhook: 403, "app event": 403 });
     expect((await get(blind, "/api/routines")).routines.find((one: any) => one.id === routine.id)).toMatchObject({ enabled: false, pausedReason: "author-inactive" });
   }, 90_000);
+
+  it("changing what another person's routine does asks for the take over first, and then goes through", async () => {
+    await made(author, "/api/routines", { name: "NAME-ASK", prompt: "PROMPT-ASK", botId, runOn: "computer", schedule: later() });
+    const theirs = async () => (await get(blind, "/api/routines")).routines.find((one: any) => one.name === "NAME-ASK");
+    const before = await theirs();
+    expect(before).toMatchObject({ createdBy: personKeyOf(author.person.id), contentHidden: true });
+    const { id } = before;
+    for (const patch of [{ prompt: "Do something else" }, { schedule: later() }, { enabled: false, prompt: "Do something else" }]) {
+      const refused = await blind.api("PATCH", `/api/routines/${id}`, patch);
+      expect(refused.status, JSON.stringify(patch)).toBe(409);
+      expect((refused.body as any).error).toContain(`/api/routines/${id}/take`);
+    }
+    expect(await theirs()).toMatchObject({ createdBy: personKeyOf(author.person.id), contentHidden: true, enabled: true });
+    expect((await blind.api("POST", `/api/routines/${id}/take`)).status).toBe(200);
+    expect((await blind.api("PATCH", `/api/routines/${id}`, { prompt: "Do something else" })).status).toBe(200);
+    expect(await theirs()).toMatchObject({ createdBy: personKeyOf(blind.person.id), prompt: "Do something else" });
+  });
 });

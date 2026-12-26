@@ -28,7 +28,7 @@ afterEach(() => {
 describe("agent link store", () => {
   const full = linkRecord({
     pairId: "pair", from: { kind: "group", id: "sales", scope: "bots-all" }, to: { kind: "bot", id: "billing" },
-    can: ["ask", "work"], mode: "granted", released: { sources: ["calendar"], classes: ["write"], files: true },
+    can: ["ask", "work"], mode: "granted", released: { sources: ["calendar"], classes: ["write"], files: [{ name: "prices.txt", path: "/own/prices.txt" }] },
     maxRounds: 3, expiresAt: 99, adminBy: "adm", adminAt: 2, fromPausedBy: "ana", toPausedBy: "bruno",
   });
 

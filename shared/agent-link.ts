@@ -17,11 +17,16 @@ export type LinkAbility = (typeof LINK_ABILITIES)[number];
 /** Named as in the automation mandate (ADR 0021). Giving access is never released by a link. */
 export const RELEASABLE_CLASSES = ["send-pay", "write", "delete"] as const;
 
-/** What the owner of who answers lets it use, beyond the bot's common knowledge. `files` are that owner's files. */
+/** Each one is copied for every turn that answers the link, so their number is bounded. `path` never leaves the server. */
+export const MAX_RELEASED_FILES = 10;
+const releasedFileSchema = z.object({ name: z.string().min(1).max(255), path: z.string().min(1).max(4_096) }).strict();
+
+/** What the owner of who answers lets it use, beyond the bot's common knowledge. `files` are that owner's files;
+ * `recipients` are the only addresses a released write may name. */
 const releasedSchema = z
-  .object({ sources: z.array(z.string().min(1)).optional(), classes: z.array(z.enum(RELEASABLE_CLASSES)).optional(), files: z.boolean().optional() })
+  .object({ sources: z.array(z.string().min(1)).optional(), classes: z.array(z.enum(RELEASABLE_CLASSES)).optional(), recipients: z.array(z.string().min(1)).max(10).optional(), files: z.array(releasedFileSchema).max(MAX_RELEASED_FILES).optional() })
   .strict()
-  .transform(({ sources, classes, files }) => ({ ...(sources?.length ? { sources } : {}), ...(classes?.length ? { classes } : {}), ...(files ? { files } : {}) }));
+  .transform(({ sources, classes, recipients, files }) => ({ ...(sources?.length ? { sources } : {}), ...(classes?.length ? { classes } : {}), ...(recipients?.length ? { recipients } : {}), ...(files?.length ? { files } : {}) }));
 export type Released = z.infer<typeof releasedSchema>;
 
 export const linkTermsSchema = z

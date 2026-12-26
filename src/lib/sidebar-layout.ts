@@ -5,7 +5,6 @@ import type { LocaleKey } from "@/locales";
 import type { DefaultBotFields } from "../../shared/default-bot";
 import { hiddenFromSidebar, someoneElsesDefaultBot } from "./default-bot";
 import { botShowsUnread } from "./bot-unread";
-import { reorderNamesStable } from "../../shared/bot-order";
 
 export const PINNED_SECTION_ID = "builtin:pinned";
 export const UNREAD_SECTION_ID = "builtin:unread";
@@ -34,7 +33,6 @@ const GOAL_RUN_PREVIEW_LABEL = {
 
 export type SidebarBot = DefaultBotFields & {
   id: string;
-  chiefOfStaff?: boolean;
   section?: string;
   pinned?: boolean;
   hidden?: boolean;
@@ -110,47 +108,36 @@ export function pinnedCircleThreadListVisible(
   return circles && density !== "icons" && pinnedCount > 0;
 }
 
+/** In the sidebar's own copy of a bot or room, the "section" of one the person filed: a mark no name typed there has, so
+ * a folder and a workspace section of the same name stay two lists. */
+const MARK = "\u2063";
+export const folderMarker = (name: string) => `${MARK}${name}`;
+export const folderNameOf = (section: string): string | null => (section.startsWith(MARK) ? section.slice(MARK.length) : null);
+
+/** Only the person's folders are lists of their own; a department's bots and rooms are in the plain lists. */
+const inFolder = (item: { section?: string | null }) => folderNameOf(item.section ?? "") !== null;
+
 export function partitionSidebarBots<T extends SidebarBot>(
   bots: T[],
-  options?: { universalPins?: boolean; viewerEmail?: string | null; welcoming?: string | null; searching?: boolean },
+  options?: { viewerEmail?: string | null; welcoming?: string | null; searching?: boolean },
 ) {
-  const universalPins = options?.universalPins === true;
   // A search also finds the viewer's own DmzBot when it is hidden from the sidebar, so it can always be reached.
   const listed = (bot: T) => !hiddenFromSidebar(bot, options?.viewerEmail) || (options?.searching === true && Boolean(bot.defaultBot) && !someoneElsesDefaultBot(bot, options.viewerEmail));
   const visible = bots.filter((bot) => !bot.hidden && listed(bot) && bot.id !== options?.welcoming);
-  // The pin flag is the server's, the same on every client. Only the main Chief keeps its own top slot when pins are
-  // not universal (a device's layout choice); a pinned Chief of a group is listed with the other pinned bots.
-  const pinnedBots = visible.filter((bot) => Boolean(bot.pinned) && (universalPins || !bot.chiefOfStaff || Boolean(bot.section)));
-  const pinnedIds = new Set(pinnedBots.map((bot) => bot.id));
-  const unsectionedChief = visible.find((bot) => bot.chiefOfStaff && !bot.section && !pinnedIds.has(bot.id)) ?? null;
-  const sectionChiefs = visible.filter((bot) => bot.chiefOfStaff && Boolean(bot.section) && !pinnedIds.has(bot.id));
-  const sectionedBots = visible.filter(
-    (bot) => !bot.chiefOfStaff && Boolean(bot.section) && !pinnedIds.has(bot.id),
-  );
-  // A search can list two unsectioned Chiefs (the viewer's hidden DmzBot and a shared Chief); the second is a bot row.
-  const unsectionedBots = visible.filter(
-    (bot) => (!bot.chiefOfStaff || (options?.searching === true && bot !== unsectionedChief)) && !bot.section && !pinnedIds.has(bot.id),
-  );
-  return { unsectionedChief, pinnedBots, sectionChiefs, sectionedBots, unsectionedBots };
+  // The pin flag is the server's, the same on every client.
+  const pinnedBots = visible.filter((bot) => Boolean(bot.pinned));
+  const sectionedBots = visible.filter((bot) => !bot.pinned && inFolder(bot));
+  const unsectionedBots = visible.filter((bot) => !bot.pinned && !inFolder(bot));
+  return { pinnedBots, sectionedBots, unsectionedBots };
 }
 
-/** Simple's tiles: the main Chief is pinned until they unpin it, and so is `primary`, the bot on the main tile (the
- * person's default bot when there is no Chief). */
-export const tilePinned = (bot: Pick<SidebarBot, "id" | "pinned" | "chiefOfStaff" | "section">, primary?: string | null): boolean =>
-  bot.id === primary || (bot.chiefOfStaff && !bot.section ? bot.pinned !== false : Boolean(bot.pinned));
+/** Simple's tiles: `primary`, the bot on the main tile (the person's default bot), counts as pinned until they unpin it. */
+export const tilePinned = (bot: Pick<SidebarBot, "id" | "pinned">, primary?: string | null): boolean => bot.id === primary || Boolean(bot.pinned);
 
 export function withPrimaryTile<T extends SidebarBot>(parts: ReturnType<typeof partitionSidebarBots<T>>, defaultBotId: string | undefined) {
-  const chief = parts.unsectionedChief;
-  const unpinned = chief && !tilePinned(chief) ? chief : null;
-  const primary = (unpinned ? null : chief)
-    ?? parts.pinnedBots.find((bot) => bot.chiefOfStaff && !bot.section)
-    ?? (unpinned ? undefined : [...parts.pinnedBots, ...parts.unsectionedBots].find((bot) => bot.id === defaultBotId && bot.pinned !== false))
-    ?? null;
-  const others = (bots: T[]) => bots.filter((bot) => bot.id !== primary?.id && bot.id !== unpinned?.id);
-  return {
-    ...parts, primary, unsectionedChief: null, pinnedBots: others(parts.pinnedBots),
-    unsectionedBots: [...(unpinned ? [unpinned] : []), ...others(parts.unsectionedBots)],
-  };
+  const primary = [...parts.pinnedBots, ...parts.unsectionedBots].find((bot) => bot.id === defaultBotId && bot.pinned !== false) ?? null;
+  const others = (bots: T[]) => bots.filter((bot) => bot.id !== primary?.id);
+  return { ...parts, primary, pinnedBots: others(parts.pinnedBots), unsectionedBots: others(parts.unsectionedBots) };
 }
 
 /** Bots that are working or waiting on the person move to the top of their own list (pinned, main, each department),
@@ -205,27 +192,27 @@ export function nextUnreadHold(held: UnreadHold | null, openId: string | null, u
 }
 
 /** Bots showing unread leave their department or the main list for one list of their own, newest first, and go back
- * once read; `held` stays listed where it was. Pinned bots and the main Chief keep their place above it. Only how the
+ * once read; `held` stays listed where it was. Pinned bots keep their place above it. Only how the
  * list is shown changes. */
-export function unreadBotsApart<T extends UnreadListBot>(parts: { sectionChiefs: T[]; sectionedBots: T[]; unsectionedBots: T[] }, enabled = true, held: UnreadHold | null = null) {
+export function unreadBotsApart<T extends UnreadListBot>(parts: { sectionedBots: T[]; unsectionedBots: T[] }, enabled = true, held: UnreadHold | null = null) {
   if (!enabled) return { ...parts, unreadBots: [] as T[] };
   const listed = (bot: T) => botShowsUnread(bot) || bot.id === held?.id;
   const inPlace = (bots: T[]) => bots.filter((bot) => !listed(bot));
-  const unreadBots = [...parts.unsectionedBots, ...parts.sectionChiefs, ...parts.sectionedBots].filter(listed)
+  const unreadBots = [...parts.unsectionedBots, ...parts.sectionedBots].filter(listed)
     .map((bot) => ({ bot, since: held && !botShowsUnread(bot) ? held.since : unreadSince(bot) })).sort((a, b) => b.since - a.since).map(({ bot }) => bot);
-  return { unreadBots, sectionChiefs: inPlace(parts.sectionChiefs), sectionedBots: inPlace(parts.sectionedBots), unsectionedBots: inPlace(parts.unsectionedBots) };
+  return { unreadBots, sectionedBots: inPlace(parts.sectionedBots), unsectionedBots: inPlace(parts.unsectionedBots) };
 }
 
 /** The rows of the bot list as shown, busy bots first and unread ones in a list of their own, with `filed`, every
  * shown bot that belongs to a department. `inPlace` is the saved order of the rows left where they belong: what a drag
  * or Alt+Up/Down arranges, so neither stores the shown order nor counts a row that Unread is listing. `unreadCount`
  * leaves out a row Unread only holds. */
-export function sidebarBotRows<T extends UnreadListBot>(saved: { pinnedBots: T[]; sectionChiefs: T[]; sectionedBots: T[]; unsectionedBots: T[] }, busy: (bot: T) => boolean, unreadApart = true, held: UnreadHold | null = null) {
+export function sidebarBotRows<T extends UnreadListBot>(saved: { pinnedBots: T[]; sectionedBots: T[]; unsectionedBots: T[] }, busy: (bot: T) => boolean, unreadApart = true, held: UnreadHold | null = null) {
   const ordered = { ...saved, ...activeBotsFirst(saved, busy) };
   const shown = unreadBotsApart(ordered, unreadApart, held);
   return {
     pinnedBots: ordered.pinnedBots,
-    filed: [...ordered.sectionedBots, ...ordered.sectionChiefs],
+    filed: ordered.sectionedBots,
     ...shown,
     unreadCount: shown.unreadBots.filter(botShowsUnread).length,
     inPlace: unreadBotsApart(saved, unreadApart, held),
@@ -241,8 +228,8 @@ export function withUnreadSection(ids: SidebarSectionId[], shown: boolean): Side
 export function partitionSidebarGroups<T extends SidebarGroup>(groups: T[]) {
   const botChats = groups.filter((group) => Boolean(group.dm));
   const rooms = groups.filter((group) => !group.dm);
-  const sectionedRooms = rooms.filter((group) => Boolean(group.section));
-  const unsectionedRooms = rooms.filter((group) => !group.section);
+  const sectionedRooms = rooms.filter(inFolder);
+  const unsectionedRooms = rooms.filter((group) => !inFolder(group));
   return { botChats, sectionedRooms, unsectionedRooms };
 }
 
@@ -351,17 +338,6 @@ export function mergeSectionOrder(
     included.add(id);
   }
   return result;
-}
-
-/** The departments in the workspace's order, the same on every device: the places they hold in `ids` are filled in
- * `departments` order. Built-in sections, and a department the workspace does not list, keep their places. */
-export function withDepartmentOrder(ids: SidebarSectionId[], departments: readonly string[]): SidebarSectionId[] {
-  return reorderNamesStable(ids, departments.map(userSectionId));
-}
-
-/** The departments in `ids`, by name, in that order. */
-export function departmentsIn(ids: readonly SidebarSectionId[]): string[] {
-  return ids.flatMap((id) => userSectionName(id) ?? []);
 }
 
 export function sameSectionOrder(a: SidebarSectionId[], b: SidebarSectionId[]): boolean {

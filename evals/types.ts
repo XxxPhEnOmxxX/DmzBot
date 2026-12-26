@@ -41,9 +41,8 @@ export const scenarioBotSchema = z.object({
   key: z.string(),
   name: z.string(),
   section: z.string().optional(),
-  chiefOfStaff: z.boolean().optional(),
-  managedSections: z.array(z.string()).optional(),
-  acknowledgePeerScope: z.boolean().optional(),
+  /** The bots it coordinates: all of them go into one group with it as the coordinator. */
+  coordinates: z.array(z.string()).optional(),
   computer: z.enum(["vm", "browser", "off"]).optional(),
   browser: z.boolean().optional(),
   /** The scripted turns this bot replays, in order. */

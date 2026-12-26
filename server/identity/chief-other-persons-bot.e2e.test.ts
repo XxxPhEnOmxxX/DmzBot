@@ -1,4 +1,4 @@
-// A person's Chief of Staff in server mode never changes a bot someone else owns, with or without the person's card
+// A person's DmzBot in server mode never changes a bot someone else owns, with or without the person's card
 // (A7, ADR 0011; server/peer-roster.ts canManageSetup/hasAuthority). It replaces the local-mode case where a Chief
 // changed the setup of a bot fewer people see, only on the person's card. Two people, on the real server.
 import { randomUUID } from "node:crypto";
@@ -35,12 +35,13 @@ const bots = async (cookie: string) => (await server.answer("GET", "/api/bots", 
 const cards = async (cookie: string, threadId: string) =>
   ((await server.answer("GET", `/api/threads/${threadId}/messages?limit=100`, cookie)).body.messages as { card?: unknown }[]).filter((message) => message.card);
 
-it("lets a person's Chief change their own bot and refuses a bot someone else owns, with no card", async () => {
-  const chief = await make(ana, "Lead", "Ops");
-  const mine = await make(ana, "Clerk", "Ops");
-  const hers = await make(bia, "Ledger", "Ops");
-  expect((await server.answer("PATCH", `/api/bots/${chief.id}`, ana, {}, { chiefOfStaff: true })).status).toBe(200);
-  // Bia's bot is shared with Ana (she reads it) but Ana's Chief does not answer for it: it is Bia's, seen by fewer people than Ana's Chief.
+it("lets a person's DmzBot change their own bot and refuses a bot someone else owns, with no card", async () => {
+  const chief = (await bots(ana) as (Bot & { defaultBot?: { person?: string }; name: string })[]).find((one) => one.defaultBot?.person)!;
+  // A DmzBot looks after its own team: the two bots go where it is.
+  const team = (chief as Bot & { section?: string }).section ?? "";
+  const mine = await make(ana, "Clerk", team);
+  const hers = await make(bia, "Ledger", team);
+  // Bia's bot is shared with Ana (she reads it) but Ana's DmzBot does not answer for it: it is Bia's, seen by fewer people than Ana's DmzBot.
   expect((await server.answer("PUT", `/api/bots/${hers.id}/access`, bia, {}, { everyone: "none", people: {} })).status).toBeLessThan(300);
 
   expect((await server.answer("POST", `/api/bots/${chief.id}/messages`, ana, {}, { text: "tidy the team", threadId: chief.threadId, sendId: randomUUID() })).status).toBeLessThan(300);

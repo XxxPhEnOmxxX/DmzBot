@@ -148,6 +148,17 @@ async function chiefJob(test: (f: any) => Promise<void>) {
       await expect.poll(async () => (await cards(threadId)).filter((message) => !message.card.answered && !message.card.dismissed && !message.card.expired).length, { timeout: 20_000 }).toBe(1);
       return (await cards(threadId)).find((message) => !message.card.answered && !message.card.dismissed && !message.card.expired)!;
     };
+    // The person's inbox: the chat with their DmzBot where a copy of a teammate's card lands (no Chief represents them).
+    const inbox = async () => {
+      const mine = ((await api("GET", "/api/bots?messages=0")).body.bots as any[]).find((candidate) => candidate.defaultBot);
+      let best = { botId: mine.id as string, threadId: mine.threadId as string };
+      for (const task of mine.tasks as Array<{ threadId: string }>) if ((await cards(task.threadId)).length) best = { botId: mine.id, threadId: task.threadId };
+      return best;
+    };
+    const openInboxCard = async () => {
+      await expect.poll(async () => (await cards((await inbox()).threadId)).filter((message) => !message.card.answered && !message.card.dismissed && !message.card.expired).length, { timeout: 20_000 }).toBe(1);
+      return openCard((await inbox()).threadId);
+    };
     const respond = async (botId: string, threadId: string, card: any, behavior: "allow" | "deny") =>
       expect((await api("POST", `/api/bots/${botId}/respond`, { threadId, requestId: card.card.requestId, behavior })).status).toBe(200);
     const tasks = async (botId: string): Promise<any[]> => ((await api("GET", "/api/bots?messages=0")).body.bots as any[]).find((candidate) => candidate.id === botId)?.tasks ?? [];
@@ -175,7 +186,7 @@ async function chiefJob(test: (f: any) => Promise<void>) {
       await listen();
     };
     await test({ api, bot, dataDir, clive, mira, eli, compat, script, newJob, say, tree, root, child, eventsOf, turns, turn, prompt,
-      messages, rows, final, cards, openCard, respond, tasks, gate, open, expireApprovals, stallSilentTurns, restart, notifications,
+      messages, rows, final, cards, openCard, inbox, openInboxCard, respond, tasks, gate, open, expireApprovals, stallSilentTurns, restart, notifications,
       model: { requests, answer: (next: typeof answer) => { answer = next; } } });
     expect(turns().filter((record) => record.unplanned).map((record) => prompt(record).slice(0, 300))).toEqual([]);
   } finally {
@@ -405,14 +416,15 @@ it("on a server, lets a card hold only its own job: other jobs run beside it, or
   await f.say(jobG, "PHASE-G-JOB: ask Mira whether the export can ship.");
   await expect.poll(() => f.child(jobG, f.mira.id, "SHIP-CHECK")?.threadId, { timeout: 20_000 }).toBeTruthy();
   const cardThread = f.child(jobG, f.mira.id, "SHIP-CHECK").threadId;
-  // On a server the card is copied into the Chief's chat: the person answers it there.
-  const card = await f.openCard(jobG);
+  // On a server the card is copied into the person's inbox: they answer it there.
+  const card = await f.openInboxCard();
+  const inbox = await f.inbox();
 
   const jobH = await f.newJob("Release notes");
   await f.say(jobH, "PHASE-H-JOB: have Mira draft the release notes.");
   await f.final(jobH, "H-FINAL");
   expect(f.child(jobH, f.mira.id, "RELEASE-NOTES")).toMatchObject({ status: "completed", result: "NOTES-RESULT: drafted." });
-  expect((await f.cards(jobG)).map((message: any) => message.card.answered ?? null)).toEqual([null]);
+  expect((await f.cards(inbox.threadId)).map((message: any) => message.card.answered ?? null)).toEqual([null]);
 
   expect((await f.api("PATCH", "/api/config", { threads: { maxConcurrentPerBot: 1 } })).status).toBe(200);
   const jobK = await f.newJob("Changelog");
@@ -426,11 +438,12 @@ it("on a server, lets a card hold only its own job: other jobs run beside it, or
   await new Promise((resolve) => setTimeout(resolve, 500));
   expect(f.child(jobK, f.mira.id, "CHANGELOG").status).toBe("queued");
 
-  await f.respond(f.clive.id, jobG, card, "allow");
+  await f.respond(inbox.botId, inbox.threadId, card, "allow");
   await f.final(jobG, "G-FINAL");
   await f.final(jobK, "K-FINAL");
   expect(f.child(jobK, f.mira.id, "CHANGELOG")).toMatchObject({ status: "completed", result: "CHANGELOG-RESULT: updated." });
-  expect((await f.rows(jobG)).filter((name: string) => name.includes("@Mira"))).toEqual([]);
+  // Answered from the inbox, the job that handed the work on says so.
+  expect((await f.rows(jobG)).filter((name: string) => name.includes("@Mira"))).toEqual(["@Mira got your approval"]);
   for (const threadId of [jobG, jobH]) expect((await f.rows(threadId)).filter((name: string) => name.startsWith("Queued for"))).toEqual([]);
   expect((await f.rows(jobK)).filter((name: string) => name.startsWith("Queued for"))).toEqual([behind]);
   expect(f.turns(f.clive.id).map((record: any) => record.planKey).sort()).toEqual(["G0", "G1", "H0", "H1", "K0", "K1"]);
@@ -474,7 +487,7 @@ it("tells a teammate the person's job is its task, and a routine's handoff is no
   expect(resumed).toContain("check claims against what was observed; redo only what the evidence does not cover");
 }), hostTimeout(90_000));
 
-it("on a server, takes the person's answer from the card's copy in the Chief's chat, and tells the Chief when it is denied or nobody answers", () => chiefJob(async (f) => {
+it("on a server, takes the person's answer from the card's copy in the person's inbox, and tells the Chief when it is denied or nobody answers", () => chiefJob(async (f) => {
   f.script(f.clive.id,
     { key: "B0", match: ["PHASE-APPROVALS-JOB"], steps: [{ arguments: { bot_ids: [f.mira.id], message: "CHECK-HISTORY: check the export module's recent history." } }], reply: "B0: Mira is checking." },
     { key: "B1", match: [SETTLED, "HISTORY-RESULT"], steps: [{ arguments: { bot_ids: [f.mira.id], message: "PUSH-BRANCH: push the export branch.", rework: true } }], reply: "B1: pushing." },
@@ -493,8 +506,11 @@ it("on a server, takes the person's answer from the card's copy in the Chief's c
   await f.say(job, "PHASE-APPROVALS-JOB: check the export history, push the branch, and run the tests.");
   await expect.poll(() => f.child(job, f.mira.id, "CHECK-HISTORY")?.threadId, { timeout: 20_000 }).toBeTruthy();
   const work = f.child(job, f.mira.id, "CHECK-HISTORY").threadId;
-  // The card is copied into the Chief's chat: the person answers it there.
-  const fromChief = async (behavior: "allow" | "deny") => f.respond(f.clive.id, job, await f.openCard(job), behavior);
+  // The card is copied into the person's inbox: they answer it there.
+  const fromChief = async (behavior: "allow" | "deny") => {
+    const card = await f.openInboxCard(), at = await f.inbox();
+    await f.respond(at.botId, at.threadId, card, behavior);
+  };
   await fromChief("allow");
   await expect.poll(() => f.child(job, f.mira.id, "PUSH-BRANCH")?.status, { timeout: 20_000 }).toBe("running");
   await fromChief("deny");
@@ -503,19 +519,20 @@ it("on a server, takes the person's answer from the card's copy in the Chief's c
   await f.expireApprovals(() => f.child(job, f.mira.id, "RUN-TESTS")?.status === "waiting");
   const parked = f.child(job, f.mira.id, "RUN-TESTS");
   expect(parked.question).toContain("“Bash: pnpm test”");
-  // Nobody answered: the hand-off's question reaches the person as a card in the Chief's chat too.
-  const ask = await f.openCard(job);
+  // Nobody answered: the hand-off's question reaches the person as a card in their inbox too.
+  const ask = await f.openInboxCard();
+  const at = await f.inbox();
   expect(ask.card).toMatchObject({ requestType: "question", options: ["Try again"] });
   expect(ask.card.requestId).toMatch(/^needs-input-/);
   expect(JSON.stringify(ask)).toContain("pnpm test");
-  expect((await f.api("POST", `/api/bots/${f.clive.id}/respond`, { threadId: job, requestId: ask.card.requestId, behavior: "answer", message: "Try again" })).status).toBe(200);
+  expect((await f.api("POST", `/api/bots/${at.botId}/respond`, { threadId: at.threadId, requestId: ask.card.requestId, behavior: "answer", message: "Try again" })).status).toBe(200);
   await fromChief("deny");
   await f.final(job, "APPROVALS-FINAL");
 
   expect(f.turns(f.clive.id).map((record: any) => record.planKey)).toEqual(expect.arrayContaining(["B0", "B1", "B2", "B3"]));
   expect(f.turns(f.mira.id).map((record: any) => [record.planKey, record.approval?.behavior])).toEqual([["MA", "allow"], ["MB", "deny"], ["MC", "deny"], ["MC", "deny"]]);
-  // What happened to each approval stays readable in the Chief's chat, on the copied card.
-  const copies = (await f.cards(job)).filter((message: any) => message.card.subtitle).map((message: any) => [message.card.subtitle, message.card.answered, message.card.dismissed]);
+  // What happened to each approval stays readable in the inbox, on the copied card.
+  const copies = (await f.cards((await f.inbox()).threadId)).filter((message: any) => message.card.subtitle).map((message: any) => [message.card.subtitle, message.card.answered, message.card.dismissed]);
   expect(copies).toEqual(expect.arrayContaining([["git log --oneline -5 -- src/export", "allow", false], ["git push origin export", "deny", false], ["pnpm test", "deny", true]]));
   expect(f.child(job, f.mira.id, "CHECK-HISTORY").result).toBe("HISTORY-RESULT: checked the history.");
   expect(f.child(job, f.mira.id, "PUSH-BRANCH").result).toBe("PUSH-RESULT: not pushed; the push was denied.");

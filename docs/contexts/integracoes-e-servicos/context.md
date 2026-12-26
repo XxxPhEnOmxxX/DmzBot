@@ -34,6 +34,7 @@ Invariantes:
 - Segredos do modo Cloud entram por pipe herdado, não por variável de ambiente (`server/cloud-secrets.ts`).
 - Só o dono usa um computador emprestado, no código de Team Cloud que resta (`server/cloud-lending.ts`).
 - O refresh do Boat é serializado e o token rotacionado é salvo antes do uso (`server/boat-sign-in.ts`).
+- O que entra por app conectado, e-mail, arquivo anexado e evento marca a conversa como "leu conteúdo de fora", e o resultado entregue pelo servidor vai marcado como dado (`server/turn-taint.ts`, `server/records-block.ts`, [ADR 0022](../../architecture/decisions/0022-conteudo-de-fora.md)).
 - Importar um template do GitHub aceita só https em `raw.githubusercontent.com`, sem redirecionamento e sem token (`server/share-github.ts`).
 - Não há repositório da comunidade: publicar um template na comunidade não é oferecido e o servidor não chama o DmzBot Admin (`COMMUNITY_REPOSITORY` em `server/share-publish.ts`). Salvar a pasta, adicionar aos templates do time e publicar no repositório da própria conexão GitHub continuam.
 

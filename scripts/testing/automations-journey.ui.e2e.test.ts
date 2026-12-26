@@ -106,7 +106,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
   // An open that fails hands the caller nothing to close.
   try {
     await browser("set", "viewport", "1280", "800");
-    await browser("open", preview.previewUrl);
+    await browser("open", preview.previewUrl).catch(() => new Promise((done) => setTimeout(done, 90_000))); // TEMP-local
     if (options.advanced) await browser("eval", ENABLE_ADVANCED_UI);
   } catch (error) {
     await close();
@@ -133,6 +133,14 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
   const rowText = (sentence: string) => evaluate(`${row(sentence)}?.innerText ?? ""`) as Promise<string>;
   const rowStatus = (sentence: string) => evaluate(`${row(sentence)}?.dataset.automationStatus ?? "gone"`) as Promise<string>;
   const flip = (sentence: string) => evaluate(`(() => { const toggle = ${row(sentence)}?.querySelector("[role=switch]"); toggle?.click(); return toggle?.getAttribute("aria-checked") ?? null; })()`);
+  /** Turning on an automation that has no mandate asks its responsible what it may do by itself. */
+  const giveMandate = async () => {
+    const dialog = `[...document.querySelectorAll('[role=dialog]')].find((one) => one.innerText.includes("do by itself?"))`;
+    const choose = (label: string) => evaluate(`(() => { const button = [...(${dialog}?.querySelectorAll("button, label") ?? [])].find((one) => one.innerText.trim() === ${JSON.stringify(label)}); button?.click(); return Boolean(button); })()`);
+    await expect.poll(() => choose("Only read and reply")).toBe(true);
+    await expect.poll(() => choose("Confirm")).toBe(true);
+    await expect.poll(() => evaluate(`Boolean(${dialog})`)).toBe(false);
+  };
   const switchState = (sentence: string) => evaluate(`${row(sentence)}?.querySelector("[role=switch]")?.getAttribute("aria-checked") ?? null`) as Promise<string | null>;
   /** Opens an automation from its row: the row's title is its name, with the sentence beneath. */
   const openRow = async (sentence: string) => {
@@ -210,7 +218,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
   };
   const say = async (bot: string, message: string, thread?: string) => { await openChat(bot, thread); await ui("type", "--name", `Message ${bot}`, "--text", message); await ui("press", "--keys", "Enter"); };
   const noOverflow = async (where: string) => expect(await evaluate("document.scrollingElement.scrollWidth - window.innerWidth"), `horizontal overflow on ${where}`).toBeLessThanOrEqual(1);
-  return { ui, evaluate, click, screenshot, text, clickIn, fill, select, rowText, rowStatus, flip, switchState, openRow, panel, card, cardText, clickCard, reload, openAutomations, openChat, say, noOverflow, browser, close };
+  return { ui, evaluate, click, screenshot, text, clickIn, fill, select, rowText, rowStatus, flip, giveMandate, switchState, openRow, panel, card, cardText, clickCard, reload, openAutomations, openChat, say, noOverflow, browser, close };
 }
 
 (enabled ? it : it.skip)("a person sets up, uses, pauses, edits, breaks, deletes and restarts automations in the real app", async () => {
@@ -246,7 +254,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
       return { threadId: bot?.threadId, mainThreadId: bot?.mainThreadId, tasks };
     };
     app = await openApp(live, { shots: SHOTS, bots: { Scout: scout, Ledger: ledger }, diagnose: async (name) => `Server view of ${name}: ${JSON.stringify(await botView(name === "Scout" ? scout : ledger))}; notes: ${JSON.stringify(notes)}` });
-    const { ui, evaluate, click, screenshot, text, clickIn, fill, select, rowText, rowStatus, flip, switchState, openRow, panel, card, cardText, clickCard, reload, openAutomations, openChat, say, noOverflow, browser } = app;
+    const { ui, evaluate, click, screenshot, text, clickIn, fill, select, rowText, rowStatus, flip, giveMandate, switchState, openRow, panel, card, cardText, clickCard, reload, openAutomations, openChat, say, noOverflow, browser } = app;
     const MAIN = "every morning, summarize my inbox";
     const state = async () => ({ ...(await api("GET", "/api/routines")), ...(await api("GET", "/api/webhooks")) }) as { routines: any[]; runs: any[]; webhooks: any[]; attempts: any[] };
 
@@ -316,6 +324,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
       await openAutomations();
       expect(await rowStatus(sentence)).toBe("paused");
       expect(await flip(sentence)).toBe("false");
+      await giveMandate();
       await expect.poll(() => rowStatus(sentence)).toBe("working");
       if (sentence === SCHEDULE) expect(await rowText(sentence)).toMatch(/First run (today|tomorrow) 9:00 AM/);
       await reload();

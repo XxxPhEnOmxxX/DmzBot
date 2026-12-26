@@ -133,7 +133,9 @@ Rodar os da fatia junto com os dos arquivos tocados. A lista envelhece: antes de
 - F7a, F7b e F7c: `server/mandate-gate.e2e.test.ts`, `server/app-settings.e2e.test.ts`, `server/event-channel-tool.e2e.test.ts`, `server/trust-controls.e2e.test.ts`, `server/proactive-routines.e2e.test.ts`, `server/index-routine-server-admin.test.ts`, `server/identity/automation-authorship.e2e.test.ts`, `server/identity/org.e2e.test.ts`, `server/identity/published-page-link.e2e.test.ts`, `server/identity/routine-room-author.e2e.test.ts`, `server/connected-app-tools.e2e.test.ts`, `server/email-draft-card.e2e.test.ts`, `server/company-apps.e2e.test.ts`, `server/identity/internal-routes.e2e.test.ts`; na F7b também `server/drivers/*.test.ts` dos motores tocados.
 - F8: `server/themes.tool.e2e.test.ts`, `server/themes/tool.test.ts`, `server/app-settings.e2e.test.ts`, `server/app-settings/host.test.ts`.
 
-### Perguntas abertas
+### Perguntas respondidas
+
+Respondidas em 2026-12-25 na recomendação de cada uma; o que já vale no código está no registro da mudança.
 
 - **Q879 — servidor MCP próprio em bot no nível "perguntar", numa automação com mandato.** Hoje a rota (`server/routes/internal-mcp.ts`, `fullAccess`) publica cartão mesmo depois de o mandato permitir, e `server/identity/routine-room-author.e2e.test.ts` espera esse cartão. Opções: (A) o mandato permite e a ação é feita, sem cartão (spec, item 6: "permitir faz"; nenhum cartão fora de esperar); (B) manter o cartão para o dono do bot, o que deixa a automação esperando quem não está olhando; (C) recusar quando o bot está no nível "perguntar", mesmo com mandato, lendo o nível como recorte. Recomendação: A, na F7b.
 - **Q880 — por onde a porta vê a chamada de um MCP próprio?** Recomendação: todo servidor próprio passa pelo intermediário (ou pela ponte remota) em todos os motores, e ele pergunta ao servidor a cada chamada por uma rota interna nova. Custo: um processo a mais por servidor de comando e uma ida local por chamada. Alternativas: usar o pedido de permissão do motor, só onde existe; ou limitar a F4c ao runtime de API e declarar o resto.

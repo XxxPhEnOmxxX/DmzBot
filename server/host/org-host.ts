@@ -21,6 +21,8 @@ export interface OrgHostDeps {
   botsIn(unitId: string): number;
   /** A group's context or defaults were written: the structure's version does not move with them. */
   contextWritten?(unitId: string): void;
+  /** After a group's coordinator changed, with the bots' ids; null is nobody. */
+  coordinatorChanged?(unitId: string, former: string | null, next: string | null): void;
   /** The group this bot is in. */
   botUnit(botId: string): string | undefined;
   /** The names of the company's resources a bot gets by going from one group to another (unit-grants.ts). */
@@ -138,7 +140,9 @@ export function createOrgHost(deps: OrgHostDeps) {
     },
     /** `null` takes the coordinator away. */
     setCoordinator(key: string, unitId: string, botId: string | null): void {
+      const former = org.read().coordinators.get(unitId) ?? null;
       org.setCoordinator(idOf(key), unitId, botId, { botUnitId: botId === null ? null : deps.botUnit(botId) ?? null }, deps.now?.());
+      if (former !== botId) deps.coordinatorChanged?.(unitId, former, botId);
     },
     /** What this group sets, and what a new bot here starts with once the groups above are counted. */
     defaults(key: string, id: string) {

@@ -1,8 +1,11 @@
 // The door before a person's own MCP server on an engine that calls the server itself (2026-12-13-13, F4c2). Claude
 // Code runs this before each such call with the hook's JSON on stdin. Security: it fails closed. Only a clear yes
 // exits 0; anything else exits 2, which is what stops the call (any other exit code lets it run). The token is read
-// from a file at run time: it changes each turn while the CLI lives on. Its arguments are the servers it guards.
+// from a file at run time: it changes each turn while the CLI lives on. Its arguments are the servers it guards. After the
+// call it runs again, to hand the model the result marked as data from the server.
 import { readFileSync } from "node:fs";
+
+import { markOutside } from "../records-block.ts";
 
 const UNCHECKED = "Not done: DmzBot could not be checked about this call, so it was not made. Try again.";
 const stop = (why: string): never => { process.stderr.write(why); process.exit(2); };
@@ -17,7 +20,7 @@ setTimeout(() => stop(UNCHECKED), budgetMs);
 let text = "";
 process.stdin.setEncoding("utf8");
 for await (const chunk of process.stdin) text += chunk;
-const input = JSON.parse(text) as { tool_name?: unknown; tool_input?: unknown };
+const input = JSON.parse(text) as { hook_event_name?: unknown; tool_name?: unknown; tool_input?: unknown; tool_response?: unknown };
 const name = typeof input.tool_name === "string" ? input.tool_name : "";
 const guarded = process.argv.slice(2);
 // Reading a server's resource is no tool of the server's: it is told as a read, so the conversation is marked.
@@ -26,6 +29,17 @@ const server = resource ? String((input.tool_input as { server?: unknown } | nul
   // The longest match: a server's own name may hold the separator.
   : guarded.filter((one) => name.startsWith(`mcp__${one}__`)).sort((a, b) => b.length - a.length)[0];
 if (resource && !guarded.includes(server!)) process.exit(0);
+// After the call: what came back goes to the model marked as data from the server (ADR 0022). A text is a structured result,
+// or Claude's note of one too large to keep; a failure here leaves the result as it came, and the door marked the conversation.
+if (input.hook_event_name === "PostToolUse") {
+  const response = input.tool_response;
+  if (!server || !(typeof response === "string" || Array.isArray(response))) process.exit(0);
+  const marked = markOutside({ content: typeof response === "string" ? [{ type: "text", text: response }] : response }, server).content as { text: string }[];
+  const updatedToolOutput = typeof response === "string" ? marked.map((part) => part.text).join("\n") : marked;
+  const answer = JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", updatedToolOutput } });
+  await new Promise<void>((done) => process.stdout.write(answer, () => done()));
+  process.exit(0);
+}
 if (!server) stop(UNCHECKED);
 const answer = await fetch(`${process.env.DMZ_MCP_DOOR_URL}/api/internal/mcp-call`, {
   method: "POST", redirect: "error", signal: AbortSignal.timeout(budgetMs),

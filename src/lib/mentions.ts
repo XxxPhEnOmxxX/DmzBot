@@ -50,28 +50,6 @@ export function departmentChoices(members: readonly { name: string; section?: st
   return departments.length > 1 ? departments.map(({ name, members: bots }) => ({ id: `team:${name}`, name, team: { count: bots.length } })) : [];
 }
 
-/** Additional named departments from a Team Cloud people roster, for @Department autocomplete and highlight. */
-export function teamDepartmentChoices(
-  bots: readonly { name: string; hidden?: boolean; section?: string }[],
-  deptMembers?: Readonly<Record<string, ReadonlyArray<unknown>>>,
-  existing: readonly { name: string }[] = [],
-): Array<{ id: string; name: string; team: { count: number } }> {
-  if (!deptMembers) return [];
-  const taken = new Set([
-    ...bots.filter((bot) => !bot.hidden).map((bot) => bot.name.trim().toLowerCase()),
-    ...existing.map((entry) => entry.name.trim().toLowerCase()),
-  ]);
-  const out: Array<{ id: string; name: string; team: { count: number } }> = [];
-  for (const [rawName, people] of Object.entries(deptMembers)) {
-    const name = rawName.trim();
-    if (!name || !people.length || taken.has(name.toLowerCase())) continue;
-    taken.add(name.toLowerCase());
-    const count = bots.filter((bot) => !bot.hidden && bot.section?.trim().toLowerCase() === name.toLowerCase()).length;
-    out.push({ id: `team:${name}`, name, team: { count } });
-  }
-  return out;
-}
-
 export type MentionRowDetail =
   | { kind: "bot"; title: string }
   | { kind: "everyone" }

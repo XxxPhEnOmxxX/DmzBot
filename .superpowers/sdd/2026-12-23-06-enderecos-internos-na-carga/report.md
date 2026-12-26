@@ -31,4 +31,10 @@ Tela e cartão: servidor isolado, motor falso, Midnight e Daylight, 1440 e 390 p
 - A suíte inteira.
 - O gate completo (no goal, o do fim).
 - Carga contra banco de dados real: só existe o que a L0 e a Q801 provaram com as extensões reais e ouvintes falsos (conexão no IP conferido). Autenticação, TLS e dados reais não foram provados. Os testes com `DMZ_TEST_DUCKDB_EXTENSIONS=1` não rodaram nesta fatia.
-- Prova no ambiente funcional: fica com o Chefe, que a acrescenta aqui.
+- Prova no ambiente funcional: a posterior está no fim deste relatório.
+
+## Validação no ambiente funcional (2026-12-26, `main` `546e948864`)
+
+Feita pela sessão Chefe (por subagente), só por HTTP, sem navegador, com o motor Claude por assinatura.
+
+Passaram os passos 1, 2 (o cartão na conversa da segunda pessoa não foi conferido) e 5. Passos 3 (CSV público de terceiro) e 4 (mudaria a internet de todos os agentes) não foram feitos.

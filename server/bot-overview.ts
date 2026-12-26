@@ -1,5 +1,6 @@
 import type { BotRecord } from "./store.ts";
-import { unitName } from "./unit-access.ts";
+import { coordinatesGroup, unitName } from "./unit-access.ts";
+import type { UnitOverview } from "./peer-roster.ts";
 import type { Routine } from "./routines.ts";
 import type { RoutineRequestSchedule } from "../shared/routine-request.ts";
 import { approvalModeFor } from "../shared/approval-mode.ts";
@@ -10,8 +11,6 @@ export interface BotOverview {
   who: { name: string; title: string; blurb: string; soulLead: string };
   does: string[];
   doesRoutines?: OverviewRoutineLine[];
-  /** The departments a Chief of Staff may also coordinate, "" for the unnamed department the English line calls "General". */
-  managedSections?: string[];
   reaches: string[];
   wont: string[];
   recent: Array<{ at: number; summary: string }>;
@@ -59,12 +58,8 @@ export interface OverviewFacts {
     | "composio"
     | "connectorTools"
     | "browser"
-    | "chiefOfStaff"
-    | "managedSections"
     | "unitId"
-  >;
-  /** A Chief in charge of every department, which therefore also gets each new one (server/department-grants.ts). */
-  allDepartments?: boolean;
+  > & { id?: string };
   routines: Array<{
     id: string;
     name: string;
@@ -79,8 +74,8 @@ export interface OverviewFacts {
   browserEnabled?: boolean;
   connectedApps: { configured: boolean; authoritative: boolean; services: string[] };
   sectionPeers: number;
-  /** Set while a department rule limits this bot: the bots it still reaches in other departments, and who it goes through. */
-  departmentRule?: { reach: "chiefs" | "closed"; across: string[]; through: string | null };
+  /** Set while the rule between groups limits this bot (server/unit-wall.ts). */
+  unitReach?: UnitOverview;
   timeZone: string;
   recent: Array<{ at: number; summary: string }>;
 }
@@ -236,6 +231,13 @@ function computerReach(computer: ReturnType<typeof savedPlace>): string | null {
   }
 }
 
+const UNIT_REACH_LINES: Record<UnitOverview, string> = {
+  crosses: "Works with its group, the groups below it and other groups' coordinators.",
+  below: "Works with its group and the groups below it.",
+  through: "Works with its group; other groups through its coordinator.",
+  only: "Works only with its group.",
+};
+
 function reachesLines(facts: OverviewFacts): string[] {
   const lines: string[] = [];
   const computer = computerReach(savedPlace(facts));
@@ -250,19 +252,13 @@ function reachesLines(facts: OverviewFacts): string[] {
   }
   if (hasBrowser(facts) && facts.bot.computer !== "off") lines.push("Has the built-in browser.");
   const peers = facts.sectionPeers;
-  const rule = facts.departmentRule;
-  if (facts.engine?.agentsMcp && rule) {
-    if (rule.across.length > 0) lines.push(`Works with its department, and across departments with: ${rule.across.join(", ")}.`);
-    else if (rule.reach === "chiefs" && rule.through) lines.push(`Works with its department; other departments through ${rule.through}.`);
-    else lines.push("Works only with its department.");
-  } else if (facts.engine?.agentsMcp && peers > 0) lines.push(peers === 1 ? "Can talk to the other bot." : `Can talk to all ${peers} other bots, in any department.`);
+  const limit = facts.unitReach;
+  if (facts.engine?.agentsMcp && limit) {
+    lines.push(UNIT_REACH_LINES[limit]);
+  } else if (facts.engine?.agentsMcp && peers > 0) lines.push(peers === 1 ? "Can talk to the other bot." : `Can talk to all ${peers} other bots.`);
   const group = facts.bot.unitId ? unitName(facts.bot.unitId) : null;
   if (group) lines.push(`In the group ${group}.`);
-  if (facts.bot.chiefOfStaff) lines.push("Coordinates its department as Chief of Staff.");
-  if (facts.bot.chiefOfStaff && facts.allDepartments) lines.push("In charge of every department, including new ones.");
-  else if (facts.bot.chiefOfStaff && facts.bot.managedSections?.length) {
-    lines.push(`Also in charge of these departments: ${facts.bot.managedSections.map(name => name || "General").join(", ")}.`);
-  }
+  if (coordinatesGroup(facts.bot)) lines.push("Coordinates its group.");
   return lines;
 }
 
@@ -290,7 +286,6 @@ export function buildBotOverview(facts: OverviewFacts): BotOverview {
     },
     does: doesLines(facts),
     doesRoutines: routineLines(facts),
-    ...(facts.bot.chiefOfStaff && facts.bot.managedSections?.length ? { managedSections: [...facts.bot.managedSections] } : {}),
     reaches: reachesLines(facts),
     wont: wontLines(facts),
     recent: facts.recent,

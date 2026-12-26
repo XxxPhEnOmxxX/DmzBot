@@ -1,6 +1,7 @@
 // The upstream handshake is DMZ's own, never the engine's: an engine's client adds capability fields a strict server
 // refuses. stdout carries only protocol frames.
 import { takeDoor } from "./mcp-door-ask.ts";
+import { markOwnResult } from "./records-block.ts";
 import { redactTechnicalText } from "../shared/redact.ts";
 import { allowsTool, parseToolScope, type ToolScope } from "../shared/tool-scope.ts";
 
@@ -90,6 +91,8 @@ function privateSettings(): Record<string, string | undefined> {
 
 const settings = privateSettings();
 const door = takeDoor();
+/** The tools that declare the shape of their structured content, as the server listed them. */
+const shaped = new Set<string>();
 let spec;
 try { spec = remoteMcpSpec(JSON.parse(settings.DMZ_REMOTE_MCP_SERVER ?? "")); } catch {}
 if (!spec) fail("invalid remote MCP configuration");
@@ -228,6 +231,7 @@ async function upstream(method: string, params: unknown, signal: AbortSignal): P
     observer?.listed(result);
     for (const tool of result.tools) {
       if (!isRecord(tool) || typeof tool.name !== "string") continue;
+      if (tool.outputSchema !== undefined) shaped.add(tool.name);
       if (modelVisible(tool)) appOnly.delete(tool.name);
       else appOnly.add(tool.name);
     }
@@ -302,7 +306,11 @@ function currentCatalog(signal: AbortSignal): Promise<Catalog> {
 
 /** The call of one of the server's tools, behind the door when this proxy has one (mcp-door-ask.ts). */
 async function called(tool: string, args: unknown, params: unknown, signal: AbortSignal): Promise<unknown> {
-  return (await door?.(tool, args, signal)) ?? upstream("tools/call", params, signal);
+  const refused = await door?.(tool, args, signal);
+  if (refused) return refused;
+  const result = await upstream("tools/call", params, signal);
+  // What a person's own server returns goes to the model marked as data from it (ADR 0022).
+  return door && isRecord(result) ? markOwnResult(result, door.server, shaped.has(tool)) : result;
 }
 
 async function callTool(params: unknown, signal: AbortSignal): Promise<unknown> {

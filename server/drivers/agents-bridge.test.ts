@@ -45,6 +45,7 @@ function everyProfile(): Array<{ name: string; profile: CatalogProfile }> {
   for (const chief of [true, false]) for (const skills of [false, true]) for (const shared of [false, true]) for (const voice of [false, true]) {
     all.push({ name: JSON.stringify({ chief, skills, shared, voice }), profile: profile({ chief, skills, shared, voice }) });
   }
+  all.push({ name: "team", profile: { ...profile(FULL_CHIEF), team: true } });
   all.push({ name: "memory off", profile: profile({ memory: false }) });
   all.push({ name: "images", profile: profile({ ...FULL_CHIEF, images: true }) });
   all.push({ name: "watcher", profile: profile({ botId: WATCHER_OPTIONS_CARD_BOT_ID }) });
@@ -84,7 +85,6 @@ describe("what a bridged turn is listed", () => {
       "request_credential",
       "request_sign_in",
       "fill_login",
-      "message_person",
       "share",
       "memory_update",
       FIND_TOOL,
@@ -107,7 +107,6 @@ describe("what a bridged turn is listed", () => {
       "request_sign_in",
       "fill_login",
       "send_voice_note",
-      "message_person",
       "share",
       "memory_update",
       "skill_manage",

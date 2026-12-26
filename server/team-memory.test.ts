@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { TeamMemory, TeamMemoryConflict, TEAM_MEMORY_PROMPT_MAX_BYTES } from "./team-memory.ts";
-import { ensureSections, changeEmptySection, sectionMemoryKey, SECTION_CONTEXTS_FILE } from "./section-context.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 let dir: string;
@@ -30,7 +29,7 @@ describe("propose", () => {
     expect(memory.list("")).toEqual([]);
   });
 
-  it.each(["{broken", '{"version":1,"sections":{"Team":[{"invalid":true}]}}'])("preserves an unreadable existing file instead of replacing it: %s", (bytes) => {
+  it.each(["{broken", '{"version":2,"sections":{"":[{"invalid":true}]}}'])("preserves an unreadable existing file instead of replacing it: %s", (bytes) => {
     const file = join(dir, "team-memory.json");
     writeFileSync(file, bytes);
     const reopened = new TeamMemory(file);
@@ -40,7 +39,8 @@ describe("propose", () => {
     expect(readFileSync(file, "utf8")).toBe(bytes);
   });
 
-  it.each(["constructor", "__proto__"])("keeps prototype-like section names through updates, rollback and restart: %s", (section) => {
+  it.each(["constructor", "__proto__"])("keeps prototype-like group ids through updates, rollback and restart: %s", (id) => {
+    const section = { unit: id, name: "Proto" };
     expect(memory.list(section)).toEqual([]);
     const first = memory.propose(section, { kind: "term", name: "DMZ", detail: "original" }, source);
     const file = join(dir, "team-memory.json");
@@ -128,10 +128,11 @@ describe("propose", () => {
     expect(memory.list("")[0].detail).toBe("new page");
   });
 
-  it("keeps sections apart, and records who said it", () => {
-    memory.propose("Work", { kind: "term", name: "OKR", detail: "quarterly goals" }, source);
+  it("keeps groups apart, and records who said it", () => {
+    const work = { unit: "work", name: "Work" };
+    memory.propose(work, { kind: "term", name: "OKR", detail: "quarterly goals" }, source);
     expect(memory.list("")).toEqual([]);
-    expect(memory.list("Work")[0].source).toEqual(source);
+    expect(memory.list(work)[0].source).toEqual(source);
   });
 
   it("refuses junk", () => {
@@ -164,7 +165,7 @@ describe("undoAccept", () => {
 });
 
 describe("findAccepted, undoRemove", () => {
-  const accepted = (input: Parameters<TeamMemory["propose"]>[1], section = "") => {
+  const accepted = (input: Parameters<TeamMemory["propose"]>[1], section: Parameters<TeamMemory["propose"]>[0] = "") => {
     const { entry } = memory.propose(section, input, source);
     memory.resolve(section, entry.id, "accept");
     return memory.list(section).find((candidate) => candidate.id === entry.id)!;
@@ -177,7 +178,7 @@ describe("findAccepted, undoRemove", () => {
     expect(memory.findAccepted("", { kind: "term", name: "Tapa colour" })).toBeUndefined();
     memory.propose("", { kind: "term", name: "Pending", detail: "not reviewed" }, source);
     expect(memory.findAccepted("", { kind: "term", name: "Pending" })).toBeUndefined();
-    expect(memory.findAccepted("Other team", { key: "tapa/colour" })).toBeUndefined();
+    expect(memory.findAccepted({ unit: "other", name: "Other team" }, { key: "tapa/colour" })).toBeUndefined();
   });
 
   it("brings a removed entry back exactly as it was, once", () => {
@@ -278,28 +279,12 @@ describe("systemPrompt", () => {
       id: `term-${i}`, kind: "term", name: `Term ${i}`, detail: "d".repeat(60), aliases: [], status: "accepted",
       source: { ...source, at: source.at + i }, updatedAt: source.at + i,
     }));
-    writeFileSync(join(dir, "team-memory.json"), JSON.stringify({ version: 1, sections: { "": entries } }));
+    writeFileSync(join(dir, "team-memory.json"), JSON.stringify({ version: 2, sections: { "": entries } }));
     const prompt = new TeamMemory(join(dir, "team-memory.json")).systemPrompt("");
     expect(Buffer.byteLength(prompt, "utf8")).toBeLessThanOrEqual(TEAM_MEMORY_PROMPT_MAX_BYTES + 400);
     expect(prompt).toContain("Term 399");
     expect(prompt).not.toContain("Term 0:");
   });
-});
-
-it("keeps memory and pending cards through rename, but never reuses a deleted identity", () => {
-  ensureSections(["Memory editing"]);
-  const originalKey = sectionMemoryKey("Memory editing");
-  const { entry } = memory.propose("Memory editing", { kind: "decision", name: "Colour", detail: "Amber" }, source);
-  changeEmptySection("Memory editing", "Memory post");
-  expect(sectionMemoryKey("Memory post")).toBe(originalKey);
-  expect(memory.resolveProposal(entry.id, "accept")).toMatchObject({ state: "accepted" });
-  expect(memory.systemPrompt("Memory post")).toContain("Amber");
-  ensureSections(["Memory editing"]);
-  expect(memory.list("Memory editing")).toEqual([]);
-  changeEmptySection("Memory post", null);
-  ensureSections(["Memory post"]);
-  expect(memory.list("Memory post")).toEqual([]);
-  expect(new TeamMemory(join(dir, "team-memory.json")).list("Memory post")).toEqual([]);
 });
 
 it("rejects stale edits, deletion and pending replacements while retaining the old text", () => {
@@ -351,20 +336,6 @@ it("discloses omitted notes, keeps pinned rules first and searches every accepte
   expect(memory.search("", "Rule 1", 25).length).toBeGreaterThan(0);
 });
 
-it("fails closed on unreadable team ownership without blocking prompt construction", () => {
-  ensureSections(["Broken registry team"]);
-  const { entry } = memory.propose("Broken registry team", { kind: "term", name: "Private", detail: "Do not guess ownership" }, source);
-  memory.resolve("Broken registry team", entry.id, "accept");
-  const original = readFileSync(SECTION_CONTEXTS_FILE, "utf8");
-  try {
-    writeFileSync(SECTION_CONTEXTS_FILE, "{broken");
-    expect(memory.systemPrompt("Broken registry team")).toBe("");
-    expect(() => memory.propose("Broken registry team", { kind: "term", name: "Lost", detail: "must not save" }, source)).toThrow(/could not be read/);
-  } finally { writeFileSync(SECTION_CONTEXTS_FILE, original); }
-  expect(memory.list("Broken registry team")[0].name).toBe("Private");
-});
-
-
 it("rejects duplicate accepted names under distinct keys without settling the proposal", () => {
   const first = memory.propose("", { kind: "decision", name: "Colour", detail: "Blue", key: "project/one" }, source).entry;
   memory.resolve("", first.id, "accept");
@@ -397,23 +368,3 @@ it("requires every query term in shared search, including signed numbers", () =>
   expect(memory.search("", "exposure 2")).toHaveLength(0);
 });
 
-it("does not allocate section ownership during a read", () => {
-  const before = readFileSync(SECTION_CONTEXTS_FILE, "utf8");
-  expect(memory.systemPrompt("Read only fixture")).toBe("");
-  sectionMemoryKey("Read only fixture");
-  expect(readFileSync(SECTION_CONTEXTS_FILE, "utf8")).toBe(before);
-});
-
-
-it("keeps legacy label ownership stable when a write follows a read", () => {
-  writeFileSync(SECTION_CONTEXTS_FILE, JSON.stringify({ version: 1, sections: ["Legacy team"], contexts: {} }));
-  const old = { id: "legacy", kind: "decision", name: "Colour", detail: "Blue", aliases: [], status: "accepted", source, updatedAt: 1 };
-  writeFileSync(join(dir, "team-memory.json"), JSON.stringify({ version: 2, sections: { "Legacy team": [old] } }));
-  memory = new TeamMemory(join(dir, "team-memory.json"));
-  expect(memory.list("Legacy team")[0].detail).toBe("Blue");
-  memory.update("Legacy team", old.id, { detail: "Amber" });
-  changeEmptySection("Legacy team", "Renamed legacy");
-  expect(new TeamMemory(join(dir, "team-memory.json")).list("Renamed legacy")[0].detail).toBe("Amber");
-  ensureSections(["Legacy team"]);
-  expect(memory.list("Legacy team")).toEqual([]);
-});

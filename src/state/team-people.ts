@@ -118,10 +118,6 @@ export function mayRename(bot: { yourAccess?: string; defaultBot?: { person?: st
 
 /** Whether the Chief of Staff choice is offered for a bot: always off a team; on one, to its admins, and never for a
  * person's own DmzBot, which reaches no bot everyone sees. */
-export function offersChief(bot: { defaultBot?: unknown }, team: Pick<TeamPeople, "admin"> | null): boolean {
-  return !team || (team.admin && !bot.defaultBot);
-}
-
 /** Whether this person may hand a bot to another owner: only who manages bots, never its owner. */
 export function mayChangeOwner(bot: { createdBy?: string; reportsTo?: string; defaultBot?: { person?: string } }, team: Pick<TeamPeople, "admin"> | null): boolean {
   return Boolean(team?.admin && !bot.defaultBot?.person);
