@@ -11,7 +11,7 @@ import { z } from "zod";
 import type { SkillRequestCardData, TeammateSkillChange } from "../../shared/skill-request.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
 import { writeFileAtomic } from "../atomic.ts";
-import { holdsTeamTools } from "../unit-chief.ts";
+import { holdsTeamTools } from "../unit-lead.ts";
 import { TEAMMATE_SKILLS_OFF, type TeammateSkillsMode } from "../config-switches.ts";
 import { appendDecision } from "../decision-log.ts";
 import { UNDO_STALE, type DirectApply } from "../direct-apply.ts";

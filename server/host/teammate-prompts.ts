@@ -6,7 +6,7 @@ import type { PeerDeliveryOutcome } from "../peer-delivery.ts";
 import { escapeNotes } from "../peer-provenance.ts";
 import { canManage } from "../peer-roster.ts";
 import type { BotRecord, Store } from "../store.ts";
-import { holdsTeamTools, manages } from "../unit-chief.ts";
+import { holdsTeamTools, manages } from "../unit-lead.ts";
 import { SAY_LONG_WAIT, waitedLong, waitedWords, waitNow } from "./long-waits.ts";
 
 type WaitingQuestion = { bot: string; threadId: string; thread: string; question: string; since: number };

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { BotRecord, GroupRecord } from "../store.ts";
 import { configureUnitAccess } from "../unit-access.ts";
-import { chiefAbsentFrom } from "./chief-rooms.ts";
+import { coordinatorAbsentFrom } from "./coordinator-rooms.ts";
 
 const ANA = "p_anaanaanaanaanaanaanaa", BIA = "p_biabiabiabiabiabiabiab";
 const bot = (id: string, createdBy?: string) => ({ id, name: id, unitId: "ops", createdBy }) as unknown as BotRecord;
@@ -20,15 +20,15 @@ describe("a room's coordinator where bots have owners", () => {
 
   it("is offered to the one person who owns both it and the room's bots", () => {
     lead = "lead";
-    expect(chiefAbsentFrom(room(["ana-clerk"]), [bot("lead", ANA), ...clerks])).toEqual({ botId: "lead", name: "lead" });
+    expect(coordinatorAbsentFrom(room(["ana-clerk"]), [bot("lead", ANA), ...clerks])).toEqual({ botId: "lead", name: "lead" });
   });
 
   it("is nobody where two people's bots share the room, or where it is someone else's", () => {
-    expect(chiefAbsentFrom(room(["ana-clerk", "bia-clerk"]), [bot("lead", ANA), ...clerks])).toBeUndefined();
-    expect(chiefAbsentFrom(room(["ana-clerk"]), [bot("lead", BIA), ...clerks])).toBeUndefined();
+    expect(coordinatorAbsentFrom(room(["ana-clerk", "bia-clerk"]), [bot("lead", ANA), ...clerks])).toBeUndefined();
+    expect(coordinatorAbsentFrom(room(["ana-clerk"]), [bot("lead", BIA), ...clerks])).toBeUndefined();
   });
 
   it("is offered where nobody owns it", () => {
-    expect(chiefAbsentFrom(room(["ana-clerk"]), [bot("lead"), ...clerks])).toEqual({ botId: "lead", name: "lead" });
+    expect(coordinatorAbsentFrom(room(["ana-clerk"]), [bot("lead"), ...clerks])).toEqual({ botId: "lead", name: "lead" });
   });
 });

@@ -702,7 +702,7 @@ describe("bots' browsers", () => {
     expect(h.signals).toEqual(["SIGKILL -1000"]);
     expect(closed).toEqual(["a"]);
     expect(h.memory.stopText("a")).toBe(memoryStopText(true));
-    // The automatic retry knows this line, and starts it again once per request (host/chief-notices.ts).
+    // The automatic retry knows this line, and starts it again once per request (host/team-notices.ts).
     expect(memoryStopped(`${memoryStopText(true)} (claude exited null before result)`)).toBe(true);
     // No engine of ours runs this turn: nothing to stop.
     expect(h.memory.stopForBrowser("elsewhere")).toBe(false);

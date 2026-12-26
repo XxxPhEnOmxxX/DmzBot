@@ -2,14 +2,14 @@ import { failedTurnTool } from "../../shared/failed-turn.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import { serverOwnerPerson } from "./proactive-owner.ts";
 import { admit } from "../admission.ts";
-import { chiefLevel } from "../chief-level.ts";
+import { teamPowers } from "../team-powers.ts";
 import { engineMemory, memoryStopped } from "../engine-memory.ts";
 import { outOfProcesses } from "../process-shortage.ts";
 import {
   AUTO_RETRY_LEAD, IncidentTurnBudget, INCIDENTS_THREAD_TITLE, OLD_INCIDENTS_THREAD_TITLE, IncidentLedger, incidentChip, incidentContext, incidentText, RETRY_BLOCKED, RETRY_LEAD,
   type Incident, type IncidentKind, type IncidentRetry,
 } from "../incidents.ts";
-import { coordinatorsOf, holdsTeamTools } from "../unit-chief.ts";
+import { coordinatorsOf, holdsTeamTools } from "../unit-lead.ts";
 import { buildNotification, type Notification } from "../notify.ts";
 import { quoteInNote, type WorkOrigin } from "../peer-provenance.ts";
 import { peerName } from "../peer-roster.ts";
@@ -110,7 +110,7 @@ export function retriedMessage(botName: string, title: string, how: "request" | 
 /** The turn a Chief calls retry_thread from, as the server knows it. `outside`: an outside event drives it. */
 export interface RetryingTurn { threadId: string; actor?: string; messageId?: string; outside?: boolean }
 
-export function createChiefNotices(deps: TeamNoticeDeps) {
+export function createTeamNotices(deps: TeamNoticeDeps) {
   const { store } = deps;
   const incidentLedger = new IncidentLedger();
   const incidentBudget = new IncidentTurnBudget({ now: deps.now, limit: deps.incidentTurnsPerHour });
@@ -237,7 +237,7 @@ export function createChiefNotices(deps: TeamNoticeDeps) {
   /** Who hears a failure with no person and nobody over the bot: the place's own DmzBot, else the server owner's, never
    * another person's (Q913). */
   function lastListener(bot: BotRecord, requester: string | undefined): BotRecord | null {
-    if (chiefLevel(bot) || bot.defaultBot || requester !== undefined || botOwner(bot)) return null;
+    if (teamPowers(bot) || bot.defaultBot || requester !== undefined || botOwner(bot)) return null;
     const others = deps.store.bots.filter((one) => one.id !== bot.id && !one.hidden && one.defaultBot);
     return others.find((one) => !one.defaultBot!.person) ?? others.find(isServerOwners) ?? null;
   }

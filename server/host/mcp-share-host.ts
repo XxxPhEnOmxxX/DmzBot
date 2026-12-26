@@ -4,7 +4,7 @@ import type { Permission } from "../../shared/identity/permissions.ts";
 import { audienceWithin } from "../bot-visibility.ts";
 import * as composio from "../composio.ts";
 import type { AppConfig } from "../config.ts";
-import { audienceOf } from "../department-access.ts";
+import { audienceOf } from "../unit-audience.ts";
 import type { ResourceGrants } from "../identity/resource-grants.ts";
 import { createResourceRelease } from "../resource-release.ts";
 import { createMcpShare, type McpShare, type ShareProposal } from "../routes/internal-mcp-release.ts";

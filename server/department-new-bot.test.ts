@@ -6,10 +6,10 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { WireBot } from "../shared/wire.ts";
-import { VisibleSet, type DepartmentRule, type Viewer } from "./bot-visibility.ts";
+import { VisibleSet, type UnitRule, type Viewer } from "./bot-visibility.ts";
 import { DATA_DIR, type AppConfig } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
-import { audienceOf, departmentHasExtraPeople, departmentLevel, departmentShares } from "./department-access.ts";
+import { audienceOf, unitHasExtraPeople, unitLevel, unitShares } from "./unit-audience.ts";
 import { privateUntilShared } from "./new-bot-sharing.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import { createBotCreateRoutes, type BotCreateRouteDeps } from "./routes/bots-create.ts";
@@ -17,7 +17,7 @@ import { PASS, type RouteContext } from "./routes/table.ts";
 import { Store, type BotRecord } from "./store.ts";
 
 const OLIVE = "olive@acme.test", MIRA = "mira@acme.test", LEO = "leo@acme.test", GUEST = "guest@elsewhere.test";
-const RULE: DepartmentRule = { audience: audienceOf, level: departmentLevel, shares: departmentShares, extraPeople: departmentHasExtraPeople };
+const RULE: UnitRule = { audience: audienceOf, level: unitLevel, shares: unitShares, extraPeople: unitHasExtraPeople };
 const TEAM = { of: () => "team" as const, person: null };
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
 const PRIVATE = { everyone: "none", people: {} };

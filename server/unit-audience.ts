@@ -10,24 +10,24 @@ import { storedVisibility } from "./bot-visibility.ts";
 import { unitPeople, type Grouped } from "./unit-access.ts";
 import { may, type RequestAuth } from "./request-auth.ts";
 
-export interface DepartmentBot extends Grouped { visibility?: unknown }
+export interface UnitAudienceBot extends Grouped { visibility?: unknown }
 
 const address = (email: string | undefined | null): string => personEntry(email ?? "");
 /** What the bot's group gives this person: "none", "chat", or "edit". `person` is the key a group's people are known by. */
-export function departmentLevel(bot: DepartmentBot, email: string | undefined, person?: string): BotAccessLevel {
+export function unitLevel(bot: UnitAudienceBot, email: string | undefined, person?: string): BotAccessLevel {
   const people = unitPeople(bot), who = address(email);
   return higherLevel((who && people.get(who)) || "none", (person && people.get(person)) || "none");
 }
 
 /** Who may open a department's own group, or change its people and brief: whoever manages bots.
  * Security: the routes this guards are client-scoped (request-auth.ts), so this is their only gate. */
-export function mayManageDepartment(auth: RequestAuth, _section?: string): boolean {
+export function mayManageUnit(auth: RequestAuth, _section?: string): boolean {
   return auth.kind === "session" && may(auth, "bots.manage");
 }
-export const mayOpenDepartmentGroup: (auth: RequestAuth, section: string) => boolean = mayManageDepartment;
+export const mayOpenUnitRoom: (auth: RequestAuth, section: string) => boolean = mayManageUnit;
 
 /** Whether the bot's group gives it to anyone but whoever looks after it: its shared chats then have readers. */
-export function departmentShares(bot: DepartmentBot & OwnedBot): boolean {
+export function unitShares(bot: UnitAudienceBot & OwnedBot): boolean {
   const people = unitPeople(bot);
   if (!people.size) return false;
   const owner = botOwner(bot);
@@ -35,7 +35,7 @@ export function departmentShares(bot: DepartmentBot & OwnedBot): boolean {
 }
 
 /** Whether the bot also has individually added readers outside its group (excluding whoever looks after it). */
-export function departmentHasExtraPeople(bot: DepartmentBot & OwnedBot): boolean {
+export function unitHasExtraPeople(bot: UnitAudienceBot & OwnedBot): boolean {
   const stored = storedVisibility(bot.visibility);
   if (stored === "everyone" || stored === "admins") return false;
   const people = unitPeople(bot);
@@ -47,7 +47,7 @@ export function departmentHasExtraPeople(bot: DepartmentBot & OwnedBot): boolean
 }
 
 /** Who sees the bot: its own sharing, and for a bot not open to everyone its group's people as well. */
-export function audienceOf(bot: DepartmentBot): BotVisibility {
+export function audienceOf(bot: UnitAudienceBot): BotVisibility {
   const stored = storedVisibility(bot.visibility);
   if (stored === "everyone") return stored;
   const people = unitPeople(bot);
@@ -57,6 +57,6 @@ export function audienceOf(bot: DepartmentBot): BotVisibility {
 }
 
 /** The higher of what the bot's sharing gives and what its group gives. */
-export function withDepartmentLevel(shared: BotAccessLevel, bot: DepartmentBot, email: string | undefined): BotAccessLevel {
-  return higherLevel(shared, departmentLevel(bot, email));
+export function withUnitLevel(shared: BotAccessLevel, bot: UnitAudienceBot, email: string | undefined): BotAccessLevel {
+  return higherLevel(shared, unitLevel(bot, email));
 }

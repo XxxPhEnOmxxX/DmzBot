@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { personKeyOf } from "../person-key.ts";
-import { createChiefNotices } from "./chief-notices.ts";
+import { createTeamNotices } from "./team-notices.ts";
 import { createTeamOwners } from "./team-owners.ts";
 import { configureUnitAccess } from "../unit-access.ts";
 
@@ -38,7 +38,7 @@ function fixture() {
   };
   const notified: unknown[] = [];
   const startTurn = vi.fn(async (_botId: string, _text: string, _opts: { threadId: string }) => undefined);
-  const notices = createChiefNotices({
+  const notices = createTeamNotices({
     store: store as never, notify: (notification) => { notified.push(notification); }, threadBusy: () => false, botAtThreadCapacity: () => false,
     groupTurnActive: () => false, startTurn, assignerOf: () => undefined,
     routing: {
@@ -91,7 +91,7 @@ describe("a server Chief's notices, wired through the bot owners", () => {
     });
     const notified: unknown[] = [];
     const startTurn = vi.fn(async (_botId: string, _text: string, _opts: { threadId: string }) => undefined);
-    const notices = createChiefNotices({ store: store as never, notify: (notification) => { notified.push(notification); }, threadBusy: () => false, botAtThreadCapacity: () => false,
+    const notices = createTeamNotices({ store: store as never, notify: (notification) => { notified.push(notification); }, threadBusy: () => false, botAtThreadCapacity: () => false,
       groupTurnActive: () => false, startTurn, assignerOf: () => undefined, routing: owners.noticeRouting });
     return { notices, notified, startTurn, fox: bots[1]! };
   }

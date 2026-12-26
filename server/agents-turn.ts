@@ -3,7 +3,7 @@
 // price: what the server lists comes from the conversation alone, and a turn that may not use a listed tool is told why
 // when it calls it.
 import { AGENTS_PROXY_ENV } from "./agents-bridge-switch.ts";
-import { roleToolEnv } from "./chief-level.ts";
+import { roleToolEnv } from "./team-powers.ts";
 import { mcpServerServes } from "./mcp-registry.ts";
 import { TOOLS_OFF_ENV } from "../shared/tool-groups.ts";
 import type { TeammateSkillsMode } from "./config-switches.ts";

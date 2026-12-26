@@ -8,17 +8,17 @@ import { z } from "zod";
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
 
-export const SECTION_CONTEXT_MAX_BYTES = 24_000;
-export const SECTION_CONTEXTS_FILE = join(DATA_DIR, "section-contexts.json");
+export const GENERAL_CONTEXT_MAX_BYTES = 24_000;
+export const GENERAL_CONTEXTS_FILE = join(DATA_DIR, "section-contexts.json");
 
-export interface SectionContextRecord {
+export interface GeneralContextRecord {
   text: string;
   updatedAt: number;
 }
 
 interface SectionContextFile {
   version: 1;
-  contexts: Record<string, SectionContextRecord>;
+  contexts: Record<string, GeneralContextRecord>;
 }
 
 const sectionContextRecordSchema = z.object({ text: z.string(), updatedAt: z.number().finite() });
@@ -30,17 +30,17 @@ const sectionContextFileSchema = z.object({
 let warnedUnreadable = false;
 
 function loadFile(forWrite = false): SectionContextFile {
-  const contexts: Record<string, SectionContextRecord> = Object.create(null);
-  if (!existsSync(SECTION_CONTEXTS_FILE)) return { version: 1, contexts };
+  const contexts: Record<string, GeneralContextRecord> = Object.create(null);
+  if (!existsSync(GENERAL_CONTEXTS_FILE)) return { version: 1, contexts };
   try {
-    const input: unknown = JSON.parse(readFileSync(SECTION_CONTEXTS_FILE, "utf8"));
+    const input: unknown = JSON.parse(readFileSync(GENERAL_CONTEXTS_FILE, "utf8"));
     if (!sectionContextFileSchema.safeParse(input).success) throw new Error("Invalid team instructions file");
     const general = sectionContextRecordSchema.safeParse((input as SectionContextFile).contexts[""]);
-    if (general.success && Buffer.byteLength(general.data.text, "utf8") <= SECTION_CONTEXT_MAX_BYTES) contexts[""] = general.data;
+    if (general.success && Buffer.byteLength(general.data.text, "utf8") <= GENERAL_CONTEXT_MAX_BYTES) contexts[""] = general.data;
     return { version: 1, contexts };
   } catch (error) {
     if (forWrite) throw userErrorThrown("serverError.department.readFailed");
-    if (!warnedUnreadable) console.warn(`[teams] ${SECTION_CONTEXTS_FILE} could not be read and was left unchanged: ${(error as Error).message}`);
+    if (!warnedUnreadable) console.warn(`[teams] ${GENERAL_CONTEXTS_FILE} could not be read and was left unchanged: ${(error as Error).message}`);
     warnedUnreadable = true;
     return { version: 1, contexts };
   }
@@ -48,18 +48,18 @@ function loadFile(forWrite = false): SectionContextFile {
 
 function saveFile(data: SectionContextFile): void {
   mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
-  writeFileAtomic(SECTION_CONTEXTS_FILE, JSON.stringify(data, null, 2), { mode: 0o600 });
+  writeFileAtomic(GENERAL_CONTEXTS_FILE, JSON.stringify(data, null, 2), { mode: 0o600 });
 }
 
 /** The server's General context, read by bots in no group (a group's is unit-context.ts). */
-export function readGeneralContext(): SectionContextRecord | null {
+export function readGeneralContext(): GeneralContextRecord | null {
   const record = loadFile().contexts[""];
   return record ? { ...record } : null;
 }
 
-export function writeGeneralContext(text: string, now = Date.now()): SectionContextRecord | null {
-  if (Buffer.byteLength(text, "utf8") > SECTION_CONTEXT_MAX_BYTES) {
-    throw new Error(`section context is capped at ${SECTION_CONTEXT_MAX_BYTES} bytes`);
+export function writeGeneralContext(text: string, now = Date.now()): GeneralContextRecord | null {
+  if (Buffer.byteLength(text, "utf8") > GENERAL_CONTEXT_MAX_BYTES) {
+    throw new Error(`section context is capped at ${GENERAL_CONTEXT_MAX_BYTES} bytes`);
   }
   const data = loadFile(true);
   if (!text.trim()) delete data.contexts[""];

@@ -6,7 +6,7 @@ import type { FollowUpCounts, FollowUpSummary } from "./host/automation-followup
 import type { AppTrigger } from "../shared/app-triggers.ts";
 import { appWhenText } from "./app-trigger-requests.ts";
 import { canManage, canReach, type RosterMember } from "./peer-roster.ts";
-import { coordinates } from "./unit-chief.ts";
+import { coordinates } from "./unit-lead.ts";
 import { redactSecretsInText } from "./redact.ts";
 import type { Routine, RoutineRun } from "./routines.ts";
 import type { WebhookTrigger } from "./webhooks.ts";
