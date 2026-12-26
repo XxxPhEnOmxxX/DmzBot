@@ -84,13 +84,18 @@ export function engineHomeSignIns(input: { home: string; env: Record<string, str
   const others: Array<{ folder: string; file: string }> = [];
   for (const folder of ENGINE_FOLDERS) {
     const named = folder.env ? input.env[folder.env] : undefined;
-    const bases = [join(home, folder.home), ...(named && isAbsolute(named) ? [resolve(named)] : [])];
+    const elsewhere = named && isAbsolute(named) ? resolve(named) : null;
+    const bases = new Set([join(home, folder.home), ...(elsewhere ? [elsewhere] : [])]);
+    const xdg = folder.env?.startsWith("XDG_") === true;
     // A folder several programs share (HOME itself, an XDG one) is covered only as far as the engine's own subfolder.
-    const wide = folder.home === "" || folder.env?.startsWith("XDG_") === true;
+    const wide = folder.home === "" || xdg;
     for (const base of bases) {
+      // As in signInMasks: an engine reads the folder its environment names, so what an earlier sign-in left at the
+      // default place is not its own. A shared XDG folder is read at both.
+      const read = elsewhere === null || base === elsewhere || xdg;
       for (const name of folder.shared) {
         const file = join(base, name);
-        if (input.engine && folder.drivers.includes(input.engine)) own.add(file);
+        if (read && input.engine && folder.drivers.includes(input.engine)) own.add(file);
         else others.push({ folder: wide ? join(base, name.split("/")[0]!) : base, file });
       }
     }
