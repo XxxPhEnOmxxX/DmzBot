@@ -301,7 +301,8 @@ describe("agents proxy tools/list golden with the tool bridge on", () => {
       const selects = PROFILES[name]!.DMZ_COMPUTER_SELECTION === "1";
       const off = toolsOffNames(toolsOffFromEnv(PROFILES[name]!.DMZ_TOOLS_OFF));
       // publish_app puts an app on the public web, so the host counts it as outbound and it is never behind use_tool.
-      expect(hotOf(name).filter((tool) => tool !== "send_voice_note" && tool !== "publish_app" && tool !== "skill_manage"), name).toEqual(base.filter((tool) => (selects || tool !== "select_computer") && !off.has(tool)));
+      expect(hotOf(name).includes("message_person"), name).toBe(PROFILES[name]!.DMZ_TEAM_PEOPLE === "1");
+      expect(hotOf(name).filter((tool) => tool !== "send_voice_note" && tool !== "publish_app" && tool !== "skill_manage" && tool !== "message_person"), name).toEqual(base.filter((tool) => (selects || tool !== "select_computer") && !off.has(tool)));
       expect(hotOf(name).includes("skill_manage"), name).toBe(PROFILES[name]!.DMZ_SKILL_AUTHORING_ENABLED === "1" && !off.has("skill_manage"));
       expect(hotOf(name).includes("publish_app"), name).toBe(PROFILES[name]!.DMZ_APP_HOSTING === "1");
       expect(hotOf(name).includes("send_voice_note"), name).toBe(PROFILES[name]!.DMZ_VOICE_NOTES === "1");
