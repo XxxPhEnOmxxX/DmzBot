@@ -59,9 +59,9 @@ it("gives the address to the owning bot and its Chief, never to a teammate, anot
     const vera = { id: hers.body.bot.id as string };
     const crowned = await ada.api("PATCH", `/api/bots/${vera.id}`, { chiefOfStaff: true, managedSections: ["Operations"], acknowledgePeerScope: true });
     expect(crowned.status, JSON.stringify(crowned.body)).toBe(200);
-    // Chief first: the fixture's starter is the Chief of its own, unsectioned team.
+    // The fixture's starter bot is no Chief: nobody is made one but those named here.
     const roster = (await api("GET", "/api/bots")).bots as any[];
-    expect(roster.filter((bot) => bot.chiefOfStaff).map((bot) => bot.name).sort()).toEqual(["Clive", "Fixture Starter", "Vera"]);
+    expect(roster.filter((bot) => bot.chiefOfStaff).map((bot) => bot.name).sort()).toEqual(["Clive", "Vera"]);
 
     // 1. Creating it hands the owner the address, which works; a careless reply repeating it is masked in the transcript.
     const created = await turn(courier, "Set up an address my WhatsApp watcher can send new messages to, and connect it yourself.", [
@@ -93,7 +93,7 @@ it("gives the address to the owning bot and its Chief, never to a teammate, anot
 
     // 4. A teammate in the same section can see the automation but not its address.
     const peer = said(await turn(ledger, "Get Courier's watcher address.", [ask(webhookId, courier.id)]), "list_triggers");
-    expect(peer).toContain("Only Courier, which owns this automation, or a Chief of Staff gets its address.");
+    expect(peer).toContain("Only Courier, which owns this automation, or a bot that manages it gets its address.");
     expect(peer).not.toContain(secret);
 
     // 5. The section's Chief gets it.
@@ -109,7 +109,7 @@ it("gives the address to the owning bot and its Chief, never to a teammate, anot
     await runControlDmz(["send", "--bot", vera.id, "--text", "Get Courier's watcher address."], { env: herEnv });
     await expect.poll(() => turns().length, { timeout: 20_000 }).toBe(adas + 1);
     const hidden = turns().at(-1).evidence;
-    expect(said(hidden, "list_triggers")).toContain("set up by bots in its own group, by that group's coordinator or by its Chief, or it is unavailable");
+    expect(said(hidden, "list_triggers")).toContain("set up by bots in its own group, by that group's coordinator or by its lead, or it is unavailable");
     expect(JSON.stringify(hidden)).not.toContain(secret);
 
     // 7. The person's Copy address is that same address.

@@ -43,9 +43,9 @@ export function planRefusal(seen: number | undefined | null, turns: { refusedAt?
   return { seen: at, show: turns?.refused ?? "tasks" };
 }
 
-/** The bots a Starter Cloud's awake limit counts: the limit's own, its chief of staff aside, which never sleeps. */
-export function awakeCandidates<T extends Parameters<typeof botsTowardLimit>[0][number] & { chiefOfStaff?: boolean }>(bots: readonly T[]): T[] {
-  return bots.filter((bot) => botsTowardLimit([bot]) === 1 && !bot.chiefOfStaff);
+/** The bots a Starter Cloud's awake limit counts: the limit's own. */
+export function awakeCandidates<T extends Parameters<typeof botsTowardLimit>[0][number]>(bots: readonly T[]): T[] {
+  return bots.filter((bot) => botsTowardLimit([bot]) === 1);
 }
 
 type LimitFacts = { config?: { botLimit?: number } | null; bots: Parameters<typeof botsTowardLimit>[0] };

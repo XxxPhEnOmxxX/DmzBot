@@ -82,7 +82,7 @@ it("refuses a room's retry of another person's private thread with a 403 that na
     const inRoom = (await dump(room.threadId)).mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
     const refused = await owner("POST", "/api/internal/retry-thread", { fromBotId: chief.id, fromThreadId: room.threadId, toBotId: ada.id, toThreadId: failed }, inRoom, 403);
     expect(refused.error).toMatch(/exists but is private to another person/);
-    expect(refused.error).toMatch(/only from that person's own conversation with the Chief/);
+    expect(refused.error).toMatch(/only from that person's own conversation with the lead bot/);
     const raw = JSON.stringify(refused);
     expect(title.length).toBeGreaterThan(3);
     expect(raw).not.toContain(title);

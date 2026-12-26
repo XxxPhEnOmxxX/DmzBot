@@ -469,7 +469,7 @@ describe("harness HTTP API", () => {
       const nonChief = await createOperator(outsiderChannel.threadId, "Non-Chief Operator", outsider.id);
       expect(nonChief).toEqual({
         status: 403,
-        body: { error: "only a section's Chief of Staff can create operator bots" },
+        body: { error: "only a group's coordinator or DmzBot can create operator bots" },
       });
       const denied = await createOperator(outsiderChannel.threadId, "Forbidden Operator");
       expect(denied).toEqual({
@@ -781,7 +781,7 @@ describe("harness HTTP API", () => {
       const token = await mintTestCapability(BASE, helper.id, helper.threadId);
       const response = await serverFetch(`/api/internal/team-library`, { headers: { authorization: `Bearer ${token}` } });
       expect(response.status).toBe(403);
-      expect(await response.json()).toEqual({ error: "Only an active Chief may plan team setup" });
+      expect(await response.json()).toEqual({ error: "Only a group's coordinator or DmzBot may plan team setup" });
     } finally {
       await api("DELETE", `/api/bots/${helper.id}`);
     }

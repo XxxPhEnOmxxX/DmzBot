@@ -13,7 +13,7 @@ interface CatalogInstance {
   capabilities?: { effortLevels?: readonly string[] };
 }
 
-const NOT_CHIEF = "Only an active Chief may plan team setup";
+const NOT_CHIEF = "Only a group's coordinator or DmzBot may plan team setup";
 
 /** Only dispatch inside the internal capability gate. What a Chief of Staff reads before it changes its team. */
 export function createInternalChiefTeamRoutes(deps: {

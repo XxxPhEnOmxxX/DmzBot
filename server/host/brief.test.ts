@@ -33,7 +33,7 @@ function setup(options: { needsYou?: NeedsYouItem[]; language?: string; ideas?: 
   let now = Date.parse("2026-10-22T08:00:00Z");
   const store = new Store(() => ({ instanceId: "claude", model: "claude-sonnet-5" }));
   const chief = store.createBot({ name: "Chief" });
-  store.setChiefOfStaff(chief.id);
+  store.patchBot(chief.id, { defaultBot: {} });
   const notified: string[] = [];
   const failed: Array<[string, string]> = [];
   const kept: string[] = [];

@@ -3,8 +3,6 @@ import { envWhole } from "./env-limits.ts";
 import { HOST_FAULT_WHY, hostFaultOf, retryCannotFix } from "./host-fault.ts";
 import { withoutDeliveredNote } from "./peer-provenance.ts";
 import { AUTHORITY, fromNoteWith, HARNESS_WHO } from "./provenance-label.ts";
-import { botOwner } from "../shared/bot-owner.ts";
-import { hasAuthority } from "./peer-roster.ts";
 import { serverLine, type ServerLineKey } from "./server-lines.ts";
 
 export type IncidentKind = "failed" | "stalled" | "could-not-start" | "routine-failed";
@@ -12,9 +10,6 @@ export type IncidentKind = "failed" | "stalled" | "could-not-start" | "routine-f
 export interface IncidentBot {
   id: string;
   name: string;
-  section?: string;
-  chiefOfStaff?: boolean;
-  managedSections?: string[];
   createdBy?: string;
   reportsTo?: string;
   hidden?: boolean;
@@ -37,19 +32,6 @@ export interface Incident {
 export const INCIDENTS_THREAD_TITLE = "Problems to look at";
 /** The same notices chat, as older versions named it. */
 export const OLD_INCIDENTS_THREAD_TITLE = "Team incidents";
-
-export function chiefForBot<T extends IncidentBot>(bots: readonly T[], bot: IncidentBot): T | null {
-  if (bot.chiefOfStaff) return null;
-  const chiefs = bots.filter((candidate) => candidate.chiefOfStaff && !candidate.hidden && candidate.id !== bot.id);
-  // A bot someone owns has their Chiefs or none (one with authority over it first): another person's is not theirs.
-  const owner = botOwner(bot);
-  if (owner) {
-    const theirs = chiefs.filter((chief) => botOwner(chief) === owner);
-    return theirs.find((chief) => hasAuthority(chief, bot)) ?? theirs[0] ?? null;
-  }
-  const unowned = chiefs.filter((chief) => !botOwner(chief));
-  return unowned.find((chief) => hasAuthority(chief, bot)) ?? null;
-}
 
 /** Why retry_thread cannot resume a thread yet, in words the Chief can act on. */
 export const RETRY_BLOCKED = {

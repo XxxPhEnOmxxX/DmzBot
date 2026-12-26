@@ -1,30 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import "./server-line-packs.ts";
-import { chiefForBot, INCIDENT_HARD_LIMIT, INCIDENT_RETRY_LIMIT, IncidentLedger, incidentChip, incidentRequest, incidentText, type Incident } from "./incidents.ts";
+import { INCIDENT_HARD_LIMIT, INCIDENT_RETRY_LIMIT, IncidentLedger, incidentChip, incidentRequest, incidentText, type Incident } from "./incidents.ts";
 import { withPeerProvenance } from "./peer-provenance.ts";
-
-const bots = [
-  { id: "clive", name: "Clive", unitId: "ops", chiefOfStaff: true },
-  { id: "ada", name: "Ada", unitId: "ops" },
-  { id: "ben", name: "Ben", unitId: "research" },
-  { id: "rita", name: "Rita", unitId: "research", chiefOfStaff: true, hidden: true },
-  { id: "maya", name: "Maya", unitId: "sales", chiefOfStaff: true },
-  { id: "solo", name: "Solo" },
-];
-
-describe("chiefForBot", () => {
-  it("picks the Chief of the bot's own group, and none from elsewhere", () => {
-    expect(chiefForBot(bots, bots[1]!)?.id).toBe("clive");
-    // Research's own Chief is hidden; another group's Chief has no authority over it.
-    expect(chiefForBot(bots, bots[2]!)).toBeNull();
-  });
-  it("gives a Chief no Chief, and a bot whose group has none goes to the person", () => {
-    expect(chiefForBot(bots, bots[0]!)).toBeNull();
-    expect(chiefForBot(bots, bots[4]!)).toBeNull();
-    expect(chiefForBot(bots, bots[5]!)).toBeNull();
-  });
-});
 
 describe("IncidentLedger", () => {
   it("lets the Chief retry twice, then says so, then goes quiet on a crash loop", () => {
@@ -80,7 +58,7 @@ describe("incidentRequest", () => {
 describe("incident wording", () => {
   const incident: Incident = {
     kind: "failed",
-    bot: { id: "ada", name: "Ada", section: "Ops" },
+    bot: { id: "ada", name: "Ada" },
     threadId: "t-ada",
     title: "Invoice reconciliation",
     detail: "exit_before_result",

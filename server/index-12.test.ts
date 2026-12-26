@@ -754,16 +754,13 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("acts on a teammate's trigger at once, and only while that teammate is in its department", async () => {
+  it("acts on a teammate's trigger at once", async () => {
     const chief = (await api("POST", "/api/bots", { name: "Acting chief" })).body.bot;
     let teammateId = "";
-    let outsiderId = "";
     try {
       expect((await api("PATCH", `/api/bots/${chief.id}`, { approvalMode: "ask" })).status).toBe(200);
       const teammate = (await api("POST", "/api/bots", { name: "Ops helper" })).body.bot;
-      const outsider = (await api("POST", "/api/bots", { name: "Other section", section: "Routine elsewhere" })).body.bot;
       teammateId = teammate.id;
-      outsiderId = outsider.id;
       const teammateRoutine = (await api("POST", "/api/routines", {
         name: "Teammate digest",
         prompt: "Summarize the teammate's queue.",
@@ -791,16 +788,6 @@ describe("harness HTTP API", () => {
         headers: internalHeaders,
         body: JSON.stringify(body),
       });
-
-      const outOfSection = await post({
-        fromBotId: chief.id,
-        fromThreadId: chief.threadId,
-        action: "pause",
-        triggerId: teammateRoutine.id,
-        forBotId: outsider.id,
-      });
-      expect(outOfSection.status).toBe(403);
-      expect(z.object({ error: z.string() }).parse(await outOfSection.json()).error).toMatch(/set up by bots in its own group/);
 
       const unknown = await post({
         fromBotId: chief.id,
@@ -839,22 +826,9 @@ describe("harness HTTP API", () => {
         .find((routine: { id: string }) => routine.id === teammateRoutine.id);
       expect(paused).toMatchObject({ botId: teammate.id, enabled: false });
 
-      expect((await api("PATCH", `/api/bots/${teammate.id}`, { section: "Moved away" })).status).toBe(200);
-      const refused = await post({
-        fromBotId: chief.id,
-        fromThreadId: chief.threadId,
-        action: "resume",
-        triggerId: teammateRoutine.id,
-        forBotId: teammate.id,
-      });
-      expect(refused.status).toBe(403);
-      const stillPaused = (await api("GET", "/api/routines")).body.routines
-        .find((routine: { id: string }) => routine.id === teammateRoutine.id);
-      expect(stillPaused).toMatchObject({ enabled: false });
     } finally {
       await api("DELETE", `/api/bots/${chief.id}`);
       if (teammateId) await api("DELETE", `/api/bots/${teammateId}`);
-      if (outsiderId) await api("DELETE", `/api/bots/${outsiderId}`);
     }
   });
 });
