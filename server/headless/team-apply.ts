@@ -107,7 +107,7 @@ export function botPatch(desired: DesiredBot, echo: Rec, team: string | undefine
 }
 
 const describeNew = (bot: DesiredBot) => [
-  bot.chief === true ? `Chief of ${bot.team ?? "General"}` : bot.team ? `team ${bot.team}` : "",
+  bot.chief === true && bot.team ? `coordinator of ${bot.team}` : bot.team ? `team ${bot.team}` : "",
   bot.model ? `${bot.model.instanceId}/${bot.model.model}` : "",
   bot.approval ? APPROVAL_LABEL[bot.approval] : "",
   bot.computer && bot.computer !== "auto" ? `computer ${bot.computer}` : "",
@@ -325,25 +325,17 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
     }
   }
 
-  for (const desired of file.bots.filter((bot) => bot.chief !== undefined)) {
-    const bot = (current.bots ?? []).find((candidate: Rec) => candidate.id === botId(desired.name));
-    const managed = desired.manages.map((name) => sectionNamed(name) ?? name);
-    if (desired.chief === false) {
-      if (!bot?.chiefOfStaff) continue;
-      note(`bot "${desired.name}": no longer Chief of Staff`, "changed");
-      if (options.apply) await write(`/api/bots/${enc(bot.id)}`, { method: "PATCH", body: JSON.stringify({ chiefOfStaff: false }) });
-      continue;
-    }
-    if (bot?.chiefOfStaff === true && sameSet(bot.managedSections ?? [], managed)) continue;
-    if (!created.has(key(desired.name))) note(`bot "${desired.name}": Chief of Staff of ${desired.team ?? "General"}${managed.length ? `, also in charge of ${managed.join(", ")}` : ""}`, "changed");
-    if (options.apply) await write(`/api/bots/${enc(bot!.id)}`, { method: "PATCH", body: JSON.stringify({ chiefOfStaff: true, managedSections: managed, acknowledgePeerScope: true }) });
+  // A team file's `chief` names the coordinator of its team's group; `manages` has no counterpart.
+  for (const desired of file.bots) {
+    const warn = (said: string) => options.progress?.({ event: "warning", warning: `bot "${desired.name}": ${said}` });
+    if (desired.chief === true && !(groups.structure && desired.team)) warn("chief not applied, since a team is led by its group's coordinator and no group is made for it");
+    if (desired.manages.length) warn("manages not applied; a group above those teams, with a coordinator, covers them");
   }
-
-  // The Chief of a team also leads its group, while the two live together.
   for (const desired of groups.structure ? file.bots.filter((bot) => bot.chief === true && bot.team) : []) {
     const id = botId(desired.name);
     const unit = unitOf(desired.team);
     if (id !== undefined && unit !== undefined && groups.units.find((one) => one.id === unit)?.coordinatorId === id) continue;
+    if (!created.has(key(desired.name))) note(`bot "${desired.name}": coordinator of ${desired.team}`, "changed");
     if (options.apply) await write(`/api/org/units/${enc(unit!)}/coordinator`, { method: "PUT", body: JSON.stringify({ botId: id }) });
   }
 
@@ -516,7 +508,7 @@ export async function teamExportVerb(ctx: VerbContext): Promise<VerbOutcome> {
   for (const [index, bot] of bots.entries()) {
     const entry: Rec = { name: bot.name, ...(teamOf(bot) ? { team: teamOf(bot) } : {}), ...(bot.title ? { title: bot.title } : {}),
       ...(bot.description ? { description: clean(bot.description, `bot "${bot.name}" description`) } : {}) };
-    if (bot.chiefOfStaff) Object.assign(entry, { chief: true, ...(bot.managedSections?.length ? { manages: bot.managedSections } : {}) });
+    if (teamOf(bot) && groups.units.find((unit) => unit.id === groups.botUnit.get(bot.id))?.coordinatorId === bot.id) entry.chief = true;
     if (bot.soul?.trim()) entry.soul = clean(bot.soul, `bot "${bot.name}" soul`);
     if (bot.modelSelection?.instanceId) {
       entry.model = `${bot.modelSelection.instanceId}/${bot.modelSelection.model}`;

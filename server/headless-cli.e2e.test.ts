@@ -111,7 +111,7 @@ rooms:
 
     const applied = await team(["apply", teamFile]);
     expect(applied.code, applied.stderr).toBe(0);
-    expect(applied.stdout).toContain('bot "Room Lead": create (Chief of Launch Room');
+    expect(applied.stdout).toContain('bot "Room Lead": create (coordinator of Launch Room');
     expect(applied.stdout).toContain('room "Debrief": create (3 members, team Launch Room)');
     expect(applied.stdout).toContain('group "Launch Room": create');
     expect(applied.stdout).toContain("Applied: 6 created, 0 changed, 0 deleted.");
@@ -123,7 +123,7 @@ rooms:
     const bots = await botsNow();
     const byName = (name: string) => bots.find((bot) => bot.name === name);
     [lead, priya, marcus] = ["Room Lead", "Priya", "Marcus"].map(byName);
-    expect(lead).toMatchObject({ section: "Launch Room", chiefOfStaff: true, modelSelection: { instanceId: "claude", model } });
+    expect(lead).toMatchObject({ section: "Launch Room", modelSelection: { instanceId: "claude", model } });
     expect([priya, marcus].every((bot) => bot.section === "Launch Room")).toBe(true);
     const room = json(await cli(["channels", "--json"])).channels.find((channel: any) => channel.name === "Debrief");
     expect(room).toMatchObject({ section: "Launch Room", bulletin: "Talk over what each visitor saw.", defaultResponder: { kind: "member", botId: lead.id } });

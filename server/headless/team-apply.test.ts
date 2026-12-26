@@ -135,7 +135,7 @@ describe("team apply", () => {
     const plan = await reconcile(client, file(), options({ apply: false }));
     expect(plan.lines).toEqual([
       'team "Launch Room": create',
-      'bot "Room Lead": create (Chief of Launch Room · claude/claude-sonnet-5 · Full access · computer off)',
+      'bot "Room Lead": create (coordinator of Launch Room · claude/claude-sonnet-5 · Full access · computer off)',
       'bot "Priya": create (team Launch Room · Full access · computer browser)',
       'room "Rehearsal": create (2 members, team Launch Room)',
     ]);
@@ -147,12 +147,13 @@ describe("team apply", () => {
     expect(writes).toEqual([
       "POST /api/sidebar-sections",
       "POST /api/bots", "PATCH /api/bots/bot-1", "POST /api/bots", "PATCH /api/bots/bot-2",
-      "POST /api/bots/bot-1/skill-template", "PATCH /api/bots/bot-1", "tool create_channel",
+      "POST /api/bots/bot-1/skill-template", "tool create_channel",
     ]);
     expect(state.bots.find((bot) => bot.name === "Priya")).toMatchObject({ section: "Launch Room", computer: "browser",
       browserProfile: "guest", toolScope: { deny: ["mcp:mail:*"] } });
     expect(approvalModeFor(state.bots.find((bot) => bot.name === "Priya")!)).toBe("full");
-    expect(state.bots.find((bot) => bot.name === "Room Lead")).toMatchObject({ chiefOfStaff: true, managedSections: [], soul: "Lead the rehearsal.", cwd: "/work/room" });
+    expect(state.bots.find((bot) => bot.name === "Room Lead")).toMatchObject({ soul: "Lead the rehearsal.", cwd: "/work/room" });
+    expect(state.bots.some((bot) => bot.chiefOfStaff)).toBe(false);
 
     writes.length = 0;
     const second = await reconcile(client, file(), options());
@@ -355,6 +356,16 @@ describe("team apply with groups", () => {
     expect(state.bots.map((bot) => state.botUnit[bot.id])).toEqual([group.id, group.id]);
     expect(group.coordinatorId).toBe(state.bots.find((bot) => bot.name === "Room Lead")!.id);
     expect(await reconcile(client, briefed, options())).toMatchObject({ lines: [], writes: 0 });
+  });
+
+  it("says which chief and manages of a file no longer take effect, instead of dropping them quietly", async () => {
+    const { client } = workspace({ structure: false });
+    const said: Array<{ warning?: string }> = [];
+    await reconcile(client, file({ bots: [{ ...lead, manages: ["Launch Room"] }, priya] }), options({ progress: (event) => said.push(event as { warning?: string }) }));
+    expect(said.map((event) => event.warning).filter((warning) => warning?.includes("Room Lead"))).toEqual([
+      'bot "Room Lead": chief not applied, since a team is led by its group\'s coordinator and no group is made for it',
+      'bot "Room Lead": manages not applied; a group above those teams, with a coordinator, covers them',
+    ]);
   });
 
   it("applies as departments, saying so, for who may not make groups", async () => {
