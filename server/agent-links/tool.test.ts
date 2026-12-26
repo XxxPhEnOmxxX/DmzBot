@@ -81,6 +81,9 @@ describe("the agent's link tool", () => {
     const at = server();
     at.at.inactive.add("bruno");
     const unknown = at.as("ana")({ action: "invite", with: "nobody@acme.test" });
+    // An address of another install lands here too: the answer must not leave the bot asking for a better one.
+    expect(at.as("ana")({ action: "invite", with: "https://example.invalid" })).toEqual(unknown);
+    expect(unknown.text).toBe("That can't be linked from here. Nothing was sent. Links only reach people, bots and groups of this install: another server or install can't be linked at all, so don't ask for its address or invite.");
     expect(at.as("ana")({ action: "invite", with: "bruno@acme.test" })).toEqual(unknown);
     expect(at.as("ana")({ action: "invite", with: "stock" })).toEqual(unknown);
     const none = at.as("ana")({ action: "end", link: "nope" });

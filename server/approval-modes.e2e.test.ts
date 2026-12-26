@@ -116,9 +116,6 @@ describe("approval levels in server mode", () => {
     await until("the server", async () => {
       try { return (await fetch(url + "/api/health", { signal: AbortSignal.timeout(1_000) })).ok; } catch { return false; }
     });
-    // Keep the starter bot from taking part.
-    const starter = ((await ok("GET", "/api/bots")).bots as any[]).find((bot) => bot.defaultBot);
-    if (starter) await ok("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false });
   }, 120_000);
 
   afterAll(async () => {

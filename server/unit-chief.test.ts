@@ -60,7 +60,7 @@ describe("what a Chief's tool may act on, for a coordinator", () => {
   });
 
   it("keeps a Chief's own rule, added to its branch", () => {
-    const chief = { ...sales, chiefOfStaff: true };
+    const chief = { ...sales, defaultBot: {} };
     expect(manages(chief, ops, always)).toBe(true);
     expect(manages(chief, clerk, never)).toBe(true);
     expect(manages(chief, ops, never)).toBe(false);

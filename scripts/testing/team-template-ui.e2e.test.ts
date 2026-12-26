@@ -20,7 +20,7 @@ describe("additive template imports in the real renderer", () => {
   let child: ChildProcess | undefined;
   afterAll(async () => { await waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }); });
 
-  (enabled ? it : it.skip)("adds library and file templates as sections without losing existing chats", async () => {
+  (enabled ? it : it.skip)("adds library and file templates as groups without losing existing chats", async () => {
     let stdout = "";
     let stderr = "";
     let info: { ui: string; url: string; botId: string; logPath: string };
@@ -41,9 +41,12 @@ describe("additive template imports in the real renderer", () => {
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
     const api = (path: string, method = "GET", body?: unknown) => ownerRequest(info, path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const control = (...args: string[]) => runControlDmz([...args, "--url", info.url], { env: asOwner(info).env });
-    await api(`/api/bots/${info!.botId}`, "PATCH", { section: "Existing work", chiefOfStaff: true });
-    // A section is an admin's to set, which a script token never is: the owner's session makes this one, as the screen does.
-    await api("/api/bots", "POST", { name: "Personal helper", section: "Personal" });
+    const units = async () => (await api("/api/org")).units as Array<{ id: string; name: string }>;
+    const { unit: existing } = await api("/api/org/units", "POST", { name: "Existing work" });
+    const { person } = await api("/api/identity/me");
+    await api(`/api/org/units/${existing.id}/people/${person.id}`, "PUT", { role: "responsible" });
+    await api(`/api/bots/${info!.botId}/unit`, "PUT", { unitId: existing.id });
+    await api("/api/bots", "POST", { name: "Personal helper" });
     await control("send", "--bot", info!.botId, "--text", "Keep this original conversation after importing templates.");
     expect(await control("wait", "--bot", info!.botId, "--timeout", "30")).toMatchObject({ status: "settled" });
     const original = await api("/api/bots");
@@ -68,7 +71,6 @@ describe("additive template imports in the real renderer", () => {
       };
       return true;
     })()`);
-    const added: string[] = [];
     for (const source of ["library", "folder"]) {
       await click("New or share");
       if (source === "library") {
@@ -87,21 +89,21 @@ describe("additive template imports in the real renderer", () => {
         // The page behind the dialog has an "Add" of its own: the dialog's button is the one asked for.
         expect(await evaluate("(() => { const add = document.querySelector('[role=dialog] [data-import-add]'); add?.click(); return Boolean(add); })()")).toBe(true);
       }
-      const section = source === "library" ? "Sales crew" : "Sales crew 2";
-      await expect.poll(snapshot, { timeout: 10_000 }).toContain(`button "${section}"`);
+      // The import makes a group of its own, numbered when the name is taken; nothing about an existing bot changes.
+      const name = source === "library" ? "Sales crew" : "Sales crew 2";
+      await expect.poll(async () => (await units()).map((unit) => unit.name), { timeout: 10_000 }).toContain(name);
+      const made = (await units()).find((unit) => unit.name === name)!;
       const current = await api("/api/bots");
-      expect(current.bots.filter((bot: { section?: string }) => bot.section === section)).toHaveLength(2);
-      // A Chief in charge of every department is given each new one too; nothing else about an existing bot changes.
-      added.push(section);
+      const members = current.bots.filter((bot: { unitId?: string }) => bot.unitId === made.id);
+      expect(members).toHaveLength(2);
+      for (const member of members) await expect.poll(snapshot, { timeout: 10_000 }).toContain(`button "Actions for ${member.name}"`);
       for (const bot of original.bots) {
-        const expected = bot.chiefOfStaff && bot.managedSections ? { ...bot, managedSections: [...bot.managedSections, ...added] } : bot;
-        expect(withoutReadState(current.bots.find((value: { id: string }) => value.id === bot.id))).toEqual(withoutReadState(expected));
+        expect(withoutReadState(current.bots.find((value: { id: string }) => value.id === bot.id))).toEqual(withoutReadState(bot));
       }
       expect(withoutReadState(await control("messages", "--bot", info!.botId, "--limit", "10"))).toEqual(withoutReadState(transcript));
-      expect(await snapshot()).toContain('button "Existing work"');
-      expect(await snapshot()).toContain('button "Personal"');
+      expect((await units()).map((unit) => unit.name)).toContain("Existing work");
     }
-    const evidence = join(ROOT, ".dmz-scratch", "verify-evidence", "template-import-sections.png");
+    const evidence = join(ROOT, ".dmz-scratch", "verify-evidence", "template-import-groups.png");
     await ui("screenshot", "--out", evidence);
     process.stdout.write(`${JSON.stringify({ fixture: info!, screenshot: evidence, libraryAndFolderImports: true, originalConversationUnchanged: true })}\n`);
   }, launchTimeout + 120_000);
