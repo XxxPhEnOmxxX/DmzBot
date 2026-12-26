@@ -1,14 +1,13 @@
-# Sharing a bot or a department
+# Sharing a bot or a group
 
-A bot or a whole department can be shared as a **template**: a small folder anyone can add to their own DmzBot.
+A bot or a group's bots can be shared as a **template**: a small folder anyone can add to their own DmzBot.
 
 - **A bot.** Ask it in chat ("publish yourself to GitHub", "export yourself"), or use **Share → Share as template**.
   The app sends the bot "Create a public template of yourself that I can share with somebody else"; the bot makes the
   folder, takes personal details out of it, and shows one card with **Save folder…** and **Details**.
-- **A department.** The department's **…** → **Share** shows its card at once, with **Add to <team>'s templates**
-  on a team and **Save folder…**. A Chief can also be asked in chat to share its department.
 - **A group.** On the Groups page, who manages the group uses **Save group as template**: the group's own bots (not
-  those of the groups below), its context, shown on the card before it is published, and its coordinator as the lead.
+  those of the groups below), its context, shown on the card before it is published, and its coordinator as the lead. The card has **Save folder…**,
+  and on a Team Cloud **Add to {team}'s templates**.
   Never its people. A group's coordinator can also be asked in chat to share its group.
 - **Adding one.** **+** → **Import…**: paste a GitHub link or choose a folder, look at what it brings, then **Add**.
   A bot can also add one when you paste the link or folder path in your own message ("import <link>"). A link to a
@@ -18,7 +17,7 @@ A bot or a whole department can be shared as a **template**: a small folder anyo
 
 ```
 <name>/
-  bot.md or team.md          the bots, their instructions, group chats, the Chief, routines and apps by name
+  bot.md or team.md          the bots, their instructions, group chats, the lead, routines and apps by name
   skills/<name>/SKILL.md     every switched-on skill, as standard Agent Skills
   skills/<name>/<path>       the scripts and other text files beside a skill, named in bot.md's skillFiles
   avatars/<key>.webp         pictures, at most 64 KB each
@@ -52,7 +51,7 @@ before.
 
 ### Your own GitHub repository
 
-**Your GitHub repo…** (in the card's **…**, and beside **Save folder…** in a department's Share) publishes to a
+**Your GitHub repo…** (in the card's **…**) publishes to a
 repository the GitHub connection in Apps can write to: `owner/repo`, an optional folder, and the template goes in
 `<folder>/<slug>/` as one commit on a new branch `dmzbot-<slug>-<6 hex>` with a pull request, or straight on the default
 branch with **Commit directly to the default branch**. Files already in that folder under other names stay. Without a
@@ -70,10 +69,10 @@ checked against a fake in tests, not yet against the live service.
 
 ## A team's own templates
 
-On a Team Cloud, its owner and admins get **Add to {team}'s templates** (the card's **…**, and a department's Share).
+On a Team Cloud, its owner and admins get **Add to {team}'s templates** (the card's **…**).
 It saves the template folder as it is now in the team's files, `team-files/templates/<slug>/` under the server's data
 folder; adding one with the same slug again replaces it and keeps the one it replaced as `<slug>.previous/`. **Import…**
-then lists **From {team}'s templates**, each with its name, whether it is a bot or a department, who added it and when;
+then lists **From {team}'s templates**, each with its name, whether it is one bot or several, who added it and when;
 opening one previews it like any other, and **Add** adds it. The trash button removes one from the list, and its folder
 stays as `<slug>.previous/`. Templates, like packages and backups, are an admin's on a Team Cloud: members don't see the
 list and the routes refuse them. Who added each and when is kept in `share/team-library.json`, outside the team's files;
