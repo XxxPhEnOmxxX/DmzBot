@@ -40,4 +40,4 @@ L1 a L10b, L12a, L12b e os e2e das três histórias. O que cada fatia faz está 
 
 - Sem suíte inteira por fatia (regra vigente desde 24/12).
 - Na história (c) a ligação vem antes de o mandato nomear o agente, na ordem inversa da spec.
-- A história (c) da spec também diz “nas duas linhas de Automações”; o agente de Estoque, que só atende, não tem linha lá. O responsável dele acompanha na ligação, como na Q912, mas a spec não foi emendada neste ponto.
+- A história (c) da spec dizia “nas duas linhas de Automações”; emendada pela Q914 (2026-12-26): o agente de Estoque, que só atende, não tem linha, e o responsável dele acompanha na ligação.

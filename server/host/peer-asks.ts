@@ -2,7 +2,7 @@
 // the door of reach (agent-links/reach.ts) to the mandate (mandate.ts) and to the hand-offs that were refused.
 import type { AskedPeer } from "./mandate.ts";
 import type { MandateAnswer, TurnRef } from "../../shared/mandate.ts";
-import { namesTeammate, type RosterMember } from "../peer-roster.ts";
+import { canReach, namesTeammate, type RosterMember } from "../peer-roster.ts";
 
 export interface PeerAsksDeps {
   mandates(): {
@@ -39,6 +39,12 @@ export function createPeerAsks(deps: PeerAsksDeps) {
     mayAsk(botId: string, threadId: string, to: AskedPeer): boolean {
       const turn = turnOf(botId, threadId);
       return turn !== null && deps.mandates().askPeer(turn, to).kind === "allow";
+    },
+    /** A bot `from` is never told about, that only a link of its would reach: the roster names none of those, and a
+     * refused request for it is still the automation's to record. Null when the link and the mandate already let it by. */
+    onlyByLink(threadId: string, from: RosterMember, raw: string): RosterMember | null {
+      return deps.bots().find((bot) => bot.id !== from.id && namesTeammate(bot, raw) && !canReach(from, bot)
+        && deps.reach().linkTo(from, bot, threadId) !== null && !deps.reach().byLink(from, bot, threadId)) ?? null;
     },
     /** A hand-off to `target` was refused. */
     refused(threadId: string, from: RosterMember, target: RosterMember): void {

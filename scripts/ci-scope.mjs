@@ -622,7 +622,7 @@ export function vitestMatrix(oses, { lane = "main", skip = [] } = {}) {
  * delta-context.e2e, direct-coordination.e2e and context-compaction.e2e. */
 export const PR_DEFERRED_E2E = {
   "server/parallel-threads.e2e.test.ts": ["server/auto-vm-claims.ts", "server/host/browser-seats.ts"],
-  "server/room-coordination.e2e.test.ts": ["server/runtime/", "server/coordinator.ts", "server/team-coordination-rules.ts"],
+  "server/room-coordination.e2e.test.ts": ["server/runtime/", "server/coordinator.ts"],
   "server/incidents.e2e.test.ts": ["server/routine-recovery.ts"],
   "server/surface-pins.e2e.test.ts": ["server/surface.ts"],
 };

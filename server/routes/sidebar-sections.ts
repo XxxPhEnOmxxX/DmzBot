@@ -1,10 +1,8 @@
 import { z } from "zod";
 
-import { DEPARTMENT_REACHES, type DepartmentCoordination, type DepartmentMetaSnapshot, type DepartmentReach } from "../../shared/departments.ts";
 import type { WireBot } from "../../shared/wire.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import { readDepartmentCoordination, readDepartmentMeta, writeDepartmentCoordination } from "../section-context.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { USER_ERROR, userError, type UserErrorKey } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -13,13 +11,6 @@ const STORE_REFUSALS: readonly UserErrorKey[] = ["serverError.department.notFoun
   "serverError.department.duplicate", "serverError.department.renameBusy", "serverError.department.emptyFirst", "serverError.department.deleteBusy", "serverError.department.generalChief"];
 
 const ORDER_INVALID = "sections must be a non-empty array of distinct department names";
-
-const coordinationBodySchema = z.object({
-  reach: z.enum(DEPARTMENT_REACHES as [DepartmentReach, ...DepartmentReach[]]).optional(),
-  enabled: z.boolean(),
-  mode: z.enum(["all", "chiefs"]).optional(),
-  links: z.array(z.tuple([z.string().min(1), z.string().min(1)])).optional(),
-}).strict();
 
 export function storeRefusal(error: string): { error: string; errorKey?: UserErrorKey } {
   const key = STORE_REFUSALS.find((candidate) => USER_ERROR[candidate] === error);
@@ -33,8 +24,6 @@ export interface SidebarSectionRouteDeps {
   wireBot(bot: BotRecord): WireBot;
   /** The same filter the live department list (the `sections` frame) applies to this caller. */
   visibleFor(auth: RequestAuth): Pick<VisibleSet, "sections" | "everything" | "member">;
-  /** Broadcasts updated department coordination metadata to live sessions. */
-  broadcastDepartmentMeta?(): void;
   /** Whether this session may change the department: the owner or an admin
    * (department-access.ts). The route is client-scoped, so this is its gate. */
   mayManage(auth: RequestAuth, section: string): boolean;
@@ -42,16 +31,7 @@ export interface SidebarSectionRouteDeps {
   mayEditBot(auth: RequestAuth, botId: string): boolean;
   /** Keeps existing default groups synced after department changes; one is made only when somebody opens it. */
   syncDefaultGroups?(): void;
-  /** Optional hook notified when inter-department coordination policy changes. */
-  coordinationChanged?(coordination: DepartmentCoordination): void;
 }
-
-const departmentMetaFor = (deps: SidebarSectionRouteDeps, auth: RequestAuth): DepartmentMetaSnapshot => {
-  const visible = deps.visibleFor(auth);
-  return visible.everything || !visible.member
-    ? readDepartmentMeta()
-    : readDepartmentMeta(visible.sections(deps.store.sections));
-};
 
 export function createSidebarSectionRoutes(deps: SidebarSectionRouteDeps): RouteHandler {
   const { store, assertTeamComputerChangeIdle, wireBot } = deps;
@@ -66,18 +46,6 @@ export function createSidebarSectionRoutes(deps: SidebarSectionRouteDeps): Route
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     if (path === "/api/sidebar-sections" && method === "GET") {
       return json(res, 200, { sections: store.sections });
-    }
-    if (path === "/api/sidebar-sections/meta" && method === "GET") {
-      return json(res, 200, departmentMetaFor(deps, auth));
-    }
-    if (path === "/api/sidebar-sections/coordination" && method === "PUT") {
-      const parsed = coordinationBodySchema.safeParse(await readBody(req));
-      if (!parsed.success) return json(res, 400, { error: "coordination must specify enabled, optional mode, and optional links" });
-      const coordination = writeDepartmentCoordination({ reach: readDepartmentCoordination().reach, ...parsed.data });
-      deps.coordinationChanged?.(coordination);
-      deps.broadcastDepartmentMeta?.();
-      deps.syncDefaultGroups?.();
-      return json(res, 200, { coordination, departmentMeta: readDepartmentMeta() });
     }
     // The department order is one list every client shows (the desktop sidebar, a phone). A reorder names only the
     // departments it moves; the rest keep their places. `first` is a device offering the order it showed before the
@@ -105,7 +73,6 @@ export function createSidebarSectionRoutes(deps: SidebarSectionRouteDeps): Route
       }
       const error = nextName === null ? store.deleteSection(section) : store.renameSection(section, nextName);
       if (error) return json(res, error === "No such department" ? 404 : 409, storeRefusal(error));
-      deps.broadcastDepartmentMeta?.();
       if (nextName) deps.syncDefaultGroups?.();
       return json(res, 200, { sections: store.sections });
     }

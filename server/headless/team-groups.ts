@@ -36,7 +36,7 @@ export async function readGroups(client: HeadlessClient): Promise<Groups> {
 }
 
 /** The group a team name means: the top one of that name, else the only one anywhere. */
-export function groupNamed(groups: Groups, name: string): Group | undefined {
+export function groupNamed(groups: Pick<Groups, "units">, name: string): Group | undefined {
   const named = groups.units.filter((unit) => key(unit.name) === key(name));
   const top = named.find((unit) => unit.parentId === null);
   if (top || named.length < 2) return top ?? named[0];

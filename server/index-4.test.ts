@@ -839,7 +839,7 @@ describe("harness HTTP API", () => {
       // Patched before the section gains the team computer, which otherwise locks computer changes for its bots.
       expect((await isolatedApi("PATCH", `/api/bots/${leadId}`, { computer: "off" })).status).toBe(200);
       expect((await isolatedApi("POST", "/api/team-computers", { requestId, name: "Goal park desktop", acknowledgeCost: true })).status).toBe(201);
-      expect((await isolatedApi("PATCH", `/api/team-computers/${requestId}`, { section: "", acknowledgeSharedAccess: true })).status).toBe(200);
+      expect((await isolatedApi("PATCH", `/api/team-computers/${requestId}`, { general: true, acknowledgeSharedAccess: true })).status).toBe(200);
       expect((await isolatedApi("POST", `/api/bots/${holderBotId}/messages`, { text: "hold the desktop forever" })).status).toBe(202);
       await expect.poll(promptsOnGoalBox, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
       const worker = (await isolatedApi("POST", "/api/bots", {

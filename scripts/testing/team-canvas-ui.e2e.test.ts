@@ -141,7 +141,7 @@ type BotRecord = {
     const dana: BotRecord = (await api("POST", "/api/bots", { name: "Dana", title: "Find supporting evidence", section: "Research",
       modelSelection: { instanceId: "qwen", model: "qwen3-coder-plus" } })).bot;
     await api("POST", "/api/sidebar-sections", { name: "Delivery" });
-    await api("PUT", "/api/section-context?section=", { text: "Keep the original General brief." });
+    await api("PUT", "/api/general-context", { text: "Keep the original General brief." });
     await control("send", "--bot", ben.id, "--text", "Remember this conversation when the team changes.");
     expect(await control("wait", "--bot", ben.id, "--timeout", "30")).toMatchObject({ status: "settled" });
     const transcript = await messages(ben.id);
@@ -346,7 +346,7 @@ type BotRecord = {
       .toEqual(layout);
     expect((await savedBot(ben.id)).section).toBe("Delivery");
     expect(await messages(ben.id)).toEqual(transcript);
-    expect((await api("GET", "/api/section-context?section=")).text).toBe("Keep the original General brief.");
+    expect((await api("GET", "/api/general-context")).text).toBe("Keep the original General brief.");
     await click("Fit departments to view");
     const screenshots: string[] = [];
     for (const skin of ["midnight", "daylight"]) {

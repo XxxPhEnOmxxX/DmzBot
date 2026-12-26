@@ -50,10 +50,8 @@ export function teamWideBots(store: Store): BotRecord[] {
   });
 }
 
-function narrowedEarlier(store: Store, group: GroupRecord): boolean {
-  if (group.audienceFloor !== undefined && group.audienceFloor !== "everyone") return true;
-  const bots = group.memberIds.map((id) => store.bot(id)).filter((bot): bot is BotRecord => Boolean(bot));
-  return Boolean(group.crossDepartment) && bots.length > 0 && !bots.some((bot) => audienceOf(bot) === "everyone");
+function narrowedEarlier(group: GroupRecord): boolean {
+  return group.audienceFloor !== undefined && group.audienceFloor !== "everyone";
 }
 
 /** Ensures the Organization's all-team default group ("Everyone") exists and stays everyone's: it seats only bots everyone
@@ -67,7 +65,7 @@ export function ensureTeamDefaultGroup(
   const memberIds = seated.map((bot) => bot.id);
   let existing = deps.store.groups.find((g) => !g.dm && g.defaultKind === "team");
 
-  if (existing && narrowedEarlier(deps.store, existing)) {
+  if (existing && narrowedEarlier(existing)) {
     const retired = deps.store.patchGroup(existing.id, { defaultKind: undefined, name: uniqueRoomName(deps.store, `${existing.name} (earlier)`) });
     if (retired) deps.afterChange?.(retired, false);
     existing = undefined;
@@ -80,12 +78,11 @@ export function ensureTeamDefaultGroup(
     });
     const desired = [...new Set([...memberIds, ...kept])];
     const current = existing;
-    const unchanged = desired.length === current.memberIds.length && desired.every((id, idx) => current.memberIds[idx] === id)
-      && !current.crossDepartment;
+    const unchanged = desired.length === current.memberIds.length && desired.every((id, idx) => current.memberIds[idx] === id);
     if (!unchanged) {
       const responder = current.defaultResponder.kind === "member" && !desired.includes(current.defaultResponder.botId)
         ? defaultResponderFor(desired.map((id) => deps.store.bot(id)).filter((bot): bot is BotRecord => Boolean(bot))) : current.defaultResponder;
-      const updated = deps.store.patchGroup(current.id, { memberIds: desired, crossDepartment: false, defaultResponder: responder });
+      const updated = deps.store.patchGroup(current.id, { memberIds: desired, defaultResponder: responder });
       if (updated) {
         deps.afterChange?.(updated, false);
         return { group: updated, created: false };
