@@ -20,8 +20,8 @@ describe("createBotFields", () => {
       .toMatchObject({ role: "Lead", soul: "Fix bugs." });
   });
 
-  it("refuses a bot outside the Chief's department, an archived bot and an unknown id", () => {
-    const bots = [chief, bot("other", "Sales"), bot("gone", "Work", { hidden: true })];
+  it("refuses a bot of another audience, an archived bot and an unknown id", () => {
+    const bots = [chief, bot("other", "Sales", { visibility: { people: ["ada@example.com"] } } as never), bot("gone", "Work", { hidden: true })];
     for (const copyFromBotId of ["other", "gone", "missing", 7]) {
       expect(createBotFields({ name: "New", copyFromBotId }, chief, bots)).toMatchObject({ status: 404 });
     }

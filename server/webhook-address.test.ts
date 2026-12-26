@@ -18,7 +18,6 @@ describe("who gets a webhook automation's address", () => {
   it("never a teammate, a manager that cannot reach the bot, or one whose audience differs on a shared workspace", () => {
     const only = "Only Courier, which owns this automation, or a bot that manages it gets its address.";
     expect(addressRefusal(ask({ id: "peer", unitId: "u2" }))).toBe(only);
-    expect(addressRefusal(ask({ id: "dmz", defaultBot: {}, section: "Sales" }))).toBe(only);
     expect(addressRefusal(ask({ id: "dmz", defaultBot: {}, section: "Ops", visibility: { people: ["ada@example.com"] } }))).toBe(only);
   });
 
