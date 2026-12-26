@@ -51,7 +51,7 @@ function Shared({ card, action }: { card: TemplateCard; action?: PublishAction }
 
 /** A department saved as a template: into a folder first. Publishing to the community makes it public, so it is a second
  * step that shows what it does before it is done. */
-function DepartmentTemplate({ card }: { card: TemplateCard }) {
+function UnitTemplate({ card }: { card: TemplateCard }) {
   const actions = useTemplateActions(card);
   const repoOffered = useRepoPublishOffered();
   const [repo, setRepo] = useState(false);
@@ -107,7 +107,7 @@ export function ShareTemplateDialog({ target, onClose }: { target: ShareTemplate
       labelledBy={titleId} onClose={onClose}
       footer={<button type="button" className="ui-button ui-button-md" onClick={onClose}>{t("common.close")}</button>}>
       <div data-share-department={department ?? undefined} data-publish-bot={botId ?? undefined}>
-        {card ? department !== null ? <DepartmentTemplate card={card} /> : <Shared card={card} action={"action" in target ? target.action : undefined} />
+        {card ? department !== null ? <UnitTemplate card={card} /> : <Shared card={card} action={"action" in target ? target.action : undefined} />
           : error ? <div role="alert" className="text-[13px] text-danger">
             <p dir="auto">{error}</p>
             <button type="button" className="ui-button ui-button-md mt-2" onClick={() => setAttempt((value) => value + 1)}>{t("common.tryAgain")}</button>

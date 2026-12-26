@@ -67,7 +67,7 @@ function makeDerived(): ReturnType<typeof import("./useBotSettingsDerived").useB
   } as ReturnType<typeof import("./useBotSettingsDerived").useBotSettingsDerived>;
 }
 
-function renderMarker(bot: Bot, kind: "chief" | "owner") {
+function renderMarker(bot: Bot, kind: "lead" | "owner") {
   return renderToStaticMarkup(
     createElement(StoreProvider, null, createElement(ProposalStatus, { bot, kind })),
   );
@@ -85,23 +85,23 @@ describe("ProposalStatus", () => {
 
   it("shows both markers when a coordinator leads the bot", () => {
     fixture.bots = [covered, lead];
-    expect(renderMarker(covered, "chief")).toContain(CHIEF_COPY);
+    expect(renderMarker(covered, "lead")).toContain(CHIEF_COPY);
     expect(renderMarker(covered, "owner")).toContain(OWNER_COPY);
   });
 
   it("hides both markers when nobody leads the bot, whoever else is there", () => {
     fixture.bots = [makeBot(), makeBot({ id: "other" })];
-    expect(renderMarker(makeBot(), "chief")).toBe("");
+    expect(renderMarker(makeBot(), "lead")).toBe("");
     expect(renderMarker(makeBot(), "owner")).toBe("");
   });
 
   it("hides markers when the bot is its own only coordinator, or the coordinator is archived or not shown here", () => {
     fixture.bots = [makeBot({ leadIds: ["bot-1"] })];
-    expect(renderMarker(makeBot({ leadIds: ["bot-1"] }), "chief")).toBe("");
+    expect(renderMarker(makeBot({ leadIds: ["bot-1"] }), "lead")).toBe("");
     fixture.bots = [covered, makeBot({ id: "lead", hidden: true })];
-    expect(renderMarker(covered, "chief")).toBe("");
+    expect(renderMarker(covered, "lead")).toBe("");
     fixture.bots = [covered];
-    expect(renderMarker(covered, "chief")).toBe("");
+    expect(renderMarker(covered, "lead")).toBe("");
   });
 
   it("hides markers in the new-bot draft editor", () => {
@@ -109,7 +109,7 @@ describe("ProposalStatus", () => {
     const markup = renderToStaticMarkup(createElement(
       BotEditorContext.Provider,
       { value: { request: api, draft: true } },
-      createElement(ProposalStatus, { bot: covered, kind: "chief" }),
+      createElement(ProposalStatus, { bot: covered, kind: "lead" }),
     ));
     expect(markup).toBe("");
   });

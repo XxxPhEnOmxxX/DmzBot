@@ -19,7 +19,7 @@ export interface TeamMapSnapshot {
 export interface TeamMapSection<T extends TeamMapBot = TeamMapBot> {
   key: string;
   name: string;
-  chiefs: T[];
+  leads: T[];
   members: T[];
 }
 

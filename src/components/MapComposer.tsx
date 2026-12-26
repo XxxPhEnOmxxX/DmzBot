@@ -16,7 +16,7 @@ import { useMenuMotion } from "./MenuMotion";
 import { randomUuid } from "@/lib/random-uuid";
 
 /** Message bots from the Team map: tag bots, a team or @everyone; each bot it goes to gets it as a normal message in its own
- * chat. @everyone goes to the Chief, which passes it on (mapDelivery). */
+ * chat. @everyone goes to the lead, which passes it on (mapDelivery). */
 export function MapComposer({ bots, teams, onTagged, onSent }: {
   bots: Bot[];
   teams: Array<{ key: string; name: string; count: number; botIds: string[] }>;
@@ -34,7 +34,7 @@ export function MapComposer({ bots, teams, onTagged, onSent }: {
   const [caret, setCaret] = useState(0);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
   const [highlight, setHighlight] = useState(0);
-  const [sent, setSent] = useState<{ botIds: string[]; expanded: boolean; chiefId?: string } | null>(null);
+  const [sent, setSent] = useState<{ botIds: string[]; expanded: boolean; leadId?: string } | null>(null);
 
   const visible = useMemo(() => bots.filter((bot) => !bot.hidden), [bots]);
   const targets = useMemo(() => mapMessageTargets(text, visible, teams), [text, visible, teams]);
@@ -83,7 +83,7 @@ export function MapComposer({ bots, teams, onTagged, onSent }: {
     setCaret(0);
     setDismissedAt(null);
     // A stop must reach every bot: when the server can't say, the line goes to every bot as it always did.
-    const stop = preview.chief
+    const stop = preview.lead
       ? await api<{ stop?: unknown }>("/api/stop-line", { method: "POST", body: JSON.stringify({ text: typed.words }) }).then((answer) => answer.stop === true, () => null)
       : false;
     const delivery = stop === null ? { botIds: typed.botIds } : mapDelivery(typed, visible, stop, viewer);
@@ -93,21 +93,21 @@ export function MapComposer({ bots, teams, onTagged, onSent }: {
     const botIds = taken.flat();
     if (!botIds.length) return setText((current) => current || message);
     onSent(botIds);
-    setSent({ botIds, expanded: false, ...(delivery.chief && botIds.includes(delivery.chief.id) ? { chiefId: delivery.chief.id } : {}) });
+    setSent({ botIds, expanded: false, ...(delivery.lead && botIds.includes(delivery.lead.id) ? { leadId: delivery.lead.id } : {}) });
   };
 
-  const chief = sent?.chiefId ? visible.find((bot) => bot.id === sent.chiefId) : undefined;
-  const names = (sent?.botIds ?? []).filter((id) => id !== chief?.id).flatMap((id) => visible.find((bot) => bot.id === id) ?? []);
+  const lead = sent?.leadId ? visible.find((bot) => bot.id === sent.leadId) : undefined;
+  const names = (sent?.botIds ?? []).filter((id) => id !== lead?.id).flatMap((id) => visible.find((bot) => bot.id === id) ?? []);
   const summary = sentToSummary(names.map((bot) => bot.name));
   const shownNames = sent?.expanded ? names : names.slice(0, summary.names.length);
   const hint = text.trim() && !targets.botIds.length ? t("mapComposer.tagHint")
-    : preview.chief ? t("mapComposer.willSendViaChief", { name: preview.chief.name }) : null;
+    : preview.lead ? t("mapComposer.willSendViaChief", { name: preview.lead.name }) : null;
 
   return <>
     <div className="pointer-events-none absolute inset-x-0 bottom-5 z-30 flex justify-center px-4">
       <div className="pointer-events-auto w-full max-w-[620px]">
-        {sent && (chief || names.length > 0) && <p role="status" className="mb-2 flex flex-wrap items-center gap-x-1 gap-y-0.5 rounded-xl bg-panel/95 px-3 py-1.5 text-[12px] text-ink-secondary shadow-sm ring-1 ring-hairline/50">
-          {chief && <span>{t("mapComposer.sentViaChief", { name: chief.name })}{names.length > 0 ? " ·" : ""}</span>}
+        {sent && (lead || names.length > 0) && <p role="status" className="mb-2 flex flex-wrap items-center gap-x-1 gap-y-0.5 rounded-xl bg-panel/95 px-3 py-1.5 text-[12px] text-ink-secondary shadow-sm ring-1 ring-hairline/50">
+          {lead && <span>{t("mapComposer.sentViaChief", { name: lead.name })}{names.length > 0 ? " ·" : ""}</span>}
           {names.length > 0 && <span>{t("mapComposer.sentTo")}</span>}
           {shownNames.map((bot, index) => <span key={bot.id}>
             <button className="font-medium text-ink underline-offset-2 hover:underline" onClick={() => openBot(dispatch, bot, showThreads)}>{bot.name}</button>

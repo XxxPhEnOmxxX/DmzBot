@@ -42,7 +42,7 @@ export function BotDropLine({ place }: { place: BotDropPlace | null | undefined 
 
 /** Dragging bots between the rows outside any folder and each folder's, onto a bot to start a folder,
  * Alt+Up/Down, and the name field a new or renamed folder shows in its heading. With `withinList` a drop may only
- * reorder the bot inside the list it already belongs to: the icons-only rail draws no department heading, so it shows
+ * reorder the bot inside the list it already belongs to: the icons-only rail draws no folder heading, so it shows
  * neither the folder a bot would join nor the field that names a new one. */
 export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onError, onCancelled }: {
   dispatch: Dispatch<Action>;
@@ -171,13 +171,13 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
     startRename: (section: string) => setNaming({ kind: "rename", section }),
     /** `main` and `sectioned` in their saved order; `floats` says which bots the sidebar draws first in their list. A drop
      * or Alt+Up/Down moves a bot among the rows as drawn, and is saved into the saved order (savedPlacement). */
-    arrange({ enabled, withinList = false, main, sectioned, departments, bots, taken, floats }: {
-      enabled: boolean; withinList?: boolean; main: Bot[]; sectioned: Bot[]; departments: string[]; bots: Bot[]; taken: string[]; floats?: (bot: Bot) => boolean;
+    arrange({ enabled, withinList = false, main, sectioned, folders, bots, taken, floats }: {
+      enabled: boolean; withinList?: boolean; main: Bot[]; sectioned: Bot[]; folders: string[]; bots: Bot[]; taken: string[]; floats?: (bot: Bot) => boolean;
     }) {
       // Without bots.manage there is something to drag only once the person has folders of their own.
       const movable = enabled && (mayMove || myFolders().length > 0);
       const lists = new Map<string, string[]>([["", main.map((bot) => bot.id)]]);
-      for (const name of departments) if (name !== NEW_FOLDER) lists.set(name, sectioned.filter((bot) => bot.section === name).map((bot) => bot.id));
+      for (const name of folders) if (name !== NEW_FOLDER) lists.set(name, sectioned.filter((bot) => bot.section === name).map((bot) => bot.id));
       const floating = new Set(floats ? [...main, ...sectioned].filter(floats).map((bot) => bot.id) : []);
       const drawn = new Map([...lists].map(([name, ids]) => [name, drawnOrder(ids, floating)]));
       latest.current = { enabled: movable, lists, shown: drawn, floating, bots, taken, withinList };
@@ -187,7 +187,7 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
       const shown = active ? drop : null;
       const mainIds = drawn.get("")!.filter((id) => id !== active);
       const listFor = (sectionId: string) => (sectionId === BOTS_SECTION_ID ? "" : userSectionName(sectionId));
-      // Between rows, or under the last one, the nearest row places the bot; a department's heading takes it in.
+      // Between rows, or under the last one, the nearest row places the bot; a folder's heading takes it in.
       const zoneDrop = (event: DragEvent<HTMLElement>, list: string): BotDrop => {
         const ids = lists.get(list)!;
         const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-sidebar-bot-row]")]

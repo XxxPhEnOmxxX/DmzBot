@@ -118,7 +118,7 @@ export const InboxPanel = memo(function InboxPanel() {
     return myWorkAll.filter((item) =>
       item.title.toLowerCase().includes(needle)
       || item.ownerLabel.toLowerCase().includes(needle)
-      || (item.department?.toLowerCase().includes(needle) ?? false)
+      || (item.folder?.toLowerCase().includes(needle) ?? false)
       || (item.preview?.toLowerCase().includes(needle) ?? false),
     );
   }, [myWorkAll, query]);

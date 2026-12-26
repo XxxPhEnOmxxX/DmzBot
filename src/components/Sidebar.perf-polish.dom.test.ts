@@ -163,7 +163,7 @@ describe("sidebar rendering and timer polish", () => {
         enabled: true,
         main,
         sectioned,
-        departments,
+        folders: departments,
         bots: fleet,
         taken: departments,
       });
