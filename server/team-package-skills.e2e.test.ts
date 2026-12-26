@@ -86,7 +86,6 @@ it("a bot template carries its skills, which arrive disabled; originals stay; a 
     expect(readFileSync(fixture.fixtureDumpPath, "utf8")).not.toContain("SKILL_FIXTURE_MARKER");
     const after = await request("/api/bots", {}, fixture.auth!, url);
     // An import makes no department, so nothing of the bots already there changes.
-    expect(before.bots.filter((bot: { chiefOfStaff?: boolean }) => bot.chiefOfStaff)).toHaveLength(1);
     for (const bot of before.bots) expect(after.bots.find((value: { id: string }) => value.id === bot.id))
       .toEqual(bot);
     const backup = await post("/api/teams/export", { format: "backup" });

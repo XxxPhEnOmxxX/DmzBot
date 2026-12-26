@@ -42,7 +42,9 @@ describe("DmzBot, every person's helper", () => {
     boot(again);
     expect(again.bots).toHaveLength(1);
     const maus = placeDmzBots(again)[0]!;
-    expect(maus).toMatchObject({ name: "DmzBot", color: "chrome", chiefOfStaff: true, defaultBot: {} });
+    expect(maus).toMatchObject({ name: "DmzBot", color: "chrome", defaultBot: {} });
+    // The first bot of a new place is born ordinary: it manages as the DmzBot, not as a Chief.
+    expect([Boolean(maus.chiefOfStaff), chiefLevel(maus)]).toEqual([false, true]);
     expect(intros(again, maus)).toHaveLength(1);
   });
 
@@ -102,24 +104,15 @@ describe("DmzBot, every person's helper", () => {
     expect(boot(store)).toMatchObject({ id: seeded.id, color: "blue" });
   });
 
-  it("makes DmzBot the Chief of a place that has none, so the brief has someone to come from", () => {
+  it("appoints no Chief in a place that has none: the brief still comes from DmzBot", () => {
     const store = new Store(selection);
     store.createBot({ name: "Pixel" });
     const maus = boot(store)!;
-    expect(store.bot(maus.id)?.chiefOfStaff).toBe(true);
+    expect(store.bots.filter((bot) => bot.chiefOfStaff)).toEqual([]);
     expect(briefChief(store)?.id).toBe(maus.id);
-    expect(intros(store, maus)[0]?.text).toContain("Hey! I'm DmzBot. I'm new here. I'm here to be your Chief of Staff. I can manage your other bots.");
+    expect(intros(store, maus)[0]?.text).toContain("your helper for everything here");
   });
 
-  it("makes an adopted DmzBot the Chief when its place has none left", () => {
-    const store = new Store(selection);
-    const seeded = seededBefore(store);
-    store.setChiefOfStaff(null);
-    expect(store.bot(seeded.id)?.chiefOfStaff).toBeFalsy();
-    expect(boot(store)?.id).toBe(seeded.id);
-    expect(store.bot(seeded.id)?.chiefOfStaff).toBe(true);
-    expect(briefChief(store)?.id).toBe(seeded.id);
-  });
 
   it("leaves a place's own Chief as the Chief, and the brief comes from DmzBot, which says so", () => {
     const store = new Store(selection);
@@ -133,13 +126,13 @@ describe("DmzBot, every person's helper", () => {
     expect(intros(store, maus)[0]?.text).not.toContain("Chief of Staff");
   });
 
-  it("keeps a DmzBot Chief hidden from the sidebar working as the Chief", () => {
+  it("keeps a DmzBot hidden from the sidebar sending the brief", () => {
     const store = new Store(selection);
     const maus = boot(store)!;
     store.patchBot(maus.id, { sidebarHidden: true });
     const restarted = new Store(selection);
     boot(restarted);
-    expect(restarted.bot(maus.id)).toMatchObject({ chiefOfStaff: true, sidebarHidden: true });
+    expect(restarted.bot(maus.id)).toMatchObject({ sidebarHidden: true });
     expect(briefChief(restarted)?.id).toBe(maus.id);
   });
 
@@ -267,7 +260,7 @@ describe("DmzBot, every person's helper", () => {
     const store = new Store(selection);
     store.seedIfEmpty({ defaultBot: false });
     expect(store.bots).toHaveLength(1);
-    expect(store.bots[0]).toMatchObject({ chiefOfStaff: true });
+    expect(store.bots[0]?.chiefOfStaff).toBeFalsy();
     expect(store.bots[0]?.defaultBot).toBeUndefined();
     const ada = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "Ada@Example.com" })!;
     const bea = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "bea@example.com" })!;

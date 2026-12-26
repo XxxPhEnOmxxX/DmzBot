@@ -7,7 +7,7 @@ import { DEFAULT_BOT_COLOR, DEFAULT_BOT_NAME, defaultBotPerson } from "../shared
 import { takeImportName } from "../shared/import-name.ts";
 import type { BotRecord, Message, Store } from "./store.ts";
 
-export type DefaultBotStore = Pick<Store, "bots" | "bot" | "createBot" | "patchBot" | "appendMessage" | "messagesFor" | "createTask" | "setChiefOfStaff">;
+export type DefaultBotStore = Pick<Store, "bots" | "bot" | "createBot" | "patchBot" | "appendMessage" | "messagesFor" | "createTask">;
 
 /** Where each place (key "") and Team Cloud member (their email) is recorded as having had its DmzBot, so one that is
  * gone is never made twice. */
@@ -93,7 +93,7 @@ function introduce(store: DefaultBotStore, bot: BotRecord): void {
 export type DefaultBotIntro = (bot: BotRecord) => Omit<Message, "id" | "at">;
 
 /** A new DmzBot, with its intro as its first message. On a Team Cloud it is its member's alone. */
-export function createDefaultBot(store: DefaultBotStore, options: { person?: string; chief?: (id: string) => void; intro?: DefaultBotIntro; opened?: (bot: BotRecord) => void } = {}): BotRecord {
+export function createDefaultBot(store: DefaultBotStore, options: { person?: string; intro?: DefaultBotIntro; opened?: (bot: BotRecord) => void } = {}): BotRecord {
   const person = personEntry(options.person ?? "");
   const taken = new Set(person ? [] : store.bots.map((bot) => bot.name.trim().toLowerCase()));
   const created = store.createBot({
@@ -101,16 +101,13 @@ export function createDefaultBot(store: DefaultBotStore, options: { person?: str
     color: DEFAULT_BOT_COLOR,
     ...(person ? { visibility: { people: [person] } } : {}),
   }, { seedMessages: false, beforeShown: (made) => options.opened?.({ ...made, defaultBot: person ? { person } : {} }) });
-  options.chief?.(created.id);
   const bot = store.patchBot(created.id, { defaultBot: person ? { person } : {} }) ?? created;
   store.appendMessage(bot.threadId, options.intro?.(bot) ?? helperIntroMessage(bot));
   return bot;
 }
 
 /** Makes sure this place (no `person`) or this Team Cloud member has had its DmzBot once: the one it has, the new
- * install's own adopted, or a new one. A DmzBot that is gone is never made again. Two marked ones keep the oldest. A
- * place with no Chief of Staff at all gets DmzBot as its Chief, so someone keeps an eye on the day; one that has a
- * Chief keeps it. */
+ * install's own adopted, or a new one. A DmzBot that is gone is never made again. Two marked ones keep the oldest. */
 /** `opened`: a new one, before anyone is told of it, so its person's main chat is theirs from its first frame. */
 export function ensureDefaultBot(store: DefaultBotStore, options: { dataDir: string; person?: string; opened?: (bot: BotRecord) => void }): BotRecord | null {
   const person = personEntry(options.person ?? "");
@@ -123,14 +120,12 @@ export function ensureDefaultBot(store: DefaultBotStore, options: { dataDir: str
   }
   if (Object.hasOwn(ledger(options.dataDir), person)) return null;
   const adoptable = person ? undefined : seededDmzBot(store.bots);
-  const chief = !person && !store.bots.some((bot) => bot.chiefOfStaff && !bot.hidden) ? (id: string) => store.setChiefOfStaff(id) : undefined;
   let bot: BotRecord;
   if (adoptable) {
     bot = store.patchBot(adoptable.id, { defaultBot: {}, ...(adoptable.color === STARTER_COLOR ? { color: DEFAULT_BOT_COLOR } : {}) }) ?? adoptable;
-    chief?.(bot.id);
     introduce(store, bot);
   } else {
-    bot = createDefaultBot(store, { person, chief, opened: options.opened });
+    bot = createDefaultBot(store, { person, opened: options.opened });
   }
   remember(options.dataDir, person, bot.id);
   return bot;

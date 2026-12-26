@@ -77,11 +77,11 @@ describe("DmzBot keeps an eye on the day", () => {
     rmSync(DATA_DIR, { recursive: true, force: true });
   });
 
-  it("on a new install, its DmzBot is the Chief and gets the one watch, once", () => {
+  it("on a new install, its DmzBot gets the one watch, once", () => {
     const first = start();
     first.store.seedIfEmpty();
     const maus = ensureDefaultBot(first.store, { dataDir: DATA_DIR })!;
-    expect(maus).toMatchObject({ chiefOfStaff: true, defaultBot: {} });
+    expect(maus).toMatchObject({ defaultBot: {} });
     expect(first.proactive.ensureWatch()).toMatchObject({ name: WATCH_NAME, botId: maus.id, enabled: true });
     const again = start();
     expect(again.proactive.ensureWatch()).toBeNull();
