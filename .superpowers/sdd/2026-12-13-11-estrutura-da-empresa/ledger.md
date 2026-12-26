@@ -56,8 +56,12 @@ Fatias entregues na `main`:
 | R8-A contexto geral com rota própria | #620 | 2026-12-26 |
 | R8-B prova de navegador dos computadores | #625 | 2026-12-26 |
 | R8-C `--team` aceita nome de grupo | #626 | 2026-12-26 |
+| Ledger e relatório até o #628 | #630 | 2026-12-26 |
+| Preparo do mapa de computadores no cartão General | #631 | 2026-12-26 |
+| F9 teste item por item (`server/group-takes-over.test.ts`) | #632 | 2026-12-26 |
+| R5b saem a parede, o ajuste de coordenação e a ponte | #635 | 2026-12-26 |
 
-Em dia até #628 (os PRs #610, #615, #617, #621 a #624, #627 e #628 são de outras mudanças ou de testes). **Falta na `main`:** R5b, R6c (onde sai “também responsável por”, D5), R6d, R4b, o resto da R7 (barra, mapa por grupos, telas do bot), a R8 final, o teste item por item da F9 e a F10. O que muda para quem usa: [report](report.md).
+Em dia até #635 (os PRs #610, #615, #617, #621 a #624, #627 a #629, #633 e #634 são de outras mudanças ou de testes). **Falta na `main`:** R6c (onde sai “também responsável por”, D5), R6d, R4b, o resto da R7 (barra, mapa por grupos, telas do bot), a R8 final e a F10. O teste item por item da F9 tem um só `todo`, o do Chefe (R6c). O que muda para quem usa: [report](report.md).
 
 ## Notas
 
