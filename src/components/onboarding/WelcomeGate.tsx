@@ -14,7 +14,7 @@ export function WelcomeGate({ viewer }: { viewer: WelcomeViewer | null }) {
     welcomeOpen: s.welcomeOpen,
     appSettingsOpen: s.appSettingsOpen,
     appSettingsSection: s.appSettingsSection,
-    fallbackId: (s.bots.find((b) => !b.hidden && b.chiefOfStaff) ?? s.bots.find((b) => !b.hidden) ?? null)?.id ?? null,
+    fallbackId: s.bots.find((b) => !b.hidden)?.id ?? null,
   }), sameFields);
   const dispatch = useStoreDispatch();
   const [dismissed, setDismissed] = useState(false);
@@ -49,7 +49,7 @@ export function WelcomeGate({ viewer }: { viewer: WelcomeViewer | null }) {
       hosted={viewer.hosted}
       onDone={(botId) => {
         setDismissed(true);
-        // A first run ends in the chat with its DmzBot, else its Chief; the app tour starts only from Settings.
+        // A first run ends in the chat with its DmzBot, else the first bot; the app tour starts only from Settings.
         const target = botId ?? fallbackId;
         if (target) dispatch({ type: "select", id: target });
       }}
