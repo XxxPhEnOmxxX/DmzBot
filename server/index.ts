@@ -75,7 +75,7 @@ import { groupTurnCwd } from "./room-cwd.ts";
 import { RoomTurnDeadline, RoomTurnStallRegistry, effectiveRoomTurnTimeoutMinutes, parseConversationTurnTimeout, roomTurnTimeoutMessage } from "./room-turn-timeout.ts";
 import { roomTurnEnd, type RoomClaimEnd } from "./room-turn-end.ts";
 import { applyHoldDirective, classifyHoldDirective, heldMemberLine, rememberHeldMessage, stopWordPlacement } from "./room-holds.ts";
-import { refusalBody, USER_ERROR, userError, userErrorFields } from "./user-errors.ts";
+import { missingInstanceRefusal, refusalBody, USER_ERROR, userError, userErrorFields } from "./user-errors.ts";
 import { chatNotice, failedNoticeTool, noticeTool, runtimeNoticeTool } from "./chat-notices.ts";
 import type { ServerErrorBody } from "../shared/server-text.ts";
 
@@ -6231,7 +6231,8 @@ async function beginTurn(
   const plan = turnSurfacePlan(bot, opts?.runOn, threadId), instance = registry.get(turnSelection.instanceId);
   if (!instance) {
     if (removedComputerInstanceIds(cfg.instances).has(turnSelection.instanceId)) void retryComputerEngineMove();
-    throw Object.assign(new Error(`provider instance "${turnSelection.instanceId}" is unavailable — pick another model in settings`), { status: 409 });
+    const { error, ...fields } = missingInstanceRefusal(turnSelection.instanceId);
+    throw Object.assign(new Error(error), fields, { status: 409 });
   }
   const toolScope = toolScopeForTurn(bot.id);
   guestDrivenTurns.delete(threadId);

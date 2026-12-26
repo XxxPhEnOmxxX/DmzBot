@@ -8608,6 +8608,7 @@
   "serverError.attachments.limitedTo": "Os anexos têm limite de {bytes} bytes.",
   "serverError.attachments.imageTooLarge": "A imagem passa do limite de {bytes} bytes.",
   "serverError.sideQuestion.busy": "Aguarde a resposta antes de perguntar de novo.",
+  "serverError.model.noneChosen": "este bot não tem uma IA escolhida; escolha um modelo nas configurações",
   "serverError.model.accountUpdating": "Esta conta de IA está sendo atualizada. Tente novamente em instantes.",
   "serverError.chat.busyEdit": "O bot ainda está trabalhando nesta conversa. Pare o bot antes de editar.",
   "serverError.chat.busyVersion": "O bot ainda está trabalhando nesta conversa. Pare o bot antes de trocar de versão.",

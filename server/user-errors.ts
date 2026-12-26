@@ -51,6 +51,7 @@ export const USER_ERROR = {
   "serverError.data.busy": "The data is busy right now; try again in a moment.",
   "serverError.disk.full": "This server's disk is almost full, so it takes no new files now. An admin can make room by deleting files or chats.",
   "serverError.model.botBusy": "the bot is working — stop it before changing models",
+  "serverError.model.noneChosen": "this bot has no AI chosen — pick a model in settings",
   "serverError.model.accountUpdating": "this provider account is being updated — try again shortly",
   "serverError.chat.busyEdit": "the thread is working — stop it before editing",
   "serverError.chat.busyVersion": "the thread is working — stop it before switching versions",
@@ -348,6 +349,11 @@ export function userErrorFields(value: unknown): Pick<ServerErrorBody, "errorKey
   const params = errorParams && typeof errorParams === "object" && !Array.isArray(errorParams)
     ? redactParams(errorParams as ServerTextParams) : undefined;
   return { errorKey, ...(params ? { errorParams: params } : {}) };
+}
+
+/** Why a turn finds no program for its AI. A bot with none chosen has no name to say. */
+export function missingInstanceRefusal(instanceId: string): ServerErrorBody {
+  return instanceId ? { error: `provider instance "${instanceId}" is unavailable — pick another model in settings` } : userError("serverError.model.noneChosen");
 }
 
 /** A refusal another module words in English, with its language-pack key when it is one of these lines word for word. */
