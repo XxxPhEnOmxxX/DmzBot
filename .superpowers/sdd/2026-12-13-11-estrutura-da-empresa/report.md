@@ -1,7 +1,7 @@
 # 2026-12-13-11 — report (rascunho, 26/12)
 
-A mudança **não está concluída**: falta o resto da retirada (ledger) e da F10. Este rascunho vai até a `main` com o PR #661.
-"Entrou" quer dizer juntado na `main`; a prova de cada fatia é a que o PR dela declara. **O gate completo rodou uma vez no Actions, sobre a `main` `a07ae86e01`, com falhas consertadas depois; não há gate verde sobre a `main` do #661. A prova final no ambiente funcional não rodou.** Das telas da retirada, só a barra e o mapa têm captura em navegador com motor falso (tiradas nas branches dos cortes, fora do repositório).
+A mudança **não está concluída**: falta o fim da retirada (R8-H e R8-J, ledger) e da F10. Este rascunho vai até a `main` com o PR #692.
+"Entrou" quer dizer juntado na `main`; a prova de cada fatia é a que o PR dela declara. **O gate completo rodou uma vez no Actions, sobre a `main` `a07ae86e01`, com falhas consertadas depois; não há gate verde sobre a `main` do #692. A prova final no ambiente funcional não rodou.** Das telas da retirada, só a barra e o mapa têm captura em navegador com motor falso (tiradas nas branches dos cortes, fora do repositório).
 
 ## Critério → teste (decisões D1–D9)
 
@@ -12,7 +12,7 @@ Testes existentes na `main`; não foram rodados de novo para este rascunho.
 | D1 pastas pessoais | `server/identity/sidebar-folders.e2e.test.ts`, `src/components/Sidebar.my-folders.dom.test.ts` |
 | D2/D3 importar modelo | `server/identity/group-template.e2e.test.ts`, `src/components/ImportDialog.test.ts` |
 | D4 coordenador herda o Chefe | `server/unit-chief.test.ts`, `server/identity/coordinator-tools.e2e.test.ts` (um caso de rota por poder), `server/coordinator-prompt.test.ts`, `server/chief-substitutes.test.ts` |
-| D5 "também responsável por" | **falta: ainda não saiu (resto da R6c)** |
+| D5 "também responsável por" | `server/chief-field-retired.test.ts`, `server/group-takes-over.test.ts` (itens do Chefe) |
 | D6 `@Grupo` | `server/room-group-mention.test.ts`, `shared/department-mention.test.ts` |
 | D7 grupo não copia conectores | `server/unit-defaults.test.ts`, `server/identity/org-defaults.e2e.test.ts` |
 | D8 filtros e arquivos | `src/lib/group-filter.test.ts`, `src/components/automations/automations.test.ts` |
@@ -44,6 +44,11 @@ Testes citados por arquivo e linha na `main` com o #635 (as duas linhas do #639,
 | R8-B (#618, #625) | `section` do computador do time | `general` (bots sem grupo) | `server/team-computers.test.ts:39,125,139` | registro antigo do computador não é migrado |
 | R8-C (#626) | — (soma) | `--team` aceita grupo, que ganha de departamento de mesmo nome | `server/headless/fleet-team.test.ts:21,27,31` | o nome por departamento vale até a R8 |
 | R8-D (#612) | textos de guia sobre Chefe onde já há coordenador | coordenador e modelo de grupo | (documentos) | — |
+| R6c, blocos A e B (#680, #683) | os campos de Chefe do bot, o "também responsável por" e o que os lia | coordenador do grupo e DmzBot | `server/chief-field-retired.test.ts`; `server/group-takes-over.test.ts` | quem só respondia por outro departamento deixa de alcançá-lo |
+| R8-E (#662) | criação e gravação de departamento pelo DmzBot e pelo MCP externo | grupos | `server/mcp-server.test.ts`; `server/headless/commands.test.ts` | — |
+| R8-F (#679) | departamento no contrato do agente e no diretório do prompt | só grupos | `server/drivers/agents-catalog-wire.test.ts` | parâmetro `section` e `--team` do token de script deixam de aceitar departamento |
+| R8-G (#692) | regras entre bots por departamento (autoridade, nome repetido, `@`) | o grupo; o DmzBot segue com a trava por departamento (Q922, aberta) | `server/peer-roster.test.ts`; `server/team-setup-requests.test.ts` | menção de departamento deixa de marcar |
+| R8-H, pacotes (#689) e R8-I (#684, #687) | leitura de departamento em pacote e backup; textos e documentos | grupos | `server/team-backup.test.ts`; `server/package-export.test.ts`; `server/share.test.ts` | restaurar backup antigo não refaz departamento |
 
 ## O que muda para quem usa
 
@@ -82,7 +87,7 @@ Testes citados por arquivo e linha na `main` com o #635 (as duas linhas do #639,
 - Herda no próprio grupo e nos de baixo: ferramentas de gestão, incidentes, nível delegado, automações. Cria bot só no próprio grupo. Onde o motor não adia ferramentas, fica sem `create_bot`, `manage_room` e `list_team_library` (Q909 = C).
 - Onde não há Chefe: fecha conversas abertas entre colegas do ramo, lidera a meta da sala sem responsável, entra em "Todos" com mais de 8 bots, recebe o `@everyone` do mapa (senão o DmzBot de quem escreveu); a rotina do dia passa ao DmzBot do dono do servidor.
 - Conduz a sala do grupo e herda as do anterior, só onde ninguém escolheu quem responde. Compartilha como modelo os bots do próprio grupo.
-- Entre dois bots comuns, a autoridade pede o mesmo grupo (ou os dois sem grupo), além da regra de departamento.
+- Entre dois bots comuns, a autoridade pede o mesmo grupo (ou os dois sem grupo).
 
 **Importar, exportar, backup e linha de comando**
 - Modelo importado vira grupo para quem tem `org.manage`, com o brief e o coordenador confirmados; sem isso, bots soltos. Atualização de modelo instalado não grava contexto.
@@ -97,5 +102,5 @@ Testes citados por arquivo e linha na `main` com o #635 (as duas linhas do #639,
 ## Limites e não conferidos
 
 - Sem prova final no ambiente funcional e sem gate completo sobre a `main` final. As capturas das telas de grupos (F10) são anteriores ao corte da barra e do mapa.
-- Restauração de departamentos pelo backup e exportação por departamento continuam até a R8 final (decisão da sessão Chefe).
-- "Também responsável por" (D5) só sai com o bloco A da R6c.
+- O campo `section` de bots e salas, as rotas e o store de departamento ainda existem na `main` do #692 (R8-H e R8-J).
+- Q922 sem resposta: o DmzBot de uma pessoa continua gerindo só os bots do próprio departamento.
