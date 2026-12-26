@@ -44,7 +44,6 @@ async function fixtureSession(test: (f: any) => Promise<void>, fakeEnv: NodeJS.P
     const chief = (await cli("new-bot", "--name", "Clive", "--section", "Leadership")).bot;
     const lead = (await cli("new-bot", "--name", "Engineering lead", "--section", "Engineering")).bot;
     const specialist = (await cli("new-bot", "--name", "Reviewer", "--section", "Engineering")).bot;
-    await api(`/api/bots/${chief.id}`, { chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true }, "PATCH");
     const planPath = join(session.info.dataDir, "room-plan.json");
     const plan: Record<string, any> = {
       [chief.id]: { steps: [{ arguments: { bot_ids: [lead.id], message: "Implement and independently verify the CSV export" } }], reply: "Assigned to Engineering", resumeReply: "The requested CSV export is implemented and verified" },
@@ -143,8 +142,7 @@ it("marks a failed one-way send so restart recovery cannot duplicate its notice"
 }), 45_000);
 
 it("lets a bot ask a bot in another department directly, with nothing set up first", () => fixture(async f => {
-  // Engineering lead and Clive, the Chief in Leadership: different departments, no peers list, no grant either way.
-  await f.api(`/api/bots/${f.chief.id}`, { managedSections: [] }, "PATCH");
+  // Engineering lead and Clive in Leadership: different departments, no peers list, no grant either way.
   f.plan[f.lead.id] = {
     steps: [{ arguments: { bot_ids: ["Clive"], message: "Can we upgrade to the latest PHP version?", consult: true } }],
     reply: "Asked Clive", resumeReply: "Clive says yes: the latest PHP is fine for us.",
@@ -155,7 +153,7 @@ it("lets a bot ask a bot in another department directly, with nothing set up fir
   expect((await f.cli("wait", "--bot", f.lead.id, "--task", f.lead.activeTaskId, "--timeout", "30")).status).toBe("settled");
   const asked = f.evidence().find((turn: any) => turn.botId === f.lead.id);
   expect(asked.system).toContain("You can reach every other bot on this team, in every department");
-  expect(asked.system).toContain("Clive — General assistant (Leadership) [Chief of Staff]");
+  expect(asked.system).toContain("Clive — General assistant (Leadership) [id: ");
   const response = asked.evidence.find((entry: any) => entry.step).response;
   expect(response.result.isError).toBeFalsy();
   const child = f.nodes().find((node: any) => node.parentId);
@@ -166,7 +164,6 @@ it("lets a bot ask a bot in another department directly, with nothing set up fir
 }), 45_000);
 
 it("shows a tagged teammate's answer in the asker's chat under its own name", () => fixture(async f => {
-  await f.api(`/api/bots/${f.chief.id}`, { managedSections: [] }, "PATCH");
   f.plan[f.lead.id] = {
     steps: [{ arguments: { bot_ids: ["Clive"], message: "Can we upgrade to the latest PHP version?", consult: true } }],
     reply: "Asked Clive", resumeReply: "Nothing to add.",
@@ -227,7 +224,6 @@ it("coordinates a lead and its specialist from ordinary chat, returns to Clive, 
   expect(receipt.threadRef.threadId).not.toBe(f.lead.activeTaskId);
   expect((await f.messages(f.chief.activeTaskId)).some((message: any) => message.text === "The requested CSV export is implemented and verified")).toBe(true);
   const bots = (await f.api("/api/bots")).bots;
-  expect(bots.find((bot: any) => bot.id === f.lead.id).managedSections).toBeUndefined();
   const turn = f.evidence().find((entry: any) => entry.botId === f.lead.id);
   const leadTools = turn.evidence[0].result.tools;
   const tools = leadTools.map((tool: any) => tool.name);
@@ -558,9 +554,9 @@ it("lets a bot make one of its own threads its main thread, never a teammate's",
 
 it("does not treat self-opened work or an abandoned human branch as new human authority", () => fixture(async f => {
   await f.api("/api/config", { threads: { maxConcurrentPerBot: 1 } }, "PUT");
-  const room = (await f.cli("new-channel", "--name", "Updates", "--members", f.chief.id, "--section", "Leadership")).channel;
+  const room = (await f.cli("new-channel", "--name", "Updates", "--members", f.chief.id)).channel;
   // The first turn is born in a second room: a room post from a person's private chat is refused outright.
-  const asking = (await f.cli("new-channel", "--name", "Asking", "--members", f.chief.id, "--section", "Leadership")).channel;
+  const asking = (await f.cli("new-channel", "--name", "Asking", "--members", f.chief.id)).channel;
   const post = (message: string, expectError = false) => ({ tool: "post_to_room", arguments: { group_id: room.id, message }, expectError });
   f.plan[f.chief.id] = { turns: [
     { steps: [post("First update"), post("Second update"), { tool: "start_thread", arguments: { title: "Independent job", message: "Continue the separate check." } }], reply: "Opened the independent job" },

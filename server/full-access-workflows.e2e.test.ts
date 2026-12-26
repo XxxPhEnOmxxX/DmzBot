@@ -94,8 +94,10 @@ async function journey() {
     return { ...bot, activeTaskId: bot.threadId };
   };
   try {
-    const chief = await seededBot("Clive", "Operations");
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
+    // The place's DmzBot, in Operations: the bot that looks after that department and hands its level on.
+    const starter = (await bots()).find(bot => bot.defaultBot);
+    await api("PATCH", `/api/bots/${starter.id}`, { name: "Clive", section: "Operations" });
+    const chief = { ...starter, name: "Clive", section: "Operations", activeTaskId: starter.threadId };
     const ask = (await api("POST", `/api/bots/${chief.id}/tasks`, { title: "Ask sibling" }, 201)).task;
     const peer = await seededBot("Ada", "Operations");
     // Ada's own level is an explicit Ask, so the Chief's Full has something to raise.
@@ -151,7 +153,6 @@ async function journey() {
     }
     const updatedChief = (await bots()).find(bot => bot.id === chief.id);
     expect(updatedChief).toMatchObject({ title: "Monthly reporting Chief", description: "Coordinates monthly fixture reports", soul: "Report only verified fixture results.", approvalMode: "full" });
-    expect(updatedChief.managedSections).toBeUndefined();
     const createdTheo = created.evidence.find((item: any) => item.step?.tool === "create_bot");
     expect(createdTheo.response.result.content[0].text).toMatch(/^Created @Theo in Operations/);
     expect((await bots()).find(bot => bot.name === "Theo")).toMatchObject({ section: "Operations", title: "Totals checker",
@@ -198,7 +199,7 @@ async function journey() {
     expect(peerTurn.permissionMode).toBe("bypassPermissions");
     expect((await bots()).find(bot => bot.id === peer.id).approvalMode ?? "ask").toBe("ask");
     expect(await unanswered(peerTurn.threadId)).toHaveLength(0);
-    expect((await messages(peerTurn.threadId)).some(message => message.kind === "activity" && /^Full access — handed on by Clive, a Chief of Staff on Full access$/.test(message.tool?.name ?? ""))).toBe(true);
+    expect((await messages(peerTurn.threadId)).some(message => message.kind === "activity" && /^Full access — handed on by Clive, which works on Full access$/.test(message.tool?.name ?? ""))).toBe(true);
     evidence.push({ delegatedFullAccess: { peerThreadId: peerTurn.threadId, permissionMode: peerTurn.permissionMode } });
 
     const askTurn = await run(chief, ask.threadId, "Change my own profile, routine and named skill, and add a specialist in this Ask task.", [

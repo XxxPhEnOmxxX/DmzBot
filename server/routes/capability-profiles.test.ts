@@ -39,7 +39,7 @@ it("lists the profiles, measured or not, with the bots of each the asker sees an
 it("adjusts one and puts it back, telling the activity log what it was", async () => {
   const { ask, record, changed } = fixture();
   expect(await ask("PATCH", "/api/capability-profiles/chief", { off: ["voice"] })).toMatchObject({ status: 200, body: { profile: { id: "chief", off: ["voice"], altered: true } } });
-  expect(record).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ category: "bot", action: "capability-profile.update", target: { kind: "capability-profile", id: "chief", name: "Chief" }, changed: ["off"], after: { off: ["voice"] } }));
+  expect(record).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ category: "bot", action: "capability-profile.update", target: { kind: "capability-profile", id: "chief", name: "Coordinator" }, changed: ["off"], after: { off: ["voice"] } }));
   expect(record.mock.calls[0]![1].before.off).toContain("credentials");
   expect(changed).toHaveBeenCalledTimes(1);
   await ask("PATCH", "/api/capability-profiles/chief", { off: ["voice"] });
