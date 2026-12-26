@@ -291,6 +291,7 @@ export const USER_ERROR = {
   "serverError.engine.signedOut": "{name} is signed out.",
   "serverError.providers.login": "{name} can't run here: its sign-in can't be protected inside the bots' sandbox. Set up a provider key for it, or choose another AI.",
   "serverError.providers.loginFile": "{name} can't run here: this server has a sign-in file that its bots could read ({path}). Remove or rename that file, or choose another AI.",
+  "serverError.providers.claudeLoginFile": "{name} can't run here: this server has a sign-in file that its bots could read ({path}). Remove or rename that file, then save the Claude token in Settings → AI → Providers, or choose another AI.",
   "serverError.providers.unprotectedKey": "{name} can't run here: the server can't keep its key out of the bot's reach. Choose another AI.",
   "serverError.providers.undeclared": "{name} can't run inside the bots' sandbox yet. Choose another AI.",
   "serverError.providers.noKey": "{name} has no key saved. Save it in Settings → AI → Providers, or choose another AI.",
