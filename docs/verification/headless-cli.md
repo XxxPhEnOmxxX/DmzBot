@@ -2,10 +2,10 @@
 
 Use an isolated fixture, never the live app or workspace. The end-to-end test
 runs the published `dmzbot` entry as a child process against its own
-fake-engine server (ports 19975-19999): a team file makes a Chief, two
+fake-engine server (ports 19975-19999): a team file makes a coordinator, two
 teammates and a room, and a second apply sends no write; `run --wait job`
-waits until the Chief and both teammates are done, and the export holds the
-job tree, three transcripts, the Chief's report and both screenshots. Then
+waits until the coordinator and both teammates are done, and the export holds the
+job tree, three transcripts, the coordinator's report and both screenshots. Then
 `team export` applies back with no changes, a second file renames a bot
 (`was:`) and `--prune` deletes one made by hand, a `native:` tool selection on
 a Claude bot is refused before any write, and a job whose teammate hangs is

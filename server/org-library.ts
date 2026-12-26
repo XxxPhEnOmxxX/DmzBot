@@ -582,7 +582,7 @@ export class OrgLibrary {
   }
 
   private onStoreChange(change: StoreChange): void {
-    if (change.type !== "bot.deleted" && change.type !== "group.deleted" && change.type !== "sections") return;
+    if (change.type !== "bot.deleted" && change.type !== "group.deleted") return;
     if (!Object.keys(this.state.installs).length) return;
     if (this.recheck) clearTimeout(this.recheck);
     this.recheck = setTimeout(() => {

@@ -103,7 +103,7 @@ async function watch(tasks: number, seen: Array<string | null>) {
 for (const computers of [false, true]) {
   it(`opens straight into its settled layout${computers ? " with computers shown" : ""}: no earlier view, team spot or card layout is ever on screen`, async () => {
     fixture.computers = computers ? [{ id: "chief", kind: "bot", name: "chief", botIds: ["chief"], state: "idle" }] : [];
-    fixture.set({ ...initialState, bots: team(computers), sections: ["Sales", "Ops"] });
+    fixture.set({ ...initialState, bots: team(computers) });
     const seen: Array<string | null> = [];
     root.render(createElement(TeamMapPage));
     await watch(200, seen);
@@ -116,7 +116,7 @@ for (const computers of [false, true]) {
 
 it("a bot working in the background remounts no card and moves nothing on the canvas", async () => {
   fixture.computers = [{ id: "chief", kind: "bot", name: "chief", botIds: ["chief"], state: "idle" }];
-  fixture.set({ ...initialState, bots: team(true), sections: ["Sales", "Ops"] });
+  fixture.set({ ...initialState, bots: team(true) });
   root.render(createElement(TeamMapPage));
   const settling: Array<string | null> = [];
   await watch(200, settling);
@@ -134,7 +134,7 @@ it("a bot working in the background remounts no card and moves nothing on the ca
 
 it("shows the teams anyway when the computers never answer", async () => {
   fixture.computersAnswer = false;
-  fixture.set({ ...initialState, bots: team(true), sections: ["Sales", "Ops"] });
+  fixture.set({ ...initialState, bots: team(true) });
   root.render(createElement(TeamMapPage));
   const early: Array<string | null> = [];
   await watch(20, early);
@@ -150,7 +150,7 @@ it("draws a line between bots that hand work to each other, labelled with what t
     queued: [],
     running: [{ sourceBotId: "chief", targetBotId: "cy", threadId: "thread-cy" }],
   };
-  fixture.set({ ...initialState, bots: team(false), sections: ["Sales", "Ops"] });
+  fixture.set({ ...initialState, bots: team(false) });
   root.render(createElement(TeamMapPage));
   await watch(200, []);
   const world = container.querySelector("[data-canvas-world]")!;

@@ -21,7 +21,6 @@ import * as mdb from "./message-db.ts";
 import { flushLaterSaves } from "./save-batch.ts";
 import { Store, toWireTask, type BotRecord, type Message } from "./store.ts";
 import type { TeamSetupRequest } from "../shared/team-setup.ts";
-import { SECTION_CONTEXTS_FILE, readGeneralContext, writeGeneralContext } from "./section-context.ts";
 import { allowsTool } from "../shared/tool-scope.ts";
 import { approvalModeFor } from "../shared/approval-mode.ts";
 import { addHeldSecretScrubber, HELD_SECRET_MASK } from "../shared/redact.ts";
@@ -41,8 +40,7 @@ describe("Store", () => {
     store.appendMessage(room.threadId, { role: "user", kind: "text", text: "Q3 plan" } as Omit<Message, "id" | "at">);
     flushLaterSaves();
     const again = new Store(selection);
-    expect(again.renameSection("Sales", "Revenue")).toBeUndefined();
-    expect(again.group(room.id)).toMatchObject({ name: "Sales", section: "Revenue", memberIds: [bot.id] });
+    expect(again.group(room.id)).toMatchObject({ name: "Sales", section: "Sales", memberIds: [bot.id] });
     expect(again.messagesFor(room.threadId).map((message) => message.text)).toEqual(["Q3 plan"]);
   });
 
@@ -245,99 +243,6 @@ describe("Store", () => {
     expect(new Store(selection).group(room.id)?.memberIds).toEqual([ada.id, cleo.id]);
     expect(JSON.parse(readFileSync(groupsFile, "utf8")).find((g: { id: string }) => g.id === room.id).memberIds)
       .toEqual(JSON.parse(before).find((g: { id: string }) => g.id === room.id).memberIds);
-  });
-
-  it("renames populated teams without changing members, conversations, or computer identity", () => {
-    const store = new Store(selection);
-    const chief = store.createBot({ section: "Delivery" });
-    const archived = store.createBot({ section: "Delivery" });
-    store.patchBot(archived.id, { hidden: true });
-    const room = store.createGroup("Room", [chief.id], false, "Delivery");
-    const message = store.appendMessage(chief.threadId, { role: "user", kind: "text", text: "Keep this conversation" });
-    expect(store.renameSection("Delivery", "Launch")).toBeUndefined();
-    expect(store.bot(chief.id)).toBe(chief);
-    expect(chief).toMatchObject({ section: "Launch" });
-    expect(archived).toMatchObject({ section: "Launch", hidden: true });
-    expect(room.section).toBe("Launch");
-    const restored = new Store(selection);
-    expect(restored.bot(chief.id)?.section).toBe("Launch");
-    expect(restored.group(room.id)?.section).toBe("Launch");
-    expect(restored.messagesFor(chief.threadId)).toContainEqual(message);
-    expect(restored.sections).not.toContain("Delivery");
-  });
-
-  it("rejects rename conflicts and active work without changing teams", () => {
-    const store = new Store(selection);
-    const bot = store.createBot({ section: "Delivery" });
-    store.setBotsSection([], "Existing");
-    expect(store.renameSection("Delivery", "Existing")).toContain("already exists");
-    expect(store.renameSection("Delivery", "bad\nname")).toContain("control characters");
-    bot.busy = true;
-    expect(store.renameSection("Delivery", "Launch")).toContain("active work");
-    expect(bot.section).toBe("Delivery");
-    expect(store.sections).not.toContain("Launch");
-  });
-
-  it("restores membership files when a rename cannot save the group registry", () => {
-    const store = new Store(selection);
-    const bot = store.createBot({ section: "Delivery" });
-    const room = store.createGroup("Room", [bot.id], false, "Delivery");
-    store.patchBot(bot.id, { title: "General assistant" });
-    const disk = () => ["bots.json", "groups.json", "section-contexts.json"].map(name => readFileSync(join(DATA_DIR, name), "utf8"));
-    const before = disk();
-    const internals = store as unknown as { saveGroups: (...args: unknown[]) => void };
-    vi.spyOn(internals, "saveGroups").mockImplementationOnce(() => { throw new Error("disk unavailable"); });
-    expect(() => store.renameSection("Delivery", "Launch")).toThrow("disk unavailable");
-    expect(disk()).toEqual(before);
-    expect(bot.section).toBe("Delivery");
-    expect(room.section).toBe("Delivery");
-  });
-
-  it("deletes a populated team while preserving bots, archived members and room history across restart", () => {
-    const store = new Store(selection);
-    const bot = store.createBot({ section: "Studio" });
-    const archived = store.createBot({ section: "Studio" });
-    store.patchBot(archived.id, { hidden: true });
-    const room = store.createGroup("Discussion", [bot.id], false, "Studio");
-    store.appendMessage(bot.threadId, { role: "user", kind: "text", text: "Keep private history" });
-    store.appendMessage(room.threadId, { role: "user", kind: "text", text: "Keep shared history" });
-    writeGeneralContext("General brief");
-    const before = [store.messagesFor(bot.threadId), store.messagesFor(room.threadId)];
-    expect(store.deleteSection("Studio")).toBeUndefined();
-    const restored = new Store(selection);
-    expect(restored.sections).not.toContain("Studio");
-    expect(restored.bot(bot.id)).toMatchObject({ threadId: bot.threadId, modelSelection: bot.modelSelection });
-    expect(restored.bot(bot.id)?.section).toBeUndefined();
-    expect(restored.bot(archived.id)?.hidden).toBe(true);
-    expect(restored.bot(archived.id)?.section).toBeUndefined();
-    expect(restored.group(room.id)).toMatchObject({ memberIds: [bot.id], threadId: room.threadId });
-    expect(restored.group(room.id)?.section).toBeUndefined();
-    expect([restored.messagesFor(bot.threadId), restored.messagesFor(room.threadId)]).toEqual(before);
-    expect(readGeneralContext()?.text).toBe("General brief");
-  });
-
-  it("refuses to delete a team with active work, or a team that is not there", () => {
-    const store = new Store(selection);
-    const bot = store.createBot({ section: "Studio" });
-    store.patchBot(bot.id, { busy: true });
-    expect(store.deleteSection("Studio")).toMatch(/Stop/);
-    expect(store.bot(bot.id)?.section).toBe("Studio");
-    expect(store.deleteSection("missing")).toBe("No such department");
-    expect(store.deleteSection("")).toBe("No such department");
-  });
-
-  it("restores persisted membership if deleting the team cannot finish", () => {
-    const store = new Store(selection);
-    const bot = store.createBot({ section: "Studio" });
-    const room = store.createGroup("Discussion", [bot.id], false, "Studio");
-    const write = vi.spyOn(store as any, "saveGroups").mockImplementationOnce(() => { throw new Error("disk unavailable"); });
-    expect(() => store.deleteSection("Studio")).toThrow("disk unavailable");
-    write.mockRestore();
-    const restored = new Store(selection);
-    expect(restored.bot(bot.id)?.section).toBe("Studio");
-    expect(restored.group(room.id)?.section).toBe("Studio");
-    expect(store.bot(bot.id)?.section).toBe("Studio");
-    expect(restored.sections).toContain("Studio");
   });
 
   it("persists compaction records but keeps session bookkeeping off the wire", () => {
@@ -688,49 +593,6 @@ describe("Store", () => {
     const reloaded = new Store(selection);
     expect(reloaded.bot(first.id)?.voice).toBeUndefined();
     expect(reloaded.bot(second.id)?.voice).toBeUndefined();
-  });
-
-  it("restarts with legacy bot and group migrations despite an unreadable team registry, without permitting later team writes", () => {
-    const original = new Store(selection);
-    const bot = original.createBot({ name: "Legacy bot", section: "Research" });
-    const group = original.createGroup("Legacy group", [bot.id], false, "Engineering");
-    original.appendMessage(group.threadId, { role: "user", kind: "text", text: "Keep the group conversation" });
-    const botMessages = original.messagesFor(bot.threadId);
-    const groupMessages = original.messagesFor(group.threadId);
-    const bots = readRegistry(DATA_DIR).bots;
-    const groups = readRegistry(DATA_DIR).rooms;
-    delete bots[0].tasks; delete bots[0].soulHash;
-    delete groups[0].tasks; delete groups[0].defaultResponder;
-    writeRegistry(DATA_DIR, { bots });
-    writeRegistry(DATA_DIR, { rooms: groups });
-    const malformed = '{"version":1,"contexts":';
-    writeFileSync(SECTION_CONTEXTS_FILE, malformed);
-    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      const restored = new Store(selection);
-      expect(restored.bot(bot.id)?.tasks?.[0].threadId).toBe(bot.threadId);
-      expect(restored.group(group.id)?.tasks?.[0].threadId).toBe(group.threadId);
-      expect(restored.group(group.id)?.defaultResponder).toEqual({ kind: "member", botId: bot.id });
-      expect(restored.messagesFor(bot.threadId)).toEqual(botMessages);
-      expect(restored.messagesFor(group.threadId)).toEqual(groupMessages);
-      expect(readRegistry(DATA_DIR).bots[0].tasks).toHaveLength(1);
-      expect(readRegistry(DATA_DIR).rooms[0].tasks).toHaveLength(1);
-      expect(warning.mock.calls.some(([message]) => String(message).includes("[teams] Startup could not register"))).toBe(true);
-      const beforeBots = structuredClone(restored.bots);
-      const beforeGroups = structuredClone(restored.groups);
-      const beforeBotsFile = readFileSync(join(DATA_DIR, "bots.json"), "utf8");
-      const beforeGroupsFile = readFileSync(join(DATA_DIR, "groups.json"), "utf8");
-      expect(() => restored.setBotsSection([bot.id], "Do not create")).toThrow(/left unchanged/);
-      expect(() => restored.createBot({ name: "Must not appear", section: "Do not create" })).toThrow(/left unchanged/);
-      expect(() => restored.createGroup("Must not appear", [bot.id], false, "Do not create")).toThrow(/left unchanged/);
-      expect(() => restored.patchGroup(group.id, { name: "Must not rename", section: "Do not create" })).toThrow(/left unchanged/);
-      expect(restored.bots).toEqual(beforeBots);
-      expect(restored.groups).toEqual(beforeGroups);
-      expect(readFileSync(join(DATA_DIR, "bots.json"), "utf8")).toBe(beforeBotsFile);
-      expect(readFileSync(join(DATA_DIR, "groups.json"), "utf8")).toBe(beforeGroupsFile);
-      expect(new Store(selection).messagesFor(group.threadId)).toEqual(groupMessages);
-      expect(readFileSync(SECTION_CONTEXTS_FILE, "utf8")).toBe(malformed);
-    } finally { warning.mockRestore(); }
   });
 
   it("messagesTail reads a bounded page via SQL on a fresh Store, and older messages still load in full", () => {
@@ -1468,91 +1330,6 @@ describe("Store", () => {
     expect(reloaded.bot(bot.id)!.modelSelection).toEqual(next);
     expect(reloaded.projectBotForTask(bot.id, first)!.modelSelection).toEqual(pinned);
     expect(reloaded.projectBotForTask(bot.id, second.threadId)!.modelSelection).toEqual(next);
-  });
-
-  it("adds and removes members together without replacing unrelated concurrent additions", () => {
-    const store = new Store(selection);
-    const outgoing = store.createBot({ section: "Delivery" });
-    const incoming = store.createBot({ section: "Research" });
-    const concurrent = store.createBot({ section: "Delivery" });
-    const archived = store.createBot({ section: "Delivery" });
-    store.patchBot(archived.id, { hidden: true });
-    const originalThread = outgoing.threadId;
-    const result = store.updateTeamMembers("Delivery", [incoming.id], [outgoing.id]);
-    expect(result.ok).toBe(true);
-    expect(store.bot(outgoing.id)).toMatchObject({ threadId: originalThread, section: undefined });
-    expect(store.bot(incoming.id)?.section).toBe("Delivery");
-    expect(store.bot(concurrent.id)?.section).toBe("Delivery");
-    expect(store.bot(archived.id)?.section).toBe("Delivery");
-    const restored = new Store(selection);
-    expect(restored.bot(outgoing.id)?.section).toBeUndefined();
-    expect(restored.bot(incoming.id)?.section).toBe("Delivery");
-    expect(restored.sections).toContain("Delivery");
-  });
-
-  it("rejects stale or unavailable membership changes without applying the additions", () => {
-    const store = new Store(selection);
-    const member = store.createBot({ section: "Delivery" });
-    const incoming = store.createBot({ section: "Research" });
-    expect(store.updateTeamMembers("Delivery", [], [incoming.id])).toEqual({ ok: false, reason: "membership-changed" });
-    expect(store.updateTeamMembers("Delivery", ["missing"], [])).toEqual({ ok: false, reason: "unavailable" });
-    expect(store.updateTeamMembers("Delivery", [member.id], [member.id])).toEqual({ ok: false, reason: "membership-changed" });
-    expect(store.bot(incoming.id)?.section).toBe("Research");
-  });
-
-  it("keeps membership unchanged if the shared write fails", () => {
-    const store = new Store(selection);
-    const outgoing = store.createBot({ section: "Delivery" });
-    const incoming = store.createBot({ section: "Research" });
-    const write = vi.spyOn(store as any, "saveBots").mockImplementationOnce(() => { throw new Error("disk unavailable"); });
-    expect(() => store.updateTeamMembers("Delivery", [incoming.id], [outgoing.id])).toThrow("disk unavailable");
-    write.mockRestore();
-    expect(store.bot(outgoing.id)?.section).toBe("Delivery");
-    expect(store.bot(incoming.id)?.section).toBe("Research");
-    expect(new Store(selection).bot(outgoing.id)?.section).toBe("Delivery");
-  });
-
-  it("files visible bots atomically", () => {
-    const store = new Store(selection);
-    const member = store.createBot({ section: "Launch" });
-    const incoming = store.createBot({ section: "Research" });
-    const teammate = store.createBot({ section: "Personal" });
-
-    const result = store.setBotsSection([incoming.id, teammate.id, incoming.id], "Launch");
-    expect(result.ok).toBe(true);
-    if (!result.ok) throw new Error(`unexpected section assignment failure: ${result.reason}`);
-    expect(result.bots.map((bot) => bot.id)).toEqual([incoming.id, teammate.id]);
-    const reloaded = new Store(selection);
-    for (const bot of [member, incoming, teammate]) expect(reloaded.bot(bot.id)?.section).toBe("Launch");
-  });
-
-  it("rejects unavailable section assignments without changing bots", () => {
-    const store = new Store(selection);
-    const teammate = store.createBot({ section: "Personal" });
-    const hidden = store.createBot({ section: "Private" });
-    store.patchBot(hidden.id, { hidden: true });
-
-    expect(store.setBotsSection([teammate.id, "missing"], "Launch"))
-      .toEqual({ ok: false, reason: "unavailable" });
-    expect(store.setBotsSection([teammate.id, hidden.id], "Launch"))
-      .toEqual({ ok: false, reason: "unavailable" });
-    expect(new Store(selection).bot(teammate.id)?.section).toBe("Personal");
-  });
-
-  it("does not change memory or emit section updates when the atomic write fails", () => {
-    const store = new Store(selection);
-    const bot = store.createBot({ section: "Original" });
-    const changes: string[] = [];
-    store.onChange((change) => {
-      if (change.type === "bot") changes.push(change.botId);
-    });
-    (store as unknown as { saveBots: (bots?: BotRecord[]) => void }).saveBots = () => {
-      throw new Error("disk unavailable");
-    };
-
-    expect(() => store.setBotsSection([bot.id], "Research")).toThrow("disk unavailable");
-    expect(store.bot(bot.id)?.section).toBe("Original");
-    expect(changes).toEqual([]);
   });
 
   it("patchMessage merges card patches and returns null for unknown ids", () => {

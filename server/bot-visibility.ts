@@ -3,6 +3,7 @@
 // bots.manage gives every bot's settings and no conversation (audience.ts, ADR 0011). A member sees a room
 // only when they can see every bot in it, and bots reach each other only with the same audience (sameAudience): a room
 // transcript or a delegation would otherwise carry a restricted bot's words to people who cannot see it.
+import { unitName } from "./unit-access.ts";
 import { leadIds } from "./unit-chief.ts";
 import { z } from "zod";
 
@@ -39,9 +40,10 @@ export interface ThreadAudiences {
 
 export type RoutineRef = { id?: unknown; botId?: unknown; groupId?: unknown; name?: unknown; sourceThreadId?: unknown; resultsThreadId?: unknown; /** Server mode: whose routine or run this is. */ createdBy?: unknown; /** Set on a run, not on a routine. */ routineId?: unknown };
 
-/** `all`: every bot and room. `person` and `manages` are server mode's: the signed-in person's key, and that they hold bots.manage, which gives the
+/** `org`: a signed-in person, who reads the groups; `script`: a script's token, which reads only which group a bot is in.
+ * `all`: every bot and room. `person` and `manages` are server mode's: the signed-in person's key, and that they hold bots.manage, which gives the
  * settings of every bot and no conversation. */
-export type Viewer = { kind: "all"; email?: string } | { kind: "member"; email?: string; person?: string; manages?: true; org?: true };
+export type Viewer = { kind: "all"; email?: string } | { kind: "member"; email?: string; person?: string; manages?: true; org?: true; script?: true };
 
 export const SEES_EVERYTHING: Viewer = { kind: "all" };
 const LOST_PERSON = memberAudience(BOT_MANAGERS_KEY);
@@ -276,9 +278,16 @@ export class VisibleSet {
     return this.sharedLevel(bot, this.viewer);
   }
 
-  /** The group the bot is in, for who reads the groups (a signed-in person, never a script's token). */
+  /** The group the bot is in, for a signed-in person or a script's token; a token is never told an archived one. */
   groupOf(id: string): string | undefined {
-    return this.viewer.kind === "member" && this.viewer.org ? this.bots.get(id)?.unitId : undefined;
+    if (this.viewer.kind !== "member" || !(this.viewer.org || this.viewer.script)) return undefined;
+    const unitId = this.bots.get(id)?.unitId;
+    return this.viewer.script && unitId && unitName(unitId) === null ? undefined : unitId;
+  }
+
+  /** Who coordinates over a group is told to a signed-in person alone. */
+  leadsOf(unitId: string | undefined): string[] {
+    return this.viewer.kind === "member" && this.viewer.org ? leadIds(unitId) : [];
   }
 
   /** The person answers for the bot's group, asked of the structure as it is now: it gives the settings, never a conversation. */
@@ -423,17 +432,6 @@ export class VisibleSet {
       this.threads = threads;
     }
     return this.threads.get(threadId);
-  }
-
-  sections(all: readonly string[]): string[] {
-    if (this.everything || this.viewer.kind === "all") return [...all];
-    const key = (value?: string) => value?.trim() || "";
-    const shown = new Set<string>();
-    for (const bot of this.bots.values()) if (this.bot(bot.id)) shown.add(key(bot.section));
-    for (const group of this.groups.values()) if (this.group(group.id)) shown.add(key(group.section));
-    // Who manages bots also reads a department with nothing in it; one holding only what they may not see stays unnamed.
-    const used = this.viewer.manages ? new Set([...this.bots.values(), ...this.groups.values()].map((entry) => key(entry.section))) : null;
-    return all.filter((section) => shown.has(key(section)) || used?.has(key(section)) === false);
   }
 
   /** A deleted room whose routines the viewer still has (host/deleted-owners.ts). */
@@ -622,7 +620,7 @@ function withLevel<T extends object>(bot: T, visible: VisibleSet): T {
   const yourAccess = visible.level(record.id);
   const { access: _access, ...rest } = record;
   const unitId = visible.groupOf(record.id);
-  const leads = leadIds(unitId);
+  const leads = visible.leadsOf(unitId);
   const audience = { ...(unitId ? { unitId } : {}), ...(leads.length ? { leadIds: leads } : {}), ...(visible.responsibleFor(record.id) ? { yourManage: true as const } : {}), ...(visible.reads(record.id) ? {} : { settingsOnly: true as const }), ...(isRestricted(record.visibility) ? { onlyPeopleAdded: true as const } : {}), ...(visible.departmentShared(record.id) ? { departmentShared: true as const } : {}), ...(visible.departmentPlusPeople(record.id) ? { departmentPlusPeople: true as const } : {}) };
   return (yourAccess === "edit" ? { ...rest, access: accessOf(record), yourAccess, ...audience } : { ...rest, yourAccess, ...audience }) as T;
 }
@@ -723,10 +721,6 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
   const str = (value: unknown) => (typeof value === "string" ? value : "");
   const field = (key: string) => (payload[key] && typeof payload[key] === "object" ? payload[key] as Record<string, unknown> : {});
   switch (kind) {
-    case "sections": {
-      const sections = Array.isArray(payload.sections) ? payload.sections.filter((s): s is string => typeof s === "string") : [];
-      return { ...payload, sections: visible.sections(sections) };
-    }
     case "bot.queued": {
       const queues = field("queues");
       return { ...payload, queues: Object.fromEntries(Object.entries(queues).filter(([threadId]) => visible.thread(threadId))) };
@@ -904,7 +898,7 @@ function summaryOf<T extends RoutineRef>(item: T, visible: VisibleSet): T {
 }
 
 /** Whoever doesn't see one whole gets its summary. A room's is whole or nothing, and its callers ask for the room. */
-function summarized(item: RoutineRef, visible: VisibleSet): boolean {
+export function summarized(item: RoutineRef, visible: VisibleSet): boolean {
   return !item.groupId && visible.automationLevel(item) !== "full";
 }
 

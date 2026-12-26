@@ -1,76 +1,42 @@
-# Departments and the General instructions
+# Groups on the Team map, team computers and the General instructions
 
-A department (the sidebar's bot group; `section` in the data and API) is a named membership group. It can be empty, and it
-never limits which bots work together: every bot reaches every other bot. Group chats are
-conversations, and Templates is the catalog that creates new teams and bots.
-A department has no shared instructions of its own: a bot in a group reads the group's context, and any other bot reads
-the server's General one.
-The sidebar and Team map use the same persisted team list. Existing bot and
-group-chat labels migrate automatically; moving a team's last bot does not remove
-the team.
+A group is who answers for a set of bots: its people, its coordinator and its context. A bot in a group reads that
+context, and any other bot reads the server's General instructions. Who may reach whom across groups is set on the
+Groups page. The Team map draws one card per group, plus a "No group" card. Group chats are conversations, and
+Templates is the catalog that creates new teams and bots.
 
-Run the isolated lifecycle checks:
+Run the isolated checks:
 
 ```sh
-pnpm exec vitest run server/team-lifecycle.e2e.test.ts server/section-context.test.ts server/store.test.ts src/lib/team-map.test.ts --maxWorkers=2
+pnpm exec vitest run server/section-context.test.ts server/store.test.ts src/lib/team-map.test.ts --maxWorkers=2
 DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/team-lifecycle-ui.e2e.test.ts scripts/testing/team-template-ui.e2e.test.ts --maxWorkers=1
 DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/team-canvas-ui.e2e.test.ts --maxWorkers=1
 DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/team-computers-ui.e2e.test.ts --maxWorkers=1
 pnpm exec vitest run scripts/testing/team-computers-fixture.test.ts
-pnpm exec vitest run server/index.test.ts -t "creates team computers|shares one team computer" --maxWorkers=1
+pnpm exec vitest run server/index-3.test.ts -t "creates team computers|shares one team computer" --maxWorkers=1
 ```
 
-The server test uses `launchVerificationServer`, sends a sample conversation,
-creates an empty team, moves two existing bots, renames the populated team, adds and removes members, then empties and renames
-it again. It imports a legacy template with a colliding name and restarts the
-exact disposable server. It checks retained conversation
-messages, archived bots moving to General when their team is deleted, and
-explicit empty-team deletion. API requests and `control-dmz` wait/messages
-results are kept beside the fixture log in `*.team-lifecycle.json`.
+The lifecycle renderer check confirms that the sidebar lists the bots together,
+with no team headings, and that the room deletion and confirmation dialogs focus
+Cancel and return it. The template check covers the new group an import makes.
 
-A second real process restart uses legacy bot and group records needing
-migration beside a deliberately malformed team registry. Startup keeps both
-conversations readable and persists their task migrations, logs a diagnostic,
-and leaves the malformed file byte-for-byte unchanged. Later team and shared
-instruction writes still fail closed until that file is repaired.
+The canvas renderer check uses `control-dmz ui launch` as an isolated full app. It
+makes groups with the owner as responsible, puts bots in them with different model
+defaults, names coordinators, and holds a real conversation with the fake engine.
+Opening a bot's settings or model section keeps Team map mounted. Moving a bot to
+another group's card asks first, through the same question Settings › Groups asks,
+and preserves the bot's identity, conversation and model default; cancelling writes
+nothing. Moving it out of every group goes to the "No group" card. The General
+instructions stay as they were.
+Same-group pointer reordering and Alt + Up/Down change only personal card order;
+arranging a group's card likewise stores its canvas position without changing
+membership. Both orders and positions survive reload. Panning, zoom controls, and
+**Fit groups to view** are checked against the rendered layout.
+The computer controls explain provider charges and cannot create a machine while
+this credential-free fixture is disconnected. Opening and cancelling them leaves
+the server's computer inventory unchanged.
 
-The renderer test uses `control-dmz ui launch`, opens **Create department**, and checks
-that renaming preserves the sidebar's collapsed state and ordering. It moves
-two bots through Team map, edits membership, and creates a bot directly in the
-team. Dismissing that pending creation must retain unsaved membership edits and
-select the created bot when its response arrives. It edits the General shared instructions
-and reloads. A second fixture client moves the bots out; live updates retain the
-empty team. A delayed, failed deletion cannot be submitted
-twice and remains retryable; confirmation focus stays contained and returns to
-its trigger when dismissed. It captures
-`.dmz-scratch/verify-evidence/team-lifecycle.png` before deletion.
-New lifecycle labels use the existing string catalog; untranslated packs fall
-back to the English labels without changing or regenerating other translations.
-
-The canvas renderer check uses that same isolated full-app launcher. It seeds
-two Chiefs, two specialists with different model defaults, an empty team, and
-a real conversation with the fake engine. Opening a bot's settings or model
-section keeps Team map mounted. A multi-bot move preserves bot identities,
-threads, model defaults, messages, and the General instructions; selecting a Chief
-and another bot for a conflicting move leaves both memberships unchanged.
-Team controls are grouped under each team's **Manage** menu.
-The General-team move is also completed with keyboard input through the native
-menu and bot picker, with focus returning to the menu summary afterward.
-Cross-team drag/drop explains that the bot's home team will change, and requires **Move bot** confirmation before writing through the
-real API. Cancelling preserves membership and conversations. Same-team pointer
-reordering and Alt + Up/Down change only personal card order; arranging a team
-likewise stores its canvas position without changing membership. Both orders
-and positions survive reload. Panning, zoom controls, and fitting teams to view
-are checked against the rendered layout. Leaving a pending gesture permits the
-next bot click, and Escape during arrangement restores the original position.
-Idle cards omit the redundant Ready label. A computer shortcut appears only on
-the selected bot and opens that bot's access settings while Team map remains
-mounted.
-The **Add → Boat computer** entry explains provider charges and cannot create a
-machine while this credential-free fixture is disconnected. Opening and
-cancelling it leaves the server's computer inventory unchanged.
-
-The focused `server/index.test.ts` cases run the real server against a local
+The focused `server/index-3.test.ts` cases run the real server against a local
 HTTP Boat stand-in, with a disposable fake token and no paid account or container
 engine. They verify explicit cost acknowledgement, invalid/foreign-origin
 request denial, read-only inventory, durable failed-create records, same-id
@@ -82,7 +48,7 @@ requires taking human control first.
 A second case confirms that Auto bots' direct and room turns receive the same
 Boat ID, while an explicit Off bot receives no computer. The real shared-resource
 lock rejects overlapping work and lifecycle changes; human control is shared
-across the team's bots, while a bot's control capability cannot impersonate
+across the group's bots, while a bot's control capability cannot impersonate
 another bot and is revoked after its turn. Removing the simulated provider
 machine causes a clear failure, never an automatic paid replacement. These
 checks prove server routing and ownership, not actual Boat provisioning or
