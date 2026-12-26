@@ -16,7 +16,7 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-provedores-pelo-b
 | Provas E2 e E1 | programas entregues; quem roda é o usuário; sem resultado | | |
 | F6, caixa obrigatória | entregue ao orquestrador; entra na junção | | |
 | F7, IA recusada visível | entregue ao orquestrador; entra na junção | | |
-| F8, Claude por token | motor, rota e recusa preparados (`dev/2026-12-14-27-f8`); falta a tela (com a F10); não entra sem a E2 | | |
+| F8, Claude por token | entra na junção; E2 sim em 26/12 com o token do login, falta com `setup-token` | | |
 | F9, plano ChatGPT | renovação pelo broker preparada com emissor falso (`dev/2026-12-14-27-f9`); falta a forma de entrar; não entra sem a E1 | | |
 | F10, tela do provedor | na `main` | #532 | 2026-12-25 |
 | F12, ligar | preparada (`dev/2026-12-14-27-f12`), entra no merge de F6 a F10 | | |
