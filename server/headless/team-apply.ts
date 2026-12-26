@@ -459,14 +459,13 @@ export async function teamExportVerb(ctx: VerbContext): Promise<VerbOutcome> {
   const wanted = ((ctx.flags.team as string[] | undefined) ?? []).map(key);
   const client = await ctx.client();
   const fleet = await client.json<Rec>("/api/bots?messages=0");
-  const sections: string[] = (await client.json<Rec>("/api/sidebar-sections")).sections ?? [];
   const groups = await readGroups(client);
   const unitNamed = new Map(groups.units.map((unit) => [unit.id, unit]));
-  for (const name of wanted) if (![...sections, ...groups.units.map((unit) => unit.name)].some((team) => key(team) === name)) throw usageError(`no team named "${name}"`);
-  const inScope = (section: string | undefined) => !wanted.length || wanted.includes(key(section));
-  /** A grouped bot's team is its group; any other's, its section. */
-  const teamOf = (bot: Rec): string | undefined => unitNamed.get(groups.botUnit.get(bot.id) ?? "")?.name ?? bot.section;
-  const bots: Rec[] = (fleet.bots ?? []).filter((bot: Rec) => !bot.hidden && (inScope(teamOf(bot)) || inScope(bot.section)));
+  for (const name of wanted) if (!groups.units.some((unit) => key(unit.name) === name)) throw usageError(`no team named "${name}"`);
+  const inScope = (team: string | undefined) => !wanted.length || wanted.includes(key(team));
+  /** A bot's team is its group. */
+  const teamOf = (bot: Rec): string | undefined => unitNamed.get(groups.botUnit.get(bot.id) ?? "")?.name;
+  const bots: Rec[] = (fleet.bots ?? []).filter((bot: Rec) => !bot.hidden && inScope(teamOf(bot)));
   const names = new Set<string>();
   for (const bot of bots) {
     if (names.has(key(bot.name))) throw new HeadlessError(`two bots are named "${bot.name}"; rename one before exporting`, EXIT.failed);
@@ -480,9 +479,9 @@ export async function teamExportVerb(ctx: VerbContext): Promise<VerbOutcome> {
     if (cleaned !== text) redacted.push(where);
     return cleaned;
   };
-  const teams = sections.filter((section) => inScope(section) && (wanted.length || bots.some((bot) => key(bot.section) === key(section) && !groups.botUnit.has(bot.id))));
+  const teams: string[] = [];
   for (const name of bots.flatMap((bot) => (groups.botUnit.has(bot.id) ? [teamOf(bot)!] : []))) {
-    if (inScope(name) && !teams.some((team) => key(team) === key(name))) teams.push(name);
+    if (!teams.some((team) => key(team) === key(name))) teams.push(name);
   }
   const teamEntries = await Promise.all(teams.map(async (name) => {
     const group = groups.units.find((unit) => key(unit.name) === key(name) && bots.some((bot) => groups.botUnit.get(bot.id) === unit.id));
@@ -526,7 +525,7 @@ export async function teamExportVerb(ctx: VerbContext): Promise<VerbOutcome> {
   /** A room made of one group's bots is that team's. */
   const roomTeam = (room: Rec): string | undefined => {
     const units = new Set((room.memberIds ?? []).map((id: string) => groups.botUnit.get(id)));
-    return (units.size === 1 ? unitNamed.get(([...units][0] ?? "") as string)?.name : undefined) ?? room.section;
+    return units.size === 1 ? unitNamed.get(([...units][0] ?? "") as string)?.name : undefined;
   };
   const roomEntries = (fleet.groups ?? []).filter((group: Rec) => !group.dm && inScope(roomTeam(group))).map((group: Rec) => {
     const responder: Rec = group.defaultResponder ?? {};

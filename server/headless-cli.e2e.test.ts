@@ -129,6 +129,16 @@ rooms:
     expect(room).toMatchObject({ bulletin: "Talk over what each visitor saw.", defaultResponder: { kind: "member", botId: lead.id } });
     expect(new Set(room.memberIds)).toEqual(new Set([lead.id, priya.id, marcus.id]));
 
+    // A script token may not move a bot into a group, so nothing is made.
+    const grouped = await cli(["new-bot", "Nadia", "--team", "Launch Room"]);
+    expect(grouped.code, grouped.stderr).toBe(2);
+    expect(grouped.stderr).toContain("Groups page");
+    expect((await botsNow()).map((bot) => bot.name)).not.toContain("Nadia");
+    // nor pick bots by group: it does not see groups
+    const picked = await cli(["bots", "delete", "--team", "Launch Room", "--dry-run"]);
+    expect(picked.code, picked.stderr).toBe(2);
+    expect(picked.stderr).toContain("name the bots by name or id");
+
     // Scripted: the Chief hands the site to both visitors and writes the report once both reported; each saves a screenshot.
     writeFileSync(join(session.info.dataDir, "room-plan.json"), JSON.stringify({
       [lead.id]: { turns: [
