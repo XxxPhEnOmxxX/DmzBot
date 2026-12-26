@@ -89,6 +89,16 @@ describe("an automation a bot's tool asks for on another bot", () => {
     expect(tool.map((answer) => answer.status), JSON.stringify(tool.map((answer) => answer.body))).toEqual([403, 201]);
   }, 90_000);
 
+  it("lets a person's DmzBot manage their bot, and still refuses what the person may not do", async () => {
+    const limited = server.cookieFor(["routines.create", "bots.create"]);
+    const theirs = ((await server.answer("POST", "/api/bots", limited, {}, { name: "Theirs", modelSelection: MODEL })).body.bot as { id: string }).id;
+    const own = ((await server.answer("GET", "/api/bots?messages=0", limited)).body.bots as { id: string; defaultBot?: object }[]).find((one) => one.defaultBot)!.id;
+    const turn = await turnOf(limited, own, "ask as my DmzBot");
+    const answers = [await turn.schedule("dmz-time", theirs), await turn.webhook("dmz-hook", theirs)];
+    await turn.stop();
+    expect(answers.map((answer) => answer.status), JSON.stringify(answers.map((answer) => answer.body))).toEqual([201, 403]);
+  }, 90_000);
+
   it("is made on a bot the person edits", async () => {
     expect((await server.answer("PUT", `/api/bots/${chatted}/access`, owner, {}, { everyone: "none", people: { [await keyOf(maker)]: "edit" } })).status).toBe(200);
     const turn = await turnOf(maker, mine, "ask for one on an edited bot");
