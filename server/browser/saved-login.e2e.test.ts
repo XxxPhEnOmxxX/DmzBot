@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../../scripts/control-dmz.ts";
+import { isOutsideMark } from "../../shared/outside-mark.ts";
 import { resolveAgentBrowserBinary } from "../browser-engine.ts";
 import { ensureUiBrowser, UI_TOOLS_DIR } from "../../scripts/testing/control-dmz-ui.ts";
 import { FixtureServer } from "./cdp/testing/fixtures.ts";
@@ -61,7 +62,8 @@ suite("a login saved from a card, and fill_login, on real Chrome in server mode"
   const evidence = () => (existsSync(`${planPath}.evidence.jsonl`)
     ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []).slice(seen);
   const answered = (turn: number, tool: string) => evidence()[turn].evidence.filter((entry: any) => entry.step?.tool === tool).map((entry: any) => entry.response.result);
-  const textOf = (result: any) => (result.content as Array<{ text?: string }>).map((part) => part.text ?? "").join("\n");
+  // What the browser says comes marked as outside data, ahead of it.
+  const textOf = (result: any) => (result.content as Array<{ text?: string }>).map((part) => part.text ?? "").filter((part) => !isOutsideMark(part)).join("\n");
 
   beforeAll(async () => {
     const browser = await ensureUiBrowser(process.env, () => {}, UI_TOOLS_DIR);
