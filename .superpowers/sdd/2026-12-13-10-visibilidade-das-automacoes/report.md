@@ -46,8 +46,14 @@ A tela do mandato é da 2026-12-14-28 (na `main`, #493); nada desta mudança dep
 ## Não rodado
 
 - **Gate completo.** Não rodou por mudança: no goal de 25/12 há um só, no fim da fila, e pede o sim do usuário. A suíte inteira também não rodou; só os testes dos arquivos tocados, os e2e das rotas e as catracas.
-- **Prova no ambiente funcional.** Não feita por esta entrega; é do orquestrador. A conferência na tela foi em servidor isolado com motor falso.
+- **Prova no ambiente funcional.** Não feita por esta entrega; a posterior está no fim deste relatório. A conferência na tela foi em servidor isolado com motor falso.
 
 ## Falhas de ambiente em scripts/testing
 
 Três casos falharam nesta máquina, em arquivos que a mudança não toca: dois de `update-runner.test.ts` e o de `app-frame-shell-ui.e2e.test.ts` (“Chrome did not start”). A classificação da suíte feita no goal atribui os três a rodar como root: os dois primeiros supõem um usuário comum, e o Chrome recusa root sem `--no-sandbox`.
+
+## Validação no ambiente funcional (2026-12-26, `main` `546e948864`)
+
+Feita pela sessão Chefe (por subagente), só por HTTP, sem navegador, com o motor Claude por assinatura.
+
+Passos 1 a 6 do roteiro: passaram (1 e 2 só pela API). Nenhum passo foi conferido na tela. Q919 (webhooks e eventos de app no mesmo caso da Q917) não faz parte desta prova.

@@ -225,7 +225,6 @@ describe("route rules", () => {
   it("refuses a session without the admin scope a bot's move into or out of a department", () => {
     expect(clientBotPatchViolation({ section: "Work" }, false, true)).toBe("section");
     expect(clientBotPatchViolation({ section: "" }, false, true)).toBe("section");
-    for (const method of ["POST", "PUT"]) expect(routeRule(method, "/api/sidebar-sections"), method).toBe("bots.manage");
   });
 });
 

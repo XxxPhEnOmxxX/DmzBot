@@ -66,7 +66,6 @@ describe("team apply on a server", () => {
     const unitOf = (name: string) => org.movable.find((one) => one.id === bot(name).id)!.unitId;
     expect([unitOf("Ana"), unitOf("Bia")]).toEqual([unit("Sales").id, unit("Support").id]);
     expect([bot("Ana").section, bot("Bia").section]).toEqual([undefined, undefined]);
-    expect((await ok("GET", "/api/sidebar-sections")).sections).toEqual([]);
     expect(unit("Support").coordinatorId).toBe(bot("Bia").id);
     expect(groups.find((one) => one.name === "Desk")?.section).toBeUndefined();
 

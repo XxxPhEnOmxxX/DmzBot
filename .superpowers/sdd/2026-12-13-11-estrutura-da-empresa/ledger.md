@@ -70,8 +70,29 @@ Fatias entregues na `main`:
 | R7 corte da barra: sem seções de departamento | #656 | 2026-12-26 |
 | R7 o destaque da barra é o DmzBot da pessoa | #657 | 2026-12-26 |
 | R7 mapa do time por grupos | #660 | 2026-12-26 |
+| R8-E: a DmzBot e o MCP externo não criam nem gravam departamento | #662 | 2026-12-26 |
+| Primeira metade do lote F1: cenários sem o campo de Chefe | #667 | 2026-12-26 |
+| Sobras de tela da retirada | #668 | 2026-12-26 |
+| Segunda metade do lote F1 | #670 | 2026-12-26 |
+| Lote L1: cenários sem o campo de Chefe | #671 | 2026-12-26 |
+| Charters e DESIGN: coordenador, alcance, sala e grupos | #672 | 2026-12-26 |
+| O coordenador responde pela pessoa às perguntas dos bots do grupo | #673 | 2026-12-26 |
+| Lote L1, resto | #674 | 2026-12-26 |
+| R6d: saem os textos que falavam em chefe de gabinete e de departamento | #676 | 2026-12-26 |
+| R8-E: testes da linha de comando | #677 | 2026-12-26 |
+| Lote L1, resto 2 | #678 | 2026-12-26 |
+| R8-F: o contrato do agente deixa de falar em departamento | #679 | 2026-12-26 |
+| R6c, bloco B: resto | #680 | 2026-12-26 |
+| R6d, sobras: recusas e avisos falam em coordenador | #681 | 2026-12-26 |
+| R8-F: testes de ponta a ponta | #682 | 2026-12-26 |
+| R6c, bloco A: saem os campos de Chefe do bot, e com eles o "também responsável por" (D5) | #683 | 2026-12-26 |
+| R8-I: documentos | #684 | 2026-12-26 |
+| R6c: mundos e cenários de avaliação | #686 | 2026-12-26 |
+| R8-I: textos da tela | #687 | 2026-12-26 |
+| R8-H, pacotes e backup deixam de ler o departamento | #689 | 2026-12-26 |
+| R8-G: as regras entre bots passam a ser do grupo | #692 | 2026-12-26 |
 
-Em dia até #661 (os demais PRs do intervalo, #643 a #648, #650, #655, #658, #659 e #661, são de outra mudança ou de teste atrasado). **Falta na `main`:** a R8-E (produtores), o resto do bloco B e o bloco A da R6c (onde sai “também responsável por”, D5), a R6d, as sobras de tela, a R8 final (F a J) e o resto da F10. O teste item por item da F9 tem um só `todo`, o do Chefe (R6c). O que muda para quem usa: [report](report.md).
+Em dia até #692 (os demais PRs do intervalo são de outra mudança, de documentos ou de teste atrasado). **Falta na `main`:** o resto da R8-H (rotas de departamento, store, contexto, `shared/departments`, phone-protocol, MCP externo e o campo `section`), a R8-J (fechamento e catraca) e o resto da F10. O que o DmzBot de uma pessoa gere continua limitado ao departamento dele enquanto a Q922 não for respondida. O que muda para quem usa: [report](report.md).
 
 ## Notas
 

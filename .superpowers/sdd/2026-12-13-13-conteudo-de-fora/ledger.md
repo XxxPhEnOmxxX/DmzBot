@@ -25,8 +25,10 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-conteudo-de-fora.
 | F8, tema da própria pessoa (Q877) | na `main` | #447, #467 | 2026-12-25 |
 | Pagamento em conversa marcada (Q890) | na `main` | #517 | 2026-12-25 |
 | Evento da Q881 e registro da decisão do cartão segurado | na `main` | #525 | 2026-12-25 |
-| Q879 em `mcp_server` | entra junto com este fechamento, exec-c4 | | 2026-12-25 |
+| Q879 em `mcp_server` | na `main`, junto com o fechamento | #559 | 2026-12-25 |
 | Q882, fatia A: marca no texto que passa entre conversas | na `main` | #548 | 2026-12-25 |
 | Q882, fatia B: automação acordada por roteiro nasce marcada | na `main` | #552 | 2026-12-25 |
 | Q882, teste das duas rotas do Skill Burger | na `main` | #555 | 2026-12-25 |
 | F9, fechamento | documentos, testes, capturas e [relatório](report.md) feitos; falta a prova no funcional | | 2026-12-25 |
+| Correção: bot com MCP próprio volta a ter o motor adiantado | na `main` | #643 | 2026-12-25 |
+| Correção: em conversa marcada, a revisão de habilidades vira cartão | na `main` | #650 | 2026-12-26 |
