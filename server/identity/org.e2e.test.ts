@@ -310,7 +310,7 @@ describe("groups on the server", () => {
     await settle(turn);
   }, 120_000);
 
-  it("says which group a bot is in only to a signed-in person who sees the bot", async () => {
+  it("says which group a bot is in to whoever sees the bot, and who coordinates it to a signed-in person alone", async () => {
     const { token } = seedIdentity({ dataDir: dirname(server.dumpPath), people: [{ profile: "owner", email: "owner@example.test" }] })[0]!;
     const unit = ((await server.answer("POST", "/api/org/units", owner, {}, { name: "Oficina" })).body.unit as { id: string }).id;
     expect((await server.answer("PUT", `/api/org/units/${unit}/people/${(await me(gina)).id}`, owner, {}, { role: "member" })).status).toBe(200);
@@ -321,10 +321,23 @@ describe("groups on the server", () => {
     expect(await found(gina)).not.toHaveProperty("unitSubgroups");
     // Caio is in no group that has it, so sees neither the bot nor where it is.
     expect(await found(caio)).toBeUndefined();
-    expect(await found("", { authorization: `Bearer ${token}` })).not.toHaveProperty("unitId");
+    // A script's token reads which group a bot it lists is in (Q920), and not who coordinates it.
+    const bearer = { authorization: `Bearer ${token}` };
+    expect((await server.answer("PUT", `/api/org/units/${unit}/coordinator`, owner, {}, { botId: bot })).status).toBe(200);
+    expect(await found(gina)).toMatchObject({ unitId: unit, leadIds: [bot] });
+    expect(await found("", bearer)).toMatchObject({ unitId: unit });
+    expect(await found("", bearer)).not.toHaveProperty("leadIds");
+    const groups = async () => ((await server.answer("GET", "/api/org", "", bearer)).body.units as { id: string }[]).map((one) => one.id);
+    expect(await groups()).toContain(unit);
+    // A group with a bot can't be archived, so a listed bot is never in an archived one.
+    expect((await server.answer("DELETE", `/api/org/units/${unit}`, owner)).status).toBe(409);
     // Taken out, the person's copy drops it.
     expect((await server.answer("PUT", `/api/bots/${bot}/unit`, owner, {}, { unitId: null })).status).toBe(200);
     expect(await found(owner)).not.toHaveProperty("unitId");
+    expect(await found("", bearer)).not.toHaveProperty("unitId");
+    // Empty, it is archived, and the token stops reading it.
+    expect((await server.answer("DELETE", `/api/org/units/${unit}`, owner)).status).toBe(200);
+    expect(await groups()).not.toContain(unit);
   }, 120_000);
 
   it("starts a person's stream over when their profile changes", async () => {
