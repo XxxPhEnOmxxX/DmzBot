@@ -4,7 +4,7 @@ import { createBotPackageExport, createTeamPackageExport } from "./package-expor
 import type { BotRecord } from "./store.ts";
 
 const bot = (id: string, optional: boolean | undefined): BotRecord => ({
-  id, threadId: `thread-${id}`, name: id, color: "green", createdAt: 1, section: "Research",
+  id, threadId: `thread-${id}`, name: id, color: "green", createdAt: 1,
   installedPackage: {
     id: `source-${id}`, name: id, release: "1.0.0",
     requiredApps: [{ slug: "github", label: "GitHub", reason: `${id} reads repositories.`, ...(optional === undefined ? {} : { optional }) }],

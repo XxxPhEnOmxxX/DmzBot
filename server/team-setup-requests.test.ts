@@ -16,7 +16,7 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
   const bots: BotRecord[] = [];
   const messages: Array<{ id: string; role?: string; card?: OptionCardData }> = [];
   const bot = (id: string, overrides: Partial<BotRecord> = {}) => {
-    const value: BotRecord = { id, threadId: `${id}-thread`, name: id, title: "", description: "", soul: "", section: "Work",
+    const value: BotRecord = { id, threadId: `${id}-thread`, name: id, title: "", description: "", soul: "",
       notifications: true, color: "blue", unread: false, createdAt: 1, resumeCursors: {}, modelSelection: { instanceId: "claude", model: "sonnet" },
       ...overrides };
     bots.push(value); return value;
@@ -80,7 +80,7 @@ const specialist = (key: string, modelSelection = { instanceId: "claude", model:
 describe("reviewed Chief team setup", () => {
   it("refuses a bot name twice in one group, not across groups, whatever the section", () => {
     const h = harness();
-    h.bot("Rex", { section: "Private" });
+    h.bot("Rex", {});
     expect(() => h.propose([specialist("Rex")])).toThrow(/@Rex already exists in that group/);
     h.bot("Mira", { unitId: "u9" });
     expect(() => h.propose([specialist("Mira")])).not.toThrow();
@@ -530,7 +530,7 @@ describe("team setup that applies on its own", () => {
 
   it("lets a person's DmzBot change a bot an old record files elsewhere", async () => {
     const h = harness(); h.autoApply.mockReturnValue("full-access");
-    const outsider = h.bot("Rex", { section: "Private" });
+    const outsider = h.bot("Rex", {});
     expect(await h.submit([{ action: "update", botId: outsider.id, fields: { title: "Applied" } }])).toMatchObject({ state: "applied" });
   });
 

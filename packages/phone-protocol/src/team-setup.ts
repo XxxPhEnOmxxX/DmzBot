@@ -17,7 +17,6 @@ export interface TeamSetupFields {
   soul?: string;
   /** Create only: the folder the new bot's tools work in. "" = private workspace. */
   cwd?: string;
-  section?: string;
   modelSelection?: ModelSelection;
   chiefOfStaff?: boolean;
   /** Update only: the bot's MCP servers by name. Applies like the plan's other changes. */
@@ -34,7 +33,7 @@ export interface TeamSetupOperation {
 
 export interface TeamSetupResult {
   state: "applied" | "denied" | "cancelled" | "failed";
-  bots: Array<{ id: string; name: string; action: "created" | "updated" | "deleted"; section?: string; modelSelection?: ModelSelection; chiefOfStaff?: boolean }>;
+  bots: Array<{ id: string; name: string; action: "created" | "updated" | "deleted"; modelSelection?: ModelSelection; chiefOfStaff?: boolean }>;
   newTeams: string[];
   error?: string;
 }

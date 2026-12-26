@@ -69,7 +69,6 @@ describe("importing a whole team", () => {
     const byKey = new Map(result.bots.map((bot) => [bot.installedPackage!.agentKey, app.store.bot(bot.id)!]));
     const lead = byKey.get("lead")!;
     const scout = byKey.get("scout")!;
-    expect(result.bots.map((bot) => bot.section ?? "")).toEqual(["", "", ""]);
     expect(lead).toMatchObject({
       name: "Morgan", title: "Sales lead", soul: "You coordinate the desk. Keep answers short and cite the price list.\n",
       color: "purple", mascotExpression: "focused",

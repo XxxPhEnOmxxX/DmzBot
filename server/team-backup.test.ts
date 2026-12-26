@@ -31,10 +31,10 @@ function openRoutines(store: Store, options: { limitResetAt?: (engine: string) =
 function fixture(options: { limitResetAt?: (engine: string) => number | null } = {}) {
   const store = new Store(selection);
   const routines = openRoutines(store, options);
-  const chief = store.createBot({ name: "Mira", section: "Engineering", description: "Full instructions\n".repeat(400) }, { seedMessages: false });
+  const chief = store.createBot({ name: "Mira", description: "Full instructions\n".repeat(400) }, { seedMessages: false });
   store.setSoul(chief.id, "  Cite sources.\nRespect the user's current request. 🐭\n");
-  const scout = store.createBot({ name: "Scout", section: "Engineering", avatarId: "estacao-ipe.joca.festa", mascotBody: "circle", mascotFaceColor: "black", mascotBodyColor: "#12ab9f", mascotMaterial: "fluffy" }, { seedMessages: false });
-  const otherChief = store.createBot({ name: "Ava", section: "Operations" }, { seedMessages: false });
+  const scout = store.createBot({ name: "Scout", avatarId: "estacao-ipe.joca.festa", mascotBody: "circle", mascotFaceColor: "black", mascotBodyColor: "#12ab9f", mascotMaterial: "fluffy" }, { seedMessages: false });
+  const otherChief = store.createBot({ name: "Ava" }, { seedMessages: false });
   const archived = store.createBot({ name: "Archived" }, { seedMessages: false });
   store.patchBot(archived.id, { hidden: true });
   store.patchBot(chief.id, { autoApprove: true, approvalMode: "full", alwaysAllow: ["Bash"], cwd: "/private/old-workspace", composio: true,
@@ -55,7 +55,7 @@ function fixture(options: { limitResetAt?: (engine: string) => number | null } =
     title: "Permission request", subtitle: "Old approval", options: ["Allow"], requestId: "do-not-resume", allowKey: "Bash",
   } });
   store.appendMessage(active.threadId, { role: "user", kind: "text", text: "An image", attachments: [{ kind: "image", path: "/private/image.png", mime: "image/png" }] });
-  const group = store.createGroup("Project room", [chief.id, scout.id], false, "Engineering", {
+  const group = store.createGroup("Project room", [chief.id, scout.id], false, {
     bulletin: "Build carefully", defaultResponder: { kind: "member", botId: chief.id }, completed: true,
   });
   store.appendMessage(group.threadId, { role: "bot", kind: "text", text: "Room answer", from: { botId: scout.id, name: scout.name, color: scout.color }, peerPost: { unattended: true } });
@@ -594,7 +594,7 @@ describe("additive portable team backups", () => {
     const older = { ...backup, bots: backup.bots.map((bot) => ({ ...bot, section: "Legal" })), groups: backup.groups.map((group) => ({ ...group, section: "Legal" })) };
     const result = importTeamBackup(store, routines, older, selection());
     expect(result.bots).toHaveLength(backup.bots.length);
-    for (const record of [...result.bots, ...result.groups]) expect(record.section).toBeUndefined();
+    for (const record of [...result.bots, ...result.groups]) expect(record).not.toHaveProperty("section");
   });
 
   it("accepts an older file that names Chiefs, two in one section included, and makes none", () => {

@@ -1,5 +1,4 @@
 // The all-team default group, "Everyone". A group's own room is unit-rooms.ts.
-import { departmentSectionKey } from "../shared/departments.ts";
 import { audienceOf } from "./department-access.ts";
 import type { BotRecord, GroupRecord, Store } from "./store.ts";
 import { coordinatesGroup } from "./unit-access.ts";
@@ -37,13 +36,13 @@ export function uniqueRoomName(store: Pick<Store, "groups">, preferred: string):
 }
 
 /** The bots everyone on the team can see, the only ones "Everyone" seats: a room is seen only by people who see every
- * bot in it, so one restricted bot would narrow it. Past 8, each department's coordinators, else its first two. */
+ * bot in it, so one restricted bot would narrow it. Past 8, each group's coordinators, else its first two. */
 export function teamWideBots(store: Store): BotRecord[] {
   const open = eligibleTeamBots(store).filter((bot) => audienceOf(bot) === "everyone");
   if (open.length <= 8) return open;
-  const bySection = new Map<string, BotRecord[]>();
-  for (const bot of open) bySection.set(departmentSectionKey(bot.section), [...(bySection.get(departmentSectionKey(bot.section)) ?? []), bot]);
-  return [...bySection.values()].flatMap((list) => {
+  const byGroup = new Map<string, BotRecord[]>();
+  for (const bot of open) byGroup.set(bot.unitId ?? "", [...(byGroup.get(bot.unitId ?? "") ?? []), bot]);
+  return [...byGroup.values()].flatMap((list) => {
     const leads = list.filter(coordinatesGroup);
     return leads.length > 0 ? leads : list.slice(0, 2);
   });
@@ -94,7 +93,6 @@ export function ensureTeamDefaultGroup(
     uniqueRoomName(deps.store, "Everyone"),
     memberIds,
     false,
-    undefined,
     {
       completed: true,
       defaultKind: "team",

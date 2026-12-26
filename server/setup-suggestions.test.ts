@@ -333,7 +333,7 @@ describe("renaming a new bot before its card is answered", () => {
     s.store.patchBotProfile(s.bot.id, { name: "Pepper", title: "Party Planner" });
     await s.settle();
     expect(s.calls.at(-1)!.name).toBe("");
-    s.store.patchBot(s.bot.id, { section: "Hiring" });
+    s.store.patchBot(s.bot.id, {});
     await s.settle();
     expect(s.calls).toHaveLength(3);
     s.store.patchBotProfile(s.bot.id, { notifications: false });

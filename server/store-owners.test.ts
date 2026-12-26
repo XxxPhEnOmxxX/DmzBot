@@ -22,8 +22,8 @@ describe("a Team Cloud bot's owner", () => {
 
   it("hands bots over and back to their creator, together", () => {
     const store = new Store(selection);
-    const fox = store.createBot({ name: "Fox", section: "Product A", createdBy: ADA });
-    const owl = store.createBot({ name: "Owl", section: "Product A", createdBy: ADA });
+    const fox = store.createBot({ name: "Fox", createdBy: ADA });
+    const owl = store.createBot({ name: "Owl", createdBy: ADA });
     const changed = setReportsTo(store, [fox.id, owl.id], " Bob@Acme.test ");
     expect(changed.ok).toBe(true);
     expect([store.bot(fox.id), store.bot(owl.id)].map((bot) => botOwner(bot!))).toEqual([BOB, BOB]);

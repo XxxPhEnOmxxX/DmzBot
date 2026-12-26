@@ -10,7 +10,7 @@ import { storedVisibility } from "./bot-visibility.ts";
 import { unitPeople, type Grouped } from "./unit-access.ts";
 import { may, type RequestAuth } from "./request-auth.ts";
 
-export interface DepartmentBot extends Grouped { visibility?: unknown; section?: string }
+export interface DepartmentBot extends Grouped { visibility?: unknown }
 
 const address = (email: string | undefined | null): string => personEntry(email ?? "");
 /** What the bot's group gives this person: "none", "chat", or "edit". `person` is the key a group's people are known by. */

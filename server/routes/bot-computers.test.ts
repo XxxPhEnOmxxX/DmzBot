@@ -48,14 +48,14 @@ const fetchCalls = vi.fn(async () => { throw new Error("fetch looks at a compute
 beforeEach(() => { seams.calls.length = 0; fetchCalls.mockClear(); vi.stubGlobal("fetch", fetchCalls); });
 afterEach(() => { vi.unstubAllGlobals(); boatHealth.clear(); vi.mocked(boat.boatIdOf).mockReset(); vi.mocked(vps.lastVpsStatus).mockReset(); });
 
-const TEAM = { id: "11111111-1111-4111-8111-111111111111", name: "Design desktop", section: "Design" };
+const TEAM = { id: "11111111-1111-4111-8111-111111111111", name: "Design desktop", unitId: "design" };
 
 const bot = (id: string, fields: Partial<BotRecord> = {}, tasks: Partial<TaskRecord>[] = []): BotRecord =>
   ({ id, name: id, threadId: `${id}-main`, tasks: tasks.map((task, i) => ({ threadId: `${id}-t${i}`, ...task })), ...fields }) as unknown as BotRecord;
 
 /** turnSurfacePlan's answer: a chat's pin, else Works on; a team bot always the cloud, as index.ts forces it. */
 const surfacePlan: BotComputersHost["surfacePlan"] = (b, threadId) => {
-  const team = b.section === "Design" && b.computer === undefined;
+  const team = b.unitId === "design" && b.computer === undefined;
   const task = team || !threadId ? undefined : b.tasks?.find((one) => one.threadId === threadId);
   return resolveSurface({ destination: team ? "cloud" : b.computer, pinnedSurface: task?.surface, browserOn: b.browser !== false });
 };
@@ -73,7 +73,7 @@ function fixture(bots: BotRecord[], over: Partial<BotComputersHost> = {}) {
   const deps: BotComputersRouteDeps = {
     cfg: { vps: { sshAlias: "hetz" }, vpsServers: [{ name: "Big box", sshAlias: "hetz" }], computerName: "Studio Mac" } as BotComputersRouteDeps["cfg"],
     store: { bots, tasks: (id: string) => bots.find((b) => b.id === id)?.tasks ?? [] },
-    teamComputers: { forBot: (b) => ((b as { section?: string }).section === "Design" && b.computer === undefined && b.cloudBackend !== "vps" ? { ...TEAM, createdAt: 0, requestId: "r" } as never : undefined) },
+    teamComputers: { forBot: (b) => (b.unitId === "design" && b.computer === undefined && b.cloudBackend !== "vps" ? { ...TEAM, createdAt: 0, requestId: "r" } as never : undefined) },
     frames,
     botComputers: host, now: () => 1_000,
   };
@@ -93,7 +93,7 @@ const call = async (handler: ReturnType<typeof createBotComputersRoute>, auth: R
 
 const everyKind = () => [
   bot("own", { computer: "cloud" }),
-  bot("ted", { section: "Design" }, [{ surface: "vm" }]),
+  bot("ted", {}, [{ surface: "vm" }]),
   bot("vee", { computer: "cloud", cloudBackend: "vps" }),
   bot("vm", { computer: "vm" }, [{ surface: "local" }, { surface: "local", archivedAt: 5 }]),
   bot("loc", { computer: "local" }),
@@ -213,7 +213,7 @@ describe("who may read it", () => {
 
 describe("cost", () => {
   it("answers for 200 bots well inside a 5 s poll", async () => {
-    const bots = Array.from({ length: 200 }, (_, i) => bot(`b${i}`, [{ computer: "cloud" }, { section: "Design" }, { computer: "cloud", cloudBackend: "vps" }, { computer: "vm" }, {}][i % 5] as Partial<BotRecord>,
+    const bots = Array.from({ length: 200 }, (_, i) => bot(`b${i}`, [{ computer: "cloud" }, { unitId: "design" }, { computer: "cloud", cloudBackend: "vps" }, { computer: "vm" }, {}][i % 5] as Partial<BotRecord>,
       Array.from({ length: 30 }, (_, t) => (t % 6 === 0 ? { surface: "local" as const } : {}))));
     const { deps } = fixture(bots);
     const handler = createBotComputersRoute(deps);

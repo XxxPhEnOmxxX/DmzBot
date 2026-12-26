@@ -9,7 +9,6 @@ export interface RosterMember extends Pick<DefaultBotFields, "defaultBot"> {
   description?: string;
   busy?: boolean;
   hidden?: boolean;
-  section?: string;
   createdBy?: string;
   reportsTo?: string;
   activity?: BotActivity;
@@ -340,7 +339,7 @@ export interface TeamPrompt {
   roster: string;
 }
 
-export function peerRosterPrompt(team: readonly RosterMember[], self?: Pick<RosterMember, "section"> & { id?: string; unitId?: string; hidden?: boolean }): TeamPrompt {
+export function peerRosterPrompt(team: readonly RosterMember[], self?: { id?: string; unitId?: string; hidden?: boolean }): TeamPrompt {
   // A group's coordinator sets up its own group's bots (ADR 0033): told that in place of what a teammate may not do.
   const leads = Boolean(self) && coordinatesGroup(self!);
   const rules = [
@@ -362,7 +361,7 @@ export function peerRosterPrompt(team: readonly RosterMember[], self?: Pick<Rost
   return { rules, roster };
 }
 
-export function peerRosterSystemPrompt(team: readonly RosterMember[], self?: Pick<RosterMember, "section">): string {
+export function peerRosterSystemPrompt(team: readonly RosterMember[], self?: { id?: string }): string {
   const { rules, roster } = peerRosterPrompt(team, self);
   return `${rules}\n${roster}`;
 }

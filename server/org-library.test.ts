@@ -288,7 +288,6 @@ describe("adding from the shelf", () => {
     const outcome = library.add(TEAM_ID, app.importDeps);
     if (!outcome.ok || outcome.value.alreadyAdded) throw new Error(JSON.stringify(outcome));
     const { bots, installId } = outcome.value.result;
-    expect(bots.map((bot) => bot.section ?? "")).toEqual(["", "", ""]);
     library.dispose();
 
     const crashed = await installation(crash!);

@@ -242,7 +242,7 @@ export function configChangeRows(before: unknown, after: unknown): Array<Omit<Ad
 /** What a bot may do, where, and who may see it; display fields (colour, unread, pins) are not audited. */
 export const BOT_AUDIT_FIELDS = [
   "approvalMode", "autoApprove", "alwaysAllow", "toolScope", "toolsOff", "toolsOn", "capabilityProfile", "memoryEnabled", "connectorScopes", "connectorTools", "computer", "cloudBackend", "autoStartVps", "vpsAlias",
-  "cwd", "composio", "browser", "browserProfile", "mcpServers", "section",
+  "cwd", "composio", "browser", "browserProfile", "mcpServers",
   "parkDirectMessages", "hidden", "modelSelection", "helperModel", "checkWork", "visibility",
 ] as const;
 

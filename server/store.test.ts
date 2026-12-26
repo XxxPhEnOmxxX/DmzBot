@@ -35,8 +35,8 @@ describe("Store", () => {
 
   it("keeps a department's room made earlier as an ordinary room, with its history and members, under its own name", () => {
     const store = new Store(selection);
-    const bot = store.createBot({ section: "Sales" });
-    const room = store.createGroup("Sales", [bot.id], false, "Sales", { defaultKind: "department" as never });
+    const bot = store.createBot({});
+    const room = store.createGroup("Sales", [bot.id], false, { defaultKind: "department" as never });
     store.appendMessage(room.threadId, { role: "user", kind: "text", text: "Q3 plan" } as Omit<Message, "id" | "at">);
     flushLaterSaves();
     const again = new Store(selection);
@@ -937,19 +937,10 @@ describe("Store", () => {
     expect(reloaded.group(group.id)?.defaultResponder).toEqual({ kind: "member", botId: second.id });
   });
 
-  it("persists a channel's context when it is created", () => {
-    const store = new Store(selection);
-    const bot = store.createBot();
-    const channel = store.createGroup("Website launch", [bot.id], false, "Work");
-
-    expect(channel.section).toBe("Work");
-    expect(new Store(selection).group(channel.id)?.section).toBe("Work");
-  });
-
   it("persists a channel's completed setup in the same create write", () => {
     const store = new Store(selection);
     const bot = store.createBot();
-    const channel = store.createGroup("Launch", [bot.id], false, "Work", {
+    const channel = store.createGroup("Launch", [bot.id], false, {
       bulletin: "Ship carefully.",
       defaultResponder: { kind: "mentions" },
       completed: true,
@@ -1243,10 +1234,10 @@ describe("Store", () => {
     const store = new Store(selection, (chosen) => ({ ...chosen, effort: "medium" }));
     const defaulted = store.createBot();
     const explicit = store.createBot({ modelSelection: { instanceId: "codex", model: "chosen" } });
-    const chief = store.createBot({ name: "Chief", section: "Ops" });
+    const chief = store.createBot({ name: "Chief" });
     store.applyTeamSetup({ version: 1, requestId: "setup-effort", botId: chief.id, threadId: chief.threadId,
       reason: "Requested", createdAt: 1, requesterRevision: "fixture", newTeams: [], operations: [
-        { action: "create", botId: "set-up", threadId: "set-up-thread", fields: { name: "Analyst", section: "Ops", modelSelection: selection() } },
+        { action: "create", botId: "set-up", threadId: "set-up-thread", fields: { name: "Analyst", modelSelection: selection() } },
       ] });
     expect(explicit.modelSelection).toEqual({ instanceId: "codex", model: "chosen", effort: "medium" });
     for (const bot of [defaulted, explicit, new Store(selection).bot("set-up")!]) {
@@ -1257,10 +1248,10 @@ describe("Store", () => {
 
   it("starts a bot a team setup creates at the saved New bot level, and at the default without one", () => {
     const store = new Store(selection);
-    const chief = store.createBot({ name: "Chief", section: "Ops" });
+    const chief = store.createBot({ name: "Chief" });
     const setup = (requestId: string, botId: string, approval?: "ask" | "auto" | "full") => store.applyTeamSetup({ version: 1, requestId, botId: chief.id,
       threadId: chief.threadId, reason: "Requested", createdAt: 1, requesterRevision: "fixture", newTeams: [], operations: [
-        { action: "create", botId, threadId: `${botId}-thread`, fields: { name: botId, section: "Ops", modelSelection: selection() } },
+        { action: "create", botId, threadId: `${botId}-thread`, fields: { name: botId, modelSelection: selection() } },
       ] }, approval);
     setup("setup-auto", "templated", "auto");
     setup("setup-plain", "plain");
@@ -1274,12 +1265,12 @@ describe("Store", () => {
 
   it("lands a created specialist in its proposed working folder, keeping the private workspace clean", () => {
     const store = new Store(selection);
-    const chief = store.createBot({ name: "Chief", section: "Ops" });
+    const chief = store.createBot({ name: "Chief" });
     const folder = mkdtempSync(join(tmpdir(), "dmz-store-cwd-"));
     store.applyTeamSetup({ version: 1, requestId: "setup-cwd", botId: chief.id, threadId: chief.threadId,
       reason: "Requested", createdAt: 1, requesterRevision: "fixture", newTeams: [], operations: [
-        { action: "create", botId: "cwd-bot", threadId: "cwd-thread", fields: { name: "Foldered", section: "Ops", modelSelection: selection(), cwd: folder } },
-        { action: "create", botId: "plain-bot", threadId: "plain-thread", fields: { name: "Plain", section: "Ops", modelSelection: selection(), cwd: "" } },
+        { action: "create", botId: "cwd-bot", threadId: "cwd-thread", fields: { name: "Foldered", modelSelection: selection(), cwd: folder } },
+        { action: "create", botId: "plain-bot", threadId: "plain-thread", fields: { name: "Plain", modelSelection: selection(), cwd: "" } },
       ] });
     expect(store.bot("cwd-bot")?.cwd).toBe(folder);
     expect("cwd" in (store.bot("plain-bot") ?? {})).toBe(false);
@@ -2401,18 +2392,18 @@ describe("soul", () => {
 
   it("gives a teammate a restricted Chief's reviewed setup creates the Chief's own audience", () => {
     const store = new Store(selection);
-    const chief = store.createBot({ name: "Board", section: "People", visibility: { people: ["hr@example.test"] } });
+    const chief = store.createBot({ name: "Board", visibility: { people: ["hr@example.test"] } });
     const request: TeamSetupRequest = { version: 1, requestId: "setup-restricted", botId: chief.id, threadId: chief.threadId,
       reason: "Requested", createdAt: 1, requesterRevision: "fixture", newTeams: [], operations: [
-        { action: "create", botId: "created-by-chief", threadId: "created-by-chief-thread", fields: { name: "Layoff Modeler", section: "People", modelSelection: selection() } },
+        { action: "create", botId: "created-by-chief", threadId: "created-by-chief-thread", fields: { name: "Layoff Modeler", modelSelection: selection() } },
       ] };
     store.applyTeamSetup(request);
     expect(new Store(selection).bot("created-by-chief")?.visibility).toEqual({ people: ["hr@example.test"] });
     expect(new Store(selection).bot("created-by-chief")).toMatchObject({ autoApprove: false });
     const open = new Store(selection);
-    const everyoneChief = open.createBot({ name: "Ops", section: "Ops" });
+    const everyoneChief = open.createBot({ name: "Ops" });
     open.applyTeamSetup({ ...request, requestId: "setup-open", botId: everyoneChief.id, threadId: everyoneChief.threadId, operations: [
-      { action: "create", botId: "created-open", threadId: "created-open-thread", fields: { name: "Helper", section: "Ops", modelSelection: selection() } },
+      { action: "create", botId: "created-open", threadId: "created-open-thread", fields: { name: "Helper", modelSelection: selection() } },
     ] });
     expect(open.bot("created-open")?.visibility).toBeUndefined();
   });
@@ -2420,7 +2411,7 @@ describe("soul", () => {
   const createdBy = (store: Store, chief: BotRecord, botId: string, requestId = `setup-${botId}`) => {
     store.applyTeamSetup({ version: 1, requestId, botId: chief.id, threadId: chief.threadId, reason: "Requested", createdAt: 1,
       requesterRevision: "fixture", newTeams: [], operations: [
-        { action: "create", botId, threadId: `${botId}-thread`, fields: { name: botId, section: chief.section, modelSelection: selection() } },
+        { action: "create", botId, threadId: `${botId}-thread`, fields: { name: botId, modelSelection: selection() } },
       ] });
     return store.bot(botId)!;
   };
@@ -2428,7 +2419,7 @@ describe("soul", () => {
 
   it("starts a bot a Chief creates with the Chief's own connected apps and levels, copied, never more", () => {
     const store = new Store(selection);
-    const chief = store.createBot({ name: "Ops", section: "Ops" });
+    const chief = store.createBot({ name: "Ops" });
     store.patchBot(chief.id, { composio: true, mcpServers: ["notes"],
       connectorTools: { gmail: { tools: ["GMAIL_FETCH_EMAILS"] }, slack: { tools: "*" } },
       connectorScopes: { apps: { gmail: "read", slack: "write" } } });
@@ -2455,22 +2446,22 @@ describe("soul", () => {
 
   it("leaves a bot the person creates with today's defaults, whatever a Chief has", () => {
     const store = new Store(selection);
-    const chief = store.createBot({ name: "Ops", section: "Ops" });
+    const chief = store.createBot({ name: "Ops" });
     store.patchBot(chief.id, { composio: false, connectorTools: {}, connectorScopes: { apps: {} }, mcpServers: [] });
-    const mine = store.createBot({ name: "Mine", section: "Ops" });
+    const mine = store.createBot({ name: "Mine" });
     for (const field of ["composio", "connectorTools", "connectorScopes", "mcpServers"]) expect(mine).not.toHaveProperty(field);
   });
 
   it("on a Team Cloud, gives a member's Chief's apps only to the bot it makes for that member", () => {
     const store = new Store(selection);
     const ada = "ada@acme.test";
-    const chief = store.createBot({ name: "Ada's DmzBot", section: "Sales", createdBy: ada, visibility: { people: [ada] } });
+    const chief = store.createBot({ name: "Ada's DmzBot", createdBy: ada, visibility: { people: [ada] } });
     store.patchBot(chief.id, { connectorTools: { gmail: { tools: "*" }, slack: { tools: ["SLACK_SEND_MESSAGE"] } },
       connectorScopes: { apps: { gmail: "write", slack: "read" } } });
     const helper = createdBy(store, chief, "ada-helper");
     expect(helper).toMatchObject({ createdBy: ada, visibility: { people: [ada] } });
     expect(grantsOf(helper)).toEqual(grantsOf(chief));
-    const shared = store.createBot({ name: "Team Chief", section: "Ops" });
+    const shared = store.createBot({ name: "Team Chief" });
     store.patchBot(shared.id, { connectorScopes: { apps: { slack: "write" } } });
     const teamHelper = createdBy(store, shared, "team-helper");
     expect(teamHelper.createdBy, "a bot nobody owns makes bots nobody owns").toBeUndefined();
@@ -2528,8 +2519,8 @@ describe("soul", () => {
 
   it("reviewed setup freezes legacy thread settings and persists its receipt on reload", () => {
     const store = new Store(selection);
-    const chief = store.createBot({ name: "Clive", section: "Operations" });
-    const bot = store.createBot({ name: "Patch", section: "Operations" });
+    const chief = store.createBot({ name: "Clive" });
+    const bot = store.createBot({ name: "Patch" });
     store.patchBot(chief.id, { defaultBot: {} });
     store.patchBot(bot.id, { approvalMode: "edits", autoApprove: false, alwaysAllow: ["Read"] });
     const task = bot.tasks![0];
@@ -2537,7 +2528,7 @@ describe("soul", () => {
     const name = "T".repeat(60);
     const request: TeamSetupRequest = { version: 1, requestId: "setup-reload", botId: chief.id, threadId: chief.threadId,
       reason: "Requested", createdAt: 1, requesterRevision: "fixture", newTeams: [name], operations: [
-        { action: "update", botId: bot.id, fields: { section: name, modelSelection: { instanceId: "codex", model: "fixture" } } },
+        { action: "update", botId: bot.id, fields: { modelSelection: { instanceId: "codex", model: "fixture" } } },
       ] };
     const original = structuredClone(store.bots);
     const save = vi.spyOn(store as unknown as { saveBots(bots: BotRecord[]): void }, "saveBots")

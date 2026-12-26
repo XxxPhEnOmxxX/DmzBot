@@ -18,7 +18,7 @@ describe("the department Chief's fields", () => {
 
   it("are discarded when a saved bot is read, and are not written again", () => {
     const first = new Store(selection);
-    const bot = first.createBot({ section: "Sales" });
+    const bot = first.createBot({});
     Object.assign(first.bot(bot.id)!, retired);
     first.patchBot(bot.id, { name: "Saved" });
 

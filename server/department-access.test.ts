@@ -17,7 +17,7 @@ const RULE: DepartmentRule = { audience: audienceOf, level: departmentLevel, sha
 const TEAM = { of: () => "team" as const, person: null };
 
 const bot = (id: string, extra: Partial<VisibilityBot> & { hidden?: boolean; defaultBot?: unknown } = {}): VisibilityBot =>
-  ({ id, threadId: `t-${id}`, section: "Sales", visibility: "admins", access: { everyone: "none", people: {} }, ...extra });
+  ({ id, threadId: `t-${id}`, visibility: "admins", access: { everyone: "none", people: {} }, ...extra });
 const member = (email: string): Viewer => ({ kind: "member", email });
 const seen = (bots: VisibilityBot[], email: string, groups: VisibilityGroup[] = []) => new VisibleSet(bots, groups, member(email), undefined, TEAM, RULE);
 /** A signed-in person: a member's everyday permissions, or `"admin"` for one who also holds bots.manage. */
@@ -34,7 +34,7 @@ beforeEach(() => {
 describe("a department", () => {
   it("gives nobody outside bots.manage a bot, a level, a room or a say over it", () => {
     const bots = [bot("closer")];
-    const room: VisibilityGroup = { id: "sales", threadId: "t-sales", memberIds: ["closer"], section: "Sales", defaultKind: "department", audienceFloor: "admins" };
+    const room: VisibilityGroup = { id: "sales", threadId: "t-sales", memberIds: ["closer"], defaultKind: "department", audienceFloor: "admins" };
     const set = seen(bots, MAYA, [room]);
     expect([set.bot("closer"), set.level("closer"), set.group("sales")]).toEqual([false, "none", false]);
     expect(departmentLevel(bots[0]!, MAYA)).toBe("none");
