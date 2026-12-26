@@ -464,10 +464,10 @@ export async function fillLogin(input: FillLoginInput, deps: FillLoginDeps): Pro
     return new LoginRun(addressOnly(pageHost, email, input.botId), { ...runOptions, addressOnly: true }).run();
   }
   const all = await input.candidates(pageHost, pageUrl);
-  if (input.savedOnly && !all.length) return needsCard;
   if (!all.length && deps.emailCode) {
     const run = new LoginRun(addressOnly(pageHost, "", input.botId), { ...runOptions, addressOnly: true });
-    if (await run.onlyWantsACode()) return run.run();
+    // Reading the mailbox needs the yes; with nothing a yes would release, the answer below goes with no card.
+    if (await run.onlyWantsACode(!input.savedOnly)) return input.savedOnly ? needsCard : run.run();
   }
   if (!all.length) {
     const trouble = input.trouble?.();
@@ -489,7 +489,6 @@ export async function fillLogin(input: FillLoginInput, deps: FillLoginDeps): Pro
   }
   const login = chosen[0]!;
   if (!loginOriginCheck(pageUrl, login).ok || login.acceptsPage?.(pageUrl) === false) {
-    if (input.savedOnly) return needsCard;
     return { ok: false, host: pageHost, text: `This page's host (${pageHost}) is not one the saved login for ${loginLabel(login)} fills on.` };
   }
   const outcome = await new LoginRun(login, runOptions).run();
@@ -674,10 +673,10 @@ class LoginRun {
   }
 
   /** The page shows only a code box, so a code is all it needs: nothing here asks for a saved login. */
-  async onlyWantsACode(): Promise<boolean> {
+  async onlyWantsACode(keepMarks: boolean): Promise<boolean> {
     const fields = await this.find(0, 0);
     const only = Boolean(fields && fields.code > 0 && !fields.password && !fields.username && this.stillHere(fields.href));
-    if (!only) {
+    if (!only || !keepMarks) {
       await this.page(UNMARK, this.nonce);
       await this.deps.closeFrames?.();
     }

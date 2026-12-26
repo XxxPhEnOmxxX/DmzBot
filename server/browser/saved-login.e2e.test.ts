@@ -119,8 +119,9 @@ suite("a login saved from a card, and fill_login, on real Chrome in server mode"
   };
   const held = { tool: "fill_login", arguments: {}, expectError: true };
 
-  // Q921: at Auto and Full access, the person's saved login on its own site goes with no card; the rest keeps it.
-  it.each(["auto", "full"] as const)("at %s, fills a saved login in one call with no card, and keeps the card on another site", async (level) => {
+  // Q921: at Auto and Full access, the person's saved login on its own site goes with no card. On a site with no saved
+  // login there is nothing to release, so no card either: the bot is told to ask for a sign-in.
+  it.each(["auto", "full"] as const)("at %s, fills a saved login in one call with no card, and on a site with no login types nothing and posts none", async (level) => {
     await clearLogins();
     sent.length = 0;
     typed.length = 0;
@@ -131,7 +132,7 @@ suite("a login saved from a card, and fill_login, on real Chrome in server mode"
     const cards = async () => ((await api("GET", `/api/threads/${bot.threadId}/messages`)).body.messages as any[]).filter((message) => message.card?.heldAction);
     plan({ [bot.id]: { turns: [
       { steps: [open(`${own()}/login`), { tool: "fill_login", arguments: {} }], reply: "Signed in." },
-      { steps: [open(`${other()}/login`), held], reply: "I need your yes first." },
+      { steps: [open(`${other()}/login`), held], reply: "No login there." },
     ] } });
 
     await send(bot, "Sign in to 127.0.0.1.");
@@ -145,7 +146,8 @@ suite("a login saved from a card, and fill_login, on real Chrome in server mode"
     typed.length = 0;
     await send(bot, "Now sign in to localhost.");
     await expect.poll(() => evidence().length, { timeout: 60_000 }).toBe(2);
-    await expect.poll(async () => (await cards()).length, { timeout: 30_000 }).toBe(1);
+    expect(textOf(answered(1, "fill_login")[0])).toMatch(/^No saved login for localhost\./u);
+    expect(await cards()).toEqual([]);
     expect(typed).toEqual([]);
     expect(JSON.stringify(evidence())).not.toContain(PASSWORD);
     // The next test counts the saved logins it made itself.
