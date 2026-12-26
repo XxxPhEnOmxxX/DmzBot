@@ -34,3 +34,8 @@ Servidor isolado com motor falso, Midnight e Daylight, 1440 e 390 px: a tela do 
 Feita pela sessão Chefe (por subagente), só por HTTP, sem navegador, com o motor Claude por assinatura.
 
 Passos 1 a 6 do roteiro: passaram (1 e 2 só pela API). O foco em Cancelar e a ausência de botões não foram conferidos na tela. A pendência do log do WAF continua.
+
+## Gate e validação finais (2026-12-26)
+
+- Gate completo verde, 26/26 (run 51998581210), sobre a `main` `6580403499` (#728).
+- Validação final no ambiente funcional sobre a `main` `25f8e53827` (#722), só por API, sem navegador: 7 verificações passaram, 0 falharam e 1 não foi validada (rotina com e sem mandato).

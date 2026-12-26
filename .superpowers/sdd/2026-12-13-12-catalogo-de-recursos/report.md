@@ -44,3 +44,8 @@ Q886 respondida: o aviso fica no painel da automação, fora do filtro “Precis
 Feita pela sessão Chefe (por subagente), só por HTTP, sem navegador, com o motor Claude por assinatura.
 
 Passaram os passos 1, 3, 4, 5 e 6 (1, 3 e 5 só pela API; no 3, a ferramenta aparecendo no turno não foi provada; no 6, o endereço interno é salvo e ligado, e a recusa só vem no teste da conexão). Passo 2 não foi feito: não havia servidor MCP de teste que respondesse.
+
+## Gate e validação finais (2026-12-26)
+
+- Gate completo verde, 26/26 (run 51998581210), sobre a `main` `6580403499` (#728).
+- Validação final no ambiente funcional sobre a `main` `25f8e53827` (#722), só por API, sem navegador: 4 verificações passaram, 0 falharam e 2 não foram validadas (ferramenta no turno e retirada vista em automação; liberar a um grupo).

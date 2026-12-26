@@ -13,3 +13,4 @@
 
 - Retirada: #457.
 - Correção: a recusa de ligação diz que outra instalação não se liga (2026-12-26, #666).
+- Ajuste: o modelo lê que outro servidor não se liga sem precisar chamar a ferramenta (2026-12-26, #709).
