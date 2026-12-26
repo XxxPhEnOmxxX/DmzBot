@@ -180,7 +180,7 @@ import { GroupUsageReader } from "./group-thread-usage.ts";
 import { ledgerCost } from "./model-prices.ts";
 import type { PriceList } from "./prices.ts";
 import type { RequestAuth } from "./request-auth.ts";
-import { adminAuditPlan, type AuditPlan } from "./admin-audit-plan.ts"; import { departmentGrants, type DepartmentGrant } from "./department-grants.ts"; import { createBotOperate } from "./host/bot-operate.ts";
+import { adminAuditPlan, type AuditPlan } from "./admin-audit-plan.ts"; import { createBotOperate } from "./host/bot-operate.ts";
 import { onKeyRejectionChange } from "./key-rejections.ts";
 import { assertWithinBudget, noteSpend, spendAlertText, spendState, takeSpendAlert } from "./spend.ts"; import { personWaiting, personWaitingInRoom, type ThreadStanding } from "./usage-caps.ts"; import { createUsageCapGate, USAGE_CAP_CODE } from "./host/usage-cap-gate.ts"; import { createUsageCapRoutes } from "./routes/usage-caps.ts";
 import { cliProbeEnvironment, testCliBinary } from "./cli-probe.ts";
@@ -971,13 +971,13 @@ function beginAdminAudit(req: IncomingMessage, res: ServerResponse, method: stri
   const actor = plan ? adminActorFor(auth) : null;
   const sharedAtStart = plan ? adminActivityRecording() : false;
   // Set for every request, so a kept-alive connection never inherits one.
-  adminActorScope.enterWith(plan?.config && actor ? { actor, sharedAtStart, dataDir: DATA_DIR } : null); const granted: DepartmentGrant[] = []; departmentGrants.enterWith(granted);
+  adminActorScope.enterWith(plan?.config && actor ? { actor, sharedAtStart, dataDir: DATA_DIR } : null);
   if (!plan || !actor || store.bot(plan.botId ?? plan.deletesBot ?? "")?.defaultBot?.person) return; // a person's own DmzBot is not the team's: what they do with it is never an admin's to read
   const before = {
     bot: auditBot(plan.botId ?? plan.deletesBot),
     botName: store.bot(plan.botId ?? plan.deletesBot ?? "")?.name,
     hook: auditHook(plan.webhookId),
-    roomFloor: plan.roomId ? store.group(plan.roomId)?.audienceFloor ?? "everyone" : undefined, granted,
+    roomFloor: plan.roomId ? store.group(plan.roomId)?.audienceFloor ?? "everyone" : undefined,
   };
   let answered: unknown;
   if (plan.createsBots || plan.createsWebhook) onJsonBody(res, (body) => (answered = body));
@@ -995,15 +995,13 @@ function adminAuditRows(
   plan: AuditPlan,
   req: IncomingMessage,
   path: string,
-  before: { bot: Record<string, unknown> | null; botName?: string; hook?: WebhookTrigger; roomFloor?: unknown; granted: DepartmentGrant[] },
+  before: { bot: Record<string, unknown> | null; botName?: string; hook?: WebhookTrigger; roomFloor?: unknown },
   answered: unknown,
 ): Array<Omit<AdminActionRow, "at" | "actor">> {
   const rows: Array<Omit<AdminActionRow, "at" | "actor">> = [];
   const reply = answered && typeof answered === "object" ? answered as Record<string, unknown> : {};
   const idOf = (value: unknown) => (value && typeof value === "object" && typeof (value as { id?: unknown }).id === "string" ? (value as { id: string }).id : undefined);
   if (plan.botId) rows.push(...botChangeRows({ id: plan.botId, name: store.bot(plan.botId)?.name }, before.bot, auditBot(plan.botId), requestedBotFields(req, path), BOT_AUDITED));
-  // A new department this request made, added to a Chief in charge of every department (server/department-grants.ts).
-  for (const grant of before.granted) rows.push(...botChangeRows(grant, { managedSections: grant.before }, { managedSections: grant.after }, ["managedSections"], BOT_AUDITED));
   if (plan.createsBots) {
     const created = [idOf(reply.bot), ...(Array.isArray(reply.bots) ? reply.bots.map(idOf) : [])].filter((id): id is string => Boolean(id));
     for (const id of new Set(created)) {
@@ -2435,8 +2433,7 @@ async function botOverview(bot: BotRecord, shown: { routine(routine: Routine): b
       composio: bot.composio,
       connectorTools: bot.connectorTools,
       browser: bot.browser,
-      chiefOfStaff: bot.chiefOfStaff,
-      managedSections: bot.managedSections, unitId: bot.unitId,
+      unitId: bot.unitId,
     },
     routines: routines!.listRoutines()
       .filter((routine) => routine.botId === bot.id && shown.routine(routine))
@@ -6782,7 +6779,7 @@ async function beginTurn(
       setup.lap("sync"); const prompt = buildSystemPrompt(persona, liveBot?.soul ?? bot.soul ?? "", can.parts([
         { id: "user-profile", label: "About the user", text: userProfileSystemPrompt(teamHost.profileFor(threadId)) },
         { id: "setup", label: "Setup", text: setupSystemPrompt(setupMode, {
-          skills: skillAuthoring && can.allows("skill_manage"), chief: Boolean((liveBot ?? bot).chiefOfStaff),
+          skills: skillAuthoring && can.allows("skill_manage"),
           cwd: liveBot?.cwd ?? bot.cwd,
           connectedApps: setupConnectedApps(bot, instance.adapter.capabilities.composioMcp === true, Boolean(integrations.composio)),
         }) },
@@ -10100,7 +10097,7 @@ ROUTES.push(createBotCreateRoutes({
   maxWorkspaceBots: MAX_WORKSPACE_BOTS,
   routines: () => routines,
   storedAvatarExists, defaultSelection, checkedModelSelection, wireBot, serverPeople: identity.people,
-  personaliseSetupCard: (bot) => setupSuggestions.personalise(bot.id), chiefChanged: (changed) => chiefRooms.moved(changed), units: orgSetup.newBot,
+  personaliseSetupCard: (bot) => setupSuggestions.personalise(bot.id), units: orgSetup.newBot,
 }), createTeamOwnerRoutes({ directory: identity.people, audienceMoved: (bot) => announceAudience({ store, publicGroupState, broadcast, audienceChanged }, bot), store, presence: teamPresence.of, record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: decisionActorFor(auth) }), sees: (auth, botId) => visibleTo(viewerFor(auth)).bot(botId), publicBot }));
 ROUTES.push(createBotSettingsRoutes({
   store, cfg, registry, commandAllowlist, commandAllowlistDrivers: COMMAND_ALLOWLIST_DRIVERS,
@@ -10113,7 +10110,7 @@ const botPatchRoutes = createBotPatchRoutes({ turnBots: directTurnBots, networkL
   store, cfg, registry, sessions, browserRuntime, browserLive, memoryUpkeep, cacheKeepWarm, supportsApprovalMode,
   activeVpsThreads,
   broadcast, wireBot, publicGroupState, audienceChanged, storedAvatarExists, requestedTaskBot, threadBusy, activeGroupTurnForBot,
-  checkedModelSelection, engineSwitchNeedsAsk, currentBrowserSession, assertTeamComputerChangeIdle, forgetTemporaryBrowser, levelOf, serverPeople: identity.people, mainThreadTasks, chiefChanged: (changed) => chiefRooms.moved(changed), ...(personRooms.personMarkThread ? { personMarkThread: personRooms.personMarkThread, shownThread: (auth: RequestAuth, bot: BotRecord) => memberBot(wireBot(bot), visibleTo(viewerFor(auth))).threadId } : {}),
+  checkedModelSelection, engineSwitchNeedsAsk, currentBrowserSession, assertTeamComputerChangeIdle, forgetTemporaryBrowser, levelOf, serverPeople: identity.people, mainThreadTasks, ...(personRooms.personMarkThread ? { personMarkThread: personRooms.personMarkThread, shownThread: (auth: RequestAuth, bot: BotRecord) => memberBot(wireBot(bot), visibleTo(viewerFor(auth))).threadId } : {}),
 }); ROUTES.push(botPatchRoutes);
 ROUTES.push(createBotLifecycleRoutes({
   deleteBotWithLifecycle, deleteRefusal: createBotDeleteRefusal({ store: () => store, audienceOf: (threadId) => teamHost.audienceOf(threadId), roomViewers: (groupId) => identity.people.active().filter((one) => visibleTo({ kind: "member", email: one.email, person: one.key }).group(groupId)).map((one) => one.key) ?? [], routines: () => routines?.listRoutines() ?? [], routineHome: teamRoutines.homeOf, webhooks: () => webhooks.list() }),

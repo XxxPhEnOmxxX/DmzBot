@@ -9,7 +9,6 @@ export interface MapComposerBot extends DefaultBotFields {
   name: string;
   section?: string;
   hidden?: boolean;
-  chiefOfStaff?: boolean;
 }
 
 export interface MapComposerTeam {
@@ -74,16 +73,10 @@ export function mapDelivery(targets: ReturnType<typeof mapMessageTargets>, bots:
 } {
   if (!targets.tags.some((tag) => tag.kind === "everyone")) return { botIds: targets.botIds };
   if (stop) return { botIds: targets.botIds, text: targets.words };
-  const chief = everyoneChief(bots) ?? commonLead(bots) ?? (viewer == null ? undefined : viewersDefaultBot(bots, viewer));
+  const chief = commonLead(bots) ?? (viewer == null ? undefined : viewersDefaultBot(bots, viewer));
   if (!chief) return { botIds: targets.botIds };
   const named = targets.tags.filter((tag) => tag.kind !== "everyone").flatMap((tag) => tag.botIds);
   return { botIds: [...new Set([chief.id, ...named])], chief };
-}
-
-/** The Chief an `@everyone` line goes to: the one over the whole team before a department's own. */
-export function everyoneChief<T extends MapComposerBot>(bots: readonly T[]): T | undefined {
-  const chiefs = bots.filter((bot) => bot.chiefOfStaff && !bot.hidden);
-  return chiefs.find((bot) => !bot.section?.trim()) ?? chiefs[0];
 }
 
 /** The coordinator nearest all the bots that have one over them; DmzBots, which work for a person, are not counted. */

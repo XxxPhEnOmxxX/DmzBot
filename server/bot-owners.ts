@@ -1,19 +1,18 @@
 // Who a bot reports to, kept on its record: `reportsTo`, and `createdBy`, recorded once. A person's key in server mode, a
 // member's email on a Team Cloud.
 import { isPersonKey, visibilityFromAccess, type BotAccess } from "../shared/bot-access.ts";
-import { botOwner, chiefConflict, ownerEmail } from "../shared/bot-owner.ts";
+import { botOwner, ownerEmail } from "../shared/bot-owner.ts";
 import { accessOf, isRestricted } from "./bot-visibility.ts";
 import type { BotRecord, Store } from "./store.ts";
 
 type Owners = Pick<Store, "bots" | "bot" | "patchBot">;
 
-/** `null` hands each bot back to whoever created it. Refused when a Chief would become the second one its new owner has. */
+/** `null` hands each bot back to whoever created it. */
 export function setReportsTo(store: Owners, botIds: readonly string[], person: string | null):
-  { ok: true; bots: BotRecord[] } | { ok: false; reason: "unavailable" | "chief-conflict" } {
+  { ok: true; bots: BotRecord[] } | { ok: false; reason: "unavailable" } {
   const ids = [...new Set(botIds)];
   if (!ids.every((id) => store.bot(id))) return { ok: false, reason: "unavailable" };
   const reportsTo = person === null ? undefined : ownerEmail(person);
-  if (chiefConflict(store.bots.map((bot) => (ids.includes(bot.id) ? { ...bot, reportsTo } : bot)))) return { ok: false, reason: "chief-conflict" };
   for (const id of ids) {
     const bot = store.bot(id)!;
     if (bot.reportsTo !== reportsTo) store.patchBot(id, { reportsTo, ...handedOver(bot, botOwner({ ...bot, reportsTo })) });
@@ -39,8 +38,7 @@ export function setCreatedBy(store: Owners, botId: string, email: string): void 
 }
 
 /** A member who left a Team Cloud: no bot is shared with them by name or looked after by them any more, so joining again
- * restores nothing. A bot they looked after is nobody's, whose asks go to the Admins; a Chief that would then be a second
- * one in its department gives up its crown. `share` writes a bot's sharing (and its visibility with it). The bots they
+ * restores nothing. A bot they looked after is nobody's, whose asks go to the Admins. `share` writes a bot's sharing (and its visibility with it). The bots they
  * looked after. */
 export function forgetMember(store: Owners, email: string, share: (bot: BotRecord, access: BotAccess) => void): BotRecord[] {
   const address = ownerEmail(email);
@@ -58,7 +56,6 @@ export function forgetMember(store: Owners, email: string, share: (bot: BotRecor
         ...(looked || bot.reportsTo === address ? { reportsTo: undefined } : {}),
         ...(looked || bot.createdBy === address ? { createdBy: undefined } : {}),
       };
-      if (bot.chiefOfStaff && chiefConflict(store.bots.map((other) => (other.id === bot.id ? { ...other, ...patch } : other)))) patch.chiefOfStaff = false;
       current = store.patchBot(bot.id, patch) ?? bot;
       if (looked) handedBack.push(current);
     }
