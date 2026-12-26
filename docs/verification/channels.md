@@ -36,7 +36,7 @@ Capture the returned channel ID from `new-channel`. The wait result must be
 ## Room management by a lead bot
 
 ```sh
-pnpm exec vitest run server/chief-rooms.e2e.test.ts
+pnpm exec vitest run server/coordinator-rooms.e2e.test.ts
 pnpm exec vitest run server/index.test.ts server/index-2.test.ts -t 'Chief room|team-goal lead|credential-card ownership'
 ```
 
