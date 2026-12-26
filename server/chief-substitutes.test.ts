@@ -93,7 +93,7 @@ describe("a person's copy of a bot", () => {
   it("names no bot but the coordinators over it", () => {
     const visible = {
       everything: false, member: true, filtersThreads: true, thread: () => true, ownTask: (task: unknown) => task,
-      level: () => "chat", groupOf: () => "field", responsibleFor: () => false, reads: () => true,
+      level: () => "chat", groupOf: () => "field", leadsOf: (unitId: string) => leadIds(unitId), responsibleFor: () => false, reads: () => true,
       departmentShared: () => false, departmentPlusPeople: () => false,
     } as never;
     const copy = memberBot({ ...field, tasks: [] }, visible) as { leadIds?: string[] };
