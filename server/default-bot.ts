@@ -5,6 +5,7 @@ import { writeFileAtomic } from "./atomic.ts";
 import { personEntry } from "../shared/bot-access.ts";
 import { DEFAULT_BOT_COLOR, DEFAULT_BOT_NAME, defaultBotPerson } from "../shared/default-bot.ts";
 import { takeImportName } from "../shared/import-name.ts";
+import { coordinatesGroup } from "./unit-access.ts";
 import type { BotRecord, Message, Store } from "./store.ts";
 
 export type DefaultBotStore = Pick<Store, "bots" | "bot" | "createBot" | "patchBot" | "appendMessage" | "messagesFor" | "createTask">;
@@ -161,11 +162,11 @@ export function takeArrivingDefaultBot(store: Pick<Store, "bots" | "patchBot" | 
 }
 
 /** After a bot arrives by a move: the DmzBot this place made for itself (by id, from the ledger), once it is neither
- * the DmzBot nor the Chief and nobody has used it, is archived, so the move leaves one DmzBot and nothing of the
+ * the DmzBot nor a group's coordinator and nobody has used it, is archived, so the move leaves one DmzBot and nothing of the
  * person's is lost. */
 export function retireUnusedStarter(store: Pick<Store, "bot" | "patchBot" | "messagesFor">, dataDir: string): void {
   const own = ledger(dataDir)[""];
   const seed = own ? store.bot(own) : null;
-  if (!seed || seed.defaultBot || seed.chiefOfStaff || seed.hidden || usedBot(store, seed)) return;
+  if (!seed || seed.defaultBot || coordinatesGroup(seed) || seed.hidden || usedBot(store, seed)) return;
   store.patchBot(seed.id, { hidden: true, pinned: undefined });
 }

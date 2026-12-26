@@ -58,12 +58,8 @@ export interface OverviewFacts {
     | "composio"
     | "connectorTools"
     | "browser"
-    | "chiefOfStaff"
-    | "managedSections"
     | "unitId"
   > & { id?: string };
-  /** Not read; the caller still passes it. */
-  allDepartments?: boolean;
   routines: Array<{
     id: string;
     name: string;

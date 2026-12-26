@@ -6,7 +6,6 @@ export interface TeamMapBot {
   hidden?: boolean;
   unitId?: string;
   section?: string;
-  chiefOfStaff?: boolean;
   busy?: boolean;
   activity?: "working" | "waiting-on-you" | "idle" | "no-signal" | "dead" | "parked.computer";
 }

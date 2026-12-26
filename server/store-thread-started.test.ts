@@ -54,7 +54,6 @@ it("the fresh one a bot is left with when its last open one is deleted, and no o
 it("the first one of a bot a reviewed team setup makes", () => {
   const { store, order } = listening();
   const chief = store.createBot({ name: "Chief" }, { seedMessages: false });
-  store.patchBot(chief.id, { chiefOfStaff: true });
   order.length = 0;
   store.applyTeamSetup({ version: 1, requestId: "setup-1", botId: chief.id, threadId: chief.threadId, newTeams: [],
     operations: [{ action: "create", botId: "helper", threadId: "helper-main", fields: { name: "Helper", modelSelection: { instanceId: "claude", model: "m" } } }] } as never);

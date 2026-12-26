@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest";
 import { chiefOfStaffSystemPrompt, chiefTidies } from "./chief-of-staff.ts";
 
 describe("chiefTidies", () => {
-  const chief = { id: "chief", name: "Chief", section: "Work", chiefOfStaff: true };
+  const chief = { id: "chief", name: "Chief", section: "Work", defaultBot: {} };
   const opener = { id: "opener", name: "Opener", section: "Work" };
   const recipient = { id: "recipient", name: "Recipient", section: "Work" };
   const task = { openedBy: { botId: opener.id, name: opener.name, threadId: "source", at: 1 } };
 
-  it("allows only Chiefs and bot-opened, non-routine threads", () => {
+  it("allows only who manages the bot, on bot-opened, non-routine threads", () => {
     expect(chiefTidies(chief, task, opener, recipient)).toBe(true);
-    expect(chiefTidies({ ...chief, chiefOfStaff: false }, task, opener, recipient)).toBe(false);
+    expect(chiefTidies({ ...chief, defaultBot: undefined }, task, opener, recipient)).toBe(false);
     expect(chiefTidies(chief, {}, opener, recipient)).toBe(false);
     expect(chiefTidies(chief, { ...task, routineRunId: "run" }, opener, recipient)).toBe(false);
   });
@@ -96,7 +96,7 @@ describe("chiefOfStaffSystemPrompt", () => {
 
   it("never writes a person's key as their name", () => {
     const key = `p_${"aB3-_".repeat(5).slice(0, 22)}`;
-    const prompt = chiefOfStaffSystemPrompt("maus", [{ id: "maus", name: "DmzBot", chiefOfStaff: true, createdBy: key }, { id: "mail", name: "Mail", createdBy: key }], true);
+    const prompt = chiefOfStaffSystemPrompt("maus", [{ id: "maus", name: "DmzBot", defaultBot: { person: key }, createdBy: key }, { id: "mail", name: "Mail", createdBy: key }], true);
     expect(prompt).toContain("your person");
     expect(prompt.toLowerCase()).not.toContain(key.slice(2).toLowerCase());
   });
