@@ -15,8 +15,7 @@
   "subject": {
     "key": "worker",
     "name": "Bench coordinator",
-    "chiefOfStaff": true,
-    "managedSections": ["Operations"]
+    "coordinates": ["duty"]
   },
   "targets": [
     {
