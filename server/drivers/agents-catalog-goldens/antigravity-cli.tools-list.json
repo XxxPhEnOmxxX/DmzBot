@@ -1077,7 +1077,7 @@
               "import"
             ]
           },
-          "department": {
+          "team": {
             "type": "boolean"
           },
           "url": {

@@ -249,7 +249,7 @@ export function checkTeamFile(input: TeamFileInput, file: string, dir: string): 
   const leads = new Map<string, string>();
   for (const bot of bots.filter((candidate) => candidate.chief === true)) {
     const team = key(bot.team ?? "");
-    if (leads.has(team)) throw usageError(`team "${bot.team ?? "(no team)"}" has two leads: ${leads.get(team)} and ${bot.name}`);
+    if (leads.has(team)) throw usageError(`team "${bot.team ?? "(no team)"}" has two chiefs: ${leads.get(team)} and ${bot.name}`);
     leads.set(team, bot.name);
   }
   const roomSeen = new Set<string>();
