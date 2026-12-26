@@ -62,7 +62,7 @@ const ALLOWED: Record<string, number> = {
   "server/self-help.ts": 6,
   "server/share.ts": 3,
   "server/skill-library.ts": 1,
-  "server/store.ts": 6,
+  "server/store.ts": 3,
   "server/system-prompt.ts": 1,
   "server/team-library.ts": 2,
   "server/team-setup-requests.ts": 1,

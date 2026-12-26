@@ -1,6 +1,6 @@
 // The all-team default group, "Everyone". A group's own room is unit-rooms.ts.
 import { audienceOf } from "./unit-audience.ts";
-import type { BotRecord, GroupRecord, Store } from "./store.ts";
+import { TEAM_BULLETIN, type BotRecord, type GroupRecord, type Store } from "./store.ts";
 import { coordinatesGroup } from "./unit-access.ts";
 import { commonCoordinator } from "./unit-lead.ts";
 
@@ -93,7 +93,7 @@ export function ensureTeamDefaultGroup(
       completed: true,
       defaultKind: "team",
       defaultResponder: memberIds.length ? defaultResponderFor(seated) : { kind: "mentions" },
-      bulletin: "Default all-team coordination group. Use threads here to coordinate and keep everyone aligned.",
+      bulletin: TEAM_BULLETIN,
     },
   );
   const fresh = deps.store.group(group.id) ?? group;
