@@ -22,6 +22,8 @@ async function fakeApi(path: string) {
   return {};
 }
 
+vi.mock("@/lib/use-org-view", () => ({ useOrgView: () => orgView }));
+const orgView = vi.hoisted(() => ({ version: 1, structure: false, reach: "open", movable: [] as unknown[], units: ["Sales", "Ops"].map((id) => ({ id, parentId: null, name: id, label: "", defaultLevel: "chat", manages: true })) }));
 vi.mock("@/state/store", async (original) => {
   const actual = await original<typeof import("@/state/store")>();
   const { useSyncExternalStore } = await import("react");
@@ -35,7 +37,7 @@ const { TeamMapPage } = await import("./TeamMapPage");
 
 const bot = (id: string, section: string): Bot => ({
   id, threadId: `thread-${id}`, name: id, title: "", description: "", notifications: false, color: "green", unread: false,
-  modelSelection: { instanceId: "fixture", model: "model" }, tasks: [{ threadId: `thread-${id}`, title: "Task", createdAt: 1 }], messages: [], section,
+  modelSelection: { instanceId: "fixture", model: "model" }, tasks: [{ threadId: `thread-${id}`, title: "Task", createdAt: 1 }], messages: [], unitId: section,
 } as Bot);
 
 const LAYOUT = "dmz-team-canvas:fixture";
@@ -153,7 +155,7 @@ it("the buttons zoom as the keys do", async () => {
   await click("Zoom out");
   near(view(), opened);
   await press(canvas(), "ArrowLeft");
-  await click("Fit departments to view");
+  await click("Fit groups to view");
   near(view(), opened);
 });
 
@@ -299,4 +301,13 @@ it("a drag is not also a click, and the click after it is", async () => {
   await settle();
   handle.click();
   expect(clicks).toHaveBeenCalledTimes(2);
+});
+
+it("Alt+arrows order a card's members, whoever was a Chief among them", async () => {
+  fixture.set({ ...fixture.value.state, bots: [{ ...bot("ana", "Sales"), chiefOfStaff: true }, bot("ben", "Sales"), bot("cy", "Ops")] });
+  await settle();
+  const order = () => [...container.querySelectorAll<HTMLElement>('section[data-team-key="Sales"] [data-bot-id]')].map((card) => card.dataset.botId);
+  expect(order()).toEqual(["ana", "ben"]);
+  await press(find('[data-bot-id="ana"]'), "ArrowDown", { altKey: true });
+  expect(order()).toEqual(["ben", "ana"]);
 });

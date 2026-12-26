@@ -15,6 +15,7 @@ export interface MapComposerBot extends DefaultBotFields {
 export interface MapComposerTeam {
   key: string;
   name: string;
+  botIds: readonly string[];
 }
 
 export type MapTag = { kind: "bot" | "team" | "everyone"; name: string; botIds: string[] };
@@ -36,7 +37,7 @@ export function mapMessageTargets(text: string, bots: readonly MapComposerBot[],
     ...visible.map((bot) => ({ name: bot.name, tag: { kind: "bot" as const, name: bot.name, botIds: [bot.id] } })),
     ...teams.filter((team) => team.name.trim()).map((team) => ({ name: team.name, tag: {
       kind: "team" as const, name: team.name,
-      botIds: visible.filter((bot) => (bot.section?.trim() ?? "") === team.key).map((bot) => bot.id),
+      botIds: visible.filter((bot) => team.botIds.includes(bot.id)).map((bot) => bot.id),
     } })),
     ...EVERYONE_TAGS.map((name) => ({ name, tag: { kind: "everyone" as const, name: "everyone", botIds: visible.map((bot) => bot.id) } })),
   ].sort((a, b) => b.name.length - a.name.length);
