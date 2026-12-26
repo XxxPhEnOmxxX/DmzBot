@@ -7,7 +7,7 @@ const english = en as Record<string, string>;
 // "Team" names the organization a Team Cloud belongs to, so the sidebar's groups of bots are departments.
 const DEPARTMENT_COPY = [
   "sidebar.section.", "team.", "teamSettings.", "template.",
-  "teamMemory.", "templateImport.", "sidebar.addDepartment", "botAccess.teams.",
+  "teamMemory.", "templateImport.", "botAccess.teams.",
   "botPanel.page.team", "composer.mention.team", "canvas.", "canvasComputers.",
   "mapComposer.placeholder", "place.view.autoTeam.line",
 ];

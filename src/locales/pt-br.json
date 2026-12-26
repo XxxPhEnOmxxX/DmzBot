@@ -9886,7 +9886,6 @@
   "templateImport.briefLeftOut": "O texto fica de fora: só quem gerencia grupos pode incluí-lo.",
   "templateImport.makeCoordinator": "Fazer de {name} o coordenador do grupo",
   "templateImport.addedLoose": "ainda sem grupo",
-  "sidebar.addDepartment": "Adicionar equipe",
   "sidebar.import": "Importar…",
   "activity.tool.team.editImage": "Editar imagem",
   "voice.deepseek.sharedKey": "o DeepSeek usa a chave do DeepSeek que já existe nesta instalação.",

@@ -10286,7 +10286,6 @@
   "templateImport.briefLeftOut": "The brief is left out: only someone who manages groups can add it.",
   "templateImport.makeCoordinator": "Make {name} the group’s coordinator",
   "templateImport.addedLoose": "in no group yet",
-  "sidebar.addDepartment": "Add department",
   "sidebar.import": "Import…",
   "settings.logins.source.bitwarden": "From Bitwarden",
   "settings.logins.source.bitwardenSecrets": "From Bitwarden Secrets Manager",
