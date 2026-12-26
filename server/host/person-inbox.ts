@@ -1,4 +1,4 @@
-// A Team Cloud person's inbox: their own conversation with their own coordinator, or with their own DmzBot while they
+// A Team Cloud person's inbox: their own conversation with their own lead bot, or with their own DmzBot while they
 // crowned none. Everything addressed to them lands there as one line that says who it is from and where it came from:
 // a message a bot or a teammate passed them, an @mention, a question or approval card a bot asks them (a copy, answered
 // here as there), a routine's report and a failure routed to them. Each line is one notification, sent from there.

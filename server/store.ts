@@ -1172,7 +1172,7 @@ export class Store {
 
   applyTeamSetup(request: TeamSetupRequest, newBotApproval?: Exclude<ApprovalMode, "custom">): TeamSetupResult {
     const lead = this.bot(request.botId);
-    if (!lead) throw new Error("The requesting bot no longer exists");
+    if (!lead) throw new Error("The requesting lead no longer exists");
     if (lead.lastTeamSetupReceipt?.requestId === request.requestId) return lead.lastTeamSetupReceipt.result;
     const nextBots = [...this.bots];
     const changed: BotRecord[] = [];

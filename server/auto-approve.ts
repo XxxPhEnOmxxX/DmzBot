@@ -37,7 +37,7 @@ export function approvalModeForOrigin(mode: ApprovalMode, origin: { peerInitiate
 /** Custom is a provider config of its own and is never compared. */
 const LEVEL_RANK: Partial<Record<ApprovalMode, number>> = { ask: 0, edits: 1, auto: 2, full: 3 };
 
-/** A coordinator's level flows down: only a lead's, only from the conversation it delegates from, only upward, and capped
+/** A lead bot's level flows down: only a lead's, only from the conversation it delegates from, only upward, and capped
  * at what the teammate's engine implements. A bot never raises itself this way; null keeps the teammate's own. */
 export function delegatedApprovalMode(input: {
   senderIsLead: boolean;

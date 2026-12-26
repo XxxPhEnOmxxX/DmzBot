@@ -1,5 +1,5 @@
 // Two config.json settings for a server with many bots, each defaulting to what the server always did:
-// `teammateSkills` is whether a coordinator's change to its teammates' skills applies as the approval level allows
+// `teammateSkills` is whether a lead bot's change to its teammates' skills applies as the approval level allows
 // ("apply"), always waits on the person's card ("ask"), or is refused ("off"); `maxTurnToolCalls` is how many tool calls
 // one turn may make on the engines built on OpenAI-compatible chat. Stored values are read leniently, so a typo here
 // never sets the whole file aside: it falls back to the default with one log line. Saves are checked strictly.

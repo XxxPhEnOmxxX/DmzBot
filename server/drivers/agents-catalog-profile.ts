@@ -21,7 +21,7 @@ export interface CatalogProfile {
    * on): research_search, research_endpoint and research_call are mounted too. Absent means off. */
   research?: boolean;
   memoryEnabled?: boolean;
-  /** The section's coordinator; the server refuses lead-only tools to every other bot. */
+  /** The section's lead bot; the server refuses lead-only tools to every other bot. */
   chief: boolean;
   /** A group's coordinator that is no lead: `chief` is set too. */
   coordinator?: boolean;

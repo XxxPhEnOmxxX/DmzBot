@@ -198,7 +198,7 @@ export class TeamSetupRequestService {
     if (!this.options.ownsThread(request.botId, request.threadId)) throw new TeamSetupError("The requesting conversation no longer exists", 409);
     if (immediate && !this.grant(request)) throw new TeamSetupError("This conversation can no longer apply team setup on its own; ask the owner", 409);
     if (confirming && !immediate && !this.options.store.messagesFor(request.threadId).some((message) => message.card?.requestId === request.requestId && !message.card.answered && !message.card.dismissed)) throw new TeamSetupError("This setup card is no longer pending", 409);
-    if (confirming && teamSetupRevision(lead, this.requesterScope(request)) !== request.requesterRevision) throw new TeamSetupError("The requester's settings changed. This setup was cancelled; review a new proposal.", 409);
+    if (confirming && teamSetupRevision(lead, this.requesterScope(request)) !== request.requesterRevision) throw new TeamSetupError("The lead's settings changed. This setup was cancelled; review a new proposal.", 409);
     const targets = new Set<string>();
     const projected = this.options.store.bots.map((bot) => ({ id: bot.id, name: bot.name, unitId: bot.unitId, hidden: bot.hidden, createdBy: bot.createdBy, reportsTo: bot.reportsTo }));
     for (const operation of request.operations) {

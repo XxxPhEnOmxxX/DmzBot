@@ -60,6 +60,7 @@ const ALLOWED: Record<string, number> = {
   // Stays: the saved run's `requester.chief` and `levelSource` value.
   "server/runtime/types.ts": 3,
   "server/self-help.ts": 6,
+  "server/share.ts": 3,
   "server/skill-library.ts": 1,
   "server/store.ts": 6,
   "server/system-prompt.ts": 1,

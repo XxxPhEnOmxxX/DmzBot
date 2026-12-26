@@ -28,7 +28,7 @@ export interface Requester {
   threadId?: string;
   /** The routine run or the external runtime's own reference. */
   runId?: string;
-  /** The requester is a coordinator conversation: its level may flow down. */
+  /** The requester is a lead bot conversation: its level may flow down. */
   chief?: boolean;
 }
 

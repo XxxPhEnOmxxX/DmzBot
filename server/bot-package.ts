@@ -62,7 +62,7 @@ function intervalScheduleText(
   return restrictions.length ? `${cadence}; ${restrictions.join("; ")}` : cadence;
 }
 
-/** The body is complete enough for any coordinator agent to run without DmzBot or a proprietary parser. */
+/** The body is complete enough for any lead agent to run without DmzBot or a proprietary parser. */
 export function renderBotPackageMarkdown(document: ParsedBotPackage): string {
   const pkg = parseBotPackage(document).package;
   const frontmatter = stringifyYaml({ botmrr: BOTMRR_MARKDOWN_VERSION, ...pkg }, { lineWidth: 0 }).trim();

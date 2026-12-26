@@ -1,5 +1,5 @@
-// "@lead how much did we spend today?" in Wes's one-to-one chat: Wes asks lead (coordinate_bots consult), and lead's
-// answer shows in that chat as lead's own reply, under lead's name, instead of a folded teammate row Wes must repeat.
+// "@Ada how much did we spend today?" in Wes's one-to-one chat: Wes asks Ada (coordinate_bots consult), and Ada's
+// answer shows in that chat as Ada's own reply, under Ada's name, instead of a folded teammate row Wes must repeat.
 import type { HandoffView } from "./coordinator.ts";
 import type { WireBot } from "../shared/wire.ts";
 import type { Message } from "./store.ts";

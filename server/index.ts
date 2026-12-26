@@ -11567,7 +11567,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const target = store.bot(botId);
         if (!target || target.id === from.id) return json(res, 404, { error: "no such teammate" });
         if (!manages(from, target, canManage)) {
-          return json(res, 403, { error: "that bot is not on your team — call list_bots for the ones you can reach" });
+          return json(res, 403, { error: "that bot is not on this lead's team — call list_bots for the ones you can reach" });
         }
         if (store.groupByThread(threadId)) return json(res, 400, { error: "that is a room thread — use coordinate_bots in the room instead" });
         const task = store.taskByThread(target.id, threadId);

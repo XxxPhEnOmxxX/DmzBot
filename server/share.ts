@@ -501,8 +501,8 @@ export function createShareHost(deps: ShareHostDeps) {
   }
 
   return {
-    /** Makes (or makes again) the template of a bot or a group. With `turn`, the folder is written in the folder of
-     * the bot that asked (the bot itself, or the lead that shares its group) until that turn ends; the page's Share
+    /** Makes (or makes again) the template of a bot or a department. With `turn`, the folder is written in the folder of
+     * the bot that asked (the bot itself, or the lead that shares its department) until that turn ends; the page's Share
      * writes the server's own. */
     export(target: TemplateExport, routines: readonly Routine[], turn?: { bot: BotRecord; threadId: string }, owner?: string, leftOut: readonly Routine[] = []): { card: TemplateCard; dir: string; document: PackageDocument } {
       const writer = turn?.bot;
@@ -566,7 +566,7 @@ export function createShareHost(deps: ShareHostDeps) {
       return records.get(id);
     },
 
-    /** The template this person had this bot make last, of itself or (for a lead) of its group. */
+    /** The template this person had this bot make last, of itself or (for a lead) of its department. */
     latest(botId: string, scope: TemplateScope, owner?: string): Readonly<TemplateRecord> | undefined {
       return [...records.values()].filter((record) => record.botId === botId && record.scope === scope && record.owner === owner && record.status !== "gone")
         .sort((a, b) => b.updatedAt - a.updatedAt)[0];
