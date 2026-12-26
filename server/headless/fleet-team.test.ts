@@ -1,4 +1,4 @@
-// `--team NAME` picks a group's bots, those of the groups below included, or else a department's (2026-12-13-11, R8).
+// `--team NAME` picks a group's bots, those of the groups below included, and nothing else (2026-12-13-11, R8).
 import { describe, expect, it } from "vitest";
 
 import { selectBots } from "./fleet.ts";
@@ -18,17 +18,14 @@ const pick = (team: string) => selectBots(bots, { flags: { team }, positionals: 
 const names = (team: string) => pick(team).bots.map((bot) => bot.name);
 
 describe("--team", () => {
-  it("takes a group's bots and those of the groups below, and the group over a department of the same name", () => {
+  it("takes a group's bots and those of the groups below, whatever department a bot names", () => {
     expect(names("sales")).toEqual(["Ada", "Ben"]);
     expect(pick("sales")).toMatchObject({ kind: "team", team: "Sales" });
     expect(names("South")).toEqual(["Ben"]);
   });
 
-  it("takes a department's bots when no group has the name", () => {
-    expect(names("Design")).toEqual(["Dee"]);
-  });
-
-  it("does not fall back to a department when the group of that name has no bot", () => {
+  it("never picks by a department: a name no group has is refused, naming the groups here", () => {
+    expect(() => pick("Design")).toThrow(/no group named "Design"/);
     expect(() => pick("Empty")).toThrow(/no bots in the group "Empty"/);
   });
 
