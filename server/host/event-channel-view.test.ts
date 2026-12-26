@@ -52,6 +52,14 @@ describe("a channel's readers and editors", () => {
     expect(world(slots, { a: "edit", b: "edit" }).of("webhooks.create")).toEqual([true, true]);
   });
 
+  // 13-10 (Q919): a channel has no summary view to edit from: whoever may change it reads all of it.
+  it("are not changed by who sees only part of it, a manager too", () => {
+    const slots = { x: { bots: ["a"] }, y: { bots: ["b"] } };
+    for (const levels of [{ a: "edit" }, { a: "edit", b: "view" }, { a: "edit", b: "chat" }] as Record<string, "view" | "chat" | "edit">[]) {
+      expect(world(slots, levels).of("webhooks.create", "bots.manage")[1], JSON.stringify(levels)).toBe(false);
+    }
+  });
+
   it("are managers alone for a group's slot, an empty channel, or one whose bots are gone", () => {
     for (const slots of [{ x: { unit: "u_desk" } }, {}, { x: { bots: ["gone"] } }] as Record<string, SlotFilling>[]) {
       const { of } = world(slots, { a: "edit" });
