@@ -42,6 +42,9 @@ export function createOrgRoutes({ org, changed }: { org: OrgHost; changed(): voi
   return async (ctx: RouteContext) => {
     const { req, res, path, method, auth, json, readBody } = ctx;
     if (path !== "/api/org" && !path.startsWith("/api/org/")) return PASS;
+    // A script token reads each living group's id, name and parent, for `--team` (2026-12-13-11), and nothing else.
+    if (auth.kind === "session" && auth.session.token && auth.session.userId && method === "GET" && path === "/api/org")
+      return void json(res, 200, { units: org.view(personKeyOf(auth.session.userId)).units.map(({ id, parentId, name }) => ({ id, parentId, name })) });
     const session = auth.kind === "session" && !auth.session.token ? auth.session.userId : undefined;
     if (!session) return void json(res, 403, { error: "only a signed-in person reads or changes groups", code: "denied" });
     const key = personKeyOf(session);

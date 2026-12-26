@@ -28,7 +28,7 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
     // A turn is no person, so it is nobody here; the request gate does not ask this of a turn (index.ts).
     if (auth.kind === "turn") return { kind: "member" };
     const email = auth.session.email ? { email: auth.session.email } : {};
-    return { kind: "member", ...email, person: personKey(auth.session), ...(auth.session.token ? {} : { org: true as const }), ...(may(auth, "bots.manage") ? { manages: true as const } : {}) };
+    return { kind: "member", ...email, person: personKey(auth.session), ...(auth.session.token ? { script: true as const } : { org: true as const }), ...(may(auth, "bots.manage") ? { manages: true as const } : {}) };
   }
 
   const department = { audience: botAudience, level: departmentLevel, shares: departmentShares, extraPeople: departmentHasExtraPeople };

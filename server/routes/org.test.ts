@@ -63,7 +63,35 @@ it("answers a missing group, a cycle and a bad body in their own status", async 
   expect((await admin("DELETE", `/api/org/units/${a}`) as any).status).toBe(200);
 });
 
-it("answers no script token and no turn, and passes what is not its own", async () => {
+const script = (auth: RequestAuth): RequestAuth => (auth.kind === "session" ? { ...auth, session: { ...auth.session, token: true } } as RequestAuth : auth);
+
+it("tells a script token each group's id, name and parent, and nothing else of the structure", async () => {
+  const { ask, session } = fixture(), id = person("admin@x.test", "admin"), admin = ask(session(id)), token = ask(script(session(id)));
+  const south = (await admin("POST", "/api/org/units", { name: "Sul", label: "Filial" }) as any).body.unit.id as string;
+  const west = (await admin("POST", "/api/org/units", { name: "Oeste", parentId: south }) as any).body.unit.id as string;
+  const gone = (await admin("POST", "/api/org/units", { name: "Velho" }) as any).body.unit.id as string;
+  await admin("PUT", `/api/org/units/${south}/people/${id}`, { role: "responsible" });
+  await admin("PUT", `/api/org/units/${south}/coordinator`, { botId: "kiwi" });
+  expect((await admin("DELETE", `/api/org/units/${gone}`) as any).status).toBe(200);
+  expect(await token("GET", "/api/org")).toEqual({ status: 200, body: { units: [
+    { id: south, parentId: null, name: "Sul" }, { id: west, parentId: south, name: "Oeste" },
+  ] } });
+});
+
+it("lets a script token change nothing and read nothing else of a group", async () => {
+  const { ask, session, changed } = fixture(), id = person("admin@x.test", "admin"), token = ask(script(session(id)));
+  const unit = (await ask(session(id))("POST", "/api/org/units", { name: "Sul" }) as any).body.unit.id as string;
+  const made = changed.length;
+  for (const [method, path, body] of [
+    ["POST", "/api/org/units", { name: "X" }], ["PATCH", `/api/org/units/${unit}`, { name: "X" }], ["DELETE", `/api/org/units/${unit}`],
+    ["PUT", `/api/org/units/${unit}/people/${id}`, { role: "member" }], ["PUT", "/api/org/reach", { reach: "closed" }],
+    ["PUT", `/api/org/units/${unit}/coordinator`, { botId: null }], ["GET", `/api/org/units/${unit}/context`],
+    ["GET", `/api/org/units/${unit}/defaults`], ["GET", `/api/org/units/${unit}/gains`], ["GET", `/api/org/units/${unit}/pause`], ["GET", "/api/org/x"],
+  ] as const) expect([method, path, (await token(method, path, body) as any).status]).toEqual([method, path, 403]);
+  expect(changed.length).toBe(made);
+});
+
+it("answers no turn, and passes what is not its own", async () => {
   const { ask } = fixture();
   const turn = ask({ kind: "turn" });
   expect((await turn("GET", "/api/org") as any).status).toBe(403);
