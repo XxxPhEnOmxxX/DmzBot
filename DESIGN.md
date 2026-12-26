@@ -173,7 +173,7 @@ uses). Text is not tracked (`--tracking-ui` is 0). Titles of 17px and up keep
 | Body, rows, menu rows (`MENU_ROW`) | 13 / 18px | 400 | `ink` or `ink-secondary` |
 | Names in lists (bots in the sidebar 14 / 20px) | 13 / 18px | 500 | `ink` |
 | Sidebar group labels ("Bots", "Tools") | 13 / 18px | 400 | `ink-secondary` |
-| Department headings in the sidebar | 15 / 20px | 600 | `ink` |
+| Folder headings in the sidebar | 15 / 20px | 600 | `ink` |
 | Sidebar places (the rows under "Tools") | 14 / 20px | 400 | `ink` |
 | Pinned bot captions | 12 / 16px | 400 | `ink` |
 | Speaker names in transcripts (people and bots) | 13px | 600 | bot colour, else `ink-secondary` |
@@ -238,7 +238,7 @@ a pixel value:
   36px avatar; every row hovers at `bg-ink/[0.06]`. The sidebar is 280px wide
   in both modes; pinned bots are 95 × 92px tiles with a 60px avatar. Pinned
   pages never join them: a bot's pages are in its bot panel's Library tab.
-- **A department's heading is the landmark of a long list.** It leads with an
+- **A folder's heading is the landmark of a long list.** It leads with an
   18px folder that is open while its rows show and closed once collapsed. In
   Simple it is a 36px line with 12px of space above it, and the folder sits in
   the avatar column, so the name lines up with the bot names under it.
@@ -310,7 +310,7 @@ a pixel value:
   size.
 - **Sizes:** 16px in menus, rows and toolbars, and in every 36px or 28px
   button; 14px next to 12–13px text; 12px for disclosure chevrons; 18px for
-  the folder beside a department's 15px heading.
+  the folder beside a folder heading's 15px name.
 - **Don't set `strokeWidth`.** The stylesheet draws every Lucide icon at 1.9,
   menus included. The only exceptions are a glyph on a filled control (the
   send arrow) and deliberately heavy marks (a check, a filled badge).
@@ -548,7 +548,10 @@ file would not allow. These are the exceptions, and the rules that go with them.
   live in Settings. Each asks for its own permission, in Simple too.
 - **Groups** (change 2026-12-13-11) holds the company's groups and who is in each. Every active person reads the tree;
   what only some may change is not shown to the others, and a person who is not in a group sees no names in it. A group
-  opens inside the page, like a profile; archiving asks first, because it cannot be undone.
+  opens inside the page, like a profile; archiving asks first, because it cannot be undone. A group's page holds its
+  responsibles and people, its bots and coordinator, and, for whoever manages it, context with its versions, pause,
+  memory, computer, skills, template, defaults for new bots and settings applied to the bots already in it, plus its room.
+  Bots in no group are listed beside the tree, for whoever manages bots.
 - **Hide what the person can't use.** A page, control or action whose permission the person lacks is not shown; the
   server refuses it anyway. The one exception is the profile editor, where a permission the editor cannot give stays in
   its place, **locked with the reason written under it** ("You don't have this permission"), because the list is also

@@ -173,7 +173,7 @@ describe("Sending on your behalf", () => {
 
 describe("who leads", () => {
   it("is not chosen here: a group's coordinator is set in Groups", () => {
-    render({ ...base, chiefOfStaff: true, managedSections: ["Ops"] });
+    render(base);
     expect(host.textContent).not.toContain("Chief of Staff");
   });
 });

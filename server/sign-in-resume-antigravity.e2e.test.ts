@@ -52,9 +52,6 @@ it.skipIf(process.platform === "win32")("a bot on a signed-out Antigravity runs 
     const prompts = () => cli.methods().filter((method) => method === "session/prompt").length;
 
     await expect.poll(async () => { try { return (await fetch(url + "/api/health")).ok; } catch { return false; } }, { timeout: 30_000 }).toBe(true);
-    const { bots } = await api("GET", "/api/bots") as { bots: Array<{ id: string; defaultBot?: object }> };
-    const starter = bots.find((bot) => bot.defaultBot);
-    if (starter) await api("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false });
     await expect.poll(async () => (await antigravity())?.snapshot.authenticated, { timeout: 60_000 }).toBe(false);
     const model = (await antigravity()).models.options[0].id as string;
 

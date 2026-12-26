@@ -428,8 +428,8 @@ describe("harness HTTP API", () => {
     expect(installed.body.bots).toHaveLength(2);
     expect(installed.body.groups).toHaveLength(1);
     expect(installed.body.routines).toHaveLength(1);
-    // An import makes no department and names no Chief (ADR 0033).
-    expect(installed.body.bots.every((bot: { section?: string; chiefOfStaff?: boolean }) => !bot.section && !bot.chiefOfStaff)).toBe(true);
+    // An import makes no department (ADR 0033).
+    expect(installed.body.bots.every((bot: { section?: string }) => !bot.section)).toBe(true);
     expect(installed.body.groups[0].section ?? "").toBe("");
 
     const scout = installed.body.bots.find((bot: { name: string }) => bot.name.startsWith("Package Scout"));
@@ -492,13 +492,11 @@ describe("harness HTTP API", () => {
       title: "Project Lead",
       autoApprove: true,
       alwaysAllow: ["Bash:git"],
-      chiefOfStaff: true,
       composio: true,
       computer: "off",
     });
     const beforeImport = (await api("GET", "/api/bots")).body;
     const groupsBefore = beforeImport.groups.length;
-    const chiefsBefore = beforeImport.bots.filter((bot: { chiefOfStaff?: boolean }) => bot.chiefOfStaff).map((bot: { id: string }) => bot.id).sort();
     const room = (await api("POST", "/api/groups", { memberIds: [trusted.id], name: "War Room" })).body.group;
 
     const smuggled = {
@@ -551,11 +549,9 @@ describe("harness HTTP API", () => {
       threadId: trusted.threadId,
       autoApprove: true,
       alwaysAllow: ["Bash:git"],
-      chiefOfStaff: true,
       composio: true,
       computer: "off",
     });
-    expect(after.bots.filter((bot: { chiefOfStaff?: boolean }) => bot.chiefOfStaff).map((bot: { id: string }) => bot.id).sort()).toEqual(chiefsBefore);
 
     const legacy = await api("POST", "/api/teams/import", {
       format: "dmzbot.team",
