@@ -50,15 +50,6 @@ export function writePublishedTeam(section: string, entry: PublishedTeam): void 
   save(teams);
 }
 
-export function renamePublishedTeam(name: string, nextName: string | null): void {
-  const teams = load();
-  const entry = teams.get(name);
-  if (!entry || name === nextName) return;
-  teams.delete(name);
-  if (nextName !== null) teams.set(nextName, entry);
-  save(teams);
-}
-
 export function nextPatchRelease(release: string | undefined): string {
   const match = release?.match(/^(\d{1,6})\.(\d{1,6})\.(\d{1,6})$/);
   if (!match) return "1.0.0";
