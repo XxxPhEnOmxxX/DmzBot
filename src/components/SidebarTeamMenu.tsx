@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowDown, ArrowUp, CheckCheck, LayoutTemplate, Loader2, SlidersHorizontal, SquarePen, Trash2, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCheck, Loader2, SquarePen, Trash2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { departmentUnread, markDepartmentRead } from "@/lib/folder-read";
 import { inFolders } from "@/lib/my-folders";
@@ -13,14 +13,13 @@ function Label({ children }: { children: string }) {
   return <span className="min-w-0 truncate">{children}</span>;
 }
 
-/** Reads every conversation of the department's bots and its group chats, or of what the person filed in their folder;
- * shown only while something there is unread. */
-function MarkDepartmentRead({ name, folder, className, onDone }: { name: string; folder: boolean; className: string; onDone: () => void }) {
+/** Reads every conversation of what the person filed in the folder; shown only while something there is unread. */
+function MarkFolderRead({ name, className, onDone }: { name: string; className: string; onDone: () => void }) {
   const { bots, groups } = useStoreSelector((state) => ({ bots: state.bots, groups: state.groups }), sameFields);
   const folders = useMyFolders();
   const dispatch = useStoreDispatch();
   const [reading, setReading] = useState(false);
-  const unread = departmentUnread(name, folder ? inFolders(folders, bots, "bots") : bots, folder ? inFolders(folders, groups, "rooms") : groups);
+  const unread = departmentUnread(name, inFolders(folders, bots, "bots"), inFolders(folders, groups, "rooms"));
   if (!reading && unread.bots.length === 0 && unread.groups.length === 0) return null;
   const read = async () => {
     setReading(true);
@@ -38,22 +37,13 @@ function MarkDepartmentRead({ name, folder, className, onDone }: { name: string;
   </button>;
 }
 
-/** A department's menu, from its line's ⋯ or a right-click on its name. */
-export function TeamMenuItems({ onAddBots, onRename, onShare, onDelete, onSetForAll, onMoveUp, onMoveDown, department, onRead, folder = false }: {
-  /** The menu is for one of the person's own folders: it is renamed and deleted by that name. */
-  folder?: boolean;
-  /** The department or folder this menu is for, as the sidebar names it: with it, the menu offers Mark all as read. */
-  department?: string;
-  onRead?: () => void;
-  /** Absent, for someone who may not look after the department: only its owner, an admin or a Lead. */
-  onAddBots?: () => void;
-  /** Renaming, sharing and deleting a department stay the owner's and admins'. */
-  onRename?: () => void;
-  /** Absent for a department this computer's server does not have (the one list's place department, which only the app
-   * keeps): sharing it would name a department the server lacks. */
-  onShare?: () => void;
-  onDelete?: () => void;
-  onSetForAll?: () => void;
+/** A folder's menu, from its line's ⋯ or a right-click on its name. */
+export function TeamMenuItems({ name, onRead, onRename, onDelete, onMoveUp, onMoveDown }: {
+  /** The folder, as the sidebar names it. */
+  name: string;
+  onRead: () => void;
+  onRename: () => void;
+  onDelete: () => void;
   /** Only on the phone layout, which has no Alt+Up/Down and where a touch drag of a heading can't be relied on. */
   onMoveUp?: () => void;
   onMoveDown?: () => void;
@@ -61,14 +51,12 @@ export function TeamMenuItems({ onAddBots, onRename, onShare, onDelete, onSetFor
   const item = cn(MENU_ITEM, "hover:bg-menu-hover [&>svg]:shrink-0 [&>svg]:text-ink-secondary");
   return (
     <>
-      {onAddBots && <button type="button" role="menuitem" autoFocus data-team-bots className={item} onClick={onAddBots}><Users size={16} /><Label>{t("team.addBots")}</Label></button>}
-      {onRename && <button type="button" role="menuitem" data-team-rename className={item} onClick={onRename}><SquarePen size={16} /><Label>{t(folder ? "sidebar.folders.rename" : "team.rename")}</Label></button>}
-      {onSetForAll && <button type="button" role="menuitem" data-team-settings className={item} onClick={onSetForAll}><SlidersHorizontal size={16} /><Label>{t("teamSettings.menu")}</Label></button>}
-      {department !== undefined && <MarkDepartmentRead name={department} folder={folder} className={cn(item, "disabled:opacity-60")} onDone={onRead ?? (() => {})} />}
-      {onShare && <button type="button" role="menuitem" data-team-save-template className={item} onClick={onShare}><LayoutTemplate size={16} /><Label>{t("team.saveAsTemplate")}</Label></button>}
+      <button type="button" role="menuitem" autoFocus data-team-rename className={item} onClick={onRename}><SquarePen size={16} /><Label>{t("sidebar.folders.rename")}</Label></button>
+      <MarkFolderRead name={name} className={cn(item, "disabled:opacity-60")} onDone={onRead} />
       {onMoveUp && <button type="button" role="menuitem" data-team-move-up className={item} onClick={onMoveUp}><ArrowUp size={16} /><Label>{t("team.moveUp")}</Label></button>}
       {onMoveDown && <button type="button" role="menuitem" data-team-move-down className={item} onClick={onMoveDown}><ArrowDown size={16} /><Label>{t("team.moveDown")}</Label></button>}
-      {onDelete && <><div role="separator" className={MENU_ITEM_SEPARATOR} /><button type="button" role="menuitem" data-team-delete className={cn(item, "text-danger [&>svg]:text-danger")} onClick={onDelete}><Trash2 size={16} /><Label>{t(folder ? "sidebar.folders.delete" : "team.delete")}</Label></button></>}
+      <div role="separator" className={MENU_ITEM_SEPARATOR} />
+      <button type="button" role="menuitem" data-team-delete className={cn(item, "text-danger [&>svg]:text-danger")} onClick={onDelete}><Trash2 size={16} /><Label>{t("sidebar.folders.delete")}</Label></button>
     </>
   );
 }

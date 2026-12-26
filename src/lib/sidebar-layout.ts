@@ -5,7 +5,6 @@ import type { LocaleKey } from "@/locales";
 import type { DefaultBotFields } from "../../shared/default-bot";
 import { hiddenFromSidebar, someoneElsesDefaultBot } from "./default-bot";
 import { botShowsUnread } from "./bot-unread";
-import { reorderNamesStable } from "../../shared/bot-order";
 
 export const PINNED_SECTION_ID = "builtin:pinned";
 export const UNREAD_SECTION_ID = "builtin:unread";
@@ -110,6 +109,15 @@ export function pinnedCircleThreadListVisible(
   return circles && density !== "icons" && pinnedCount > 0;
 }
 
+/** In the sidebar's own copy of a bot or room, the "section" of one the person filed: a mark no name typed there has, so
+ * a folder and a workspace section of the same name stay two lists. */
+const MARK = "\u2063";
+export const folderMarker = (name: string) => `${MARK}${name}`;
+export const folderNameOf = (section: string): string | null => (section.startsWith(MARK) ? section.slice(MARK.length) : null);
+
+/** Only the person's folders are lists of their own; a department's bots and rooms are in the plain lists. */
+const inFolder = (item: { section?: string | null }) => folderNameOf(item.section ?? "") !== null;
+
 export function partitionSidebarBots<T extends SidebarBot>(
   bots: T[],
   options?: { universalPins?: boolean; viewerEmail?: string | null; welcoming?: string | null; searching?: boolean },
@@ -123,13 +131,13 @@ export function partitionSidebarBots<T extends SidebarBot>(
   const pinnedBots = visible.filter((bot) => Boolean(bot.pinned) && (universalPins || !bot.chiefOfStaff || Boolean(bot.section)));
   const pinnedIds = new Set(pinnedBots.map((bot) => bot.id));
   const unsectionedChief = visible.find((bot) => bot.chiefOfStaff && !bot.section && !pinnedIds.has(bot.id)) ?? null;
-  const sectionChiefs = visible.filter((bot) => bot.chiefOfStaff && Boolean(bot.section) && !pinnedIds.has(bot.id));
+  const sectionChiefs = visible.filter((bot) => bot.chiefOfStaff && inFolder(bot) && !pinnedIds.has(bot.id));
   const sectionedBots = visible.filter(
-    (bot) => !bot.chiefOfStaff && Boolean(bot.section) && !pinnedIds.has(bot.id),
+    (bot) => !bot.chiefOfStaff && inFolder(bot) && !pinnedIds.has(bot.id),
   );
   // A search can list two unsectioned Chiefs (the viewer's hidden DmzBot and a shared Chief); the second is a bot row.
   const unsectionedBots = visible.filter(
-    (bot) => (!bot.chiefOfStaff || (options?.searching === true && bot !== unsectionedChief)) && !bot.section && !pinnedIds.has(bot.id),
+    (bot) => (!bot.chiefOfStaff || Boolean(bot.section) || (options?.searching === true && bot !== unsectionedChief)) && !inFolder(bot) && !pinnedIds.has(bot.id),
   );
   return { unsectionedChief, pinnedBots, sectionChiefs, sectionedBots, unsectionedBots };
 }
@@ -241,8 +249,8 @@ export function withUnreadSection(ids: SidebarSectionId[], shown: boolean): Side
 export function partitionSidebarGroups<T extends SidebarGroup>(groups: T[]) {
   const botChats = groups.filter((group) => Boolean(group.dm));
   const rooms = groups.filter((group) => !group.dm);
-  const sectionedRooms = rooms.filter((group) => Boolean(group.section));
-  const unsectionedRooms = rooms.filter((group) => !group.section);
+  const sectionedRooms = rooms.filter(inFolder);
+  const unsectionedRooms = rooms.filter((group) => !inFolder(group));
   return { botChats, sectionedRooms, unsectionedRooms };
 }
 
@@ -351,17 +359,6 @@ export function mergeSectionOrder(
     included.add(id);
   }
   return result;
-}
-
-/** The departments in the workspace's order, the same on every device: the places they hold in `ids` are filled in
- * `departments` order. Built-in sections, and a department the workspace does not list, keep their places. */
-export function withDepartmentOrder(ids: SidebarSectionId[], departments: readonly string[]): SidebarSectionId[] {
-  return reorderNamesStable(ids, departments.map(userSectionId));
-}
-
-/** The departments in `ids`, by name, in that order. */
-export function departmentsIn(ids: readonly SidebarSectionId[]): string[] {
-  return ids.flatMap((id) => userSectionName(id) ?? []);
 }
 
 export function sameSectionOrder(a: SidebarSectionId[], b: SidebarSectionId[]): boolean {

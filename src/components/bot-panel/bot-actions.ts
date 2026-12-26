@@ -6,7 +6,6 @@ import { botUnreadThreadIds, markBotRead } from "@/lib/folder-read";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { api, type Bot } from "@/state/store";
 import { announceArchiveNotice, archiveBotWithNotice } from "../bot-archive";
-import { moveBotsToSection } from "../bot-sections";
 import { currentArchivableBot, type BotConfirmKind } from "../Sidebar";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useStoreRef } from "@/state/store-ref";
@@ -78,10 +77,6 @@ export function useBotActions(bot: Bot) {
     void archive(other.id);
   };
 
-  const moveToTeam = (section: string) => {
-    if ((bot.section?.trim() ?? "") !== section) moveBotsToSection(dispatch, [bot.id], section);
-  };
-
   return {
     togglePin,
     duplicate,
@@ -100,6 +95,5 @@ export function useBotActions(bot: Bot) {
     confirmed,
     archiveInstead,
     deleting: state.deletingBots[bot.id] === true,
-    moveToTeam,
   };
 }

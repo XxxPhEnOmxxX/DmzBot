@@ -54,17 +54,22 @@ const sections = () => [...document.querySelectorAll<HTMLElement>("[data-sidebar
   bots: [...section.querySelectorAll<HTMLElement>("[data-sidebar-bot-row]")].map((row) => row.dataset.sidebarBotRow),
 }));
 
-it("draws a filed bot under the person's folder instead of its department, and an empty folder too", async () => {
-  const bots = [bot("atlas", { section: "Sales" }), bot("bea", { section: "Sales" })];
+it("draws no department: its bots, its Chief and its rooms are in the plain lists, under no heading of its own", async () => {
+  const bots = [bot("atlas", { section: "Sales" }), bot("bea", { section: "Sales" }), bot("cleo", { section: "Sales", chiefOfStaff: true }), bot("dodo", { chiefOfStaff: true })];
+  const groups = [{ id: "standup", threadId: "standup-t", name: "Standup", memberIds: ["atlas"], section: "Sales", messages: [], defaultResponder: { kind: "mentions" as const }, bulletin: "", unread: false, createdAt: 1 }];
   flushSync(() => root.render(createElement(BotEditorStore, {
-    value: { state: { ...initialState, connected: true, bots, sections: ["Sales"], selectedId: "atlas" }, dispatch,
+    value: { state: { ...initialState, connected: true, bots, groups, sections: ["Sales"], selectedId: "atlas" }, dispatch,
       flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} },
     children: createElement(Sidebar, { open: true, onClose: () => {} }),
   })));
   await vi.waitFor(() => expect(sections().map((section) => section.title)).toContain("Work"));
+  const titles = sections().map((section) => section.title);
+  expect(titles).not.toContain("Sales");
   expect(sections().find((section) => section.title === "Work")!.bots).toEqual(["bea"]);
-  expect(sections().find((section) => section.title === "Sales")!.bots).toEqual(["atlas"]);
   expect(sections().find((section) => section.title === "Empty")!.bots).toEqual([]);
+  expect(sections().flatMap((section) => section.bots)).toEqual(expect.arrayContaining(["atlas", "cleo"]));
+  expect(document.body.textContent).toContain("Standup");
+  expect(document.querySelector("[data-sidebar-bot-row=dodo]")).not.toBeNull();
   expect(saved).toEqual([]);
 });
 
