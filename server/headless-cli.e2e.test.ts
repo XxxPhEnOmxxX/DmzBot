@@ -134,10 +134,10 @@ rooms:
     expect(grouped.code, grouped.stderr).toBe(2);
     expect(grouped.stderr).toContain("Groups page");
     expect((await botsNow()).map((bot) => bot.name)).not.toContain("Nadia");
-    // nor pick bots by group: it does not see groups
+    // and it picks bots by group: a token reads which group each bot it sees is in
     const picked = await cli(["bots", "delete", "--team", "Launch Room", "--dry-run"]);
-    expect(picked.code, picked.stderr).toBe(2);
-    expect(picked.stderr).toContain("name the bots by name or id");
+    expect(picked.code, picked.stderr).toBe(0);
+    expect(picked.stdout).toContain("Would delete 3 bots");
 
     // Scripted: the Chief hands the site to both visitors and writes the report once both reported; each saves a screenshot.
     writeFileSync(join(session.info.dataDir, "room-plan.json"), JSON.stringify({

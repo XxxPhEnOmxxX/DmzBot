@@ -1,7 +1,7 @@
 # In-chat team coordination
 
 Independent bot conversations now dispatch as soon as a handoff is accepted;
-speakers in the same group chat still serialize (and say so); room jobs sent to several members run side by side by default, see below. A Chief waiting for returned
+speakers in the same group chat still serialize (and say so); room jobs sent to several members run side by side by default, see below. A bot waiting for returned
 results exposes `waitingForTeammates: true`, not a fake active `busy` turn.
 The chat header shows **Teammates working**, leaves the composer usable and
 retains Stop. Explicit command-line `wait` still waits for the whole result.
@@ -21,8 +21,8 @@ At the next start (the runtime's restart policy, `server/runtime/runtime.ts` `op
 - Never a second automatic run. A restart that cuts that rerun too ends it,
   failed: "Interrupted by another DmzBot restart after resuming once; not
   resumed again. Some of its steps may already have taken effect." The
-  requester gets that result like any other; a Chief's own review ended that
-  way says so in the Chief's conversation.
+  requester gets that result like any other; a lead bot's own review ended that
+  way says so in its conversation.
 - A requester whose own turn was cut after it handed out work is not run
   again: it waits for that work and resumes once with it, told its turn was
   cut. A turn cut while reviewing results it already had runs that review
@@ -72,8 +72,8 @@ pnpm exec vitest run server/room-roots.e2e.test.ts
 DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/direct-coordination-ui.e2e.test.ts
 ```
 
-The long-running Chief suite plays one Chief of Staff job per scenario through
-the real harness with fake engines, and checks what the person, the Chief and
+The long-running suite plays one lead bot's job per scenario through
+the real harness with fake engines, and checks what the person, the lead bot and
 each teammate are shown: a consult-and-implement job through a step cap,
 approvals allowed, denied and left unanswered, a quit and a crash mid-job, a
 provider save that changes nothing, a stalled turn, two jobs sharing a
@@ -84,8 +84,8 @@ is told for the person's own job and for a routine's run:
 pnpm exec vitest run server/long-running-chief.e2e.test.ts
 ```
 
-Gated fake-model turns prove a teammate starts before the Chief settles,
-the Chief becomes available while results are pending, failure of the source
+Gated fake-model turns prove a teammate starts before the lead bot settles,
+the lead bot becomes available while results are pending, failure of the source
 does not discard accepted work, and exactly one final answer returns to the
 original thread. These tests verify orchestration, not live-model planning.
 
@@ -99,7 +99,7 @@ The tools are `list_room_targets` and `coordinate_bots`. Discovery includes
 reachable bots as well as rooms. The latter addresses 1–4 existing bots in this
 room (default), or — in ordinary direct chat without a room — the sender's one
 thread with each recipient for that conversation. Every bot can reach every
-other bot, in any department.
+other bot, unless the groups' reach setting closes it.
 A multi-recipient room request posts its brief once, addressed to all accepted
 recipients. Each recipient still has a separate execution and result. An
 identical retry does not post again; different briefs remain separate. Requests
@@ -108,7 +108,7 @@ in direct conversations keep their individual messages.
 Recipients run sequentially per room, with their own models, permissions and
 working environments. Busy recipients queue. Once all requested results arrive,
 the sender resumes in the original conversation. A lead can consult its own
-specialists; it never inherits the parent Chief's authority or permissions.
+specialists; it never inherits the parent bot's authority or permissions.
 Advice is not a verification
 receipt: the lead must ask the reviewer to run the requested checks.
 
@@ -301,9 +301,9 @@ first member's two turns in one thread, and one resume of the Lead. Every
 member turn must see the room's bulletin. The second test sends work to two
 members of another room and checks both jobs ran in that room's thread.
 
-### Rooms that mix departments
+### Rooms that mix groups
 
-A room's members can come from any department, a Chief that manages none of
+A room's members can come from any group, a coordinator that leads none of
 them included: they list each other with `list_room_targets` and hand each
 other work with `coordinate_bots` like any room. On a Team Cloud, nothing from
 a member's private chat is handed into a room or posted in one.
@@ -316,7 +316,7 @@ The coordination suites use `launchVerificationServer`, `control-dmz`, and the
 actual agents MCP proxy with a scripted provider and disposable HOME/data.
 They assert discovered targets, accepted or refused tool calls, durable
 handoff state, the destination conversation, and absence of dispatch after
-revocation. They cover both named-section and sectionless Chiefs; the posting
+revocation. The posting
 suite independently checks room listing and transcript writes. These are
 server workflow checks, not UI or live-model verification.
 
@@ -332,17 +332,17 @@ this room." (naming the room when sent from elsewhere), linking to that thread,
 the receipt says so, and the reply resumes the sender as any direct hand-off's
 does. A Team Cloud private chat and a room whose setup is unfinished keep their
 refusals, and a member who left a room's job thread still stops. Nothing asks
-the person to add the bot; `manage_room` stays limited to rooms in the Chief's
-own department.
+the person to add the bot; `manage_room` stays limited to rooms the lead bot belongs to whose
+members it can all reach.
 
 ```sh
 pnpm exec vitest run server/host/room-access.test.ts server/room-coordination.e2e.test.ts
 ```
 
-The e2e test has a Chief in a room create three bots in its department and hand
+The e2e test has a lead bot in a room create three bots and hand
 them work with the room as `group_id`: each runs in a thread of its own without
 the room's bulletin, the room's members stay the same, the room shows the three
-notes and three result cards, the Chief resumes once, and no card waits on the
+notes and three result cards, the lead bot resumes once, and no card waits on the
 person.
 
 ### Parallel threads in one room
@@ -377,7 +377,7 @@ DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/direct-coordination-ui.e2e.tes
 The integration suite launches the disposable control fixture and drives the
 actual injected agents MCP proxy with a scripted provider. It checks same-room
 multi-recipient consultation, cross-room work and return, busy peers, cancellation,
-provider failure, thread pinning, section changes, peer revocation, explicit
+provider failure, thread pinning, peer revocation, explicit
 approvals and validation. Multiple required approvals are presented together;
 no recipient starts until all are allowed. It does not claim model judgment or artifact correctness.
 The direct-chat suite exercises Clive → lead → specialist → lead → Clive with
@@ -407,7 +407,7 @@ work runs as if the id had been sent; a name nobody has is refused with the
 argument echoed and `list_bots` named (`No bot with id or name "…"`); a hidden
 teammate's id is refused as no longer available; a name two reachable teammates
 share is refused with the count and the way to the ids, never guessed. Every
-roster line the Chief and its peers read carries the teammate's `[id: …]`, so
+roster line the lead bot and its peers read carries the teammate's `[id: …]`, so
 the tools can be called straight from the prompt.
 Unit checks cover bounded depth/fan-out, idempotent retry, original request
 retention, automatic return, cancellation, restart recovery (one rerun in
@@ -454,7 +454,6 @@ preview/server processes afterward; retain evidence without credentials.
 
 ## Limits and safety
 
-Departments never limit who works with whom.
 Every turn — a chat, a room, a routine run, a webhook run, a goal run, a Cloud
 guest's turn, a standing external runtime — hands teammate work on with the
 one `coordinate_bots` tool (work, a question with `consult`, a one-way notice

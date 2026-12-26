@@ -84,9 +84,9 @@ listed with its bot, and that **Where it went** shows it under **Bot** and under
 pnpm exec vitest run server/usage-trace server/usage-traces.e2e.test.ts src/lib/usage-trace.test.ts
 ```
 
-The e2e sends a person's message to a Chief whose scripted engine delegates to a
+The e2e sends a person's message to a lead bot whose scripted engine delegates to a
 teammate that calls two agents tools, then reads `GET /api/usage/traces` and
-`GET /api/usage/traces/:id`: one root, the teammate's turn and the Chief's resumed
+`GET /api/usage/traces/:id`: one root, the teammate's turn and the lead bot's resumed
 turn nested under the first, each tool timed by the server, and totals that add
 up. The unit tests cover nesting, timing, a tool still open at the end of its
 turn, DMZ receipts against engine events, Codex's thread totals, old untimed

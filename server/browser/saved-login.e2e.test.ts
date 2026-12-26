@@ -96,9 +96,10 @@ suite("a login saved from a card, and fill_login, on real Chrome in server mode"
   const clearLogins = async () => {
     for (const login of (await api("GET", "/api/logins")).body.logins as Array<{ id: string }>) expect((await api("DELETE", `/api/logins/${login.id}`)).status).toBe(200);
   };
-  const newBot = async (name: string) => {
+  // "ask" keeps the card for a saved login; Auto and Full access go without one (Q921).
+  const newBot = async (name: string, approvalMode: "ask" | "auto" | "full" = "ask") => {
     const bot = (await api("POST", "/api/bots", { name })).body.bot;
-    expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "browser", browserProfile: "guest" })).status).toBe(200);
+    expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "browser", browserProfile: "guest", approvalMode })).status).toBe(200);
     return bot as { id: string; threadId: string };
   };
   const plan = (value: unknown) => {
@@ -118,7 +119,38 @@ suite("a login saved from a card, and fill_login, on real Chrome in server mode"
   };
   const held = { tool: "fill_login", arguments: {}, expectError: true };
 
-  it.todo("fill_login signs in there in one call, with no card (Q921)");
+  // Q921: at Auto and Full access, the person's saved login on its own site goes with no card; the rest keeps it.
+  it.each(["auto", "full"] as const)("at %s, fills a saved login in one call with no card, and keeps the card on another site", async (level) => {
+    await clearLogins();
+    sent.length = 0;
+    typed.length = 0;
+    accept = `${own()}/invoices`;
+    const bot = await newBot(`Free ${level}`, level);
+    expect((await api("POST", "/api/logins", { site: "127.0.0.1", username: USERNAME, password: PASSWORD })).status).toBe(201);
+    const open = (url: string) => ({ server: "browser", tool: "agent_browser_open", arguments: { url } });
+    const cards = async () => ((await api("GET", `/api/threads/${bot.threadId}/messages`)).body.messages as any[]).filter((message) => message.card?.heldAction);
+    plan({ [bot.id]: { turns: [
+      { steps: [open(`${own()}/login`), { tool: "fill_login", arguments: {} }], reply: "Signed in." },
+      { steps: [open(`${other()}/login`), held], reply: "I need your yes first." },
+    ] } });
+
+    await send(bot, "Sign in to 127.0.0.1.");
+    await expect.poll(() => evidence().length, { timeout: 60_000 }).toBe(1);
+    const [filled] = answered(0, "fill_login");
+    expect(filled.isError, textOf(filled)).toBeFalsy();
+    expect(sent).toEqual([{ email: USERNAME, password: PASSWORD }]);
+    expect(await cards()).toEqual([]);
+    expect(await runControlDmz(["wait", "--bot", bot.id, "--task", bot.threadId, "--timeout", "30", "--url", fixture.info.url], { env: fixture.auth!.env })).toMatchObject({ status: "settled" });
+
+    typed.length = 0;
+    await send(bot, "Now sign in to localhost.");
+    await expect.poll(() => evidence().length, { timeout: 60_000 }).toBe(2);
+    await expect.poll(async () => (await cards()).length, { timeout: 30_000 }).toBe(1);
+    expect(typed).toEqual([]);
+    expect(JSON.stringify(evidence())).not.toContain(PASSWORD);
+    // The next test counts the saved logins it made itself.
+    await clearLogins();
+  }, 240_000);
 
   it("saves a login from the sign-in card with the page the person signed in on, and fill_login signs in there after their yes without the bot ever seeing the password", async () => {
     accept = `${other()}/invoices`;
