@@ -12,8 +12,8 @@ export const liveBotSchema = z.object({
   key: z.string(),
   name: z.string(),
   section: z.string().optional(),
-  chiefOfStaff: z.boolean().optional(),
-  managedSections: z.array(z.string()).optional(),
+  /** The bots it coordinates: all of them go into one group with it as the coordinator. */
+  coordinates: z.array(z.string()).optional(),
 });
 
 /** Invariants are tier-1 assertion kinds (checked against the frozen

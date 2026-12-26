@@ -59,6 +59,22 @@ describe("who sees which links, and what of them", () => {
     expect(views("ana", [linkRecord({ state: "ended" })])).toEqual([]);
   });
 
+  it("says what a link may write and to whom to who granted it, and to nobody else", () => {
+    const writing = (sources: ("app:gmail" | "app:googlecalendar")[], classes: ("write" | "send-pay")[], recipients?: string[]) =>
+      linkRecord({ mode: "granted", released: { sources, classes, ...(recipients ? { recipients } : {}) } });
+    const both = writing(["app:gmail", "app:googlecalendar"], ["write", "send-pay"], ["rui@acme.test"]);
+    expect(views("bruno", [both])[0]!.writes).toEqual({ actions: ["draft", "send", "event", "invite"], recipients: ["rui@acme.test"] });
+    // An event alone writes to nobody, and sending without writing does nothing on a calendar.
+    expect(views("bruno", [writing(["app:googlecalendar"], ["write"])])[0]!.writes).toEqual({ actions: ["event"], recipients: [] });
+    expect(views("bruno", [writing(["app:googlecalendar"], ["send-pay"], ["rui@acme.test"])])[0]).not.toHaveProperty("writes");
+    expect(views("bruno", [linkRecord({ mode: "granted", released: { sources: ["app:gmail"] } })])[0]).not.toHaveProperty("writes");
+    for (const viewer of ["ana", "adm"]) {
+      const seen = views(viewer, [both]);
+      expect(seen[0], viewer).not.toHaveProperty("writes");
+      expect(JSON.stringify(seen), viewer).not.toContain("rui@acme.test");
+    }
+  });
+
   it("says nothing of use where there was none", () => {
     const [view] = views("bruno", [ofBruno], { conversation: () => null, refusals: () => null });
     expect(view).not.toHaveProperty("lastUsedAt");
@@ -91,6 +107,16 @@ describe("what the web may do to a link", () => {
   it("says on each row what this viewer may do", () => {
     expect(views("gina")[0]!.actions).toEqual(["pause", "end"]);
     expect(views("ana").map((view) => view.actions)).toEqual([undefined, undefined]);
+  });
+});
+
+describe("the files a shared bot's link releases", () => {
+  const released = linkRecord({ ...toBilling, mode: "granted", released: { files: [{ name: "terms.txt", path: "/billing/terms.txt" }] } });
+
+  it("are named to who manages the bot, never with a path, and to nobody else", () => {
+    expect(views("gina", [released])[0]!.files).toEqual(["terms.txt"]);
+    expect(views("ana", [released])[0]).not.toHaveProperty("files");
+    expect(JSON.stringify(views("gina", [released]))).not.toContain("/billing/");
   });
 });
 

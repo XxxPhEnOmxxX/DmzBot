@@ -7,6 +7,7 @@ import { launchVerificationServer, runControlDmz, verificationServerEnvironment 
 import { AUTO_RETRY_LEAD } from "./incidents.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { coordinate } from "./testing/coordinate.ts";
 
 it.each([false, true])("recovers the same conversation after an ACP internal error without replay (output: %s)", async (afterOutput) => {
   const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
@@ -59,10 +60,10 @@ it.each([false, true])("recovers the same conversation after an ACP internal err
       try { return (await fetch(url + "/api/health", { signal: AbortSignal.timeout(1_000) })).ok; } catch { return false; }
     }, { timeout: 20_000 }).toBe(true);
 
-    // The automatic retry answers to the bot's Chief, which in server mode is its owner's: the starter Chief is nobody's.
+    // The automatic retry answers to the coordinator of the bot's group.
     const { bot: chief } = await control("new-bot", "--name", "Recovery chief");
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
     const { bot } = await control("new-bot", "--name", "Recovery bot");
+    await coordinate(api, chief.id, [bot.id]);
     const threadId = bot.activeTaskId;
     await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: { instanceId: "opencodeGo", model: "fixture/recovery" } });
     const messages = async () => (await api("GET", `/api/threads/${threadId}/messages?limit=100`)).messages as any[];

@@ -139,16 +139,6 @@ describe("a setting changed through a bot, in the admin activity log", () => {
     } finally { await settle(launch); }
   }, 90_000);
 
-  it("is there when a department a bot made goes to a Chief in charge of every department", async () => {
-    const chief = ((await server.answer("GET", "/api/bots?messages=0", owner)).body.bots as { id: string; chiefOfStaff?: boolean; createdBy?: string; defaultBot?: unknown }[])
-      .find((one) => one.chiefOfStaff && !one.createdBy && !one.defaultBot)!;
-    const launch = await privately(owner, "make a department");
-    try {
-      await set(launch, "bots.groups", { "Heron research": [bot.id] });
-      expect(await rows("managedSections")).toMatchObject([{ who: "Owner", action: "bot.update", target: { kind: "bot", id: chief.id } }]);
-    } finally { await settle(launch); }
-  }, 90_000);
-
   it("leaves out what a person does with their own DmzBot, as the Settings window does", async () => {
     const own = ((await server.answer("GET", "/api/bots?messages=0", owner)).body.bots as { id: string; defaultBot?: { person?: string } }[]).find((one) => one.defaultBot?.person)!;
     expect(own, "the owner has a DmzBot of their own").toBeTruthy();

@@ -26,7 +26,7 @@ describe("a server card in the person's language", () => {
     const selection = () => ({ instanceId: "claude", model: "claude-sonnet-5" });
     const store = new Store(selection);
     const chief = store.createBot({ name: "Chief" });
-    store.setChiefOfStaff(chief.id);
+    store.patchBot(chief.id, { defaultBot: {} });
     const idea = "<b>Save</b> the Friday checklist as a skill";
     const brief = createBrief({
       store, dataDir: mkdtempSync(join(DATA_DIR, "brief-i18n-")), now: () => at, watching: () => true, mainThread: () => chief.threadId,

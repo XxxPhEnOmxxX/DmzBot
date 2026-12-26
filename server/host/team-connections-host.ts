@@ -198,8 +198,8 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
   const readTeamApps = async (): Promise<readonly string[] | null> => { await appsConnected(); return connectedApps.get(appsKey())?.apps ?? null; };
   /** The list the last check of code that can call any app was judged by. */
   let lastVerified: readonly string[] | null = null;
-  const withAppTools = async (bridge: Integration, bot: Bot, names: "dotted" | "plain", as?: PersonAppsAccess): Promise<Integration> => {
-    const tools = appToolsFor(bot, await appsConnected(as));
+  const withAppTools = async (bridge: Integration, bot: Bot, names: "dotted" | "plain", as?: PersonAppsAccess, link?: boolean): Promise<Integration> => {
+    const tools = appToolsFor(bot, await appsConnected(as), link);
     return tools.length ? { ...bridge, env: { ...bridge.env, [APP_TOOLS_ENV]: JSON.stringify(tools), [APP_TOOL_NAMES_ENV]: names } } : bridge;
   };
   const personMcp = () => (team ? scopes.person("mcp") : []);
@@ -480,7 +480,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
         const reading = { ...bot, connectorTools: grantsFor(bot.connectorTools, linked.apps, linked.writes?.classes) };
         const [ownCfg, as] = via(access);
         const own = await deps.composio.mcpIntegration(ownCfg, { harnessUrl: deps.harnessUrl, botId: bot.id, threadId, connectorTools: reading.connectorTools, ...(as ? { as } : {}), commsToken: deps.mint({ botId: bot.id, threadId, generation, connectorsFor: linked.person }) });
-        if (own) out.composioOwn = await withAppTools(own, reading, names, access);
+        if (own) out.composioOwn = await withAppTools(own, reading, names, access, true);
         return out;
       }
       const base = { harnessUrl: deps.harnessUrl, botId: bot.id, threadId };

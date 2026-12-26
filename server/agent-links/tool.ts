@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import { LINK_ABILITIES, MAX_RELEASED_FILES, type AgentLink, type LinkAbility, type LinkEnd, type LinkPolicy, type Released } from "../../shared/agent-link.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
-import { appsReleased, classesReleased, LINK_CLASSES, LINK_USES, memoryReleased, sourcesOf, usesReleased, type LinkApp, type LinkUse, type LinkWrites } from "./apps.ts";
+import { appsReleased, classesReleased, LINK_CLASSES, needsAddresses, LINK_USES, memoryReleased, sourcesOf, usesReleased, type LinkApp, type LinkUse, type LinkWrites } from "./apps.ts";
 import type { PointedFile } from "./files.ts";
 import { MAX_RECIPIENTS, recipientsOf, type RecipientRefusal } from "./recipients.ts";
 import { peerName } from "../peer-roster.ts";
@@ -46,7 +46,7 @@ export interface LinkToolDeps {
   say(threadId: string, said: LinkSaid, params: { from: string; to: string; can: readonly LinkAbility[] }): void;
   tell(personId: string, news: LinkNews, params: { name: string; can?: readonly LinkAbility[] }): void;
   /** The line that says in words what the other side can now read. */
-  sayReads(threadId: string, params: { from: string; apps: LinkApp[]; memory?: true; writes?: LinkWrites; files?: string[] }): void;
+  sayReads(threadId: string, params: { from: string; apps: LinkApp[]; memory?: true; writes?: LinkWrites; files?: string[]; shared?: true }): void;
   saySettings(threadId: string, settings: { rounds: number; policy: LinkPolicy }): void;
   /** A file of this conversation's folders, checked; null when it may not be released. */
   pointFile?(turn: LinkTurn, path: string): PointedFile | null;
@@ -68,9 +68,11 @@ const argsSchema = z.object({
 
 export type LinkAnswer = { ok: boolean; text: string };
 
+const NOT_A_BOT = "A link's id is not a bot: to ask through one, call the bot that list_bots shows \"by link\".";
 const NOT_HERE = "Links are changed only when the person asks, in their own private conversation. Nothing changed.";
 const OUTSIDE = "This conversation has read content from outside, so nothing can be given from it. Nothing changed. Tell the person to ask again in a new conversation.";
-const CANT_LINK = "That can't be linked from here. Nothing was sent.";
+// The same words whether the other side does not exist or may not be linked, so it says nothing of who is here.
+const CANT_LINK = "That can't be linked from here. Nothing was sent. Links only reach people, bots and groups of this install: another server or install can't be linked at all, so don't ask for its address or invite.";
 const NO_LINK = "There is no such link here. Use list to see the links. Nothing changed.";
 const REFUSALS: Record<LinkRefusal, string> = {
   "no-person": NOT_HERE, invalid: "Those terms aren't valid. Nothing changed.", unknown: NO_LINK, "not-yours": NO_LINK,
@@ -83,8 +85,10 @@ const NEEDS_FROM_GROUP = "A group is asked only by another group's bots: give fr
 const ALL_BOTS_ONLY = "all_bots is only for a link from one group to another. Nothing changed.";
 const NOT_ADMIN = "Only who administers this installation reads or changes these settings. Nothing changed.";
 const OWN_ONLY = "Apps and memory are released only on a link to the person's own agent, by that person. Nothing changed.";
-const WRITE_NEEDS_GMAIL = "write and send-pay are of Gmail: give gmail in use too. Nothing changed.";
-const WRITE_NEEDS_TO = "write and send-pay go only to addresses the person lists: ask which, and give each address in use too. Nothing changed.";
+const FILES_ONLY = "Only files are released on a link to a shared bot: apps, memory and writing go only on a link to the person's own agent. Nothing changed.";
+const ASK_THAT_BOT = "A shared bot's files are pointed by who manages it, in a private conversation with that bot. Nothing changed.";
+const WRITE_NEEDS_APP = "write and delete are of Gmail or Google Calendar; send-pay is of Gmail, or of the invitations to calendar events with write. Give the app in use too. Nothing changed.";
+const WRITE_NEEDS_TO = "Gmail writes and calendar invitations (send-pay) go only to addresses the person lists: ask which, and give each address in use too. Events with no invitation take no address. Nothing changed.";
 const BAD_USE = `use takes ${[...LINK_USES, ...LINK_CLASSES].join(", ")} or an email address. Nothing changed.`;
 const BAD_TO: Record<RecipientRefusal | "many", string> = {
   format: "Each address is one email address, like name@example.com. Nothing changed.",
@@ -108,11 +112,12 @@ function releasedBy(current: Released, use: readonly string[], point: (path: str
   const files = keep ? current.files ?? [] : pointed as PointedFile[];
   const sources = keep ? current.sources ?? [] : sourcesOf(names as LinkUse[]);
   const classes = keep ? current.classes ?? [] : LINK_CLASSES.filter((one) => names.includes(one));
-  if (classes.length && classesReleased({ sources, classes }).length !== classes.length) return { refused: WRITE_NEEDS_GMAIL };
-  const listed = recipientsOf(to.length ? to : classes.length ? current.recipients ?? [] : []);
+  if (classes.length && classesReleased({ sources, classes }).length !== classes.length) return { refused: WRITE_NEEDS_APP };
+  const needed = needsAddresses({ sources, classes });
+  const listed = recipientsOf(to.length ? to : needed ? current.recipients ?? [] : []);
   if ("refused" in listed) return { refused: BAD_TO[listed.refused] };
-  if (Boolean(classes.length) !== Boolean(listed.addresses.length)) return { refused: WRITE_NEEDS_TO };
-  return { released: { ...(sources.length ? { sources } : {}), ...(classes.length ? { classes, recipients: listed.addresses } : {}), ...(files.length ? { files } : {}) } };
+  if (needed !== Boolean(listed.addresses.length)) return { refused: WRITE_NEEDS_TO };
+  return { released: { ...(sources.length ? { sources } : {}), ...(classes.length ? { classes } : {}), ...(needed ? { recipients: listed.addresses } : {}), ...(files.length ? { files } : {}) } };
 }
 
 const DAY = 86_400_000;
@@ -183,7 +188,7 @@ export function createLinkTool(deps: LinkToolDeps) {
     if (me === null) return { ok: false, text: NOT_HERE };
     const mine = deps.store.list().filter((link) => link.state !== "ended" && (asksThrough(me, link) || controls(deps.facts, me, link.from) || controls(deps.facts, me, link.to) || grants(deps.facts, me, link.to)
       || (deps.facts.isAdmin(me) && linkStatus(link, deps.facts, deps.store.policy(), clock()).status === "pending")));
-    return { ok: true, text: mine.length ? mine.map((link) => line(link, me)).join("\n") : "No links." };
+    return { ok: true, text: mine.length ? [...mine.map((link) => line(link, me)), NOT_A_BOT].join("\n") : "No links." };
   }
 
   function invite(me: string, turn: LinkTurn, args: z.infer<typeof argsSchema>): LinkAnswer {
@@ -228,13 +233,17 @@ export function createLinkTool(deps: LinkToolDeps) {
     const involved = link && (controls(deps.facts, me, link.from) || controls(deps.facts, me, link.to) || grants(deps.facts, me, link.to)
       || (deps.facts.isAdmin(me) && linkStatus(link, deps.facts, deps.store.policy(), clock()).status === "pending"));
     if (!link || !involved) return { ok: false, text: NO_LINK };
-    // Only the person's own agent releases their own apps: a bot others use would read them into its answers.
-    const releasing = Boolean(args.use?.length);
-    if (releasing && !(link.to.kind === "person" && link.to.id === me && grants(deps.facts, me, link.to))) return { ok: false, text: OWN_ONLY };
+    // A person's own apps go only to their own agent: a bot others use would read them into its answers. A shared bot's
+    // link releases files of that bot, by who manages it, talking with it (Q863).
+    const releasing = Boolean(args.use?.length), shared = link.to.kind === "bot";
+    if (releasing && !((shared || (link.to.kind === "person" && link.to.id === me)) && grants(deps.facts, me, link.to))) return { ok: false, text: OWN_ONLY };
+    if (releasing && shared && !args.use!.every((one) => one.startsWith(FILE))) return { ok: false, text: FILES_ONLY };
+    if (releasing && shared && turn.botId !== link.to.id) return { ok: false, text: ASK_THAT_BOT };
     let release: { mode?: "granted"; released?: Released } = {};
     if (args.use !== undefined) {
-      // Only what the person's own agent holds: that is the agent that answers the link.
-      const next = releasedBy(link.released, args.use, (path) => (deps.facts.personalOwner(turn.botId) === me ? deps.pointFile?.(turn, path) ?? null : null));
+      // Only what the agent that answers the link holds: the person's own, or the shared bot itself.
+      const answers = shared ? turn.botId === link.to.id : deps.facts.personalOwner(turn.botId) === me;
+      const next = releasedBy(link.released, args.use, (path) => (answers ? deps.pointFile?.(turn, path) ?? null : null));
       if ("refused" in next) return { ok: false, text: next.refused };
       if (releasing || link.mode === "granted") release = { mode: "granted", released: next.released };
     }
@@ -281,6 +290,7 @@ export function createLinkTool(deps: LinkToolDeps) {
         from: endName(after.from), apps: appsReleased(after.released), ...(memoryReleased(after.released) ? { memory: true as const } : {}),
         ...(classes.length ? { writes: { classes, recipients: after.released.recipients ?? [] } } : {}),
         ...(after.released.files ? { files: after.released.files.map((file) => file.name) } : {}),
+        ...(shared ? { shared: true as const } : {}),
       });
     }
     // Undoing tells the other side and nothing of why.

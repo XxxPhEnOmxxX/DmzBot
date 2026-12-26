@@ -6,6 +6,8 @@ import type { LinkAbility, LinkPolicy, LinkStanding } from "./agent-link.ts";
  * between two groups' bots, who leads an end also accepts and limits, and who administers approves. */
 export type LinkWebAction = "accept" | "approve" | "limit" | "pause" | "resume" | "end";
 
+export type LinkWriteAction = "draft" | "send" | "event" | "invite";
+
 export interface LinkViewEnd {
   /** A person's own agent is named as the person, and carries no bot id. */
   kind: "person" | "bot" | "group";
@@ -29,6 +31,8 @@ export interface LinkView {
   can: LinkAbility[];
   /** The apps of who answers that it may read. */
   reads: string[];
+  /** What it may write through those apps and to which addresses, only to who granted it: nobody else reads them. */
+  writes?: { actions: LinkWriteAction[]; recipients: string[] };
   rounds: number;
   expiresAt: number | null;
   standing: LinkStanding;
@@ -38,6 +42,8 @@ export interface LinkView {
   /** The conversation that answers it, only to who granted it: it is theirs to read. */
   conversation?: { botId: string; threadId: string };
   actions?: LinkWebAction[];
+  /** The files a shared bot's link releases, by name, to who manages the bot. */
+  files?: string[];
   /** The viewer may read what was asked and answered: a responsible, of a link between two groups' bots. */
   exchange?: true;
   /** The viewer may follow its requests, one by one. */
@@ -55,6 +61,8 @@ export interface LinkRequest {
   /** What was written for it through the link, and how many actions were refused. */
   sent?: number;
   drafted?: number;
+  /** Events made on the granting person's calendar. */
+  events?: number;
   refused?: number;
 }
 
@@ -104,6 +112,8 @@ export interface LinkLimit {
   can?: LinkAbility[];
   rounds?: number;
   days?: number;
+  /** Takes one released file off a shared bot's link; alone, the only change the web makes to one. */
+  dropFile?: { at: number; name: string };
 }
 
 /** A link from one group's bots to another's: who asks, who answers and whether every bot of both enters. */

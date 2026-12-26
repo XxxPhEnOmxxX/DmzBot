@@ -25,8 +25,8 @@ export interface ManagedSkill {
    * "native": loaded by the bot's engine from a skills folder of its own; changed only there.
    * "project": shipped in the folder the bot works in; used while the owner trusts project skills, changed only there. */
   origin?: "private" | "library" | "all-bots" | "imported" | "native" | "project";
-  /** Why a library skill is on this bot: assigned to it, given to every bot, or given to its department. */
-  via?: "assigned" | "everyBot" | "department";
+  /** Why a library skill is on this bot: assigned to it, given to every bot, or given to its group. */
+  via?: "assigned" | "everyBot" | "group";
   /** On all of the person's bots, a bot made later too; the switch is this bot's own. */
   allBots?: boolean;
   canUseOnAllBots?: boolean;
@@ -38,7 +38,7 @@ export interface ManagedSkill {
 
 /** On all of the person's bots, with this bot's own switch. */
 export const onAllBots = (skill: ManagedSkill): boolean => skill.allBots === true;
-export const fromDepartment = (skill: ManagedSkill): boolean => skill.via === "department";
+export const fromGroup = (skill: ManagedSkill): boolean => skill.via === "group";
 
 /** One of this bot's own skills, on, that this person may put on all of their bots (the server says so per skill). */
 export const canUseOnAllBots = (skill: ManagedSkill): boolean => skill.canUseOnAllBots === true;
@@ -149,8 +149,8 @@ export function useManagedSkills(bot: Bot) {
         await refresh();
         return;
       }
-      // A department passes the skill to all its bots: switching it off here opts this bot out, not the whole library.
-      if (fromDepartment(skill) && skill.enabled) {
+      // A group passes the skill to all its bots: switching it off here opts this bot out, not the whole library.
+      if (fromGroup(skill) && skill.enabled) {
         await api(`/api/bots/${bot.id}/skills-library/${encodeURIComponent(skill.name)}`, { method: "DELETE" });
         await refresh();
         return;
@@ -561,9 +561,9 @@ export function SkillsSection({ bot }: { bot: Bot }) {
                     {(libraryOn || onAllBots(skill) || skill.origin === "imported" || inFolder(skill)) && (
                       <span
                         className="ml-1.5 rounded bg-control px-1 py-px font-mono text-[10px] uppercase tracking-wide text-ink-secondary"
-                        title={onAllBots(skill) ? t("skills.allBots.tagHint") : fromDepartment(skill) ? t("skills.origin.departmentHint", { department: bot.section ?? "" }) : skill.origin === "imported" ? t("skills.origin.importedHint") : skill.origin === "native" ? t("skills.origin.nativeHint") : skill.origin === "project" ? t("skills.origin.projectHint") : undefined}
+                        title={onAllBots(skill) ? t("skills.allBots.tagHint") : fromGroup(skill) ? t("skills.origin.groupHint") : skill.origin === "imported" ? t("skills.origin.importedHint") : skill.origin === "native" ? t("skills.origin.nativeHint") : skill.origin === "project" ? t("skills.origin.projectHint") : undefined}
                       >
-                        {onAllBots(skill) ? t("skills.allBots.tag") : fromDepartment(skill) ? t("skills.origin.department") : skill.origin === "imported" ? t("skills.origin.imported") : skill.origin === "native" ? t("skills.origin.native") : skill.origin === "project" ? t("skills.origin.project") : skill.origin === "library" ? t("skills.origin.library") : t("skills.origin.private")}
+                        {onAllBots(skill) ? t("skills.allBots.tag") : fromGroup(skill) ? t("skills.origin.group") : skill.origin === "imported" ? t("skills.origin.imported") : skill.origin === "native" ? t("skills.origin.native") : skill.origin === "project" ? t("skills.origin.project") : skill.origin === "library" ? t("skills.origin.library") : t("skills.origin.private")}
                       </span>
                     )}
                     <div className="mt-0.5 line-clamp-2 text-[12px] text-ink-secondary">{skill.description}</div>

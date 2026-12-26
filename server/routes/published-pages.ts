@@ -12,7 +12,7 @@ import type { PageBundle } from "../pages/bundle.ts";
 import type { OwnerPageViewer } from "../pages/owner-links.ts";
 import type { PublicLinkRefusal, PublicLinks } from "../pages/public-links.ts";
 import { type PageMandate, watchlessPublish } from "../pages/mandate-publish.ts";
-import type { PagePublisher } from "../pages/publisher.ts";
+import { type PagePublisher, withPublicLink } from "../pages/publisher.ts";
 import { personKey } from "../person-key.ts";
 import { may } from "../request-auth.ts";
 import { refusalBody, userError } from "../user-errors.ts";
@@ -106,7 +106,10 @@ export function createPagesInternalRoutes(publisher: PagePublisher, links?: Publ
       outcome = await publisher.unpublish({ ...(body.data.page_id ? { pageId: body.data.page_id } : {}),
         ...(body.data.path ? { path: body.data.path } : {}), botId: ctx.botId, roots, scope: { botId: ctx.botId, person }, call });
     }
-    ctx.json(ctx.res, outcome.status, outcome.status === 200 ? { ok: true, text: note ? `${outcome.text}\n${note}` : outcome.text } : { error: outcome.text });
+    // Asked after the mandate's part above, which may have just made the link.
+    const open = outcome.status === 200 && outcome.card?.pageId && links?.status(outcome.card.pageId)?.path;
+    const text = open ? withPublicLink(outcome.text) : outcome.text;
+    ctx.json(ctx.res, outcome.status, outcome.status === 200 ? { ok: true, text: note ? `${text}\n${note}` : text } : { error: text });
   };
 }
 

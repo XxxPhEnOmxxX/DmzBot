@@ -2,36 +2,35 @@
 // group by id, in place of `section`.
 import { z } from "zod";
 
-import { SECTION_CONTEXT_MAX_BYTES, readSectionContext, sectionContextKey, sectionContextLabel, writeSectionContext } from "../section-context.ts";
+import { SECTION_CONTEXT_MAX_BYTES, readGeneralContext, sectionContextLabel, writeGeneralContext } from "../section-context.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import { sectionKey, type Store } from "../store.ts";
 import { TEAM_MEMORY_KINDS, TeamMemory, TeamMemoryConflict, type TeamMemoryKind, type TeamScope } from "../team-memory.ts";
 import { unitName } from "../unit-access.ts";
 import { userError, userErrorFields } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface TeamContextRouteDeps {
-  store: Pick<Store, "sections" | "bots" | "groups">;
   teamMemory: Pick<TeamMemory, "list" | "propose" | "resolve" | "update" | "remove" | "promptSelection">;
-  /** Whether this session may read and change the department's brief: the owner, an admin, or a Lead of that department
-   * (department-access.ts). The brief's routes are client-scoped, so this is their gate; team memory stays an admin's. */
+  /** Whether this session may read and change the General context (department-access.ts). Its routes are
+   * client-scoped, so this is their gate; team memory stays an admin's. */
   mayManage(auth: RequestAuth, section: string): boolean;
 }
 
-/** The memory a request is about: a group's, or a department's (null when neither is named). */
-const memoryOf = (query: URLSearchParams): { scope: TeamScope; section: string; label: string } | null => {
+/** The memory a request is about: a group's, or the server's General one (`section=`, empty). Null when the request
+ * names neither; no scope for a group that does not exist or a department, which has no memory of its own. */
+const memoryOf = (query: URLSearchParams): { scope: TeamScope | undefined; section: string; label: string } | null => {
   const unit = query.get("unit");
   if (unit !== null) {
     const name = unitName(unit);
-    return name === null ? { scope: undefined, section: "", label: "" } : { scope: { unit, name }, section: "", label: name };
+    return { scope: name === null ? undefined : { unit, name }, section: "", label: name ?? "" };
   }
-  if (!query.has("section")) return null;
-  const section = sectionContextKey(query.get("section") ?? "");
-  return { scope: section, section, label: sectionContextLabel(section) };
+  const section = query.get("section");
+  if (section === null) return null;
+  return { scope: section.trim() ? undefined : "", section: "", label: sectionContextLabel("") };
 };
 
 export function createTeamContextRoutes(deps: TeamContextRouteDeps): RouteHandler {
-  const { store, teamMemory } = deps;
+  const { teamMemory } = deps;
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     let m: RegExpMatchArray | null = null;
     // Bots receive the brief in their system context, but no agent tool can write it: one bot cannot change every teammate's turns.
@@ -39,8 +38,7 @@ export function createTeamContextRoutes(deps: TeamContextRouteDeps): RouteHandle
       const about = memoryOf(url.searchParams);
       if (!about) return json(res, 400, { error: "section is required" });
       const { scope, section, label } = about;
-      if (scope === undefined || (section && !store.sections.includes(section))) return json(res, 404, userError("serverError.department.notFound"));
-      if (section.length > 60) return json(res, 400, { error: "section must be at most 60 characters" });
+      if (scope === undefined) return json(res, 404, userError("serverError.department.notFound"));
       if (method === "GET") {
         return json(res, 200, { section, label, entries: teamMemory.list(scope), loadedIds: teamMemory.promptSelection(scope).loadedIds });
       }
@@ -87,27 +85,13 @@ export function createTeamContextRoutes(deps: TeamContextRouteDeps): RouteHandle
       }
     }
 
-    if (path === "/api/section-context" && (method === "GET" || method === "PUT")) {
-      if (!url.searchParams.has("section")) return json(res, 400, { error: "section is required" });
-      const requested = url.searchParams.get("section") ?? "";
-      const section = sectionContextKey(requested);
-      if (section.length > 60) return json(res, 400, { error: "section must be at most 60 characters" });
-      const exists =
-        section === "" ||
-        store.sections.includes(section) ||
-        store.bots.some((bot) => !bot.hidden && sectionKey(bot.section) === section) ||
-        store.groups.some((group) => sectionKey(group.section) === section);
-      if (!exists || !deps.mayManage(auth, section)) return json(res, 404, userError("serverError.department.missing"));
+    // The instructions of the bots in no group. A group's context is /api/org/units/:id/context.
+    if (path === "/api/general-context" && (method === "GET" || method === "PUT")) {
+      if (!deps.mayManage(auth, "")) return json(res, 404, userError("serverError.department.missing"));
 
       if (method === "GET") {
-        const context = readSectionContext(section);
-        return json(res, 200, {
-          section,
-          label: sectionContextLabel(section),
-          text: context?.text ?? "",
-          updatedAt: context?.updatedAt ?? null,
-          maxBytes: SECTION_CONTEXT_MAX_BYTES,
-        });
+        const context = readGeneralContext();
+        return json(res, 200, { text: context?.text ?? "", updatedAt: context?.updatedAt ?? null, maxBytes: SECTION_CONTEXT_MAX_BYTES });
       }
 
       const parsed = z.object({ text: z.string() }).safeParse(await readBody(req));
@@ -115,15 +99,8 @@ export function createTeamContextRoutes(deps: TeamContextRouteDeps): RouteHandle
       if (Buffer.byteLength(parsed.data.text, "utf8") > SECTION_CONTEXT_MAX_BYTES) {
         return json(res, 400, { error: `section context is capped at ${SECTION_CONTEXT_MAX_BYTES / 1000}KB` });
       }
-      const context = writeSectionContext(section, parsed.data.text);
-      return json(res, 200, {
-        ok: true,
-        section,
-        label: sectionContextLabel(section),
-        text: context?.text ?? "",
-        updatedAt: context?.updatedAt ?? null,
-        maxBytes: SECTION_CONTEXT_MAX_BYTES,
-      });
+      const context = writeGeneralContext(parsed.data.text);
+      return json(res, 200, { ok: true, text: context?.text ?? "", updatedAt: context?.updatedAt ?? null, maxBytes: SECTION_CONTEXT_MAX_BYTES });
     }
     return PASS;
   };

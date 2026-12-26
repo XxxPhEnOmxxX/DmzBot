@@ -155,16 +155,12 @@ it("still asks the decision model for a reply to a person's message", async () =
   expect(routingCalls).toBe(before + 1);
 }, 120_000);
 
-it.each(["held", "hidden", "removed", "paused", "department-paused"])("falls back to Auto when the quoted bot is %s", async (unavailable) => {
+it.each(["held", "hidden", "removed", "paused"])("falls back to Auto when the quoted bot is %s", async (unavailable) => {
   const { room, quote } = await quotedRoom();
   if (unavailable === "held") await api("POST", `/api/groups/${room.id}/holds`, { botId: bots[0]!.id, held: true });
   if (unavailable === "hidden") await api("PATCH", `/api/bots/${bots[0]!.id}`, { hidden: true });
   if (unavailable === "removed") await api("PATCH", `/api/groups/${room.id}`, { memberIds: bots.slice(1).map((bot) => bot.id) });
   if (unavailable === "paused") await api("POST", "/api/paused", { kind: "bot", id: bots[0]!.id, paused: true });
-  if (unavailable === "department-paused") {
-    await api("POST", "/api/sidebar-sections", { name: "Quoted pause fixture", botIds: [bots[0]!.id] });
-    await api("POST", "/api/paused", { kind: "department", id: "Quoted pause fixture", paused: true });
-  }
   try {
     const before = routingCalls;
     expect((await round(room, "Please review this.", quote.id)).replies.map((message) => message.from?.botId)).toEqual([bots[1]!.id]);
@@ -173,7 +169,6 @@ it.each(["held", "hidden", "removed", "paused", "department-paused"])("falls bac
   } finally {
     if (unavailable === "hidden") await api("PATCH", `/api/bots/${bots[0]!.id}`, { hidden: false });
     if (unavailable === "paused") await api("POST", "/api/paused", { kind: "bot", id: bots[0]!.id, paused: false });
-    if (unavailable === "department-paused") await api("POST", "/api/paused", { kind: "department", id: "Quoted pause fixture", paused: false });
   }
 }, 120_000);
 
@@ -198,24 +193,19 @@ it("leaves a fixed-lead room's policy unchanged", async () => {
   expect(routingCalls).toBe(before);
 }, 120_000);
 
-it.each(["held", "paused", "department-paused"])("uses the remaining Auto member when the configured fallback is %s", async (unavailable) => {
+it.each(["held", "paused"])("uses the remaining Auto member when the configured fallback is %s", async (unavailable) => {
   const { room, quote } = await quotedRoom();
   await api("PATCH", `/api/groups/${room.id}`, {
     memberIds: bots.slice(0, 2).map((bot) => bot.id), defaultResponder: { kind: "auto", fallbackBotId: bots[0]!.id },
   });
   if (unavailable === "held") await api("POST", `/api/groups/${room.id}/holds`, { botId: bots[0]!.id, held: true });
   if (unavailable === "paused") await api("POST", "/api/paused", { kind: "bot", id: bots[0]!.id, paused: true });
-  if (unavailable === "department-paused") {
-    await api("POST", "/api/sidebar-sections", { name: "Auto fallback fixture", botIds: [bots[0]!.id] });
-    await api("POST", "/api/paused", { kind: "department", id: "Auto fallback fixture", paused: true });
-  }
   try {
     const before = routingCalls;
     expect((await round(room, "Please review this.", quote.id)).replies.map((message) => message.from?.botId)).toEqual([bots[1]!.id]);
     expect(routingCalls).toBe(before);
   } finally {
     if (unavailable === "paused") await api("POST", "/api/paused", { kind: "bot", id: bots[0]!.id, paused: false });
-    if (unavailable === "department-paused") await api("POST", "/api/paused", { kind: "department", id: "Auto fallback fixture", paused: false });
   }
 }, 120_000);
 

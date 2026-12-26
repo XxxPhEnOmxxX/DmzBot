@@ -19,7 +19,7 @@ notifications disabled remains quiet. Otherwise it may emit:
 A thread a bot opened (a teammate's assignment, a bot's own `start_thread`)
 sends no **Finished** and no **resumed with results** while the newest request
 in it is a bot's. The person's own message there is announced as anywhere
-else, and so is a Chief of Staff's report on a failure the person was not told
+else, and so is a coordinator's or DmzBot's report on a failure the person was not told
 of. Approvals, questions, sign-ins and failures notify in every thread.
 
 Every notification carries both the bot ID and the exact task thread ID. A

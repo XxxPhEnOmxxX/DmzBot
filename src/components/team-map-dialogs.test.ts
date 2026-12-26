@@ -6,14 +6,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock("@/state/store", async (importOriginal) => ({ ...await importOriginal<typeof import("@/state/store")>(), api: request }));
-const { SectionContextDialog } = await import("./TeamMapPage");
+const { GeneralContextDialog } = await import("./GeneralContextDialog");
 const { TeamMemoryDialog } = await import("./TeamMemoryDialog");
 
 let root: Root;
 let host: HTMLDivElement;
 beforeEach(() => {
   request.mockReset();
-  request.mockImplementation(async (path: string) => path.startsWith("/api/section-context")
+  request.mockImplementation(async (path: string) => path.startsWith("/api/general-context")
     ? { text: "Be brief.", updatedAt: 1, maxBytes: 24_000 }
     : { entries: [] });
   host = document.createElement("div");
@@ -24,10 +24,10 @@ afterEach(() => { flushSync(() => root.unmount()); host.remove(); });
 
 // A backdrop blur re-blurs the whole team map on every repaint of these dialogs, which is costly without GPU compositing.
 it.each([
-  ["shared instructions", SectionContextDialog],
-  ["department memory", TeamMemoryDialog],
-])("keeps the %s dialog's backdrop free of blur over the team map", async (_name, Dialog) => {
-  flushSync(() => root.render(createElement(Dialog, { section: "General", label: "General", onClose: () => undefined })));
+  ["shared instructions", () => createElement(GeneralContextDialog, { label: "General", onClose: () => undefined })],
+  ["department memory", () => createElement(TeamMemoryDialog, { section: "General", label: "General", onClose: () => undefined })],
+])("keeps the %s dialog's backdrop free of blur over the team map", async (_name, dialogOf) => {
+  flushSync(() => root.render(dialogOf()));
   const dialog = document.querySelector('[role="dialog"]');
   expect(dialog).not.toBeNull();
   const overlay = dialog!.parentElement!;

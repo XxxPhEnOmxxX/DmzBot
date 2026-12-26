@@ -1,4 +1,5 @@
 import type { SkillFile } from "../shared/skill-files.ts";
+import { commonCoordinator } from "./unit-chief.ts";
 import { parseBotPackage, type BotPackageDefinition, type BotPackagePlaybook, type BotPackageSkill, type ParsedBotPackage } from "./bot-package.ts";
 import { productName } from "./brand.ts";
 import type { DefaultsPreset, PublishedLibrary } from "./presets.ts";
@@ -248,8 +249,8 @@ export function createBotPackageExport(input: {
     requirements: { apps: [...requirements.values()], capabilities: [] },
     agents,
   };
-  const chief = bots.find((bot) => bot.chiefOfStaff);
-  if (chief) definition.chiefOfStaff = idToKey.get(chief.id)!;
+  const leader = commonCoordinator(bots, bots.map((bot) => bot.id));
+  if (leader) definition.chiefOfStaff = idToKey.get(leader.id)!;
   if (rooms.length) definition.rooms = rooms;
   if (routines.length) definition.routines = routines;
   if (playbooks.length) definition.playbooks = playbooks;
@@ -331,8 +332,6 @@ const KEY_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 const CONNECTION_KEY = /^[a-z][a-z0-9_-]{0,27}$/;
 const SEMVER = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
 const DATA_URL = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/;
-
-const teamOf = (section?: string) => section?.trim() ?? "";
 
 function stableKeys<T extends { id: string; name: string }>(
   records: readonly T[],
@@ -503,8 +502,9 @@ function refuseSkillConflicts(bots: readonly BotRecord[], skillsByBot: ReadonlyM
 
 /** One team without its chat history; every text part is redacted and the result goes through the import parser. */
 export function createTeamPackageExport(input: TeamExportInput): TeamExportResult {
-  const team = teamOf(input.team);
-  const bots = input.bots.filter((bot) => !bot.hidden && teamOf(bot.section) === team);
+  // `bots` is the team, its archived ones included: they never travel, and a room they sit in still is the team's.
+  const team = input.team.trim();
+  const bots = input.bots.filter((bot) => !bot.hidden);
   if (!bots.length) throw teamExportRefusal("serverError.department.shareNoBots");
   const skipped: TeamExportSkip[] = [...(input.skipped ?? [])];
 
@@ -626,7 +626,9 @@ export function createTeamPackageExport(input: TeamExportInput): TeamExportResul
     return agent;
   });
 
-  const groups = input.groups.filter((group) => !group.dm && teamOf(group.section) === team);
+  // The team's rooms are those made of its bots alone; a group's own default room is made again where it lands.
+  const members = new Set(input.bots.map((bot) => bot.id));
+  const groups = input.groups.filter((group) => !group.dm && !group.defaultKind && group.memberIds.every((id) => members.has(id)));
   const roomKeys = stableKeys(groups, recorded?.rooms, () => undefined, "group-chat");
   const rooms: PackageRoom[] = [];
   const roomMembers = new Map<string, Set<string>>();
@@ -668,7 +670,7 @@ export function createTeamPackageExport(input: TeamExportInput): TeamExportResul
     }];
   });
 
-  const chief = bots.find((bot) => bot.chiefOfStaff);
+  const chief = commonCoordinator(bots, bots.map((bot) => bot.id));
   const brief = input.brief?.trim() ? input.brief : undefined;
   const definition: PackageDefinition = {
     id: packageId,

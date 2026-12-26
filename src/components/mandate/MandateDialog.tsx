@@ -16,7 +16,7 @@ import { NO_DRAFT, PublicPages, withDraft } from "./PublicPages";
 export interface MandateView {
   mandate: Mandate | null;
   responsible: { name: string | null; you: boolean };
-  able: { classes: boolean; native: boolean; botAsksFirst: boolean; wait?: boolean; pages?: boolean };
+  able: { classes: boolean; native: boolean; botAsksFirst: boolean; wait?: boolean; pages?: boolean; peers?: { id: string; name: string }[] };
   /** The automation's bot, whose pages a mandate names. */
   bot?: string;
 }
@@ -54,6 +54,12 @@ function MandateDialog({ name, view, tables, onSave, onClose }: { name: string; 
   const withPages = (list: NonNullable<Mandate["publicPages"]>): Mandate => {
     const { publicPages: _had, ...rest } = now;
     return list.length ? { ...rest, publicPages: list } : rest;
+  };
+  const asks = now.mayAsk ?? [];
+  const askPeer = (id: string, on: boolean) => {
+    const { mayAsk: _had, ...rest } = now;
+    const list = on ? [...asks, { kind: "bot" as const, id }] : asks.filter((one) => one.id !== id);
+    setChosen(list.length ? { ...rest, mayAsk: list } : rest);
   };
   const models = [
     { key: "read", label: t("automations.mandate.read"), off: false, classes: [] as Cls[], native: "refused" as const },
@@ -120,6 +126,20 @@ function MandateDialog({ name, view, tables, onSave, onClose }: { name: string; 
               </label>
             )}
           </fieldset>
+          {able.peers && (
+            <fieldset className="space-y-2">
+              <legend className="mb-1.5 text-[12px] font-semibold uppercase tracking-wider text-ink-tertiary">{t("automations.mandate.mayAsk")}</legend>
+              {able.peers.map((peer) => {
+                const on = asks.some((one) => one.id === peer.id);
+                return (
+                  <label key={peer.id} className={cn(row, !able.classes && !on && "opacity-50")}>
+                    <input type="checkbox" checked={on} disabled={!able.classes && !on} onChange={(event) => askPeer(peer.id, event.target.checked)} className="mt-0.5" />{peer.name}
+                  </label>
+                );
+              })}
+              <p className={why}>{t("automations.mandate.mayAskWhy")}</p>
+            </fieldset>
+          )}
           {(able.pages || pages.length > 0) && <PublicPages pages={pages} bot={bot} may={Boolean(able.pages)} draft={draft} onDraft={setDraft} onChange={(list) => setChosen(withPages(list))} />}
           {error && <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</p>}
         </div>

@@ -12,7 +12,6 @@ import { isCodexEndpoint } from "../codex-endpoints.ts";
 import { DATA_DIR, MAX_MCP_CALL_TIMEOUT_MINUTES, MAX_ROOM_TURN_TIMEOUT_MINUTES, mcpCallTimeoutMinutes, MIN_MCP_CALL_TIMEOUT_MINUTES, MIN_ROOM_TURN_TIMEOUT_MINUTES, persistableInstanceConfigs, roomTurnTimeoutMinutes, type AppConfig } from "../config.ts";
 import type { InstanceConfig } from "../contracts.ts";
 import { createProviderCredentialStore } from "../provider-credential-store.ts";
-import { departmentGrants, type DepartmentGrant } from "../department-grants.ts";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
 import { endpointDisplayUrl, isAddedEndpoint, localServerAlreadyAdded } from "../openai-compat-endpoints.ts";
@@ -450,13 +449,10 @@ export function routeBackedRegistry(deps: {
     const scope = adminActorScope.getStore();
     const target = deps.store.bots.find((bot) => bot.id === botId);
     if (!scope || target?.defaultBot?.person) return write();
-    const before = snapshot(botId), granted: DepartmentGrant[] = [];
-    const refused = await departmentGrants.run(granted, write);
+    const before = snapshot(botId);
+    const refused = await write();
     if (refused !== null) return refused;
-    const rows = [
-      ...(botId ? botChangeRows({ id: botId, name: deps.store.bots.find((bot) => bot.id === botId)?.name }, before, snapshot(botId), namedBotFields(body)) : []),
-      ...granted.flatMap((grant) => botChangeRows(grant, { managedSections: grant.before }, { managedSections: grant.after })),
-    ];
+    const rows = botId ? botChangeRows({ id: botId, name: deps.store.bots.find((bot) => bot.id === botId)?.name }, before, snapshot(botId), namedBotFields(body)) : [];
     for (const row of rows) appendAdminAction(scope.dataDir, { ...row, actor: scope.actor });
     return null;
   };

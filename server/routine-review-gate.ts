@@ -21,9 +21,12 @@ export const isReviewRun = (run: { prompt?: string; turnText?: string }) =>
   [run.prompt, run.turnText].some((text) => typeof text === "string" && text.includes(SKILL_REVIEW_MARKER));
 
 /** Security invariant: a routine runs with no one watching and can carry outside text such as mail or invites, so a
- * review of its conversation only proposes a skill change for the owner to confirm and never applies one itself. */
-export function reviewApplyLevel<Level>(direct: Level | null, routineRun: boolean): Level | "propose" | null {
-  return direct && routineRun ? "propose" : direct;
+ * review of its conversation only proposes a skill change for the owner to confirm and never applies one itself.
+ * `markedOutside`: a person's conversation that read outside content applies nothing on its own either, and its person
+ * is asked with a card; a routine that may not apply asks no one. */
+export function reviewApplyLevel<Level>(direct: Level | null, routineRun: boolean, markedOutside = false): Level | "propose" | null {
+  if (routineRun) return direct && "propose";
+  return direct ?? (markedOutside ? "propose" : null);
 }
 
 export function createRoutineReviewGate(deps: { statePath: string; now?: () => number }): RoutineReviewGate {

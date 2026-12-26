@@ -810,7 +810,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
         const userHooks = withUserClaudeHooks(own.hooks as Record<string, unknown> | undefined, env);
         if (userHooks) own.hooks = userHooks;
       }
-      if (shellOff(turn)) own.permissions = GUEST_CLAUDE_PERMISSIONS;
+      if (shellOff(turn)) own.permissions = turn.writeFolder ? { ...GUEST_CLAUDE_PERMISSIONS, allow: [`Edit(/${turn.writeFolder}/**)`] } : GUEST_CLAUDE_PERMISSIONS;
       // Approvals and browser credentials expire at the turn boundary; native background workers and cron jobs must not outlive it.
       env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS = env.CLAUDE_CODE_DISABLE_CRON = "1";
       // Never for a guest: restricted mode leaves project settings out, and a hook is a command. The MCP output limit comes after, so one the bot set there is kept.

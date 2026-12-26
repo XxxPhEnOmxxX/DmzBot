@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../../scripts/control-dmz.ts";
+import { isOutsideMark } from "../../shared/outside-mark.ts";
 import { resolveAgentBrowserBinary } from "../browser-engine.ts";
 import { ensureUiBrowser, UI_TOOLS_DIR } from "../../scripts/testing/control-dmz-ui.ts";
 import { FixtureServer } from "./cdp/testing/fixtures.ts";
@@ -61,7 +62,8 @@ suite("a login saved from a card, and fill_login, on real Chrome in server mode"
   const evidence = () => (existsSync(`${planPath}.evidence.jsonl`)
     ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []).slice(seen);
   const answered = (turn: number, tool: string) => evidence()[turn].evidence.filter((entry: any) => entry.step?.tool === tool).map((entry: any) => entry.response.result);
-  const textOf = (result: any) => (result.content as Array<{ text?: string }>).map((part) => part.text ?? "").join("\n");
+  // What the browser says comes marked as outside data, ahead of it.
+  const textOf = (result: any) => (result.content as Array<{ text?: string }>).map((part) => part.text ?? "").filter((part) => !isOutsideMark(part)).join("\n");
 
   beforeAll(async () => {
     const browser = await ensureUiBrowser(process.env, () => {}, UI_TOOLS_DIR);
@@ -106,7 +108,19 @@ suite("a login saved from a card, and fill_login, on real Chrome in server mode"
   const send = (bot: { id: string; threadId: string }, text: string) =>
     runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", text, "--url", fixture.info.url], { env: fixture.auth!.env });
 
-  it("saves a login from the sign-in card with the page the person signed in on, and fill_login signs in there in one call without the bot ever seeing the password", async () => {
+  // Opening a page marks the conversation, so a person's saved password is filled only after their yes to a card; the
+  // yes lets the same call through once.
+  const allow = async (bot: { threadId: string }) => {
+    const pending = async () => ((await api("GET", `/api/threads/${bot.threadId}/messages`)).body.messages as any[])
+      .find((message) => message.card?.heldAction && !message.card.answered)?.card;
+    await expect.poll(async () => Boolean(await pending()), { timeout: 30_000 }).toBe(true);
+    expect((await api("POST", `/api/threads/${bot.threadId}/respond`, { requestId: (await pending()).requestId, behavior: "allow" })).status).toBe(200);
+  };
+  const held = { tool: "fill_login", arguments: {}, expectError: true };
+
+  it.todo("fill_login signs in there in one call, with no card (Q921)");
+
+  it("saves a login from the sign-in card with the page the person signed in on, and fill_login signs in there after their yes without the bot ever seeing the password", async () => {
     accept = `${other()}/invoices`;
     sent.length = 0;
     const bot = await newBot("Signer");
@@ -116,6 +130,7 @@ suite("a login saved from a card, and fill_login, on real Chrome in server mode"
         { tool: "request_sign_in", arguments: { site: `${other()}/invoices`, reason: "The invoices are behind a login." } },
       ], reply: "I asked you to sign in to localhost." },
       // A careless bot repeats the password in its reply; the transcript must not keep it.
+      { steps: [held], reply: "I need your yes first." },
       { steps: [{ tool: "fill_login", arguments: {} }], reply: `Signed in. The password was ${PASSWORD}.` },
     ] } });
 
@@ -136,7 +151,10 @@ suite("a login saved from a card, and fill_login, on real Chrome in server mode"
     const resumed = evidence()[1];
     expect(JSON.stringify(resumed.prompt)).toContain("the person saved a login for localhost and 127.0.0.1. Open its login page in your browser and call fill_login there: it fills the form and submits it.");
     expect(resumed.system).toContain(`Your saved logins, for fill_login on these sites and their sign-in pages: localhost (${USERNAME}).`);
-    const [filled] = answered(1, "fill_login");
+    expect(sent).toEqual([]);
+    await allow(bot);
+    await expect.poll(() => evidence().length, { timeout: 60_000 }).toBe(3);
+    const [filled] = answered(2, "fill_login");
     expect(filled.isError, textOf(filled)).toBeFalsy();
     expect(textOf(filled)).toBe(`Filled the username and the password for ${USERNAME} on 127.0.0.1 and submitted it; the page is now ${other()}/invoices (“Invoices”). Check you are signed in.`);
     expect(sent).toEqual([{ email: USERNAME, password: PASSWORD }]);
@@ -167,32 +185,41 @@ suite("a login saved from a card, and fill_login, on real Chrome in server mode"
     const readPassword = { server: "browser", tool: "agent_browser_eval", arguments: { expression: "document.querySelector('#password').value" } };
     const open = (name: string) => ({ server: "browser", tool: "agent_browser_open", arguments: { url: `${host(name)}/login` } });
     plan({ [bot.id]: { turns: [
-      { steps: [open("a.b.localhost"), { tool: "fill_login", arguments: { submit: false } }, { ...readPassword, expectError: true }], reply: "Filled, not sent." },
-      { steps: [open("bob.localhost"), { tool: "fill_login", arguments: {}, expectError: true }], reply: "No login here." },
-      { steps: [open("www.b.localhost"), { tool: "fill_login", arguments: {}, expectError: true }], reply: "The site refused it." },
+      { steps: [open("a.b.localhost"), { tool: "fill_login", arguments: { submit: false }, expectError: true }], reply: "I need your yes first." },
+      { steps: [{ tool: "fill_login", arguments: { submit: false } }, { ...readPassword, expectError: true }], reply: "Filled, not sent." },
+      { steps: [open("bob.localhost"), held], reply: "I need your yes first." },
+      { steps: [held], reply: "No login here." },
+      { steps: [open("www.b.localhost"), held], reply: "I need your yes first." },
+      { steps: [held], reply: "The site refused it." },
     ] } });
-    const turn = async (text: string, count: number) => {
-      await send(bot, text);
+    const settled = async (count: number) => {
       await expect.poll(() => evidence().length, { timeout: 60_000 }).toBe(count);
       expect(await runControlDmz(["wait", "--bot", bot.id, "--task", bot.threadId, "--timeout", "30", "--url", fixture.info.url], { env: fixture.auth!.env })).toMatchObject({ status: "settled" });
     };
+    /** The person's message, the card for the held call, their yes, and the turn that makes the call. */
+    const turn = async (text: string, count: number) => {
+      await send(bot, text);
+      await expect.poll(() => evidence().length, { timeout: 60_000 }).toBe(count - 1);
+      await allow(bot);
+      await settled(count);
+    };
 
-    await turn("Sign in to b.localhost.", 1);
-    expect(textOf(answered(0, "fill_login")[0])).toBe(`Filled the username and the password for ${USERNAME} on a.b.localhost. Submit the form now (its sign-in button, or Enter). The password is cleared from the page in 60 seconds. You never see the password; do not read it back from the page.`);
-    const [evaluated] = answered(0, "agent_browser_eval");
+    await turn("Sign in to b.localhost.", 2);
+    expect(textOf(answered(1, "fill_login")[0])).toBe(`Filled the username and the password for ${USERNAME} on a.b.localhost. Submit the form now (its sign-in button, or Enter). The password is cleared from the page in 60 seconds. You never see the password; do not read it back from the page.`);
+    const [evaluated] = answered(1, "agent_browser_eval");
     expect(evaluated.isError).toBe(true);
     expect(textOf(evaluated)).toMatch(/^A saved password was just filled on this page, so agent_browser_eval is refused here/u);
     expect(typed).toContain(`password=${PASSWORD}`);
     expect(sent).toEqual([]);
 
     typed.length = 0;
-    await turn("Sign in to Bob's page.", 2);
-    expect(textOf(answered(1, "fill_login")[0])).toBe(`No saved login for bob.localhost. A login fills on its own site and the sign-in hosts saved with it, never on another site. Your saved logins: accounts.localhost (alice), b.localhost (${USERNAME}). Open that site's login page, or call request_sign_in so the person signs in.`);
+    await turn("Sign in to Bob's page.", 4);
+    expect(textOf(answered(3, "fill_login")[0])).toBe(`No saved login for bob.localhost. A login fills on its own site and the sign-in hosts saved with it, never on another site. Your saved logins: accounts.localhost (alice), b.localhost (${USERNAME}). Open that site's login page, or call request_sign_in so the person signs in.`);
     expect(typed).toEqual([]);
 
     accept = null;
-    await turn("Try www.", 3);
-    expect(textOf(answered(2, "fill_login")[0])).toBe(`The site did not accept the login for ${USERNAME} on www.b.localhost. It said: “Incorrect password.”. Check the saved login in Settings → Vault, or call request_sign_in. The password was cleared from the page.`);
+    await turn("Try www.", 6);
+    expect(textOf(answered(5, "fill_login")[0])).toBe(`The site did not accept the login for ${USERNAME} on www.b.localhost. It said: “Incorrect password.”. Check the saved login in Settings → Vault, or call request_sign_in. The password was cleared from the page.`);
     expect(sent).toEqual([{ email: USERNAME, password: PASSWORD }]);
     expect(JSON.stringify(evidence())).not.toContain(PASSWORD);
   }, 300_000);
@@ -208,12 +235,14 @@ suite("a login saved from a card, and fill_login, on real Chrome in server mode"
     expect(logins).toEqual([expect.objectContaining({ bots: [capacity.id] })]);
     plan({ [capacity.id]: { turns: [{ steps: [
       { server: "browser", tool: "agent_browser_open", arguments: { url: `${own()}/login` } },
-      { tool: "fill_login", arguments: { submit: false } },
-    ], reply: "Filled." }] } });
+      { tool: "fill_login", arguments: { submit: false }, expectError: true },
+    ], reply: "I need your yes first." }, { steps: [{ tool: "fill_login", arguments: { submit: false } }], reply: "Filled." }] } });
 
     await send(capacity, "Sign in to 127.0.0.1.");
     await expect.poll(() => evidence().length, { timeout: 60_000 }).toBe(1);
-    expect(answered(0, "fill_login")[0].isError, textOf(answered(0, "fill_login")[0])).toBeFalsy();
+    await allow(capacity);
+    await expect.poll(() => evidence().length, { timeout: 60_000 }).toBe(2);
+    expect(answered(1, "fill_login")[0].isError, textOf(answered(1, "fill_login")[0])).toBeFalsy();
     expect(evidence()[0].system).toContain(`127.0.0.1 (${USERNAME})`);
     expect(typed).toContain(`password=${PASSWORD}`);
     expect(sent).toEqual([]);

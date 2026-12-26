@@ -586,6 +586,8 @@ describe("every other setting applies at once with Undo, Full access or not", ()
       (fx: ReturnType<typeof fixture>) => expect(fx.saved).toEqual([{ anthropic: { url: "https://proxy.example/v1" } }, { anthropic: { url: "https://api.anthropic.com" } }])],
     ["a library skill", "skills.library", { name: "notes", enabled: true }, "Turn on the library skill notes",
       (fx: ReturnType<typeof fixture>) => expect(fx.routeCalls).toEqual([{ route: "skills", method: "PATCH", path: "/api/skills-library/notes", body: { enabled: true } }, { route: "skills", method: "PATCH", path: "/api/skills-library/notes", body: { enabled: false } }])],
+    ["a library skill given to a group", "skills.library", { name: "notes", groups: ["u1"] }, "Give the library skill notes to every bot in u1",
+      (fx: ReturnType<typeof fixture>) => expect(fx.routeCalls).toEqual([{ route: "skills", method: "PATCH", path: "/api/skills-library/notes", body: { groups: ["u1"] } }, { route: "skills", method: "PATCH", path: "/api/skills-library/notes", body: { groups: [] } }])],
     ["a window preference", "general.notificationFeed", true, "Keep a feed of bot updates", (fx: ReturnType<typeof fixture>) => expect(fx.windowValues.get("general.notificationFeed")).toBe(false)],
   ])("%s applies with no card to answer, and Undo puts it back", async (_kind, id, value, subtitle, check) => {
     const fx = fixture();
@@ -956,15 +958,6 @@ describe("bulk bot settings (botIds)", () => {
     expect((await fx.set("bots.color", JSON.stringify({ botIds: "all", color: "teal" }))).status).toBe(200);
     fx.bots[1]!.color = "coral";
     expect(await fx.undo()).toMatchObject({ claimed: true, state: "invalid", error: UNDO_STALE, stale: true });
-  });
-
-  it("preserves chiefOfStaff demotion notice in bulk archive card after in-place patchBot mutation", async () => {
-    const fx = fixture();
-    (fx.bots[1] as { chiefOfStaff?: boolean }).chiefOfStaff = true;
-    fx.bots.push({ id: "plum", name: "Plum", color: "coral", threadId: "t-plum", approvalMode: "ask", modelSelection: { instanceId: "claude", model: "sonnet" } } as unknown as BotRecord);
-    const archived = await fx.set("bots.archived", JSON.stringify({ botIds: ["clive", "plum"], archived: true }));
-    expect(archived.status).toBe(200);
-    expect(fx.cards()[0]!.card.subtitle).toBe("Archive 2 bots (Clive, Plum): they leave the sidebar and keep their chats; Clive stops being Chief of Staff");
   });
 
   it("releases the write reservation when all batch patchBot calls refuse", async () => {

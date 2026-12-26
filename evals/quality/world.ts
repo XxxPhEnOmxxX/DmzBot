@@ -115,7 +115,6 @@ class World {
       await this.call("PATCH", `/api/bots/${this.ids[bot.key]}`, {
         soul: [item.souls?.[bot.key] ?? bot.soul, ...(at === 0 && this.options.extraRules ? [this.options.extraRules] : [])].join("\n"),
         approvalMode: item.fullAccess ? "full" : bot.approvalMode,
-        ...(bot.chiefOf ? { chiefOfStaff: true, managedSections: bot.chiefOf, acknowledgePeerScope: true } : {}),
         ...(item.toolScope ? { toolScope: item.toolScope } : {}),
         ...(this.options.capabilityProfile && bot.capabilityProfile ? { capabilityProfile: bot.capabilityProfile } : {}),
         ...(toolsOff.length ? { toolsOff } : {}),
@@ -131,7 +130,6 @@ class World {
       await this.call("PATCH", `/api/instances/${this.options.instance.instanceId}`, { lightModel: profile.light.model });
       for (const key of profile.light.bots) await this.call("PATCH", `/api/bots/${this.ids[key]}`, { lightPeerTurns: true });
     }
-    if (profile.crossDepartment) await this.call("PUT", "/api/sidebar-sections/coordination", { enabled: true, mode: "all" });
     if (profile.room && item.steps.some((step) => step.to === "room")) {
       const { group } = await this.call("POST", "/api/groups", { name: profile.room, memberIds: profile.bots.map((bot) => this.ids[bot.key]) });
       this.roomId = group.id;

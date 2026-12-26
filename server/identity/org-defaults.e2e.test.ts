@@ -22,6 +22,8 @@ const write = (cookie: string, id: string, body: unknown) => server.answer("PUT"
 const create = (cookie: string, body: unknown) => server.answer("POST", "/api/bots", cookie, {}, body);
 const bots = async () => ((await server.answer("GET", "/api/bots", owner)).body as Any).bots as Any[];
 
+const groupRows = async (botId: string) => (((await server.answer("GET", "/api/admin-activity?what=all&limit=100", owner)).body as Any).entries as Any[])
+  .filter((row) => row.action === "unit.update" && row.target?.id === botId);
 const unitOf = async (botId: string) => ((await server.answer("GET", "/api/org", owner)).body as Any).movable.find((one: Any) => one.id === botId)?.unitId;
 
 beforeAll(async () => {
@@ -120,7 +122,11 @@ describe("a bot the Chief makes in a group", () => {
     expect((await server.answer("PUT", `/api/org/units/${south}/people/${gid}`, owner, {}, { role: "responsible" })).status).toBe(200);
     expect((await write(owner, south, { capabilityProfile: "support", approvalMode: "auto" })).status).toBe(200);
     const chief = ((await create(owner, { name: "Chefia", section: "Ops", visibility: "everyone" })).body as Any).bot.id as string;
-    expect((await server.answer("PATCH", `/api/bots/${chief}`, owner, {}, { chiefOfStaff: true, approvalMode: "ask" })).status).toBe(200);
+    expect((await server.answer("PATCH", `/api/bots/${chief}`, owner, {}, { approvalMode: "ask" })).status).toBe(200);
+    // Chefia creates for the group as its coordinator.
+    expect((await server.answer("PUT", `/api/org/units/${south}/people/${(await me(owner)).id}`, owner, {}, { role: "responsible" })).status).toBe(200);
+    expect((await server.answer("PUT", `/api/bots/${chief}/unit`, owner, {}, { unitId: south })).status).toBe(200);
+    expect((await server.answer("PUT", `/api/org/units/${south}/coordinator`, owner, {}, { botId: chief })).status).toBe(200);
     const turn = await say(owner, chief, "make the counter clerk");
     expect((await call(turn, "GET", `team-setup-catalog?defaults_of=${south}`)).body).toMatchObject({ defaults: { capabilityProfile: "support" } });
     const make = (name: string, group: string) => call(turn, "POST", "create-bot", { fromBotId: chief, fromThreadId: turn.threadId, name, role: "Counter", instructions: "Serve.", group });
@@ -137,6 +143,10 @@ describe("a bot the Chief makes in a group", () => {
     const clerk = (await bots()).find((one) => one.name === "Clerk")!;
     expect(clerk).toMatchObject({ approvalMode: "auto", capabilityProfile: "support", soul: "Serve." });
     expect(await unitOf(clerk.id)).toBe(south);
+    // Activity says which group each was born in, as for a bot made on the screen, put down to who asked.
+    await vi.waitFor(async () => expect(await groupRows(clerk.id)).toMatchObject([
+      { what: "visibility", action: "unit.update", target: { name: "Clerk" }, before: { unitId: null }, after: { unitId: south }, who: expect.stringMatching(/./) },
+    ]));
     await settle(turn);
     expect((await server.answer("POST", `/api/threads/${turn.threadId}/undo`, owner, {}, { requestId: (made.body as Any).requestId })).status).toBe(200);
     expect((await bots()).some((one) => one.name === "Clerk")).toBe(false);

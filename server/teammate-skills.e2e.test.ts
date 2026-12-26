@@ -41,8 +41,10 @@ it("turns named skills on and off across a Chief's teammates with one call, and 
     return { ...bot, activeTaskId: bot.threadId };
   };
   try {
-    const chief = await made("Clive");
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
+    // The place's DmzBot, in the teammates' department: the bot that looks after them.
+    const starter = (await api("GET", "/api/bots")).bots.find((bot: any) => bot.defaultBot);
+    await api("PATCH", `/api/bots/${starter.id}`, { name: "Clive", section: "Operations" });
+    const chief = { ...starter, activeTaskId: starter.threadId };
     const ada = await made("Ada");
     const bea = await made("Bea");
     await api("PATCH", "/api/config", { features: { skillAuthoring: true } });
@@ -59,7 +61,7 @@ it("turns named skills on and off across a Chief's teammates with one call, and 
     const [refused] = await run(ada, "Turn off Bea's lint skill.", [
       { tool: "skill_manage", arguments: { action: "teammates", changes: [{ bot_id: bea.id, skill_name: "lint", on: false }] }, expectError: true },
     ]);
-    expect(refused).toContain("Only a Chief of Staff");
+    expect(refused).toContain("Only a group's coordinator or DmzBot");
     expect(await enabled(bea, "lint")).toBe(true);
 
     const [changed] = await run(chief, "Turn on Ada's research skill and turn off Bea's lint skill.", [

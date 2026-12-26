@@ -226,28 +226,23 @@ describe("BotListItem", () => {
     });
   });
 
-  it("leaves the full Chief card as one selectable hit area", () => {
-    const markup = renderRow(bot({ chiefOfStaff: true }));
+  it("leaves the full card as one selectable hit area", () => {
+    const markup = renderRow(bot());
 
     expect(markup).toContain('data-sidebar-bot-row="atlas"');
     expect(markup).not.toContain('aria-label="Archive Atlas"');
   });
 
-  it("marks the Chief of Staff with one crown after the name, not a line of its own", () => {
-    const markup = renderRow(bot({ chiefOfStaff: true, title: "Developer" }));
-    expect(markup).toContain('data-testid="chief-crown"');
-    expect(markup).toContain('aria-label="Chief of Staff"');
-    expect(markup.indexOf('data-testid="chief-crown"')).toBeGreaterThan(markup.indexOf(">Atlas<"));
-    expect(markup.indexOf('data-testid="bot-role"')).toBeGreaterThan(markup.indexOf('data-testid="chief-crown"'));
-    expect(markup).not.toContain("Chief of Staff</span>");
-    expect(markup).toContain('title="Atlas · Developer · Chief of Staff"');
-
-    expect(renderRow(bot())).not.toContain("Chief of Staff");
+  it("gives no bot a role mark: a group's coordinator shows in Groups", () => {
+    const markup = renderRow(bot({ title: "Developer" }));
+    expect(markup).not.toContain('data-testid="chief-crown"');
+    expect(markup).not.toContain("Chief of Staff");
+    expect(markup).toContain('title="Atlas · Developer"');
   });
 
   it("keeps the title in an icons-only row's name and tooltip", () => {
-    const icons = renderRow(bot({ chiefOfStaff: true, title: "  Developer " }), "icons");
-    expect(icons).toContain('aria-label="Atlas · Developer · Chief of Staff"');
+    const icons = renderRow(bot({ title: "  Developer " }), "icons");
+    expect(icons).toContain('aria-label="Atlas · Developer"');
     expect(icons).toContain('title="Atlas · Developer"');
     const untitled = renderRow(bot(), "icons");
     expect(untitled).toContain('aria-label="Atlas"');
@@ -284,10 +279,10 @@ describe("BotListItem", () => {
     }
   });
 
-  it("gives the Chief of Staff the same row as every other bot", () => {
+  it("gives a bot titled Chief of staff the same row as every other bot", () => {
     const portrait = (markup: string) => /width="(\d+)px" height="\d+px"/.exec(markup)?.[1];
     const rowClass = (markup: string) => /data-sidebar-bot-row="atlas" class="([^"]*)"/.exec(markup)?.[1];
-    const chief = renderRow(bot({ chiefOfStaff: true, title: "Chief of staff" }));
+    const chief = renderRow(bot({ title: "Chief of staff" }));
     const plain = renderRow(bot({ title: "Developer" }));
     expect(portrait(chief)).toBe(portrait(plain));
     expect(rowClass(chief)).toBe(rowClass(plain));
@@ -410,7 +405,7 @@ describe("archive / delete confirmation", () => {
     const other = bot({ id: "other" });
     const renamed = bot({ name: "New name" });
     expect(currentArchivableBot([renamed, other], snapshot.id)).toBe(renamed);
-    expect(currentArchivableBot([bot({ chiefOfStaff: true }), other], snapshot.id)).toBeUndefined();
+    expect(currentArchivableBot([bot({ defaultBot: {} }), other], snapshot.id)).toBeUndefined();
     expect(currentArchivableBot([bot({ hidden: true }), other], snapshot.id)).toBeUndefined();
     expect(currentArchivableBot([snapshot], snapshot.id)).toBeUndefined();
     expect(currentArchivableBot([other, bot({ id: "third" })], snapshot.id)).toBeUndefined();
@@ -430,7 +425,7 @@ describe("archive / delete confirmation", () => {
     expect(copy.body).toMatch(/permanently/i);
     expect(copy.body).toMatch(/any desktop it owns/i);
     expect(copy.body).toMatch(/files and browser sign-ins/i);
-    expect(copy.body).toMatch(/shared department desktops stay/i);
+    expect(copy.body).toMatch(/shared desktops stay/i);
     expect(copy.tone).toBe("danger");
   });
 

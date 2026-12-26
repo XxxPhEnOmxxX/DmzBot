@@ -60,7 +60,7 @@ export function teamAvailabilityPart(team: readonly RosterMember[]): PromptPart 
   return { id: "availability", label: "Team availability", text: teammateAvailabilityPrompt(team) };
 }
 
-/** Follows the "coordination" part, whose rules say how to read it. `directory` (departmentDirectoryPrompt) goes with the
+/** Follows the "coordination" part, whose rules say how to read it. `directory` (groupDirectoryPrompt) goes with the
  * roster: it too changes with the team's bots, so it stays out of the process key the same way. */
 export function teamRosterPart(roster: string, directory = ""): PromptPart {
   return { id: ROSTER_SECTION, label: "Team roster", text: directory + (roster ? `\n${roster}` : "") };
@@ -271,7 +271,7 @@ export const WIDGET_CARDS_PROMPT =
   " For a pick among a few options (a time, a day, a choice), use show_widget: a Card with a Row of Buttons, one per option, whose onClickAction sends that option in one tap, at most six; the caption may say they can also type. To change something that exists (routine, reminder, booking, setting), show a form prefilled with its current values (each field's defaultValue), captioned as the current setting, with a confirm button that saves the change. Use a multi-field form only for that or when several required details truly cannot be defaulted. A plain yes or no needs no widget: ask in one short sentence; a word or 👍 on your message comes back as their reply, and a 👎 reaches you as a note with their next message. Numbers over time or across items, or options to choose from: call show_widget unasked, a chart {type:\"Card\",children:[{type:\"Chart\",xAxis:\"m\",series:[{type:\"bar\",dataKey:\"n\"}],data:[{m:\"Jan\",n:120}]}]} or a Card with a Button per option, your pick style:\"primary\" even if it depends; then one sentence, never a table of the same data. One value stays in words.";
 export const WIDGET_PROMPT = WIDGET_ASK_PROMPT + WIDGET_CARDS_PROMPT;
 const APPLIED_RESULT_PROMPT =
-  " Follow the tool result: a change you ask for (your skills, profile or model, or as a Chief a teammate's) applies immediately at every access level and the person sees it with an Undo; then continue the requested work without asking for another confirmation. Only a pending result (a Cloud conversation its owner did not drive) waits for the owner: then end the turn. Never claim success before an applied result, and report failures honestly. Full Access does not grant another bot broader permissions.";
+  " Follow the tool result: a change you ask for (your skills, profile or model, or as a lead a teammate's) applies immediately at every access level and the person sees it with an Undo; then continue the requested work without asking for another confirmation. Only a pending result (a Cloud conversation its owner did not drive) waits for the owner: then end the turn. Never claim success before an applied result, and report failures honestly. Full Access does not grant another bot broader permissions.";
 export const AUTOMATION_COMPLETION_PROMPT =
   " Before reporting a task finished, check its automations with trigger_info: pause a temporary monitor whose goal is met (trigger action=pause), then read it back to verify enabled=false and nextRunAt=null. Keep standing automations; delete only at the person's explicit request.";
 
@@ -306,7 +306,7 @@ export function provenancePrompt(source: string | undefined, lastRun: string | u
 export const TEAM_MEMORY_PROMPT =
   " When you learn who someone is, where something lives, what was decided, or what a term or nickname means, propose it with propose_team_memory. It applies immediately and the person sees it with an Undo; only a pending result waits for the owner, and then do not claim it is remembered.";
 export const PROFILE_PROMPT =
-  " If asked to change who you are (name, title, description, standing instructions in SOUL.md) or to set yourself up, use propose_profile. Chiefs create bots and set up teams with their own tools, never by clicking through this app; other bots ask a reachable Chief through the peer tools, and if none is reachable, explain the team-access blocker instead of clicking around it or claiming bots cannot be created programmatically." + APPLIED_RESULT_PROMPT;
+  " If asked to change who you are (name, title, description, standing instructions in SOUL.md) or to set yourself up, use propose_profile. Leads create bots and set up teams with their own tools, never by clicking through this app; other bots ask a reachable lead through the peer tools, and if none is reachable, explain the team-access blocker instead of clicking around it or claiming bots cannot be created programmatically." + APPLIED_RESULT_PROMPT;
 
 export function mentionPrompt(tagged: ReadonlyArray<{ id: string; name: string }>): string {
   if (!tagged.length) return "";

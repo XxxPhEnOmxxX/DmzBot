@@ -9,6 +9,10 @@ const edited = (...edits: unknown[]) => { const result = applyEdits(before, edit
 const problems = (...edits: unknown[]) => { const result = applyEdits(before, edits); return result.ok ? [] : result.problems; };
 
 describe("the edits of a channel", () => {
+  it("takes no department: a slot is filled by bots or by a group (ADR 0033)", () => {
+    expect(problems({ slot: "north-team", to: { team: "south" } }).length).toBeGreaterThan(0);
+  });
+
   it("move a way out that is linked again", () => {
     const { flow } = edited({ link: ["rules.news", "mute"] });
     expect(flow.links.filter(([from]) => from === "rules.news")).toEqual([["rules.news", "mute"]]);
@@ -22,8 +26,8 @@ describe("the edits of a channel", () => {
   });
 
   it("change the channel and its slots, and give a default back", () => {
-    expect(edited({ channel: { name: "Orders", perDay: null, log: false } }, { slot: "north-team", to: null }, { slot: "south-team", to: { team: "south" } }))
-      .toMatchObject({ log: false, slots: { "south-team": { team: "south" } }, flow: { name: "Orders" } });
+    expect(edited({ channel: { name: "Orders", perDay: null, log: false } }, { slot: "north-team", to: null }, { slot: "south-team", to: { unit: "south" } }))
+      .toMatchObject({ log: false, slots: { "south-team": { unit: "south" } }, flow: { name: "Orders" } });
     expect(edited({ channel: { perDay: null } }).flow).not.toHaveProperty("perDay");
     expect(edited({ slot: "north-team", to: null }).slots).toEqual({});
   });

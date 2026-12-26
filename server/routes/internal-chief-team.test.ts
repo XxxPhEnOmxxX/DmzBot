@@ -22,12 +22,11 @@ const bot = (id: string, extra: Partial<BotRecord> = {}): BotRecord => ({
 
 const TEAMS: LibraryTeamRoles[] = [{ name: "Inbox Follow-up", summary: "Recover quiet sales threads.", roles: [{ name: "Scout", title: "Researcher" }] }];
 
-async function serve(caller: BotRecord, library: () => Promise<LibraryTeamRoles[]>, team: { teams?: string[]; bots?: BotRecord[] } = {}) {
+async function serve(caller: BotRecord, library: () => Promise<LibraryTeamRoles[]>, team: { bots?: BotRecord[] } = {}) {
   const state = { caller: caller as BotRecord | null, active: true };
   const routes = [createInternalChiefTeamRoutes({
     bot: () => state.caller,
     requireActive: () => { if (!state.active) throw Object.assign(new Error("the internal turn capability has expired"), { status: 401 }); },
-    teams: () => team.teams ?? [""],
     bots: () => team.bots ?? [caller],
     instances: async () => [{ instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", snapshot: { state: "available" },
       models: { default: "sonnet", options: [] }, capabilities: { effortLevels: ["low", "high"] } }],
@@ -55,7 +54,7 @@ async function serve(caller: BotRecord, library: () => Promise<LibraryTeamRoles[
 describe("what a Chief of Staff reads about its team", () => {
   it("gives an active Chief the library's teams and roles, read only", async () => {
     const library = vi.fn(async () => TEAMS);
-    const { get } = await serve(bot("chief", { chiefOfStaff: true }), library);
+    const { get } = await serve(bot("chief", { defaultBot: {} }), library);
     expect(await get("/api/internal/team-library")).toEqual({ status: 200, body: { teams: TEAMS } });
     expect(library).toHaveBeenCalledOnce();
   });
@@ -64,10 +63,10 @@ describe("what a Chief of Staff reads about its team", () => {
     const library = vi.fn(async () => TEAMS);
     const { get } = await serve(bot("helper"), library);
     for (const path of ["/api/internal/team-library", "/api/internal/team-setup-catalog"]) {
-      expect(await get(path)).toEqual({ status: 403, body: { error: "Only an active Chief may plan team setup" } });
+      expect(await get(path)).toEqual({ status: 403, body: { error: "Only a group's coordinator or DmzBot may plan team setup" } });
     }
     expect(library).not.toHaveBeenCalled();
-    const hidden = await serve(bot("archived", { chiefOfStaff: true, hidden: true }), library);
+    const hidden = await serve(bot("archived", { defaultBot: {}, hidden: true }), library);
     expect((await hidden.get("/api/internal/team-library")).status).toBe(403);
   });
 
@@ -76,18 +75,33 @@ describe("what a Chief of Staff reads about its team", () => {
     const unit = { parentId: null, defaultLevel: "chat" as const, archived: false };
     configureUnitAccess({ read: () => ({ units: new Map([["u1", unit], ["u2", unit]]), people: new Map(), coordinators: new Map([["u1", "lead"]]) }), active: () => new Set() });
     try {
-      const { get } = await serve(lead, async () => TEAMS, { teams: ["", "Ops"], bots: [lead, mine, sibling] });
+      const { get } = await serve(lead, async () => TEAMS, { bots: [lead, mine, sibling] });
       const answer = await get("/api/internal/team-setup-catalog");
       expect(answer.status).toBe(200);
       expect((answer.body.bots as Array<{ id: string }>).map((one) => one.id)).toEqual(["lead", "mine"]);
-      expect(answer.body.teams).toEqual([]);
+      expect(answer.body).not.toHaveProperty("teams");
+    } finally {
+      configureUnitAccess(null);
+    }
+  });
+
+  it("lists for a coordinator a bot of its branch shown to other people, by name only when its own people see it", async () => {
+    const lead = bot("lead", { unitId: "u1", visibility: { people: ["ada@example.test"] } });
+    const wide = bot("wide", { unitId: "u1", title: "Desk" });
+    const apart = bot("apart", { unitId: "u1", title: "Secret desk", visibility: { people: ["bo@example.test"] } });
+    const unit = { parentId: null, defaultLevel: "chat" as const, archived: false };
+    configureUnitAccess({ read: () => ({ units: new Map([["u1", unit]]), people: new Map(), coordinators: new Map([["u1", "lead"]]) }), active: () => new Set() });
+    try {
+      const { get } = await serve(lead, async () => TEAMS, { bots: [lead, wide, apart] });
+      const { body } = await get("/api/internal/team-setup-catalog");
+      expect(body.bots).toEqual([expect.objectContaining({ id: "lead" }), expect.objectContaining({ id: "wide", title: "Desk" }), { id: "apart", restricted: true }]);
     } finally {
       configureUnitAccess(null);
     }
   });
 
   it("says plainly when the library can't be reached", async () => {
-    const { get } = await serve(bot("chief", { chiefOfStaff: true }), async () => { throw new Error("GitHub returned HTTP 503"); });
+    const { get } = await serve(bot("chief", { defaultBot: {} }), async () => { throw new Error("GitHub returned HTTP 503"); });
     expect(await get("/api/internal/team-library")).toEqual({
       status: 502, body: { error: "The team library can't be reached right now. Build the team from what the person asked." },
     });
@@ -95,7 +109,7 @@ describe("what a Chief of Staff reads about its team", () => {
 
   it("answers nothing once the turn's capability expired or the bot stopped being the Chief while the library loaded", async () => {
     const loading: Array<(teams: LibraryTeamRoles[]) => void> = [];
-    const { state, get } = await serve(bot("chief", { chiefOfStaff: true }), () => new Promise((resolve) => { loading.push(resolve); }));
+    const { state, get } = await serve(bot("chief", { defaultBot: {} }), () => new Promise((resolve) => { loading.push(resolve); }));
     const expired = get("/api/internal/team-library");
     await vi.waitFor(() => expect(loading).toHaveLength(1));
     state.active = false;
@@ -109,66 +123,34 @@ describe("what a Chief of Staff reads about its team", () => {
     expect((await demoted).status).toBe(403);
   });
 
-  it("lists the teams, reachable teammates and exact model choices a Chief plans team setup with", async () => {
-    const chief = bot("chief", { chiefOfStaff: true, section: "Work" });
+  it("lists the reachable teammates and exact model choices a Chief plans team setup with", async () => {
+    const chief = bot("chief", { defaultBot: {}, section: "Work" });
     const { get } = await serve(chief, async () => TEAMS, {
-      teams: ["", "Work", "Private"],
       bots: [chief, bot("writer", { section: "Work", title: "Writer" }), bot("gone", { section: "Work", hidden: true }), bot("other", { section: "Private" })],
     });
     expect((await get("/api/internal/team-setup-catalog")).body).toMatchObject({
-      teams: ["Work"],
       bots: [
-        { id: "chief", section: "Work", chiefOfStaff: true },
-        { id: "writer", title: "Writer", section: "Work", chiefOfStaff: false, modelSelection: { instanceId: "claude", model: "sonnet" } },
+        { id: "chief" },
+        { id: "writer", title: "Writer", modelSelection: { instanceId: "claude", model: "sonnet" } },
       ],
       instances: [{ instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", state: "available", effortLevels: ["low", "high"] }],
     });
   });
 
-  it("lists a bot shared with different people only when it is in a department the Chief is in charge of", async () => {
-    const chief = bot("chief", { chiefOfStaff: true, section: "Work", managedSections: ["Editing"] });
-    const shared = { visibility: { people: ["ada@example.test"] } } as Partial<BotRecord>;
+  it("keeps to the Chief's own department and to bots it reaches, and no further", async () => {
+    const chief = bot("chief", { defaultBot: {}, section: "Work", visibility: { people: ["ada@example.test", "bo@example.test"] } });
     const { get } = await serve(chief, async () => TEAMS, {
-      teams: ["", "Work", "Editing", "Private"],
-      bots: [chief, bot("editor", { section: "Editing", ...shared }), bot("payroll", { section: "Private", ...shared }),
-        bot("archived", { section: "Editing", hidden: true, ...shared })],
+      bots: [chief, bot("editor", { section: "Editing", visibility: { people: ["ada@example.test", "bo@example.test"] } }),
+        bot("narrow", { section: "Work", title: "Secret desk", visibility: { people: ["ada@example.test"] } })],
     });
     const { body } = await get("/api/internal/team-setup-catalog");
-    expect(body.teams).toEqual(["Work", "Editing"]);
-    expect((body.bots as { id: string }[]).map((entry) => entry.id)).toEqual(["chief", "editor"]);
-  });
-
-  it("withholds the name, title and model of a bot some of the Chief's people can't see", async () => {
-    const chief = bot("chief", { chiefOfStaff: true, section: "Work", managedSections: ["Editing"], visibility: { people: ["ada@example.test", "bo@example.test"] } });
-    const { get } = await serve(chief, async () => TEAMS, {
-      teams: ["", "Work", "Editing"],
-      bots: [chief,
-        bot("narrow", { section: "Editing", title: "Secret desk", visibility: { people: ["ada@example.test"] } }),
-        bot("wide", { section: "Editing", title: "Front desk" }),
-        bot("admins", { section: "Work", title: "Payroll", visibility: "admins" })],
-    });
-    const { body } = await get("/api/internal/team-setup-catalog");
-    expect(body.bots).toEqual([
-      expect.objectContaining({ id: "chief", name: "chief" }),
-      { id: "narrow", section: "Editing", chiefOfStaff: false, restricted: true },
-      expect.objectContaining({ id: "wide", name: "wide", title: "Front desk", modelSelection: { instanceId: "claude", model: "sonnet" } }),
-      { id: "admins", section: "Work", chiefOfStaff: false, restricted: true },
-    ]);
-    expect(JSON.stringify(body.bots)).not.toMatch(/Secret desk|Payroll/);
-  });
-
-  it("withholds nothing from a Chief only admins can see, since they see every bot", async () => {
-    const chief = bot("chief", { chiefOfStaff: true, section: "Work", visibility: "admins" });
-    const { get } = await serve(chief, async () => TEAMS, {
-      teams: ["", "Work"], bots: [chief, bot("ada", { section: "Work", title: "Desk", visibility: { people: ["ada@example.test"] } })],
-    });
-    expect((await get("/api/internal/team-setup-catalog")).body.bots).toEqual([
-      expect.objectContaining({ id: "chief" }), expect.objectContaining({ id: "ada", name: "ada", title: "Desk" }),
-    ]);
+    expect(JSON.stringify(body)).not.toMatch(/"section"|"teams"/);
+    expect((body.bots as { id: string }[]).map((entry) => entry.id)).toEqual(["chief"]);
+    expect(JSON.stringify(body.bots)).not.toMatch(/Secret desk|chiefOfStaff/);
   });
 
   it("leaves every other route to the next handler", async () => {
-    const { get } = await serve(bot("chief", { chiefOfStaff: true }), async () => TEAMS);
+    const { get } = await serve(bot("chief", { defaultBot: {} }), async () => TEAMS);
     expect(await get("/api/internal/team-setup-requests")).toEqual({ status: 404, body: { from: "next routes" } });
   });
 });
