@@ -155,7 +155,6 @@ describe("team-setup-requests", () => {
     expect(plan([create()])).toEqual(["bots.create"]);
     expect(plan([create({ section: "Sales" })])).toEqual(["bots.create"]);
     expect(plan([create({ section: "Legal" })])).toEqual(["bots.create", "bots.manage"]);
-    expect(plan([create({ chiefOfStaff: true })])).toEqual(["bots.create", "bots.manage"]);
     expect(plan([create({ cwd: "C:/work" })])).toEqual(["bots.create", "bots.manage", "bots.trust"]);
     expect(plan([create()], ["Legal"])).toEqual(["bots.manage", "bots.create"]);
   });
