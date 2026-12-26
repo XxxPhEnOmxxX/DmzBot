@@ -202,7 +202,7 @@ export class TeamSetupRequestService {
     if (confirming && !immediate && !this.options.store.messagesFor(request.threadId).some((message) => message.card?.requestId === request.requestId && !message.card.answered && !message.card.dismissed)) throw new TeamSetupError("This setup card is no longer pending", 409);
     if (confirming && teamSetupRevision(chief, this.requesterScope(request)) !== request.requesterRevision) throw new TeamSetupError("The Chief's settings changed. This setup was cancelled; review a new proposal.", 409);
     const targets = new Set<string>();
-    const projected = this.options.store.bots.map((bot) => ({ id: bot.id, name: bot.name, section: section(bot.section), hidden: bot.hidden, createdBy: bot.createdBy, reportsTo: bot.reportsTo }));
+    const projected = this.options.store.bots.map((bot) => ({ id: bot.id, name: bot.name, unitId: bot.unitId, hidden: bot.hidden, createdBy: bot.createdBy, reportsTo: bot.reportsTo }));
     for (const operation of request.operations) {
       if (targets.has(operation.botId)) throw new TeamSetupError("A bot appears twice in the prepared setup");
       targets.add(operation.botId);
@@ -221,7 +221,7 @@ export class TeamSetupRequestService {
       if (confirming && target) this.options.validateChange?.(target, fields);
       // A coordinator that is no Chief puts a new bot in its own group (ADR 0033).
       if (!chiefLevel(chief) && !target && request.group?.unitId !== chief.unitId) throw new TeamSetupError("A new bot goes in your group.", 403);
-      const next = { id: operation.botId, name: fields.name ?? target!.name, section: section(target ? target.section : chief.section), hidden: false,
+      const next = { id: operation.botId, name: fields.name ?? target!.name, unitId: target ? target.unitId : request.group?.unitId, hidden: false,
         createdBy: target ? target.createdBy : botOwner(chief) ?? undefined, reportsTo: target?.reportsTo };
       const at = projected.findIndex((bot) => bot.id === operation.botId);
       if (at < 0) projected.push(next); else projected[at] = next;
@@ -230,7 +230,7 @@ export class TeamSetupRequestService {
     if (this.options.store.bots.length + creating > this.options.maxBots) throw new TeamSetupError("This setup exceeds the workspace bot limit", 409);
     for (const operation of request.operations) {
       const candidate = projected.find((bot) => bot.id === operation.botId)!;
-      if (projected.some((bot) => bot.id !== candidate.id && !bot.hidden && bot.section === candidate.section && bot.name.trim().toLowerCase() === candidate.name.trim().toLowerCase())) throw new TeamSetupError(`@${candidate.name} already exists in that team`, 409);
+      if (projected.some((bot) => bot.id !== candidate.id && !bot.hidden && bot.unitId === candidate.unitId && bot.name.trim().toLowerCase() === candidate.name.trim().toLowerCase())) throw new TeamSetupError(`@${candidate.name} already exists in that group`, 409);
     }
     if (request.deletion) {
       const target = this.options.store.bot(request.deletion.botId);

@@ -332,6 +332,6 @@ export function triggerTarget<T extends RosterMember>(from: T, forBotId: unknown
   if (id === from.id) return {};
   const target = bot(id);
   if (!target) return { status: 404, error: "no bot with that id — call list_bots and copy the exact id from the result" };
-  if (!mayAutomate(from, target)) return { status: 403, error: "that bot's automations are set up by bots in its own department and group, by its group's coordinator or by its Chief, or it is unavailable. You can still hand it the work itself with coordinate_bots, or tell the person what to set up there." };
+  if (!mayAutomate(from, target)) return { status: 403, error: "that bot's automations are set up by bots in its own group, by that group's coordinator or by its Chief, or it is unavailable. You can still hand it the work itself with coordinate_bots, or tell the person what to set up there." };
   return { forBot: { botId: target.id, name: target.name } };
 }

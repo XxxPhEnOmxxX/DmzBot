@@ -288,7 +288,6 @@ import { ReplayBuffer, type ReplayFrame } from "./host/sse-replay.ts";
 import {
   mentionedBots,
   roomResponders,
-  sectionKey,
   Store,
   type BotRecord,
   type GroupDefaultResponder,
@@ -11835,11 +11834,11 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const recheck = body.copyFromBotId === undefined ? fields : createBotFields(body, chief, store.bots); if ("error" in recheck) return json(res, recheck.status, { error: recheck.error }); const duplicate = store.bots.find(
           (candidate) =>
             !candidate.hidden &&
-            sectionKey(candidate.section) === sectionKey(chief.section) &&
+            candidate.unitId === placed?.group?.unitId &&
             candidate.name.trim().toLowerCase() === name.toLowerCase(),
         );
         if (duplicate) {
-          return json(res, 409, { error: `@${duplicate.name} already exists in this section; use list_bots` });
+          return json(res, 409, { error: `@${duplicate.name} already exists in that group; use list_bots` });
         }
         const summary = soul.split("\n").find((line) => line.trim())?.trim() ?? "";
         const setup = {

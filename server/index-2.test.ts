@@ -489,7 +489,7 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("scopes Chief room management to its own department and explicit room fields", async () => {
+  it("scopes Chief room management to its own rooms and explicit room fields", async () => {
     const section = `Chief rooms ${Date.now()}`;
     const bots = await Promise.all(["Chief", "Peer", "Second", "Excluded", "Foreign"].map(async (name, index) => {
       const created = await api("POST", "/api/bots", { name, section: index === 4 ? `${section} foreign` : section });
@@ -530,8 +530,8 @@ describe("harness HTTP API", () => {
       expect((await manage({ action: "new_thread", name: "Line one\nLine two" })).status).toBe(400);
       expect((await create({ name: "Forbidden room", memberIds: ["missing-bot"] })).status).toBe(403);
       expect((await manage({ action: "add_members", memberIds: ["missing-bot"] })).status).toBe(403);
-      expect((await create({ name: "Foreign section", memberIds: [peer.id], section: `${section} foreign` })).status).toBe(403);
-      expect((await manage({ action: "set_section", section: `${section} foreign` })).status).toBe(403);
+      expect((await create({ name: "Foreign section", memberIds: [peer.id], section: `${section} foreign` })).status).toBe(400);
+      expect((await manage({ action: "set_section", section: `${section} foreign` })).status).toBe(400);
       expect((await manage({ action: "set_section" })).status).toBe(400);
       expect((await manage({ action: "remove_members", memberIds: [chief.id] })).status).toBe(403);
       for (const body of [null, [], { name: "Bad roster", memberIds: [] }, { name: "Bad roster", memberIds: [42] }, { name: "Wide brief", memberIds: [peer.id], bulletin: "x".repeat(12_001) }]) {

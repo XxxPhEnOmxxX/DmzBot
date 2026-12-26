@@ -64,7 +64,7 @@ it("lets a person's Chief change their own bot and refuses a bot someone else ow
     const refused = await change(hers);
     expect(refused.status, JSON.stringify(refused.body)).toBeGreaterThanOrEqual(400);
     expect(refused.body.state).toBeUndefined();
-    expect(refused.body.error).toContain("not in a department this Chief manages");
+    expect(refused.body.error).toContain("not one of the bots this Chief manages");
     expect((await bots(bia)).find((one) => one.id === hers.id)?.title ?? "").toBe("");
     expect((await cards(ana, chief.threadId)).length).toBe(cardsBefore);
   } finally {

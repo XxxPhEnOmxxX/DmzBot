@@ -78,6 +78,14 @@ const specialist = (key: string, modelSelection = { instanceId: "claude", model:
   fields: { name: key, title: "Specialist", soul: "Finish the assigned work.", modelSelection } });
 
 describe("reviewed Chief team setup", () => {
+  it("refuses a bot name twice in one group, not across groups, whatever the section", () => {
+    const h = harness();
+    h.bot("Rex", { section: "Private" });
+    expect(() => h.propose([specialist("Rex")])).toThrow(/@Rex already exists in that group/);
+    h.bot("Mira", { unitId: "u9" });
+    expect(() => h.propose([specialist("Mira")])).not.toThrow();
+  });
+
   it("applies a reviewed setup with the saved New bot level for the bots it creates", async () => {
     const h = harness(undefined, () => "auto");
     const request = h.propose([specialist("Analyst")]);
