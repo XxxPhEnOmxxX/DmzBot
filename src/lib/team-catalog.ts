@@ -15,7 +15,7 @@ export interface TeamCatalogEntry {
   package?: string;
   manifest: string;
   readme: string;
-  /** A template folder (`teams/<slug>`), added through Import so a one-bot template joins no department. */
+  /** A template folder (`teams/<slug>`), added through Import so a one-bot template joins no group. */
   folder?: string;
   kind?: "bot" | "department";
   /** Each bot's face; a picture arrives as a data: URL. */

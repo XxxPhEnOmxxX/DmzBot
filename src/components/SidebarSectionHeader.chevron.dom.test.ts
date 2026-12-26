@@ -25,7 +25,7 @@ const chevron = () => container.querySelector<SVGElement>("[data-section-chevron
 
 describe.each([true, false])("the section chevron, line=%s", (line) => {
   it("is one element that turns rather than a second glyph swapped in", () => {
-    render({ line, department: true });
+    render({ line, folder: true });
     const open = chevron();
     expect(open.dataset.sectionChevron).toBe("open");
     expect(open.classList).toContain("lucide-chevron-right");
@@ -33,7 +33,7 @@ describe.each([true, false])("the section chevron, line=%s", (line) => {
     expect(open.classList).toContain("chevron-turn");
     expect(open.classList).toContain("motion-reduce:transition-none");
 
-    render({ line, department: true, collapsed: true, attention: { waiting: 1, unread: 2, working: 0 } });
+    render({ line, folder: true, collapsed: true, attention: { waiting: 1, unread: 2, working: 0 } });
     expect(chevron()).toBe(open);
     expect(open.dataset.sectionChevron).toBe("closed");
     expect(open.classList).toContain("lucide-chevron-right");
@@ -42,7 +42,7 @@ describe.each([true, false])("the section chevron, line=%s", (line) => {
   });
 
   it("sits right after the name, and the collapsed section's marks come after it", () => {
-    render({ line, department: true, collapsed: true, attention: { waiting: 1, unread: 2, working: 0 } });
+    render({ line, folder: true, collapsed: true, attention: { waiting: 1, unread: 2, working: 0 } });
     const name = [...container.querySelectorAll("span")].find((span) => span.textContent === "This computer")!;
     expect(name.nextElementSibling).toBe(chevron());
     const marks = container.querySelectorAll("[data-section-mark]");
@@ -53,17 +53,17 @@ describe.each([true, false])("the section chevron, line=%s", (line) => {
 
 describe("the Simple line's chevron", () => {
   it("is always shown, not only on hover", () => {
-    render({ line: true, department: true, onMenu: () => {}, reserveMenu: true });
+    render({ line: true, folder: true, onMenu: () => {}, reserveMenu: true });
     expect(chevron().getAttribute("class")).not.toMatch(/opacity-0/);
   });
 
   it("keeps the marks in an end slot with room held for them, so their arrival does not move the chevron", () => {
-    render({ line: true, department: true, collapsed: true, attention: { waiting: 0, unread: 1, working: 0 } });
+    render({ line: true, folder: true, collapsed: true, attention: { waiting: 0, unread: 1, working: 0 } });
     const trail = container.querySelector<HTMLElement>("[data-section-trail]")!;
     expect(trail.classList).toContain("ms-auto");
     expect(trail.classList).toContain("min-w-10");
     expect(trail.querySelector("[data-section-mark='unread']")).not.toBeNull();
-    render({ line: true, department: true, collapsed: false });
+    render({ line: true, folder: true, collapsed: false });
     expect(container.querySelector("[data-section-trail]")).toBe(trail);
     expect(trail.querySelector("[data-section-mark]")).toBeNull();
   });

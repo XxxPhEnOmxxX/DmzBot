@@ -1,8 +1,8 @@
 import type { Bot, BotAnnouncement, Group } from "@/state/store";
 
 type FolderBot = Pick<Bot, "id" | "threadId" | "unread" | "tasks">;
-type DepartmentBot = FolderBot & Pick<Bot, "section" | "hidden">;
-type DepartmentGroup = Pick<Group, "id" | "threadId" | "unread" | "section" | "dm"> & {
+type FiledBot = FolderBot & Pick<Bot, "section" | "hidden">;
+type FiledGroup = Pick<Group, "id" | "threadId" | "unread" | "section" | "dm"> & {
   tasks?: Array<Pick<NonNullable<Group["tasks"]>[number], "threadId" | "unread">>;
 };
 
@@ -51,8 +51,8 @@ async function markThreadsRead(
   }
 }
 
-/** What a department's "Mark all as read" covers: its shown bots, each with every conversation, and its group chats. */
-export function departmentUnread(name: string, bots: readonly DepartmentBot[], groups: readonly DepartmentGroup[]): { bots: DepartmentBot[]; groups: DepartmentGroup[] } {
+/** What a sidebar folder's "Mark all as read" covers: its shown bots, each with every conversation, and its group chats. */
+export function sidebarFolderUnread(name: string, bots: readonly FiledBot[], groups: readonly FiledGroup[]): { bots: FiledBot[]; groups: FiledGroup[] } {
   return {
     bots: bots.filter((bot) => !bot.hidden && (bot.section?.trim() || "") === name && botUnreadThreadIds(bot).length > 0),
     groups: groups.filter((group) => !group.dm && group.section === name && group.unread),
@@ -60,8 +60,8 @@ export function departmentUnread(name: string, bots: readonly DepartmentBot[], g
 }
 
 /** One request at a time, so a failure keeps every read before it. */
-export async function markDepartmentRead(
-  unread: { bots: readonly DepartmentBot[]; groups: readonly DepartmentGroup[] },
+export async function markSidebarFolderRead(
+  unread: { bots: readonly FiledBot[]; groups: readonly FiledGroup[] },
   request: (path: string, init?: RequestInit) => Promise<{ bot?: BotAnnouncement; group?: Partial<Group> & { id: string } }>,
   onBot: (bot: BotAnnouncement) => void,
   onGroup: (group: Partial<Group> & { id: string }) => void,

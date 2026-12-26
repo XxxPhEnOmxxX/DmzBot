@@ -11,7 +11,7 @@ export function SoulSection({ bot, patch }: { bot: Bot; patch: (patch: BotPatch)
       <p className="text-[13px] leading-relaxed text-ink-secondary">
         {t("botSettings.soul.description")}
       </p>
-      <ProposalStatus bot={bot} kind="chief" />
+      <ProposalStatus bot={bot} kind="lead" />
       <SoulField bot={bot} onPatch={patch} />
       <ReplyStyleField bot={bot} patch={patch} />
     </div>

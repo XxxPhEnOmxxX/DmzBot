@@ -14,7 +14,7 @@ const bots = [{ id: "a", name: "A", unitId: "u1" }, { id: "c", name: "C", unitId
 describe("the map's cards as groups", () => {
   it("draws every group, its coordinator apart, and the rest under no group", () => {
     const cards = buildGroupMapSections(bots, view([]).units);
-    expect(cards.map(({ key, name, chiefs, members }) => [key, name, chiefs.map((bot) => bot.id), members.map((bot) => bot.id)]))
+    expect(cards.map(({ key, name, leads, members }) => [key, name, leads.map((bot) => bot.id), members.map((bot) => bot.id)]))
       .toEqual([["", "No group", [], ["b"]], ["u1", "Vendas", ["a"], ["c"]], ["u2", "Caixa", [], []]]);
   });
   it("has one card while the groups are not read, and no empty one for no group", () => {

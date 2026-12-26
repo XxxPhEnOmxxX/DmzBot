@@ -43,11 +43,12 @@ export function mentionChoicesForQuery<T extends { name: string }>(pool: readonl
     .map((entry) => entry.choice);
 }
 
-/** A room's departments and groups as rows of the @ list and names to highlight. A room with one department has none: @everyone
- * already reaches it. */
-export function departmentChoices(members: readonly { name: string; section?: string; unitId?: string; hidden?: boolean }[]): Array<{ id: string; name: string; team: { count: number } }> {
-  const departments = taggableDepartments(members, groupNameOf);
-  return departments.length > 1 ? departments.map(({ name, members: bots }) => ({ id: `team:${name}`, name, team: { count: bots.length } })) : [];
+/** A room's groups as rows of the @ list and names to highlight. A group that holds every bot in the room has no row:
+ * @everyone already reaches it. */
+export function unitChoices(members: readonly { name: string; section?: string; unitId?: string; hidden?: boolean }[]): Array<{ id: string; name: string; team: { count: number } }> {
+  const bots = members.filter((member) => !member.hidden && member.name.trim()).length;
+  return taggableDepartments(members, groupNameOf).filter((group) => group.members.length < bots)
+    .map(({ name, members: inside }) => ({ id: `team:${name}`, name, team: { count: inside.length } }));
 }
 
 export type MentionRowDetail =

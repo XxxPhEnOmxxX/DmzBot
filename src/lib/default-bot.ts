@@ -26,7 +26,7 @@ export function useViewerEmail(): string | undefined {
 }
 
 /** The signed-in person's email on a shared server, null on this computer or when it has none, undefined until known.
- * Departments name people by it. */
+ * Groups name people by it. */
 export function useSessionEmail(): string | null | undefined {
   return useSyncExternalStore((listener) => {
     listeners.add(listener);

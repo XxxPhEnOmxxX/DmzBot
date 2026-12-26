@@ -14,8 +14,8 @@ export interface HandoffLine {
   label: Point;
 }
 
-/** Spacer between the chiefs column and the members column when a team draws no computers. */
-const CHIEF_GAP = 40;
+/** Spacer between the leads column and the members column when a team draws no computers. */
+const LEAD_GAP = 40;
 
 /** Where each bot's card sits on the canvas, in world coordinates, for both team layouts. */
 export function botCardBoxes(
@@ -34,11 +34,11 @@ export function botCardBoxes(
       return;
     }
     const content = tile.height - HEADER_HEIGHT - TEAM_PADDING;
-    const columns = [section.chiefs, section.members].filter((column) => column.length > 0);
+    const columns = [section.leads, section.members].filter((column) => column.length > 0);
     columns.forEach((column, columnIndex) => {
       const height = column.length * (CARD_HEIGHT + GAP) - GAP;
       const top = tile.y + HEADER_HEIGHT + (content - height) / 2;
-      const left = tile.x + TEAM_PADDING + columnIndex * (CARD_WIDTH + CHIEF_GAP);
+      const left = tile.x + TEAM_PADDING + columnIndex * (CARD_WIDTH + LEAD_GAP);
       orderBots(column, Object.hasOwn(orders, section.key) ? orders[section.key] : []).forEach((bot, row) => place(bot.id, left, top + row * (CARD_HEIGHT + GAP)));
     });
   });
