@@ -55,7 +55,7 @@ async function serve(caller: BotRecord, library: () => Promise<LibraryTeamRoles[
 describe("what a Chief of Staff reads about its team", () => {
   it("gives an active Chief the library's teams and roles, read only", async () => {
     const library = vi.fn(async () => TEAMS);
-    const { get } = await serve(bot("chief", { chiefOfStaff: true }), library);
+    const { get } = await serve(bot("chief", { defaultBot: {} }), library);
     expect(await get("/api/internal/team-library")).toEqual({ status: 200, body: { teams: TEAMS } });
     expect(library).toHaveBeenCalledOnce();
   });
@@ -67,7 +67,7 @@ describe("what a Chief of Staff reads about its team", () => {
       expect(await get(path)).toEqual({ status: 403, body: { error: "Only an active Chief may plan team setup" } });
     }
     expect(library).not.toHaveBeenCalled();
-    const hidden = await serve(bot("archived", { chiefOfStaff: true, hidden: true }), library);
+    const hidden = await serve(bot("archived", { defaultBot: {}, hidden: true }), library);
     expect((await hidden.get("/api/internal/team-library")).status).toBe(403);
   });
 
@@ -102,7 +102,7 @@ describe("what a Chief of Staff reads about its team", () => {
   });
 
   it("says plainly when the library can't be reached", async () => {
-    const { get } = await serve(bot("chief", { chiefOfStaff: true }), async () => { throw new Error("GitHub returned HTTP 503"); });
+    const { get } = await serve(bot("chief", { defaultBot: {} }), async () => { throw new Error("GitHub returned HTTP 503"); });
     expect(await get("/api/internal/team-library")).toEqual({
       status: 502, body: { error: "The team library can't be reached right now. Build the team from what the person asked." },
     });
@@ -110,7 +110,7 @@ describe("what a Chief of Staff reads about its team", () => {
 
   it("answers nothing once the turn's capability expired or the bot stopped being the Chief while the library loaded", async () => {
     const loading: Array<(teams: LibraryTeamRoles[]) => void> = [];
-    const { state, get } = await serve(bot("chief", { chiefOfStaff: true }), () => new Promise((resolve) => { loading.push(resolve); }));
+    const { state, get } = await serve(bot("chief", { defaultBot: {} }), () => new Promise((resolve) => { loading.push(resolve); }));
     const expired = get("/api/internal/team-library");
     await vi.waitFor(() => expect(loading).toHaveLength(1));
     state.active = false;
@@ -125,7 +125,7 @@ describe("what a Chief of Staff reads about its team", () => {
   });
 
   it("lists the teams, reachable teammates and exact model choices a Chief plans team setup with", async () => {
-    const chief = bot("chief", { chiefOfStaff: true, section: "Work" });
+    const chief = bot("chief", { defaultBot: {}, section: "Work" });
     const { get } = await serve(chief, async () => TEAMS, {
       teams: ["", "Work", "Private"],
       bots: [chief, bot("writer", { section: "Work", title: "Writer" }), bot("gone", { section: "Work", hidden: true }), bot("other", { section: "Private" })],
@@ -140,8 +140,8 @@ describe("what a Chief of Staff reads about its team", () => {
     });
   });
 
-  it("keeps to the Chief's own department and to bots it reaches, whatever it was once put in charge of", async () => {
-    const chief = bot("chief", { chiefOfStaff: true, section: "Work", managedSections: ["Editing"], visibility: { people: ["ada@example.test", "bo@example.test"] } });
+  it("keeps to the Chief's own department and to bots it reaches, and no further", async () => {
+    const chief = bot("chief", { defaultBot: {}, section: "Work", visibility: { people: ["ada@example.test", "bo@example.test"] } });
     const { get } = await serve(chief, async () => TEAMS, {
       teams: ["", "Work", "Editing"],
       bots: [chief, bot("editor", { section: "Editing", visibility: { people: ["ada@example.test", "bo@example.test"] } }),
@@ -154,7 +154,7 @@ describe("what a Chief of Staff reads about its team", () => {
   });
 
   it("leaves every other route to the next handler", async () => {
-    const { get } = await serve(bot("chief", { chiefOfStaff: true }), async () => TEAMS);
+    const { get } = await serve(bot("chief", { defaultBot: {} }), async () => TEAMS);
     expect(await get("/api/internal/team-setup-requests")).toEqual({ status: 404, body: { from: "next routes" } });
   });
 });
