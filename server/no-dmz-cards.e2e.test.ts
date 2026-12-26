@@ -173,8 +173,8 @@ describe.each([["Full", "full"], ["Auto", "auto"]] as const)("a bot at %s", (pre
       kind: "term", name: `${prefix} OKR`, detail: "The quarter's three goals." }, token);
     expect(saved.status, JSON.stringify(saved.body)).toBe(201);
     expect(saved.body.state).toBe("applied");
-    const section = encodeURIComponent(`${prefix} team`);
-    const terms = async () => ((await api("GET", `/api/team-memory?section=${section}`)).body.entries as any[]).filter((entry) => entry.status === "accepted").map((entry) => entry.name);
+    // These bots are in no group, so the fact lands in the server's General memory.
+    const terms = async () => ((await api("GET", "/api/team-memory?section=")).body.entries as any[]).filter((entry) => entry.status === "accepted").map((entry) => entry.name);
     expect(await terms()).toContain(`${prefix} OKR`);
     await notice(threadId, saved.body.requestId);
     await decided(saved.body.requestId, level);
