@@ -160,7 +160,7 @@ describe("Claude account configuration", () => {
     ]);
   });
 
-  it("preserves explicit custom endpoints and injected local models without inheriting subscription OAuth", async () => {
+  it("preserves explicit custom endpoints, whatever the pick, without inheriting subscription OAuth", async () => {
     const dir = account("custom");
     const provider = await create(dir, {
       ANTHROPIC_BASE_URL: "http://127.0.0.1:9999",
@@ -176,11 +176,8 @@ describe("Claude account configuration", () => {
     await recorder.until(event => event.type === "turn.completed");
     recorder.stop();
     // The turn is the last spawn (a version check may come before it).
-    expect(calls(dir).at(-1)?.env).toEqual({
-      ANTHROPIC_BASE_URL: "http://127.0.0.1:8888",
-      ANTHROPIC_AUTH_TOKEN: "fixture-local-key",
-      ANTHROPIC_API_KEY: "fixture-local-key",
-    });
+    // A `host::model` pick moves the turn to no local server: the instance's own endpoint and key stay.
+    expect(calls(dir).at(-1)?.env).toEqual({ ANTHROPIC_BASE_URL: "http://127.0.0.1:9999", ANTHROPIC_AUTH_TOKEN: "fixture-custom-key" });
   });
 
   it("keeps a named account's inherited AWS credentials, since only Bedrock engines are AWS-scoped", async () => {
@@ -237,8 +234,8 @@ describe("Claude account configuration", () => {
 
 describe("Claude Code's own session naming", () => {
   it("is off for every process an instance starts, even when the parent turned it on", () => {
-    expect(claudeEnvironment(null, { PATH: "/usr/bin" }).CLAUDE_CODE_DISABLE_TERMINAL_TITLE).toBe("1");
-    expect(claudeEnvironment("claude-haiku-5-5", { PATH: "/usr/bin", CLAUDE_CODE_DISABLE_TERMINAL_TITLE: "0" }).CLAUDE_CODE_DISABLE_TERMINAL_TITLE).toBe("1");
+    expect(claudeEnvironment({ PATH: "/usr/bin" }).CLAUDE_CODE_DISABLE_TERMINAL_TITLE).toBe("1");
+    expect(claudeEnvironment({ PATH: "/usr/bin", CLAUDE_CODE_DISABLE_TERMINAL_TITLE: "0" }).CLAUDE_CODE_DISABLE_TERMINAL_TITLE).toBe("1");
   });
 });
 
@@ -246,10 +243,10 @@ describe("a Team Cloud never runs anyone's turn on a subscription token from out
   const token = { CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat-someone", CLAUDE_CODE_OAUTH_REFRESH_TOKEN: "refresh" };
 
   it("drops a token from the server's or the account's environment on a Team Cloud, and keeps it elsewhere", () => {
-    const onTeam = claudeEnvironment(null, { ...token, PATH: "/usr/bin" }, undefined, { ...token }, false, false, true);
+    const onTeam = claudeEnvironment({ ...token, PATH: "/usr/bin" }, undefined, { ...token }, false, false, true);
     expect(onTeam.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
     expect(onTeam.CLAUDE_CODE_OAUTH_REFRESH_TOKEN).toBeUndefined();
-    const own = claudeEnvironment(null, { ...token, PATH: "/usr/bin" }, undefined, {}, false, false, false);
+    const own = claudeEnvironment({ ...token, PATH: "/usr/bin" }, undefined, {}, false, false, false);
     expect(own.CLAUDE_CODE_OAUTH_TOKEN).toBe("sk-ant-oat-someone");
   });
 });

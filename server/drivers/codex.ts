@@ -440,7 +440,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         const launchedLogin = chatgptTurn ? storedCodexLogin(env) : null; if (ownLogin) keepChatsOutOfCodexHistory(env, instanceId);
         if (authBridge) Object.assign(env, authBridge.env); else if (planToken && !boxedPlan) env.DMZBOT_CHATGPT_TOKEN = planToken;
         const launched = boxedPlan ? planBoxRoute(instanceId, planAuth!, assertPlanCurrent) : ownRoute?.launch();
-        const appServerArgs = ["app-server", ...(launched ? launched.args : plan ? chatgptPlanCodexArgs(!!authBridge) : codexSelectedProviderArgs(env, turn.model)), ...codexToolSurfaceArgs(), ...CODEX_PLAN_TOOL_ARGS,
+        const appServerArgs = ["app-server", ...(launched ? launched.args : plan ? chatgptPlanCodexArgs(!!authBridge) : codexSelectedProviderArgs(turn.model)), ...codexToolSurfaceArgs(), ...CODEX_PLAN_TOOL_ARGS,
           // Native shell snapshots can restore variables the shell policy removed.
           ...(turn.toolScope === undefined && !authBridge ? [] : ["-c", "features.shell_snapshot=false"]),
           // A guest-driven turn: no shell, no file reads (-c wins over config files).

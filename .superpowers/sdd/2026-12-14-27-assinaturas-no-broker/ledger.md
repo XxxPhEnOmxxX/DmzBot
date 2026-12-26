@@ -21,5 +21,5 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-provedores-pelo-b
 | F10, tela do provedor | na `main` | #532 | 2026-12-25 |
 | F12, ligar | preparada (`dev/2026-12-14-27-f12`), entra no merge de F6 a F10 | | |
 | Perfil do Antigravity fora de `providers/` | na `main` | #608 | 2026-12-25 |
-| F13, retiradas | por fazer (Q832) | | |
+| F13, retiradas | modelo local injetado retirado em branch própria (entra depois da junção); entrada pessoal aguarda o `setup-token` provado | | |
 | F14, fechamento | por fazer | | |
