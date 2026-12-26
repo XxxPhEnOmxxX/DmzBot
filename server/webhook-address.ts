@@ -22,7 +22,7 @@ const LOOPBACK = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?\//u;
 export function addressRefusal(ask: AddressAsk): string | null {
   if (ask.outsideDriven) return "A run that an outside event started never gets an automation's address. If it is needed, the person can ask in their own chat.";
   if (ask.from.id === ask.owner.id || manages(ask.from, ask.owner, canManage)) return null;
-  return `Only ${ask.owner.name}, which owns this automation, or a Chief of Staff gets its address.`;
+  return `Only ${ask.owner.name}, which owns this automation, or a bot that manages it gets its address.`;
 }
 
 /** Null when no webhook has that id. A webhook from before addresses were kept that an app already reached stays unreadable. */

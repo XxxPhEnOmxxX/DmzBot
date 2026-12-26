@@ -17,7 +17,7 @@ import { createCommunityPublisher } from "../share-publish.ts";
 import type { BotRecord, GroupRecord } from "../store.ts";
 import { createShareGithubAccess, type ShareGithubAccessDeps } from "./share-github-access.ts";
 
-export interface ShareWiringDeps extends Pick<ShareHostDeps, "dataDir" | "groups" | "brief" | "botFolder" | "collectTeamSkills" | "skillFiles"> {
+export interface ShareWiringDeps extends Pick<ShareHostDeps, "dataDir" | "groups" | "group" | "botFolder" | "collectTeamSkills" | "skillFiles"> {
   bots(): readonly BotRecord[];
   /** A bot with what its capability profile turns off too. */
   effective(bot: BotRecord): BotRecord;
@@ -64,7 +64,7 @@ export function createShareWiring(deps: ShareWiringDeps) {
   const profileName = () => deps.github.cfg().profile?.name?.trim() || undefined;
   const host = createShareHost({
     effective: deps.effective,
-    dataDir: deps.dataDir, bots: deps.bots, groups: deps.groups, routines: deps.routines, brief: deps.brief, botFolder: deps.botFolder,
+    dataDir: deps.dataDir, bots: deps.bots, groups: deps.groups, routines: deps.routines, group: deps.group, botFolder: deps.botFolder,
     collectTeamSkills: deps.collectTeamSkills, skillFiles: deps.skillFiles, picture: botPicture,
     publisher: createCommunityPublisher({ access: deps.access, selfHosted: deps.selfHosted }),
     personNames: () => [systemUserName(), profileName()], suggestedCredit: profileName,

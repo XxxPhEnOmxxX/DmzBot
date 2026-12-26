@@ -118,7 +118,7 @@ See [docs/decision-model.md](docs/decision-model.md).
 ### 📦 Install a complete team from one Markdown file
 
 Import a team's `.md` file from disk, or paste its public GitHub URL, in **Teams → Import**. The app
-opens a review screen before creating the bots, Chief of Staff, channels, playbooks, connector checklist,
+opens a review screen before creating the bots, lead bot, channels, playbooks, connector checklist,
 and suggested routines.
 
 The format stays portable: DmzBot reads the structured YAML frontmatter for a reliable one-click
@@ -126,10 +126,10 @@ install, while Grok, Claude, ChatGPT, and people can follow the ordinary Markdow
 remain off until you approve them, routines arrive paused, and packages never carry credentials,
 conversations, permissions, memory, or computer access.
 
-### 🤝 Share a bot or a department
+### 🤝 Share a bot or a group
 
-Ask a bot to share itself ("publish yourself to GitHub"), or open a department's **…** menu and choose **Share**. You
-get one card: the bots, their instructions, skills and pictures, group chats, routines (paused), the Chief of Staff and
+Ask a bot to share itself ("publish yourself to GitHub"), or use **Save group as template** on the Groups page. You
+get one card: the bots, their instructions, skills and pictures, group chats, routines (paused), the lead bot and
 the apps they use, by name. Chats, memory, keys and connection addresses never go in. **Publish** sends it to the
 community repository on GitHub and gives you a link; **Save folder…** keeps it as a folder. Anyone adds it with
 **+ → Import…** and a link or a folder. See [docs/team-sharing.md](docs/team-sharing.md).

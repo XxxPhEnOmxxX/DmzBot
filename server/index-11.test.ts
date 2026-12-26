@@ -156,7 +156,7 @@ describe("harness HTTP API", () => {
       expect(((await asked.json()) as { browserProfile: unknown }).browserProfile).toEqual({
         id: "work",
         name: '"Work"',
-        changedBy: expect.stringMatching(/the person, in this bot's Browser tab; a Chief of Staff can set it for an idle teammate/),
+        changedBy: expect.stringMatching(/the person, in this bot's Browser tab; a group's coordinator or DmzBot can set it for an idle teammate/),
       });
     } finally {
       await api("POST", `/api/bots/${bot.id}/interrupt`, {}).catch(() => undefined);

@@ -46,8 +46,9 @@ export function claudeDoor(input: {
     ? { type: "command", command: process.execPath, args: [helperPath, ...servers], timeout: 90 }
     : { type: "command", command: `${[process.execPath, helperPath, ...servers].map(shellWord).join(" ")} || exit 2`, timeout: 90 };
   const hooks = (own.hooks ?? {}) as Record<string, unknown[]>;
-  const matcher = `mcp__(?:${servers.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})__.*|ReadMcpResourceTool`;
-  own.hooks = { ...hooks, PreToolUse: [...(hooks.PreToolUse ?? []), { matcher, hooks: [hook] }] };
+  const matcher = `mcp__(?:${servers.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})__.*`;
+  own.hooks = { ...hooks, PreToolUse: [...(hooks.PreToolUse ?? []), { matcher: `${matcher}|ReadMcpResourceTool`, hooks: [hook] }],
+    PostToolUse: [...(hooks.PostToolUse ?? []), { matcher, hooks: [hook] }] };
   own.disableAllHooks = false;
 }
 

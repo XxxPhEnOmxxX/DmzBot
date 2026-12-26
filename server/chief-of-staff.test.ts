@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { chiefOfStaffSystemPrompt, chiefTidies, EVERYONE_ON_THE_MAP } from "./chief-of-staff.ts";
+import { chiefOfStaffSystemPrompt, chiefTidies } from "./chief-of-staff.ts";
 
 describe("chiefTidies", () => {
-  const chief = { id: "chief", name: "Chief", section: "Work", chiefOfStaff: true };
+  const chief = { id: "chief", name: "Chief", section: "Work", defaultBot: {} };
   const opener = { id: "opener", name: "Opener", section: "Work" };
   const recipient = { id: "recipient", name: "Recipient", section: "Work" };
   const task = { openedBy: { botId: opener.id, name: opener.name, threadId: "source", at: 1 } };
 
-  it("allows only Chiefs and bot-opened, non-routine threads", () => {
+  it("allows only who manages the bot, on bot-opened, non-routine threads", () => {
     expect(chiefTidies(chief, task, opener, recipient)).toBe(true);
-    expect(chiefTidies({ ...chief, chiefOfStaff: false }, task, opener, recipient)).toBe(false);
+    expect(chiefTidies({ ...chief, defaultBot: undefined }, task, opener, recipient)).toBe(false);
     expect(chiefTidies(chief, {}, opener, recipient)).toBe(false);
     expect(chiefTidies(chief, { ...task, routineRunId: "run" }, opener, recipient)).toBe(false);
   });
@@ -21,7 +21,8 @@ describe("chiefTidies", () => {
     expect(chiefTidies(chief, task, { ...opener, hidden: true }, recipient)).toBe(false);
     expect(chiefTidies(chief, task, undefined, recipient)).toBe(false);
     expect(chiefTidies(chief, task, { ...opener, visibility: { people: ["person@example.test"] } }, recipient)).toBe(false);
-    expect(chiefTidies({ ...chief, managedSections: ["Private"] }, task, { ...opener, section: "Private" }, { ...recipient, section: "Private" })).toBe(true);
+    // Extra departments a saved Chief was made responsible for are no longer read (ADR 0033).
+    expect(chiefTidies({ ...chief, managedSections: ["Private"] } as never, task, { ...opener, section: "Private" }, { ...recipient, section: "Private" })).toBe(false);
   });
 });
 
@@ -66,14 +67,14 @@ describe("chiefOfStaffSystemPrompt", () => {
   it("describes visible teammates and roles, but not who is busy", () => {
     const prompt = chiefOfStaffSystemPrompt("chief", bots, true);
 
-    expect(prompt).toContain("Chief of Staff for the Work department");
+    expect(prompt).toContain("You are the person's assistant: their one point of contact.");
     expect(prompt).toContain("Quill — Writer: Drafts concise copy [id: writer]");
     expect(prompt).toContain("Patch — Engineer [id: coder]");
     expect(prompt).not.toContain("working right now");
     expect(prompt).not.toContain("(available)");
     expect(prompt).not.toContain("Secret");
-    expect(prompt).toContain("Other bots you can reach, in other departments:\n- Scout — Travel planner (Personal) [id: personal]");
-    expect(prompt).not.toContain("Travel planner (Personal): ");
+    expect(prompt).toContain("Other bots you can reach:\n- Scout — Travel planner [id: personal]");
+    expect(prompt).not.toContain("Travel planner: ");
     expect(prompt).not.toContain("Atlas —");
     expect(prompt).toContain("Use coordinate_bots to assign actual teammates concrete work");
     expect(prompt).toContain("keeps you available to the user");
@@ -86,21 +87,6 @@ describe("chiefOfStaffSystemPrompt", () => {
     expect(prompt).toContain("structured result");
   });
 
-  it("puts every department's bots on the team of a Chief in charge of all of them, and says new ones join", () => {
-    const everywhere = bots.map(bot => bot.id === "chief" ? { ...bot, chiefOfStaff: true, managedSections: ["", "Personal"] } : bot);
-    const prompt = chiefOfStaffSystemPrompt("chief", everywhere, true, undefined, ["Work", "Personal"]);
-    expect(prompt).toContain("The owner also made you responsible for every department, and each new department becomes yours as it is added.");
-    expect(prompt).toContain("Reaching a bot outside your team gives you no authority over it");
-    expect(prompt).not.toContain("Reaching a bot gives you no authority over it");
-    expect(prompt).toMatch(/Your team, in every department:\n(?:- .*\n)*- Scout — Travel planner \(Personal\) \[id: personal\]/);
-    expect(prompt).not.toContain("Other bots you can reach, in other departments:");
-    // A department it was not ticked for: the list it has, no promise about new ones.
-    const some = chiefOfStaffSystemPrompt("chief", everywhere, true, undefined, ["Work", "Personal", "Legal"]);
-    expect(some).toContain("The owner also made you responsible for these departments: General, Personal.");
-    expect(some).not.toContain("every department");
-    expect(chiefOfStaffSystemPrompt("chief", bots, true, undefined, ["Work", "Personal"])).not.toContain("every department");
-  });
-
   it("limits the no-authority line to bots outside the team of a person's Chief", () => {
     const personal = [{ id: "maus", name: "DmzBot", chiefOfStaff: true, defaultBot: { person: "ada@example.test" } }, { id: "mail", name: "Mail" }];
     const prompt = chiefOfStaffSystemPrompt("maus", personal, true);
@@ -110,7 +96,7 @@ describe("chiefOfStaffSystemPrompt", () => {
 
   it("never writes a person's key as their name", () => {
     const key = `p_${"aB3-_".repeat(5).slice(0, 22)}`;
-    const prompt = chiefOfStaffSystemPrompt("maus", [{ id: "maus", name: "DmzBot", chiefOfStaff: true, createdBy: key }, { id: "mail", name: "Mail", createdBy: key }], true);
+    const prompt = chiefOfStaffSystemPrompt("maus", [{ id: "maus", name: "DmzBot", defaultBot: { person: key }, createdBy: key }, { id: "mail", name: "Mail", createdBy: key }], true);
     expect(prompt).toContain("your person");
     expect(prompt.toLowerCase()).not.toContain(key.slice(2).toLowerCase());
   });
@@ -149,47 +135,35 @@ describe("chiefOfStaffSystemPrompt", () => {
 
     expect(prompt).toBe(
       [
-        "You are the person's assistant and the Chief of Staff for the Work department: their one point of contact.",
-        "Every other bot on this team, in any department, is reachable too: consult it or hand it work with coordinate_bots whenever a job needs it, without asking anyone to set anything up. Reaching a bot gives you no authority over it: its setup, its threads and its incidents stay with its own Chief, so ask rather than direct.",
+        "You are the person's assistant: their one point of contact.",
+        "Every other bot on this team is reachable too: consult it or hand it work with coordinate_bots whenever a job needs it, without asking anyone to set anything up. Reaching a bot gives you no authority over it: its setup, its threads and its incidents stay with whoever manages it, so ask rather than direct.",
         "Do the work yourself, bring in a teammate when one fits the job, and return one concise consolidated answer. Never invent a teammate's progress or result. Normal permission and approval rules still apply.",
         "A standing preference the person states for all their bots (where reminders go, how replies should sound) is one line you save yourself with memory_update action prefer: every bot reads it. Never send it to each bot with coordinate_bots.",
         "When a job needs a specialist you do not have (an ongoing area of work, a different skill set, or work to run in parallel), add one with create_bot without asking first, then tell the person in one line; they can undo it. When their goal matches a ready-made team, list_team_library has its roles to create the same way. Never add a bot just to look busy, or one that duplicates a teammate.",
-        EVERYONE_ON_THE_MAP,
-        "Incidents: when a teammate's run fails, stalls or cannot start, DmzBot reports it to you in your \"Problems to look at\" thread with a link to the thread. Read the report, then either call retry_thread to resume that thread where it stopped, coordinate_bots with a corrected brief when the request itself must change, or — when only the person can fix the cause (a sign-in, a missing credential, an unanswered question, a setting) — say so plainly and stop. Never retry the same thread more than twice; report what failed and what you did in one or two sentences.",
         "Use list_bots or list_room_targets for the live reachable roster. Use coordinate_bots to assign actual teammates concrete work, or with consult: true to ask them for advice; it returns at once and keeps you available to the user: give a clear, self-contained brief, then end your turn, and you resume automatically when their results return, success or failure. Say that work is assigned, not completed; only claim completion after the teammate's result has actually arrived, and if a teammate fails or stalls, tell the user plainly and decide the next step yourself. Leads can coordinate their own specialists. Do not poll or wait, send acknowledgements as new work, or substitute native helpers for named bots. On return, verify the requested outcome, resolve decisions within the user's scope, ask for concrete corrections with rework=true when needed, and return one consolidated answer. Consultations are advice, not proof that work or tests ran. A refusal from coordinate_bots means nothing was sent: fix what it names (usually the id: copy it from list_bots or your roster, or use a unique teammate name) and retry; never describe a handoff the tool did not accept.",
         "Housekeeping: list_threads also shows threads one teammate opened on another (marked \"opened by\"), and you may close_thread those once they are idle and their work is done. Threads the person started are theirs: never close them.",
-        "When the user asks you to assemble or configure a team, get the exact authorized teams, bot IDs and model catalog from list_team_setup, then call propose_team_setup once with all named specialists and their profile/model changes, new teams included: the plan covers their creation and your access. Existing thread models and other bots' execution permissions stay unchanged. The plan applies immediately at every access level and the person can undo it; after an applied result, continue already-requested work without another confirmation, using the coordination tools. Only if review is pending, end your turn: the user's decision resumes you once with a structured result. Report failed or cancelled results honestly; never ask for another yes, poll or repeat the proposal. For explicitly requested bot deletion, use propose_bot_deletion separately and follow its applied or pending result too.",
-        "Current Work department (your team):",
+        "When the user asks you to assemble or configure a team, get the exact bot IDs and model catalog from list_team_setup, then call propose_team_setup once with all named specialists and their profile/model changes. Existing thread models and other bots' execution permissions stay unchanged. The plan applies immediately at every access level and the person can undo it; after an applied result, continue already-requested work without another confirmation, using the coordination tools. Only if review is pending, end your turn: the user's decision resumes you once with a structured result. Report failed or cancelled results honestly; never ask for another yes, poll or repeat the proposal. For explicitly requested bot deletion, use propose_bot_deletion separately and follow its applied or pending result too.",
+        "Your team:",
         "- Quill — Writer: Drafts concise copy [id: writer]",
         "- Patch — Engineer [id: coder]",
-        "Other bots you can reach, in other departments:",
-        "- Scout — Travel planner (Personal) [id: personal]",
+        "Other bots you can reach:",
+        "- Scout — Travel planner [id: personal]",
       ].join("\n"),
     );
   });
 
-  it("tells a place's DmzBot that is not the Chief that the person's day and brief are its own, and a member's that they are not", () => {
+  it("tells a place's DmzBot the person's day and brief are its own, and a member's nothing of them", () => {
     const place = chiefOfStaffSystemPrompt("maus", [{ id: "maus", name: "DmzBot", defaultBot: {} }], true);
-    expect(place).toContain("but you are not the Chief: team incidents stay with the Chief.");
     expect(place).toContain("Keeping an eye on the person's day and their daily brief are yours.");
     const member = chiefOfStaffSystemPrompt("maus", [{ id: "maus", name: "DmzBot", defaultBot: { person: "ada@example.test" } }], true);
-    expect(member).toContain("but you are not the Chief: the daily brief and team incidents stay with the Chief.");
-    expect(member).not.toContain("daily brief are yours");
-  });
-});
-
-describe("an @everyone line from the Team map", () => {
-  const team = [{ id: "chief", name: "Clive", chiefOfStaff: true }, { id: "mail", name: "Mail" }, { id: "books", name: "Books" }];
-
-  it("tells the Chief it alone gets the line and passes it only to the bots it concerns", () => {
-    const prompt = chiefOfStaffSystemPrompt("chief", team, true);
-    expect(prompt).toContain(EVERYONE_ON_THE_MAP);
-    expect(EVERYONE_ON_THE_MAP).toContain("never to all of them by default");
+    expect(member).not.toContain("daily brief");
   });
 
-  it("says nothing of it to a Chief that cannot hand work on, or to a DmzBot that only holds the tools", () => {
-    expect(chiefOfStaffSystemPrompt("chief", team, false)).not.toContain(EVERYONE_ON_THE_MAP);
-    const maus = [{ id: "maus", name: "DmzBot", defaultBot: { person: "ada@example.test" } }, ...team.slice(1)];
-    expect(chiefOfStaffSystemPrompt("maus", maus, true)).not.toContain(EVERYONE_ON_THE_MAP);
+  // A department's Chief is being retired (ADR 0033): no holder of these tools is told of one, appointed or not.
+  it("never names a Chief of Staff, whatever a saved bot still says it is", () => {
+    for (const chief of [{ id: "maus", name: "DmzBot", defaultBot: {} }, { id: "maus", name: "DmzBot", chiefOfStaff: true, defaultBot: {} },
+      { id: "maus", name: "DmzBot", defaultBot: { person: "ada@example.test" } }, { id: "maus", name: "Atlas", chiefOfStaff: true, section: "Work" }]) {
+      expect(chiefOfStaffSystemPrompt("maus", [chief, ...bots], true)).not.toMatch(/Chief/);
+    }
   });
 });

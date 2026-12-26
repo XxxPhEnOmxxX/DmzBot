@@ -50,7 +50,7 @@ describe("the team's people in the sidebar", () => {
 
   it("counts the asks waiting on you on your inbox row, and shows no count when none wait", () => {
     setTeamPeople(asBen);
-    const inbox = (openAsks?: number) => bot({ id: "mc", name: "Ben's Chief", chiefOfStaff: true, reportsTo: BEN.email,
+    const inbox = (openAsks?: number) => bot({ id: "mc", name: "DmzBot", defaultBot: { person: BEN.email },
       tasks: [{ threadId: "inbox", title: "Inbox", createdAt: 1, inbox: true, ...(openAsks ? { openAsks } : {}) }] });
     const waiting = render(createElement(SidebarPeople, { compact: false }), { bots: [inbox(2)] });
     expect(waiting).toMatch(/aria-label="Your inbox: waiting on you, 2"[^>]*data-person="ben@acme.test"/);
@@ -67,13 +67,11 @@ describe("the team's people in the sidebar", () => {
     expect(needsYouVersion(tasks(2), [], [])).toBe(needsYouVersion(tasks(2), [], []));
   });
 
-  it("finds the person's inbox with their own Chief, else their own DmzBot", () => {
+  it("finds the person's inbox in their own DmzBot, never in another of their bots", () => {
     const dmzbot = bot({ id: "mm", name: "DmzBot", defaultBot: { person: BEN.email } });
-    const chief = bot({ id: "mc", name: "Ben's Chief", chiefOfStaff: true, reportsTo: BEN.email });
-    const cleos = bot({ id: "pc", chiefOfStaff: true, reportsTo: CLEO.email });
-    expect(inboxBotOf([dmzbot, cleos, chief], BEN.email)?.id).toBe("mc");
-    expect(inboxBotOf([dmzbot, cleos], BEN.email)?.id).toBe("mm");
-    expect(inboxBotOf([cleos], BEN.email)).toBeUndefined();
+    const marked = bot({ id: "mc", name: "Ben's Chief", reportsTo: BEN.email });
+    expect(inboxBotOf([marked, dmzbot], BEN.email)?.id).toBe("mm");
+    expect(inboxBotOf([marked], BEN.email)).toBeUndefined();
   });
 });
 

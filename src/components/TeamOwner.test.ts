@@ -6,7 +6,7 @@ import { initialState, StoreContext, type AppState, type Bot } from "@/state/sto
 import { setInboxSupport } from "@/state/inbox";
 import { setTeamPeople, type TeamPeople } from "@/state/team-people";
 
-import { BotListItem, botRowProps, TeamMenuItems } from "./Sidebar";
+import { BotListItem, botRowProps } from "./Sidebar";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { MentionMenu, teammateChoices } from "./MentionMenu";
 import { AskingLine, NeedsYouButton, NeedsYouTitle, PersonFace } from "./TeamOwner";
@@ -49,12 +49,6 @@ describe("who looks after a team bot, in the sidebar", () => {
     const header = renderToStaticMarkup(createElement(SidebarSectionHeader, { name: "Product A", collapsed: false, reorderable: false, dragging: false, line: true }));
     expect(header).not.toContain("data-department-lead");
     expect(header).not.toContain("→");
-  });
-
-  it("a department's menu sets no owner for all its bots and opens no map of who owns what", () => {
-    const items = renderToStaticMarkup(createElement(TeamMenuItems, { onAddBots: vi.fn(), onRename: vi.fn(), onShare: vi.fn(), onDelete: vi.fn(), onSetForAll: vi.fn() }));
-    expect(items).not.toMatch(/looks? after|owner/i);
-    expect(items).toContain("Rename department");
   });
 });
 

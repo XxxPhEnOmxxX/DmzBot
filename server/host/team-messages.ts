@@ -59,7 +59,7 @@ export interface TeamMessagesDeps {
   starters: { get(threadId: string): string | undefined; set(threadId: string, person: string): void };
   /** What one person may see, as their own session would. */
   sees(person: { email: string; role: TeamRole; key: string }): { bot(botId: string): boolean; thread(threadId: string): boolean; level?(botId: string): BotAccessLevel };
-  /** People assigned to each named department, so @Department mentions reach that department's people too. */
+  /** The people of each group by its name, so an @Group mention reaches them too. */
   departmentMembers?: () => Record<string, ReadonlyArray<{ email?: string }>>;
   notify(notification: Notification): void;
   /** The inbox of a place that is no team's. */

@@ -67,6 +67,11 @@ const APPS: Record<string, LocaleKey> = { googlecalendar: "agentLinks.app.google
 export function linkFactsLine(link: LinkView): string {
   const parts = [t("agentLinks.can", { list: link.can.map((ability) => t(`agentLinks.can.${ability}` as const)).join(", ") })];
   if (link.reads.length) parts.push(t("agentLinks.reads", { list: link.reads.map((app) => (APPS[app] ? t(APPS[app]) : app)).join(", ") }));
+  if (link.writes) {
+    parts.push(t("agentLinks.writes", { list: link.writes.actions.map((action) => t(`agentLinks.writes.${action}` as const)).join(", ") }));
+    if (link.writes.recipients.length) parts.push(t("agentLinks.writesTo", { list: link.writes.recipients.join(", ") }));
+    parts.push(t("agentLinks.writesChange"));
+  }
   parts.push(link.rounds === 1 ? t("agentLinks.rounds.one") : t("agentLinks.rounds.other", { count: link.rounds }));
   if (link.expiresAt !== null) parts.push(t("agentLinks.until", { date: new Date(link.expiresAt).toLocaleDateString(intlLocale(), { month: "short", day: "numeric" }) }));
   if (link.lastUsedAt !== undefined) parts.push(t("agentLinks.lastUsed", { when: relativeTime(link.lastUsedAt) }));
@@ -74,6 +79,11 @@ export function linkFactsLine(link: LinkView): string {
     const when = relativeTime(link.refusals.lastAt);
     parts.push(link.refusals.count === 1 ? t("agentLinks.refused.one", { when }) : t("agentLinks.refused.other", { count: link.refusals.count, when }));
     if (link.refusals.tool) parts.push(t("agentLinks.refusedTool", { tool: link.refusals.tool }));
+  }
+  if (link.running) {
+    const at = new Date(link.running.since), time = { hour: "numeric", minute: "2-digit" } as const;
+    const since = at.toDateString() === new Date().toDateString() ? at.toLocaleTimeString(intlLocale(), time) : at.toLocaleString(intlLocale(), { month: "short", day: "numeric", ...time });
+    parts.push(link.running.count === 1 ? t("agentLinks.running.one", { when: since }) : t("agentLinks.running.other", { count: link.running.count, when: since }));
   }
   return parts.join(" · ");
 }

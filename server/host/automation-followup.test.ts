@@ -27,6 +27,11 @@ describe("followUpOf", () => {
     });
   });
 
+  it("names the agent a refused request was for", () => {
+    const asked = line("mandate-refused", 3_000, { cls: undefined, tool: "coordinate_bots", source: "Stock" });
+    expect(followUpOf("r1", MARCOS, { ...records, events: [asked] })!.refused[0]).toMatchObject({ tool: "coordinate_bots", to: "Stock" });
+  });
+
   it("names a wait by id only to its responsible, in a turn that may answer it", () => {
     expect(followUpOf("r1", MARCOS, records)!.waiting[0]).not.toHaveProperty("id");
     expect(followUpOf("r1", MARCOS, { ...records, answerable: true })!.waiting[0]).toMatchObject({ id: "p1" });

@@ -9,13 +9,16 @@ import { linkStatus } from "../agent-links/policy.ts";
 import { appendDecision } from "../decision-log.ts";
 import { layerId, memberAudience } from "../audience.ts";
 import type { MandateHost } from "./mandate.ts";
-import { loadMemory, workspaceDir } from "../workspace.ts";
+import { linkMemory } from "../agent-links/memory.ts";
+import { workspaceDir } from "../workspace.ts";
 import { serverLine } from "../server-lines.ts";
 import { noticeTool } from "../chat-notices.ts";
+import { sendsWithoutAsking } from "../outbound-hold.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
 import type { BotRecord, Store } from "../store.ts";
+import type { SendTurnInput } from "../contracts.ts";
 import { linkFacts, type LinkFactsDeps } from "./agent-link-facts.ts";
 import { createLinkTurnFolders } from "./agent-link-folder.ts";
 
@@ -29,7 +32,7 @@ export interface LinkTurnsHostDeps {
   language(threadId: string): Parameters<typeof serverLine>[0];
   release(threadId: string): void;
   log: LinkTurnsDeps["log"];
-  mandates: Pick<MandateHost, "registerLinkSource">;
+  mandates: Pick<MandateHost, "registerLinkSource" | "originClasses">;
   /** A notice in the person's Inbox. */
   deliver(personKey: string, news: { title: string; text: string; botId: string }): void;
   markOutside?: LinkTurnsDeps["markOutside"];
@@ -46,7 +49,17 @@ export interface LinkTurnsHost extends LinkTurns {
   closeFolder(threadId: string): void;
   /** Copies what the link releases of the person's files into the turn's folder; before the engine starts. */
   fillFolder(threadId: string): Promise<void>;
+  /** What an attended turn mounts to send files back: the write in its folder and, of DmzBot's tools, attach_file.
+   * Only Claude Code holds a write to one folder; another engine answers in text. */
+  turnMounts(threadId: string, engine: string, integrations: Integrations, agents: () => Agents): { integrations: Integrations; writeFolder?: string };
+  /** What goes in the turn's text: the released files and where they are, and where it may write one; "" without them. */
+  folderPrompt(threadId: string, engine: string): string;
 }
+
+type Integrations = NonNullable<SendTurnInput["integrations"]>;
+type Agents = NonNullable<Integrations["agents"]>;
+
+const ATTACH_ROUTE = "/api/internal/attach-file";
 
 export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
   const folders = createLinkTurnFolders(deps.dataDir);
@@ -81,15 +94,23 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
       deps.deliver(person, { botId, title: serverLine(language, "server.links.news.title"), text: serverLine(language, "server.links.news.refusedUse", { name, bot: deps.store.bot(botId)?.name ?? "", what }) });
     },
     markOutside: deps.markOutside,
-    sayWrote: (threadId, { from, cls, to, subject }) => {
-      deps.store.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool(cls === "send-pay" ? "chat.notice.linkSent" : "chat.notice.linkDrafted", { from, to: to || "—", why: subject || "—" }, { ok: true }) });
+    sayRefused: (threadId, what) => {
+      deps.store.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkRefused", { what: what.slice(0, 120) }, { ok: false }) });
     },
+    sayWrote: (threadId, { from, cls, app, to, guests, subject }) => {
+      const why = subject || "—", tool = cls === "delete" ? noticeTool(app === "gmail" ? "chat.notice.linkTrashedEmail" : "chat.notice.linkDeletedEvent", { from, why }, { ok: true })
+        : app === "googlecalendar" ? noticeTool("chat.notice.linkEventMade", { from, why, count: guests }, { ok: true })
+        : noticeTool(cls === "send-pay" ? "chat.notice.linkSent" : "chat.notice.linkDrafted", { from, to: to || "—", why }, { ok: true });
+      deps.store.appendMessage(threadId, { role: "bot", kind: "activity", tool });
+    },
+    asksBeforeSending: (botId) => !sendsWithoutAsking(deps.store.bot(botId)?.outbound, true, false),
     audit: (entry) => deps.links.transaction(() => deps.links.audit(entry, Date.now())),
     markDelivered: (threadId, requestId) => {
       const line = deps.store.messagesFor(threadId).find((one) => one.roomRequest?.id === requestId && one.roomRequest.phase === "request");
       if (line) deps.store.patchMessage(threadId, line.id, { deliveredBack: true });
     },
-    memoryOf: (botId, person) => loadMemory(layerId(botId, memberAudience(person)))?.text ?? null,
+    originClasses: (threadId, generation) => deps.mandates.originClasses(threadId, generation),
+    memoryOf: (botId, person) => linkMemory(layerId(botId, memberAudience(person))),
   });
   deps.mandates.registerLinkSource(turns.mandateSource);
   /** Where a file of this agent may have been pointed from; an attached one is allowed by its own path alone. */
@@ -111,16 +132,29 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
     }
     if (names.length) copied.set(threadId, names);
   }
-  const ownerMemory = turns.ownerMemory;
   const note = (threadId: string): string => {
     const folder = folders.of(threadId), names = copied.get(threadId);
     return folder && names ? `\n\nFiles your person released for this request, copied to ${folder}: ${names.join(", ")}.` : "";
   };
+  const sends = (threadId: string, engine: string) => (engine === "claudeAgent" && turns.inForce(threadId) ? folders.of(threadId) : null);
+  const { opensRoute } = turns;
   return Object.assign(turns, {
+    opensRoute: (threadId: string, method: string, path: string) => opensRoute(threadId, method, path)
+      || (method === "POST" && path === ATTACH_ROUTE && folders.of(threadId) !== null && turns.inForce(threadId)),
+    turnMounts: (threadId: string, engine: string, integrations: Integrations, agents: () => Agents) => {
+      const writeFolder = sends(threadId, engine);
+      if (!writeFolder) return { integrations };
+      const mounted = agents();
+      return { integrations: { ...integrations, agents: { ...mounted, env: { ...mounted.env, DMZ_ONLY_TOOLS: "attach_file" } } }, writeFolder };
+    },
+    folderPrompt: (threadId: string, engine: string) => {
+      const folder = sends(threadId, engine);
+      // Both name the turn's folder, which changes every turn: they go in the turn's own text, never the system prompt.
+      return note(threadId) + (folder ? `\n\nTo send a file back with your answer, write it inside ${folder} (the only place you can write) and call attach_file with its path. A file anywhere else is not sent.` : "");
+    },
     openFolder: (threadId: string, workspace: string | undefined) => (workspace && turns.confines(threadId) ? folders.open(threadId, workspace) : null),
     folder: folders.of,
     closeFolder: folders.close,
     fillFolder,
-    ownerMemory: (botId: string, threadId: string, enabled?: boolean) => ownerMemory(botId, threadId, enabled) + note(threadId),
   });
 }

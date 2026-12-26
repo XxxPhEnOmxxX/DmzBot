@@ -31,7 +31,7 @@ import { WATCH_EVERY_MINUTES, WATCH_INSTRUCTIONS, WATCH_NAME } from "./default-w
 import { createHelperSuggestion } from "./helper-suggestion.ts";
 import { createInboxTriage } from "./inbox-triage.ts";
 import { createPersonBriefs, type PeopleForBriefs } from "./person-briefs.ts";
-import { mainChief, proactiveOwner } from "./proactive-owner.ts";
+import { proactiveOwner } from "./proactive-owner.ts";
 import { createRoutineChecks, type AccountsHere, type CheckSource } from "./routine-checks.ts";
 import type { ValueKind } from "./value-ledger.ts";
 
@@ -40,7 +40,6 @@ export const WATCH_FILE = "watch.json";
 /** The engines whose every tool use outside a run's allowlist reaches DmzBot's answerer and is refused there. */
 const FENCED_ENGINES = new Set(["claudeAgent"]);
 const READ_SLUG: Record<ReadApp, string> = { gmail: "GMAIL_FETCH_EMAILS", outlook: OUTLOOK_LIST_TOOL, googlecalendar: "GOOGLECALENDAR_EVENTS_LIST" };
-const ACTIVE = new Set(["queued", "running", "waiting"]);
 const MAX_HANDED = 50;
 const watchSchema = z.object({
   version: z.literal(1),
@@ -298,23 +297,13 @@ export function createProactive(deps: ProactiveDeps) {
     }
   };
 
-  /** The watch the main Chief holds becomes the proactive bot's, once: the same routine, so its switch, the instructions
-   * the person edited, its checks' cursors and seen ids and its daily cap stay as they are. Never while one of its runs
-   * is queued or working. A briefing routine newly on the bot, handed over or arrived with it, is the one: every other is
-   * paused, never deleted, and the brief moves to the bot's chat. A restart between the steps finishes them. */
+  /** A briefing routine newly on the proactive bot (arrived with it) is the one: every other is paused, never deleted,
+   * and the brief moves to the bot's chat. A restart between the steps finishes them. */
   function handOver(manager: RoutineManager, bot: BotRecord): void {
     const kept = watchRecord();
     const handed = { ...kept.handed };
-    const watches = manager.listRoutines().filter(isWatch);
-    const chief = mainChief(store);
-    const before = chief && chief.id !== bot.id ? watches.filter((routine) => routine.botId === chief.id && handed[routine.id] !== bot.id) : [];
-    const runs = before.length ? manager.listRuns() : [];
-    if (before.some((routine) => runs.some((run) => run.routineId === routine.id && ACTIVE.has(run.status)))) return;
-    const placed = watches.filter((routine) => routine.botId === bot.id && handed[routine.id] !== bot.id).sort((a, b) => a.updatedAt - b.updatedAt);
-    for (const routine of before) {
-      const moved = manager.update(routine.id, { botId: bot.id });
-      if (moved) placed.push(moved);
-    }
+    const placed = manager.listRoutines().filter(isWatch).filter((routine) => routine.botId === bot.id && handed[routine.id] !== bot.id)
+      .sort((a, b) => a.updatedAt - b.updatedAt);
     const watch = placed.at(-1);
     if (!watch) return;
     for (const other of manager.listRoutines()) if (isWatch(other) && other.id !== watch.id && other.enabled) manager.update(other.id, { enabled: false });

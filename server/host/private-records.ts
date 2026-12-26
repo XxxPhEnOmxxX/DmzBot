@@ -42,12 +42,12 @@ export function createPrivateRecords(deps: PrivateRecordsDeps) {
         const routine = row.trigger.kind === "routine" && row.trigger.routineId ? deps.routine(row.trigger.routineId) : undefined;
         const hiddenRoutine = row.trigger.kind === "routine" && (hiddenThread || hiddenBot || Boolean(routine && !routineVisible(routine, visible)));
         if (!hiddenThread && !hiddenBot && !hiddenRoutine) return row;
-        const { turnId: _turnId, parent: _parent, section, ...kept } = row;
+        const { turnId: _turnId, parent: _parent, unit, unitName, ...kept } = row;
         const person = row.trigger.email ? { email: row.trigger.email } : {};
         return {
           ...kept,
           threadId: "",
-          ...(hiddenBot ? PRIVATE_BOT : section === undefined ? {} : { section }),
+          ...(hiddenBot ? PRIVATE_BOT : unit === undefined ? {} : { unit, unitName }),
           trigger: hiddenRoutine ? { kind: "routine", ...PRIVATE_ROUTINE, ...person }
             : row.trigger.kind === "bot" || row.trigger.kind === "helper" ? { kind: row.trigger.kind, ...person } : row.trigger,
         };

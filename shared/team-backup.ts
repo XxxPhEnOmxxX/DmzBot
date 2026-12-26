@@ -11,7 +11,7 @@ import { isCapabilityProfileId } from "./capability-profiles.ts";
 import { parseToolScope, type ToolScope } from "./tool-scope.ts";
 
 export const MAX_TEAM_BACKUP_BYTES = 50 * 1024 * 1024;
-export const TEAM_BACKUP_CONTENTS = "Bot profiles, instructions, sections, rooms, playbooks, routines, webhooks, app events, each bot's memory (MEMORY.md, topic notes and daily logs) and conversation text (all tasks and branches). Who manages the company's structure also takes its groups: tree, coordinators, context and new-bot defaults, never their people.";
+export const TEAM_BACKUP_CONTENTS = "Bot profiles, instructions, rooms, playbooks, routines, webhooks, app events, each bot's memory (MEMORY.md, topic notes and daily logs) and conversation text (all tasks and branches). Who manages the company's structure also takes its groups: tree, coordinators, context and new-bot defaults, never their people.";
 export const TEAM_BACKUP_GROUPS_LEFT_OUT = "Groups are not included: only someone who manages the company's structure backs them up.";
 export const TEAM_BACKUP_GROUPS_NOT_RESTORED = "The groups in this file were not restored: only someone who manages the company's structure restores them. Its bots arrived without a group.";
 export const TEAM_BACKUP_WAYS_IN = "Webhooks come back with a new address and secret, and app events need their account connected again. Both arrive off.";
@@ -67,6 +67,7 @@ const task = z.object({
 const owner = {
   key,
   name,
+  /** Older files carry it: read, and ignored. */
   section: z.string().max(200).optional(),
   activeTask: key,
   tasks: z.array(task).min(1).max(10_000),
@@ -159,7 +160,8 @@ const backupSchema = z.object({
     mascotFaceColor: mascotFaceColorSchema.optional(),
     mascotBodyColor: mascotBodyColorSchema.optional(),
     mascotMaterial: mascotMaterialSchema.optional(),
-    chiefOfStaff: z.boolean(),
+    // Written by older servers; accepted and never applied.
+    chiefOfStaff: z.boolean().optional(),
     hidden: z.boolean(),
     playbooks: z.array(playbook).max(200),
     connectorTools: connectorTools.optional(),
@@ -242,14 +244,6 @@ export function parseTeamBackup(input: unknown): TeamBackup {
     }
   }
   if (backup.bots.some((bot) => bot.unitKey !== undefined && !units.has(bot.unitKey))) throw new Error("Invalid backup: unknown bot group");
-  const chiefs = new Set<string>();
-  for (const bot of backup.bots) {
-    if (!bot.chiefOfStaff) continue;
-    // Persisted section identity is its exact trimmed display label.
-    const section = bot.section?.trim() ?? "";
-    if (chiefs.has(section) || bot.hidden) throw new Error("Invalid backup: a section must have at most one visible Chief of Staff");
-    chiefs.add(section);
-  }
   for (const group of backup.groups) {
     if (group.memberIds.some((id) => !bots.has(id))) throw new Error("Invalid backup: unknown room member");
     unique(group.memberIds, "room member");

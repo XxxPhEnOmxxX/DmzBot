@@ -211,7 +211,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     const created = r.name ?? botName;
     const noComputer = r.noCloudComputerYet === true ? noCloudComputerNote(String(created)) : "";
     return {
-      text: `Created @${created} in ${r.section ?? "General"} [id: ${r.id}].${r.modelSelection ? ` Model: ${JSON.stringify(r.modelSelection)}.` : ""} Assign work with coordinate_bots.${noComputer}`,
+      text: `Created @${created} [id: ${r.id}].${r.modelSelection ? ` Model: ${JSON.stringify(r.modelSelection)}.` : ""} Assign work with coordinate_bots.${noComputer}`,
     };
   }
   if (name === "vm_exec") {
@@ -350,13 +350,12 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
       const state = typeof b.statusText === "string"
         ? (b.status === "available" ? "" : b.statusText)
         : (b.busy ? "busy" : "");
-      const team = typeof b.section === "string" ? `, department: ${peerName(b.section) || "General"}` : "";
       // A group's name is text a person wrote: quoted, on one line, so it cannot pose as another field or bot.
       const group = typeof b.group === "string" ? `, group: ${JSON.stringify(peerName(b.group))}${b.coordinator ? ", coordinator" : ""}` : "";
-      return `- ${b.name}${role}${about} [id: ${b.id}, model: ${b.model}${team}${group}${state ? `, ${state}` : ""}${b.byLink ? ", by link" : ""}]`;
+      return `- ${b.name}${role}${about} [id: ${b.id}, model: ${b.model}${group}${state ? `, ${state}` : ""}${b.byLink ? ", by link" : ""}]`;
     });
     return {
-      text: `Bots you can reach (every department; you can contact any of them):\n${lines.join("\n")}\n\nUse coordinate_bots for concrete work or, with consult: true, for advice, then end your turn. Busy teammates queue and results resume you automatically.${elsewhere}`,
+      text: `Bots you can reach (you can contact any of them):\n${lines.join("\n")}\n\nUse coordinate_bots for concrete work or, with consult: true, for advice, then end your turn. Busy teammates queue and results resume you automatically.${elsewhere}`,
     };
   }
   if (name === "list_rooms") {
@@ -501,7 +500,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
   }
   if (name === "create_bot") return createBot(args);
   if (member === "create_room") {
-    if (args.section !== undefined) return { text: "A room you create stays in your own department; ask the user to move it.", isError: true };
+    if (args.section !== undefined) return { text: "manage_room takes no section.", isError: true };
     const roomName = String(args.name ?? "").trim();
     const memberIds = Array.isArray(args.member_bot_ids)
       ? args.member_bot_ids.map((id) => String(id).trim()).filter(Boolean)
@@ -525,11 +524,11 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     });
     if (r.error) return { text: `Couldn't create room: ${r.error}`, isError: true };
     return {
-      text: `Created room “${r.name ?? roomName}” in section “${r.section ?? "General"}” [id: ${r.id}] with ${r.memberCount ?? memberIds.length} members.`,
+      text: `Created room “${r.name ?? roomName}” [id: ${r.id}] with ${r.memberCount ?? memberIds.length} members.`,
     };
   }
   if (member === "manage_room") {
-    if (args.section !== undefined || args.action === "set_section") return { text: "Moving rooms between sections is user-only.", isError: true };
+    if (args.section !== undefined || args.action === "set_section") return { text: "manage_room takes no section.", isError: true };
     const roomId = String(args.room_id ?? "").trim();
     const action = String(args.action ?? "").trim();
     if (!roomId || !action) {

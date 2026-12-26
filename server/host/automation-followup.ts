@@ -20,7 +20,7 @@ export interface FollowUpSummary {
   /** Only with ids in `waiting`. */
   howToAnswer?: string;
   waiting: Array<{ id?: string; what: string; tool: string; reason: string; since: string; until: string; yours: boolean; target?: string }>;
-  refused: Array<{ what?: string; tool?: string; reason?: string; at: string; times: number }>;
+  refused: Array<{ what?: string; tool?: string; to?: string; reason?: string; at: string; times: number }>;
   results?: Array<{ at: string; status: string; answer?: string }>;
 }
 
@@ -53,7 +53,7 @@ export function followUpOf(id: string, person: string, records: { events: readon
   }));
   const refused = records.events.filter((one) => one.subject.id === id && refusal(one))
     .sort((a, b) => b.at - a.at).slice(0, LINES).map((one) => ({
-      ...(one.cls ? { what: one.cls as string } : {}), ...(toolName(one.tool) ? { tool: one.tool } : {}), ...(one.reason ? { reason: one.reason } : {}), at: iso(one.at), times: one.count,
+      ...(one.cls ? { what: one.cls as string } : {}), ...(toolName(one.tool) ? { tool: one.tool } : {}), ...(one.tool === "coordinate_bots" && one.source ? { to: one.source } : {}), ...(one.reason ? { reason: one.reason } : {}), at: iso(one.at), times: one.count,
     }));
   const results = ownResults(id, person, records.runs ?? [], records.seen ?? (() => true), TOOL_RESULTS, TOOL_ANSWER_CHARS)
     .map(({ at, status, answer }) => ({ at: iso(at), status, ...(answer ? { answer } : {}) }));

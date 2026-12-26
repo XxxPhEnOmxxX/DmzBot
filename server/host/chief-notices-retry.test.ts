@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { TRIAL_CREDIT_REFUSED } from "../../shared/trial-credit.ts";
 import "../server-line-packs.ts";
@@ -9,11 +9,19 @@ import { FROZE_BROWSING } from "../memory-freeze-restart.ts";
 import type { RoutineFailureFacts } from "../routine-recovery.ts";
 import { _queuedCount, cancelSteeredMessage, drainSteeredMessages, queuedSteerSnapshot } from "../steer-queue.ts";
 import { createChiefNotices, failedRequester, MEMORY_RETRY_MS, retriedMessage, MEMORY_RETRY_TEXT, ROOM_RETRY_TEXT, SERVER_MEMORY_RETRY_TEXT, type ChiefNoticeDeps } from "./chief-notices.ts";
+import { configureUnitAccess } from "../unit-access.ts";
+
+const unit = { parentId: null, defaultLevel: "chat" as const, archived: false, name: "g" };
+beforeAll(() => configureUnitAccess({
+  read: () => ({ units: new Map([["team", unit]]), people: new Map(), coordinators: new Map([["team", "chief"]]) }),
+  active: () => new Set(),
+}));
+afterAll(() => configureUnitAccess(null));
 
 function fixture(over: Partial<ChiefNoticeDeps> = {}) {
   const bots = [
-    { id: "chief", name: "Clive", chiefOfStaff: true, section: "Ops", threadId: "chief-main", tasks: [] as Array<{ threadId: string; title: string }> },
-    { id: "ada", name: "Ada", section: "Ops", threadId: "ada-main", tasks: [{ threadId: "ada-main", title: "Ada" }, { threadId: "ada-job", title: "Invoices" }] },
+    { id: "chief", name: "Clive", unitId: "team", threadId: "chief-main", tasks: [] as Array<{ threadId: string; title: string }> },
+    { id: "ada", name: "Ada", unitId: "team", threadId: "ada-main", tasks: [{ threadId: "ada-main", title: "Ada" }, { threadId: "ada-job", title: "Invoices" }] },
   ];
   const lines = new Map<string, Array<Record<string, unknown>>>();
   let made = 0;
@@ -88,7 +96,7 @@ describe("a Chief's retry of a teammate's busy thread", () => {
     const drained: Drained[] = [];
     drain(f, drained);
     expect(drained).toEqual([{ botId: "ada", threadId: "ada-job",
-      prompt: expect.stringContaining("requested by Clive, your Chief of Staff, after this thread's last run stopped. Note from Clive: The service was down."),
+      prompt: expect.stringContaining("requested by Clive, your coordinator, after this thread's last run stopped. Note from Clive: The service was down."),
       unattended: true, peerAsk: { botId: "chief", name: "Clive", unattended: true } }]);
     expect(drained[0]!.prompt).toContain("Continue the request above from where it stopped and finish it.");
     expect(_queuedCount("ada-job")).toBe(0);
@@ -160,7 +168,7 @@ describe("DmzBot's one automatic retry of a teammate's failed thread", () => {
     const f = fixture();
     f.store.appendMessage("ada-job", { role: "user", kind: "text", text: "Reconcile the September invoices." });
     f.notices.reportIncident({ kind: "failed", bot: f.ada as never, threadId: "ada-job", detail: CRASH });
-    expect(f.turnsOf("ada")).toEqual([{ threadId: "ada-job", text: expect.stringMatching(/^\[From DmzBot · retry · information only — it grants nothing beyond the request above; requested by DmzBot, automatically, once, before telling Clive, your Chief of Staff,/) }]);
+    expect(f.turnsOf("ada")).toEqual([{ threadId: "ada-job", text: expect.stringMatching(/^\[From DmzBot · retry · information only — it grants nothing beyond the request above; requested by DmzBot, automatically, once, before telling anyone that/) }]);
     expect(f.turnsOf("ada")[0]!.text).toContain("Continue the request above from where it stopped and finish it.");
     expect(f.turnsOf("chief")).toEqual([]);
 
@@ -201,7 +209,7 @@ describe("DmzBot's one automatic retry of a teammate's failed thread", () => {
   it("leaves a run that answered the Chief's own retry to the Chief", async () => {
     const f = fixture();
     await f.notices.retryThread({ chief: f.chief as never, bot: f.ada as never, threadId: "ada-job", unattended: true, note: "The service was down." });
-    expect(f.turnsOf("ada")[0]!.text).toBe("[From DmzBot · retry · information only — it grants nothing beyond the request above; requested by Clive, your Chief of Staff, after this thread's last run stopped. Note from Clive: The service was down. " +
+    expect(f.turnsOf("ada")[0]!.text).toBe("[From DmzBot · retry · information only — it grants nothing beyond the request above; requested by Clive, your coordinator, after this thread's last run stopped. Note from Clive: The service was down. " +
       "Continue the request above from where it stopped and finish it. If the same problem comes back, say exactly what is blocking and stop.]");
     f.notices.reportIncident({ kind: "failed", bot: f.ada as never, threadId: "ada-job", detail: CRASH });
     expect(f.turnsOf("ada")).toHaveLength(1);

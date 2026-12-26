@@ -98,14 +98,13 @@ describe("a routine's mailbox", () => {
     second.finish();
   }, 180_000);
 
-  it("is nobody's when someone else presses Run now, nor on a bot the place shares", async () => {
+  it("is not run by someone who only sees its summary, on a bot the place shares", async () => {
     const office = ((await ok(owner, "POST", "/api/bots", { name: "Office", visibility: "everyone" })) as { bot: Bot }).bot;
     expect((await server.answer("PUT", `/api/bots/${office.id}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
     await ok(ana, "PUT", `/api/team/my-connections/bots/${office.id}`, { allowed: true });
     const id = await make(ana, office.id, "Shared inbox");
-    const byBia = await runs(bia, id, false);
-    expect(byBia.email, "Bia's press reaches no mailbox").toBeUndefined();
-    byBia.finish();
+    // She sees only its summary, so she would have to take it over first (Q897).
+    expect((await server.answer("POST", `/api/routines/${id}/run`, bia, {}, {})).status).toBe(403);
     expect(existsSync(mailLog) ? readFileSync(mailLog, "utf8") : "").not.toContain(ADDRESS.bia + "\",\"read");
   }, 120_000);
 });

@@ -16,6 +16,8 @@ A mudança **não está entregue**: faltam os itens de "O que falta".
 | F4b | classificar ferramentas de MCP próprio (tela e `mcp_server`) | #470 |
 | F4c1 | porta do MCP próprio no runtime de API; classe salva na porta sem pessoa | #513 |
 | F4c2 | porta do MCP próprio nos motores de CLI: Claude Code, ACP e Muse, Pi, Codex; aviso de recurso e prompt | #526, #539, #542, #544, #546 |
+| F4c, fechamento | resultado de MCP próprio marcado no texto; no Codex, o servidor por endereço passa pela porta | #564 |
+| F3b, conserto das telas | o cartão diz em palavras o que o bot quer e, uma vez só, que a conversa leu conteúdo de fora | #576 |
 | Q907 | a conversa é marcada na porta, não ao montar o MCP próprio | #551 |
 | Q882, fatia A | a marca acompanha o texto entre conversas (relatório de rotina e busca de sessões) | #548 |
 | Q882, fatia B | automação acordada por roteiro que leu de fora nasce marcada | #552 |
@@ -78,15 +80,11 @@ Linhas conferidas contra a árvore desta branch.
 | Os três eventos, sem conteúdo nem segredo | `server/host/work-events.test.ts:29`; `server/host/work-events.test.ts:62`; `server/host/work-events.test.ts:73`; `server/work-events-outside-event.e2e.test.ts:7` |
 | Turno com pessoa não grava evento de trabalho; falha ao gravar não solta a ação | `server/host/work-events.test.ts:42`; `server/host/work-events.test.ts:55` |
 | Só o fundo da própria pessoa dispensa cartão (Q877, ADR 0030) | `server/themes/tool.test.ts:318`; `server/themes/tool.test.ts:328`; `server/themes/tool.test.ts:351`; `server/themes/tool.test.ts:362` |
-
-### Critérios sem teste, ou que o código não cumpre
-
-| Critério | Situação |
-| --- | --- |
-| Resultado de MCP próprio marcado no texto (spec 2) | Só no runtime de API. Em ACP, Muse, Pi e Antigravity passa pelo gate ou proxy e sai sem marca: correção aprovada, da exec-p1. Claude Code e Codex recebem o resultado direto do servidor: limite |
-| "Perguntar sempre" no MCP próprio (spec 7) | Só teste de unidade; o de ponta a ponta é da exec-p1 |
-| Nenhum argumento do modelo altera ou apaga a marca | Sem teste próprio na `main`; vale por construção (só o servidor chama `markRead`, `freshStart` e `forget`). Teste com a exec-p1 |
-| O prefixo da marca não estoura o orçamento de resultado | Sem teste próprio na `main`; com a exec-p1 |
+| Resultado de MCP próprio chega marcado fora do runtime de API: gate e proxy; Claude Code por hook `PostToolUse` | `server/mcp-door-gate.test.ts:80`; `server/hooks/mcp-door-hook.test.ts:98` |
+| O prefixo da marca não estoura o orçamento de resultado | `server/mcp-door-gate.test.ts:90` |
+| "Perguntar sempre" segura no MCP próprio, sem marca e em acesso total | `server/mcp-door.e2e.test.ts:96` |
+| Nada que o motor tem em mãos tira a marca | `server/mcp-door.e2e.test.ts:126` |
+| Codex: servidor por endereço leva a porta no proxy | `server/drivers/codex-door.test.ts:105` |
 
 ## Limites
 
@@ -94,6 +92,7 @@ Linhas conferidas contra a árvore desta branch.
 
 - **Marca de MCP próprio na porta (Q907):** instruções, nomes e descrições que o servidor declara não marcam a conversa. Só um motor sem porta que não nomeia a chamada marca ao montar.
 - **F4c2:** Codex provado com motor simulado, sem CLI real; Antigravity usa o núcleo ACP, sem teste próprio.
+- **Marca no texto do MCP próprio:** no Codex, o resultado de servidor de comando chamado direto pelo motor não passa marcado; no Claude Code, resultado com erro e leitura de recurso não são reescritos, e se o hook falhar o resultado passa sem marca; ferramenta com `outputSchema` tem só o texto marcado. A conversa segue marcada pela porta.
 - **Q882:** memória, memória de equipe, notas de conversa e o cartão `routine.run` de objetivo de sala não levam a marca. Roteiro que busca na rede por comando (`curl` no shell) não marca, nem comando ou job de Skill Burger.
 - **Recusa sem pessoa depende de o motor pedir permissão**; o Antigravity não pede. Nenhum motor real foi rodado.
 - **Computador e tela:** não marcam a conversa e não geram evento.
@@ -105,24 +104,26 @@ Linhas conferidas contra a árvore desta branch.
 - **Cartões segurados não sobrevivem a reinício:** a resposta os fecha sem executar.
 - **ADR 0030** é mais estreita que a resposta à Q877 (só o fundo); o usuário confirmou a opção estreita (Q883).
 
-## Capturas devidas
+## Capturas
 
-Ficam com a sessão que coordena, no ambiente funcional.
+Feitas em servidor isolado com motor falso, nos temas claro e escuro, em 1440 e 390 px, na pasta de orquestração `capturas-2026-12-13-13/` (fora do repositório).
 
-| Tela | Situação |
+| Tela | Arquivos (`-daylight`/`-midnight`, `-1440`/`-390`) |
 | --- | --- |
-| F4b, classe das ferramentas na edição do servidor | nenhuma, em nenhum tema ou largura (a página não carregou no navegador de teste; informado pela exec-c3) |
-| F3b, linha do cartão | nenhuma conhecida |
-| Mandato com "esperar" | nenhuma conhecida |
-| Aviso da F7b | nenhuma conhecida |
+| F4b, classe das ferramentas na edição do servidor | `f4b-classes-*.png` |
+| F3b, linha do cartão | `f3b-cartao-*.png` |
+| Mandato com "esperar" | `mandato-esperar-*.png` |
+| Aviso da F7b | `f7b-aviso-*.png` |
+
+Visto nas primeiras capturas e consertado no PR #576: o título do cartão mostrava o nome interno da ferramenta, e o cartão dizia duas vezes que a conversa leu conteúdo de fora (`src/components/ApprovalCard.test.ts`, "a card the door held"). As capturas `f3b-cartao-*` foram refeitas depois do conserto.
 
 ## O que não rodou
 
 - A suíte inteira.
 - O gate completo de CI (GitHub Actions está desligado).
 - Nenhum motor, provedor, conector ou correio real.
-- A prova no ambiente funcional e a conferência das telas nos dois temas, larga e estreita (ficam com quem coordena).
+- A prova no ambiente funcional (fica com quem coordena).
 
 ## O que falta
 
-A marca no texto do resultado de MCP próprio e três testes (exec-p1); e as capturas.
+A prova no ambiente funcional. O estado da mudança só muda depois dela.

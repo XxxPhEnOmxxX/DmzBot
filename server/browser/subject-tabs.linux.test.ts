@@ -12,6 +12,7 @@ import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { hostTimeout } from "../testing/host-timeout.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { isOutsideMark } from "../../shared/outside-mark.ts";
 import { CHROME } from "./cdp/testing/real-chrome.ts";
 
 const suite = CHROME && process.platform === "linux" ? describe : describe.skip;
@@ -48,7 +49,8 @@ suite("the browser a bot's subjects share, on the real server", () => {
       return ((body as { result?: { content: { text?: string }[] } }).result?.content ?? [{ text: JSON.stringify(body) }]).map((part) => part.text ?? "").join("\n");
     };
     const status = async () => {
-      const text = await call("status");
+      // What the browser says comes marked as outside data, ahead of it.
+      const text = (await call("status")).split("\n").filter((line) => !isOutsideMark(line)).join("\n");
       expect(text, "the browser's status").toMatch(/^\{/);
       return JSON.parse(text.split("\n")[0]!) as { tabs: { tab: string; url: string }[]; downloads: { fileName: string }[] };
     };

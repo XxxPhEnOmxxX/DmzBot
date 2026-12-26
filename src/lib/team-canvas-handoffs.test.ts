@@ -3,8 +3,8 @@ import { botCardBoxes, handoffLines, type CardBox } from "./team-canvas-handoffs
 import { layoutTeams, teamSize } from "./team-canvas";
 import type { TeamMapSection } from "./team-map";
 
-const bot = (id: string, chiefOfStaff = false) => ({ id, name: id, chiefOfStaff });
-const sales: TeamMapSection = { key: "Sales", name: "Sales", chiefs: [bot("chief", true)], members: [bot("ana"), bot("ben")] };
+const bot = (id: string) => ({ id, name: id });
+const sales: TeamMapSection = { key: "Sales", name: "Sales", chiefs: [bot("chief")], members: [bot("ana"), bot("ben")] };
 const ops: TeamMapSection = { key: "Ops", name: "Ops", chiefs: [], members: [bot("cy")] };
 
 describe("botCardBoxes", () => {

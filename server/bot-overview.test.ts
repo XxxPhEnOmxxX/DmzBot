@@ -16,7 +16,6 @@ function baseFacts(overrides: Partial<OverviewFacts> = {}): OverviewFacts {
       autoApprove: false,
       composio: undefined,
       browser: undefined,
-      chiefOfStaff: undefined,
     },
     routines: [],
     runs: [],
@@ -40,34 +39,29 @@ const WONT_ORDER = [
 ];
 
 describe("buildBotOverview", () => {
-  it("describes additional departments only for an authorized Chief", () => {
-    const facts = baseFacts({ bot: { ...baseFacts().bot, chiefOfStaff: true, managedSections: ["Engineering", "Research"] }, engine: { agentsMcp: true }, sectionPeers: 3 });
-    expect(buildBotOverview(facts).reaches).toContain("Also in charge of these departments: Engineering, Research.");
-    expect(buildBotOverview(facts).managedSections).toEqual(facts.bot.managedSections);
-    facts.bot.chiefOfStaff = false;
-    expect(buildBotOverview(facts).reaches.join(" ")).not.toContain("Engineering");
-  });
-
-  it("says when a Chief is in charge of every department, only while it is the Chief", () => {
-    const facts = baseFacts({ bot: { ...baseFacts().bot, chiefOfStaff: true, managedSections: ["", "Research"] }, allDepartments: true, engine: { agentsMcp: true }, sectionPeers: 3 });
-    expect(buildBotOverview(facts).reaches).toContain("In charge of every department, including new ones.");
-    expect(buildBotOverview(facts).reaches.join(" ")).not.toContain("Also in charge of these departments");
-    facts.bot.chiefOfStaff = false;
-    expect(buildBotOverview(facts).reaches.join(" ")).not.toContain("every department, including new ones");
+  it("says a group's coordinator coordinates it, and reads nothing of a department's Chief", () => {
+    configureUnitAccess({ read: () => ({ units: new Map([["u1", { parentId: null, defaultLevel: "chat", archived: false, name: "Front desk" }]]), people: new Map(), coordinators: new Map([["u1", "lead"]]) }), active: () => new Set() });
+    const reaches = (patch: object) => buildBotOverview(baseFacts({ bot: { ...baseFacts().bot, unitId: "u1", ...patch } }));
+    expect(reaches({ id: "lead" }).reaches).toContain("Coordinates its group.");
+    const chief = reaches({ id: "other", chiefOfStaff: true, managedSections: ["Engineering"] });
+    expect(chief.reaches.join(" ")).not.toMatch(/Chief|Engineering|every department|Coordinates/);
+    expect(chief).not.toHaveProperty("managedSections");
+    configureUnitAccess(null);
   });
 
   it("says a bot can talk to every other bot", () => {
     const open = baseFacts({ bot: baseFacts().bot, engine: { agentsMcp: true }, sectionPeers: 3 });
-    expect(buildBotOverview(open).reaches).toContain("Can talk to all 3 other bots, in any department.");
+    expect(buildBotOverview(open).reaches).toContain("Can talk to all 3 other bots.");
     expect(buildBotOverview({ ...open, sectionPeers: 1 }).reaches).toContain("Can talk to the other bot.");
   });
 
-  it("says who a bot works with while a department rule limits it, instead of every department", () => {
-    const walled = (departmentRule: OverviewFacts["departmentRule"]) => buildBotOverview(baseFacts({ engine: { agentsMcp: true }, sectionPeers: 2, departmentRule })).reaches;
-    expect(walled({ reach: "chiefs", across: [], through: "Atlas" })).toContain("Works with its department; other departments through Atlas.");
-    expect(walled({ reach: "chiefs", across: ["Sage", "Mira"], through: null })).toContain("Works with its department, and across departments with: Sage, Mira.");
-    expect(walled({ reach: "closed", across: [], through: null })).toContain("Works only with its department.");
-    expect(walled({ reach: "chiefs", across: [], through: "Atlas" }).join(" ")).not.toContain("in any department");
+  it("says who a bot works with while the rule between groups limits it, instead of every department", () => {
+    const limited = (unitReach: OverviewFacts["unitReach"]) => buildBotOverview(baseFacts({ engine: { agentsMcp: true }, sectionPeers: 2, unitReach })).reaches;
+    expect(limited("crosses")).toContain("Works with its group, the groups below it and other groups' coordinators.");
+    expect(limited("below")).toContain("Works with its group and the groups below it.");
+    expect(limited("through")).toContain("Works with its group; other groups through its coordinator.");
+    expect(limited("only")).toContain("Works only with its group.");
+    expect(limited("only").join(" ")).not.toContain("Can talk to all");
   });
   // 2026-12-13-11 F9: what the department lines say of a department, a grouped bot says of its group.
   it("names the group a bot is in, and nothing for a bot in none or in an archived one", () => {

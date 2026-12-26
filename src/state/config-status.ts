@@ -90,8 +90,8 @@ export interface ConfigStatus {
   awakeLimit?: number;
   /** Bots paused for the plan's limit: kept, but taking no turns. */
   pausedBots?: string[];
-  /** What the person paused (Pause in the sidebar menus): bots by id and departments by name. Absent from older servers. */
-  pausedByPerson?: { bots: string[]; departments: string[]; units?: string[]; all?: true };
+  /** What the person paused (Pause in the sidebar menus): bots and groups by id. Absent from older servers. */
+  pausedByPerson?: { bots: string[]; units?: string[]; all?: true };
   /** Every bot taking no new work because the person paused it or its department. */
   heldBots?: string[];
   /** The server cannot read its saved routines, so none runs until it can. */
