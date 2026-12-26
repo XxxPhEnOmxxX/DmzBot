@@ -86,7 +86,7 @@ describe("Chief authority over additional departments", () => {
     expect(resolveTeammate([...fleet, clive], self, "Clive")).toEqual({ id: "chief", byName: true });
     const prompt = peerRosterSystemPrompt([clive]);
     expect(prompt).not.toContain("[Chief of Staff]");
-    expect(prompt).toContain("send a self-contained request to a Chief of Staff with coordinate_bots");
+    expect(prompt).toContain("send a self-contained request with coordinate_bots to your group's coordinator or the person's DmzBot");
   });
   it("gives a saved Chief no authority outside its own department, whatever it was once put in charge of", () => {
     expect(reachablePeers(fleet, chief).map(bot => bot.id)).toEqual(["writer", "coder", "elsewhere"]);
