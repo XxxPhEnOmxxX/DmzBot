@@ -155,7 +155,7 @@ it("the buttons zoom as the keys do", async () => {
   await click("Zoom out");
   near(view(), opened);
   await press(canvas(), "ArrowLeft");
-  await click("Fit departments to view");
+  await click("Fit groups to view");
   near(view(), opened);
 });
 
