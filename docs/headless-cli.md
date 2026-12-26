@@ -346,10 +346,9 @@ in the file is a group: the living group with that name (the top one, or the
 only one), or a new one at the top, which that person answers for. The file's
 bots are moved into it, the team's brief becomes the group's context, and a
 `chief` also becomes the group's coordinator. Nothing that exists is removed.
-While departments still exist, a team that has a Chief, is named in `manages`,
-has a room or already is a department is kept as a department too; a department
-has no brief of its own. Without `org.manage`, apply does it all with
-departments, as before, writes no brief, and says so. `team export` writes a grouped bot's group as its team. The
+No department is made or changed. Without `org.manage`, the bots are applied
+without a team, no brief is written, and apply says so. With `--prune`, a
+team's room is one whose members are all bots of its group. `team export` writes a grouped bot's group as its team, and a room of one group's bots under it. The
 file has no hierarchy, so on an empty server a group that was under another one
 is made at the top.
 

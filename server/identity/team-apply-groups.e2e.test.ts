@@ -52,7 +52,7 @@ beforeAll(async () => {
 afterAll(async () => { await server?.stop(); await removeTempDir(dir); });
 
 describe("team apply on a server", () => {
-  it("makes a group of each team, keeps a department only where one is still needed, and then changes nothing", async () => {
+  it("makes a group of each team, makes no department, and then changes nothing", async () => {
     const path = join(dir, "team.yaml");
     writeFileSync(path, FILE);
     const applied = await dmz(["team", "apply", path, "--as", "owner@example.test"]);
@@ -65,10 +65,10 @@ describe("team apply on a server", () => {
     const bot = (name: string) => bots.find((one) => one.name === name)!;
     const unitOf = (name: string) => org.movable.find((one) => one.id === bot(name).id)!.unitId;
     expect([unitOf("Ana"), unitOf("Bia")]).toEqual([unit("Sales").id, unit("Support").id]);
-    expect([bot("Ana").section, bot("Bia").section]).toEqual([undefined, "Support"]);
-    expect((await ok("GET", "/api/sidebar-sections")).sections).toEqual(["Support"]);
+    expect([bot("Ana").section, bot("Bia").section]).toEqual([undefined, undefined]);
+    expect((await ok("GET", "/api/sidebar-sections")).sections).toEqual([]);
     expect(unit("Support").coordinatorId).toBe(bot("Bia").id);
-    expect(groups.find((one) => one.name === "Desk")?.section).toBe("Support");
+    expect(groups.find((one) => one.name === "Desk")?.section).toBeUndefined();
 
     const again = await dmz(["team", "apply", path, "--as", "owner@example.test", "--check"]);
     expect(again.code, again.err + again.out).toBe(0);
