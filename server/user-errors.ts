@@ -303,8 +303,6 @@ export const USER_ERROR = {
   "serverError.providers.undeclared": "{name} can't run inside the bots' sandbox yet. Choose another AI.",
   "serverError.providers.noKey": "{name} has no key saved. Save it in Settings → AI → Providers, or choose another AI.",
   "serverError.providers.keyRefused": "The provider refused the key of {name}. Replace it in Settings → AI → Providers, or choose another AI.",
-  "serverError.engine.ownSignIn": "{name} runs on each person's own Claude subscription here. Sign in with your own Claude account in Settings → AI, or ask an admin to connect a Claude API key.",
-  "serverError.engine.ownSignInShared": "Team chats can't use a personal Claude plan. Add a Claude API key for the team, or chat with this bot privately.",
   "serverError.bot.viewOnly": "You can view {bot}, not chat with it.",
   "serverError.bot.usedByOthers": "Other people use this bot. Ask someone who manages bots to delete it.",
   "serverError.card.othersTurn": "This card belongs to another person's turn, which acts without asking first. Whoever sent that request, or someone allowed to let bots act on their own who may answer here, can answer it.",

@@ -11,7 +11,7 @@ import { connectAiStep, useConnectAiPlace, useConnectAiSteps } from "@/lib/conne
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { plainSignIn } from "@/lib/onboarding";
-import { claudeSignInOffered, watchTerminalSignIn, claudeWayFor, type ClaudeSignInWay } from "@/lib/claude-sign-in";
+import { claudeSignInOffered, watchTerminalSignIn, type ClaudeSignInWay } from "@/lib/claude-sign-in";
 import { engineSignedIn } from "@/lib/product-events";
 import { api, ApiError, type InstanceInfo } from "@/state/store";
 import { deviceSignInLink, isDeviceSignInCode } from "../../../shared/device-sign-in";
@@ -42,7 +42,7 @@ export function pillWay(instance: InstanceInfo | undefined, way: ClaudeSignInWay
 }
 
 function claudeTerminal(instance: InstanceInfo | undefined, way: ClaudeSignInWay): boolean {
-  return Boolean(instance && claudeSignInOffered(instance, way) && claudeWayFor(instance, way) === "terminal");
+  return Boolean(instance && claudeSignInOffered(instance, way) && way === "terminal");
 }
 
 /** One AI connected from the first screen's pill: installed (when the app installs it), signed in on the provider's

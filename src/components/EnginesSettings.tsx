@@ -17,7 +17,6 @@ import { forgetAppCopySwitches } from "@/state/engine-install";
 import { AccountsCard, AddAccount, accountGroupOf, accountGroupTitle, accountsReady, type AccountGroup } from "./EngineAccounts";
 import { engineDisplayName } from "@/lib/engine-name";
 import { ClaudeEndpoints, CodexEndpoints } from "./ClaudeEndpoints";
-import { ClaudeRenewal, ClaudeSignIn, ClaudeSignInFacts } from "./ClaudeSignIn";
 import { ClaudeBedrockEndpoints } from "./ClaudeBedrock";
 import { DEVICE_SIGN_IN_COPY, deviceSignInProvider } from "./DeviceSignIn";
 import { AntigravityFreeSpace } from "./AntigravityFreeSpace";
@@ -359,7 +358,7 @@ function EngineAccountAction({ instance, action, cli = false, removeBody = "acco
     setRunning(true);
     setError(null);
     try {
-      const path = `/api/instances/${encodeURIComponent(instance.instanceId)}${remove ? "" : instance.ownSignIn ? "/own-auth/sign-out" : "/auth/sign-out"}`;
+      const path = `/api/instances/${encodeURIComponent(instance.instanceId)}${remove ? "" : "/auth/sign-out"}`;
       await showInstances(await api(path, { method: remove ? "DELETE" : "POST" }));
     } catch (cause) {
       if (!remove || !use.refused(cause)) setError(cause instanceof Error ? cause.message : String(cause));
@@ -394,29 +393,10 @@ function AntigravityAddAccount({ source }: { source: InstanceInfo }) {
   </>;
 }
 
-/** A Claude subscription account on a Team Cloud: the person's own sign-in, which only their own chats use. */
-function OwnSignIn({ instance, note = false }: { instance: InstanceInfo; note?: boolean }) {
-  const signedIn = instance.snapshot.state === "available" && instance.snapshot.authenticated === true;
-  const [renewing, setRenewing] = useState(false);
-  return <div data-own-sign-in={instance.instanceId} className="mt-3 space-y-2">
-    <p className="text-[12px] text-ink-secondary">{t("engines.ownSignIn.note")}</p>
-    {signedIn && <>
-      <p className="flex items-center gap-1.5 text-[12px] text-success"><Check size={13} />{t("engines.ownSignIn.signedIn")}</p>
-      <ClaudeSignInFacts account={instance.snapshot.account} />
-      {!note && !renewing && <ClaudeRenewal account={instance.snapshot.account} onSignIn={() => setRenewing(true)} />}
-      <EngineAccountAction instance={instance} action="signOut" />
-    </>}
-    {(signedIn ? renewing : !note) && <ClaudeSignIn key={instance.instanceId} instance={instance} own onDone={signedIn ? () => setRenewing(false) : undefined} />}
-  </div>;
-}
-
 function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: boolean }) {
   if (instance.trialCredit) return <EngineCard instance={instance} bare={bare}>
     <p data-trial-credit={instance.trialCredit} className="text-[13px] leading-relaxed text-ink-secondary">{t(instance.trialCredit === "used_up" ? "engines.trialCreditUsedUp"
       : instance.trialCredit === "ended" ? "engines.trialCreditEnded" : engineReady(instance) ? "engines.trialCredit" : "engines.trialCreditOwn")}</p>
-  </EngineCard>;
-  if (instance.readOnly && instance.ownSignIn) return <EngineCard instance={instance} bare={bare}>
-    <OwnSignIn instance={instance} />
   </EngineCard>;
   if (instance.readOnly) return <EngineCard instance={instance} bare={bare}>
     <p className="text-[13px] leading-relaxed text-ink-secondary">{t("organization.managedEngine")}</p>
@@ -434,16 +414,15 @@ function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: 
       {engineReady(instance) && <AppCopyNotice instance={instance} className="mt-3" />}
       <EngineUpdate instance={instance} className="mt-3" />
       {instance.snapshot.warning && <EngineWarningNotice warning={instance.snapshot.warning} className="mt-3" />}
-      {!instance.ownSignIn && engineReady(instance) && instance.snapshot.authenticated === true && (
+      {engineReady(instance) && instance.snapshot.authenticated === true && (
         instance.authentication?.method === "device-code"
           ? <p className="flex items-center gap-1.5 text-[12px] text-success"><Check size={13} />{t(DEVICE_SIGN_IN_COPY[deviceSignInProvider(instance.driverKind)].connectedAccount)}</p>
           : instance.authentication?.method === "paste-code" && (
             <p className="flex items-center gap-1.5 text-[12px] text-success"><Check size={13} />{t("engineSetup.claude.connectedAccount")}</p>
           )
       )}
-      {instance.ownSignIn && <OwnSignIn instance={instance} note />}
       {/* Not for an engine a provider key signs in: removing its own sign-in would leave it connected. */}
-      {!instance.ownSignIn && instance.driverKind !== "antigravityAgent" && instance.authentication?.signOut === true && instance.snapshot.account?.method !== "api-key"
+      {instance.driverKind !== "antigravityAgent" && instance.authentication?.signOut === true && instance.snapshot.account?.method !== "api-key"
         && ((engineReady(instance) && instance.snapshot.authenticated === true) || instance.snapshot.paidPlanRequired === "login") && (
         <div data-engine-sign-out={instance.instanceId} className="mt-3"><EngineAccountAction instance={instance} action="signOut" cli /></div>
       )}

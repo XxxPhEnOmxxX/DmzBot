@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
 import { CopySignInLink, opensLinkLater, SignInPlaceNote, useRemoteSignInPlace } from "./SignInPlace";
 import { engineSignedIn } from "@/lib/product-events";
 import {
-  claudeRenewalDue, claudeRenewalText, claudeSignInCommand, claudeSignInEndsText, claudeSignInWay, claudeWayFor, watchTerminalSignIn, type ClaudeSignInWay,
+  claudeRenewalDue, claudeRenewalText, claudeSignInCommand, claudeSignInEndsText, claudeSignInWay, watchTerminalSignIn, type ClaudeSignInWay,
 } from "@/lib/claude-sign-in";
 import { openKeySettings } from "./keys/key-focus";
 import { signInInterrupted, type DeviceSignInStatus } from "./DeviceSignIn";
@@ -151,8 +151,8 @@ function SmallPrint() {
 
 /** Away from the computer: the server runs `claude auth login` there, the person signs in on Claude's page, and the code
  * Claude shows is pasted back. Security: the code goes to that command once; it is never logged, stored or shown again. */
-function InAppSignIn({ instance, own, onDone, onStart }: {
-  instance: InstanceInfo; own: boolean; onDone?: (signedIn: boolean) => void; onStart?: () => void;
+function InAppSignIn({ instance, onDone, onStart }: {
+  instance: InstanceInfo; onDone?: (signedIn: boolean) => void; onStart?: () => void;
 }) {
   const { refreshInstances, refreshModels } = useStoreActions();
   const instanceId = instance.instanceId;
@@ -163,7 +163,7 @@ function InAppSignIn({ instance, own, onDone, onStart }: {
   const [busy, setBusy] = useState<"start" | "finish" | "cancel" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fieldId = useId(), hintId = useId(), detailsId = useId();
-  const base = `/api/instances/${encodeURIComponent(instanceId)}/${own ? "own-auth" : "auth"}`;
+  const base = `/api/instances/${encodeURIComponent(instanceId)}/auth`;
   const link = claudeSignInLink(auth?.authorizationUrl);
   const flowId = auth?.phase === "waiting" ? auth.flowId : null;
   const remotePlace = useRemoteSignInPlace();
@@ -300,7 +300,7 @@ function InAppSignIn({ instance, own, onDone, onStart }: {
       )}
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
       <SmallPrint />
-      {!own && <p data-terms-notice="" className="text-[12px] leading-relaxed text-ink-secondary">{t("providerTerms.sharedAccount")}</p>}
+      <p data-terms-notice="" className="text-[12px] leading-relaxed text-ink-secondary">{t("providerTerms.sharedAccount")}</p>
       <div className="flex flex-wrap items-center gap-3">
         {output.length > 0 && (
           <button type="button" aria-expanded={details} aria-controls={detailsId} onClick={() => setDetails((open) => !open)}
@@ -309,7 +309,7 @@ function InAppSignIn({ instance, own, onDone, onStart }: {
             <ChevronDown size={12} aria-hidden="true" className={cn("transition-transform duration-[120ms] motion-reduce:transition-none", details && "rotate-180")} />
           </button>
         )}
-        {!own && <ApiKeyLink />}
+        <ApiKeyLink />
       </div>
       {output.length > 0 && (
         <pre id={detailsId} hidden={!details} data-claude-output=""
@@ -322,18 +322,16 @@ function InAppSignIn({ instance, own, onDone, onStart }: {
 }
 
 /** Claude's sign-in for one account: in the computer's own terminal for a person at that computer, otherwise the two
- * steps on this page. A person's own sign-in on a Team Cloud is always the two steps. */
-export function ClaudeSignIn({ instance, own = false, onDone, onStart }: {
+ * steps on this page. */
+export function ClaudeSignIn({ instance, onDone, onStart }: {
   instance: InstanceInfo;
-  /** The person's own sign-in on a Team Cloud, never the team's. */
-  own?: boolean;
   onDone?: (signedIn: boolean) => void;
   /** A sign-in is starting. */
   onStart?: () => void;
 }) {
   const way = useClaudeSignInWay();
-  return own || claudeWayFor(instance, way) === "in-app"
-    ? <InAppSignIn instance={instance} own={own} onDone={onDone} onStart={onStart} />
+  return way === "in-app"
+    ? <InAppSignIn instance={instance} onDone={onDone} onStart={onStart} />
     : <TerminalSignIn instance={instance} onDone={onDone} onStart={onStart} />;
 }
 

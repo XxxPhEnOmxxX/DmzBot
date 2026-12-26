@@ -10,7 +10,7 @@ import { audienceMember, memberAudience, type Audience } from "../audience.ts";
 import type { ProviderInstance } from "../contracts.ts";
 import { audienceHome, audienceHomeKey, audienceHomes, homedSpawn, type HomedSpawn } from "./layout.ts";
 import { migrateEngineHomes, type MigrationResult, type MigrationThread } from "./migrate.ts";
-import { ownSignInIn, settleOwnSignIns } from "./own-sign-ins.ts";
+import { settleOwnSignIns } from "./own-sign-ins.ts";
 import { linkSignInFolder, SETTLED_MS, syncSignIn, syncSignIns } from "./sign-ins.ts";
 
 export interface EngineHomesSetup {
@@ -164,20 +164,6 @@ export class EngineHomes {
     return homed;
   }
 
-  /** On a Team Cloud: whether this conversation is one person's own, and whether their personal sign-in for an engine
-   * started with `env` is in their home. Null elsewhere, and where sign-ins are common. */
-  ownSignIn(threadId: string, env: Record<string, string | undefined>): { own: boolean; signedIn: boolean } | null {
-    const setup = this.#setup;
-    if (!setup || setup.commonSignIns) return null;
-    const audience = setup.audienceOf(threadId), own = this.#own(setup, audience);
-    const homed = homedSpawn(env, { dataDir: setup.dataDir, serverHome: setup.serverHome, home: audienceHome(setup.dataDir, audience) });
-    return { own, signedIn: own && ownSignInIn(homed.personal) };
-  }
-
-  /** Where the engine homes are, on a Team Cloud. */
-  place(): { dataDir: string; serverHome: string } | null {
-    return this.#setup ? { dataDir: this.#setup.dataDir, serverHome: this.#setup.serverHome } : null;
-  }
 }
 
 export const engineHomes = new EngineHomes();

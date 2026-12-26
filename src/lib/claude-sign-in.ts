@@ -18,20 +18,15 @@ const DEFAULT_SIGN_IN_COMMAND = "claude auth login";
 type ClaudeAccount = NonNullable<InstanceInfo["snapshot"]["account"]>;
 
 /** A Claude plan account a person signs in to themselves: not an API-key or endpoint one. */
-export function claudePlanAccount(instance: Pick<InstanceInfo, "driverKind" | "access" | "readOnly" | "ownSignIn">): boolean {
+export function claudePlanAccount(instance: Pick<InstanceInfo, "driverKind" | "access" | "readOnly">): boolean {
   return instance.driverKind === "claudeAgent" && instance.access !== "api" && instance.access !== "custom"
-    && (!instance.readOnly || instance.ownSignIn === true);
-}
-
-/** A person's own sign-in on a Team Cloud is always made through the page. */
-export function claudeWayFor(instance: Pick<InstanceInfo, "ownSignIn">, way: ClaudeSignInWay): ClaudeSignInWay {
-  return instance.ownSignIn ? "in-app" : way;
+    && !instance.readOnly;
 }
 
 /** Whether this viewer is offered Claude's sign-in for `instance`: Terminal at the computer itself, else the two steps
  * when the server offers them. */
 export function claudeSignInOffered(instance: InstanceInfo, way: ClaudeSignInWay): boolean {
-  return claudePlanAccount(instance) && (claudeWayFor(instance, way) === "terminal" || instance.authentication?.method === "paste-code");
+  return claudePlanAccount(instance) && (way === "terminal" || instance.authentication?.method === "paste-code");
 }
 
 /** An added account signs in to its own folder, which only its own command reaches; the app's own copy of Claude Code
