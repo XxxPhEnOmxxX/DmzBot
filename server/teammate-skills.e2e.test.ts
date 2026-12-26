@@ -61,7 +61,7 @@ it("turns named skills on and off across a Chief's teammates with one call, and 
     const [refused] = await run(ada, "Turn off Bea's lint skill.", [
       { tool: "skill_manage", arguments: { action: "teammates", changes: [{ bot_id: bea.id, skill_name: "lint", on: false }] }, expectError: true },
     ]);
-    expect(refused).toContain("Only a Chief of Staff");
+    expect(refused).toContain("Only a group's coordinator or DmzBot");
     expect(await enabled(bea, "lint")).toBe(true);
 
     const [changed] = await run(chief, "Turn on Ada's research skill and turn off Bea's lint skill.", [

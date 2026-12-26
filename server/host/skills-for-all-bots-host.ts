@@ -180,7 +180,7 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
     if (!claim) return null;
     if (allBotsUnavailable()) return { status: 422, body: { error: SHARED_WITHOUT_TEAM } };
     const live = store.bot(from.id), scope = allBotsScopeOfBot(live);
-    if (!scope) return { status: 422, body: { error: "This bot belongs to no one on this team, so it has no \"all my bots\". Ask the person to have their own Chief of Staff do it, or add the skill to this bot alone without all_bots." } };
+    if (!scope) return { status: 422, body: { error: "This bot belongs to no one on this team, so it has no \"all my bots\". Ask the person to have their own DmzBot do it, or add the skill to this bot alone without all_bots." } };
     if (!actor || !live || botOwner(live) !== actor) return { status: 403, body: { error: NOT_YOUR_BOTS } };
     const body = claim.action === "create" ? await withImport(received) : received;
     if ("importError" in body) return { status: 422, body: { error: body.importError } };

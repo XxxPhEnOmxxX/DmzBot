@@ -93,7 +93,7 @@ it("gives the address to the owning bot and its Chief, never to a teammate, anot
 
     // 4. A teammate in the same section can see the automation but not its address.
     const peer = said(await turn(ledger, "Get Courier's watcher address.", [ask(webhookId, courier.id)]), "list_triggers");
-    expect(peer).toContain("Only Courier, which owns this automation, or a Chief of Staff gets its address.");
+    expect(peer).toContain("Only Courier, which owns this automation, or a bot that manages it gets its address.");
     expect(peer).not.toContain(secret);
 
     // 5. The section's Chief gets it.
@@ -109,7 +109,7 @@ it("gives the address to the owning bot and its Chief, never to a teammate, anot
     await runControlDmz(["send", "--bot", vera.id, "--text", "Get Courier's watcher address."], { env: herEnv });
     await expect.poll(() => turns().length, { timeout: 20_000 }).toBe(adas + 1);
     const hidden = turns().at(-1).evidence;
-    expect(said(hidden, "list_triggers")).toContain("set up by bots in its own department and group, by its group's coordinator or by its Chief, or it is unavailable");
+    expect(said(hidden, "list_triggers")).toContain("set up by bots in its own department and group, by its group's coordinator or by its lead, or it is unavailable");
     expect(JSON.stringify(hidden)).not.toContain(secret);
 
     // 7. The person's Copy address is that same address.
