@@ -54,8 +54,8 @@ const sections = () => [...document.querySelectorAll<HTMLElement>("[data-sidebar
   bots: [...section.querySelectorAll<HTMLElement>("[data-sidebar-bot-row]")].map((row) => row.dataset.sidebarBotRow),
 }));
 
-it("draws no department: its bots, its Chief and its rooms are in the plain lists, under no heading of its own", async () => {
-  const bots = [bot("atlas", { section: "Sales" }), bot("bea", { section: "Sales" }), bot("cleo", { section: "Sales", chiefOfStaff: true }), bot("dodo", { chiefOfStaff: true })];
+it("draws no department: its bots and its rooms are in the plain lists, under no heading of its own", async () => {
+  const bots = [bot("atlas", { section: "Sales" }), bot("bea", { section: "Sales" }), bot("cleo", { section: "Sales" }), bot("dodo")];
   const groups = [{ id: "standup", threadId: "standup-t", name: "Standup", memberIds: ["atlas"], section: "Sales", messages: [], defaultResponder: { kind: "mentions" as const }, bulletin: "", unread: false, createdAt: 1 }];
   flushSync(() => root.render(createElement(BotEditorStore, {
     value: { state: { ...initialState, connected: true, bots, groups, sections: ["Sales"], selectedId: "atlas" }, dispatch,

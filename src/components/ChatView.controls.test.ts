@@ -209,7 +209,7 @@ describe("header name", () => {
   });
 
   it("shows a bot's title in the header as written, whatever it says", () => {
-    const html = renderToStaticMarkup(createElement(ChatView, { bot: { ...bot, chiefOfStaff: true, title: "Chief of Staff" } }));
+    const html = renderToStaticMarkup(createElement(ChatView, { bot: { ...bot, title: "Chief of Staff" } }));
     expect(html).toContain('<span title="Chief of Staff"');
     expect(html).not.toContain("lucide-crown");
   });

@@ -28,7 +28,7 @@ function setup(options: { chief?: boolean; refuse?: string[]; failTurn?: string;
   const dataDir = mkdtempSync(join(tmpdir(), "teammate-skills-host-"));
   dirs.push(dataDir);
   const bots: Record<string, BotRecord> = {
-    chief: { id: "chief", name: "Chief", color: "blue", chiefOfStaff: options.chief !== false } as BotRecord,
+    chief: { id: "chief", name: "Chief", color: "blue", ...(options.chief === false ? {} : { defaultBot: {} }) } as BotRecord,
     writer: { id: "writer", name: "Writer", color: "red" } as BotRecord,
     coder: { id: "coder", name: "Coder", color: "green" } as BotRecord,
   };
