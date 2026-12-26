@@ -1077,24 +1077,6 @@
       }
     },
     {
-      "name": "message_person",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "to": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "message"
-        ]
-      }
-    },
-    {
       "name": "share",
       "inputSchema": {
         "type": "object",
