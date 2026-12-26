@@ -440,13 +440,11 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
         if (action === "auth/start") {
           const instance = registry.get(instanceId);
           if (!instance) return json(res, 404, { error: "unknown instance" });
-          // The official local OAuth callback terminates on this machine, not a remote browser.
-          if ((instance.authenticationMethod === "browser-pkce" || instance.authenticationMethod === "browser")
-            && (isProxied(req) || !isLoopbackHost(req.socket.remoteAddress))) {
-            if (instance.authenticationMethod === "browser") {
-              return json(res, 403, { error: `This sign-in happens in a browser on the computer running ${productName()}. Open ${productName()} there to sign in.` });
-            }
-            return json(res, 403, { error: `Continue with ChatGPT on the computer running ${productName()}: this sign-in finishes in a browser there. Open ${productName()} on that computer to sign in.` });
+          // The official local OAuth callback terminates on this machine, not a remote browser. The ChatGPT plan takes the
+          // address that browser ended on, pasted back (Q923); any other such sign-in is refused from away.
+          const away = isProxied(req) || !isLoopbackHost(req.socket.remoteAddress);
+          if (instance.authenticationMethod === "browser" && away) {
+            return json(res, 403, { error: `This sign-in happens in a browser on the computer running ${productName()}. Open ${productName()} there to sign in.` });
           }
           const started = await providerAuthSessions.start(instance, owner);
           if (started.phase === "succeeded") registry.forgetSnapshots();
@@ -455,7 +453,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
             providerAuthSessions.revokeOwner(owner);
             return json(res, 401, { error: "Your session ended. Start a new sign-in." });
           }
-          return json(res, 200, { auth: started });
+          return json(res, 200, { auth: away && instance.authenticationMethod === "browser-pkce" && started.phase === "waiting" ? { ...started, kind: "pasted-code" } : started });
         }
         if (action === "auth/sign-out") {
           const instance = registry.get(instanceId);

@@ -79,5 +79,6 @@ Uma rotina noturna roda num bot com a assinatura do Claude. O token foi revogado
 - TDD com motores e emissor falsos; a catraca de credenciais prova os critérios 2 e 3.
 - Caixa real (`*.linux.test.ts`) na VM de desenvolvimento.
 - **Experimentos com conta real, cada um pede o sim do usuário na hora:** E2, o Claude aceita o token temporário e não precisa de outro host para o turno; E1, o emissor do ChatGPT aceita o login do servidor (código de aparelho, ou retorno na URL pública; se nenhum, login na máquina do administrador com envio do registro). Resultado registrado sem dado da conta.
+- **Emenda de 2026-12-26 (Q923 = A):** o envio do registro não é construído. De outra máquina, o administrador aprova no próprio navegador e cola na tela o endereço de retorno (ADR 0017, §8 item 3).
 - **Remoção** (entrada pessoal e modelo local embutido): pede o sim do usuário na hora de executar.
 - Charters de Provedores e ferramentas, Identidade e acesso e Interface e desktop, e `docs/bot-box.md`, na entrega. Sem migração.
