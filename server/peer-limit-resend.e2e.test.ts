@@ -73,7 +73,6 @@ async function withHandoffFixture(helperPlan: Record<string, unknown>, check: (f
     };
     const chief = await newBot("Limit Chief", "Leadership");
     const specialist = await newBot("Limit specialist", "Engineering");
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true });
     const own = (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === specialist.id).modelSelection;
     await api("PATCH", `/api/bots/${specialist.id}/tasks/${specialist.activeTaskId}`, { modelSelection: { ...own, instanceId: "helper" }, updateBotDefault: true });
     const { instances } = await api("GET", "/api/instances") as { instances: any[] };
