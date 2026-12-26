@@ -24,3 +24,4 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-provedores-pelo-b
 | Perfil do Antigravity fora de `providers/` | na `main` | #608 | 2026-12-25 |
 | F13, retiradas | modelo local injetado na `main`; entrada pessoal preparada em branch, aguarda o `setup-token` provado | #707 | 2026-12-26 |
 | F14, fechamento, avisos de login e testes do gate | na `main`; `entregue`; [relatório](report.md) | #711, #715, #731 | 2026-12-26 |
+| Conserto do funcional: cópia de login antiga na casa de motor e pasta da conta nas chamadas em segundo plano ([registro](../../../docs/changes/registro/2026-12-14-27.md)) | na branch `dev/2026-12-26-token-casa-de-motor` | | 2026-12-26 |
