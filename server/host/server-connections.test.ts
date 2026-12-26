@@ -158,12 +158,12 @@ describe("a bot only one person uses", () => {
   const alone = { everyone: "none" as const, people: {} };
   const bots = [
     { id: "adas", name: "Ada's", createdBy: ADA, access: alone },
-    { id: "ada-dmz", name: "DmzBot", defaultBot: { person: ADA }, section: "Sales", access: alone },
+    { id: "ada-dmz", name: "DmzBot", defaultBot: { person: ADA }, access: alone },
     { id: "bens", name: "Ben's", createdBy: BEN, access: alone },
     { id: "open", name: "Open", createdBy: ADA, access: { everyone: "chat" as const, people: {} } },
     { id: "with-ben", name: "With Ben", createdBy: ADA, access: { everyone: "none" as const, people: { [BEN]: "chat" as const } } },
     { id: "listed", name: "Listed", createdBy: ADA, access: { everyone: "none" as const, people: { [ADA]: "edit" as const } } },
-    { id: "sales", name: "Sales", createdBy: ADA, access: alone, section: "Sales" },
+    { id: "sales", name: "Sales", createdBy: ADA, access: alone, unitId: "sales" },
     { id: "in-room", name: "In a room", createdBy: ADA, access: alone },
   ];
   const only = botUsedOnlyBy({ bots: () => bots, inRoom: (botId) => botId === "in-room" });

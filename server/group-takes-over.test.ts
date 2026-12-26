@@ -130,7 +130,7 @@ describe("what a group gives its bots (F9, item by item)", () => {
     const store = {
       bots: all as unknown as BotRecord[],
       get groups() { return rooms; },
-      createGroup: (name: string, memberIds: string[], _dm: unknown, _folder: unknown, setup: Partial<GroupRecord>) => {
+      createGroup: (name: string, memberIds: string[], _dm: unknown, setup: Partial<GroupRecord>) => {
         rooms.push({ id: "room", name, memberIds, ...setup } as GroupRecord);
         return rooms[0]!;
       },

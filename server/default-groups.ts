@@ -36,16 +36,12 @@ export function uniqueRoomName(store: Pick<Store, "groups">, preferred: string):
 }
 
 /** The bots everyone on the team can see, the only ones "Everyone" seats: a room is seen only by people who see every
- * bot in it, so one restricted bot would narrow it. Past 8, each group's coordinators, else its first two. */
+ * bot in it, so one restricted bot would narrow it. Past 8, the groups' coordinators, else the first two. */
 export function teamWideBots(store: Store): BotRecord[] {
   const open = eligibleTeamBots(store).filter((bot) => audienceOf(bot) === "everyone");
   if (open.length <= 8) return open;
-  const byGroup = new Map<string, BotRecord[]>();
-  for (const bot of open) byGroup.set(bot.unitId ?? "", [...(byGroup.get(bot.unitId ?? "") ?? []), bot]);
-  return [...byGroup.values()].flatMap((list) => {
-    const leads = list.filter(coordinatesGroup);
-    return leads.length > 0 ? leads : list.slice(0, 2);
-  });
+  const leads = open.filter(coordinatesGroup);
+  return leads.length > 0 ? leads : open.slice(0, 2);
 }
 
 function narrowedEarlier(group: GroupRecord): boolean {

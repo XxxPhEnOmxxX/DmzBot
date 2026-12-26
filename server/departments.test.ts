@@ -48,7 +48,6 @@ function makeFakeStore(initialBots: BotRecord[], initialSections: string[]) {
       name: string,
       memberIds: string[],
       dm?: boolean,
-      section?: string,
       setup?: { bulletin?: string; defaultResponder?: GroupRecord["defaultResponder"]; completed?: boolean; defaultKind?: GroupRecord["defaultKind"]; crossDepartment?: boolean },
     ) => {
       const id = `grp-${seq++}`;
@@ -62,7 +61,6 @@ function makeFakeStore(initialBots: BotRecord[], initialSections: string[]) {
         unread: false,
         createdAt: Date.now(),
         ...(dm ? { dm: true } : {}),
-        ...(section ? { section } : {}),
         ...(setup?.defaultKind ? { defaultKind: setup.defaultKind } : {}),
       };
       groups.push(record);

@@ -93,7 +93,7 @@ const call = async (handler: ReturnType<typeof createBotComputersRoute>, auth: R
 
 const everyKind = () => [
   bot("own", { computer: "cloud" }),
-  bot("ted", {}, [{ surface: "vm" }]),
+  bot("ted", { unitId: "design" }, [{ surface: "vm" }]),
   bot("vee", { computer: "cloud", cloudBackend: "vps" }),
   bot("vm", { computer: "vm" }, [{ surface: "local" }, { surface: "local", archivedAt: 5 }]),
   bot("loc", { computer: "local" }),

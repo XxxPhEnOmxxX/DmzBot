@@ -98,7 +98,7 @@ describe("with no link that applies, the door answers exactly as before", () => 
   });
 
   it("including with groups walled off", () => {
-    setUnitWall({ allows: (from, to) => (from.title ?? "") === (to.title ?? ""), refusal: () => "walled", overview: () => undefined, line: () => "" });
+    setUnitWall({ allows: (_from, to) => to.id !== "stock", refusal: () => "walled", overview: () => undefined, line: () => "" });
     expect(answers(door())).toEqual(answers(personal()));
   });
 });
@@ -194,7 +194,7 @@ describe("the door in a room", () => {
   it("lets a link through, apart or walled", () => {
     const link1 = link({ from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "payroll" }, grantedBy: "gina" });
     expect(problem(door({ links: [link1] }), payroll)).toBeUndefined();
-    setUnitWall({ allows: (from, to) => (from.title ?? "") === (to.title ?? ""), refusal: () => "walled", overview: () => undefined, line: () => "" });
+    setUnitWall({ allows: (_from, to) => to.id !== "stock", refusal: () => "walled", overview: () => undefined, line: () => "" });
     const link2 = link({ from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "stock" }, grantedBy: "gina" });
     expect(problem(door({ links: [] }), stock)).toBe("walled");
     expect(problem(door({ links: [link2] }), stock)).toBeUndefined();

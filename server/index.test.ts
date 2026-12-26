@@ -707,7 +707,6 @@ describe("harness HTTP API", () => {
     const created = await api("POST", "/api/groups", {
       name: "Atomic setup",
       memberIds: [bot.id],
-      section: "Work",
       setup: {
         bulletin: "Keep updates concise.",
         defaultResponder: { kind: "mentions" },
@@ -719,8 +718,7 @@ describe("harness HTTP API", () => {
       expect(group).toMatchObject({
         name: "Atomic setup",
         memberIds: [bot.id],
-        section: "Work",
-        bulletin: "Keep updates concise.",
+          bulletin: "Keep updates concise.",
         defaultResponder: { kind: "mentions" },
         setupSkippedAt: null,
       });

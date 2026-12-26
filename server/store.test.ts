@@ -40,7 +40,7 @@ describe("Store", () => {
     store.appendMessage(room.threadId, { role: "user", kind: "text", text: "Q3 plan" } as Omit<Message, "id" | "at">);
     flushLaterSaves();
     const again = new Store(selection);
-    expect(again.group(room.id)).toMatchObject({ name: "Sales", section: "Sales", memberIds: [bot.id] });
+    expect(again.group(room.id)).toMatchObject({ name: "Sales", memberIds: [bot.id] });
     expect(again.messagesFor(room.threadId).map((message) => message.text)).toEqual(["Q3 plan"]);
   });
 
@@ -2539,7 +2539,7 @@ describe("soul", () => {
     expect(store.applyTeamSetup(request)).toEqual(result);
     const reloaded = new Store(selection);
     expect(reloaded.bot(chief.id)?.lastTeamSetupReceipt?.requestId).toBe(request.requestId);
-    expect(reloaded.bot(bot.id)).toMatchObject({ section: name, modelSelection: { instanceId: "codex", model: "fixture" } });
+    expect(reloaded.bot(bot.id)).toMatchObject({ modelSelection: { instanceId: "codex", model: "fixture" } });
     expect(reloaded.bot(bot.id)?.tasks?.[0]).toMatchObject({ approvalMode: "ask", autoApprove: false, alwaysAllow: [] });
     expect(reloaded.bot(bot.id)?.tasks?.[0].modelSelection).toBeUndefined();
     expect(reloaded.projectBotForTask(bot.id, bot.threadId)?.modelSelection).toEqual({ instanceId: "codex", model: "fixture" });

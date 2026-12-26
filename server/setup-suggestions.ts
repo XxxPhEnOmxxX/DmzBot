@@ -194,7 +194,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolv
 
 const typedName = (name: string): string | undefined => (name.trim() && !isPickedBotName(name) ? name : undefined);
 
-/** Where the bot sits, as a hint of its job: its group, or the department of a bot in none. */
+/** Where the bot sits, as a hint of its job: its group. */
 const placeOf = (bot: Pick<BotRecord, "unitId">): string | undefined => (bot.unitId && unitName(bot.unitId)) || undefined;
 
 /** What the prompt reads first: the typed name, the title and the department. */

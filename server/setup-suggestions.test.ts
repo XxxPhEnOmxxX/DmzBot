@@ -105,15 +105,15 @@ describe("what is sent", () => {
     expect(worthAsking({ ...nothing, languageCode: "es" }, null)).toBe(true);
   });
 
-  it("sends a typed name, the title, the department and what the other bots do, and on a shared place no About me or other bots", () => {
+  it("sends a typed name, the title and what the other bots do, and on a shared place no About me or other bots", () => {
     const bot = (extra: Record<string, unknown>) => ({ id: "b", name: "Pesto", title: "", description: "", ...extra }) as unknown as BotRecord;
-    const made = bot({ id: "new", name: "Ledger", title: "Bookkeeper", section: "Finance" });
+    const made = bot({ id: "new", name: "Ledger", title: "Bookkeeper" });
     const bots = [made, bot({ id: "a", title: "Travel planner" }), bot({ id: "b", description: "Plans meals\nand shops" }),
       bot({ id: "c", title: "Hidden", hidden: true }), bot({ id: "d", title: "Default", defaultBot: {} }),
       bot({ id: "e", title: "Lead", unitId: "u0" }), bot({ id: "f", title: "Moved", movedTo: { team: { id: "t", name: "Team" }, state: "moved", at: 1 } })];
     configureUnitAccess({ read: () => ({ units: new Map([["u0", { parentId: null, defaultLevel: "chat", archived: false, name: "g" }]]), people: new Map(), coordinators: new Map([["u0", "e"]]) }), active: () => new Set() });
     const place = { bots, shared: false, aboutMe: "I keep the books for a bakery.", languageCode: "pt-BR", canBrowse: true };
-    expect(suggestionBasis(made, place)).toEqual({ name: "Ledger", title: "Bookkeeper", department: "Finance", aboutMe: "I keep the books for a bakery.",
+    expect(suggestionBasis(made, place)).toEqual({ name: "Ledger", title: "Bookkeeper", aboutMe: "I keep the books for a bakery.",
       otherJobs: ["Travel planner", "Plans meals"], language: "Brazilian Portuguese", languageCode: "pt-BR", canBrowse: true });
     expect(suggestionBasis(bot({ id: "new", name: "Pesto 2" }), { ...place, shared: true })).toEqual({ otherJobs: [], language: "Brazilian Portuguese",
       languageCode: "pt-BR", canBrowse: true });
@@ -325,7 +325,7 @@ describe("renaming a new bot before its card is answered", () => {
     ]);
   });
 
-  it("follows a rename by any path, and a new title or department too", async () => {
+  it("follows a rename by any path, and a new title too", async () => {
     const s = setup();
     s.store.patchBot(s.bot.id, { name: "Gardener" });
     await s.settle();
@@ -333,13 +333,11 @@ describe("renaming a new bot before its card is answered", () => {
     s.store.patchBotProfile(s.bot.id, { name: "Pepper", title: "Party Planner" });
     await s.settle();
     expect(s.calls.at(-1)!.name).toBe("");
-    s.store.patchBot(s.bot.id, {});
-    await s.settle();
-    expect(s.calls).toHaveLength(3);
+    expect(s.calls).toHaveLength(2);
     s.store.patchBotProfile(s.bot.id, { notifications: false });
     s.store.patchTask(s.bot.id, s.bot.threadId, { unread: true });
     await s.settle();
-    expect(s.calls).toHaveLength(3);
+    expect(s.calls).toHaveLength(2);
     expect(s.greeting().setupChoicesUpdating).toBeUndefined();
   });
 
