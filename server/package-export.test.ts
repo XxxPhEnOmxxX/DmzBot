@@ -1,10 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { redactSecretsInText } from "./redact.ts";
 import { createBotPackageExport, createTeamPackageExport, shareableAddress, TEAM_TOO_LARGE_MESSAGE, TeamExportError } from "./package-export.ts";
 import { parseBotPackage, renderBotPackageMarkdown } from "./bot-package.ts";
 import type { Routine } from "./routines.ts";
 import type { BotRecord, GroupRecord } from "./store.ts";
+import { configureUnitAccess } from "./unit-access.ts";
+
+// The template's leader is the coordinator of the group the exported bots share.
+const unit = (name: string) => ({ parentId: null, defaultLevel: "chat" as const, archived: false, name });
+beforeAll(() => configureUnitAccess({
+  read: () => ({ units: new Map([["desk", unit("Desk")], ["crew", unit("Crew")]]), people: new Map(), coordinators: new Map([["desk", "lead"], ["crew", "private-id"]]) }),
+  active: () => new Set(),
+}));
+afterAll(() => configureUnitAccess(null));
 
 describe("package export", () => {
   it("preserves the exact cron and timezone through export and import", () => {
@@ -42,7 +51,7 @@ describe("package export", () => {
           unread: false,
           modelSelection: { instanceId: "private-engine", model: "secret-model", effort: "medium" },
           resumeCursors: { provider: "secret-session" },
-          chiefOfStaff: true,
+          unitId: "crew",
           composio: true,
           connectorTools: { gmail: { tools: "*" } },
           cwd: "/private/path",
@@ -258,9 +267,9 @@ describe("whole-team export (package v2)", () => {
   });
   const fixture = () => {
     const bots = [
-      bot("lead", "Morgan", { chiefOfStaff: true, soul: "Coordinate the desk.\n", avatarUrl: "/api/attachments/a.png", avatarCrop: "rounded",
+      bot("lead", "Morgan", { unitId: "desk", soul: "Coordinate the desk.\n", avatarUrl: "/api/attachments/a.png", avatarCrop: "rounded",
         mcpServers: ["crm", "local-tool", "plain-http"], playbooks: [{ key: "qualify", name: "Qualify", summary: "Check fit", triggers: ["qualify"], instructions: "Ask four questions." }] }),
-      bot("scout", "Scout", { mcpServers: ["crm"] }),
+      bot("scout", "Scout", { unitId: "desk", mcpServers: ["crm"] }),
       bot("hidden", "Archived", { hidden: true }),
       bot("other", "Elsewhere", { section: "Support" }),
     ];

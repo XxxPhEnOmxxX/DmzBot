@@ -5,7 +5,6 @@ import { type Bot } from "@/state/store";
 import { approvalModeFor } from "../../../shared/approval-mode";
 import { connectorGrantsState, type ConnectorGrantsState } from "@/lib/connector-grants";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { useBotApartFromTurns } from "@/state/apart-from-turns";
 
 export type BotPatch = Partial<
   Pick<
@@ -44,8 +43,6 @@ export type BotPatch = Partial<
     | "toolsOn"
     | "voice"
     | "liveVoice"
-    | "chiefOfStaff"
-    | "managedSections"
     | "composio"
     | "browser"
     | "recordBrowserSteps"
@@ -64,11 +61,6 @@ export type BotPatch = Partial<
 
 export function useBotSettingsDerived(bot: Bot) {
   const state = useStoreSelector((s) => ({ config: s.config, instances: s.instances, routines: s.routines }), sameFields), dispatch = useStoreDispatch();
-  const currentChief = useBotApartFromTurns((bots) => bots.find(
-    (candidate) =>
-      candidate.chiefOfStaff &&
-      (candidate.section?.trim() || "") === (bot.section?.trim() || ""),
-  ));
   const patch = (p: BotPatch) => dispatch({ type: "updateBot", botId: bot.id, patch: p });
   const activeState = stateForBot(bot);
   const engine = state.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId);
@@ -108,7 +100,6 @@ export function useBotSettingsDerived(bot: Bot) {
     browserAllowed,
     browserEnabled,
     sectionName,
-    currentChief,
     botRoutines,
     activeBotRoutines,
     activeState,
