@@ -444,7 +444,7 @@ export function RoomContextMenu({
 export function currentArchivableBot(bots: readonly Bot[], id: string): Bot | undefined {
   const active = bots.filter((candidate) => !candidate.hidden);
   if (active.length <= 1) return undefined;
-  return active.find((candidate) => candidate.id === id && !candidate.chiefOfStaff && !candidate.defaultBot);
+  return active.find((candidate) => candidate.id === id && !candidate.defaultBot);
 }
 
 const NO_FOLDERS: BotProject[] = [];
@@ -1006,13 +1006,14 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const visibleGroups = state.groups.filter((g) => !q || groupDisplayName(g).toLowerCase().includes(q) || g.tasks?.some((task) => task.title.toLowerCase().includes(q)));
   const viewerEmail = useViewerEmail();
   const welcoming = useWelcomingBot();
-  const parts = partitionSidebarBots(botDrag.preview(inFolders(folders, matchingBots, "bots")), { universalPins, viewerEmail, welcoming, searching: Boolean(q) });
-  const saved = simpleDesk ? withPrimaryTile(parts, myDefaultBot(state.bots, viewerEmail)?.id) : { ...parts, primary: null };
+  const parts = partitionSidebarBots(botDrag.preview(inFolders(folders, matchingBots, "bots")), { viewerEmail, welcoming, searching: Boolean(q) });
+  // The person's DmzBot leads: a tile on Simple's desktop, the large bot at the top on a phone.
+  const saved = simpleDesk || phone ? withPrimaryTile(parts, myDefaultBot(state.bots, viewerEmail)?.id) : { ...parts, primary: null };
   // Rows keep their place while the app is in use: unread, work and a wait on the person show as marks on the row, never
   // as a move to the top or into an Unread list. Only a pin, a drag, Alt+Up/Down or a move to a department moves a row.
   const floats = () => false;
-  const { primary, unsectionedChief } = saved;
-  const { pinnedBots, filed, unreadBots, unreadCount, sectionChiefs, sectionedBots, unsectionedBots, inPlace } = sidebarBotRows(saved, floats, false);
+  const { primary } = saved;
+  const { pinnedBots, filed, unreadBots, unreadCount, sectionedBots, unsectionedBots, inPlace } = sidebarBotRows(saved, floats, false);
   /** A group's row; with `open`, the row of a default group nobody opened yet (DefaultGroupRow). */
   const groupRow = (group: Group, open?: Parameters<DefaultGroupRowDraw>[1]) => <GroupListItem key={group.id} group={group} viewerEmail={viewerEmail} density={density} query={q} onMenu={setRoomMenu} onOpen={open} />;
   const standIns = !q;
@@ -1227,19 +1228,10 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             <div className="px-3 py-6 text-center text-[13px] text-ink-secondary">{t("sidebar.noMatch", { query })}</div>
           )}
           {!q && <NeedsYouButton compact={rail} />}{!q && <SidebarPeople compact={rail} onOpened={phone ? onClose : undefined} />}{everyoneGroup ? groupRow(everyoneGroup) : standIns && !state.groups.some((group) => !group.dm && group.defaultKind === "team") && <TeamHubDefaultRow bots={state.bots} sections={state.sections} draw={groupRow} onOpened={phone ? onClose : undefined} />}
-          {unsectionedChief && (phone ? (
-            <PhoneHero bot={unsectionedChief} selected={botRow(unsectionedChief).selected} onOpen={() => openBotRow(dispatch, unsectionedChief, showThreads, botRow(unsectionedChief).selected)} onMenu={setMenu} />
-          ) : (
-            <div className="mb-1.5">
-              <BotListItem {...botRow(unsectionedChief)} />
-            </div>
-          ))}
+          {phone && primary && <PhoneHero bot={primary} selected={botRow(primary).selected} onOpen={() => openBotRow(dispatch, primary, showThreads, botRow(primary).selected)} onMenu={setMenu} />}
           {advanced && !q && density !== "icons" && <SidebarRecentConversations bots={state.bots} groups={state.groups} routineRuns={state.routineRuns} viewerEmail={viewerEmail} welcoming={welcoming} selectedId={state.activeView === "chat" && state.newChat?.botId !== state.selectedId ? state.selectedId : null} onOpen={(target) => { if (openThread(dispatch, target, state, showThreads) && phone) onClose(); }} />}
           {sectionIds.map((id, index) => {
             const sectionName = userSectionName(id), editable = sectionName;
-            const sectionChiefItems = sectionName
-              ? sectionChiefs.filter((bot) => bot.section === sectionName)
-              : [];
             const sectionGroupItems = (roomDrag.list(id === CHANNELS_SECTION_ID
                 ? unsectionedRooms
                 : id === BOT_CHATS_SECTION_ID
@@ -1259,11 +1251,11 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                     : [];
             const headless = simple && id === BOTS_SECTION_ID && index === 0;
             const collapsed = !headless && sectionCollapsed(id);
-            const queued = collapsed ? [...sectionChiefItems, ...sectionBotItems].flatMap((bot) =>
+            const queued = collapsed ? sectionBotItems.flatMap((bot) =>
               sidebarBotActivityTasks(bot, state.pendingQueued).filter((task) => task.queued).map((task) => `${bot.name}: ${task.title}`)) : [];
             const attention = collapsed
               ? sidebarSectionAttention(
-                  [...sectionChiefItems, ...sectionBotItems],
+                  sectionBotItems,
                   sectionGroupItems,
                 )
               : undefined;
@@ -1306,7 +1298,6 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                 {!collapsed && (
                   <>
                     {id === BOTS_SECTION_ID && drops.slot}
-                    {sectionChiefItems.map((bot) => <BotListItem key={bot.id} {...botRow(bot)} />)}
                     {sectionGroupItems.map((group) => roomDrag.wrap(group.id, groupRow(group)))}
                     {id === PINNED_SECTION_ID ? (
                       <PinnedBotRoster
