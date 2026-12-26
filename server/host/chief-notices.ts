@@ -209,7 +209,7 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     const chief = peerName(input.chief.name);
     const lead = input.automatic
       ? `${AUTO_RETRY_LEAD}, once, before telling anyone that this thread's last run failed.`
-      : `${RETRY_LEAD}${chief}, your Chief of Staff, after this thread's last run stopped.${note ? ` Note from ${chief}: ${quoteInNote(note, 300)}` : ""}`;
+      : `${RETRY_LEAD}${chief}, your coordinator, after this thread's last run stopped.${note ? ` Note from ${chief}: ${quoteInNote(note, 300)}` : ""}`;
     const text = `${lead} Continue the request above from where it stopped and finish it. If the same problem comes back, say exactly what is blocking and stop.]`;
     const peerAsk = { botId: input.chief.id, name: input.chief.name, ...(input.unattended ? { unattended: true } : {}) };
     const atCapacity = !input.automatic && deps.botAtThreadCapacity(input.bot.id);
