@@ -1211,7 +1211,6 @@
       "team.deleteTitle": "1c8e01fec257a2554c05ff4c33485a5d7789241c07726f43695c0974aacddf49",
       "team.deleteKeepBotsSimple": "1830dd389cb022d6af226d8adc47ec495de184c2d4acc533a0e28f693782f22d",
       "team.delete": "05e6ba79f861e9ca2b24acd309e053c6156bbdfb21382d2a26f9016be515ba01",
-      "team.actions": "8ce403c52122921205e33f9677610cf0934b0843c40bcc8ce3dea71999085953",
       "teamSettings.menu": "400fb0f0322fa0ec300728e3123b31a5ce50da558898c3ed0cd377e62d25f3d5",
       "teamSettings.title": "eac67bc8e8b7dad82139fdfcf741149a0b43b2075ea75efee921e5236cfb30c7",
       "teamSettings.general": "c910d474dcd724bff83ddedeb06bf1eceaf9fb3af7c76bb282be057f36e6dffa",
@@ -1490,7 +1489,6 @@
       "sidebar.section.expandReorder": "c6fb575f359cde47dd4e5b01cb80e68c3e4bc7681fac74004df1f56e3dc11355",
       "sidebar.section.collapseReorder": "7fedebab5a9fd26cfd13c414017b2aaa190e314183faee83a9625ff4b6970a71",
       "sidebar.section.dragToReorder": "ef86a0ed928794a4be6a964201fac2fb1d57e1836b14e307e6376ba36ad7a29a",
-      "sidebar.section.deleteAria": "4b22ec781cf65346917ba78acfe0e86344699d7001926a3d0fe5b0a4ac2cd3d6",
       "sidebar.profile.you": "08b041935798fbf6fd6ff51099ffedb140a475889986d14f5559ff8e7fc571dd",
       "sidebar.account.automationsNeedYou": "e784768dbe270a506401e3cdc47416ee3ccecd1717d5d5d18921d34afd8033b1",
       "sidebar.menu.settings": "74a883a037bc227f91891ab654a753d3a99f31ab06ae5b5d2b6e594a692b41f8",
@@ -11358,7 +11356,8 @@
       "automations.mandate.mayAsk": "324b33eb7f32f8f907bfcbaab03a1508a14fce17d0ae97bab846e6db409b360c",
       "automations.mandate.mayAskWhy": "896cd3a219b983b4355fc1c65b146985ee99477f38dd203e9528845e878ebe97",
       "server.automations.mandate.mayAsk": "c3b1b29b9980ad905b508a91229f62f1c64ece032bfaba6ee0f58929110bb211",
-      "automations.event.peer-asked": "629f8e22bf69c2a4888d8b996dd85e7372563de02a6a9779eac476bc75fbcccc"
+      "automations.event.peer-asked": "629f8e22bf69c2a4888d8b996dd85e7372563de02a6a9779eac476bc75fbcccc",
+      "sidebar.folders.actionsAria": "99780d04a17042f8cf4a4abc828f5d2ec82ae3902a835c203b12ec921d6118eb"
     }
   }
 }
