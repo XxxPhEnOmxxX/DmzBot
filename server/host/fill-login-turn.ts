@@ -5,7 +5,7 @@ import type { BotLogins } from "../bot-logins.ts";
 import { productName } from "../brand.ts";
 import { BROWSER_CONTROL_REFUSAL } from "../browser-runtime.ts";
 import type { StepContext } from "../browser-steps.ts";
-import { CODE_FROM_INBOX, fillLogin, type FillLoginDeps, type FillLoginOutcome, type LoginBrowserInput } from "../login-fill.ts";
+import { CODE_FROM_INBOX, fillLogin, type FillConsent, type FillLoginDeps, type FillLoginOutcome, type LoginBrowserInput } from "../login-fill.ts";
 import type { VaultReader } from "../vault-store.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { BotRecord } from "../store.ts";
@@ -48,7 +48,7 @@ const onlyInBrowser = () => `Saved logins are filled only in your own browser, t
 
 export function createFillLoginTurn(deps: FillLoginTurnDeps) {
   // Security: on a screen the server cannot prove which site a focused box belongs to, so a secret is never typed there.
-  function elsewhere(bot: BotRecord, turn: Turn, place: Surface | null, signsInByEmail: boolean): Answer {
+  function elsewhere(bot: BotRecord, turn: Turn, place: Surface | null, signsInByEmail: boolean, consent: FillConsent): Answer {
     const current = deps.current(bot, turn.threadId);
     const where = place ? surfaceLabel(place) : null;
     const notHere = where ? `. On the screen of ${where} it cannot prove which site a box belongs to, so it never types one there` : "";
@@ -64,6 +64,8 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
       const trouble = deps.onePasswordTrouble();
       return { ok: false, text: `You have no saved logins to fill${trouble ? ` (1Password could not be read just now: ${trouble})` : ""}. ${signIn}` };
     }
+    // There is a login a yes would release, or an address: the card comes before the conversation moves.
+    if (consent === "none") return { ok: false, needsCard: true, text: `${onlyInBrowser()}${notHere}.` };
     if (!deps.moveToBrowser(turn)) {
       return { ok: false, text: `${onlyInBrowser()}${notHere}, and this run cannot move to your browser. ${signIn} For runs like this to sign in by themselves, the person can choose Browser under where this bot works.` };
     }
@@ -77,11 +79,11 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
     return { ok: outcome.ok, text: `${outcome.text} ${offer.line ?? CODE_FROM_INBOX}` };
   }
 
-  async function fillLoginForTurn(bot: BotRecord, capability: Turn, rawUsername: unknown, rawSubmit: unknown, rawEmail?: unknown, savedOnly = false): Promise<Answer> {
+  async function fillLoginForTurn(bot: BotRecord, capability: Turn, rawUsername: unknown, rawSubmit: unknown, rawEmail?: unknown, consent: FillConsent = "full"): Promise<Answer> {
     const threadId = capability.threadId;
     const place = deps.place(bot, threadId);
     const email = typeof rawEmail === "string" && rawEmail.trim() ? rawEmail.trim().slice(0, 320) : undefined;
-    if (place !== "browser") return elsewhere(bot, capability, place, email !== undefined);
+    if (place !== "browser") return elsewhere(bot, capability, place, email !== undefined, consent);
     const current = deps.current(bot, threadId);
     if (current.browser === false || current.computer === "off" || !deps.builtInBrowserOn()) {
       return { ok: false, text: "The built-in browser is off for you here, so fill_login has nothing to fill. Call request_sign_in instead." };
@@ -98,7 +100,7 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
         username,
         ...(email ? { email } : {}),
         submit: rawSubmit !== false,
-        savedOnly,
+        consent,
         botId: bot.id,
         candidates: (host, pageUrl) => deps.logins.candidates(bot.id, host, pageUrl, deps.reader(threadId)),
         available: async () => deps.logins.sitesFor(bot.id, deps.reader(threadId)),
@@ -121,8 +123,9 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
     }
   }
 
-  /** The site (origin) a fill_login would type on and the login's name, for its approval card. No secret is read. */
-  async function loginTarget(bot: BotRecord, turn: Turn, rawUsername: unknown, rawEmail?: unknown): Promise<{ site: string; login?: string } | undefined> {
+  /** For the approval card: the site (origin) a fill_login would type on, and the username of the one saved login it would
+   * use, or the address it would sign in with. No secret is read. */
+  async function loginTarget(bot: BotRecord, turn: Turn, rawUsername: unknown, rawEmail?: unknown): Promise<{ site: string; login?: string; email?: string } | undefined> {
     const threadId = turn.threadId;
     if (deps.place(bot, threadId) !== "browser") return undefined;
     const current = deps.current(bot, threadId);
@@ -135,7 +138,7 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
     if (!page.ok) return undefined;
     const site = new URL(pageUrl).origin;
     const email = typeof rawEmail === "string" ? rawEmail.trim().slice(0, 320) : "";
-    if (email) return { site, login: email };
+    if (email) return { site, email };
     const wanted = typeof rawUsername === "string" ? rawUsername.trim().toLowerCase() : "";
     const logins = (await deps.logins.candidates(bot.id, page.pageHost, pageUrl, deps.reader(threadId)))
       .filter((login) => !wanted || login.username.toLowerCase() === wanted);

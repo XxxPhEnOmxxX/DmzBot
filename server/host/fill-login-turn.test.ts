@@ -62,6 +62,12 @@ describe("fill_login outside the bot's own browser", () => {
     expect(answer.text).toMatch(/^Saved logins are filled only in your own browser, the one your browser tools drive, where DmzBot checks the page's site before it types a password\. On the screen of the cloud computer it cannot prove which site a box belongs to, so it never types one there[,.]/);
   });
 
+  it("does not move the conversation before the person's yes", async () => {
+    const { fill, moveToBrowser } = harness();
+    expect(await fill(bot, turn, undefined, undefined, undefined, "none")).toMatchObject({ ok: false, needsCard: true });
+    expect(moveToBrowser).not.toHaveBeenCalled();
+  });
+
   it("names the Chrome this installation reaches when the bot's profile is My Chrome", async () => {
     const { fill } = harness({ myChrome: () => true });
     expect((await fill(bot, turn, undefined, undefined)).text).toContain("your own browser, which is the Chrome this installation can reach (My Chrome), with whatever sign-ins it has.");
