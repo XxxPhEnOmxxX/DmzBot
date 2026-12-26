@@ -88,7 +88,9 @@ const CHIEF_SKILLS_TARGET = " You may switch teammates' skills in one go (action
 const TEAMWORK_TOOLS = ["list_room_targets", "coordinate_bots", "assignment_status", "list_bots", "list_rooms", "list_threads", "close_thread", "start_thread", "post_to_room"];
 const DMZBOT_TOOLS = ["agent_link", "list_unread_notifications", "mark_notifications_read"];
 /** DmzBot's tools may make its list at most this much longer than the same Chief's without them. */
-const DMZBOT_ADDS = 0.02;
+// 2026-12-25-04: agent_link says what it is again (133 bytes); it had been cut to fit 2%, and a model took "the agent of
+// another server" for an MCP server.
+const DMZBOT_ADDS = 0.025;
 const RESEARCH_TOOLS = ["x_search", "research_search", "research_endpoint", "research_call"];
 /** Only on the person's own Cloud: never on the fullest profile, a Team Cloud's. */
 /** The fullest profile, checked in whole; every other one is pinned by tool names, bytes and sha256. */
@@ -518,7 +520,7 @@ describe("agents proxy tools/list wire size", () => {
     expect(rows.length).toBeGreaterThan(0);
   });
 
-  it.each(Object.keys(PROFILES).filter((name) => name.endsWith("+dmzbot")))("%s adds at most 2% to the same Chief's list", (name) => {
+  it.each(Object.keys(PROFILES).filter((name) => name.endsWith("+dmzbot")))("%s adds at most DMZBOT_ADDS to the same Chief's list", (name) => {
     const without = name.slice(0, -"+dmzbot".length);
     const tools = toolsOf(wires[name]!).map((tool) => tool.name);
     expect(tools.slice(-DMZBOT_TOOLS.length)).toEqual(DMZBOT_TOOLS);
