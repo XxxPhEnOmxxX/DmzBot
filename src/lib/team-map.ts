@@ -47,27 +47,6 @@ export const EMPTY_TEAM_MAP_SNAPSHOT: TeamMapSnapshot = {
   running: [],
 };
 
-export function buildTeamMapSections<T extends TeamMapBot>(bots: T[], names: string[] = []): TeamMapSection<T>[] {
-  const sections = new Map<string, T[]>();
-  for (const bot of bots) {
-    if (bot.hidden) continue;
-    const key = bot.section?.trim() || "";
-    sections.set(key, [...(sections.get(key) ?? []), bot]);
-  }
-  for (const name of names) {
-    const key = name.trim();
-    if (key && !sections.has(key)) sections.set(key, []);
-  }
-  // Bots outside any group read the General context and memory, whose controls are on this card.
-  if (!sections.has("") && bots.some((bot) => !bot.hidden && !bot.unitId)) sections.set("", []);
-  return [...sections].map(([key, sectionBots]) => ({
-    key,
-    name: key || t("teamSettings.general"),
-    chiefs: sectionBots.filter((bot) => bot.chiefOfStaff),
-    members: sectionBots.filter((bot) => !bot.chiefOfStaff),
-  }));
-}
-
 export function buildTeamMapEdges(bots: TeamMapBot[], snapshot: TeamMapSnapshot): TeamMapEdge[] {
   const visible = new Set(bots.filter((bot) => !bot.hidden).map((bot) => bot.id));
   const edges = new Map<string, TeamMapEdge>();

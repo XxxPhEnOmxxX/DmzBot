@@ -9,7 +9,7 @@ const bots = [
   { id: "ghost", name: "Ghost", section: "Design", hidden: true },
   { id: "solo", name: "Solo" },
 ];
-const teams = [{ key: "Research", name: "Research" }, { key: "Design", name: "Design" }, { key: "", name: "General" }];
+const teams = [{ key: "u1", name: "Research", botIds: ["maya", "theo"] }, { key: "u2", name: "Design", botIds: ["design-chief", "theodora", "nora", "ghost"] }, { key: "", name: "General", botIds: ["solo"] }];
 
 describe("Team map message targets", () => {
   it("sends to each tagged bot once, in the order tagged, by its full name", () => {

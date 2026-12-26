@@ -19,7 +19,7 @@ import { randomUuid } from "@/lib/random-uuid";
  * chat. @everyone goes to the Chief, which passes it on (mapDelivery). */
 export function MapComposer({ bots, teams, onTagged, onSent }: {
   bots: Bot[];
-  teams: Array<{ key: string; name: string; count: number }>;
+  teams: Array<{ key: string; name: string; count: number; botIds: string[] }>;
   onTagged: (botIds: string[]) => void;
   /** The bots a message just went to, so their cards can acknowledge it. */
   onSent: (botIds: string[]) => void;
