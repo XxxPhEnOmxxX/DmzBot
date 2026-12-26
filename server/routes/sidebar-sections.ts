@@ -8,7 +8,7 @@ import { USER_ERROR, userError, type UserErrorKey } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 const STORE_REFUSALS: readonly UserErrorKey[] = ["serverError.department.notFound", "serverError.department.nameRule",
-  "serverError.department.duplicate", "serverError.department.renameBusy", "serverError.department.emptyFirst", "serverError.department.deleteBusy", "serverError.department.generalChief"];
+  "serverError.department.duplicate", "serverError.department.renameBusy", "serverError.department.emptyFirst", "serverError.department.deleteBusy"];
 
 const ORDER_INVALID = "sections must be a non-empty array of distinct department names";
 
