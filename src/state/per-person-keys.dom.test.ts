@@ -27,7 +27,7 @@ import { inboxBotOf } from "@/components/SidebarPeople";
 import { OwnerPicker } from "@/components/TeamOwner";
 import { hiddenFromSidebar, myDefaultBot, someoneElsesDefaultBot, useViewerEmail } from "@/lib/default-bot";
 import { initialState, StoreContext, type AppState, type Bot } from "@/state/store";
-import { departmentOwner, mayChangeOwner, mayRename, ownerOf, personId, schedulableBots, setTeamPeople, teamBotName, type TeamPeople } from "./team-people";
+import { commonOwner, mayChangeOwner, mayRename, ownerOf, personId, schedulableBots, setTeamPeople, teamBotName, type TeamPeople } from "./team-people";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -63,7 +63,7 @@ describe.each([["keeps the key's case", true], ["lowercases it", false]])("with 
 
   it("finds a bot's owner and what the viewer may do with it", () => {
     expect(ownerOf(mine, TEAM)?.name).toBe("Bia");
-    expect(departmentOwner([mine, { createdBy: BIA_KEY }], TEAM)?.name).toBe("Bia");
+    expect(commonOwner([mine, { createdBy: BIA_KEY }], TEAM)?.name).toBe("Bia");
     expect(mayChangeOwner(mine, TEAM)).toBe(false);
     expect(mayRename({ yourAccess: "chat", ...myDmzBot }, TEAM)).toBe(true);
     expect(teamBotName(myDmzBot, TEAM)).toBe("DmzBot");

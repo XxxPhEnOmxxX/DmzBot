@@ -49,7 +49,7 @@ function Shared({ card, action }: { card: TemplateCard; action?: PublishAction }
   </>;
 }
 
-/** A department saved as a template: into a folder first. Publishing to the community makes it public, so it is a second
+/** A group saved as a template: into a folder first. Publishing to the community makes it public, so it is a second
  * step that shows what it does before it is done. */
 function UnitTemplate({ card }: { card: TemplateCard }) {
   const actions = useTemplateActions(card);
@@ -84,7 +84,7 @@ function UnitTemplate({ card }: { card: TemplateCard }) {
 
 export type ShareTemplateTarget = { department: string } | { group: string; name: string } | { botId: string; name: string; action: PublishAction };
 
-/** A department's or group's Save as template, or what a bot's Publish chose: its template, made at once. No fields, nothing to
+/** A group's Save as template, or what a bot's Publish chose: its template, made at once. No fields, nothing to
  * tick. */
 export function ShareTemplateDialog({ target, onClose }: { target: ShareTemplateTarget; onClose: () => void }) {
   const [card, setCard] = useState<TemplateCard | null>(null);
@@ -92,7 +92,7 @@ export function ShareTemplateDialog({ target, onClose }: { target: ShareTemplate
   const [attempt, setAttempt] = useState(0);
   const titleId = useId();
   const group = "group" in target ? target.group : null;
-  // A group's template is a team's, shown like a department's under the group's name.
+  // A group's template is a team's, shown under the group's name.
   const department = "department" in target ? target.department : "group" in target ? target.name : null;
   const botId = "botId" in target ? target.botId : null;
   useEffect(() => {

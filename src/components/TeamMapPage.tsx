@@ -100,7 +100,7 @@ export function TeamMapPage() {
   const [memoryEditor, setMemoryEditor] = useState<{ section: string; unit?: string; label: string } | null>(null);
   const [linksOpen, setLinksOpen] = useState(false);
   const shared = useIdentity().status === "server";
-  // With groups there are two readings of the team: the map of departments, and the tree of every group.
+  // With groups there are two readings of the team: the map of groups, and the tree of every group.
   const org = useOrgView();
   const [view, setView] = useState<"map" | "groups">("map");
   const asGroups = view === "groups" && !!org?.units.length;

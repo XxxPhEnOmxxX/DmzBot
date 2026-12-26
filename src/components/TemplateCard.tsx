@@ -1,4 +1,4 @@
-// A shareable template of a bot or a department: its card (in the chat, in a department's Share and after a bot's Publish),
+// A shareable template of a bot or a group: its card (in the chat, in a group's Share and after a bot's Publish),
 // what it brings (the Details sheet, also Import's preview), and the card's actions.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -159,7 +159,7 @@ function CopyLinkButton({ link }: { link: string }) {
 const openLink = (url: string) => void openExternalLink(url).catch(() => {});
 
 /** The card's buttons for its status. `primary` names Publish ("Publish" in a chat, "Publish to community" for a
- * department); `viewLabel` the link to the published folder or its pull request. `stacked` (the Share dialog, which has
+ * group); `viewLabel` the link to the published folder or its pull request. `stacked` (the Share dialog, which has
  * more actions) puts the main action on a row of its own above the others; a chat card keeps one row. */
 export function TemplateButtons({ actions, primary, view, extra, stacked = false }: {
   actions: TemplateActions;

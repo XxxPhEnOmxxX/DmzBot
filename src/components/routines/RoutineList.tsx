@@ -14,7 +14,7 @@ export function RoutineList({ routines, runs, bots, pausedBots, heldBots, loadin
   bots?: Bot[];
   /** Bots a Starter Cloud has paused: a routine on one runs nothing until it is swapped in. */
   pausedBots?: readonly string[];
-  /** Bots the person paused, by themselves or with their department. */
+  /** Bots the person paused, by themselves or with their group. */
   heldBots?: readonly string[];
   loading?: boolean;
   error?: boolean;
