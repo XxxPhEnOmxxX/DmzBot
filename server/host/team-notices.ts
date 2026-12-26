@@ -2,14 +2,14 @@ import { failedTurnTool } from "../../shared/failed-turn.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import { serverOwnerPerson } from "./proactive-owner.ts";
 import { admit } from "../admission.ts";
-import { chiefLevel } from "../chief-level.ts";
+import { teamPowers } from "../team-powers.ts";
 import { engineMemory, memoryStopped } from "../engine-memory.ts";
 import { outOfProcesses } from "../process-shortage.ts";
 import {
-  AUTO_RETRY_LEAD, ChiefIncidentBudget, INCIDENTS_THREAD_TITLE, OLD_INCIDENTS_THREAD_TITLE, IncidentLedger, incidentChip, incidentContext, incidentText, RETRY_BLOCKED, RETRY_LEAD,
+  AUTO_RETRY_LEAD, IncidentTurnBudget, INCIDENTS_THREAD_TITLE, OLD_INCIDENTS_THREAD_TITLE, IncidentLedger, incidentChip, incidentContext, incidentText, RETRY_BLOCKED, RETRY_LEAD,
   type Incident, type IncidentKind, type IncidentRetry,
 } from "../incidents.ts";
-import { coordinatorsOf, holdsTeamTools } from "../unit-chief.ts";
+import { coordinatorsOf, holdsTeamTools } from "../unit-lead.ts";
 import { buildNotification, type Notification } from "../notify.ts";
 import { quoteInNote, type WorkOrigin } from "../peer-provenance.ts";
 import { peerName } from "../peer-roster.ts";
@@ -24,7 +24,7 @@ import type { PeerDeliveryReceipt } from "../peer-delivery.ts";
 
 type PeerAsk = NonNullable<Message["peerAsk"]>;
 
-export interface ChiefNoticeDeps {
+export interface TeamNoticeDeps {
   store: Pick<Store, "bots" | "bot" | "tasks" | "taskByThread" | "groupByThread" | "createTask" | "appendMessage" | "messagesFor" | "activePath"> & Partial<Pick<Store, "patchMessage">>;
   assignerOf(threadId: string): unknown;
   /** Who asked, with reply resume, for this thread's newest assignment, and whether it was a question, when it failed (`failedRequester`). */
@@ -58,7 +58,7 @@ export interface ChiefNoticeDeps {
   /** The language a line about this conversation is written in for its person (server/server-lines.ts). */
   threadLanguage?(threadId: string): string | undefined;
   /** The incident turns a Chief may start in an hour, across threads (DMZ_CHIEF_INCIDENT_TURNS_PER_HOUR by default). */
-  chiefTurnsPerHour?(): number;
+  incidentTurnsPerHour?(): number;
   now?(): number;
   /** A Team Cloud: a notice reaches a Chief only when the conversation's asks are its person's (a member's private chat
    * is theirs alone), into a notices chat of that person's own. */
@@ -110,10 +110,10 @@ export function retriedMessage(botName: string, title: string, how: "request" | 
 /** The turn a Chief calls retry_thread from, as the server knows it. `outside`: an outside event drives it. */
 export interface RetryingTurn { threadId: string; actor?: string; messageId?: string; outside?: boolean }
 
-export function createChiefNotices(deps: ChiefNoticeDeps) {
+export function createTeamNotices(deps: TeamNoticeDeps) {
   const { store } = deps;
   const incidentLedger = new IncidentLedger();
-  const chiefBudget = new ChiefIncidentBudget({ now: deps.now, limit: deps.chiefTurnsPerHour });
+  const incidentBudget = new IncidentTurnBudget({ now: deps.now, limit: deps.incidentTurnsPerHour });
   /** Each Chief's line that counts the problems it was not started for, while its hour's share is spent. */
   const folded = new Map<string, { threadId: string; messageId: string; count: number; until: number; chats: Array<{ botId: string; threadId: string; title: string; name: string }> }>();
   const schedule = deps.schedule ?? ((run: () => void) => { setTimeout(run, 0).unref?.(); });
@@ -222,7 +222,7 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
   }
 
   /** A notice about this thread may go to `chief`: its asks are the Chief's person's, never another person's private chat. */
-  function reachesChief(chief: BotRecord, bot: BotRecord, threadId: string): boolean {
+  function reachesLead(chief: BotRecord, bot: BotRecord, threadId: string): boolean {
     const routing = deps.routing;
     if (deps.confined?.(threadId)) return false;
     if (!routing) return deps.privateThread?.(threadId) !== true;
@@ -237,7 +237,7 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
   /** Who hears a failure with no person and nobody over the bot: the place's own DmzBot, else the server owner's, never
    * another person's (Q913). */
   function lastListener(bot: BotRecord, requester: string | undefined): BotRecord | null {
-    if (chiefLevel(bot) || bot.defaultBot || requester !== undefined || botOwner(bot)) return null;
+    if (teamPowers(bot) || bot.defaultBot || requester !== undefined || botOwner(bot)) return null;
     const others = deps.store.bots.filter((one) => one.id !== bot.id && !one.hidden && one.defaultBot);
     return others.find((one) => !one.defaultBot!.person) ?? others.find(isServerOwners) ?? null;
   }
@@ -292,14 +292,14 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     };
     const routing = deps.routing;
     const person = chief && routing ? routing.personOf(chief) : null;
-    if (!chief || !reachesChief(chief, bot, threadId)) return tellThePerson();
+    if (!chief || !reachesLead(chief, bot, threadId)) return tellThePerson();
     const notices = store.tasks(chief.id).find((candidate) => (candidate.title === input.title || (input.title === INCIDENTS_THREAD_TITLE && candidate.title === OLD_INCIDENTS_THREAD_TITLE)) && !candidate.archivedAt &&
         (!routing || routing.startedBy(candidate.threadId) === (person ?? undefined)))
       ?? store.createTask(chief.id, input.title, false, undefined, { botId: chief.id, name: chief.name, at: Date.now() }, undefined, undefined, undefined,
         routing && person ? (created) => routing.open(created.threadId, person) : undefined);
     if (!notices || notices.threadId === threadId) return tellThePerson();
     if (routing && person && routing.startedBy(notices.threadId) === undefined) routing.open(notices.threadId, person);
-    const spent = chiefBudget.take(chief.id);
+    const spent = incidentBudget.take(chief.id);
     if (spent) {
       const title = task?.title ?? (group ? group.name : `${bot.name}'s conversation`);
       fold(chief, notices.threadId, spent.until, { botId: bot.id, threadId, title, name: `${bot.name} · ${title}` });
@@ -391,23 +391,23 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     if (input.askedBy) tellAsker(input.askedBy, bot, incident);
     const requester = input.requester?.kind === "user" ? input.requester.person : undefined;
     // The coordinator nearest the bot that may hear this conversation (ADR 0033); never of a DmzBot, nor of itself.
-    const ownChief = coordinatorsOf(store.bots, bot).find((one) => reachesChief(one, bot, threadId)) ?? null;
-    const found = ownChief ? null : ownDmzBot(bot, threadId, requester);
+    const ownLead = coordinatorsOf(store.bots, bot).find((one) => reachesLead(one, bot, threadId)) ?? null;
+    const found = ownLead ? null : ownDmzBot(bot, threadId, requester);
     const standIn = found && screenTells(input, threadId) ? null : found;
-    const heard = ownChief || found ? null : lastListener(bot, requester);
+    const heard = ownLead || found ? null : lastListener(bot, requester);
     // A person's DmzBot, the owner's included, spends no turn on what the screen already says.
     const keeper = heard?.defaultBot?.person && screenTells(input, threadId) ? null : heard;
     // The owner's DmzBot manages no bot that is not theirs, so it is told of no retry_thread; the automatic one stands.
-    const chief = ownChief ?? standIn ?? keeper, informOnly = Boolean(chief && (!holdsTeamTools(chief) || (keeper && isServerOwners(keeper))));
+    const chief = ownLead ?? standIn ?? keeper, informOnly = Boolean(chief && (!holdsTeamTools(chief) || (keeper && isServerOwners(keeper))));
     const report = (retry?: IncidentRetry): void => void deliver({
       chief, title: INCIDENTS_THREAD_TITLE, bot, threadId,
       chip: incidentChip(incident, deps.threadLanguage?.(threadId)), text: incidentText(incident, count, retry, informOnly),
       alreadyNotified: input.notified === true || input.kind === "could-not-start" || input.kind === "routine-failed",
     });
-    const chiefRetries = Boolean(chief && !group && reachesChief(chief, bot, threadId));
+    const leadRetries = Boolean(chief && !group && reachesLead(chief, bot, threadId));
     // What a Chief's retry may take up again as who asked: only what the automatic one would, and never a Chief's own retry.
     const answered = store.activePath(threadId).findLast((line) => line.role === "user")?.text ?? "";
-    if (requester && chiefRetries && input.kind === "failed" && count.mayRetry && !(answered.startsWith(RETRY_LEAD) && !answered.startsWith(AUTO_RETRY_LEAD)) && retriesTeammateThread(input.detail, input.facts)) {
+    if (requester && leadRetries && input.kind === "failed" && count.mayRetry && !(answered.startsWith(RETRY_LEAD) && !answered.startsWith(AUTO_RETRY_LEAD)) && retriesTeammateThread(input.detail, input.facts)) {
       failures.set(threadId, { origin: input.requester!, line: lastUserLine(threadId) });
     } else failures.delete(threadId);
     // Before any Chief hears: a Chief's turn about it would be a paid one, started on the same full server.
@@ -418,8 +418,8 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
       if (group || input.kind === "routine-failed" || !retryForRoom(bot, threadId, person, noRoom ? ROOM_RETRY_TEXT : SERVER_MEMORY_RETRY_TEXT)) person();
       return;
     }
-    if (input.kind === "failed" && !group && !chiefRetries && memoryStopped(input.detail) && retryForRoom(bot, threadId, report)) return;
-    if (!chief || !chiefRetries) return report();
+    if (input.kind === "failed" && !group && !leadRetries && memoryStopped(input.detail) && retryForRoom(bot, threadId, report)) return;
+    if (!chief || !leadRetries) return report();
     if (answered.startsWith(AUTO_RETRY_LEAD)) return report({ retried: true });
     if (input.kind !== "failed" || answered.startsWith(RETRY_LEAD) || !count.mayRetry || !retriesTeammateThread(input.detail, input.facts)) return report();
     // The retry acts for who asked, when the server knows who. A person's DmzBot retries only then.

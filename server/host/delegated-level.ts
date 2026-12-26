@@ -2,9 +2,9 @@
 // rooms alike: each hand-off resolves the nearest Chief conversation up its chain (docs/approval-levels.md).
 import { approvalModeWidens, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { delegatedApprovalMode } from "../auto-approve.ts";
-import { chiefLevel } from "../chief-level.ts";
+import { teamPowers } from "../team-powers.ts";
 import { conversationLanguage, serverLine } from "../server-lines.ts";
-import { coordinates } from "../unit-chief.ts";
+import { coordinates } from "../unit-lead.ts";
 import type { HandoffView, RoomAddress } from "../coordinator.ts";
 import type { BotRecord, Store } from "../store.ts";
 
@@ -32,12 +32,12 @@ export function createDelegatedLevel(deps: DelegatedLevelDeps) {
 
   /** The nearest Chief conversation at or above `from`: its own, or one that handed it the work, however deep. With none,
    * the nearest of a group coordinator whose branch holds `target` and every bot between them (ADR 0033). */
-  function chiefAbove(from: Hop | undefined, target: BotRecord): { chief: BotRecord; threadId: string } | undefined {
+  function leadAbove(from: Hop | undefined, target: BotRecord): { chief: BotRecord; threadId: string } | undefined {
     let hop = from, coordinator: { chief: BotRecord; threadId: string } | undefined;
     const passed = [target];
     for (let steps = 0; hop && steps < MAX_HOPS; steps++) {
       const bot = store.bot(hop.botId);
-      if (bot && chiefLevel(bot)) return { chief: bot, threadId: hop.threadId };
+      if (bot && teamPowers(bot)) return { chief: bot, threadId: hop.threadId };
       if (bot && !coordinator && bot.id !== target.id && passed.every((one) => coordinates(bot, one) || one.id === bot.id)) coordinator = { chief: bot, threadId: hop.threadId };
       if (bot) passed.push(bot);
       hop = hop.parentId ? deps.node(hop.parentId) : undefined;
@@ -47,14 +47,14 @@ export function createDelegatedLevel(deps: DelegatedLevelDeps) {
 
   /** The level work `from` hands `target` comes down with, or null to keep `own`. */
   function handedDown(from: Hop | undefined, target: BotRecord, own: ApprovalMode) {
-    const above = chiefAbove(from, target);
+    const above = leadAbove(from, target);
     if (!from || !above || from.botId === target.id || above.chief.id === target.id) return null;
-    const chiefMode = deps.sourceLevel(above.chief.id, above.threadId);
+    const leadMode = deps.sourceLevel(above.chief.id, above.threadId);
     const level = delegatedApprovalMode({
-      senderIsChief: true, senderMode: chiefMode, sameBot: from.botId === target.id || above.chief.id === target.id,
+      senderIsChief: true, senderMode: leadMode, sameBot: from.botId === target.id || above.chief.id === target.id,
       recipientMode: own, recipientDriverKind: deps.driverKind(target),
     });
-    return level ? { level, chief: above.chief, chiefMode } : null;
+    return level ? { level, chief: above.chief, leadMode } : null;
   }
 
   /** The teammate's thread switches to the level the work came down with, keeps it, and says so once. A thread this hand-off
@@ -71,7 +71,7 @@ export function createDelegatedLevel(deps: DelegatedLevelDeps) {
     const key = passed.level === "edits" || passed.level === "auto" || passed.level === "full" ? NAMES[passed.level] : null;
     const level = key ? serverLine(language, key) : passed.level;
     const direct = passed.chief.id === from.id;
-    const line = chiefLevel(passed.chief) ? (direct ? "server.delegatedLevel.chief" : "server.delegatedLevel.chiefVia")
+    const line = teamPowers(passed.chief) ? (direct ? "server.delegatedLevel.chief" : "server.delegatedLevel.chiefVia")
       : direct ? "server.delegatedLevel.coordinator" : "server.delegatedLevel.coordinatorVia";
     store.appendMessage(threadId, {
       role: "bot",
@@ -95,7 +95,7 @@ export function createDelegatedLevel(deps: DelegatedLevelDeps) {
     const running = store.projectBotForTask(bot.id, target.threadId) ?? bot;
     const level = target.groupId ? roomTurn(bot, target.threadId, source) : deps.turnLevel(running, true, target.threadId);
     const passed = handedDown(source, bot, "ask");
-    return { level, ...(passed?.level === level ? { chief: passed.chiefMode } : {}), driverKind: deps.driverKind(running) };
+    return { level, ...(passed?.level === level ? { chief: passed.leadMode } : {}), driverKind: deps.driverKind(running) };
   }
 
   return { apply, roomTurn, levelOf };

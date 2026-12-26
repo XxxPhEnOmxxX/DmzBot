@@ -1,4 +1,4 @@
-import { chiefTidies } from "../chief-of-staff.ts";
+import { leadTidies } from "../team-lead-prompt.ts";
 import type { Coordinator, HandoffView } from "../coordinator.ts";
 import { mainThreadChoicePatch } from "../main-thread.ts";
 import { reachablePeers } from "../peer-roster.ts";
@@ -66,7 +66,7 @@ export function createInternalThreadRoutes(deps: {
           const opener = task.openedBy;
           if (!opener || !shown(task.threadId)) continue;
           const mine = opener.botId === from.id;
-          if (!mine && !chiefTidies(from, task, store.bot(opener.botId), peer)) continue;
+          if (!mine && !leadTidies(from, task, store.bot(opener.botId), peer)) continue;
           visible.push({ bot: peer, task, openedAt: opener.at, ...(mine ? {} : { openedBy: opener.name }) });
         }
       }
@@ -202,7 +202,7 @@ export function createInternalThreadRoutes(deps: {
     const owner = [from, ...reachablePeers(store.bots, from)].find((bot) => store.taskByThread(bot.id, threadId));
     const task = owner ? store.taskByThread(owner.id, threadId) : undefined;
     if (!owner || !task || !shownOne(threadId)) return json(res, 404, { error: "no such thread — call list_threads for the ones you can see" });
-    if (owner.id !== from.id && task.openedBy?.botId !== from.id && !chiefTidies(from, task, task.openedBy ? store.bot(task.openedBy.botId) : undefined, owner)) {
+    if (owner.id !== from.id && task.openedBy?.botId !== from.id && !leadTidies(from, task, task.openedBy ? store.bot(task.openedBy.botId) : undefined, owner)) {
       return json(res, 403, { error: "that thread is not yours to close — only the bot that opened it, its own bot, or (for a thread a bot opened) its group's coordinator or DmzBot can" });
     }
     if (threadId === fromThreadId) return json(res, 400, { error: "you cannot close the thread you are speaking in — finish your turn instead" });

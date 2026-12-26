@@ -11,9 +11,9 @@ import { UNDO_STALE, type DirectApply } from "./direct-apply.ts";
 import type { NewBotApproval } from "./new-bot-defaults.ts";
 import { harnessCapabilityLines, type DriverCapabilities } from "./harness-capabilities.ts";
 import { MAX_MCP_SERVERS_TOTAL, mcpServerNameError } from "./mcp-registry.ts";
-import { redactSecretsInText } from "./redact.ts"; import { chiefLevel } from "./chief-level.ts"; import { defaultBotRefusal } from "./default-bot.ts";
+import { redactSecretsInText } from "./redact.ts"; import { teamPowers } from "./team-powers.ts"; import { defaultBotRefusal } from "./default-bot.ts";
 import type { BotRecord, OptionCardData } from "./store.ts"; import { outsideAuthorityReason, setupChangeCovered } from "./peer-roster.ts";
-import { holdsTeamTools, manages, managesSetup, OUTSIDE_BRANCH } from "./unit-chief.ts";
+import { holdsTeamTools, manages, managesSetup, OUTSIDE_BRANCH } from "./unit-lead.ts";
 import { dataCleanupOn } from "./data/cleanup.ts";
 import type { TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupGroup, TeamSetupResult, TeamSetupUndo } from "../shared/team-setup.ts";
 
@@ -145,13 +145,13 @@ export class TeamSetupRequestService {
     return chief;
   }
 
-  /** A Chief's rule over `target`, and for a group's coordinator its branch (unit-chief.ts). */
+  /** A Chief's rule over `target`, and for a group's coordinator its branch (unit-lead.ts). */
   private may(chief: BotRecord, target: BotRecord, over: typeof manages = manages): boolean {
     return over(chief, target, (from, to) => this.options.hasAuthority(from, to));
   }
 
   private outside(chief: BotRecord, target: BotRecord): TeamSetupError {
-    return new TeamSetupError(chiefLevel(chief) ? outsideAuthorityReason(chief, target) : OUTSIDE_BRANCH, 403);
+    return new TeamSetupError(teamPowers(chief) ? outsideAuthorityReason(chief, target) : OUTSIDE_BRANCH, 403);
   }
 
   private requesterScope(request: TeamSetupRequest): TeamSetupFields | undefined {
@@ -218,7 +218,7 @@ export class TeamSetupRequestService {
       const fields = this.fields(operation.fields, target ?? undefined);
       if (confirming && target) this.options.validateChange?.(target, fields);
       // A coordinator that is no Chief puts a new bot in its own group (ADR 0033).
-      if (!chiefLevel(chief) && !target && request.group?.unitId !== chief.unitId) throw new TeamSetupError("A new bot goes in your group.", 403);
+      if (!teamPowers(chief) && !target && request.group?.unitId !== chief.unitId) throw new TeamSetupError("A new bot goes in your group.", 403);
       const next = { id: operation.botId, name: fields.name ?? target!.name, unitId: target ? target.unitId : request.group?.unitId, hidden: false,
         createdBy: target ? target.createdBy : botOwner(chief) ?? undefined, reportsTo: target?.reportsTo };
       const at = projected.findIndex((bot) => bot.id === operation.botId);

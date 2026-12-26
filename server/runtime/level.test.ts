@@ -5,7 +5,7 @@ import { assignmentLevel, type LevelInput } from "./level.ts";
 import type { Level, LevelSource } from "./types.ts";
 
 const input = (over: Partial<LevelInput>): LevelInput =>
-  ({ own: "ask", chief: "full", origin: "person", chiefLineage: true, driverKind: "claudeAgent", ...over });
+  ({ own: "ask", chief: "full", origin: "person", leadLineage: true, driverKind: "claudeAgent", ...over });
 const level = (over: Partial<LevelInput>) => assignmentLevel(input(over));
 const TRAVELS: readonly Level[] = ["ask", "edits", "auto", "full"];
 
@@ -23,8 +23,8 @@ describe("assignmentLevel", () => {
     expect(level({ origin: "person" })).toEqual({ level: "full", source: "chief" });
     expect(level({ origin: "routine" })).toEqual({ level: "full", source: "chief" });
     expect(level({ origin: "outside" })).toEqual({ level: "ask", source: "own" });
-    expect(level({ chiefLineage: false })).toEqual({ level: "ask", source: "own" });
-    expect(level({ chiefLineage: false, origin: "outside" })).toEqual({ level: "ask", source: "own" });
+    expect(level({ leadLineage: false })).toEqual({ level: "ask", source: "own" });
+    expect(level({ leadLineage: false, origin: "outside" })).toEqual({ level: "ask", source: "own" });
     expect(level({ chief: undefined })).toEqual({ level: "ask", source: "own" });
     expect(level({ origin: "outside", own: "auto" })).toEqual({ level: "auto", source: "own" });
   });

@@ -49,14 +49,14 @@ export const INCIDENT_RETRY_LIMIT = 2;
 export const INCIDENT_HARD_LIMIT = 5;
 export const INCIDENT_WINDOW_MS = 60 * 60_000;
 
-export const CHIEF_INCIDENT_TURNS_PER_HOUR = 6;
+export const INCIDENT_TURNS_PER_HOUR = 6;
 
 /** DMZ_CHIEF_INCIDENT_TURNS_PER_HOUR, a whole number from 1; anything else leaves the default. */
-export const chiefIncidentTurnsPerHour = (env: NodeJS.ProcessEnv = process.env): number =>
-  envWhole(env.DMZ_CHIEF_INCIDENT_TURNS_PER_HOUR, CHIEF_INCIDENT_TURNS_PER_HOUR);
+export const incidentTurnsPerHour = (env: NodeJS.ProcessEnv = process.env): number =>
+  envWhole(env.DMZ_CHIEF_INCIDENT_TURNS_PER_HOUR, INCIDENT_TURNS_PER_HOUR);
 
 /** The incident turns each Chief started within the last hour, across all the threads it hears about. */
-export class ChiefIncidentBudget {
+export class IncidentTurnBudget {
   private readonly at = new Map<string, number[]>();
   private readonly options: { now?: () => number; limit?: () => number };
 
@@ -69,7 +69,7 @@ export class ChiefIncidentBudget {
     const now = this.options.now?.() ?? Date.now();
     const recent = (this.at.get(chiefId) ?? []).filter((time) => now - time < INCIDENT_WINDOW_MS);
     this.at.set(chiefId, recent);
-    if (recent.length >= (this.options.limit ?? chiefIncidentTurnsPerHour)()) return { until: recent[0]! + INCIDENT_WINDOW_MS };
+    if (recent.length >= (this.options.limit ?? incidentTurnsPerHour)()) return { until: recent[0]! + INCIDENT_WINDOW_MS };
     recent.push(now);
     return null;
   }

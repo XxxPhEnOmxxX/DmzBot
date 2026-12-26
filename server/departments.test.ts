@@ -10,16 +10,16 @@ import {
 } from "./default-groups.ts";
 import {
   groupDirectoryPrompt,
-  SECTION_CONTEXTS_FILE,
-} from "./section-context.ts";
+  GENERAL_CONTEXTS_FILE,
+} from "./general-context.ts";
 import type { BotRecord, GroupRecord, Store } from "./store.ts";
 
 beforeEach(() => {
-  rmSync(SECTION_CONTEXTS_FILE, { force: true });
+  rmSync(GENERAL_CONTEXTS_FILE, { force: true });
 });
 
 afterEach(() => {
-  rmSync(SECTION_CONTEXTS_FILE, { force: true });
+  rmSync(GENERAL_CONTEXTS_FILE, { force: true });
 });
 
 function fakeBot(overrides: Partial<BotRecord> & { id: string; name: string }): BotRecord {

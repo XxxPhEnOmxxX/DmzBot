@@ -1,12 +1,12 @@
 // A group's context (ADR 0014; 2026-12-13-11 F6a): the organization's text its managers write, read by every bot of the
-// group and of the groups below. Never writable by agents, as the section context (section-context.ts).
+// group and of the groups below. Never writable by agents, as the section context (general-context.ts).
 import { appendFileSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
-import { generalContextPrompt, readGeneralContext } from "./section-context.ts";
+import { generalContextPrompt, readGeneralContext } from "./general-context.ts";
 
 /** One group's text, and also what one prompt carries of the whole line of groups. */
 export const UNIT_CONTEXT_MAX_BYTES = 24_000;

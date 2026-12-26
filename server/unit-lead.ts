@@ -2,7 +2,7 @@
 // above. Read at check time from the structure, so a coordinator moved or replaced leads nothing it did a moment ago.
 // Leading says which bots; what may be done to them still takes the turn's authority (host/internal-turn-gate.ts).
 import { tagsEveryone } from "../shared/everyone-mention.ts";
-import { chiefLevel } from "./chief-level.ts";
+import { teamPowers } from "./team-powers.ts";
 import { canReach } from "./peer-roster.ts";
 import { coordinatesGroup, unitStructure } from "./unit-access.ts";
 
@@ -58,13 +58,13 @@ export const OUTSIDE_BRANCH = "that bot is not in your group or in one below it"
 /** Whether a bot holds the tools that look after a team: a Chief's, or a coordinator's over its group. */
 export function holdsTeamTools(bot: TeamBot | null | undefined): boolean {
   if (!bot) return false;
-  return chiefLevel(bot) || coordinatesGroup(bot);
+  return teamPowers(bot) || coordinatesGroup(bot);
 }
 
 /** Whether one of those tools may act on `target`. `rule` is the tool's own rule for a Chief; a coordinator adds its
  * branch and no more, so sharing a section with a bot gives a coordinator nothing over it. Reach stays as it is. */
 export function manages<T extends TeamBot>(from: T, target: T, rule: (from: T, target: T) => boolean): boolean {
-  return (chiefLevel(from) && rule(from, target)) || (coordinates(from, target) && canReach(from, target));
+  return (teamPowers(from) && rule(from, target)) || (coordinates(from, target) && canReach(from, target));
 }
 
 /** `manages` for a change of setup (profile, model, skills): a coordinator's branch also holds the bots shown to other

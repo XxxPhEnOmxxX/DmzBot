@@ -1,5 +1,5 @@
 import type { NotificationLogEntry, NotifyKind } from "../shared/notification.ts";
-import { holdsDmzBotTools } from "./chief-level.ts";
+import { holdsDmzBotTools } from "./team-powers.ts";
 import { audienceMember, type Audience } from "./audience.ts";
 import type { NotificationListing } from "./routes/notifications.ts";
 import type { BotRecord } from "./store.ts";

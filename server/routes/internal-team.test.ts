@@ -6,7 +6,7 @@ import { json, readBody } from "../harness/http.ts";
 import type { BotRecord } from "../store.ts";
 import { configureUnitAccess } from "../unit-access.ts";
 import type { LibraryTeamRoles } from "../team-library.ts";
-import { createInternalChiefTeamRoutes } from "./internal-chief-team.ts";
+import { createInternalTeamRoutes } from "./internal-team.ts";
 import { dispatchRoutes } from "./table.ts";
 import { ownerTestSession } from "../testing/session.ts";
 
@@ -24,7 +24,7 @@ const TEAMS: LibraryTeamRoles[] = [{ name: "Inbox Follow-up", summary: "Recover 
 
 async function serve(caller: BotRecord, library: () => Promise<LibraryTeamRoles[]>, team: { bots?: BotRecord[] } = {}) {
   const state = { caller: caller as BotRecord | null, active: true };
-  const routes = [createInternalChiefTeamRoutes({
+  const routes = [createInternalTeamRoutes({
     bot: () => state.caller,
     requireActive: () => { if (!state.active) throw Object.assign(new Error("the internal turn capability has expired"), { status: 401 }); },
     bots: () => team.bots ?? [caller],

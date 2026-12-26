@@ -2,14 +2,14 @@
 // read that conversation.
 import { describe, expect, it, vi } from "vitest";
 
-import { createChiefNotices } from "./chief-notices.ts";
+import { createTeamNotices } from "./team-notices.ts";
 
 const OWNER = "p_oliveoliveoliveoliveo", ASKER = "p_bobbobbobbobbobbobbobb";
 
 function fixture(reads = true) {
   const bot = { id: "fox", name: "Fox", threadId: "fox-main", tasks: [] };
   const notified: Array<{ forPerson?: string; threadId: string; groupId?: string; title: string; body: string }> = [];
-  const notices = createChiefNotices({
+  const notices = createTeamNotices({
     store: {
       bots: [bot], bot: () => bot, tasks: () => [], taskByThread: () => undefined, createTask: () => undefined,
       groupByThread: () => ({ id: "hall", name: "Hall" }), appendMessage: () => undefined, messagesFor: () => [], activePath: () => [],

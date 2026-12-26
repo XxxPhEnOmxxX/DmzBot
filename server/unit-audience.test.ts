@@ -4,15 +4,15 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { RequestAuth } from "./request-auth.ts";
 import { testSession } from "./testing/session.ts";
 import { routeRule } from "./testing/route-rule.ts";
-import { VisibleSet, type DepartmentRule, type VisibilityBot, type VisibilityGroup, type Viewer } from "./bot-visibility.ts";
+import { VisibleSet, type UnitRule, type VisibilityBot, type VisibilityGroup, type Viewer } from "./bot-visibility.ts";
 import { DATA_DIR } from "./config.ts";
-import { audienceOf, departmentHasExtraPeople, departmentLevel, departmentShares, mayManageDepartment, mayOpenDepartmentGroup } from "./department-access.ts";
+import { audienceOf, unitHasExtraPeople, unitLevel, unitShares, mayManageUnit, mayOpenUnitRoom } from "./unit-audience.ts";
 import { callRoute } from "./routes/call-route.ts";
 import { createTeamContextRoutes } from "./routes/team-context.ts";
-import { readGeneralContext } from "./section-context.ts";
+import { readGeneralContext } from "./general-context.ts";
 
 const MAYA = "maya@example.com", LEO = "leo@example.com";
-const RULE: DepartmentRule = { audience: audienceOf, level: departmentLevel, shares: departmentShares, extraPeople: departmentHasExtraPeople };
+const RULE: UnitRule = { audience: audienceOf, level: unitLevel, shares: unitShares, extraPeople: unitHasExtraPeople };
 /** A Team Cloud: every conversation here is the team's. */
 const TEAM = { of: () => "team" as const, person: null };
 
@@ -37,12 +37,12 @@ describe("a department", () => {
     const room: VisibilityGroup = { id: "sales", threadId: "t-sales", memberIds: ["closer"], defaultKind: "department", audienceFloor: "admins" };
     const set = seen(bots, MAYA, [room]);
     expect([set.bot("closer"), set.level("closer"), set.group("sales")]).toEqual([false, "none", false]);
-    expect(departmentLevel(bots[0]!, MAYA)).toBe("none");
+    expect(unitLevel(bots[0]!, MAYA)).toBe("none");
     expect(audienceOf(bots[0]!)).toBe("admins");
-    expect([departmentShares(bots[0]!), departmentHasExtraPeople(bots[0]!)]).toEqual([false, false]);
-    expect(mayManageDepartment(session(MAYA), "Sales")).toBe(false);
-    expect(mayOpenDepartmentGroup(session(MAYA), "Sales")).toBe(false);
-    expect(mayOpenDepartmentGroup(session("admin@example.com", "admin"), "Sales")).toBe(true);
+    expect([unitShares(bots[0]!), unitHasExtraPeople(bots[0]!)]).toEqual([false, false]);
+    expect(mayManageUnit(session(MAYA), "Sales")).toBe(false);
+    expect(mayOpenUnitRoom(session(MAYA), "Sales")).toBe(false);
+    expect(mayOpenUnitRoom(session("admin@example.com", "admin"), "Sales")).toBe(true);
   });
 });
 
@@ -53,7 +53,7 @@ describe("the General context takes bots.manage", () => {
   });
 
   it("gives the General context only to bots.manage", async () => {
-    const routes = createTeamContextRoutes({ teamMemory: {} as never, mayManage: mayManageDepartment });
+    const routes = createTeamContextRoutes({ teamMemory: {} as never, mayManage: mayManageUnit });
     const brief = (auth: RequestAuth, method = "PUT") => callRoute(routes, { method, path: "/api/general-context", auth, body: { text: "Close the quarter." } });
     expect((await brief(session(MAYA))).status).toBe(404);
     expect((await brief(session(MAYA), "GET")).status).toBe(404);

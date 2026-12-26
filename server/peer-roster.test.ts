@@ -26,7 +26,7 @@ import { keptApart,
   unreachableTeammate,
   type RosterMember,
 } from "./peer-roster.ts";
-import { chiefOfStaffSystemPrompt } from "./chief-of-staff.ts";
+import { teamLeadSystemPrompt } from "./team-lead-prompt.ts";
 import { buildSystemPrompt, teamAvailabilityPart } from "./system-prompt.ts";
 
 import type { LivePeer } from "./peer-roster.ts";
@@ -419,7 +419,7 @@ describe("teammate availability stays out of the cached prompt half", () => {
     ]);
     return {
       peer: build(peerRosterSystemPrompt(peers), peers),
-      chief: build(chiefOfStaffSystemPrompt("chief", bots, true), chiefTeam),
+      chief: build(teamLeadSystemPrompt("chief", bots, true), chiefTeam),
     };
   };
 

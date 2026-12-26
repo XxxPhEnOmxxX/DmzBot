@@ -1,6 +1,6 @@
 // A room turn that cannot start is told as a one-on-one conversation's is (2026-12-17-24): the bot's owner gets the
 // failure (the inbox takes it from there, host/person-inbox.ts) and a problem report is filed, with who asked, so they
-// hear too (host/chief-notices.ts).
+// hear too (host/team-notices.ts).
 import { TurnAuthenticationRefusedError, TurnUsageLimitRefusedError } from "../contracts.ts";
 import type { IncidentKind } from "../incidents.ts";
 import { buildNotification, type Notification } from "../notify.ts";

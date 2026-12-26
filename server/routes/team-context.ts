@@ -2,7 +2,7 @@
 // group by id, in place of `section`.
 import { z } from "zod";
 
-import { SECTION_CONTEXT_MAX_BYTES, readGeneralContext, writeGeneralContext } from "../section-context.ts";
+import { GENERAL_CONTEXT_MAX_BYTES, readGeneralContext, writeGeneralContext } from "../general-context.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { TEAM_MEMORY_KINDS, TeamMemory, TeamMemoryConflict, type TeamMemoryKind, type TeamScope } from "../team-memory.ts";
 import { unitName } from "../unit-access.ts";
@@ -11,7 +11,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 
 export interface TeamContextRouteDeps {
   teamMemory: Pick<TeamMemory, "list" | "propose" | "resolve" | "update" | "remove" | "promptSelection">;
-  /** Whether this session may read and change the General context (department-access.ts). Its routes are
+  /** Whether this session may read and change the General context (unit-audience.ts). Its routes are
    * client-scoped, so this is their gate; team memory stays an admin's. */
   mayManage(auth: RequestAuth, section: string): boolean;
 }
@@ -91,16 +91,16 @@ export function createTeamContextRoutes(deps: TeamContextRouteDeps): RouteHandle
 
       if (method === "GET") {
         const context = readGeneralContext();
-        return json(res, 200, { text: context?.text ?? "", updatedAt: context?.updatedAt ?? null, maxBytes: SECTION_CONTEXT_MAX_BYTES });
+        return json(res, 200, { text: context?.text ?? "", updatedAt: context?.updatedAt ?? null, maxBytes: GENERAL_CONTEXT_MAX_BYTES });
       }
 
       const parsed = z.object({ text: z.string() }).safeParse(await readBody(req));
       if (!parsed.success) return json(res, 400, { error: "text must be a string" });
-      if (Buffer.byteLength(parsed.data.text, "utf8") > SECTION_CONTEXT_MAX_BYTES) {
-        return json(res, 400, { error: `section context is capped at ${SECTION_CONTEXT_MAX_BYTES / 1000}KB` });
+      if (Buffer.byteLength(parsed.data.text, "utf8") > GENERAL_CONTEXT_MAX_BYTES) {
+        return json(res, 400, { error: `section context is capped at ${GENERAL_CONTEXT_MAX_BYTES / 1000}KB` });
       }
       const context = writeGeneralContext(parsed.data.text);
-      return json(res, 200, { ok: true, text: context?.text ?? "", updatedAt: context?.updatedAt ?? null, maxBytes: SECTION_CONTEXT_MAX_BYTES });
+      return json(res, 200, { ok: true, text: context?.text ?? "", updatedAt: context?.updatedAt ?? null, maxBytes: GENERAL_CONTEXT_MAX_BYTES });
     }
     return PASS;
   };

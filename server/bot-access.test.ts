@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { accessFromVisibility, atLeast, sharedLevel, visibilityFromAccess } from "../shared/bot-access.ts";
 import { botOwner } from "../shared/bot-owner.ts";
 import { accessOf, memberBot, memberLevel, parseBotAccess, parseVisibility, peopleHere, storedVisibility, viewerSees, VisibleSet } from "./bot-visibility.ts";
-import { departmentHasExtraPeople } from "./department-access.ts";
+import { unitHasExtraPeople } from "./unit-audience.ts";
 import { readBody } from "./harness/http.ts";
 import { createBotAccessGate, levelNeeded, relayedSendRefusal, setupCardRefusal } from "./host/bot-access-gate.ts";
 import { personKeyOf } from "./person-key.ts";
@@ -112,8 +112,8 @@ describe("a person of server mode, by their key", () => {
   });
 
   it("is not one more person on a bot that only its owner uses", () => {
-    expect(departmentHasExtraPeople({ createdBy: ANA, visibility: { people: [ANA] } })).toBe(false);
-    expect(departmentHasExtraPeople(bot)).toBe(true);
+    expect(unitHasExtraPeople({ createdBy: ANA, visibility: { people: [ANA] } })).toBe(false);
+    expect(unitHasExtraPeople(bot)).toBe(true);
   });
 
   it("is named in a request by the key of someone active here or an @domain, never an address", () => {

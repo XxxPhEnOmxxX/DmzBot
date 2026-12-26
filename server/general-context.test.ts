@@ -5,13 +5,13 @@ import {
   readGeneralContext,
   generalContextPrompt,
   writeGeneralContext,
-  SECTION_CONTEXT_MAX_BYTES,
-  SECTION_CONTEXTS_FILE,
-} from "./section-context.ts";
+  GENERAL_CONTEXT_MAX_BYTES,
+  GENERAL_CONTEXTS_FILE,
+} from "./general-context.ts";
 
 describe("section context", () => {
   beforeEach(() => {
-    rmSync(SECTION_CONTEXTS_FILE, { force: true });
+    rmSync(GENERAL_CONTEXTS_FILE, { force: true });
   });
 
   it("round-trips the General context under an explicit trust boundary, and clears it", () => {
@@ -26,19 +26,19 @@ describe("section context", () => {
 
     expect(writeGeneralContext("   ", 2)).toBeNull();
     expect(readGeneralContext()).toBeNull();
-    expect(() => writeGeneralContext("é".repeat(SECTION_CONTEXT_MAX_BYTES))).toThrow("capped");
+    expect(() => writeGeneralContext("é".repeat(GENERAL_CONTEXT_MAX_BYTES))).toThrow("capped");
   });
 
   it("persists atomically in a private file and ignores malformed disk data", () => {
     writeGeneralContext("safe", 1);
-    expect(existsSync(SECTION_CONTEXTS_FILE)).toBe(true);
+    expect(existsSync(GENERAL_CONTEXTS_FILE)).toBe(true);
     if (process.platform !== "win32") {
-      expect(statSync(SECTION_CONTEXTS_FILE).mode & 0o777).toBe(0o600);
+      expect(statSync(GENERAL_CONTEXTS_FILE).mode & 0o777).toBe(0o600);
     }
 
-    writeFileSync(SECTION_CONTEXTS_FILE, "not json");
+    writeFileSync(GENERAL_CONTEXTS_FILE, "not json");
     expect(readGeneralContext()).toBeNull();
     expect(() => writeGeneralContext("new", 2)).toThrow();
-    expect(readFileSync(SECTION_CONTEXTS_FILE, "utf8")).toBe("not json");
+    expect(readFileSync(GENERAL_CONTEXTS_FILE, "utf8")).toBe("not json");
   });
 });

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { skillCalls, skillCommandTurnText } from "../../shared/skill-command.ts";
 import { isSkillSwitchAction, type SkillRequestCardData, type SkillShareRecord } from "../../shared/skill-request.ts";
 import { audienceWithin, narrowestAudience, intersectAudience } from "../bot-visibility.ts";
-import { audienceOf, type DepartmentBot } from "../department-access.ts";
+import { audienceOf, type UnitAudienceBot } from "../unit-audience.ts";
 import { DATA_DIR, type AppConfig } from "../config.ts";
 import { appendDecision } from "../decision-log.ts";
 import { UNDO_STALE, type DirectApply } from "../direct-apply.ts";
@@ -150,7 +150,7 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
     store.patchBot(botId, { assignedSkills });
   };
   /** The bot's audience, narrowed to the room's (its bots and its floor) when the conversation is a room. */
-  const sourceAudience = (bot: DepartmentBot, threadId?: string): unknown => {
+  const sourceAudience = (bot: UnitAudienceBot, threadId?: string): unknown => {
     const room = threadId ? store.groupByThread(threadId) : undefined;
     if (!room) return audienceOf(bot);
     const members = room.memberIds.flatMap((id) => {

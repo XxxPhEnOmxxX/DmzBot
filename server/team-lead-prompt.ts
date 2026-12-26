@@ -1,12 +1,12 @@
 import { isPersonKey } from "../shared/bot-access.ts";
 import { botOwner, nameFromEmail } from "../shared/bot-owner.ts";
-import { canManage, hasAuthority, peerName, renderRoster, reachablePeers, type RosterMember, type TeamPrompt } from "./peer-roster.ts"; import { manages } from "./unit-chief.ts";
+import { canManage, hasAuthority, peerName, renderRoster, reachablePeers, type RosterMember, type TeamPrompt } from "./peer-roster.ts"; import { manages } from "./unit-lead.ts";
 import type { TaskRecord } from "./store.ts";
 
-export type ChiefTeamMember = RosterMember;
+export type TeamRosterMember = RosterMember;
 
 /** A thread one teammate opened on another: a Chief or a group's coordinator may fold it when it manages both. */
-export function chiefTidies(
+export function leadTidies(
   from: RosterMember,
   task: Pick<TaskRecord, "openedBy" | "routineRunId">,
   opener: RosterMember | null | undefined,
@@ -23,16 +23,16 @@ const SPECIALISTS = "When a job needs a specialist you do not have (an ongoing a
 
 
 /** Names the team every turn; who is busy changes turn to turn, so it rides the volatile half instead. */
-export function chiefOfStaffSystemPrompt(...args: Parameters<typeof chiefOfStaffPrompt>): string {
-  const { rules, roster } = chiefOfStaffPrompt(...args);
+export function teamLeadSystemPrompt(...args: Parameters<typeof teamLeadPrompt>): string {
+  const { rules, roster } = teamLeadPrompt(...args);
   return `${rules}\n${roster}`;
 }
 
-export function chiefOfStaffPrompt(
+export function teamLeadPrompt(
   chiefId: string,
-  bots: ChiefTeamMember[],
+  bots: TeamRosterMember[],
   canDelegate: boolean,
-  also?: (bot: ChiefTeamMember) => boolean,
+  also?: (bot: TeamRosterMember) => boolean,
 ): TeamPrompt {
   const chief = bots.find((bot) => bot.id === chiefId);
   const owner = chief ? botOwner(chief) : null;

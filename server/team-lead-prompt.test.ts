@@ -1,31 +1,31 @@
 import { describe, expect, it } from "vitest";
 
-import { chiefOfStaffSystemPrompt, chiefTidies } from "./chief-of-staff.ts";
+import { teamLeadSystemPrompt, leadTidies } from "./team-lead-prompt.ts";
 
-describe("chiefTidies", () => {
+describe("leadTidies", () => {
   const chief = { id: "chief", name: "Chief", section: "Work", defaultBot: {} };
   const opener = { id: "opener", name: "Opener", section: "Work" };
   const recipient = { id: "recipient", name: "Recipient", section: "Work" };
   const task = { openedBy: { botId: opener.id, name: opener.name, threadId: "source", at: 1 } };
 
   it("allows only who manages the bot, on bot-opened, non-routine threads", () => {
-    expect(chiefTidies(chief, task, opener, recipient)).toBe(true);
-    expect(chiefTidies({ ...chief, defaultBot: undefined }, task, opener, recipient)).toBe(false);
-    expect(chiefTidies(chief, {}, opener, recipient)).toBe(false);
-    expect(chiefTidies(chief, { ...task, routineRunId: "run" }, opener, recipient)).toBe(false);
+    expect(leadTidies(chief, task, opener, recipient)).toBe(true);
+    expect(leadTidies({ ...chief, defaultBot: undefined }, task, opener, recipient)).toBe(false);
+    expect(leadTidies(chief, {}, opener, recipient)).toBe(false);
+    expect(leadTidies(chief, { ...task, routineRunId: "run" }, opener, recipient)).toBe(false);
   });
 
   it("needs authority over both the opener and the thread's own bot, which reach alone never gives", () => {
-    expect(chiefTidies(chief, task, { ...opener }, { ...recipient })).toBe(true);
-    expect(chiefTidies(chief, task, { ...opener, hidden: true }, recipient)).toBe(false);
-    expect(chiefTidies(chief, task, undefined, recipient)).toBe(false);
-    expect(chiefTidies(chief, task, { ...opener, visibility: { people: ["person@example.test"] } }, recipient)).toBe(false);
+    expect(leadTidies(chief, task, { ...opener }, { ...recipient })).toBe(true);
+    expect(leadTidies(chief, task, { ...opener, hidden: true }, recipient)).toBe(false);
+    expect(leadTidies(chief, task, undefined, recipient)).toBe(false);
+    expect(leadTidies(chief, task, { ...opener, visibility: { people: ["person@example.test"] } }, recipient)).toBe(false);
   });
 });
 
-describe("chiefOfStaffSystemPrompt roster caps", () => {
+describe("teamLeadSystemPrompt roster caps", () => {
   it("clips oversized persona fields instead of interpolating them whole", () => {
-    const prompt = chiefOfStaffSystemPrompt(
+    const prompt = teamLeadSystemPrompt(
       "chief",
       [
         { id: "chief", name: "Atlas" },
@@ -45,14 +45,14 @@ describe("chiefOfStaffSystemPrompt roster caps", () => {
 
   it("caps the roster length and says how many were left out", () => {
     const team = Array.from({ length: 60 }, (_, i) => ({ id: `bot${i}`, name: `Bot ${i}` }));
-    const prompt = chiefOfStaffSystemPrompt("chief", [{ id: "chief", name: "Atlas" }, ...team], true);
+    const prompt = teamLeadSystemPrompt("chief", [{ id: "chief", name: "Atlas" }, ...team], true);
     expect(prompt).toContain("Bot 39");
     expect(prompt).not.toContain("Bot 40 —");
     expect(prompt).toContain("…and 20 more");
   });
 });
 
-describe("chiefOfStaffSystemPrompt", () => {
+describe("teamLeadSystemPrompt", () => {
   const bots = [
     { id: "chief", name: "Atlas", title: "Operations", section: "Work" },
     { id: "writer", name: "Quill", title: "Writer", description: "Drafts concise copy", section: "Work" },
@@ -62,7 +62,7 @@ describe("chiefOfStaffSystemPrompt", () => {
   ];
 
   it("describes visible teammates and roles, but not who is busy", () => {
-    const prompt = chiefOfStaffSystemPrompt("chief", bots, true);
+    const prompt = teamLeadSystemPrompt("chief", bots, true);
 
     expect(prompt).toContain("You are the person's assistant: their one point of contact.");
     expect(prompt).toContain("Quill — Writer: Drafts concise copy [id: writer]");
@@ -88,20 +88,20 @@ describe("chiefOfStaffSystemPrompt", () => {
 
   it("limits the no-authority line to bots outside the team of a person's Chief", () => {
     const personal = [{ id: "maus", name: "DmzBot", chiefOfStaff: true, defaultBot: { person: "ada@example.test" } }, { id: "mail", name: "Mail" }];
-    const prompt = chiefOfStaffSystemPrompt("maus", personal, true);
+    const prompt = teamLeadSystemPrompt("maus", personal, true);
     expect(prompt).toContain("Reaching a bot outside your team gives you no authority over it");
     expect(prompt).not.toContain("Reaching a bot gives you no authority over it");
   });
 
   it("never writes a person's key as their name", () => {
     const key = `p_${"aB3-_".repeat(5).slice(0, 22)}`;
-    const prompt = chiefOfStaffSystemPrompt("maus", [{ id: "maus", name: "DmzBot", defaultBot: { person: key }, createdBy: key }, { id: "mail", name: "Mail", createdBy: key }], true);
+    const prompt = teamLeadSystemPrompt("maus", [{ id: "maus", name: "DmzBot", defaultBot: { person: key }, createdBy: key }, { id: "mail", name: "Mail", createdBy: key }], true);
     expect(prompt).toContain("your person");
     expect(prompt.toLowerCase()).not.toContain(key.slice(2).toLowerCase());
   });
 
   it("is the person's assistant, does the work itself and adds a specialist without asking", () => {
-    const prompt = chiefOfStaffSystemPrompt("chief", [{ id: "chief", name: "Atlas" }], true);
+    const prompt = teamLeadSystemPrompt("chief", [{ id: "chief", name: "Atlas" }], true);
 
     expect(prompt).toContain("You are the person's assistant");
     expect(prompt).toContain("Do the work yourself");
@@ -112,7 +112,7 @@ describe("chiefOfStaffSystemPrompt", () => {
   });
 
   it("does not promise delegation when the engine cannot mount agent tools", () => {
-    const prompt = chiefOfStaffSystemPrompt("chief", bots, false);
+    const prompt = teamLeadSystemPrompt("chief", bots, false);
 
     expect(prompt).toContain("cannot contact teammates");
     expect(prompt).not.toContain("coordinate_bots");
@@ -120,7 +120,7 @@ describe("chiefOfStaffSystemPrompt", () => {
   });
 
   it("follows staffing result states", () => {
-    const prompt = chiefOfStaffSystemPrompt("chief", bots, true);
+    const prompt = teamLeadSystemPrompt("chief", bots, true);
     expect(prompt).toContain("after an applied result, continue already-requested work without another confirmation");
     expect(prompt).toContain("Only if review is pending, end your turn");
     expect(prompt).toContain("Report failed or cancelled results honestly");
@@ -130,7 +130,7 @@ describe("chiefOfStaffSystemPrompt", () => {
   });
 
   it("pins the one coordination guidance and the shared staffing text", () => {
-    const prompt = chiefOfStaffSystemPrompt("chief", bots, true);
+    const prompt = teamLeadSystemPrompt("chief", bots, true);
 
     expect(prompt).toBe(
       [
@@ -151,9 +151,9 @@ describe("chiefOfStaffSystemPrompt", () => {
   });
 
   it("tells a place's DmzBot the person's day and brief are its own, and a member's nothing of them", () => {
-    const place = chiefOfStaffSystemPrompt("maus", [{ id: "maus", name: "DmzBot", defaultBot: {} }], true);
+    const place = teamLeadSystemPrompt("maus", [{ id: "maus", name: "DmzBot", defaultBot: {} }], true);
     expect(place).toContain("Keeping an eye on the person's day and their daily brief are yours.");
-    const member = chiefOfStaffSystemPrompt("maus", [{ id: "maus", name: "DmzBot", defaultBot: { person: "ada@example.test" } }], true);
+    const member = teamLeadSystemPrompt("maus", [{ id: "maus", name: "DmzBot", defaultBot: { person: "ada@example.test" } }], true);
     expect(member).not.toContain("daily brief");
   });
 
@@ -161,7 +161,7 @@ describe("chiefOfStaffSystemPrompt", () => {
   it("never names a Chief of Staff, whatever a saved bot still says it is", () => {
     for (const chief of [{ id: "maus", name: "DmzBot", defaultBot: {} }, { id: "maus", name: "DmzBot", chiefOfStaff: true, defaultBot: {} },
       { id: "maus", name: "DmzBot", defaultBot: { person: "ada@example.test" } }, { id: "maus", name: "Atlas", chiefOfStaff: true, section: "Work" }]) {
-      expect(chiefOfStaffSystemPrompt("maus", [chief, ...bots], true)).not.toMatch(/Chief/);
+      expect(teamLeadSystemPrompt("maus", [chief, ...bots], true)).not.toMatch(/Chief/);
     }
   });
 });
