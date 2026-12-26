@@ -65,7 +65,7 @@ export function createUnitRooms(deps: UnitRoomsDeps) {
         return { group: roomOf(unitId)!, created: false };
       }
       const lead = unitStructure()?.coordinators?.get(unitId);
-      const made = deps.store().createGroup(nameOf(unit.name), memberIds, false, undefined, {
+      const made = deps.store().createGroup(nameOf(unit.name), memberIds, false, {
         completed: true, defaultKind: "unit", unitId,
         defaultResponder: bots.some((bot) => bot.id === lead) ? { kind: "member", botId: lead! } : defaultResponderFor(bots),
       });

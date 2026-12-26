@@ -57,17 +57,17 @@ export async function createConfiguredBot(
   ask?: AskMandate,
 ): Promise<{ bot: Bot; warnings: string[]; paused?: true }> {
   const template = await preparedBotTemplate(draft);
-  const { toolScope, modelSelection, section, avatarId: chosenAvatar, ...look } = template.profile;
+  const { toolScope, modelSelection, avatarId: chosenAvatar, ...look } = template.profile;
   const canCustomize = !serverDenies("bots.manage");
   const setToolScope = canCustomize && Object.hasOwn(template.profile, "toolScope");
   const avatarId = chosenAvatar && await supportsIpe() ? chosenAvatar : undefined;
-  const profile = { ...look, ...(canCustomize && section !== undefined ? { section } : {}), ...(avatarId ? { avatarId } : {}) };
+  const profile = { ...look, ...(avatarId ? { avatarId } : {}) };
   if (!profile.name?.trim()) throw new Error(t("newBot.nameRequired"));
   const preset = canCustomize ? draft.preset : undefined;
   const chosenAi = modelSelection?.instanceId && modelSelection.model ? { modelSelection, requireAvailableModel: true } : {};
   const response = await request<{ bot: Bot; paused?: true }>("/api/bots", {
     method: "POST", body: JSON.stringify({ name: profile.name, title: profile.title,
-      description: profile.description, ...chosenAi, section: profile.section,
+      description: profile.description, ...chosenAi,
       useDefaults: false, ...(visibility !== undefined ? { visibility } : {}), ...(reportsTo ? { reportsTo } : {}), ...(unitId ? { unitId } : {}),
       ...(avatarId || setToolScope ? { settings: {
         ...(setToolScope ? { toolScope } : {}), ...(avatarId ? { avatarId } : {}) } } : {}),

@@ -372,7 +372,7 @@ describe("places that want one routine or one run no longer ask for the whole li
   });
 
   it("list_threads: a queued thread's reason is given the gate made once for the list, not one that works it out per thread", async () => {
-    const lead = { id: "bot-lead", name: "Lead", section: "Work" } as BotRecord;
+    const lead = { id: "bot-lead", name: "Lead" } as BotRecord;
     const tasks = Array.from({ length: 40 }, (_, at) => ({ threadId: `t-${at}`, title: `Thread ${at}`, createdAt: at }) as TaskRecord);
     const node = (threadId: string) => ({ id: `h-${threadId}`, rootId: "h", threadId, botId: lead.id, status: "queued" }) as HandoffView;
     let passes = 0;

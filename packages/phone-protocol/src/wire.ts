@@ -355,7 +355,6 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
    * `moved` once it lives there (archived here, shown as a line that opens the team). */
   movedTo?: BotMovedTo;
   /** Optional labeled divider used to organize this bot in the sidebar. */
-  section?: string;
   /** the one message pinned to the top of this bot's active thread */
   pinnedMessageId?: string;
   /** The coordinator for this bot's sidebar section. */
@@ -869,7 +868,7 @@ export interface WireGroup {
   pinnedCwd?: string | null;
   pinnedMessageId?: string;
   /** sidebar section heading this room is filed under, plus optional default-group & cross-department markers. */
-  section?: string; defaultKind?: DefaultGroupKind;
+  defaultKind?: DefaultGroupKind;
   /** New user-created rooms start with setup pending. */
   setupCompletedAt?: number | null;
   setupSkippedAt?: number | null;

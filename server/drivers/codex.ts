@@ -259,6 +259,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
     let disposed = false;
     let planWarning: string | undefined;
     let models = plan ? { default: "", options: [] } : routed ? { default: routed.models[0], options: routed.models.map(id => ({ id, label: id, ...(config.endpoint ? { custom: true } : {}) })) } : STATIC_CODEX_MODELS;
+    const planSignedIn = async () => { planWarning = undefined; if (!models.options.length) await refreshModels(); };
     const refreshModels = async (preserveExisting = false) => {
       if (routed) return;
       if (planAuth) {
@@ -440,7 +441,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         const launchedLogin = chatgptTurn ? storedCodexLogin(env) : null; if (ownLogin) keepChatsOutOfCodexHistory(env, instanceId);
         if (authBridge) Object.assign(env, authBridge.env); else if (planToken && !boxedPlan) env.DMZBOT_CHATGPT_TOKEN = planToken;
         const launched = boxedPlan ? planBoxRoute(instanceId, planAuth!, assertPlanCurrent) : ownRoute?.launch();
-        const appServerArgs = ["app-server", ...(launched ? launched.args : plan ? chatgptPlanCodexArgs(!!authBridge) : codexSelectedProviderArgs(env, turn.model)), ...codexToolSurfaceArgs(), ...CODEX_PLAN_TOOL_ARGS,
+        const appServerArgs = ["app-server", ...(launched ? launched.args : plan ? chatgptPlanCodexArgs(!!authBridge) : codexSelectedProviderArgs(turn.model)), ...codexToolSurfaceArgs(), ...CODEX_PLAN_TOOL_ARGS,
           // Native shell snapshots can restore variables the shell policy removed.
           ...(turn.toolScope === undefined && !authBridge ? [] : ["-c", "features.shell_snapshot=false"]),
           // A guest-driven turn: no shell, no file reads (-c wins over config files).
@@ -1481,11 +1482,11 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       },
       getAuthentication: async (flowId: string) => {
         const result = await (planAuth ?? authentication).get(flowId);
-        if (planAuth && result.phase === "succeeded") planWarning = undefined;
-        if (planAuth && result.phase === "succeeded" && !models.options.length) await refreshModels();
+        if (planAuth && result.phase === "succeeded") await planSignedIn();
         return result;
       },
       cancelAuthentication: () => (planAuth ?? authentication).cancel(),
+      ...(planAuth ? { completeAuthentication: (flowId: string, address: string) => planAuth.complete(flowId, address).then(planSignedIn) } : {}),
       signOut: async () => {
         if (!planAuth) {
           const mark = loginMark();

@@ -13,7 +13,7 @@ import { MENU_LABEL } from "./menu-recipe";
 import { PersonFace } from "./TeamOwner";
 import { ServiceIcon } from "./ServiceIcon";
 
-/** One row of the @ list: a bot, a teammate on a Team Cloud, a connected app the bot may use, a whole department,
+/** One row of the @ list: a bot, a teammate on a Team Cloud, a connected app the bot may use, a whole group,
  * or everyone. */
 export type MentionChoice = { id: string; name: string; bot?: Bot; person?: TeamPerson; app?: AppMention; team?: { count: number }; all?: { count: number } };
 

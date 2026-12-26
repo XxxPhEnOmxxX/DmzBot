@@ -1,6 +1,5 @@
 import { type ServerText } from "../../../shared/server-text.ts";
 import type { ModelCatalog, ModelVariantOption, SendTurnInput } from "../../contracts.ts";
-import { decodeInjectId } from "../local-inject.ts";
 import { acpModelOption, acpVariantOption, offeredModels } from "./config-options.ts";
 import type { AcpSupport } from "./core.ts";
 import type { AcpSession } from "./turn-state.ts";
@@ -170,9 +169,7 @@ export function pickSessionModel(
     && !offered.includes(wanted) && catalog.options.some((option) => option.id === wanted || option.id === requested.model));
   let notice: string | null = null;
   let noticeText: ServerText | undefined;
-  // A local injected model is never swapped for the account's fallback.
-  if (support.fallbackModel && offered.length && !decodeInjectId(requested.model)
-      && !staleProcess && (!wanted || !offered.includes(wanted))) {
+  if (support.fallbackModel && offered.length && !staleProcess && (!wanted || !offered.includes(wanted))) {
     const fallback = support.fallbackModel(session.sessionConfigResult, catalog.default);
     if (fallback && fallback !== wanted && offered.includes(fallback)) {
       const noticeKey = wanted ? `${wanted}\n${fallback}` : null;

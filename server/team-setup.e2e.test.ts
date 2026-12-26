@@ -76,7 +76,7 @@ it("Clive sets up multi-provider teams at Ask with no card, keeps existing threa
     const created = saved.filter((bot: any) => !initialBotIds.has(bot.id));
     expect(created.map((bot: any) => bot.name).sort()).toEqual(["Mira", "Patch", "Quill"]);
     const engineer = created.find((bot: any) => bot.name === "Patch");
-    expect(engineer).toMatchObject({ title: "Implementation and verification engineer", section: "Operations", modelSelection: selection(codex), approvalMode: "full", autoApprove: false });
+    expect(engineer).toMatchObject({ title: "Implementation and verification engineer", modelSelection: selection(codex), approvalMode: "full", autoApprove: false });
     for (const bot of created) expect(bot.connectorTools, bot.name).toEqual({ slack: { tools: ["SLACK_SEND_MESSAGE"] } });
     const notice = saved.find((bot: any) => bot.id === chief.id).messages.find((message: any) => message.card?.requestId === applied.requestId).card;
     expect(notice).toMatchObject({ autoApplied: true, answered: "allow", options: [], teamSetupRequest: { undo: { created: expect.any(Array) } } });
@@ -91,7 +91,7 @@ it("Clive sets up multi-provider teams at Ask with no card, keeps existing threa
     expect(updated.state).toBe("applied");
     await finish();
     const changed = (await state()).find((bot: any) => bot.id === engineer.id);
-    expect(changed).toMatchObject({ section: "Operations", modelSelection: selection(claude), description: "Shared delivery specialist" });
+    expect(changed).toMatchObject({ modelSelection: selection(claude), description: "Shared delivery specialist" });
     expect(changed.tasks.find((task: any) => task.threadId === engineer.threadId))
       .toMatchObject({ modelSelection: selection(claude), followsBotModel: true });
     // Patch changed since the first setup, so its Undo changes nothing.

@@ -1,7 +1,7 @@
 // Opening a group's room from its page (ADR 0014, item 3.1): the server makes it the first time and says who may.
 import { useState } from "react";
 
-import { ensureDefaultGroup } from "@/lib/department-api";
+import { ensureDefaultGroup } from "@/lib/unit-api";
 import { t } from "@/lib/i18n";
 import { useStoreDispatch } from "@/state/store-select";
 

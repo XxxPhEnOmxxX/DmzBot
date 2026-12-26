@@ -11,11 +11,11 @@ const overlaps = (a: { x: number; y: number; width: number; height: number }, b:
 
 describe("computers on the team canvas", () => {
   it("keeps the usual layout for a team with nothing to draw", () => {
-    expect(teamGeometry({ chiefs: bots("c", 1), members: bots("m", 3) }, { own: new Map() })).toBeNull();
+    expect(teamGeometry({ leads: bots("c", 1), members: bots("m", 3) }, { own: new Map() })).toBeNull();
   });
 
-  it("puts each bot's own computer beside its card, joined by a straight line, chiefs first", () => {
-    const geometry = teamGeometry({ chiefs: bots("c", 1), members: bots("m", 3) },
+  it("puts each bot's own computer beside its card, joined by a straight line, leads first", () => {
+    const geometry = teamGeometry({ leads: bots("c", 1), members: bots("m", 3) },
       { own: new Map([["c0", "c0"], ["m0", "m0"], ["m1", "m1"], ["m2", "m2"]]) })!;
     expect(geometry.cards.map((card) => card.botId)).toEqual(["c0", "m0", "m1", "m2"]);
     expect(geometry.cards[0].x).toBe(TEAM_PADDING);
@@ -44,7 +44,7 @@ describe("computers on the team canvas", () => {
   });
 
   it("joins a team's shared computer to every bot of the team that uses it", () => {
-    const geometry = teamGeometry({ chiefs: bots("c", 1), members: bots("m", 3) },
+    const geometry = teamGeometry({ leads: bots("c", 1), members: bots("m", 3) },
       { own: new Map([["c0", "c0"]]), team: { id: "computer_t", botIds: ["m0", "m1", "m2"] } })!;
     const shared = geometry.monitors.find((monitor) => monitor.id === "computer_t")!;
     const ownRight = geometry.monitors.find((monitor) => monitor.id === "c0")!.x + MONITOR_WIDTH;
@@ -59,7 +59,7 @@ describe("computers on the team canvas", () => {
   });
 
   it("gives a team with only a shared computer card-height rows and room for the monitor", () => {
-    const geometry = teamGeometry({ chiefs: [], members: bots("m", 1) }, { own: new Map(), team: { id: "computer_t", botIds: ["m0"] } })!;
+    const geometry = teamGeometry({ leads: [], members: bots("m", 1) }, { own: new Map(), team: { id: "computer_t", botIds: ["m0"] } })!;
     expect(geometry.cards[0].y).toBe(HEADER_HEIGHT);
     expect(geometry.height).toBeGreaterThanOrEqual(HEADER_HEIGHT + MONITOR_HEIGHT + TEAM_PADDING);
     expect(geometry.tree).toEqual([]);
@@ -70,7 +70,7 @@ describe("computers on the team canvas", () => {
     expect(bestColumns([wide, wide, wide, wide], { width: 1600, height: 900 })).toBe(2);
     const tall = { width: 600, height: 1200 };
     expect(bestColumns([tall, tall, tall, tall], { width: 1600, height: 900 })).toBe(4);
-    const sections: TeamMapSection[] = ["A", "B", "C"].map((key) => ({ key, name: key, chiefs: [], members: bots(key, 1) }));
+    const sections: TeamMapSection[] = ["A", "B", "C"].map((key) => ({ key, name: key, leads: [], members: bots(key, 1) }));
     const tiles = layoutTeams(sections, {}, { sizes: [tall, tall, tall], columns: 3 });
     expect(tiles.map((tile) => [tile.x, tile.y])).toEqual([[40, 40], [40 + 600 + 56, 40], [40 + 2 * (600 + 56), 40]]);
     expect(layoutTeams(sections, {})).toEqual(layoutTeams(sections, {}, { sizes: sections.map(teamSize), columns: 2 }));

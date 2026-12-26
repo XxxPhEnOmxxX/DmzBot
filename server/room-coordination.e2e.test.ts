@@ -533,7 +533,6 @@ it("hands work a coordinator addresses into its room to the bots it just made, w
   const names = ["Buyer Research", "Sales Writer", "Revenue Ops"];
   const { bots, groups } = await f.api("/api/bots?messages=0", undefined, "GET");
   const made3 = names.map(name => bots.find((bot: any) => bot.name === name));
-  expect(made3.map((bot: any) => bot?.section)).toEqual(["Sales OS", "Sales OS", "Sales OS"]);
   expect(groups.find((room: any) => room.id === f.source.id).memberIds).toEqual([f.sender.id]);
 
   const children = f.handoffs();

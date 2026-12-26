@@ -154,14 +154,6 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       );
       const profile = parseBotProfilePatch(profileInput, true);
       if (!profile.ok) return json(res, 400, { error: profile.error });
-      let section: string | undefined;
-      if (body.section !== undefined && body.section !== null) {
-        if (typeof body.section !== "string") return json(res, 400, { error: "section must be a string" });
-        section = body.section.trim() || undefined;
-        if (section && section.length > 60) {
-          return json(res, 400, { error: "section must be at most 60 characters" });
-        }
-      }
       const creator = auth.kind === "session" ? personKey(auth.session) : undefined;
       if (body.reportsTo !== undefined && body.reportsTo !== null) return json(res, 400, userError("serverError.owner.teamOnly"));
       let selection: ModelSelection;
@@ -185,7 +177,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       if (kept.id && "error" in keptBotIds(kept, store)) return json(res, 409, { error: "a bot with this id already exists here" });
       // A bot moved in from another computer keeps its own look; a new one named no look starts in a fresh one, and one named no finish starts Matte.
       const look = kept.id || settings.color || settings.mascotBody ? undefined : freshLook(store.bots);
-      const bot = store.createBot({ ...profile.patch, soul: settings.soul, section, modelSelection: selection,
+      const bot = store.createBot({ ...profile.patch, soul: settings.soul, modelSelection: selection,
         avatarId: settings.avatarId, toolScope: settings.toolScope ?? undefined, color: settings.color ?? look?.color, mascotBody: settings.mascotBody ?? look?.mascotBody,
         mascotMaterial: kept.id || settings.mascotMaterial !== undefined ? undefined : NEW_BOT_FINISH,
         ...(creator ? { createdBy: creator } : {}),
@@ -193,7 +185,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         const { toolScope: _toolScope, ...ordinary } = settings;
         store.patchBot(made.id, {
           // Store creation completed the workspace defaults (effort included): the rest of the template must not undo them.
-          ...ordinary, name: made.name, section, modelSelection: made.modelSelection,
+          ...ordinary, name: made.name, modelSelection: made.modelSelection,
           mascotExpression: ordinary.mascotExpression ?? undefined,
           avatarUrl: ordinary.avatarUrl || undefined,
           computer: ordinary.computer ?? undefined, cwd: checkedCwd.cwd ?? undefined,

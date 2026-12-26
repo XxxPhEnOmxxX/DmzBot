@@ -36,10 +36,10 @@ export function parseBotOrders(raw: string | null): Record<string, string[]> {
 }
 
 export function teamSize(section: TeamMapSection): { width: number; height: number } {
-  const hierarchy = section.chiefs.length > 0 && section.members.length > 0;
+  const hierarchy = section.leads.length > 0 && section.members.length > 0;
   const rows = hierarchy
-    ? Math.max(section.chiefs.length, section.members.length)
-    : Math.max(1, section.chiefs.length + section.members.length);
+    ? Math.max(section.leads.length, section.members.length)
+    : Math.max(1, section.leads.length + section.members.length);
   return {
     width: CARD_WIDTH * (hierarchy ? 2 : 1) + TEAM_PADDING * 2 + (hierarchy ? 40 : 0),
     height: HEADER_HEIGHT + TEAM_PADDING + rows * (CARD_HEIGHT + GAP) - GAP,

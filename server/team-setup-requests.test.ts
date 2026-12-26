@@ -16,7 +16,7 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
   const bots: BotRecord[] = [];
   const messages: Array<{ id: string; role?: string; card?: OptionCardData }> = [];
   const bot = (id: string, overrides: Partial<BotRecord> = {}) => {
-    const value: BotRecord = { id, threadId: `${id}-thread`, name: id, title: "", description: "", soul: "", section: "Work",
+    const value: BotRecord = { id, threadId: `${id}-thread`, name: id, title: "", description: "", soul: "",
       notifications: true, color: "blue", unread: false, createdAt: 1, resumeCursors: {}, modelSelection: { instanceId: "claude", model: "sonnet" },
       ...overrides };
     bots.push(value); return value;
@@ -80,7 +80,7 @@ const specialist = (key: string, modelSelection = { instanceId: "claude", model:
 describe("reviewed Chief team setup", () => {
   it("refuses a bot name twice in one group, not across groups, whatever the section", () => {
     const h = harness();
-    h.bot("Rex", { section: "Private" });
+    h.bot("Rex", {});
     expect(() => h.propose([specialist("Rex")])).toThrow(/@Rex already exists in that group/);
     h.bot("Mira", { unitId: "u9" });
     expect(() => h.propose([specialist("Mira")])).not.toThrow();
@@ -149,7 +149,7 @@ describe("reviewed Chief team setup", () => {
     expect(h.messages).toHaveLength(1);
     expect(request.title).toBe("Apply setup for 1 bot?");
     expect(h.messages[0].card?.teamSetupRequest?.operations).toHaveLength(1);
-    expect(request.detail).toContain("Every existing thread keeps its current model and permissions");
+    expect(request.detail).toContain("threads that never chose a model; a thread that chose one keeps it.");
     expect(h.peer.title).toBe("");
     expect((await h.resolve(request.requestId))?.result.state).toBe("applied");
     expect(h.peer).toMatchObject({ title: "Research lead", soul: "Verify sources.", modelSelection: { instanceId: "codex", model: "gpt-fixture" } });
@@ -364,6 +364,7 @@ describe("reviewed Chief team setup", () => {
     const request = h.service.proposeDeletion({ botId: h.chief.id, threadId: h.chief.threadId, targetBotId: h.peer.id, reason: "remove" });
     expect(request.detail).toContain("Permanently removes this bot");
     expect(request.detail).not.toContain("Data tables");
+    expect(request.detail).toContain("Generated project files and shared team computers remain.");
     vi.unstubAllEnvs();
   });
 
@@ -530,7 +531,7 @@ describe("team setup that applies on its own", () => {
 
   it("lets a person's DmzBot change a bot an old record files elsewhere", async () => {
     const h = harness(); h.autoApply.mockReturnValue("full-access");
-    const outsider = h.bot("Rex", { section: "Private" });
+    const outsider = h.bot("Rex", {});
     expect(await h.submit([{ action: "update", botId: outsider.id, fields: { title: "Applied" } }])).toMatchObject({ state: "applied" });
   });
 

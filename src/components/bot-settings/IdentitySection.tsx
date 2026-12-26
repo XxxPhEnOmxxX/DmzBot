@@ -51,7 +51,7 @@ export function IdentitySection({
             >{t(kind === "female" ? "newBot.randomFemaleName" : "newBot.randomMaleName")}</button>)}
           </div>}
         </div>
-        <ProposalStatus bot={bot} kind="chief" />
+        <ProposalStatus bot={bot} kind="lead" />
         <input
           id={`bot-name-${bot.id}`}
           className={inputCls}
@@ -62,7 +62,7 @@ export function IdentitySection({
         />
       </div>}
       {shows("title") && <Field label={t("botSettings.identity.title")}>
-        <ProposalStatus bot={bot} kind="chief" />
+        <ProposalStatus bot={bot} kind="lead" />
         <input
           className={inputCls}
           maxLength={BOT_PROFILE_LIMITS.title}
@@ -84,7 +84,7 @@ export function IdentitySection({
             <BookOpen size={12} /> {t("botSettings.identity.viewFull")}
           </button>
         </div>
-        <ProposalStatus bot={bot} kind="chief" />
+        <ProposalStatus bot={bot} kind="lead" />
         <textarea
           id={`bot-instructions-${bot.id}`}
           className={cn(inputCls, "min-h-[72px] resize-y leading-relaxed")}

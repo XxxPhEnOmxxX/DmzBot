@@ -80,7 +80,7 @@ export function createAppSuggestions(deps: AppSuggestionDeps) {
   });
 
   const everyoneBots = () => deps.store.bots.filter((bot) => !bot.hidden && !bot.movedTo);
-  const roles = () => everyoneBots().map((bot) => ({ name: bot.name, ...(bot.title?.trim() || bot.section?.trim() ? { role: bot.title?.trim() || bot.section!.trim() } : {}) }));
+  const roles = () => everyoneBots().map((bot) => ({ name: bot.name, ...(bot.title?.trim() ? { role: bot.title.trim() } : {}) }));
   const wantedNow = () => state.wanted.filter((entry) => now() - entry.at <= WANTED_TTL_MS).map((entry) => entry.slug);
   /** A bot's own limits, or with no bot in view, whether any bot could use it. */
   const scopedTo = (botId: string | undefined) => {

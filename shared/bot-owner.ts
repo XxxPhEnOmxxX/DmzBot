@@ -4,7 +4,6 @@
 import { personEntry } from "./bot-access.ts";
 
 export interface OwnedBot {
-  section?: string;
   createdBy?: string;
   reportsTo?: string;
   /** A Team Cloud member's own DmzBot is theirs, whoever else it might be said to report to. */

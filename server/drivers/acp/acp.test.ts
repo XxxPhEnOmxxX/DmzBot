@@ -15,7 +15,7 @@ import { productName } from "../../brand.ts";
 import { publishedMessages } from "../../harness/text-items.testkit.ts";
 import { promptSplitFingerprints, writePromptSplitReceipt } from "../prompt-split.ts";
 import { classifyError } from "../retry.ts";
-import { createAcpDriver, skipSubscriptionAuthForLocalInject, type AcpSupport } from "./core.ts";
+import { createAcpDriver, type AcpSupport } from "./core.ts";
 import { acpMediaUri } from "./media-links.ts";
 import { DEFAULT_ACP_PROMPT_IDLE_MS } from "./quiet-status.ts";
 import { openCodePromptUnreachedModel } from "./opencode-go.ts";
@@ -139,15 +139,6 @@ const withLoopbackFake = (url: string): (() => void) => {
     if (before.ports === undefined) delete process.env.DMZ_TEST_FAKE_PORTS; else process.env.DMZ_TEST_FAKE_PORTS = before.ports;
   };
 };
-
-describe("skipSubscriptionAuthForLocalInject", () => {
-  it("is true only for a host:: inject id", () => {
-    expect(skipSubscriptionAuthForLocalInject("omlx::MiniMax-M3-4bit")).toBe(true);
-    expect(skipSubscriptionAuthForLocalInject("unsloth::orcarouter/Qwen3.8-27B-Uncensored-GGUF")).toBe(true);
-    expect(skipSubscriptionAuthForLocalInject("grok-4.6")).toBe(false);
-    expect(skipSubscriptionAuthForLocalInject(undefined)).toBe(false);
-  });
-});
 
 describe("ACP decodeConfig", () => {
   it("resolves a dynamic model catalog when a support provides one", async () => {

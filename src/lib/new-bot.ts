@@ -31,10 +31,9 @@ export function freeName(name: string, bots: ReadonlyArray<Pick<Bot, "name">>): 
 
 /** Who a new team bot reports to: the person chosen, else whoever every bot of its department reports to, else this
  * person. */
-export function reportsToFor(chosen: string | null, section: string | undefined, bots: readonly Bot[], team: TeamPeople): string | null {
+export function reportsToFor(chosen: string | null, bots: readonly Bot[], team: TeamPeople): string | null {
   if (chosen) return chosen;
-  const department = bots.filter((bot) => !bot.hidden && (bot.section?.trim() || "") === (section?.trim() || ""));
-  return departmentOwner(department, team)?.email ?? team.me?.email ?? null;
+  return departmentOwner(bots.filter((bot) => !bot.hidden), team)?.email ?? team.me?.email ?? null;
 }
 
 /** A bot just made joins the sidebar and, unless the caller keeps its own place, its chat opens: on a team's Cloud the
@@ -57,11 +56,11 @@ let nameAsker: (() => Promise<NewBotAnswer | null>) | null = null;
  * away. */
 export function setNewBotNameAsker(ask: (() => Promise<NewBotAnswer | null>) | null): void { nameAsker = ask; }
 
-type Placement = { section?: string; visibility?: "everyone" };
+type Placement = { visibility?: "everyone" };
 
 /** What a "Who can use it" choice asks the create request for. */
 export function audiencePlacement(audience: NewBotAudience): Placement {
-  return audience === "me" ? { section: "" } : { visibility: "everyone" };
+  return audience === "me" ? {} : { visibility: "everyone" };
 }
 
 /** A team's User makes a bot of their own, which takes the server's own defaults: its department, whom it answers to
@@ -75,7 +74,7 @@ async function postBot(body: Record<string, unknown>, request: typeof api) {
   return { ...made, warnings: await turnOnRoutines(made.routinesToTurnOn ?? [], request) };
 }
 
-async function createNewBot(section: string | undefined, bots: readonly Bot[], team: TeamPeople | null, request: typeof api,
+async function createNewBot(bots: readonly Bot[], team: TeamPeople | null, request: typeof api,
   { name, chosen, template: read }: { name?: string; chosen?: Placement; template?: NewBotDefaults } = {}) {
   if (serverDenies("bots.manage")) {
     const { bot, paused, warnings } = await postBot(name ? { name } : {}, request);
@@ -92,18 +91,17 @@ async function createNewBot(section: string | undefined, bots: readonly Bot[], t
     }
     return { bot, warnings, startsOnAsk: false, ...(made.paused ? { paused: made.paused } : {}) };
   }
-  const placed = chosen ?? (section === undefined ? {} : { section });
+  const placed = chosen ?? {};
   if (!readsDefaults()) {
     const { bot, paused, warnings } = await postBot({ ...placed, ...(name ? { name } : {}) }, request);
     return { bot, warnings, startsOnAsk: false, ...(paused ? { paused } : {}) };
   }
   const template = read ?? await defaultsTemplate(request);
   template.profile.name = name ?? freeName(template.profile.name!, bots);
-  if (placed.section !== undefined) template.profile.section = placed.section;
   const draft = new BotCreationDraft(template, () => {}, request);
   const startsOnAsk = draft.bot.approvalMode === "auto" && draft.bot.computer === "local";
   if (startsOnAsk) draft.patch({ approvalMode: "ask" });
-  const reportsTo = team ? reportsToFor(null, draft.bot.section, bots, team) ?? undefined : undefined;
+  const reportsTo = team ? reportsToFor(null, bots, team) ?? undefined : undefined;
   try {
     return { ...await createConfiguredBot(draft, request, undefined, placed.visibility, reportsTo), startsOnAsk };
   } finally {
@@ -146,7 +144,7 @@ export async function makeNewBot(action: Extract<Action, { type: "newBot" }>, bo
   }
   let made: Awaited<ReturnType<typeof createNewBot>>;
   try {
-    made = await createNewBot(action.section, bots, team, request, asked ?? {});
+    made = await createNewBot(bots, team, request, asked ?? {});
   } catch (cause) {
     failed(action, dispatch, cause);
     return;

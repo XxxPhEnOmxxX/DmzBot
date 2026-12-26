@@ -1,5 +1,5 @@
 // Qwen Code (`qwen --acp`), custom-only: live local hosts are written into ~/.qwen/settings.json modelProviders.
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
@@ -7,7 +7,6 @@ import type { ModelCatalog } from "../../contracts.ts";
 import { qualifiedModelLabel } from "../../contracts.ts";
 import { harnessHome } from "../../env-path.ts";
 import { parseQwenLogLine } from "./quiet-status.ts";
-import { decodeInjectId, hostApiKey, localHost, mergeLocalInject } from "../local-inject.ts";
 import type { AcpSupport } from "./core.ts";
 import { declarableAcpDriver, type DeclaredProvider } from "./declared.ts";
 
@@ -90,97 +89,13 @@ export function readQwenModelCatalog(env: Record<string, string | undefined> = p
   return { default: options[0]?.id ?? "", options };
 }
 
-function envKeyFor(hostId: string): string {
-  return `DMZBOT_QWEN_${hostId.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}_API_KEY`;
-}
-
-/** Upsert an OpenAI-compatible provider row so `qwen -m` can reach the host. */
-export function ensureQwenInjectModel(
-  modelId: string,
-  env: Record<string, string | undefined> = process.env,
-): string {
-  const inject = decodeInjectId(modelId);
-  if (!inject) return modelId;
-  const host = localHost(inject.host);
-  if (!host) return modelId;
-
-  const dir = harnessHome("qwen", env);
-  mkdirSync(dir, { recursive: true });
-  const path = join(dir, "settings.json");
-  let settings: Record<string, unknown> = {};
-  if (existsSync(path)) {
-    try {
-      settings = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
-    } catch {}
-  }
-  const keyName = envKeyFor(inject.host);
-  const key = hostApiKey(host, env);
-  const envMap =
-    settings.env && typeof settings.env === "object" && !Array.isArray(settings.env)
-      ? { ...(settings.env as Record<string, unknown>) }
-      : {};
-  envMap[keyName] = key;
-  settings.env = envMap;
-
-  const providers =
-    settings.modelProviders && typeof settings.modelProviders === "object" && !Array.isArray(settings.modelProviders)
-      ? { ...(settings.modelProviders as Record<string, unknown>) }
-      : {};
-  const openai = Array.isArray(providers.openai) ? [...providers.openai] : [];
-  const match = openai.find(
-    (row) =>
-      row &&
-      typeof row === "object" &&
-      (row as { id?: unknown }).id === inject.model &&
-      (row as { baseUrl?: unknown }).baseUrl === host.baseUrl,
-  );
-  if (!match) {
-    openai.push({
-      id: inject.model,
-      name: `${inject.model} (${host.label})`,
-      baseUrl: host.baseUrl,
-      envKey: keyName,
-    });
-    providers.openai = openai;
-    settings.modelProviders = providers;
-  }
-  writeFileSync(path, `${JSON.stringify(settings, null, 2)}\n`, { mode: 0o600 });
-  try {
-    chmodSync(path, 0o600);
-  } catch {}
-  return inject.model;
-}
-
 async function resolveModels(env: Record<string, string | undefined>): Promise<ModelCatalog> {
-  const catalog = await mergeLocalInject(readQwenModelCatalog(env), env);
-  const routes = readQwenRoutes(env);
-  const replacements = new Map<string, string>();
-  for (const option of catalog.options) {
-    const injected = decodeInjectId(option.id);
-    if (!injected) continue;
-    const endpoint = localHost(injected.host)?.baseUrl;
-    for (const route of routes) {
-      if (route.protocol === "openai" && route.model === injected.model && route.baseUrl === endpoint) {
-        replacements.set(route.id, option.id);
-      }
-    }
-  }
-  const options = catalog.options.filter((option) => !replacements.has(option.id));
-  const preferred = replacements.get(catalog.default) ?? catalog.default;
-  return { default: options.some((option) => option.id === preferred) ? preferred : options[0]?.id ?? "", options };
+  return readQwenModelCatalog(env);
 }
 
 export function resolveQwenTurnModel(model: string | undefined, env: Record<string, string | undefined>): string | undefined {
   if (!model) return model;
-  const injected = decodeInjectId(model);
-  if (injected) ensureQwenInjectModel(model, env);
   const routes = readQwenRoutes(env);
-  if (injected) {
-    const route = routes.find((row) => row.protocol === "openai" && row.model === injected.model
-      && row.baseUrl === localHost(injected.host)?.baseUrl);
-    if (!route) throw new Error("Qwen could not configure this local model. Refresh models and select it again.");
-    return route.id;
-  }
   if (routes.some((route) => route.id === model)) return model;
   const matches = routes.filter((route) => route.model === model);
   if (matches.length > 1) throw new Error("This Qwen model has multiple providers. Refresh models and select the intended provider again.");

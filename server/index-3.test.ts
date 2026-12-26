@@ -154,42 +154,6 @@ describe("harness HTTP API", () => {
     expect(grantsCleared.status).toBe(200);
     expect(grantsCleared.body.bot.connectorTools).toBeUndefined();
 
-    const sectioned = await api("PATCH", `/api/bots/${bot.id}`, { section: "  Research  " });
-    expect(sectioned.status).toBe(200);
-    expect(sectioned.body.bot).toMatchObject({ section: "Research" });
-    expect((await api("PATCH", `/api/bots/${bot.id}`, { section: 7 })).status).toBe(400);
-    expect((await api("PATCH", `/api/bots/${bot.id}`, { section: "S".repeat(61) })).status).toBe(400);
-    const cleared = await api("PATCH", `/api/bots/${bot.id}`, { section: null });
-    expect(cleared.status).toBe(200);
-    expect(cleared.body.bot).not.toHaveProperty("section");
-    const clearedEmpty = await api("PATCH", `/api/bots/${bot.id}`, { section: "   " });
-    expect(clearedEmpty.status).toBe(200);
-    expect(clearedEmpty.body.bot).not.toHaveProperty("section");
-
-    const createdInContext = await api("POST", "/api/groups", {
-      name: "Filed",
-      memberIds: [bot.id, bot.id],
-      section: "  Work  ",
-    });
-    expect(createdInContext.status).toBe(201);
-    expect(createdInContext.body.group).toMatchObject({ section: "Work", memberIds: [bot.id] });
-    expect((await api("POST", "/api/groups", { name: 7, memberIds: [bot.id] })).status).toBe(400);
-    expect((await api("POST", "/api/groups", { name: "N".repeat(101), memberIds: [bot.id] })).status).toBe(400);
-    expect((await api("POST", "/api/groups", { name: "Bad context", memberIds: [bot.id], section: 7 })).status).toBe(400);
-    expect((await api("POST", "/api/groups", { name: "Long context", memberIds: [bot.id], section: "S".repeat(61) })).status).toBe(400);
-    const sectionRoom = createdInContext.body.group;
-    const roomSectioned = await api("PATCH", `/api/groups/${sectionRoom.id}`, { section: "  Clients  " });
-    expect(roomSectioned.status).toBe(200);
-    expect(roomSectioned.body.group).toMatchObject({ section: "Clients" });
-    expect((await api("PATCH", `/api/groups/${sectionRoom.id}`, { section: 7 })).status).toBe(400);
-    expect((await api("PATCH", `/api/groups/${sectionRoom.id}`, { section: "S".repeat(61) })).status).toBe(400);
-    const roomSectionCleared = await api("PATCH", `/api/groups/${sectionRoom.id}`, { section: null });
-    expect(roomSectionCleared.status).toBe(200);
-    expect(roomSectionCleared.body.group).not.toHaveProperty("section");
-    const roomSectionEmpty = await api("PATCH", `/api/groups/${sectionRoom.id}`, { section: "   " });
-    expect(roomSectionEmpty.status).toBe(200);
-    expect(roomSectionEmpty.body.group).not.toHaveProperty("section");
-    expect((await api("DELETE", `/api/groups/${sectionRoom.id}`)).status).toBe(200);
     expect(gated.body.bot.composio).toBe(false);
     expect((await api("PATCH", `/api/bots/${bot.id}`, { composio: true })).body.bot.composio).toBe(true);
 
@@ -325,7 +289,7 @@ describe("harness HTTP API", () => {
         { timeout: 5_000 }).toBe(false);
       expect((await api("PATCH", `/api/team-computers/${requestId}`, { general: true, acknowledgeSharedAccess: true })).status).toBe(200);
       expect(await record()).toMatchObject({ id: requestId, general: true, state: "idle" });
-      expect((await api("GET", "/api/bots?messages=0")).body.bots.find((entry: { id: string }) => entry.id === bot.id)).toMatchObject({ computer: "off", section });
+      expect((await api("GET", "/api/bots?messages=0")).body.bots.find((entry: { id: string }) => entry.id === bot.id)).toMatchObject({ computer: "off" });
       const saved = JSON.parse(readFileSync(join(home, ".dmzbot", "team-computers.json"), "utf8"));
       expect(saved.computers).toContainEqual(expect.objectContaining({ id: requestId, general: true }));
       expect((await api("POST", `/api/team-computers/${requestId}/join`, {})).status).toBe(409);

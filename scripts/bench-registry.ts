@@ -119,7 +119,7 @@ async function runCell(bots: number, threadsPerBot: number, askedSamples: number
   seed.setHandedMessages(bot.id, thread.threadId, "claude", { session: randomUUID(), config: "c".repeat(64), omitted: randomUUID(), through: randomUUID(), ids: Array.from({ length: 4 }, () => randomUUID()) } as never);
   seed.patchTask(bot.id, thread.threadId, { lastContextModel: "claude-sonnet-5" } as never);
   flushLaterSaves();
-  const room = seed.createGroup("Template room", [bot.id], false, undefined, { bulletin: "Synthetic bulletin." });
+  const room = seed.createGroup("Template room", [bot.id], false, { bulletin: "Synthetic bulletin." });
   const botTemplate = JSON.parse(readFileSync(join(dataDir, "bots.json"), "utf8"))[0];
   const roomTemplate = JSON.parse(readFileSync(join(dataDir, "groups.json"), "utf8")).find((r: { id: string }) => r.id === room.id);
   const taskTemplate = botTemplate.tasks.find((t: { threadId: string }) => t.threadId === thread.threadId);

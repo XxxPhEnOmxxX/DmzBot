@@ -14,7 +14,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import type { PersonAppsAccess } from "../team-connections.ts";
 import type { ServerConnectionRules, TeamConnectionsHost } from "./team-connections-host.ts";
 
-type Bot = AccessBot & { id: string; name: string; hidden?: boolean; cwd?: string };
+type Bot = AccessBot & { id: string; name: string; hidden?: boolean; cwd?: string; unitId?: string };
 
 export interface ServerConnectionsDeps {
   dataDir: string;
@@ -60,12 +60,12 @@ export function serverConnections(deps: ServerConnectionsDeps | null): { team: {
   };
 }
 
-/** Whether a bot is the person's own and no one else may use it: not another person, everyone, a department or a room. It
+/** Whether a bot is the person's own and no one else may use it: not another person, everyone, a group or a room. It
  * reads the bot's real access, never its name or whether it has a folder. A bot that is shared later is no longer hers. */
 export const botUsedOnlyBy = (deps: { bots(): readonly Bot[]; inRoom(botId: string): boolean }) => (person: string, botId: string): boolean => {
   const one = deps.bots().find((candidate) => candidate.id === botId);
   if (!one || botOwner(one) !== person || deps.inRoom(botId)) return false;
-  if (!one.defaultBot && one.section?.trim()) return false;
+  if (!one.defaultBot && one.unitId) return false;
   const access = accessOf(one);
   return access.everyone === "none" && Object.keys(access.people).every((entry) => entry === person);
 };

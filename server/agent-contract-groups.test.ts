@@ -23,7 +23,7 @@ describe("the agent contract and departments", () => {
   });
 
   it("lists teammates without saying where they are filed", () => {
-    const me = bot("me", { section: "Work" }), other = bot("other", { section: "Design" });
+    const me = bot("me", {}), other = bot("other", {});
     const prompt = peerRosterSystemPrompt([other], me);
     expect(prompt).not.toMatch(/department|\(Design\)/i);
     expect(PEER_ACCESS_HELP).not.toMatch(/department/i);

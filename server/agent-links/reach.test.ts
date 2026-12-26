@@ -17,8 +17,8 @@ const keyOfPerson = (id: string) => key(EMAIL[id]!);
 const mira: RosterMember = { id: "maus", name: "DmzBot", defaultBot: { person: EMAIL.mira! }, visibility: { people: [EMAIL.mira!] } };
 const ben: RosterMember = { id: "ben-maus", name: "Ben's DmzBot", defaultBot: { person: EMAIL.ben! }, visibility: { people: [EMAIL.ben!] } };
 const sales: RosterMember = { id: "sales", name: "Sales" };
-const stock: RosterMember = { id: "stock", name: "Stock", section: "ops" };
-const desk: RosterMember = { id: "desk", name: "Desk", section: "support" };
+const stock: RosterMember = { id: "stock", name: "Stock" };
+const desk: RosterMember = { id: "desk", name: "Desk" };
 const archive: RosterMember = { id: "archive", name: "Archive" };
 const payroll: RosterMember = { id: "payroll", name: "Payroll", visibility: { people: [EMAIL.ben!] } };
 const gone: RosterMember = { id: "gone", name: "Gone", hidden: true };
@@ -98,7 +98,7 @@ describe("with no link that applies, the door answers exactly as before", () => 
   });
 
   it("including with groups walled off", () => {
-    setUnitWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", overview: () => undefined, line: () => "" });
+    setUnitWall({ allows: (_from, to) => to.id !== "stock", refusal: () => "walled", overview: () => undefined, line: () => "" });
     expect(answers(door())).toEqual(answers(personal()));
   });
 });
@@ -194,7 +194,7 @@ describe("the door in a room", () => {
   it("lets a link through, apart or walled", () => {
     const link1 = link({ from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "payroll" }, grantedBy: "gina" });
     expect(problem(door({ links: [link1] }), payroll)).toBeUndefined();
-    setUnitWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", overview: () => undefined, line: () => "" });
+    setUnitWall({ allows: (_from, to) => to.id !== "stock", refusal: () => "walled", overview: () => undefined, line: () => "" });
     const link2 = link({ from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "stock" }, grantedBy: "gina" });
     expect(problem(door({ links: [] }), stock)).toBe("walled");
     expect(problem(door({ links: [link2] }), stock)).toBeUndefined();

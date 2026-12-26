@@ -3,13 +3,12 @@
 // not configure JSON-RPC sessions: -m/--model, --auto, -r/--reasoning-effort, and
 // --disable-builtin-skills are still validated, but session settings come from JSON-RPC requests."
 // So model and autonomy are set over the wire in configureSession (verified on droid 0.196.0).
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { ModelCatalog } from "../../contracts.ts";
 import { execCliProbe } from "../../cli-probe-cache.ts";
 import { userHome } from "../../env-path.ts";
-import { decodeInjectId, hostApiKey, localHost, mergeLocalInject } from "../local-inject.ts";
 import { createAcpDriver, type AcpConfig, type AcpSupport } from "./core.ts";
 import { parseDroidHelpModels } from "./droid-catalog.ts";
 
@@ -39,81 +38,6 @@ interface FactorySettings {
   sessionDefaultSettings?: { model?: string };
 }
 
-const INJECT_ID_PREFIX = "custom:dmzbot-";
-
-export function droidInjectId(host: string, model: string): string {
-  const safe = `${host}-${model}`.replace(/[^a-zA-Z0-9._+-]+/g, "-").replace(/-+/g, "-");
-  return `${INJECT_ID_PREFIX}${safe}`;
-}
-
-/** A custom model carries its apiKey, so the settings file it lands in is the server user's alone. The mode
- *  applies only when the write creates the file, so an existing one is chmodded too. */
-function writeFactorySettings(path: string, settings: FactorySettings & Record<string, unknown>): void {
-  writeFileSync(path, `${JSON.stringify(settings, null, 2)}\n`, { mode: 0o600 });
-  try {
-    chmodSync(path, 0o600);
-  } catch {}
-}
-
-/** Upsert a BYOK custom model so session/set_model can reach the local host. */
-export function ensureDroidInjectModel(
-  modelId: string,
-  env: Record<string, string | undefined> = process.env,
-): string {
-  const inject = decodeInjectId(modelId);
-  if (!inject) return modelId;
-  const host = localHost(inject.host);
-  if (!host) return modelId;
-
-  const id = droidInjectId(inject.host, inject.model);
-  const dir = join(env.FACTORY_HOME_OVERRIDE || userHome(env), ".factory");
-  mkdirSync(dir, { recursive: true });
-  const path = join(dir, "settings.json");
-  let settings: FactorySettings & Record<string, unknown> = {};
-  try {
-    settings = JSON.parse(readFileSync(path, "utf8")) as FactorySettings & Record<string, unknown>;
-  } catch (error) {
-    if (existsSync(path)) throw error;
-  }
-  const custom = Array.isArray(settings.customModels) ? [...settings.customModels] : [];
-  const match = custom.find(
-    (row) =>
-      row.id === id || (row.model === inject.model && row.baseUrl === host.baseUrl),
-  );
-  if (match) {
-    if (!match.id) {
-      match.id = id;
-      settings.customModels = custom;
-      writeFactorySettings(path, settings);
-    }
-    return match.id;
-  }
-  custom.push({
-    id,
-    model: inject.model,
-    displayName: `${inject.model} (${host.label})`,
-    baseUrl: host.baseUrl,
-    apiKey: hostApiKey(host, env),
-    provider: "generic-chat-completion-api",
-  });
-  settings.customModels = custom;
-  writeFactorySettings(path, settings);
-  return id;
-}
-
-/** ACP `session/new` throws "Authentication required" without a Factory login or FACTORY_API_KEY, even
- *  for a BYOK custom model; droid 0.198 only checks that the env var is set. */
-export function applyDroidLocalAuthEnv(
-  env: Record<string, string | undefined>,
-  modelId: string | undefined,
-): void {
-  if (!decodeInjectId(modelId)) return;
-  if (env.FACTORY_API_KEY?.trim()) return;
-  // A placeholder FACTORY_API_KEY can take precedence over a login file.
-  if (authFilePaths(env).some(existsSync)) return;
-  env.FACTORY_API_KEY = "dmzbot-local";
-}
-
 function readSettings(env: Record<string, string | undefined>): FactorySettings {
   return JSON.parse(readFileSync(join(env.FACTORY_HOME_OVERRIDE || userHome(env), ".factory", "settings.json"), "utf8")) as FactorySettings;
 }
@@ -135,7 +59,6 @@ async function resolveModels(env: Record<string, string | undefined>, config: Ac
   try {
     const settings = readSettings(env);
     const custom = (settings.customModels ?? []).flatMap((m) => {
-      if (m.id?.startsWith(INJECT_ID_PREFIX)) return [];
       const id = m.id || (m.model ? `custom:${m.model}` : "");
       if (!id) return [];
       return [{ id, label: m.displayName || m.model || id, custom: true as const }];
@@ -152,7 +75,7 @@ async function resolveModels(env: Record<string, string | undefined>, config: Ac
       options,
     };
   } catch {}
-  return mergeLocalInject(catalog, env);
+  return catalog;
 }
 
 // droid rejects a setting with a bare message ("Model not recognized") naming neither engine nor setting.
@@ -222,10 +145,6 @@ const support: AcpSupport = {
   resolveModels,
   // Each model's effort levels from the help; core sends the picked one as the session's `reasoning_effort`.
   modelVariants: true,
-  resolveTurnModel: (model, env) => (model ? ensureDroidInjectModel(model, env) : model),
-  applyTurnEnv: (env, { requestedModel }) => {
-    applyDroidLocalAuthEnv(env, requestedModel);
-  },
 
   async configureSession({ request, sessionId, config, turn, configOptions }) {
     const modeId = config.fullAuto ? MODE_FULL_AUTO : MODE_DEFAULT;

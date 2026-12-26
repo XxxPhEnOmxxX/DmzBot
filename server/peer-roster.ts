@@ -9,7 +9,6 @@ export interface RosterMember extends Pick<DefaultBotFields, "defaultBot"> {
   description?: string;
   busy?: boolean;
   hidden?: boolean;
-  section?: string;
   createdBy?: string;
   reportsTo?: string;
   activity?: BotActivity;
@@ -145,6 +144,11 @@ export function reachRefusal(from: RosterMember, target: RosterMember, lookedAft
     return `${name} is shared with different people from ${peerName(from.name)}, so nothing was sent. Tell the person in one plain sentence: "${name} isn't shared here; ${ask}." Never use computer control to get around this.`;
   }
   return `${peerName(target.name)} cannot be reached from ${peerName(from.name)}. ${PEER_ACCESS_HELP}`;
+}
+
+/** Whether a shared bot is kept from `from` for being shared with different people. Names none. */
+export function keptApart(bots: readonly RosterMember[], from: RosterMember): boolean {
+  return bots.some((bot) => bot.id !== from.id && !bot.hidden && !bot.defaultBot && !sameAudience(audienceOf(from), audienceOf(bot)));
 }
 
 /** Why a hand-off that rooms play no part in stops at the rule between groups; null when it does not. */
@@ -340,7 +344,7 @@ export interface TeamPrompt {
   roster: string;
 }
 
-export function peerRosterPrompt(team: readonly RosterMember[], self?: Pick<RosterMember, "section"> & { id?: string; unitId?: string; hidden?: boolean }): TeamPrompt {
+export function peerRosterPrompt(team: readonly RosterMember[], self?: { id?: string; unitId?: string; hidden?: boolean }): TeamPrompt {
   // A group's coordinator sets up its own group's bots (ADR 0033): told that in place of what a teammate may not do.
   const leads = Boolean(self) && coordinatesGroup(self!);
   const rules = [
@@ -362,7 +366,7 @@ export function peerRosterPrompt(team: readonly RosterMember[], self?: Pick<Rost
   return { rules, roster };
 }
 
-export function peerRosterSystemPrompt(team: readonly RosterMember[], self?: Pick<RosterMember, "section">): string {
+export function peerRosterSystemPrompt(team: readonly RosterMember[], self?: { id?: string }): string {
   const { rules, roster } = peerRosterPrompt(team, self);
   return `${rules}\n${roster}`;
 }

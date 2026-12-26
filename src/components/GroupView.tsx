@@ -39,7 +39,7 @@ import { botEngine, failedTurnCause } from "@/lib/failed-turn";
 import { CitationSelectionToolbar } from "./CitationUI";
 import { RoomComposer } from "./bot-access/RoomComposer";
 import { ChatErrorBanner, ChatNotice } from "./ChatErrorBanner";
-import { RoomContextWarnings } from "./ContextWarning"; import { RoomChiefAbsent } from "./RoomChiefAbsent";
+import { RoomContextWarnings } from "./ContextWarning"; import { RoomCoordinatorAbsent } from "./RoomCoordinatorAbsent";
 import { ChatFindBar } from "./ChatFindBar";
 import { isPureLeakedSystemHarnessMessage } from "../../shared/system-message-guard.ts";
 import { ConnectorCard } from "./ConnectorCard";
@@ -476,7 +476,7 @@ export function GroupView({ group, inForkPanel = false, bare = false }: { group:
       {findOpen && <ChatFindBar threadId={group.threadId} inForkPanel={inForkPanel} onClose={() => setFindOpen(false)} />}
       <ChatErrorBanner message={state.error} onDismiss={() => dispatch({ type: "error", message: null })} />
       <ChatNotice notice={state.notice} />
-      <RoomContextWarnings group={group} members={members} />{!bare && !simpleHeader && <RoomChiefAbsent group={group} />}
+      <RoomContextWarnings group={group} members={members} />{!bare && !simpleHeader && <RoomCoordinatorAbsent group={group} />}
 
       {!bare && !group.dm && state.config && group.defaultResponder.kind === "auto" && !jevRoomRoutingOn(state.config) && (
         <div className="w-full px-5">

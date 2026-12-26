@@ -65,7 +65,7 @@ describe("words a person typed", () => {
   it("stages an explicitly called team skill shared after the conversation started", () => {
     const name = "late-" + randomUUID().slice(0, 8);
     const author = { id: "author-" + randomUUID().slice(0, 8), name: "Author", section: "Team" };
-    const mate = { id: "mate-" + randomUUID().slice(0, 8), name: "Mate", section: "Team", assignedSkills: [] as string[] } as BotRecord;
+    const mate = { id: "mate-" + randomUUID().slice(0, 8), name: "Mate", assignedSkills: [] as string[] } as BotRecord;
     const staged = stageSkillWrite(author.id, { action: "create", files: [{ path: "SKILL.md", content: SKILL(name) }], source: "learn:conversation" });
     if ("error" in staged) throw new Error(staged.error);
     expect(applyStagedSkillWrite(author.id, staged.id, { expectedSha256: staged.sha256 })).not.toHaveProperty("error");
