@@ -5,21 +5,21 @@ import { chiefForBot, INCIDENT_HARD_LIMIT, INCIDENT_RETRY_LIMIT, IncidentLedger,
 import { withPeerProvenance } from "./peer-provenance.ts";
 
 const bots = [
-  { id: "clive", name: "Clive", section: "Ops", chiefOfStaff: true },
-  { id: "ada", name: "Ada", section: "Ops" },
-  { id: "ben", name: "Ben", section: "Research" },
-  { id: "rita", name: "Rita", section: "Research", chiefOfStaff: true, hidden: true },
-  { id: "maya", name: "Maya", section: "Sales", chiefOfStaff: true, managedSections: ["Research"] },
-  { id: "solo", name: "Solo", section: "Alone" },
+  { id: "clive", name: "Clive", unitId: "ops", chiefOfStaff: true },
+  { id: "ada", name: "Ada", unitId: "ops" },
+  { id: "ben", name: "Ben", unitId: "research" },
+  { id: "rita", name: "Rita", unitId: "research", chiefOfStaff: true, hidden: true },
+  { id: "maya", name: "Maya", unitId: "sales", chiefOfStaff: true },
+  { id: "solo", name: "Solo" },
 ];
 
 describe("chiefForBot", () => {
-  it("picks the Chief of the bot's own section, and none from elsewhere", () => {
+  it("picks the Chief of the bot's own group, and none from elsewhere", () => {
     expect(chiefForBot(bots, bots[1]!)?.id).toBe("clive");
-    // Research's own Chief is hidden; what Maya was once made responsible for is no longer read (ADR 0033).
+    // Research's own Chief is hidden; another group's Chief has no authority over it.
     expect(chiefForBot(bots, bots[2]!)).toBeNull();
   });
-  it("gives a Chief no Chief, and a section with none goes to the person", () => {
+  it("gives a Chief no Chief, and a bot whose group has none goes to the person", () => {
     expect(chiefForBot(bots, bots[0]!)).toBeNull();
     expect(chiefForBot(bots, bots[4]!)).toBeNull();
     expect(chiefForBot(bots, bots[5]!)).toBeNull();

@@ -62,8 +62,6 @@ export interface OverviewFacts {
     | "managedSections"
     | "unitId"
   > & { id?: string };
-  /** Not read; the caller still passes it. */
-  allDepartments?: boolean;
   routines: Array<{
     id: string;
     name: string;

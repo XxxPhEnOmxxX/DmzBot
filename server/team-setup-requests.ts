@@ -12,7 +12,7 @@ import type { NewBotApproval } from "./new-bot-defaults.ts";
 import { harnessCapabilityLines, type DriverCapabilities } from "./harness-capabilities.ts";
 import { MAX_MCP_SERVERS_TOTAL, mcpServerNameError } from "./mcp-registry.ts";
 import { redactSecretsInText } from "./redact.ts"; import { chiefLevel } from "./chief-level.ts"; import { defaultBotRefusal } from "./default-bot.ts";
-import type { BotRecord, OptionCardData } from "./store.ts"; import { outsideDepartmentReason, setupChangeCovered } from "./peer-roster.ts";
+import type { BotRecord, OptionCardData } from "./store.ts"; import { outsideAuthorityReason, setupChangeCovered } from "./peer-roster.ts";
 import { holdsTeamTools, manages, managesSetup, OUTSIDE_BRANCH } from "./unit-chief.ts";
 import { dataCleanupOn } from "./data/cleanup.ts";
 import type { TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupGroup, TeamSetupResult, TeamSetupUndo } from "../shared/team-setup.ts";
@@ -106,7 +106,7 @@ interface SetupStore {
 
 interface Options {
   store: SetupStore;
-  hasTeamAuthority(from: BotRecord, target?: string): boolean;
+  hasAuthority(from: BotRecord, target: BotRecord): boolean;
   canPersist(botId: string, threadId: string): { ok: true } | { ok: false; status: number; error: string };
   validateModel(selection: ModelSelection, current?: BotRecord): string | null;
   targetBusy(botId: string, sourceThreadId?: string): boolean;
@@ -149,11 +149,11 @@ export class TeamSetupRequestService {
 
   /** A Chief's rule over `target`, and for a group's coordinator its branch (unit-chief.ts). */
   private may(chief: BotRecord, target: BotRecord, over: typeof manages = manages): boolean {
-    return over(chief, target, (from, to) => this.options.hasTeamAuthority(from, to.section));
+    return over(chief, target, (from, to) => this.options.hasAuthority(from, to));
   }
 
   private outside(chief: BotRecord, target: BotRecord): TeamSetupError {
-    return new TeamSetupError(chiefLevel(chief) ? outsideDepartmentReason(chief, target) : OUTSIDE_BRANCH, 403);
+    return new TeamSetupError(chiefLevel(chief) ? outsideAuthorityReason(chief, target) : OUTSIDE_BRANCH, 403);
   }
 
   private requesterScope(request: TeamSetupRequest): TeamSetupFields | undefined {

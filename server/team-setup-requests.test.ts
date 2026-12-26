@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { TeamSetupError, TeamSetupRequestService } from "./team-setup-requests.ts";
 import { botFolder } from "./bot-folder.ts";
 import { flushProfileHistory, readHistory } from "./profile-versions.ts";
-import { hasTeamAuthority } from "./peer-roster.ts";
+import { hasAuthority } from "./peer-roster.ts";
 import type { BotRecord, OptionCardData } from "./store.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
 import type { DirectApply } from "./direct-apply.ts";
@@ -22,8 +22,6 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
     bots.push(value); return value;
   };
   const chief = bot("Clive", { chiefOfStaff: true });
-  // A second team Clive answers for, so what follows a plan across teams still has two to cross.
-  const scope = { teams: ["Engineering"] };
   const peer = bot("Ada");
   const apply = vi.fn((request: TeamSetupRequest, _approval?: string): TeamSetupResult => {
     const result: TeamSetupResult = { state: "applied", newTeams: request.newTeams, bots: request.operations.map((op) => {
@@ -57,7 +55,7 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
   const validateChange = vi.fn();
   const canPersist = vi.fn((): { ok: true } | { ok: false; status: number; error: string } => ({ ok: true }));
   const service = new TeamSetupRequestService({ store, maxBots: 100,
-    hasTeamAuthority: (from, to) => hasTeamAuthority(from, to) || (from.id === chief.id && scope.teams.includes(to?.trim() ?? "")),
+    hasAuthority,
     canPersist, groupRefusal, groupPlaced: placed, ownsThread: () => sourceExists, targetBusy, deleteBot, deletionRefusal, autoApply, validateChange,
     mcpServerProblem: (name, botId) => {
       const servers: Record<string, { bot?: string }> = { hindsight: {}, linear: {}, "clive-notes": { bot: "Clive" },
@@ -74,7 +72,7 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
   const propose = (operations: unknown[]) => service.propose({ botId: chief.id, threadId: chief.threadId, plan: { reason: "Requested specialist setup", operations } });
   const submit = (operations: unknown[]) => service.submit({ botId: chief.id, threadId: chief.threadId, plan: { reason: "Requested specialist setup", operations } });
   const resolve = (requestId: string, behavior = "allow") => service.resolve({ botId: chief.id, threadId: chief.threadId, requestId, behavior });
-  return { service, store, scope, chief, peer, bot, propose, submit, resolve, apply, deleteBot, deletionRefusal, messages, groupRefusal, placed, autoApply, targetBusy, validateChange, canPersist, removeSource: () => { sourceExists = false; } };
+  return { service, store, chief, peer, bot, propose, submit, resolve, apply, deleteBot, deletionRefusal, messages, groupRefusal, placed, autoApply, targetBusy, validateChange, canPersist, removeSource: () => { sourceExists = false; } };
 }
 const specialist = (key: string, modelSelection = { instanceId: "claude", model: "sonnet" }) => ({ action: "create", key,
   fields: { name: key, title: "Specialist", soul: "Finish the assigned work.", modelSelection } });
@@ -365,8 +363,8 @@ describe("reviewed Chief team setup", () => {
     const h = harness();
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { soul: "New.", soulAppend: "More." } }])).toThrow(/either soul or soulAppend/);
     expect(() => h.propose([{ ...specialist("Mira"), fields: { ...specialist("Mira").fields, soul: undefined, soulAppend: "More." } }])).toThrow(/soulAppend only adds to an existing bot/);
-    const outsider = h.bot("Outsider", { section: "Private", soul: `Use key sk-${"b".repeat(24)} for the API.` });
-    expect(() => h.propose([{ action: "update", botId: outsider.id, fields: { soulAppend: "More." } }])).toThrow(/Private/);
+    const outsider = h.bot("Outsider", { unitId: "u9", soul: `Use key sk-${"b".repeat(24)} for the API.` });
+    expect(() => h.propose([{ action: "update", botId: outsider.id, fields: { soulAppend: "More." } }])).toThrow(/not one of the bots/);
     h.peer.soul = `Use key sk-${"a".repeat(24)} for the API.`;
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { soulAppend: "More." } }])).toThrow(/credential-like text/);
     // Clean on its own, but the added rule completes a pattern that reaches back into the existing text.
@@ -524,12 +522,12 @@ describe("team setup that applies on its own", () => {
     expect(h.apply).toHaveBeenCalledTimes(1);
   });
 
-  it("names the department and who sets it up when a bot is outside the Chief's departments", async () => {
+  it("names the bot and who sets it up when the group keeps it from the Chief", async () => {
     const h = harness(); h.autoApply.mockReturnValue("full-access");
-    const outsider = h.bot("Rex", { section: "Private" });
-    const unlock = "which Clive is not in charge of. Its group's coordinator sets it up, or the person does it on screen.";
-    await expect(h.submit([{ action: "update", botId: outsider.id, fields: { title: "Must not apply" } }])).rejects.toThrow(`@Rex is in the Private department, ${unlock}`);
-    await expect(h.service.submitDeletion({ botId: h.chief.id, threadId: h.chief.threadId, targetBotId: outsider.id, reason: "remove" })).rejects.toThrow(`@Rex is in the Private department, ${unlock}`);
+    const outsider = h.bot("Rex", { unitId: "u9" });
+    const unlock = "not one of the bots Clive manages. Its group's coordinator sets it up, or the person does it on screen.";
+    await expect(h.submit([{ action: "update", botId: outsider.id, fields: { title: "Must not apply" } }])).rejects.toThrow(`@Rex is ${unlock}`);
+    await expect(h.service.submitDeletion({ botId: h.chief.id, threadId: h.chief.threadId, targetBotId: outsider.id, reason: "remove" })).rejects.toThrow(`@Rex is ${unlock}`);
     expect(outsider.title).toBe(""); expect(h.peer.section).toBe("Work");
     expect(h.messages).toHaveLength(0); expect(h.apply).not.toHaveBeenCalled(); expect(h.deleteBot).not.toHaveBeenCalled();
   });
@@ -790,10 +788,10 @@ describe("team setup by a group's coordinator that is no Chief (ADR 0033)", () =
   };
   const rename = (botId: string) => ({ action: "update", botId, fields: { title: "Clerk" } });
 
-  it("changes and deletes a bot of its group, and no other, whatever the department", () => {
+  it("changes and deletes a bot of its group, and no other, whatever its section", () => {
     const t = setup();
     expect(t.propose([rename(t.mine.id)]).requestId).toBeTruthy();
-    // Same department as the coordinator, another group.
+    // Same section as the coordinator, another group.
     expect(() => t.propose([rename(t.sibling.id)])).toThrow(TeamSetupError);
     expect(() => t.h.service.proposeDeletion({ botId: t.lead.id, threadId: t.lead.threadId, targetBotId: t.sibling.id, reason: "x" })).toThrow(TeamSetupError);
   });

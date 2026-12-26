@@ -126,7 +126,7 @@ describe("what a Chief of Staff reads about its team", () => {
   it("lists the reachable teammates and exact model choices a Chief plans team setup with", async () => {
     const chief = bot("chief", { defaultBot: {}, section: "Work" });
     const { get } = await serve(chief, async () => TEAMS, {
-      bots: [chief, bot("writer", { section: "Work", title: "Writer" }), bot("gone", { section: "Work", hidden: true }), bot("other", { section: "Private" })],
+      bots: [chief, bot("writer", { section: "Work", title: "Writer" }), bot("gone", { section: "Work", hidden: true })],
     });
     expect((await get("/api/internal/team-setup-catalog")).body).toMatchObject({
       bots: [
@@ -137,7 +137,7 @@ describe("what a Chief of Staff reads about its team", () => {
     });
   });
 
-  it("keeps to the Chief's own department and to bots it reaches, and no further", async () => {
+  it("keeps to the bots the Chief reaches, and no further", async () => {
     const chief = bot("chief", { defaultBot: {}, section: "Work", visibility: { people: ["ada@example.test", "bo@example.test"] } });
     const { get } = await serve(chief, async () => TEAMS, {
       bots: [chief, bot("editor", { section: "Editing", visibility: { people: ["ada@example.test", "bo@example.test"] } }),
@@ -145,7 +145,7 @@ describe("what a Chief of Staff reads about its team", () => {
     });
     const { body } = await get("/api/internal/team-setup-catalog");
     expect(JSON.stringify(body)).not.toMatch(/"section"|"teams"/);
-    expect((body.bots as { id: string }[]).map((entry) => entry.id)).toEqual(["chief"]);
+    expect((body.bots as { id: string }[]).map((entry) => entry.id)).toEqual(["chief", "editor"]);
     expect(JSON.stringify(body.bots)).not.toMatch(/Secret desk|chiefOfStaff/);
   });
 
