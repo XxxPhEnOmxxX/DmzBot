@@ -13,7 +13,7 @@ import { harnessCapabilityLines, type DriverCapabilities } from "./harness-capab
 import { MAX_MCP_SERVERS_TOTAL, mcpServerNameError } from "./mcp-registry.ts";
 import { redactSecretsInText } from "./redact.ts"; import { chiefLevel } from "./chief-level.ts"; import { defaultBotRefusal } from "./default-bot.ts";
 import type { BotRecord, OptionCardData } from "./store.ts"; import { outsideDepartmentReason, setupChangeCovered } from "./peer-roster.ts";
-import { holdsTeamTools, manages, OUTSIDE_BRANCH } from "./unit-chief.ts";
+import { holdsTeamTools, manages, managesSetup, OUTSIDE_BRANCH } from "./unit-chief.ts";
 import { dataCleanupOn } from "./data/cleanup.ts";
 import type { TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupGroup, TeamSetupResult, TeamSetupUndo } from "../shared/team-setup.ts";
 
@@ -152,8 +152,8 @@ export class TeamSetupRequestService {
   }
 
   /** A Chief's rule over `target`, and for a group's coordinator its branch (unit-chief.ts). */
-  private may(chief: BotRecord, target: BotRecord): boolean {
-    return manages(chief, target, (from, to) => this.options.hasTeamAuthority(from, to.section));
+  private may(chief: BotRecord, target: BotRecord, over: typeof manages = manages): boolean {
+    return over(chief, target, (from, to) => this.options.hasTeamAuthority(from, to.section));
   }
 
   private outside(chief: BotRecord, target: BotRecord): TeamSetupError {
@@ -224,7 +224,7 @@ export class TeamSetupRequestService {
         if (!operation.fields.name?.trim() || !operation.fields.title?.trim() || !operation.fields.soul?.trim() || !operation.fields.modelSelection) throw new TeamSetupError("Each new bot needs a name, title, soul instructions, and exact model selection");
       } else {
         if (!target || target.hidden) throw new TeamSetupError("A target bot is outside this Chief's authorized team", 403);
-        if (!this.may(chief, target)) throw this.outside(chief, target);
+        if (!this.may(chief, target, managesSetup)) throw this.outside(chief, target);
         if (teamSetupRevision(target, operation.fields) !== operation.expectedRevision) throw new TeamSetupError(`@${target.name} changed. This setup was cancelled; review a new proposal.`, 409);
         const sourceThreadId = immediate && target.id === chief.id ? request.threadId : undefined;
         if (this.options.targetBusy(target.id, sourceThreadId) && (confirming || target.id !== chief.id)) throw new TeamSetupError(`Stop @${target.name}'s work before changing its setup`, 409);

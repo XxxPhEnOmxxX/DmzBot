@@ -61,12 +61,20 @@ export function canManageSetup(from: RosterMember, target: RosterMember): boolea
   return canManage(from, target);
 }
 
-/** Security invariant: a setup change `from` makes to `target` applies without the person's card only when everyone who
- * can see `from` can also see `target`; otherwise a person using a Chief could get a bot they cannot see changed unseen. */
-export function setupChangeCovered(from: (DepartmentBot & { id: string }) | null | undefined,
-  target: (DepartmentBot & { id: string }) | null | undefined): boolean {
+type Shown = (DepartmentBot & { id: string; unitId?: string; hidden?: boolean }) | null | undefined;
+
+/** Whether everyone who can see `from` can also see `target`. */
+export function audienceCovered(from: Shown, target: Shown): boolean {
   if (!from || !target) return false;
   return from.id === target.id || audienceWithin(audienceOf(from), audienceOf(target));
+}
+
+/** Security invariant: a setup change `from` makes to `target` applies without the person's card only when everyone who
+ * can see `from` can also see `target`; otherwise a person using it could get a bot they cannot see changed unseen. A
+ * group's coordinator changes a bot shown to other people than its own on the card alone. */
+export function setupChangeCovered(from: Shown, target: Shown): boolean {
+  if (!from || !target || !audienceCovered(from, target)) return false;
+  return from.id === target.id || !coordinatesGroup(from) || sameAudience(audienceOf(from), audienceOf(target));
 }
 
 /** Why `from` may not manage `target` when the department rule alone decided; otherwise null. */

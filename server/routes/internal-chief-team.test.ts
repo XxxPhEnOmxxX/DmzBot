@@ -86,6 +86,21 @@ describe("what a Chief of Staff reads about its team", () => {
     }
   });
 
+  it("lists for a coordinator a bot of its branch shown to other people, by name only when its own people see it", async () => {
+    const lead = bot("lead", { unitId: "u1", visibility: { people: ["ada@example.test"] } });
+    const wide = bot("wide", { unitId: "u1", title: "Desk" });
+    const apart = bot("apart", { unitId: "u1", title: "Secret desk", visibility: { people: ["bo@example.test"] } });
+    const unit = { parentId: null, defaultLevel: "chat" as const, archived: false };
+    configureUnitAccess({ read: () => ({ units: new Map([["u1", unit]]), people: new Map(), coordinators: new Map([["u1", "lead"]]) }), active: () => new Set() });
+    try {
+      const { get } = await serve(lead, async () => TEAMS, { bots: [lead, wide, apart] });
+      const { body } = await get("/api/internal/team-setup-catalog");
+      expect(body.bots).toEqual([expect.objectContaining({ id: "lead" }), expect.objectContaining({ id: "wide", title: "Desk" }), { id: "apart", section: "", restricted: true }]);
+    } finally {
+      configureUnitAccess(null);
+    }
+  });
+
   it("says plainly when the library can't be reached", async () => {
     const { get } = await serve(bot("chief", { chiefOfStaff: true }), async () => { throw new Error("GitHub returned HTTP 503"); });
     expect(await get("/api/internal/team-library")).toEqual({

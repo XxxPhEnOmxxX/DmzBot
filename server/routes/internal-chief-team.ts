@@ -1,5 +1,5 @@
-import { canManageSetup, hasTeamAuthority, peerAllowed, setupChangeCovered } from "../peer-roster.ts"; import { chiefLevel } from "../chief-level.ts";
-import { holdsTeamTools, manages } from "../unit-chief.ts";
+import { audienceCovered, canManageSetup, hasTeamAuthority, peerAllowed } from "../peer-roster.ts"; import { chiefLevel } from "../chief-level.ts";
+import { holdsTeamTools, managesSetup } from "../unit-chief.ts";
 import type { BotRecord } from "../store.ts";
 import { libraryTeamRoles } from "../team-library.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -52,8 +52,8 @@ export function createInternalChiefTeamRoutes(deps: {
     return json(res, 200, {
       ...(groups ? { groups } : {}),
       teams: chiefLevel(current) ? deps.teams().filter((name) => hasTeamAuthority(current, name)) : [],
-      bots: deps.bots().filter((bot) => !bot.hidden && (bot.id === current.id || manages(current, bot, (from, to) => hasTeamAuthority(from, to.section) && (peerAllowed(from, to) || canManageSetup(from, to)))))
-        .map((bot) => setupChangeCovered(current, bot)
+      bots: deps.bots().filter((bot) => !bot.hidden && (bot.id === current.id || managesSetup(current, bot, (from, to) => hasTeamAuthority(from, to.section) && (peerAllowed(from, to) || canManageSetup(from, to)))))
+        .map((bot) => audienceCovered(current, bot)
           ? { id: bot.id, name: bot.name, title: bot.title, section: bot.section ?? "", modelSelection: bot.modelSelection }
           : { id: bot.id, section: bot.section ?? "", restricted: true }),
       instances: instances.map((instance) => ({ instanceId: instance.instanceId, driverKind: instance.driverKind, displayName: instance.displayName,

@@ -66,3 +66,9 @@ export function holdsTeamTools(bot: TeamBot | null | undefined): boolean {
 export function manages<T extends TeamBot>(from: T, target: T, rule: (from: T, target: T) => boolean): boolean {
   return (chiefLevel(from) && rule(from, target)) || (coordinates(from, target) && canReach(from, target));
 }
+
+/** `manages` for a change of setup (profile, model, skills): a coordinator's branch also holds the bots shown to other
+ * people, which only the person's card changes (peer-roster.ts setupChangeCovered). Never for deleting one. */
+export function managesSetup<T extends TeamBot>(from: T, target: T, rule: (from: T, target: T) => boolean): boolean {
+  return manages(from, target, rule) || (!target.hidden && coordinates(from, target));
+}

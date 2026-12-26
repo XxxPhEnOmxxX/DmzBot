@@ -839,6 +839,17 @@ describe("team setup by a group's coordinator that is no Chief (ADR 0033)", () =
     expect(() => t.propose([specialist("New", "Lab")], { group: t.group, newTeams: ["Lab"] })).toThrow(TeamSetupError);
   });
 
+  it("sets up a bot of its group shown to other people, only on the person's card, and never deletes it", async () => {
+    const t = setup();
+    t.h.autoApply.mockReturnValue("full-access");
+    const theirs = t.h.bot("Theirs", { unitId: "u1", visibility: { people: ["ada@example.test"] } });
+    const response = await t.h.service.submit({ botId: t.lead.id, threadId: t.lead.threadId, plan: { reason: "Requested", operations: [rename(theirs.id)], newTeams: [] } });
+    expect(response).toMatchObject({ applied: false, state: "pending" });
+    expect(t.h.apply).not.toHaveBeenCalled();
+    expect((await t.h.service.resolve({ botId: t.lead.id, threadId: t.lead.threadId, requestId: response.requestId, behavior: "allow" }))?.result.state).toBe("applied");
+    expect(() => t.h.service.proposeDeletion({ botId: t.lead.id, threadId: t.lead.threadId, targetBotId: theirs.id, reason: "x" })).toThrow(TeamSetupError);
+  });
+
   it("moves no bot to another department and names no Chief", () => {
     const t = setup();
     expect(() => t.propose([{ action: "update", botId: t.mine.id, fields: { section: "Engineering" } }])).toThrow(TeamSetupError);
