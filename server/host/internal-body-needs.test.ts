@@ -186,7 +186,7 @@ it("asks to manage the bot that is edited for a field that stays within it, and 
   for (const changes of [{ memoryEnabled: false }, { capabilityProfile: "full" }]) {
     expect(asked("profile-requests", { forBotId: "till", changes })).toEqual([{ edits: "till" }, { manages: "till" }]);
   }
-  for (const changes of [{ section: "Sales" }, { chiefOfStaff: true }, { memoryEnabled: false, visibility: [] }]) {
+  for (const changes of [{ defaultBot: true }, { teamFilesEdit: true }, { memoryEnabled: false, visibility: [] }]) {
     expect(asked("profile-requests", { forBotId: "till", changes })).toEqual([{ edits: "till" }, "bots.manage"]);
   }
   expect(asked("bot-deletion-requests", { targetBotId: "till" })).toEqual([{ manages: "till" }]);
