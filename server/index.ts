@@ -120,7 +120,7 @@ import { createSkillReview, REVIEW_SOURCE, turnToolSteps } from "./skill-review.
 import { createSideJobs, helperSelection } from "./side-jobs.ts";
 import type { CaptureTurn, RoomLine } from "./memory-capture.ts";
 import { createAboutMe } from "./about-me.ts"; import { createPersonPreference } from "./host/person-preference.ts";
-import { canManage, canManageSetup, setupChangeCovered, canReach, departmentRefusal, unitLine, unitOverview, hasTeamAuthority, livePeerRoster, livePeerRosterBlock, peerName, peerRosterPrompt, peerRosterSystemPrompt, peerStatus, peerStatusWords, reachablePeers, resolveTeammate, roomPeerRosterSystemPrompt, roomRosterLine } from "./peer-roster.ts"; import { roomPostRefusal, sharedNamesNote, unreachedMentionLines } from "./same-name-mentions.ts";
+import { canManage, canManageSetup, setupChangeCovered, canReach, authorityRefusal, unitLine, unitOverview, hasAuthority, livePeerRoster, livePeerRosterBlock, peerName, peerRosterPrompt, peerRosterSystemPrompt, peerStatus, peerStatusWords, reachablePeers, resolveTeammate, roomPeerRosterSystemPrompt, roomRosterLine } from "./peer-roster.ts"; import { roomPostRefusal, sharedNamesNote, unreachedMentionLines } from "./same-name-mentions.ts";
 
 
 
@@ -288,7 +288,6 @@ import { ReplayBuffer, type ReplayFrame } from "./host/sse-replay.ts";
 import {
   mentionedBots,
   roomResponders,
-  sectionKey,
   Store,
   type BotRecord,
   type GroupDefaultResponder,
@@ -7538,7 +7537,7 @@ const chiefPeerTargetRule = (noun: string) => (proposerBotId: string, targetBotI
   const target = store.bot(targetBotId);
   if (!target) return "that bot no longer exists";
   if (!proposer || !holdsTeamTools(proposer)) return "only a group's coordinator or DmzBot can change another bot's " + noun;
-  if (!managesSetup(proposer, target, canManageSetup)) return !chiefLevel(proposer) ? OUTSIDE_BRANCH : departmentRefusal(proposer, target) ?? "that bot is not in a department this Chief manages";
+  if (!managesSetup(proposer, target, canManageSetup)) return !chiefLevel(proposer) ? OUTSIDE_BRANCH : authorityRefusal(proposer, target) ?? "that bot is not one of the bots you manage";
   return null;
 }; const setupAppliesDirectly = (botId: string, threadId: string, targetBotId: string) => setupChangeCovered(store.bot(botId), store.bot(targetBotId)) ? appliesDirectly(botId, threadId) : null;
 const burst = createBurstHost({ dataDir: DATA_DIR, maxParallel: () => cfg.burst?.maxParallel, hasRoom: () => engineMemory.laneHasRoom(), store, language: (threadId) => threadLanguage(threadId), startTurn: (botId, text, opts) => startTurn(botId, text, opts), stop: (botId, threadId, cause) => { void interruptDirectThread(botId, threadId, cause).catch(() => {}); }, threadBusy, opened: (threadId, parent) => { threadStarters.set(threadId, openerFrom(parent)); turnTaint.inherit(parent, threadId); }, returned: (child, parent) => turnTaint.inherit(child, parent), origin: (run) => withPerson({ kind: "user", request: quoteInNote(run.task, 400) }, threadPersonKey(run.threadId)), approval: ownThreads.approvalFor, defaultModel: (bot, threadId) => burstDefaultModel({ own: store.taskByThread(bot.id, threadId)?.modelSelection ?? bot.modelSelection, catalog: (id) => registry.get(id)?.models, refused: (id) => quickFallback.refused(id), usable: (selection) => ownThreads.refusal(selection, bot) === null }), modelName, route: (notification) => teamMessages.route(notification, { routine: true }), announce: (notification) => { broadcast({ kind: "notify", notification: logNotification(notification) }); } });
@@ -7564,7 +7563,7 @@ const modelRequests = new ModelRequestService({
   driverCapabilities: driverCapabilitiesFor,
 });
 const teamSetupRequests = new TeamSetupRequestService({
-  store, hasTeamAuthority, canPersist: proposalPersistence, maxBots: MAX_WORKSPACE_BOTS,
+  store, hasAuthority, canPersist: proposalPersistence, maxBots: MAX_WORKSPACE_BOTS,
   autoApply: appliesDirectly, newBotApproval: () => newBotApproval(cfg.newBotDefaults),
   validateChange: (before, fields) => assertTeamComputerChangeIdle(before, { ...before, ...fields }),
   mcpServerProblem: (name, botId) => mcpServerProblemFor(cfg.mcpServers, name, botId), ...orgSetup.groupedCreation, ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
@@ -11832,11 +11831,11 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const recheck = body.copyFromBotId === undefined ? fields : createBotFields(body, chief, store.bots); if ("error" in recheck) return json(res, recheck.status, { error: recheck.error }); const duplicate = store.bots.find(
           (candidate) =>
             !candidate.hidden &&
-            sectionKey(candidate.section) === sectionKey(chief.section) &&
+            candidate.unitId === placed?.group?.unitId &&
             candidate.name.trim().toLowerCase() === name.toLowerCase(),
         );
         if (duplicate) {
-          return json(res, 409, { error: `@${duplicate.name} already exists in this section; use list_bots` });
+          return json(res, 409, { error: `@${duplicate.name} already exists in that group; use list_bots` });
         }
         const summary = soul.split("\n").find((line) => line.trim())?.trim() ?? "";
         const setup = {
@@ -11891,12 +11890,10 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (!body || typeof body !== "object" || Array.isArray(body)) {
           return json(res, 400, { error: "room request must be a JSON object" });
         }
-        // A Chief gathers only bots it can reach; which department a room is filed in is the person's choice.
+        // A Chief gathers only bots it can reach.
         const allowedIds = new Set([chief.id, ...reachablePeers(store.bots, chief).filter((bot) => chiefLevel(chief) || coordinates(chief, bot)).map((bot) => bot.id)]);
         const allowedRoster = (ids: string[]) => ids.includes(chief.id) && ids.every((id) => allowedIds.has(id));
-        if (body.section !== undefined && (typeof body.section !== "string" || sectionKey(body.section) !== sectionKey(chief.section))) {
-          return json(res, 403, { error: "rooms stay in your own department; ask the person to move them" });
-        }
+        if (body.section !== undefined) return json(res, 400, { error: "a room request takes no section" });
         if (path === "/api/internal/create-room") {
           if ((internalCapability.createdRooms ?? 0) >= 4) {
             return json(res, 429, { error: "you can create at most 4 rooms in one turn" });
@@ -11904,7 +11901,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           const parsed = z.object({
             fromBotId: z.string().optional(), fromThreadId: z.string().optional(),
             name: z.string().trim().min(1).max(100), memberIds: z.array(z.string()).min(1).max(100),
-            section: z.string().optional(), bulletin: z.string().max(12_000).optional(),
+            bulletin: z.string().max(12_000).optional(),
           }).strict().safeParse(body);
           if (!parsed.success) return json(res, 400, { error: "provide a room name, memberIds, and optional bulletin (at most 12000 characters)" });
           const memberIds = [...new Set([chief.id, ...parsed.data.memberIds])];
@@ -11927,10 +11924,10 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           memberIds: z.array(z.string()).min(1).max(100).optional(),
           name: z.string().trim().min(1).max(100).optional(), bulletin: z.string().max(12_000).optional(),
         }).strict().safeParse(body);
-        if (!parsed.success) return json(res, 400, { error: "provide roomId and a supported room action; section moves are user-only" });
+        if (!parsed.success) return json(res, 400, { error: "provide roomId and a supported room action" });
         const room = store.group(parsed.data.roomId);
-        if (!room || room.dm || sectionKey(room.section) !== sectionKey(chief.section) || !allowedRoster(room.memberIds)) {
-          return json(res, 403, { error: "you can only manage rooms you belong to in your own department, whose members you can all reach; no bot needs adding to get work, since coordinate_bots reaches bots outside the room directly" });
+        if (!room || room.dm || !allowedRoster(room.memberIds)) {
+          return json(res, 403, { error: "you can only manage rooms you belong to, whose members you can all reach; no bot needs adding to get work, since coordinate_bots reaches bots outside the room directly" });
         }
         const { action, memberIds, name, bulletin } = parsed.data; if (askerCannotRead(internalCapability.threadId, internalCapability.generation, room.id)) return json(res, 403, { error: ROOM_UNREAD_BY_ASKER });
         if (action === "new_thread") {
