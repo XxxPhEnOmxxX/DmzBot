@@ -4,7 +4,6 @@ import { pathToFileURL } from "node:url";
 import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
 import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 import { parseTeamBackup } from "../shared/team-backup.ts";
-import { inChargeOfEvery } from "../server/peer-roster.ts";
 import { createTeamManifest } from "../server/team-manifest.ts";
 
 export async function verifyTeamBackup(report: (event: unknown) => void = () => {}) {
@@ -24,11 +23,6 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
     return body;
   };
   const post = (path: string, body: unknown) => request(path, { method: "POST", body: JSON.stringify(body) });
-  const departments = async (): Promise<string[]> => (await request("/api/sidebar-sections")).sections;
-  // The main Chief is in charge of every department, so each department an import adds becomes its too
-  // (server/department-grants.ts). Nothing else about an existing bot changes.
-  const granted = <T extends Parameters<typeof inChargeOfEvery>[0]>(bot: T, before: string[], after: string[]): T => inChargeOfEvery(bot, before)
-    ? { ...bot, managedSections: [...(bot.managedSections ?? []), ...after.filter((name) => !before.includes(name))] } : bot;
   try {
     const doctor = await command("doctor") as { ok: boolean };
     assert.equal(doctor.ok, true);
@@ -43,7 +37,6 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
     assert.equal(wait.status, "settled");
     const transcript = await command("messages", "--bot", bot.id, "--limit", "10");
     const before = await request("/api/bots");
-    const departmentsBefore = await departments();
     const backup = parseTeamBackup(await post("/api/teams/export", { format: "backup", name: "Fixture backup" }));
     report({ command: "export backup", bots: backup.bots.length, conversations: backup.bots.reduce((n, bot) => n + bot.tasks.length, 0) });
     const imported = await post("/api/teams/import?mode=add", JSON.parse(JSON.stringify(backup)));
@@ -55,9 +48,7 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
     assert.equal(added.section, "Original team 2");
     assert.equal(added.soul, soul);
     const after = await request("/api/bots");
-    const departmentsAfter = await departments();
-    assert.ok(before.bots.some((existing: Parameters<typeof inChargeOfEvery>[0]) => inChargeOfEvery(existing, departmentsBefore)));
-    for (const existing of before.bots) assert.deepEqual(after.bots.find((candidate: { id: string }) => candidate.id === existing.id), granted(existing, departmentsBefore, departmentsAfter));
+    for (const existing of before.bots) assert.deepEqual(after.bots.find((candidate: { id: string }) => candidate.id === existing.id), existing);
     for (const existing of before.groups) assert.deepEqual(after.groups.find((candidate: { id: string }) => candidate.id === existing.id), existing);
     assert.deepEqual(await command("messages", "--bot", bot.id, "--limit", "10"), transcript);
     const old = before.bots.find((candidate: { id: string }) => candidate.id === bot.id);
@@ -86,17 +77,15 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
       { format: "legacy v2 project", path: "/api/teams/import?mode=project&room=Template%20room", body: manifest },
     ]) {
       const existing = await request("/api/bots");
-      const existingDepartments = await departments();
       const result = await post(example.path, example.body);
       assert.ok(result.bots.length > 0);
       assert.ok(result.bots.every((candidate: { section?: string; messages: unknown[] }) => !candidate.section && candidate.messages.length === 0));
       assert.ok(result.groups.every((candidate: { section?: string }) => !candidate.section));
       if (example.format.includes("project")) assert.ok(!result.group.section);
       const current = await request("/api/bots");
-      const currentDepartments = await departments();
       assert.equal(current.bots.length, existing.bots.length + result.bots.length);
       assert.equal(current.groups.length, existing.groups.length + result.groups.length);
-      for (const value of existing.bots) assert.deepEqual(current.bots.find((candidate: { id: string }) => candidate.id === value.id), granted(value, existingDepartments, currentDepartments));
+      for (const value of existing.bots) assert.deepEqual(current.bots.find((candidate: { id: string }) => candidate.id === value.id), value);
       for (const value of existing.groups) assert.deepEqual(current.groups.find((candidate: { id: string }) => candidate.id === value.id), value);
       assert.deepEqual(await command("messages", "--bot", bot.id, "--limit", "10"), transcript);
       report({ command: "import template", format: example.format, existingBotsKept: existing.bots.length, existingRoomsKept: existing.groups.length });
