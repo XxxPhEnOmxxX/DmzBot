@@ -32,9 +32,8 @@ const said = (ran: Ran) => `${ran.stdout}\n${ran.stderr}`;
 
 beforeAll(async () => {
   session = await launchVerificationServer({ ...process.env, DMZ_TEST_PORTS: "19950-19974" }, undefined, undefined, undefined, { scripted: true }, []);
-  for (const [name, section] of [["QA Tester 1", "QA"], ["QA Tester 2", "QA"], ["Support Lead", "Support"]]) {
-    // A department is an admin's to set, which a script token is not: the owner's session makes the bots.
-    const made = await session.api!("POST", "/api/bots", { name, section });
+  for (const name of ["QA Tester 1", "QA Tester 2", "Support Lead"]) {
+    const made = await session.api!("POST", "/api/bots", { name });
     expect(made.status, JSON.stringify(made.body)).toBe(201);
   }
 }, 120_000);
@@ -93,16 +92,21 @@ it("lists, archives, unarchives and clears a bot's threads", async () => {
   expect(json(cleared).deleted).toHaveLength(1);
 });
 
-it("plans a team delete, asks for --yes, then deletes the team's bots", async () => {
-  const plan = await cli(["bots", "delete", "--team", "qa", "--dry-run"]);
+it("refuses a script token a delete by --team, and plans and deletes bots by name, asking for --yes", async () => {
+  // `--team` names a group, which a script token does not see.
+  const byTeam = await cli(["bots", "delete", "--team", "QA", "--yes"]);
+  expect(byTeam.code, said(byTeam)).toBe(2);
+  expect(byTeam.stderr).toContain("name the bots by name or id");
+  const names = ["QA Tester 1", "QA Tester 2"];
+  const plan = await cli(["bots", "delete", ...names, "--dry-run"]);
   expect(plan.code, said(plan)).toBe(0);
   expect(plan.stdout).toContain("Would delete 2 bots");
   expect(plan.stdout).toContain("QA Tester 1");
   expect(plan.stdout).toContain("Nothing was changed (--dry-run).");
-  const unconfirmed = await cli(["bots", "delete", "--team", "QA"]);
+  const unconfirmed = await cli(["bots", "delete", ...names]);
   expect(unconfirmed.code).toBe(2);
   expect(unconfirmed.stderr).toContain("add --yes");
-  const deleted = await cli(["bots", "delete", "--team", "QA", "--yes", "--json"]);
+  const deleted = await cli(["bots", "delete", ...names, "--yes", "--json"]);
   expect(deleted.code, said(deleted)).toBe(0);
   expect(json(deleted)).toMatchObject({ ok: true, deleted: 2 });
   expect((await cli(["bots", "get", "QA Tester 1"])).code).toBe(7);
