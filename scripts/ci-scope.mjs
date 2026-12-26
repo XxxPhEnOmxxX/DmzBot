@@ -70,6 +70,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/agent-network.e2e.test.ts",
   "server/identity/external-agents.e2e.test.ts",
   "server/identity/org.e2e.test.ts",
+  "server/identity/org-journeys.e2e.test.ts",
   "server/identity/sidebar-folders.e2e.test.ts",
   "server/identity/unit-room.e2e.test.ts",
   "server/identity/org-backup.e2e.test.ts",
