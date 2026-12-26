@@ -134,8 +134,7 @@ function preferredRoomLead(group: Group | undefined, bots: Bot[], preferredId?: 
   const explicitLeadId = group?.defaultResponder.kind === "member" ? group.defaultResponder.botId : undefined;
   return members.find((bot) => bot.id === preferredId)
     ?? members.find((bot) => bot.id === explicitLeadId)
-    ?? commonLead(members)
-    ?? members[0];
+    ?? commonLead(members) ?? members[0];
 }
 
 export function nextHour(): number {
