@@ -29,7 +29,7 @@ Um agente de Compras, acordado por um sistema, pede a um agente de Estoque a res
 - *Quem autorizou:* os dois responsáveis, na configuração.
 - *O que cada um lê:* cada responsável vê as execuções do próprio agente; Compras recebe o resultado.
 - *Onde volta:* na execução de Compras, que continua.
-- *Acompanhamento:* nas duas linhas de Automações. Sem ligação ou fora do mandato: não acontece, fica registrado e o responsável é avisado. Ninguém espera um cartão.
+- *Acompanhamento:* na linha de Automações de quem tem a automação; o agente que só atende não tem linha lá, e quem responde por ele acompanha na ligação. (Emenda de 2026-12-26, [Q914](../../../changes/registro/2026-12-13-14.md): antes dizia “nas duas linhas de Automações”.) Sem ligação ou fora do mandato: não acontece, fica registrado e o responsável é avisado. Ninguém espera um cartão.
 
 ## Escopo
 
