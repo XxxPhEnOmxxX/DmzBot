@@ -123,8 +123,9 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
     }
   }
 
-  /** The site (origin) a fill_login would type on and the login's name, for its approval card. No secret is read. */
-  async function loginTarget(bot: BotRecord, turn: Turn, rawUsername: unknown, rawEmail?: unknown): Promise<{ site: string; login?: string } | undefined> {
+  /** For the approval card: the site (origin) a fill_login would type on, and the username of the one saved login it would
+   * use, or the address it would sign in with. No secret is read. */
+  async function loginTarget(bot: BotRecord, turn: Turn, rawUsername: unknown, rawEmail?: unknown): Promise<{ site: string; login?: string; email?: string } | undefined> {
     const threadId = turn.threadId;
     if (deps.place(bot, threadId) !== "browser") return undefined;
     const current = deps.current(bot, threadId);
@@ -137,7 +138,7 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
     if (!page.ok) return undefined;
     const site = new URL(pageUrl).origin;
     const email = typeof rawEmail === "string" ? rawEmail.trim().slice(0, 320) : "";
-    if (email) return { site, login: email };
+    if (email) return { site, email };
     const wanted = typeof rawUsername === "string" ? rawUsername.trim().toLowerCase() : "";
     const logins = (await deps.logins.candidates(bot.id, page.pageHost, pageUrl, deps.reader(threadId)))
       .filter((login) => !wanted || login.username.toLowerCase() === wanted);

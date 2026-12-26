@@ -146,4 +146,27 @@ describe("fill_login and its approval card", () => {
     expect(f.cards).toHaveLength(1);
     expect(f.page.sent).toHaveLength(1);
   });
+
+  const card = (target: Record<string, string>) => `fill_login\n${JSON.stringify(target, null, 2)}`;
+
+  it.each([["in a direct chat", {}], ["in a room", ROOM]])("%s, shows no card for an email that is not an address", async (_case, options) => {
+    const f = setup(options);
+    const { waiting, outcome } = await f.call({ email: "Teste funcional A" });
+    expect(waiting).toBeUndefined();
+    expect(f.cards).toEqual([]);
+    expect(outcome).toMatchObject({ ok: false, text: expect.stringContaining("is not an email address") });
+    expect(f.page.typed).toEqual([]);
+  });
+
+  it("names the saved login as it is saved, not as the bot spelled it", async () => {
+    const f = setup(ROOM);
+    await f.call({ username: "  ALICE@EXAMPLE.TEST " });
+    expect(f.cards[0]!.card!.subtitle).toBe(card({ site: "https://bank.test", login: "alice@example.test" }));
+  });
+
+  it("names an address of the bot's choosing as an email, never as the saved login", async () => {
+    const f = setup();
+    await f.call({ email: "bob@example.test" });
+    expect(f.cards[0]!.card!.subtitle).toBe(card({ site: "https://bank.test", email: "bob@example.test" }));
+  });
 });

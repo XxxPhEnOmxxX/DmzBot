@@ -33,7 +33,7 @@ export interface HeldActionsDeps {
   /** This turn's saved logins need no card (freeSavedLogin). */
   savedLoginFree?(turn: HeldTurn): boolean;
   /** Where a fill_login would type and as whom, for its card; never a password. */
-  loginTarget?(turn: HeldTurn, body: Body): Promise<{ site: string; login?: string } | undefined>;
+  loginTarget?(turn: HeldTurn, body: Body): Promise<{ site: string; login?: string; email?: string } | undefined>;
   /** An app_settings call that changes only the person's own look (themes/tool.ts `ownLook`). */
   ownLook(turn: HeldTurn, body: Record<string, unknown>): boolean;
   /** Whoever the turn acts for (host/turn-actor.ts). */

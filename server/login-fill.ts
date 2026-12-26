@@ -458,6 +458,8 @@ export async function fillLogin(input: FillLoginInput, deps: FillLoginDeps): Pro
   const email = input.email?.trim();
   const needsCard: FillLoginOutcome = { ok: false, needsCard: true, host: pageHost, text: `Filling ${pageHost} this way needs the person's yes.` };
   const consent = input.consent ?? "full";
+  // Before any card: a yes would not make an address of this, and the card must not repeat free text of the bot's.
+  if (email && !ADDRESS.test(email)) return { ok: false, host: pageHost, text: `${JSON.stringify(email.slice(0, 80))} is not an email address. Call fill_login with the person's whole address.` };
   if (consent !== "full" && email) return needsCard;
   // The mailbox is only noted as wanted, never read: the run goes as far as the saved login takes it.
   let wantedMail = false;
@@ -466,7 +468,6 @@ export async function fillLogin(input: FillLoginInput, deps: FillLoginDeps): Pro
     : deps;
   const runOptions = { submit: input.submit !== false, host: pageHost, topUrl: pageUrl, deps: runDeps, now, sleep };
   if (email !== undefined && email !== "") {
-    if (!ADDRESS.test(email)) return { ok: false, host: pageHost, text: `${JSON.stringify(email.slice(0, 80))} is not an email address. Call fill_login with the person's whole address.` };
     return new LoginRun(addressOnly(pageHost, email, input.botId), { ...runOptions, addressOnly: true }).run();
   }
   const all = await input.candidates(pageHost, pageUrl);
