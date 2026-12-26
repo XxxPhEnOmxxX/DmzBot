@@ -91,8 +91,32 @@ Fatias entregues na `main`:
 | R8-I: textos da tela | #687 | 2026-12-26 |
 | R8-H, pacotes e backup deixam de ler o departamento | #689 | 2026-12-26 |
 | R8-G: as regras entre bots passam a ser do grupo | #692 | 2026-12-26 |
+| R8-H, rotas: saem `/api/sidebar-sections`, o ajuste `bots.groups` e "meu departamento" no diálogo de bot novo | #693 | 2026-12-26 |
+| R6c: e2e do DmzBot sem Chefe (só teste) | #695 | 2026-12-26 |
+| R8-H, lista de departamentos: sai do store, de `GET /api/bots`, da web e da telemetria | #696 | 2026-12-26 |
+| Q920: token de script lê o nome dos grupos e o grupo de cada bot | #697 | 2026-12-26 |
+| R8-I: roteiros de `docs/verification/` | #699 | 2026-12-26 |
+| Q922: o DmzBot pessoal gere todo bot que alcança; sai a `dmzBotFence` | #701 | 2026-12-26 |
+| Roteiro de montagem de equipe descreve a aplicação na hora | #703 | 2026-12-26 |
+| Cartões de modelo e de exclusão dizem o que acontece | #704 | 2026-12-26 |
+| R8-J, web, primeira parte: nomes internos e comentários em `src/`; a lista do `@` volta a oferecer o grupo com bot de fora na sala | #705 | 2026-12-26 |
+| E2e de grupos afirma o que a Q920 dá ao token de script (só teste) | #708 | 2026-12-26 |
+| Dublês da visão respondem quem coordena o grupo (só teste) | #710 | 2026-12-26 |
 
-Em dia até #692 (os demais PRs do intervalo são de outra mudança, de documentos ou de teste atrasado). **Falta na `main`:** o resto da R8-H (rotas de departamento, store, contexto, `shared/departments`, phone-protocol, MCP externo e o campo `section`), a R8-J (fechamento e catraca) e o resto da F10. O que o DmzBot de uma pessoa gere continua limitado ao departamento dele enquanto a Q922 não for respondida. O que muda para quem usa: [report](report.md).
+Em dia até #711 (os demais PRs do intervalo são de outra mudança, de documentos ou de teste atrasado). Catraca `scripts/testing/department-removal-ratchet.test.ts` na `main` do #711: 836 ocorrências em 150 arquivos.
+
+**Ainda vai entrar:**
+
+- a retirada do campo `section` de bots e salas (liberada pela Q922);
+- o resto da R8-J (lotes 1 a 3) e a catraca final;
+- o fechamento da mudança: capturas, prova no ambiente funcional sobre a `main` final, gate completo e estado "entregue".
+
+**Decisões do usuário (26/12, pelo diálogo de perguntas):**
+
+- **Q920, sim, leitura mínima:** token de script lê id, nome e grupo-pai dos grupos não arquivados e o grupo de cada bot que já lista; nenhuma escrita; `new-bot --team` com token segue recusado (#697).
+- **Q922 = A:** o DmzBot pessoal gere todo bot que já alcança (mesmo público), limitado ao que a pessoa do turno pode no alvo (#701).
+
+**Diferenças aceitas pela sessão Chefe**, dentro da ADR 0033: coordenador não cria bot em rotina sem pessoa; a caixa de apagar bot não oferece "arquivar"; coordenador só recebe aviso de falha de pedido da pessoa dele; bots comuns sem grupo, antes em departamentos diferentes, passam a ter autoridade entre si; `@Departamento` não marca mais; sala com alguém de fora não vai no modelo do grupo; backup restaurado sem `org.manage` traz bots soltos; "meu departamento" sai do diálogo de bot novo. A recusa de `bots delete --team` com token de script, da lista original, deixou de valer com a Q920. O que muda para quem usa: [report](report.md).
 
 ## Notas
 
