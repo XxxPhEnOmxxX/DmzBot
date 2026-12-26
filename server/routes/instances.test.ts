@@ -124,6 +124,32 @@ describe("engine sign-in routes", () => {
   });
 });
 
+describe("sign-ins only the engine's program renews, on a server whose bots run in the sandbox", () => {
+  const post = (base: string, id: string, action: string) =>
+    fetch(`${base}/api/instances/${id}/auth/${action}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ flowId: "flow-1", code: "c" }) });
+
+  it("do not start or finish: the route answers as one that is off", async () => {
+    const { base } = await serve({ boxed: () => true });
+    for (const action of ["start", "complete"]) {
+      const answered = await post(base, "a", action);
+      expect([answered.status, ((await answered.json()) as { code?: string }).code], action).toEqual([404, "server_mode"]);
+    }
+  });
+
+  it("can still be left and cancelled", async () => {
+    const { base } = await serve({ boxed: () => true });
+    expect((await post(base, "a", "sign-out")).status).toBe(200);
+    expect(((await (await post(base, "a", "cancel")).json()) as { code?: string }).code).not.toBe("server_mode");
+  });
+
+  it("start as before for the ChatGPT plan, whose sign-in the server renews, and with the sandbox off", async () => {
+    const plan = await serve({ boxed: () => true, cfg: { instances: { a: { driver: "codex", config: { authMode: "chatgpt-plan" } } } } });
+    expect((await post(plan.base, "a", "start")).status).toBe(200);
+    const open = await serve({ boxed: () => false });
+    expect((await post(open.base, "a", "start")).status).toBe(200);
+  });
+});
+
 const remoteHeaders = { "x-forwarded-for": "203.0.113.5" };
 
 describe("browser sign-in from another machine", () => {

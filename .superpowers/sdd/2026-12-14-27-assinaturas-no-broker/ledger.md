@@ -19,6 +19,6 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-provedores-pelo-b
 | F8, Claude por token | espera a E2 | | |
 | F9, plano ChatGPT | espera a E1 | | |
 | F10, tela do provedor | entregue ao orquestrador; entra na junção | | |
-| F12, ligar | por fazer | | |
+| F12, ligar | preparada (`dev/2026-12-14-27-f12`), entra no merge de F6 a F10 | | |
 | F13, retiradas | por fazer (Q832) | | |
 | F14, fechamento | por fazer | | |

@@ -1,7 +1,9 @@
 // A refused AI is visible (2026-12-14-27): listed with the reason and not to be chosen, told once when its key is lost,
 // recorded for the routine that met it, and answered by the bot's backup.
 import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
@@ -11,12 +13,14 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const FAKE_ACP = fileURLToPath(new URL("./testing/fake-acp-cli.ts", import.meta.url));
 const TOOL_KEY = "provider-refused-fixture-capability";
+const FAKE_CODEX = fileURLToPath(new URL("./testing/fake-codex-app-server.ts", import.meta.url));
 const FAKE_CLAUDE = fileURLToPath(new URL("./testing/fake-claude-cli.ts", import.meta.url));
 
 it.skipIf(process.platform !== "linux")("lists a refused AI with its reason, tells a lost key once, records the routine and lets the backup answer", async () => {
   const fixture = await launchVerificationServer(process.env);
   const { dataDir, url, logPath } = fixture.info;
   let restarted: ChildProcess | undefined;
+  const scratch = mkdtempSync(join(tmpdir(), "dmz-boxed-"));
   const call = async (method: string, path: string, body?: unknown) => {
     const response = await fixtureFetch(url + path, {
       method, headers: { "content-type": "application/json" },
@@ -44,9 +48,12 @@ it.skipIf(process.platform !== "linux")("lists a refused AI with its reason, tel
     config.instances.signInOnly = { driver: "claudeAgent", displayName: "Sign-in only", config: { cli: FAKE_CLAUDE } };
     config.instances.declared = { driver: "customAcp", displayName: "Declared", environment: { FAKE_ACP_MODELS: "fake-model" }, config: { cli: FAKE_ACP, fullAuto: false } };
     config.instances.backup = { driver: "customAcp", displayName: "Backup", environment: { FAKE_ACP_MODELS: "fake-model" }, config: { cli: FAKE_ACP, fullAuto: false } };
+    config.instances.coder = { driver: "codex", displayName: "Coder", config: { cli: FAKE_CODEX } };
     writeFileSync(configPath, JSON.stringify(config));
     const env: NodeJS.ProcessEnv = verificationServerEnvironment({}, dataDir, Number(new URL(url).port));
     delete env.DMZ_BOT_BOX;
+    // The launcher puts the temporary folder inside the data folder, which the sandbox hides: a program's own files go beside it.
+    env.TMPDIR = scratch;
     env.DMZ_TEST_INTERNAL_CAPABILITY_KEY = TOOL_KEY;
     const log = openSync(logPath, "a", 0o600);
     restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
@@ -65,6 +72,8 @@ it.skipIf(process.platform !== "linux")("lists a refused AI with its reason, tel
     const thread = made.activeTaskId ?? made.threadId;
     const chosen = await call("PATCH", `/api/bots/${made.id}/tasks/${thread}`, { modelSelection: { instanceId: "signInOnly", model: "claude-opus-5-5" } });
     expect([chosen.status, chosen.body.errorKey]).toEqual([409, "serverError.providers.login"]);
+    const signIn = await call("POST", "/api/instances/signInOnly/auth/start", {});
+    expect([signIn.status, signIn.body.code], "a sign-in only its program renews is off here").toEqual([404, "server_mode"]);
 
     // And the agent's tool that opens a thread on an AI of its choice.
     const minted = await (await fetch(`${url}/api/testing/internal-capability`, { method: "POST", headers: { "content-type": "application/json", "x-dmzbot-test-capability": TOOL_KEY }, body: JSON.stringify({ botId: made.id, threadId: thread }) })).json() as { token: string };
@@ -105,8 +114,19 @@ it.skipIf(process.platform !== "linux")("lists a refused AI with its reason, tel
     const room = async () => JSON.stringify((await api("GET", `/api/threads/${group.threadId}/messages?limit=50`)).messages);
     await expect.poll(room, { timeout: 30_000 }).toContain("hello from fake acp");
     expect(await room()).toContain("Declared can't run now, so Backup is answering");
+
+    // A turn whose program carries the turn's bearers in the sandbox starts: the server minted them.
+    await api("PUT", "/api/instances/coder/declaration", { keyEnv: "DMZBOT_CODEX_API_KEY", header: "authorization", baseUrlEnv: "CODER_BASE_URL", baseUrl: "https://coder.example.com/v1", models: ["coder-model"] });
+    await api("PUT", "/api/instances/coder/credential", { secret: "coder-secret" });
+    const worker = (await control("new-bot", "--name", "Worker")).bot;
+    const workThread = worker.activeTaskId ?? worker.threadId;
+    await api("PATCH", `/api/bots/${worker.id}/tasks/${workThread}`, { modelSelection: { instanceId: "coder", model: "coder-model" }, updateBotDefault: true });
+    const worked = await say(worker.id, workThread);
+    expect(worked).toContain("done from fake codex");
+    expect(worked).not.toContain("would have held a credential");
   } finally {
     if (restarted) await waitForExit(restarted, { signal: "SIGTERM" });
     await fixture.close();
+    rmSync(scratch, { recursive: true, force: true });
   }
 }, 180_000);
