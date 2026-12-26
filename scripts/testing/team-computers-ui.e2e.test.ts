@@ -57,9 +57,13 @@ type Computer = { id: string; name: string; general: boolean; state: string; pro
     const focused = () => evaluate("document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent?.trim()");
     const openMap = async () => { await evaluate(OPEN_SIDEBAR_TOOLS); await click("Team map"); await expect.poll(snapshot).toContain('region "Team canvas"'); };
     await api("PATCH", `/api/bots/${fixture.botId}`, { name: "Ada", computer: "off" });
-    await api("POST", "/api/sidebar-sections", { name: "Research" });
+    // A group's card beside "No group": the owner answers for it, so a bot can be put there.
+    const me = (await api("GET", "/api/identity/me")).person.id as string;
+    const research = (await api("POST", "/api/org/units", { name: "Research" })).unit.id as string;
+    await api("PUT", `/api/org/units/${research}/people/${me}`, { role: "responsible" });
     await api("POST", "/api/bots", { name: "Ben", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } });
-    await api("POST", "/api/bots", { name: "Cleo", section: "Research", computer: "off", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } });
+    const cleo = (await api("POST", "/api/bots", { name: "Cleo", computer: "off", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).bot;
+    await api("PUT", `/api/bots/${cleo.id}/unit`, { unitId: research });
     const before = (await api("GET", "/api/bots?messages=10")).bots;
     await evaluate("location.reload(); true");
     await expect.poll(snapshot, { timeout: 15_000 }).toContain("Actions for Ada");
@@ -110,8 +114,8 @@ type Computer = { id: string; name: string; general: boolean; state: string; pro
         return source.dataset.computerDragId;
       } finally { patched.forEach(restore => restore()); }
     })()`);
-    // A department's card takes no computer: only the General one does (a group's is assigned on the Groups page).
-    await drag("Research");
+    // A group's card takes no computer: only "No group" does (a group's is assigned on the Groups page).
+    await drag(research);
     expect(await snapshot()).not.toContain("alertdialog");
     expect((await record(machine.id))?.general).toBe(false);
     await drag("", true);
@@ -129,7 +133,7 @@ type Computer = { id: string; name: string; general: boolean; state: string; pro
     expect(await focused()).toBe("Assign desktop");
     await ui("press", "--keys", "Enter");
     await expect.poll(async () => (await record(machine.id))?.general).toBe(true);
-    await expect.poll(snapshot).toContain("Desktop for General department: Engineering desktop");
+    await expect.poll(snapshot).toContain("Desktop for No group: Engineering desktop");
 
     // Exercise the native select's change handler; popup keyboard behavior
     // varies by OS, while confirmation still uses real accessible controls.
@@ -165,8 +169,8 @@ type Computer = { id: string; name: string; general: boolean; state: string; pro
     await evaluate("location.reload(); true");
     await expect.poll(snapshot, { timeout: 15_000 }).toContain("Actions for Ada");
     await openMap();
-    await expect.poll(snapshot).toContain("Desktop for General department: Engineering desktop");
-    await click("Desktop for General department: Engineering desktop");
+    await expect.poll(snapshot).toContain("Desktop for No group: Engineering desktop");
+    await click("Desktop for No group: Engineering desktop");
     await click("Open desktop");
     await expect.poll(snapshot).toContain("Open secure desktop");
     expect((await record(machine.id))?.held).toBe(true);

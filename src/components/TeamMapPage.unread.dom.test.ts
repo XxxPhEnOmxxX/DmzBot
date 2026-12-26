@@ -5,8 +5,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const held = vi.hoisted(() => ({ manage: null as boolean | null, canvas: [] as boolean[] }));
+vi.mock("@/lib/use-org-view", () => ({ useOrgView: () => orgView }));
+const orgView = vi.hoisted(() => ({ version: 1, structure: false, reach: "open", movable: [] as unknown[], units: ["Sales", "Ops"].map((id) => ({ id, parentId: null, name: id, label: "", defaultLevel: "chat", manages: true })) }));
 vi.mock("@/lib/use-permission", async (original) => ({ ...await original<typeof import("@/lib/use-permission")>(), useCan: () => held.manage }));
-vi.mock("./TeamCanvas", () => ({ TeamCanvas: ({ canManage }: { canManage: boolean }) => { held.canvas.push(canManage); return null; } }));
+vi.mock("./TeamCanvas", () => ({ TeamCanvas: ({ onMemory }: { onMemory: (key: string, label: string) => unknown }) => { held.canvas.push(Boolean(onMemory("", "No group"))); return null; } }));
 const { initialState, StoreContext } = await import("@/state/store");
 const { TeamMapPage } = await import("./TeamMapPage");
 const { setLocale, t } = await import("@/lib/i18n");
@@ -38,10 +40,10 @@ describe("the team map", () => {
 
   it("writes only to bots the person may talk to, and counts only those", () => {
     held.manage = false;
-    const bot = (id: string, over: object = {}) => ({ id, threadId: `${id}-t`, name: id, title: "", description: "", color: "green", notifications: true, unread: false, messages: [], section: "Ops", modelSelection: { instanceId: "x", model: "y" }, ...over });
+    const bot = (id: string, over: object = {}) => ({ id, threadId: `${id}-t`, name: id, title: "", description: "", color: "green", notifications: true, unread: false, messages: [], unitId: "Ops", modelSelection: { instanceId: "x", model: "y" }, ...over });
     const bots = [bot("Atlas"), bot("Bea"), bot("Vault", { settingsOnly: true }), bot("Peek", { yourAccess: "view" })];
     document.body.append(host);
-    act(() => root.render(createElement(StoreContext.Provider, { value: { state: { ...initialState, bots, sections: ["Ops"] }, dispatch: vi.fn() } as never }, createElement(TeamMapPage))));
+    act(() => root.render(createElement(StoreContext.Provider, { value: { state: { ...initialState, bots }, dispatch: vi.fn() } as never }, createElement(TeamMapPage))));
     const box = host.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${t("mapComposer.label")}"]`)!;
     const type = (value: string) => act(() => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, value);
