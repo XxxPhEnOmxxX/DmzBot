@@ -108,7 +108,6 @@ beforeEach(() => {
     ...initialState,
     bots: [bot("atlas"), bot("bea"), bot("dodo", { section: "Work" })],
     groups: [room],
-    sections: ["Work"],
   };
   vi.stubGlobal("window", Object.assign(new EventTarget(), { innerWidth: 1280, innerHeight: 800, setTimeout, clearTimeout }));
   vi.stubGlobal("document", { body: {} });

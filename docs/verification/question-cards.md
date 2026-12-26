@@ -30,8 +30,8 @@ Expected:
 pnpm exec vitest run server/teammate-follow-ups.e2e.test.ts
 ```
 
-One server of the person's own (no Team Cloud, so no inbox copies) with the scripted fake engine: Clive, a Chief of
-Staff, hands Mira work. Expected:
+One server of the person's own (no Team Cloud, so no inbox copies) with the scripted fake engine: Clive, the coordinator of Mira's
+group, hands Mira work. Expected:
 
 - On "Ask for approval", Mira's `NEEDS INPUT:` question resumes Clive with it. Clive's reply to her thread in a later turn,
   without `answers`, answers it: Mira's next turn reads `@Clive answered: "…"`, her card says Clive answered, no second
@@ -44,9 +44,9 @@ Staff, hands Mira work. Expected:
 - Two assignments Clive hands Mira in one turn stay two jobs, though the first is already running when he sends the
   second.
 - A question Mira's ask tool puts to the person in their own chat with her is listed in Clive's next turn (thread id and
-  question). As her Chief, Clive sends the answer with that thread id: it answers the card for the person (receipt
+  question). As her coordinator, Clive sends the answer with that thread id: it answers the card for the person (receipt
   `injected`), her turn carries on with `@Clive answered for the person: …`, the card says Clive answered, and no work is
-  handed out. When Clive is not her Chief, the same thread id is refused as above and the question stays the person's.
+  handed out. When Clive does not lead her, the same thread id is refused as above and the question stays the person's.
   When a webhook starts Clive's turn, the question is not listed either. The person can still change Clive's
   answer on the card, and Mira gets a new turn with it.
 

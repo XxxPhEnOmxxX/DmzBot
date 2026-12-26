@@ -56,7 +56,7 @@ conversation history rather than only the latest message.
 The server-level fixture uses a disposable verification workspace and the fake
 ACP executable. It checks that an RPC failure releases the busy state, preserves
 the thread's transcript, and allows another message without deleting the bot or
-thread. The incident and coordination fixtures separately check Chief retries
+thread. The incident and coordination fixtures separately check the lead bot's retries
 and failed peer completion.
 
 These checks establish recovery behavior, not the cause of a particular user's
