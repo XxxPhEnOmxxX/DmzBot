@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
-import { api, BASE, boatRouteCalls, boatStubPort, claudePrompts, COMPUTER_WAIT_CEILING_MS, deferredGate, drainSharedServer, events, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, fx, managedBoatCreatedIds, managedBoatDeleteConfirmations, managedBoatNameForFixture, managedBoatRejectedTokens, mintTestCapability, ownerAsks, readJsonFileWhenReady, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
+import { api, BASE, boatRouteCalls, boatStubPort, claudePrompts, COMPUTER_WAIT_CEILING_MS, deferredGate, drainSharedServer, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, fx, managedBoatCreatedIds, managedBoatDeleteConfirmations, managedBoatNameForFixture, managedBoatRejectedTokens, mintTestCapability, ownerAsks, readJsonFileWhenReady, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
 import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 
@@ -650,49 +650,6 @@ describe("harness HTTP API", () => {
       if (botId) await api("DELETE", `/api/bots/${botId}`).catch(() => undefined);
       await api("PUT", "/api/config", { box: { token: "" } }).catch(() => undefined);
       boatRouteCalls.length = 0;
-    }
-  });
-
-  it("files a sidebar section atomically, trims and dedupes, and leaves the incumbent where it was", async () => {
-    const incumbent = (await api("POST", "/api/bots")).body.bot;
-    const incoming = (await api("POST", "/api/bots")).body.bot;
-    const teammate = (await api("POST", "/api/bots")).body.bot;
-    try {
-      await api("PATCH", `/api/bots/${incumbent.id}`, { section: "Launch" });
-      await api("PATCH", `/api/bots/${incoming.id}`, { section: "Research" });
-      await api("PATCH", `/api/bots/${teammate.id}`, { section: "Personal" });
-
-      const stream = await events();
-      try {
-        await stream.until((frame) => frame.kind === "hello");
-        const created = await api("POST", "/api/sidebar-sections", {
-          name: "  Launch  ",
-          botIds: [incoming.id, teammate.id, incoming.id],
-        });
-        expect(created.status).toBe(200);
-        expect(created.body.section).toBe("Launch");
-        expect(created.body.bots.map((bot: { id: string }) => bot.id)).toEqual([
-          incoming.id,
-          teammate.id,
-        ]);
-        expect(created.body.bots.find((bot: { id: string }) => bot.id === incoming.id))
-          .toMatchObject({ section: "Launch" });
-
-        for (const id of [incoming.id, teammate.id]) {
-          const frame = await stream.until(
-            (candidate) => candidate.kind === "bot" && candidate.bot?.id === id,
-          );
-          expect(frame.bot.section).toBe("Launch");
-        }
-
-        const bots = (await api("GET", "/api/bots")).body.bots;
-        expect(bots.find((bot: { id: string }) => bot.id === incumbent.id))
-          .toMatchObject({ section: "Launch" });
-      } finally {
-        stream.close();
-      }
-    } finally {
-      for (const bot of [incumbent, incoming, teammate]) await api("DELETE", `/api/bots/${bot.id}`);
     }
   });
 

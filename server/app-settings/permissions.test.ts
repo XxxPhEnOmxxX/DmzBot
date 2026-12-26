@@ -10,7 +10,7 @@ let saved: Record<string, unknown> | null = null;
 const nothing = async () => null;
 const entries = createSettingsRegistry({
   folders: { of: () => [], save: () => ({ folders: [] }), seen: () => ({ bots: [], rooms: [] }) },
-  cfg: () => ({}) as AppConfig, saveConfig: async (patch) => { saved = patch; return null; }, bots: () => [], sections: () => [], reorderBots: nothing, groupBots: nothing,
+  cfg: () => ({}) as AppConfig, saveConfig: async (patch) => { saved = patch; return null; }, bots: () => [], reorderBots: nothing,
   pinBot: nothing, patchBot: nothing, call: nothing, read: nothing, credentials: () => ({}) as never, window: { read: () => undefined, write: () => null },
   engines: () => [], addEngine: nothing, removeEngine: nothing, declarations: { state: () => "missing", save: nothing }, restoreThreadMode: () => {},
 });
@@ -31,7 +31,7 @@ describe("the permission of each setting", () => {
   });
 
   it("is who manages bots for what a bot itself has", () => {
-    const ofBots = ["bots.order", "bots.pinned", "bots.groups", "bots.approvalModes", "bots.name", "bots.color", "bots.model", "bots.archived", "bots.tools", "bots.settings", "bots.picture", "bots.skills", "sidebar.showHelper"];
+    const ofBots = ["bots.order", "bots.pinned", "bots.approvalModes", "bots.name", "bots.color", "bots.model", "bots.archived", "bots.tools", "bots.settings", "bots.picture", "bots.skills", "sidebar.showHelper"];
     for (const id of ofBots) {
       expect(entries.some((entry) => entry.id === id), id).toBe(true);
       expect([id, settingPermission(id)]).toEqual([id, "bots.manage"]);

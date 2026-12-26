@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { departmentChoices, mentionChoicesForQuery, mentionClassName, mentionQueryAt, mentionRanges, mentionRowDescription } from "./mentions";
+import { setGroupNames } from "@/state/group-names";
 
 describe("ranking what the @ list offers", () => {
   it("puts a name that starts with the query before one that only contains it", () => {
@@ -53,15 +54,17 @@ describe("mention display ranges", () => {
     expect(matches("**@Atlas** (@New Bot 2) 【@調査担当】")).toEqual(["@Atlas", "@New Bot 2", "@調査担当"]);
     expect(matches("user@Atlas /@Atlas")).toEqual([]);
   });
-  it("lists a room's departments only when it has more than one", () => {
-    const maya = { name: "Maya", section: "Research" };
-    const theo = { name: "Theo", section: "Research" };
-    const solo = { name: "Solo" };
+  it("lists a room's groups only when it has more than one", () => {
+    setGroupNames([{ id: "u1", name: "Research" }, { id: "u2", name: "Design" }]);
+    const maya = { name: "Maya", unitId: "u1" };
+    const theo = { name: "Theo", unitId: "u1" };
+    const nora = { name: "Nora", unitId: "u2" };
     expect(departmentChoices([maya, theo])).toEqual([]);
-    expect(departmentChoices([maya, theo, solo])).toEqual([
+    expect(departmentChoices([maya, theo, nora])).toEqual([
       { id: "team:Research", name: "Research", team: { count: 2 } },
-      { id: "team:General", name: "General", team: { count: 1 } },
+      { id: "team:Design", name: "Design", team: { count: 1 } },
     ]);
+    setGroupNames([]);
   });
   it("only decorates everyone in channels and rejects longer words", () => {
     expect(matches("@everyone @Everyone! @everyone_else @everyone2", true)).toEqual(["@everyone", "@Everyone"]);

@@ -1,27 +1,23 @@
-// @<department or group name>: a room line that tags one reaches each of its bots in that room. One rule for the server,
-// which routes the line, and the renderer, which draws the tag and lists it. `groupOf` names a member's group (D6).
+// @<group name>: a room line that tags one reaches each of its bots in that room. One rule for the server, which routes
+// the line, and the renderer, which draws the tag and lists it. `groupOf` names a member's group (D6).
 import { isMentionBoundary, isMentionNameContinuation } from "./mention-boundary.ts";
 
-type Member = { name: string; section?: string | null; hidden?: boolean };
-
-/** The unnamed department has the name the roster gives it. */
-export const departmentName = (section?: string | null): string => section?.trim() || "General";
+type Member = { name: string; hidden?: boolean };
 
 export type GroupOf<T> = (member: T) => string | null | undefined;
 
-/** Each department and group with a visible member, in member order; one of each with the same name is one tag. A tag
- * with the name of a member is no tag: that name is the member's. */
+/** Each group with a visible member, in member order. A tag with the name of a member is no tag: that name is the
+ * member's. */
 export function taggableDepartments<T extends Member>(members: readonly T[], groupOf?: GroupOf<T>): Array<{ name: string; members: T[] }> {
   const visible = members.filter((member) => !member.hidden && member.name.trim());
   const taken = new Set(visible.map((member) => member.name.trim().toLowerCase()));
   const departments = new Map<string, { name: string; members: T[] }>();
   for (const member of visible) {
-    for (const name of [departmentName(member.section), groupOf?.(member)?.trim()]) {
-      if (!name || taken.has(name.toLowerCase())) continue;
-      const department = departments.get(name.toLowerCase()) ?? { name, members: [] };
-      if (!department.members.includes(member)) department.members.push(member);
-      departments.set(name.toLowerCase(), department);
-    }
+    const name = groupOf?.(member)?.trim();
+    if (!name || taken.has(name.toLowerCase())) continue;
+    const department = departments.get(name.toLowerCase()) ?? { name, members: [] };
+    department.members.push(member);
+    departments.set(name.toLowerCase(), department);
   }
   return [...departments.values()];
 }

@@ -23,7 +23,6 @@ export async function seedTeamMap(fixture: PreviewFixture): Promise<{ botIds: st
   const api = fixtureApi(fixture);
   const botIds: string[] = [];
   for (const { team, bots } of MAP_TEAMS) {
-    await api("POST", "/api/sidebar-sections", { name: team });
     for (const [index, name] of bots.entries()) {
       const { bot } = await api("POST", "/api/bots", { name, section: team, title: index === 0 ? "Coordinator" : `${team} specialist` });
       if (team !== "Ops" || index === 0) {

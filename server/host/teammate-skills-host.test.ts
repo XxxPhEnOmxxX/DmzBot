@@ -50,7 +50,7 @@ function setup(options: { chief?: boolean; refuse?: string[]; failTurn?: string;
     } as never,
     dataDir,
     persistence: () => ({ ok: true }),
-    refusal: (_from, target) => (options.refuse?.includes(target) ? "that bot is not in a department this Chief manages" : null),
+    refusal: (_from, target) => (options.refuse?.includes(target) ? "that bot is not one of the bots this Chief manages" : null),
     skill: (bot, name) => {
       const skill = skills.get(`${bot.id}/${name}`);
       return skill ? { kind: skill.kind, enabled: skill.enabled, text: skill.text, source: "conversation", description: name } : undefined;
@@ -124,7 +124,7 @@ describe("a Chief of Staff changing its teammates' skills", () => {
     }, "self");
     expect(result.status).toBe(422);
     expect(result.body.error).toMatch(/^Nothing was changed\. /);
-    expect(result.body.error).toContain("Coder: that bot is not in a department this Chief manages");
+    expect(result.body.error).toContain("Coder: that bot is not one of the bots this Chief manages");
     expect(result.body.error).toContain("Writer:");
     expect(t.turns).toEqual([]);
     expect(t.messages).toEqual([]);

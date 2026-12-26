@@ -127,7 +127,7 @@ describe("New bot", () => {
 
   it("on a team, asks for the bot's name before making anything, and makes nothing when the person backs out", async () => {
     setTeamPeople(team);
-    const ask = vi.fn<(department: string | undefined) => Promise<NewBotAnswer | null>>()
+    const ask = vi.fn<() => Promise<NewBotAnswer | null>>()
       .mockResolvedValueOnce({ name: "Quotes", audience: "me" }).mockResolvedValueOnce(null);
     setNewBotNameAsker(ask);
     const named = server();
@@ -136,21 +136,14 @@ describe("New bot", () => {
     expect(sent.slice(0, 2), "nothing is under way while the person types").toEqual([{ type: "botCreationPending", on: false }, { type: "botCreationPending", on: true }]);
     const cancelled = server();
     expect(await newBot(cancelled.request)).toEqual([{ type: "botCreationPending", on: false }]);
-    expect(cancelled.calls.map((call) => call.path), "only the defaults the question names its department from").toEqual(["/api/bot-defaults"]);
+    expect(cancelled.calls.map((call) => call.path), "only the defaults the question reads first").toEqual(["/api/bot-defaults"]);
   });
 
-  it("asks who can use it with the department it is made in, and files it there unless it is only the person's", async () => {
+  it("asks who can use it, and files a bot that is only the person's in no department", async () => {
     setTeamPeople(team);
     setTeamChats({ teamId: "acme", member: true, opened: [] });
-    const ask = vi.fn<(department: string | undefined) => Promise<NewBotAnswer | null>>();
+    const ask = vi.fn<() => Promise<NewBotAnswer | null>>();
     setNewBotNameAsker(ask);
-    ask.mockResolvedValueOnce({ name: "Echo", audience: "department" });
-    const inMarketing = server();
-    await newBot(inMarketing.request, { section: "Marketing" });
-    expect(ask).toHaveBeenLastCalledWith("Marketing");
-    expect(inMarketing.created()).toMatchObject({ name: "Echo", section: "Marketing" });
-    expect(inMarketing.created(), "the department's list gives it to its people; nothing wider is asked").not.toHaveProperty("visibility");
-
     ask.mockResolvedValueOnce({ name: "Notes", audience: "me" });
     const mine = server();
     await newBot(mine.request, { section: "Marketing" });
@@ -160,23 +153,16 @@ describe("New bot", () => {
     ask.mockResolvedValueOnce({ name: "Herald", audience: "everyone" });
     const open = server();
     await newBot(open.request, { section: "Marketing" });
-    expect(open.created()).toMatchObject({ name: "Herald", section: "Marketing", visibility: "everyone" });
-
-    ask.mockResolvedValueOnce({ name: "Filed", audience: "department" });
-    const fromDefaults = server({ defaults: { profile: { section: "Sales" }, memory: {}, skills: [], routines: [] } });
-    await newBot(fromDefaults.request);
-    expect(ask, "New bot from anywhere names the department its defaults file it in").toHaveBeenLastCalledWith("Sales");
-    expect(fromDefaults.created()).toMatchObject({ section: "Sales" });
+    expect(open.created()).toMatchObject({ name: "Herald", visibility: "everyone" });
   });
 
-  it("files a Lead's new bot in their department, and shares it with everyone only when asked, through the routes they may use", async () => {
+  it("makes a Lead's new bot and shares it with everyone only when asked, through the routes they may use", async () => {
     setTeamPeople({ ...team, admin: false });
-    setNewBotNameAsker(async () => ({ name: "Echo", audience: "department" }));
+    setNewBotNameAsker(async () => ({ name: "Echo", audience: "me" }));
     const lead = server();
     await newBot(lead.request, { section: "Marketing" });
     expect(lead.calls.map((call) => [call.method, call.path, call.body])).toEqual([
       ["POST", "/api/bots", { name: "Echo" }],
-      ["PUT", "/api/sidebar-sections/bots?section=Marketing", { addBotIds: ["created"], removeBotIds: [] }],
     ]);
     setNewBotNameAsker(async () => ({ name: "Herald", audience: "everyone" }));
     const open = server();

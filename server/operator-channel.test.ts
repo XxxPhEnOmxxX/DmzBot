@@ -25,7 +25,7 @@ const gate = (): IdentityGate => ({
 });
 
 /** `socket` is what the connection really is; the headers are what the client wrote. */
-function ask(socket: Record<string, unknown>, headers: Record<string, string> = {}, path = "/api/sidebar-sections") {
+function ask(socket: Record<string, unknown>, headers: Record<string, string> = {}, path = "/api/capability-profiles") {
   const req = { method: "GET", url: path, headers: { host: "127.0.0.1:8799", authorization: `Bearer ${CREDENTIAL}`, ...headers }, socket } as unknown as IncomingMessage;
   const options: ResolveOptions = {
     sessions, cookieName: "dmz_session_test", streamPath: "/api/events", url: new URL(path, "http://127.0.0.1:8799"), identity: gate(),

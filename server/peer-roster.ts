@@ -17,31 +17,28 @@ export interface RosterMember extends Pick<DefaultBotFields, "defaultBot"> {
   unitId?: string;
 }
 
-const sectionKey = (section?: string): string => section?.trim() || "";
-
 export const PEER_ACCESS_HELP = "Every bot can reach every other bot, and list_bots shows each one with its exact id. A bot it does not show is archived or shared with different people, so it cannot be reached. Never use computer control to get around this.";
 
-// Authority (supervising, incidents, setup changes, automations, a person's brief) follows the team; two ordinary bots
-// need the same group as well (hasAuthority), and a group's coordinator adds its branch (unit-chief.ts). Reach below
-// never widens it.
+// Authority (supervising, incidents, setup changes, automations, a person's brief) follows the group: two ordinary bots
+// need the same one, and a group's coordinator adds its branch (unit-chief.ts). Reach below never widens it.
 
-/** A title, peer id, imported persona or room membership is not a grant, and no saved grant widens the team. */
-export function hasTeamAuthority(from: Pick<RosterMember, "section">, section?: string): boolean {
-  return sectionKey(section) === sectionKey(from.section);
-}
-
-/** Why the department rule keeps `from` out of a department, and what changes that. Names are user-typed: flattened. */
-export function outsideDepartmentReason(from: Pick<RosterMember, "name">, target: { name?: string; section?: string }): string {
-  const department = peerName(sectionKey(target.section)) || "General";
-  return `${target.name ? `@${peerName(target.name)} is in` : "That is"} the ${department} department, which ${peerName(from.name)} is not in charge of. ` +
-    "Its group's coordinator sets it up, or the person does it on screen.";
-}
-
-/** The team rule, and for two ordinary bots the group too: dropping the older rule below never gives every bot authority
- * over every other. A person's own DmzBot keeps its team. */
+/** A title, peer id, imported persona or room membership is not a grant. Between ordinary bots authority is the group's;
+ * a person's own DmzBot is past that rule and stops at its department fence. */
 export function hasAuthority(from: RosterMember, target: RosterMember): boolean {
-  if (!from.defaultBot && (from.unitId ?? "") !== (target.unitId ?? "")) return false;
-  return hasTeamAuthority(from, target.section);
+  if (from.defaultBot) return dmzBotFence(from, target);
+  return (from.unitId ?? "") === (target.unitId ?? "");
+}
+
+/** Q922 (open): whether a person's DmzBot keeps to the department it has always kept to. This is the only rule left that
+ * reads a bot's section; answering the question changes this function alone. */
+export function dmzBotFence(from: Pick<RosterMember, "section">, target: Pick<RosterMember, "section">): boolean {
+  return (from.section?.trim() || "") === (target.section?.trim() || "");
+}
+
+/** Why the group rule keeps `from` from a bot, and what changes that. Names are user-typed: flattened. */
+export function outsideAuthorityReason(from: Pick<RosterMember, "name">, target: { name: string }): string {
+  return `@${peerName(target.name)} is not one of the bots ${peerName(from.name)} manages. ` +
+    "Its group's coordinator sets it up, or the person does it on screen.";
 }
 
 /** May change `target`'s setup, automations or threads: authority, and never past what reach allows. */
@@ -70,10 +67,10 @@ export function setupChangeCovered(from: Shown, target: Shown): boolean {
   return from.id === target.id || !coordinatesGroup(from) || sameAudience(audienceOf(from), audienceOf(target));
 }
 
-/** Why `from` may not manage `target` when the department rule alone decided; otherwise null. */
-export function departmentRefusal(from: RosterMember, target: RosterMember): string | null {
-  if (!canReach(from, target) || hasTeamAuthority(from, target.section)) return null;
-  return outsideDepartmentReason(from, target);
+/** Why `from` may not manage `target` when the group rule alone decided; otherwise null. */
+export function authorityRefusal(from: RosterMember, target: RosterMember): string | null {
+  if (!canReach(from, target) || hasAuthority(from, target)) return null;
+  return outsideAuthorityReason(from, target);
 }
 
 export type PeerStatus = "available" | "working" | "waiting-on-user" | "not-responding" | "unavailable";

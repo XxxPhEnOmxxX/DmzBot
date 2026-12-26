@@ -1,4 +1,4 @@
-import { audienceCovered, canManageSetup, hasTeamAuthority, peerAllowed } from "../peer-roster.ts";
+import { audienceCovered, canManageSetup, hasAuthority, peerAllowed } from "../peer-roster.ts";
 import { holdsTeamTools, managesSetup } from "../unit-chief.ts";
 import type { BotRecord } from "../store.ts";
 import { libraryTeamRoles } from "../team-library.ts";
@@ -50,7 +50,7 @@ export function createInternalChiefTeamRoutes(deps: {
     const groups = deps.groups?.();
     return json(res, 200, {
       ...(groups ? { groups } : {}),
-      bots: deps.bots().filter((bot) => !bot.hidden && (bot.id === current.id || managesSetup(current, bot, (from, to) => hasTeamAuthority(from, to.section) && (peerAllowed(from, to) || canManageSetup(from, to)))))
+      bots: deps.bots().filter((bot) => !bot.hidden && (bot.id === current.id || managesSetup(current, bot, (from, to) => hasAuthority(from, to) && (peerAllowed(from, to) || canManageSetup(from, to)))))
         .map((bot) => audienceCovered(current, bot)
           ? { id: bot.id, name: bot.name, title: bot.title, modelSelection: bot.modelSelection }
           : { id: bot.id, restricted: true }),

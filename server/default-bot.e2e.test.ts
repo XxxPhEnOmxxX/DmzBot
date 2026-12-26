@@ -1,5 +1,5 @@
 // DmzBot on a real server in an isolated fixture: a new install's first bot, never deleted or archived, taken off the
-// sidebar by its switch, and still holding a Chief's tools once another bot is the Chief. The fake engine holds its turn
+// sidebar by its switch, and holding the team's tools. The fake engine holds its turn
 // open so this test can start the agents server that turn was handed and call create_bot the way the engine would.
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
@@ -31,7 +31,7 @@ async function callTool(server: McpServer, name: string, args: unknown): Promise
   }
 }
 
-it("makes DmzBot a new install's first bot, never deleted, hidden by its switch, with a Chief's tools after the Chief moves on", async () => {
+it("makes DmzBot a new install's first bot, never deleted, hidden by its switch, with the team's tools from the start", async () => {
   const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" });
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fixtureFetch(`${fixture.info.url}${path}`, { method, headers: { "content-type": "application/json" },
@@ -42,13 +42,7 @@ it("makes DmzBot a new install's first bot, never deleted, hidden by its switch,
   const bots = async () => (await api("GET", "/api/bots")).body.bots as any[];
   try {
     const maus = (await bots()).find((bot) => bot.defaultBot);
-    // The fixture's ownerless starter is a Chief of its own; only the person's bots are under test.
-    const starter = (await bots()).find((bot) => !bot.defaultBot);
-    expect((await api("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false })).status).toBe(200);
-    // In server mode each person has their own DmzBot, not born as Chief (finding B5): the person makes it Chief.
     expect(maus).toMatchObject({ color: "chrome", defaultBot: { person: expect.any(String) } });
-    expect(maus.chiefOfStaff).toBeFalsy();
-    expect((await api("PATCH", `/api/bots/${maus.id}`, { chiefOfStaff: true })).status).toBe(200);
     expect(maus.messages.map((message: any) => [message.kind, message.helperIntro])).toEqual([["options", true]]);
 
     const refused = await api("DELETE", `/api/bots/${maus.id}`);
@@ -74,8 +68,6 @@ it("makes DmzBot a new install's first bot, never deleted, hidden by its switch,
 
     const { bot: clive } = await control(["new-bot", "--name", "Clive"]);
     expect((await api("PATCH", `/api/bots/${clive.id}`, { sidebarHidden: true })).status).toBe(400);
-    expect((await api("PATCH", `/api/bots/${clive.id}`, { chiefOfStaff: true })).status).toBe(200);
-    expect((await bots()).find((bot) => bot.id === maus.id)?.chiefOfStaff).toBeFalsy();
 
     await control(["send", "--bot", maus.id, "--text", "Stay active."]);
     await expect.poll(() => existsSync(fixture.fixtureDumpPath), { timeout: 30_000 }).toBe(true);
@@ -90,8 +82,7 @@ it("makes DmzBot a new install's first bot, never deleted, hidden by its switch,
     expect(created.error).toBeUndefined();
     expect(created.result?.isError, created.result?.content?.[0]?.text).toBeFalsy();
     const after = await bots();
-    expect(after.find((bot) => bot.name === "Scout")?.chiefOfStaff).toBeFalsy();
-    expect(after.filter((bot) => bot.chiefOfStaff).map((bot) => bot.id)).toEqual([clive.id]);
+    expect(after.map((bot) => bot.name)).toContain("Scout");
     expect(after.filter((bot) => bot.defaultBot).map((bot) => bot.id)).toEqual([maus.id]);
     await control(["interrupt", "--bot", maus.id]);
   } finally {

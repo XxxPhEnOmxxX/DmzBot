@@ -1,4 +1,4 @@
-import { mentionedDepartmentNames, taggableDepartments } from "../shared/department-mention.ts";
+import { mentionedDepartmentNames } from "../shared/department-mention.ts";
 import { tagsEveryone } from "../shared/everyone-mention.ts";
 import { teammateMentions, withoutPersonTags, type MentionablePerson } from "../shared/person-mention.ts";
 import { mentionsOnlyTeammates } from "../shared/person-only-mention.ts";
@@ -39,10 +39,7 @@ export function isPeopleOnlyGroupMention(input: {
   departmentMembers: DepartmentMembersMap;
 }): boolean {
   if (input.explicitRoomRespondersCount > 0) return false;
-  const everyoneTagged = tagsEveryone(
-    input.text,
-    [...input.availableMembers, ...taggableDepartments(input.availableMembers)].map((one) => one.name),
-  );
+  const everyoneTagged = tagsEveryone(input.text, input.availableMembers.map((one) => one.name));
   if (everyoneTagged) return false;
   if (tagsAnyVisibleBot(input.text, input.people, input.allBotNames, input.allBots, input.mentions)) return false;
   const deptNames = Object.keys(input.departmentMembers);

@@ -82,7 +82,6 @@ export function asPerson(deps: RegistryDeps, records: () => readonly BotRecord[]
       const { email: _account, ...own } = patch.profile as { email?: string; name?: string; aboutMe?: string; avatarUrl?: string };
       return profiles.save(as.person, own);
     },
-    groupBots: refused(deps.groupBots),
     addEngine: refused(deps.addEngine),
     removeEngine: refused(deps.removeEngine),
     declarations: { ...deps.declarations, save: refused(deps.declarations?.save) },

@@ -41,7 +41,7 @@ const AREAS = new Set(`
   local-app-files local-apps logins mcp me media needs-you network-connectors notifications opencode org
   org-library owner-page-files page-files pair paused plan-usage postiz presence profile public-links
   published-apps published-pages resource-grants routine-runs routines search seats server
-  settings setup-import share side-question sidebar-sections skill-burger-draft skill-burger-summary
+  settings setup-import share side-question skill-burger-draft skill-burger-summary
   skill-burgers skills-library stop-line suggested-reply team team-computers team-files team-library team-map
   team-memory teams testing theme-assets themes threads time-zone today tts turns updates usage usage.csv vault
   videos web-panels webhooks window-prefs workspace

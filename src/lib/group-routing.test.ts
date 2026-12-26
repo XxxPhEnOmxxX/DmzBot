@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { setLocale } from "./i18n";
+import { setGroupNames } from "@/state/group-names";
 import { goalCoordinatorForComposer, groupComposerHint, openTaskWorking, roomRespondersForComposer, roomRouteForComposer } from "./group-routing";
 import type { Group, GroupDefaultResponder } from "@/state/store";
 
@@ -50,15 +51,17 @@ describe("roomRespondersForComposer", () => {
     expect(roomRespondersForComposer("İ @Marina", members, mentionsOnly)).toEqual([members[1]]);
   });
 
-  it("routes a department tag to each member of that department", () => {
-    const maya = { id: "maya", name: "Maya", section: "Research" };
-    const theo = { id: "theo", name: "Theo", section: "Research" };
-    const nora = { id: "nora", name: "Nora", section: "Design" };
+  it("routes a group tag to each member of that group", () => {
+    setGroupNames([{ id: "u1", name: "Research" }]);
+    const maya = { id: "maya", name: "Maya", unitId: "u1" };
+    const theo = { id: "theo", name: "Theo", unitId: "u1" };
+    const nora = { id: "nora", name: "Nora" };
     const room = [maya, theo, nora, ...members];
     const led = { defaultResponder: { kind: "member", botId: members[0]!.id } } as const;
     expect(roomRespondersForComposer("@Research status", room, led)).toEqual([maya, theo]);
     expect(roomRespondersForComposer("@Nora and @research", room, led)).toEqual([nora, maya, theo]);
     expect(roomRespondersForComposer("@Researchers status", room, led)).toEqual([members[0]]);
+    setGroupNames([]);
   });
 
   it("supports everyone and mentions-only room policies", () => {

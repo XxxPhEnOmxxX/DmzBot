@@ -177,32 +177,32 @@ describe("team apply and team export, inside the container", () => {
 
 describe("the operator credential and the script token", () => {
   const url = (path: string) => `${session.info.url}${path}`;
-  const sections = (authorization: string) => fetch(url("/api/sidebar-sections"), { headers: { authorization } });
+  const managed = (authorization: string) => fetch(url("/api/capability-profiles"), { headers: { authorization } });
 
   it("a script token, the owner's included, still gets 403 where bots.manage is needed", async () => {
-    expect((await sections(`Bearer ${session.auth!.token}`)).status).toBe(403);
+    expect((await managed(`Bearer ${session.auth!.token}`)).status).toBe(403);
   });
 
   it("the credential works once on the container's own port, and is refused when ended, expired or made for nobody", async () => {
     const issued = identity((db) => issueOperatorCredential(db, { email: OWNER, needs: ["bots.manage"] }));
     if (issued.status !== "ok") throw new Error(issued.status);
-    expect((await sections(`Bearer ${issued.credential}`)).status).toBe(200);
+    expect((await managed(`Bearer ${issued.credential}`)).status).toBe(200);
     // It makes no token and passes no route that asks for a recent sign-in.
     const token = await fetch(url("/api/identity/me/tokens"), { method: "POST", headers: { authorization: `Bearer ${issued.credential}`, "content-type": "application/json" }, body: JSON.stringify({ name: "x", days: 30, permissions: [] }) });
     expect([401, 403]).toContain(token.status);
     identity((db) => endOperatorCredential(db, issued.credential));
-    expect((await sections(`Bearer ${issued.credential}`)).status).toBe(401);
+    expect((await managed(`Bearer ${issued.credential}`)).status).toBe(401);
 
     const old = identity((db) => issueOperatorCredential(db, { email: OWNER, needs: ["bots.manage"] }, Date.now() - 11 * 60_000));
     if (old.status !== "ok") throw new Error(old.status);
-    expect((await sections(`Bearer ${old.credential}`)).status).toBe(401);
-    expect((await sections("Bearer dmzo_never-issued")).status).toBe(401);
+    expect((await managed(`Bearer ${old.credential}`)).status).toBe(401);
+    expect((await managed("Bearer dmzo_never-issued")).status).toBe(401);
   });
 
   it("is refused through the reverse proxy's headers even when valid", async () => {
     const issued = identity((db) => issueOperatorCredential(db, { email: OWNER, needs: ["bots.manage"] }));
     if (issued.status !== "ok") throw new Error(issued.status);
-    const proxied = await fetch(url("/api/sidebar-sections"), { headers: { authorization: `Bearer ${issued.credential}`, "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https" } });
+    const proxied = await fetch(url("/api/capability-profiles"), { headers: { authorization: `Bearer ${issued.credential}`, "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https" } });
     expect(proxied.status).toBe(401);
     identity((db) => endOperatorCredential(db, issued.credential));
   });

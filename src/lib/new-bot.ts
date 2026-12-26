@@ -48,22 +48,20 @@ export function announceNewBot(dispatch: (action: Action) => void, bot: Bot, war
   if (paused) showCreatedPaused(bot.id);
 }
 
-/** Who a new team bot is for: its department's people, everyone in the team, or only the person making it. */
-export type NewBotAudience = "department" | "everyone" | "me";
+/** Who a new team bot is for: everyone in the team, or only the person making it. */
+export type NewBotAudience = "everyone" | "me";
 export interface NewBotAnswer { name: string; audience: NewBotAudience }
 
-let nameAsker: ((department: string | undefined) => Promise<NewBotAnswer | null>) | null = null;
+let nameAsker: (() => Promise<NewBotAnswer | null>) | null = null;
 /** Where New bot asks for the bot's name and who can use it on a team (the dialog mounted with the app); null takes it
- * away. `department`: the one the bot is filed in, which its people then see. */
-export function setNewBotNameAsker(ask: ((department: string | undefined) => Promise<NewBotAnswer | null>) | null): void { nameAsker = ask; }
+ * away. */
+export function setNewBotNameAsker(ask: (() => Promise<NewBotAnswer | null>) | null): void { nameAsker = ask; }
 
 type Placement = { section?: string; visibility?: "everyone" };
 
-/** What a "Who can use it" choice asks the create request for. Security: a bot filed in a department is seen by that
- * department's people (server/department-access.ts), so Only me files it in none, and only Everyone opens it wider. */
-export function audiencePlacement(audience: NewBotAudience, department: string | undefined): Placement {
-  if (audience === "me") return { section: "" };
-  return { ...(department ? { section: department } : {}), ...(audience === "everyone" ? { visibility: "everyone" as const } : {}) };
+/** What a "Who can use it" choice asks the create request for. */
+export function audiencePlacement(audience: NewBotAudience): Placement {
+  return audience === "me" ? { section: "" } : { visibility: "everyone" };
 }
 
 /** A team's User makes a bot of their own, which takes the server's own defaults: its department, whom it answers to
@@ -88,10 +86,6 @@ async function createNewBot(section: string | undefined, bots: readonly Bot[], t
     let bot = made.bot;
     const warnings = made.warnings;
     try {
-      if (chosen?.section) {
-        const moved = await request<{ bots?: Bot[] }>(`/api/sidebar-sections/bots?section=${encodeURIComponent(chosen.section)}`, { method: "PUT", body: JSON.stringify({ addBotIds: [bot.id], removeBotIds: [] }) });
-        bot = moved.bots?.find((each) => each.id === bot.id) ?? bot;
-      }
       if (chosen?.visibility === "everyone") bot = (await request<{ bot?: Bot }>(`/api/bots/${bot.id}/access`, { method: "PUT", body: JSON.stringify({ everyone: "chat", people: {} }) })).bot ?? bot;
     } catch (cause) {
       warnings.push(cause instanceof Error ? cause.message : String(cause));
@@ -145,10 +139,9 @@ export async function makeNewBot(action: Extract<Action, { type: "newBot" }>, bo
       failed(action, dispatch, cause);
       return;
     }
-    const department = action.section?.trim() || template?.profile.section?.trim() || undefined;
-    const answer = await nameAsker(department);
+    const answer = await nameAsker();
     if (answer === null) return;
-    asked = { name: answer.name, chosen: audiencePlacement(answer.audience, department), template, shared: answer.audience !== "me" };
+    asked = { name: answer.name, chosen: audiencePlacement(answer.audience), template, shared: answer.audience !== "me" };
     dispatch({ type: "botCreationPending", on: true });
   }
   let made: Awaited<ReturnType<typeof createNewBot>>;

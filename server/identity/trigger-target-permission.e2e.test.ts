@@ -45,8 +45,13 @@ beforeAll(async () => {
   server = await startIdentityServer({ FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_MODE: "hang" });
   owner = server.ownerCookie();
   maker = server.cookieFor(["routines.create", "webhooks.create"]);
-  const bot = async (name: string, section?: string) => ((await server.answer("POST", "/api/bots", owner, {}, { name, section, modelSelection: MODEL })).body.bot as { id: string }).id;
-  [mine, chatted, apart, unshared] = [await bot("Mine"), await bot("Chatted"), await bot("Apart", "Elsewhere"), await bot("Unshared")];
+  const bot = async (name: string) => ((await server.answer("POST", "/api/bots", owner, {}, { name, modelSelection: MODEL })).body.bot as { id: string }).id;
+  [mine, chatted, apart, unshared] = [await bot("Mine"), await bot("Chatted"), await bot("Apart"), await bot("Unshared")];
+  // "Apart" sits in a group of its own: the asking bot has no authority over it.
+  const unit = ((await server.answer("POST", "/api/org/units", owner, {}, { name: "Elsewhere" })).body.unit as { id: string }).id;
+  const answerer = ((await server.answer("GET", "/api/identity/me", server.cookieFor([]))).body.person as { id: string }).id;
+  expect((await server.answer("PUT", `/api/org/units/${unit}/people/${answerer}`, owner, {}, { role: "responsible" })).status).toBe(200);
+  expect((await server.answer("PUT", `/api/bots/${apart}/unit`, owner, {}, { unitId: unit })).status).toBe(200);
   const makerKey = await keyOf(maker);
   // The same audience on all three, so each reaches the others; only what the person may do differs.
   for (const [botId, level] of [[mine, "edit"], [chatted, "chat"], [apart, "edit"]] as const) {
