@@ -3,6 +3,7 @@ import { departmentSectionKey } from "../shared/departments.ts";
 import { audienceOf } from "./department-access.ts";
 import type { BotRecord, GroupRecord, Store } from "./store.ts";
 import { coordinatesGroup } from "./unit-access.ts";
+import { commonCoordinator } from "./unit-chief.ts";
 
 export interface DefaultGroupsDeps {
   store: Store;
@@ -20,8 +21,8 @@ const eligibleTeamBots = (store: Store): BotRecord[] =>
   store.bots.filter((bot) => !bot.hidden && !bot.defaultBot);
 
 export function defaultResponderFor(bots: readonly BotRecord[]): GroupRecord["defaultResponder"] {
-  const chief = bots.find((b) => b.chiefOfStaff);
-  if (chief) return { kind: "member", botId: chief.id };
+  const lead = commonCoordinator(bots, bots.map((b) => b.id)) ?? bots.find(coordinatesGroup);
+  if (lead) return { kind: "member", botId: lead.id };
   return { kind: "auto" };
 }
 
@@ -36,16 +37,14 @@ export function uniqueRoomName(store: Pick<Store, "groups">, preferred: string):
 }
 
 /** The bots everyone on the team can see, the only ones "Everyone" seats: a room is seen only by people who see every
- * bot in it, so one restricted bot would narrow it. Past 8, each department's Chiefs, else its coordinators, else its
- * first two. */
+ * bot in it, so one restricted bot would narrow it. Past 8, each department's coordinators, else its first two. */
 export function teamWideBots(store: Store): BotRecord[] {
   const open = eligibleTeamBots(store).filter((bot) => audienceOf(bot) === "everyone");
   if (open.length <= 8) return open;
   const bySection = new Map<string, BotRecord[]>();
   for (const bot of open) bySection.set(departmentSectionKey(bot.section), [...(bySection.get(departmentSectionKey(bot.section)) ?? []), bot]);
   return [...bySection.values()].flatMap((list) => {
-    const chiefs = list.filter((bot) => bot.chiefOfStaff);
-    const leads = chiefs.length > 0 ? chiefs : list.filter(coordinatesGroup);
+    const leads = list.filter(coordinatesGroup);
     return leads.length > 0 ? leads : list.slice(0, 2);
   });
 }

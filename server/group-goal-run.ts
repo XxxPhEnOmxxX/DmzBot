@@ -28,7 +28,6 @@ export interface GoalRunMember {
   id: string;
   name: string;
   hidden?: boolean;
-  chiefOfStaff?: boolean;
 }
 
 export interface ParsedGroupGoalDecision {
@@ -187,7 +186,7 @@ export function selectGroupGoalCoordinator<Member extends GoalRunMember>(
     const explicit = active.find((member) => member.id === lead);
     if (explicit) return explicit;
   }
-  return active.find((member) => member.chiefOfStaff) ?? commonCoordinator(active, active.map((member) => member.id)) ?? active[0] ?? null;
+  return commonCoordinator(active, active.map((member) => member.id)) ?? active[0] ?? null;
 }
 
 export function resolveGroupGoalMember(reference: string, members: GoalRunMember[]): GoalRunMember | null {
@@ -313,7 +312,6 @@ export async function runGoalRun<Bot extends GoalRunMember>(deps: GoalRunDeps<Bo
     id: member.id,
     name: member.name,
     hidden: member.hidden,
-    chiefOfStaff: member.chiefOfStaff,
   }));
 
   let coordinatorNote: string | undefined;

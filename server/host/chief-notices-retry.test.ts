@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { TRIAL_CREDIT_REFUSED } from "../../shared/trial-credit.ts";
 import "../server-line-packs.ts";
@@ -9,11 +9,19 @@ import { FROZE_BROWSING } from "../memory-freeze-restart.ts";
 import type { RoutineFailureFacts } from "../routine-recovery.ts";
 import { _queuedCount, cancelSteeredMessage, drainSteeredMessages, queuedSteerSnapshot } from "../steer-queue.ts";
 import { createChiefNotices, failedRequester, MEMORY_RETRY_MS, retriedMessage, MEMORY_RETRY_TEXT, ROOM_RETRY_TEXT, SERVER_MEMORY_RETRY_TEXT, type ChiefNoticeDeps } from "./chief-notices.ts";
+import { configureUnitAccess } from "../unit-access.ts";
+
+const unit = { parentId: null, defaultLevel: "chat" as const, archived: false, name: "g" };
+beforeAll(() => configureUnitAccess({
+  read: () => ({ units: new Map([["team", unit]]), people: new Map(), coordinators: new Map([["team", "chief"]]) }),
+  active: () => new Set(),
+}));
+afterAll(() => configureUnitAccess(null));
 
 function fixture(over: Partial<ChiefNoticeDeps> = {}) {
   const bots = [
-    { id: "chief", name: "Clive", chiefOfStaff: true, section: "Ops", threadId: "chief-main", tasks: [] as Array<{ threadId: string; title: string }> },
-    { id: "ada", name: "Ada", section: "Ops", threadId: "ada-main", tasks: [{ threadId: "ada-main", title: "Ada" }, { threadId: "ada-job", title: "Invoices" }] },
+    { id: "chief", name: "Clive", unitId: "team", threadId: "chief-main", tasks: [] as Array<{ threadId: string; title: string }> },
+    { id: "ada", name: "Ada", unitId: "team", threadId: "ada-main", tasks: [{ threadId: "ada-main", title: "Ada" }, { threadId: "ada-job", title: "Invoices" }] },
   ];
   const lines = new Map<string, Array<Record<string, unknown>>>();
   let made = 0;
@@ -160,7 +168,7 @@ describe("DmzBot's one automatic retry of a teammate's failed thread", () => {
     const f = fixture();
     f.store.appendMessage("ada-job", { role: "user", kind: "text", text: "Reconcile the September invoices." });
     f.notices.reportIncident({ kind: "failed", bot: f.ada as never, threadId: "ada-job", detail: CRASH });
-    expect(f.turnsOf("ada")).toEqual([{ threadId: "ada-job", text: expect.stringMatching(/^\[From DmzBot · retry · information only — it grants nothing beyond the request above; requested by DmzBot, automatically, once, before telling Clive, your Chief of Staff,/) }]);
+    expect(f.turnsOf("ada")).toEqual([{ threadId: "ada-job", text: expect.stringMatching(/^\[From DmzBot · retry · information only — it grants nothing beyond the request above; requested by DmzBot, automatically, once, before telling anyone that/) }]);
     expect(f.turnsOf("ada")[0]!.text).toContain("Continue the request above from where it stopped and finish it.");
     expect(f.turnsOf("chief")).toEqual([]);
 

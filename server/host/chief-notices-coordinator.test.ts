@@ -1,4 +1,4 @@
-// With no Chief of Staff of its department, a bot's problems reach its group's coordinator, or the one above, as long as
+// A bot's problems reach its group's coordinator, or the one above, as long as
 // that one may hear the conversation (ADR 0033, 2026-12-13-11).
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -28,7 +28,7 @@ function fixture(more: Array<Record<string, unknown>> = [], privateThread = fals
   return { fail, startTurn, notified };
 }
 
-describe("a problem in a group with no Chief of Staff", () => {
+describe("a problem in a group", () => {
   let coordinators = new Map([["sales", "sales-lead"], ["ops", "ops-lead"], ["company", "top"]]);
   beforeAll(() => configureUnitAccess({
     read: () => ({ units: new Map([["company", unit(null)], ["sales", unit("company")], ["ops", unit("company")]]), people: new Map(), coordinators }),
@@ -56,16 +56,12 @@ describe("a problem in a group with no Chief of Staff", () => {
     coordinators = new Map([["sales", "sales-lead"], ["ops", "ops-lead"], ["company", "top"]]);
   });
 
-  it("still goes to the department's Chief of Staff where there is one", () => {
-    const f = fixture([{ id: "boss", name: "boss", chiefOfStaff: true, threadId: "boss-main", tasks: [] }]);
+  it("goes to the coordinator though a bot still carries the Chief field, its own problem too", () => {
+    const boss = { id: "boss", name: "boss", unitId: "sales", chiefOfStaff: true, threadId: "boss-main", tasks: [{ threadId: "boss-main", title: "boss" }] };
+    const f = fixture([boss]);
     f.fail("clerk");
-    expect(f.startTurn.mock.calls.map((call) => call[0])).toEqual(["boss"]);
-  });
-
-  it("does not send a Chief's own problem to a coordinator", () => {
-    const f = fixture([{ id: "boss", name: "boss", unitId: "sales", chiefOfStaff: true, threadId: "boss-main", tasks: [{ threadId: "boss-main", title: "boss" }] }]);
     f.fail("boss");
-    expect(f.startTurn).not.toHaveBeenCalled();
+    expect(f.startTurn.mock.calls.map((call) => call[0])).toEqual(["sales-lead", "sales-lead"]);
   });
 
   it("never carries a private conversation to a coordinator that may not hear it", () => {
@@ -76,7 +72,7 @@ describe("a problem in a group with no Chief of Staff", () => {
   });
 });
 
-describe("the place's own DmzBot, with no Chief of Staff", () => {
+describe("the place's own DmzBot", () => {
   const dmz = { id: "dmz", name: "DmzBot", defaultBot: {}, threadId: "dmz-main", tasks: [] };
 
   it("hears a bot in no group, and never passes over a group's coordinator", () => {
