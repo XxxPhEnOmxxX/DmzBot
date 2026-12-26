@@ -114,7 +114,7 @@ const MARK = "\u2063";
 export const folderMarker = (name: string) => `${MARK}${name}`;
 export const folderNameOf = (section: string): string | null => (section.startsWith(MARK) ? section.slice(MARK.length) : null);
 
-/** Only the person's folders are lists of their own; a department's bots and rooms are in the plain lists. */
+/** Only the person's folders are lists of their own; every other bot and room is in the plain lists. */
 const inFolder = (item: { section?: string | null }) => folderNameOf(item.section ?? "") !== null;
 
 export function partitionSidebarBots<T extends SidebarBot>(
@@ -140,7 +140,7 @@ export function withPrimaryTile<T extends SidebarBot>(parts: ReturnType<typeof p
   return { ...parts, primary, pinnedBots: others(parts.pinnedBots), unsectionedBots: others(parts.unsectionedBots) };
 }
 
-/** Bots that are working or waiting on the person move to the top of their own list (pinned, main, each department),
+/** Bots that are working or waiting on the person move to the top of their own list (pinned, main, each folder),
  * keeping the person's order among them; the rest follow in that same order. Only how the list is shown changes. */
 export function activeBotsFirst<T>(parts: { pinnedBots: T[]; sectionedBots: T[]; unsectionedBots: T[] }, active: (bot: T) => boolean) {
   const first = (bots: T[]) => {
@@ -150,7 +150,7 @@ export function activeBotsFirst<T>(parts: { pinnedBots: T[]; sectionedBots: T[];
   return { pinnedBots: first(parts.pinnedBots), sectionedBots: first(parts.sectionedBots), unsectionedBots: first(parts.unsectionedBots) };
 }
 
-/** The departments to list: the given ones, then any other that a bot or a room shown here is filed under. */
+/** The folders to list: the given ones, then any other that a bot or a room shown here is filed under. */
 export function sectionsInUse(names: readonly string[], filed: ReadonlyArray<{ section?: string | null }>): string[] {
   const result = [...names];
   for (const { section } of filed) if (section && !result.includes(section)) result.push(section);
@@ -191,7 +191,7 @@ export function nextUnreadHold(held: UnreadHold | null, openId: string | null, u
   return same ? held : null;
 }
 
-/** Bots showing unread leave their department or the main list for one list of their own, newest first, and go back
+/** Bots showing unread leave their folder or the main list for one list of their own, newest first, and go back
  * once read; `held` stays listed where it was. Pinned bots keep their place above it. Only how the
  * list is shown changes. */
 export function unreadBotsApart<T extends UnreadListBot>(parts: { sectionedBots: T[]; unsectionedBots: T[] }, enabled = true, held: UnreadHold | null = null) {
@@ -204,7 +204,7 @@ export function unreadBotsApart<T extends UnreadListBot>(parts: { sectionedBots:
 }
 
 /** The rows of the bot list as shown, busy bots first and unread ones in a list of their own, with `filed`, every
- * shown bot that belongs to a department. `inPlace` is the saved order of the rows left where they belong: what a drag
+ * shown bot that belongs to a folder. `inPlace` is the saved order of the rows left where they belong: what a drag
  * or Alt+Up/Down arranges, so neither stores the shown order nor counts a row that Unread is listing. `unreadCount`
  * leaves out a row Unread only holds. */
 export function sidebarBotRows<T extends UnreadListBot>(saved: { pinnedBots: T[]; sectionedBots: T[]; unsectionedBots: T[] }, busy: (bot: T) => boolean, unreadApart = true, held: UnreadHold | null = null) {

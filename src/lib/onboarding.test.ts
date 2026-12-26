@@ -14,7 +14,7 @@ import {
   spotlightsQuiet,
   hintSeenPatch,
   LOCAL_VIEWER,
-  MET_CHIEF_HINT,
+  MET_DMZBOT_HINT,
   onboardingCloudOffered,
   ONBOARDING_CLOUD_HINT,
   showWelcome,
@@ -227,11 +227,11 @@ describe("persistence patches", () => {
 
   it("marks a first run as the one that met the Chief, keeping every hint already seen", () => {
     const now = new Date("2026-10-27T12:00:00.000Z");
-    expect(firstRunPatch(undefined, now)).toEqual({ onboarding: { completedAt: now.toISOString(), version: WELCOME_VERSION, hintsSeen: [MET_CHIEF_HINT] } });
-    expect(firstRunPatch({ ...EMPTY_ONBOARDING, hintsSeen: [ONBOARDING_CLOUD_HINT] }, now).onboarding.hintsSeen).toEqual([ONBOARDING_CLOUD_HINT, MET_CHIEF_HINT]);
-    expect(firstRunPatch({ ...EMPTY_ONBOARDING, hintsSeen: [MET_CHIEF_HINT] }, now).onboarding, "already met").toEqual({ completedAt: now.toISOString(), version: WELCOME_VERSION });
+    expect(firstRunPatch(undefined, now)).toEqual({ onboarding: { completedAt: now.toISOString(), version: WELCOME_VERSION, hintsSeen: [MET_DMZBOT_HINT] } });
+    expect(firstRunPatch({ ...EMPTY_ONBOARDING, hintsSeen: [ONBOARDING_CLOUD_HINT] }, now).onboarding.hintsSeen).toEqual([ONBOARDING_CLOUD_HINT, MET_DMZBOT_HINT]);
+    expect(firstRunPatch({ ...EMPTY_ONBOARDING, hintsSeen: [MET_DMZBOT_HINT] }, now).onboarding, "already met").toEqual({ completedAt: now.toISOString(), version: WELCOME_VERSION });
     expect(firstRunPatch({ ...EMPTY_ONBOARDING, hintsSeen: ["seen-a"] }, now, ["seen-a", "seen-b", "seen-b"]).onboarding.hintsSeen, "and whatever else it holds, once")
-      .toEqual(["seen-a", MET_CHIEF_HINT, "seen-b"]);
+      .toEqual(["seen-a", MET_DMZBOT_HINT, "seen-b"]);
     expect(completionPatch(now).onboarding, "a replay says nothing about a first chat").not.toHaveProperty("hintsSeen");
   });
 });

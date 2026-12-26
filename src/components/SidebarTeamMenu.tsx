@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, CheckCheck, Loader2, SquarePen, Trash2 } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { departmentUnread, markDepartmentRead } from "@/lib/folder-read";
+import { markSidebarFolderRead, sidebarFolderUnread } from "@/lib/folder-read";
 import { inFolders } from "@/lib/my-folders";
 import { useMyFolders } from "@/lib/use-my-folders";
 import { t } from "@/lib/i18n";
@@ -19,12 +19,12 @@ function MarkFolderRead({ name, className, onDone }: { name: string; className: 
   const folders = useMyFolders();
   const dispatch = useStoreDispatch();
   const [reading, setReading] = useState(false);
-  const unread = departmentUnread(name, inFolders(folders, bots, "bots"), inFolders(folders, groups, "rooms"));
+  const unread = sidebarFolderUnread(name, inFolders(folders, bots, "bots"), inFolders(folders, groups, "rooms"));
   if (!reading && unread.bots.length === 0 && unread.groups.length === 0) return null;
   const read = async () => {
     setReading(true);
     try {
-      await markDepartmentRead(unread, (path, init) => api(path, init), (bot) => dispatch({ type: "botPatched", bot }), (group) => dispatch({ type: "groupPatched", group }));
+      await markSidebarFolderRead(unread, (path, init) => api(path, init), (bot) => dispatch({ type: "botPatched", bot }), (group) => dispatch({ type: "groupPatched", group }));
       onDone();
     } catch (error) {
       dispatch({ type: "error", message: error instanceof Error ? `${t("sidebar.bot.markAllReadFailed")} ${error.message}` : t("sidebar.bot.markAllReadFailed") });

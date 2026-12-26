@@ -6,7 +6,7 @@ import type { Bot } from "@/state/store";
 import { Select } from "../Select";
 
 /** The department name to show in a shared chat's audience label, only when the bot is shared via its department. */
-function sharedDepartmentName(bot?: { departmentShared?: boolean; section?: string } | null): string | undefined {
+function sharedUnitName(bot?: { departmentShared?: boolean; section?: string } | null): string | undefined {
   return bot?.departmentShared ? bot.section?.trim() || undefined : undefined;
 }
 
@@ -52,7 +52,7 @@ export function RoutineAudience({ team, bot, value, madeIn }: { team?: { name: s
   if (!team || !bot) return null;
   const mine = onlyMine(bot, value, madeIn), Icon = mine ? Lock : Users;
   return <p role="note" data-routine-audience={mine ? "me" : "shared"} className="mt-2 flex items-center gap-1 text-[12px] leading-4 text-ink-secondary">
-    <Icon size={12} aria-hidden="true" className="shrink-0" /><span>{mine ? t("team.privateHeader") : sharedChatAudience(team.name, bot.onlyPeopleAdded, sharedDepartmentName(bot), bot.departmentPlusPeople)}</span>
+    <Icon size={12} aria-hidden="true" className="shrink-0" /><span>{mine ? t("team.privateHeader") : sharedChatAudience(team.name, bot.onlyPeopleAdded, sharedUnitName(bot), bot.departmentPlusPeople)}</span>
   </p>;
 }
 

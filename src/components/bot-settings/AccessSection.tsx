@@ -73,7 +73,7 @@ export function WorkingFolder({ bot }: { bot: Bot }) {
     <div className="rounded-xl bg-card p-4">
       <div className="text-[15px] font-medium text-ink">{t("botAccess.folder.title")}</div>
       <div className="mt-0.5 text-[13px] text-ink-secondary">{t("botAccess.folder.description")}</div>
-      <ProposalStatus bot={bot} kind="chief" />
+      <ProposalStatus bot={bot} kind="lead" />
       <form
         className="mt-3 flex items-center gap-2"
         onSubmit={(e) => {

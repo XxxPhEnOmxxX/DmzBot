@@ -622,7 +622,7 @@ export interface BotRowProps {
   instances: InstanceInfo[];
   liveCall: AppState["liveCall"];
   locale: string;
-  /** Paused by the person, by itself or with its department: it takes no new work. */ held?: boolean;
+  /** Paused by the person, by itself or with its group: it takes no new work. */ held?: boolean;
   density: SidebarDensity;
   query: string;
   dispatch: Dispatch<Action>;
@@ -1010,7 +1010,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   // The person's DmzBot leads: a tile on Simple's desktop, the large bot at the top on a phone.
   const saved = simpleDesk || phone ? withPrimaryTile(parts, myDefaultBot(state.bots, viewerEmail)?.id) : { ...parts, primary: null };
   // Rows keep their place while the app is in use: unread, work and a wait on the person show as marks on the row, never
-  // as a move to the top or into an Unread list. Only a pin, a drag, Alt+Up/Down or a move to a department moves a row.
+  // as a move to the top or into an Unread list. Only a pin, a drag, Alt+Up/Down or a move to a folder moves a row.
   const floats = () => false;
   const { primary } = saved;
   const { pinnedBots, filed, unreadBots, unreadCount, sectionedBots, unsectionedBots, inPlace } = sidebarBotRows(saved, floats, false);
@@ -1020,7 +1020,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const everyoneGroup = visibleGroups.find((group) => !group.dm && group.defaultKind === "team"), { botChats, sectionedRooms, unsectionedRooms } = partitionSidebarGroups(inFolders(folders, everyoneGroup ? visibleGroups.filter((group) => group !== everyoneGroup) : visibleGroups, "rooms"));
 
   const sectionNames = sectionsInUse([...folderMarks.filter((mark) => !q || folderNameOf(mark)!.toLowerCase().includes(q.toLowerCase())), ...botDrag.pending], [...filed, ...sectionedRooms]);
-  const drops = botDrag.arrange({ enabled: (sections.interactive || density === "icons") && !phone, withinList: density === "icons", main: inPlace.unsectionedBots, sectioned: inPlace.sectionedBots, departments: sectionNames, bots: state.bots, taken: folders.map((folder) => folder.name), floats });
+  const drops = botDrag.arrange({ enabled: (sections.interactive || density === "icons") && !phone, withinList: density === "icons", main: inPlace.unsectionedBots, sectioned: inPlace.sectionedBots, folders: sectionNames, bots: state.bots, taken: folders.map((folder) => folder.name), floats });
   const naturalSectionIds = [
     ...(pinnedBots.length > 0 && !universalPins && !simpleDesk ? [PINNED_SECTION_ID] : []),
     ...(unsectionedRooms.length > 0 ? [CHANNELS_SECTION_ID] : []),
@@ -1288,7 +1288,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                     collapsed={collapsed}
                     attention={attention}
                     onToggle={layoutInteractive ? () => toggleSection(id) : undefined}
-                    {...layout.header(id)} {...(id === UNREAD_SECTION_ID && { ...(unreadCount > 0 && { count: unreadCount }), reorderable: false })} naming={drops.naming(sectionName)} dropInto={drops.into(sectionName)} department={sectionName !== null}
+                    {...layout.header(id)} {...(id === UNREAD_SECTION_ID && { ...(unreadCount > 0 && { count: unreadCount }), reorderable: false })} naming={drops.naming(sectionName)} dropInto={drops.into(sectionName)} folder={sectionName !== null}
                     onDelete={!simple && editable ? () => setDeletingFolder(editable) : undefined}
                   />
                 )}

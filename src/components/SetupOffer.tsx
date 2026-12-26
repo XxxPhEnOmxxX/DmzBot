@@ -2,8 +2,8 @@
 // answers, then Something else. A pick sends its words, which the server runs as setup at once; Something else is
 // answered by the bot's own line, and the next thing the person types is what the bot sets itself up for. While it
 // waits, a chip above the message box says so and its x stops it. Once answered, the card stays, quiet, with the answer.
-// While its answers are written, at first or after the bot is renamed, it takes no pick. A team's bot, shared or filed in
-// a department, is its people's rather than one person's: it gets one line and a few questions about its department.
+// While its answers are written, at first or after the bot is renamed, it takes no pick. A team's bot, shared or in
+// a group, is its people's rather than one person's: it gets one line and a few questions about its group.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Sparkles, X } from "lucide-react";
 

@@ -135,7 +135,7 @@ export function TeamMapPage() {
   // The composer writes, so it offers and counts only the bots this person may talk to; the cards show them all.
   const chatBots = useMemo(() => bots.filter(canChat), [bots]);
   const composerTeams = useMemo(() => sections.map((section) => {
-    const inside = [...section.chiefs, ...section.members];
+    const inside = [...section.leads, ...section.members];
     return { key: section.key, name: section.name, count: inside.filter(canChat).length, botIds: inside.map((bot) => bot.id) };
   }), [sections]);
 
