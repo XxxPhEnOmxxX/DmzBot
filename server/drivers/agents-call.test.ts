@@ -940,6 +940,11 @@ describe("list_bots", () => {
     expect((await list({ bots: [], elsewhere })).text).toBe(`No other bots you can reach yet.\n\n${elsewhere}`);
     expect((await list({ bots: [] })).text).toBe("No other bots you can reach yet.");
   });
+
+  // 25-04: an empty list says why when bots are kept out by who they are shared with.
+  it("says why the list is empty when bots are shared with different people", async () => {
+    expect((await list({ bots: [], apart: true })).text).toBe("No other bots you can reach yet. A bot shared with different people is not listed.");
+  });
 });
 
 describe("list_bots and groups", () => {

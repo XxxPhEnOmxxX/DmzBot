@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { NotificationLogEntry, NotifyKind } from "../shared/notification.ts";
 import { readPersonChiefWith, readTeamRolesWith } from "./chief-level.ts";
+import { availableTools, catalogProfileFromEnv } from "./drivers/agents-catalog.ts";
 import { DMZBOT_TOOL_DEFINITIONS, DMZBOT_TOOL_NAMES } from "./drivers/agents-dmzbot-tools.ts";
 import { listUnread, markRead, type NotificationsHost } from "./dmzbot-notifications.ts";
 import { personKeyOf } from "./person-key.ts";
@@ -119,6 +120,13 @@ describe("who may", () => {
   it("annotates the list read-only and the marker not", () => {
     const hints = DMZBOT_TOOL_DEFINITIONS.map((tool) => [tool.name, (tool as { annotations?: { readOnlyHint?: boolean } }).annotations?.readOnlyHint ?? false]);
     expect(hints).toEqual([["agent_link", false], ["list_unread_notifications", true], ["mark_notifications_read", false]]);
+  });
+
+  // 25-04: asked to link "the agent of server X", a model needs to read that it can't, before it calls anything.
+  it("says in the catalog that another server or install is not linked, by either tool", () => {
+    const described = (tools: ReadonlyArray<{ name: string; description: string }>, name: string) => tools.find((tool) => tool.name === name)!.description;
+    expect(described(DMZBOT_TOOL_DEFINITIONS, "agent_link")).toContain("another server or install cannot be linked, so say that and ask for no address or invite.");
+    expect(described(availableTools(catalogProfileFromEnv({})), "mcp_server")).toContain("it does not link to another DmzBot or its agents.");
   });
 
   it("is mounted for the DmzBot profile and flat", () => {
