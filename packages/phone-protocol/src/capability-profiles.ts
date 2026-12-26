@@ -27,7 +27,7 @@ export const CAPABILITY_PROFILES: Readonly<Record<CapabilityProfileId, Capabilit
     measured: "docs/changes/decisions/2026-12-23-qualidade-dos-perfis.md",
     off: ["automations", "skill-authoring", "setup", "credentials", "images", "voice"],
   },
-  chief: { label: "Chief", suggests: { browser: false }, off: ["data", "pages", "skill-authoring", "credentials", "images", "voice"] },
+  chief: { label: "Coordinator", suggests: { browser: false }, off: ["data", "pages", "skill-authoring", "credentials", "images", "voice"] },
 };
 
 export function isCapabilityProfileId(value: unknown): value is CapabilityProfileId {
