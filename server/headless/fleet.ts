@@ -16,10 +16,26 @@ async function readBots(client: HeadlessClient): Promise<Rec[]> {
   return Array.isArray(fleet.bots) ? fleet.bots : [];
 }
 
-/** The groups `--team` may name. A server or a token that does not show them leaves `--team` as before. */
+/** The name of the group a bot is in, by bot id. Empty when the server or the sign-in does not show groups. */
+export async function groupNames(client: HeadlessClient): Promise<(botId: string) => string | undefined> {
+  const [org, bots] = await Promise.all([
+    client.json<{ units?: Group[] }>("/api/org").catch(() => ({ units: [] })),
+    readBots(client).catch((): Rec[] => []),
+  ]);
+  const named = new Map((org.units ?? []).map((unit) => [unit.id, unit.name]));
+  const inUnit = new Map(bots.map((bot) => [bot.id, named.get(bot.unitId)]));
+  return (botId) => inUnit.get(botId);
+}
+
+/** The groups `--team` may name. */
 async function teamGroups(client: HeadlessClient, ctx: Pick<VerbContext, "flags">): Promise<Group[]> {
   if (flag(ctx.flags, "team") === undefined) return [];
-  return (await client.json<{ units?: Group[] }>("/api/org").catch(() => ({ units: [] }))).units ?? [];
+  try {
+    return (await client.json<{ units?: Group[] }>("/api/org")).units ?? [];
+  } catch (error) {
+    if ((error as { status?: unknown }).status === 403) throw usageError("this sign-in does not see groups, so it cannot pick bots by --team", "name the bots by name or id (dmzbot status lists them), or use --all; a person picks by group in the web app, and `bots pause` and `bots resume` take --team with --as EMAIL inside the server container");
+    throw error;
+  }
 }
 
 const lower = (value: unknown) => String(value ?? "").trim().toLowerCase();
@@ -58,12 +74,8 @@ export function selectBots(bots: readonly Rec[], ctx: Pick<VerbContext, "flags" 
       if (!grouped.length) throw new HeadlessError(`no bots in the group "${group.name}"`, EXIT.notFound, "a bot joins a group on the Groups page");
       return { kind: "team", team: group.name, bots: grouped };
     }
-    const members = bots.filter((bot) => lower(bot.section) === lower(team));
-    if (!members.length) {
-      const teams = [...new Set(bots.map((bot) => bot.section).filter(Boolean))];
-      throw new HeadlessError(`no bots in a team named "${team}"`, EXIT.notFound, teams.length ? `teams here: ${teams.join(", ")}` : "no bot is in a team");
-    }
-    return { kind: "team", team: String(members[0]!.section), bots: members };
+    const named = units.map((unit) => unit.name);
+    throw new HeadlessError(`no group named "${team}"`, EXIT.notFound, named.length ? `groups here: ${named.join(", ")}` : "there is no group here: one is made on the Groups page");
   }
   const picked = new Map<string, Rec>();
   for (const wanted of positionals) {
@@ -107,12 +119,12 @@ async function serverLabel(client: HeadlessClient): Promise<string> {
 
 export async function statusVerb(ctx: VerbContext): Promise<VerbOutcome> {
   const client = await ctx.client();
-  const [bots, held, environment, session] = await Promise.all([
-    readBots(client), pausedBots(client),
+  const [bots, groupOf, held, environment, session] = await Promise.all([
+    readBots(client), groupNames(client), pausedBots(client),
     client.json<Rec>("/.well-known/dmzbot/environment").catch(() => ({} as Rec)),
     client.json<Rec>("/api/auth/session").catch(() => null),
   ]);
-  const rows = bots.map((bot) => ({ id: bot.id, name: bot.name, team: bot.section ?? null, state: botState(bot, held), computer: botComputer(bot),
+  const rows = bots.map((bot) => ({ id: bot.id, name: bot.name, team: groupOf(bot.id) ?? null, state: botState(bot, held), computer: botComputer(bot),
     working: (bot.tasks ?? []).filter((task: Rec) => task.busy).length }));
   const counts: Record<string, number> = {};
   for (const row of rows) counts[row.state] = (counts[row.state] ?? 0) + 1;
@@ -176,7 +188,7 @@ async function confirmPlan(ctx: VerbContext, client: HeadlessClient, plan: { doi
   return { result: { ok: false, cancelled: true }, exitCode: EXIT.failed, human: ["Nothing was changed."] };
 }
 
-const botLine = (bot: Rec) => `  ${bot.name} (${shortId(bot.id)})${bot.section ? `, team ${bot.section}` : ""}`;
+const botLine = (bot: Rec, group: string | undefined) => `  ${bot.name} (${shortId(bot.id)})${group ? `, group ${group}` : ""}`;
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 async function deleteBots(ctx: VerbContext, client: HeadlessClient, selection: Selection): Promise<VerbOutcome> {
@@ -184,8 +196,9 @@ async function deleteBots(ctx: VerbContext, client: HeadlessClient, selection: S
   const targets = selection.bots.filter((bot) => !bot.defaultBot);
   const keptLines = kept.map((bot) => `  (${bot.name} is kept: the DmzBot bot is never deleted)`);
   if (!targets.length) throw new HeadlessError(`${kept.map((bot) => bot.name).join(", ")} is never deleted`, EXIT.conflict, "it can be hidden in Settings → General instead");
-  const stop = await confirmPlan(ctx, client, { doing: `Delete ${plural(targets.length, "bot")}`, note: "with their conversations and files", lines: [...targets.map(botLine), ...keptLines],
-    result: { action: "delete", bots: targets.map((bot) => ({ id: bot.id, name: bot.name, team: bot.section ?? null })) } });
+  const groupOf = await groupNames(client);
+  const stop = await confirmPlan(ctx, client, { doing: `Delete ${plural(targets.length, "bot")}`, note: "with their conversations and files", lines: [...targets.map((bot) => botLine(bot, groupOf(bot.id))), ...keptLines],
+    result: { action: "delete", bots: targets.map((bot) => ({ id: bot.id, name: bot.name, team: groupOf(bot.id) ?? null })) } });
   if (stop) return stop;
   const { steps, exitCode } = await eachTarget(ctx, client, targets, (bot) => client.json(`/api/bots/${encodeURIComponent(bot.id)}`, { method: "DELETE" }));
   const deleted = steps.filter((step) => step.ok).length;
@@ -218,8 +231,9 @@ async function stopBots(ctx: VerbContext, client: HeadlessClient, selection: Sel
   const body = selection.kind === "all" ? { all: true } : { botIds: selection.bots.map((bot) => bot.id) };
   if (selection.kind === "all") {
     const working = selection.bots.filter((bot) => bot.busy || bot.activity === "working");
+    const groupOf = await groupNames(client);
     const stop = await confirmPlan(ctx, client, { doing: "Stop the work of every bot", note: `${working.length} working now, nothing is paused`,
-      lines: working.length ? working.map(botLine) : ["  (none is working right now)"], result: { action: "stop", all: true, working: working.map((bot) => ({ id: bot.id, name: bot.name })) } });
+      lines: working.length ? working.map((bot) => botLine(bot, groupOf(bot.id))) : ["  (none is working right now)"], result: { action: "stop", all: true, working: working.map((bot) => ({ id: bot.id, name: bot.name })) } });
     if (stop) return stop;
   } else if (ctx.flags["dry-run"] === true) {
     return { result: { ok: true, dryRun: true, action: "stop", bots: selection.bots.map((bot) => ({ id: bot.id, name: bot.name })) }, exitCode: EXIT.done,
@@ -243,13 +257,14 @@ export async function botsVerb(ctx: VerbContext): Promise<VerbOutcome> {
     const bot = findBot(bots, wanted);
     const held = await pausedBots(client);
     const tasks: Rec[] = bot.tasks ?? [];
+    const group = (await groupNames(client))(bot.id);
     return {
       result: { ...bot, state: botState(bot, held) },
       exitCode: EXIT.done,
       human: [
         `${bot.name}${bot.title ? ` — ${bot.title}` : ""}`,
         `  id          ${bot.id}`,
-        `  team        ${bot.section ?? "—"}`,
+        `  group       ${group ?? "—"}`,
         `  state       ${botState(bot, held)}`,
         `  computer    ${botComputer(bot)}`,
         `  model       ${bot.modelSelection?.instanceId ?? "?"}${bot.modelSelection?.model ? `/${bot.modelSelection.model}` : ""}`,

@@ -70,6 +70,12 @@ describe("team apply on a server", () => {
     expect(unit("Support").coordinatorId).toBe(bot("Bia").id);
     expect(groups.find((one) => one.name === "Desk")?.section).toBeUndefined();
 
+    // `--team` picks a group's bots for a person, on the operator credential
+    const paused = await dmz(["bots", "pause", "--team", "Sales", "--as", "owner@example.test", "--dry-run", "--json"]);
+    expect(paused.code, paused.err + paused.out).toBe(0);
+    const asked = (JSON.parse(paused.out) as { requests: Json[] }).requests.map((one) => one.id);
+    expect(asked).toEqual([bot("Ana").id]);
+
     const again = await dmz(["team", "apply", path, "--as", "owner@example.test", "--check"]);
     expect(again.code, again.err + again.out).toBe(0);
 
