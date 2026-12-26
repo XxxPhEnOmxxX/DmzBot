@@ -57,6 +57,12 @@ describe("routine review gate", () => {
     expect(reviewApplyLevel(null, false)).toBeNull();
   });
 
+  it("asks the person with a card where the conversation read outside content, and asks no one in a routine", () => {
+    expect(reviewApplyLevel(null, false, true)).toBe("propose");
+    expect(reviewApplyLevel(null, true, true)).toBeNull();
+    expect(reviewApplyLevel("self", false, false)).toBe("self");
+  });
+
   it("starts no review when the day's claim cannot be saved", () => {
     const clock = { at: new Date(2026, 11, 4, 9, 0).getTime() };
     const dir = mkdtempSync(join(tmpdir(), "dmz-routine-review-"));
