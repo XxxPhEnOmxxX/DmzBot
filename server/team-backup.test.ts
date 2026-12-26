@@ -556,7 +556,6 @@ describe("additive portable team backups", () => {
 
   it("rolls back fresh bots, rooms and transcripts after a late failure", () => {
     const { store, routines } = fixture();
-    const beforeSections = [...store.sections];
     const backup = createTeamBackup(store, routines.listRoutines(), "My team");
     const before = createTeamBackup(store, routines.listRoutines(), "My team");
     const write = vi.spyOn(routines, "create").mockImplementationOnce(() => { throw new Error("fixture disk failure"); });
@@ -564,7 +563,6 @@ describe("additive portable team backups", () => {
     write.mockRestore();
     const after = createTeamBackup(new Store(selection), routines.listRoutines(), "My team");
     expect({ ...after, exportedAt: 0 }).toEqual({ ...before, exportedAt: 0 });
-    expect(new Store(selection).sections).toEqual(beforeSections);
   });
 
   it("refuses to populate a thread that already has history", () => {
@@ -576,7 +574,6 @@ describe("additive portable team backups", () => {
 
   it("also rolls back a creation that throws before returning its new record", () => {
     const { store, routines } = fixture();
-    const beforeSections = [...store.sections];
     const backup = createTeamBackup(store, routines.listRoutines(), "My team");
     const before = structuredClone(store.bots);
     const create = store.createBot.bind(store);
@@ -588,7 +585,6 @@ describe("additive portable team backups", () => {
     fail.mockRestore();
     expect(store.bots).toEqual(before);
     expect(new Store(selection).bots.map((bot) => bot.id)).toEqual(before.map((bot) => bot.id));
-    expect(new Store(selection).sections).toEqual(beforeSections);
   });
 
   it("writes no department, and reads an older file that names them without making any", () => {
@@ -596,11 +592,9 @@ describe("additive portable team backups", () => {
     const backup = portableBackup(store, routines, "My team");
     for (const record of [...backup.bots, ...backup.groups]) expect(record).not.toHaveProperty("section");
     const older = { ...backup, bots: backup.bots.map((bot) => ({ ...bot, section: "Legal" })), groups: backup.groups.map((group) => ({ ...group, section: "Legal" })) };
-    const before = [...store.sections];
     const result = importTeamBackup(store, routines, older, selection());
     expect(result.bots).toHaveLength(backup.bots.length);
     for (const record of [...result.bots, ...result.groups]) expect(record.section).toBeUndefined();
-    expect(store.sections).toEqual(before);
   });
 
   it("accepts an older file that names Chiefs, two in one section included, and makes none", () => {

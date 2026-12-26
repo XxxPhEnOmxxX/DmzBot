@@ -1,6 +1,6 @@
 // Wires app-event automations into the server: the manager, the routes the app and the bot tools use, and the chat
 // receipts. No event service is connected, so they are unavailable. index.ts builds it once and hands it what it needs.
-import { automationForViewer, type VisibleSet } from "./bot-visibility.ts";
+import { automationForViewer, summarized, type VisibleSet } from "./bot-visibility.ts";
 import { AUTHOR_ONLY, editorOf, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
 import type { FollowUpCounts, FollowUpSummary } from "./host/automation-followup.ts";
 import type { ServerResponse } from "node:http";
@@ -177,7 +177,8 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
           ...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
           ...(typeof body.sameConversation === "boolean" ? { sameConversation: body.sameConversation } : {}),
         };
-        const trigger = await manager.update(id, patch, {}, editorOf(auth));
+        const editor = editorOf(auth), by = editor && known && summarized(known, seen) ? { ...editor, summaryOnly: true as const } : editor;
+        const trigger = await manager.update(id, patch, {}, by);
         return trigger ? json(res, 200, { trigger: automationForViewer(trigger, seen) }) : json(res, 404, { error: "no such automation" });
       }
       if (!match[2] && method === "DELETE") {
