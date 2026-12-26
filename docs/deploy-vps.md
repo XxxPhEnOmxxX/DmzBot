@@ -287,7 +287,7 @@ If Chrome reports `No usable sandbox!` and `sudo journalctl -k --since -10m` sho
 
 Do not add `--no-sandbox`, and do not turn `kernel.apparmor_restrict_unprivileged_userns` off for the whole VM.
 
-On a server that runs outside Docker, an administrator can allow only a trusted copy of Chrome, owned by root:
+On a server that runs outside Docker, an administrator can allow only a trusted copy of Chrome, owned by root. With the bots' box on, as it is unless `DMZ_BOT_BOX=0`, Ubuntu may also need [a second profile, for bubblewrap](#with-the-bots-box-on-also-allow-a-copy-of-bubblewrap). The Chrome profile:
 
 1. Find the service user's downloaded executable:
 
@@ -332,3 +332,56 @@ On a server that runs outside Docker, an administrator can allow only a trusted 
 6. Run `sudo systemctl daemon-reload` and `sudo systemctl restart dmzbot`.
 
 After a Chrome update, copy the new version, then update both the profile and the unit.
+
+#### With the bots' box on, also allow a copy of bubblewrap
+
+The Chrome profile alone is not enough when the browser starts inside the box. Ubuntu's `bwrap-userns-restrict` profile covers `/usr/bin/bwrap` and puts everything bubblewrap runs under `unpriv_bwrap`, which denies every capability. That profile stays stacked on Chrome's, and a denial wins over a permission, so a `local/` override does not help either.
+
+You have this case when the browser still answers `This host blocks the sandbox the browser runs in` with the steps above in place, and `sudo journalctl -k --since -10m` shows a line like this one:
+
+```text
+apparmor="DENIED" operation="capable" profile="unpriv_bwrap" comm="chrome" capability=21 capname="sys_admin"
+```
+
+Keep the Chrome profile, and give the service its own copy of bubblewrap with its own profile:
+
+1. Copy bubblewrap to a place the service user cannot change:
+
+   ```sh
+   sudo install -d -o root -g root -m 755 /opt/dmzbot-box/bin
+   sudo install -o root -g root -m 755 /usr/bin/bwrap /opt/dmzbot-box/bin/bwrap
+   ```
+
+2. Save this as `/etc/apparmor.d/dmzbot-bwrap`, owned by root:
+
+   ```text
+   abi <abi/4.0>,
+   include <tunables/global>
+
+   profile dmzbot-bwrap /opt/dmzbot-box/bin/bwrap flags=(unconfined) {
+     userns,
+   }
+   ```
+
+3. Load the profile:
+
+   ```sh
+   sudo apparmor_parser -r /etc/apparmor.d/dmzbot-bwrap
+   ```
+
+4. Put `/opt/dmzbot-box/bin` first on the service's `PATH`, because the server finds `bwrap` there. If the unit already has an `Environment=PATH=` line, add the folder to the front of that line and keep the others. If it has none, add this under `[Service]`:
+
+   ```ini
+   Environment=PATH=/opt/dmzbot-box/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+   ```
+
+5. Run `sudo systemctl daemon-reload` and `sudo systemctl restart dmzbot`. Open a page in a bot's browser: it must start, with no new `DENIED` line in the kernel log.
+
+What this costs in security:
+
+- The processes in the box no longer get the capability denial of Ubuntu's profile. What isolates them is still bubblewrap, the seccomp filter and the credential broker, the same as on a distribution that has no such profile.
+- The profile goes with the path, not with the service. The `PATH` line makes only DmzBot pick up the copy, but any user of the machine who runs `/opt/dmzbot-box/bin/bwrap` gets the same permission.
+
+The copy does not follow the system's package. Each time the `bubblewrap` package is updated, run the second `install` command of step 1 again, or the server keeps running the old program, without its fixes.
+
+This was measured once, on 2026-12-26, on Ubuntu 26.04 with `kernel.apparmor_restrict_unprivileged_userns=1` and the server outside Docker, as a systemd service. Other Ubuntu versions, 24.04 included, were not measured. A server in Docker uses the installer's profiles and not these steps.
