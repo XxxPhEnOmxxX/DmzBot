@@ -172,7 +172,6 @@ const ALLOWED: Record<string, number> = {
   "src/lib/department-filter.ts": 3,
   "src/lib/dmzbot-landing.ts": 2,
   "src/lib/folder-read.ts": 13,
-  "src/lib/group-name.ts": 8,
   "src/lib/group-routing.ts": 5,
   "src/lib/map-computers.ts": 2,
   "src/lib/mentions.ts": 9,
