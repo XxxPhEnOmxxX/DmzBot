@@ -97,7 +97,7 @@ describe("surface pin provenance against the real server", () => {
     // Chief first makes the seeded bot its team's Chief, which answers a teammate's failed run with a Problems to look at
     // turn of its own on the same slow Claude: its dump would stand in for the turn under test. Stepped down, each dump
     // is the test's own. Only the first boot finds it a Chief.
-    const seeded = (await apiOk("GET", "/api/bots?messages=0")).bots.find((bot: any) => bot.chiefOfStaff);
+    const seeded = (await apiOk("GET", "/api/bots?messages=0")).bots.find((bot: any) => bot.defaultBot);
     if (seeded) await apiOk("PATCH", `/api/bots/${seeded.id}`, { chiefOfStaff: false });
   }
   async function stop() {

@@ -58,8 +58,8 @@ async function withLimitedHandoff(setup: { continueAfterLimit: boolean; chief: u
   const control = async (...args: string[]) => await verbs(fixture, args) as any;
   try {
     // The starter Chief would answer a failed run with a turn of its own; stepped down, only the turns under test run.
-    const { bots } = await api("GET", "/api/bots") as { bots: Array<{ id: string; chiefOfStaff?: boolean }> };
-    const starter = bots.find((bot) => bot.chiefOfStaff)!;
+    const { bots } = await api("GET", "/api/bots") as { bots: Array<{ id: string; defaultBot?: object }> };
+    const starter = bots.find((bot) => bot.defaultBot)!;
     await api("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false });
     const { bot: chief } = await control("new-bot", "--name", "Limit Chief", "--section", "Leadership");
     const { bot: specialist } = await control("new-bot", "--name", "Limit specialist", "--section", "Engineering");

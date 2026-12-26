@@ -75,3 +75,21 @@ describe("a problem in a group with no Chief of Staff", () => {
     expect(f.notified).toHaveLength(1);
   });
 });
+
+describe("the place's own DmzBot, with no Chief of Staff", () => {
+  const dmz = { id: "dmz", name: "DmzBot", defaultBot: {}, threadId: "dmz-main", tasks: [] };
+
+  it("hears a bot in no group, and never passes over a group's coordinator", () => {
+    configureUnitAccess({
+      read: () => ({ units: new Map([["sales", unit(null)]]), people: new Map(), coordinators: new Map([["sales", "sales-lead"]]) }),
+      active: () => new Set(),
+    });
+    try {
+      const loose = fixture([dmz, { id: "loose", name: "loose", threadId: "loose-main", tasks: [{ threadId: "loose-main", title: "loose" }] }]);
+      loose.fail("loose");
+      const grouped = fixture([dmz]);
+      grouped.fail("clerk");
+      expect([loose, grouped].map((f) => f.startTurn.mock.calls.map((call) => call[0]))).toEqual([["dmz"], ["sales-lead"]]);
+    } finally { configureUnitAccess(null); }
+  });
+});
