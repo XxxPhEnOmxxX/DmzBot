@@ -1486,6 +1486,13 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         return result;
       },
       cancelAuthentication: () => (planAuth ?? authentication).cancel(),
+      ...(planAuth ? {
+        completeAuthentication: async (flowId: string, address: string) => {
+          await planAuth.complete(flowId, address);
+          planWarning = undefined;
+          if (!models.options.length) await refreshModels();
+        },
+      } : {}),
       signOut: async () => {
         if (!planAuth) {
           const mark = loginMark();

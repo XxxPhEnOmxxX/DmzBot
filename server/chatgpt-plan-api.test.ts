@@ -2,7 +2,7 @@
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -99,17 +99,27 @@ describe("ChatGPT plan accounts over isolated HTTP", () => {
     expect(readFileSync(join(home, "config.json"), "utf8")).toBe(saved);
   });
 
-  // Server mode: every request arrives through the reverse proxy, so a browser sign-in can never start (finding A4,
-  // 2026-12-14-26).
-  it("refuses this browser sign-in to the owner of a server, however the request arrives", async () => {
-    const refused = await api("POST", "/api/instances/chatgpt/auth/start", {});
-    expect(refused.status).toBe(403);
-    expect(refused.body.error).toMatch(/^Continue with ChatGPT on the computer running \S+: this sign-in finishes in a browser there\./);
-    expect(refused.body).not.toHaveProperty("auth");
-    const direct = await fetch(`${base}/api/instances/chatgpt/auth/start`, {
-      method: "POST", headers: { "content-type": "application/json", cookie: owner!.auth.cookie, origin: base }, body: "{}",
-    });
-    expect(direct.status).toBe(403);
+  // Q923: in server mode the browser is on another machine, so the person pastes the address it ended on. Nothing here
+  // reaches OpenAI: an address that is not the attempt's is refused first, and a refused consent ends before any exchange.
+  it("starts this sign-in from another machine and takes the pasted address, keeping the code out of every file", async () => {
+    const started = await api("POST", "/api/instances/chatgpt/auth/start", {});
+    expect(started.status, JSON.stringify(started.body)).toBe(200);
+    expect(started.body.auth).toMatchObject({ phase: "waiting", kind: "pasted-code" });
+    const authorize = new URL(started.body.auth.authorizationUrl);
+    const back = new URL(authorize.searchParams.get("redirect_uri")!);
+    const complete = (callbackUrl: string) => api("POST", "/api/instances/chatgpt/auth/complete", { flowId: started.body.auth.flowId, callbackUrl });
+    back.search = new URLSearchParams({ state: "another-attempt", code: "pasted-secret-code" }).toString();
+    const wrong = await complete(back.href);
+    expect(wrong.status, JSON.stringify(wrong.body)).toBe(400);
+    expect(wrong.body).toMatchObject({ reason: "wrong_code" });
+    back.search = new URLSearchParams({ state: authorize.searchParams.get("state")!, error: "access_denied", error_description: "pasted-secret-code" }).toString();
+    const denied = await complete(back.href);
+    expect(denied.status).toBe(400);
+    expect(denied.body).toMatchObject({ reason: "refused" });
+    expect(JSON.stringify([wrong.body, denied.body])).not.toContain("pasted-secret-code");
+    const written = readdirSync(home, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+      .filter((entry) => readFileSync(join(entry.parentPath, entry.name)).includes("pasted-secret-code")).map((entry) => entry.name);
+    expect([...written, ...(readFileSync(logPath).includes("pasted-secret-code") ? [logPath] : [])]).toEqual([]);
   });
 
   it("adds accounts with trimmed names and distinct ids, and saves nothing but the plan's own settings", async () => {

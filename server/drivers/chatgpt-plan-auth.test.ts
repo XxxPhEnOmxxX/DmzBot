@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { ChatGptPlanAuthController } from "./chatgpt-plan-auth.ts";
 
@@ -313,5 +313,77 @@ describe("official ChatGPT plan OAuth", () => {
     const [a, b] = await Promise.all([controller.start(), controller.start()]);
     expect(a.flowId).toBe(b.flowId);
     expect(() => new ChatGptPlanAuthController({ directory, testServerUrl: "https://untrusted.invalid" })).toThrow("loopback");
+  });
+
+  // Q923: on a remote server the person's browser lands on an address that does not open, and they paste it back.
+  describe("a pasted return address", () => {
+    const address = (over: Record<string, string> = {}, edit?: (url: URL) => void) => {
+      const url = new URL(authorization.searchParams.get("redirect_uri")!);
+      url.search = new URLSearchParams({ state: authorization.searchParams.get("state")!, code: "pasted-secret-code", client_id: "oaiapp_fixture_account_1", ...over }).toString();
+      edit?.(url);
+      return url.href;
+    };
+    const exchanges = () => calls.filter((call) => call.path.endsWith("/token"));
+    const refusal = async (work: Promise<void>) => work.then(() => null, (error: Error & { reason?: string; status?: number }) => error);
+
+    it("finishes the sign-in, once", async () => {
+      const controller = create();
+      const flow = await begin(controller);
+      const pasted = address();
+      await controller.complete(flow.flowId!, `  ${pasted}  `);
+      expect((await controller.get(flow.flowId!)).phase).toBe("succeeded");
+      expect(stored().tokens.access).toBe("fixture-access-private");
+      expect(await refusal(controller.complete(flow.flowId!, pasted))).toMatchObject({ status: 409 });
+      expect(exchanges()).toHaveLength(1);
+    });
+
+    it("refuses an address that is not this attempt's and keeps the attempt open", async () => {
+      const controller = create();
+      await begin(controller);
+      const earlier = address();
+      await controller.cancel();
+      const flow = await begin(controller);
+      for (const wrong of [
+        "not an address", earlier, address({ state: "x".repeat(43) }), address({}, (url) => { url.hostname = "localhost"; }),
+        address({}, (url) => { url.port = url.port === "1" ? "2" : "1"; }), address({}, (url) => { url.pathname = "/other"; }),
+        address({}, (url) => { url.protocol = "https:"; }), address({}, (url) => { url.searchParams.append("code", "second"); }),
+        address({ padding: "p".repeat(9000) }),
+      ]) {
+        const error = await refusal(controller.complete(flow.flowId!, wrong));
+        expect(error, wrong.slice(0, 120)).toMatchObject({ status: 400, reason: "wrong_code" });
+        expect(error!.message).not.toContain("pasted-secret-code");
+      }
+      expect((await controller.get(flow.flowId!)).phase).toBe("waiting");
+      expect(exchanges()).toHaveLength(0);
+      await controller.complete(flow.flowId!, address());
+      expect((await controller.get(flow.flowId!)).phase).toBe("succeeded");
+    });
+
+    it.each([
+      ["a refused consent", { error: "access_denied" }, "success"],
+      ["a code the provider refuses", {}, "used-code"],
+    ])("ends the attempt on %s, never repeating what was pasted", async (_name, over, fixture) => {
+      mode = fixture;
+      const controller = create();
+      const flow = await begin(controller);
+      const error = await refusal(controller.complete(flow.flowId!, address(over)));
+      expect(error).toMatchObject({ status: 400, reason: "refused" });
+      const status = await controller.get(flow.flowId!);
+      expect(status.phase).toBe("failed");
+      expect(`${error!.message} ${JSON.stringify(status)}`).not.toContain("pasted-secret-code");
+    });
+
+    it("refuses after the attempt ran out", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const controller = create();
+        const flow = await begin(controller);
+        const pasted = address();
+        await vi.advanceTimersByTimeAsync(15 * 60_000);
+        vi.useRealTimers();
+        expect(await refusal(controller.complete(flow.flowId!, pasted))).toMatchObject({ status: 409, reason: "expired" });
+        expect(exchanges()).toHaveLength(0);
+      } finally { vi.useRealTimers(); }
+    });
   });
 });

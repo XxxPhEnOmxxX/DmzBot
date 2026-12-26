@@ -126,6 +126,7 @@ Comando de teste de cada fatia: `pnpm exec vitest run <arquivos tocados e os que
 ### F9 — Plano ChatGPT (pede E1 antes)
 
 - **Experimento E1 (conta real, pede o sim do usuário na hora):** código de aparelho, ou retorno na URL pública; se nenhum, login na máquina do administrador com envio do registro.
+- **Emenda de 2026-12-26 (Q923 = A):** a forma de entrar de outra máquina é o endereço de retorno colado (`completeAuthentication` do plano, `auth/start` remoto liberado só para ele, campo em `DeviceSignIn`); o envio do registro sai do plano.
 - **Arquivos:** `server/drivers/{codex,codex-plan-token,chatgpt-plan-auth}.ts`, rotas de login em `server/routes/` e `route-permissions.ts`.
 - **Testes vermelhos:** com o emissor falso, renovação no meio do processo vale na requisição seguinte; sem refresh token na caixa; erro definitivo apaga e mostra "Entre de novo".
 - **Aceite:** o login feito na forma que a E1 provar deixa o bot Codex responder na caixa, só com `dmz_t0_`; a renovação não reinicia o processo.
