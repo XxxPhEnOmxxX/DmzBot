@@ -9,7 +9,7 @@ import { createDelegatedLevel, type DelegatedLevelDeps, type Hop } from "./deleg
 function world(levels: Record<string, ApprovalMode>, nodes: Record<string, Hop>,
   saved: Record<string, ApprovalMode> = {}, held = new Set<string>(), units: Record<string, string> = {}) {
   const bots: Record<string, Partial<BotRecord>> = {
-    clive: { id: "clive", name: "Clive", chiefOfStaff: true }, ada: { id: "ada", name: "Ada" }, bea: { id: "bea", name: "Bea" }, ola: { id: "ola", name: "Ola" },
+    clive: { id: "clive", name: "Clive", defaultBot: {} }, ada: { id: "ada", name: "Ada" }, bea: { id: "bea", name: "Bea" }, ola: { id: "ola", name: "Ola" },
   };
   for (const [id, unitId] of Object.entries(units)) bots[id] = { id, name: id, ...bots[id], unitId };
   const patched: Array<{ botId: string; threadId: string; approvalMode?: ApprovalMode }> = [];

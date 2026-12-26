@@ -100,7 +100,7 @@ one of its conversations.
 | `events` | The server's live events as JSON lines (below). |
 | `team apply FILE --as EMAIL`, `team export --out FILE --as EMAIL` | Makes the workspace match a team file, or writes one (below). On a server, only inside the container. |
 | `engine set KIND`, `engine list` | Gives the workspace an engine key without a screen (below). |
-| `new-bot`, `new-channel`, `set-model`, `edit` | Make a bot or a room, change a bot's model, rewrite an earlier message. |
+| `new-bot`, `new-channel`, `set-model`, `edit` | Make a bot or a room, change a bot's model, rewrite an earlier message. `new-bot --team GROUP` puts the new bot in that group, which takes a sign-in that may move bots; a script token is refused before anything is made. |
 | `mcp` | The DmzBot MCP server on stdin and stdout ([docs/mcp-server.md](mcp-server.md)). |
 
 The message for `send` and `run` can be the next word, `--text TEXT`,
@@ -113,7 +113,7 @@ If an older server creates the conversation without recording the ID, the CLI
 stops before sending. Retry with the printed `--task ID` and the same `--send-id`.
 
 BOTS is one or more bot names or ids, `--team NAME`, or `--all`. `--team` takes a group's bots, those of the groups
-below included; when no group has the name, a department's. A group wins over a department of the same name. The commands
+below included. A script token does not see groups, so it names the bots or uses `--all`. The commands
 that delete or stop many things (`bots delete`, `threads clear`, `threads
 delete`, `stop --all`) first print exactly what they would touch, then ask. A
 script passes `--yes` instead (without it they exit 2), and `--dry-run` only
