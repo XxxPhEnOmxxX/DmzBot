@@ -99,10 +99,10 @@ describe("setup navigation", () => {
     expect(reducer(state, { type: "botAdded", bot })).toMatchObject({ activeView: "chat", selectedId: "created" });
   });
 
-  it("puts the new bot's chat in front of any open settings, except from a department's own dialog", () => {
+  it("puts the new bot's chat in front of any open settings, except from a dialog that keeps its place", () => {
     const start = { ...initialState, settingsOpen: true, appSettingsOpen: true, pluginsOpen: true, shortcutsOpen: true, computerOpen: true };
     expect(reducer(start, { type: "newBot" })).toMatchObject({ settingsOpen: false, appSettingsOpen: false, pluginsOpen: false, shortcutsOpen: false, computerOpen: true });
-    expect(reducer(start, { type: "newBot", section: "Sales", preserveSelection: true })).toBe(start);
+    expect(reducer(start, { type: "newBot", preserveSelection: true })).toBe(start);
   });
 
   it("opens the requested Plugins surface and remembers it on reopen", () => {

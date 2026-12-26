@@ -489,9 +489,8 @@ describe("harness HTTP API", () => {
   });
 
   it("scopes Chief room management to its own rooms and explicit room fields", async () => {
-    const section = `Chief rooms ${Date.now()}`;
-    const bots = await Promise.all(["Chief", "Peer", "Second", "Excluded", "Foreign"].map(async (name, index) => {
-      const created = await api("POST", "/api/bots", { name, section: index === 4 ? `${section} foreign` : section });
+    const bots = await Promise.all(["Chief", "Peer", "Second", "Excluded", "Foreign"].map(async (name) => {
+      const created = await api("POST", "/api/bots", { name });
       expect(created.status).toBe(201);
       return created.body.bot as { id: string; threadId: string };
     }));
@@ -507,7 +506,7 @@ describe("harness HTTP API", () => {
       expect(managed.status).toBe(201);
       const roomId = String(managed.body.id);
       roomIds.push(roomId);
-      expect(managed.body).toMatchObject({ name: "Managed room", section, memberIds: [chief.id, peer.id], memberCount: 2 });
+      expect(managed.body).toMatchObject({ name: "Managed room", memberIds: [chief.id, peer.id], memberCount: 2 });
       const manage = (body: Record<string, unknown>) => chiefRoomRequest(BASE, token, "manage-room", { roomId, ...body });
       expect((await manage({ action: "rename", name: "Renamed room" })).status).toBe(200);
       expect((await manage({ action: "add_members", memberIds: [second.id] })).body.memberIds).toEqual([chief.id, peer.id, second.id]);
@@ -515,7 +514,7 @@ describe("harness HTTP API", () => {
       expect((await manage({ action: "set_members", memberIds: [chief.id, peer.id] })).body.memberIds).toEqual([chief.id, peer.id]);
       expect((await manage({ action: "set_bulletin", bulletin: "Updated brief ✓" })).status).toBe(200);
       const readRoom = async () => (await api("GET", "/api/bots?messages=20")).body.groups.find((group: { id: string }) => group.id === roomId);
-      expect(await readRoom()).toMatchObject({ name: "Renamed room", bulletin: "Updated brief ✓", section, memberIds: [chief.id, peer.id], defaultResponder: { kind: "member", botId: chief.id }, messages: [] });
+      expect(await readRoom()).toMatchObject({ name: "Renamed room", bulletin: "Updated brief ✓", memberIds: [chief.id, peer.id], defaultResponder: { kind: "member", botId: chief.id }, messages: [] });
       const opened = await manage({ action: "new_thread", name: "Launch plan" });
       expect(opened.status).toBe(201);
       expect(opened.body).toMatchObject({ ok: true, title: "Launch plan" });
@@ -529,8 +528,6 @@ describe("harness HTTP API", () => {
       expect((await manage({ action: "new_thread", name: "Line one\nLine two" })).status).toBe(400);
       expect((await create({ name: "Forbidden room", memberIds: ["missing-bot"] })).status).toBe(403);
       expect((await manage({ action: "add_members", memberIds: ["missing-bot"] })).status).toBe(403);
-      expect((await create({ name: "Foreign section", memberIds: [peer.id], section: `${section} foreign` })).status).toBe(400);
-      expect((await manage({ action: "set_section", section: `${section} foreign` })).status).toBe(400);
       expect((await manage({ action: "set_section" })).status).toBe(400);
       expect((await manage({ action: "remove_members", memberIds: [chief.id] })).status).toBe(403);
       for (const body of [null, [], { name: "Bad roster", memberIds: [] }, { name: "Bad roster", memberIds: [42] }, { name: "Wide brief", memberIds: [peer.id], bulletin: "x".repeat(12_001) }]) {
@@ -539,8 +536,8 @@ describe("harness HTTP API", () => {
       for (const body of [{ action: "set_members", memberIds: [] }, { action: "set_bulletin" }, { action: "set_bulletin", bulletin: "x".repeat(12_001) }, { action: "rename", name: "changed", cwd: "/tmp" }]) {
         expect((await manage(body)).status).toBe(400);
       }
-      for (const [memberIds, roomSection] of [[[foreign.id], `${section} foreign`], [[peer.id], section]] as const) {
-        const otherRoom = (await api("POST", "/api/groups", { name: "Unmanaged room", memberIds, section: roomSection })).body.group;
+      for (const memberIds of [[foreign.id], [peer.id]]) {
+        const otherRoom = (await api("POST", "/api/groups", { name: "Unmanaged room", memberIds })).body.group;
         roomIds.push(otherRoom.id);
         expect((await manage({ roomId: otherRoom.id, action: "rename", name: "Forbidden" })).status).toBe(403);
         expect((await manage({ roomId: otherRoom.id, action: "new_thread" })).status).toBe(403);
@@ -557,7 +554,6 @@ describe("harness HTTP API", () => {
       expect((await create({ name: "Fifth room", memberIds: [peer.id] })).status).toBe(429);
       for (let count = 2; count <= 4; count += 1) expect((await manage({ action: "new_thread" })).status).toBe(201);
       expect((await manage({ action: "new_thread", name: "Fifth thread" })).status).toBe(429);
-      expect((await api("GET", "/api/bots?messages=0")).body.bots.find((bot: { id: string }) => bot.id === foreign.id).section).toBe(`${section} foreign`);
       expect((await api("PATCH", `/api/bots/${chief.id}`, { modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).status).toBe(200);
       const busyToken = await mintTestCapability(BASE, chief.id, chief.threadId);
       expect((await api("POST", `/api/groups/${roomId}/messages`, { text: "Hold this room turn" })).status).toBe(202);

@@ -354,7 +354,6 @@ describe("harness HTTP API", () => {
       name: "  Pathfinder  ",
       title: "Researcher",
       description: "Maps the problem before acting.",
-      section: "  Work  ",
       modelSelection: { instanceId: "  ghost  ", model: "  ghost-1  ", effort: "high" },
     });
     expect(created.status).toBe(201);
@@ -364,7 +363,6 @@ describe("harness HTTP API", () => {
         name: "Pathfinder",
         title: "Researcher",
         description: "Maps the problem before acting.",
-        section: "Work",
         modelSelection: { instanceId: "ghost", model: "ghost-1", effort: "high" },
       });
       expect(bot.messages[0].text).toContain("Pathfinder");

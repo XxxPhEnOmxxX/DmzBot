@@ -17,7 +17,6 @@ import { holdsTeamTools, manages, managesSetup, OUTSIDE_BRANCH } from "./unit-ch
 import { dataCleanupOn } from "./data/cleanup.ts";
 import type { TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupGroup, TeamSetupResult, TeamSetupUndo } from "../shared/team-setup.ts";
 
-const section = (value?: string) => value?.trim() || "";
 const FIELD_LABELS: Record<string, string> = { name: "Name", title: "Title", description: "Description", cwd: "Working folder" };
 const modelSelectionText = (selection: ModelSelection) =>
   `${selection.instanceId}/${selection.model}${selection.variant ? ` (variant ${selection.variant})` : " (no variant)"}${selection.effort ? ` (effort ${selection.effort})` : ""}`;
@@ -76,7 +75,7 @@ export class TeamSetupError extends Error {
 export function teamSetupRevision(bot: BotRecord, fields?: TeamSetupFields): string {
   if (fields === undefined) {
     return createHash("sha256").update(JSON.stringify({
-      ...profileSnapshot(bot), section: section(bot.section), modelSelection: bot.modelSelection,
+      ...profileSnapshot(bot), modelSelection: bot.modelSelection,
       hidden: Boolean(bot.hidden),
       approvalMode: bot.approvalMode, autoApprove: bot.autoApprove, approvalGrant: bot.approvalGrant,
       receipt: bot.lastTeamSetupReceipt?.requestId,
@@ -88,7 +87,6 @@ export function teamSetupRevision(bot: BotRecord, fields?: TeamSetupFields): str
   if (fields.title !== undefined) scope.title = snapshot.title;
   if (fields.description !== undefined) scope.description = snapshot.description;
   if (fields.soul !== undefined) scope.soul = snapshot.soul;
-  if (fields.section !== undefined) scope.section = section(bot.section);
   if (fields.modelSelection !== undefined) scope.modelSelection = bot.modelSelection;
   if (fields.mcpServers !== undefined) scope.mcpServers = bot.mcpServers ?? null;
   return createHash("sha256").update(JSON.stringify(scope)).digest("hex");

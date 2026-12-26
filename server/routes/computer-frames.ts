@@ -26,7 +26,7 @@ export interface ComputerFramesRouteDeps {
   teamComputerInUse(computer: TeamComputerRecord): boolean;
 }
 
-type MapBot = Pick<BotRecord, "id" | "name" | "section" | "unitId" | "computer" | "cloudBackend" | "hidden">;
+type MapBot = Pick<BotRecord, "id" | "name" | "unitId" | "computer" | "cloudBackend" | "hidden">;
 
 /** Auto bots of a department or group use its computer; a bot set to its own cloud computer, or one that already has one, gets its own. */
 export function mapComputers(input: {

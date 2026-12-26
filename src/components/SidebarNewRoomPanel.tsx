@@ -29,17 +29,14 @@ export function NewRoomPanel({ onClose }: { onClose: () => void }) {
     const members = [...picked].flatMap((id) => bots.filter((bot) => bot.id === id));
     if (!members.length) return;
     const memberIds = members.map((bot) => bot.id);
-    const sections = new Set(members.map((bot) => bot.section?.trim() ?? ""));
-    const section = sections.size === 1 ? [...sections][0] || undefined : undefined;
     const current = store.state();
     store.dispatch({
       type: "createGroup",
       memberIds,
       name: newRoomName(members.map((bot) => bot.name), current.groups.map((group) => group.name)),
-      section,
       setup: { bulletin: "", defaultResponder: newRoomResponder(memberIds, jevRoomRoutingOn(current.config)) },
     });
-    track("room_created", { members: memberIds.length, context: Boolean(section) });
+    track("room_created", { members: memberIds.length });
     onClose();
   };
   return (

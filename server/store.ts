@@ -181,7 +181,6 @@ const ASKED_AT_FILLED = join(DATA_DIR, "asked-at-filled");
 
 const messagesFile = (threadId: string) => join(DATA_DIR, `messages-${threadId}.json`);
 
-export const sectionKey = (section?: string | null): string => section?.trim() || "";
 
 export function mentionedBots<T extends { id?: string; name: string; hidden?: boolean }>(text: string, peers: T[], picked: readonly string[] = []): T[] {
   return resolveMentions(text, peers, picked).bots;
@@ -214,7 +213,7 @@ export function normalizeGroupDefaultResponder(
   return { kind: "member", botId: memberIds[0] };
 }
 
-export function roomResponders<T extends { id: string; name: string; section?: string; unitId?: string; hidden?: boolean }>(
+export function roomResponders<T extends { id: string; name: string; unitId?: string; hidden?: boolean }>(
   text: string,
   members: T[],
   defaultResponder: GroupDefaultResponder,
@@ -649,7 +648,6 @@ export class Store {
     name: string,
     memberIds: string[],
     dm = false,
-    section?: string,
     setup?: {
       bulletin?: string;
       defaultResponder?: GroupDefaultResponder;
@@ -671,7 +669,7 @@ export class Store {
       createdAt,
       dm: dm || undefined,
       busyBotId: null,
-      section, ...(setup?.defaultKind ? { defaultKind: setup.defaultKind } : {}), ...(setup?.unitId ? { unitId: setup.unitId } : {}),
+      ...(setup?.defaultKind ? { defaultKind: setup.defaultKind } : {}), ...(setup?.unitId ? { unitId: setup.unitId } : {}),
     };
     if (!dm) {
       group.tasks = [{ threadId, title: UNTITLED_TASK, createdAt, updatedAt: createdAt }];
@@ -690,11 +688,9 @@ export class Store {
     );
   }
 
-  patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "defaultResponder" | "bulletin" | "description" | "unread" | "lastReadMessageId" | "busyBotId" | "cwd" | "pinnedMessageId" | "section" | "defaultKind" | "setupCompletedAt" | "setupSkippedAt" | "audienceFloor" | "createdBy" | "installedPackage" | "turnTimeoutMinutes" | "turnsPerMember" | "holds" | "heldMessages" | "responderChosen">>): GroupRecord | null {
+  patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "memberIds" | "defaultResponder" | "bulletin" | "description" | "unread" | "lastReadMessageId" | "busyBotId" | "cwd" | "pinnedMessageId" | "defaultKind" | "setupCompletedAt" | "setupSkippedAt" | "audienceFloor" | "createdBy" | "installedPackage" | "turnTimeoutMinutes" | "turnsPerMember" | "holds" | "heldMessages" | "responderChosen">>): GroupRecord | null {
     const group = this.group(id);
     if (!group) return null;
-    if (Object.prototype.hasOwnProperty.call(patch, "section")) {
-    }
     const { busyBotId, ...stored } = patch;
     if (Object.prototype.hasOwnProperty.call(patch, "busyBotId")) {
       if (busyBotId && busyBotId !== group.busyBotId) group.turnStartedAt = Date.now();
@@ -1115,7 +1111,7 @@ export class Store {
     profile: Partial<
       Pick<
         BotRecord,
-        "name" | "title" | "description" | "soul" | "color" | "avatarId" | "mascotExpression" | "mascotBody" | "mascotFaceColor" | "mascotBodyColor" | "mascotMaterial" | "modelSelection" | "section" | "cwd" | "visibility" | "toolScope" | "createdBy" | "reportsTo"
+        "name" | "title" | "description" | "soul" | "color" | "avatarId" | "mascotExpression" | "mascotBody" | "mascotFaceColor" | "mascotBodyColor" | "mascotMaterial" | "modelSelection" | "cwd" | "visibility" | "toolScope" | "createdBy" | "reportsTo"
       >
     > = {},
     opts: {
@@ -1126,7 +1122,6 @@ export class Store {
     const toolScope = parseToolScope(profile.toolScope);
     if (!toolScope.ok) throw new Error(toolScope.error);
     const name = profile.name?.trim() || pickBotName(this.bots.map((b) => b.name));
-    const section = sectionKey(profile.section);
     const bot: BotRecord = {
       id: opts.id ?? newId(),
       threadId: opts.threadId ?? newId(),
@@ -1147,7 +1142,6 @@ export class Store {
       resumeCursors: {},
       createdAt: Date.now(),
     };
-    if (section) bot.section = section;
     if (profile.createdBy?.trim()) bot.createdBy = ownerEmail(profile.createdBy);
     if (profile.reportsTo?.trim()) bot.reportsTo = ownerEmail(profile.reportsTo);
     if (profile.cwd) bot.cwd = profile.cwd;
@@ -1191,7 +1185,7 @@ export class Store {
         const modelSelection = this.newBotSelection(operation.fields.modelSelection);
         next = { id: operation.botId, threadId: operation.threadId, name: operation.fields.name,
           title: "", description: "", soul: "", notifications: true, color: rotationColor(nextBots.length), avatarId: pickAvatarId(nextBots), unread: false,
-          resumeCursors: {}, createdAt, section: chief.section, ...operation.fields, modelSelection,
+          resumeCursors: {}, createdAt, ...operation.fields, modelSelection,
           ...(newBotApproval ? { approvalMode: newBotApproval } : {}), autoApprove: newBotApproval === "auto", ...(request.group ? { unitId: request.group.unitId, ...(request.group.capabilityProfile ? { capabilityProfile: request.group.capabilityProfile } : {}) } : {}),
           ...sharedAsMaker(chief),
           // A Chief's new specialist reports to the Chief's own person.
@@ -1210,12 +1204,11 @@ export class Store {
         nextBots[at] = next;
       }
       if (!Array.isArray(next.mcpServers)) delete next.mcpServers; // Undo's "every enabled server"
-      next.section = sectionKey(next.section) || undefined;
       if (operation.fields.soul !== undefined) { next.soulHash = soulHash(operation.fields.soul); next.soulDrift = false; }
       changed.push(next);
     }
     const result: TeamSetupResult = { state: "applied", newTeams: request.newTeams, bots: changed.map((bot, index) => ({
-      id: bot.id, name: bot.name, section: bot.section, modelSelection: structuredClone(bot.modelSelection),
+      id: bot.id, name: bot.name, modelSelection: structuredClone(bot.modelSelection),
       action: request.operations[index].action === "create" ? "created" : "updated",
     })) };
     const chiefAt = nextBots.findIndex((bot) => bot.id === chief.id);

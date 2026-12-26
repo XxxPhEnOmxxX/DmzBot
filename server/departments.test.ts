@@ -48,7 +48,6 @@ function makeFakeStore(initialBots: BotRecord[], initialSections: string[]) {
       name: string,
       memberIds: string[],
       dm?: boolean,
-      section?: string,
       setup?: { bulletin?: string; defaultResponder?: GroupRecord["defaultResponder"]; completed?: boolean; defaultKind?: GroupRecord["defaultKind"]; crossDepartment?: boolean },
     ) => {
       const id = `grp-${seq++}`;
@@ -62,7 +61,6 @@ function makeFakeStore(initialBots: BotRecord[], initialSections: string[]) {
         unread: false,
         createdAt: Date.now(),
         ...(dm ? { dm: true } : {}),
-        ...(section ? { section } : {}),
         ...(setup?.defaultKind ? { defaultKind: setup.defaultKind } : {}),
       };
       groups.push(record);
@@ -80,8 +78,8 @@ function makeFakeStore(initialBots: BotRecord[], initialSections: string[]) {
 
 describe("the group directory", () => {
   it("says nothing of departments, however many the reachable bots are filed in", () => {
-    const self = fakeBot({ id: "e1", name: "CodeBot", section: "Engineering" });
-    const others = [fakeBot({ id: "d1", name: "FigmaBot", section: "Design" }), fakeBot({ id: "s1", name: "CrmBot", section: "Sales" })];
+    const self = fakeBot({ id: "e1", name: "CodeBot" });
+    const others = [fakeBot({ id: "d1", name: "FigmaBot" }), fakeBot({ id: "s1", name: "CrmBot" })];
     expect(groupDirectoryPrompt(self, [self, ...others])).toBe("");
   });
 
@@ -121,7 +119,7 @@ describe("the group directory", () => {
     it("says nothing for a group with nobody, and leaves a bot with no group exactly as it was", () => {
       at([]);
       expect(groupDirectoryPrompt(inGroup, [])).toBe("");
-      const loose = fakeBot({ id: "me", name: "me", section: "Engineering" }), peer = fakeBot({ id: "d", name: "d", section: "Design" });
+      const loose = fakeBot({ id: "me", name: "me" }), peer = fakeBot({ id: "d", name: "d" });
       const read = () => groupDirectoryPrompt(loose, [loose, peer]);
       configureUnitAccess(null);
       const without = read();
@@ -175,33 +173,33 @@ describe("the group directory", () => {
 
 describe("default groups", () => {
   it("leaves a department's room made earlier as an ordinary room: nobody is seated or unseated as the department changes", () => {
-    const { store, bots } = makeFakeStore([fakeBot({ id: "eng-dev", name: "Eng Dev", section: "Engineering" })], ["Engineering"]);
+    const { store, bots } = makeFakeStore([fakeBot({ id: "eng-dev", name: "Eng Dev" })], ["Engineering"]);
     const deps: DefaultGroupsDeps = { store, roomAudienceConflict: () => null };
-    const room = store.createGroup("Engineering", ["eng-dev"], false, "Engineering", { defaultKind: "department" as GroupRecord["defaultKind"] });
-    bots.push(fakeBot({ id: "eng-qa", name: "QA Bot", section: "Engineering" }));
+    const room = store.createGroup("Engineering", ["eng-dev"], false, { defaultKind: "department" as GroupRecord["defaultKind"] });
+    bots.push(fakeBot({ id: "eng-qa", name: "QA Bot" }));
     syncExistingDefaultGroups(deps);
     expect(store.group(room.id)?.memberIds).toEqual(["eng-dev"]);
   });
 
   it("makes Everyone of the team's bots, never a personal one, and seats the ones made later", () => {
-    const engDev = fakeBot({ id: "eng-dev", name: "Eng Dev", section: "Engineering" });
+    const engDev = fakeBot({ id: "eng-dev", name: "Eng Dev" });
     const personal = fakeBot({ id: "my-bot", name: "Personal", defaultBot: { person: "maya@acme.com", at: Date.now() } as BotRecord["defaultBot"] });
     const { store, bots } = makeFakeStore([engDev, personal], ["Engineering"]);
     const deps: DefaultGroupsDeps = { store, roomAudienceConflict: () => null };
     const hub = ensureTeamDefaultGroup(deps);
     if (!("group" in hub)) throw new Error("expected group");
     expect(hub.group).toMatchObject({ defaultKind: "team", name: "Everyone", memberIds: ["eng-dev"] });
-    bots.push(fakeBot({ id: "des-bot", name: "Design Bot", section: "Design" }));
+    bots.push(fakeBot({ id: "des-bot", name: "Design Bot" }));
     syncExistingDefaultGroups(deps);
     expect(store.group(hub.group.id)?.memberIds).toEqual(["eng-dev", "des-bot"]);
   });
 
   it("seats in Everyone only bots everyone can see, whatever a department's bots are shared with", () => {
-    const atlas = fakeBot({ id: "atlas", name: "Atlas", section: "Engineering", visibility: "everyone" });
-    const forge = fakeBot({ id: "forge", name: "Forge", section: "Engineering", visibility: { people: ["theo@acme.com"] } });
-    const echo = fakeBot({ id: "echo", name: "Echo", section: "Marketing", visibility: "admins" });
-    const quill = fakeBot({ id: "quill", name: "Quill", section: "Marketing", visibility: "admins" });
-    const helper = fakeBot({ id: "helper", name: "Helper", section: "Support" });
+    const atlas = fakeBot({ id: "atlas", name: "Atlas", visibility: "everyone" });
+    const forge = fakeBot({ id: "forge", name: "Forge", visibility: { people: ["theo@acme.com"] } });
+    const echo = fakeBot({ id: "echo", name: "Echo", visibility: "admins" });
+    const quill = fakeBot({ id: "quill", name: "Quill", visibility: "admins" });
+    const helper = fakeBot({ id: "helper", name: "Helper" });
     const { store } = makeFakeStore([atlas, forge, echo, quill, helper], ["Engineering", "Marketing", "Support"]);
     const hub = ensureTeamDefaultGroup({ store, roomAudienceConflict: () => "never asked" });
     if (!("group" in hub)) throw new Error(hub.error);
@@ -213,7 +211,7 @@ describe("default groups", () => {
   });
 
   it("is a room for people alone when no bot is everyone's, and everyone still sees it", () => {
-    const echo = fakeBot({ id: "echo", name: "Echo", section: "Marketing", visibility: { people: ["mira@acme.com"] } });
+    const echo = fakeBot({ id: "echo", name: "Echo", visibility: { people: ["mira@acme.com"] } });
     const { store } = makeFakeStore([echo], ["Marketing"]);
     const hub = ensureTeamDefaultGroup({ store, roomAudienceConflict: () => null });
     if (!("group" in hub)) throw new Error(hub.error);
@@ -226,10 +224,10 @@ describe("default groups", () => {
   });
 
   it("never widens an Everyone an older server narrowed: it keeps its audience and threads under another name, and a new Everyone opens", () => {
-    const echo = fakeBot({ id: "echo", name: "Echo", section: "Marketing", visibility: { people: ["mira@acme.com"] } });
-    const atlas = fakeBot({ id: "atlas", name: "Atlas", section: "Engineering" });
+    const echo = fakeBot({ id: "echo", name: "Echo", visibility: { people: ["mira@acme.com"] } });
+    const atlas = fakeBot({ id: "atlas", name: "Atlas" });
     const { store } = makeFakeStore([echo, atlas], ["Marketing", "Engineering"]);
-    const narrowed = store.createGroup("Everyone", ["echo"], false, undefined, { defaultKind: "team", defaultResponder: { kind: "member", botId: "echo" } });
+    const narrowed = store.createGroup("Everyone", ["echo"], false, { defaultKind: "team", defaultResponder: { kind: "member", botId: "echo" } });
     const tasks = [{ threadId: narrowed.threadId, title: "Pricing launch", createdAt: 1, updatedAt: 1 }];
     store.patchGroup(narrowed.id, { audienceFloor: { people: ["mira@acme.com"] }, tasks } as never);
     syncExistingDefaultGroups({ store, roomAudienceConflict: () => null });

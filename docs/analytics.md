@@ -218,7 +218,7 @@ use their own Boat key, and how many bots run on cloud computers, without sendin
 | `message_sent` | You send a message | To a bot: `driver`: engine; `queued`: true/false. To a room: `room`: true; `mode`: `chat`, `goal`; `queued`: true/false |
 | `call_started` | You start a call with a bot | `driver`: engine; `mode`: `turns`, `live` |
 | `group_call_started` | You start a call with a room | `memberCount`: count |
-| `room_created` | You create a room | `members`: count; `context`: true/false (it was put in a team) |
+| `room_created` | You create a room | `members`: count |
 | `room_members_changed` | You change who is in a room | `members`, `added`, `removed`: counts |
 | `team_imported` | You import a team | `members`: count; `source`: `library`, `file`, `github`, `organization`, `scout`; `mode`: `add`, `project`; `format`: `team`, `package`, `backup` |
 | `bot_created` | You create a bot with New bot, or from a ready-made bot in Templates | `source`: `blank` (New bot), `template` (a starting role), `preset`; `template`: starting role, only when `source` is `template` |

@@ -16,7 +16,7 @@ describe("chiefTidies", () => {
   });
 
   it("needs authority over both the opener and the thread's own bot, which reach alone never gives", () => {
-    expect(chiefTidies(chief, task, { ...opener, section: "Private" }, { ...recipient, section: "Private" })).toBe(true);
+    expect(chiefTidies(chief, task, { ...opener }, { ...recipient })).toBe(true);
     expect(chiefTidies(chief, task, { ...opener, hidden: true }, recipient)).toBe(false);
     expect(chiefTidies(chief, task, undefined, recipient)).toBe(false);
     expect(chiefTidies(chief, task, { ...opener, visibility: { people: ["person@example.test"] } }, recipient)).toBe(false);

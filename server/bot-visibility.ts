@@ -201,7 +201,6 @@ export interface VisibilityBot extends AccessBot {
   id: string;
   unitId?: string;
   threadId: string;
-  section?: string;
   avatarUrl?: string | null;
   tasks?: ReadonlyArray<{ threadId: string }>;
 }
@@ -210,7 +209,6 @@ export interface VisibilityGroup {
   id: string;
   threadId: string;
   memberIds: readonly string[];
-  section?: string;
   defaultKind?: string;
   tasks?: ReadonlyArray<{ threadId: string }>;
   /** The narrowest audience the room has had: a bot leaving never widens it, only an admin's explicit reset. */

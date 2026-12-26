@@ -12,7 +12,7 @@ export interface AppGrants {
   mcpServers?: string[];
 }
 
-type Placed = Pick<OwnedBot, "createdBy" | "reportsTo" | "defaultBot"> & { visibility?: BotVisibility; section?: string; hidden?: boolean };
+type Placed = Pick<OwnedBot, "createdBy" | "reportsTo" | "defaultBot"> & { visibility?: BotVisibility; hidden?: boolean };
 
 const GRANTS = ["composio", "connectorTools", "connectorScopes", "mcpServers"] as const;
 
