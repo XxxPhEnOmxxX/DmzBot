@@ -47,8 +47,17 @@ Fatias entregues na `main`:
 | R7 marcar tudo como lido na pasta pessoal | #605 | 2026-12-25 |
 | R7 instruções e memória General em Ajustes › Grupos | #607 | 2026-12-25 |
 | R7 ajustes para os bots do grupo na página do grupo | #609 | 2026-12-25 |
+| Ledger e relatório da retirada | #611 | 2026-12-26 |
+| R8-D documentos de usuário | #612 | 2026-12-26 |
+| R8 textos: memória de quem não tem grupo e modelo de grupo | #613, #614 | 2026-12-26 |
+| R6b telas sem Chefe de departamento | #616 | 2026-12-26 |
+| R8-B computador do time sem departamento | #618 | 2026-12-26 |
+| R7 chip de Automações mostra o grupo | #619 | 2026-12-26 |
+| R8-A contexto geral com rota própria | #620 | 2026-12-26 |
+| R8-B prova de navegador dos computadores | #625 | 2026-12-26 |
+| R8-C `--team` aceita nome de grupo | #626 | 2026-12-26 |
 
-Depois de #609 nada da retirada está na `main`: R6b (branch `dev/2026-12-13-11-r6b`), R6c–R6d, R5b, R4b, o resto da R7 e o resto da R8. O que muda para quem usa: [report](report.md).
+Em dia até #628 (os PRs #610, #615, #617, #621 a #624, #627 e #628 são de outras mudanças ou de testes). **Falta na `main`:** R5b, R6c (onde sai “também responsável por”, D5), R6d, R4b, o resto da R7 (barra, mapa por grupos, telas do bot), a R8 final, o teste item por item da F9 e a F10. O que muda para quem usa: [report](report.md).
 
 ## Notas
 

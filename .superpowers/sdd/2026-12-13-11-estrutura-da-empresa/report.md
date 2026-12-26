@@ -1,6 +1,6 @@
 # 2026-12-13-11 — report (rascunho, 26/12)
 
-A mudança **não está concluída**: falta o resto da retirada (ledger) e a F10. Este rascunho vai até a `main` com o PR #609.
+A mudança **não está concluída**: falta o resto da retirada (ledger) e a F10. Este rascunho vai até a `main` com o PR #628.
 "Entrou" quer dizer juntado na `main`; a prova de cada fatia é a que o PR dela declara. **Gate completo, suíte inteira e prova no ambiente funcional não rodaram.** Telas das fatias da retirada não foram vistas num navegador.
 
 ## Critério → teste (decisões D1–D9)
@@ -12,11 +12,31 @@ Testes existentes na `main`; não foram rodados de novo para este rascunho.
 | D1 pastas pessoais | `server/identity/sidebar-folders.e2e.test.ts`, `src/components/Sidebar.my-folders.dom.test.ts` |
 | D2/D3 importar modelo | `server/identity/group-template.e2e.test.ts`, `src/components/ImportDialog.test.ts` |
 | D4 coordenador herda o Chefe | `server/unit-chief.test.ts`, `server/identity/coordinator-tools.e2e.test.ts` (um caso de rota por poder), `server/coordinator-prompt.test.ts`, `server/chief-substitutes.test.ts` |
-| D5 "também responsável por" | ainda não saiu (R6) |
+| D5 "também responsável por" | **falta: ainda não saiu (R6c)** |
 | D6 `@Grupo` | `server/room-group-mention.test.ts`, `shared/department-mention.test.ts` |
 | D7 grupo não copia conectores | `server/unit-defaults.test.ts`, `server/identity/org-defaults.e2e.test.ts` |
 | D8 filtros e arquivos | `src/lib/group-filter.test.ts`, `src/components/automations/automations.test.ts` |
 | D9 backup de time | `server/identity/org-backup.e2e.test.ts`, `server/team-backup-structure.test.ts` |
+
+## Retirada, fatia a fatia
+
+Testes citados por arquivo e linha na `main` com o #628; **não foram rodados de novo para este relatório**.
+
+| Fatia | O que saiu | O que fica no lugar | Teste | Perda aceita |
+| --- | --- | --- | --- | --- |
+| R2 (#574) | pessoas e Lead do departamento | o prompt do bot em grupo diz quem é do grupo e quem responde pelos outros que alcança | `server/departments.test.ts:199,212,239` | cargo vira texto do contexto; `@Departamento` não avisa mais as pessoas |
+| R3 e D8 (#600) | herança de padrões, habilidades, memória, computador, pausa e uso; seletor de departamento nos arquivos | a herança vem só do grupo; sem grupo, memória e computador General; `departments/<nome>` é pasta comum | `server/unit-defaults.test.ts:18`; `server/team-memory-scope.test.ts:14,25`; `server/group-skills.test.ts`; `server/identity/computer-mount.e2e.test.ts` | departamento sem grupo perde os seis; conectores por padrão não têm equivalente; bot que entra depois fica fora de uma pausa `--team` |
+| R3g (#604) | instruções próprias do departamento | contexto do grupo; sem grupo, instruções General | `server/identity/org-context.e2e.test.ts:42`; `server/section-context.test.ts` | texto gravado num departamento deixa de ser lido; sem `org.manage`, `team apply` não grava brief |
+| R4 (#595) | importação, biblioteca e canal criando ou citando departamento | grupo com confirmação; vaga de canal aceita bots ou grupo | `server/identity/group-template.e2e.test.ts:46,102` | restauração e exportação por departamento no backup continuam até a R8 |
+| R5a (#603) | sala entre departamentos e sala de departamento | sala comum e sala do grupo; as antigas viram salas comuns | `server/store.test.ts:38` | o atalho de um clique e o acompanhamento de membros para departamento sem grupo |
+| R6a (#601) | nada (só soma) | coordenador ou DmzBot onde não há Chefe | `server/chief-substitutes.test.ts:29,38,44,51` | — |
+| R6b (#616) | item, cartão, coroa, rótulo e falas sobre Chefe nas telas | coordenador, escolhido em Grupos | `src/components/SidebarBotListItem.test.ts:282`; `server/chief-substitutes.test.ts` | o campo e a API seguem até a R6c |
+| R7, parcial (#587, #605, #607, #609, #619) | filtros por departamento; chip de departamento em Automações | filtro e chip por grupo; "Marcar tudo como lido" na pasta; instruções e memória General em Ajustes › Grupos; ajustes dos bots na página do grupo | `src/lib/group-filter.test.ts:11`; `src/components/automations/automations.test.ts:539`; `src/components/SidebarTeamMenu.test.ts`; `src/identity/GroupBotSettings.dom.test.ts` | barra, mapa por grupos e criar departamento ainda não saíram |
+| R8-textos (#599, #613, #614) | "Chief of Staff" e "section" em descrições e textos | "um bot que você cuida"; "bots sem grupo" | `server/drivers/agents-catalog-wire.test.ts` | — |
+| R8-A (#620) | `/api/section-context?section=` | `/api/general-context` | `src/identity/groups.dom.test.ts`; `server/team-lifecycle.e2e.test.ts` | — |
+| R8-B (#618, #625) | `section` do computador do time | `general` (bots sem grupo) | `server/team-computers.test.ts:39,125,139` | registro antigo do computador não é migrado |
+| R8-C (#626) | — (soma) | `--team` aceita grupo, que ganha de departamento de mesmo nome | `server/headless/fleet-team.test.ts:21,27,31` | o nome por departamento vale até a R8 |
+| R8-D (#612) | textos de guia sobre Chefe onde já há coordenador | coordenador e modelo de grupo | (documentos) | — |
 
 ## O que muda para quem usa
 
@@ -32,6 +52,8 @@ Testes existentes na `main`; não foram rodados de novo para este rascunho.
 - Sai o criador de sala entre departamentos e a sala de departamento (as que existem viram salas comuns, com histórico e membros). A sala do grupo e "Everyone" ficam.
 - Automações e "Meu trabalho" filtram só por grupo, com "Sem grupo". Sem nenhum grupo não há filtro. As etiquetas de departamento nas linhas seguem.
 - Arquivos da equipe: sai o seletor de departamento; `departments/<nome>` é pasta comum, sem mudar arquivo nem acesso.
+- As telas não falam mais de Chefe de departamento (menu, cartão de Permissões, coroa, rótulo, primeiro contato); o Chefe que existe pode ser arquivado. Quem lidera se escolhe em Grupos.
+- No mapa, só o cartão General recebe computador; o computador de um grupo se escolhe em Grupos. Automações mostra o grupo do bot.
 - A pasta pessoal ganha "Marcar tudo como lido"; a página do grupo ganha "Ajustes para todos os bots" (aprovação e modelo).
 
 **Coordenador**
@@ -44,6 +66,7 @@ Testes existentes na `main`; não foram rodados de novo para este rascunho.
 - Modelo importado vira grupo para quem tem `org.manage`, com o brief e o coordenador confirmados; sem isso, bots soltos. Atualização de modelo instalado não grava contexto.
 - A vaga de um canal aceita bots ou um grupo (`{team}` saiu). O modelo de um grupo leva coordenador e contexto, mostrado antes de publicar, nunca pessoas.
 - `team apply` e `team export` usam grupos; o formato não tem hierarquia.
+- `dmzbot --team NOME` aceita o nome de um grupo, com os bots dos grupos abaixo.
 - O backup de time leva grupos para quem tem `org.manage`, sem pessoas; quem restaura vira responsável.
 
 **Textos das ferramentas**
@@ -53,3 +76,4 @@ Testes existentes na `main`; não foram rodados de novo para este rascunho.
 
 - Sem prova no ambiente funcional, sem gate completo, sem capturas das telas da retirada.
 - Restauração de departamentos pelo backup e exportação por departamento continuam até a R7/R8 (decisão da sessão Chefe).
+- `scripts/testing/team-computers-preview.ts` ainda semeia um computador num departamento na `main` com o #628; o conserto vai em ponta própria.
