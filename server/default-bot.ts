@@ -37,14 +37,12 @@ export function ownsDefaultBot(bot: BotRecord | null | undefined, person: string
 
 /** The English intro: who DmzBot is, what it does here, and that it is looking around (its follow-up comes after, from
  * helper-followup.ts). Clients that know `helperIntro` say it in the viewer's own language. */
-export function helperIntroMessage(bot: Pick<BotRecord, "name" | "chiefOfStaff">): Omit<Message, "id" | "at"> {
-  const title = bot.chiefOfStaff ? `Hey! I'm ${bot.name}. I'm new here.` : `Hi! I'm ${bot.name}, your helper for everything here.`;
+export function helperIntroMessage(bot: Pick<BotRecord, "name">): Omit<Message, "id" | "at"> {
+  const title = `Hi! I'm ${bot.name}, your helper for everything here.`;
   const subtitle = [
-    bot.chiefOfStaff
-      ? "I'm here to be your Chief of Staff. I can manage your other bots. Task me with anything. I'll make sure it gets to the right bot."
-      : "Ask me how to do anything here. I can set up bots, apps and routines with you, and keep an eye on your day.",
+    "Ask me how to do anything here. I can set up bots, apps and routines with you, and keep an eye on your day.",
     "I'm taking a look around to see if there's anything I can pick up for you. I'll follow up in a moment.",
-  ].filter(Boolean).join(" ");
+  ].join(" ");
   return { role: "bot", kind: "options", text: `${title} ${subtitle}`, helperIntro: true, card: { title, subtitle, options: [...HELPER_ASKS], fixedOptions: true } };
 }
 

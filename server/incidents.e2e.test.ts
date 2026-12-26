@@ -99,8 +99,8 @@ it("reports a crashed run to the Chief, who retries it from the incidents thread
     expect(prompt).toContain("Ada's run in its thread #Reconcile the September invoices. failed");
     expect(prompt).toContain("Reconcile the September invoices.");
     expect(prompt).toContain(`retry_thread with bot_id \\"${ada.id}\\" and thread_id \\"${ada.activeTaskId}\\"`);
-    expect(chiefRun.systemPrompt).toContain("Problems to look at");
-    expect(chiefRun.systemPrompt).toContain("retry_thread");
+    // The report itself says how to act; the fixed prompt carries no incidents paragraph.
+    expect(prompt).toContain("Never retry the same thread more than twice.");
     const reportLine = (await messages(incidents.threadId)).find((m) => m.role === "user" && /incident report/.test(m.text ?? ""));
     expect(reportLine?.peerAsk).toEqual({ botId: ada.id, name: "Ada", unattended: true, incident: { threadId: ada.activeTaskId } });
 

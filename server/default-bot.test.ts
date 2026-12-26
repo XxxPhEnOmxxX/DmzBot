@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { chiefLevel, readTeamRolesWith } from "./chief-level.ts";
 import { DATA_DIR } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
-import { defaultBotPatchRefusal, ensureDefaultBot, ownsDefaultBot } from "./default-bot.ts";
+import { defaultBotPatchRefusal, ensureDefaultBot, ownsDefaultBot, helperIntroMessage } from "./default-bot.ts";
 import { defaultBotPerson } from "../shared/default-bot.ts";
 import { personKeyOf } from "./person-key.ts";
 import * as mdb from "./message-db.ts";
@@ -291,5 +291,13 @@ describe("DmzBot, every person's helper", () => {
     expect([chiefLevel(member), chiefLevel(admin)]).toEqual([false, true]);
     expect(tools(member)).not.toContain("create_bot");
     expect(tools(admin)).toContain("create_bot");
+  });
+});
+
+describe("the intro of a DmzBot that was once a Chief", () => {
+  it("offers help without naming a Chief of Staff", () => {
+    const intro = helperIntroMessage({ name: "Pixel", chiefOfStaff: true } as never);
+    expect(intro.text).not.toContain("Chief of Staff");
+    expect(intro.card?.title).toBe("Hi! I'm Pixel, your helper for everything here.");
   });
 });

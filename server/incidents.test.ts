@@ -14,10 +14,10 @@ const bots = [
 ];
 
 describe("chiefForBot", () => {
-  it("picks the Chief of the bot's own section first, then a Chief allowed to coordinate it", () => {
+  it("picks the Chief of the bot's own section, and none from elsewhere", () => {
     expect(chiefForBot(bots, bots[1]!)?.id).toBe("clive");
-    // Research's own Chief is hidden; Maya may coordinate Research
-    expect(chiefForBot(bots, bots[2]!)?.id).toBe("maya");
+    // Research's own Chief is hidden; what Maya was once made responsible for is no longer read (ADR 0033).
+    expect(chiefForBot(bots, bots[2]!)).toBeNull();
   });
   it("gives a Chief no Chief, and a section with none goes to the person", () => {
     expect(chiefForBot(bots, bots[0]!)).toBeNull();

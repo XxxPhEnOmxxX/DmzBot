@@ -168,7 +168,7 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("ends a Chief of Staff's team section at the roster, in the preview and in a real turn", async () => {
+  it("ends the team section of a bot with the team's tools at the roster, in the preview and in a real turn", async () => {
     const [bot] = await departmentBots("Atlas");
     let threadId: string | undefined;
     try {
@@ -181,7 +181,7 @@ describe("harness HTTP API", () => {
 
       const sections = (await api("GET", `/api/bots/${bot.id}/system-prompt`)).body.sections as Array<{ id: string; text: string }>;
       const team = sections.find((section) => section.id === "coordination")?.text ?? "";
-      expect(team).toContain("the Chief of Staff for the Roster end department: their one point of contact.");
+      expect(team).toContain("You are the person's assistant: their one point of contact.");
       expect(team).toContain(roster);
       expect(team.split("\n").at(-1)).toMatch(/^- /);
 
