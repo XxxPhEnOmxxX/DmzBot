@@ -363,6 +363,14 @@ describe("editing a message with no AI", () => {
     const sent = store.appendMessage(threadId, { role: "user", kind: "text", text: "Hello" });
     expect((await edit(sent.id, { threadId, text: "Hello again" })).body.error).toContain("is unavailable");
   });
+
+  it("names no empty AI when the bot has none chosen", async () => {
+    const { store, threadId, edit } = await fixture({ registry: { get: () => undefined }, turnSelection: () => ({ instanceId: "", model: "" }) });
+    const sent = store.appendMessage(threadId, { role: "user", kind: "text", text: "Hello" });
+    expect(await edit(sent.id, { threadId, text: "Hello again" })).toMatchObject({
+      status: 409, body: { error: "this bot has no AI chosen — pick a model in settings", errorKey: "serverError.model.noneChosen" },
+    });
+  });
 });
 
 describe("Retry on a line a caller sent through the Bot API", () => {

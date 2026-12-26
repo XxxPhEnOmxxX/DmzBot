@@ -150,6 +150,7 @@ describe("a Claude token where the bots could not use it", () => {
     for (const state of ["missing", "configured"] as const) {
       render(claude({ state, loginFile: "~/.claude/.credentials.json" }));
       expect(notice("login-file"), state).toContain("~/.claude/.credentials.json");
+      expect(notice("login-file"), state).toContain("then save the Claude token");
     }
     render(claude({ state: "configured" }));
     expect(notice("login-file")).toBe("");

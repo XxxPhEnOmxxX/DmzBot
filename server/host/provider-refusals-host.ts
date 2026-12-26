@@ -27,6 +27,9 @@ const KEY = {
   "key-refused": { error: "serverError.providers.keyRefused", line: "server.providers.refused.keyRefused", reasonCode: "provider-key-refused" },
 } as const satisfies Record<ProviderRefusalReason, { error: string; line: string; reasonCode: EngineCliReasonCode }>;
 
+/** A Claude does not run again by the file leaving alone: it takes its token in Settings next. */
+const CLAUDE_LOGIN_FILE = { error: "serverError.providers.claudeLoginFile", line: "server.providers.refused.claudeLoginFile", reasonCode: "provider-claude-login-file" } as const;
+
 export interface ProviderRefusalsHostDeps {
   dataDir: string;
   instances(): InstanceConfigMap;
@@ -47,12 +50,14 @@ export const subscriptionHeld = (instance: Parameters<typeof claudeTokenHeld>[0]
 
 export function createProviderRefusalsHost(deps: ProviderRefusalsHostDeps) {
   const store = createProviderCredentialStore(deps.dataDir);
+  const isClaude = (instanceId: string) => deps.instances()[instanceId]?.driver === "claudeAgent";
+  const keyOf = (instanceId: string, reason: ProviderRefusalReason) => (reason === "login-file" && isClaude(instanceId) ? CLAUDE_LOGIN_FILE : KEY[reason]);
   const notify = (person: string, instanceId: string, reason: ProviderRefusalReason, botId?: string) => {
     const language = deps.language(person);
     deps.inbox().deliver(person, {
       kind: "message", from: { name: "DmzBot", ...(botId ? { botId } : {}) }, notify: "incident",
       title: serverLine(language, "server.providers.refusedTitle"),
-      text: serverLine(language, KEY[reason].line, { name: deps.engineName(instanceId), path: refusals.of(instanceId)?.path ?? "" }),
+      text: serverLine(language, keyOf(instanceId, reason).line, { name: deps.engineName(instanceId), path: refusals.of(instanceId)?.path ?? "" }),
     });
   };
   // Security: a notice that fails never fails the turn or the request that found the refusal.
@@ -72,11 +77,11 @@ export function createProviderRefusalsHost(deps: ProviderRefusalsHostDeps) {
   /** The words for an AI that may not be chosen or run now; null when it may. */
   const words = (instanceId: string): (ServerErrorBody & { reason: ProviderRefusalReason }) | null => {
     const refusal = refusals.of(instanceId);
-    return refusal?.blocks ? { ...userError(KEY[refusal.reason].error, { name: deps.engineName(instanceId), path: refusal.path ?? "" }), reason: refusal.reason } : null;
+    return refusal?.blocks ? { ...userError(keyOf(instanceId, refusal.reason).error, { name: deps.engineName(instanceId), path: refusal.path ?? "" }), reason: refusal.reason } : null;
   };
   deps.registry.refuses((instanceId) => {
     const refused = words(instanceId);
-    return refused ? { state: "unavailable", reason: refused.error, reasonCode: { code: KEY[refused.reason].reasonCode, params: { engineName: deps.engineName(instanceId), path: refusals.of(instanceId)?.path ?? "" } } } : undefined;
+    return refused ? { state: "unavailable", reason: refused.error, reasonCode: { code: keyOf(instanceId, refused.reason).reasonCode, params: { engineName: deps.engineName(instanceId), path: refusals.of(instanceId)?.path ?? "" } } } : undefined;
   });
 
   return {
@@ -85,7 +90,8 @@ export function createProviderRefusalsHost(deps: ProviderRefusalsHostDeps) {
     logBlocked(): void {
       for (const instanceId of Object.keys(deps.instances())) {
         const path = refusals.of(instanceId)?.path;
-        if (path) console.warn(`providers: ${instanceId} can't run: a sign-in file on this server (${path}) would be readable by its bots; remove or rename it`);
+        const next = isClaude(instanceId) ? ", then save the Claude token in Settings → AI → Providers" : "";
+        if (path) console.warn(`providers: ${instanceId} can't run: a sign-in file on this server (${path}) would be readable by its bots; remove or rename it${next}`);
       }
     },
     /** For a route or a tool that would choose the AI. */

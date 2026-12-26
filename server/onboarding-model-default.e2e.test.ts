@@ -163,6 +163,10 @@ it.each(["signed-out", "disabled"] as const)("does not select a %s provider for 
     else expect(claude.enabled).toBe(false);
     expect((await fixture.api("GET", "/api/bots")).bots[0].modelSelection).toEqual(EMPTY);
     expect(fixture.saved()[0].modelSelection).toEqual(EMPTY);
+    const starter = fixture.saved()[0];
+    expect(await fixture.request("POST", `/api/bots/${starter.id}/messages`, { threadId: starter.threadId, text: "hello" })).toMatchObject({
+      status: 409, body: { error: "this bot has no AI chosen — pick a model in settings", errorKey: "serverError.model.noneChosen" },
+    });
   });
 }, 120_000);
 
