@@ -18,7 +18,7 @@ describe("who gets a webhook automation's address", () => {
   });
 
   it("never a teammate, a Chief that cannot reach the bot, or one whose audience differs on a shared workspace", () => {
-    const only = "Only Courier, which owns this automation, or a Chief of Staff gets its address.";
+    const only = "Only Courier, which owns this automation, or a bot that manages it gets its address.";
     expect(addressRefusal(ask({ id: "peer", section: "Ops" }))).toBe(only);
     expect(addressRefusal(ask({ id: "chief", chiefOfStaff: true, section: "Sales" }))).toBe(only);
     expect(addressRefusal(ask({ id: "chief", chiefOfStaff: true, section: "Ops", visibility: { people: ["ada@example.com"] } }))).toBe(only);
