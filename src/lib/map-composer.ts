@@ -3,7 +3,7 @@ import { EVERYONE_TAGS } from "../../shared/everyone-mention";
 import { isMentionBoundary, isMentionNameContinuation } from "../../shared/mention-boundary";
 
 export interface MapComposerBot extends DefaultBotFields {
-  /** The coordinators over its group, nearest first (server/unit-chief.ts). */
+  /** The coordinators over its group, nearest first (server/unit-lead.ts). */
   leadIds?: string[];
   id: string;
   name: string;

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { generalContextPrompt, writeGeneralContext } from "./section-context.ts";
+import { generalContextPrompt, writeGeneralContext } from "./general-context.ts";
 import { configureUnitContext, createUnitContexts, teamContextPrompt, UNIT_CONTEXT_MAX_BYTES } from "./unit-context.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-unit-context-"));

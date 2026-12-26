@@ -8,7 +8,7 @@ import { AUTO_RETRY_LEAD, RETRY_BLOCKED } from "../incidents.ts";
 import { FROZE_BROWSING } from "../memory-freeze-restart.ts";
 import type { RoutineFailureFacts } from "../routine-recovery.ts";
 import { _queuedCount, cancelSteeredMessage, drainSteeredMessages, queuedSteerSnapshot } from "../steer-queue.ts";
-import { createChiefNotices, failedRequester, MEMORY_RETRY_MS, retriedMessage, MEMORY_RETRY_TEXT, ROOM_RETRY_TEXT, SERVER_MEMORY_RETRY_TEXT, type TeamNoticeDeps } from "./chief-notices.ts";
+import { createTeamNotices, failedRequester, MEMORY_RETRY_MS, retriedMessage, MEMORY_RETRY_TEXT, ROOM_RETRY_TEXT, SERVER_MEMORY_RETRY_TEXT, type TeamNoticeDeps } from "./team-notices.ts";
 import { configureUnitAccess } from "../unit-access.ts";
 
 const unit = { parentId: null, defaultLevel: "chat" as const, archived: false, name: "g" };
@@ -47,7 +47,7 @@ function fixture(over: Partial<TeamNoticeDeps> = {}) {
   const startTurn = vi.fn(async (_botId: string, text: string, opts: { threadId: string; peerAsk?: unknown }) => {
     store.appendMessage(opts.threadId, { role: "user", kind: "text", text, peerAsk: opts.peerAsk });
   });
-  const notices = createChiefNotices({
+  const notices = createTeamNotices({
     store: store as never, notify: () => {}, threadBusy: () => false, botAtThreadCapacity: () => false,
     groupTurnActive: () => false, startTurn, assignerOf: () => undefined, schedule: (run) => run(), ...over,
   });

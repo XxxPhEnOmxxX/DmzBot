@@ -1,8 +1,8 @@
 // The all-team default group, "Everyone". A group's own room is unit-rooms.ts.
-import { audienceOf } from "./department-access.ts";
+import { audienceOf } from "./unit-audience.ts";
 import type { BotRecord, GroupRecord, Store } from "./store.ts";
 import { coordinatesGroup } from "./unit-access.ts";
-import { commonCoordinator } from "./unit-chief.ts";
+import { commonCoordinator } from "./unit-lead.ts";
 
 export interface DefaultGroupsDeps {
   store: Store;

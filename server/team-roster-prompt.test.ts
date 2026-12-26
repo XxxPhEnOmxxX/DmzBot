@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { chiefOfStaffPrompt, chiefOfStaffSystemPrompt } from "./chief-of-staff.ts";
+import { teamLeadPrompt, teamLeadSystemPrompt } from "./team-lead-prompt.ts";
 import { peerRosterPrompt, peerRosterSystemPrompt, type RosterMember } from "./peer-roster.ts";
-import { groupDirectoryPrompt } from "./section-context.ts";
+import { groupDirectoryPrompt } from "./general-context.ts";
 import { buildSystemPrompt, teamAvailabilityPart, teamRosterPart } from "./system-prompt.ts";
 import { keyedStable, rosterContextNote, withRosterNote } from "./drivers/prompt-split.ts";
 
@@ -23,12 +23,12 @@ describe("who is on the team and the engine process a conversation keeps", () =>
 
   it("a Chief's rules do not change when a bot joins; only the roster does", () => {
     const chief = bot("chief", { defaultBot: {} });
-    const before = chiefOfStaffPrompt("chief", [chief, ...team], true);
-    const after = chiefOfStaffPrompt("chief", [chief, ...grown], true);
+    const before = teamLeadPrompt("chief", [chief, ...team], true);
+    const after = teamLeadPrompt("chief", [chief, ...grown], true);
     expect(after.rules).toBe(before.rules);
     expect(after.roster).toContain("[id: c]");
     expect(after.rules).not.toContain("[id:");
-    expect(chiefOfStaffSystemPrompt("chief", [chief, ...grown], true)).toBe(`${after.rules}\n${after.roster}`);
+    expect(teamLeadSystemPrompt("chief", [chief, ...grown], true)).toBe(`${after.rules}\n${after.roster}`);
   });
 
   it("keeps the roster in the stable half, out of the per-turn half and out of what an engine process is keyed on", () => {

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { GroupDefaultResponder } from "../../shared/wire.ts";
 import type { BotRecord, GroupRecord } from "../store.ts";
 import { configureUnitAccess } from "../unit-access.ts";
-import { chiefAbsentFrom, createChiefRooms, type ChiefRoomsDeps } from "./chief-rooms.ts";
+import { coordinatorAbsentFrom, createCoordinatorRooms, type CoordinatorRoomsDeps } from "./coordinator-rooms.ts";
 
 const room = (id: string, memberIds: string[], defaultResponder: GroupDefaultResponder, extra: Partial<GroupRecord> = {}) =>
   ({ id, threadId: `${id}-thread`, section: "Ops", memberIds, defaultResponder, ...extra }) as unknown as GroupRecord;
@@ -11,8 +11,8 @@ const room = (id: string, memberIds: string[], defaultResponder: GroupDefaultRes
 function world(groups: GroupRecord[], refuse: ReadonlySet<string> = new Set()) {
   const lines: Array<{ threadId: string; name: string | undefined }> = [];
   const published: string[] = [];
-  const updates: Array<{ id: string; patch: Parameters<ChiefRoomsDeps["updateRoom"]>[1] }> = [];
-  const deps: ChiefRoomsDeps = {
+  const updates: Array<{ id: string; patch: Parameters<CoordinatorRoomsDeps["updateRoom"]>[1] }> = [];
+  const deps: CoordinatorRoomsDeps = {
     store: { groups, appendMessage: ((threadId: string, message: { tool?: { name?: string } }) => { lines.push({ threadId, name: message.tool?.name }); }) as never },
     updateRoom: (id, patch) => {
       if (refuse.has(id)) throw new Error("this channel is working or waiting on you");
@@ -23,7 +23,7 @@ function world(groups: GroupRecord[], refuse: ReadonlySet<string> = new Set()) {
     },
     published: (group) => { published.push(group.id); },
   };
-  return { rooms: createChiefRooms(deps), lines, published, updates };
+  return { rooms: createCoordinatorRooms(deps), lines, published, updates };
 }
 
 describe("a change of who leads", () => {
@@ -92,7 +92,7 @@ describe("rooms follow their group's coordinator", () => {
       active: () => new Set(),
     });
     const bots = [member("boss", "sales"), member("head", "company"), member("a", "sales"), member("b", "field"), member("c", "ops"), member("d", "apart"), member("loose")];
-    const absent = (members: string[]) => chiefAbsentFrom(room("r", members, { kind: "mentions" }, {}), bots);
+    const absent = (members: string[]) => coordinatorAbsentFrom(room("r", members, { kind: "mentions" }, {}), bots);
 
     it("names the coordinator of the nearest group all the room's bots are under", () => {
       structure();
@@ -103,8 +103,8 @@ describe("rooms follow their group's coordinator", () => {
 
     it("says nothing of a room on its own, hidden coordinators, or a room with a DmzBot's level in it", () => {
       structure();
-      expect(chiefAbsentFrom(room("r", ["a"], { kind: "mentions" }, { dm: true }), bots)).toBeUndefined();
-      expect(chiefAbsentFrom(room("r", ["a"], { kind: "mentions" }), bots.map((one) => ({ ...one, hidden: one.id === "boss" })))).toBeUndefined();
+      expect(coordinatorAbsentFrom(room("r", ["a"], { kind: "mentions" }, { dm: true }), bots)).toBeUndefined();
+      expect(coordinatorAbsentFrom(room("r", ["a"], { kind: "mentions" }), bots.map((one) => ({ ...one, hidden: one.id === "boss" })))).toBeUndefined();
     });
 
     it("names nobody when a bot has no group or sits in another tree", () => {

@@ -1,5 +1,5 @@
 import { coordinatesGroup } from "./unit-access.ts";
-import { audienceWithin, sameAudience } from "./bot-visibility.ts"; import { audienceOf, type DepartmentBot } from "./department-access.ts"; import type { DefaultBotFields } from "../shared/default-bot.ts";
+import { audienceWithin, sameAudience } from "./bot-visibility.ts"; import { audienceOf, type UnitAudienceBot } from "./unit-audience.ts"; import type { DefaultBotFields } from "../shared/default-bot.ts";
 import type { BotActivity } from "./store.ts";
 
 export interface RosterMember extends Pick<DefaultBotFields, "defaultBot"> {
@@ -19,7 +19,7 @@ export interface RosterMember extends Pick<DefaultBotFields, "defaultBot"> {
 export const PEER_ACCESS_HELP = "Every bot can reach every other bot, and list_bots shows each one with its exact id. A bot it does not show is archived or shared with different people, so it cannot be reached. Never use computer control to get around this.";
 
 // Authority (supervising, incidents, setup changes, automations, a person's brief) follows the group: two ordinary bots
-// need the same one, and a group's coordinator adds its branch (unit-chief.ts). Reach below never widens it.
+// need the same one, and a group's coordinator adds its branch (unit-lead.ts). Reach below never widens it.
 
 /** A title, peer id, imported persona or room membership is not a grant. Between ordinary bots authority is the group's;
  * a person's own DmzBot is past that rule: it manages every bot it reaches, bounded on each turn by what the turn's
@@ -45,7 +45,7 @@ export function canManageSetup(from: RosterMember, target: RosterMember): boolea
   return canManage(from, target);
 }
 
-type Shown = (DepartmentBot & { id: string; unitId?: string; hidden?: boolean }) | null | undefined;
+type Shown = (UnitAudienceBot & { id: string; unitId?: string; hidden?: boolean }) | null | undefined;
 
 /** Whether everyone who can see `from` can also see `target`. */
 export function audienceCovered(from: Shown, target: Shown): boolean {
@@ -98,8 +98,8 @@ export function peerStatusWords(status: PeerStatus): string {
 
 /** Same audience only: a teammate others can see would carry this bot's words to people who cannot see it. */
 export const peerAllowed = (
-  from: DepartmentBot,
-  target: string | (DepartmentBot & { id: string }),
+  from: UnitAudienceBot,
+  target: string | (UnitAudienceBot & { id: string }),
 ): boolean => typeof target === "string" || sameAudience(audienceOf(from), audienceOf(target));
 
 /** A bot's own reach under the rule between groups. */

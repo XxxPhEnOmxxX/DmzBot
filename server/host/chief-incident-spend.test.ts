@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { INCIDENT_WINDOW_MS, incidentText } from "../incidents.ts";
 import { failureShape } from "../routine-outcomes.ts";
 import { RoutineManager, type RoutineRun } from "../routines.ts";
-import { createChiefNotices } from "./chief-notices.ts";
+import { createTeamNotices } from "./team-notices.ts";
 import { configureUnitAccess } from "../unit-access.ts";
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
@@ -66,7 +66,7 @@ function world(botCount: number, failure: (at: number) => string, refuseStart = 
     activePath: (threadId: string) => lines.get(threadId) ?? [],
   };
   const chiefTurns: string[] = [], notified: string[] = [];
-  const notices = createChiefNotices({
+  const notices = createTeamNotices({
     store: store as never, notify: (notification) => { if (notification) notified.push(notification.threadId ?? ""); }, threadBusy: () => false, botAtThreadCapacity: () => false, groupTurnActive: () => false,
     startTurn: async (botId, text, opts) => { if (botId === "chief") chiefTurns.push(text); store.appendMessage(opts.threadId, { role: "user", kind: "text", text }); },
     assignerOf: () => undefined, schedule: (run) => run(), now: () => now,

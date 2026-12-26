@@ -1,5 +1,5 @@
 import type { SkillFile } from "../shared/skill-files.ts";
-import { commonCoordinator } from "./unit-chief.ts";
+import { commonCoordinator } from "./unit-lead.ts";
 import { parseBotPackage, type BotPackageDefinition, type BotPackagePlaybook, type BotPackageSkill, type ParsedBotPackage } from "./bot-package.ts";
 import { productName } from "./brand.ts";
 import type { DefaultsPreset, PublishedLibrary } from "./presets.ts";

@@ -2,7 +2,7 @@
 // without the three costliest or least needed ones where it sends them whole. A bot that coordinates nothing is unchanged.
 import { afterAll, describe, expect, it } from "vitest";
 
-import { roleToolEnv } from "./chief-level.ts";
+import { roleToolEnv } from "./team-powers.ts";
 import { availableTools, catalogProfileFromEnv } from "./drivers/agents-catalog.ts";
 import { configureUnitAccess } from "./unit-access.ts";
 

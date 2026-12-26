@@ -2,7 +2,7 @@
 import { BOT_PROFILE_LIMITS } from "../shared/bot-profile.ts";
 import type { ModelSelection } from "./contracts.ts";
 import { canManage, type RosterMember } from "./peer-roster.ts";
-import { manages } from "./unit-chief.ts";
+import { manages } from "./unit-lead.ts";
 
 export interface CopySource extends RosterMember {
   soul?: string;
