@@ -8,7 +8,7 @@ Templates is the catalog that creates new teams and bots.
 Run the isolated checks:
 
 ```sh
-pnpm exec vitest run server/section-context.test.ts server/store.test.ts src/lib/team-map.test.ts --maxWorkers=2
+pnpm exec vitest run server/general-context.test.ts server/store.test.ts src/lib/team-map.test.ts --maxWorkers=2
 DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/team-lifecycle-ui.e2e.test.ts scripts/testing/team-template-ui.e2e.test.ts --maxWorkers=1
 DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/team-canvas-ui.e2e.test.ts --maxWorkers=1
 DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/team-computers-ui.e2e.test.ts --maxWorkers=1
