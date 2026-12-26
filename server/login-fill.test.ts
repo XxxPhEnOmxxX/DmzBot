@@ -744,14 +744,14 @@ describe("fill_login reaches fields inside open shadow roots", () => {
 });
 
 // Q921: what goes without a card in Auto is the saved login on its own site, and nothing else.
-describe("a fill that had no card (savedOnly)", () => {
+describe("a fill that had no card (consent \"saved\")", () => {
   const login = { host: "example.com", username: "alice@example.com" };
   function run(url: string, html: string, saved: Login[], input: { email?: string } = {}) {
     const made = setup(url, html, saved);
     const asked: string[] = [];
     const logins = saved.map((one, index): FillCandidate => ({ ...loginPlace(one.host!), id: `l${index}`, username: one.username, source: "settings", secrets: async () => ({ password: PASSWORD, totp: null }) }));
     let clock = NOW;
-    const fill = () => fillLogin({ ...input, savedOnly: true, candidates: async (host) => logins.filter((one) => loginMatchesHost(one, host)), available: async () => [] }, {
+    const fill = () => fillLogin({ ...input, consent: "saved", candidates: async (host) => logins.filter((one) => loginMatchesHost(one, host)), available: async () => [] }, {
       engine: (args) => made.page.engine(args), insertText: (text) => made.page.insertText(text), press: (key) => made.page.press(key), click: (selector) => made.page.click(selector),
       remember: () => {}, now: () => clock, sleep: async (ms) => { clock += ms; },
       emailCode: async (ask) => { asked.push(ask.site); return { kind: "code", code: "123456", typed: () => {} }; },
@@ -782,7 +782,7 @@ describe("a fill that had no card (savedOnly)", () => {
   it("asks for no card when the saved login refuses this page, since a yes would fill nothing", async () => {
     const made = setup("https://example.com/login", LOGIN_FORM, [login]);
     const outcome = await fillLogin({
-      savedOnly: true, available: async () => [],
+      consent: "saved", available: async () => [],
       candidates: async () => [{ ...loginPlace("example.com"), id: "l0", username: login.username, source: "settings", secrets: async () => ({ password: PASSWORD, totp: null }), acceptsPage: () => false }],
     }, { engine: (args) => made.page.engine(args), insertText: (text) => made.page.insertText(text), press: (key) => made.page.press(key), click: (selector) => made.page.click(selector), remember: () => {} });
     expect(outcome).toMatchObject({ ok: false, text: expect.stringContaining("is not one the saved login") });

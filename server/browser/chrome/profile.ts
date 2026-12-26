@@ -76,13 +76,15 @@ export function writeProfileRecord(dir: string, record: ProfileRecord): void {
 /**
  * Chrome must never offer to save a password a person typed into a window and
  * later fill it into a page the bot reads; sign-in to Chrome and translation
- * bubbles stay off; tabs and session cookies come back after a restart.
+ * bubbles stay off; tabs and session cookies come back after a restart. Leak
+ * detection stays off too: in Chrome 153 its warning about a leaked password
+ * takes the tab's input, so the next sign-in there sends nothing.
  */
 export function profilePreferences(acceptLanguages: string): Record<string, unknown> {
   return {
     session: { restore_on_startup: 1 },
     credentials_enable_service: false,
-    profile: { password_manager_enabled: false },
+    profile: { password_manager_enabled: false, password_manager_leak_detection: false },
     autofill: { profile_enabled: false, credit_card_enabled: false },
     signin: { allowed: false },
     translate: { enabled: false },

@@ -76,8 +76,8 @@ export interface FillLoginInput {
   email?: string;
   /** Submit what was filled; false leaves that to the bot. */
   submit?: boolean;
-  /** This fill had no card (Q921): only the saved login on its own site, never an address of the bot's or a mailbox code. */
-  savedOnly?: boolean;
+  /** What the person's yes covers so far; "full" when left out. */
+  consent?: FillConsent;
   /** The bot whose turn is filling it; the outcome text is scrubbed for that bot. */
   botId?: string;
   candidates(pageHost: string, pageUrl?: string): Promise<FillCandidate[]>;
@@ -85,6 +85,11 @@ export interface FillLoginInput {
   /** Why 1Password's logins may be missing just now. */
   trouble?(): string | undefined;
 }
+
+/** "full": a yes was given, or none is needed. "saved": no card (Q921), so only the saved login on its own site, never an
+ * address of the bot's or a mailbox code. "none": no yes yet, so nothing is typed; the fill answers, or says a yes would
+ * release something. */
+export type FillConsent = "full" | "saved" | "none";
 
 export type FilledField = "username" | "password" | "code";
 
@@ -98,7 +103,7 @@ export interface FillLoginOutcome {
   held?: SecretHold;
   /** The page wants an emailed code and no mailbox is connected: the person can be offered one. */
   wantsMailbox?: boolean;
-  /** A `savedOnly` fill that stopped at something only the person's yes covers. */
+  /** A fill without the person's yes that stopped at something only the yes covers. */
   needsCard?: true;
 }
 
@@ -452,22 +457,24 @@ export async function fillLogin(input: FillLoginInput, deps: FillLoginDeps): Pro
   const pageHost = fillable.pageHost;
   const email = input.email?.trim();
   const needsCard: FillLoginOutcome = { ok: false, needsCard: true, host: pageHost, text: `Filling ${pageHost} this way needs the person's yes.` };
-  if (input.savedOnly && email) return needsCard;
+  const consent = input.consent ?? "full";
+  // Before any card: a yes would not make an address of this, and the card must not repeat free text of the bot's.
+  if (email && !ADDRESS.test(email)) return { ok: false, host: pageHost, text: `${JSON.stringify(email.slice(0, 80))} is not an email address. Call fill_login with the person's whole address.` };
+  if (consent !== "full" && email) return needsCard;
   // The mailbox is only noted as wanted, never read: the run goes as far as the saved login takes it.
   let wantedMail = false;
-  const runDeps = input.savedOnly && deps.emailCode
+  const runDeps = consent === "saved" && deps.emailCode
     ? { ...deps, emailCode: async (): Promise<EmailCodeAnswer> => { wantedMail = true; return { kind: "skip" }; } }
     : deps;
   const runOptions = { submit: input.submit !== false, host: pageHost, topUrl: pageUrl, deps: runDeps, now, sleep };
   if (email !== undefined && email !== "") {
-    if (!ADDRESS.test(email)) return { ok: false, host: pageHost, text: `${JSON.stringify(email.slice(0, 80))} is not an email address. Call fill_login with the person's whole address.` };
     return new LoginRun(addressOnly(pageHost, email, input.botId), { ...runOptions, addressOnly: true }).run();
   }
   const all = await input.candidates(pageHost, pageUrl);
   if (!all.length && deps.emailCode) {
     const run = new LoginRun(addressOnly(pageHost, "", input.botId), { ...runOptions, addressOnly: true });
     // Reading the mailbox needs the yes; with nothing a yes would release, the answer below goes with no card.
-    if (await run.onlyWantsACode(!input.savedOnly)) return input.savedOnly ? needsCard : run.run();
+    if (await run.onlyWantsACode(consent === "full")) return consent === "full" ? run.run() : needsCard;
   }
   if (!all.length) {
     const trouble = input.trouble?.();
@@ -491,6 +498,7 @@ export async function fillLogin(input: FillLoginInput, deps: FillLoginDeps): Pro
   if (!loginOriginCheck(pageUrl, login).ok || login.acceptsPage?.(pageUrl) === false) {
     return { ok: false, host: pageHost, text: `This page's host (${pageHost}) is not one the saved login for ${loginLabel(login)} fills on.` };
   }
+  if (consent === "none") return needsCard;
   const outcome = await new LoginRun(login, runOptions).run();
   return wantedMail ? { ...outcome, needsCard: true } : outcome;
 }
