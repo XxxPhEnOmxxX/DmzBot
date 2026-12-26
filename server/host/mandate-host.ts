@@ -35,6 +35,8 @@ export interface MandateHostDeps {
   peersOf?: MandateDeps["peersOf"];
   externalAgentOf?: MandateDeps["externalAgentOf"];
   denials: Pick<AgentDenialsHost, "log" | "refused" | "waiting" | "peerRefused">;
+  /** Told of each refusal, so the turn's result says the step did not run (waiting-on-person.ts). */
+  notRun?(threadId: string, tool: string, command: string | undefined): void;
   audit(entry: AuditEntry): void;
 }
 
@@ -72,7 +74,11 @@ export function createMandateHost(deps: MandateHostDeps) {
       const run = deps.run(runId);
       return run?.target === "bot" && run.botId === botId && run.threadId === threadId;
     },
-    refused: (turn, run, cls, tool) => deps.denials.refused(turn, run, cls, tool),
+    refused: (turn, run, cls, tool) => {
+      const command = (turn.args as { command?: unknown } | undefined)?.command;
+      deps.notRun?.(turn.threadId, tool, typeof command === "string" ? command : undefined);
+      deps.denials.refused(turn, run, cls, tool);
+    },
     waiting: (person, news) => deps.denials.waiting(person, news),
     peerRefused: (person, news) => deps.denials.peerRefused(person, news),
     personId: (key) => deps.people.byKey(key)?.id,

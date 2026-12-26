@@ -32,6 +32,7 @@ function door(opts: { person?: boolean; level?: "full" | "ask"; native?: "free" 
     adapter: () => ({ respondToRequest: async (_thread, _request, decision) => { answered.push(decision); return "allowed-once"; }, interruptTurn: async (thread) => { interrupted.push(thread); } }),
     stale: () => opts.gone?.() ?? false,
     release: () => { held.push("watchdog released"); },
+    notRun: () => {},
     decide: (row) => decided.push(row),
   });
   const send = async (tool: string, more: Partial<Record<string, unknown>> = {}) => {
