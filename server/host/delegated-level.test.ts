@@ -9,7 +9,7 @@ import { createDelegatedLevel, type DelegatedLevelDeps, type Hop } from "./deleg
 function world(levels: Record<string, ApprovalMode>, nodes: Record<string, Hop>,
   saved: Record<string, ApprovalMode> = {}, held = new Set<string>(), units: Record<string, string> = {}) {
   const bots: Record<string, Partial<BotRecord>> = {
-    clive: { id: "clive", name: "Clive", chiefOfStaff: true }, ada: { id: "ada", name: "Ada" }, bea: { id: "bea", name: "Bea" }, ola: { id: "ola", name: "Ola" },
+    clive: { id: "clive", name: "Clive", defaultBot: {} }, ada: { id: "ada", name: "Ada" }, bea: { id: "bea", name: "Bea" }, ola: { id: "ola", name: "Ola" },
   };
   for (const [id, unitId] of Object.entries(units)) bots[id] = { id, name: id, ...bots[id], unitId };
   const patched: Array<{ botId: string; threadId: string; approvalMode?: ApprovalMode }> = [];
@@ -75,8 +75,8 @@ describe("a Chief's level, every hop down", () => {
       { botId: "bea", threadId: "bea-work", approvalMode: "auto", autoApprove: false, alwaysAllow: [] },
     ]);
     expect(w.lines).toEqual([
-      "Approve for me — handed on by Clive, a Chief of Staff on Approve for me",
-      "Approve for me — handed on by Ada, from Clive, a Chief of Staff on Approve for me",
+      "Approve for me — handed on by Clive, which works on Approve for me",
+      "Approve for me — handed on by Ada, from Clive, which works on Approve for me",
     ]);
   });
 
@@ -87,7 +87,7 @@ describe("a Chief's level, every hop down", () => {
       w.apply(w.bot("clive"), "clive-chat", "root", w.bot("ada"), "ada-new", true);
       return { patched: w.patched.map((patch) => patch.approvalMode), lines: w.lines };
     };
-    const said = ["Approve for me — handed on by Clive, a Chief of Staff on Approve for me"];
+    const said = ["Approve for me — handed on by Clive, which works on Approve for me"];
     expect(opened("auto")).toEqual({ patched: ["auto"], lines: said });
     expect(opened("edits")).toEqual({ patched: ["auto"], lines: said });
     expect(opened("full")).toEqual({ patched: [], lines: [] });

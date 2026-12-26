@@ -65,6 +65,14 @@ describe("the agent's link tool", () => {
     expect(at.lines).toEqual([["ana-chat", "invite", { from: "Ana Souza", to: "Bruno Lima", can: ["ask"] }]]);
   });
 
+  // The bot took a link's id for the teammate to call.
+  it("says in the list that a link's id is not a bot, and where the one to call is", () => {
+    const at = server();
+    expect(at.as("ana")({ action: "list" }).text).toBe("No links.");
+    at.as("ana")({ action: "invite", with: "bruno@acme.test" });
+    expect(at.as("ana")({ action: "list" }).text.split("\n").at(-1)).toBe("A link's id is not a bot: to ask through one, call the bot that list_bots shows \"by link\".");
+  });
+
   it("lets only the other owner accept, who is told and told how to undo", () => {
     const at = server();
     at.as("ana")({ action: "invite", with: "bruno@acme.test" });
@@ -81,6 +89,9 @@ describe("the agent's link tool", () => {
     const at = server();
     at.at.inactive.add("bruno");
     const unknown = at.as("ana")({ action: "invite", with: "nobody@acme.test" });
+    // An address of another install lands here too: the answer must not leave the bot asking for a better one.
+    expect(at.as("ana")({ action: "invite", with: "https://example.invalid" })).toEqual(unknown);
+    expect(unknown.text).toBe("That can't be linked from here. Nothing was sent. Links only reach people, bots and groups of this install: another server or install can't be linked at all, so don't ask for its address or invite.");
     expect(at.as("ana")({ action: "invite", with: "bruno@acme.test" })).toEqual(unknown);
     expect(at.as("ana")({ action: "invite", with: "stock" })).toEqual(unknown);
     const none = at.as("ana")({ action: "end", link: "nope" });

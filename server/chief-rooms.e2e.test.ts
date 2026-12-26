@@ -40,7 +40,12 @@ it("creates and manages an own-section room through the mounted Chief MCP proxy"
       await api("PATCH", `/api/bots/${bot.id}`, { section: name === "Foreign Peer" ? "Private" : "Room verification" });
     }
     const [chief, peer, second, foreign] = bots;
-    await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
+    // The room tools are those of a group's coordinator.
+    const { unit } = await api<{ unit: { id: string } }>("POST", "/api/org/units", { name: "Room verification", label: "Team", parentId: null, defaultLevel: "chat" });
+    const { person } = await api<{ person: { id: string } }>("GET", "/api/identity/me");
+    await api("PUT", `/api/org/units/${unit.id}/people/${person.id}`, { role: "responsible" });
+    for (const bot of [chief, peer, second, foreign]) await api("PUT", `/api/bots/${bot.id}/unit`, { unitId: unit.id });
+    await api("PUT", `/api/org/units/${unit.id}/coordinator`, { botId: chief.id });
     const mount = async (bot: Bot, text: string): Promise<Mounted> => {
       rmSync(fixture.fixtureDumpPath, { force: true });
       await control(["send", "--bot", bot.id, "--text", text]);

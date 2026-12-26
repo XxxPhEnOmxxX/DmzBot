@@ -10,6 +10,18 @@ describe("harness HTTP API", () => {
   useIndexServer();
   afterEach(drainSharedServer);
 
+  /** A new group holding these bots, the first of them its coordinator: what gives it the management tools. Returns the group's id. */
+  const coordinate = async (botId: string, ...others: string[]) => {
+    const made = await api("POST", "/api/org/units", { name: `Group of ${botId}`, label: "Team", parentId: null, defaultLevel: "chat" });
+    expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
+    const unit = made.body.unit.id as string;
+    const me = (await api("GET", "/api/identity/me")).body.person.id;
+    expect((await api("PUT", `/api/org/units/${unit}/people/${me}`, { role: "responsible" })).status).toBe(200);
+    for (const id of [botId, ...others]) expect((await api("PUT", `/api/bots/${id}/unit`, { unitId: unit })).status).toBe(200);
+    expect((await api("PUT", `/api/org/units/${unit}/coordinator`, { botId })).status).toBe(200);
+    return unit;
+  };
+
   it("only updates a generated title on follow-up when enabled, and keeps a manual rename", async () => {
     writeFileSync(oneShotTextFile, "Login | timeout fix\n");
     const created = await api("POST", "/api/bots", { modelSelection: { instanceId: "claude", model: "claude-sonnet-5" }, requireAvailableModel: true });
@@ -387,11 +399,11 @@ describe("harness HTTP API", () => {
       const selected = await api("PATCH", `/api/bots/${chief.id}`, {
         name: "Channel Chief",
         section: "Channel creation test",
-        chiefOfStaff: true,
         approvalMode: "ask",
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       });
       expect(selected.status).toBe(200);
+      await coordinate(chief.id);
 
       rmSync(fakeClaudeDump, { force: true });
       expect((await api("POST", `/api/bots/${chief.id}/messages`, { text: "prepare the team" })).status).toBe(202);
@@ -487,7 +499,8 @@ describe("harness HTTP API", () => {
     const [chief, peer, second, , foreign] = bots;
     const roomIds: string[] = [];
     try {
-      expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, approvalMode: "ask" })).status).toBe(200);
+      expect((await api("PATCH", `/api/bots/${chief.id}`, { approvalMode: "ask" })).status).toBe(200);
+      await coordinate(chief.id, peer.id, second.id);
       await ownerAsks({ botId: chief.id }, chief.threadId);
       const token = await mintTestCapability(BASE, chief.id, chief.threadId);
       const create = (body: unknown) => chiefRoomRequest(BASE, token, "create-room", body);
@@ -575,7 +588,7 @@ describe("harness HTTP API", () => {
     const room = (await api("POST", "/api/groups", { name: "Guarded room", memberIds: [chief.id, peer.id] })).body.group;
     let held: Awaited<ReturnType<typeof delayedJsonBody>> | undefined;
     try {
-      await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
+      const unit = await coordinate(chief.id);
       await ownerAsks({ botId: peer.id }, peer.threadId);
       const nonChiefToken = await mintTestCapability(BASE, peer.id, peer.threadId);
       for (const route of ["create-room", "manage-room"] as const) {
@@ -601,7 +614,7 @@ describe("harness HTTP API", () => {
       }
       const token = await mintTestCapability(BASE, chief.id, chief.threadId);
       held = await delayedJsonBody("POST", "/api/internal/manage-room", { roomId: room.id, action: "rename", name: "Demoted" }, { authorization: `Bearer ${token}` });
-      await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: false });
+      expect((await api("PUT", `/api/org/units/${unit}/coordinator`, { botId: null })).status).toBe(200);
       expect((await held.finish()).status).toBe(403);
       const groups = (await api("GET", "/api/bots?messages=0")).body.groups;
       expect(groups.find((group: { id: string }) => group.id === room.id).name).toBe("Guarded room");
@@ -624,7 +637,6 @@ describe("harness HTTP API", () => {
     let deleted = false;
     try {
       expect((await api("PATCH", `/api/bots/${chief.id}`, {
-        chiefOfStaff: true,
       })).status).toBe(200);
       await ownerAsks({ botId: chief.id }, chief.threadId);
       const token = await mintTestCapability(BASE, chief.id, chief.threadId);
@@ -664,7 +676,8 @@ describe("harness HTTP API", () => {
     const chief = (await api("POST", "/api/bots")).body.bot;
     let createdId: string | undefined;
     try {
-      expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, approvalMode: "ask" })).status).toBe(200);
+      expect((await api("PATCH", `/api/bots/${chief.id}`, { approvalMode: "ask" })).status).toBe(200);
+      await coordinate(chief.id);
       await ownerAsks({ botId: chief.id }, chief.threadId);
       const token = await mintTestCapability(BASE, chief.id, chief.threadId);
       const create = async (name: string, cwd: unknown) => {
@@ -697,7 +710,8 @@ describe("harness HTTP API", () => {
     const chief = (await api("POST", "/api/bots")).body.bot;
     let createdId: string | undefined;
     try {
-      expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, approvalMode: "ask" })).status).toBe(200);
+      expect((await api("PATCH", `/api/bots/${chief.id}`, { approvalMode: "ask" })).status).toBe(200);
+      await coordinate(chief.id);
       await ownerAsks({ botId: chief.id }, chief.threadId);
       const token = await mintTestCapability(BASE, chief.id, chief.threadId);
       const create = async (name: string, instructions: string) => {
@@ -726,7 +740,8 @@ describe("harness HTTP API", () => {
     const chief = (await api("POST", "/api/bots")).body.bot;
     const created: string[] = [];
     try {
-      expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, approvalMode: "ask" })).status).toBe(200);
+      expect((await api("PATCH", `/api/bots/${chief.id}`, { approvalMode: "ask" })).status).toBe(200);
+      await coordinate(chief.id);
       await ownerAsks({ botId: chief.id }, chief.threadId);
       const token = await mintTestCapability(BASE, chief.id, chief.threadId);
       const add = async (name: string) => {
@@ -830,7 +845,7 @@ describe("harness HTTP API", () => {
     const room = state.groups.find((group: { id: string }) => group.id === "test-stranded-room");
     expect(room.messages.find((message: { id: string }) => message.id === "stranded-card").card.answered, "the fixture's approval is still open").toBeFalsy();
     const chief = state.bots.find((bot: { id: string }) => bot.id === "test-bot-a");
-    expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true })).status).toBe(200);
+    const unit = await coordinate(chief.id);
     try {
       await ownerAsks({ botId: chief.id }, chief.threadId);
       const token = await mintTestCapability(BASE, chief.id, chief.threadId);
@@ -841,7 +856,9 @@ describe("harness HTTP API", () => {
       expect(changed.body.error).toMatch(/waiting on you/);
       expect((await chiefRoomRequest(BASE, token, "manage-room", { roomId: "test-dm", action: "rename", name: "A room" })).status).toBe(403);
     } finally {
-      expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: false })).status).toBe(200);
+      // test-bot-a is the fixture's, so it leaves the group for the tests after this one.
+      expect((await api("PUT", `/api/bots/${chief.id}/unit`, { unitId: null })).status).toBe(200);
+      expect((await api("PUT", `/api/org/units/${unit}/coordinator`, { botId: null })).status).toBe(200);
     }
   });
 
@@ -909,7 +926,8 @@ describe("harness HTTP API", () => {
     asPerson({ name: own });
     let createdId: string | undefined;
     try {
-      expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, approvalMode: "ask" })).status).toBe(200);
+      expect((await api("PATCH", `/api/bots/${chief.id}`, { approvalMode: "ask" })).status).toBe(200);
+      await coordinate(chief.id);
       await ownerAsks({ botId: chief.id }, chief.threadId);
       const token = await mintTestCapability(BASE, chief.id, chief.threadId);
       const response = await serverFetch(`/api/internal/create-bot`, {

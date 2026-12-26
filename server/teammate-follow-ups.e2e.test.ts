@@ -39,7 +39,8 @@ function assignments(dataDir: string): Row[] {
 // Each test still gets its own server; the next one boots while this one runs.
 const takeServer = spareServers();
 
-async function scenario(test: (f: any) => Promise<void>) {
+/** Clive is the person's own DmzBot, the bot that answers for them; `plain` makes him an ordinary bot. */
+async function scenario(test: (f: any) => Promise<void>, plain = false) {
   const session = await takeServer("", () => launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, []));
   const { url, dataDir } = session.info;
   try {
@@ -56,9 +57,13 @@ async function scenario(test: (f: any) => Promise<void>) {
       const made = (await api("POST", "/api/bots", { name, section })).body.bot;
       return { ...made, activeTaskId: made.threadId };
     };
-    const clive = await bot("Clive", "Leadership");
+    const dmzbot = async () => {
+      const { id } = (await api("GET", "/api/bots")).body.bots.find((one: any) => one.defaultBot);
+      const made = (await api("PATCH", `/api/bots/${id}`, { name: "Clive", section: "Engineering" })).body.bot;
+      return { ...made, activeTaskId: made.threadId };
+    };
+    const clive = plain ? await bot("Clive", "Leadership") : await dmzbot();
     const mira = await bot("Mira", "Engineering");
-    expect((await api("PATCH", `/api/bots/${clive.id}`, { chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true })).status).toBe(200);
     const planPath = join(dataDir, "room-plan.json");
     const plan: Record<string, { script: unknown[] }> = { [clive.id]: { script: [] }, [mira.id]: { script: [] } };
     const script = (botId: string, ...entries: unknown[]) => {
@@ -280,9 +285,8 @@ it("P1 lets Clive, as Mira's Chief, answer for the person the question she asks 
   expect(f.keys(f.mira.id)).toEqual(["M1"]);
 }), hostTimeout(120_000));
 
-it("P2 refuses the person's chat with Mira to a bot that is not her Chief, and her question stays the person's", () => scenario(async (f) => {
+it("P2 refuses the person's chat with Mira to a bot that does not lead her, and her question stays the person's", () => scenario(async (f) => {
   await f.askMeFirst();
-  expect((await f.api("PATCH", `/api/bots/${f.clive.id}`, { chiefOfStaff: false })).status).toBe(200);
   const chat = f.mira.activeTaskId as string;
   askThePerson(f, "P2");
   f.script(f.clive.id, { key: "C0", match: ["P2-SAG"], steps: [{ arguments: { bot_ids: [f.mira.id], message: "Keep it", thread: chat }, expectError: true }], reply: "C0: refused." });
@@ -295,7 +299,7 @@ it("P2 refuses the person's chat with Mira to a bot that is not her Chief, and h
   expect(f.replies("C0")).toEqual([`"${chat}" is not a thread you opened on Mira: use a threadId one of your coordinate_bots receipts gave, or one list_threads shows on them`]);
   expect((await asking(f, chat))?.answered).toBeUndefined();
   expect(f.children()).toEqual([]);
-}), hostTimeout(90_000));
+}, true), hostTimeout(90_000));
 
 it("P3 lets the person replace Clive's answer: the card shows theirs, and Mira gets it in a new turn", () => scenario(async (f) => {
   await f.askMeFirst();

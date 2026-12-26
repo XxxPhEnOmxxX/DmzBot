@@ -289,7 +289,7 @@ describe("adding from the shelf", () => {
     if (!outcome.ok || outcome.value.alreadyAdded) throw new Error(JSON.stringify(outcome));
     const { bots, installId } = outcome.value.result;
     expect(app.store.sections).toEqual([]);
-    expect(bots.map((bot) => [bot.section ?? "", bot.chiefOfStaff ?? false])).toEqual([["", false], ["", false], ["", false]]);
+    expect(bots.map((bot) => bot.section ?? "")).toEqual(["", "", ""]);
     library.dispose();
 
     const crashed = await installation(crash!);

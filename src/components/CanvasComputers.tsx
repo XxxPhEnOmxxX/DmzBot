@@ -85,11 +85,11 @@ export function CanvasComputers({ open, createRequest, drop, sections, onClose, 
     }).catch(() => {});
   }, []);
   const requestAssignment = useCallback((computer: TeamComputer, section: string | null) => {
-    // Only the General card takes a computer here: a group's is assigned on the Groups page.
+    // Only the No group card takes a computer here: a group's is assigned on the Groups page.
     if (section !== null && section !== "") return;
     if (pending.current || (computer.general === (section === "") && !(section === null && computer.unit))) return;
     if ((computer.general || computer.unit) && section !== null) {
-       setError(t("canvasComputers.unassignBeforeMove", { computer: computer.name, team: computer.unit ? computer.unitName ?? "" : t("settings.section.general") }));
+       setError(t("canvasComputers.unassignBeforeMove", { computer: computer.name, team: computer.unit ? computer.unitName ?? "" : t("org.bots.noGroup") }));
       return;
     }
     setError("");
@@ -279,7 +279,7 @@ export function CanvasComputers({ open, createRequest, drop, sections, onClose, 
       <span className="flex items-center gap-2"><Box size={15} />{dragging.name}</span>
       <p className="mt-1 text-[10px] text-ink-secondary">{dragging.hint}</p>
     </div>, document.body)}
-    <ConfirmDialog open={assignment !== null} tone="neutral" title={assignment?.section === null ? t("canvasComputers.unassignTitle", { name: assignment?.computer.name ?? t("canvasComputers.computer") }) : t("canvasComputers.assignTitle", { name: assignment?.computer.name ?? t("canvasComputers.computer"), team: assignment?.section || t("settings.section.general") })}
+    <ConfirmDialog open={assignment !== null} tone="neutral" title={assignment?.section === null ? t("canvasComputers.unassignTitle", { name: assignment?.computer.name ?? t("canvasComputers.computer") }) : t("canvasComputers.assignTitle", { name: assignment?.computer.name ?? t("canvasComputers.computer"), team: assignment?.section || t("org.bots.noGroup") })}
       body={assignment?.section === null
         ? t("canvasComputers.unassignBody")
         : t("canvasComputers.assignBody")}

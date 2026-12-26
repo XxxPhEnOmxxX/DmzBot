@@ -28,14 +28,17 @@ function bare(value: string): string {
   }
 }
 
+/** A cut value ends in "…": whoever reads the name must not take it for the whole one. */
+const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
 export function actionTarget(args: unknown): string | undefined {
   if (!args || typeof args !== "object") return undefined;
   const named = NAMING.flatMap((field) => {
     const value = (args as Record<string, unknown>)[field];
     const text = (Array.isArray(value) ? value : [value]).filter((one): one is string => typeof one === "string").join(", ");
-    return text ? [`${field}: ${redactSecretsInText(bare(text)).slice(0, VALUE_MAX)}`] : [];
+    return text ? [`${field}: ${cut(redactSecretsInText(bare(text)), VALUE_MAX)}`] : [];
   });
-  return named.length ? named.join("; ").slice(0, TARGET_MAX) : undefined;
+  return named.length ? cut(named.join("; "), TARGET_MAX) : undefined;
 }
 
 export function createActionDigest(beside: string) {
