@@ -118,53 +118,24 @@ describe("what a Chief of Staff reads about its team", () => {
     expect((await get("/api/internal/team-setup-catalog")).body).toMatchObject({
       teams: ["Work"],
       bots: [
-        { id: "chief", section: "Work", chiefOfStaff: true },
-        { id: "writer", title: "Writer", section: "Work", chiefOfStaff: false, modelSelection: { instanceId: "claude", model: "sonnet" } },
+        { id: "chief", section: "Work" },
+        { id: "writer", title: "Writer", section: "Work", modelSelection: { instanceId: "claude", model: "sonnet" } },
       ],
       instances: [{ instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", state: "available", effortLevels: ["low", "high"] }],
     });
   });
 
-  it("lists a bot shared with different people only when it is in a department the Chief is in charge of", async () => {
-    const chief = bot("chief", { chiefOfStaff: true, section: "Work", managedSections: ["Editing"] });
-    const shared = { visibility: { people: ["ada@example.test"] } } as Partial<BotRecord>;
-    const { get } = await serve(chief, async () => TEAMS, {
-      teams: ["", "Work", "Editing", "Private"],
-      bots: [chief, bot("editor", { section: "Editing", ...shared }), bot("payroll", { section: "Private", ...shared }),
-        bot("archived", { section: "Editing", hidden: true, ...shared })],
-    });
-    const { body } = await get("/api/internal/team-setup-catalog");
-    expect(body.teams).toEqual(["Work", "Editing"]);
-    expect((body.bots as { id: string }[]).map((entry) => entry.id)).toEqual(["chief", "editor"]);
-  });
-
-  it("withholds the name, title and model of a bot some of the Chief's people can't see", async () => {
+  it("keeps to the Chief's own department and to bots it reaches, whatever it was once put in charge of", async () => {
     const chief = bot("chief", { chiefOfStaff: true, section: "Work", managedSections: ["Editing"], visibility: { people: ["ada@example.test", "bo@example.test"] } });
     const { get } = await serve(chief, async () => TEAMS, {
       teams: ["", "Work", "Editing"],
-      bots: [chief,
-        bot("narrow", { section: "Editing", title: "Secret desk", visibility: { people: ["ada@example.test"] } }),
-        bot("wide", { section: "Editing", title: "Front desk" }),
-        bot("admins", { section: "Work", title: "Payroll", visibility: "admins" })],
+      bots: [chief, bot("editor", { section: "Editing", visibility: { people: ["ada@example.test", "bo@example.test"] } }),
+        bot("narrow", { section: "Work", title: "Secret desk", visibility: { people: ["ada@example.test"] } })],
     });
     const { body } = await get("/api/internal/team-setup-catalog");
-    expect(body.bots).toEqual([
-      expect.objectContaining({ id: "chief", name: "chief" }),
-      { id: "narrow", section: "Editing", chiefOfStaff: false, restricted: true },
-      expect.objectContaining({ id: "wide", name: "wide", title: "Front desk", modelSelection: { instanceId: "claude", model: "sonnet" } }),
-      { id: "admins", section: "Work", chiefOfStaff: false, restricted: true },
-    ]);
-    expect(JSON.stringify(body.bots)).not.toMatch(/Secret desk|Payroll/);
-  });
-
-  it("withholds nothing from a Chief only admins can see, since they see every bot", async () => {
-    const chief = bot("chief", { chiefOfStaff: true, section: "Work", visibility: "admins" });
-    const { get } = await serve(chief, async () => TEAMS, {
-      teams: ["", "Work"], bots: [chief, bot("ada", { section: "Work", title: "Desk", visibility: { people: ["ada@example.test"] } })],
-    });
-    expect((await get("/api/internal/team-setup-catalog")).body.bots).toEqual([
-      expect.objectContaining({ id: "chief" }), expect.objectContaining({ id: "ada", name: "ada", title: "Desk" }),
-    ]);
+    expect(body.teams).toEqual(["Work"]);
+    expect((body.bots as { id: string }[]).map((entry) => entry.id)).toEqual(["chief"]);
+    expect(JSON.stringify(body.bots)).not.toMatch(/Secret desk|chiefOfStaff/);
   });
 
   it("leaves every other route to the next handler", async () => {
