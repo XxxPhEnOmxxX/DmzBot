@@ -239,7 +239,7 @@ describe("sharing my New bot defaults as a preset", () => {
       name: "Sky", title: "Support", description: "Answers customers.", soul: "Be kind.\n", color: "blue", mascotExpression: "happy",
       modelSelection: { instanceId: "claude", model: "opus" }, computer: "local", cwd: "/Users/me/secret", approvalMode: "full",
       alwaysAllow: ["Bash(*)"], composio: true, browser: true,
-      browserProfile: "work", mcpServers: ["crm"], section: "Support", parkDirectMessages: true, avatarCrop: "rounded",
+      browserProfile: "work", mcpServers: ["crm"], parkDirectMessages: true, avatarCrop: "rounded",
     },
     memory: { "MEMORY.md": "- Customers first.\n", "memory/tone.md": "Warm.\n" },
     skills: [{ name: "follow-up", description: "follow-up steps.", source: "https://github.com/acme/skills", text: skillText("follow-up"), enabled: true, warnings: [] }],
@@ -273,7 +273,7 @@ describe("sharing my New bot defaults as a preset", () => {
         { name: "research-brief", description: "research-brief steps.", source: "fixture", text: skillText("research-brief", "Different."), enabled: true, warnings: [] },
       ],
     }), { includeNotes: true });
-    const bot = { id: "b1", threadId: "t1", name: "Morgan", color: "green", section: "Sales desk", createdAt: 1 } as BotRecord;
+    const bot = { id: "b1", threadId: "t1", name: "Morgan", color: "green", createdAt: 1 } as BotRecord;
     const exported = app.exporter.createTeamPackageExport({
       team: "Sales desk", bots: [bot], groups: [], routines: [], published: null,
       skillsByBot: new Map([["b1", [{ name: "research-brief", description: "research-brief steps.", instructions: skillText("research-brief"), source: "fixture" }]]]),

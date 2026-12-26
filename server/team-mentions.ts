@@ -30,7 +30,7 @@ function tagsAnyVisibleBot(
 /** True when a room message @-mentions teammates (or a department's people) without addressing any bot or @everyone. */
 export function isPeopleOnlyGroupMention(input: {
   text: string;
-  availableMembers: readonly Pick<BotRecord, "name" | "section" | "hidden">[];
+  availableMembers: readonly Pick<BotRecord, "name" | "hidden">[];
   allBotNames: readonly string[];
   allBots?: readonly Pick<BotRecord, "id" | "name" | "hidden">[];
   mentions?: readonly string[];
@@ -58,7 +58,7 @@ export function isPeopleOnlyGroupSend(input: {
   text: string;
   mentions?: readonly string[];
   queuedGroup?: ReadonlyArray<{ text: string; mentions?: readonly string[] }>;
-  availableMembers: readonly Pick<BotRecord, "id" | "name" | "section" | "hidden">[];
+  availableMembers: readonly Pick<BotRecord, "id" | "name" | "hidden">[];
   allBots: readonly Pick<BotRecord, "id" | "name" | "hidden">[];
   explicitRoomResponders: (text: string, mentions?: readonly string[]) => number;
   people: readonly MentionablePerson[];

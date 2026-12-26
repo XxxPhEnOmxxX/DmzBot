@@ -102,7 +102,7 @@ it("creates and manages an own-section room through the mounted Chief MCP proxy"
     const rooms = async () => (await api<{ groups: Room[] }>("GET", "/api/bots?messages=0")).groups;
     await tool("create_room", { name: "Review room", member_bot_ids: [peer.id], bulletin: "Review only the assigned change." });
     const room = (await rooms()).find((candidate) => candidate.name === "Review room")!;
-    expect(room).toMatchObject({ section: "Room verification", memberIds: [chief.id, peer.id], working: false });
+    expect(room).toMatchObject({ memberIds: [chief.id, peer.id], working: false });
     // A person's private chat is told the room but no id to post into (ADR 0011 §2).
     const listed = await tool("list_rooms", {});
     expect(listed).toContain("- Review room: This is a private chat");
@@ -112,11 +112,11 @@ it("creates and manages an own-section room through the mounted Chief MCP proxy"
     await tool("manage_room", { room_id: room.id, action: "remove_members", member_bot_ids: [peer.id] });
     await tool("manage_room", { room_id: room.id, action: "set_bulletin", bulletin: "Verified short brief ✓" });
     const saved = (await rooms()).find((candidate) => candidate.id === room.id);
-    expect(saved).toMatchObject({ name: "Verified room", memberIds: [chief.id, second.id], bulletin: "Verified short brief ✓", section: "Room verification" });
+    expect(saved).toMatchObject({ name: "Verified room", memberIds: [chief.id, second.id], bulletin: "Verified short brief ✓" });
     evidence.push({ saved });
     await tool("create_room", { name: "Mixed room", member_bot_ids: [foreign.id] });
     expect((await rooms()).find((candidate) => candidate.name === "Mixed room"))
-      .toMatchObject({ section: "Room verification", memberIds: [chief.id, foreign.id] });
+      .toMatchObject({ memberIds: [chief.id, foreign.id] });
     await control(["messages", "--channel", room.id, "--limit", "10"]);
     await control(["interrupt", "--bot", chief.id]);
     await tool("manage_room", { room_id: room.id, action: "rename", name: "Expired turn" }, true);

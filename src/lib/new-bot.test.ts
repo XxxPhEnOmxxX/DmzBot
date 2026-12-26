@@ -101,16 +101,16 @@ describe("New bot", () => {
   it("ignores a department in a server member's quick creation, even if they read defaults", async () => {
     fixture.denied = ["bots.manage"];
     const { calls, request } = server({
-      defaults: { profile: { section: "From defaults", toolScope: { deny: ["mcp:mail:send"] } }, memory: {}, skills: [], routines: [] },
+      defaults: { profile: { toolScope: { deny: ["mcp:mail:send"] } }, memory: {}, skills: [], routines: [] },
     });
-    await newBot(request, { section: "Sales" });
+    await newBot(request);
     expect(calls).toEqual([{ method: "POST", path: "/api/bots", body: {} }]);
   });
 
   it("makes a User's own bot on a team with one bare request: no defaults read, no department, nobody named to look after it", async () => {
     setTeamPeople({ ...team, admin: false });
     const { calls, request } = server();
-    const sent = await newBot(request, { section: "Sales" });
+    const sent = await newBot(request);
     expect(calls).toEqual([{ method: "POST", path: "/api/bots", body: {} }]);
     expect(sent[0]).toMatchObject({ type: "botAdded", bot: { id: "created" } });
   });
@@ -146,13 +146,13 @@ describe("New bot", () => {
     setNewBotNameAsker(ask);
     ask.mockResolvedValueOnce({ name: "Notes", audience: "me" });
     const mine = server();
-    await newBot(mine.request, { section: "Marketing" });
-    expect(mine.created()).toMatchObject({ name: "Notes", section: "" });
+    await newBot(mine.request);
+    expect(mine.created()).toMatchObject({ name: "Notes" });
     expect(mine.created()).not.toHaveProperty("visibility");
 
     ask.mockResolvedValueOnce({ name: "Herald", audience: "everyone" });
     const open = server();
-    await newBot(open.request, { section: "Marketing" });
+    await newBot(open.request);
     expect(open.created()).toMatchObject({ name: "Herald", visibility: "everyone" });
   });
 
@@ -160,7 +160,7 @@ describe("New bot", () => {
     setTeamPeople({ ...team, admin: false });
     setNewBotNameAsker(async () => ({ name: "Echo", audience: "me" }));
     const lead = server();
-    await newBot(lead.request, { section: "Marketing" });
+    await newBot(lead.request);
     expect(lead.calls.map((call) => [call.method, call.path, call.body])).toEqual([
       ["POST", "/api/bots", { name: "Echo" }],
     ]);
@@ -198,24 +198,24 @@ describe("New bot", () => {
     expect(sent.map((action) => action.type)).toEqual(["botAdded"]);
   });
 
-  it("on a team, makes it in this place, reporting to the department's person or else to its creator, in their own chat", async () => {
+  it("on a team, makes it in this place, reporting to the person every bot reports to or else to its creator, in their own chat", async () => {
     setTeamPeople(team);
     setTeamChats({ teamId: "acme", member: true, opened: [] });
-    const sales = [{ id: "closer", name: "Closer", section: "Sales", reportsTo: BOB.email }] as Bot[];
+    const sales = [{ id: "closer", name: "Closer", reportsTo: BOB.email }] as Bot[];
     const inSales = server();
-    const sent = await newBot(inSales.request, { section: "Sales" }, sales);
-    expect(inSales.created()).toMatchObject({ section: "Sales", reportsTo: BOB.email });
+    const sent = await newBot(inSales.request, {}, sales);
+    expect(inSales.created()).toMatchObject({ reportsTo: BOB.email });
     expect(sent[0]).toMatchObject({ type: "botAdded", preserveSelection: false });
     expect(fixture.openBot).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({ id: "created" }), false);
     const general = server();
-    await newBot(general.request, {}, sales);
+    await newBot(general.request, {}, []);
     expect(general.created()).toMatchObject({ reportsTo: ME.email });
   });
 
-  it("keeps a department dialog where it is", async () => {
+  it("keeps a dialog that asked to keep its place", async () => {
     setTeamChats({ teamId: "acme", member: true, opened: [] });
     const onCreated = vi.fn();
-    const sent = await newBot(server().request, { section: "Sales", preserveSelection: true, onCreated });
+    const sent = await newBot(server().request, { preserveSelection: true, onCreated });
     expect(sent).toEqual([expect.objectContaining({ type: "botAdded", preserveSelection: true })]);
     expect(fixture.openBot).not.toHaveBeenCalled();
     expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: "created" }));

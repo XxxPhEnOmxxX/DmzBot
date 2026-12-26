@@ -110,7 +110,7 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
    * computer are picked by. */
   const aboutBot = (bot: BotRecord): string => {
     const live = store.bot(bot.id) ?? bot;
-    return [live.name, live.description, live.soul, live.section, teamContextText(live)].filter(Boolean).join("\n");
+    return [live.name, live.description, live.soul, teamContextText(live)].filter(Boolean).join("\n");
   };
   const listBotSkills = (bot: BotRecord, threadId = bot.threadId, person?: string | null): SkillListing[] => {
     const own = ownSkills(bot, { threadId, ...(person !== undefined ? { person } : {}) });
@@ -145,7 +145,7 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
   };
 
   const shareBotsNow = (): ShareBot[] =>
-    store.bots.map((bot) => ({ id: bot.id, name: bot.name, section: bot.section, assignedSkills: bot.assignedSkills, visibility: audienceOf(bot) }));
+    store.bots.map((bot) => ({ id: bot.id, name: bot.name, assignedSkills: bot.assignedSkills, visibility: audienceOf(bot) }));
   const patchAssigned = (botId: string, assignedSkills: string[]) => {
     store.patchBot(botId, { assignedSkills });
   };

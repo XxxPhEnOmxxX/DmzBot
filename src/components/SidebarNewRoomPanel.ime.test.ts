@@ -56,12 +56,12 @@ describe("New group chat panel", () => {
     expect(document.activeElement).toBe(atlas);
   });
 
-  it("starts the chat with a name, who answers and a department taken from the bots", () => {
+  it("starts the chat with a name, who answers and no place of its own", () => {
     const { onClose, atlas } = open();
     flushSync(() => atlas.click());
     flushSync(() => [...document.querySelectorAll("button")].find((button) => button.textContent?.startsWith("Create group chat"))!.click());
     expect(fixture.dispatch).toHaveBeenCalledWith({
-      type: "createGroup", memberIds: [bot.id], name: "Atlas", section: "Research",
+      type: "createGroup", memberIds: [bot.id], name: "Atlas",
       setup: { bulletin: "", defaultResponder: { kind: "member", botId: bot.id } },
     });
     expect(onClose).toHaveBeenCalledOnce();

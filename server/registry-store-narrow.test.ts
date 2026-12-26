@@ -176,7 +176,7 @@ describe("bots.json saves that name their bot serialize only that bot", () => {
 
   it("keeps a store of 100 bots byte for byte what a whole serialization writes, through a day of mixed saves and a reload", () => {
     const store = new Store(selection);
-    for (let i = 0; i < 100; i++) store.createBot({ name: `Bot ${i}`, section: i % 3 ? "Ops" : undefined }, { seedMessages: false });
+    for (let i = 0; i < 100; i++) store.createBot({ name: `Bot ${i}`, title: i % 3 ? "Ops" : undefined }, { seedMessages: false });
     for (let i = 0; i < 100; i += 7) store.createTask(store.bots[i]!.id, `Extra ${i}`);
     const live = () => JSON.stringify(persistedBots(store.bots));
     for (let round = 0; round < 5; round++) {

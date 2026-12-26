@@ -24,8 +24,8 @@ export interface ResumeCheckDeps {
   latestCompaction(messages: readonly Message[]): Compaction;
   context(): { rebuildBytes?: number; replayToolHistory?: boolean } | undefined;
   everyBotRules(): string | undefined;
-  /** The team text of this bot: its section's and its groups'. */
-  sectionPrompt(bot: { section?: string; unitId?: string; defaultBot?: unknown }): string;
+  /** The team text of this bot: the General one or its groups'. */
+  sectionPrompt(bot: { unitId?: string; defaultBot?: unknown }): string;
   folderToFollow(bot: BotRecord, threadId: string, task: TaskRecord, driverKind: string): string | undefined;
   externalMarker(lastInstanceId: string | undefined): string | undefined;
   strictResume(instanceId: string): boolean;

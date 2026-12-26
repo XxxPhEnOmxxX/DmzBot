@@ -194,11 +194,11 @@ const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolv
 
 const typedName = (name: string): string | undefined => (name.trim() && !isPickedBotName(name) ? name : undefined);
 
-/** Where the bot sits, as a hint of its job: its group, or the department of a bot in none. */
-const placeOf = (bot: Pick<BotRecord, "section" | "unitId">): string | undefined => (bot.unitId && unitName(bot.unitId)) || bot.section;
+/** Where the bot sits, as a hint of its job: its group. */
+const placeOf = (bot: Pick<BotRecord, "unitId">): string | undefined => (bot.unitId && unitName(bot.unitId)) || undefined;
 
 /** What the prompt reads first: the typed name, the title and the department. */
-const calledKey = (bot: Pick<BotRecord, "name" | "title" | "section" | "unitId">): string =>
+const calledKey = (bot: Pick<BotRecord, "name" | "title" | "unitId">): string =>
   JSON.stringify([factLine(typedName(bot.name), 80), factLine(bot.title, 120), factLine(placeOf(bot), 60)]);
 
 /** One writing of a bot's card; a newer one for the same bot supersedes it. */

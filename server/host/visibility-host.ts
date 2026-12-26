@@ -127,7 +127,7 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
       return member ? [botAudience(member)] : [];
     });
   }
-  function roomFeedsBot(group: GroupRecord, bot: Pick<BotRecord, "visibility" | "section" | "hidden" | "defaultBot">): boolean {
+  function roomFeedsBot(group: GroupRecord, bot: Pick<BotRecord, "visibility" | "hidden" | "defaultBot">): boolean {
     return roomFeeds([...roomMemberAudiences(group), group.audienceFloor], botAudience(bot));
   }
 

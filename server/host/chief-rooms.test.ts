@@ -92,7 +92,7 @@ describe("rooms follow their group's coordinator", () => {
       active: () => new Set(),
     });
     const bots = [member("boss", "sales"), member("head", "company"), member("a", "sales"), member("b", "field"), member("c", "ops"), member("d", "apart"), member("loose")];
-    const absent = (members: string[]) => chiefAbsentFrom(room("r", members, { kind: "mentions" }, { section: undefined }), bots);
+    const absent = (members: string[]) => chiefAbsentFrom(room("r", members, { kind: "mentions" }, {}), bots);
 
     it("names the coordinator of the nearest group all the room's bots are under", () => {
       structure();

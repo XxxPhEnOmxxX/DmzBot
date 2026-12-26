@@ -561,10 +561,9 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
   );
 
   it(
-    "lets a section Chief create a safe operator and delegate work to it",
+    "lets a DmzBot create a safe operator and delegate work to it",
     async () => {
       const chief = await dmzbot({
-        section: "Launch",
         approvalMode: "ask",
         modelSelection: { instanceId: "chiefCreator", model: "fake-model" },
       });
@@ -589,7 +588,7 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
       await waitUntil(async () => {
         const sent = (await api("GET", `/api/threads/${threadId}/messages?limit=50`)).body.messages ?? [];
         if (!sent.some((message: any) => message.kind === "activity" && message.tool?.name === "Sent to Pixel")) return false;
-        operator = (await api("GET", "/api/bots")).body.bots.find((bot: any) => bot.name === "Pixel" && bot.section === "Launch");
+        operator = (await api("GET", "/api/bots")).body.bots.find((bot: any) => bot.name === "Pixel");
         work = [];
         for (const task of operator?.tasks ?? []) {
           work.push(...((await api("GET", `/api/threads/${task.threadId}/messages?limit=50`)).body.messages ?? []));
@@ -600,7 +599,6 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
       expect(operator).toMatchObject({
         title: "Product designer",
         description: "Design and review the user experience.",
-        section: "Launch",
         autoApprove: false,
         approvalMode: "full",
         modelSelection: defaultSelection,

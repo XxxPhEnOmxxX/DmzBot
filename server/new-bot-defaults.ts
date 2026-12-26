@@ -33,7 +33,6 @@ function withoutRetiredFields(value: unknown): unknown {
 export const botDefaultsProfileSchema = z.preprocess(withoutRetiredFields, profilePatchSchema.extend({
   name: z.string({ error: "name must be a string" }).max(100, { error: "name must be at most 100 characters" })
     .refine(fitsOnOneLine, "name must fit on one line").optional(),
-  section: z.string({ error: "section must be a string" }).trim().max(60, { error: "section must be at most 60 characters" }).optional(),
   color: z.enum(MASCOT_COLOR_NAMES).optional(),
   mascotExpression: z.string().max(60).nullable().optional(),
   modelSelection: botDefaultModelSchema.optional(),
@@ -126,7 +125,6 @@ function settingsError(error: z.ZodError): Error {
   const issue = error.issues[0];
   if (!issue) return userErrorThrown("serverError.botDefaults.invalid");
   if (issue.code === "too_big" && issue.path[0] === "name") return userErrorThrown("serverError.botDefaults.nameLength");
-  if (issue.code === "too_big" && issue.path[0] === "section") return userErrorThrown("serverError.botDefaults.sectionLength");
   if (issue.code === "unrecognized_keys") return new Error(`unsupported bot field: ${issue.keys[0] ?? "unknown"}`);
   const field = issue.path.join(".");
   return new Error(field && issue.message.startsWith(String(issue.path[0])) ? issue.message : `${field || "the bot"} is not valid`);
@@ -151,8 +149,8 @@ export function resolveBotCreationDefaults(saved: NewBotDefaults | undefined, bo
   const explicit = checked.data;
   const profile = { ...template.profile, ...explicit };
   if (explicit.avatarId && !explicit.avatarCrop) profile.avatarCrop = "mascot";
-  for (const key of ["name", "title", "description", "modelSelection", "section"] as const) {
-    if (Object.hasOwn(body, key)) Object.assign(profile, { [key]: key === "section" && body[key] === null ? "" : body[key] });
+  for (const key of ["name", "title", "description", "modelSelection"] as const) {
+    if (Object.hasOwn(body, key)) Object.assign(profile, { [key]: body[key] });
   }
   const resolved = botDefaultsProfileSchema.safeParse(profile);
   if (!resolved.success) throw Object.assign(settingsError(resolved.error), { status: 400 });

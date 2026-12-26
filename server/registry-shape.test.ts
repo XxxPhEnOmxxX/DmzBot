@@ -35,7 +35,7 @@ function seedFolder(): { store: Store; ada: string; ben: string } {
   const store = new Store(selection);
   const ada = store.createBot({ name: "Ada", title: "Researcher", description: "Reads papers", soul: "Be brief." });
   vi.advanceTimersByTime(1_000);
-  const ben = store.createBot({ name: "Ben", section: "Engineering" });
+  const ben = store.createBot({ name: "Ben" });
   vi.advanceTimersByTime(1_000);
   const second = store.createTask(ada.id, "Second thread", false)!;
   vi.advanceTimersByTime(1_000);
@@ -47,7 +47,7 @@ function seedFolder(): { store: Store; ada: string; ben: string } {
   store.patchTask(ada.id, second.threadId, { pinned: true, unread: true, snoozedUntil: START + 86_400_000 });
   store.patchTask(ada.id, third.threadId, { archivedAt: START + 3_000 });
   vi.advanceTimersByTime(1_000);
-  const room = store.createGroup("Launch", [ada.id, ben.id], false, "Engineering", { bulletin: "Ship on Friday." });
+  const room = store.createGroup("Launch", [ada.id, ben.id], false, { bulletin: "Ship on Friday." });
   const roomThread = store.createGroupTask(room.id, "Room follow-up", false)!;
   store.patchGroupTask(room.id, roomThread.threadId, { pinned: true });
   store.createGroup("Ada and Ben", [ada.id, ben.id], true);

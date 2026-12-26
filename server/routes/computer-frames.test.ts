@@ -75,9 +75,9 @@ describe("a group's computer on the map", () => {
   it("is shared by the group's own Auto bots, and a grouped bot leaves the General one", () => {
     const rows = mapComputers({
       bots: [
-        { id: "ada", name: "Ada", section: "Design", unitId: "south" },
+        { id: "ada", name: "Ada", unitId: "south" },
         { id: "ben", name: "Ben", unitId: "desk" },
-        { id: "cy", name: "Cy", section: "Design" },
+        { id: "cy", name: "Cy" },
       ],
       teamComputers: [
         { id: "33333333-3333-4333-8333-333333333333", name: "Design desktop", general: true },

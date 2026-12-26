@@ -15,7 +15,7 @@ describe("team mention routing helpers", () => {
   it("skips waking group bots when a teammate is @-mentioned without a bot", () => {
     expect(isPeopleOnlyGroupMention({
       text: "@Mira can you take a look before Closer runs?",
-      availableMembers: [{ name: "Closer", section: "Sales" }],
+      availableMembers: [{ name: "Closer" }],
       allBotNames: ["Closer"],
       explicitRoomRespondersCount: 0,
       people,
@@ -26,7 +26,7 @@ describe("team mention routing helpers", () => {
   it("wakes group bots when a bot, another visible bot, or @everyone is also addressed", () => {
     expect(isPeopleOnlyGroupMention({
       text: "@Mira @Closer please draft this",
-      availableMembers: [{ name: "Closer", section: "Sales" }],
+      availableMembers: [{ name: "Closer" }],
       allBotNames: ["Closer"],
       explicitRoomRespondersCount: 1,
       people,
@@ -34,7 +34,7 @@ describe("team mention routing helpers", () => {
     })).toBe(false);
     expect(isPeopleOnlyGroupMention({
       text: "@Mira @OtherBot please check this",
-      availableMembers: [{ name: "Closer", section: "Sales" }],
+      availableMembers: [{ name: "Closer" }],
       allBotNames: ["Closer", "OtherBot"],
       explicitRoomRespondersCount: 0,
       people,
@@ -42,7 +42,7 @@ describe("team mention routing helpers", () => {
     })).toBe(false);
     expect(isPeopleOnlyGroupMention({
       text: "@everyone @Mira heads up",
-      availableMembers: [{ name: "Closer", section: "Sales" }],
+      availableMembers: [{ name: "Closer" }],
       allBotNames: ["Closer"],
       explicitRoomRespondersCount: 0,
       people,
@@ -75,7 +75,7 @@ describe("team mention routing helpers", () => {
   it("skips waking a group bot when @Legal is mentioned in a room with no Legal bots but Legal has people", () => {
     expect(isPeopleOnlyGroupMention({
       text: "@Legal can someone sign off on this?",
-      availableMembers: [{ name: "Closer", section: "Sales" }],
+      availableMembers: [{ name: "Closer" }],
       allBotNames: ["Closer"],
       explicitRoomRespondersCount: 0,
       people,

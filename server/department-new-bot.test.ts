@@ -58,7 +58,6 @@ describe("a bot made in a department", () => {
   it("is nobody else's by default, whoever is in the organization", async () => {
     const { create, sees } = teamCloud();
     const echo = await create({ name: "Echo", section: "Marketing", useDefaults: false });
-    expect(echo.section).toBe("Marketing");
     expect(echo.access).toEqual(PRIVATE);
     for (const email of [MIRA, LEO, GUEST]) expect(sees(echo, email).bot(echo.id), email).toBe(false);
   });
@@ -66,7 +65,6 @@ describe("a bot made in a department", () => {
   it("is only its maker's when Only me files it outside any department", async () => {
     const { create, sees } = teamCloud();
     const mine = await create({ name: "Notes", section: "", useDefaults: false });
-    expect(mine.section).toBeUndefined();
     expect(mine.access).toEqual(PRIVATE);
     for (const email of [MIRA, LEO]) expect(sees(mine, email).bot(mine.id)).toBe(false);
   });

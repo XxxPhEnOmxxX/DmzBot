@@ -21,8 +21,8 @@ const key = (id: string) => personKeyOf(id);
 const store = {
   get bots() { return bots; },
   get groups() { return groups; },
-  createGroup(name: string, memberIds: string[], _dm?: boolean, section?: string, setup: Partial<GroupRecord> = {}) {
-    const group = { id: `g${groups.length + 1}`, threadId: `t${groups.length + 1}`, name, memberIds, section, defaultKind: setup.defaultKind, unitId: setup.unitId, defaultResponder: setup.defaultResponder } as GroupRecord;
+  createGroup(name: string, memberIds: string[], _dm?: boolean, setup: Partial<GroupRecord> = {}) {
+    const group = { id: `g${groups.length + 1}`, threadId: `t${groups.length + 1}`, name, memberIds, defaultKind: setup.defaultKind, unitId: setup.unitId, defaultResponder: setup.defaultResponder } as GroupRecord;
     groups.push(group);
     return group;
   },
