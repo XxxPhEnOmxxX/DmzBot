@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { INTERNAL_ROUTES } from "../identity/internal-route-permissions.ts";
 import { describesDoor } from "../mandate-gate.ts";
-import { createHeldActions, describesCall, HELD_ROUTES } from "./held-actions.ts";
+import { createHeldActions, describesCall, freeSavedLogin, HELD_ROUTES } from "./held-actions.ts";
 
 type Row = { id: string; card?: Record<string, any> };
 
-function setup({ holds = true, ownLook = false, outbound, unattended = false, room = "room-own" }: { room?: string | null; holds?: boolean; ownLook?: boolean; outbound?: { policy: "ask" | "allow" }; unattended?: boolean } = {}) {
+function setup({ holds = true, ownLook = false, outbound, unattended = false, room = "room-own", savedLoginFree = false }: { savedLoginFree?: boolean; room?: string | null; holds?: boolean; ownLook?: boolean; outbound?: { policy: "ask" | "allow" }; unattended?: boolean } = {}) {
   const rows: Row[] = [];
   const told: Array<{ threadId: string; messageId: string; text: string }> = [];
   let actor: string | null = "ana";
@@ -19,6 +19,7 @@ function setup({ holds = true, ownLook = false, outbound, unattended = false, ro
     },
     holds: () => holds,
     ownLook: () => ownLook,
+    savedLoginFree: () => savedLoginFree,
     savedToolClass: (_server, tool) => (tool === "purge" ? "delete" : tool === "wipe" ? "read" : undefined),
     actorOf: () => actor,
     triggerKind: () => "schedule",
@@ -295,5 +296,42 @@ describe("a call of a person's own MCP server (2026-12-13-13, F4c1)", () => {
 
   it("keeps the arguments out of the refusal", () => {
     expect(ask(setup(), "create_contact", { arguments: { password: "hunter2-secret" } })).not.toContain("hunter2");
+  });
+});
+
+describe("a saved login in Auto (Q921)", () => {
+  const turn = { botId: "b", threadId: "t", generation: "g" };
+  const path = "/api/internal/fill-login";
+
+  it("goes with no card, and still asks when the fill finds it needs one", () => {
+    const f = setup({ savedLoginFree: true });
+    expect(f.held.waives(turn, path, { username: "alice" })).toBe(true);
+    expect(f.held.check(turn, path, { username: "alice" })).toBeNull();
+    expect(f.rows).toHaveLength(0);
+    expect(f.held.check(turn, path, { username: "alice" }, true)).toMatch(/needs the person's yes/);
+    expect(f.rows).toHaveLength(1);
+  });
+
+  it("holds an address of the bot's own, any other route, and a turn the rule does not free", () => {
+    const f = setup({ savedLoginFree: true });
+    expect(f.held.waives(turn, path, { email: "bob@example.com" })).toBe(false);
+    expect(f.held.check(turn, path, { email: "bob@example.com" })).toMatch(/needs the person's yes/);
+    expect(f.held.waives(turn, "/api/internal/memory/log", {})).toBe(false);
+    expect(setup().held.check(turn, path, {})).toMatch(/needs the person's yes/);
+    expect(setup({ savedLoginFree: true, holds: false }).held.waives(turn, path, {})).toBe(false);
+  });
+
+  it.each([["ask", false], ["edits", false], ["auto", true], ["full", true], ["custom", false]] as const)("at %s, a person's turn is free: %s", (level, expected) => {
+    expect(freeSavedLogin({ level, request: { personLine: true, generations: new Set(["g"]) }, generation: "g", mandated: false })).toBe(expected);
+  });
+
+  it("is free only in a person's own turn that no mandate decides", () => {
+    const person = { personLine: true as const, generations: new Set(["g"]) };
+    const free = { level: "auto" as const, request: person, generation: "g", mandated: false };
+    expect(freeSavedLogin(free)).toBe(true);
+    expect(freeSavedLogin({ ...free, mandated: true })).toBe(false);
+    expect(freeSavedLogin({ ...free, request: undefined })).toBe(false);
+    expect(freeSavedLogin({ ...free, request: { generations: new Set(["g"]), origin: { kind: "outside" } } })).toBe(false);
+    expect(freeSavedLogin({ ...free, generation: "other" })).toBe(false);
   });
 });

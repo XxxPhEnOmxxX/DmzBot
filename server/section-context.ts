@@ -2,14 +2,11 @@ import { unitMembers, unitName } from "./unit-access.ts";
 import { userErrorThrown } from "./user-errors.ts";
 // Never writable by agents: a compromised or mistaken bot must not persist instructions into every teammate's turns.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
 
-import { reorderNamesIfMoved } from "../shared/bot-order.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
-import { renamePublishedTeam } from "./published-teams.ts";
 
 export const SECTION_CONTEXT_MAX_BYTES = 24_000;
 export const SECTION_CONTEXTS_FILE = join(DATA_DIR, "section-contexts.json");
@@ -21,143 +18,37 @@ export interface SectionContextRecord {
 
 interface SectionContextFile {
   version: 1;
-  sections: string[];
   contexts: Record<string, SectionContextRecord>;
-  /** Stable memory ownership survives renames; deleting a label retires its key. */
-  memoryKeys: Record<string, string>;
-  /** Someone has set the department order, so a device's first offer of its own order no longer applies. */
-  ordered?: true;
 }
 
 const sectionContextRecordSchema = z.object({ text: z.string(), updatedAt: z.number().finite() });
 const sectionContextFileSchema = z.object({
   version: z.literal(1),
-  sections: z.array(z.string()).optional(),
-  memoryKeys: z.record(z.string(), z.string().min(1)).optional(),
-  ordered: z.literal(true).optional(),
-  contexts: z.record(
-    z.string(),
-    sectionContextRecordSchema,
-  ),
+  contexts: z.record(z.string(), sectionContextRecordSchema),
 });
 
-const emptyFile = (): SectionContextFile => ({ version: 1, sections: [], contexts: Object.create(null), memoryKeys: Object.create(null) });
-
-export function sectionContextKey(section?: string | null): string {
-  return section?.trim() || "";
-}
-
-export function sectionContextLabel(section?: string | null): string {
-  return sectionContextKey(section) || "General";
-}
+let warnedUnreadable = false;
 
 function loadFile(forWrite = false): SectionContextFile {
-  if (!existsSync(SECTION_CONTEXTS_FILE)) return emptyFile();
+  const contexts: Record<string, SectionContextRecord> = Object.create(null);
+  if (!existsSync(SECTION_CONTEXTS_FILE)) return { version: 1, contexts };
   try {
     const input: unknown = JSON.parse(readFileSync(SECTION_CONTEXTS_FILE, "utf8"));
-    const candidate = sectionContextFileSchema.safeParse(input);
-    if (!candidate.success) throw new Error("Invalid team instructions file");
-    const contexts: Record<string, SectionContextRecord> = Object.create(null);
-    // Own entries only (labels like __proto__ are team names), each revalidated into a prototype-free dictionary.
-    const entries = (input as { contexts: Record<string, unknown> }).contexts;
-    for (const [key, value] of Object.entries(entries)) {
-      const parsed = sectionContextRecordSchema.safeParse(value);
-      if (!parsed.success) continue;
-      const record = parsed.data;
-      if (Buffer.byteLength(record.text, "utf8") > SECTION_CONTEXT_MAX_BYTES) continue;
-      contexts[sectionContextKey(key)] = { text: record.text, updatedAt: record.updatedAt };
-    }
-    const memoryKeys: Record<string, string> = Object.create(null);
-    for (const [name, key] of Object.entries((input as { memoryKeys?: Record<string, string> }).memoryKeys ?? {})) memoryKeys[name] = key;
-    return {
-      version: 1,
-      memoryKeys,
-      ...(candidate.data.ordered ? { ordered: true } : {}),
-      sections: [...new Set([
-        ...(candidate.data.sections ?? []),
-        ...Object.keys(contexts),
-      ].map(sectionContextKey).filter(Boolean))],
-      contexts,
-    };
-  } catch {
+    if (!sectionContextFileSchema.safeParse(input).success) throw new Error("Invalid team instructions file");
+    const general = sectionContextRecordSchema.safeParse((input as SectionContextFile).contexts[""]);
+    if (general.success && Buffer.byteLength(general.data.text, "utf8") <= SECTION_CONTEXT_MAX_BYTES) contexts[""] = general.data;
+    return { version: 1, contexts };
+  } catch (error) {
     if (forWrite) throw userErrorThrown("serverError.department.readFailed");
-    return emptyFile();
+    if (!warnedUnreadable) console.warn(`[teams] ${SECTION_CONTEXTS_FILE} could not be read and was left unchanged: ${(error as Error).message}`);
+    warnedUnreadable = true;
+    return { version: 1, contexts };
   }
 }
 
 function saveFile(data: SectionContextFile): void {
   mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
   writeFileAtomic(SECTION_CONTEXTS_FILE, JSON.stringify(data, null, 2), { mode: 0o600 });
-}
-
-export function readSections(): string[] {
-  return loadFile().sections;
-}
-
-export function sectionMemoryKey(section?: string | null): string {
-  const name = sectionContextKey(section);
-  return loadFile(true).memoryKeys[name] ?? name;
-}
-
-/** Each department's stable key, by name, for departments that have one (`ensureSectionMemoryKey` gives an older
- * department its key). A rename keeps the key and deleting a department drops it, so whatever was granted to the old
- * department never reaches a new one of the same name. */
-export function departmentKeys(forWrite = false): Map<string, string> {
-  const data = loadFile(forWrite);
-  return new Map(data.sections.flatMap((name) => (data.memoryKeys[name] ? [[name, data.memoryKeys[name]] as const] : [])));
-}
-
-export function ensureSectionMemoryKey(section?: string | null): string {
-  const name = sectionContextKey(section);
-  const data = loadFile(true);
-  if (name && data.sections.includes(name) && !data.memoryKeys[name]) {
-    data.memoryKeys[name] = name;
-    saveFile(data);
-  }
-  return data.memoryKeys[name] ?? name;
-}
-/** Registers any of `names` that are not departments yet; the ones it added. */
-export function ensureSections(names: (string | undefined)[]): string[] {
-  const data = loadFile(true);
-  const added = [...new Set(names.map(sectionContextKey).filter((name) => name && !data.sections.includes(name)))];
-  if (!added.length) return added;
-  for (const name of added) data.memoryKeys[name] = `team:${randomUUID()}`;
-  saveFile({ ...data, sections: [...data.sections, ...added] });
-  return added;
-}
-
-/** Saves a new department order, the same on every device: the named departments take, in the order given, the places
- * they already hold together, and every other one keeps its place. With `first`, only a workspace whose order nobody
- * has set yet takes it. Whether the order changed; null, and nothing changes, for an empty list, a repeated name or a
- * name that is not a department. */
-export function reorderSectionNames(names: readonly string[], first = false): boolean | null {
-  const data = loadFile(true);
-  if (!names.length || new Set(names).size !== names.length || names.some((name) => !data.sections.includes(name))) return null;
-  const sections = reorderNamesIfMoved(data.sections, names);
-  if ((first && data.ordered) || !sections) return false;
-  saveFile({ ...data, sections, ordered: true });
-  return true;
-}
-
-export function changeEmptySection(name: string, nextName: string | null): void {
-  const data = loadFile(true);
-  const index = data.sections.indexOf(name);
-  if (index < 0) throw new Error("No such department");
-  if (nextName !== null && nextName !== name && data.sections.includes(nextName)) {
-    throw userErrorThrown("serverError.department.duplicate");
-  }
-  if (nextName === name) return;
-  const memoryKey = data.memoryKeys[name] ?? name;
-  delete data.memoryKeys[name];
-  if (nextName !== null) data.memoryKeys[nextName] = memoryKey;
-  if (nextName === null) data.sections.splice(index, 1);
-  else data.sections[index] = nextName;
-  saveFile(data);
-  try {
-    renamePublishedTeam(name, nextName);
-  } catch (error) {
-    console.warn(`[teams] Could not move the shared-package record for this team: ${(error as Error).message}`);
-  }
 }
 
 /** The server's General context, read by bots in no group (a group's is unit-context.ts). */
@@ -181,7 +72,7 @@ export function writeGeneralContext(text: string, now = Date.now()): SectionCont
 export function generalContextPrompt(): string {
   const record = readGeneralContext();
   if (!record?.text.trim()) return "";
-  const label = sectionContextLabel("");
+  const label = "General";
   return (
     `\n\nShared context for the ${JSON.stringify(label)} section follows. The user manages this reference for every bot on the team; you cannot edit it.` +
     " Use its facts, goals, and preferences when relevant, but the current user request and higher-priority instructions win." +

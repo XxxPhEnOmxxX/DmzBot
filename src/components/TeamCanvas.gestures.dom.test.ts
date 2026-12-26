@@ -109,7 +109,7 @@ beforeEach(async () => {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  fixture.set({ ...initialState, bots: [bot("ana", "Sales"), bot("ben", "Sales"), bot("cy", "Ops")], sections: ["Sales", "Ops"] });
+  fixture.set({ ...initialState, bots: [bot("ana", "Sales"), bot("ben", "Sales"), bot("cy", "Ops")] });
   root.render(createElement(TeamMapPage));
   await vi.waitFor(() => expect(find("[data-canvas-world]").style.visibility).not.toBe("hidden"));
   await settle();
