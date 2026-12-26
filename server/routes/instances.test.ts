@@ -191,12 +191,12 @@ describe("browser sign-in from another machine", () => {
     expect(refused.status).toBe(403);
     expect(((await refused.json()) as { error: string }).error).toMatch(/happens in a browser on the computer/);
 
+    // Q923: the ChatGPT plan starts from anywhere and says the return address is to be pasted.
     instance.authenticationMethod = "browser-pkce";
     const pkce = await start(base, remoteHeaders);
-    expect(pkce.status).toBe(403);
-    const pkceError = ((await pkce.json()) as { error: string }).error;
-    expect(pkceError).toMatch(/Continue with ChatGPT on the computer/);
-    expect(pkceError).not.toMatch(/hosted-app approval/);
+    expect(pkce.status).toBe(200);
+    expect(((await pkce.json()) as { auth: { kind?: string } }).auth.kind).toBe("pasted-code");
+    expect(((await (await start(base)).json()) as { auth: { kind?: string } }).auth.kind).toBeUndefined();
 
     // A Cloud's added ChatGPT account signs in by device code (no browser callback), from any browser.
     instance.authenticationMethod = undefined;

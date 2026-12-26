@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createLocalJWKSet, jwtVerify, type JSONWebKeySet } from "jose";
 import { writeFileAtomic } from "../atomic.ts";
+import { withSignInReason, type SignInOutcome } from "../../shared/sign-in-outcome.ts";
 import type { ModelCatalog, ProviderAuthenticationStart, ProviderAuthenticationStatus, ProviderSnapshot } from "../contracts.ts";
 
 const ISSUER = "https://auth.openai.com";
@@ -12,7 +13,21 @@ const RESOURCE = "https://api.openai.com/v1";
 const DIRECT_SCOPE = "chatgpt.tokens.use.direct";
 const SCOPES = `openid profile email offline_access resource.invoke ${DIRECT_SCOPE}`;
 const LIFETIME = 15 * 60_000;
+const ADDRESS_MAX = 8_192;
 const TERMINAL_REFRESH = new Set(["invalid_grant", "invalid_refresh_token", "token_expired", "refresh_token_expired", "refresh_token_invalidated", "refresh_token_reused"]);
+// What a pasted address is refused with. Security: never a word of what was pasted.
+const refused = (message: string, status: 400 | 409, reason: SignInOutcome) => Object.assign(withSignInReason(new Error(message), reason), { status });
+const NOT_THIS_SIGN_IN = "That is not the address of this sign-in. Copy the whole address of the page that did not open and paste it again.";
+
+/** The parameters of a return to this attempt's own address, with its state, each given once; null for anything else.
+ * The loopback listener and a pasted address answer to the same rules. */
+function returned(flow: { redirectUri: string; state: string }, address: URL): URLSearchParams | null {
+  const expected = new URL(flow.redirectUri), params = address.searchParams, state = Buffer.from(params.get("state") ?? "");
+  return address.origin === expected.origin && address.pathname === expected.pathname && !address.username && !address.password
+    && state.length === Buffer.byteLength(flow.state) && timingSafeEqual(state, Buffer.from(flow.state))
+    && [...params.keys()].every((key) => params.getAll(key).length === 1) ? params : null;
+}
+
 const SIGN_IN = "Continue with ChatGPT in Settings to use your ChatGPT plan.";
 const CONSENT = "ChatGPT plan usage is not enabled. Continue with ChatGPT in Settings and allow plan usage, or explicitly choose another provider.";
 
@@ -265,16 +280,14 @@ export class ChatGptPlanAuthController {
       } catch {
         response.writeHead(400).end("Invalid sign-in callback. Return to DmzBot and try again."); return;
       }
-      const actual = callback.searchParams.get("state") ?? "";
-      if (request.method !== "GET" || callback.pathname !== "/auth/callback" || !flow || flow.server !== server || flow.consumed || flow.status.phase !== "waiting"
-        || Buffer.byteLength(actual) !== Buffer.byteLength(flow.state) || !timingSafeEqual(Buffer.from(actual), Buffer.from(flow.state))
-        || [...callback.searchParams.keys()].some((key) => callback.searchParams.getAll(key).length !== 1)) {
+      const params = request.method === "GET" && flow && flow.server === server && !flow.consumed && flow.status.phase === "waiting" ? returned(flow, callback) : null;
+      if (!flow || !params) {
         response.writeHead(400).end("Invalid or expired sign-in. Return to DmzBot and try again."); return;
       }
       flow.consumed = true;
       response.end("Finishing sign-in. You can return to DmzBot.");
       server.close();
-      void this.complete(flow, callback.searchParams);
+      void this.settle(flow, params);
     });
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
     if (this.disposed) { server.close(); throw new Error("This provider was removed."); }
@@ -302,7 +315,23 @@ export class ChatGptPlanAuthController {
     flow.abort.abort();
     flow.status = { ...flow.status, phase, authorizationUrl: null, ...(message ? { message } : {}) };
   }
-  private async complete(flow: Flow, params: URLSearchParams): Promise<void> {
+  /** The return address the person copied from their browser, which is not on this computer (Q923). A wrong address leaves
+   * the attempt open; the right one is taken once, whether it came here or to the listener. */
+  async complete(flowId: string, address: string): Promise<void> {
+    const flow = this.flow;
+    if (!flow || flow.status.flowId !== flowId) throw refused("This sign-in is no longer available. Start again.", 409, "expired");
+    if (flow.status.phase === "expired") throw refused("This sign-in expired. Start again.", 409, "expired");
+    if (flow.consumed || flow.status.phase !== "waiting") throw refused("This sign-in address was already used. Start again.", 409, "failed");
+    let params: URLSearchParams | null = null;
+    try { if (address.length <= ADDRESS_MAX) params = returned(flow, new URL(address.trim())); } catch { /* Not an address: the same answer. */ }
+    if (!params) throw refused(NOT_THIS_SIGN_IN, 400, "wrong_code");
+    flow.consumed = true;
+    flow.server.close();
+    await this.settle(flow, params);
+    const status: ProviderAuthenticationStatus = flow.status;
+    if (status.phase !== "succeeded") throw refused(status.message ?? "ChatGPT sign-in could not finish. Try again.", 400, "refused");
+  }
+  private async settle(flow: Flow, params: URLSearchParams): Promise<void> {
     try {
       if (params.has("error")) throw new Error("ChatGPT sign-in was not approved. You can try again in Settings.");
       const clientId = params.get("client_id") ?? flow.clientId;
