@@ -86,5 +86,7 @@ it.skipIf(process.platform !== "linux")("runs a declared engine in the sandbox o
     if (restarted) await waitForExit(restarted, { signal: "SIGTERM" });
     await fixture.close();
     rmSync(scratch, { recursive: true, force: true });
+    // A program started to probe the engine runs where the server does, and writes its relative dump there.
+    rmSync(fileURLToPath(new URL("../bot-process.json", import.meta.url)), { force: true });
   }
 }, 180_000);
