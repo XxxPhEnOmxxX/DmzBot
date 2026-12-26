@@ -1,7 +1,7 @@
 # 2026-12-13-11 — report (rascunho, 26/12)
 
-A mudança **não está concluída**: falta o resto da retirada (ledger) e a F10. Este rascunho vai até a `main` com o PR #639.
-"Entrou" quer dizer juntado na `main`; a prova de cada fatia é a que o PR dela declara. **Gate completo, suíte inteira e prova no ambiente funcional não rodaram.** Telas das fatias da retirada não foram vistas num navegador.
+A mudança **não está concluída**: falta o resto da retirada (ledger) e da F10. Este rascunho vai até a `main` com o PR #661.
+"Entrou" quer dizer juntado na `main`; a prova de cada fatia é a que o PR dela declara. **O gate completo rodou uma vez no Actions, sobre a `main` `a07ae86e01`, com falhas consertadas depois; não há gate verde sobre a `main` do #661. A prova final no ambiente funcional não rodou.** Das telas da retirada, só a barra e o mapa têm captura em navegador com motor falso (tiradas nas branches dos cortes, fora do repositório).
 
 ## Critério → teste (decisões D1–D9)
 
@@ -34,7 +34,11 @@ Testes citados por arquivo e linha na `main` com o #635 (as duas linhas do #639,
 | R6b (#616) | item, cartão, coroa, rótulo e falas sobre Chefe nas telas | coordenador, escolhido em Grupos | `src/components/SidebarBotListItem.test.ts:282`; `server/chief-substitutes.test.ts` | o campo e a API seguem até a R6c |
 | R6c, partes 1 e 2 (#639) | o Chefe no nascimento do primeiro bot e na adoção do DmzBot; Chefe e departamentos adicionais gravados pelo `team apply` | bot comum; o DmzBot ouve a falha sem dono; `chief: true` nomeia o coordenador | `server/host/chief-notices-dmzbot.test.ts`; `server/host/chief-notices-coordinator.test.ts`; `server/incidents.test.ts`; `server/headless/team-apply.test.ts:367` | `manages` de um arquivo deixa de ter efeito, com aviso |
 | R4b (#639) | departamento criado ou gravado pelo `team apply` | cada time é um grupo; o export escreve sob o time a sala feita só de bots de um grupo | `server/headless/team-apply.test.ts:126,355,377,421`; `server/identity/team-apply-groups.e2e.test.ts` | sem `org.manage` os bots entram sem time, com aviso; `--prune` só apaga a sala feita só de bots do grupo |
-| R7, parcial (#587, #605, #607, #609, #619) | filtros por departamento; chip de departamento em Automações | filtro e chip por grupo; "Marcar tudo como lido" na pasta; instruções e memória General em Ajustes › Grupos; ajustes dos bots na página do grupo | `src/lib/group-filter.test.ts:11`; `src/components/automations/automations.test.ts:539`; `src/components/SidebarTeamMenu.test.ts`; `src/identity/GroupBotSettings.dom.test.ts` | barra, mapa por grupos e criar departamento ainda não saíram |
+| R7, parcial (#587, #605, #607, #609, #619) | filtros por departamento; chip de departamento em Automações | filtro e chip por grupo; "Marcar tudo como lido" na pasta; instruções e memória General em Ajustes › Grupos; ajustes dos bots na página do grupo | `src/lib/group-filter.test.ts:11`; `src/components/automations/automations.test.ts:539`; `src/components/SidebarTeamMenu.test.ts`; `src/identity/GroupBotSettings.dom.test.ts` | barra e mapa saíram depois (linhas abaixo) |
+| R6c, bloco C (#649) | plano que nomeava Chefe, concessão automática de departamento novo, Chefe no diretório do prompt e no resumo do bot; backup não aplica Chefe | coordenador do grupo; "Coordena o grupo dele" no resumo | `server/chief-substitutes.test.ts`; `server/team-backup.test.ts`; `server/package-export.test.ts`; `server/peer-roster.test.ts` | até o bloco A, departamento criado por `newTeams` fica fora do alcance do Chefe |
+| R6c, bloco B parcial (#654) | o Chefe como representante da pessoa na caixa e no compositor | o DmzBot da pessoa; a meta de sala sem responsável vai ao coordenador comum, senão ao primeiro | `server/host/person-inbox.test.ts`; `src/lib/group-routing.test.ts` | — |
+| R7, barra (#656, #657) | seções e menu de departamento, "mover para departamento", ordem de departamentos, "Criar departamento" no "+"; destaque do Chefe | listas gerais e pastas pessoais; membros, ajustes, modelo e nome em Ajustes › Grupos; o destaque é o DmzBot da pessoa | `src/components/Sidebar.plus-menu.test.ts`; `src/components/Sidebar.my-folders.dom.test.ts`; `src/components/SidebarPeople.test.ts` | quem tem `bots.manage` sem `org.manage` deixa de criar agrupamento compartilhado (Q915) |
+| R7, mapa (#660) | cartões de departamento; criar, renomear e excluir departamento no mapa | cartões por grupo, coordenador à parte e "Sem grupo"; soltar em outro cartão troca o grupo com confirmação | `src/components/TeamMapPage.groups.dom.test.ts`; `src/lib/group-map.test.ts` | — |
 | R8-textos (#599, #613, #614) | "Chief of Staff" e "section" em descrições e textos | "um bot que você cuida"; "bots sem grupo" | `server/drivers/agents-catalog-wire.test.ts` | — |
 | R8-A (#620) | `/api/section-context?section=` | `/api/general-context` | `src/identity/groups.dom.test.ts`; `server/team-lifecycle.e2e.test.ts` | — |
 | R8-B (#618, #625) | `section` do computador do time | `general` (bots sem grupo) | `server/team-computers.test.ts:39,125,139` | registro antigo do computador não é migrado |
@@ -53,16 +57,26 @@ Testes citados por arquivo e linha na `main` com o #635 (as duas linhas do #639,
 
 **Salas e telas**
 - Sai o criador de sala entre departamentos e a sala de departamento (as que existem viram salas comuns, com histórico e membros). A sala do grupo e "Everyone" ficam.
-- Automações e "Meu trabalho" filtram só por grupo, com "Sem grupo". Sem nenhum grupo não há filtro. As etiquetas de departamento nas linhas seguem.
+- Automações e "Meu trabalho" filtram só por grupo, com "Sem grupo". Sem nenhum grupo não há filtro. 
 - Arquivos da equipe: sai o seletor de departamento; `departments/<nome>` é pasta comum, sem mudar arquivo nem acesso.
 - As telas não falam mais de Chefe de departamento (menu, cartão de Permissões, coroa, rótulo, primeiro contato); o Chefe que existe pode ser arquivado. Quem lidera se escolhe em Grupos.
 - Sai a parede entre departamentos e o diálogo de coordenação: bot sem grupo fala com quem lê os mesmos; entre grupos vale o alcance do grupo.
 - No mapa, só o cartão General recebe computador; o computador de um grupo se escolhe em Grupos. Automações mostra o grupo do bot.
 - A pasta pessoal ganha "Marcar tudo como lido"; a página do grupo ganha "Ajustes para todos os bots" (aprovação e modelo).
 
+**Barra e mapa**
+- A barra não desenha mais departamentos: bots e salas vão para as listas gerais, e as seções são só as pastas pessoais. Saem o menu do departamento, "mover para departamento" e "Criar departamento" (quem tem `bots.manage` sem `org.manage` deixa de criar agrupamento compartilhado).
+- O destaque da barra é o DmzBot da pessoa; bot que ainda traga o campo de Chefe é linha comum e pode ser arquivado.
+- O mapa mostra grupos, com o coordenador à parte, e "Sem grupo". Arrastar um bot para outro cartão troca o grupo dele, com confirmação; criar, renomear e excluir grupo ficam em Ajustes › Grupos.
+
 **Chefe**
+- Onde os bots têm donos, a pessoa é representada na caixa pelo DmzBot dela, que recebe a cópia do cartão de um trabalho delegado.
+- Não há mais plano que nomeie Chefe, nem Chefe no diretório do prompt ou no resumo do bot; um backup antigo com Chefe é aceito e não o aplica. O coordenador configura o bot do próprio ramo mostrado a outras pessoas, sempre com cartão, nunca o DmzBot nem bot arquivado, e sem apagar.
 - O primeiro bot de um lugar novo nasce como bot comum; adotar ou criar um DmzBot não nomeia ninguém.
 - A falha de um bot sem grupo, sem dono e sem pedido de ninguém vai ao DmzBot do lugar ou, em servidor, ao do dono do servidor; o coordenador do grupo continua na frente.
+
+**Atividade**
+- A troca de grupo feita pelo agente passa a aparecer na Atividade (#640).
 
 **Coordenador**
 - Herda no próprio grupo e nos de baixo: ferramentas de gestão, incidentes, nível delegado, automações. Cria bot só no próprio grupo. Onde o motor não adia ferramentas, fica sem `create_bot`, `manage_room` e `list_team_library` (Q909 = C).
@@ -82,5 +96,6 @@ Testes citados por arquivo e linha na `main` com o #635 (as duas linhas do #639,
 
 ## Limites e não conferidos
 
-- Sem prova no ambiente funcional, sem gate completo, sem capturas das telas da retirada.
-- Restauração de departamentos pelo backup e exportação por departamento continuam até a R7/R8 (decisão da sessão Chefe).
+- Sem prova final no ambiente funcional e sem gate completo sobre a `main` final. As capturas das telas de grupos (F10) são anteriores ao corte da barra e do mapa.
+- Restauração de departamentos pelo backup e exportação por departamento continuam até a R8 final (decisão da sessão Chefe).
+- "Também responsável por" (D5) só sai com o bloco A da R6c.
