@@ -37,9 +37,8 @@ function fixture(options: { limitResetAt?: (engine: string) => number | null } =
   const otherChief = store.createBot({ name: "Ava", section: "Operations" }, { seedMessages: false });
   const archived = store.createBot({ name: "Archived" }, { seedMessages: false });
   store.patchBot(archived.id, { hidden: true });
-  store.patchBot(chief.id, { chiefOfStaff: true, autoApprove: true, approvalMode: "full", alwaysAllow: ["Bash"], cwd: "/private/old-workspace", composio: true,
+  store.patchBot(chief.id, { autoApprove: true, approvalMode: "full", alwaysAllow: ["Bash"], cwd: "/private/old-workspace", composio: true,
     playbooks: [{ key: "research", name: "Research", summary: "Find evidence", triggers: ["research"], instructions: "Cite sources" }] });
-  store.setChiefOfStaff(otherChief.id);
   const root = store.appendMessage(chief.threadId, { role: "user", kind: "text", text: "Original question", at: 100 });
   const answer = store.appendMessage(chief.threadId, { role: "bot", kind: "text", text: "Original answer", at: 101 });
   store.branchMessage(chief.threadId, root.id, "Edited question");
@@ -384,16 +383,12 @@ describe("additive portable team backups", () => {
     expect(importedChief).toMatchObject({ section: "Engineering 2", description: chief.description, computer: "off", composio: false, browser: false, resumeCursors: {}, playbooks: chief.playbooks });
     expect(approvalModeFor(importedChief)).toBe("full");
     expect(result.bots.find((bot) => bot.name === "Ava 2")).toMatchObject({ section: "Operations 2" });
-    // The Chief a saved record still names is neither written to the file nor applied from it.
-    expect(backup.bots.some((bot) => bot.chiefOfStaff !== undefined)).toBe(false);
-    expect(result.bots.some((bot) => bot.chiefOfStaff)).toBe(false);
     expect(result.bots.find((bot) => bot.name === "Archived 2")).toMatchObject({ hidden: true });
     expect(importedChief).not.toHaveProperty("cwd");
     expect(importedChief).not.toHaveProperty("alwaysAllow");
     expect(importedChief.tasks?.every((task) => task.activity === "idle" && task.busy === false
       && task.unread === false && task.modelSelection === undefined
       && store.projectBotForTask(importedChief.id, task.threadId)?.modelSelection.instanceId === selection().instanceId)).toBe(true);
-    expect(store.bot(otherChief.id)?.chiefOfStaff).toBe(true);
     expect(store.bot(archived.id)?.hidden).toBe(true);
     expect(importedScout.avatarId).toBe(scout.avatarId);
     expect(importedScout.mascotBody).toBe(scout.mascotBody);
@@ -612,7 +607,7 @@ describe("additive portable team backups", () => {
     for (const bot of backup.bots) bot.chiefOfStaff = true;
     const imported = importTeamBackup(store, routines, backup, selection());
     expect(imported.bots).toHaveLength(backup.bots.length);
-    expect(imported.bots.some((bot) => bot.chiefOfStaff)).toBe(false);
+    expect(imported.bots.some((bot) => "chiefOfStaff" in bot)).toBe(false);
   });
 
   it("backs a widget up as its text fallback and restores it as plain text, with the answer still a reply to it", () => {

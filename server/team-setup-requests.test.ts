@@ -22,7 +22,7 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
       ...overrides };
     bots.push(value); return value;
   };
-  const chief = bot("Clive", { chiefOfStaff: true });
+  const chief = bot("Clive", { defaultBot: {} });
   // A second team Clive answers for, so what follows a plan across teams still has two to cross.
   const scope = { teams: ["Engineering"] };
   const peer = bot("Ada");
@@ -218,7 +218,7 @@ describe("reviewed Chief team setup", () => {
     const h = harness();
     const request = h.propose([{ action: "update", botId: h.peer.id, fields: { title: "Researcher", section: "Engineering" } }, specialist("Mira", "Research")], ["Research"]);
     if (change === "target") h.peer.title = "newer user edit";
-    if (change === "chief") h.chief.chiefOfStaff = false;
+    if (change === "chief") h.chief.defaultBot = undefined;
     if (change === "team") h.teams.push("Research");
     if (change === "scope") h.scope.teams = [];
     if (change === "busy") h.peer.busy = true;
@@ -722,13 +722,11 @@ describe("team setup below Full access", () => {
 describe("DmzBot's Chief-level team setup", () => {
   const plan = (operations: unknown[]) => ({ reason: "Requested specialist setup", operations, newTeams: [] });
 
-  it("lets the person's DmzBot add a specialist like a Chief, without making it the Chief", () => {
+  it("lets the person's DmzBot add a specialist", () => {
     const h = harness();
     const maus = h.bot("Maus", { defaultBot: {} });
     const request = h.service.propose({ botId: maus.id, threadId: maus.threadId, plan: plan([specialist("Scout", "Work")]) });
     expect(request.detail).toContain("Scout");
-    expect(maus.chiefOfStaff).toBeUndefined();
-    expect(h.chief.chiefOfStaff).toBe(true);
   });
 
 
