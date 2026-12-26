@@ -132,17 +132,15 @@ describe("VisibleSet", () => {
     expect(admin.thread("t-hr")).toBe(true);
   });
 
-  it("answers bots, rooms, threads and sections for a member", () => {
+  it("answers bots, rooms and threads for a member", () => {
     const bob = new VisibleSet(bots, groups, BOB);
     expect(bob.everything).toBe(false);
     expect([bob.bot("pub"), bob.bot("hr"), bob.bot("adm"), bob.bot("corp"), bob.bot("unknown")]).toEqual([true, false, false, true, false]);
     expect([bob.group("room-pub"), bob.group("room-mixed"), bob.group("room-empty")]).toEqual([true, false, false]);
     expect([bob.thread("t-pub-2"), bob.thread("t-hr"), bob.thread("t-room-mixed-2"), bob.thread("t-unknown")]).toEqual([true, false, false, false]);
-    expect(bob.sections(["Ops", "People", "Empty"])).toEqual(["Ops"]);
 
     const ada = new VisibleSet(bots, groups, ADA);
     expect([ada.bot("hr"), ada.bot("adm"), ada.group("room-mixed"), ada.thread("t-room-mixed-2")]).toEqual([true, false, true, true]);
-    expect(ada.sections(["Ops", "People"])).toEqual(["Ops", "People"]);
   });
 
   it("refuses an attachment only when everything that uses it is hidden", () => {
@@ -257,7 +255,6 @@ describe("live frames for a member", () => {
     expect(frameForMember(message, ctx, seen())).toBe(message);
     const hook = { kind: "webhook.attempt", attempt: { webhookId: "hook-pub" } };
     expect(frameForMember(hook, ctx, seen())).toBe(hook);
-    expect(frameForMember({ kind: "sections", sections: ["Ops", "People"] }, ctx, seen())).toEqual({ kind: "sections", sections: ["Ops"] });
     expect(frameForMember({ kind: "bot.queued", queues: { "t-pub": [1], "t-hr": [2] } }, ctx, seen())).toEqual({ kind: "bot.queued", queues: { "t-pub": [1] } });
     expect(frameForMember({ kind: "bots.order", botIds: ["hr", "pub", "corp"] }, ctx, seen())).toEqual({ kind: "bots.order", botIds: ["pub", "corp"] });
     expect(frameForMember({ kind: "groups.order", groupIds: ["room-mixed", "room-pub"] }, ctx, seen())).toEqual({ kind: "groups.order", groupIds: ["room-pub"] });
@@ -398,7 +395,6 @@ describe("a Team Cloud's audiences", () => {
     // Every bot (a restricted one too), every room and every section stay an admin's.
     expect(withBens.every((bot) => admin.bot(bot.id))).toBe(true);
     expect(admin.group("room-pub")).toBe(true);
-    expect(admin.sections(["Ops", "People", "Empty"])).toEqual(["Ops", "People", "Empty"]);
     // A deleted private chat stays its person's: what still names it (a usage row) is never an admin's.
     const gone = new VisibleSet(withBens, openGroups, BEN_ADMIN, (threadId) => (threadId === "t-pub-2" ? undefined : { bot: "pub" }), { of: audiences, person: BEN_KEY });
     expect(gone.thread("t-pub-2")).toBe(false);

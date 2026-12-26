@@ -9,7 +9,7 @@ import type { GroupDefaultResponder, GroupRecord, Store } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface GroupRouteDeps {
-  store: Pick<Store, "bot" | "group" | "messagesFor" | "patchGroup" | "sections">;
+  store: Pick<Store, "bot" | "group" | "messagesFor" | "patchGroup">;
   /** A member may only put bots they can see in a room. */
   visibleFor(auth: RequestAuth): VisibleSet;
   createChannel(value: unknown): GroupRecord;

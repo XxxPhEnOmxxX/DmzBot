@@ -1,5 +1,5 @@
-// Which bots have authority over which (2026-12-13-11): sharing a department gives it to two ordinary bots only when they
-// also share a group, or neither has one, so that nothing widens when departments are no longer there to tell them apart.
+// Which bots have authority over which (2026-12-13-11): two ordinary bots have it when they share a group, or neither
+// has one.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { canManage } from "./peer-roster.ts";
@@ -15,8 +15,8 @@ describe("authority follows the group once no department tells two bots apart", 
     expect([canManage(clerk, ops), canManage(ops, field), canManage(loose, clerk), canManage(clerk, loose)]).toEqual([false, false, false, false]);
   });
 
-  it("still asks for the department while there is one", () => {
-    expect(canManage(bot("a", "sales", { section: "One" }), bot("b", "sales", { section: "Two" }))).toBe(false);
+  it("no longer tells two ordinary bots apart by a department an old record carries", () => {
+    expect(canManage(bot("a", "sales", { section: "One" }), bot("b", "sales", { section: "Two" }))).toBe(true);
   });
 
   it("leaves a person's own DmzBot as it was, and treats a saved Chief as any bot", () => {

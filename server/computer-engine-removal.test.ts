@@ -1,10 +1,9 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
 import { computerEngineMoveText, removedComputerInstanceIds, writeComputerEngineMoveLines } from "./computer-engine-removal.ts";
 import { DATA_DIR, instanceConfigs, persistableInstanceConfigs, type AppConfig } from "./config.ts";
-import { SECTION_CONTEXTS_FILE } from "./section-context.ts";
 import { Store, type BotRecord } from "./store.ts";
 
 describe("the Computer engine is not offered", () => {
@@ -246,15 +245,13 @@ describe("moving saved bots off the engine", () => {
   it("changes nothing when the save fails, so the next try moves the bot", () => {
     const store = new Store(newBotDefault);
     const bot = store.createBot({ modelSelection: { instanceId: "computer", model: "claude-fable-5" } }, { seedMessages: false });
-    // An unreadable teams file stops every bots save.
-    mkdirSync(DATA_DIR, { recursive: true });
-    writeFileSync(SECTION_CONTEXTS_FILE, "not json");
+    const save = vi.spyOn(store as unknown as { saveBots(): void }, "saveBots").mockImplementationOnce(() => { throw new Error("disk unavailable"); });
 
-    expect(() => store.retireInstances(removed, replacement, boat)).toThrow();
+    expect(() => store.retireInstances(removed, replacement, boat)).toThrow("disk unavailable");
     expect(store.bot(bot.id)).toMatchObject({ modelSelection: { instanceId: "computer", model: "claude-fable-5" } });
     expect(store.bot(bot.id)?.computer).toBeUndefined();
 
-    rmSync(SECTION_CONTEXTS_FILE, { force: true });
+    save.mockRestore();
     expect(store.retireInstances(removed, replacement, boat)).toEqual([
       { botId: bot.id, threadId: bot.threadId, scope: "bot", cloud: true, noComputer: false, askNow: false },
     ]);

@@ -288,7 +288,6 @@ describe("adding from the shelf", () => {
     const outcome = library.add(TEAM_ID, app.importDeps);
     if (!outcome.ok || outcome.value.alreadyAdded) throw new Error(JSON.stringify(outcome));
     const { bots, installId } = outcome.value.result;
-    expect(app.store.sections).toEqual([]);
     expect(bots.map((bot) => bot.section ?? "")).toEqual(["", "", ""]);
     library.dispose();
 
@@ -635,7 +634,6 @@ describe("a newer release of an added team", () => {
     expect(app.store.groups[0]!.bulletin).toBe("Cite sources. Lead answers first.");
     const daily = app.routines.listRoutines().find((routine) => routine.id === routineOf("daily-digest").routineId)!;
     expect(daily).toMatchObject({ prompt: "Summarise yesterday's deals, biggest first.", enabled: false });
-    expect(app.store.sections, "an update makes no department either").toEqual([]);
     expect(app.readState().installs[installId]).toMatchObject({ release: "1.4.0", sha256: next.sha256, status: "installed" });
     expect(app.posted.at(-1).packages).toEqual([{ packageId: TEAM_ID, release: "1.4.0", sha256: next.sha256, state: "installed" }]);
     expect(library.list().packages[0]!.installed).toMatchObject({ release: "1.4.0" });

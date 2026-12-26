@@ -40,7 +40,7 @@ const own = () => api.mock.calls.filter(([path]) => String(path).startsWith("/ap
 
 it("lists the servers again, without disabling anything, when one is added, changed or removed elsewhere", async () => {
   expect(own()).toHaveLength(1);
-  publishLiveFrame({ kind: "sections", sections: [] });
+  publishLiveFrame({ kind: "bots.order", botIds: [] });
   expect(own()).toHaveLength(1);
   let answer!: (value: unknown) => void;
   api.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));

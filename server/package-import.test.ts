@@ -47,7 +47,7 @@ async function installation(options: { servers?: Record<string, unknown> } = {})
     defaultSelection: () => ({ instanceId: "claude", model: "default-model" }),
   };
   const snapshot = () => JSON.stringify({ bots: store.bots.map((bot) => bot.id), groups: store.groups.map((group) => group.id),
-    routines: routines.listRoutines().map((routine) => routine.id), sections: store.sections, servers: mcp.servers });
+    routines: routines.listRoutines().map((routine) => routine.id), servers: mcp.servers });
   return { store, routines, skills, workspace, sections, importer, parsePackageDocument, deps, mcp, events, snapshot };
 }
 
@@ -70,7 +70,6 @@ describe("importing a whole team", () => {
     const lead = byKey.get("lead")!;
     const scout = byKey.get("scout")!;
     expect(result.bots.map((bot) => bot.section ?? "")).toEqual(["", "", ""]);
-    expect(app.store.sections).toEqual([]);
     expect(lead).toMatchObject({
       name: "Morgan", title: "Sales lead", soul: "You coordinate the desk. Keep answers short and cite the price list.\n",
       color: "purple", mascotExpression: "focused",

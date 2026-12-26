@@ -8,6 +8,7 @@ import { memberBot } from "../bot-visibility.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { createCloudTeamHost } from "./cloud-team-host.ts";
+import { configureUnitAccess } from "../unit-access.ts";
 import { createVisibilityHost } from "./visibility-host.ts";
 
 /** A person of identity.db, signed in: their key comes from their id, never from the address. */
@@ -113,5 +114,40 @@ describe("server mode", () => {
     const room = { id: "unit-room", threadId: "unit-chat", memberIds: ["locked"], defaultKind: "unit", audienceFloor: { people: [keyOf(ana)] } };
     // The host's store has no patchGroup, so a settle that wrote would throw.
     expect(() => host().settleRoomFloor(room as never)).not.toThrow();
+  });
+});
+
+describe("the group of a bot, on a script token's copy (2026-12-13-11)", () => {
+  const units = new Map([["sales", { parentId: null, defaultLevel: "chat" as const, archived: false, name: "Sales" }], ["old", { parentId: null, defaultLevel: "chat" as const, archived: true, name: "Old" }]]);
+  const token = { ...ana, session: { ...(ana as { session: object }).session, token: true } } as unknown as RequestAuth;
+  const copy = (auth: RequestAuth, id: string, unitId: string) => {
+    configureUnitAccess({ read: () => ({ units, people: new Map(), coordinators: new Map([[unitId, "helper"]]) }), active: () => new Set() });
+    const { visibleTo, viewerFor } = host();
+    const bot = bots.find((one) => one.id === id)! as (typeof bots)[number] & { unitId?: string };
+    bot.unitId = unitId;
+    try {
+      // As on the wire: the stored group is taken off (index.ts, wireBot) and the person's copy adds it back.
+      const { unitId: _stored, ...wired } = bot;
+      return { shown: memberBot(wired, visibleTo(viewerFor(auth))), seen: visibleTo(viewerFor(auth)).bot(id) };
+    } finally {
+      delete bot.unitId;
+      configureUnitAccess(null);
+    }
+  };
+
+  it("names the group of a bot the token lists, and no coordinator", () => {
+    const { shown } = copy(token, "helper", "sales");
+    expect(shown).toMatchObject({ unitId: "sales" });
+    expect(shown).not.toHaveProperty("leadIds");
+    // The signed-in person's copy is as before.
+    expect(copy(ana, "helper", "sales").shown).toMatchObject({ unitId: "sales", leadIds: ["helper"] });
+  });
+
+  it("names no archived group", () => {
+    expect(copy(token, "helper", "old").shown).not.toHaveProperty("unitId");
+  });
+
+  it("gives a token no bot it did not list before", () => {
+    expect(copy(token, "locked", "sales").seen).toBe(false);
   });
 });

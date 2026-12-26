@@ -92,7 +92,8 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["POST"], "/api/agent-links/:id/resume"),
   base(["POST"], "/api/agent-links/:id/end"),
   need("bots.manage", "/api/agent-links/settings", ["PUT"]),
-  // The groups: every active person reads them; who changes a group's people is the structure's own answer.
+  // The groups: every active person reads them (a script token only each group's id, name and parent); who changes a
+  // group's people is the structure's own answer.
   base(["GET"], "/api/org"),
   need("org.manage", "/api/org/units", ["POST"]),
   need("org.manage", "/api/org/units/:id", ["PATCH", "DELETE"]),

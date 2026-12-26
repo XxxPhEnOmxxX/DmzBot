@@ -141,7 +141,7 @@ Use only mapped, tested commands:
 - [Per-bot tool selection and local-model checks](tool-selection.md)
 - [OpenCode model variants through ACP](opencode-variants.md)
 - [Bot setup, model scope, and file continuity](bot-continuity.md)
-- [Reviewed Chief team setup and scoped deletion](team-setup.md)
+- [Reviewed team setup and scoped deletion](team-setup.md)
 - [DmzBot, everyone's helper](dmzbot.md)
 - [Profile proposal and credential-card lifecycle](proposal-cards.md)
 - [Full Access without duplicate approvals](full-access.md)
@@ -286,8 +286,7 @@ invite, an account lock, a request without a session and the audit chain. It
 does not reach a real mail host.
 
 The [sidebar fixture](sidebar.md) checks archive and delete confirmations, their
-default focus, keyboard wrapping and focus return against two disposable bots;
-its departments recipe drags bots to reorder them and into new departments.
+default focus, keyboard wrapping and focus return against two disposable bots.
 
 The [avatar provider fixture](avatar-providers.md) checks image-provider settings,
 keyless local generation, saved-key handling, and safe errors with a local fake API.

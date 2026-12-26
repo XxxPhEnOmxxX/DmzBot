@@ -5,6 +5,7 @@
 // nine minutes; a card nobody here remembers runs nothing.
 import { createHash, randomUUID } from "node:crypto";
 
+import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import type { ToolClass } from "../../shared/action-class.ts";
 import type { OutboundPolicy } from "../../shared/outbound.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
@@ -13,6 +14,7 @@ import { MCP_CALL_ROUTE, mcpCallClass } from "../mcp-door.ts";
 import { HELD_NOTE } from "../auto-approve.ts";
 import { sendsWithoutAsking } from "../outbound-hold.ts";
 import { movesMoney } from "../risk-gate.ts";
+import { personDriven } from "./unattended-turns.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { conversationLanguage, serverLine } from "../server-lines.ts";
 import type { Store } from "../store.ts";
@@ -26,6 +28,8 @@ export interface HeldTurn { botId: string; threadId: string; generation: string 
 export interface HeldActionsDeps {
   store: Pick<Store, "appendMessage" | "messagesFor" | "patchMessage">;
   holds(botId: string, threadId: string): boolean;
+  /** This turn's saved logins need no card (freeSavedLogin). */
+  savedLoginFree?(turn: HeldTurn): boolean;
   /** An app_settings call that changes only the person's own look (themes/tool.ts `ownLook`). */
   ownLook(turn: HeldTurn, body: Record<string, unknown>): boolean;
   /** Whoever the turn acts for (host/turn-actor.ts). */
@@ -151,6 +155,12 @@ const REFUSAL = {
   "approval.held.outbound": `Not done yet: this bot asks before sending on a person's behalf, so this needs their yes. ${AFTER}`,
 };
 
+/** Q921: a saved login goes with no card only at Auto ("Approve for me") and Full access, in a turn a person's own
+ * message started (or a card's answer continued) that no mandate decides. Every other level and turn keeps the card. */
+export const freeSavedLogin = ({ level, request, generation, mandated }: {
+  level: ApprovalMode; request: { personLine?: true; origin?: { kind: string }; generations: ReadonlySet<string> } | undefined; generation: string; mandated: boolean;
+}): boolean => (level === "auto" || level === "full") && !mandated && personDriven(request) && request!.generations.has(generation);
+
 export function createHeldActions(deps: HeldActionsDeps) {
   // ponytail: kept in memory, so a restart closes the open cards on their answer; the bot asks again.
   const open = new Map<string, { key: string; threadId: string; clock: ReturnType<typeof setTimeout> }>();
@@ -177,10 +187,17 @@ export function createHeldActions(deps: HeldActionsDeps) {
     resume(threadId, message.id);
   }
 
+  /** A held fill_login that goes with no card: the fill must then keep to the saved login (FillLoginInput.savedOnly).
+   * An address of the bot's own choosing is no saved login. */
+  const waives = (turn: HeldTurn, path: string, body: unknown): boolean =>
+    path === "/api/internal/fill-login" && !(body as Body | null)?.email && deps.holds(turn.botId, turn.threadId) && deps.savedLoginFree?.(turn) === true;
+
   return {
     resume,
-    /** Null lets the call through; else the sentence it is refused with. */
-    check(turn: HeldTurn, path: string, body: unknown): string | null {
+    waives,
+    /** Null lets the call through; else the sentence it is refused with. `ask`: the waived fill found it needs a card. */
+    check(turn: HeldTurn, path: string, body: unknown, ask = false): string | null {
+      if (!ask && waives(turn, path, body)) return null;
       const rule = HELD_ROUTES[path];
       if (typeof rule !== "function") return null;
       const call = body && typeof body === "object" && !Array.isArray(body) ? body as Body : {};

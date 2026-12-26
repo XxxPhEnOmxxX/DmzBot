@@ -58,7 +58,7 @@ it("draws no department: its bots and its rooms are in the plain lists, under no
   const bots = [bot("atlas", { section: "Sales" }), bot("bea", { section: "Sales" }), bot("cleo", { section: "Sales" }), bot("dodo")];
   const groups = [{ id: "standup", threadId: "standup-t", name: "Standup", memberIds: ["atlas"], section: "Sales", messages: [], defaultResponder: { kind: "mentions" as const }, bulletin: "", unread: false, createdAt: 1 }];
   flushSync(() => root.render(createElement(BotEditorStore, {
-    value: { state: { ...initialState, connected: true, bots, groups, sections: ["Sales"], selectedId: "atlas" }, dispatch,
+    value: { state: { ...initialState, connected: true, bots, groups, selectedId: "atlas" }, dispatch,
       flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} },
     children: createElement(Sidebar, { open: true, onClose: () => {} }),
   })));
@@ -76,7 +76,7 @@ it("draws no department: its bots and its rooms are in the plain lists, under no
 it("offers on a folder's menu only what a folder is: rename and delete, and deleting it moves no bot", async () => {
   const bots = [bot("atlas"), bot("bea", { section: "Sales" })];
   flushSync(() => root.render(createElement(BotEditorStore, {
-    value: { state: { ...initialState, connected: true, bots, sections: ["Sales"], selectedId: "atlas" }, dispatch,
+    value: { state: { ...initialState, connected: true, bots, selectedId: "atlas" }, dispatch,
       flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} },
     children: createElement(Sidebar, { open: true, onClose: () => {} }),
   })));

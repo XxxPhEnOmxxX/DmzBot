@@ -54,7 +54,7 @@ Unexpected execution requests are denied. Metadata-only evidence is written
 under `.dmz-scratch/verify-evidence/`; temporary homes are removed.
 
 The product workflow is also covered by `server/cline-engine.e2e.test.ts`: a
-Chief discovers Cline through `list_team_setup`, a Cline specialist is created,
+lead bot discovers Cline through `list_team_setup`, a Cline specialist is created,
 and its turn settles through the normal harness. That workflow uses fake
 provider CLIs; only the optional native recipe above executes Cline itself.
 
@@ -75,7 +75,7 @@ real provider settings screen with a synthetic Cline card; installation and
 authentication requests are blocked. Capture desktop and narrow layouts.
 
 For a dedicated test account, check `cline auth` with the chosen API provider
-or OAuth account, select Cline for a new bot, and send a turn. As a Chief, use
+or OAuth account, select Cline for a new bot, and send a turn. From a lead bot, use
 `list_team_setup` and confirm the Cline engine/model entry; configure a Cline
 specialist and verify scoped team communication. Reject an execution in Ask,
 cancel a running turn, then test Full followed by Ask. Repeat on Linux before

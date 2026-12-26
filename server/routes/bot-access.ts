@@ -18,7 +18,7 @@ const ONE_BOT = /^\/api\/bots\/([\w-]{1,128})\/access$/;
 
 export interface BotAccessRouteDeps {
   serverPeople: Pick<PeopleDirectory, "isActive">;
-  store: Pick<Store, "bot" | "patchBot" | "groups" | "sections">;
+  store: Pick<Store, "bot" | "patchBot" | "groups">;
   wireBot(bot: BotRecord): WireBot;
   publicGroupState(group: GroupRecord): unknown;
   broadcast(payload: Record<string, unknown>): void;
@@ -47,12 +47,11 @@ export const serverEntries = (bot: BotRecord | null | undefined, people: Pick<Pe
 
 type AudienceDeps = Pick<BotAccessRouteDeps, "store" | "publicGroupState" | "broadcast" | "audienceChanged">;
 
-/** Who sees the bot just changed: its rooms and the sections follow, and every stream's view is worked out again. */
+/** Who sees the bot just changed: its rooms follow, and every stream's view is worked out again. */
 export function announceAudience(deps: AudienceDeps, bot: Pick<BotRecord, "id">): void {
   for (const group of deps.store.groups.filter((candidate) => candidate.memberIds.includes(bot.id))) {
     deps.broadcast({ kind: "group", group: deps.publicGroupState(group) });
   }
-  deps.broadcast({ kind: "sections", sections: deps.store.sections });
   deps.audienceChanged();
 }
 

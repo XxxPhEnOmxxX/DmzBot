@@ -61,24 +61,14 @@ Each step starts the store, the routines and the proactive side from the files
 on disk, as a restart does, with a stand-in for connected apps and no model.
 Expected:
 
-- A new install's DmzBot is its Chief and gets the one watch. On an install
-  where DmzBot came after the Chief, the watch is made on DmzBot.
-- An existing install's watch moves from the Chief to DmzBot once: same id,
-  paused if it was paused, the edited instructions, the checks' state file
-  unchanged, the day's run count kept. The brief's home becomes DmzBot's chat,
-  its intro shows again, and the Chief keeps its past card. Starting again
-  changes nothing, and a routine the person puts back on the Chief stays there.
-  A `watch.json` from before the handover still hands over once.
-- A restart after the routine moved but before the brief and `watch.json`
-  followed finishes the handover with no second watch.
-- With a watch already on DmzBot, the Chief's is kept and DmzBot's own is
-  paused; a paused watch stays paused and nothing else is left on. A queued run
-  holds the handover until it ends. A frozen computer hands nothing over.
+- A new install's DmzBot gets the one watch, once. On an install where DmzBot
+  comes later, the watch is made on it and on no bot before.
+- When another briefing routine arrives on DmzBot, one watch stays on and none
+  is deleted.
 - DmzBot hidden from the sidebar gets the brief card, its notification, the
-  first-open answer and the add-a-key card; today's earlier card stays in the
-  Chief's chat.
-- On a Team Cloud there is no watch and nothing is handed over, and a member's
-  DmzBot is never the proactive bot, so its briefing routine reads nothing.
+  first-open answer and the add-a-key card.
+- On a Team Cloud there is no watch, and a member's DmzBot is never the
+  proactive bot, so its briefing routine reads nothing.
 
 ## Unit tests
 

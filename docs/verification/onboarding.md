@@ -1,7 +1,6 @@
 # Welcome flow and guided tour
 
-The first run lands in the chat. With an AI working, there is no screen at all: DmzBot is introduced as the Chief of
-Staff where there is none, and its chat opens with its three lines, its follow-up (written once by the server,
+The first run lands in the chat. With an AI working, there is no screen at all: DmzBot is introduced, and its chat opens with its three lines, its follow-up (written once by the server,
 `POST /api/bots/:id/helper-followup`, from what the app found, never by asking an AI) and chips that offer only what is
 still missing. With no AI working, one screen comes first, "Welcome to DmzBot": the sign-ins (Claude, ChatGPT and
 OpenCode) with "Other ways to connect · Set up later" under them; once an AI answers its one test message, or Set up
@@ -44,8 +43,7 @@ The rules behind it run offline:
 pnpm exec vitest run src/components/onboarding/WelcomeFlow.test.ts src/components/onboarding/WelcomeGate.test.ts src/components/onboarding/ConnectAi.test.ts src/components/HelperIntro.test.ts src/lib/default-bot.test.ts server/routes/helper-followup.test.ts src/components/CardHint.test.ts
 ```
 
-They cover when the first run shows its one screen and when it goes straight to the chat, when DmzBot is introduced
-as the Chief, What's new counted as seen for someone new only, the chips' order and cap, the follow-up written once and
+They cover when the first run shows its one screen and when it goes straight to the chat, that nobody is appointed, What's new counted as seen for someone new only, the chips' order and cap, the follow-up written once and
 only by DmzBot's own person, and the Advanced intro and spotlights kept as they were.
 
 ## Providers connected after first launch
@@ -113,7 +111,7 @@ pnpm exec vitest run src/lib/onboarding.test.ts src/lib/default-bot.test.ts src/
 
 - `src/components/onboarding/WelcomeFlow.test.ts` renders the flow in
   happy-dom: with an AI working, no screen and no test message, DmzBot
-  introduced as the Chief where there is none and its first messages staged;
+  introduced, nobody appointed, and its first messages staged;
   waiting for the bots, the AIs and the session before deciding; with none, the
   one screen with the sign-ins and no fake composer, landing once an AI answers
   its test message or on Set up later; Escape and Enter; a hosted admin going

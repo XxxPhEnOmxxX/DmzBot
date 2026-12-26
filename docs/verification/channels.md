@@ -33,24 +33,23 @@ Capture the returned channel ID from `new-channel`. The wait result must be
 - A confirmation card produces `needs-user`; it is not a timeout.
 - This first map does not claim to verify channel layout or sidebar UI.
 
-## Chief room management
+## Room management by a lead bot
 
 ```sh
 pnpm exec vitest run server/chief-rooms.e2e.test.ts
-pnpm exec vitest run server/index.test.ts -t 'Chief room|team-goal lead|credential-card ownership'
+pnpm exec vitest run server/index.test.ts server/index-2.test.ts -t 'Chief room|team-goal lead|credential-card ownership'
 ```
 
 The end-to-end test launches the isolated control fixture, creates disposable
-bots, starts its fake Chief engine and uses that turn's mounted agents MCP
+bots, makes one a group's coordinator, starts its fake engine and uses that turn's mounted agents MCP
 proxy. It creates a room, renames it, changes members and its bulletin, then
-checks the saved state. A foreign-section member is refused; stopping the
+checks the saved state. Another bot of the group gets no room tools; stopping the
 owning turn revokes the proxy's permission to rename the room. The test retains
 its control commands, tool results and final state beside the printed server
 log, without recording the bearer token, and removes its temporary home.
 
 The API regressions exercise spoofed sender/thread claims, slow expired
-requests, current Chief status, peer allow-lists, hidden bots, creation limits,
+requests, the bot's current standing as lead, peer allow-lists, hidden bots, creation limits,
 busy rooms, pending approvals, goal leads and in-flight credential saves.
-Public channel creation and edits use the same validation as the Chief tools.
-Chiefs cannot move rooms/bots between sections, remove themselves, or change
-working folders. These tools add no separate approval workflow.
+Public channel creation and edits use the same validation as the lead bot's tools.
+A lead bot cannot remove itself from a room or change working folders. These tools add no separate approval workflow.

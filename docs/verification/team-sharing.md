@@ -23,7 +23,7 @@ DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/team-share-ui.e2e.test.ts scri
 `server/share.e2e.test.ts` launches an isolated fixture. Its fake engine calls the `share` tool when the bot is asked to
 share itself; the test checks the card in the chat, saves the folder, finds no key, memory, chat line or connection
 address in it, adds it back as an equivalent bot with its routine paused and skill off, refuses a chat import whose path
-the person didn't write, and round-trips a department with its group chat, brief and Chief.
+the person didn't write, and round-trips a group as a new group with its bots, skills and group chat.
 
 ## By hand in a fixture
 

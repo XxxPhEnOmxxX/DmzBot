@@ -18,7 +18,7 @@ The preview mounts the actual Sidebar and StoreProvider. Verify:
 
 Verified on 2026-09-05 against the isolated renderer. Static regression coverage
 in `src/components/SidebarBotListItem.test.ts` checks dialog semantics/copy,
-chief labels, role badges, and working/waiting indicators. The interaction checks
+role badges, and working/waiting indicators. The interaction checks
 above are manual browser verification, not assertions made by those unit tests.
 This fixture covers the sidebar confirmation and bot-row result only; it does
 not exercise Settings > Computers deletion or provider completion polling.
@@ -57,12 +57,12 @@ queued. The cleared flags persisted after reload, and the empty action was
 disabled. Progress was visible during the requests. Native desktop clients
 were not exercised by this browser check.
 
-## Departments are not drawn
+## One flat list of bots
 
 Run `DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/team-lifecycle-ui.e2e.test.ts --maxWorkers=1`.
 The test launches its own isolated server and real renderer; never point it at
-the user's live workspace. It checks that bots which still carry a department
-are listed with the plain ones, under no heading of their own, and that the
+the user's live workspace. It checks that the bots are listed together, with no
+team headings, and that the
 room deletion and confirmation dialogs give Cancel the focus and return it.
 
 ## Activity, quieter rows, and notification preference

@@ -13,7 +13,7 @@ import type { LoginMailCodes } from "./login-mail-codes.ts";
 
 type Spec = { command: string; env: Record<string, string> };
 type Turn = { botId: string; threadId: string; generation: string };
-type Answer = { ok: boolean; text: string };
+type Answer = { ok: boolean; text: string; needsCard?: true };
 
 export interface FillLoginTurnDeps {
   place(bot: BotRecord, threadId: string): Surface | null;
@@ -76,7 +76,7 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
     return { ok: outcome.ok, text: `${outcome.text} ${offer.line ?? CODE_FROM_INBOX}` };
   }
 
-  async function fillLoginForTurn(bot: BotRecord, capability: Turn, rawUsername: unknown, rawSubmit: unknown, rawEmail?: unknown): Promise<Answer> {
+  async function fillLoginForTurn(bot: BotRecord, capability: Turn, rawUsername: unknown, rawSubmit: unknown, rawEmail?: unknown, savedOnly = false): Promise<Answer> {
     const threadId = capability.threadId;
     const place = deps.place(bot, threadId);
     const email = typeof rawEmail === "string" && rawEmail.trim() ? rawEmail.trim().slice(0, 320) : undefined;
@@ -97,6 +97,7 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
         username,
         ...(email ? { email } : {}),
         submit: rawSubmit !== false,
+        savedOnly,
         botId: bot.id,
         candidates: (host, pageUrl) => deps.logins.candidates(bot.id, host, pageUrl, deps.reader(threadId)),
         available: async () => deps.logins.sitesFor(bot.id, deps.reader(threadId)),
@@ -109,7 +110,7 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
       }), deps.stepContext(current, capability));
       if (outcome.ok && outcome.loginId) deps.logins.markUsed(outcome.loginId);
       if (outcome.wantsMailbox && deps.mailCodes) return await connectMailbox(current, capability, outcome);
-      return { ok: outcome.ok, text: outcome.text };
+      return { ok: outcome.ok, text: outcome.text, ...(outcome.needsCard ? { needsCard: true as const } : {}) };
     } catch (error) {
       if (error instanceof Error && error.message === BROWSER_CONTROL_REFUSAL) {
         return { ok: false, text: "The person is using this browser right now. Wait for them to hand it back, then call fill_login again." };

@@ -33,7 +33,6 @@ export function chiefOfStaffPrompt(
   bots: ChiefTeamMember[],
   canDelegate: boolean,
   also?: (bot: ChiefTeamMember) => boolean,
-  _departments?: readonly string[],
 ): TeamPrompt {
   const chief = bots.find((bot) => bot.id === chiefId);
   const owner = chief ? botOwner(chief) : null;

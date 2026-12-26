@@ -5,11 +5,12 @@
 This is the legacy partial team-copy format. The sidebar no longer offers it.
 A team copy in the current format remains importable through
 Teams → Import → choose the file → review → **Import backup**.
-Import always adds independent copies; existing bots, Chiefs, rooms and chats
+Import always adds independent copies; existing bots, groups, rooms and chats
 are never archived, overwritten or merged. Repeated imports number copies.
 
 The private portable backup includes active and archived bot profiles,
-instructions (SOUL.md), sections, room membership, Chiefs, playbooks, paused
+instructions (SOUL.md), room membership, the groups you manage with their
+coordinators, playbooks, paused
 routine definitions, each bot's memory (`MEMORY.md`, `memory/<topic>.md` and
 the `memory/log/` daily logs, with secrets removed on the way out), and
 conversation text from every task and branch. Action cards become inert
@@ -26,10 +27,10 @@ whose bot/room/coordinator was deleted are omitted. These cases produce
 explicit notes in the backup, download confirmation and import preview.
 
 Older team files (`team.dmzbot.json`) and BotMRR Markdown templates remain importable;
-they contain setup only, not conversation history. Every template import adds
-a new section named after the team, with its new bots and any imported rooms
-inside. Existing sections are left alone; importing again numbers the new
-section (for example, "Sales 2"). Project imports use the same grouping.
+they contain setup only, not conversation history. A team template lands in a new
+group named after the team when you may create groups; otherwise its bots come in
+with no group. Existing groups are left alone, and the new one takes a name no
+group has. Project imports use the same grouping.
 Old clients attempting
 `mode=replace` receive a clear error and change nothing.
 
@@ -48,8 +49,8 @@ fixture in `finally`. Its steps are covered by
 The output records doctor, new-bot, send, wait and messages; the export/import
 counts; exact original-record and transcript comparisons; rejection of old
 replace mode and malformed files; and settled turns on imported bots. It also
-imports legacy v1/v2 templates, a project and repeated Markdown packages into
-unique sections, checking that existing bots, section Chiefs, rooms and the
+imports legacy v1/v2 templates, a project and repeated Markdown packages,
+checking that existing bots, rooms and the
 original conversation remain unchanged after each import.
 Keep that JSON output and the printed persistent server log as evidence.
 
@@ -60,7 +61,7 @@ is applied: a file that says a bot may use the helper imports like one that
 says nothing, so a file cannot put a bot on the helper.
 
 `server/team-backup.test.ts` additionally covers all-task/branch restoration,
-multi-section Chiefs, room-goal routines, repeat imports, restart persistence,
+groups and their coordinators, room-goal routines, repeat imports, restart persistence,
 malformed reference graphs, permission injection and rollback on failure.
 The scripted fixture does not by itself prove the native file picker or
 download UI; verify those separately in a renderer connected to a fixture.

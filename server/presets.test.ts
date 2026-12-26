@@ -110,7 +110,6 @@ describe("preset store", () => {
     expect(result).toMatchObject({ name: "Sales skills", bots: [], groups: [], routines: [], offeredSkills: ["objection-handling", "follow-up"], connections: [], notes: 0 });
     expect(result.presets).toEqual([{ id: expect.any(String), key: "support", name: "Support agent" }]);
     expect(app.store.bots).toEqual([]);
-    expect(app.store.sections).toEqual([]);
 
     const skillsOnly = fixture("library-only.v2.json");
     delete skillsOnly.package.presets;

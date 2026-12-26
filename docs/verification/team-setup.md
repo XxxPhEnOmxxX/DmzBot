@@ -1,4 +1,4 @@
-# Reviewed Chief team setup
+# Reviewed team setup by a lead bot
 
 Use an isolated fixture, never the live app or workspace. The deterministic
 integration recipe starts its own temporary server and installs only the
@@ -21,24 +21,21 @@ real-world task quality are not proven by fake engines.
 
 ## Sample requests
 
-With Clive elected Chief of Staff, ask:
+With Clive as the person's DmzBot or a group's coordinator, ask:
 
-> Set up Research with Mira, Engineering with Patch, and Growth with Quill.
+> Set up Mira for research, Patch for engineering, and Quill for growth.
 > Give each a concise specialist role and standing instructions. Use suitable
 > models from the connected engines, including different providers where
 > available. Show me one combined setup review.
 
-Clive discovers exact engines/models and authorized teams with
-`list_team_setup`, then calls `propose_team_setup` once. A review combines all
-fields for each bot. New teams must contain a created or moved specialist.
-The card explicitly names the new teams and the authority Clive will receive
-to coordinate and propose setup changes there. It cannot grant access to an
-already-existing unauthorized team. Names are limited to 60 characters and a
-Chief to 100 additional teams, matching persistence and owner settings.
+Clive discovers exact engines/models and the bots it may change with
+`list_team_setup`, then calls `propose_team_setup` once, with one operation per
+bot. The plan creates and changes bots only: making groups and moving bots
+between them is `group_setup` or the Groups page.
 
 After approval, try:
 
-> Move Patch to Growth and change its default model to a suitable model from
+> Change Patch's default model to a suitable model from
 > the other connected provider. Keep existing conversations and permissions.
 
 Only the bot default changes, for new threads and group work. Existing
@@ -48,7 +45,9 @@ current permission level cancels the entire proposal; setup never silently
 downgrades or elevates execution permissions. New specialists use Ask and
 start with connected apps disabled. Existing peer allowlists remain in force.
 
-Leadership setup accepts `fields.chiefOfStaff` for new or existing bots. Test promotion in an authorized team, explicit replacement in one batch, denial, a conflicting or newly elected Chief, peer restrictions and loss of scope while the card is open. A demotion removes additional managed-team grants; a promotion does not copy the requesting Chief's grants. Verify reload and a failed `bots.json` write leave roles, grants, and the receipt consistent. `list_team_setup` includes current Chief assignments.
+A plan cannot make a bot lead others: a group's coordinator is chosen with
+`set_coordinator` in `group_setup` or on the Groups page, and the plan is refused
+saying so.
 
 For deletion, ask separately:
 
@@ -61,13 +60,13 @@ VM (including that VM's private workspace). Shared team computers are left
 alone. A provider outage, unresolved ownership, unmanaged name collision, or
 unconfirmed provider deletion keeps the bot so deletion can be retried. Bot
 conversations, memory, instructions and skills are then removed; generated
-project files remain. The Chief cannot delete itself.
+project files remain. A bot cannot delete itself, and DmzBot is never deleted.
 
 ## Assertions and failure boundaries
 
 The deterministic scenario checks unknown models, spoofed caller identity,
-coalescing, denial, approval, duplicate decisions, scope grants, default-model
-changes, team moves, stale target edits, separate deletion and exactly one
+coalescing, denial, approval, duplicate decisions, default-model
+changes, stale target edits, separate deletion and exactly one
 requester continuation per decision, unless the user stops the conversation.
 For both direct tasks and rooms it denies while Clive is still running, then
 presses Stop and checks that neither a fresh provider generation nor a reply
@@ -77,14 +76,12 @@ signed-in person can review; approval waits until every bot is idle. Denial is a
 
 Domain and Store tests cover injected permission fields, hidden/unauthorized
 targets, peer restrictions, busy/deleted/stale targets and source conversations,
-closed cards, the 60-character/100-team boundaries, model incompatibility,
+closed cards, model incompatibility,
 failed writes, receipt replay, and reload preservation of legacy task settings.
 Stopping or deleting the requesting conversation does not resurrect its card.
 
-All bot changes, new-team grants and the result receipt use one atomic
-`bots.json` write before publishing bot mutations. The separate team registry
-is saved first: if the bot write subsequently fails, an empty named team can
-remain, but no bot, model, membership or Chief-access changes are applied.
+All bot changes and the result receipt use one atomic `bots.json` write before
+publishing bot mutations: if it fails, no bot or model change is applied.
 Bot-record removal similarly saves its receipt before deleting bot data, but
 external computers cannot join that file transaction. With several independent
 providers, one owned computer can be removed before a later provider fails; the

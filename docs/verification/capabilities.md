@@ -7,7 +7,7 @@ node --experimental-strip-types scripts/control-dmz.ts ui launch --server-mode
 ```
 
 Only the profiles that carry `measured` in `shared/capability-profiles.ts` are offered: Customer support and Data analyst
-today. To see the choice with Chief too, answer `GET /api/capability-profiles` in the page with `measured: true`; never change the file
+today. To see the choice with Coordinator too, answer `GET /api/capability-profiles` in the page with `measured: true`; never change the file
 for a check.
 
 1. As shipped, a bot's Capabilities card and Settings > You and your bots > Capability profiles offer Customer support

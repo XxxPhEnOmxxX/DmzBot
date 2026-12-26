@@ -20,7 +20,7 @@ DMZ tries the backup in the same thread with the canonical conversation.
 The thread keeps the backup selection; bot defaults and sibling threads do not
 change. A visible activity line explains the switch.
 
-Direct bot threads, Chief and direct coordinated work use this path. Channels
+Direct bot threads, a lead bot's and direct coordinated work use this path. Channels
 and drivers without the startup-proof contract do not. Credential-card
 continuations are excluded. This is not recovery from an accepted prompt that
 has gone silent: even without output, the engine might have performed actions.
@@ -54,7 +54,7 @@ recovers through fake Codex with one user message and unchanged bot defaults
 and permissions. Driver checks refuse recovery after activity or failed cleanup.
 A coordinated specialist
 recovers through the real agents proxy and returns one result and one final
-Chief reply. Each fixture prints a
+reply from the lead bot. Each fixture prints a
 retained `.log.automatic-recovery.json` evidence path, then removes its own
 temporary data and processes. No live app, provider account or user data is
 used. Driver tests also cover failed cleanup and pre-prompt file/tool activity.

@@ -72,6 +72,7 @@ it("waits for the turn a send started, then reads the reply", async () => {
 });
 
 it("refuses a bot in a team from a token with code 2 and creates nothing", async () => {
+  expect((await session.api!("POST", "/api/org/units", { name: "Work" })).status).toBe(200);
   const before = (await botsNow()).length;
   const bot = await cli(["new-bot", "--name", "Team probe", "--team", "Work"]);
   expect(bot.code, bot.stderr).toBe(2);

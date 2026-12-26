@@ -14,7 +14,6 @@ import { privateUntilShared } from "./new-bot-sharing.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import { createBotCreateRoutes, type BotCreateRouteDeps } from "./routes/bots-create.ts";
 import { PASS, type RouteContext } from "./routes/table.ts";
-import { ensureSections } from "./section-context.ts";
 import { Store, type BotRecord } from "./store.ts";
 
 const OLIVE = "olive@acme.test", MIRA = "mira@acme.test", LEO = "leo@acme.test", GUEST = "guest@elsewhere.test";
@@ -53,7 +52,6 @@ function teamCloud() {
 
 beforeEach(() => {
   rmSync(DATA_DIR, { recursive: true, force: true });
-  ensureSections(["Marketing", "Engineering"]);
 });
 
 describe("a bot made in a department", () => {

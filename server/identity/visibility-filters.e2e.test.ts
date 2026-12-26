@@ -224,11 +224,7 @@ const sharedBot = async (name: string, section?: string, by = owner) => {
 };
 
 describe("what a person who may not use a bot is sent beyond the lists", () => {
-  it("shows a department only to who may use a bot in it, and no route sends who else may", async () => {
-    const hushed = await sharedBot("Hushed Cat", "Hushed desk");
-    await restrictTo(hushed, { [anaKey]: "chat" });
-    expect(((await get(ana, "/api/bots?messages=0")).sections as string[])).toContain("Hushed desk");
-    expect(((await get(bia, "/api/bots?messages=0")).sections as string[])).not.toContain("Hushed desk");
+  it("sends no route's answer with who else may use a bot", async () => {
     // Payroll is shared with Ana and with a third person: what Ana is sent of it names neither the third nor anyone hidden.
     const carla = server.cookieFor([]);
     const { email } = (await server.answer("GET", "/api/identity/me", carla)).body.person as { email: string };
