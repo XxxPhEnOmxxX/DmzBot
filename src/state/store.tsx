@@ -3,8 +3,7 @@ import { interruptIpe, resetIpe, resumeIpe } from "./ipe-activity";
 import { resetIpeConnection } from "./ipe-capability";
 import { api, ApiError, retryRequest, snapshotArrays } from "./api"; import { serverFetch } from "@/lib/relay-server";
 import { cancelGroupQueued, steerGroupQueued } from "./group-queue-actions"; import { claudeSignInWay, type ClaudeSignInWay } from "@/lib/claude-sign-in";
-import { capHeldInBackground, loadOlderPage, MESSAGE_PAGE_SIZE, olderThanHeld, reduceOlderMessages, reduceTrimHeldMessages } from "./message-history"; import { EMPTY_DEPARTMENT_META, type DepartmentMetaSnapshot } from "../../shared/departments";
-import { loadSnapshotBoundary, normalizeSnapshotFailure, readChatSnapshot } from "./chat-snapshot";
+import { capHeldInBackground, loadOlderPage, MESSAGE_PAGE_SIZE, olderThanHeld, reduceOlderMessages, reduceTrimHeldMessages } from "./message-history"; import { loadSnapshotBoundary, normalizeSnapshotFailure, readChatSnapshot } from "./chat-snapshot";
 import { openAfterFirstSnapshot } from "./first-snapshot";
 import { appendPeripheralUpdate, peripheralUpdate } from "./peripheral-snapshot";
 import { followHeldTails, noteAppPagePatch } from "./held-tails";
@@ -173,7 +172,7 @@ export interface Message extends Pick<import("../../shared/wire").WireMessage, "
 
 export type GroupDefaultResponder = import("../../shared/wire").GroupDefaultResponder;
 
-export interface Group extends Pick<WireGroup, "memberContext" | "createdByMe" | "queue" | "chiefAbsent" | "farMembers" | "turnsPerMember" | "defaultKind" | "crossDepartment"> {
+export interface Group extends Pick<WireGroup, "memberContext" | "createdByMe" | "queue" | "chiefAbsent" | "farMembers" | "turnsPerMember" | "defaultKind"> {
   usage?: GroupThreadUsage | null;
   id: string;
   threadId: string;
@@ -518,7 +517,7 @@ export interface ModelVariantSession {
 export interface AppState {
   bots: Bot[];
   groups: Group[];
-  sections?: string[]; departmentMeta: DepartmentMetaSnapshot;
+  sections?: string[];
   instances: InstanceInfo[]; /** How this viewer signs Claude in, from the last read of the AI list. */ claudeSignIn?: ClaudeSignInWay;
   instancesLoaded: boolean;
   modelVariantSessions: Record<string, ModelVariantSession>;
@@ -590,7 +589,7 @@ export type Action =
       type: "hydrate";
       bots: Bot[];
       groups: Group[];
-      sections?: string[]; departmentMeta?: DepartmentMetaSnapshot;
+      sections?: string[];
       computerControl: Record<string, ComputerControlState>;
       botQueuedMessages?: AppState["pendingQueued"];
       preserveNavigation?: boolean;
@@ -599,7 +598,7 @@ export type Action =
       resumeId?: string;
     }
   | { type: "botQueues"; queues: AppState["pendingQueued"] }
-  | { type: "sections"; sections: string[] } | { type: "sectionsOrdered"; sections: string[] } | { type: "departmentMeta"; departmentMeta: DepartmentMetaSnapshot }
+  | { type: "sections"; sections: string[] } | { type: "sectionsOrdered"; sections: string[] }
   | { type: "botsOrdered"; botIds: string[] } | { type: "groupsOrdered"; groupIds: string[] }
   | { type: "sectionDeleted"; section: string; sections: string[] }
   | { type: "showRoutines"; section?: "schedule" | "logs"; view?: "calendar" | "list"; botId?: string; routineId?: string; runStatus?: RoutineRunStatusFilter }
@@ -884,7 +883,7 @@ function reduceApp(state: AppState, action: Action): AppState {
           if (merged.description === null) merged.description = undefined;
           return keepGroupNavigation(previous, merged, action.preserveNavigation === true && navigatedSince(previous, action.navigationSince, state.transcriptGeneration), action.taskIdsAtStart);
         }),
-        sections: action.sections ?? [], departmentMeta: action.departmentMeta ?? state.departmentMeta,
+        sections: action.sections ?? [],
         computerControl: action.computerControl,
         selectedId,
         hydrated: true as const,
@@ -912,7 +911,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         bots: state.bots.map(bot => bot.section === action.section ? { ...bot, section: undefined } : bot),
         groups: state.groups.map(group => group.section === action.section ? { ...group, section: undefined } : group),
       };
-    case "sections": return { ...state, sections: action.sections }; case "departmentMeta": return { ...state, departmentMeta: action.departmentMeta };
+    case "sections": return { ...state, sections: action.sections };
     case "sectionsOrdered": { const sections = reorderNamesIfMoved(state.sections ?? [], action.sections); return sections ? { ...state, sections } : state; }
     // The server's fleet or room order (PUT /api/bots/order, /api/groups/order): a stable partial reorder, so the sidebar shows what a phone just did.
     case "botsOrdered": { const bots = reorderIfMoved(state.bots, action.botIds); return bots ? { ...state, bots } : state; }
@@ -1737,7 +1736,7 @@ export const initialState: AppState = {
   transcriptGeneration: {},
   bots: [],
   groups: [],
-  sections: [], departmentMeta: EMPTY_DEPARTMENT_META,
+  sections: [],
   instances: [],
   instancesLoaded: false,
   config: null,
@@ -2783,13 +2782,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })
         .catch(() => {});
       const chat = () =>
-        readChatSnapshot(store.getState, readLastConversation() ?? undefined).then(({ bots, groups, sections, departmentMeta, computerControl, botQueuedMessages }) => {
+        readChatSnapshot(store.getState, readLastConversation() ?? undefined).then(({ bots, groups, sections, computerControl, botQueuedMessages }) => {
           if (!alive) return;
           rawDispatch({
             type: "hydrate",
             bots,
             groups: groups ?? [],
-            sections: sections ?? [], departmentMeta,
+            sections: sections ?? [],
             computerControl: computerControl ?? {},
             botQueuedMessages,
             preserveNavigation: selectionRevision.current !== navigationAtStart,
@@ -2866,7 +2865,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       switch (frame.kind) {
         case "sections": rawDispatch({ type: "sections", sections: frame.sections }); break;
-        case "departmentMeta": rawDispatch({ type: "departmentMeta", departmentMeta: frame.departmentMeta }); break;
         case "bots.order":
           rawDispatch({ type: "botsOrdered", botIds: frame.botIds });
           break;

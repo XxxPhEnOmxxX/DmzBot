@@ -1,7 +1,6 @@
 import { useMemo, useRef, type ReactNode } from "react";
 
 import { ensureDefaultGroup } from "@/lib/department-api";
-import { InterDepartmentDialog } from "./InterDepartmentDialog";
 import type { Bot, Group } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { useStoreDispatch } from "@/state/store-select";
@@ -48,8 +47,4 @@ export function TeamHubDefaultRow({ bots, sections, draw, onOpened }: { bots: Bo
   const teamBots = bots.filter((b) => !b.hidden && !b.defaultBot);
   if (teamBots.length === 0 || ((sections?.length ?? 0) === 0 && teamBots.length < 2)) return null;
   return <DefaultGroupRow memberIds={teamBots.filter((bot) => (bot.visibility ?? "everyone") === "everyone").map((bot) => bot.id)} draw={draw} onOpened={onOpened} />;
-}
-
-export function SidebarDepartmentDialogs({ interDeptOpen, onCloseInterDept }: { interDeptOpen: boolean; onCloseInterDept: () => void }) {
-  return (<>{interDeptOpen && <InterDepartmentDialog onClose={onCloseInterDept} />}</>);
 }

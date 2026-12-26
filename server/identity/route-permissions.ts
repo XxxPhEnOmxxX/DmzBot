@@ -262,7 +262,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["POST"], "/api/side-question"),
   base(["DELETE"], "/api/side-question/:id"),
   base(["PUT"], "/api/sidebar-sections/bots"),
-  base(["GET"], "/api/sidebar-sections/meta"),
   base(["POST"], "/api/skill-burger-summary"),
   base(["GET", "POST"], "/api/skill-burgers"),
   base(["GET", "PATCH", "DELETE"], "/api/skill-burgers/:id"),

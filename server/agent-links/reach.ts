@@ -1,12 +1,12 @@
 // The one door of reach (ADR 0023, item 1.4). It answers as server/host/personal-reach.ts does, over the same base rule
-// (the audiences and the department rule) and calculated paths (a person's own DmzBot, the department bridge), plus what
+// (the audiences and the rule between groups) and calculated paths (a person's own DmzBot, the department bridge), plus what
 // an active registered link adds. Every hand-off of the server goes through it.
 // Security: what only a link reaches is answered in that link's own conversation (turn.ts), which asks the link again each
 // time the work starts or reports back.
 import { LINK_ABILITIES, type AgentLink, type LinkAbility, type LinkEnd, type LinkPolicy } from "../../shared/agent-link.ts";
 import type { HandoffView } from "../coordinator.ts";
 import type { PersonalReach } from "../host/personal-reach.ts";
-import { canReach, peerName, reachablePeers, teamRuleRefusal, type RosterMember } from "../peer-roster.ts";
+import { canReach, peerName, reachablePeers, type RosterMember } from "../peer-roster.ts";
 import { coveringLink, linkStatus, sameEnd, type LinkFacts } from "./policy.ts";
 
 export interface ReachDeps {
@@ -59,7 +59,7 @@ export function createReach(personal: PersonalReach, deps: ReachDeps) {
     if (from.id === target.id || target.hidden) return null;
     const links = deps.links();
     // No conversation: what the bot could ask at all, for the mandate's screen.
-    if (!links.length || teamRuleRefusal(from, target) || (threadId !== null && !speaksHere(from, threadId))) return null;
+    if (!links.length || (threadId !== null && !speaksHere(from, threadId))) return null;
     const policy = deps.policy(), now = clock(), servingLink = threadId !== null && deps.linkIdOf(threadId) !== null;
     for (const asking of askingEnds(from)) {
       for (const answering of answeringEnds(target)) {
@@ -79,7 +79,7 @@ export function createReach(personal: PersonalReach, deps: ReachDeps) {
   const linked = (from: RosterMember, target: RosterMember, threadId: string): boolean => covering(from, target, threadId) !== null;
   /** Reached by a registered link and by nothing else. */
   const byLink = (from: RosterMember, target: RosterMember, threadId: string): boolean =>
-    linked(from, target, threadId) && !canReach(from, target) && !personal.reaches(from, target, threadId) && !personal.crossDepartment(from, target);
+    linked(from, target, threadId) && !canReach(from, target) && !personal.reaches(from, target, threadId);
   const listed = (from: RosterMember, target: RosterMember, threadId: string): boolean =>
     personal.listed(from, target, threadId) || linked(from, target, threadId);
 
@@ -106,7 +106,7 @@ export function createReach(personal: PersonalReach, deps: ReachDeps) {
       const holds = link !== undefined && linkStatus(link, deps.facts, deps.policy(), clock()).status === "active"
         && among(link.from, askingEnds(from))
         && among(link.to, answeringEnds(target))
-        && speaksHere(from, fromThreadId) && !teamRuleRefusal(from, target);
+        && speaksHere(from, fromThreadId);
       return holds ? null : linkOver(target);
     },
     /** A linked bot is named only in the conversation whose link reaches it. */
