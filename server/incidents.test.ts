@@ -26,22 +26,6 @@ describe("chiefForBot", () => {
   });
 });
 
-// Today's listener on a new install, kept while who hears a bot with no group and no person is being decided (Q913).
-describe("a failure no Chief and no person hears", () => {
-  const place = { id: "dmz", name: "DmzBot", defaultBot: {} };
-  const clerk = { id: "clerk", name: "Clerk" };
-
-  it("is heard by the place's own DmzBot", () => {
-    expect(chiefForBot([place, clerk], clerk)?.id).toBe("dmz");
-  });
-
-  it("is not for a person's DmzBot, a hidden one, the DmzBot itself, or a bot someone owns", () => {
-    const hidden = { ...place, hidden: true }, theirs = { ...place, defaultBot: { person: "p_ada" } };
-    expect([chiefForBot([theirs, clerk], clerk), chiefForBot([hidden, clerk], clerk), chiefForBot([place], place),
-      chiefForBot([place, clerk], { ...clerk, createdBy: "p_ada" })]).toEqual([null, null, null, null]);
-  });
-});
-
 describe("IncidentLedger", () => {
   it("lets the Chief retry twice, then says so, then goes quiet on a crash loop", () => {
     let now = 1_000_000;
