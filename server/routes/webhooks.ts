@@ -3,7 +3,7 @@
 import { AUTHOR_ONLY, editorOf } from "../host/automation-authority.ts";
 import { randomUUID } from "node:crypto";
 
-import { automationForViewer, webhookVisible, type VisibleSet } from "../bot-visibility.ts";
+import { automationForViewer, summarized, webhookVisible, type VisibleSet } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { webhookCredential } from "../webhook-ingress.ts";
 import type { WebhookManager } from "../webhooks.ts";
@@ -71,7 +71,8 @@ export function createWebhookRoutes({ webhooks, ingress, visible }: WebhookRoute
         const next = { botId: cleaned(asked.botId ?? known.botId), groupId: cleaned(asked.groupId === undefined ? known.groupId : asked.groupId) };
         if (!webhookVisible(next, visible(auth))) return json(res, 404, { error: "no such webhook" });
       }
-      const webhook = webhooks.update(id, patch, editorOf(auth));
+      const editor = editorOf(auth), by = editor && known && summarized(known, visible(auth)) ? { ...editor, summaryOnly: true as const } : editor;
+      const webhook = webhooks.update(id, patch, by);
       return webhook ? json(res, 200, { webhook: automationForViewer(webhook, visible(auth)) }) : json(res, 404, { error: "no such webhook" });
     }
     if (!match[2] && method === "DELETE") {

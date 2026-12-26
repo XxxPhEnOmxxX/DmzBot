@@ -898,7 +898,7 @@ function summaryOf<T extends RoutineRef>(item: T, visible: VisibleSet): T {
 }
 
 /** Whoever doesn't see one whole gets its summary. A room's is whole or nothing, and its callers ask for the room. */
-function summarized(item: RoutineRef, visible: VisibleSet): boolean {
+export function summarized(item: RoutineRef, visible: VisibleSet): boolean {
   return !item.groupId && visible.automationLevel(item) !== "full";
 }
 
