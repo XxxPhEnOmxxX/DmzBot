@@ -62,8 +62,9 @@ Fatias entregues na `main`:
 | R5b saem a parede, o ajuste de coordenação e a ponte | #635 | 2026-12-26 |
 | R6c, partes 1 e 2: o primeiro bot nasce sem Chefe, a falha sem dono vai ao DmzBot, o arquivo de equipe nomeia coordenador | #639 | 2026-12-26 |
 | R4b `team apply` faz grupos e não cria departamento | #639 | 2026-12-26 |
+| F10: a troca de grupo feita pelo agente entra na Atividade (`server/identity/org.e2e.test.ts`, `org-defaults.e2e.test.ts`) | #640 | 2026-12-26 |
 
-Em dia até #639 (os PRs #636 e #638 são de outra mudança ou de teste). **Na fila, ainda não na `main`:** a prova da F10 no servidor (`dev/2026-12-13-11-f10-e2e`, `server/identity/org-journeys.e2e.test.ts`) e a troca de grupo feita pelo agente entrando na Atividade (`dev/2026-12-13-11-f10-atividade`). **Falta na `main`:** o resto da R6c (onde sai “também responsável por”, D5), R6d, o resto da R7 (barra, mapa por grupos, telas do bot), a R8 final e o resto da F10. O teste item por item da F9 tem um só `todo`, o do Chefe (R6c). O que muda para quem usa: [report](report.md).
+Em dia até #642 (os PRs #636, #638, #641 e #642 são de outra mudança, de teste ou de arquivo gerado). **Na fila, ainda não na `main`:** a prova da F10 no servidor (`server/identity/org-journeys.e2e.test.ts`: três exemplos, jornada, memória pessoal, leitores, turno sem pessoa e Auditoria sem e-mail nem texto; 7/7 declarado pela exec-f1) e três linhas dos charters. Capturas das telas de grupos (1440 e 390, Midnight e Daylight) foram tiradas pela exec-f1 antes do corte da barra e do mapa, e ficam fora do repositório. **Falta na `main`:** o resto da R6c (onde sai “também responsável por”, D5), R6d, o resto da R7 (barra, mapa por grupos, telas do bot), a R8 final e o resto da F10. O teste item por item da F9 tem um só `todo`, o do Chefe (R6c). O que muda para quem usa: [report](report.md).
 
 ## Notas
 

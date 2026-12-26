@@ -1,6 +1,6 @@
 # 2026-12-13-11 — report (rascunho, 26/12)
 
-A mudança **não está concluída**: falta o resto da retirada (ledger) e a F10. Este rascunho vai até a `main` com o PR #639.
+A mudança **não está concluída**: falta o resto da retirada (ledger) e a F10. Este rascunho vai até a `main` com o PR #642.
 "Entrou" quer dizer juntado na `main`; a prova de cada fatia é a que o PR dela declara. **Gate completo, suíte inteira e prova no ambiente funcional não rodaram.** Telas das fatias da retirada não foram vistas num navegador.
 
 ## Critério → teste (decisões D1–D9)
@@ -64,6 +64,9 @@ Testes citados por arquivo e linha na `main` com o #635 (as duas linhas do #639,
 - O primeiro bot de um lugar novo nasce como bot comum; adotar ou criar um DmzBot não nomeia ninguém.
 - A falha de um bot sem grupo, sem dono e sem pedido de ninguém vai ao DmzBot do lugar ou, em servidor, ao do dono do servidor; o coordenador do grupo continua na frente.
 
+**Atividade**
+- A troca de grupo feita pelo agente passa a aparecer na Atividade (#640).
+
 **Coordenador**
 - Herda no próprio grupo e nos de baixo: ferramentas de gestão, incidentes, nível delegado, automações. Cria bot só no próprio grupo. Onde o motor não adia ferramentas, fica sem `create_bot`, `manage_room` e `list_team_library` (Q909 = C).
 - Onde não há Chefe: fecha conversas abertas entre colegas do ramo, lidera a meta da sala sem responsável, entra em "Todos" com mais de 8 bots, recebe o `@everyone` do mapa (senão o DmzBot de quem escreveu); a rotina do dia passa ao DmzBot do dono do servidor.
@@ -82,5 +85,5 @@ Testes citados por arquivo e linha na `main` com o #635 (as duas linhas do #639,
 
 ## Limites e não conferidos
 
-- Sem prova no ambiente funcional, sem gate completo, sem capturas das telas da retirada.
+- Sem prova no ambiente funcional e sem gate completo. As capturas das telas de grupos são anteriores ao corte da barra e do mapa; a prova de jornada da F10 ainda está na fila.
 - Restauração de departamentos pelo backup e exportação por departamento continuam até a R7/R8 (decisão da sessão Chefe).
