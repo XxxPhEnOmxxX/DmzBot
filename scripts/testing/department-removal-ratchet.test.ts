@@ -155,7 +155,6 @@ const ALLOWED: Record<string, number> = {
   "src/components/SidebarSections.tsx": 2,
   "src/components/SidebarTeamMenu.tsx": 4,
   "src/components/TeamCanvas.tsx": 12,
-  "src/components/TeamDialog.tsx": 11,
   "src/components/TeamLibraryPanel.tsx": 1,
   // Moved out of TeamMapPage.tsx: the General context keeps the route name until it is renamed (F9).
   "src/components/TeamMapPage.tsx": 4,
@@ -223,7 +222,7 @@ const ALLOWED: Record<string, number> = {
   "src/lib/usage-snapshot.ts": 1,
   "src/lib/use-connect-link.ts": 1,
   "src/lib/use-manages-bot.ts": 1,
-  "src/locales/en.json": 171,
+  "src/locales/en.json": 164,
   "src/onboarding-preview.tsx": 1,
   "src/question-cards-preview.tsx": 1,
   "src/state/bot-patch-queue.ts": 1,
