@@ -19,17 +19,18 @@ const person = { personLine: true as const, generations: new Set(["g1"]) };
 let page: FakeLoginPage | null = null;
 afterEach(() => { page?.close(); page = null; });
 
-function setup({ level = "full" as ApprovalMode, request = person as typeof person | null, saved = true, url = "https://bank.test/sign-in?next=abc", html = LOGIN_FORM } = {}) {
+function setup({ level = "full" as ApprovalMode, request = person as typeof person | null, saved = true, personal = false, url = "https://bank.test/sign-in?next=abc", html = LOGIN_FORM } = {}) {
   page = new FakeLoginPage(url, html);
   page.answer = () => ({ navigate: DASHBOARD });
   const cards: Array<{ card?: Record<string, any> }> = [];
-  const login = { ...loginPlace("bank.test"), id: "l1", username: "alice@example.test", source: "settings" as const, secrets: async () => ({ password: PASSWORD, totp: null }) };
+  const place = loginPlace("bank.test"), login = { ...place, hosts: [...place.hosts, "other.test"], id: "l1", username: "alice@example.test", source: "settings" as const, secrets: async () => ({ password: PASSWORD, totp: null }) };
   const { fillLoginForTurn, loginTarget } = createFillLoginTurn({
     place: () => "browser", current: (b) => b, builtInBrowserOn: () => true, browserSelectable: () => true, moveToBrowser: () => false,
     myChrome: () => false, claim: () => true, withSecretInput: (_session, _spec, fill) => fill(),
     target: async () => ({ session: "bot-b1", spec: { command: "agent-browser", env: {} }, env: {} }),
     logins: {
-      candidates: async (_bot, host) => (saved && loginMatchesHost(login, host) ? [login] : []),
+      // As vault-readers.ts: a login one person keeps is read by that person's turns only.
+      candidates: async (_bot, host, _url, reader) => (saved && loginMatchesHost(login, host) && (!personal || reader?.person === "ana") ? [login] : []),
       sitesFor: () => [], markUsed: () => {},
     },
     onePasswordTrouble: () => undefined, reader: () => TEAM_READER,
@@ -52,9 +53,9 @@ function setup({ level = "full" as ApprovalMode, request = person as typeof pers
   });
   /** As server/index.ts serves it: the door, then the route. */
   async function call(body: Record<string, unknown> = { fromBotId: "b1", fromThreadId: "t1" }) {
-    const barred = held.check(turn, PATH, body, false, await held.shown(turn, PATH, body));
+    const barred = held.check(turn, PATH, body);
     if (barred) return { waiting: barred, outcome: undefined };
-    return held.fillLogin(turn, body, (savedOnly) => fillLoginForTurn(bot, turn, body.username, body.submit, body.email, savedOnly), () => {});
+    return held.fillLogin(turn, body, (consent) => fillLoginForTurn(bot, turn, body.username, body.submit, body.email, consent), () => {});
   }
   return { call, cards, held, page };
 }
@@ -108,5 +109,41 @@ describe("fill_login and its approval card", () => {
     expect(f.cards).toHaveLength(2);
     expect(f.cards[1]!.card!.subtitle).toContain("https://other.test");
     expect(f.page.typed).toEqual([]);
+  });
+
+  const ROOM = { request: null };
+
+  it.each([
+    ["in a room with no saved login", { ...ROOM, saved: false }],
+    ["in a room whose only saved login is one person's own", { ...ROOM, personal: true }],
+    ["at Ask with no saved login", { level: "ask" as const, saved: false }],
+  ])("%s, posts no card and answers as for a login that does not exist", async (_case, options) => {
+    const direct = await setup({ saved: false }).call();
+    page!.close();
+    const f = setup(options);
+    const { waiting, outcome } = await f.call();
+    expect(waiting).toBeUndefined();
+    expect(f.cards).toEqual([]);
+    expect(outcome).toEqual(direct.outcome);
+    expect(f.page.typed).toEqual([]);
+  });
+
+  it("in a room, posts no card for a username no usable login has", async () => {
+    const f = setup(ROOM);
+    const { waiting, outcome } = await f.call({ username: "mallory" });
+    expect(waiting).toBeUndefined();
+    expect(f.cards).toEqual([]);
+    expect(outcome).toMatchObject({ ok: false, text: expect.stringContaining('has the username "mallory"') });
+    expect(f.page.typed).toEqual([]);
+  });
+
+  it("in a room, fills the saved login once the person says yes", async () => {
+    const f = setup(ROOM);
+    await f.call();
+    f.held.resolve("t1", f.cards[0]!.card!.requestId, "allow");
+    const { outcome } = await f.call();
+    expect(outcome).toMatchObject({ ok: true });
+    expect(f.cards).toHaveLength(1);
+    expect(f.page.sent).toHaveLength(1);
   });
 });

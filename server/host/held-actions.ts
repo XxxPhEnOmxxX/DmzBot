@@ -11,6 +11,7 @@ import type { OutboundPolicy } from "../../shared/outbound.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
 import { classOf, type ClassOfCall } from "../action-class.ts";
 import { MCP_CALL_ROUTE, mcpCallClass } from "../mcp-door.ts";
+import type { FillConsent } from "../login-fill.ts";
 import { HELD_NOTE } from "../auto-approve.ts";
 import { sendsWithoutAsking } from "../outbound-hold.ts";
 import { movesMoney } from "../risk-gate.ts";
@@ -190,25 +191,19 @@ export function createHeldActions(deps: HeldActionsDeps) {
     resume(threadId, message.id);
   }
 
-  /** A held fill_login that goes with no card: the fill must then keep to the saved login (FillLoginInput.savedOnly).
+  /** A held fill_login that goes with no card: the fill must then keep to the saved login (FillConsent "saved").
    * An address of the bot's own choosing is no saved login. */
   const waives = (turn: HeldTurn, path: string, body: unknown): boolean =>
     path === FILL_LOGIN && !(body as Body | null)?.email && deps.holds(turn.botId, turn.threadId) && deps.savedLoginFree?.(turn) === true;
 
-  /** What a fill_login card names; undefined for every other call, and for one no card can follow. */
-  async function shown(turn: HeldTurn, path: string, body: unknown, ask = false): Promise<Body | undefined> {
-    if (path !== FILL_LOGIN || !deps.holds(turn.botId, turn.threadId) || (!ask && waives(turn, path, body))) return undefined;
-    return await deps.loginTarget?.(turn, body as Body).catch(() => undefined);
-  }
-
   const door = {
     resume,
     waives,
-    shown,
-    /** Null lets the call through; else the sentence it is refused with. `ask`: the waived fill found it needs a card.
-     * `target` is what `shown` read; a yes is for that site and login too. */
+    /** Null lets the call through; else the sentence it is refused with. fill_login passes here: only its route knows
+     * whether a yes would release anything, so `fillLogin` calls back with `ask` and the `target` its card names; a yes
+     * is for that site and login too. */
     check(turn: HeldTurn, path: string, body: unknown, ask = false, target?: Body): string | null {
-      if (!ask && waives(turn, path, body)) return null;
+      if (!ask && path === FILL_LOGIN) return null;
       const rule = HELD_ROUTES[path];
       if (typeof rule !== "function") return null;
       const call = body && typeof body === "object" && !Array.isArray(body) ? body as Body : {};
@@ -267,16 +262,17 @@ export function createHeldActions(deps: HeldActionsDeps) {
       settle(threadId, requestId, allowed ? "allowed" : "denied", { answered: allowed ? "allow" : "deny" });
       return { ok: true, outcome: allowed ? "allowed-once" : "rejected" };
     },
-    /** POST /api/internal/fill-login past the door. With no card (Q921) the fill keeps to the saved login; what goes past
-     * it waits for the person's yes, which a yes already given answers. `alive` throws once the turn has ended. */
-    async fillLogin<T extends { needsCard?: true }>(turn: HeldTurn, body: unknown, fill: (savedOnly: boolean) => Promise<T>, alive: () => void): Promise<{ waiting: string; outcome?: undefined } | { waiting?: undefined; outcome: T }> {
-      let outcome = await fill(waives(turn, FILL_LOGIN, body));
+    /** POST /api/internal/fill-login. A held turn's fill runs first with no yes (or, waived, with the saved login
+     * only) and posts the card only when it finds a yes would release something, which a yes already given answers.
+     * `alive` throws once the turn has ended. */
+    async fillLogin<T extends { needsCard?: true }>(turn: HeldTurn, body: unknown, fill: (consent: FillConsent) => Promise<T>, alive: () => void): Promise<{ waiting: string; outcome?: undefined } | { waiting?: undefined; outcome: T }> {
+      let outcome = await fill(!deps.holds(turn.botId, turn.threadId) ? "full" : waives(turn, FILL_LOGIN, body) ? "saved" : "none");
       if (outcome.needsCard) {
-        const target = await shown(turn, FILL_LOGIN, body, true);
+        const target = await deps.loginTarget?.(turn, body as Body).catch(() => undefined);
         alive();
         const waiting = door.check(turn, FILL_LOGIN, body, true, target);
         if (waiting) return { waiting };
-        outcome = await fill(false);
+        outcome = await fill("full");
       }
       return { outcome };
     },

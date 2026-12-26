@@ -10678,7 +10678,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (refused) throw Object.assign(new Error(refused.error), { status: refused.status });
         return body;
       };
-      const lacking = await internalTurnGate.refusal(internalCapability, method, path, readInternalBody); if (lacking) return json(res, 403, lacking); if (path === MCP_CALL_ROUTE) await mcpDeclared.fill(internalCapability.botId, await readInternalBody()); const barred = method === "POST" && describesDoor(path) ? mandateGate.route(internalCapability, path, await readInternalBody()) : null; const waiting = barred ?? (method === "POST" && describesCall(path) ? heldActions.check(internalCapability, path, await readInternalBody(), false, await heldActions.shown(internalCapability, path, await readInternalBody())) : null); if (waiting) return json(res, 409, { error: waiting }); if (method === "POST" && path === MCP_CALL_ROUTE) { turnTaint.markRead(internalCapability.threadId, mcpSource(String(((await readInternalBody()) as { server?: unknown } | null)?.server ?? ""))); return json(res, 200, { ok: true }); }
+      const lacking = await internalTurnGate.refusal(internalCapability, method, path, readInternalBody); if (lacking) return json(res, 403, lacking); if (path === MCP_CALL_ROUTE) await mcpDeclared.fill(internalCapability.botId, await readInternalBody()); const barred = method === "POST" && describesDoor(path) ? mandateGate.route(internalCapability, path, await readInternalBody()) : null; const waiting = barred ?? (method === "POST" && describesCall(path) ? heldActions.check(internalCapability, path, await readInternalBody()) : null); if (waiting) return json(res, 409, { error: waiting }); if (method === "POST" && path === MCP_CALL_ROUTE) { turnTaint.markRead(internalCapability.threadId, mcpSource(String(((await readInternalBody()) as { server?: unknown } | null)?.server ?? ""))); return json(res, 200, { ok: true }); }
       const requireActiveInternalCapability = () => {
         if (!internalCapabilityIsActive(internalCapability)) {
           throw Object.assign(new Error(TURN_ENDED_REFUSAL), { status: 401 });
@@ -11941,7 +11941,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       })], { req, res, url, path, method, auth, json, readBody })) return;
       if (method === "POST" && path === "/api/internal/fill-login") {
         const body = await readInternalBody();
-        const { waiting, outcome } = await heldActions.fillLogin(internalCapability, body, (savedOnly) => fillLoginForTurn(internalSender, internalCapability, body.username, body.submit, body.email, savedOnly), requireActiveInternalCapability);
+        const { waiting, outcome } = await heldActions.fillLogin(internalCapability, body, (consent) => fillLoginForTurn(internalSender, internalCapability, body.username, body.submit, body.email, consent), requireActiveInternalCapability);
         // A turn stopped while the page was filled receives no answer.
         requireActiveInternalCapability();
         return waiting ? json(res, 409, { error: waiting }) : json(res, 200, outcome);

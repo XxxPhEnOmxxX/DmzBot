@@ -303,22 +303,40 @@ describe("a saved login in Auto (Q921)", () => {
   const turn = { botId: "b", threadId: "t", generation: "g" };
   const path = "/api/internal/fill-login";
 
-  it("goes with no card, and still asks when the fill finds it needs one", () => {
+  /** A fill that types only with a yes, and says so until it has one. */
+  async function door(f: ReturnType<typeof setup>, body: Record<string, unknown>) {
+    const consents: string[] = [];
+    expect(f.held.check(turn, path, body)).toBeNull();
+    const result = await f.held.fillLogin<{ needsCard?: true }>(turn, body, async (consent) => {
+      consents.push(consent);
+      return consent === "full" ? {} : { needsCard: true };
+    }, () => {});
+    return { ...result, consents };
+  }
+
+  it("goes with no card, and still asks when the fill finds it needs one", async () => {
     const f = setup({ savedLoginFree: true });
     expect(f.held.waives(turn, path, { username: "alice" })).toBe(true);
-    expect(f.held.check(turn, path, { username: "alice" })).toBeNull();
-    expect(f.rows).toHaveLength(0);
-    expect(f.held.check(turn, path, { username: "alice" }, true)).toMatch(/needs the person's yes/);
+    const asked = await door(f, { username: "alice" });
+    expect(asked.consents).toEqual(["saved"]);
+    expect(asked.waiting).toMatch(/needs the person's yes/);
     expect(f.rows).toHaveLength(1);
   });
 
-  it("holds an address of the bot's own, any other route, and a turn the rule does not free", () => {
+  it("asks for an address of the bot's own, and in a turn the rule does not free", async () => {
     const f = setup({ savedLoginFree: true });
     expect(f.held.waives(turn, path, { email: "bob@example.com" })).toBe(false);
-    expect(f.held.check(turn, path, { email: "bob@example.com" })).toMatch(/needs the person's yes/);
+    expect((await door(f, { email: "bob@example.com" })).consents).toEqual(["none"]);
+    expect(f.rows).toHaveLength(1);
+    expect((await door(setup(), {})).waiting).toMatch(/needs the person's yes/);
     expect(f.held.waives(turn, "/api/internal/memory/log", {})).toBe(false);
-    expect(setup().held.check(turn, path, {})).toMatch(/needs the person's yes/);
-    expect(setup({ savedLoginFree: true, holds: false }).held.waives(turn, path, {})).toBe(false);
+  });
+
+  it("fills with no card a turn that read nothing from outside", async () => {
+    const f = setup({ savedLoginFree: true, holds: false });
+    expect(f.held.waives(turn, path, {})).toBe(false);
+    expect((await door(f, {})).consents).toEqual(["full"]);
+    expect(f.rows).toHaveLength(0);
   });
 
   it.each([["ask", false], ["edits", false], ["auto", true], ["full", true], ["custom", false]] as const)("at %s, a person's turn is free: %s", (level, expected) => {
