@@ -2234,9 +2234,9 @@ export class Store {
 
   needsSeed() { return this.bots.length === 0; }
 
-  /** A new place's first bot is its DmzBot and its Chief; a Team Cloud's (`defaultBot: false`) is the team's Chief only. */
+  /** A new place's first bot is its DmzBot; a Team Cloud's (`defaultBot: false`) is an ordinary bot everyone sees. */
   seedIfEmpty({ defaultBot = true, intro }: { defaultBot?: boolean; intro?: DefaultBotIntro } = {}) {
     if (!this.needsSeed()) return;
-    if (defaultBot) createDefaultBot(this, { chief: (id) => this.setChiefOfStaff(id), ...(intro ? { intro } : {}) }); else this.setChiefOfStaff(this.createBot({ visibility: "everyone" }).id);
+    if (defaultBot) createDefaultBot(this, intro ? { intro } : {}); else this.createBot({ visibility: "everyone" });
   }
 }

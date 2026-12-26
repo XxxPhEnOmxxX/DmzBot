@@ -40,8 +40,8 @@ async function withSignedOutClaude(check: (fixture: {
     const claudeHome = join(dataDir, ".claude");
 
     await api("PUT", "/api/config", { automaticRecovery: { enabled: false } });
-    const { bots } = await api("GET", "/api/bots") as { bots: Array<{ id: string; chiefOfStaff?: boolean }> };
-    const starter = bots.find((bot) => bot.chiefOfStaff);
+    const { bots } = await api("GET", "/api/bots") as { bots: Array<{ id: string; defaultBot?: object }> };
+    const starter = bots.find((bot) => bot.defaultBot);
     if (starter) await api("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false });
     await expect.poll(signedIn, { timeout: 20_000 }).toBe(false);
 

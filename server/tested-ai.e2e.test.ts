@@ -75,8 +75,8 @@ async function boot(home: string) {
   const tests = async () => Object.fromEntries(((await api("GET", "/api/instances")).instances as Array<{ instanceId: string; aiTest?: string }>)
     .filter((instance) => instance.instanceId === "claude" || instance.instanceId === "spare")
     .map((instance) => [instance.instanceId, instance.aiTest ?? null]));
-  const starter = async () => ((await api("GET", "/api/bots?messages=0")).bots as Array<{ chiefOfStaff?: boolean; modelSelection: { instanceId: string } }>)
-    .find((bot) => bot.chiefOfStaff)!;
+  const starter = async () => ((await api("GET", "/api/bots?messages=0")).bots as Array<{ defaultBot?: object; modelSelection: { instanceId: string } }>)
+    .find((bot) => !bot.defaultBot)!;
   const stop = () => waitForExit(child, { signal: "SIGTERM" });
   return { api, sent, tests, starter, stop };
 }
