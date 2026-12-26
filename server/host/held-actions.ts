@@ -21,6 +21,7 @@ import type { Store } from "../store.ts";
 import { parseTriggerRequest } from "../trigger-tools.ts";
 
 const WAIT_MS = 9 * 60_000;
+const FILL_LOGIN = "/api/internal/fill-login";
 const SHOWN_MAX = 4_000;
 
 export interface HeldTurn { botId: string; threadId: string; generation: string }
@@ -30,6 +31,8 @@ export interface HeldActionsDeps {
   holds(botId: string, threadId: string): boolean;
   /** This turn's saved logins need no card (freeSavedLogin). */
   savedLoginFree?(turn: HeldTurn): boolean;
+  /** Where a fill_login would type and as whom, for its card; never a password. */
+  loginTarget?(turn: HeldTurn, body: Body): Promise<{ site: string; login?: string } | undefined>;
   /** An app_settings call that changes only the person's own look (themes/tool.ts `ownLook`). */
   ownLook(turn: HeldTurn, body: Record<string, unknown>): boolean;
   /** Whoever the turn acts for (host/turn-actor.ts). */
@@ -190,13 +193,21 @@ export function createHeldActions(deps: HeldActionsDeps) {
   /** A held fill_login that goes with no card: the fill must then keep to the saved login (FillLoginInput.savedOnly).
    * An address of the bot's own choosing is no saved login. */
   const waives = (turn: HeldTurn, path: string, body: unknown): boolean =>
-    path === "/api/internal/fill-login" && !(body as Body | null)?.email && deps.holds(turn.botId, turn.threadId) && deps.savedLoginFree?.(turn) === true;
+    path === FILL_LOGIN && !(body as Body | null)?.email && deps.holds(turn.botId, turn.threadId) && deps.savedLoginFree?.(turn) === true;
 
-  return {
+  /** What a fill_login card names; undefined for every other call, and for one no card can follow. */
+  async function shown(turn: HeldTurn, path: string, body: unknown, ask = false): Promise<Body | undefined> {
+    if (path !== FILL_LOGIN || !deps.holds(turn.botId, turn.threadId) || (!ask && waives(turn, path, body))) return undefined;
+    return await deps.loginTarget?.(turn, body as Body).catch(() => undefined);
+  }
+
+  const door = {
     resume,
     waives,
-    /** Null lets the call through; else the sentence it is refused with. `ask`: the waived fill found it needs a card. */
-    check(turn: HeldTurn, path: string, body: unknown, ask = false): string | null {
+    shown,
+    /** Null lets the call through; else the sentence it is refused with. `ask`: the waived fill found it needs a card.
+     * `target` is what `shown` read; a yes is for that site and login too. */
+    check(turn: HeldTurn, path: string, body: unknown, ask = false, target?: Body): string | null {
       if (!ask && waives(turn, path, body)) return null;
       const rule = HELD_ROUTES[path];
       if (typeof rule !== "function") return null;
@@ -220,7 +231,7 @@ export function createHeldActions(deps: HeldActionsDeps) {
       // word of an upper-case name is not taken for a connected app's.
       const lets = what.mcp && free && cls === "send-pay" && !(held && movesMoney(`mcp__own__${what.mcp.tool}`));
       if (cls === null || lets) return null;
-      const key = [turn.threadId, turn.botId, deps.actorOf(turn.threadId, turn.generation) ?? "", createHash("sha256").update(`${path}\n${stable(call)}`).digest("hex")].join("\n");
+      const key = [turn.threadId, turn.botId, deps.actorOf(turn.threadId, turn.generation) ?? "", createHash("sha256").update(`${path}\n${stable(call)}${target ? `\n${stable(target)}` : ""}`).digest("hex")].join("\n");
       const until = grants.get(key);
       grants.delete(key);
       if (until !== undefined && Date.now() < until) return null;
@@ -231,7 +242,8 @@ export function createHeldActions(deps: HeldActionsDeps) {
         role: "bot", kind: "options",
         ...(bot && deps.roomOf(turn.threadId) ? { from: { botId: turn.botId, name: bot.name, color: bot.color } } : {}),
         card: {
-          title, subtitle: redactSecretsInText(`${what.tool}\n${JSON.stringify(call, null, 2)}`).slice(0, SHOWN_MAX), options: ["Allow", "Deny"], requestId, tool: what.tool,
+          // fill_login's arguments are the caller's ids: its card says where the password would go instead.
+          title, subtitle: redactSecretsInText(`${what.tool}\n${JSON.stringify(path === FILL_LOGIN ? target ?? {} : call, null, 2)}`).slice(0, SHOWN_MAX), options: ["Allow", "Deny"], requestId, tool: what.tool,
           held: HELD_NOTE[why], heldCode: why, heldAction: { tool: what.tool },
         },
       });
@@ -255,5 +267,19 @@ export function createHeldActions(deps: HeldActionsDeps) {
       settle(threadId, requestId, allowed ? "allowed" : "denied", { answered: allowed ? "allow" : "deny" });
       return { ok: true, outcome: allowed ? "allowed-once" : "rejected" };
     },
+    /** POST /api/internal/fill-login past the door. With no card (Q921) the fill keeps to the saved login; what goes past
+     * it waits for the person's yes, which a yes already given answers. `alive` throws once the turn has ended. */
+    async fillLogin<T extends { needsCard?: true }>(turn: HeldTurn, body: unknown, fill: (savedOnly: boolean) => Promise<T>, alive: () => void): Promise<{ waiting: string; outcome?: undefined } | { waiting?: undefined; outcome: T }> {
+      let outcome = await fill(waives(turn, FILL_LOGIN, body));
+      if (outcome.needsCard) {
+        const target = await shown(turn, FILL_LOGIN, body, true);
+        alive();
+        const waiting = door.check(turn, FILL_LOGIN, body, true, target);
+        if (waiting) return { waiting };
+        outcome = await fill(false);
+      }
+      return { outcome };
+    },
   };
+  return door;
 }
