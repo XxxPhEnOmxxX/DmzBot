@@ -1,4 +1,4 @@
-// A room finds its group's coordinator, told only to who may see that bot (ADR 0033). Three people, on the real server.
+// A room finds its group's coordinator, told only to who may see that bot (ADR 0033). Two people and the owner, on the real server.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
@@ -7,13 +7,12 @@ type Bot = { id: string };
 type Room = { id: string; chiefAbsent: { botId: string; name: string } | null };
 
 let server: IdentityServer;
-let owner: string, ana: string, bia: string, caio: string;
+let owner: string, ana: string, caio: string;
 
 beforeAll(async () => {
   server = await startIdentityServer();
   owner = server.ownerCookie();
   ana = server.cookieFor(["bots.create", "bots.manage", "rooms.create"]);
-  bia = server.cookieFor(["bots.create", "bots.manage", "rooms.create"]);
   caio = server.cookieFor([]);
 }, 120_000);
 afterAll(async () => { await server?.stop(); });

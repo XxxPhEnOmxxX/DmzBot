@@ -702,7 +702,7 @@ describe("DmzBot's Chief-level team setup", () => {
     const h = harness();
     const maus = h.bot("Maus", { defaultBot: { person: "user@example.com" } });
     expect(() => h.service.propose({ botId: maus.id, threadId: maus.threadId, plan: plan([specialist("Scout")]) }))
-      .toThrow(/Only an active Chief of Staff can propose team setup/);
+      .toThrow(/Only a group's coordinator or DmzBot can propose team setup/);
   });
 
   it("never lets a Chief delete DmzBot", () => {
