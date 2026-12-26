@@ -65,6 +65,12 @@ export function signInFilePresent(driver: string, home: string, fs: Pick<SignInF
   return engineSignInFiles(driver, home).some((path) => fs.isFile(path) || fs.isDirectory(path));
 }
 
+/** The sign-in file that keeps `driver` out of server mode, as a person would write it (`~/...`): a path, never a byte of it. */
+export function signInFileShown(driver: string, home: string, fs: Pick<SignInFiles, "isFile" | "isDirectory"> = files): string | undefined {
+  const found = engineSignInFiles(driver, home).find((path) => fs.isFile(path) || fs.isDirectory(path));
+  return found && `~/${relative(home, found)}`;
+}
+
 type Placed = ReadonlyArray<{ source: string; target: string }>;
 
 /** Server mode, a box in an audience's engine home (BoxRequest.home): of the engines' sign-ins it gets only its own

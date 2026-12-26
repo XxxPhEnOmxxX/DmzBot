@@ -9,12 +9,14 @@ import { writeFileAtomic } from "../atomic.ts";
 import { CREDENTIAL_DECLARATIONS, declaredProvider, serverModeRefusalOf } from "../credential-declaration.ts";
 import type { ProviderDeclaration } from "../../shared/provider-credential.ts";
 
-export type ProviderRefusalReason = "login" | "unprotected-key" | "undeclared" | "no-key" | "key-refused";
+export type ProviderRefusalReason = "login" | "login-file" | "unprotected-key" | "undeclared" | "no-key" | "key-refused";
 
 export interface ProviderRefusal {
   reason: ProviderRefusalReason;
   /** False only for a key that was just answered 401: the next turn still tries it. */
   blocks: boolean;
+  /** For "login-file": the file to remove or rename, as `~/...`. */
+  path?: string;
 }
 
 /** Turns in a row answered 401, with no success between them, after which the AI is no longer tried: one may be a
@@ -32,6 +34,8 @@ export interface ProviderRefusalsDeps {
   /** Whether bots run inside the sandbox, where a sign-in cannot be protected. */
   boxed(): boolean;
   loginFilePresent(driver: string): boolean;
+  /** Where that file is, to say it; without it the refusal reads as any sign-in's. */
+  loginFile?(driver: string): string | undefined;
   /** Whether the server holds this instance's subscription credential itself (credential-declaration.ts). */
   serverSubscription?(instance: { driver: string; instanceId: string; config?: unknown; environment?: Record<string, string> }): boolean;
   keyState(instanceId: string, declaration: ProviderDeclaration): "missing" | "configured" | "refused" | "expired";
@@ -59,12 +63,20 @@ export function createProviderRefusals(deps: ProviderRefusalsDeps) {
     const instance = Object.hasOwn(all, instanceId) ? all[instanceId] : undefined;
     if (!instance) return null;
     if (deps.boxed()) {
-      const refusal = serverModeRefusalOf({ ...instance, instanceId, environment: instance.environment ?? {} }, { loginFilePresent: deps.loginFilePresent, ...(deps.serverSubscription ? { serverSubscription: deps.serverSubscription } : {}) });
+      const subject = { ...instance, instanceId, environment: instance.environment ?? {} };
+      const context = { loginFilePresent: deps.loginFilePresent, ...(deps.serverSubscription ? { serverSubscription: deps.serverSubscription } : {}) };
+      const refusal = serverModeRefusalOf(subject, context);
       // The declaration calls a Claude with only ANTHROPIC_API_KEY a sign-in, for it would use one it found: with none
       // to find, the key is what it runs on, through the broker.
       const onKey = refusal === "subscription-login" && !deps.loginFilePresent(instance.driver)
         && (CREDENTIAL_DECLARATIONS[instance.driver]?.brokered ?? []).some((name) => Boolean(instance.environment?.[name]));
-      if (refusal && !onKey) return { reason: SERVER_MODE[refusal], blocks: true };
+      if (refusal && !onKey) {
+        // The file is named where taking it away is what lets the AI run: a Claude takes a token once it is gone.
+        const path = refusal === "subscription-login"
+          && (instance.driver === "claudeAgent" || serverModeRefusalOf(subject, { ...context, loginFilePresent: () => false }) === null)
+          ? deps.loginFile?.(instance.driver) : undefined;
+        return path ? { reason: "login-file", blocks: true, path } : { reason: SERVER_MODE[refusal], blocks: true };
+      }
     }
     const declaration = declaredProvider(instance)?.declaration;
     // A subscription the server holds is a credential it can see refused, as a declared provider's key is.

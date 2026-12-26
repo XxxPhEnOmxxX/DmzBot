@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type { ServerErrorBody } from "../../shared/server-text.ts";
 import type { EngineCliReasonCode } from "../../shared/engine-cli-reason.ts";
 import { botBox } from "../bot-box/box.ts";
-import { signInFilePresent } from "../bot-box/sign-in-masks.ts";
+import { signInFilePresent, signInFileShown } from "../bot-box/sign-in-masks.ts";
 import { TurnNotStartedError, type InstanceConfigMap, type ProviderSnapshot } from "../contracts.ts";
 import { claudeTokenHeld } from "../drivers/claude-token.ts";
 import { chatgptPlanHeld } from "../drivers/codex-plan-box.ts";
@@ -20,6 +20,7 @@ import { createProviderRefusals, onProviderAnswer, type ProviderRefusalReason } 
 
 const KEY = {
   login: { error: "serverError.providers.login", line: "server.providers.refused.login", reasonCode: "provider-login" },
+  "login-file": { error: "serverError.providers.loginFile", line: "server.providers.refused.loginFile", reasonCode: "provider-login-file" },
   "unprotected-key": { error: "serverError.providers.unprotectedKey", line: "server.providers.refused.unprotectedKey", reasonCode: "provider-unprotected-key" },
   undeclared: { error: "serverError.providers.undeclared", line: "server.providers.refused.undeclared", reasonCode: "provider-undeclared" },
   "no-key": { error: "serverError.providers.noKey", line: "server.providers.refused.noKey", reasonCode: "provider-no-key" },
@@ -51,7 +52,7 @@ export function createProviderRefusalsHost(deps: ProviderRefusalsHostDeps) {
     deps.inbox().deliver(person, {
       kind: "message", from: { name: "DmzBot", ...(botId ? { botId } : {}) }, notify: "incident",
       title: serverLine(language, "server.providers.refusedTitle"),
-      text: serverLine(language, KEY[reason].line, { name: deps.engineName(instanceId) }),
+      text: serverLine(language, KEY[reason].line, { name: deps.engineName(instanceId), path: refusals.of(instanceId)?.path ?? "" }),
     });
   };
   // Security: a notice that fails never fails the turn or the request that found the refusal.
@@ -61,6 +62,7 @@ export function createProviderRefusalsHost(deps: ProviderRefusalsHostDeps) {
     instances: deps.instances,
     boxed: () => botBox.enabled(),
     loginFilePresent: (driver) => signInFilePresent(driver, homedir()),
+    loginFile: (driver) => signInFileShown(driver, homedir()),
     serverSubscription: (instance) => subscriptionHeld(instance, deps.dataDir),
     keyState: (instanceId, declaration) => store.state(instanceId, declaration),
     tell: (instanceId, reason) => attempt(() => { for (const person of deps.people().managersOfProviders()) notify(person, instanceId, reason); }),
@@ -70,15 +72,22 @@ export function createProviderRefusalsHost(deps: ProviderRefusalsHostDeps) {
   /** The words for an AI that may not be chosen or run now; null when it may. */
   const words = (instanceId: string): (ServerErrorBody & { reason: ProviderRefusalReason }) | null => {
     const refusal = refusals.of(instanceId);
-    return refusal?.blocks ? { ...userError(KEY[refusal.reason].error, { name: deps.engineName(instanceId) }), reason: refusal.reason } : null;
+    return refusal?.blocks ? { ...userError(KEY[refusal.reason].error, { name: deps.engineName(instanceId), path: refusal.path ?? "" }), reason: refusal.reason } : null;
   };
   deps.registry.refuses((instanceId) => {
     const refused = words(instanceId);
-    return refused ? { state: "unavailable", reason: refused.error, reasonCode: { code: KEY[refused.reason].reasonCode, params: { engineName: deps.engineName(instanceId) } } } : undefined;
+    return refused ? { state: "unavailable", reason: refused.error, reasonCode: { code: KEY[refused.reason].reasonCode, params: { engineName: deps.engineName(instanceId), path: refusals.of(instanceId)?.path ?? "" } } } : undefined;
   });
 
   return {
     ...refusals,
+    /** Once at start: an AI a sign-in file keeps from running is said in the server's log, with what to do. */
+    logBlocked(): void {
+      for (const instanceId of Object.keys(deps.instances())) {
+        const path = refusals.of(instanceId)?.path;
+        if (path) console.warn(`providers: ${instanceId} can't run: a sign-in file on this server (${path}) would be readable by its bots; remove or rename it`);
+      }
+    },
     /** For a route or a tool that would choose the AI. */
     refusalOfChoice(instanceId: string): ServerErrorBody | null {
       const refused = words(instanceId);

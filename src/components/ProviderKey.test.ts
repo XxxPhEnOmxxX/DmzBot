@@ -141,3 +141,24 @@ describe("an AI's provider key in Settings", () => {
     expect(container.querySelector("[data-terms-notice]")).toBeNull();
   });
 });
+
+describe("a Claude token where the bots could not use it", () => {
+  const claude = (credential: InstanceInfo["credential"]) => engine({ instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", declaration: undefined, credential });
+  const notice = (name: string) => container.querySelector(`[data-provider-notice="${name}"]`)?.textContent ?? "";
+
+  it("warns of a sign-in file on the server, before and after the token is saved", () => {
+    for (const state of ["missing", "configured"] as const) {
+      render(claude({ state, loginFile: "~/.claude/.credentials.json" }));
+      expect(notice("login-file"), state).toContain("~/.claude/.credentials.json");
+    }
+    render(claude({ state: "configured" }));
+    expect(notice("login-file")).toBe("");
+  });
+
+  it("does not let a token be saved with the sandbox off, and says why", () => {
+    render(claude({ state: "missing", sandboxOff: true }));
+    expect(notice("sandbox-off")).not.toBe("");
+    expect(container.querySelector<HTMLButtonElement>('[data-provider-key-form] button[type="submit"]')!.disabled).toBe(true);
+    expect(container.querySelector<HTMLInputElement>('[data-provider-key-form] input')!.disabled).toBe(true);
+  });
+});

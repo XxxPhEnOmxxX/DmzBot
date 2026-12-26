@@ -19,6 +19,7 @@ const MESSAGE_KEY: Record<EngineCliReasonCode, LocaleKey> = {
   "cli-test-output-limit": "engineCliReason.cliTestOutputLimit",
   "cli-test-exit-error": "engineCliReason.cliTestExitError",
   "provider-login": "engineCliReason.providerLogin",
+  "provider-login-file": "engineCliReason.providerLoginFile",
   "provider-unprotected-key": "engineCliReason.providerUnprotectedKey",
   "provider-undeclared": "engineCliReason.providerUndeclared",
   "provider-no-key": "engineCliReason.providerNoKey",

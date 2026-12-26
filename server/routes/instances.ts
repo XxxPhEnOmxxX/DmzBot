@@ -136,7 +136,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
   } = deps;
   const detectModels = deps.endpointModelsReadable ?? endpointModelsReadable;
   const describeConfigured = async () => withLightModel(withEndpointUrls(withCodexEndpointInfo(withClaudeBedrockInfo(withClaudeEndpointInfo(await deps.describeInstances(), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {});
-  const describeInstances = async () => (deps.providerCredentials ? withProviderCredentials(await describeConfigured(), persistableInstanceConfigs(cfg), deps.providerCredentials.store) : describeConfigured());
+  const describeInstances = async () => (deps.providerCredentials ? withProviderCredentials(await describeConfigured(), persistableInstanceConfigs(cfg), deps.providerCredentials.store, deps.providerCredentials.sandbox) : describeConfigured());
   /** Bots, their backups and threads, the new-bot default, or a turn running on it: a provider in use can't go away. */
   const usesFor = (auth: RequestAuth) => providerUses({ store, cfg, running: busyProviderSelections }, deps.visibleFor(auth));
   const busyProviderSelections = () => busySelections({ store, threadBusy, botForThread, activeGroupTurnForBot }).map(({ selection }) => selection);

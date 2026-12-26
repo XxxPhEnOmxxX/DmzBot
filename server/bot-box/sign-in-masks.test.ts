@@ -208,7 +208,7 @@ describe.skipIf(checkoutUnderTmp)("a bot box on a My Cloud keeps only its own en
       }
     }
     expect(checked).toBeGreaterThanOrEqual(12);
-    expect(readFileSync(join(import.meta.dirname, "..", "drivers", "claude-keepwarm.ts"), "utf8")).toMatch(/box: \{ ro: \[dir\b.*\], engine: "claudeAgent" \}/);
+    expect(readFileSync(join(import.meta.dirname, "..", "drivers", "claude-keepwarm.ts"), "utf8")).toMatch(/box: \{ ro: \[dir\b.*\], engine: "claudeAgent"[,\s]/);
   });
 });
 

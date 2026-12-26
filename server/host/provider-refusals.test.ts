@@ -63,6 +63,20 @@ describe("which AI is refused and why", () => {
     expect(refusals.of("keyed")).toEqual({ reason: "login", blocks: true });
   });
 
+  it("says when a sign-in file is all that keeps an AI the server could otherwise run", () => {
+    signedIn = true;
+    const refusals = createProviderRefusals({ ...deps(), loginFile: () => "~/.claude/.credentials.json" });
+    // Before and after the token is saved, the file alone would still stop it.
+    expect(refusals.of("cli")).toEqual({ reason: "login-file", blocks: true, path: "~/.claude/.credentials.json" });
+    const held = createProviderRefusals({ ...deps(), loginFile: () => "~/.claude/.credentials.json", serverSubscription: () => true });
+    expect(held.of("cli")).toEqual({ reason: "login-file", blocks: true, path: "~/.claude/.credentials.json" });
+    signedIn = false;
+    expect(held.of("cli"), "gone at the next read, with no restart").toBeNull();
+    boxed = false;
+    signedIn = true;
+    expect(held.of("cli")).toBeNull();
+  });
+
   it("refuses a declared provider without its key, sandbox or not", () => {
     const refusals = createProviderRefusals(deps());
     expect(refusals.of("declared")).toBeNull();
