@@ -1,5 +1,7 @@
 # ADR 0020 — Canal de entrada: eventos de qualquer sistema como fluxo de dados
 
+> **Emendada pela [ADR 0034](0034-linha-por-chave-e-operador-do-bot.md)** (2026-12-27, mudança 2026-12-27-82): no item 7, a audiência do assunto passa a ser nomeada pela chave, não pela conversa, e o operador do bot também a lê; contato e grupo externos, só o operador. Vale a partir da entrega que a implementa. O texto original não muda.
+
 | Campo | Valor |
 | --- | --- |
 | Estado | accepted |

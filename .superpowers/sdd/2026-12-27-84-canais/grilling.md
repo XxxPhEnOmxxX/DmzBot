@@ -193,3 +193,45 @@ Substitui a ordem da Q18 do grilling do Studio e a da R6 Q6 do grilling da linha
 | L12 | Toda mudança de estrutura fica registrada com autor e pode ser desfeita, uma a uma. | 88 |
 
 Dois ajustes que o agente resolve nas especificações: aplicar o limite de 20 conversas simultâneas por bot já decidido (linha única, R6 Q5; o código tem 16), na 82; e os modelos de mensagem aprovados como item do nó do canal oficial, na C6 (98).
+
+## Premissa “No UI” para o bot pessoal
+
+2026-12-27. O usuário: “qualquer tipo de configuração que o usuário com bot pessoal deve fazer sempre deve ser por meio de interação com o bot, seguindo a premissa No UI.”
+
+| Nº | Decisão |
+| --- | --- |
+| N1 | As preferências do bot pessoal são definidas pelo dono conversando com o bot, sem tela. O Studio mostra a ele o bot e o que o bot tem. |
+| N2 | São preferências, pela conversa: como o bot se apresenta a terceiros (Q39), canal preferido e horário de silêncio (L6), e o que mais for jeito de o bot agir para o dono. |
+| N3 | Toda configuração de canal é feita no Studio, pela interface web, por quem tem permissão; nunca pela conversa. Inclui: conectar um WhatsApp ou um Telegram próprio (Q27, Q39, Q41), vincular número (Q31), ligar o bot a grupo e escolher o modo (Q19), e toda concessão de permissão. |
+| N4 | Cada mudança que cria uma preferência entrega junto a operação que o bot executa; não espera a S7 ([2026-12-27-91](../../../docs/changes/registro/2026-12-27-91.md)). Interpretação do agente. |
+
+Correção do usuário no mesmo dia, a uma primeira leitura do agente que levava a conexão de canais para a conversa: “Conectar um WhatsApp ou um Telegram próprio sempre vai ser feito por meio de quem tem permissão para fazer isso, que é pela interface web. Mas quando eu digo o usuário com o bot pessoal configurar, eu falo a respeito de preferências sobre bots pessoais. Como o bot se apresenta a terceiros.” E em seguida: “configurações do canal sempre tem que ser feita por quem tem permissão e pela interface web no DMZ Studio.”
+
+Confirma a regra de 2026-12-24 de que a conexão entre agentes de pessoas é feita só pelo agente.
+
+## Perguntas ao dono das correções 70 a 75
+
+2026-12-27. Às seis perguntas dos registros e à auditoria das ferramentas do bot, o usuário respondeu: “Vamos prosseguir com todas as recomendações”. As decisões estão no registro de cada mudança ([70](../../../docs/changes/registro/2026-12-27-70.md) a [75](../../../docs/changes/registro/2026-12-27-75.md)). A auditoria do que o próprio bot muda pelas ferramentas, que ficou fora da [2026-12-27-63](../../../docs/changes/registro/2026-12-27-63.md), é tratada junto da [2026-12-27-82](../../../docs/changes/registro/2026-12-27-82.md).
+
+## Coerência entre as decisões
+
+2026-12-27. O usuário pediu: “analise se tem alguma lacuna, alguma divergência, incoerência com os planos, as decisões ou as specs a respeito que possa prejudicar a experiência do usuário, a qualidade das respostas do modelo, dos agentes, dos bots.” Aos doze pontos abaixo respondeu: “Todas recomendações”.
+
+| Nº | Decisão | Corrige | Onde entra |
+| --- | --- | --- | --- |
+| I1 | Os limites de proteção do número valem só para mensagem que o bot inicia. Resposta a quem escreveu sai na hora, com “digitando” proporcional ao tamanho. | Q33 | C3 (95) |
+| I2 | O que o bot fez pode virar procedimento, com a guarda que barra dados da chave. O que alguém de fora disse nunca vira instrução, memória nem skill. | L2 frente à R4 Q5 da linha única | 82 |
+| I3 | O convite da pessoa vai por e-mail, com um link que abre a conversa no mensageiro; quem escreve primeiro é a pessoa. | Q16 do Studio (confirmação respondendo à primeira mensagem do bot) | C1 (84) e 90 |
+| I4 | Desconhecido que escreve ao bot pessoal: o bot recebe, anota o recado e avisa o dono, sem agir e sem dar acesso. | R4 Q7 da linha única (recusar) | C5 (97) |
+| I5 | Cada turno informa ao bot o canal de destino e o que ele suporta; o que não cabe vira anexo ou link para a web. | lacuna | 82 (gancho) e C1 (84) |
+| I6 | Em número compartilhado, uma conversa direta tem um bot dono por vez; passar para outro é transferência explícita, com resumo. | Q25 | C1 (84) |
+| I7 | A resposta de conversa não entra na fila das 20 sessões. Quando o trabalho tem de esperar, a pessoa recebe na hora um aviso de recebimento. | R6 Q5 da linha única | 82 |
+| I8 | No mensageiro, uma pergunta pendente por vez em cada conversa; a seguinte espera a resposta. | Q12 | C1 (84) |
+| I9 | No canal oficial, um modelo genérico de pendência para lembrar a pessoa fora da janela de 24 horas; o conteúdo vem depois que ela responde. | lacuna | C6 (98) |
+| I10 | O nó de canal e o modal de conexão entram na fase 3, com o Telegram. A fase 5 fica com gatilhos e a migração dos canais de evento. | roadmap | 87 e C2 (94); C7 (99) |
+| I11 | A 82 fica pronta no servidor antes, mas a linha única é entregue ao usuário junto com a 86. | roadmap | 82 e 86 |
+| I12 | O quadro de demandas e a linha de operação são visões do Studio, declaradas na 87. | absorção da 83 | 87 |
+
+Resolvidos nas specs, sem decisão: no Studio, “equipe” ou “setor” para o agrupamento de bots e “grupo” só para o de conversa; a frente usa o modelo do bot; o áudio do mensageiro é convertido antes da transcrição.
+
+Aberto, sem recomendação: por quanto tempo guardar o que o bot lê de pessoas de fora num grupo em modo Acompanha. Decidir antes da C4 (96).

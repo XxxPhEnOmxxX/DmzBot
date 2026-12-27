@@ -105,6 +105,8 @@ The installer does this, in order:
 
 To repair an install, run the installer again with `--domain`. To only check the VM, add `--check`. To stop the server and keep the data, the settings and the backups, run `sudo ./install.sh --uninstall`.
 
+The installer also turns on `dmzbot-health.timer`: every minute the VM checks the server's healthcheck and restarts a server that is running and `unhealthy`, which Docker alone does not do. It leaves alone a server that started less than 5 minutes ago, one that is stopped, and one an update is working on. Each restart is written in the journal: `journalctl -u dmzbot-health`.
+
 ### The data's own disk space
 
 The data folder is a file system of its own, of a fixed size, so a company that fills it cannot fill the VM. Whoever manages the server gets a warning at 80 %, and new uploads are refused at 95 %.
