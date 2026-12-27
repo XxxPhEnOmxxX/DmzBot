@@ -1,18 +1,18 @@
 # Spec — leitura única da estrutura e operações para tela e bot (2026-12-27-85)
 
-Mudança [2026-12-27-85](../../../changes/registro/2026-12-27-85.md), Studio S1. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (citado como Q e D) e [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (citado como C-Q, L e N). [Plano](../plans/2026-12-27-leitura-unica-da-estrutura.md). **Espera a aprovação do usuário.**
+Mudança [2026-12-27-85](../../../changes/registro/2026-12-27-85.md), Studio S1. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (citado como Q e D) e [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (citado como C-Q, L e N). [Plano](../plans/2026-12-27-leitura-unica-da-estrutura.md). **Aprovada pelo usuário em 2026-12-27:** “Todas recomendações”.
 
-## Pontos para conferir antes de aprovar
+## Decisões tomadas na aprovação
 
-O grilling não respondeu a estes pontos. O texto da spec já segue a proposta de cada linha; uma resposta diferente muda só o trecho citado.
+2026-12-27. O grilling não respondia a cinco pontos. À tabela com a recomendação de cada um, o usuário respondeu: “Todas recomendações” (resposta recebida e repassada pelo Chefe).
 
-| Nº | Pergunta | Proposta seguida aqui |
-| --- | --- | --- |
-| P1 | A trilha **feature** está confirmada? O registro diz que ela é proposta. | Sim. |
-| P2 | O arranjo e o desfazer pedem duas tabelas novas no `identity.db`, a única migração da mudança. Autoriza? | Sim: só acrescenta tabelas, não altera nem apaga dado. |
-| P3 | Hoje a tela do bot diz ao dono e ao responsável **se** o recurso está liberado, não **por onde** chegou. A Q11 e a D6 pedem a origem. Quem não tem `connectors.manage` pode ler o nome do grupo de onde o recurso veio? | Não: lê "herdado", sem o nome. Só o tipo da origem passa a aparecer a quem já vê o item. |
-| P4 | Quem move um bot pode não ver tudo o que muda (por exemplo, uma ligação de grupo alheia). A prévia avisa que há algo fora da vista dela? | Sim: uma frase única, sem dizer o quê, quantos nem de quem. |
-| P5 | A N3 deixa a configuração de canal só na tela. Mover bot, mudar grupo e liberar recurso **já funcionam pela conversa** (Q10; ADR 0014, item 4). Continuam? | Sim: nada do que o bot faz hoje sai. Só canal fica exclusivo da tela. |
+| Nº | Decisão |
+| --- | --- |
+| P1 | A trilha é feature. |
+| P2 | A migração do `identity.db` está autorizada: duas tabelas novas, só acréscimo, sem alterar nem apagar dado. |
+| P3 | Quem não tem `connectors.manage` lê só "herdado", sem o nome do grupo de onde o recurso veio. O tipo da origem aparece a quem já vê o item. |
+| P4 | A prévia avisa quem move um bot de que há efeito fora da vista dela, numa frase única, sem dizer o quê, quantos nem de quem. |
+| P5 | Mover bot, mudar grupo e liberar recurso continuam também pela conversa (Q10; ADR 0014, item 4). Só a configuração de canal fica exclusiva da tela (N3). |
 
 ## Objetivo e experiência
 
@@ -172,7 +172,7 @@ Um só para a organização (Q7), no servidor: por nó, o pai em que foi arrumad
 
 ### Dados
 
-`identity.db`, próxima versão livre do esquema (hoje 7), só com tabelas novas:
+`identity.db`, versão do esquema seguinte à da 82 (hoje 7), só com tabelas novas:
 
 - `org_layout(node PRIMARY KEY, parent, side, rank, by, at)`.
 - `org_changes(id PRIMARY KEY, at, by, via, bot_id, operations, undo, org_version, undone_at, undone_by)`: o que foi feito, por quem, por qual caminho, e o que desfaz. Sem texto de contexto nem de instrução. A 88 lista e desfaz uma a uma a partir dela (L12).
@@ -228,7 +228,7 @@ Do agente, dentro do que foi decidido.
 | --- | --- |
 | A leitura mostrar mais que as telas | teste de paridade escrito antes da leitura, por perfil |
 | Extrair o executor mudar o que o bot faz hoje | os testes atuais de `org-setup-requests` e os e2e de grupos passam sem alteração |
-| Outra mudança tomar a mesma versão do `identity.db` (a 82 está em spec) | a versão é a próxima livre na hora de escrever o código; o Chefe ordena as duas |
+| A 82 também muda o esquema do `identity.db` | a 82 toma a próxima versão primeiro; as tabelas desta mudança vêm na seguinte |
 | Rajada de releituras numa organização grande | quadros agrupados, 304 e medição antes de fechar |
 | Uma escrita futura esquecer de emitir o quadro | os avisos saem das gravações, não das rotas, e um teste percorre as operações |
 | O formato não servir aos canais | um teste monta canal, ligação com permissões e grupo pendente com o contrato, sem alterá-lo |

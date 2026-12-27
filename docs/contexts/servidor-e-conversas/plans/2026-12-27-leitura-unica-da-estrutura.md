@@ -1,6 +1,6 @@
 # Plano — leitura única da estrutura e operações para tela e bot (2026-12-27-85)
 
-Mudança [2026-12-27-85](../../../changes/registro/2026-12-27-85.md). [Spec](../specs/2026-12-27-leitura-unica-da-estrutura.md). **Espera a aprovação do usuário**, com os pontos P1 a P5 da spec.
+Mudança [2026-12-27-85](../../../changes/registro/2026-12-27-85.md). [Spec](../specs/2026-12-27-leitura-unica-da-estrutura.md). **Aprovado pelo usuário em 2026-12-27:** “Todas recomendações”, com as decisões P1 a P5 da spec.
 
 **Objetivo:** uma leitura da estrutura recortada por pessoa e um executor de operações usado pela tela e pelo bot.
 
@@ -22,13 +22,15 @@ Marcas: **[idx]** `server/index.ts`; **[rp]** `server/identity/route-permissions
 | F6 ao vivo | F5 | idx |
 | F7 executor extraído | — | — |
 | F8 ganhos e perdas | F7 | loc |
-| F9 tabelas e arranjo | F1 | db |
+| F9 tabelas e arranjo | F1; a 82 na `main` e o aviso do Chefe | db |
 | F10 rotas de operação e desfazer | F5, F8, F9 | idx rp loc |
 | F11 recurso, bloqueio e pausa | F10 | loc |
 | F12 bot | F10 | — |
 | F13 medição e fechamento | todas | — |
 
-**Em paralelo:** depois da F1, as F2, F3, F4 e F9 não dividem arquivo; a F7 pode começar no primeiro dia, junto da F1. Depois da F10, a F11 e a F12 rodam juntas se a F11 for a única a tocar os catálogos. F5, F6 e F10 montam no `server/index.ts`: uma por vez.
+**Em paralelo:** depois da F1, as F2, F3 e F4 não dividem arquivo; a F7 pode começar no primeiro dia, junto da F1. Depois da F10, a F11 e a F12 rodam juntas se a F11 for a única a tocar os catálogos. F5, F6 e F10 montam no `server/index.ts`: uma por vez.
+
+**Banco de identidade:** a [2026-12-27-82](../../../changes/registro/2026-12-27-82.md) toma a próxima versão do esquema primeiro. A F9 só começa com o aviso do Chefe, e a F10 em diante espera por ela.
 
 ## Tarefas
 
@@ -88,8 +90,8 @@ Marcas: **[idx]** `server/index.ts`; **[rp]** `server/identity/route-permissions
 ### F9 — Tabelas e arranjo [db]
 
 - **Arquivos:** `server/identity/db.ts` e o teste de migração dele; `server/studio/layout.ts` e `layout.test.ts` (novos).
-- **Produz:** `org_layout` e `org_changes` na próxima versão livre do esquema (conferir na `main` na hora); `createLayout(db)` com `arrange(actor, { node, parent, after, side? })`, `read(): ReadonlyMap<string, Placed>` e `ordered(places, visible): StudioPlace[]`.
-- **Teste vermelho:** um banco na versão 7 sobe e mantém os dados; abrir de novo não migra; duas gravações no mesmo nó deixam a última; trocar o pai do nó o manda para o fim; o responsável arruma no ramo dele e é recusado fora; `side` fora dos filhos da empresa é recusado; `after` oculto responde como inexistente; a ordem enviada é contínua entre os visíveis; `arrange` não muda `org_version`, e um desfazer pendente continua valendo.
+- **Produz:** `org_layout` e `org_changes` na versão do esquema seguinte à da 82; `createLayout(db)` com `arrange(actor, { node, parent, after, side? })`, `read(): ReadonlyMap<string, Placed>` e `ordered(places, visible): StudioPlace[]`.
+- **Teste vermelho:** um banco na versão anterior sobe e mantém os dados; abrir de novo não migra; duas gravações no mesmo nó deixam a última; trocar o pai do nó o manda para o fim; o responsável arruma no ramo dele e é recusado fora; `side` fora dos filhos da empresa é recusado; `after` oculto responde como inexistente; a ordem enviada é contínua entre os visíveis; `arrange` não muda `org_version`, e um desfazer pendente continua valendo.
 
 ### F10 — Rotas de operação e desfazer [idx] [rp] [loc]
 
@@ -119,7 +121,7 @@ Marcas: **[idx]** `server/index.ts`; **[rp]** `server/identity/route-permissions
 
 ## Efeitos e segurança
 
-- **Migração:** só as duas tabelas da F9, se o usuário autorizar (P2).
+- **Migração:** só as duas tabelas da F9, autorizadas pelo usuário (P2).
 - **Dependências, serviços, provedores reais e subagentes:** nenhum.
 - **Git:** branch da mudança; push e pull request conforme o `AGENTS.md`.
 - **Conflitos prováveis:** 82 e 81 em `server/identity/db.ts` e `server/index.ts`; 88 em `server/studio/`. Um dono por vez.
