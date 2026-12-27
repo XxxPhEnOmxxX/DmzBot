@@ -101,6 +101,14 @@ describe("a conversation's audience on a server", () => {
     expect(audience("own", { starters: { own: ADA }, bots }), "a person's own DmzBot takes none").toBe(`member:${NOBODY}`);
     expect(audience("work", { bots: { work } }), "its subject is gone").toBe(`member:${NOBODY}`);
   });
+  it("is its line's for one an entry channel opened, with every other session of that line, and nobody's while the lines cannot be read", () => {
+    const bots: Record<string, ServerConversation> = { s1: { owner: ADA, subject: true }, s2: { owner: ADA, subject: true }, s3: { owner: ADA, subject: true }, work: { owner: BEN, openedFrom: "s2" }, chat: { owner: ADA } };
+    const at = (lineOf: (id: string) => string | null) => (id: string) => serverThreadAudience(id, { room: () => undefined, starter: (one) => (one === "chat" ? ADA : undefined), markers: new Set([NOBODY]), nobody: NOBODY, conversation: (one) => bots[one], lineOf });
+    const lined = at((id) => (id === "s3" ? "line-b" : "line-a"));
+    expect(["s1", "s2", "s3", "work", "chat"].map(lined)).toEqual(["subject:line-a", "subject:line-a", "subject:line-b", "subject:line-a", `member:${ADA}`]);
+    expect(["s1", "work", "chat"].map(at(() => null))).toEqual([`member:${NOBODY}`, `member:${NOBODY}`, `member:${ADA}`]);
+    expect(at(() => "not a line!")("s1")).toBe(`member:${NOBODY}`);
+  });
   it("is nobody's for one opened for nobody, and for an id no conversation has", () => {
     for (const marker of [NOBODY, OUTSIDE]) expect(audience("t", { starters: { t: marker }, bots: { t: { owner: ADA } } })).toBe(`member:${NOBODY}`);
     expect(audience("unknown", {})).toBe(`member:${NOBODY}`);

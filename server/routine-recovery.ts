@@ -14,7 +14,7 @@ import { hostFaultOf, retryCannotFix } from "./host-fault.ts";
 import { outOfProcesses } from "./process-shortage.ts";
 import { nextOccurrence } from "./routine-schedules.ts";
 import type { Routine, RoutineRun } from "./routines.ts";
-import { codedLine, fittedLine, type RoutineLine, type RoutineLineKey } from "./routine-lines.ts";
+import { codedLine, fittedLine, outwardList, type RoutineLine, type RoutineLineKey } from "./routine-lines.ts";
 import { hostTimeZone } from "./turn-clock.ts";
 import { classifyContinuable } from "./turn-continuation.ts";
 
@@ -238,7 +238,7 @@ export function recoverRun(run: RoutineRun, failure: string, facts: RoutineFailu
   let acted: string[] = [];
   const actedOutward = () => (acted = facts.acted?.() ?? []).length > 0;
   const requeue = (cause: RoutineRetryCause, at?: number) => run.target === "bot" && run.retried === undefined && !actedOutward() && requeueOnce(run, cause, failure, now, at);
-  const notAgain = () => failed(codedLine("error", "routines.server.outwardNotRetried", { actions: [...new Set(acted)].slice(0, 4).join(", "), failure }));
+  const notAgain = () => failed(codedLine("error", "routines.server.outwardNotRetried", { actions: outwardList(acted), failure }));
   if (verdict.kind === "busy") {
     if (actedOutward()) return notAgain();
     // A server with no room to start the run's engine is waited for once, 30 s, behind the server's own wait for room; a

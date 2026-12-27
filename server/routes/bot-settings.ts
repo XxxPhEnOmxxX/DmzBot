@@ -105,7 +105,7 @@ export function createBotSettingsRoutes(deps: BotSettingsRouteDeps): RouteHandle
     m = path.match(/^\/api\/bots\/([\w-]+)\/profile$/);
     if (m && method === "PATCH") {
       const parsed = parseBotProfilePatch(await readBody(req), true);
-      if (!parsed.ok) return json(res, 400, { error: parsed.error });
+      if (!parsed.ok) return json(res, 400, refusalText(parsed.error));
       if (parsed.patch.avatarUrl && !storedAvatarExists(parsed.patch.avatarUrl)) {
         return json(res, 400, { error: "avatarUrl must reference an existing stored image" });
       }

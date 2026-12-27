@@ -48,6 +48,62 @@ describe("refusals of forms", () => {
   }, hostTimeout(60_000));
 });
 
+describe("refusals of a bot's own settings (2026-12-27-76)", () => {
+  it("names the profile limits, on every way to change them", async () => {
+    const bot = await newBot("Limits");
+    const long: Array<[Record<string, string>, string, string]> = [
+      [{ name: " " }, "name must not be empty", "serverError.profile.nameEmpty"],
+      [{ name: "x".repeat(101) }, "name must be at most 100 characters", "serverError.botDefaults.nameLength"],
+      [{ name: "a\nb" }, "name must fit on one line", "serverError.profile.nameOneLine"],
+      [{ title: "x".repeat(201) }, "title must be at most 200 characters", "serverError.profile.titleLength"],
+      [{ title: "a\nb" }, "title must fit on one line", "serverError.profile.titleOneLine"],
+      [{ description: "x".repeat(4_001) }, "description must be at most 4000 characters", "serverError.profile.descriptionLength"],
+      [{ soul: "x".repeat(24_001) }, "standing instructions must be at most 24000 bytes", "serverError.profile.soulLength"],
+    ];
+    for (const [patch, error, key] of long) {
+      await refused("PATCH", `/api/bots/${bot.id}`, patch, 400, error, key);
+      await refused("PATCH", `/api/bots/${bot.id}/profile`, patch, 400, error, key);
+    }
+    await refused("POST", "/api/bots", { name: "x".repeat(101) }, 400, "name must be at most 100 characters", "serverError.botDefaults.nameLength");
+  }, hostTimeout(60_000));
+
+  it("names what the model and approval choices refuse", async () => {
+    const bot = await newBot("Models");
+    const task = `/api/bots/${bot.id}/tasks/${bot.threadId}`;
+    const { modelSelection } = (await ok("GET", "/api/bots")).bots.find((one: any) => one.id === bot.id);
+    const { instanceId, model } = modelSelection;
+    await refused("PATCH", task, { modelSelection: { instanceId, model, variant: "fast" } }, 400, "model variants are not offered by this bot's engine", "serverError.model.variantsUnsupported");
+    await refused("PATCH", task, { modelSelection: { instanceId, model: "nope" }, requireAvailableModel: true }, 400,
+      `model "nope" is not offered by instance "${instanceId}"`, "serverError.model.notOffered", { model: "nope", instance: instanceId });
+    await refused("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "gone", model: "nope" }, requireAvailableModel: true }, 400,
+      'model instance "gone" is unavailable', "serverError.model.instanceUnavailable", { instance: "gone" });
+  }, hostTimeout(60_000));
+
+  it("says why the default bot stays", async () => {
+    const own = (await ok("GET", "/api/bots")).bots.find((one: any) => one.defaultBot);
+    await refused("DELETE", `/api/bots/${own.id}`, undefined, 409,
+      `${own.name} can't be deleted or archived. To take it off the sidebar, choose Hide in its menu, or turn off "Show ${own.name} in the sidebar" in Settings → General.`,
+      "serverError.bot.defaultStays", { name: own.name });
+  }, hostTimeout(60_000));
+});
+
+describe("refusals of sending, the queue and titles (2026-12-27-76)", () => {
+  it("names each one, in a bot and in a room", async () => {
+    writeFileSync(gate, "done");
+    const bot = await newBot("Sends");
+    const room = await newRoom("Sends room", bot.id);
+    for (const [base, threadId] of [[`/api/bots/${bot.id}`, bot.threadId], [`/api/groups/${room.id}`, room.threadId]] as const) {
+      await refused("DELETE", `${base}/queue/gone`, { threadId }, 404, "no such queued message", "serverError.queue.missing");
+      await refused("POST", `${base}/queue/gone/steer`, { threadId }, 404, "no such queued message", "serverError.queue.missing");
+      const sendId = `send-${threadId}`;
+      await ok("POST", `${base}/messages`, { text: "One.", threadId, sendId });
+      await refused("POST", `${base}/messages`, { text: "Another.", threadId, sendId }, 409, "sendId already belongs to another message", "serverError.send.idReused");
+    }
+    const quiet = await newBot("Quiet");
+    await refused("POST", `/api/bots/${quiet.id}/tasks/${quiet.threadId}/title`, {}, 502, "couldn't generate a title — try again, or rename the thread", "serverError.title.failed");
+  }, hostTimeout(90_000));
+});
+
 describe("refusals while a bot is working", () => {
   it("says to stop first", async () => {
     rmSync(gate, { force: true });

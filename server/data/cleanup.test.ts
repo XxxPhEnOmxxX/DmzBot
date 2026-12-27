@@ -28,7 +28,7 @@ function fixture(over: Partial<DataCleanupDeps> = {}) {
     env: { [DATA_CLEANUP_ENV]: "on" },
     engine: { withClosed: async (layer, work) => { closed.push(layer); await work(); return true; } },
     sheets: { forget: (layer) => { forgotten.push(layer); } },
-    owners: { bot: (id) => bots.has(id), room: (id) => rooms.has(id), thread: (id) => threads.has(id) },
+    owners: { bot: (id) => bots.has(id), room: (id) => rooms.has(id), subject: (id) => threads.has(id) },
     warn: (line) => { warnings.push(line); },
     ...over,
   };
@@ -187,7 +187,7 @@ describe("with a real database", () => {
     const engine = createDataEngine({ dataDir: sandbox, botFolder: (id) => join(sandbox, "bots", id) });
     const db = await engine.forBot("scout--room-r1");
     await db.run("CREATE TABLE t AS SELECT 1 AS x", { connection: "bot" });
-    const cleanup = createDataCleanup({ dataDir: sandbox, env: { [DATA_CLEANUP_ENV]: "1" }, engine, sheets: { forget: () => {} }, owners: { bot: () => true, room: () => false, thread: () => false } });
+    const cleanup = createDataCleanup({ dataDir: sandbox, env: { [DATA_CLEANUP_ENV]: "1" }, engine, sheets: { forget: () => {} }, owners: { bot: () => true, room: () => false, subject: () => false } });
     await cleanup.roomGone("r1");
     expect(existsSync(join(sandbox, "bots", "scout--room-r1"))).toBe(false);
     await expect(db.run("SELECT 1", { connection: "bot" })).rejects.toThrow(/deleted/);

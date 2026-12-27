@@ -281,6 +281,12 @@ describe("a conversation's own notes through the route table", () => {
     expect(await gone.json()).toMatchObject({ exists: false, text: "" });
   });
 
+  it("reads the notes of a line from any of its conversations", async () => {
+    const base = await serve({ threadNotes: { ...threadNotes, layer: (_auth: unknown, botId: string) => `${botId}--subject-line-a` } });
+    expect((await put(`${base}/api/bots/bot-123/memory/thread/first`, { text: "- waits for a label\n" })).status).toBe(200);
+    expect(await (await fetch(`${base}/api/bots/bot-123/memory/thread/second`)).json()).toMatchObject({ exists: true, text: "- waits for a label\n" });
+  });
+
   it("answers only for the bot's own conversations, and keeps notes off the memory file route and its journal", async () => {
     const base = await serve({ threadNotes });
     expect((await fetch(`${base}/api/bots/bot-123/memory/thread/not-mine`)).status).toBe(404);

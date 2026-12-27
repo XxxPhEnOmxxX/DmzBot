@@ -10,6 +10,7 @@ import { customImageUrl, imageProviderKey, imageSlots, type ImageCredentials } f
 import { modelgoCatalog, modelgoImageApi, modelgoModels, modelgoOffers } from "../modelgo-media.ts";
 import { checkProviderKey, type ProviderKeyKind } from "../provider-key-check.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+import { refusalText } from "../user-errors.ts";
 
 export const GEMINI_OPENAI_BASE = "https://generativelanguage.googleapis.com/v1beta/openai";
 const testSchema = z.object({ provider: z.enum(IMAGE_PROVIDERS) });
@@ -88,7 +89,7 @@ export function createImageSettingsRoutes(deps: { config: () => ImageCredentials
       const body = await readBody(req);
       if (!body || typeof body !== "object" || Array.isArray(body)) return json(res, 400, { error: "avatar preview must be a JSON object" });
       const profile = parseBotProfilePatch(body.profile, true);
-      if (!profile.ok) return json(res, 400, { error: profile.error });
+      if (!profile.ok) return json(res, 400, refusalText(profile.error));
       const checked = avatarGenerationRequestSchema.safeParse({ prompt: body.prompt });
       if (!checked.success) return json(res, 400, { error: checked.error.message });
       const generated = await generateAvatarImage(deps.config(), {

@@ -195,6 +195,24 @@ describe("a deleted subject's conversation", () => {
     expect(one.warnings.join("\n")).toContain("no team file");
   });
 
+  it("takes what a line has with the line's last conversation, and nothing before", async () => {
+    const sessions = new Set(["t1", "t2"]);
+    const one = subjects({ lines: { forget: (threadId) => { if (!sessions.delete(threadId)) return threadId; return sessions.size ? null : "s1"; }, has: () => false } });
+    one.bots.push({ id: "lined", tasks: [{ threadId: "t1" }, { threadId: "t2" }] });
+    await one.deleteThreads("t1");
+    expect(one.there()).toEqual([[true, true, true], [true, true, true]]);
+    await one.deleteThreads("t2");
+    expect(one.there()).toEqual([[false, false, false], [true, true, true]]);
+  });
+
+  it("takes it once both conversations of the line go together", async () => {
+    const sessions = new Set(["t1", "t2"]);
+    const one = subjects({ lines: { forget: (threadId) => { sessions.delete(threadId); return sessions.size ? null : "s1"; }, has: () => false } });
+    one.bots.push({ id: "lined", tasks: [{ threadId: "t1" }, { threadId: "t2" }] });
+    await one.deleteThreads("t1", "t2");
+    expect(one.there()).toEqual([[false, false, false], [true, true, true]]);
+  });
+
   describe("whose engine renewed the team's sign-in", () => {
     /** Real homes and the real cleanup. `renews`: the engine of that conversation wrote its own copy, as it does outside a box. */
     const signedIn = () => {
@@ -466,9 +484,9 @@ describe("the helpers", () => {
 });
 
 describe("the tables of a deleted bot, room or subject", () => {
-  const LAYERS = ["scout", "scout--room-r1", "scout--subject-t9", `scout--member-${MEMBER}`, "other", "other--room-r1"];
+  const LAYERS = ["scout", "scout--room-r1", "scout--subject-t9", "scout--subject-l1", `scout--member-${MEMBER}`, "other", "other--room-r1"];
   /** bots/<layer> for each, with `scout` talking in t9 and t1, `other` beside it, and the room r1. */
-  function tables(env: NodeJS.ProcessEnv, noted?: string[], rooms: Array<{ id: string; threadId?: string }> = [{ id: "r1", threadId: "g1" }]) {
+  function tables(env: NodeJS.ProcessEnv, noted?: string[], rooms: Array<{ id: string; threadId?: string }> = [{ id: "r1", threadId: "g1" }], lines?: DeleteLeftoversDeps["lines"]) {
     const dataDir = mkdtempSync(join(tmpdir(), "dmz-delete-tables-"));
     made.push(dataDir);
     for (const layer of LAYERS) put(join(dataDir, "bots", layer, "sheet.json"), "{}");
@@ -484,6 +502,7 @@ describe("the tables of a deleted bot, room or subject", () => {
       deleteAttachments: () => {},
       engineFolders: () => engineSessionFolders(dataDir, []),
       layers: { journalFile: (layer) => join(dataDir, "memory-journal", `${layer}.ndjson`), forget: () => {} },
+      ...(lines ? { lines } : {}),
       data: { env, engine: { withClosed: async (_layer, work) => { await work(); return true; } }, sheets: { forget: (layer) => { forgotten.push(layer); } } },
       defer: () => {},
       warn: () => {},
@@ -507,6 +526,23 @@ describe("the tables of a deleted bot, room or subject", () => {
     expect(one.left()).toEqual(LAYERS);
     await one.say({ type: "thread.deleted", threadId: "t9", botId: "scout" });
     expect(one.left()).toEqual(LAYERS.filter((layer) => layer !== "scout--subject-t9"));
+  });
+
+  it("goes with the last conversation of a line, and stays while the line is there", async () => {
+    let left = 2;
+    const one = tables(on, undefined, undefined, { forget: () => (--left ? null : "t9"), has: (line) => line === "t9" && left > 0 });
+    one.bots[0]!.tasks = [];
+    await one.say({ type: "thread.deleted", threadId: "a", botId: "scout" });
+    expect(one.left()).toEqual(LAYERS);
+    await one.say({ type: "thread.deleted", threadId: "b", botId: "scout" });
+    expect(one.left()).toEqual(LAYERS.filter((layer) => layer !== "scout--subject-t9"));
+  });
+
+  it("at the start, a noted line's stays while the line is there", async () => {
+    const at = (has: boolean) => tables(on, ["scout--subject-l1"], undefined, { forget: () => null, has: () => has });
+    const kept = at(true), gone = at(false);
+    await vi.waitFor(() => expect(gone.left()).toEqual(LAYERS.filter((layer) => layer !== "scout--subject-l1")));
+    expect(kept.left()).toEqual(LAYERS);
   });
 
   it("goes for a deleted bot, every layer of it", async () => {
