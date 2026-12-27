@@ -1,7 +1,11 @@
 // Deleting your own bot (2026-12-17-29): its owner does it without bots.manage while nobody else has anything with the
 // bot; once someone does, it takes bots.manage again, and the refusal names and counts nobody.
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { linkRecord } from "../agent-links/fixtures.ts";
+import { agentLinkStore } from "./agent-links.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
 let server: IdentityServer;
@@ -48,6 +52,30 @@ const deleted = async (cookie: string, botId: string) => {
   const res = await remove(cookie, botId);
   expect(res.status, JSON.stringify(res.body)).toBe(200);
 };
+const who = async (cookie: string) => {
+  const me = (await ok("GET", "/api/identity/me", cookie, undefined)).person as { id: string; email: string };
+  const people = (await ok("GET", "/api/team/people", admin, undefined)).people as { key: string; email: string }[];
+  return { id: me.id, key: people.find((one) => one.email === me.email)!.key };
+};
+const link = (id: string, botId: string, over: Parameters<typeof linkRecord>[0]) => server.database((db) =>
+  agentLinkStore(db).insert(linkRecord({ id, from: { kind: "bot", id: botId }, ...over })));
+const flow = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as { nodes: unknown[]; links: unknown[] };
+const appTrigger = (botId: string, createdBy: string) => server.restart((dataDir) => writeFileSync(join(dataDir, "app-triggers.json"), JSON.stringify({
+  version: 1, pollerId: "poller-0000000001", cursor: 0, attempts: [], triggers: [{
+    id: `app-${botId}`, name: "Mail", prompt: "Read it", botId, runOn: "computer", enabled: false, app: "gmail", appName: "Gmail", event: "GMAIL_NEW_GMAIL_MESSAGE",
+    eventName: "New message", delivery: "instant", accountId: "account", config: {}, remote: { state: "error", error: "offline" }, createdBy, received: 0, filtered: 0, createdAt: 1, updatedAt: 1,
+  }],
+})));
+const coordinators = (botId: string) => server.database((db) => db.prepare("SELECT unit_id FROM org_coordinators WHERE bot_id = ?").all(botId).length);
+/** A group the bot coordinates. */
+const coordinate = async (botId: string) => {
+  const unit = ((await ok("POST", "/api/org/units", admin, { name: `Unit ${++count}` })).unit as { id: string }).id;
+  await ok("PUT", `/api/org/units/${unit}/people/${(await who(admin)).id}`, admin, { role: "responsible" });
+  await ok("PUT", `/api/bots/${botId}/unit`, admin, { unitId: unit });
+  await ok("PUT", `/api/org/units/${unit}/coordinator`, admin, { botId });
+  expect(coordinators(botId)).toBe(1);
+  return unit;
+};
 const daily = { enabled: false, schedule: { type: "daily", time: "10:00", weekdays: [1] }, runOn: "computer", prompt: "Say what changed" };
 
 describe("a bot's owner without bots.manage", () => {
@@ -81,6 +109,53 @@ describe("a bot's owner without bots.manage", () => {
     const hook = await botOfAna();
     await ok("POST", "/api/webhooks", admin, { name: "Leads", prompt: "Read the lead.", botId: hook });
     await refused(hook);
+  }, 90_000);
+
+  it("is refused while another person's entry channel wakes the bot", async () => {
+    const botId = await botOfAna();
+    const edits = [{ channel: { name: "Orders" } }, ...flow.nodes.map((node) => ({ add: node })), ...flow.links.map((one) => ({ link: one })),
+      { slot: "north-team", to: { bots: [botId] } }, { slot: "south-team", to: { bots: [botId] } }];
+    await ok("POST", "/api/event-channels", admin, { edits });
+    await refused(botId);
+  });
+
+  it("is refused while another person's app trigger runs the bot, and not for their own", async () => {
+    const mine = await botOfAna(false);
+    await appTrigger(mine, (await who(ana)).key);
+    await deleted(ana, mine);
+    const botId = await botOfAna();
+    await appTrigger(botId, (await who(bia)).key);
+    expect(((await ok("GET", "/api/app-triggers", admin, undefined)).triggers as { botId: string }[]).map((one) => one.botId)).toContain(botId);
+    await refused(botId);
+  }, 180_000);
+
+  it("is refused while a link another person asked for or granted has the bot, and not for their own or an ended one", async () => {
+    const anaId = (await who(ana)).id, biaId = (await who(bia)).id;
+    const asked = await botOfAna();
+    link("asked", asked, { requestedBy: biaId, grantedBy: null, state: "pending" });
+    await refused(asked);
+    const granted = await botOfAna();
+    link("granted", granted, { from: { kind: "person", id: biaId }, to: { kind: "bot", id: granted }, requestedBy: anaId, grantedBy: biaId });
+    await refused(granted);
+    const mine = await botOfAna(false);
+    link("mine", mine, { to: { kind: "person", id: anaId }, requestedBy: anaId, grantedBy: anaId });
+    link("over", mine, { requestedBy: biaId, grantedBy: biaId, state: "ended", endedAt: 1, endedBy: biaId });
+    await deleted(ana, mine);
+  }, 90_000);
+
+  it("is refused while the bot coordinates a group", async () => {
+    const botId = await botOfAna();
+    await coordinate(botId);
+    await refused(botId);
+  }, 90_000);
+
+  it("leaves no group pointing to a bot whoever manages bots deletes", async () => {
+    const botId = await botOfAna();
+    const unit = await coordinate(botId);
+    await deleted(gestor, botId);
+    expect(coordinators(botId)).toBe(0);
+    const { units } = await ok("GET", "/api/org", admin, undefined) as { units: { id: string; coordinatorId?: string }[] };
+    expect(units.find((one) => one.id === unit)).not.toHaveProperty("coordinatorId");
   }, 90_000);
 
   it("is refused while another person keeps notes with the bot, with no conversation left", async () => {

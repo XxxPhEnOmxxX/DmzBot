@@ -280,7 +280,9 @@ export function PendingApprovalActions({
   const isProfileRequest = isProfileApproval(pending);
   const titled = titledCard(pending.message.card);
   const durableRequest = isRoutineRequest || isSkillRequest || isProfileRequest || titled;
-  const canRememberCommand = canTrust === true && !durableRequest && !pending.allowKey && Boolean(pending.commandAllowlist);
+  // The bot's lists answer everyone's turns, so only who can edit it adds to them; an "own-tool:" grant is the person's own.
+  const editsBot = bot?.yourAccess === undefined || bot.yourAccess === "edit";
+  const canRememberCommand = editsBot && canTrust === true && !durableRequest && !pending.allowKey && Boolean(pending.commandAllowlist);
   const reviewedSha256 = pending.message.card?.skillRequest
     ? reviewedSkillSha256(pending.message.card.skillRequest)
     : undefined;
@@ -328,7 +330,7 @@ export function PendingApprovalActions({
     );
   }
   const always = durableRequest ? null
-    : bot && pending.allowKey
+    : bot && pending.allowKey && (editsBot || pending.allowKey.startsWith("own-tool:"))
       ? { label: t("approval.action.alwaysAllow"), name: t("approval.action.alwaysAllow"), hint: t("approval.action.stopAsking", { name: bot.name, key: pending.allowKey }), run: () => decide("allow", true) }
       : canRememberCommand && pending.commandAllowlist
         ? { label: t("approval.action.alwaysAllow"), name: t("approval.action.alwaysAllowCommand"), hint: t("approval.action.alwaysAllowCommandHint", { cwd: pending.commandAllowlist.cwd }), run: () => decide("allow", false, true) }

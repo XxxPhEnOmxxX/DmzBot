@@ -46,6 +46,8 @@ export interface BotSettingsRouteDeps {
   cardAnswerRefusal(auth: RequestAuth, threadId: string, requestId: string, behavior: string): string | null;
   /** Saves a grant that is the caller's own and not the bot's (host/tool-grants.ts); null for one that is the bot's. */
   ownGrant?(auth: RequestAuth, botId: string, allowKey: string): { status: 200 | 400 | 403 } | null;
+  /** What the caller may do with the bot (shared/bot-access.ts). */
+  levelOf(auth: RequestAuth, botId: string): "none" | "view" | "chat" | "edit";
   /** Server mode: the caller's own private conversation selected on this bot, when they have one. */
   ownThread?(auth: RequestAuth, bot: BotRecord): string | undefined;
   /** A person opened this conversation (a Team Cloud's Needs you lines for them there are done). */
@@ -230,6 +232,9 @@ export function createBotSettingsRoutes(deps: BotSettingsRouteDeps): RouteHandle
         if (own.status === 400) return json(res, 400, userError("serverError.bot.alwaysAllowFull", { max: MAX_ALWAYS_ALLOW }));
         return json(res, 200, { bot: wireBot(store.bot(bot.id)!) });
       }
+      // Security: the list is the bot's and answers everyone's turns. From who cannot edit the bot, "always" is this once:
+      // nothing is saved, and the card is still theirs to allow.
+      if (deps.levelOf(auth, bot.id) !== "edit") return json(res, 200, { bot: wireBot(store.bot(bot.id)!) });
       const live = directTurnBots.get(bot.threadId);
       const botAllow = withAlwaysAllowKey(store.bot(bot.id)!.alwaysAllow, allowKey);
       const taskAllow = withAlwaysAllowKey(bot.alwaysAllow, allowKey);

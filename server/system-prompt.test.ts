@@ -19,6 +19,7 @@ import {
   LEARN_PROMPT,
   PROFILE_PROMPT,
   TRIGGER_PROMPT,
+  triggerPrompt,
   WIDGET_PROMPT,
   JUST_DO_IT_PROMPT,
   ROUTINE_EXECUTION_PROMPT,
@@ -618,5 +619,15 @@ describe("appMentionPrompt", () => {
     expect(note).toContain("Email: use the email tools");
     expect(note).toContain("Google Drive: find its tools with COMPOSIO_SEARCH_TOOLS (toolkit google_drive)");
     expect(note.endsWith(".]\n\n")).toBe(true);
+  });
+});
+
+describe("the automation rule and app events", () => {
+  it("tells the bot to use app events only where the service is there", () => {
+    expect(triggerPrompt(true)).toBe(TRIGGER_PROMPT);
+    expect(triggerPrompt(true)).toContain("when=app_event");
+    expect(triggerPrompt(false)).not.toMatch(/app_event|action=events/);
+    expect(triggerPrompt(false)).toContain("What happens in an app is handled with a schedule that checks it, a webhook or a channel");
+    expect(triggerPrompt(false)).toContain("set it up with trigger action=create in this turn");
   });
 });
