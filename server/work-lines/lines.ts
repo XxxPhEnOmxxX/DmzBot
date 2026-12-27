@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 
 import { openWorkLinesDb } from "./db.ts";
+import type { SessionState, StateWords } from "./session-state.ts";
 
 export type LineOrigin = "person" | "room" | "item" | "contact" | "group";
 export type Outcome = "done" | "handed-over" | "failed" | "cancelled";
@@ -15,6 +16,8 @@ export interface LineKey {
   /** Null: a line of its own at every call. */
   ref: string | null;
 }
+/** `label`: what the configuration calls this kind of line. */
+export type NamedKey = LineKey & { label?: string };
 export interface Line extends LineKey { id: string; label: string | null; createdAt: number }
 export interface LineSession {
   thread: string;
@@ -45,27 +48,42 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
     open: db.prepare("INSERT INTO sessions (thread, line, came_from, opened_at) VALUES (?, ?, ?, ?)"),
     end: db.prepare("UPDATE sessions SET ended_at = ?, outcome = ?, to_line = ? WHERE thread = ? AND ended_at IS NULL"),
     forget: db.prepare("DELETE FROM sessions WHERE thread = ? RETURNING line"),
+    state: db.prepare("SELECT status, blocked, stale, words, at FROM states WHERE thread = ?"),
+    // One that ended keeps how it ended.
+    facts: db.prepare("INSERT INTO states (thread, status, blocked, stale, at) SELECT thread, ?2, ?3, coalesce(?4, 0), ?5 FROM sessions WHERE thread = ?1 AND ended_at IS NULL ON CONFLICT (thread) DO UPDATE SET status = excluded.status, blocked = excluded.blocked, stale = coalesce(?4, stale), at = excluded.at"),
+    words: db.prepare("UPDATE states SET words = ?, stale = 0, at = ? WHERE thread = ?"),
+    closeState: db.prepare("UPDATE states SET status = ?, blocked = NULL, at = ? WHERE thread = ?"),
+    stopped: db.prepare("UPDATE states SET status = 'waiting', stale = 1 WHERE status = 'working'"),
     sessions: db.prepare("SELECT thread, came_from AS \"from\", opened_at AS openedAt, ended_at AS endedAt, outcome, to_line AS \"to\" FROM sessions WHERE line = ? ORDER BY rowid"),
   };
   const lineOf = (row: unknown): Line | null => row ? { ...(row as Line) } : null;
   const lineOfThread = (thread: string): Line | null => lineOf(rows.ofThread.get(thread));
 
+  function find({ bot, origin, source, ref, label }: NamedKey): Line {
+    // Security: the key itself is never written, nor said back.
+    if (ref !== null && FROM_OUTSIDE.has(origin) && !KEYED.test(ref)) throw new Error("A line from outside takes a keyed reference, never the key itself.");
+    const found = ref === null ? null : lineOf(rows.keyed.get(bot, origin, source, ref)), named = label ?? null;
+    if (found) {
+      if (found.label !== named) rows.label.run(named, found.id);
+      return { ...found, label: named };
+    }
+    const line: Line = { id: randomUUID(), bot, origin, source, ref, label: named, createdAt: now() };
+    rows.add.run(line.id, bot, origin, source, ref, named, line.createdAt);
+    return line;
+  }
+
   return {
     /** The line of this key, made at its first use. `label` is the kind the configuration gives it now. */
-    lineFor({ bot, origin, source, ref, label }: LineKey & { label?: string }): Line {
-      // Security: the key itself is never written, nor said back.
-      if (ref !== null && FROM_OUTSIDE.has(origin) && !KEYED.test(ref)) throw new Error("A line from outside takes a keyed reference, never the key itself.");
-      return transaction(() => {
-        const found = ref === null ? null : lineOf(rows.keyed.get(bot, origin, source, ref)), named = label ?? null;
-        if (found) {
-          if (found.label !== named) rows.label.run(named, found.id);
-          return { ...found, label: named };
-        }
-        const line: Line = { id: randomUUID(), bot, origin, source, ref, label: named, createdAt: now() };
-        rows.add.run(line.id, bot, origin, source, ref, named, line.createdAt);
-        return line;
-      });
-    },
+    lineFor: (key: NamedKey): Line => transaction(() => find(key)),
+    /** `lineFor` and `openSession` in one write, so a stop leaves no line without a session. A conversation that already is
+     * a session keeps its line. */
+    startSession: (key: NamedKey, thread: string, from?: string): Line => transaction(() => {
+      const has = lineOfThread(thread);
+      if (has) return has;
+      const line = find(key);
+      rows.open.run(thread, line.id, from ?? null, now());
+      return line;
+    }),
     line: (id: string): Line | null => lineOf(rows.one.get(id)),
     lineOfThread,
     linesOf: (bot: string): Line[] => rows.ofBot.all(bot).map((row) => lineOf(row)!),
@@ -84,8 +102,21 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
     /** `to`: the line that goes on, when it is handed over. The first outcome of a session stays. */
     endSession(thread: string, outcome: Outcome, to?: string): void {
       if ((outcome === "handed-over") !== (to !== undefined)) throw new Error("Only a session that is handed over has a destination line, and it always has one.");
-      rows.end.run(now(), outcome, to ?? null, thread);
+      transaction(() => { if (rows.end.run(now(), outcome, to ?? null, thread).changes) rows.closeState.run(outcome === "handed-over" ? "done" : outcome, now(), thread); });
     },
+    /** Null before its first turn, and in a conversation of no line. */
+    stateOf(thread: string): SessionState | null {
+      const row = rows.state.get(thread) as { status: SessionState["status"]; blocked: SessionState["blocked"]; stale: number; words: string; at: number } | undefined;
+      return row ? { ...(JSON.parse(row.words) as StateWords), status: row.status, blocked: row.blocked, stale: row.stale === 1, at: row.at } : null;
+    },
+    /** Where an open session stands. `stale` left out: as it was. */
+    stateFacts(thread: string, { status, blocked, stale }: Pick<SessionState, "status" | "blocked"> & { stale?: boolean }): void {
+      rows.facts.run(thread, status, blocked, stale === undefined ? null : Number(stale), now());
+    },
+    /** Its words, up to date again; also of a session that ended meanwhile. */
+    stateWords(thread: string, { goal, done, pending }: StateWords): void { rows.words.run(JSON.stringify({ goal, done, pending }), now(), thread); },
+    /** At a start: no turn runs, and what one cut by the stop did is in no state. */
+    stoppedStates(): void { rows.stopped.run(); },
     /** A deleted conversation. `lineGone`: the line that had no other, and went with it. */
     forgetThread(thread: string): { lineGone: string | null } {
       return transaction(() => {

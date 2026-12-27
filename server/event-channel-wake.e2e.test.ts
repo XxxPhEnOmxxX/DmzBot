@@ -1,6 +1,6 @@
 // An entry channel that is on, on a real server with a fake engine: what arrives at the receiver's own port becomes one
 // turn in its subject's conversation, and what should wake nobody opens nothing.
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -12,6 +12,7 @@ import { CHANNELS_DB_FILE } from "./event-channels/store.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 import { releaseMcpServersIn } from "./testing/mcp-release.ts";
+import { WORK_LINES_DB_FILE } from "./work-lines/db.ts";
 
 const flow = JSON.parse(readFileSync(new URL("./testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
 const folder = mkdtempSync(join(tmpdir(), "dmz-channel-wake-e2e-")), gate = join(folder, "finish");
@@ -21,6 +22,8 @@ let server: IdentityServer, owner: string, bot: string;
 
 const api = async (method: string, path: string, body?: unknown, cookie = owner) => (await server.answer(method, path, cookie, {}, body)) as { status: number; body: any };
 const ok = async (method: string, path: string, body?: unknown) => { const answer = await api(method, path, body); expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300); return answer.body; };
+
+const inLines = <T>(use: (db: DatabaseSync) => T): T => { const db = new DatabaseSync(join(dirname(server.dumpPath), WORK_LINES_DB_FILE)); try { return use(db); } finally { db.close(); } };
 
 async function channel(name: string) {
   const nodes = flow.nodes.map((node) => { const { needs: _needs, ...rest } = node as typeof node & { needs?: unknown }; return rest.type === "wait" ? { ...rest, ms: WAIT } : rest; });
@@ -240,6 +243,43 @@ it("asks an MCP server of the bot, which it starts for the round alone, once the
   expect((await one.trail()).filter(({ effect }) => effect === "poll-failed")).toEqual([]);
   await ended();
   expect(server.output()).not.toContain("papaya");
+}, 180_000);
+
+it("gives a subject that ended and came back another conversation, with the notes of the first and how it ended", async () => {
+  const one = await channel("Returned");
+  await one.post("r1", { id: "lychee-1" });
+  const [first] = await idle(one, 1);
+  const line = inLines((db) => (db.prepare("SELECT line FROM sessions WHERE thread = ?").get(first!.threadId) as { line: string }).line);
+  const notes = join(dirname(server.dumpPath), "workspaces", `${bot}--subject-${line}`, "memory", "threads", `${line}.md`);
+  mkdirSync(dirname(notes), { recursive: true });
+  writeFileSync(notes, "- 2026-12-27: the crate is blue-seventeen\n");
+  await one.post("r2", { id: "lychee-1", status: "closed" });
+  await until(async () => { expect((await one.threads())[0]!.closedBy).toBeTruthy(); });
+  await one.post("r3", { id: "lychee-1" });
+  const again = (await idle(one, 2)).find(({ threadId }) => threadId !== first!.threadId)!;
+  expect((await asked(again.threadId))[0]).toMatch(/Earlier sessions[\s\S]*UTC: done/);
+  expect(readFileSync(server.dumpPath, "utf8")).toContain("blue-seventeen");
+  expect(inLines((db) => db.prepare("SELECT outcome FROM sessions WHERE line = ? ORDER BY rowid").all(line)).map((row: any) => row.outcome)).toEqual(["done", null]);
+  // The next notice of the same session does not say it again.
+  await one.post("r4", { id: "lychee-1", status: "doing" });
+  await until(async () => { expect(await asked(again.threadId)).toHaveLength(2); });
+  expect((await asked(again.threadId))[1]).not.toContain("Earlier sessions");
+}, 180_000);
+
+it("keeps what arrives while the lines of work cannot be read, and wakes the bot once they can", async () => {
+  const one = await channel("Damaged"), file = (dataDir: string) => join(dataDir, WORK_LINES_DB_FILE);
+  await server.restart((dataDir) => { for (const end of ["", "-wal", "-shm"]) if (existsSync(file(dataDir) + end)) renameSync(file(dataDir) + end, `${file(dataDir)}.kept${end}`); writeFileSync(file(dataDir), "damaged"); });
+  owner = server.ownerCookie();
+  await one.post("d1", { id: "guava-1" });
+  await quiet();
+  expect(await one.threads()).toEqual([]);
+  await server.restart((dataDir) => {
+    expect(readFileSync(file(dataDir), "utf8")).toBe("damaged");
+    for (const end of ["", "-wal", "-shm"]) if (existsSync(`${file(dataDir)}.kept${end}`)) renameSync(`${file(dataDir)}.kept${end}`, file(dataDir) + end);
+  });
+  owner = server.ownerCookie();
+  const [thread] = await idle(one, 1);
+  expect(await asked(thread!.threadId)).toEqual([expect.stringContaining("guava-1")]);
 }, 180_000);
 
 it("starts over a channels' file an earlier version wrote, and works from there", async () => {

@@ -1,12 +1,17 @@
 // The conversation an entry channel's subject has with its bot (ADR 0020): one for each channel, bot and subject, used
 // again at every notice. The channels' file says which it is and when it ended, in the same write as the event that ended
-// it; the conversation is closed after, by `settle`, which a stop in between only delays.
+// it; the conversation is closed after, by `settle`, which a stop in between only delays. Each is a session of a line of
+// work (ADR 0034). While those cannot be read, none is opened nor closed.
 import type { ReadyBatch } from "../event-channels/batches.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import type { Store } from "../store.ts";
+import { lineIntro } from "../work-lines/line-intro.ts";
+import type { Outcome } from "../work-lines/lines.ts";
+import type { WorkLinesHost } from "./work-lines-host.ts";
 
 export interface EventChannelThreadsDeps {
-  channels: Pick<EventChannels, "get" | "conversations" | "questions">;
+  channels: Pick<EventChannels, "get" | "conversations" | "questions" | "lineKey">;
+  lines: Pick<WorkLinesHost, "registry" | "refusal">;
   store: Pick<Store, "bot" | "tasks" | "taskByThread" | "createTask" | "setTaskClosedBy">;
   now?(): number;
 }
@@ -16,15 +21,18 @@ const hour = (at: Date) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(
 /** A title is cut at 80 characters (task-record.ts), and what follows the name tells one conversation from another. */
 const NAME_MAX = 54;
 
-export function createEventChannelThreads({ channels, store, now = Date.now }: EventChannelThreadsDeps) {
+export function createEventChannelThreads({ channels, store, lines, now = Date.now }: EventChannelThreadsDeps) {
   const { conversations } = channels;
   const listeners: ((thread: string) => void)[] = [];
 
   /** Closes the conversations that ended. For after events, a sweep or a delete, and at the start. */
   function settle(): void {
+    const registry = lines.registry();
+    if (!registry) return;
     for (const { thread, bot } of conversations.ended()) {
       const owner = store.bot(bot), task = store.taskByThread(bot, thread);
       if (owner && task && !task.closedBy) store.setTaskClosedBy(bot, thread, { botId: owner.id, name: owner.name, at: now() });
+      registry.endSession(thread, "done");
       conversations.settled(thread);
       for (const tell of listeners) tell(thread);
     }
@@ -57,19 +65,26 @@ export function createEventChannelThreads({ channels, store, now = Date.now }: E
       if (current) {
         const task = store.taskByThread(current.bot, current.thread);
         if (current.bot === botId && task && !task.closedBy) return current.thread;
-        conversations.end(current.thread);
       }
-      const thread = create(batch, botId);
+      const registry = lines.registry();
+      if (!registry) throw lines.refusal();
+      const thread = create(batch, botId), passed = current && current.bot !== botId ? current.thread : undefined;
+      const line = registry.startSession({ bot: botId, ...channels.lineKey(batch.channel, batch.subject) }, thread, passed);
+      if (passed) registry.endSession(passed, "handed-over", line.id);
+      if (current) conversations.end(current.thread);
       conversations.opened({ thread, bot: botId, channel: batch.channel, subject });
       settle();
       return thread;
     },
     /** A conversation of one notice alone ends with its turn, or with the last question that turn left; a subject's goes on. */
-    turnEnded(threadId: string): void {
+    turnEnded(threadId: string, outcome: Exclude<Outcome, "handed-over"> = "done"): void {
       if (!conversations.single(threadId) || channels.questions.of(threadId).length) return;
+      lines.registry()?.endSession(threadId, outcome);
       conversations.end(threadId);
       settle();
     },
+    /** What its first notice tells of the sessions before it. */
+    intro(threadId: string): string { const registry = lines.registry(); return registry ? lineIntro(registry, threadId) : ""; },
     settle,
     /** Told of each conversation once it ended and was closed. */
     whenEnded(listener: (thread: string) => void): void { listeners.push(listener); },
