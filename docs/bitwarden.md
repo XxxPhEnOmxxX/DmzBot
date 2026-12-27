@@ -3,11 +3,11 @@
 Settings → Vault can connect a Bitwarden account (Password Manager) beside 1Password, and a Bitwarden Secrets Manager
 machine account under it ([below](#bitwarden-secrets-manager)). Its logins fill
 on their sites like any saved login, and its items serve bots as secrets, read from Bitwarden at the moment a bot uses
-one. On a self-hosted server, a personal Cloud and a Team Cloud alike (`server/host/bitwarden-vault.ts`).
+one (`server/host/bitwarden-vault.ts`).
 
 ## Connecting
 
-An admin picks the server (bitwarden.com, bitwarden.eu, or a self-hosted Bitwarden or Vaultwarden at any `https://`
+Someone with `connectors.manage` picks the server (bitwarden.com, bitwarden.eu, or a self-hosted Bitwarden or Vaultwarden at any `https://`
 address) and pastes the account's personal API key (`client_id`, which starts with `user.`, and `client_secret`, from the
 account's Account settings → Security → Keys → View API key) and its master password. The row says the setup to use: *Use a
 dedicated Bitwarden account that can only see one collection.* The account's collections are the boundary: every bot may
@@ -43,18 +43,14 @@ Vault's file (`logins.json.enc`, never backed up or moved) and never shown again
   items share is refused (use the id); a field the item lacks is refused. A bot that may use Bitwarden is told a
   reference works as a label. Bitwarden's own field names win over a custom field of the same name.
 
-## Team Clouds
+## Who can connect
 
-Only an admin connects, refreshes or disconnects it (`/api/logins/bitwarden*` answers a member 403), for the whole team:
-its logins and secrets serve the team's bots in shared, group and private chats, as an admin's saved secrets and team
-1Password do. A member's Vault shows `bitwarden: { connected: false }` and none of its items. The Admin's signed report
-lists it in `vault.providers` as `{ kind: "bitwarden", connected, label: <server host>, lastError? }`, never a value,
-the API key or the master password.
+Connecting, refreshing and disconnecting it, and reading its state (`/api/logins/*`), take `connectors.manage`.
 
 ## Bitwarden Secrets Manager
 
 A second row, *Bitwarden Secrets Manager*, connects a machine account by its access token
-(`server/host/bitwarden-secrets.ts`). An admin picks the server (the same three choices) and pastes a token from Secrets
+(`server/host/bitwarden-secrets.ts`). Someone with `connectors.manage` picks the server (the same three choices) and pastes a token from Secrets
 Manager → Machine accounts → Access tokens. What the machine account reads is the boundary, through the projects it is
 given and any secret granted to it directly: every bot may use what it reads, so it should read only what bots should.
 
@@ -77,8 +73,6 @@ given and any secret granted to it directly: every bot may use what it reads, so
   see which notes name a site; those values are dropped at once. A value is read from Bitwarden again when a bot uses it,
   and masked like any other. Every secret is listed by name, but only the first 1,000 are read for notes, so a login past
   them shows as a secret by name.
-- On a Team Cloud only an admin connects it, for the whole team; a member's Vault shows
-  `bitwardenSecrets: { connected: false }`. The Admin's signed report does not list it yet.
 
 ## The tool, and why DmzBot stays free of GPL code
 
@@ -113,6 +107,5 @@ macOS arm64 one was also checked against a download.
 
 `server/host/bitwarden-secrets.test.ts` (an in-memory Secrets Manager, `server/testing/fake-bws.ts`),
 `server/host/bitwarden-vault.test.ts` and `server/host/bitwarden-cli.test.ts` (an in-process fake `bw`,
-`server/testing/fake-bw.ts`, and a fake download), and `server/cloud-team-bitwarden.e2e.test.ts` (a real Team Cloud with
-the fake installed where the real one would be, `server/testing/fake-bw-process.ts`). None touches the network or a real
+`server/testing/fake-bw.ts`, and a fake download). None touches the network or a real
 Bitwarden account.

@@ -326,6 +326,7 @@ export const USER_ERROR = {
   "serverError.eventChannel.tooLarge": "This request is too large.",
   "serverError.eventChannel.unreadable": "This request could not be read.",
   "serverError.eventChannel.failed": "The channel could not be read or saved. Try again.",
+  "serverError.server.unexpected": "Something went wrong on the server. The details are in the server log.",
 } as const;
 
 export type UserErrorKey = keyof typeof USER_ERROR;

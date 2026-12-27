@@ -929,7 +929,7 @@ export function boatErrorMessage(status: number, what: string, body?: any, inclu
 
 export function boatRefusal(status: number, what: string, body?: any, included = false): Error & { boatStatus: number; boatCode?: string; boatLimit?: CloudLimit } {
   const code = body?.error?.code ?? body?.code, boatCode = typeof code === "string" && /^[a-z0-9_]{1,64}$/.test(code) ? code : undefined, boatLimit = cloudLimitFromBody(body);
-  return Object.assign(new Error(boatErrorMessage(status, what, body, included)), { boatStatus: status, ...(boatCode ? { boatCode } : {}), ...(boatLimit ? { boatLimit } : {}) });
+  return Object.assign(new Error(boatErrorMessage(status, what, body, included)), { expose: true, boatStatus: status, ...(boatCode ? { boatCode } : {}), ...(boatLimit ? { boatLimit } : {}) });
 }
 
 /** boat.dev trial accounts refuse the eight-hour auto-stop with `trial_auto_stop_required`; retry once at the advertised maximum (documented: two hours). */
@@ -1055,7 +1055,7 @@ export async function boatStatus(cfg: AppConfig, botId: string) {
 export async function provisionBoat(cfg: AppConfig, botId: string, _botName: string) {
   cfg = snapshotBoatConfig(cfg);
   if (!boatConfigured(cfg)) {
-    throw new Error("Boat is not configured — add its API key in Settings → AI → Other services");
+    throw Object.assign(new Error("Boat is not configured — add its API key in Settings → AI → Other services"), { expose: true });
   }
   await finishPriorDeletionBeforeProvision(cfg, botId);
   const vmName = await boatNameFor(botId);
@@ -1080,15 +1080,15 @@ export async function provisionBoat(cfg: AppConfig, botId: string, _botName: str
         method: "PATCH",
         body: JSON.stringify({ name: vmName }),
       });
-      if (!rename.ok) throw new Error(boatErrorMessage(rename.status, "naming the cloud computer", rename.body, usesIncludedBoat(cfg)));
+      if (!rename.ok) throw Object.assign(new Error(boatErrorMessage(rename.status, "naming the cloud computer", rename.body, usesIncludedBoat(cfg))), { expose: true });
       if (createRequest) createRequest = resolveBoatCreate(createRequest);
     }
     const ready = await waitReady(cfg, boat.id);
-    if (!ready) throw new Error("the cloud computer did not become ready within 90s — retry in a minute");
+    if (!ready) throw Object.assign(new Error("the cloud computer did not become ready within 90s — retry in a minute"), { expose: true });
 
     // Nothing to install: every sandbox ships its own computer-use driver.
     const joinUrl = await mintDesktopUrl(cfg, boat.id);
-    if (!joinUrl) throw new Error("the cloud computer's desktop link could not be created");
+    if (!joinUrl) throw Object.assign(new Error("the cloud computer's desktop link could not be created"), { expose: true });
     return { boxId: boat.id, machineName: vmName, reused: !created, state: ready.state, joinUrl };
   } catch (error) {
     if (!created || !boat?.id) throw error;
@@ -1108,7 +1108,7 @@ export async function provisionBoat(cfg: AppConfig, botId: string, _botName: str
       });
     } catch (cleanupError) {
       const cleanupMessage = cleanupError instanceof Error ? cleanupError.message : String(cleanupError);
-      throw new Error(`${originalMessage}. The new computer's deletion was not confirmed: ${cleanupMessage}. Check sandbox ${boat.id} in boat.dev.`);
+      throw Object.assign(new Error(`${originalMessage}. The new computer's deletion was not confirmed: ${cleanupMessage}. Check sandbox ${boat.id} in boat.dev.`), { expose: true });
     }
     if (cleanupConfirmation === "confirmed") throw error;
     boatIdCache.delete(botId);
@@ -1126,9 +1126,9 @@ export async function provisionBoat(cfg: AppConfig, botId: string, _botName: str
 export async function joinBoat(cfg: AppConfig, botId: string) {
   cfg = snapshotBoatConfig(cfg);
   const boat = await findBoat(cfg, botId);
-  if (!boat) throw new Error("no computer yet — provision it first");
+  if (!boat) throw Object.assign(new Error("no computer yet — provision it first"), { expose: true });
   const ready = await waitReady(cfg, boat.id);
-  if (!ready) throw new Error("the cloud computer did not wake in time — try again");
+  if (!ready) throw Object.assign(new Error("the cloud computer did not wake in time — try again"), { expose: true });
   // Archive/resume keeps disk but not processes; the sandbox restarts its own driver daemon.
   boatHealth.personUsed(boat.id); return { joinUrl: await mintDesktopUrl(cfg, boat.id), state: ready.state ?? null };
 }
@@ -1150,7 +1150,7 @@ export async function joinReadyBoat(cfg: AppConfig, botId: string) {
 export async function sleepBoat(cfg: AppConfig, botId: string) {
   cfg = snapshotBoatConfig(cfg);
   const boat = await findBoat(cfg, botId);
-  if (!boat) throw new Error("no computer for this bot");
+  if (!boat) throw Object.assign(new Error("no computer for this bot"), { expose: true });
   await stopBoat(cfg, boat.id);
   forgetBoatId(boat.id);
   return { ok: true };
@@ -1162,9 +1162,9 @@ export async function execOnBoat(cfg: AppConfig, botId: string, command: string)
     throw new RangeError(`command is too long (maximum ${MAX_REMOTE_COMMAND_LENGTH} characters)`);
   }
   const boat = await findBoat(cfg, botId);
-  if (!boat) throw new Error("no computer for this bot yet");
+  if (!boat) throw Object.assign(new Error("no computer for this bot yet"), { expose: true });
   const ready = await waitReady(cfg, boat.id, 60_000);
-  if (!ready) throw new Error("the cloud computer did not wake");
+  if (!ready) throw Object.assign(new Error("the cloud computer did not wake"), { expose: true });
   const out = await runCommand(cfg, boat.id, isolatedRemoteCommand(command));
   return { exitCode: out.exitCode, stdout: out.stdout.slice(-4000), stderr: out.stderr.slice(-2000) };
 }
@@ -1208,14 +1208,14 @@ export async function readFileBase64(cfg: AppConfig, boxId: string, path: string
   } catch {
   }
   if (tooLarge || (bytes !== null && bytes.length > MAX_FRAME_BYTES)) {
-    throw new Error(FRAME_TOO_LARGE);
+    throw Object.assign(new Error(FRAME_TOO_LARGE), { expose: true });
   }
   if (bytes?.length) return bytes.toString("base64");
   signal?.throwIfAborted();
   const { ok, body } = await boatJson(cfg, `/sandboxes/${boxId}/files?path=${encodeURIComponent(path)}&encoding=base64`, { signal });
   const content = body?.content;
   if (ok && typeof content === "string" && content) {
-    if (Buffer.byteLength(content, "base64") > MAX_FRAME_BYTES) throw new Error(FRAME_TOO_LARGE);
+    if (Buffer.byteLength(content, "base64") > MAX_FRAME_BYTES) throw Object.assign(new Error(FRAME_TOO_LARGE), { expose: true });
     return content;
   }
   return null;
@@ -1226,17 +1226,17 @@ export async function screenshotBoat(cfg: AppConfig, botId: string, knownBoatId?
   let boxId = knownBoatId;
   if (!boxId) {
     const boat = await findBoat(cfg, botId);
-    if (!boat) throw new Error("no computer for this bot yet");
-    if (!READY.has(boat.state)) throw new Error(`the cloud computer is ${boat.state}`);
+    if (!boat) throw Object.assign(new Error("no computer for this bot yet"), { expose: true });
+    if (!READY.has(boat.state)) throw Object.assign(new Error(`the cloud computer is ${boat.state}`), { expose: true });
     boxId = boat.id as string;
   }
   const framePath = options?.nativeSize ? PANEL_PATH + ".model.jpg" : PANEL_PATH;
   const out = await runCommand(cfg, boxId, options?.nativeSize ? panelShotCommand({ framePath, nativeSize: true }) : SHOT_CMD,
     { timeoutMs: 25_000, signal: options?.signal });
   if (!/captured/.test(out.stdout)) {
-    throw new Error(out.unanswered ? CLOUD_COMPUTER_NO_ANSWER : out.stderr.slice(0, 200) || "screen capture failed on the cloud computer");
+    throw Object.assign(new Error(out.unanswered ? CLOUD_COMPUTER_NO_ANSWER : out.stderr.slice(0, 200) || "screen capture failed on the cloud computer"), { expose: true });
   }
   const data = await readFileBase64(cfg, boxId, framePath, options?.signal);
-  if (!data) throw new Error("could not read the frame back from the cloud computer");
+  if (!data) throw Object.assign(new Error("could not read the frame back from the cloud computer"), { expose: true });
   return { png: data, format: "jpeg" };
 }

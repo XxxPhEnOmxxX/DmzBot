@@ -1,4 +1,5 @@
 import { classifyCompletion } from "./host/turn-completion.ts";
+import { errorReply } from "./host/error-reply.ts";
 import { startFailureText } from "./start-failure-text.ts";
 import { reserveGmailDrafts } from "./gmail-draft-policy.ts"; import { createDraftGuard, createEmailDraftRoutes, draftIdsIn, showDraftAnswer } from "./email-draft-card.ts"; import { createDraftBlockRoutes } from "./draft-block.ts"; import { createDraftConnection } from "./host/email-draft-host.ts";
 import { createGmailDrafts } from "./host/gmail-drafts.ts"; import { endParkedRoot } from "./host/computer-park.ts";
@@ -463,7 +464,7 @@ import { computerFreeAfterText, computerParkedRefusal, computerParkedText, compu
 import { modelContextWindow } from "./model-context-window.ts";
 import { browserIsThePlace, chosenPin, cloudPlaceRefusal, computerSelectionPrompt, computerSkippedNote, computerToolsRefusal, handoffUsesOwnCloud, isHandedWork, isOffPlace, openBrowserBeside, ownCloudStateWithin, parseSurface, pinSource, PlaceUnavailableError, placeUnavailable, resolveSurface, surfaceLabel, surfaceOfComputerKind, surfacePrompt, effectivePlace, type ComputerWant, type PlaceSource, type Surface } from "./surface.ts"; import { chatComputer, runCloudComputerOwner, runComputerPin, type RunCloudComputerDeps } from "./routine-computer.ts"; import type { RoutineComputer } from "../shared/routines.ts";
 import { cloudRefusal, type PlaceRow } from "../shared/place-view.ts";
-import { cloudFailureOf, cloudLimitFields, cloudLimitText } from "./boat-limit.ts";
+import { cloudFailureOf, cloudLimitText } from "./boat-limit.ts";
 import {
   PendingTurnCancellations,
   ProviderTurnGenerationRegistry,
@@ -6011,16 +6012,16 @@ async function startOrQueueOpenedThread(
     atCapacity: botAtThreadCapacity(botId, undefined, true),
     groupTurn: Boolean(activeGroupTurnForBot(botId)),
   });
-  if (decision.action === "queue") {
-    queueSteeredMessage(botId, threadId, text, {
-      reason: decision.reason,
-      unattended,
-      peerAsk,
-      origin,
-    });
-    return { state: "queued", position: queuedThreadPosition(botId, threadId) ?? 1 };
-  }
   try {
+    if (decision.action === "queue") {
+      queueSteeredMessage(botId, threadId, text, {
+        reason: decision.reason,
+        unattended,
+        peerAsk,
+        origin,
+      });
+      return { state: "queued", position: queuedThreadPosition(botId, threadId) ?? 1 };
+    }
     await startTurn(botId, text, { threadId, unattended, peerAsk, origin });
     return { state: "running" };
   } catch (error) {
@@ -7498,7 +7499,7 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
           lastReply.delete(bot.threadId);
           // Re-check the reviewed receipt at the final durable mutation, so a concurrent profile edit cannot be erased under a stale approval.
           revalidate();
-          store.deleteBot(bot.id, setupRequest); sharedVm.botDeleted(bot.id); computerControlRevision.delete(bot.id);
+          store.deleteBot(bot.id, setupRequest); sharedVm.botDeleted(bot.id); if (identity.org.botDeleted(bot.id)) broadcast({ kind: "org", version: identity.org.read().version }); computerControlRevision.delete(bot.id);
           vps.stopVpsDesktopTunnel(bot.id); cancelVpsIdle(bot.id);
           skillReview.dropBot(bot.id); capabilityUsage.dropBot(bot.id);
           memoryUpkeep.forgetBot(bot.id); publishedPages.publicLinks.forgetBot(bot.id);
@@ -10104,7 +10105,7 @@ const botPatchRoutes = createBotPatchRoutes({ turnBots: directTurnBots, networkL
   checkedModelSelection, engineSwitchNeedsAsk, currentBrowserSession, assertTeamComputerChangeIdle, forgetTemporaryBrowser, levelOf, serverPeople: identity.people, mainThreadTasks, ...(personRooms.personMarkThread ? { personMarkThread: personRooms.personMarkThread, shownThread: (auth: RequestAuth, bot: BotRecord) => memberBot(wireBot(bot), visibleTo(viewerFor(auth))).threadId } : {}),
 }); ROUTES.push(botPatchRoutes);
 ROUTES.push(createBotLifecycleRoutes({
-  deleteBotWithLifecycle, deleteRefusal: createBotDeleteRefusal({ store: () => store, audienceOf: (threadId) => teamHost.audienceOf(threadId), roomViewers: (groupId) => identity.people.active().filter((one) => visibleTo({ kind: "member", email: one.email, person: one.key }).group(groupId)).map((one) => one.key) ?? [], routines: () => routines?.listRoutines() ?? [], routineHome: teamRoutines.homeOf, webhooks: () => webhooks.list() }),
+  deleteBotWithLifecycle, deleteRefusal: createBotDeleteRefusal({ store: () => store, audienceOf: (threadId) => teamHost.audienceOf(threadId), roomViewers: (groupId) => identity.people.active().filter((one) => visibleTo({ kind: "member", email: one.email, person: one.key }).group(groupId)).map((one) => one.key) ?? [], routines: () => routines?.listRoutines() ?? [], routineHome: teamRoutines.homeOf, webhooks: () => webhooks.list(), appTriggers: () => appTriggers.manager.list(), channels: () => eventChannels.channels.list(), links: (botId) => identity.agentLinks.list({ kind: "bot", id: botId }), personKeyOf: (id) => identity.people.everyone().find((one) => one.id === id)?.key, coordinates: (botId) => [...identity.org.read().coordinators.values()].includes(botId) }),
 }));
 const skillsRoutes = createBotSkillsRoutes({ store, cfg, listBotSkills, readBotSkillFile, stagedSkillListing, person: (auth) => ((auth.kind === "session") ? personKey(auth.session) : null) }); ROUTES.push(createSkillsForAllBotsRoutes({ store, host: allBotsSkills }), skillsRoutes);
 ROUTES.push(createEmailRoutes({ people: personEmail }));
@@ -12492,11 +12493,8 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
 
     return json(res, 404, { error: `no route: ${method} ${path}` });
   } catch (e) {
-    const status = (e as any)?.status ?? 500;
-    const candidateCode = (e as { code?: unknown })?.code;
-    const code = typeof candidateCode === "string" && ["outside_workspace", "file_too_large", "no_ai", BOT_PAUSED_CODE, BOT_HELD_CODE].includes(candidateCode)
-      ? candidateCode : undefined;
-    return json(res, status, { error: e instanceof Error ? e.message : String(e), ...(code ? { code } : {}), ...userErrorFields(e), ...cloudLimitFields(e) });
+    const failure = errorReply(e, { method, path });
+    return json(res, failure.status, failure.body);
   }
 };
 

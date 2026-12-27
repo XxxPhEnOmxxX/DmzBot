@@ -44,6 +44,7 @@ import { missingInstanceRefusal, refusalBody, refusalText, userError, userErrorF
 import { PASS, type RouteHandler } from "./table.ts";
 import type { ReviewReport } from "../skill-review.ts";
 import { refineFocus } from "../review-signals.ts";
+import { objectBody } from "../harness/http.ts";
 
 type RunningInstance = ReturnType<ProviderRegistry["get"]>;
 
@@ -531,7 +532,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
     m = path.match(/^\/api\/bots\/([\w-]+)\/messages\/([\w-]+)\/edit$/);
     if (m && method === "POST") {
       const messageId = m[2];
-      const body = await readBody(req);
+      const body = objectBody(await readBody(req));
       requirePinnedClientThread(m[1], body?.threadId);
       const bot = requestedTaskBot(m[1], body.threadId);
       const textRefused = messageTextRefusal(body.text);
@@ -572,7 +573,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
 
     m = path.match(/^\/api\/bots\/([\w-]+)\/active-branch$/);
     if (m && method === "POST") {
-      const body = await readBody(req);
+      const body = objectBody(await readBody(req));
       requirePinnedClientThread(m[1], body?.threadId);
       const bot = requestedTaskBot(m[1], body.threadId);
       if (threadBusy(bot.id, bot.threadId)) return json(res, 409, userError("serverError.chat.busyVersion"));
@@ -583,7 +584,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
     }
     m = path.match(/^\/api\/bots\/([\w-]+)\/respond$/);
     if (m && method === "POST") {
-      const body = await readBody(req);
+      const body = objectBody(await readBody(req));
       const selected = requestedTaskBot(m[1], body.threadId);
       const answering = answeredIn(selected.threadId, String(body.requestId));
       if (answering !== selected.threadId && !store.taskByThread(selected.id, answering)) {
@@ -664,7 +665,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
     }
     m = path.match(/^\/api\/threads\/([\w-]+)\/respond$/);
     if (m && method === "POST") {
-      const body = await readBody(req);
+      const body = objectBody(await readBody(req));
       const behavior = requestBehavior(body.behavior);
       const reviewedSha256 = typeof body.reviewedSha256 === "string" ? body.reviewedSha256 : undefined;
       if (!behavior) return json(res, 400, { error: "behavior must be allow, deny, or answer" });

@@ -353,3 +353,9 @@ describe("speaking a reply through a one-clip-at-a-time local server", () => {
   }
   });
 });
+
+describe("voice routes with a body that is no object", () => {
+  it.each(["/api/tts/prepare", "/api/tts/voices/add", "/api/tts/speak"])("refuse it with a 400 on %s", async (path) => {
+    await expect(call("POST", path, null)).rejects.toMatchObject({ status: 400 });
+  });
+});
