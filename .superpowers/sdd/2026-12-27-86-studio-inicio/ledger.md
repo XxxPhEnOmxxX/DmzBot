@@ -206,9 +206,12 @@
 - **Fica de fora:** o mapa não anda sozinho quando o arraste chega à borda; a roda funciona durante o gesto e o menu alcança qualquer setor.
 - **Instável, sem investigar por decisão do Chefe:** `TeamCanvas.gestures.dom.test.ts` (ArrowLeft) falhou uma vez num lote de 48 arquivos, na S4, e passou três vezes sozinho.
 
-## S14 — linha única, parte sem o P9 e o P15 da 82
+## S14 — conversa principal, "⋯" e "Em andamento"
 
-- **Falta para fechar a fatia:** retirar `features.singleLine` (espera P9 e P15), os goldens que isso muda e a prova com servidor real, quando a rota do P7 estiver na integração. `singleLine` está intocada.
+- **Decisão do usuário em 2026-12-27 sobre a chave**, repassada pelo Chefe. Pergunta: “A. O Studio vai à main com a chave ainda desligada; ligar e retirar a chave vira o último passo, depois da 82 e da 81 (recomendo). B. Separar em duas chaves e ligar a 82 sem a 81. C. Segurar o Studio até a 81 terminar.” Resposta, a esta e a outras duas perguntas apresentadas juntas: “Prossiga com as recomendações.” Vale a opção A: ligar e retirar `features.singleLine` sai desta fatia e vira o último passo do roadmap, depois do P15 da 82 e do P15 da 81.
+- **Decisão do Chefe em consequência:** só "Em andamento" e as chamadas a `/lines` obedecem à chave. Abrir na principal e as conversas no "⋯" entram com o Studio, ligada ou não: são da tela, não dependem da 82 nem da 81, e dois comportamentos até o fim do roadmap multiplicariam o que provar. A P5 passou a dizer "Com o Studio".
+- **Desligada**, `LineSessions` não desenha nada nem consulta o servidor. "Operadores" já obedecia à chave (P14 da 82).
+- **Entrada na `main`:** S8 a S14 e paridade verdes com a chave desligada e ligada, nos dois servidores da exec-86c.
 - Vermelho: 11 testes de navegação, menu e cabeçalho; depois `LineSessions.dom.test.ts`, por módulo inexistente.
 - **Conferência que a fatia manda fazer primeiro:** a rota do P7 devolve a linha da pessoa junto com itens, salas e, a quem opera o bot, as linhas de outras pessoas. Pedido e aceito: `mine` em `LineView`, calculado no servidor. A web só abre a linha com `mine`, porque abrir a de outro fica na auditoria.
 - **"Em andamento"** é sessão aberta em `queued` ou `working`, ou com bloqueio, menos a principal e a da tela. Toda conversa da pessoa é sessão e fica `waiting` entre turnos; sem a regra a faixa nunca sumiria. O quadro do P9 usa a mesma (aceito pelo Chefe e pela exec-82a).
@@ -224,7 +227,7 @@
 
 ### Retirada de `features.singleLine`, preparada e não aplicada
 
-Ensaio sobre a `main` em `ac00f7a17d`, sem commit: 26 arquivos.
+Fica para o último passo do roadmap. Roteiro guardado com o Chefe: `orquestracao/s14-retirar-singleline.py`. Ensaio sobre a `main` em `ac00f7a17d`, sem commit: 26 arquivos; depois ganhou `LineSessions` e o teste dela.
 
 - **Leitores no código:** `server/config.ts` (campo e `singleLineEnabled`); `server/index.ts` em cinco pontos (importação, `createOrgSetupHost`, `createDemandsHost`, `createLineStates` e `GET /api/config`), e mais dois que só acompanham a assinatura (`demands` e `preferenceSettings`); `registry-preferences.ts`, `demands-host.ts`, `line-states-host.ts` e `org-setup-host.ts`; na web, `feature-flags.ts`, `config-status.ts` e `OperatorsSection.tsx`.
 - **Configuração antiga:** `features` não é estrito, então a chave salva é ignorada ao carregar, sem código novo. Há teste para isso.

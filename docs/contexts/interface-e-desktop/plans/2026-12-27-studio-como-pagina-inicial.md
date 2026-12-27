@@ -2,7 +2,7 @@
 
 Mudança [2026-12-27-86](../../../changes/registro/2026-12-27-86.md). [Spec](../specs/2026-12-27-studio-como-pagina-inicial.md). **Aprovado em 2026-12-27 pelo Chefe, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** As decisões P1 a P5 estão na spec.
 
-**Objetivo:** a organização como árvore navegável na página inicial, com o chat ao lado e a linha única ligada.
+**Objetivo:** a organização como árvore navegável na página inicial, com o chat ao lado. A linha única entra desligada e é ligada no último passo do roadmap.
 
 **Arquitetura:** `src/lib/studio/` guarda funções puras (árvore, disposição, níveis, foco, acontecimentos) e `src/components/studio/` desenha. A câmera vive fora do React. O dado vem de `GET /api/studio` (85) e dos sinais ao vivo que o cliente já recebe. O chat, a lista e os diálogos atuais são reaproveitados.
 
@@ -27,15 +27,16 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[store]
 | S11 celular | S8, S9 | app loc |
 | S12 arrumar e mover | S4, S8; F10 da 85 na `main` | loc |
 | S13 paridade do mapa atual | S4, S8 | loc |
-| S14 linha única | S8; P9, P14 e P15 da 82 na `main` | srv chat loc |
+| S14 conversa principal, "⋯" e "Em andamento" | S8 | chat loc |
 | S15 retirada do mapa antigo | S9 a S13 (P2) | app store loc |
-| S16 medição, `DESIGN.md` e fechamento | todas | ds |
+| S16 medição, `DESIGN.md` e fechamento | todas acima | ds |
+| Ligar a linha única (último passo do roadmap) | 86 na `main`; P15 da 82 e P15 da 81 | srv loc |
 
 **Em paralelo:** S1 e S2 no primeiro dia. Depois da S3, S4, S5 e S6 têm arquivos próprios; só os catálogos se tocam, e uma delas por vez os junta. Depois da S8, S10, S12, S13 e S14 rodam juntas com a mesma regra; S9, S11 e S15 dividem `App.tsx` e vão em sequência. Todas ficam na branch até a S14, porque só com a S12 e a S13 nada do mapa atual falta.
 
 **Antes da S8 nada aparece ao usuário:** S1 a S7 são módulos sem ligação com o app, conferidos por `studio-preview.html` (padrão das outras páginas de prévia), com dados fictícios.
 
-**Com a 84 em paralelo:** ela disputa os catálogos e, na S14, `server/index.ts`. O Chefe dá a vez.
+**Com a 84 em paralelo:** ela disputa os catálogos e, ao ligar a linha única, `server/index.ts`. O Chefe dá a vez.
 
 ## Tarefas
 
@@ -121,13 +122,12 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[store]
 - **Arquivos:** `src/components/studio/{ActivityExtras,BotScreen,UnitMenu}.tsx`, `src/components/studio/parity.dom.test.ts` (novos); reusa `map-computers.ts`, `map-browsing.ts`, `CanvasComputers.tsx`, `ComputerNode.tsx`, `AgentLinksDialog`, `GroupContext`, `GeneralContextDialog`, `TeamMemoryDialog`, `ModelPicker`.
 - **Teste vermelho:** um caso por linha da matriz da spec, com o perfil que hoje tem a função e um que não tem. As telas de computador só são pedidas na visão Atividade, no nível 4 e com a chave ligada; nunca acordam um computador parado (`team-map-computers-ui.e2e`, adaptado).
 
-### S14 — Linha única [srv] [chat] [loc]
+### S14 — Conversa principal, "⋯" e "Em andamento" [chat] [loc]
 
 - **Primeiro:** conferir que `GET /api/bots/:id/lines` devolve à pessoa a linha dela. Se não, parar e levar ao Chefe.
-- **Arquivos:** `src/components/studio/LineSessions.tsx` e teste (novos); `src/state/thread-navigation.ts`, `src/components/{ChatView,ChatMoreMenu}.tsx`; no servidor e na web, todo leitor de `features.singleLine` (`git grep singleLine`) e os testes da 82 que a ligam ou a testam desligada.
+- **Arquivos:** `src/components/studio/LineSessions.tsx` e teste (novos); `src/state/thread-navigation.ts`, `src/state/team-chats.ts`, `src/components/{ChatView,ChatMoreMenu}.tsx`.
 - **Produz:** `botOpensTo(bot): string`, sempre a conversa principal quando existe; `LineSessions({ botId })`.
-- **Teste vermelho:** `singleLine` não aparece em `server/`, `shared/`, `packages/` nem `src/`; configuração salva com a chave antiga carrega sem erro e a ignora; quadro, `lines` e `line_act` valem sem configurar nada, e "Operadores" aparece; abrir um bot abre a principal nos dois modos, e um aviso de outra conversa abre a outra; "Nova conversa" e "Outras conversas" estão no "⋯" e ⌘T funciona (P5); com as abas ligadas, elas continuam; sem sessões, "Em andamento" não ocupa espaço; com sessões, mostra objetivo, situação e bloqueio, e marca o que está atrasado; 404 da rota não mostra erro.
-- **Goldens:** prompt e catálogo mudam por ligar a chave. A diferença é só a que a 82 já aprovou; qualquer outra para a fatia.
+- **Teste vermelho:** com a chave desligada, nada da linha única aparece e nenhuma rota `/lines` é chamada; ligada ou desligada, abrir um bot abre a principal nos dois modos, e um aviso de outra conversa abre a outra; "Nova conversa" e "Outras conversas" estão no "⋯" e ⌘T funciona (P5); com as abas ligadas, elas continuam; com a chave ligada: sem sessões, "Em andamento" não ocupa espaço; com sessões, mostra objetivo, situação e bloqueio, e marca o que está atrasado; 404 da rota não mostra erro.
 
 ### S15 — Retirada do mapa antigo [app] [store] [loc]
 
@@ -144,6 +144,13 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[store]
 - **E2e:** abrir, conversar ao lado, enviar a três bots, mover com prévia, desfazer e celular.
 - **DESIGN.md:** o texto aprovado na P3, sem outra mudança.
 
+### Ligar a linha única — último passo do roadmap [srv] [loc]
+
+- **Fora da entrega da 86.** Só depois do P15 da 82 e do P15 da 81.
+- **Arquivos:** no servidor e na web, todo leitor de `features.singleLine` (refazer `git grep singleLine`) e os testes que a ligam ou a testam desligada. A lista de hoje e o roteiro que faz a retirada estão no ledger, seção S14.
+- **Teste vermelho:** `singleLine` só aparece no teste de que uma configuração salva com a chave antiga carrega sem erro e a ignora; quadro, `lines`, `line_act` e o que a 81 pôs atrás da chave valem sem configurar nada; "Operadores" e "Em andamento" aparecem.
+- **Goldens:** prompt e catálogo mudam por ligar a chave. A diferença é só a que a 82 e a 81 já aprovaram; qualquer outra para o passo.
+
 ## Pontos de atenção na revisão
 
 1. Conversa marcada como lida com o mapa cobrindo o chat, ou o contrário (S8).
@@ -156,8 +163,10 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[store]
 
 - **Migração, dependências, serviços, provedores reais e subagentes:** nenhum.
 - **Exclusão de arquivos:** só os da S15, com a S13 verde (P2). Confirmada pelo usuário em 2026-12-27. Pergunta do Chefe: “posso apagar os arquivos do mapa antigo na penúltima fatia da 86, depois que o teste de paridade provar que o Studio cobre tudo o que o mapa faz hoje?” Resposta: “Sim, pode.” `NewThreadHeaderButton.tsx` foi confirmado à parte, na mesma data. Pergunta do Chefe: “Posso apagar o arquivo do botão ‘+’ do cabeçalho, que ficou sem uso? É o NewThreadHeaderButton.tsx, mais o que só ele usa. […] Com o seu sim, ele entra na mesma fatia de retirada. Recomendo sim.” Resposta, a esta e a outra pergunta apresentadas juntas: “todas as recomendações aí.”
-- **O que muda para quem usa:** a página inicial, a barra lateral, o "+" do chat e a linha única, tudo na entrega. A ordem de bots guardada no navegador deixa de valer no mapa.
+- **O que muda para quem usa:** a página inicial, a barra lateral, o "+" do chat e abrir na conversa principal, tudo na entrega. A linha única só aparece no último passo do roadmap. A ordem de bots guardada no navegador deixa de valer no mapa.
 - **Git:** branch da mudança; push e pull request conforme o `AGENTS.md`. S1 a S7 podem entrar na `main` aos poucos. S8 a S14 mudam o que o usuário vê e entram juntas: separadas, a `main` perderia função do mapa entre uma e outra.
+- **Entrada na `main`:** S8 a S14 e a paridade verdes com `features.singleLine` desligada e também ligada, em dois servidores.
+- **Chave da linha única:** decisão do usuário em 2026-12-27. O Chefe apresentou: “A. O Studio vai à main com a chave ainda desligada; ligar e retirar a chave vira o último passo, depois da 82 e da 81 (recomendo). B. Separar em duas chaves e ligar a 82 sem a 81. C. Segurar o Studio até a 81 terminar.” Resposta, a esta e a outras duas perguntas apresentadas juntas: “Prossiga com as recomendações.” Vale a opção A.
 
 ## Verificação e entrega
 

@@ -14,7 +14,9 @@ Contratos usados, sem alteração: a [leitura e as operações da 85](../../serv
 | P2 | As telas do mapa atual (`TeamMapPage`, `TeamCanvas`, os módulos só delas e os testes; lista no plano, S15) saem na S15, só com a matriz de paridade abaixo cumprida (S13 verde). Dois mapas divergiriam, e a Q1 já diz que o Studio é o mapa evoluído no lugar. **Confirmada pelo usuário em 2026-12-27.** Pergunta do Chefe: “posso apagar os arquivos do mapa antigo na penúltima fatia da 86, depois que o teste de paridade provar que o Studio cobre tudo o que o mapa faz hoje?” Resposta: “Sim, pode.” |
 | P3 | O texto da seção "Emendas ao DESIGN.md" está aprovado. Ele entra junto com o código, não antes. |
 | P4 | O simples mostra empresa, setores, bots e pessoas, com as visões Estrutura e Atividade; os recursos aparecem como resumo no bot em foco. O avançado mostra tudo, com as quatro visões. |
-| P5 | Com a linha única, o "+" sai do cabeçalho do chat. "Nova conversa" e "Outras conversas" ficam no menu "⋯", nos dois modos; ⌘T continua. Quem ligou as abas de conversa em Recursos continua com elas. |
+| P5 | Com o Studio, o "+" sai do cabeçalho do chat. "Nova conversa" e "Outras conversas" ficam no menu "⋯", nos dois modos; ⌘T continua. Quem ligou as abas de conversa em Recursos continua com elas. |
+
+**Emenda de 2026-12-27, chave da linha única.** Ligar `features.singleLine` liga também a [81](../../../changes/registro/2026-12-27-81.md), que não estava pronta. O usuário escolheu a opção A: o Studio entra na `main` com a chave desligada, e ligá-la e retirá-la é o último passo do roadmap, depois da 82 e da 81. Em consequência, o Chefe decidiu que só "Em andamento" obedece à chave; abrir na conversa principal e as conversas no "⋯" são da tela e entram com o Studio. Por isso a P5 diz "Com o Studio" onde dizia "Com a linha única". Pergunta e resposta estão no plano.
 
 ## Objetivo e experiência
 
@@ -38,7 +40,7 @@ Contratos usados, sem alteração: a [leitura e as operações da 85](../../serv
 
 ## Escopo
 
-**Incluído:** página inicial (Q1); canvas novo com árvore automática (Q6, Q14), detalhe por zoom (Q8), foco e contexto (D5), quatro visões (D8) e ligações para ver; chat ao lado (Q2); barra em ícones e lista sob demanda (Q3); barra de mensagem e resposta (Q3b, Q4); estado, balões e gestos (Q5, D9); arrumar e mover (Q7, D7); minimapa, busca e teclado; celular (Q3); ligar a linha única (I11).
+**Incluído:** página inicial (Q1); canvas novo com árvore automática (Q6, Q14), detalhe por zoom (Q8), foco e contexto (D5), quatro visões (D8) e ligações para ver; chat ao lado (Q2); barra em ícones e lista sob demanda (Q3); barra de mensagem e resposta (Q3b, Q4); estado, balões e gestos (Q5, D9); arrumar e mover (Q7, D7); minimapa, busca e teclado; celular (Q3); "Em andamento", atrás da chave da linha única (I11).
 
 **Fora, e onde entra:**
 
@@ -62,6 +64,9 @@ Também fora: preferências do bot pessoal (N1, N2), arranjo por pessoa, rascunh
 - O mapa precisa de 480 px. Se não cabem os dois, ou se abre um painel lateral do chat (configurações, computador, arquivo, sala), o chat toma o lugar do mapa; ao fechar, o mapa volta onde estava.
 - Fechar o chat volta ao mapa, com o bot selecionado. Sala e grupo de conversa abrem no mesmo painel.
 - **Internamente**, o chat aberto continua sendo `activeView: "chat"`, e o mapa sem chat passa a ser `activeView: "studio"`, no lugar de `team-map`. Assim marcação de lido, presença, avisos e anexos seguem certos sem mudar os módulos que perguntam se há conversa na tela.
+- Abrir um bot abre sempre a conversa principal dele, nos dois modos. Outra conversa só abre por escolha, aviso ou link.
+- "Nova conversa" e "Outras conversas" ficam no menu "⋯" do chat, nos dois modos (P5).
+- Os dois itens acima valem com a chave da linha única ligada ou desligada.
 
 ### O canvas (Q14)
 
@@ -135,9 +140,9 @@ Mover um bot já existe no mapa, então entra aqui, sobre as operações da 85; 
 
 ### Linha única (I11, R2 Q6)
 
-- `features.singleLine` passa a valer sempre e sai do código: quadro, `lines`, `line_act` e a seção "Operadores" ficam ligados.
-- Abrir um bot abre sempre a conversa principal dele, nos dois modos. Outra conversa só abre por escolha, aviso ou link.
-- No topo do chat, "Em andamento" aparece quando a linha da pessoa tem sessões de trabalho, e se expande com objetivo, situação e bloqueio de cada uma (`SessionState`), com "Abrir". Sem sessões, não ocupa espaço.
+- O Studio entra com `features.singleLine` desligada. Desligada, a tela não mostra nada da linha única nem chama as rotas `/lines`.
+- No último passo do roadmap, depois do P15 da 82 e do P15 da 81, a chave passa a valer sempre e sai do código: quadro, `lines`, `line_act`, a seção "Operadores" e o que a 81 pôs atrás dela ficam ligados.
+- Com a chave ligada, "Em andamento" aparece no topo do chat quando a linha da pessoa tem sessões de trabalho, e se expande com objetivo, situação e bloqueio de cada uma (`SessionState`), com "Abrir". Sem sessões, não ocupa espaço.
 - Conversas antigas não são migradas nem apagadas.
 
 ## Matriz de paridade do mapa atual
