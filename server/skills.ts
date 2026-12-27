@@ -20,7 +20,7 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import { z } from "zod";
 
-import { writeFileAtomic } from "./atomic.ts";
+import { writeFileAtomic } from "./atomic.ts"; import { studioChanged } from "./studio/live.ts";
 import { DATA_DIR } from "./config.ts";
 import { redactSecretsInText } from "./redact.ts";
 import {
@@ -320,9 +320,18 @@ function removeOwnedNativeLink(
   return "preserved";
 }
 
+/** Why a skill could not be saved, as its answer may say it. Security: a file error's own text names the server's
+ * folders, so it goes to the log and only its code is said. */
+function failureWords(error: unknown): string {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  if (typeof code !== "string") return error instanceof Error ? error.message : String(error);
+  console.error("skills: could not write a skill's files:", error instanceof Error ? error.message : error);
+  return `the server could not write its files (${code})`;
+}
+
 export function writeManifest(botId: string, manifest: SkillManifest): void {
   mkdirSync(skillStateDir(botId), { recursive: true, mode: 0o700 });
-  writeFileAtomic(manifestPath(botId), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 });
+  writeFileAtomic(manifestPath(botId), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 }); studioChanged();
 }
 
 const NATIVE_SKILL_DIRS = [".claude/skills", ".agents/skills", ".grok/skills"];
@@ -895,7 +904,7 @@ function installPreparedSkill(
       return skillListing(botId, name, entry);
     } catch (error) {
       delete manifest[name];
-      return { error: `skill recovery failed: ${error instanceof Error ? error.message : String(error)}` };
+      return { error: `skill recovery failed: ${failureWords(error)}` };
     }
   }
   try {
@@ -906,7 +915,7 @@ function installPreparedSkill(
       writeManifest(botId, manifest);
     });
   } catch (error) {
-    return { error: `skill import was rolled back: ${error instanceof Error ? error.message : String(error)}` };
+    return { error: `skill import was rolled back: ${failureWords(error)}` };
   }
   if (entry.enabled) syncSkillLinks(botId);
   return skillListing(botId, name, entry);
@@ -981,7 +990,7 @@ function updatePreparedSkill(
     return skillListing(botId, name, entry);
   } catch (error) {
     syncSkillLinks(botId);
-    return { error: `skill update was not applied: ${error instanceof Error ? error.message : String(error)}` };
+    return { error: `skill update was not applied: ${failureWords(error)}` };
   }
 }
 

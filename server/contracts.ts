@@ -142,6 +142,8 @@ export interface SendTurnInput {
   /** Security: nobody watches this turn and the mandate frees no native action, so an engine that runs its own tools
    * at any level (Pi) asks before each one that acts. */
   nativeAsks?: true;
+  /** A person watches this turn, so an engine whose computer tools never ask on their own (Pi) asks them below Full access. */
+  watched?: true;
   /** Fresh owner selection, independent of execution approval and resume state. */
   toolScope?: ToolScope;
   /** Claude's own tools the person turned off for this bot, denied to the CLI. A trim: unlike `toolScope` it asks for no

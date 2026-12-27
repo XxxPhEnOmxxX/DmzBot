@@ -1,7 +1,8 @@
 // Spoken answers to a permission card, shared by both call modes. Anything
 // else is read as a reply to the bot, not as consent — an approval must
 // never be granted by a sentence that merely contained the word "sure".
-export const YES = /^(yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|allow|approve|approved|fine|please do)\b/i;
+// "ok" also opens Portuguese answers: with a Portuguese refusal or condition after it, it is not the yes.
+export const YES = /^(yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|allow|approve|approved|fine|please do)\b(?!.*(?<![\p{L}\p{M}])(?:n(?:ã|a\u0303?)o|nunca|mas|só|espera|cancela)(?![\p{L}\p{M}]))/isu;
 export const NO = /^(no|nope|don'?t|do not|stop|deny|denied|cancel|never|skip it)\b/i;
 
 const FILLER = /^(?:(?:um+|uh+|er+|so|well|hmm+)[\s,.!?-]+)+/i;

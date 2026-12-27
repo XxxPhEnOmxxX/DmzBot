@@ -244,7 +244,11 @@ export function createMandate(deps: MandateDeps) {
       // One wait per call and run, however many times it is asked, across a restart too; a no is not asked again.
       const prior = pendings.all().findLast((one) => !one.page && one.runId === runId && sameCall(one, call) && !one.used);
       if (!prior) return open(call, item, subject, reason, runId);
-      return prior.state === "waiting" ? { kind: "wait", pendingId: prior.id } : settledFor(prior, found);
+      if (prior.state === "waiting") return { kind: "wait", pendingId: prior.id };
+      const settled = settledFor(prior, found);
+      // It goes through here: a later turn told to call it again would do it twice.
+      if (settled.kind === "allow") pendings.patch(prior.id, { told: true });
+      return settled;
     }
     const about = { subject, ...(item.createdBy ? { responsible: item.createdBy } : {}), ...(runId === undefined ? {} : { runId }) };
     record("mandate-refused", about, action.threadId, action.cls, action.tool, reason);

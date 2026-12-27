@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { avatarEntries } from "../../packages/phone-protocol/src/ipe-catalog.generated";
 import { loadArtwork } from "@/lib/ipe-motion/artwork";
 import { IpeAvatar } from "./IpeAvatar";
@@ -149,4 +149,74 @@ it("keeps each Estação Ipê preview and releases every lease if one real layer
     expect(add).not.toHaveBeenCalled();
     expect(drawImage).not.toHaveBeenCalled();
   }
+});
+
+describe("at rest", () => {
+  const art: Artwork = { preview: "p.webp", actions: ["breathe", "blink", "look"], parts: [
+    { id: "body", parent: null, texture: "body", position: [.5, .5], pivot: [.5, .5], limit: 0, z: 1 },
+    { id: "eye-l", parent: "body", texture: "eye", position: [.4, .4], pivot: [.5, .5], limit: 9, z: 2 },
+  ] };
+  let paints: string;
+  async function draw(props: Partial<Parameters<typeof IpeAvatar>[0]>) {
+    acquire.mockImplementation(() => ({ ready: Promise.resolve({ width: 8, height: 8 } as ImageBitmap), release: vi.fn() }));
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      canvas: { width: 128, height: 128 }, drawImage() {}, save() {}, restore() {}, clearRect() {}, setTransform: (...matrix: number[]) => { paints += matrix.map((value) => value.toFixed(4)).join(); },
+    } as unknown as CanvasRenderingContext2D);
+    await act(async () => root.render(createElement(IpeAvatar, { art, size: 64, seed: 3, surface: "map", ...props })));
+    const frame = add.mock.lastCall![0] as (now: number) => number;
+    return async (now: number) => {
+      paints = "";
+      let next = 0;
+      await act(async () => { next = frame(now); });
+      return { next, paints };
+    };
+  }
+  const start = () => performance.now() + 1_000;
+
+  it("draws once and stops, whatever the time, while a map without it goes on", async () => {
+    const still = await draw({ rest: true }), from = start();
+    const first = await still(from);
+    expect(first.next).toBe(Infinity);
+    for (const later of [900, 3_700, 9_000]) expect((await still(from + later)).paints).toBe(first.paints);
+    const lively = await draw({ rest: false });
+    expect((await lively(from)).next).toBeLessThan(Infinity);
+  });
+
+  it.each(["waiting", "permission", "error", "interrupted", "offline"] as const)("holds the face of %s still", async (activity) => {
+    const frame = await draw({ rest: true, activity });
+    expect((await frame(start())).next).toBe(Infinity);
+  });
+
+  it.each(["working", "thinking"] as const)("moves while %s", async (activity) => {
+    const frame = await draw({ rest: true, activity }), from = start();
+    expect((await frame(from)).next).toBeLessThan(Infinity);
+  });
+
+  it.each(["blink", "look"] as const)("makes one %s and settles where it was", async (kind) => {
+    const from = start(), frame = await draw({ rest: true, gesture: { kind, at: from } });
+    const seen = new Set<string>();
+    let now = from - 1, next = 0, before = "";
+    ({ paints: before } = await frame(now));
+    now = from;
+    for (let step = 0; step < 200 && next !== Infinity; step++) {
+      const drawn = await frame(now);
+      seen.add(drawn.paints);
+      next = drawn.next;
+      if (next !== Infinity) now = next;
+    }
+    expect(seen.size).toBeGreaterThan(3);
+    expect(next).toBe(Infinity);
+    expect(now - from).toBeGreaterThan(100);
+    expect(now - from).toBeLessThan(3_000);
+    const numbers = (paint: string) => paint.match(/-?\d+\.\d{4}/g)!.map(Number);
+    const settled = numbers((await frame(now + 5_000)).paints);
+    numbers(before).forEach((value, at) => expect(Math.abs(settled[at]! - value)).toBeLessThan(.2));
+  });
+
+  it("makes no gesture with reduced motion", async () => {
+    const from = start(), frame = await draw({ rest: true, motion: "reduced", gesture: { kind: "blink", at: from } });
+    const { next, paints: first } = await frame(from);
+    expect(next).toBe(Infinity);
+    expect((await frame(from + 90)).paints).toBe(first);
+  });
 });

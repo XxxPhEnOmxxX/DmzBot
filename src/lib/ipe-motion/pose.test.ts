@@ -9,6 +9,14 @@ const eye = { ...head, id: "eye-l", parent: "head", z: 6 };
 const base = { parts: [body, head, wing, eye], time: 0, seed: 12, actions: ["breathe", "blink", "look", "tilt", "jump", "flap"] as const };
 
 describe("articulated poses", () => {
+  it("takes a blink from outside in place of its own", () => {
+    const lid = (input: object) => poseAt({ ...base, ...input }).find((part) => part.id === "eye-l")!.matrix[3];
+    const own = Array.from({ length: 60 }, (_, at) => lid({ time: at * 100 }));
+    expect(Math.min(...own)).toBeLessThan(.5);
+    expect(Math.min(...Array.from({ length: 60 }, (_, at) => lid({ time: at * 100, blink: 0 })))).toBeGreaterThan(.9);
+    expect(lid({ blink: 1 })).toBeLessThan(.2);
+    expect(lid({ blink: 1, reduced: true })).toBeGreaterThan(.9);
+  });
   it("reproduces the reference pose in paint order and places the pivot at the specified position", () => {
     const parts = [...base.parts, { ...eye, id: "glasses", position: [.25,.75] as [number,number], z: 5 }];
     const pose = poseAt({ ...base, parts, reference: true });

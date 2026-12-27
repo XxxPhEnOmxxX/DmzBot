@@ -124,15 +124,16 @@ that reaches depends on who runs the tools:
   Groq, Greenference, ModelGo, Meta): DMZ's tool gate reads the level before each tool call, so the
   change applies from the next call, up or down.
 - **Engines with their own modes** (Codex, Claude, Antigravity, Grok
-  Build, DeepSeek Harness, Qwen Code, Gemini CLI, Droid, Pi's custom MCP tools): the engine got
+  Build, DeepSeek Harness, Qwen Code, Gemini CLI, Droid, Pi's custom MCP tools
+  and computer control): the engine got
   its mode when the turn started and keeps it to the end of the turn. A
   permission request it still sends is answered at the new level, so raising
   to Full access applies to the next request. Lowering from Full access, and
   moving between Ask, Auto-accept edits and Approve for me, applies from the
   next turn.
 - **Agents whose requests DMZ answers** (OpenCode, Cline, Kimi, Hermes, custom
-  ACP agents, Pi's computer-control confirms): every request reaches DMZ, so
-  the change applies from the next request, up or down.
+  ACP agents): every request reaches DMZ, so the change applies from the next
+  request, up or down.
 
 A request already on screen stays for you to answer, and an action already
 running finishes. A team change sets the level on working bots too.
@@ -213,7 +214,8 @@ and files, DMZ's Pi extension asks before every native tool that acts, and only
 `read`, `grep`, `find` and `ls` run without the question. A computer mounted
 straight into Pi (a VPS computer with the bot sandbox switched off) is asked
 about the same way, all but `screenshot` and `get_screen_size`. Pi's question
-about a custom MCP server is judged by the tool's class, not as a command.
+about a custom MCP server is judged by the tool's class, not as a command, and
+carries the call's arguments, so a yes to one call does not stand for another.
 
 ### Approvals relayed by another bot, a webhook or an outside page
 
@@ -453,7 +455,7 @@ multi-question card renders its structured form on current apps instead.
 | Kimi | Its `default` session mode, sent on every session (kimi-code otherwise runs the `default_permission_mode` of its config.toml) | not offered | Ask (no reviewer) | Its `default` session mode; approve individual ACP permission requests, never task questions |
 | Mistral Vibe | Its `ask` session mode, sent on every session (Vibe otherwise runs the `default_agent` of its config.toml, which writes files without asking) | not offered | Ask (no reviewer) | Its `ask` session mode; approve individual ACP permission requests, never task questions |
 | Custom ACP agents | The agent's own default | not offered | Ask (no reviewer) | Approve individual ACP permission requests, never task questions |
-| Pi | Pi's own tools run (in a turn nobody watches, only as the automation's mandate allows); computer control and custom MCP tools ask | not offered | Ask (no reviewer) | Custom MCP tools run without asking; computer-control confirms are approved |
+| Pi | Pi's own tools run (in a turn nobody watches, only as the automation's mandate allows); computer control (all but `screenshot` and `get_screen_size`) and custom MCP tools ask | not offered | Ask (no reviewer) | Custom MCP tools and computer control run without asking |
 | API engines (OpenAI-compatible, Grok API, MiniMax, Mistral, Cerebras, Groq, Greenference, ModelGo, Meta) | DMZ's tool gate asks | not offered | Ask (no reviewer) | DMZ's tool gate approves each call |
 
 These settings apply on each turn, including resumed conversations. Switching

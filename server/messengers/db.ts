@@ -1,0 +1,128 @@
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, renameSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+import { createSeal, MESSENGERS_KEY_FILE, readSeal, type Seal } from "./seal.ts";
+
+export const MESSENGERS_DB_FILE = "messengers.db";
+const SCHEMA_VERSION = 1;
+
+/** The operation of the channels; who has access to what is in identity.db. Every `ref` is a keyed reference and every
+ * `sealed` a sealed value (seal.ts): the table refuses anything else in their place. `channel`, `bot`, `thread` and `by`
+ * are ids of this server.
+ * contacts: someone who wrote to a channel, by their id in its identity space; `refused_at` is when they were last told no.
+ * conversations: `contact` is who a direct one is with, `owner` the bot that has it, `pending` a group nobody decided on
+ * yet, `last_at` when the other side last wrote. inbox: `sealed` goes once the conversation has the message, and `ref`
+ * stays to know it again. outbox: `state` is "waiting", "sending", "sent" or "failed", `why` the reason of a failure,
+ * `thread` and `message` where it came from, and `sent_ref` the service's id for it. asks: one open in each conversation,
+ * and the others wait. blocks: `why` is "asked" by the person or "admin". */
+const SCHEMA = `
+CREATE TABLE meta (key TEXT PRIMARY KEY, sealed BLOB NOT NULL) STRICT;
+CREATE TABLE contacts (
+  id TEXT PRIMARY KEY, channel TEXT NOT NULL, ref TEXT NOT NULL CHECK (length(ref) = 43), sealed BLOB NOT NULL,
+  first_at INTEGER NOT NULL, last_at INTEGER NOT NULL, refused_at INTEGER, UNIQUE (channel, ref)
+) STRICT;
+CREATE TABLE conversations (
+  id TEXT PRIMARY KEY, channel TEXT NOT NULL, ref TEXT NOT NULL CHECK (length(ref) = 43), kind TEXT NOT NULL CHECK (kind IN ('direct', 'group')),
+  contact TEXT REFERENCES contacts(id) ON DELETE CASCADE, sealed BLOB NOT NULL, owner TEXT, owner_since INTEGER,
+  pending INTEGER NOT NULL DEFAULT 0, last_at INTEGER NOT NULL, UNIQUE (channel, ref)
+) STRICT;
+CREATE INDEX conversations_contact ON conversations(contact);
+CREATE INDEX conversations_owner ON conversations(owner);
+CREATE TABLE inbox (
+  number INTEGER PRIMARY KEY AUTOINCREMENT, conversation TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  ref TEXT NOT NULL CHECK (length(ref) = 43), at INTEGER NOT NULL, received_at INTEGER NOT NULL, sealed BLOB, UNIQUE (conversation, ref)
+) STRICT;
+CREATE INDEX inbox_waiting ON inbox(conversation, number) WHERE sealed IS NOT NULL;
+CREATE INDEX inbox_received ON inbox(received_at);
+CREATE TABLE outbox (
+  number INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, conversation TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  purpose TEXT NOT NULL, bot TEXT, person TEXT, thread TEXT, message TEXT,
+  state TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'sending', 'sent', 'failed')), attempts INTEGER NOT NULL DEFAULT 0,
+  why TEXT, sent_ref TEXT CHECK (length(sent_ref) = 43), created_at INTEGER NOT NULL, due_at INTEGER NOT NULL, settled_at INTEGER, sealed BLOB
+) STRICT;
+CREATE INDEX outbox_due ON outbox(due_at) WHERE state IN ('waiting', 'sending');
+CREATE INDEX outbox_conversation ON outbox(conversation, number);
+CREATE TABLE asks (
+  number INTEGER PRIMARY KEY AUTOINCREMENT, thread TEXT NOT NULL, request TEXT NOT NULL,
+  conversation TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, bot TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'open')), at INTEGER NOT NULL, due_at INTEGER, sealed BLOB NOT NULL, UNIQUE (thread, request)
+) STRICT;
+CREATE UNIQUE INDEX asks_open ON asks(conversation) WHERE state = 'open';
+CREATE INDEX asks_conversation ON asks(conversation, number);
+CREATE TABLE blocks (
+  channel TEXT NOT NULL, ref TEXT NOT NULL CHECK (length(ref) = 43), why TEXT NOT NULL CHECK (why IN ('asked', 'admin')), by TEXT, at INTEGER NOT NULL,
+  PRIMARY KEY (channel, ref, why)
+) STRICT;
+CREATE TABLE secrets (channel TEXT NOT NULL, name TEXT NOT NULL, sealed BLOB NOT NULL, PRIMARY KEY (channel, name)) STRICT;
+CREATE TABLE cursors (channel TEXT PRIMARY KEY, sealed BLOB NOT NULL) STRICT;
+`;
+const KEY_CHECK = "key";
+
+const versionOf = (db: DatabaseSync) => Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
+
+/** Written beside its place and moved there whole, so a file in place that has no tables is damage, not a first start. */
+function create(file: string, seal: Seal): void {
+  const born = `${file}.new`;
+  for (const left of [born, `${born}-journal`]) rmSync(left, { force: true });
+  closeSync(openSync(born, "wx", 0o600));
+  const db = new DatabaseSync(born);
+  try {
+    db.exec(`BEGIN; ${SCHEMA} PRAGMA user_version = ${SCHEMA_VERSION};`);
+    db.prepare("INSERT INTO meta (key, sealed) VALUES (?, ?)").run(KEY_CHECK, seal.seal("key-check", KEY_CHECK, KEY_CHECK));
+    db.exec("COMMIT");
+  } finally { db.close(); }
+  renameSync(born, file);
+}
+
+const keyLost = `Restore ${MESSENGERS_KEY_FILE} and ${MESSENGERS_DB_FILE} from the same backup. Without that key every channel has to be connected again and every person linked again, starting from a data folder with neither file.`;
+
+/** Security invariant: a database that cannot be read, is of a newer version or has lost its key is refused and left as
+ * it is. Started over, it would forget who asked not to be written to, and messages received and not yet delivered.
+ * What is deleted is overwritten (secure_delete). */
+export function openMessengers(dataDir: string) {
+  const file = join(dataDir, MESSENGERS_DB_FILE), keyThere = existsSync(join(dataDir, MESSENGERS_KEY_FILE));
+  mkdirSync(dataDir, { recursive: true });
+  const first = !existsSync(file);
+  const seal = first && !keyThere ? createSeal(dataDir) : readSeal(dataDir);
+  if (!seal) throw new Error(`${MESSENGERS_KEY_FILE}, the key of the messengers, is missing or damaged. Nothing was changed. ${keyLost}`);
+  if (first) {
+    // SQLite would lay a journal left behind over the new file.
+    if (existsSync(`${file}-wal`)) throw new Error(`${MESSENGERS_DB_FILE} is gone, but its journal (${MESSENGERS_DB_FILE}-wal) is still there. Nothing was changed: restore both from a backup before starting the channels.`);
+    create(file, seal);
+  }
+  chmodSync(file, 0o600);
+  const db = new DatabaseSync(file);
+  const transaction = <T>(work: () => T): T => {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = work();
+      db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      if (db.isTransaction) db.exec("ROLLBACK");
+      throw error;
+    }
+  };
+  try {
+    let version: number, check: { sealed: Uint8Array } | undefined;
+    try {
+      db.exec("PRAGMA busy_timeout = 5000");
+      version = versionOf(db);
+      if (version === 0) throw new Error("it has no tables");
+      if (version <= SCHEMA_VERSION) check = db.prepare("SELECT sealed FROM meta WHERE key = ?").get(KEY_CHECK) as typeof check;
+    } catch (error) {
+      throw new Error(`${MESSENGERS_DB_FILE} could not be read (${error instanceof Error ? error.message : String(error)}). It was left as it is: restore it from a backup before starting the channels.`, { cause: error });
+    }
+    if (version > SCHEMA_VERSION) throw new Error(`${MESSENGERS_DB_FILE} was written by a newer version of DmzBot (schema ${version}, this build knows ${SCHEMA_VERSION}). Update the server before starting it.`);
+    if (!check || !seal.open("key-check", KEY_CHECK, check.sealed)) throw new Error(`${MESSENGERS_KEY_FILE} is not the key ${MESSENGERS_DB_FILE} was sealed with. Nothing was changed. ${keyLost}`);
+    // FULL, since a service that was told a message is stored never sends it again.
+    db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY");
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  return { db, transaction, ...seal, close: (): void => { if (db.isOpen) db.close(); } };
+}
+
+export type MessengerDb = ReturnType<typeof openMessengers>;

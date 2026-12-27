@@ -1,0 +1,67 @@
+// One person's whole reading of the structure (2026-12-27-85): what `GET /api/studio` answers. The readers ask the
+// functions the other screens ask; here they are put together, and what one of them could not read is named.
+import { createHash } from "node:crypto";
+
+import type { StudioItem, StudioView } from "../../shared/studio.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import type { BotRecord } from "../store.ts";
+import { readAutomations, type AutomationsDeps } from "./automations.ts";
+import { readItems, type ItemsDeps } from "./items.ts";
+import { readLinks, type LinksDeps } from "./links.ts";
+import { readStructure, type StructureDeps, type StudioViewer } from "./structure.ts";
+
+export interface StudioDeps extends Omit<StructureDeps, "bots"> {
+  bots(): readonly BotRecord[];
+  /** The apps the company connected, asked of the service that holds them. */
+  apps(): Promise<readonly string[]>;
+  items: Omit<ItemsDeps, "bots" | "apps">;
+  automations(viewer: StudioViewer): AutomationsDeps;
+  links(auth: RequestAuth): Promise<LinksDeps>;
+}
+
+/** How long the reading waits for a service outside this server. */
+const OUTSIDE_WAIT_MS = 3_000;
+
+const within = async <T>(work: Promise<T>): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error(`no answer in ${OUTSIDE_WAIT_MS} ms`)), OUTSIDE_WAIT_MS); });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+};
+
+const orNull = async <T>(name: string, read: () => Promise<T>): Promise<T | null> => {
+  try {
+    return await within(read());
+  } catch (error) {
+    console.error(`the ${name} of the Studio's reading could not be read:`, error);
+    return null;
+  }
+};
+
+const byText = (list: readonly unknown[]): string[] => list.map((one) => JSON.stringify(one)).sort();
+
+export async function studioView(viewer: StudioViewer, deps: StudioDeps): Promise<StudioView> {
+  const [apps, links] = await Promise.all([orNull("apps", deps.apps), orNull("links", () => deps.links(viewer.auth))]);
+  // From here on nothing waits, so the parts are of one moment.
+  const { root, nodes: tree, places } = readStructure(viewer, deps);
+  const present = new Set(tree.map((node) => node.id));
+  const { items, withheld, unavailable } = readItems(viewer, { ...deps.items, bots: deps.bots, apps });
+  const automations = readAutomations(viewer, deps.automations(viewer), present);
+  for (const node of automations.nodes) present.add(node.id);
+  const missing = [...unavailable, ...automations.unavailable];
+  let lines: StudioView["links"] = [];
+  if (links) lines = readLinks(links, present);
+  else missing.push("link");
+
+  // Security invariant: an item goes out only on a node the reader has, and names no other node as where it came from.
+  const shown = [...items, ...automations.items].filter((item) => present.has(item.holder)).map((item): StudioItem => {
+    const { from, ...origin } = item.origin;
+    return from === undefined || present.has(from) ? item : { ...item, origin };
+  });
+  const view = {
+    root,
+    nodes: [...tree.map((node) => (node.kind === "bot" && withheld.has(node.id.slice("bot:".length)) ? { ...node, items: "withheld" as const } : node)), ...automations.nodes],
+    places: [...places, ...automations.places], items: shown, links: lines, unavailable: missing.sort(),
+  };
+  const digest = createHash("sha256").update(JSON.stringify([root, byText(view.nodes), byText(view.places), byText(shown), byText(lines), view.unavailable])).digest("hex");
+  return { version: digest, ...view };
+}

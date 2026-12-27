@@ -1,6 +1,6 @@
 # Spec — Canais C1: núcleo do módulo de canais (2026-12-27-84)
 
-**Aprovada pelo Chefe em 2026-12-27, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** **Duas reservas aguardam o usuário:** D8 (“apagar contato”, exclusão de dados) e D9 (`ffmpeg`, dependência nova). Até a resposta ficam bloqueados só “apagar contato” e a mídia e voz.
+**Aprovada pelo Chefe em 2026-12-27, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** As duas reservas da aprovação, D8 (“apagar contato”, exclusão de dados) e D9 (`ffmpeg`, dependência nova), foram respondidas no mesmo dia.
 
 Mudança [2026-12-27-84](../../../changes/registro/2026-12-27-84.md). ADR: [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md), aceita. Plano: [2026-12-27-nucleo-do-modulo-de-canais](../plans/2026-12-27-nucleo-do-modulo-de-canais.md).
 
@@ -8,7 +8,7 @@ Decisões, citadas pelo número: [grilling dos canais](../../../../.superpowers/
 
 ## Decisões tomadas na aprovação
 
-O grilling não respondia a estes pontos. Em 2026-12-27 o Chefe decidiu D1 a D7 pela recomendação, por delegação do usuário. D8 e D9 trazem só a recomendação: a decisão é do usuário e ainda não foi dada.
+O grilling não respondia a estes pontos. Em 2026-12-27 o Chefe decidiu D1 a D7 pela recomendação, por delegação do usuário. D8 e D9 ficaram para o usuário. **Citação** da resposta (2026-12-27, repassada pelo Chefe): “Em relação às minhas decisões pendentes, prossiga com as decisões mais eficientes.” Ela vale para as decisões pendentes em geral e não cita a D8 nem a D9: o Chefe aplicou às duas a recomendação que havia apresentado, com um ajuste na D9.
 
 | Nº | Pergunta | Decisão | Estado |
 | --- | --- | --- | --- |
@@ -19,8 +19,8 @@ O grilling não respondia a estes pontos. Em 2026-12-27 o Chefe decidiu D1 a D7 
 | D5 | O que o bot da organização pode fazer a pedido de um contato externo? | O que o mandato da ligação permitir (ADR 0021), em nome de quem ligou. A ligação nasce recusando desconhecidos (LU R4 Q7); para aceitar, escolhe-se o mandato, com “Só ler e responder” já marcado. | decidido |
 | D6 | Quem passa a conversa a outro bot (I6)? | A pessoa, pedindo; o bot que atende, quando as instruções dele mandam; o operador, na web. Só vai a bot ligado ao mesmo canal e que a pessoa pode usar. Do bot pessoal para outro, o resumo só vai com o sim dela. | decidido |
 | D7 | Quem pediu para não receber mais (L3) volta a ter resposta se escrever? | Sim: o pedido da pessoa corta tudo o que o bot inicia, e o bot responde se ela escrever de novo. O bloqueio feito pelo administrador corta os dois lados. | decidido |
-| D8 | Por quanto tempo fica a conversa com contato externo? | Recomendação: Sem prazo automático, como as demais conversas, e com “apagar contato” para o administrador, que apaga conversa, notas e identificador depois de uma confirmação. O prazo de grupo segue aberto até a C4. | **aguarda o usuário**; bloqueia “apagar contato”, no P10 |
-| D9 | Com que o servidor converte áudio? | Recomendação: Com `ffmpeg` na imagem do servidor, dependência de sistema nova. O áudio chega em Ogg/Opus, a transcrição de hoje só aceita WAV, e a voz sai em MP3. Sem ele, áudio entra e sai como arquivo, sem transcrição. | **aguarda o usuário**; bloqueia o P9 |
+| D8 | Por quanto tempo fica a conversa com contato externo? | Sem prazo automático, como as demais conversas, e com “apagar contato” para o administrador, que apaga conversa, notas e identificador depois de uma confirmação. O prazo de grupo segue aberto até a C4. | decidido |
+| D9 | Com que o servidor converte áudio? | Com `ffmpeg` na imagem do servidor, dependência de sistema nova, e só quando é preciso. Na entrada, o áudio chega em Ogg/Opus: se o transcritor configurado aceita esse formato, o servidor envia sem converter; se não, converte. Na saída como nota de voz, converte sempre. Sem `ffmpeg`, o áudio que precisaria de conversão entra e sai como arquivo, sem transcrição. | decidido |
 
 ## Objetivo e experiência
 
@@ -306,7 +306,7 @@ Têm desfazer pelo mecanismo da 85, menos `remove_channel`, porque o segredo se 
 - **Dois lugares.** `identity.db` guarda o que dá acesso: canais, ligações, vínculos, códigos e a prova do e-mail, com auditoria na mesma transação. `messengers.db` guarda a operação: contatos, donos, bloqueios, filas, perguntas e segredos. Ilegível ou de versão mais nova, o módulo não abre e diz o motivo; nunca se recria vazio.
 - **Cópia de segurança.** As filas e os vínculos vão na cópia; a chave e os segredos seguem a regra dos segredos do servidor. Restaurar sem a chave pede reconectar canais e refazer vínculos.
 - **Rede.** A conexão só fala com os endereços que declara, pela guarda de saída do servidor. Mídia é baixada com limite de bytes e de tempo.
-- **Conversão de mídia** roda sobre arquivo de estranho: só arquivo local, leitor escolhido pelo servidor e não pelo conteúdo, e limite de tempo, como já faz `server/turn-video.ts`.
+- **Conversão de mídia**, quando é preciso (D9), roda sobre arquivo de estranho: só arquivo local, leitor escolhido pelo servidor e não pelo conteúdo, e limite de tempo, como já faz `server/turn-video.ts`.
 - **Auditoria:** criar, mudar, conectar e remover canal; ligar e desligar bot; vincular e desvincular; convidar; bloquear e liberar; apagar contato; transferir; resposta do operador. Sem telefone, nome de contato nem conteúdo.
 - **Capacidade.** Resposta não tem o teto das 20, e a 82 deixou a medição para cá: 50 e 200 contatos ao mesmo tempo, com e sem a porta de memória da máquina.
 - **Privacidade.** O que passa por um mensageiro passa também pela empresa dele. O vínculo diz isso à pessoa antes de confirmar.

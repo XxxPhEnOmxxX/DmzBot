@@ -75,6 +75,9 @@ it("reviews a conversation in the background once its tool steps reach the thres
     expect(await skill()).toContain("to three bullets.");
     await api(`/api/threads/${bot.threadId}/undo`, "POST", { requestId: (await update())!.requestId });
     expect(await skill()).toBe(before);
+    // Both are the bot's own in the activity, and the person's undo adds none.
+    const { entries } = await api<{ entries: Array<{ who: string; target?: { name?: string }; author?: { tool: string } }> }>("/api/admin-activity");
+    expect(entries.filter((entry) => entry.author).map((entry) => [entry.who, entry.author!.tool, entry.target?.name])).toEqual(Array(2).fill(["Reporter", "skill_review", "weekly-report"]));
   } finally {
     await fixture.close();
     rmSync(scratch, { recursive: true, force: true });

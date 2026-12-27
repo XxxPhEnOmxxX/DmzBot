@@ -1,8 +1,8 @@
 # Plano — Demanda com ciclo de vida, despertar pelo servidor e quadros (2026-12-27-81)
 
-**Aprovado pelo Chefe em 2026-12-27, por delegação do usuário** ([decisão](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md)). **Reserva:** a U1 da spec, que emenda uma ADR aceita, aguarda o usuário. Até a resposta, o P6 e o que depende dele (P8 e P10 a P15) ficam bloqueados. P1 a P5 e P7 estão liberados, conforme as dependências da 82 e da 85. O P9 não depende do P6, mas ainda não foi liberado.
+**Aprovado pelo Chefe em 2026-12-27, por delegação do usuário** ([decisão](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md)). A U1 da spec foi decidida no mesmo dia, depois da resposta do usuário, e nenhum passo fica bloqueado por ela. P1 a P8 e P10 a P15 estão liberados, conforme as dependências entre os passos, da 82 e da 85. O P9 não depende do P6, mas ainda não foi liberado.
 
-Mudança [2026-12-27-81](../../../changes/registro/2026-12-27-81.md). Spec: [2026-12-27-demandas-e-despertar](../specs/2026-12-27-demandas-e-despertar.md). ADR: [0036](../../../architecture/decisions/0036-demanda-retomada-pelo-servidor.md), proposta. Segue as decisões U2 a U5 da spec e a recomendação da U1; o fim deste plano diz quais passos mudam se a resposta for outra.
+Mudança [2026-12-27-81](../../../changes/registro/2026-12-27-81.md). Spec: [2026-12-27-demandas-e-despertar](../specs/2026-12-27-demandas-e-despertar.md). ADR: [0036](../../../architecture/decisions/0036-demanda-retomada-pelo-servidor.md), aceita. Segue as decisões U1 a U5 da spec; o fim deste plano diz quais passos mudam se uma delas for revista.
 
 **Objetivo:** todo pedido vira uma demanda que o servidor faz o bot retomar, com quadros que são visões de um registro só.
 
@@ -55,7 +55,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 | P1 | Registro e invariantes | — | — |
 | P2 | Regras de estado, vínculo e tempo | — | — |
 | P3 | Abrir e fechar com a execução | P1, P2, 82 | IDX RT |
-| P4 | Preferências da pessoa e silêncio | — | LOC |
+| P4 | Preferências da pessoa e silêncio | — | IDX LOC |
 | P5 | Despertar | P3, 82 | IDX RT |
 | P6 | Retomar sem cartão | P5 | IDX |
 | P7 | Bot de recurso e regra do grupo | 85 F10 | DB LOC |
@@ -93,7 +93,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Produz:** `onBegin(root: Assignment, hint?: { continues?: string }): string[]`, dentro da transação da execução; `onEnd(root, end)`; `demandsOfTurn(thread): string[]`.
 - **Teste vermelho:** mensagem respondida no turno fecha e não sai em `list({ open: true })`; pergunta aberta espera a pessoa; a resposta do cartão continua a mesma demanda; repasse a outro bot abre filha com vínculo `part`, e a mãe espera; se a transação da execução falha, não há demanda; execução que vence em 72 h deixa a filha aberta; a etapa de uma meta de sala não abre demanda própria, porque a meta é uma só; fechar a última da sessão de trabalho a encerra, e a conversa principal nunca; chave de recurso desligada não grava nada.
 
-### P4 — Preferências da pessoa e silêncio (L6, N1 a N4) [LOC]
+### P4 — Preferências da pessoa e silêncio (L6, N1 a N4) [IDX] [LOC]
 
 - **Arquivos:** novos `server/person-preferences.ts` e `server/app-settings/registry-preferences.ts` e testes; `server/app-settings/{registry,permissions}.ts`; `server/store.ts` e `server/app-settings/registry-bots.ts` (perguntas por bot); `src/locales/*`.
 - **Produz:** `people/<pessoa>/preferences.json` (0600) com `{ quiet?: { from; to } | "off"; channel?: string }`; `quietUntil(person: string, at: number): number | null`, que a 97 também usa; entradas `profile.quietHours` e `profile.preferredChannel` em `SELF_SETTINGS`; `bots.settings` ganha `followUps: { max: 0..5; days: number[] }`.
@@ -175,7 +175,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Git:** commits locais por passo; push e PR conforme o `AGENTS.md`.
 - **Se for preciso voltar:** desligar `features.singleLine` para tudo; as tabelas ficam, sem uso.
 
-## O que muda se a resposta for outra
+## O que muda se uma decisão for revista
 
 | Pergunta da spec | Passos afetados |
 | --- | --- |

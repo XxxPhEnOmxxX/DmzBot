@@ -35,3 +35,28 @@ Branch `dev/2026-12-27-82-linhas`.
 - P5: a chamada usa só motor com texto avulso, sem ferramentas, porque lê conteúdo de fora. Bot do Codex sem modelo auxiliar configurado fica com situação e bloqueio, sem texto.
 - P5: `queued` e `paused` existem no tipo, mas ninguém os grava ainda: a fila é lida no P9 e a pausa vem no P8. Entre turnos, uma sessão aberta fica `waiting` sem bloqueio.
 - P5: a tabela `states` entra sem mudar a versão do arquivo, só como acréscimo.
+
+## Passo da exec-82c (P13)
+
+Branch `dev/2026-12-27-82-autor-bot`.
+
+| Passo | Estado | Teste que falhou primeiro |
+| --- | --- | --- |
+| P13 | feito | `server/host/bot-authored.test.ts` (módulo ausente), `server/admin-activity.test.ts`, `server/host/private-records.test.ts`, `server/host/turn-actor-ended.test.ts` e `src/components/ActivitySection.test.ts` |
+
+### Decisões dentro do plano
+
+- Cada mudança grava a sua linha, e a leitura junta as da mesma ferramenta no mesmo turno, com a contagem e os nomes das skills. Assim nada se perde se o servidor cai no meio do turno. A chave que as une é um resumo do turno e não diz a conversa.
+- `recordBotChange` é função de módulo, ligada em `index.ts` por `bindBotAuthored`. Os lugares que aplicam skill direto a chamam ao lado da linha de decisão, e a confirmação por cartão não passa por ela. `threadId` é opcional: a arrumação de fundo não tem conversa.
+- Além das ferramentas da tabela, há três nomes para o que não é chamada do bot: `memory_file` (arquivo editado no turno), `memory_upkeep` (captura e arrumação) e `skill_review` (revisão de fundo). O arquivo editado é o que o histórico de memória mostra e as ferramentas de memória não explicam, conteúdo a conteúdo.
+- A linha “respondeu a…” que o servidor escreve no diário ao fim do turno não conta: não é o bot que a escreve, e daria uma linha por turno.
+- Arrumação de fundo não nomeia ninguém. Revisão de fundo nomeia a pessoa ou a automação do último turno da conversa, menos em sala, onde falam várias.
+- O DmzBot pessoal não deixa linha, como já era com o que a pessoa faz nele.
+- Quando o turno é de uma automação, a linha diz só “uma automação”: o nome de uma rotina pode ser privado. O id fica no arquivo.
+- A ação é a mesma das linhas de pessoa (`memory.update`, `skill.update`), mas a frase da tela é outra (`activity.botAction.*`).
+- `decision-log.ts` não precisou mudar. `private-records.ts` e `turn-actor.ts` mudaram, fora da lista do plano: um esconde a linha do bot que o leitor não pode ver, o outro diz de quem é o último turno.
+- A memória da equipe mudada por ferramenta não está na tabela da spec e segue só na decisão registrada.
+
+### Achado fora do passo
+
+- Em 390 px, o seletor “O quê” da Atividade passa da borda do cartão. Já era assim; não foi mudado aqui.

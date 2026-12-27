@@ -1,4 +1,4 @@
-import type { Activity, Expression, Matrix, Pose, PoseInput, Surface } from "./types";
+import type { Activity, Expression, Gesture, Look, Matrix, Pose, PoseInput, Surface } from "./types";
 
 export const expressions = ["neutral","happy","curious","focused","thoughtful","worried","sleepy","surprised","celebrating","attentive"] as const;
 const moods: Record<Activity, Expression> = {
@@ -23,6 +23,17 @@ const openings: Record<Expression, number> = {
   sleepy: .34, surprised: 1.16, celebrating: .74, attentive: 1.09,
 };
 
+const BLINK_HALF_MS = 110, GLANCE_MS = 900;
+/** Room for either gesture and for the eyes to come back. */
+export const GESTURE_MS = 1600;
+const shutAt = (fromMiddle: number) => Math.max(0, 1 - Math.abs(fromMiddle) / BLINK_HALF_MS);
+
+/** Where a gesture begun `age` ago has the eyes: shut by how much, and looking where. Null once it is over. */
+export function gestureAt(kind: Gesture["kind"], age: number, seed: number): { blink: number; look?: Look } | null {
+  if (age < 0 || age >= (kind === "blink" ? BLINK_HALF_MS * 2 : GLANCE_MS)) return null;
+  return kind === "blink" ? { blink: shutAt(age - BLINK_HALF_MS) } : { blink: 0, look: { x: seed % 2 ? .8 : -.8, y: 0 } };
+}
+
 export function poseAt(input: PoseInput): Pose {
   const { actions, parts, time, seed, reference, reduced } = input;
   const period = 3100 + (Math.abs(seed) * 127 % 1600);
@@ -41,7 +52,7 @@ export function poseAt(input: PoseInput): Pose {
   const wag = wagging && party ? Math.min(1, party * 3.5) : 0;
   const breath = active && actions.includes("breathe") ? Math.sin(phase) : 0;
   const blinkAt = (time + Math.abs(seed) * 179) % (period + 500);
-  const blink = active && actions.includes("blink") ? Math.max(0, 1 - Math.abs(blinkAt - 900) / 110) : 0;
+  const blink = active && actions.includes("blink") ? input.blink ?? shutAt(blinkAt - 900) : 0;
   const follow = active && actions.includes("look");
   const x = follow ? clamp(input.look?.x ?? (.24 * Math.sin(phase * .52))) : 0;
   const y = follow ? clamp(input.look?.y ?? (.12 * Math.cos(phase * .71))) : 0;

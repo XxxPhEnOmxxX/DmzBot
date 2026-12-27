@@ -391,6 +391,8 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   /** Prompt-cache keep-warm for this bot's Claude threads: true or false overrides the workspace setting; absent follows it. */
   cacheKeepWarm?: boolean;
   checkWork?: import("./check-work.ts").CheckWork;
+  /** Absent: the usual (shared/follow-ups.ts USUAL_FOLLOW_UPS). */
+  followUps?: import("./follow-ups.ts").FollowUps;
   /** false: the workspace's helper model never writes this bot's background texts. Absent or true: allowed. */
   helperModel?: boolean;
   /** Which of the app-wide MCP servers this bot mounts, by name. */
@@ -990,7 +992,7 @@ export type ServerFrame =
   /** Only on a stream opened with `?threads=page`: these conversations of the bot were deleted. A room's are not sent. */
   | { kind: "thread.deleted"; botId: string; threadIds: string[] }
   /** The whole fleet (PUT /api/bots/order) or every room (PUT /api/groups/order) in its new order; a member is sent only the ones they see. */
-  | { kind: "bots.order"; botIds: string[] } | { kind: "groups.order"; groupIds: string[] } | WindowPrefFrame | { kind: "theme"; skin?: string } | /** The Apps page's catalog changed; the list is read again. */ { kind: "apps-catalog" } | /** The groups changed; they are read again. `unitId` names the group whose context was written. */ { kind: "org"; version: number; unitId?: string }
+  | { kind: "bots.order"; botIds: string[] } | { kind: "groups.order"; groupIds: string[] } | WindowPrefFrame | { kind: "theme"; skin?: string } | /** The Apps page's catalog changed; the list is read again. */ { kind: "apps-catalog" } | /** The groups changed; they are read again. `unitId` names the group whose context was written. */ { kind: "org"; version: number; unitId?: string } | /** What `GET /api/studio` answers may have changed; it is read again. */ { kind: "studio" }
   | { kind: "live.call"; botId: string; threadId: string; call: LiveCallState | null } | LiveCodexProgressFrame
   /** A job is waiting for the phone whose registry key this is; it polls now. */
   | { kind: "device.job"; phone: string; id: string }

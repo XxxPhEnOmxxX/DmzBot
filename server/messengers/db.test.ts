@@ -1,0 +1,168 @@
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { MESSENGERS_DB_FILE, openMessengers, type MessengerDb } from "./db.ts";
+import { MESSENGERS_KEY_FILE } from "./seal.ts";
+
+const dirs: string[] = [], opened: MessengerDb[] = [];
+const folder = () => { const dir = mkdtempSync(join(tmpdir(), "dmz-messengers-")); dirs.push(dir); return dir; };
+const open = (dir: string) => { const one = openMessengers(dir); opened.push(one); return one; };
+afterEach(() => {
+  for (const one of opened.splice(0)) one.close();
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+const file = (dir: string) => join(dir, MESSENGERS_DB_FILE);
+const key = (dir: string) => join(dir, MESSENGERS_KEY_FILE);
+
+const VALUES = { id: "5511987654321@hidden", conversation: "group-9988776655", phone: "+5511987654321", name: "Lia Moreira", token: "777:AAbbCCddEEff", text: "the press stopped again", point: "update-424242", message: "wamid.HBgNNTUx" };
+
+/** One row in each table, with every test value where it belongs. */
+function fill({ db, seal, refOf }: MessengerDb): void {
+  const who = refOf("space", VALUES.id), where = refOf("ch_1", VALUES.conversation);
+  db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES ('k1', 'ch_1', ?, ?, 1, 1)").run(who, seal("contact", "k1", JSON.stringify(VALUES)));
+  db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed, owner, owner_since, last_at) VALUES ('v1', 'ch_1', ?, 'direct', 'k1', ?, 'bot-a', 1, 1)").run(where, seal("conversation", "v1", VALUES.conversation));
+  db.prepare("INSERT INTO inbox (conversation, ref, at, received_at, sealed) VALUES ('v1', ?, 1, 1, ?)").run(refOf("message", VALUES.message), seal("incoming", "v1/1", VALUES.text));
+  db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, created_at, due_at, sealed) VALUES ('o1', 'v1', 'reply', 'bot-a', 1, 1, ?)").run(seal("outgoing", "o1", VALUES.text));
+  db.prepare("INSERT INTO asks (thread, request, conversation, bot, at, sealed) VALUES ('t1', 'r1', 'v1', 'bot-a', 1, ?)").run(seal("ask", "t1/r1", VALUES.text));
+  db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES ('ch_1', ?, 'asked', NULL, 1)").run(who);
+  db.prepare("INSERT INTO secrets (channel, name, sealed) VALUES ('ch_1', 'token', ?)").run(seal("secret", "ch_1/token", VALUES.token));
+  db.prepare("INSERT INTO cursors (channel, sealed) VALUES ('ch_1', ?)").run(seal("cursor", "ch_1", VALUES.point));
+}
+/** The test values found in the bytes or the name of any file of the folder. */
+const inTheClear = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
+  const bytes = readFileSync(join(dir, name));
+  return Object.entries(VALUES).filter(([, value]) => bytes.includes(value) || name.includes(value)).map(([what]) => `${what} in ${name}`);
+});
+
+describe("the database of the messengers", () => {
+  it("is made at the first start, for the server alone, and opens again with what it had", () => {
+    const dir = folder(), one = open(dir);
+    fill(one);
+    if (process.platform !== "win32") for (const name of readdirSync(dir)) expect(statSync(join(dir, name)).mode & 0o777, name).toBe(0o600);
+    one.close();
+    expect(readdirSync(dir).sort()).toEqual([MESSENGERS_KEY_FILE, MESSENGERS_DB_FILE].sort());
+    if (process.platform !== "win32") chmodSync(file(dir), 0o644);
+    const again = open(dir), row = again.db.prepare("SELECT sealed FROM contacts WHERE id = 'k1'").get() as { sealed: Uint8Array };
+    expect(JSON.parse(again.open("contact", "k1", row.sealed)!.toString())).toEqual(VALUES);
+    if (process.platform !== "win32") expect(statSync(file(dir)).mode & 0o777).toBe(0o600);
+    const pragma = (name: string) => Object.values(again.db.prepare(`PRAGMA ${name}`).get()!)[0];
+    expect(["journal_mode", "secure_delete", "foreign_keys", "synchronous"].map(pragma)).toEqual(["wal", 1, 1, 2]);
+  });
+
+  it("holds no id, phone, name, token, text or point in the clear: not in the file, its journal, or a name", () => {
+    const dir = folder(), one = open(dir);
+    fill(one);
+    expect(readdirSync(dir)).toContain(`${MESSENGERS_DB_FILE}-wal`);
+    expect(inTheClear(dir)).toEqual([]);
+    one.db.exec("DELETE FROM contacts; DELETE FROM secrets");
+    expect(inTheClear(dir)).toEqual([]);
+    one.close();
+    expect(inTheClear(dir)).toEqual([]);
+    writeFileSync(join(dir, "plain"), VALUES.name);
+    expect(inTheClear(dir)).toEqual(["name in plain"]);
+  });
+
+  it("takes neither text where a sealed value goes, nor an id where its reference goes", () => {
+    const { db, refOf, seal } = open(folder()), contact = db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES ('k1', 'ch_1', ?, ?, 1, 1)");
+    expect(() => contact.run(VALUES.id, seal("contact", "k1", "x"))).toThrow(/CHECK/);
+    expect(() => contact.run(refOf("space", VALUES.id), VALUES.name)).toThrow(/TEXT value in BLOB/);
+    contact.run(refOf("space", VALUES.id), seal("contact", "k1", "x"));
+  });
+
+  it("does not open a value moved to another row", () => {
+    const { seal, open: unseal } = open(folder()), sealed = seal("secret", "ch_1/token", VALUES.token);
+    expect(unseal("secret", "ch_2/token", sealed)).toBeNull();
+    expect(unseal("secret", "ch_1/token", sealed)?.toString()).toBe(VALUES.token);
+  });
+
+  it("takes a message once in its conversation, one open question at a time, and one contact for an id", () => {
+    const one = open(folder()), { db, refOf, seal } = one;
+    fill(one);
+    const message = db.prepare("INSERT INTO inbox (conversation, ref, at, received_at, sealed) VALUES ('v1', ?, 1, 1, ?)");
+    expect(() => message.run(refOf("message", VALUES.message), seal("incoming", "x", "x"))).toThrow(/UNIQUE/);
+    const ask = db.prepare("INSERT INTO asks (thread, request, conversation, bot, at, sealed, state) VALUES ('t1', ?, 'v1', 'bot-a', 1, ?, ?)"), text = seal("ask", "x", "x");
+    ask.run("r2", text, "open");
+    expect(() => ask.run("r3", text, "open")).toThrow(/UNIQUE/);
+    ask.run("r3", text, "waiting");
+    expect(() => db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES ('k2', 'ch_1', ?, ?, 1, 1)").run(refOf("space", VALUES.id), text)).toThrow(/UNIQUE/);
+  });
+
+  it("undoes a transaction that fails, whole", () => {
+    const one = open(folder());
+    expect(() => one.transaction(() => { fill(one); throw new Error("no"); })).toThrow("no");
+    expect(one.db.prepare("SELECT count(*) AS n FROM contacts").get()).toEqual({ n: 0 });
+    expect(one.transaction(() => { fill(one); return 7; })).toBe(7);
+    expect(one.db.prepare("SELECT count(*) AS n FROM contacts").get()).toEqual({ n: 1 });
+  });
+});
+
+describe("a database of the messengers that cannot be used", () => {
+  /** Opening throws `why`, and both files stay byte for byte as they were. */
+  const refused = (dir: string, why: RegExp) => {
+    const bytes = () => [file(dir), key(dir)].map((path) => existsSync(path) ? readFileSync(path).toString("base64") : null), before = bytes();
+    expect(() => openMessengers(dir)).toThrow(why);
+    expect(bytes()).toEqual(before);
+  };
+  const used = () => { const dir = folder(), one = openMessengers(dir); fill(one); one.close(); return dir; };
+
+  it.each([["not a database", "garbage that is no database, long enough to be read as one"], ["empty", ""]])("is refused with the reason when it is %s, and not started over", (_what, text) => {
+    const dir = used();
+    writeFileSync(file(dir), text);
+    refused(dir, /messengers\.db could not be read \(.+\).*restore it from a backup/i);
+  });
+
+  it("is refused when it is of a newer version", () => {
+    const dir = used(), db = new DatabaseSync(file(dir));
+    db.exec("PRAGMA user_version = 99");
+    db.close();
+    refused(dir, /newer version of DmzBot \(schema 99/);
+  });
+
+  it("is refused without its key, and no new key is made", () => {
+    const dir = used();
+    rmSync(key(dir));
+    refused(dir, /messengers-key.*missing or damaged/);
+    expect(existsSync(key(dir))).toBe(false);
+    writeFileSync(key(dir), "garbage");
+    refused(dir, /messengers-key.*missing or damaged/);
+  });
+
+  it("is refused with the key of another server", () => {
+    const dir = used();
+    copyFileSync(key(used()), key(dir));
+    refused(dir, /messengers-key.*not the key/);
+  });
+
+  it("keeps a key that is there when only the database is gone, since the links people made depend on it", () => {
+    const dir = folder(), one = openMessengers(dir), ref = one.refOf("space", VALUES.id);
+    one.close();
+    rmSync(file(dir));
+    expect(open(dir).refOf("space", VALUES.id)).toBe(ref);
+    const damaged = folder();
+    writeFileSync(key(damaged), "garbage");
+    refused(damaged, /messengers-key.*missing or damaged/);
+    expect(existsSync(file(damaged))).toBe(false);
+  });
+
+  it("is not made anew beside the journal of one that is gone, which may hold what was not yet in it", () => {
+    const dir = folder(), one = openMessengers(dir), wal = `${file(dir)}-wal`;
+    fill(one);
+    const journal = readFileSync(wal);
+    one.close();
+    rmSync(file(dir));
+    writeFileSync(wal, journal);
+    refused(dir, /messengers\.db is gone, but its journal/);
+    expect(existsSync(file(dir))).toBe(false);
+    expect(readFileSync(wal)).toEqual(journal);
+  });
+
+  it("starts whole after a first start that was cut short", () => {
+    const dir = folder();
+    writeFileSync(`${file(dir)}.new`, "half");
+    fill(open(dir));
+    expect(readdirSync(dir).filter((name) => name.includes(".new"))).toEqual([]);
+  });
+});
