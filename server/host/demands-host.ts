@@ -1,11 +1,15 @@
 // The demands of this server's work (demands/lifecycle.ts): whose line each is owed in, whom it is for, and what ends or
 // goes with it. Nothing is opened nor written while the single line is off.
 import type { GroupGoalRunStatus } from "../../shared/group-goal-run.ts";
+import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../../shared/bot-limit.ts";
 import { BOT_MANAGERS_KEY } from "../audience.ts";
 import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "../cloud-sharing.ts";
+import { createDemandClock, type DemandClock, type DemandClockDeps } from "../demands/clock.ts";
 import { type DemandLifecycle, type DemandLine, openDemandLifecycle } from "../demands/lifecycle.ts";
 import type { RuntimeStore } from "../runtime/store.ts";
 import type { Store } from "../store.ts";
+import { noteWorkWaiting } from "../waiting-order.ts";
+import { createDemandWakes, type DemandWakesDeps } from "./demand-wakes.ts";
 import type { EventChannelThreads } from "./event-channel-thread.ts";
 import type { createTurnActors } from "./turn-actor.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
@@ -23,8 +27,12 @@ export interface DemandsHostDeps {
   /** Whether a run of the queue goes on in this conversation, one that is ending included. */
   active(threadId: string): boolean;
   workDone: EventChannelThreads["workDone"];
+  /** What waking a bot takes; without it nothing is woken. */
+  wakes?: Omit<DemandWakesDeps, "lines" | "demands" | "handedByMessenger"> & Pick<DemandClockDeps, "held" | "busy" | "full"> & { handedByMessenger(run: string): boolean };
 }
 
+/** A refusal that ends by itself, however long it takes: a pause, a conversation or a bot at work, a setting being changed. */
+const WAITS: ReadonlySet<string> = new Set([BOT_HELD_CODE, BOT_PAUSED_CODE, "thread_busy", "thread_limit", "settling"]);
 /** A run whose turn just ended is still active for a moment. */
 const ENDING_MS = 1_000;
 const PERSON = /^p_[\w-]{22}$/;
@@ -32,8 +40,8 @@ const PERSON = /^p_[\w-]{22}$/;
 const NOBODY: ReadonlySet<string> = new Set([CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY, BOT_MANAGERS_KEY]);
 const known = (person: string | null): person is string => person !== null && PERSON.test(person) && !NOBODY.has(person);
 
-export function createDemandsHost({ on, lines, store, actors, standIn, writing, active, workDone }: DemandsHostDeps) {
-  let life: DemandLifecycle | undefined;
+export function createDemandsHost({ on, lines, store, actors, standIn, writing, active, workDone, wakes }: DemandsHostDeps) {
+  let life: DemandLifecycle | undefined, clock: DemandClock | undefined;
 
   function lineOf({ bot, thread, room, person }: { bot: string; thread: string; room?: string; person: string | null }): DemandLine | null {
     const registry = lines.registry();
@@ -56,7 +64,7 @@ export function createDemandsHost({ on, lines, store, actors, standIn, writing, 
 
   const open = (runtime: RuntimeStore): DemandLifecycle => {
     const opened = openDemandLifecycle(runtime, {
-      now: Date.now, lineOf, sessionDone, log: (line) => { console.error(`demands: ${line}`); },
+      now: Date.now, lineOf, sessionDone, changed: () => { clock?.poke(); }, log: (line) => { console.error(`demands: ${line}`); },
       who({ id, assignee: { destination: { threadId } } }) {
         if (standIn(id)) return null;
         const person = actors.turnActorOf(threadId, id), automation = actors.automationOf(threadId, id);
@@ -67,12 +75,33 @@ export function createDemandsHost({ on, lines, store, actors, standIn, writing, 
     store.onChange((change) => {
       if (change.type === "thread.deleted") opened.threadGone(change.threadId);
       else if (change.type === "bot.deleted") opened.botGone(change.botId);
+      else if (change.type === "message") {
+        const { message } = change;
+        if (message.role === "user" && message.sender?.id && !message.peerAsk && !message.relayed && message.via !== "api") opened.personWrote(change.threadId, message.sender.id);
+      }
     });
     life = opened;
     return opened;
   };
 
+  /** From the boot's end on: before it, no turn may begin. */
+  function start(): void {
+    if (!life || !wakes || clock) return;
+    const { demands, free, why, halt, wakeFailed } = life, turn = createDemandWakes({
+      ...wakes, lines, demands: () => demands, handedByMessenger: (demand) => demands.runsOf(demand.id).some((run) => wakes.handedByMessenger(run)),
+    });
+    clock = createDemandClock({
+      demands, free, why, stop: halt, failed: wakeFailed, now: Date.now, held: wakes.held, busy: wakes.busy, full: wakes.full,
+      // The lines' own pause and take-over (2026-12-27-82, P8) are asked here, and nowhere else.
+      heldLine: () => null,
+      may: turn.may, place: turn.place, start: turn.start, waiting: ({ id, line }, { thread }) => { noteWorkWaiting(id, { thread, line }); },
+      waits: (error) => WAITS.has(String((error as { code?: unknown } | null)?.code)), log: (line) => { console.error(`demands: ${line}`); },
+    });
+  }
+
   return {
+    start,
+    stop(): void { clock?.stop(); },
     /** For the coordinator, which has the store they are kept in. */
     ...(on ? { open } : {}),
     wordsWritten: (threadId: string): void => { life?.wordsWritten(threadId); },

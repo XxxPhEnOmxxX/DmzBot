@@ -235,6 +235,7 @@ describe("the conversations of a demand", () => {
     store.update(done!.id, 1, CLOSED, by("closed", NOW + 3));
     expect(store.openIn("thread-1").map(d => d.id)).toEqual([two!.id, one!.id]);
     expect(store.runsOf(one!.id)).toEqual(["run-1", "run-2"]);
+    expect(store.threadsOf(one!.id)).toEqual(["thread-2", "thread-1"]);
     expect(store.forgetThread("thread-1")).toBe(2);
     expect(store.list({}).map(d => d.id)).toEqual([one!.id]);
     expect(store.runsOf(one!.id)).toEqual(["run-2"]);

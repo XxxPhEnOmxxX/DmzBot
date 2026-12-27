@@ -12,7 +12,7 @@
 - `server/index.ts` não cresce: cada passo que o toca extrai pelo menos o que acrescenta. Arquivo novo tem até 1.000 linhas.
 - Código e comentários em inglês; documentos em PT-BR; textos de tela em todos os idiomas de `src/locales`.
 - Nenhuma palavra de processo específico no código, nos testes ou nos textos. Os testes usam um pedido e um lote.
-- Quadro, ferramentas da frente e seção “Operadores” ficam atrás de `features.singleLine`, desligada por padrão; a 86 liga e retira a chave (I11). Os testes a ligam.
+- Quadro, ferramentas da frente e seção “Operadores” ficam atrás de `features.singleLine`, desligada por padrão. O último passo do roadmap, depois do P15 desta e do P15 da 81, liga e retira a chave; a 86 entra na `main` com ela desligada ([decisão do usuário](../../../changes/decisions/2026-12-27-chave-da-linha-unica.md) de 2026-12-27, que emenda o I11). Os testes a ligam.
 - Não tocar em agentes externos. Nenhuma ferramenta concede permissão.
 - Valores: 20 sessões por bot; quadro com 20 linhas e 1.500 bytes; estado com 1.200 bytes; 3 estados finais herdados; rótulo com 40 caracteres; `lines` e `line_act` com 1.100 bytes juntas.
 
@@ -136,6 +136,11 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Emenda de 2026-12-27** (decidida pelo usuário, relatada pelo Chefe). Pergunta: “um bot que atende um canal de evento com permissão de gravar deve continuar podendo propor mudança nas próprias instruções a partir do que chegou num evento? Recomendo recusar só essa mudança.” Resposta, a esta e a outra pergunta apresentadas juntas: “todas as recomendações aí.”
   - `propose_profile` com `soul` é recusada também em linha `item`, com `serverError.line.instructions` (`profile` em `server/host/line-writes.ts`). O resto não muda.
   - **Teste:** com mandato de gravar, a frase do evento não chega às instruções do bot, nem num pedido que muda também o título; só o título é aceito.
+- **Emenda de 2026-12-27** (aprovada pelo Chefe, por delegação do usuário; mesma decisão, outros caminhos):
+  - `POST /api/internal/team-setup-requests` passa por `setup` em `server/host/line-writes.ts`, chamado em `server/routes/internal-org.ts`, antes do plano de grupos e do de bots.
+  - A origem é lida da linha que dá nome ao assunto, e não da conversa, para valer no trabalho repassado a outro bot.
+  - **Teste:** o plano com a frase do evento não muda o colega em `item`, e nada muda em `contact` e `group`; o colega que recebe trabalho de um contato não muda o próprio perfil nem propõe skill.
+  - `manage_room` com `set_bulletin`, e com `create` e mural, é recusada em toda linha (`bulletin` em `server/host/line-writes.ts`, `serverError.line.bulletin`). **Teste:** nas três origens, o mural não muda, a sala com mural não nasce e a sala sem mural nasce.
 
 ### P13 — Bot como autor na Atividade
 
@@ -164,7 +169,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 
 ## Verificação e entrega
 
-**Ordem de entrega (I11):** a 82 entra na `main` pronta no servidor, com `features.singleLine` desligada. A linha única aparece ao usuário quando a [86](../../../changes/registro/2026-12-27-86.md) entrar, ligar a chave e a retirar do código. O teste funcional da linha única pelo usuário acontece nesse momento; antes dele, dá para conferir a memória que continua, as 20 sessões e o bot como autor.
+**Ordem de entrega (I11):** a 82 entra na `main` pronta no servidor, com `features.singleLine` desligada. A [86](../../../changes/registro/2026-12-27-86.md) também entra com ela desligada. A linha única aparece ao usuário no último passo do roadmap, depois do P15 desta e do P15 da 81, que liga a chave e a retira do código ([decisão do usuário](../../../changes/decisions/2026-12-27-chave-da-linha-unica.md), 2026-12-27). O teste funcional da linha única pelo usuário acontece nesse momento; antes dele, dá para conferir a memória que continua, as 20 sessões e o bot como autor.
 
 Testes focados de cada passo, `tc` e lint. O gate completo só roda quando o usuário pedir. Conferência na tela do P14 e do autor bot. A prova com modelo real, sobre a qualidade do estado curto e da revisão sem dados, fica para o ambiente funcional.
 
