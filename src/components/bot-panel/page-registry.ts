@@ -14,7 +14,7 @@ export type PageId =
   | "setup" | "model" | "instructions" | "approvals" | "always" | "routines" | "threads" | "apps"
   | "memory" | "skills" | "links"
   | "browser" | "folder" | "android"
-  | "voice" | "blurb" | "team" | "mcp" | "tools" | "webhooks" | "visibility" | "slack"
+  | "voice" | "blurb" | "team" | "mcp" | "tools" | "webhooks" | "visibility"
   | "overview" | "prompt" | "history" | "vault";
 
 /** The pages Simple mode draws; a link to any other page lands where its section does. */
@@ -58,7 +58,6 @@ export const PAGES: Record<PageId, PageMeta> = {
   webhooks: { title: "botPanel.page.webhooks", home: "details" },
   always: { title: "botPanel.page.always", home: "details" },
   visibility: { title: "botSettings.visibility.title", home: "details" },
-  slack: { title: "botPanel.page.slack", home: "details" },
   overview: { title: "botPanel.page.overview", home: "details" },
   prompt: { title: "botPanel.page.prompt", home: "details" },
   history: { title: "botPanel.page.history", home: "details" },
@@ -77,7 +76,6 @@ export interface PanelTarget {
 const SECTION_TARGET: Record<BotSettingsSection, PanelTarget> = {
   overview: { tab: "details" },
   identity: { tab: "details" },
-  slack: { tab: "details", page: "settings", anchor: "manage", popup: "connect" },
   soul: { tab: "details", page: "settings", anchor: "model", popup: "instructions" },
   skills: { tab: "details", page: "skills" },
   memory: { tab: "details", page: "memory" },

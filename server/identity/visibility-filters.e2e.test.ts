@@ -135,7 +135,6 @@ describe("a bot a person may not use", () => {
       ["POST", `/api/threads/${payroll.threadId}/messages/${ids.message}/reactions`, { emoji: "👍" }],
       ["POST", `/api/bots/${hr.id}/messages`, { text: "hello", threadId: hr.threadId }],
       ["POST", `/api/groups/${payroll.id}/messages`, { text: "hi" }],
-      ["GET", `/api/bots/${hr.id}/slack-management`],
     ];
     for (const [method, path, body] of refused) expect([method, path, await status(bia, method, path, body)]).toEqual([method, path, 404]);
   });

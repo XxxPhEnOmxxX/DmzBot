@@ -48,7 +48,6 @@ const fixture = vi.hoisted(() => {
     apps: { phase: "ready", apps: [], connectedSlugs: [] } as BotApps,
     places: {} as Record<string, [boolean, boolean, string]>,
     mcp: { servers: null as McpServerSummary[] | null, error: false },
-    slackUrl: null as string | null,
     links: { status: "ready", links: [] as unknown[], outside: [] as unknown[] },
   };
 });
@@ -97,7 +96,6 @@ vi.mock("./bot-panel/SettingPopup", async (importOriginal) => ({
     createElement("div", { "data-stub-popup": rest["data-setting-popup"], "data-popup-title": title }, children),
 }));
 vi.mock("./agent-links/AgentLinks", () => ({ useBotLinks: () => fixture.links, BotLinksPage: () => createElement("div", { "data-panel-links": true }) }));
-vi.mock("./bot-settings/useSlackManagement", () => ({ useSlackManagementUrl: () => fixture.slackUrl }));
 vi.mock("./bot-settings/useBotSettingsDerived", () => ({ useBotSettingsDerived: () => fixture.derived }));
 vi.mock("./Avatar", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./Avatar")>()),
@@ -298,7 +296,6 @@ beforeEach(() => {
   fixture.setAdvanced = vi.fn();
   fixture.canUse = false;
   fixture.permissions = null;
-  fixture.slackUrl = null;
   fixture.links = { status: "ready", links: [], outside: [] };
   fresh();
   fixture.index = 0;
@@ -454,7 +451,7 @@ describe("the bot panel in Simple mode", () => {
   });
 
   it.each([
-    ["overview", "details", undefined], ["identity", "details", undefined], ["slack", "details", "settings"],
+    ["overview", "details", undefined], ["identity", "details", undefined],
     ["soul", "details", "settings"], ["skills", "details", "skills"], ["memory", "details", "memory"],
     ["routines", "details", "routines"], ["access", "details", "settings"], ["model", "details", "settings"],
     ["permissions", "details", "settings"], ["voice", "details", "settings"], ["visibility", "details", "settings"],
@@ -468,7 +465,7 @@ describe("the bot panel in Simple mode", () => {
   });
 
   it.each([
-    ["soul", "instructions"], ["model", "model"], ["voice", "voice"], ["permissions", "access"], ["visibility", "access"], ["slack", "connect"], ["links", "links"],
+    ["soul", "instructions"], ["model", "model"], ["voice", "voice"], ["permissions", "access"], ["visibility", "access"], ["links", "links"],
   ] as const)("opens Bot settings with the pop-up that holds a %s link's settings: %s", (section, popup) => {
     expect(ofType(panel(makeBot(), section), PageBody)!.props).toMatchObject({ page: "settings", popup });
   });
@@ -884,7 +881,7 @@ describe("the Bot settings page", () => {
     expect(popupOf(rendered)).toBeUndefined();
     for (const gone of ['data-panel-row="reasoning"', 'data-panel-row="backups"', 'data-panel-row="call-mode"', 'data-panel-row="reply-style"', 'data-panel-row="notifications"',
       "data-panel-job", 'data-panel-page="where"', 'data-panel-page="browser"', 'data-panel-page="visibility"', 'data-panel-row="acts"', 'data-panel-row="thread-acts"',
-      'data-panel-row="bot-api"', 'data-panel-row="always-allow"', 'data-panel-row="slack"', 'data-panel-page="routines"', 'data-panel-action="open-computer"',
+      'data-panel-row="bot-api"', 'data-panel-row="always-allow"', 'data-panel-page="routines"', 'data-panel-action="open-computer"',
       'data-approval-choice', 'data-call-mode', 'data-reply-style', 'data-panel-row="archive"', 'data-panel-row="delete"']) {
       expect(rendered.html, gone).not.toContain(gone);
     }
@@ -1056,16 +1053,6 @@ describe("the Bot settings page", () => {
     const rendered = dialog(makeBot(over));
     expect(has(rendered, "data-bot-settings-section", "links")).toBe(offered);
     expect(rendered.html.includes("data-panel-links")).toBe(offered);
-  });
-
-  it("links to the bot's own Slack app once it has one, in the Connect pop-up under Manage bot", () => {
-    expect(settingsPage(makeBot()).html.indexOf('data-panel-row="connect"')).toBeGreaterThan(settingsPage(makeBot()).html.indexOf('data-panel-row="advanced"'));
-    expect(opened(makeBot(), "connect").html).not.toContain('data-panel-row="slack"');
-    fixture.slackUrl = "https://admin.example.test/bots/scout/slack";
-    const html = settingsPage(makeBot()).html;
-    expect(html).toMatch(/data-panel-row="slack" href="https:\/\/admin\.example\.test\/bots\/scout\/slack" target="_blank" rel="noopener noreferrer"/);
-    expect(html).toContain(">Slack<");
-    expect(html.indexOf('data-panel-row="slack"')).toBeLessThan(html.indexOf('data-testid="bot-api"'));
   });
 
   it("says Sending on your behalf and app access live in Advanced mode, and opens them there", () => {

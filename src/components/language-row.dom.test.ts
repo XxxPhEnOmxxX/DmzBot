@@ -11,6 +11,7 @@ vi.mock("@/state/store-select", async (importOriginal) => ({
 
 const { LanguageRow } = await import("./AppSettingsRows");
 const { languageChoice, setLanguageChoice } = await import("@/lib/language-preference");
+const { loadLocale } = await import("@/lib/i18n");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root;
@@ -52,6 +53,18 @@ describe("the language row", () => {
 
   it("shows automatic as automatic, though the server has a language", () => {
     expect(select().value).toBe("");
+  });
+
+  // The row sits on a page marked "Saved in this browser" (2026-12-26-04).
+  it.each([
+    ["en", "Your choice applies to your account, in any browser."],
+    ["pt-br", "A escolha vale para a sua conta, em qualquer navegador."],
+  ])("says in %s that the pick is the account's, not this browser's", async (code, note) => {
+    await act(async () => { await loadLocale(code); });
+    act(() => root.render(createElement(LanguageRow, { simple: true, key: code })));
+    expect(host.textContent).toContain(note);
+    act(() => root.render(createElement(LanguageRow, { key: `${code}-advanced` })));
+    expect(host.textContent).toContain(note);
   });
 
   it("goes back when the account refuses the pick", async () => {

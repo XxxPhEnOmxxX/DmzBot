@@ -190,7 +190,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["POST"], "/api/bots/:id/sign-in-cards/:id/done"),
   base(["POST", "GET"], "/api/bots/:id/sign-in-cards/:id/save-login"),
   base(["POST"], "/api/bots/:id/skill-review"),
-  base(["GET"], "/api/bots/:id/slack-management"),
   base(["POST"], "/api/bots/:id/start-fresh"),
   base(["POST"], "/api/bots/:id/tasks"),
   base(["POST", "PATCH", "DELETE"], "/api/bots/:id/tasks/:id"),
