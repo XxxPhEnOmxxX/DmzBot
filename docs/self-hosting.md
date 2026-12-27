@@ -41,11 +41,15 @@ the `code`, `state` and `ticket` of the query
 its message: the web application firewall writes the address and the matched
 text of a request that matches one of its rules into the message.
 
-**An unhealthy server is not restarted.** Compose checks the server's health and
-shows it in `docker compose ps`, and `restart: unless-stopped` starts a container
-again only when its process ends. A server that is running and no longer answers
-stays up, as `unhealthy`: run `docker compose restart dmz` in the install's
-folder.
+**An unhealthy server.** Compose checks the server's health and shows it in
+`docker compose ps`, and `restart: unless-stopped` starts a container again only
+when its process ends. On a server installed with the
+[installer](deploy-vps.md), the host restarts a server that is running and
+`unhealthy`: `dmzbot-health.timer` runs `health.sh` every minute, which leaves
+alone a server that started less than 5 minutes ago, one that is stopped, and
+one an update is working on; no container is given Docker's socket. An install
+from before this needs the installer run again. With a Compose file of your own,
+run `docker compose restart dmz` in its folder.
 
 ## What works headless (and what doesn't)
 
