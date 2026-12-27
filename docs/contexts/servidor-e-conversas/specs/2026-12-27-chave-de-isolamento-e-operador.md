@@ -47,7 +47,7 @@ O nó de assunto do canal ganha quatro opções:
 - `memory`: `continuous` (padrão) ou `disposable`. Descartável cria uma linha por sessão, que é o comportamento de hoje.
 - `about`: `item` (padrão), `contact` ou `group`.
 - `label`: tipo, até 40 caracteres, escrito na configuração e nunca tirado do evento.
-- `onBusy`: `answer` (padrão) ou `queue`.
+- `onBusy`: `answer` (padrão) ou `wait`. O nome era `queue`; mudou no P4 porque a guarda de vocabulário dos canais proíbe essa palavra. O comportamento é o mesmo.
 
 Evento de canal sem assunto abre linha descartável. A memória de uma linha é apagada com a última conversa dela, ou com o bot.
 
@@ -72,7 +72,7 @@ A cada turno a frente recebe o **quadro**: linha, tipo, situação, desde quando
 Trabalho longo pedido na frente vai para uma sessão da mesma linha, pela ferramenta que já abre conversas. Chegando algo novo numa linha de canal ocupada:
 
 - `answer`: abre-se uma sessão curta da mesma linha, com o estado da que trabalha. Ela responde e pode orientar a outra, que segue;
-- `queue`: espera a vez, como hoje.
+- `wait`: espera a vez, como hoje.
 
 A mensagem da mesma pessoa pela web e por um mensageiro cai na mesma linha. A linha guarda por onde veio a última mensagem, e a resposta sai por ali.
 

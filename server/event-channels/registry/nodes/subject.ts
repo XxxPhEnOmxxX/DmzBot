@@ -13,6 +13,11 @@ export const DEFAULT_PER_SUBJECT = 50;
 export const DEFAULT_INSIDE_PER_SUBJECT = 10;
 /** A subject that closes by itself sooner also forgets sooner that it was silenced. */
 const hours = (value: unknown): number => (value === "never" ? Infinity : value as number);
+/** What a subject may be about. What a contact or a group says is read by fewer people than an item (ADR 0034). */
+const about = z.enum(["item", "contact", "group"]);
+const memory = z.enum(["continuous", "disposable"]);
+const onBusy = z.enum(["answer", "wait"]);
+export const LABEL_MAX = 40;
 const ORDER_KINDS = ["date", "number"];
 
 export const subject: NodeEntry = {
@@ -21,11 +26,14 @@ export const subject: NodeEntry = {
     key: z.array(fieldName).min(1).max(5), order: fieldName.optional(), keep: z.array(fieldName).min(1).max(20).optional(),
     conversation: conversation.optional(), idleHours: z.union([z.number().int().min(1).max(8_760), z.literal("never")]).optional(),
     perDay: z.number().int().min(1).max(10_000).optional(), internalPerDay: z.number().int().min(1).max(100).optional(),
+    memory: memory.optional(), about: about.optional(), label: z.string().max(LABEL_MAX).regex(/^\P{Cc}*\S\P{Cc}*$/u).optional(), onBusy: onBusy.optional(),
   }),
   form: [
     { name: "key", control: "fields" }, { name: "order", control: "field", optional: true }, { name: "keep", control: "fields", optional: true },
     { name: "conversation", control: "choice", choices: conversation.options, optional: true }, { name: "idleHours", control: "hours", optional: true },
     { name: "perDay", control: "number", optional: true }, { name: "internalPerDay", control: "number", optional: true },
+    { name: "memory", control: "choice", choices: memory.options, optional: true }, { name: "about", control: "choice", choices: about.options, optional: true },
+    { name: "label", control: "text", optional: true }, { name: "onBusy", control: "choice", choices: onBusy.options, optional: true },
   ],
   approval: {
     key: "guard", order: (before, _after, use) => (before !== undefined && use.guards ? [{ case: "loosen" }] : []), keep: "free", conversation: "free",
@@ -33,8 +41,11 @@ export const subject: NodeEntry = {
     // What decides is the limit at the bot woken, which another step may set too (subject-limit.ts).
     perDay: "free",
     internalPerDay: (before = DEFAULT_INSIDE_PER_SUBJECT, after = DEFAULT_INSIDE_PER_SUBJECT) => ((after as number) > (before as number) ? [{ case: "loosen" }] : []),
+    memory: "free", label: "free", onBusy: "free",
+    // Whoever uses the bot reads its items, and only its operators read a contact or a group.
+    about: (before = "item", after = "item") => (before !== "item" && after === "item" ? [{ case: "loosen" }] : []),
   },
-  guide: { line: "What an event is about, so the next one about it goes to the same conversation.", detail: "`key` names the fields that tell subjects apart. `keep` lists fields remembered for the changed operator. `order` is a date or number that tells a late event. `conversation` is per-subject unless it says per-event. A subject closes after `idleHours` without events (168 when left out, or \"never\") and gets at most `perDay` notices in 24 hours (50 when left out). A flow without this node opens a conversation for each event." },
+  guide: { line: "What an event is about, so the next one about it goes to the same conversation.", detail: "`key` names the fields that tell subjects apart. `keep` lists fields remembered for the changed operator. `order` is a date or number that tells a late event. `conversation` is per-subject unless it says per-event. A subject closes after `idleHours` without events (168 when left out, or \"never\") and gets at most `perDay` notices in 24 hours (50 when left out). What the bot notes about a subject is kept for when it comes back; `memory` \"disposable\" starts empty each time. `about` is item unless it says contact or group, for a person or a group outside. `label` names the kind of subject in up to 40 letters, and never comes from an event. `onBusy` is answer unless it says wait, for one that takes its turn. A flow without this node opens a conversation for each event." },
   examples: { valid: { key: ["order"], idleHours: "never" }, invalid: { key: [] } },
   links: { takes: ["body", "item", "event"], gives: () => "followed", keeps: (node) => (node.keep as string[] | undefined) ?? [] },
   subjectKey: (node) => node.key as string[],

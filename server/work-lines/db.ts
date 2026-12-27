@@ -26,6 +26,14 @@ CREATE TABLE line_events (
 CREATE INDEX line_events_bot ON line_events(bot, at);
 CREATE INDEX line_events_line ON line_events(line, id);
 `;
+/** The short state of each session (session-state.ts): what its conversation holds in short, so it goes with it. `words` is
+ * JSON. Added without a new SCHEMA_VERSION, since a build that does not know it works on. */
+const STATES = `
+CREATE TABLE IF NOT EXISTS states (
+  thread TEXT PRIMARY KEY REFERENCES sessions(thread) ON DELETE CASCADE, status TEXT NOT NULL, blocked TEXT, stale INTEGER NOT NULL DEFAULT 0,
+  words TEXT NOT NULL DEFAULT '{"goal":"","done":[],"pending":[]}', at INTEGER NOT NULL
+) STRICT;
+`;
 
 const versionOf = (db: DatabaseSync) => Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
 
@@ -72,5 +80,6 @@ export function openWorkLinesDb(dataDir: string) {
     throw new Error(`${WORK_LINES_DB_FILE} was written by a newer version of DmzBot (schema ${version}, this build knows ${SCHEMA_VERSION}). Update the server before starting it.`);
   }
   db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY");
+  db.exec(STATES);
   return { db, transaction };
 }

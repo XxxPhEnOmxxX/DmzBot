@@ -31,14 +31,14 @@ const openAt = (path = dir) => {
 describe("identity.db", () => {
   it("is born at the latest schema with the tables of the spec", () => {
     const db = openAt();
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 8 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 10 });
     expect(db.prepare("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     const tables = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
       .all()
       .map((row) => row.name);
-    expect(tables).toEqual(["agent_links", "audit", "bot_operators", "challenges", "devices", "links", "operator_credentials", "org_coordinators", "org_unit_people", "org_units", "org_version", "passwords", "people", "profile_permissions", "profiles", "resource_grants", "script_tokens", "sessions", "settings", "throttles"]);
+    expect(tables).toEqual(["agent_links", "audit", "bot_operators", "challenges", "devices", "links", "messenger_channels", "messenger_codes", "messenger_links", "messenger_people", "operator_credentials", "org_changes", "org_coordinators", "org_layout", "org_unit_people", "org_units", "org_version", "passwords", "people", "person_email_proofs", "profile_permissions", "profiles", "resource_grants", "script_tokens", "sessions", "settings", "throttles"]);
     expect(statSync(join(dir, "identity.db")).isFile()).toBe(true);
   });
 
@@ -54,9 +54,9 @@ describe("identity.db", () => {
 
   it("refuses a file written by a newer version, and says why", () => {
     const newer = new DatabaseSync(join(dir, "identity.db"));
-    newer.exec("PRAGMA user_version = 9");
+    newer.exec("PRAGMA user_version = 11");
     newer.close();
-    expect(() => openIdentityDb(dir)).toThrow(/identity\.db was written by a newer version of DmzBot \(schema 9, this build knows 8\)/);
+    expect(() => openIdentityDb(dir)).toThrow(/identity\.db was written by a newer version of DmzBot \(schema 11, this build knows 10\)/);
   });
 
   it("refuses a file that is not a database, and says which", () => {
@@ -89,7 +89,7 @@ describe("migration from schema 1", () => {
     seed(old, true);
     old.close();
     const db = openAt();
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 8 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 10 });
     expect(db.prepare("SELECT id, profile_id FROM people ORDER BY id").all().map((r) => [r.id, r.profile_id])).toEqual([["a", "admin"], ["m", "member"], ["o", "owner"]]);
     expect(db.prepare("SELECT count(*) AS n FROM sessions").get()!.n).toBe(1);
     expect(db.prepare("SELECT permissions FROM script_tokens WHERE id = 't'").get()!.permissions).toBe("");
@@ -157,7 +157,7 @@ describe("agent_links, schema 4", () => {
     const old = openAt();
     old.exec(`DROP TABLE agent_links; ${DROP_ORG}; PRAGMA user_version = 3`);
     const db = openAt();
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 8 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 10 });
     expect(db.prepare("SELECT count(*) AS n FROM agent_links").get()!.n).toBe(0);
   });
 
@@ -214,7 +214,7 @@ describe("groups, schema 5", () => {
   it("opens a version 4 file at the latest, gives org.manage to the Administrator and whoever held every administrative permission, and keeps the data", () => {
     atSchema4();
     const db = openAt();
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 8 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 10 });
     expect(holders(db)).toEqual(["admin", "full"]);
     const full = db.prepare("SELECT permission FROM profile_permissions WHERE profile_id = 'full'").all().map((r) => r.permission);
     expect(full).toEqual(expect.arrayContaining([...ADMINISTRATIVE_PERMISSIONS]));
@@ -243,5 +243,112 @@ describe("own agent, schema 6", () => {
     expect(holders(db)).toEqual(["admin", "member", "owner"]);
     db.prepare("INSERT INTO profiles (id, kind, name, requires_code, created_at, updated_at) VALUES ('x', 'custom', 'X', 0, 0, 0)").run();
     expect(holders(db)).toEqual(["admin", "member", "owner", "x"]);
+  });
+});
+
+describe("org_layout and org_changes, schema 9", () => {
+  const atSchema8 = () => {
+    const old = openAt();
+    old.exec("DROP TABLE org_layout; DROP TABLE org_changes; PRAGMA user_version = 8");
+    old.exec(`
+      INSERT INTO org_units (id, name, created_at, updated_at) VALUES ('ops', 'Ops', 0, 0);
+      INSERT INTO bot_operators (bot_id, operator, granted_by, granted_at) VALUES ('b', 'person:p', 'p', 0);
+      UPDATE org_version SET version = 7;
+    `);
+    return old;
+  };
+
+  it("are added empty to a file at schema 8, which keeps its data", () => {
+    atSchema8();
+    const db = openAt();
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 10 });
+    for (const table of ["org_layout", "org_changes"]) expect(db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n).toBe(0);
+    expect(db.prepare("SELECT name FROM org_units").all()).toEqual([{ name: "Ops" }]);
+    expect(db.prepare("SELECT operator FROM bot_operators").all()).toEqual([{ operator: "person:p" }]);
+    expect(db.prepare("SELECT version FROM org_version").get()).toEqual({ version: 7 });
+  });
+
+  it("are not made again by the next opening", () => {
+    atSchema8();
+    openAt().exec(`
+      INSERT INTO org_layout (node, parent, side, rank, "by", at) VALUES ('unit:ops', 'company', 'left', 0, 'p', 1);
+      INSERT INTO org_changes (id, at, "by", via, operations, org_version) VALUES ('c', 1, 'p', 'screen', '[]', 7);
+    `);
+    const again = openAt();
+    expect(again.prepare("SELECT node FROM org_layout").all()).toEqual([{ node: "unit:ops" }]);
+    expect(again.prepare("SELECT id, bot_id, undo, undone_at FROM org_changes").all()).toEqual([{ id: "c", bot_id: null, undo: null, undone_at: null }]);
+  });
+
+  it("stays at version 8 and says why when the migration fails midway", () => {
+    atSchema8().exec("CREATE TABLE org_changes (stray TEXT)");
+    expect(() => openIdentityDb(dir)).toThrow(/could not be upgraded to schema 9.*stays at schema 8/);
+    const again = new DatabaseSync(join(dir, "identity.db"));
+    open.push(again);
+    expect(again.prepare("PRAGMA user_version").get()).toEqual({ user_version: 8 });
+    expect(again.prepare("SELECT name FROM sqlite_master WHERE name = 'org_layout'").all()).toEqual([]);
+  });
+
+  it.each([
+    ["a side that is neither", `INSERT INTO org_layout (node, parent, side, rank, "by", at) VALUES ('n', 'company', 'up', 0, 'p', 1)`],
+    ["an undone change without who undid it", `INSERT INTO org_changes (id, at, "by", via, operations, org_version, undone_at) VALUES ('c', 1, 'p', 'screen', '[]', 1, 2)`],
+  ])("refuse %s", (_name, sql) => {
+    expect(() => openAt().exec(sql)).toThrow(/CHECK/);
+  });
+});
+
+describe("the messengers' tables, schema 10", () => {
+  const TABLES = ["messenger_codes", "messenger_links", "messenger_people", "messenger_channels", "person_email_proofs"], REF = "r".repeat(43);
+  const atSchema9 = () => {
+    const old = openAt();
+    old.exec(`${TABLES.map((table) => `DROP TABLE ${table}`).join("; ")}; PRAGMA user_version = 9`);
+    old.exec(`INSERT INTO org_layout (node, parent, side, rank, "by", at) VALUES ('unit:ops', 'company', 'left', 0, 'p', 1)`);
+    return old;
+  };
+  const filled = () => {
+    const db = openAt();
+    db.exec(`
+      INSERT INTO people (id, email, name, role, state, created_at, updated_at) VALUES ('p', 'p@acme.test', '', 'member', 'active', 0, 0);
+      INSERT INTO messenger_channels (id, kind, name, place, created_by, created_at, updated_at) VALUES ('c', 'simulated', 'Sales', 'company', 'p', 1, 1);
+      INSERT INTO messenger_links (id, channel, bot_id, permissions, is_default, created_by, created_at, updated_at) VALUES ('l', 'c', 'b', '[]', 1, 'p', 1, 1);
+      INSERT INTO messenger_people (id, space, ref, person_id, how, created_by, created_at) VALUES ('m', 's', '${REF}', 'p', 'code', 'p', 1);
+      INSERT INTO messenger_codes (id, kind, person_id, channel, code_ref, created_by, created_at, expires_at) VALUES ('k', 'link', 'p', 'c', '${REF}', 'p', 1, 2);
+    `);
+    return db;
+  };
+
+  it("are added empty to a file at schema 9, which keeps its data", () => {
+    atSchema9();
+    const db = openAt();
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 10 });
+    for (const table of TABLES) expect(db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n, table).toBe(0);
+    expect(db.prepare("SELECT node FROM org_layout").all()).toEqual([{ node: "unit:ops" }]);
+  });
+
+  it("stay at version 9 and say why when the migration fails midway", () => {
+    atSchema9().exec("CREATE TABLE messenger_codes (stray TEXT)");
+    expect(() => openIdentityDb(dir)).toThrow(/could not be upgraded to schema 10.*stays at schema 9/);
+    const again = new DatabaseSync(join(dir, "identity.db"));
+    open.push(again);
+    expect(again.prepare("PRAGMA user_version").get()).toEqual({ user_version: 9 });
+    expect(again.prepare("SELECT name FROM sqlite_master WHERE name = 'messenger_channels'").all()).toEqual([]);
+  });
+
+  it("let a channel's links and codes go with it, and keep whom it linked", () => {
+    const db = filled();
+    db.exec("DELETE FROM messenger_channels");
+    expect(["messenger_links", "messenger_codes", "messenger_people"].map((table) => db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n)).toEqual([0, 0, 1]);
+  });
+
+  it.each([
+    ["a second default of a channel", "INSERT INTO messenger_links (id, channel, bot_id, permissions, is_default, created_by, created_at, updated_at) VALUES ('l2', 'c', 'b2', '[]', 1, 'p', 1, 1)", /UNIQUE/],
+    ["a bot linked twice", "INSERT INTO messenger_links (id, channel, bot_id, permissions, created_by, created_at, updated_at) VALUES ('l2', 'c', 'b', '[]', 'p', 1, 1)", /UNIQUE/],
+    ["strangers with no mandate", "UPDATE messenger_links SET strangers = 1", /CHECK/],
+    ["strangers for the own bot of whoever writes", "INSERT INTO messenger_links (id, channel, permissions, strangers, mandate, mandate_by, created_by, created_at, updated_at) VALUES ('l2', 'c', '[]', 1, '{}', 'p', 'p', 1, 1)", /CHECK/],
+    ["one identity of two people", `INSERT INTO messenger_people (id, space, ref, person_id, how, created_by, created_at) VALUES ('m2', 's', '${REF}', 'p', 'hand', 'p', 1)`, /UNIQUE/],
+    ["an id where its reference goes", "UPDATE messenger_people SET ref = '5511987654321'", /CHECK/],
+    ["a channel under a bot with no owner", "UPDATE messenger_channels SET place = 'bot', place_id = 'b'", /CHECK/],
+    ["a code of a channel with no channel", "UPDATE messenger_codes SET channel = NULL", /CHECK/],
+  ])("refuse %s", (_name, sql, why) => {
+    expect(() => filled().exec(sql)).toThrow(why);
   });
 });

@@ -130,3 +130,17 @@ describe("a refused action", () => {
     expect(auditSentence(line("agents.denied"))).toBe("Um bot que trabalhava para Ada Synthetic teve uma ação recusada por falta de permissão");
   });
 });
+
+describe("the messenger channels", () => {
+  const sales = { channel: "Sales", bot: "Orders", botId: "b1" };
+
+  it("say which channel and bot, and tell the own bot of whoever writes apart", () => {
+    setLocale("en");
+    expect(auditSentence(line("agents.messenger-added", { target: null, details: { channel: "Sales" } }))).toBe("Ada Synthetic added the channel Sales");
+    expect(auditSentence(line("agents.messenger-linked", { target: null, details: { ...sales, scope: "bot" } }))).toBe("Ada Synthetic linked the bot Orders to the channel Sales");
+    expect(auditSentence(line("agents.messenger-linked", { target: null, details: { channel: "Sales", scope: "own" } }))).toBe("Ada Synthetic linked each person's own bot to the channel Sales");
+    setLocale("pt-br");
+    expect(auditSentence(line("agents.messenger-unlinked", { target: null, details: { ...sales, scope: "bot" } }))).toBe("Ada Synthetic desligou o bot Orders do canal Sales");
+    expect(auditSentence(line("agents.messenger-link-changed", { target: null, details: { channel: "Sales", scope: "own" } }))).toBe("Ada Synthetic mudou o que o bot pessoal de cada pessoa pode fazer no canal Sales");
+  });
+});

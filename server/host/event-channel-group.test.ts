@@ -9,6 +9,7 @@ import { decide } from "../event-channels/engine.ts";
 import { openEventChannels } from "../event-channels/store.ts";
 import { RoutineManager } from "../routines.ts";
 import type { TaskRecord } from "../store.ts";
+import { testLines } from "../work-lines/testing/test-lines.ts";
 import { createEventChannelThreads } from "./event-channel-thread.ts";
 import { createEventChannelWake, type EventChannelWakeDeps } from "./event-channel-wake.ts";
 
@@ -39,7 +40,7 @@ function world(filling: SlotFilling = { unit: "sales" }, options: object = {}, s
     },
   };
   const open = () => {
-    const channels = openEventChannels(dir), threads = createEventChannelThreads({ channels, store: store as never });
+    const channels = openEventChannels(dir), threads = createEventChannelThreads({ channels, store: store as never, lines: testLines() });
     let live = true;
     const routines: RoutineManager = new RoutineManager({
       file: join(dir, "routines.json"), botState: (id) => (at.now[id] === "free" ? "ready" : "busy"), createTask: () => null, joinConversation: (run) => wake.threadOf(run),

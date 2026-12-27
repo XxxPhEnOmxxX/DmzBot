@@ -17,6 +17,7 @@ import { createOrgSetupRequests } from "./org-setup-requests.ts";
 import "./server-line-packs.ts";
 import { personKeyOf } from "./person-key.ts";
 import type { Message, Store } from "./store.ts";
+import { createLayout } from "./studio/layout.ts";
 
 let identity: ReturnType<typeof temporaryIdentity>, dir: string;
 let messages: Message[];
@@ -96,6 +97,16 @@ describe("what applies at once", () => {
     expect(card()).toMatchObject({ answered: "allow", autoApplied: true, options: [] });
     expect(requests.undo({ threadId: "t1", requestId: card().requestId!, person: boss.key })).toMatchObject({ state: "undone" });
     expect(names()).toEqual([]);
+  });
+
+  it("still undoes after someone arranged the groups: the arrangement is not structure", () => {
+    const boss = person("admin@x.test", "admin");
+    submit(boss, [{ op: "create_group", name: "Sul" }]);
+    const version = host.version(), node = `unit:${host.units()[0]!.id}`;
+    const tree = { nodes: ["company", node].map((id) => ({ id, kind: "unit", name: id, can: [{ op: "arrange", allowed: true }] })), places: [{ node, parent: "company" }] };
+    createLayout(identity.db).arrange({ by: boss.id, ...tree }, { node, parent: "company", after: null, side: "left" });
+    expect(host.version()).toBe(version);
+    expect(requests.undo({ threadId: "t1", requestId: card().requestId!, person: boss.key })).toMatchObject({ state: "undone" });
   });
 
   it("will not undo after the structure moved on, nor for someone else", () => {

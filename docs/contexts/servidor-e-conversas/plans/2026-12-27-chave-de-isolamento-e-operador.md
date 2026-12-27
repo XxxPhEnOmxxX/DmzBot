@@ -78,7 +78,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 ### P4 — Opções do canal, sessões e herança (R1 Q3, R6 Q2)
 
 - **Arquivos:** `server/event-channels/registry/nodes/subject.ts`, `server/event-channels/{conversations,store}.ts`, `shared/event-channel.ts`, `server/host/event-channel-thread.ts`, `server/turn-context.ts`, `src/locales/*`; testes `server/event-channel-{cycle,wake}.e2e.test.ts`.
-- **Produz:** opções `memory`, `about`, `label` e `onBusy`, com os padrões da spec; `lineIntro(thread: string): string`, com notas e até três estados finais, só na abertura da sessão. Se a sessão veio de outro bot, traz também o estado final daquela, sem as notas (I6).
+- **Produz:** opções `memory`, `about`, `label` e `onBusy` (`answer` ou `wait`; o valor `queue` mudou de nome por causa da guarda de vocabulário dos canais), com os padrões da spec; `lineIntro(thread: string): string`, com notas e até três estados finais, só na abertura da sessão. Se a sessão veio de outro bot, traz também o estado final daquela, sem as notas (I6).
 - **Teste vermelho:** assunto que encerra e volta abre outra conversa com as notas anteriores; descartável começa vazio; canal sem assunto dá uma linha por evento; `label` com 41 caracteres é recusado; `label` não aceita campo do evento; repetir o mesmo aviso não abre segunda sessão; a sessão recebida de outro bot traz o estado final e nenhuma nota dele.
 
 ### P5 — Estado curto por sessão (R2 Q4)
@@ -115,7 +115,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 ### P10 — Linha ocupada: responder na hora (R1 Q6)
 
 - **Arquivos:** `server/host/{event-channel-wake,event-channel-thread,event-channel-prompt}.ts` e testes.
-- **Teste vermelho:** com `answer`, o evento novo abre uma sessão da mesma linha enquanto a outra trabalha, recebe o estado dela e pode orientá-la; com `queue`, espera; no máximo uma sessão extra por linha, e os demais eventos se juntam a ela; a extra encerra com o turno; ela é um turno `reply` e começa com o bot cheio (I7).
+- **Teste vermelho:** com `answer`, o evento novo abre uma sessão da mesma linha enquanto a outra trabalha, recebe o estado dela e pode orientá-la; com `wait`, espera; no máximo uma sessão extra por linha, e os demais eventos se juntam a ela; a extra encerra com o turno; ela é um turno `reply` e começa com o bot cheio (I7).
 
 ### P11 — Linha de operação e contagens (R1 Q5, R4 Q6)
 
