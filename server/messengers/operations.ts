@@ -1,0 +1,249 @@
+// The operations of the Studio on channels, as one family of its executor (server/studio/apply.ts).
+// Security invariant: a channel is configured by a person at the screen and never by a bot (N3), so every operation has
+// that one path. A bot or link the person does not see is answered like one that is not there.
+import { z } from "zod";
+
+import { mandateSchema, type Mandate } from "../../shared/mandate.ts";
+import { MESSENGER_PERMISSIONS, type LinkTarget, type MessengerPermission, type PersonalPolicy, type Place } from "../../shared/messengers.ts";
+import { MessengerError, type MessengerChannel, type MessengerLink, type Messengers } from "../identity/messengers.ts";
+import { serverLine, type ServerLineKey } from "../server-lines.ts";
+import type { FamilyOutcome, OperationFamily } from "../studio/apply.ts";
+import type { StoredOperation } from "../studio/changes.ts";
+import type { StudioViewer } from "../studio/structure.ts";
+import type { MessengerDb } from "./db.ts";
+
+const id = z.string().min(1).max(128);
+const name = z.string().max(400);
+const place = z.discriminatedUnion("at", [z.strictObject({ at: z.literal("company") }), z.strictObject({ at: z.literal("unit"), id }), z.strictObject({ at: z.literal("bot"), id })]);
+const target = z.union([z.strictObject({ bot: id }), z.strictObject({ own: z.literal(true) })]);
+const grants = { permissions: z.array(z.enum(MESSENGER_PERMISSIONS)).max(MESSENGER_PERMISSIONS.length).optional(), strangers: z.boolean().optional(), mandate: mandateSchema.nullable().optional() };
+const policy = z.union([z.enum(["allow", "forbid"]), z.strictObject({ only: z.array(z.string().max(64)).min(1).max(20) })]);
+/** The channel and the revision its author saw. */
+const seen = { channel: id, revision: z.number().int().positive() };
+
+const operationSchema = z.discriminatedUnion("op", [
+  // `bot` answers when no other does; a channel of a person's own starts with the bot it is under.
+  z.strictObject({ op: z.literal("add_channel"), kind: id, name, place, bot: target.optional() }),
+  // Turning a channel on or off, and its settings, go with its credential (server/routes/messengers.ts).
+  z.strictObject({ op: z.literal("change_channel"), ...seen, name: name.optional(), place: place.optional(), default: id.optional() }),
+  z.strictObject({ op: z.literal("remove_channel"), ...seen }),
+  z.strictObject({ op: z.literal("link_bot"), ...seen, to: target, ...grants, default: z.literal(true).optional() }),
+  z.strictObject({ op: z.literal("change_link"), ...seen, link: id, ...grants }),
+  // `heir`: the link that becomes the default when the default goes.
+  z.strictObject({ op: z.literal("unlink_bot"), ...seen, link: id, heir: id.optional() }),
+  z.strictObject({ op: z.literal("set_channel_policy"), policy, was: policy }),
+]);
+type ChannelOperation = z.infer<typeof operationSchema>;
+type Asked<Op extends ChannelOperation["op"]> = Extract<ChannelOperation, { op: Op }>;
+const OPERATIONS = operationSchema.options.map((option) => option.shape.op.value);
+
+const MAY: Record<MessengerPermission, ServerLineKey> = {
+  "reply-direct": "server.messengers.may.reply-direct", "start-user": "server.messengers.may.start-user", "write-contact": "server.messengers.may.write-contact",
+  groups: "server.messengers.may.groups", media: "server.messengers.may.media", "manage-group": "server.messengers.may.manage-group",
+};
+const MANDATE_CLASSES: readonly [Mandate["classes"][number], ServerLineKey][] = [
+  ["send-pay", "server.messengers.mandate.send-pay"], ["write", "server.messengers.mandate.write"],
+  ["delete", "server.messengers.mandate.delete"], ["grant-access", "server.messengers.mandate.grant-access"],
+];
+
+export interface MessengerFamilyDeps {
+  messengers: Messengers;
+  /** How many conversations of the channel each bot has. */
+  held(channel: string): ReadonlyMap<string, number>;
+  /** Closes the connection of a channel turned off or gone; the credential of one gone goes too. */
+  disconnect(channel: string): Promise<void>;
+  /** On the database of the messengers' registry. */
+  transaction<T>(work: () => T): T;
+  /** The id of who has this key. */
+  personId(person: string): string;
+  names: { bot(id: string): string | null; unit(id: string): string | null };
+  language?(person: string): string | undefined;
+  changed(): void;
+}
+
+/** What `MessengerFamilyDeps.held` reads. */
+export const heldBy = ({ db }: Pick<MessengerDb, "db">) => (channel: string): ReadonlyMap<string, number> =>
+  new Map(db.prepare("SELECT owner, count(*) AS held FROM conversations WHERE channel = ? AND owner IS NOT NULL GROUP BY owner").all(channel).map((row) => [String(row.owner), Number(row.held)]));
+
+/** Thrown to take back a run that only looks. */
+class Rehearsal extends Error {}
+
+type Done = Pick<FamilyOutcome, "lines" | "confirm"> & {
+  shown?: string[];
+  kept: StoredOperation[];
+  /** Empty when nothing takes it back. */
+  undo: StoredOperation[];
+  /** The channels whose connection has to close. */
+  closed?: string[];
+};
+
+const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
+
+export function messengerFamily({ messengers, held, disconnect, transaction, personId, names, language, changed }: MessengerFamilyDeps): OperationFamily {
+  /** Does one operation, inside a transaction. */
+  function perform(viewer: StudioViewer, by: string, asked: ChannelOperation): Done {
+    const say = (key: ServerLineKey, params?: Record<string, string | number>) => serverLine(language?.(viewer.person), key, params);
+    const seesTarget = (to: LinkTarget) => !("bot" in to) || viewer.visible.bot(to.bot);
+    const botNamed = (to: LinkTarget | undefined): string => {
+      if (to && !("bot" in to)) return say("server.messengers.change.ownBot");
+      return (to && seesTarget(to) ? names.bot(to.bot) : null) ?? say("server.messengers.change.anotherBot");
+    };
+    const placeNamed = (at: Place): string => (at.at === "company" ? say("server.messengers.change.company") : at.at === "bot" ? botNamed({ bot: at.id }) : names.unit(at.id) ?? "");
+    const mayWords = (permissions: readonly MessengerPermission[]) => permissions.map((one) => say(MAY[one])).join(", ");
+
+    const mandateWords = (mandate: Mandate): string => {
+      const may = [...MANDATE_CLASSES.filter(([cls]) => mandate.classes.includes(cls)).map(([, key]) => say(key)), ...(mandate.native === "free" ? [say("server.messengers.mandate.native")] : []),
+        ...(mandate.publicPages?.length ? [say("server.messengers.mandate.pages")] : []), ...(mandate.mayAsk?.length ? [say("server.messengers.mandate.ask", { count: mandate.mayAsk.length })] : [])];
+      const rest = say(mandate.outside === "wait" ? "server.messengers.mandate.waits" : "server.messengers.mandate.refused");
+      return `${say("server.messengers.mandate.may", { what: may.join(", ") || say("server.messengers.mandate.nothing") })} ${rest}`;
+    };
+
+    const channelAt = (channel: string): MessengerChannel => {
+      const found = messengers.channel(channel);
+      if (!found || !messengers.maySee(by, channel)) throw new MessengerError("missing");
+      return found;
+    };
+    const linkAt = (channel: string, link: string): MessengerLink => {
+      const found = messengers.linksOf(channel).find((one) => one.id === link);
+      if (!found || !seesTarget(found.to)) throw new MessengerError("missing");
+      return found;
+    };
+    const revisionOf = (channel: string) => messengers.channel(channel)!.revision;
+
+    /** What a link gives now that it did not before, in words, and whether that waits for a yes. */
+    function widened(before: Pick<MessengerLink, "permissions" | "strangers" | "mandate"> | null, after: MessengerLink, channel: MessengerChannel): Pick<Done, "lines" | "confirm"> & { shown: string[] } {
+      const had = before?.permissions ?? ["reply-direct"], bot = botNamed(after.to), where = { bot, channel: channel.name };
+      const more = after.permissions.filter((one) => !had.includes(one)), less = had.filter((one) => !after.permissions.includes(one));
+      const opens = after.strangers && !before?.strangers, closes = Boolean(before?.strangers) && !after.strangers;
+      const governs = after.strangers && (opens || !same(after.mandate, before?.mandate));
+      return {
+        lines: [
+          ...(more.length ? [say("server.messengers.change.more", { ...where, what: mayWords(more) })] : []), ...(less.length ? [say("server.messengers.change.less", { ...where, what: mayWords(less) })] : []),
+          ...(opens ? [say("server.messengers.change.opens", where)] : closes ? [say("server.messengers.change.closes", where)] : governs ? [say("server.messengers.change.mandate", where)] : []),
+        ],
+        shown: governs && after.mandate ? [mandateWords(after.mandate)] : [],
+        confirm: more.length > 0 || governs,
+      };
+    }
+
+    const run: { [Op in ChannelOperation["op"]]: (one: Asked<Op>) => Done } = {
+      add_channel({ kind, name: called, place: at, bot }) {
+        const first = at.at === "bot" ? { bot: at.id } : bot;
+        if (first && !seesTarget(first)) throw new MessengerError("target");
+        const made = messengers.add(by, { kind, name: called, place: at, ...(bot ? { default: bot } : {}) });
+        return {
+          lines: [say("server.messengers.change.added", { channel: made.name, place: placeNamed(at), bot: botNamed(first) })], confirm: false,
+          kept: [{ op: "add_channel", channel: made.id, kind, name: made.name, place: at }], undo: [{ op: "remove_channel", channel: made.id, revision: made.revision }],
+        };
+      },
+
+      change_channel({ channel, revision, name: called, place: at, default: next }) {
+        const before = channelAt(channel), first = messengers.linksOf(channel).find((link) => link.default);
+        if (next !== undefined) linkAt(channel, next);
+        if (at?.at === "bot" && !seesTarget({ bot: at.id })) throw new MessengerError("place");
+        const after = messengers.change(by, channel, revision, { ...(called === undefined ? {} : { name: called }), ...(at ? { place: at } : {}), ...(next === undefined ? {} : { default: next }) });
+        if (after.revision === before.revision) return { lines: [], confirm: false, kept: [], undo: [] };
+        const renamed = after.name !== before.name, moved = !same(after.place, before.place), other = next !== undefined && next !== first?.id;
+        // Without a default before, the change itself cannot be taken back whole.
+        const back = other && !first ? [] : [{ op: "change_channel", channel, revision: after.revision, ...(renamed ? { name: before.name } : {}), ...(moved ? { place: before.place } : {}), ...(other ? { default: first!.id } : {}) }];
+        return {
+          lines: [
+            ...(renamed ? [say("server.messengers.change.renamed", { channel: before.name, name: after.name })] : []), ...(moved ? [say("server.messengers.change.moved", { channel: after.name, place: placeNamed(after.place) })] : []),
+            ...(other ? [say("server.messengers.change.default", { channel: after.name, bot: botNamed(linkAt(channel, next).to) })] : []),
+          ],
+          confirm: false, undo: back,
+          kept: [{ op: "change_channel", channel, ...(renamed ? { name: after.name } : {}), ...(moved ? { place: after.place } : {}), ...(other ? { default: next } : {}) }],
+        };
+      },
+
+      remove_channel({ channel, revision }) {
+        const before = channelAt(channel);
+        messengers.remove(by, channel, revision);
+        return { lines: [say("server.messengers.change.removed", { channel: before.name })], confirm: true, kept: [{ op: "remove_channel", channel, name: before.name }], undo: [], closed: [channel] };
+      },
+
+      link_bot({ channel, revision, to, permissions, strangers, mandate, default: first }) {
+        const at = channelAt(channel), had = messengers.linksOf(channel);
+        if (!seesTarget(to)) throw new MessengerError("target");
+        const { id: link } = messengers.link(by, channel, revision, to);
+        if (permissions || strangers !== undefined || mandate !== undefined) messengers.changeLink(by, channel, revisionOf(channel), link, { permissions, strangers, mandate });
+        if (first) messengers.change(by, channel, revisionOf(channel), { default: link });
+        const made = linkAt(channel, link), wide = widened(null, made, at), former = had.find((one) => one.default);
+        const now = revisionOf(channel);
+        return {
+          ...wide, lines: [say("server.messengers.change.linked", { bot: botNamed(to), channel: at.name }), ...wide.lines, ...(first ? [say("server.messengers.change.default", { channel: at.name, bot: botNamed(to) })] : [])],
+          kept: [{ op: "link_bot", channel, link, to, permissions: made.permissions, strangers: made.strangers, ...(made.mandate ? { mandate: made.mandate } : {}) }],
+          // The only link of a channel is its default, and a default goes only with an heir.
+          undo: made.default && !former ? [] : [{ op: "unlink_bot", channel, revision: now, link, ...(made.default ? { heir: former!.id } : {}) }],
+        };
+      },
+
+      change_link({ channel, revision, link, permissions, strangers, mandate }) {
+        const at = channelAt(channel), before = linkAt(channel, link);
+        const after = messengers.changeLink(by, channel, revision, link, { permissions, strangers, mandate });
+        const now = revisionOf(channel);
+        if (now === at.revision) return { lines: [], confirm: false, kept: [], undo: [] };
+        const given = (one: MessengerLink) => ({ permissions: one.permissions, strangers: one.strangers, mandate: one.mandate });
+        return { ...widened(before, after, at), kept: [{ op: "change_link", channel, link, ...given(after) }], undo: [{ op: "change_link", channel, revision: now, link, ...given(before) }] };
+      },
+
+      unlink_bot({ channel, revision, link, heir }) {
+        const at = channelAt(channel), before = linkAt(channel, link), next = heir === undefined ? undefined : linkAt(channel, heir), links = messengers.linksOf(channel);
+        messengers.unlink(by, channel, revision, link, heir);
+        const direct = new Set(links.flatMap(({ to }) => ("bot" in to ? [to.bot] : []))), to = before.to;
+        // What no link names is of someone's own bot.
+        const count = [...held(channel)].reduce((sum, [bot, many]) => sum + (("bot" in to ? bot === to.bot : !direct.has(bot)) ? many : 0), 0);
+        return {
+          lines: [
+            say("server.messengers.change.unlinked", { bot: botNamed(to), channel: at.name }), ...(before.default && next ? [say("server.messengers.change.default", { channel: at.name, bot: botNamed(next.to) })] : []),
+            ...(count ? [say(count === 1 ? "server.messengers.change.conversations.one" : "server.messengers.change.conversations", { count })] : []),
+          ],
+          confirm: count > 0, kept: [{ op: "unlink_bot", channel, link, to }],
+          undo: [{ op: "link_bot", channel, revision: revisionOf(channel), to, permissions: before.permissions, strangers: before.strangers, ...(before.mandate ? { mandate: before.mandate } : {}), ...(before.default ? { default: true } : {}) }],
+        };
+      },
+
+      set_channel_policy({ policy: next, was }) {
+        const before: PersonalPolicy = messengers.policy();
+        if (!same(before, was)) throw new MessengerError("stale");
+        const closed = messengers.setPolicy(by, next);
+        if (same(before, next)) return { lines: [], confirm: false, kept: [], undo: [] };
+        const line = typeof next === "string" ? say(next === "allow" ? "server.messengers.change.policyAllow" : "server.messengers.change.policyForbid") : say("server.messengers.change.policyOnly", { kinds: next.only.join(", ") });
+        return {
+          // Security: whose they are, and that one exists, is each owner's to know; here only how many.
+          lines: [line, ...(closed.length ? [say(closed.length === 1 ? "server.messengers.change.policyCloses.one" : "server.messengers.change.policyCloses", { count: closed.length })] : [])], confirm: closed.length > 0,
+          kept: [{ op: "set_channel_policy", policy: next }], undo: [{ op: "set_channel_policy", policy: before, was: next }], closed,
+        };
+      },
+    };
+    return (run[asked.op] as (one: ChannelOperation) => Done)(asked);
+  }
+
+  const outcomeOf = ({ lines, shown = [], confirm, kept, undo }: Done): FamilyOutcome => ({ lines, shown, confirm, gains: [], losses: [], hidden: false, undoable: undo.length > 0, undo, kept });
+  const one = (asked: readonly { op: string }[]) => asked[0] as ChannelOperation;
+
+  return {
+    operations: Object.fromEntries(OPERATIONS.map((op) => [op, { paths: ["screen"], input: operationSchema, alone: true }])),
+
+    rehearse(viewer, asked) {
+      let done: Done | undefined;
+      try {
+        transaction(() => {
+          done = perform(viewer, personId(viewer.person), one(asked));
+          throw new Rehearsal();
+        });
+      } catch (error) { if (!(error instanceof Rehearsal)) throw error; }
+      return outcomeOf(done!);
+    },
+
+    async run(viewer, asked, record, _via, by) {
+      const { closed = [] } = transaction(() => {
+        const done = perform(viewer, by, one(asked));
+        record(outcomeOf(done));
+        return done;
+      });
+      changed();
+      await Promise.all(closed.map((channel) => disconnect(channel)));
+    },
+  };
+}
