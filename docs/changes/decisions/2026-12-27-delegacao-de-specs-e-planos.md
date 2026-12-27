@@ -20,16 +20,19 @@ O agente que orquestra revisa cada spec e cada plano e aprova quando:
 
 A aprovação fica escrita na spec, no plano e no registro da mudança, com esta decisão como origem, e é relatada ao usuário na entrega.
 
-## O que continua com o usuário
+## Quando chamar o usuário
 
-Interpretação do agente, a favor da cautela, porque a citação fala em conferir “de acordo com as mudanças e com os critérios”:
+O usuário, logo depois: “me chame para alguma decisão caso algo não sair como esperado ou precisar de alguma mudança de arquitetura ou mudança nos planos.”
 
-- pergunta que os grillings não responderam e que muda o que uma pessoa pode ver, ler ou fazer, ou o que terceiros recebem;
-- dependência ou versão nova, provedor ou serviço real, e gravação em sistema externo;
-- exclusão de dados, de arquivos ou de função que alguém usa;
-- desvio do roadmap ou de uma decisão já tomada.
+O agente chama o usuário quando:
 
-Migração que só acrescenta tabela ou coluna, prevista num plano aprovado por esta delegação, está coberta. Escolha técnica dentro do que foi decidido é do agente, registrada como tal.
+- algo não sai como esperado;
+- é preciso mudar a arquitetura;
+- é preciso mudar os planos ou o roadmap.
+
+Pergunta que os grillings não responderam e que cabe nas decisões e nos critérios já dados, o agente decide pela recomendação e relata na entrega. Escolha técnica dentro do que foi decidido é do agente, registrada como tal. Migração que só acrescenta tabela ou coluna, prevista num plano aprovado por esta delegação, está coberta.
+
+Continuam com o usuário por regra anterior, que esta delegação não muda: exclusão de dados, gravação em sistema externo e uso de provedor ou serviço real.
 
 ## Validade
 
