@@ -1,0 +1,233 @@
+// What every connection must do, whichever service it is for. A new connection runs this battery against its own fake
+// of the service, and enters the registry only once it passes.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { undeclared } from "../abilities.ts";
+import { mediaSink, MediaTooLargeError, type ConnectionState, type DriverContext, type Incoming, type MediaKind, type MessengerConnection, type MessengerDriver, type MessengerRef, type OutMedia, type Outgoing } from "../driver.ts";
+import { createRegistry } from "../registry.ts";
+
+/** A connection, and its service as a test drives it from the other side. */
+export interface ContractRig {
+  driver: MessengerDriver;
+  channel: MessengerRef;
+  /** What the setup of this channel left sealed. */
+  secrets?: Record<string, string>;
+  /** Someone writes to the channel in a direct conversation. Says the id the connection must give the message. */
+  write(message: { conversation: string; sender: string; text: string }): string;
+  /** A file waits at the service. Says the reference a message would bring it by. */
+  offer(kind: MediaKind, bytes: number): string;
+  /** How many bytes of that file the service has handed over. */
+  handedOver(ref: string): number;
+  /** The texts that reached the service, in order. */
+  arrived(): string[];
+  /** How the service answers the next message sent. */
+  answerNext(answer: "later" | "refused" | "unknown"): void;
+  /** The service takes the messages sent from now on, and answers none until released. */
+  hold(): () => void;
+  end?(): Promise<void> | void;
+}
+
+const gate = () => {
+  let open!: () => void;
+  const promise = new Promise<void>((resolve) => { open = resolve; });
+  return { promise, open };
+};
+const nothing = async function* (): AsyncGenerator<Uint8Array> {};
+
+export function messengerContract(name: string, make: () => ContractRig | Promise<ContractRig>): void {
+  describe(`the contract of a connection: ${name}`, () => {
+    let rig: ContractRig, opened: { connection: MessengerConnection; stop: AbortController }[], ids: number;
+    /** The channel's own storage, which outlives each connection. */
+    let point: string | null, secrets: Map<string, Buffer>, stored: Incoming[], states: ConnectionState[];
+    let store: (message: Incoming) => Promise<void>;
+
+    beforeEach(async () => {
+      rig = await make();
+      [opened, ids, point, stored, states] = [[], 0, null, [], []];
+      secrets = new Map(Object.entries(rig.secrets ?? {}).map(([key, value]) => [key, Buffer.from(value)]));
+      store = async (message) => { stored.push(message); };
+    });
+    afterEach(async () => {
+      await Promise.all(opened.map(({ connection }) => connection.close()));
+      await rig.end?.();
+    });
+
+    const context = (stop: AbortController): DriverContext => ({
+      channel: rig.channel,
+      secrets: { read: (key) => secrets.get(key) ?? null, write: (key, value) => { secrets.set(key, Buffer.from(value)); }, clear: () => secrets.clear() },
+      cursor: { read: () => point, write: (value) => { point = value; } },
+      receive: (message) => store(message), state: (next) => { states.push(next); }, pairing: () => {}, signal: stop.signal,
+    });
+    const open = async () => {
+      const stop = new AbortController(), connection = await rig.driver.open(context(stop));
+      opened.push({ connection, stop });
+      return connection;
+    };
+    const texts = () => stored.map((message) => message.is === "message" ? message.text : message.is);
+    const say = (text: string, conversation = "c1") => rig.write({ conversation, sender: `of-${conversation}`, text });
+    /** Answers someone who wrote: the one thing every service allows. */
+    const ready = async () => {
+      say("hello");
+      const connection = await open();
+      await vi.waitFor(() => expect(texts()).toContain("hello"));
+      return connection;
+    };
+    const answer = (more: Partial<Outgoing> = {}): Outgoing => ({ conversation: "c1", id: `m${++ids}`, reply: true, text: "hi", ...more });
+    const file = (kind: MediaKind, bytes: number): OutMedia => ({ kind, name: "file", mime: "application/octet-stream", bytes, read: nothing });
+
+    it("declares every ability, and the registry takes it", () => {
+      expect(undeclared(rig.driver.can)).toBeNull();
+      expect(createRegistry([rig.driver]).driverOf(rig.driver.kind)).toBe(rig.driver);
+      expect(rig.driver.identitySpace(rig.channel)).toBe(rig.driver.identitySpace({ ...rig.channel }));
+      expect(rig.driver.identitySpace(rig.channel)).not.toBe("");
+    });
+
+    it("says it is on once it is open", async () => {
+      await open();
+      expect(states.at(-1)).toEqual({ is: "on" });
+    });
+
+    it("brings what was written, in order, with who, where and when", async () => {
+      const first = say("one"), before = Date.now();
+      await open();
+      const second = say("two");
+      await vi.waitFor(() => expect(texts()).toEqual(["one", "two"]));
+      expect(stored.map(({ id }) => id)).toEqual([first, second]);
+      expect(stored[0]).toMatchObject({ is: "message", conversation: { id: "c1", kind: "direct" }, from: { id: "of-c1" }, forwarded: false, ownNumber: false });
+      expect(Math.abs(stored[0]!.at - before)).toBeLessThan(60_000);
+    });
+
+    it("moves its point only after the message is stored", async () => {
+      const { promise, open: resolve } = gate(), asked = vi.fn();
+      store = async (message) => { asked(); await promise; stored.push(message); };
+      say("one");
+      await open();
+      await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+      const waiting = point;
+      expect(waiting).toBeNull();
+      resolve();
+      await vi.waitFor(() => expect(texts()).toEqual(["one"]));
+    });
+
+    it("keeps its point when a message could not be stored, and brings it again before the next", async () => {
+      const keep = store, failed = vi.fn();
+      store = async () => { failed(); throw new Error("the disk is full"); };
+      const lost = say("one");
+      say("two");
+      const connection = await open();
+      await vi.waitFor(() => expect(failed).toHaveBeenCalled());
+      await connection.close();
+      expect(point).toBeNull();
+      store = keep;
+      await open();
+      await vi.waitFor(() => expect(texts()).toEqual(["one", "two"]));
+      expect(stored[0]!.id).toBe(lost);
+    });
+
+    it("brings what was written while it was closed", async () => {
+      await (await ready()).close();
+      say("meanwhile");
+      await open();
+      await vi.waitFor(() => expect(texts().at(-1)).toBe("meanwhile"));
+    });
+
+    it("sends, and says the id the service gave", async () => {
+      const connection = await ready(), sent = [await connection.send(answer({ text: "a" })), await connection.send(answer({ text: "b" }))];
+      expect(sent).toEqual([{ is: "sent", id: expect.any(String) }, { is: "sent", id: expect.any(String) }]);
+      expect(new Set(sent.map((one) => one.is === "sent" && one.id)).size).toBe(2);
+      expect(rig.arrived()).toEqual(["a", "b"]);
+    });
+
+    it("tells a wait, a refusal and a doubt apart", async () => {
+      const connection = await ready();
+      rig.answerNext("later");
+      const later = await connection.send(answer());
+      expect(later.is === "later" && later.afterMs > 0, JSON.stringify(later)).toBe(true);
+      rig.answerNext("refused");
+      expect(await connection.send(answer())).toEqual({ is: "refused", why: expect.stringMatching(/^(?:blocked|window|gone|too-large|unsupported)$/) });
+      rig.answerNext("unknown");
+      expect(await connection.send(answer())).toEqual({ is: "unknown" });
+      expect(await connection.send(answer())).toMatchObject({ is: "sent" });
+    });
+
+    it("sends once what it is asked to send twice, if it says so", async () => {
+      const connection = await ready(), message = answer({ text: "once" });
+      if (!rig.driver.can.sameIdOnRetry) return;
+      rig.answerNext("unknown");
+      await connection.send(message);
+      await connection.send(message);
+      await connection.send(message);
+      expect(rig.arrived()).toEqual(["once"]);
+    });
+
+    it("refuses what its own limits do not take, before the service sees it", async () => {
+      const connection = await ready(), { text, choices, media } = rig.driver.can;
+      expect(await connection.send(answer({ text: "x".repeat(text.max + 1) }))).toEqual({ is: "refused", why: "too-large" });
+      expect(await connection.send(answer({ choices: Array.from({ length: choices + 1 }, (_, at) => `${at}`) }))).toEqual({ is: "refused", why: "unsupported" });
+      for (const kind of ["image", "document", "audio", "voice"] as const) {
+        expect(await connection.send(answer({ media: file(kind, media.out[kind] + 1) })), kind).toEqual({ is: "refused", why: media.out[kind] ? "too-large" : "unsupported" });
+      }
+      expect(rig.arrived()).toEqual([]);
+    });
+
+    it("hands over a file whole, and stops a larger one before its end", async () => {
+      const connection = await ready(), got: Uint8Array[] = [], take = async (part: Uint8Array) => { got.push(part); };
+      await connection.media(rig.offer("document", 200_000), mediaSink(200_000, take));
+      expect(Buffer.concat(got)).toHaveLength(200_000);
+      got.length = 0;
+      const large = rig.offer("document", 5_000_000);
+      await expect(connection.media(large, mediaSink(200_000, take))).rejects.toBeInstanceOf(MediaTooLargeError);
+      expect(Buffer.concat(got).length).toBeLessThanOrEqual(200_000);
+      expect(rig.handedOver(large)).toBeLessThan(2_500_000);
+    });
+
+    it("shows a signal, or lets it go, without a word", async () => {
+      const connection = await ready();
+      await expect(connection.show("c1", "read")).resolves.toBeUndefined();
+      await expect(connection.show("c1", "typing")).resolves.toBeUndefined();
+    });
+
+    it("closes with no message left in the air", async () => {
+      const connection = await ready(), release = rig.hold(), settled = vi.fn();
+      void connection.send(answer({ text: "held" })).then(settled);
+      await vi.waitFor(() => expect(rig.arrived()).toEqual(["held"]));
+      expect(settled).not.toHaveBeenCalled();
+      await connection.close();
+      expect(settled).toHaveBeenCalledWith({ is: "unknown" });
+      release();
+      expect(await connection.send(answer({ text: "after" }))).toMatchObject({ is: "later" });
+      await connection.close();
+      expect(rig.arrived()).toEqual(["held"]);
+    });
+
+    it("closes only after what it was storing is stored", async () => {
+      const { promise, open: resolve } = gate(), asked = vi.fn(), closed = vi.fn();
+      store = async (message) => { asked(); await promise; stored.push(message); };
+      say("one");
+      const connection = await open();
+      await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+      const closing = connection.close().then(closed);
+      say("two");
+      await new Promise((done) => setTimeout(done, 20));
+      expect(closed).not.toHaveBeenCalled();
+      resolve();
+      await closing;
+      expect(texts()).toEqual(["one"]);
+      await open();
+      await vi.waitFor(() => expect(texts()).toEqual(["one", "two"]));
+    });
+
+    it("stops when it is told to, before it opens or after", async () => {
+      const early = new AbortController();
+      early.abort();
+      await expect(rig.driver.open(context(early))).rejects.toThrow();
+      const connection = await ready();
+      opened.at(-1)!.stop.abort();
+      await vi.waitFor(async () => expect(await connection.send(answer({ text: "after" }))).toMatchObject({ is: "later" }));
+      say("unheard");
+      await new Promise((done) => setTimeout(done, 20));
+      expect(texts()).toEqual(["hello"]);
+      expect(rig.arrived()).toEqual([]);
+    });
+  });
+}
