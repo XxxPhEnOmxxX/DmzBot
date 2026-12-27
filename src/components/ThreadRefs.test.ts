@@ -230,7 +230,7 @@ describe("openChatLink", () => {
     ]);
   });
 
-  it("opens a bot-only link at the bot's main thread while threads are hidden, as its row would", async () => {
+  it("opens a bot-only link at the bot's main thread in both modes, as its row would", async () => {
     const left = { ...(await state()), bots: [{ ...scout, threadId: "qa-245", mainThreadId: "scout-main" }, ada] };
     const dispatch = vi.fn();
     expect(openChatLink(dispatch, "dmzbot://bot/scout", left, false)).toBe(true);
@@ -248,8 +248,8 @@ describe("openChatLink", () => {
     const shown = vi.fn();
     expect(openChatLink(shown, "dmzbot://bot/scout", left, true)).toBe(true);
     expect(actions(shown)).toEqual([
-      { type: "select", id: "scout" },
-      { type: "revealThread", threadId: "qa-245" },
+      { type: "switchTask", botId: "scout", threadId: "scout-main" },
+      { type: "revealThread", threadId: "scout-main" },
     ]);
   });
 
