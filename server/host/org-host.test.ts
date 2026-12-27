@@ -82,11 +82,25 @@ describe("groups with bots only (Q769)", () => {
     host.setPerson(boss.key, unit, gina.id, "responsible");
     bots.set(unit, 4);
     expect(codeOf(() => host.removePerson(boss.key, unit, gina.id))).toBe("responsible");
+    expect(codeOf(() => host.setPerson(boss.key, unit, gina.id, "member"))).toBe("responsible");
+    expect(host.view(boss.key).units[0]!.people).toMatchObject([{ id: gina.id, role: "responsible" }]);
+    host.setPerson(boss.key, unit, ana.id, "member");
     expect(codeOf(() => host.setPerson(boss.key, unit, gina.id, "member"))).toBe("none");
     host.setPerson(boss.key, unit, gina.id, "responsible");
-    host.setPerson(boss.key, unit, ana.id, "member");
     expect(codeOf(() => host.removePerson(boss.key, unit, gina.id))).toBe("none");
     expect(codeOf(() => host.removePerson(boss.key, unit, ana.id))).toBe("responsible");
+  });
+
+  it("does not count a disabled responsible as the one who remains", () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test"), rui = person("rui@x.test");
+    const unit = host.createUnit(boss.key, { name: "Robôs" }).id;
+    host.setPerson(boss.key, unit, gina.id, "responsible");
+    host.setPerson(boss.key, unit, rui.id, "responsible");
+    bots.set(unit, 1);
+    disable(rui.id);
+    expect(codeOf(() => host.removePerson(boss.key, unit, gina.id))).toBe("responsible");
+    expect(codeOf(() => host.setPerson(boss.key, unit, gina.id, "member"))).toBe("responsible");
+    expect(codeOf(() => host.removePerson(boss.key, unit, rui.id))).toBe("none");
   });
 
   it("does not archive a group that still has bots", () => {
@@ -113,7 +127,25 @@ describe("a group left with no active responsible (Q772)", () => {
     expect(codeOf(() => host.removePerson(boss.key, unit, ana.id))).toBe("none");
   });
 
-  it("says nothing of a group that never had a responsible, or has one above", () => {
+  it("tells of a group with bots and no responsible of its own, unless one above covers it", () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test"), ana = person("ana@x.test");
+    const alone = host.createUnit(boss.key, { name: "Solto" }).id;
+    const top = host.createUnit(boss.key, { name: "Topo" }).id;
+    const below = host.createUnit(boss.key, { name: "Baixo", parentId: top }).id;
+    host.setPerson(boss.key, alone, ana.id, "member");
+    host.setPerson(boss.key, below, ana.id, "member");
+    host.setPerson(boss.key, top, gina.id, "responsible");
+    bots.set(alone, 2);
+    bots.set(below, 1);
+    host.noticeOrphans();
+    host.noticeOrphans();
+    expect(told).toEqual([{ person: boss.key, unit: alone }]);
+    disable(gina.id);
+    host.noticeOrphans();
+    expect(told).toEqual([{ person: boss.key, unit: alone }, { person: boss.key, unit: top }, { person: boss.key, unit: below }]);
+  });
+
+  it("says nothing of a group without bots that never had a responsible, or has one above", () => {
     const boss = person("admin@x.test", "admin"), gina = person("gina@x.test"), rui = person("rui@x.test");
     host.createUnit(boss.key, { name: "Solto" });
     const top = host.createUnit(boss.key, { name: "Topo" }).id;

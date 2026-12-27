@@ -5,6 +5,7 @@
 import type { RequestAuth } from "../request-auth.ts";
 import type { SignInVaultChoices } from "../vault/choices.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+import { objectBody } from "../harness/http.ts";
 
 export type SignInOutcome = "done" | "cancelled";
 
@@ -55,7 +56,7 @@ export function createSignInCardRoutes(deps: SignInCardRouteDeps): RouteHandler 
       const result = deps.threadVisible(auth, threadId) ? await deps.saveLogin(m[1]!, threadId, m[2]!, fields, auth) : HIDDEN;
       return json(res, result.status, result.body);
     }
-    const body = await readBody(req);
+    const body = objectBody(await readBody(req));
     const threadId = String(body.threadId ?? "");
     const result = deps.threadVisible(auth, threadId) ? deps.settle(m[1]!, threadId, m[2]!, m[3] === "done" ? "done" : "cancelled", undefined, body.note) : HIDDEN;
     return json(res, result.status, result.body);
