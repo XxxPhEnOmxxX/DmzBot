@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { t } from "@/lib/i18n";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
-import { closeInbox, markAllInboxRead, readInboxLine, useInboxMarkingAll, useInboxPanel, useInboxView, widenInbox } from "@/state/inbox";
+import { closeInbox, markAllInboxRead, readInboxLine, useInboxFailed, useInboxMarkingAll, useInboxPanel, useInboxSupport, useInboxView, refreshInbox, widenInbox } from "@/state/inbox";
 import { sameJson } from "@/state/same-json";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useActiveLocale } from "@/lib/use-active-locale";
@@ -30,11 +30,15 @@ import { matchesThreadFilter, threadFilterOn, threadOwners, type ThreadFilter } 
 import { ThreadFilterBar } from "./ThreadFilterBar";
 import { GroupFilterSelect } from "../GroupFilterSelect";
 import { useGroupFilter } from "@/lib/use-group-filter";
+import { LoadFailed, Loading } from "../LoadFailed";
 import { useBotsApartFromTurns } from "@/state/apart-from-turns";
 
 
 export const InboxPanel = memo(function InboxPanel() {
   const view = useInboxView();
+  const failed = useInboxFailed();
+  const support = useInboxSupport();
+  const pending = !view && support !== "no";
   const dispatch = useStoreDispatch();
   useActiveLocale();
   const panel = useInboxPanel();
@@ -217,8 +221,10 @@ export const InboxPanel = memo(function InboxPanel() {
                   className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-tertiary [&::-webkit-search-cancel-button]:hidden" />
               </label>}
               <div data-inbox-list className="px-1.5 pb-1.5">
+                {failed && <LoadFailed onRetry={() => void refreshInbox()} className="px-2.5 py-3" />}
                 {rows.length === 0
-                  ? query.trim() && listed.length
+                  ? failed ? null : pending ? <Loading data-inbox-loading="" className="px-4 py-10 text-center" />
+                  : query.trim() && listed.length
                     ? <p className="px-4 py-8 text-center text-[13px] text-ink-secondary">{t("inbox.noMatch")}</p>
                     : (
                       <div data-inbox-empty className="mx-auto flex max-w-[16rem] flex-col items-center px-4 py-10 text-center">

@@ -111,6 +111,7 @@ vi.mock("./bot-settings/SkillsSection", async (importOriginal) => ({
   useManagedSkills: () => ({ ...fixture.skills, setReviewing: () => {}, enableReviewed: () => Promise.resolve() }),
 }));
 vi.mock("./bot-panel/use-memory-doc", () => ({ useMemoryDoc: () => fixture.memory }));
+vi.mock("./bot-panel/use-bot-library", () => ({ useBotLibrary: () => ({ library: { pages: [], apps: [], files: [] }, failed: false, retry: () => {} }) }));
 vi.mock("./PlaceChip", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./PlaceChip")>()),
   usePlaceViews: () => Object.fromEntries(Object.entries(fixture.places).map(([place, [policy, reachable, short]]) =>

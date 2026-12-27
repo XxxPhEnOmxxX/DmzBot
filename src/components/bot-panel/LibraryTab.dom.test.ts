@@ -158,3 +158,24 @@ it("draws a shared picture small in front of its name, and keeps the file-type i
     URL.revokeObjectURL = revokeObjectURL;
   }
 });
+
+it("says the Library could not be loaded instead of saying it is empty, and reads it again on Try again", async () => {
+  const answer = vi.fn()
+    .mockResolvedValueOnce(new Response("{}", { status: 500, headers: { "content-type": "application/json" } }))
+    .mockResolvedValue(new Response(JSON.stringify({ pages: [], apps: [], files: [] }), { status: 200, headers: { "content-type": "application/json" } }));
+  vi.stubGlobal("fetch", answer);
+  await render(makeBot({ messages: [] }));
+  expect(host.querySelector('[data-panel-empty="library"]')).toBeNull();
+  expect(host.querySelector("[role='alert']")?.textContent).toContain("Couldn't load this.");
+  await act(async () => [...host.querySelectorAll("button")].find((one) => one.textContent === "Try again")!.click());
+  await settle();
+  expect(host.querySelector('[data-panel-empty="library"]')).not.toBeNull();
+  expect(host.querySelector("[role='alert']")).toBeNull();
+});
+
+it("shows that it is loading, not an empty Library, until the server answers", async () => {
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+  await render(makeBot({ messages: [] }));
+  expect(host.querySelector('[data-panel-empty="library"]')).toBeNull();
+  expect(host.querySelector("[data-library-loading]")).not.toBeNull();
+});
