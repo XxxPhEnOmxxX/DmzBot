@@ -1,5 +1,5 @@
 import { type CSSProperties, useId, type ReactNode } from "react";
-import { Minus } from "lucide-react";
+import { MoreHorizontal, Minus } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { enlargement, writtenSize, type Detail } from "@/lib/studio/detail";
@@ -19,6 +19,8 @@ export interface PlacedNode {
   selected?: boolean;
   /** Set on the node looked at while what it has is not drawn: the tree that tells it. */
   peek?: StudioTree;
+  /** Left out on what this person can do nothing with. */
+  onMenu?: (node: TreeNode, button: HTMLElement) => void;
   /** The one the Tab key stops at. */
   stop: boolean;
   /** Among its siblings in the tree, drawn or not. */
@@ -27,7 +29,7 @@ export interface PlacedNode {
 }
 
 /** Where a node goes, and how large: what is inside is written at its own size and enlarged to the level's. */
-export function StudioNodeFrame({ node, box, detail, open, onToggle, stop, position, count, name, toggles = node.children.length > 0, raised = false, dim = false, selected, peek, children }: PlacedNode & {
+export function StudioNodeFrame({ node, box, detail, open, onToggle, stop, position, count, name, toggles = node.children.length > 0, raised = false, dim = false, selected, peek, onMenu, children }: PlacedNode & {
   /** The node's name in words, for the button that opens its branch. */
   name: string;
   toggles?: boolean;
@@ -45,6 +47,10 @@ export function StudioNodeFrame({ node, box, detail, open, onToggle, stop, posit
     <div className={cn("rounded-xl motion-safe:transition-opacity group-focus-visible/node:outline-2 group-focus-visible/node:outline-offset-2 group-focus-visible/node:outline-focus", dim && "opacity-40", selected && "outline-2 outline-offset-2 outline-focus")} style={{ position: "absolute", left: 0, top: 0, width, height, transform: `scale(${enlargement(detail)})`, transformOrigin: "0 0" }}>
       <div id={face} className="contents">{children}</div>
       {peek && <StudioPeek id={described} tree={peek} node={node} />}
+      {onMenu && <button type="button" tabIndex={-1} data-studio-more aria-haspopup="menu" aria-label={t("studio.actionsOf", { name })} title={t("studio.actionsOf", { name })} onClick={(event) => onMenu(node, event.currentTarget)}
+        className={cn("absolute -top-3 end-3 flex size-6 items-center justify-center rounded-full border border-hairline bg-control text-ink-secondary hover:bg-raised-hover hover:text-ink touch:before:absolute touch:before:-inset-2", !selected && "opacity-0 group-hover/node:opacity-100 group-focus-within/node:opacity-100 touch:opacity-100")}>
+        <MoreHorizontal size={14} aria-hidden />
+      </button>}
       {toggles && <button type="button" tabIndex={-1} aria-expanded={open} aria-label={open ? t("studio.close", { name }) : t("studio.open", { name, count: node.children.length })}
         onClick={() => onToggle(node)} style={outward}
         className="absolute top-1/2 flex h-6 min-w-6 -translate-y-1/2 items-center justify-center rounded-full border border-hairline bg-control px-1 text-[12px] leading-none tabular-nums text-ink-secondary hover:bg-raised-hover hover:text-ink touch:before:absolute touch:before:-inset-2">

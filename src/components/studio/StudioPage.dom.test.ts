@@ -342,3 +342,12 @@ describe("the camera", () => {
     expect(Object.keys({ ...localStorage }).filter((key) => key.startsWith("dmz-studio"))).toEqual([]);
   });
 });
+
+describe("putting things elsewhere", () => {
+  it("is offered on the map for what the reading lets this person arrange", async () => {
+    const can = [{ op: "arrange", allowed: true }];
+    await open({ view: { ...view, nodes: view.nodes.map((one) => (["company", "unit:pay", "bot:rel"].includes(one.id) ? { ...one, can } : one)) } });
+    expect(item("bot:rel")!.querySelector("[data-studio-more]")).not.toBeNull();
+    expect(item("bot:led")!.querySelector("[data-studio-more]")).toBeNull();
+  });
+});
