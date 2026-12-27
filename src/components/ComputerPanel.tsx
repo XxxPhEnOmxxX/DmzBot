@@ -1129,7 +1129,7 @@ export function ComputerPanel({
                 <button
                   onClick={() => void replaceVpsComputer()}
                   disabled={pending === "vps-replace"}
-                  className="mt-1 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-white hover:brightness-110 disabled:opacity-50"
+                  className="ui-button ui-button-primary ui-button-sm mt-1"
                 >
                   {pending === "vps-replace" && <Loader2 size={13} className="mr-1.5 inline animate-spin" />}
                   {t("computer.replaceVps")}
@@ -1177,7 +1177,7 @@ export function ComputerPanel({
             <button
               onClick={() => void handBack()}
               disabled={controlPending || takeover.handingBack}
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-accent py-2 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-50"
+              className="ui-button ui-button-primary mt-2 flex w-full items-center justify-center gap-2"
             >
               <Hand size={14} />
               {t("computer.handBack")}

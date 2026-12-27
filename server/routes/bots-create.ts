@@ -23,9 +23,8 @@ import type { RoutineManager } from "../routines.ts";
 import { installOrgSkill, installSkill, parseSkillMd, setSkillEnabled } from "../skills.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { writeMemoryFile, writeMemoryTopic } from "../workspace.ts";
-import { refusalBody, userError } from "../user-errors.ts";
+import { refusalBody, refusalText, userError } from "../user-errors.ts";
 import type { ServerErrorBody } from "../../shared/server-text.ts";
-import { botLimitRefusal } from "../bot-limit.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export type ModelSelectionCheck = { ok: true; selection: ModelSelection } | ({ ok: false; status: number } & ServerErrorBody);
@@ -153,7 +152,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           .map((key) => [key, body[key]]),
       );
       const profile = parseBotProfilePatch(profileInput, true);
-      if (!profile.ok) return json(res, 400, { error: profile.error });
+      if (!profile.ok) return json(res, 400, refusalText(profile.error));
       const creator = auth.kind === "session" ? personKey(auth.session) : undefined;
       if (body.reportsTo !== undefined && body.reportsTo !== null) return json(res, 400, userError("serverError.owner.teamOnly"));
       let selection: ModelSelection;
@@ -166,7 +165,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       }
       // The capacity check sits beside the synchronous write, after every await.
       if (store.bots.length >= MAX_WORKSPACE_BOTS) {
-        return json(res, 409, { error: botLimitRefusal(MAX_WORKSPACE_BOTS) });
+        return json(res, 409, userError("serverError.bot.limit", { max: MAX_WORKSPACE_BOTS }));
       }
       // Apply the audience before creation can announce the bot to members.
       const created = body.visibility === undefined ? null : parseVisibility(body.visibility, serverEntries(null, deps.serverPeople));

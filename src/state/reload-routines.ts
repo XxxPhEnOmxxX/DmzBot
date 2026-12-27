@@ -16,3 +16,15 @@ export function useReloadRoutines(): () => void {
       .catch(() => {});
   };
 }
+
+export function useReloadWebhooks(): () => void {
+  const dispatch = useStoreDispatch();
+  return () => {
+    api("/api/webhooks")
+      .then((answer) => {
+        const { webhooks, attempts, ingress } = snapshotArrays(answer, "webhooks");
+        dispatch({ type: "webhooksHydrated", webhooks, attempts: attempts ?? [], ingress });
+      })
+      .catch(() => {});
+  };
+}

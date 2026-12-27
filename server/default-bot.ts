@@ -7,6 +7,7 @@ import { DEFAULT_BOT_COLOR, DEFAULT_BOT_NAME, defaultBotPerson } from "../shared
 import { takeImportName } from "../shared/import-name.ts";
 import { coordinatesGroup } from "./unit-access.ts";
 import type { BotRecord, Message, Store } from "./store.ts";
+import { userError } from "./user-errors.ts";
 
 export type DefaultBotStore = Pick<Store, "bots" | "bot" | "createBot" | "patchBot" | "appendMessage" | "messagesFor" | "createTask">;
 
@@ -20,7 +21,7 @@ const STARTER_COLOR = "silver";
 export const HELPER_ASKS = ["What are my bots up to?", "Set up a bot for my inbox", "Make me a morning routine", "How do I connect my email?"];
 
 export function defaultBotRefusal(name: string): string {
-  return `${name} can't be deleted or archived. To take it off the sidebar, choose Hide in its menu, or turn off "Show ${name} in the sidebar" in Settings → General.`;
+  return userError("serverError.bot.defaultStays", { name }).error;
 }
 
 /** Why a PATCH may not change this bot so, or null. `defaultBot: null` demotes the bot to a regular one and is always

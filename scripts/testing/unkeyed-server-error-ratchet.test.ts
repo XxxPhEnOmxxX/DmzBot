@@ -26,9 +26,9 @@ const UNKEYED: Record<string, number> = {
   "server/routes/bot-holds.ts": 8,
   "server/routes/bot-library.ts": 1,
   "server/routes/bot-memory.ts": 24,
-  "server/routes/bot-messages.ts": 48,
+  "server/routes/bot-messages.ts": 38,
   "server/routes/bot-order.ts": 3,
-  "server/routes/bot-patch.ts": 67,
+  "server/routes/bot-patch.ts": 61,
   "server/routes/bot-settings.ts": 19,
   "server/routes/bot-skills.ts": 27,
   "server/routes/bot-soul-history.ts": 17,
@@ -45,7 +45,7 @@ const UNKEYED: Record<string, number> = {
   "server/routes/capabilities.ts": 1,
   "server/routes/capability-profiles.ts": 2,
   "server/routes/channel-event.ts": 6,
-  "server/routes/channels.ts": 71,
+  "server/routes/channels.ts": 51,
   "server/routes/chat-apps.ts": 15,
   "server/routes/check-backs.ts": 7,
   "server/routes/cloud-computer-recovery.ts": 6,
@@ -107,7 +107,7 @@ const UNKEYED: Record<string, number> = {
   "server/routes/status.ts": 16,
   "server/routes/stop-line.ts": 2,
   "server/routes/suggested-reply.ts": 4,
-  "server/routes/tasks.ts": 57,
+  "server/routes/tasks.ts": 52,
   "server/routes/team-connections.ts": 22,
   "server/routes/team-context.ts": 11,
   "server/routes/team-files.ts": 11,
@@ -130,7 +130,7 @@ const UNKEYED: Record<string, number> = {
   "server/routes/what-changed.ts": 2,
   "server/routes/workspace-banner.ts": 2,
   "server/routes/x-connector.ts": 1,
-  "server/index.ts": 59,
+  "server/index.ts": 52,
 };
 
 const unkeyed = (text: string, routes: boolean) => text.split("\n")
