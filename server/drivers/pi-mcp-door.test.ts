@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { customMcpServers, type AppConfig } from "../config.ts";
 import { buildMcpServers } from "./pi-mcp-servers.ts";
 
 describe("Pi's mounts of the person's own servers behind the door (2026-12-13-13, F4c2)", () => {
@@ -16,5 +17,15 @@ describe("Pi's mounts of the person's own servers behind the door (2026-12-13-13
 
   it("mounts them as before without a door", () => {
     expect(JSON.stringify(mounted())).not.toContain("DOOR");
+  });
+});
+
+describe("Pi's mount of a person's own apps (2026-12-27-30)", () => {
+  it("is not taken over by a configured server of the same name", () => {
+    const custom = customMcpServers({ mcpServers: { own_apps: { command: "custom-apps" } } } as unknown as AppConfig);
+    const bridge = { command: "apps-bridge", args: [], env: {} };
+    const servers = buildMcpServers({ threadId: "t", text: "hi", integrations: { composioOwn: bridge, custom } });
+    expect(JSON.stringify(servers!.own_apps)).toContain("apps-bridge");
+    expect(JSON.stringify(servers)).not.toContain("custom-apps");
   });
 });

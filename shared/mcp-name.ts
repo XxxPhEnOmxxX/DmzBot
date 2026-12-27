@@ -4,6 +4,7 @@ export const RESERVED_MCP_NAMES: ReadonlySet<string> = new Set([
   "computer",
   "agents",
   "composio",
+  "own_apps",
   "data",
   "browser",
   "email",

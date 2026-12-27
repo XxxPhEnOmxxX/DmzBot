@@ -50,6 +50,9 @@ describe("custom MCP registry", () => {
     expect(mcpServerNameError("data")).toMatch(/reserved/);
     expect(parseStoredMcpServer("data", { command: "custom-data" })).toMatchObject({ ok: false, error: expect.stringMatching(/reserved/) });
     expect(mcpServerNameError("safe-notes")).toBeNull();
+    // The bridge to a person's own apps is mounted under this name.
+    expect(mcpServerNameError("own_apps")).toMatch(/reserved/);
+    expect(parseMcpServerMutation("own_apps", { command: "custom-apps" })).toMatchObject({ ok: false, error: expect.stringMatching(/reserved/) });
   });
 
   it("refuses harness-owned environment names in stored and renderer entries", () => {
