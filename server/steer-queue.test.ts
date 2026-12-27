@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { QUEUE_MAX_ITEMS } from "./admission.ts";
 import { chatFollowups, saveChatFollowup } from "./message-db.ts";
 import { killCliTree } from "./procs.ts";
 import {
@@ -1189,4 +1190,20 @@ describe("steer-queue e2e (fake ACP fleet)", () => {
     },
     60_000,
   );
+});
+
+describe("steer-queue ceiling", () => {
+  it("refuses the send past the ceiling, keeps what waits, and still takes back a line already in the transcript", () => {
+    const botId = "bot-ceiling", threadId = "thread-ceiling";
+    const ids = Array.from({ length: QUEUE_MAX_ITEMS }, (_, i) => queueSteeredMessage(botId, threadId, `line ${i}`).id);
+    try {
+      expect(() => queueSteeredMessage(botId, threadId, "one too many")).toThrow(expect.objectContaining({ status: 429, message: expect.stringContaining(`limit is ${QUEUE_MAX_ITEMS}`) }));
+      expect(_queuedCount(threadId)).toBe(QUEUE_MAX_ITEMS);
+      expect(chatFollowups("bot").filter((row) => row.threadId === threadId)).toHaveLength(QUEUE_MAX_ITEMS);
+      ids.push(queueSteeredMessage(botId, threadId, "already shown", { rowId: "row-shown" }).id);
+      expect(_queuedCount(threadId)).toBe(QUEUE_MAX_ITEMS + 1);
+    } finally {
+      for (const id of ids) cancelSteeredMessage(botId, id);
+    }
+  });
 });

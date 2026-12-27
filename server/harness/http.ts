@@ -35,6 +35,12 @@ export function json(res: ServerResponse, status: number, body: unknown) {
   res.end(data);
 }
 
+/** A parsed body for a route that reads fields of it: `null`, an array or a scalar is the caller's mistake. */
+export function objectBody(body: unknown): any {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw Object.assign(new Error("body must be a JSON object"), { status: 400 });
+  return body;
+}
+
 export function readBody(req: IncomingMessage, limit = 1_000_000): Promise<any> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
