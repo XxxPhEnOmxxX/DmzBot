@@ -1,5 +1,7 @@
 // MEMORY.md entry grammar: `- YYYY-MM-DD · from <source> · text[ · until YYYY-MM-DD]`, struck through when superseded.
 
+import { foldAccents } from "./fold-accents.ts";
+
 export const UNTIL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DATED = /^(- (\d{4}-\d{2}-\d{2}) · (?:from [^·\n]* · )?)(.*)$/;
 const UNTIL_MARK = / · until (\d{4}-\d{2}-\d{2})(?= · |$)/;
@@ -7,9 +9,11 @@ const TRAILING_MARKS = /(?: · (?:updated|confirmed|until|expired|superseded|mov
 const BULLET = /^\s*(?:[-*•]|\d+[.)])\s+/;
 /** A safety or health fact always loads: neither organize nor the size rule moves one out of MEMORY.md. */
 const ALWAYS_CORE = /\b(?:allerg\w*|anaphyla\w*|intoleran\w*|vegetarian|vegan|halal|kosher|gluten|lactose|diet\w*|diabet\w*|asthma\w*|epilep\w*|pregnan\w*|medicat\w*|medicine|medical|disabilit\w*|wheelchair|blind|deaf|health)\b/i;
+/** The same facts in Portuguese, matched with the accents folded away. */
+const ALWAYS_CORE_PT = /\b(?:alerg\w*|gluten|anafila\w*|vegetarian\w*|vegan\w*|celiac\w*|diabetic\w*|asma\w*|gravid\w*|gestante|medicac\w*|medicament\w*|remedios?|medic[oa]s?|medicina|deficien\w*|cadeirante|cadeiras? de rodas|ceg[oa]|surd[oa]|saude)\b/i;
 
 export function alwaysCore(body: string): boolean {
-  return ALWAYS_CORE.test(body);
+  return ALWAYS_CORE.test(body) || ALWAYS_CORE_PT.test(foldAccents(body));
 }
 
 export interface MemoryEntryLine {

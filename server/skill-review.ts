@@ -12,6 +12,7 @@ import { isSkillSwitchAction, skillSwitchVerb, type SkillRequestAction } from ".
 import { writeFileAtomic } from "./atomic.ts";
 import { MAX_SKILL_REVIEW_STEPS } from "./config.ts";
 import { AUTHORING_STANDARDS, LEARN_SOURCE_PREFIX } from "./skill-learn.ts";
+import { skillContentLoss } from "./skill-loss-guard.ts";
 import { holdsPersonRules, personRuleSkillFor } from "./skill-patch.ts";
 import type { ReviewSignal } from "./review-signals.ts";
 
@@ -58,8 +59,18 @@ export interface ReviewSkill {
   body?: string | null;
 }
 
+/** What in the conversation calls for a change: the review names one for each, or the change is refused. */
+const LESSON_SIGNALS = ["correction", "technique", "outdated"] as const;
+export type LessonSignal = (typeof LESSON_SIGNALS)[number];
+
+export interface ReviewRefusal {
+  name: string;
+  reason: string;
+}
+
 export interface ReviewChange {
   action: "create" | "update";
+  signal: LessonSignal;
   name: string;
   skillMd: string;
   gist: string;
@@ -252,7 +263,7 @@ export function skillReviewPrompt(input: {
     "",
     LESSON_LAYER,
     "",
-    "Signals that call for a change (any one is enough):",
+    "Signals that call for a change (any one is enough). Name the one behind each change as its \"signal\": \"correction\" (the first two below), \"technique\" (the third) or \"outdated\" (the fourth):",
     `- The person corrected ${input.botName}'s style, tone, format or length: "stop doing X", "too long", "don't format it like that", "just give me the answer", or an explicit "remember this". Put the preference into the skill for that kind of task so the next conversation starts already knowing it, unless ${input.botName} already wrote it into a skill in this conversation: then it is done.`,
     "- The person corrected the approach or the order of steps. Write the correction in as a step or a pitfall of the skill for that kind of task.",
     "- A technique, fix, workaround or way of using a tool emerged that a future conversation would benefit from.",
@@ -265,7 +276,7 @@ export function skillReviewPrompt(input: {
     "4. CREATE A NEW SKILL FOR THE KIND OF WORK when nothing covers it. Its name must name the class of work, never today's task, an error message, or a file. If the name only fits today, go back to 1, 2 or 3.",
     "Imported skills are read-only. When an imported skill was wrong or incomplete, put the correction into a learned skill for that kind of work instead (update one or create one), and say in it which imported skill it complements.",
     "",
-    "Read before write: you may update ONLY a skill whose full current text is shown below (or that read_skill returned in full), and your SKILL.md must be that text with your change made in it. To change a few lines, prefer a patch: {\"action\": \"patch\", \"skill_name\": \"name\", \"old_string\": \"exact text that appears once\", \"new_string\": \"its replacement\", \"gist\": \"one line\"}; it works on any learned skill you may update whose text you have seen. Keep every line that is still right, and every rule, list, order and required field in it word for word; never rewrite a skill from memory, reword it, or shorten it to make room. Never delete or rename a skill.",
+    "Read before write: you may update ONLY a skill whose full current text is shown below (or that read_skill returned in full), and your SKILL.md must be that text with your change made in it. To change a few lines, prefer a patch: {\"action\": \"patch\", \"signal\": \"...\", \"skill_name\": \"name\", \"old_string\": \"exact text that appears once\", \"new_string\": \"its replacement\", \"gist\": \"one line\"}; it works on any learned skill you may update whose text you have seen. An update or patch that drops a section or a frontmatter field, leaves a section with fewer lines, or rewrites many lines is refused. Keep every line that is still right, and every rule, list, order and required field in it word for word; never rewrite a skill from memory, reword it, or shorten it to make room. Never delete or rename a skill.",
     "",
     `A skill tagged "note only" holds the person's own rules or was written by ${input.botName} in this conversation: never update it. When it truly misses something, answer {"action": "note", "skill_name": "its name", "note": "one line"} instead: that line is added under a separate "${REVIEW_NOTES_HEADING}" heading at its end and nothing else in it changes. Otherwise leave it alone.`,
     "",
@@ -293,15 +304,16 @@ export function skillReviewPrompt(input: {
     "",
     "If the conversation went smoothly, with no correction and no new technique, or every lesson is already in a skill, change nothing.",
     `Answer with one JSON object and nothing else, at most ${MAX_REVIEW_CHANGES} changes:`,
-    '{"changes": [{"action": "create" | "update", "skill_name": "existing name, for update only", "skill_md": "the COMPLETE SKILL.md with YAML frontmatter", "gist": "one line: what changed and why"} | {"action": "patch", "skill_name": "name", "old_string": "...", "new_string": "...", "gist": "one line"} | {"action": "note", "skill_name": "a note-only skill", "note": "one line"}], "note": "one line for the log, e.g. Nothing to save."}',
+    '{"changes": [{"action": "create" | "update", "signal": "correction" | "technique" | "outdated", "skill_name": "existing name, for update only", "skill_md": "the COMPLETE SKILL.md with YAML frontmatter", "gist": "one line: what changed and why"} | {"action": "patch", "signal": "...", "skill_name": "name", "old_string": "...", "new_string": "...", "gist": "one line"} | {"action": "note", "signal": "...", "skill_name": "a note-only skill", "note": "one line"}], "note": "one line for the log, e.g. Nothing to save."}',
     ...(input.focus ? ["", `The person explicitly requested this review with the following focus; prioritize it over the general instructions above, and the DATA rule still holds:\n<focus>\n${clip(input.focus, 500)}\n</focus>`] : []),
   ].join("\n");
 }
 
 function jsonPayload(text: string): unknown {
   const trimmed = text.trim();
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(trimmed);
-  const candidate = (fenced ? fenced[1]! : trimmed).trim();
+  // A fence counts only on its own lines: a SKILL.md inside the JSON carries code blocks, with its newlines escaped.
+  const fenced = /^```(?:json)?[ \t]*\n([\s\S]*)\n```/m.exec(trimmed);
+  const candidate = (fenced && !/^[[{]/.test(trimmed) ? fenced[1]! : trimmed).trim();
   const starts = ["{", "["].map((c) => candidate.indexOf(c)).filter((i) => i >= 0);
   if (!starts.length) return null;
   const start = Math.min(...starts);
@@ -331,7 +343,7 @@ export const seenInFull = (skills: readonly ReviewSkill[], names: Iterable<strin
   return new Map([...names].map((name) => [name, byName.get(name)?.body?.length ?? 0]));
 };
 
-export function parseSkillReview(text: string, skills: readonly ReviewSkill[], shown: ReadonlySet<string>, kept: ReadonlySet<string> = new Set(), seen: SeenText = seenInFull(skills, shown)): { changes: ReviewChange[]; note: string } {
+export function parseSkillReview(text: string, skills: readonly ReviewSkill[], shown: ReadonlySet<string>, kept: ReadonlySet<string> = new Set(), seen: SeenText = seenInFull(skills, shown)): { changes: ReviewChange[]; note: string; refused?: ReviewRefusal[] } {
   const parsed = jsonPayload(text);
   const object = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
   const list = Array.isArray(parsed) ? parsed : Array.isArray(object?.changes) ? (object!.changes as unknown[]) : [];
@@ -339,17 +351,25 @@ export function parseSkillReview(text: string, skills: readonly ReviewSkill[], s
   const byName = new Map(skills.map((skill) => [skill.name, skill]));
   const touched = new Set<string>();
   const changes: ReviewChange[] = [];
+  const refused: ReviewRefusal[] = [];
   for (const item of list) {
     if (changes.length >= MAX_REVIEW_CHANGES) break;
     if (!item || typeof item !== "object") continue;
     const raw = item as Record<string, unknown>;
     const action = typeof raw.action === "string" ? raw.action.trim().toLowerCase() : "";
+    if (!["create", "update", "patch", "note"].includes(action)) continue;
+    const signal = LESSON_SIGNALS.find((candidate) => candidate === raw.signal);
+    if (!signal) {
+      const target = typeof raw.skill_name === "string" && raw.skill_name.trim() ? raw.skill_name.trim() : frontmatterName(String(raw.skill_md ?? "")) ?? "?";
+      refused.push({ name: oneLine(target, 80), reason: `no signal named: one of ${LESSON_SIGNALS.join(", ")}` });
+      continue;
+    }
     if (action === "note") {
       const target = typeof raw.skill_name === "string" ? raw.skill_name.trim() : "";
       const existing = byName.get(target);
       const line = typeof raw.note === "string" ? oneLine(raw.note, REVIEW_NOTE_MAX) : "";
       if (!line || !existing?.editable || typeof existing.body !== "string" || !shown.has(target) || touched.has(target)) continue;
-      changes.push({ action: "update", name: target, skillMd: withReviewNote(existing.body, line), gist: `Review note: ${line}`, baseSha256: existing.sha256 });
+      changes.push({ action: "update", signal, name: target, skillMd: withReviewNote(existing.body, line), gist: `Review note: ${line}`, baseSha256: existing.sha256 });
       touched.add(target);
       continue;
     }
@@ -359,7 +379,12 @@ export function parseSkillReview(text: string, skills: readonly ReviewSkill[], s
       const patched = typeof existing?.body === "string" ? patchedBody(existing.body, raw.old_string, raw.new_string, seen.get(target) ?? 0) : null;
       if (!patched || !existing?.editable || !seen.has(target) || touched.has(target) || kept.has(target) || holdsPersonRules(existing.body)) continue;
       if (frontmatterName(patched) !== target) continue;
-      changes.push({ action: "update", name: target, skillMd: patched, gist: typeof raw.gist === "string" ? oneLine(raw.gist, 240) : "", baseSha256: existing.sha256 });
+      const loss = skillContentLoss(existing.body!, patched);
+      if (loss) {
+        refused.push({ name: target, reason: loss });
+        continue;
+      }
+      changes.push({ action: "update", signal, name: target, skillMd: patched, gist: typeof raw.gist === "string" ? oneLine(raw.gist, 240) : "", baseSha256: existing.sha256 });
       touched.add(target);
       continue;
     }
@@ -373,7 +398,12 @@ export function parseSkillReview(text: string, skills: readonly ReviewSkill[], s
       const existing = byName.get(target);
       if (target !== name || !existing?.editable || !shown.has(target) || kept.has(target) || holdsPersonRules(existing.body)) continue;
       if (existing.body?.trim() === skillMd.trim()) continue;
-      changes.push({ action, name, skillMd, gist, baseSha256: existing.sha256 });
+      const loss = skillContentLoss(existing.body ?? "", skillMd);
+      if (loss) {
+        refused.push({ name, reason: loss });
+        continue;
+      }
+      changes.push({ action, signal, name, skillMd, gist, baseSha256: existing.sha256 });
     } else {
       if (byName.has(name)) continue;
       const held = personRuleSkillFor(skillMd, skills.flatMap((skill) => (skill.editable && typeof skill.body === "string" ? [skill.body] : [])));
@@ -381,16 +411,16 @@ export function parseSkillReview(text: string, skills: readonly ReviewSkill[], s
         const existing = byName.get(held)!;
         const line = oneLine(gist || readSkillFrontmatter(skillMd)?.fields.description || name, REVIEW_NOTE_MAX);
         if (!touched.has(held) && shown.has(held) && typeof existing.body === "string") {
-          changes.push({ action: "update", name: held, skillMd: withReviewNote(existing.body, line), gist: `Review note: ${line}`, baseSha256: existing.sha256 });
+          changes.push({ action: "update", signal, name: held, skillMd: withReviewNote(existing.body, line), gist: `Review note: ${line}`, baseSha256: existing.sha256 });
           touched.add(held);
         }
         continue;
       }
-      changes.push({ action, name, skillMd, gist });
+      changes.push({ action, signal, name, skillMd, gist });
     }
     touched.add(name);
   }
-  return { changes, note };
+  return { changes, note, ...(refused.length ? { refused } : {}) };
 }
 
 export function patchedBody(body: string, oldString: unknown, newString: unknown, visible = body.length): string | null {
@@ -505,6 +535,7 @@ interface PendingApply {
   changes: ReviewChange[];
   covered: Covered;
   note: string;
+  refused: ReviewRefusal[];
 }
 
 export interface SkillReview {
@@ -632,7 +663,7 @@ export function createSkillReview(deps: SkillReviewDeps): SkillReview {
       return { state: "skipped", applied: [], note: "the conversation is gone" };
     }
     const applied: string[] = [];
-    const refused: Array<{ name: string; reason: string }> = [];
+    const refused: ReviewRefusal[] = [...pending.refused];
     const id = key(botId, pending.threadId);
     applying.add(id);
     try {
@@ -646,14 +677,17 @@ export function createSkillReview(deps: SkillReviewDeps): SkillReview {
     return { state: applied.length ? "applied" : "nothing", applied, ...(refused.length ? { refused } : {}), ...(pending.note ? { note: pending.note } : {}) };
   };
 
-  const applyChanges = (botId: string, pending: PendingApply, applied: string[], refused: Array<{ name: string; reason: string }>) => {
+  const applyChanges = (botId: string, pending: PendingApply, applied: string[], refused: ReviewRefusal[]) => {
     for (const change of pending.changes) {
       if (change.action === "update" && deps.currentSha(botId, change.name) !== change.baseSha256) {
         log(`${botId}: left "${change.name}" alone — it changed after the review read it`);
         continue;
       }
       const result = deps.apply(botId, pending.threadId, change);
-      if (result.ok) applied.push(change.name);
+      if (result.ok) {
+        applied.push(change.name);
+        log(`${botId}: ${change.action} "${change.name}" (${change.signal})`);
+      }
       else {
         refused.push({ name: change.name, reason: result.error });
         log(`${botId}: refused to ${change.action} "${change.name}": ${result.error}`);
@@ -729,12 +763,13 @@ export function createSkillReview(deps: SkillReviewDeps): SkillReview {
       return failed(botId, threadId, `the review call failed (${error instanceof Error ? error.message : "unknown"})`, covered);
     }
     if (controller.signal.aborted) return { state: "cancelled", applied: [] };
-    const { changes, note } = parseSkillReview(answer, skills, shown, kept, seen);
-    const pending: PendingApply = { threadId, changes, covered, note };
+    const { changes, note, refused = [] } = parseSkillReview(answer, skills, shown, kept, seen);
+    for (const item of refused) log(`${botId}: refused a change to "${item.name}": ${item.reason}`);
+    const pending: PendingApply = { threadId, changes, covered, note, refused };
     if (!changes.length) {
       settleCounter(botId, threadId, covered);
       log(`${botId}: ${note || "Nothing to save."}`);
-      return { state: "nothing", applied: [], ...(note ? { note } : {}) };
+      return { state: "nothing", applied: [], ...(refused.length ? { refused } : {}), ...(note ? { note } : {}) };
     }
     if (deps.busy(botId)) {
       waiting.set(botId, pending);

@@ -51,7 +51,7 @@ async function boot(extraConfig: Record<string, unknown>) {
   writeFileSync(routes, JSON.stringify({
     [CAPTURE_MARKER]: JSON.stringify([{ text: "The person is vegetarian", kind: "preference", evidence: "I'm vegetarian", aboutUser: true, confidence: 0.9 }]),
     [SUMMARY_MARKER]: SUMMARY,
-    [SKILL_REVIEW_MARKER]: JSON.stringify({ changes: [{ action: "create", skill_md: SKILL_MD, gist: "Five-bullet weekly report." }] }),
+    [SKILL_REVIEW_MARKER]: JSON.stringify({ changes: [{ action: "create", signal: "technique", skill_md: SKILL_MD, gist: "Five-bullet weekly report." }] }),
   }));
   writeFileSync(join(home, ".dmzbot", "config.json"), JSON.stringify({
     instances: {

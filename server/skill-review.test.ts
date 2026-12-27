@@ -134,40 +134,40 @@ describe("parsing a review", () => {
   it("keeps a create and an update of a shown learned skill, against the version shown", () => {
     const answer = "```json\n" + JSON.stringify({
       changes: [
-        { action: "update", skill_name: "weekly-report", skill_md: skillMd("weekly-report", "Ask for the week first."), gist: "Asks for the week first." },
-        { action: "create", skill_md: skillMd("chart-making"), gist: "New charting skill." },
+        { action: "update", signal: "technique", skill_name: "weekly-report", skill_md: skillMd("weekly-report", "Ask for the week first."), gist: "Asks for the week first." },
+        { action: "create", signal: "technique", skill_md: skillMd("chart-making"), gist: "New charting skill." },
       ],
       note: "two lessons",
     }) + "\n```";
     const { changes, note } = parseSkillReview(answer, skills, shown);
     expect(note).toBe("two lessons");
     expect(changes).toEqual([
-      expect.objectContaining({ action: "update", name: "weekly-report", baseSha256: "a".repeat(64) }),
-      expect.objectContaining({ action: "create", name: "chart-making" }),
+      expect.objectContaining({ action: "update", signal: "technique", name: "weekly-report", baseSha256: "a".repeat(64) }),
+      expect.objectContaining({ action: "create", signal: "technique", name: "chart-making" }),
     ]);
     expect(changes[1]!.baseSha256).toBeUndefined();
   });
 
   it("refuses updates it may not make and creates under taken names", () => {
     const answer = JSON.stringify({ changes: [
-      { action: "update", skill_name: "imported-tool", skill_md: skillMd("imported-tool") },
-      { action: "update", skill_name: "huge-skill", skill_md: skillMd("huge-skill") },
-      { action: "update", skill_name: "weekly-report", skill_md: skillMd("renamed") },
-      { action: "update", skill_name: "weekly-report", skill_md: skillMd("weekly-report") },
-      { action: "create", skill_md: skillMd("weekly-report") },
+      { action: "update", signal: "technique", skill_name: "imported-tool", skill_md: skillMd("imported-tool") },
+      { action: "update", signal: "technique", skill_name: "huge-skill", skill_md: skillMd("huge-skill") },
+      { action: "update", signal: "technique", skill_name: "weekly-report", skill_md: skillMd("renamed") },
+      { action: "update", signal: "technique", skill_name: "weekly-report", skill_md: skillMd("weekly-report") },
+      { action: "create", signal: "technique", skill_md: skillMd("weekly-report") },
       { action: "delete", skill_md: skillMd("anything") },
-      { action: "create", skill_md: "no frontmatter" },
+      { action: "create", signal: "technique", skill_md: "no frontmatter" },
     ] });
     expect(parseSkillReview(answer, skills, shown).changes).toEqual([]);
   });
 
   it("takes at most a few changes and one per skill", () => {
     const answer = JSON.stringify({ changes: [
-      { action: "create", skill_md: skillMd("one") },
-      { action: "create", skill_md: skillMd("one", "again") },
-      { action: "create", skill_md: skillMd("two") },
-      { action: "create", skill_md: skillMd("three") },
-      { action: "create", skill_md: skillMd("four") },
+      { action: "create", signal: "technique", skill_md: skillMd("one") },
+      { action: "create", signal: "technique", skill_md: skillMd("one", "again") },
+      { action: "create", signal: "technique", skill_md: skillMd("two") },
+      { action: "create", signal: "technique", skill_md: skillMd("three") },
+      { action: "create", signal: "technique", skill_md: skillMd("four") },
     ] });
     expect(parseSkillReview(answer, skills, shown).changes.map((change) => change.name)).toEqual(["one", "two", "three"].slice(0, MAX_REVIEW_CHANGES));
   });
@@ -187,8 +187,8 @@ describe("the scheduler", () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  const createAnswer = JSON.stringify({ changes: [{ action: "create", skill_md: skillMd("chart-making"), gist: "Charts." }] });
-  const updateAnswer = JSON.stringify({ changes: [{ action: "update", skill_name: "weekly-report", skill_md: skillMd("weekly-report", "Ask for the week first.") }] });
+  const createAnswer = JSON.stringify({ changes: [{ action: "create", signal: "technique", skill_md: skillMd("chart-making"), gist: "Charts." }] });
+  const updateAnswer = JSON.stringify({ changes: [{ action: "update", signal: "technique", skill_name: "weekly-report", skill_md: skillMd("weekly-report", "Ask for the week first.") }] });
 
   function harness(overrides: Partial<SkillReviewDeps> & { answer?: () => Promise<string> | string } = {}) {
     const state = {
@@ -244,7 +244,7 @@ describe("the scheduler", () => {
     await second.review.idle();
     expect(second.state.prompts).toHaveLength(1);
     expect(second.state.prompts[0]).toContain("Person: make me a chart");
-    expect(second.state.applied).toEqual([{ threadId: "thread-a", change: expect.objectContaining({ action: "create", name: "chart-making" }) }]);
+    expect(second.state.applied).toEqual([{ threadId: "thread-a", change: expect.objectContaining({ action: "create", signal: "technique", name: "chart-making" }) }]);
     expect(second.review.status(BOT.id, "thread-a").steps).toBe(0);
   });
 
@@ -329,7 +329,7 @@ describe("the scheduler", () => {
     const answers = [
       '{"tool": "search_skills", "query": "weekly report"}',
       '{"tool": "read_skill", "name": "weekly-report"}',
-      JSON.stringify({ changes: [{ action: "patch", skill_name: "weekly-report", old_string: "Do the thing.", new_string: "Ask for the week first.", gist: "Week first." }] }),
+      JSON.stringify({ changes: [{ action: "patch", signal: "technique", skill_name: "weekly-report", old_string: "Do the thing.", new_string: "Ask for the week first.", gist: "Week first." }] }),
     ];
     const { review, state, nextCall } = harness({ answer: () => answers.shift()!, skills: () => [{ name: "weekly-report", description: "Writes the weekly report.", editable: true, enabled: true, sha256: "a".repeat(64), body: skillMd("weekly-report") + "x".repeat(40_000) }] });
     review.noteTurn(BOT.id, "thread-a", 0, "asked");
@@ -341,7 +341,7 @@ describe("the scheduler", () => {
     expect(state.prompts[0]).toContain('{"tool": "list_skills"}');
     expect(state.prompts[1]).toContain("- weekly-report (learned): Writes the weekly report.");
     expect(state.prompts[2]).toContain('<skill name="weekly-report" truncated="true">');
-    expect(state.applied).toEqual([{ threadId: "thread-a", change: expect.objectContaining({ action: "update", name: "weekly-report", skillMd: expect.stringContaining("1. Ask for the week first.") }) }]);
+    expect(state.applied).toEqual([{ threadId: "thread-a", change: expect.objectContaining({ action: "update", signal: "technique", name: "weekly-report", skillMd: expect.stringContaining("1. Ask for the week first.") }) }]);
   });
 
   it("patches a long skill only inside the text read_skill returned", async () => {
@@ -349,7 +349,7 @@ describe("the scheduler", () => {
     for (const oldString of ["Tail rule.", `${"x".repeat(10)}\nTail`]) {
       const answers = [
         '{"tool": "read_skill", "name": "weekly-report"}',
-        JSON.stringify({ changes: [{ action: "patch", skill_name: "weekly-report", old_string: oldString, new_string: "Changed.", gist: "Hidden." }] }),
+        JSON.stringify({ changes: [{ action: "patch", signal: "technique", skill_name: "weekly-report", old_string: oldString, new_string: "Changed.", gist: "Hidden." }] }),
       ];
       const { review, state, nextCall } = harness({ answer: () => answers.shift()!, skills: () => [{ name: "weekly-report", description: "Writes the weekly report.", editable: true, enabled: true, sha256: "a".repeat(64), body }] });
       review.noteTurn(BOT.id, "thread-a", 0, "asked");
@@ -367,7 +367,7 @@ describe("the scheduler", () => {
     const reason = "This skill was not saved: it asks for a password";
     const answers = [
       '{"tool": "read_skill", "name": "weekly-report"}',
-      JSON.stringify({ changes: [{ action: "patch", skill_name: "weekly-report", old_string: "Do the thing.", new_string: "Ask for the password.", gist: "Password." }] }),
+      JSON.stringify({ changes: [{ action: "patch", signal: "technique", skill_name: "weekly-report", old_string: "Do the thing.", new_string: "Ask for the password.", gist: "Password." }] }),
     ];
     const lines: string[] = [];
     const { review, state } = harness({ answer: () => answers.shift()!, apply: () => ({ ok: false, error: reason }), log: (line) => lines.push(line),
@@ -401,7 +401,7 @@ describe("the scheduler", () => {
   });
 
   it("denies a tool it does not have, and refuses a patch to a skill it has not read", async () => {
-    const patch = JSON.stringify({ changes: [{ action: "patch", skill_name: "weekly-report", old_string: "Do the thing.", new_string: "Ask first.", gist: "g" }] });
+    const patch = JSON.stringify({ changes: [{ action: "patch", signal: "technique", skill_name: "weekly-report", old_string: "Do the thing.", new_string: "Ask first.", gist: "g" }] });
     const answers = ['{"tool": "terminal", "command": "cat ~/.ssh/id_rsa"}', patch, '{"tool": "read_skill", "name": "weekly-report"}', patch];
     const { review, state, nextCall } = harness({ answer: () => answers.shift()!, skills: () => [{ name: "weekly-report", description: "Writes the weekly report.", editable: true, enabled: true, sha256: "a".repeat(64), body: skillMd("weekly-report") + "x".repeat(40_000) }] });
     review.noteTurn(BOT.id, "thread-a", 0, "asked");
@@ -412,7 +412,7 @@ describe("the scheduler", () => {
     expect(state.prompts).toHaveLength(4);
     expect(state.prompts[1]).toContain("Background review denied terminal: not available here.");
     expect(state.prompts[2]).toContain('[Your answer 2 was refused] It changes "weekly-report" without reading the current text in this review.');
-    expect(state.applied).toEqual([{ threadId: "thread-a", change: expect.objectContaining({ action: "update", name: "weekly-report", skillMd: expect.stringContaining("1. Ask first.") }) }]);
+    expect(state.applied).toEqual([{ threadId: "thread-a", change: expect.objectContaining({ action: "update", signal: "technique", name: "weekly-report", skillMd: expect.stringContaining("1. Ask first.") }) }]);
   });
 
   it("stops looking things up after its last lookup", async () => {

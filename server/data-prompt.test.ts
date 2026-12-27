@@ -13,6 +13,13 @@ const folder = () => { const made = mkdtempSync(join(tmpdir(), "dmz-data-prompt-
 afterAll(async () => { for (const made of folders) await removeTempDir(made); });
 
 describe("the Data section of the prompt", () => {
+  it("is asked for by the same words in Portuguese, with and without accents", () => {
+    for (const text of ["monta uma planilha de gastos", "Planilhas do mês", "faz um gráfico das vendas", "grafico por mes", "põe numa tabela", "quero ver os dados", "analise as vendas", "Análise do trimestre", "preciso analisar isso"]) {
+      expect(mentionsDataWork(text), text).toBe(true);
+    }
+    for (const text of ["Oi, tudo bem?", "Me lembra ao meio-dia", "o tabelião assinou", "falei com a analista"]) expect(mentionsDataWork(text), text).toBe(false);
+  });
+
   it("is asked for by words about files, sheets, SQL and charts, in any case", () => {
     for (const text of ["Load sales.CSV and chart revenue", "what's in this spreadsheet?", "run this SQL", "Plot it by month", "analyse my orders.xlsx", "Data tab"]) {
       expect(mentionsDataWork(text), text).toBe(true);
