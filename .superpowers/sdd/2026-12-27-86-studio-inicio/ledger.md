@@ -56,3 +56,13 @@
 - `src/styles.css` não mudou: as animações que já existem bastam.
 - Conferido em Chrome real, com página temporária não versionada, em Marinho e Marfim, em pt-br, nos níveis 2 e 3: marcas, balões e rostos. Em repouso, zero quadros nos seis estados parados; um gesto desenha de 4 a 19 quadros e para.
 - **Para quem liga (S3 e S8):** `<BotAvatar {...mascotOf(bot, state)} surface="map" rest gesture={turno.id === bot.id ? turno.gesture : undefined} />`; um `BotWatch` por bot da leitura; `happenings.connected(state.connected)`; `useIdleGesture` recebe só os bots prontos e à vista, do nível 3 em diante.
+
+## Ligação da S6 no nó do bot (entrega à parte, depois da S3 e da S6)
+
+- Vermelho: seis casos (marca, mascote, balão, três na tela, um só redesenho, 12 px do balão). O teste do repouso e do gesto (`StudioLife.dom.test.ts`) veio depois do código; erros plantados mostram que ele os pega. De oito erros, dois passam sem efeito visível: calcular os balões abaixo do nível 3, onde o próprio `Balloon` some, e qual dos dois lugares de um bot repetido leva o balão.
+- `BotShow` passa a ser `{ bot?, state, line? }`: `bot` é o do cliente, `state` vem de `BotWatch`, e a palavra sai de `stateWord`. Bot da leitura que o cliente não conhece fica sem `bot`, com o mascote padrão.
+- `StudioTreeView` recebe `happenings` (`get` e `subscribe`). Os três balões e a vez do gesto são só de bots na tela; os desenhados na margem não gastam lugar. A conta fica em `Life`, que só redesenha quando um bot entra ou sai da tela.
+- `Balloon` passa a escrever em 12 px: dentro do nó a ampliação do nível já vale, e os 16 px de antes virariam 21.
+- O nó com balão fica acima dos vizinhos (`raised`).
+- Conferido em Chrome real pela prévia, nos níveis 2, 3 e 4, em Marinho e Marfim, com os nove estados e o botão "balloons".
+- **Para a S8:** `bots` tem como chave o id do nó (`bot:<id>`); `happenings` é o objeto de `createHappenings()`.

@@ -10,7 +10,9 @@ import { setAdvancedMode } from "@/lib/interface-mode";
 import { createCamera, type Camera } from "@/lib/studio/camera";
 import { BASE_TEXT, enlargement, smallestScale, type Detail, type StudioLook } from "@/lib/studio/detail";
 import { studioFixture } from "@/lib/studio/fixtures";
+import type { Happening } from "@/lib/studio/happenings";
 import type { OpenedChoice } from "@/lib/studio/opened";
+import type { Bot } from "@/state/store";
 import type { TreeNode } from "@/lib/studio/tree";
 import { MAX_DRAWN } from "@/lib/studio/visible";
 import type { BotShow } from "./BotNode";
@@ -31,13 +33,16 @@ const base: StudioView = {
 const at: Record<Detail, number> = { 1: 0.4, 2: 0.6, 3: 1, 4: 1.3 };
 
 let container: HTMLDivElement, root: Root, camera: Camera, choice: OpenedChoice, retry: Mock<() => void>, chosen: Mock<(node: TreeNode) => void>;
+let happening: readonly Happening[], heard: Set<() => void>;
+const happenings = { get: () => happening, subscribe: (listener: () => void) => { heard.add(listener); return () => { heard.delete(listener); }; } };
+const happens = (...now: Happening[]) => flushSync(() => { happening = now; for (const listener of heard) listener(); });
 let props: { person?: string; view: StudioView; look: StudioLook; bots: ReadonlyMap<string, BotShow> };
 const SIZE = { width: 4000, height: 2000 };
 const elementRect = HTMLElement.prototype.getBoundingClientRect;
 
 function draw(more: Partial<typeof props> = {}) {
   props = { ...props, ...more };
-  flushSync(() => root.render(createElement(StudioTreeView, { ...props, camera, choice, onChoice: (next) => { choice = next; draw(); }, onChoose: chosen, onRetry: retry })));
+  flushSync(() => root.render(createElement(StudioTreeView, { ...props, camera, happenings, choice, onChoice: (next) => { choice = next; draw(); }, onChoose: chosen, onRetry: retry })));
 }
 const zoom = (scale: number) => flushSync(() => camera.set({ x: SIZE.width / 2, y: SIZE.height / 2, scale }));
 const all = () => [...container.querySelectorAll<HTMLElement>("[data-studio-node]")];
@@ -54,6 +59,8 @@ beforeEach(() => {
   HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) { return this.matches("[data-studio-canvas]") ? new DOMRect(0, 0, SIZE.width, SIZE.height) : elementRect.call(this); };
   camera = createCamera({ x: SIZE.width / 2, y: SIZE.height / 2, scale: 1 });
   choice = new Map();
+  happening = [];
+  heard = new Set();
   retry = vi.fn();
   chosen = vi.fn();
   props = { view: base, look: "structure", bots: new Map() };
@@ -71,7 +78,7 @@ afterEach(() => {
 
 describe("each level", () => {
   it("writes nothing under 12 px on the screen", () => {
-    draw({ view: { ...base, unavailable: ["skill"] }, bots: new Map([["bot:led", { state: "working", word: "Working", line: "Checking the statement" }]]) });
+    draw({ view: { ...base, unavailable: ["skill"] }, bots: new Map([["bot:led", { state: "working", line: "Checking the statement" }]]) });
     for (const detail of [1, 2, 3, 4] as const) {
       zoom(at[detail]);
       if (detail === 4) for (const family of ["Tools", "Routines"]) press(`Open ${family}, ${family === "Tools" ? 3 : 1} inside`);
@@ -102,7 +109,7 @@ describe("each level", () => {
 
   it("counts bots, and those waiting for the person, once each", () => {
     const twice: StudioView = { ...base, places: [...base.places, { node: "bot:led", parent: "unit:eng" }] };
-    draw({ view: twice, bots: new Map([["bot:led", { state: "needs-you", word: "Needs you" }]]) });
+    draw({ view: twice, bots: new Map([["bot:led", { state: "needs-you" }]]) });
     zoom(at[1]);
     expect(text("company")).toBe("Aurora3 bots1 needs you");
     expect(text("company/unit:pay")).toContain("2 bots");
@@ -195,6 +202,61 @@ it("shows a person their own bot from the start, and closes it when they do", ()
   expect(one(own)).not.toBeNull();
   press("Close Rui Teles");
   expect(one(own)).toBeNull();
+});
+
+describe("what a bot is doing", () => {
+  const known = (id: string, name: string): Bot => ({ id, name, threadId: `t-${id}`, messages: [], unread: false } as unknown as Bot);
+  const say = (botId: string, kind: Happening["kind"], at = 0): Happening => ({ botId, kind, at, until: null });
+  const balloons = () => [...container.querySelectorAll<HTMLElement>("[data-balloon]")].map((found) => [found.closest<HTMLElement>("[data-key]")!.dataset.key, found.dataset.balloon]);
+  const REV = "company/unit:eng/bot:rev";
+  beforeEach(() => draw({ bots: new Map([["bot:led", { bot: known("led", "Conciliador"), state: "needs-you" }], ["bot:rev", { bot: known("rev", "Revisora"), state: "paused" }]]) }));
+
+  it("has a mark of its own at every level, in words from level 3", () => {
+    zoom(at[2]);
+    expect(one(LED)!.querySelector("[data-bot-state-mark=needs-you]")!.textContent).toBe("");
+    expect(one(LED)!.querySelector("button")!.getAttribute("aria-label")).toBe("Conciliador, Needs you");
+    zoom(at[3]);
+    expect(one(LED)!.querySelector("[data-bot-state-mark=needs-you]")!.textContent).toBe("Needs you");
+    expect(one("company/unit:pay/bot:sec")!.querySelector("[data-bot-state-mark=ready]")).not.toBeNull();
+  });
+
+  it("agrees with the mascot", () => {
+    expect(one(REV)!.querySelector("[data-bot-state]")!.getAttribute("data-bot-state")).toBe("sleeping");
+    expect(container.querySelectorAll("[data-ipe-avatar]").length).toBeGreaterThan(2);
+  });
+
+  it("shows a balloon over its own bot, above the nodes around it, and from level 3 on", () => {
+    happens(say("led", "needs-you"));
+    expect(balloons()).toEqual([[LED, "needs-you"]]);
+    expect(one(LED)!.classList.contains("z-10")).toBe(true);
+    expect(one(REV)!.classList.contains("z-10")).toBe(false);
+    zoom(at[2]);
+    expect(balloons()).toEqual([]);
+    zoom(at[3]);
+    happens();
+    expect(balloons()).toEqual([]);
+  });
+
+  it("gives the three balloons to bots on the screen, not to those drawn past its edge", () => {
+    const places = Array.from({ length: 5 }, (_, index) => index), ids = places.map((index) => `b${index}`);
+    draw({
+      view: { ...base, nodes: [node("company", "Aurora"), ...ids.map((id) => node(`bot:${id}`, id))], places: ids.map((id) => ({ node: `bot:${id}`, parent: "company", side: "right" as const })), items: [] },
+      bots: new Map(ids.map((id) => [`bot:${id}`, { bot: known(id, id), state: "ready" as const }])),
+    });
+    happens(...ids.map((id, index) => say(id, index < 1 ? "failed" : "done", index)));
+    expect(balloons()).toHaveLength(3);
+    // The first bot, the most pressing, goes just past the top edge: still drawn, no longer seen.
+    const top = parseFloat(one("company/bot:b0")!.style.top), height = parseFloat(one("company/bot:b0")!.style.height);
+    flushSync(() => camera.set({ ...camera.get(), y: -(top + height + 1) }));
+    expect(one("company/bot:b0")).not.toBeNull();
+    expect(balloons().map(([key]) => key)).toEqual(["company/bot:b2", "company/bot:b3", "company/bot:b4"]);
+  });
+
+  it("draws one bot again for its balloon, not the whole tree", () => {
+    const mark = renderMark();
+    happens(say("led", "done"));
+    expect(renderedSince(mark).filter(({ component }) => component === "BotNode")).toHaveLength(1);
+  });
 });
 
 describe("what a bot has", () => {

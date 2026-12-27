@@ -1,9 +1,12 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { STUDIO_ROOT, type StudioItem, type StudioNode, type StudioView } from "../../../shared/studio";
 import { useAdvancedMode } from "@/lib/interface-mode";
+import type { Gesture } from "@/lib/ipe-motion/types";
 import type { Camera } from "@/lib/studio/camera";
 import { carried, createDetail, openedAt, sizeAt, treeAt, type Detail, type StudioLook } from "@/lib/studio/detail";
 import { around, layoutTree, type Box, type StudioLayout } from "@/lib/studio/layout";
+import { shownBalloons, type Happening, type Happenings } from "@/lib/studio/happenings";
+import { useIdleGesture, type IdleTurn } from "@/lib/studio/idle";
 import type { OpenedChoice } from "@/lib/studio/opened";
 import { buildTree, FAMILY, ITEM, WITHHELD, type StudioTree, type TreeNode } from "@/lib/studio/tree";
 import { MAX_DRAWN } from "@/lib/studio/visible";
@@ -27,17 +30,19 @@ interface Drawn {
   item?: StudioItem;
   from?: string;
   show?: BotShow;
+  balloon?: Happening;
+  gesture?: Gesture;
   bots: number;
   needing: number;
 }
 
 /** One node, drawn again only when something of its own changed. */
-const DrawnNode = memo(function DrawnNode({ onChoose, onRetry, state, item, from, show, bots, needing, ...placed }: Drawn) {
+const DrawnNode = memo(function DrawnNode({ onChoose, onRetry, state, item, from, show, balloon, gesture, bots, needing, ...placed }: Drawn) {
   const choose = () => onChoose(placed.node);
   switch (placed.node.kind) {
     case STUDIO_ROOT: return <CompanyNode {...placed} bots={bots} needing={needing} onChoose={choose} />;
     case "unit": return <UnitNode {...placed} bots={bots} needing={needing} paused={state === "paused"} onChoose={choose} />;
-    case "bot": return <BotNode {...placed} show={show} paused={state === "paused"} onChoose={choose} />;
+    case "bot": return <BotNode {...placed} show={show} balloon={balloon} gesture={gesture} paused={state === "paused"} onChoose={choose} />;
     case "person": return <PersonNode {...placed} inactive={state === "inactive"} onChoose={choose} />;
     case FAMILY: return <FamilyNode {...placed} onRetry={onRetry} />;
     case WITHHELD: return <WithheldNode {...placed} />;
@@ -100,12 +105,14 @@ const Ground = memo(function Ground({ tree, layout, keys }: { tree: StudioTree; 
 const NO_BOTS: ReadonlySet<string> = new Set();
 
 /** The organisation as a tree on the map, with the detail the zoom allows. */
-export function StudioTreeView({ view, camera, look, bots, person, choice, onChoice, onChoose, onRetry, onBackgroundClick }: {
+export function StudioTreeView({ view, camera, look, bots, happenings, person, choice, onChoice, onChoose, onRetry, onBackgroundClick }: {
   view: StudioView;
   camera: Camera;
   look: StudioLook;
   /** By node id. A bot left out shows only what the reading says of it. */
   bots: ReadonlyMap<string, BotShow>;
+  /** What just happened to the bots, for their balloons. */
+  happenings: Pick<Happenings, "get" | "subscribe">;
   /** The node id of the person who looks, whose own bots show from the start. */
   person?: string;
   /** What the person opened and closed. An empty one follows the zoom. */
@@ -155,18 +162,57 @@ export function StudioTreeView({ view, camera, look, bots, person, choice, onCho
   return <StudioCanvas camera={camera} layout={layout} onBackgroundClick={onBackgroundClick}>
     {(keys) => <>
       <Ground tree={tree} layout={layout} keys={keys} />
-      {keys.map((key) => {
-        const node = tree.nodes.get(key)!, item = node.kind === ITEM ? items.get(node.id) : undefined;
-        const held = inside.get(key) ?? NO_BOTS;
-        let needing = 0;
-        for (const id of held) if (bots.get(id)?.state === "needs-you") needing++;
-        return <DrawnNode key={key} node={node} box={layout.boxes.get(key)!} detail={detail} open={opened.has(key)} state={nodes.get(node.id)?.state}
-          item={item} from={item?.origin.from === undefined ? undefined : nodes.get(item.origin.from)?.name} show={bots.get(node.id)} bots={held.size} needing={needing}
-          onToggle={toggle} onChoose={choose} onRetry={retry} />;
-      })}
+      <Life camera={camera} layout={layout} tree={tree} keys={keys} detail={detail} bots={bots} happenings={happenings}>
+        {(balloons, turn) => keys.map((key) => {
+          const node = tree.nodes.get(key)!, item = node.kind === ITEM ? items.get(node.id) : undefined;
+          const held = inside.get(key) ?? NO_BOTS;
+          let needing = 0;
+          for (const id of held) if (bots.get(id)?.state === "needs-you") needing++;
+          return <DrawnNode key={key} node={node} box={layout.boxes.get(key)!} detail={detail} open={opened.has(key)} state={nodes.get(node.id)?.state}
+            item={item} from={item?.origin.from === undefined ? undefined : nodes.get(item.origin.from)?.name} show={bots.get(node.id)} bots={held.size} needing={needing}
+            balloon={balloons.get(key)} gesture={turn?.id === key ? turn.gesture : undefined} onToggle={toggle} onChoose={choose} onRetry={retry} />;
+        })}
+      </Life>
       <Ceiling reached={keys.length >= MAX_DRAWN} detail={detail} onReached={store.crowded} />
     </>}
   </StudioCanvas>;
+}
+
+const NO_BALLOONS: ReadonlyMap<string, Happening> = new Map();
+
+/** What moves on the map by itself: the balloons, and now and then a gesture of a bot with nothing to do. Both only from
+ * level 3, and only for the bots on the screen, not for those drawn past its edge. */
+function Life({ camera, layout, tree, keys, detail, bots, happenings, children }: {
+  camera: Camera;
+  layout: StudioLayout;
+  tree: StudioTree;
+  keys: readonly string[];
+  detail: Detail;
+  bots: ReadonlyMap<string, BotShow>;
+  happenings: Pick<Happenings, "get" | "subscribe">;
+  children: (balloons: ReadonlyMap<string, Happening>, turn: IdleTurn | null) => ReactNode;
+}) {
+  // One text for the whole set, so that a move that brings no bot in or out draws nothing.
+  const onScreen = useSyncExternalStore(camera.subscribe, () => {
+    const size = camera.size();
+    if (detail < 3 || !size) return "";
+    const { x, y, scale } = camera.get(), screen = { x: -x / scale, y: -y / scale, width: size.width / scale, height: size.height / scale };
+    return keys.flatMap((key, at) => (tree.nodes.get(key)!.kind === "bot" && touches(layout.boxes.get(key)!, screen) ? [at] : [])).join();
+  });
+  const seen = useMemo(() => (onScreen ? onScreen.split(",").map((at) => keys[Number(at)]!) : []), [onScreen, keys]);
+  const all = useSyncExternalStore(happenings.subscribe, happenings.get);
+  const balloons = useMemo(() => {
+    if (!all.length || !seen.length) return NO_BALLOONS;
+    // A bot drawn in two places has its balloon in one.
+    const places = new Map<string, string>();
+    for (const key of seen) {
+      const id = bots.get(tree.nodes.get(key)!.id)?.bot?.id;
+      if (id !== undefined && !places.has(id)) places.set(id, key);
+    }
+    return new Map(shownBalloons(all, new Set(places.keys())).map((one) => [places.get(one.botId)!, one]));
+  }, [all, seen, bots, tree]);
+  const turn = useIdleGesture(useMemo(() => seen.filter((key) => bots.get(tree.nodes.get(key)!.id)?.state === "ready"), [seen, bots, tree]));
+  return children(balloons, turn);
 }
 
 /** With as many nodes as may be drawn at once, each shows less. */
