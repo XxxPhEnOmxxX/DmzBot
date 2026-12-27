@@ -63,6 +63,7 @@ export interface AutomationAuthorityDeps {
 
 export function createAutomationAuthority({ people, level, homeOf, report, watch }: AutomationAuthorityDeps) {
   const sources: AutomationSource[] = [];
+  const others: Array<() => AutomationEvent["items"]> = [];
   const removed: Array<(id: string) => void> = [];
   const tellRemoved = (id: string) => { for (const listener of removed) listener(id); };
   const holds = (person: string, kind: AutomationKind) => {
@@ -119,6 +120,9 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
         try { settle(source, item, paused); } catch (error) { console.error(`automations: could not check ${item.id}`, error); }
       }
     }
+    for (const check of others) {
+      try { paused.push(...check()); } catch (error) { console.error("automations: could not check", error); }
+    }
     tell(paused);
   };
   for (const subscribe of watch ?? []) subscribe(() => reconcile());
@@ -137,6 +141,8 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
     /** Restored routines that wait for their authors (team-backup.ts). */
     awaiting(items: readonly AutomationItem[], kind: AutomationKind = "routine"): void { tell(items.map((item) => about(kind, item, "awaiting-author"))); },
     register(source: AutomationSource): void { sources.push(source); },
+    /** What keeps its own record of a lost authority: asked at each check, it answers only what is news. */
+    alsoWatch(check: () => AutomationEvent["items"]): void { others.push(check); },
     /** Every automation the sources have. */
     items: (): { kind: WorkKind; item: AutomationItem }[] => work().flatMap((source) => source.list().map((item) => ({ kind: source.kind, item }))),
     blocked,
