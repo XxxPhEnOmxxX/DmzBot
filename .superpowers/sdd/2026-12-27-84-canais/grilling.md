@@ -200,9 +200,12 @@ Dois ajustes que o agente resolve nas especificações: aplicar o limite de 20 c
 
 | Nº | Decisão |
 | --- | --- |
-| N1 | O dono de um bot pessoal configura tudo conversando com o bot. O Studio mostra a ele o bot e o que o bot tem; quem muda é o bot, a pedido. O administrador da organização continua configurando pelo Studio. |
-| N2 | Passam a ser feitos pela conversa, no bot pessoal: conectar canal próprio (Q27, Q39; o QR Code, o código de pareamento ou o pedido do token aparecem na conversa), vincular o próprio número (Q31), ligar o bot a um grupo e escolher o modo (Q19), a apresentação a terceiros (Q39), canal preferido e horário de silêncio (L6). |
-| N3 | Cada mudança que dá ao dono algo a configurar entrega junto a operação que o bot executa; não espera a S7 ([2026-12-27-91](../../../docs/changes/registro/2026-12-27-91.md)), que fica com a configuração da organização por linguagem natural. Interpretação do agente, a partir da premissa. |
+| N1 | As preferências do bot pessoal são definidas pelo dono conversando com o bot, sem tela. O Studio mostra a ele o bot e o que o bot tem. |
+| N2 | São preferências, pela conversa: como o bot se apresenta a terceiros (Q39), canal preferido e horário de silêncio (L6), e o que mais for jeito de o bot agir para o dono. |
+| N3 | Não são preferências e continuam na interface web, feitas por quem tem permissão: conectar um WhatsApp ou um Telegram próprio (Q27, Q39, Q41), vincular número (Q31), ligar o bot a grupo e escolher o modo (Q19), e toda concessão de permissão. |
+| N4 | Cada mudança que cria uma preferência entrega junto a operação que o bot executa; não espera a S7 ([2026-12-27-91](../../../docs/changes/registro/2026-12-27-91.md)). Interpretação do agente. |
+
+Correção do usuário no mesmo dia, a uma primeira leitura do agente que levava a conexão de canais para a conversa: “Conectar um WhatsApp ou um Telegram próprio sempre vai ser feito por meio de quem tem permissão para fazer isso, que é pela interface web. Mas quando eu digo o usuário com o bot pessoal configurar, eu falo a respeito de preferências sobre bots pessoais. Como o bot se apresenta a terceiros.”
 
 Confirma a regra de 2026-12-24 de que a conexão entre agentes de pessoas é feita só pelo agente.
 
