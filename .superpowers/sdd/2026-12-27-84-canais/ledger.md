@@ -35,3 +35,27 @@ Branch `dev/2026-12-27-84-contrato`.
 - P3: bot apagado leva as ligações. O canal que fica sem nenhuma é desligado; o que perde só o padrão segue ligado e espera alguém escolher outro.
 - P3: política ilegível no banco vale como “proibir”. Canal desligado pela política não religa sozinho quando ela abre.
 - P3: `messenger_people`, `messenger_codes` e `person_email_proofs` nascem sem quem as grave; o P4 e o P5 as usam.
+
+## Passo da exec-84b (P13)
+
+Branch `dev/2026-12-27-84-supervisor`.
+
+| Passo | Estado | Teste que falhou primeiro |
+| --- | --- | --- |
+| P13 | feito | `server/messengers/{secrets,pairing,supervisor}.test.ts` e `server/host/messenger-outage.test.ts` (módulos ausentes); `person-inbox.test.ts` (sem `tellOnce` e `over`); `identity/messengers.test.ts` (sem `toTell`); depois, o relógio que ficava armado quando um canal caía junto com a parada do servidor. Dez defeitos plantados em cópias do supervisor derrubaram cada um o seu teste. |
+
+### Decisões dentro do plano
+
+- P13, **correção do plano, decidida pelo Chefe em 2026-12-27:** `server/index.ts` sai do passo, e o P7 liga o supervisor, porque até lá ninguém abre o `messengers.db` em execução. O supervisor entrega cada mensagem com `{ missed }`, verdadeiro quando ela foi escrita antes de a conexão ficar ligada; o P5 junta as marcadas da mesma conversa, e o P7 prova o turno único.
+- P13: a tabela `refusals` guarda a recusa do serviço, também aprovada pelo Chefe. Sem ela, reiniciar o servidor religaria sozinho uma conta banida. Só `connect` a apaga.
+- P13: `connect` só abre canal já ligado no cadastro. Direito, política e campos que não são segredo são do cadastro, e quem chama (P14) os grava antes. A política que desliga canais, a remoção e o bot apagado pedem `disconnect` de cada canal desligado; se ninguém chamar, a conexão aberta segue até cair.
+- P13: credencial nova apaga, de uma vez, a antiga, a sessão, o ponto de busca e a recusa, porque pode ser de outra conta. Ela troca inteira: metade nova com metade antiga é recusada. `connect` sem campo secreto reabre com o que já está guardado.
+- P13: sessão encerrada pelo serviço apaga a sessão e o ponto, e deixa o que alguém digitou.
+- P13: a espera volta a 1 segundo só depois de um minuto ligado. Sem isso, uma conexão que liga e cai na hora seria reaberta a cada segundo.
+- P13: conexão já fechada não alcança mais segredo, ponto nem entrada, para não gravar a sessão velha por cima da credencial nova.
+- P13: o log leva só o tipo do erro e o id do canal, porque o texto do erro pode citar um endereço com o token.
+- P13: `pairingOf` mostra o passo a quem pode conectar o canal (`mayManage`). O passo fica só em memória e é apagado quando vence.
+- P13: os dez minutos contam desde a queda ou desde a abertura, incluído o pareamento que ninguém terminou.
+- P13: a recusa depois do aviso de queda gera um aviso novo e encerra o anterior, porque pede outra ação da pessoa.
+- P13: “avisa uma vez” vale também depois de reiniciar o servidor e depois de a pessoa marcar o aviso como feito: a linha da caixa guarda de que se trata (`about`) até o canal voltar.
+- P13: recebe o aviso quem cadastrou, se ainda pode ver o canal; se não, quem administra canais e o vê. A spec diz “se essa pessoa não está ativa”; quem perdeu a permissão também não poderia agir. De canal pessoal com o dono desativado ninguém é avisado, porque a existência dele é só do dono.
