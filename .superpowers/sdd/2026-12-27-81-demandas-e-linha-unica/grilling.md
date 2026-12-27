@@ -84,4 +84,4 @@ Escolhas de construção do agente, apresentadas ao usuário sem objeção: este
 
 ## Confirmação
 
-Pendente. As respostas às seis rodadas estão acima; falta a confirmação literal do usuário de que o entendimento está fechado. Sem ela, este registro não autoriza spec, ADR nem código.
+2026-12-27. Ao resumo final do grilling do Studio, que pedia em separado a confirmação deste entendimento, o usuário respondeu: “Sim”. Duas decisões foram alteradas depois, no [grilling do Studio](../2026-12-27-85-studio/grilling.md): a R4 Q7 foi ampliada (Q16 de lá) e a R2 Q6, com a mudança 2026-12-27-83, foi absorvida pelo Studio (Q18 de lá). A confirmação do entendimento não é aprovação de plano.
