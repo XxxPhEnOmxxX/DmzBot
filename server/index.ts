@@ -3925,6 +3925,37 @@ function bookDirectTurnUsage({ bot, threadId, turnId, tokens, context, cost, rou
   return selection;
 }
 
+/** The ledger row of one room member's turn, written once: by its completion, or by the watchdog or time limit that cut it. */
+function bookRoomTurnUsage({ groupId, speaker, threadId, turnId, tokens, cost }: {
+  groupId: string; speaker: { botId: string; name: string }; threadId: string; turnId?: string;
+  tokens?: { input?: number; output?: number; cachedInput?: number }; cost: number | null;
+}) {
+  const selection = roomLimits.selectionOf(threadId) ?? store.bot(speaker.botId)?.modelSelection;
+  const routineRun = activeRoutineRunForThread(threadId);
+  const measured = turnMeasures.take(threadId, turnId);
+  bookTurnUsage({
+    botId: speaker.botId, botName: speaker.name,
+    threadId,
+    instanceId: selection?.instanceId ?? "unknown",
+    driverKind: (selection && registry.get(selection.instanceId)?.driverKind) ?? "unknown",
+    model: selection?.model ?? "unknown",
+    input: tokens?.input ?? 0,
+    output: tokens?.output ?? 0,
+    ...(typeof tokens?.cachedInput === "number" ? { cachedInput: tokens.cachedInput } : {}),
+    ...measured,
+    costUsd: cost,
+    trigger: routineRun
+      ? { kind: "routine", routineId: routineRun.routineId, label: routineRun.routineName, runId: routineRun.id }
+      : turnTriggers.get(threadId) ?? { kind: "owner" },
+  }, Boolean(tokens));
+  void flushUsageLedger(DATA_DIR).then(() => {
+    groupUsageReader.refresh();
+    const current = store.group(groupId);
+    if (current) broadcast({ kind: "group", group: publicGroupState(current) });
+  }).catch(() => {});
+  return selection;
+}
+
 const TURN_STALL_MS = Math.max(60_000, stallLimitMs(process.env.DMZ_TURN_STALL_MS, 20 * 60_000));
 const TOOL_STALL_MS = Math.max(TURN_STALL_MS, stallLimitMs(process.env.DMZ_TOOL_STALL_MS, 2 * 60 * 60_000));
 const COMPUTER_WAIT_MAX_MS = Math.max(1_000, Number(process.env.DMZ_COMPUTER_WAIT_MAX_MS) || 30 * 60_000);
@@ -3973,9 +4004,10 @@ const watchdog = new TurnWatchdog({
         context: turnContext.get(turn.threadId), cost: null, routineRun, internal: isInternalTurn(turn.threadId) });
     }
     settleDirectFollowup(stalledGeneration, { ok: false, text: stalled, stalled: true });
+    // A room turn books from here, so its counts are cleared only after.
+    roomStallCompletions.stall(turn.threadId, cause);
     turnUsage.delete(turn.threadId);
     turnContext.delete(turn.threadId);
-    roomStallCompletions.stall(turn.threadId, cause);
     // ACP interruption settles within five seconds: keep ownership meanwhile so another turn cannot overlap the process being stopped.
     const releaseOwnership = () => {
       if (stalledGeneration && directTurnGenerationByThread.get(turn.threadId) !== stalledGeneration) return;
@@ -4020,7 +4052,7 @@ bus.subscribe((event: RuntimeEvent) => {
   if (shouldIgnoreProviderEvent(event)) return;
   turnStops.note(event);
   if (event.type === "request.opened") watchdog.setWaitingOnHuman(event.threadId, true);
-  else if (event.type === "request.resolved") watchdog.setWaitingOnHuman(event.threadId, false);
+  else if (event.type === "request.resolved") { watchdog.setWaitingOnHuman(event.threadId, false); mandateRequests.resolved(event); }
   else if (event.type === "turn.wait_started") watchdog.setWaitingOnComputer(event.threadId, true);
   else if (event.type === "turn.wait_ended") watchdog.setWaitingOnComputer(event.threadId, false);
   else if (event.type === "turn.completed") {
@@ -5537,29 +5569,8 @@ bus.subscribe((event: RuntimeEvent) => {
       } else if (group && speaker) {
         const tokens = event.usage ?? lastReported;
         const speakingBot = store.bot(speaker.botId);
-        const selection = roomLimits.selectionOf(event.threadId) ?? speakingBot?.modelSelection;
+        const selection = bookRoomTurnUsage({ groupId: group.id, speaker, threadId: event.threadId, turnId: event.turnId, tokens, cost: event.cost ?? null });
         roomMemberContexts.record(event.threadId, speaker.botId, compactionReading(registry.get(event.providerInstanceId ?? selection?.instanceId ?? "")?.adapter.capabilities, lastContext), selection?.model, selection && registry.get(selection.instanceId)?.models);
-        const measured = turnMeasures.take(event.threadId, event.turnId);
-        bookTurnUsage({
-          botId: speaker.botId, botName: speaker.name,
-          threadId: event.threadId,
-          instanceId: selection?.instanceId ?? "unknown",
-          driverKind: (selection && registry.get(selection.instanceId)?.driverKind) ?? "unknown",
-          model: selection?.model ?? "unknown",
-          input: tokens?.input ?? 0,
-          output: tokens?.output ?? 0,
-          ...(typeof tokens?.cachedInput === "number" ? { cachedInput: tokens.cachedInput } : {}),
-          ...measured,
-          costUsd: event.cost ?? null,
-          trigger: routineRun
-            ? { kind: "routine", routineId: routineRun.routineId, label: routineRun.routineName, runId: routineRun.id }
-            : turnTriggers.get(event.threadId) ?? { kind: "owner" },
-        }, Boolean(tokens));
-        void flushUsageLedger(DATA_DIR).then(() => {
-          groupUsageReader.refresh();
-          const current = store.group(group.id);
-          if (current) broadcast({ kind: "group", group: publicGroupState(current) });
-        }).catch(() => {});
         if (completedTurnId) {
           void scheduleTurnDigest({
             botId: speaker.botId, botName: speaker.name,
@@ -8452,6 +8463,9 @@ async function runClaimedGroupMemberTurn(
     if (abandoned) return;
     abandoned = true;
     watchdog.settle(threadId);
+    // Retiring the turn drops its completion, so this is the only place left to book it.
+    bookRoomTurnUsage({ groupId, speaker: roomSpeaker!, threadId, turnId: providerTurnId, tokens: turnUsage.get(threadId), cost: null });
+    turnUsage.delete(threadId);
     if (providerTurnId) retireProviderTurn(providerTurnId);
     else markCancelledProviderHandshake(threadId, retirementOwner);
   };
