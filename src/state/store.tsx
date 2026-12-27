@@ -499,7 +499,7 @@ export type BotSettingsSection =
   | "model"
   | "permissions"
   | "voice"
-  | "visibility"
+  | "visibility" | "operators"
   | "history"
   | "usage";
 
