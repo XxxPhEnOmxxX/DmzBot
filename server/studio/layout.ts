@@ -9,8 +9,8 @@ import { studioChanged } from "./live.ts";
 
 export type Side = "left" | "right";
 export interface Placed { parent: string; side?: Side; rank: number; by: string; at: number }
-/** `after` is the sibling it goes right after, or null to go first. */
-export interface ArrangeRequest { node: string; parent: string; after: string | null; side?: Side }
+/** `after` is the sibling it goes right after, or null to go first. `side` unsaid stays as it is; null takes it off. */
+export interface ArrangeRequest { node: string; parent: string; after: string | null; side?: Side | null }
 
 type Nodes = readonly Pick<StudioView["nodes"][number], "id" | "name" | "can">[];
 /** Who arranges: the id of the person, and the tree as they read it now (`readStructure`). */
@@ -51,6 +51,30 @@ export function createLayout(db: DatabaseSync, now: () => number = Date.now) {
     };
   };
 
+  /** Security invariant: what the actor does not read is answered like what does not exist. Whether they may is asked of
+   * the parent, since the order is of its children: who answers for a group arranges inside it, not the group itself. */
+  function plan(actor: LayoutActor, { node, parent, after, side }: ArrangeRequest) {
+    const nodes = new Map(actor.nodes.map((one) => [one.id, one]));
+    const arranges = (id: string) => nodes.get(id)?.can.find((one) => one.op === "arrange");
+    if (!nodes.has(node) || !nodes.has(parent)) throw new LayoutError("missing");
+    if (!arranges(node)) throw new LayoutError("fixed");
+    if (!arranges(parent)?.allowed) throw new LayoutError("denied");
+    if (!actor.places.some((place) => place.node === node && place.parent === parent)) throw new LayoutError("parent");
+    if (side && parent !== STUDIO_ROOT) throw new LayoutError("side");
+
+    const rows = read();
+    const parentOf = new Map(actor.places.filter((place) => arranges(place.node)).map((place) => [place.node, place.parent]));
+    // Every sibling with a row, also one the actor does not read, then the ones they read that nobody arranged.
+    const kept = [...rows].filter(([id, row]) => row.parent === parent && (parentOf.get(id) ?? parent) === parent).map(([id]) => id);
+    const fresh = actor.places.filter((place) => place.parent === parent && arranges(place.node) && !kept.includes(place.node)).sort(sorter(rows, actor.nodes)).map((place) => place.node);
+    const order = [...kept, ...fresh].filter((id) => id !== node);
+    // Not naming a row the actor cannot read: `after` must be among the places they were given.
+    const at = after === null ? 0 : parentOf.get(after) === parent ? order.indexOf(after) + 1 : 0;
+    if (after !== null && at === 0) throw new LayoutError("missing");
+    order.splice(at, 0, node);
+    return { rows, order, last: order.findLastIndex((id) => id === node || kept.includes(id)) };
+  }
+
   return {
     read,
 
@@ -65,38 +89,20 @@ export function createLayout(db: DatabaseSync, now: () => number = Date.now) {
       });
     },
 
-    /** Security invariant: what the actor does not read is answered like what does not exist. Whether they may is asked of
-     * the parent, since the order is of its children: who answers for a group arranges inside it, not the group itself. */
-    arrange(actor: LayoutActor, { node, parent, after, side }: ArrangeRequest): void {
-      const nodes = new Map(actor.nodes.map((one) => [one.id, one]));
-      const arranges = (id: string) => nodes.get(id)?.can.find((one) => one.op === "arrange");
-      if (!nodes.has(node) || !nodes.has(parent)) throw new LayoutError("missing");
-      if (!arranges(node)) throw new LayoutError("fixed");
-      if (!arranges(parent)?.allowed) throw new LayoutError("denied");
-      if (!actor.places.some((place) => place.node === node && place.parent === parent)) throw new LayoutError("parent");
-      if (side && parent !== STUDIO_ROOT) throw new LayoutError("side");
+    check: (actor: LayoutActor, request: ArrangeRequest): void => void plan(actor, request),
 
+    arrange(actor: LayoutActor, request: ArrangeRequest): void {
+      const { node, parent, side } = request;
       withTransaction(db, () => {
-        const rows = read();
-        const parentOf = new Map(actor.places.filter((place) => arranges(place.node)).map((place) => [place.node, place.parent]));
-        // Every sibling with a row, also one the actor does not read, then the ones they read that nobody arranged.
-        const kept = [...rows].filter(([id, row]) => row.parent === parent && (parentOf.get(id) ?? parent) === parent).map(([id]) => id);
-        const fresh = actor.places.filter((place) => place.parent === parent && arranges(place.node) && !kept.includes(place.node)).sort(sorter(rows, actor.nodes)).map((place) => place.node);
-        const order = [...kept, ...fresh].filter((id) => id !== node);
-        // Not naming a row the actor cannot read: `after` must be among the places they were given.
-        const at = after === null ? 0 : parentOf.get(after) === parent ? order.indexOf(after) + 1 : 0;
-        if (after !== null && at === 0) throw new LayoutError("missing");
-        order.splice(at, 0, node);
-
-        const last = order.findLastIndex((id) => id === node || kept.includes(id));
+        const { rows, order, last } = plan(actor, request);
         const move = db.prepare("UPDATE org_layout SET rank = ? WHERE node = ?");
         const write = db.prepare(`INSERT INTO org_layout (node, parent, side, rank, "by", at) VALUES (?, ?, ?, ?, ?, ?)
           ON CONFLICT (node) DO UPDATE SET parent = excluded.parent, side = excluded.side, rank = excluded.rank, "by" = excluded."by", at = excluded.at`);
         // What comes after the last arranged one stays unarranged: a node that arrives later joins those, by name.
         for (const [rank, id] of order.slice(0, last + 1).entries()) {
-          const row = rows.get(id), here = row?.parent === parent;
+          const row = rows.get(id), here = row?.parent === parent, before = here ? row.side ?? null : null;
           if (id !== node && here) { if (row.rank !== rank) move.run(rank, id); }
-          else write.run(id, parent, (id === node ? side : undefined) ?? (here ? row.side : undefined) ?? null, rank, actor.by, now());
+          else write.run(id, parent, id === node && side !== undefined ? side : before, rank, actor.by, now());
         }
       });
       studioChanged();

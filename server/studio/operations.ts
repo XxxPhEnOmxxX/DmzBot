@@ -5,8 +5,9 @@ import { createHash } from "node:crypto";
 
 import type { OrgOperation, OrgRole, UnitDefaults } from "../../shared/org.ts";
 import type { OrgHost } from "../host/org-host.ts";
-import { OrgError } from "../identity/org.ts";
+import { OrgError, type OrgRefusal } from "../identity/org.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
+import type { ImpactMove } from "./impact.ts";
 
 /** `parent` for the top of the tree: a blank string means "not given" to strict engines. */
 const TOP = "top";
@@ -30,6 +31,22 @@ export const OPERATION_PATHS: Paths = {
   set_group_context: BOTH,
   undo_group_context: BOTH,
   set_group_defaults: BOTH,
+};
+
+/** Why the structure refused it, in words. */
+export const ORG_REFUSAL_LINES: Record<OrgRefusal, ServerLineKey> = {
+  denied: "server.org.failed.denied",
+  missing: "server.org.failed.missing",
+  person: "server.org.failed.person",
+  name: "server.org.failed.name",
+  cycle: "server.org.failed.cycle",
+  depth: "server.org.failed.depth",
+  units: "server.org.failed.units",
+  people: "server.org.failed.people",
+  "not-empty": "server.org.failed.not-empty",
+  outside: "server.org.failed.outside",
+  responsible: "server.org.failed.responsible",
+  bot: "server.org.failed.bot",
 };
 
 /** What the card showed. Going back also holds the version: a text changed and changed back has another one behind it. */
@@ -83,6 +100,23 @@ export interface Outcome {
   /** Whether one of them needs a yes. */
   confirm: boolean;
   undoable: boolean;
+  /** Whether one of them takes access from someone without needing a yes here: the screen asks for it (Q12). */
+  takes: boolean;
+  /** What changed, as it may be stored: by id, and no text of a context or of instructions. */
+  kept: KeptOperation[];
+}
+
+export type KeptOperation = { op: string } & Record<string, unknown>;
+
+export interface OperationHooks {
+  /** The bots the person sees; one they don't is answered like one that does not exist. */
+  sees?(botId: string): boolean;
+  /** Called before each move of a bot or a group, with its ids. Who asks for it tells what the move brings, so the lines
+   * don't, which would name what the person may not read (P4). */
+  moving?(move: ImpactMove): void;
+  /** Called once everything held, in the transaction and before what lives outside it is written: what is stored here
+   * leaves with the rest when that fails. */
+  record?(outcome: Outcome): void;
 }
 
 export function createOperations({ org, bots, language, paths = OPERATION_PATHS }: OperationsDeps) {
@@ -95,13 +129,34 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
       if (!Object.hasOwn(paths, op) || !paths[op].includes(via)) throw new OrgSetupError(`${op} cannot be done this way`, 403, "server.org.failed.denied", "wrong-path");
     }
   }
+  /** Saves where each bot is. The registry is outside the transaction, so when one cannot be saved the ones before it go back. */
+  function placeAll(person: string, places: ReadonlyMap<string, { unitId: string | null; subgroups: boolean }>): void {
+    const before = new Map(bots.all().map((bot) => [bot.id, { unitId: bot.unitId ?? null, subgroups: bot.unitSubgroups === true }]));
+    const done: string[] = [];
+    try {
+      for (const [botId, at] of places) {
+        done.unshift(botId);
+        bots.place(person, botId, at);
+      }
+    } catch (error) {
+      for (const botId of done) {
+        try {
+          if (before.has(botId)) bots.place(person, botId, before.get(botId)!);
+        } catch (again) {
+          console.error("a bot could not be put back in its group:", again);
+        }
+      }
+      throw error;
+    }
+  }
   /** Runs the operations in order, in one transaction. `lines` is what each does, `undo` what takes it back (newest
    * first) and `confirm` whether one of them needs a yes. */
-  function execute(person: string, operations: readonly OrgOperation[], keep: boolean): Outcome {
+  function execute(person: string, operations: readonly OrgOperation[], keep: boolean, { sees = () => true, moving, record }: OperationHooks = {}): Outcome {
     const say = sayTo(person);
     /** `shown` is what only the card carries: a group's text is not for the decision log. */
     const lines: string[] = [], shown: string[] = [], undo: OrgOperation[] = [];
-    let confirm = false, undoable = true;
+    const kept: KeptOperation[] = [], led: { unitId: string; former: string | null; next: string | null }[] = [];
+    let confirm = false, undoable = true, takes = false;
     const nameOf = (id: string) => org.units().find((unit) => unit.id === id)?.name ?? id;
     const find = (reference: string) => {
       const units = org.units();
@@ -114,6 +169,10 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
     const parentId = (reference: string | undefined) => (reference === undefined || reference === TOP ? null : find(reference).id);
     const personOf = (reference: string) => org.people().find((one) => one.id === reference || one.email.toLowerCase() === reference.toLowerCase());
     const known = (reference: string) => personOf(reference) ?? (() => { throw new OrgError("person"); })();
+    /** Before a person is looked for: who manages nothing here learns nothing of who has an account. */
+    const manages = (unitId: string) => {
+      if (!org.hasStructure(person) && !org.view(person).units.some((unit) => unit.id === unitId && unit.manages)) throw new OrgError("denied");
+    };
     const roleIn = (unitId: string, personId: string): OrgRole | undefined => org.view(person).units.find((unit) => unit.id === unitId)?.people?.find((one) => one.id === personId)?.role;
     const places = new Map<string, { unitId: string | null; subgroups: boolean }>();
     const texts: { unitId: string; text: string }[] = [];
@@ -129,7 +188,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
       return lines.length ? lines : [say("server.org.defaultsNone")];
     };
     const botOf = (reference: string) => {
-      const all = bots.all().filter((bot) => !bot.defaultBot);
+      const all = bots.all().filter((bot) => !bot.defaultBot && sees(bot.id));
       const named = all.filter((bot) => bot.name.toLocaleLowerCase() === reference.toLocaleLowerCase());
       const found = all.find((bot) => bot.id === reference) ?? (named.length === 1 ? named[0] : undefined);
       if (!found) throw new OrgError("bot");
@@ -141,6 +200,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           const unit = org.createUnit(person, { name: operation.name, parentId: parentId(operation.parent), label: operation.label, defaultLevel: operation.level });
           lines.push(unit.parentId ? say("server.org.createdInside", { name: unit.name, parent: nameOf(unit.parentId) }) : say("server.org.created", { name: unit.name }));
           undo.unshift({ op: "archive_group", group: unit.id });
+          kept.push({ ...operation, ...(operation.parent === undefined ? {} : { parent: unit.parentId ?? TOP }), id: unit.id });
           continue;
         }
         if (operation.op === "move_bot") {
@@ -150,6 +210,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           const subgroups = to !== null && (operation.subgroups ?? (to === before.unitId && before.subgroups));
           if (!bots.may(person, bot.id, before.unitId, to)) throw new OrgError("denied");
           if (to === before.unitId && subgroups === before.subgroups) continue;
+          moving?.({ bot: bot.id, to, subgroups });
           places.set(bot.id, { unitId: to, subgroups });
           bots.stage(bot.id, to);
           let gained: string[] = [];
@@ -159,9 +220,11 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           }
           lines.push(to === null ? say("server.org.botOut", { bot: bot.name })
             : say(to === before.unitId ? "server.org.botUnder" : "server.org.botIn", { bot: bot.name, group: nameOf(to) }));
-          if (gained.length) lines.push(say("server.org.botGains", { bot: bot.name, resources: gained.join(", ") }));
+          if (gained.length && !moving) lines.push(say("server.org.botGains", { bot: bot.name, resources: gained.join(", ") }));
           // Giving a group the bot gives its people the bot's shared conversations (Q773).
           confirm ||= to !== null && (to !== before.unitId || (subgroups && !before.subgroups));
+          takes ||= to !== before.unitId || !subgroups;
+          kept.push({ op: "move_bot", bot: bot.id, group: to ?? NONE, subgroups });
           undo.unshift({ op: "move_bot", bot: bot.id, group: before.unitId ?? NONE, subgroups: before.subgroups });
           continue;
         }
@@ -169,13 +232,15 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
         if (operation.op === "set_coordinator") {
           const to = operation.bot === NONE ? null : botOf(operation.bot);
           const before = org.view(person).units.find((one) => one.id === unit.id)?.coordinatorId ?? null;
-          org.setCoordinator(person, unit.id, to?.id ?? null);
+          const change = org.setCoordinator(person, unit.id, to?.id ?? null, { tell: false });
+          if (change) led.push(change);
           if ((to?.id ?? null) === before) continue;
           lines.push(to ? say("server.org.coordinatorSet", { bot: to.name, group: unit.name }) : say("server.org.coordinatorCleared", { group: unit.name }));
           // What the yes gives, as the installation's setting stands (unit-wall.ts).
           if (to) lines.push(say(COORDINATOR_REACH[org.view(person).reach], { bot: to.name }));
           // Coordinating widens whom the bot reaches.
           confirm ||= to !== null;
+          kept.push({ op: "set_coordinator", group: unit.id, bot: to?.id ?? NONE });
           undo.unshift({ op: "set_coordinator", group: unit.id, bot: before ?? NONE });
           continue;
         }
@@ -184,6 +249,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           if (operation.before !== undefined && operation.before !== seenMark(operation.op, JSON.stringify(current), null)) throw new OrgSetupError("the group's defaults changed", 409, "server.org.failed.defaultsChanged");
           lines.push(say("server.org.defaultsSet", { name: unit.name }));
           shown.push(say("server.org.defaultsNew"), ...listed(operation.defaults as UnitDefaults), say("server.org.defaultsNow"), ...listed(current));
+          kept.push({ op: operation.op, group: unit.id, fields: Object.keys(operation.defaults) });
           defaults.push({ unitId: unit.id, value: operation.defaults as UnitDefaults });
           confirm = true;
           undoable = false;
@@ -192,13 +258,14 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
         if (operation.op === "set_group_context" || operation.op === "undo_group_context") {
           const { text: current, previous } = org.context(person, unit.id);
           if (operation.before !== undefined && operation.before !== seenMark(operation.op, current, previous)) throw new OrgSetupError("the group's context changed", 409, "server.org.failed.changed");
-          if (operation.op === "undo_group_context" && !previous) throw new OrgSetupError("this group's context has no earlier version", 409);
+          if (operation.op === "undo_group_context" && !previous) throw new OrgSetupError("this group's context has no earlier version", 409, "server.org.failed.noEarlier");
           const text = operation.op === "set_group_context" ? operation.text : previous!.text;
           const bytes = String(Buffer.byteLength(text, "utf8"));
           lines.push(say(operation.op === "undo_group_context" ? "server.org.contextUndone" : text.trim() ? "server.org.contextSet" : "server.org.contextCleared", { name: unit.name, bytes }));
           if (operation.op === "undo_group_context") shown.push(say("server.org.contextBack"), text || say("server.org.contextNone"));
           else if (text.trim()) shown.push(say("server.org.contextNew"), text);
           shown.push(say("server.org.contextNow"), current || say("server.org.contextNone"));
+          kept.push({ op: operation.op, group: unit.id });
           texts.push({ unitId: unit.id, text });
           confirm = true;
           undoable = false;
@@ -208,6 +275,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           // Asked before the group moves: what its bots would get by it.
           const moves = operation.parent === undefined ? null : parentId(operation.parent);
           const gained = moves !== null && moves !== unit.parentId ? org.gainsUnder(unit.id, moves) : [];
+          if (operation.parent !== undefined && moves !== unit.parentId) moving?.({ group: unit.id, parent: moves });
           const after = org.changeUnit(person, unit.id, {
             ...(operation.name !== undefined ? { name: operation.name } : {}),
             ...(operation.parent !== undefined ? { parentId: parentId(operation.parent) } : {}),
@@ -221,55 +289,67 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
             after.defaultLevel !== unit.defaultLevel ? say(after.defaultLevel === "chat" ? "server.org.levelChat" : "server.org.levelView") : "",
           ].filter(Boolean);
           lines.push(say("server.org.changedGroup", { name: unit.name, changes: changes.join(", ") || say("server.org.unchanged") }));
-          if (gained.length) lines.push(say("server.org.groupGains", { resources: gained.join(", ") }));
+          if (gained.length && !moving) lines.push(say("server.org.groupGains", { resources: gained.join(", ") }));
           // Entering a released line gives the bots its resources, so it waits on the person as a single bot does.
           confirm ||= gained.length > 0 || (unit.defaultLevel === "view" && after.defaultLevel === "chat");
+          takes ||= unit.defaultLevel === "chat" && after.defaultLevel === "view";
+          if (changes.length) kept.push({ ...operation, group: unit.id, ...(operation.parent === undefined ? {} : { parent: after.parentId ?? TOP }) });
           undo.unshift({ op: "change_group", group: unit.id, name: unit.name, parent: unit.parentId ?? TOP, label: unit.label, level: unit.defaultLevel });
         } else if (operation.op === "archive_group") {
           org.archiveUnit(person, unit.id);
           lines.push(say("server.org.archived", { name: unit.name }));
+          kept.push({ op: "archive_group", group: unit.id });
           confirm = true;
           undoable = false;
         } else if (operation.op === "add_person") {
+          manages(unit.id);
           const target = known(operation.person), before = roleIn(unit.id, target.id), role = operation.role ?? "member";
           org.setPerson(person, unit.id, target.id, role);
           lines.push(say(role === "member" ? "server.org.putMember" : "server.org.putResponsible", { name: target.name, email: target.email, group: unit.name }));
           confirm ||= before !== role;
+          if (before !== role) kept.push({ op: "add_person", group: unit.id, person: target.id, role });
           undo.unshift(before ? { op: "add_person", group: unit.id, person: target.id, role: before } : { op: "remove_person", group: unit.id, person: target.id });
         } else {
+          manages(unit.id);
           const found = personOf(operation.person), personId = found?.id ?? operation.person;
           const before = roleIn(unit.id, personId);
           org.removePerson(person, unit.id, personId);
           lines.push(say("server.org.takenOut", { who: found ? `${found.name} (${found.email})` : personId, group: unit.name }));
-          if (before) undo.unshift({ op: "add_person", group: unit.id, person: personId, role: before });
+          if (before) {
+            undo.unshift({ op: "add_person", group: unit.id, person: personId, role: before });
+            kept.push({ op: "remove_person", group: unit.id, person: personId });
+            takes = true;
+          }
         }
       }
+      if (!keep) return;
+      record?.({ lines, shown, undo, confirm, undoable, takes, kept });
+      placeAll(person, places);
+      // Asks who manages the group once more, in the transaction that records the change.
+      for (const { unitId, text } of texts) org.setContext(person, unitId, text);
+      for (const { unitId, value } of defaults) org.setDefaults(person, unitId, value);
     });
     } finally {
       bots.unstage();
     }
-    if (keep) {
-      for (const [botId, at] of places) bots.place(person, botId, at);
-      // Asks who manages the group once more, in the transaction that records the change.
-      for (const { unitId, text } of texts) org.setContext(person, unitId, text);
-      for (const { unitId, value } of defaults) org.setDefaults(person, unitId, value);
-    }
-    return { lines, shown, undo, confirm, undoable };
+    // The rooms follow a coordinator only once it holds: a rehearsal, or a plan taken back, touches none.
+    if (keep) for (const { unitId, former, next } of led) org.coordinatorTold(unitId, former, next);
+    return { lines, shown, undo, confirm, undoable, takes, kept };
   }
 
   return {
     /** Runs the operations in order, all of them or none. */
-    run(person: string, operations: readonly OrgOperation[], via: OperationPath): Outcome {
+    run(person: string, operations: readonly OrgOperation[], via: OperationPath, hooks?: OperationHooks): Outcome {
       assertPath(operations, via);
-      return execute(person, operations, true);
+      return execute(person, operations, true, hooks);
     },
     /** What the run would do, with nothing kept. */
-    rehearse(person: string, operations: readonly OrgOperation[], via: OperationPath): Outcome {
+    rehearse(person: string, operations: readonly OrgOperation[], via: OperationPath, hooks?: OperationHooks): Outcome {
       assertPath(operations, via);
       let seen: Outcome | undefined;
       try {
         org.transaction(() => {
-          seen = execute(person, operations, false);
+          seen = execute(person, operations, false, hooks);
           throw new Rehearsal();
         });
       } catch (error) {
@@ -279,3 +359,4 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
     },
   };
 }
+export type Operations = ReturnType<typeof createOperations>;
