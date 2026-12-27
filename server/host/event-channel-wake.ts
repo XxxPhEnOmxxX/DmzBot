@@ -39,7 +39,7 @@ export type ChannelNews = { channel: string } & ({ type: "held"; why: FullWhy; c
 
 export interface EventChannelWakeDeps {
   channels: EventChannels;
-  threads: Pick<EventChannelThreads, "open" | "turnEnded" | "settle" | "whenEnded">;
+  threads: Pick<EventChannelThreads, "open" | "turnEnded" | "settle" | "whenEnded" | "intro">;
   runs: { enqueueWebhook(input: EventRunInput): { id: string }; cancelRun(id: string, reason: string): Promise<unknown>; runById(id: string): EndingRun | undefined };
   /** Why this channel's author may not run it, asked right before; it is paused by then. */
   check(channel: string): AutomationPause | undefined;
@@ -64,6 +64,8 @@ type EndingRun = Pick<RoutineRun, "id" | "webhookId" | "botId" | "status" | "thr
  * stopped, and a notice a later event took the place of, are none. */
 const finishOf = ({ status, endedBy }: Pick<RoutineRun, "status" | "endedBy">): RunFinish =>
   status === "completed" ? "ended" : endedBy === "interrupted" || (status === "cancelled" && endedBy !== "server") ? "interrupted" : "failed";
+/** What came of a conversation of one notice alone. */
+const OUTCOMES = { ended: "done", interrupted: "cancelled", failed: "failed" } as const;
 
 export function createEventChannelWake({ channels, threads, runs, check, conversation, members, ready, ownerLacks, botNow, botPaused, tell, questions }: EventChannelWakeDeps) {
   let timer: ReturnType<typeof setTimeout> | undefined, started = false, stopped = false, sweepAt = 0;
@@ -157,7 +159,7 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
     asks?.pass();
     const { threadId } = run;
     // A question its last words ask gets its card right after this, and keeps the conversation of one notice open.
-    if (threadId) queueMicrotask(() => { if (stopped) return; asks?.turnOver(threadId); threads.turnEnded(threadId); });
+    if (threadId) queueMicrotask(() => { if (stopped) return; asks?.turnOver(threadId); threads.turnEnded(threadId, OUTCOMES[finishOf(run)]); });
   }
 
   function schedule(): void {
@@ -288,7 +290,7 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
       if (!told || !instructions || (!told.events.length && !told.missed)) return null;
       const signals = botSignals(channel.flow), { subject, slot } = told.batch;
       if (subject !== null) asks?.turnStarted(run.threadId, { run: run.id, bot: run.botId, channel: channel.id, subject, slot });
-      return channelNotice({ name: channel.flow.name, instructions, signals, heard: heardNotice(conversation(run.threadId), instructions, run.retried !== undefined, signals), ...told });
+      return channelNotice({ name: channel.flow.name, instructions, signals, heard: heardNotice(conversation(run.threadId), instructions, run.retried !== undefined, signals), intro: threads.intro(run.threadId), ...told });
     },
     /** An event a bot returns, and all that follows from it. */
     emit(signal: BotSignal): Emitted {

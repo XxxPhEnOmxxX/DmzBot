@@ -274,7 +274,7 @@ export interface RoutineManagerOptions {
   /** The machine this runs on, so a run another machine holds a lease on is told from one this machine left behind. */
   home?: { machine?: string };
   /** Whether the run's conversation has a turn working or about to start; null when that cannot be told. Without it no run is taken for lost. */
-  turnLive?: (run: RoutineRun) => boolean | null;
+  turnLive?: (run: RoutineRun) => boolean | null; /** The state this session hands to the next bot is still being written. */ stateWriting?: (threadId: string) => boolean;
 }
 
 const WAKE_HORIZON_MS = 60 * 60_000;
@@ -879,6 +879,7 @@ export class RoutineManager {
     return { ...schedule, at: limitResetOccurrence(this.options.limitResetAt?.(schedule.engine) ?? null, last) };
   }
 
+  /** Something a queued run waited for may be over. */ poke(): void { this.timer?.poke(); }
   get isTicking(): boolean { return this.ticking; }
   private tickInBackground(): void { this.tick().catch((error) => console.error("routines: a scheduler pass failed", error)); }
 
@@ -1046,7 +1047,7 @@ export class RoutineManager {
           this.runChecks(checked.id, checkHold(this.runs, checked.id, now, run.id), run.id).catch((error) => console.error(`routines: the checks of ${checked.id} failed`, error));
           continue;
         }
-        const owner = this.routines.find((routine) => routine.id === run.routineId), held = heldBehind(run, this.runs, owner, triggerSource === "schedule", { live: (other) => this.options.turnLive?.(other) === true, stopping: (other) => this.slowStops.holds(other.threadId) });
+        const owner = this.routines.find((routine) => routine.id === run.routineId), held = heldBehind(run, this.runs, owner, triggerSource === "schedule", { live: (other) => this.options.turnLive?.(other) === true || (other.botId !== run.botId && other.threadId !== undefined && this.options.stateWriting?.(other.threadId) === true), stopping: (other) => this.slowStops.holds(other.threadId) });
         const state = held ? "busy" : this.targetState(run);
         if (state === "busy") {
           if (!held && run.threadId) noteWorkWaiting(run.id, { thread: run.threadId, line: null });

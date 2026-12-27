@@ -9,6 +9,7 @@ import type { BotSignal, SignalEffect } from "../event-channels/signal-contract.
 import { type EventChannels, openEventChannels } from "../event-channels/store.ts";
 import { RoutineManager } from "../routines.ts";
 import type { Message, StoreChange, TaskRecord } from "../store.ts";
+import { testLines } from "../work-lines/testing/test-lines.ts";
 import { createEventChannelThreads } from "./event-channel-thread.ts";
 import { type ChannelNews, createEventChannelWake } from "./event-channel-wake.ts";
 
@@ -56,7 +57,7 @@ async function world(of = flowWith()) {
     },
   };
   const open = () => {
-    const real = openEventChannels(dir), threads = createEventChannelThreads({ channels: real, store: store as never });
+    const real = openEventChannels(dir), threads = createEventChannelThreads({ channels: real, store: store as never, lines: testLines() });
     const channels: EventChannels = {
       ...real, keyLost: false,
       emit: () => ({ effect: at.effect, cancelled: [] }),
