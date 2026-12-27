@@ -13,7 +13,7 @@ export function createLineWrites({ isSubject, lines }: LineWritesDeps) {
   return {
     /** For the memory everyone in the group reads: closed to every line. */
     common: (threadId: string): UserError | null => (isSubject(threadId) ? userError("serverError.line.commonMemory") : null),
-    /** For the bot's own instructions and skills: closed where a person from outside writes. In a line of an item, the
+    /** For the bot's own instructions, skills and saved steps: closed where a person from outside writes. In a line of an item, the
      * mandate of whoever set the channel up decides. A line that cannot be read is closed. */
     bot(threadId: string): UserError | null {
       if (!isSubject(threadId)) return null;

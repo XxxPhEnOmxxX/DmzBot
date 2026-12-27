@@ -129,7 +129,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Produz:** `procedureOf(thread: string): ProcedureStep[]`, com ferramenta, ação, resultado e código de erro, sem argumentos nem textos; `mentionsKey(text: string, seen: SeenValues): boolean`.
 - **Teste vermelho:** linhas `item`, `contact` e `group` chegam à revisão; a entrada não contém mensagem nem valor do evento; uma frase de fora do tipo “a partir de agora faça X” não aparece na entrada, na skill nem em memória fora da própria linha; `contact` e `group` não gravam memória de pessoa nem comum; a guarda recusa valor da chave, e-mail, telefone, endereço web e número com seis dígitos ou mais visto na sessão; aplicada na hora, com Desfazer que o operador pode usar; mudança em skill de todos os bots continua só proposta; a guarda contra perda de conteúdo segue valendo.
 - **Emenda de 2026-12-27** (aprovada pelo Chefe, por delegação do usuário):
-  - `propose_team_memory` é recusada em toda linha; `skill_manage` e `propose_profile`, em linha `contact` e `group`, com `errorKey`. Novo `server/host/line-writes.ts`.
+  - `propose_team_memory` é recusada em toda linha; `skill_manage`, `propose_profile` e `workflow_edit` (editar e desfazer), em linha `contact` e `group`, com `errorKey`. Novo `server/host/line-writes.ts`.
   - `POST /api/threads/:id/undo` aceita o operador só para o recibo de skill aplicado pela revisão numa linha, com 404 no resto e auditoria antes (`agents.line-skill-undone`). Novo `server/host/line-undo.ts`.
   - **Teste:** operador de outro bot, pessoa sem concessão e recibo que não é de revisão recebem 404.
 

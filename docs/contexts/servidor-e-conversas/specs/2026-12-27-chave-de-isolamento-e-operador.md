@@ -113,7 +113,7 @@ Linhas `contact` e `group` também alimentam a revisão, porque ela não recebe 
 **Emenda de 2026-12-27** (aprovada pelo Chefe, por delegação do usuário): a mesma regra vale dentro do próprio turno da linha, e não só para a revisão.
 
 - **Memória comum:** nenhuma linha, de origem alguma, grava nem apaga memória da organização (`propose_team_memory`).
-- **Skills e instruções do bot:** em linha `contact` e `group`, `skill_manage` e `propose_profile` são recusadas. Em linha `item` continuam como estão, porque quem configurou o canal deu o mandato.
+- **Skills e instruções do bot:** em linha `contact` e `group`, `skill_manage`, `propose_profile` e `workflow_edit` são recusadas; rodar um fluxo salvo continua permitido. Em linha `item` continuam como estão, porque quem configurou o canal deu o mandato.
 - **A recusa** diz o motivo ao bot em uma frase, com `errorKey`, para ele não insistir.
 - **Desfazer pelo operador:** `POST /api/threads/:id/undo` aceita o operador que não lê a conversa ou não edita o bot, só para o recibo da skill que a revisão aplicou sozinha naquela linha. Qualquer outro caso é 404. A auditoria (`agents.line-skill-undone`) é gravada antes de desfazer; sem ela, nada é desfeito.
 

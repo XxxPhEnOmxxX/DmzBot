@@ -97,6 +97,8 @@ export type ScriptLookup = (botId: string, name: string) => { source: string; sh
 export function createSkillBurgerRuns(deps: {
   dataDir: string; root?: string; host?: BurgerHostDeps; executors?: (turn: BurgerTurn) => StepExecutors; scripts?: ScriptLookup;
   ran?: (use: { name: string; botId: string; threadId: string }) => void;
+  /** Why a turn of this conversation may change no Skill Burger, whoever saved it (host/line-writes.ts). */
+  refusesEdit?: (threadId: string) => { error: string; errorKey?: string } | null;
 }) {
   const states = createRunStates(join(deps.dataDir, "skill-burger-runs"));
   const scriptRuns = createScriptRuns(join(deps.dataDir, "skill-burger-scripts"));
@@ -122,7 +124,8 @@ export function createSkillBurgerRuns(deps: {
     const controller = new AbortController();
     res.once("close", () => { if (!res.writableEnded) controller.abort(); });
     if (res.destroyed) controller.abort();
-    const body = await readBody(req);
+    const body = await readBody(req), closed = path === EDIT_PATH || path === UNDO_PATH ? deps.refusesEdit?.(turn.threadId) : null;
+    if (closed) return json(res, 403, closed);
     if (path === RUN_PATH) {
       const parsed = runBody.safeParse(body);
       if (!parsed.success) return json(res, 400, { error: "run_workflow needs the Skill Burger's name." });

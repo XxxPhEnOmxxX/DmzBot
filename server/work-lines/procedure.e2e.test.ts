@@ -91,6 +91,7 @@ it("learns from the steps alone, in a line of any origin, and an operator takes 
       await tool("team-memory", threadId, { action: "save", kind: "fact", name: "List", detail: SAID }),
       await tool("skills/stage", threadId, { action: "create", source: "conversation", skill_md: "no skill" }),
       await tool("profile-requests", threadId, { changes: { title: "Sorts" }, reason: "asked" }),
+      await tool("skill-burgers/edit", threadId, { name: "none", action: "remove_case" }),
     ];
     writeFileSync(gate, "finish");
     const { requestId } = await receipt(threadId);
@@ -106,7 +107,9 @@ it("learns from the steps alone, in a line of any origin, and an operator takes 
     expect(await skills()).not.toContain(name);
   }
   const COMMON = "serverError.line.commonMemory", BOT = "serverError.line.botChange";
-  expect(asked).toMatchObject({ item: [COMMON, expect.not.stringMatching(BOT), expect.not.stringMatching(BOT)], contact: [COMMON, BOT, BOT], group: [COMMON, BOT, BOT] });
+  expect(asked).toMatchObject({ contact: [COMMON, BOT, BOT, BOT], group: [COMMON, BOT, BOT, BOT] });
+  const [common, ...own] = asked.item as unknown[];
+  expect([common, own.includes(BOT)]).toEqual([COMMON, false]);
   const lines = server.database((db) => db.prepare("SELECT target, details FROM audit WHERE event = 'agents.line-skill-undone' ORDER BY seq").all()) as { target: string; details: string }[];
   expect(lines.map(({ target, details }) => [target, JSON.parse(details).resource])).toEqual([[bot, "reread-order"], [bot, "reread-contact"], [bot, "reread-group"]]);
 }, 240_000);
