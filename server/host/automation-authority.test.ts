@@ -552,7 +552,7 @@ describe("deactivating the author while a turn of theirs is running", () => {
     routines.runNow(off.id, undefined, { person: DIEGO });
     await routines.tick();
     const made = webhooks.create(hook, { person: DIEGO }).webhook;
-    routines.enqueueWebhook({ webhookId: made.id, webhookName: made.name, botId: "other", deliveryId: "d1", prompt: "Read.", runOn: "computer", createdBy: DIEGO });
+    routines.enqueueWebhook({ webhookId: made.id, webhookName: made.name, botId: "other", deliveryId: "d1", receivedAt: 1, prompt: "Read.", runOn: "computer", createdBy: DIEGO });
     await routines.tick();
     expect(routines.listRuns().map((run) => run.status)).toEqual(["running", "running"]);
 
