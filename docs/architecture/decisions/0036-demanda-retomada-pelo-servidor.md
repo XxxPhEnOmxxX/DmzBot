@@ -9,7 +9,7 @@
 | Emenda | [ADR 0021](0021-mandato-das-automacoes.md) (item 7.2, no que uma pessoa pediu) |
 | Complementa | [ADR 0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md), [ADR 0014](0014-modelo-da-organizacao.md) e [ADR 0034](0034-linha-por-chave-e-operador-do-bot.md) |
 
-Proposta. Vale quando a [spec](../../contexts/servidor-e-conversas/specs/2026-12-27-demandas-e-despertar.md) for aprovada, com a U1, a U2 e a U3 dela.
+Proposta. A [spec](../../contexts/servidor-e-conversas/specs/2026-12-27-demandas-e-despertar.md) foi aprovada pelo Chefe em 2026-12-27, por [delegação do usuário](../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), com a U2 e a U3 decididas. A U1, que emenda a ADR 0021, aguarda o usuário; esta ADR só vale com a resposta dele.
 
 ## Contexto e problema
 

@@ -1,20 +1,18 @@
 # Spec — Demanda com ciclo de vida, despertar pelo servidor e quadros (2026-12-27-81)
 
-**Proposta, à espera de aprovação.** Grillings: [linha única](../../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/grilling.md) (R3, R4 Q1 a Q4 e Q6, R5, R6 Q1 a Q3b) e [canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (L6, I2, I7, I8, I9, I11, I12, N1 a N4). ADR: [0036](../../../architecture/decisions/0036-demanda-retomada-pelo-servidor.md), proposta. Plano: [2026-12-27-demandas-e-despertar](../plans/2026-12-27-demandas-e-despertar.md). Construída sobre a [spec da 82](2026-12-27-chave-de-isolamento-e-operador.md) e a [spec da 85](2026-12-27-leitura-unica-da-estrutura.md), sem redefinir os contratos delas.
+**Aprovada pelo Chefe em 2026-12-27, por delegação do usuário** ([decisão](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md)). **Reserva:** a U1 emenda uma ADR aceita e aguarda o usuário; até a resposta, a ADR 0036 é proposta e os passos do plano que dependem dela ficam bloqueados. Grillings: [linha única](../../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/grilling.md) (R3, R4 Q1 a Q4 e Q6, R5, R6 Q1 a Q3b) e [canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (L6, I2, I7, I8, I9, I11, I12, N1 a N4). ADR: [0036](../../../architecture/decisions/0036-demanda-retomada-pelo-servidor.md), proposta. Plano: [2026-12-27-demandas-e-despertar](../plans/2026-12-27-demandas-e-despertar.md). Construída sobre a [spec da 82](2026-12-27-chave-de-isolamento-e-operador.md) e a [spec da 85](2026-12-27-leitura-unica-da-estrutura.md), sem redefinir os contratos delas.
 
-## O que só o usuário pode decidir
+## Decisões tomadas na aprovação
 
-O grilling não respondeu a estes pontos. Cada um tem uma recomendação, e o texto abaixo já a segue.
+Pontos que o grilling não respondia. A U2 a U5 foram decididas pelo Chefe em 2026-12-27, pela recomendação e por delegação do usuário. A trilha feature foi confirmada no mesmo ato.
 
-| Nº | Pergunta | Recomendação |
+| Nº | Decisão | Situação |
 | --- | --- | --- |
-| U1 | Quando o servidor acorda o bot para continuar o pedido de uma pessoa, com que autoridade ele age? A R3 Q6 diz “dentro do mandato, sem cartão”; a ADR 0021 (item 7.2) diz que o retorno marcado por pessoa fica como hoje, e hoje ele pode abrir um cartão que ninguém vê. | A da pessoa que pediu, conferida na hora, com o nível do bot. O que abriria cartão não é feito, e a demanda fica “aguardando autorização”. O sim vale só para aquela ação. Muda uma ADR aceita: é a 0036. |
-| U2 | Quem pode autorizar uma demanda que subiu ao bot de recurso? | Só quem já poderia: a pessoa do pedido ou o responsável pela automação. O humano do bot de recurso responde perguntas e orienta, mas o sim dele só libera a ação se ele for uma dessas pessoas. |
-| U3 | Quem é o humano de cada bot de recurso? A Q15 do Studio o liga ao bot, mas não diz quem o escolhe. | Um campo opcional ao lado do bot de recurso. Vazio, vale quem responde pelo grupo. |
-| U4 | Qual o espaço entre as três perguntas? | 1 dia até a segunda, 3 dias até a terceira e 3 dias até parar. Ajustável por bot. |
-| U5 | Quem ainda não definiu horário de silêncio tem algum? | Sim: das 22h às 7h, no fuso da pessoa. Vale só para o que o bot inicia sobre demandas; aviso com hora marcada pela própria pessoa sai na hora. Ela muda ou desliga conversando com o bot. |
-
-Trilha: feature. Proposta no registro, espera a confirmação junto desta spec.
+| U1 | Quando o servidor acorda o bot para continuar o pedido de uma pessoa, ele age com a autoridade dela, conferida na hora, e com o nível do bot. O que abriria cartão não é feito, e a demanda fica “aguardando autorização”. O sim vale só para aquela ação. A R3 Q6 pede “dentro do mandato, sem cartão”; a ADR 0021 (item 7.2) deixa hoje o retorno marcado por pessoa abrir cartão. | **aguarda o usuário**; é a recomendação, e o texto abaixo a segue |
+| U2 | Só autoriza uma demanda que subiu ao bot de recurso quem já poderia: a pessoa do pedido ou o responsável pela automação. O humano do bot de recurso responde perguntas e orienta; o sim dele só libera a ação se ele for uma dessas pessoas. | decidida |
+| U3 | O humano do bot de recurso é um campo opcional ao lado do bot (Q15 do Studio). Vazio, vale quem responde pelo grupo. | decidida |
+| U4 | Entre as três perguntas: 1 dia até a segunda, 3 dias até a terceira e 3 dias até parar. Ajustável por bot. | decidida |
+| U5 | Quem não definiu horário de silêncio tem o das 22h às 7h, no fuso da pessoa. Vale só para o que o bot inicia sobre demandas; aviso com hora marcada pela própria pessoa sai na hora. Ela muda ou desliga conversando com o bot. | decidida |
 
 ## Objetivo e experiência
 

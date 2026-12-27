@@ -1,6 +1,8 @@
 # Plano — Demanda com ciclo de vida, despertar pelo servidor e quadros (2026-12-27-81)
 
-**Proposto, à espera de aprovação.** Mudança [2026-12-27-81](../../../changes/registro/2026-12-27-81.md). Spec: [2026-12-27-demandas-e-despertar](../specs/2026-12-27-demandas-e-despertar.md). ADR: [0036](../../../architecture/decisions/0036-demanda-retomada-pelo-servidor.md), proposta. Segue as recomendações U1 a U5 da spec; o fim deste plano diz quais passos mudam se a resposta for outra.
+**Aprovado pelo Chefe em 2026-12-27, por delegação do usuário** ([decisão](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md)). **Reserva:** a U1 da spec, que emenda uma ADR aceita, aguarda o usuário. Até a resposta, o P6 e o que depende dele (P8 e P10 a P15) ficam bloqueados. P1 a P5 e P7 estão liberados, conforme as dependências da 82 e da 85. O P9 não depende do P6, mas ainda não foi liberado.
+
+Mudança [2026-12-27-81](../../../changes/registro/2026-12-27-81.md). Spec: [2026-12-27-demandas-e-despertar](../specs/2026-12-27-demandas-e-despertar.md). ADR: [0036](../../../architecture/decisions/0036-demanda-retomada-pelo-servidor.md), proposta. Segue as decisões U2 a U5 da spec e a recomendação da U1; o fim deste plano diz quais passos mudam se a resposta for outra.
 
 **Objetivo:** todo pedido vira uma demanda que o servidor faz o bot retomar, com quadros que são visões de um registro só.
 
