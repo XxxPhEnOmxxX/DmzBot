@@ -91,6 +91,7 @@ function vm(params: Record<string, string> = {}, copyScript?: string) {
   const bin = join(root, "bin");
   const state = join(root, "state");
   const backups = join(root, "backups");
+  const status = join(root, "status");
   mkdirSync(state);
   for (const [name, body] of Object.entries(FAKES)) {
     put(join(bin, name), body);
@@ -116,14 +117,15 @@ function vm(params: Record<string, string> = {}, copyScript?: string) {
   const log = join(root, "log");
   writeFileSync(log, "");
   const key = join(root, "key.txt");
-  const base = { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAKE_LOG: log, FAKE_STATE: state, DMZ_INSTALL_DIR: install, DMZ_BACKUP_DIR: backups };
+  const base = { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAKE_LOG: log, FAKE_STATE: state, DMZ_INSTALL_DIR: install, DMZ_BACKUP_DIR: backups, DMZ_BACKUP_STATUS_DIR: status };
   const run = (script: string, args: string[], extra: Record<string, string> = {}, input?: string, cwd?: string) => {
     const result = spawnSync("bash", [script, ...args], { env: { ...base, ...extra }, encoding: "utf8", input, cwd });
     return { code: result.status, out: `${result.stdout}${result.stderr}` };
   };
   return {
     root, install, data, backups, key, script,
-    backup: (extra: Record<string, string> = {}) => run(BACKUP, [], extra),
+    status,
+    backup: (extra: Record<string, string> = {}, args: string[] = []) => run(BACKUP, args, extra),
     restore: (args: string[], extra: Record<string, string> = {}, input?: string, cwd?: string) => run(RESTORE, args, extra, input, cwd),
     log: () => readFileSync(log, "utf8").trim().split("\n").filter(Boolean),
     clearLog: () => writeFileSync(log, ""),
@@ -266,6 +268,74 @@ copy-off "$1"
     expect(result.out).toContain("docker compose");
     expect(daily(machine)).toEqual([]);
     expect(readdirSync(machine.backups).filter((name) => name.startsWith(".stage"))).toEqual([]);
+  });
+});
+
+// The server reads this file (server/server-backup-alert.ts) through a read-only mount and warns who manages bots.
+describe.skipIf(!posix)("deploy/backup.sh records how it ended", () => {
+  const last = (machine: ReturnType<typeof vm>) => readFileSync(join(machine.status, "last"), "utf8");
+
+  it("says ok after a backup, readable by the server's user", () => {
+    const machine = vm();
+    expect(machine.backup().code).toBe(0);
+    expect(last(machine)).toMatch(/^result=ok\nat=\d+\n$/);
+    expect(statSync(machine.status).mode & 0o777).toBe(0o755);
+    expect(statSync(join(machine.status, "last")).mode & 0o777).toBe(0o644);
+  });
+
+  it.each([
+    ["there is no room", { FAKE_DF_AVAIL: "1" }],
+    ["the server does not answer", {}],
+    ["the copy off this host fails", { FAKE_COPY_EXIT: "3" }],
+  ])("says failed when %s, and ok again after the next one works", (name, extra) => {
+    const machine = vm({}, 'copy-off "$1"\n');
+    const down = join(machine.root, "state", "down");
+    if (name === "the server does not answer") writeFileSync(down, "");
+    expect(machine.backup(extra).code).toBe(1);
+    expect(last(machine)).toMatch(/^result=failed\nat=\d+\n$/);
+    rmSync(down, { force: true });
+    expect(machine.backup().code).toBe(0);
+    expect(last(machine)).toContain("result=ok");
+  });
+
+  it("records a failure it is told of by --record-failure, and runs nothing else", () => {
+    const machine = vm();
+    const result = machine.backup({}, ["--record-failure"]);
+    expect(result.code, result.out).toBe(0);
+    expect(last(machine)).toContain("result=failed");
+    expect(machine.log()).toEqual([]);
+    expect(daily(machine)).toEqual([]);
+  });
+
+  it("does not record the same failed run twice when the service's OnFailure= follows it", () => {
+    const machine = vm();
+    expect(machine.backup({ FAKE_DF_AVAIL: "1" }).code).toBe(1);
+    const recorded = last(machine);
+    spawnSync("sleep", ["1.1"]);
+    expect(machine.backup({}, ["--record-failure"]).code).toBe(0);
+    expect(last(machine)).toBe(recorded);
+  });
+
+  it("keeps the backup's own exit code when the outcome cannot be written", () => {
+    const machine = vm();
+    writeFileSync(machine.status, "a file where the folder should be");
+    const result = machine.backup();
+    expect(result.code, result.out).toBe(0);
+    expect(result.out).toContain("could not record");
+  });
+});
+
+describe("deploy/install.sh's backup", () => {
+  const installer = readFileSync(join(DEPLOY, "install.sh"), "utf8");
+
+  it("records the failure of a run that was cut off, through the service's OnFailure=", () => {
+    expect(installer).toContain("OnFailure=dmzbot-backup-failed.service");
+    expect(installer).toContain("/dmzbot-backup-failed.service");
+    expect(installer).toContain("ExecStart=$INSTALL_DIR/backup.sh --record-failure");
+  });
+
+  it("shows the server how the backup ended, read-only", () => {
+    expect(installer).toContain("- /var/lib/dmzbot-backup/status:/run/dmz-backup:ro");
   });
 });
 
