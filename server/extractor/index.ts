@@ -4,7 +4,7 @@
 // both helper models: decider.enabled.
 import type { AppConfig } from "../config.ts";
 import { helpersOn, includedAccount, openrouterAccount, sharedOpenRouterKey, workersAiAccount, type HelperAccount } from "../decider/accounts.ts";
-import type { DeciderFailure } from "../decider/types.ts";
+import type { DeciderFailure, OnHelperUsage } from "../decider/types.ts";
 import { EXTRACT_KEY_CHECK, extractRequestProblem, relayAcceptsExtract } from "./contract.ts";
 import { extractWithOpenRouter, extractWithRelay, OPENROUTER_EXTRACT_MODEL } from "./remote.ts";
 import type { ExtractBackendRequest, ExtractBackendResult, ExtractInput, ExtractOptions, ExtractResult, ExtractSeam, FieldSchema } from "./types.ts";
@@ -52,6 +52,7 @@ export interface ExtractorDeps {
   fetch?: typeof fetch;
   now?: () => number;
   timeZone?: () => string | undefined;
+  onUsage?: OnHelperUsage;
 }
 
 export interface Extractor {
@@ -96,6 +97,11 @@ export function createExtractor(deps: ExtractorDeps): Extractor {
     if (!outcome.ok) {
       const reason: DeciderFailure = outcome.reason !== "timeout" && options.signal?.aborted ? "cancelled" : outcome.reason;
       return { ok: false, provider, reason, ...(outcome.status ? { status: outcome.status } : {}), latencyMs };
+    }
+    try {
+      deps.onUsage?.({ seam, provider, model: outcome.model, inputTokens: outcome.inputTokens, outputTokens: outcome.outputTokens }, options.owner ?? {});
+    } catch {
+      // Bookkeeping never fails the extraction.
     }
     return { ok: true, provider, values: outcome.values, ...(outcome.model ? { model: outcome.model } : {}), latencyMs };
   }
