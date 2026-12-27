@@ -19,7 +19,7 @@ import { may, type RequestAuth } from "../request-auth.ts";
 import { permissionRefusal } from "../identity/trust-fields.ts";
 import type { NewBotUnit } from "../routes/bots-create.ts";
 import { createBotUnitRoutes, mayMoveBot } from "../routes/bot-unit.ts";
-import { createInternalOrgRoutes, NO_PERSON, orgCatalog, type OrgTurn } from "../routes/internal-org.ts";
+import { createInternalOrgRoutes, type InternalOrgDeps, NO_PERSON, orgCatalog, type OrgTurn } from "../routes/internal-org.ts";
 import type { TeamSetupGroup } from "../../shared/team-setup.ts";
 import { createOrgRoutes } from "../routes/org.ts";
 import { PASS, type RouteContext } from "../routes/pass.ts";
@@ -77,6 +77,7 @@ export interface OrgCall {
   requireActive(): void;
   /** The internal block's shared body reader. */
   readBody(): Promise<unknown>;
+  closed?: InternalOrgDeps["closed"];
   /** Whether the conversation is still this bot's. */
   owns(botId: string, threadId: string): boolean;
 }
@@ -470,7 +471,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
         };
       };
       return createInternalOrgRoutes({
-        org: host, requests, turn, changed, bots: botsSeenBy, readBody: call.readBody,
+        org: host, requests, turn, closed: call.closed, changed, bots: botsSeenBy, readBody: call.readBody,
         deny: () => deps.denials.deny(call.capability, "org.manage", "actor-lacks", "POST /api/internal/team-setup-requests"),
         decided: ({ botId, thread }, { requestId, detail, applied }) => appendDecision(deps.dataDir, {
           threadId: thread, requestId, botId, tool: "set_up_org", summary: detail, decision: applied ? "auto-approved" : "card-shown", source: applied ? "profile" : "no-grant",
