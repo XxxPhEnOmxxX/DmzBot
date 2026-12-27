@@ -1,6 +1,6 @@
 // What a linked person writes in a messenger, as a message of theirs in the web: in their main conversation with the
-// bot, by the same way in as the screen's (ADR 0035). Their own words are their request. What they forward, and any
-// file, what is said in one included, is someone else's: it is quoted apart, and the conversation is marked as having read from outside (ADR 0022).
+// bot, by the same way in as the screen's (ADR 0035). Their own words, typed or recorded there, are their request. What they forward, and any
+// other file, what is said in one included, is someone else's: it is quoted apart, and the conversation is marked as having read from outside (ADR 0022).
 import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../../shared/bot-limit.ts";
 import { escapeAttribute, TURN_IMAGE_MAX_BYTES, TURN_IMAGE_MAX_COUNT } from "../../src/lib/composer-attachments.ts";
 import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
@@ -53,11 +53,12 @@ const PAUSED: ReadonlySet<unknown> = new Set([BOT_HELD_CODE, BOT_PAUSED_CODE]);
 const quoted = (text: string) => text.split(/\r\n|\r|\n/).map((line) => `> ${line}`).join("\n");
 /** Security: only a file that came is attached, never one that a message names. */
 const untagged = (text: string) => text.replace(/<(?=\/?attached-(?:image|file)\b)/gi, "‹");
-/** Recorded there and then by whoever wrote, as far as the service tells. */
-const ownRecording = (file: TakenFile, forwarded: boolean) => file.kind === "voice" && !forwarded;
-/** Security: whether a message brings what is not the person's own word. The one place that decides it: every file counts,
- * their own recording included. */
-const bringsOutside = (message: ReceivedMessage, files: readonly TakenFile[]) => message.forwarded || files.some(({ path }) => path !== undefined);
+/** Recorded there and then by whoever wrote, as far as the service tells: a mark of the service's, no proof of whose voice
+ * it is. Without a clear mark it is not. */
+const ownRecording = (file: TakenFile, forwarded: boolean) => file.kind === "voice" && forwarded === false;
+/** Security: whether a message of a linked person brings what is not their own word. The one place that decides it: what
+ * they record is, as what they type, and every other file and all they forward is not. */
+const bringsOutside = (message: ReceivedMessage, files: readonly TakenFile[]) => message.forwarded || files.some((file) => file.path !== undefined && !ownRecording(file, message.forwarded));
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 120);
 
 export function createMessengerPerson(deps: MessengerPersonDeps) {
@@ -75,7 +76,8 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
     const tag = `<attached-${image ? "image" : "file"} path="${escapeAttribute(path)}" name="${escapeAttribute(name)}" />`;
     if (unheard) return [tag, serverLine(language, UNHEARD[unheard])];
     if (words === undefined) return [tag];
-    return [tag, `${serverLine(language, ownRecording(file, forwarded) ? "server.messengers.recordedWords" : "server.messengers.audioWords")}\n${quoted(untagged(defuse(words)))}`];
+    if (ownRecording(file, forwarded)) return [untagged(words), tag, serverLine(language, "server.messengers.recordedWords")];
+    return [tag, `${serverLine(language, "server.messengers.audioWords")}\n${quoted(untagged(defuse(words)))}`];
   }
 
   function wordsOf(threadId: string, message: ReceivedMessage, taken: readonly TakenFile[], images: { count: number; bytes: number }): string {

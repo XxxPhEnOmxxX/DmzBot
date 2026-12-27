@@ -157,8 +157,8 @@ O nosso código não aceitava o que a documentação aceita: o DeepSeek recusava
 - P9: mensagem que no fim não é de ninguém (apagada antes da entrega, sem quem atenda, recusada de vez) leva junto os arquivos que já tinham sido guardados.
 - P9: depois de baixar, o servidor confere de novo se a pessoa ainda tem aquele bot por aquela ligação, porque o download pode demorar.
 - P9: sem a permissão de mídia, nada é baixado e a pessoa recebe um aviso fixo. Só com arquivo, não há turno; com texto junto, o bot sabe que veio um arquivo e não foi baixado.
-- P9: todo arquivo e toda transcrição marcam a conversa como tendo lido de fora, como manda a spec. A gravação de voz da própria pessoa é apresentada ao bot como o que ela gravou; o áudio encaminhado ou anexado, como fala de alguém desconhecido.
-- P9, em aberto (Chefe, 2026-12-27): se a gravação feita na hora e não encaminhada deve valer como fala da pessoa. O Chefe pergunta ao usuário; até lá fica como manda a spec. A decisão está só em `bringsOutside`, de `server/host/messenger-person.ts`.
+- P9: arquivo e transcrição marcam a conversa como tendo lido de fora, menos a nota de voz da própria pessoa (abaixo). O áudio encaminhado ou anexado é apresentado como fala de alguém desconhecido.
+- P9, **nota de voz da própria pessoa, decidida pelo usuário em 2026-12-27** (pergunta e resposta na spec, seção da pessoa vinculada): vale como fala dela. A decisão está só em `bringsOutside`, de `server/host/messenger-person.ts`. O P8 precisa manter toda mensagem de contato como conteúdo de fora, porque a regra é só de pessoa vinculada.
 - P9: marca de anexo escrita no texto, na transcrição ou no nome é neutralizada: só é anexo o arquivo que veio. É isso que impede uma linha de abrir o arquivo de outra pelo canal.
 - P9: imagem só vai como imagem se os bytes forem PNG, JPEG, GIF ou WebP. Além de 10 imagens ou 40 MB por turno, o resto vai como arquivo comum, para o turno não ser recusado.
 - P9: a nota de voz convertida fica selada na linha de `outbox`, com até 4 MB, e some quando a mensagem sai. O reenvio manda o mesmo arquivo. Depois de converter, a saída confere de novo se a mensagem pode sair.

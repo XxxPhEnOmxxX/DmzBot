@@ -14,6 +14,9 @@ export interface ContractRig {
   secrets?: Record<string, string>;
   /** Someone writes to the channel in a direct conversation. Says the id the connection must give the message. */
   write(message: { conversation: string; sender: string; text: string }): string;
+  /** Someone sends a sound to the channel: recorded there and then, recorded and passed on, as a file, or as a recording
+   * the service does not say whether was passed on. False where the service always says. */
+  sound(how: "recorded" | "forwarded" | "file" | "unclear"): boolean;
   /** A file waits at the service. Says the reference a message would bring it by. */
   offer(kind: MediaKind, bytes: number): string;
   /** How many bytes of that file the service has handed over. */
@@ -102,6 +105,22 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       expect(stored.map(({ id }) => id)).toEqual([first, second]);
       expect(stored[0]).toMatchObject({ is: "message", conversation: { id: "c1", kind: "direct" }, from: { id: "of-c1" }, forwarded: false, ownNumber: false });
       expect(Math.abs(stored[0]!.at - before)).toBeLessThan(60_000);
+    });
+
+    it("tells a recording of who wrote from one passed on and from a sound file, and what is not clear is no recording of theirs", async () => {
+      await open();
+      const own = (news: Incoming | undefined) => news?.is === "message" && !news.forwarded && news.media?.[0]?.kind === "voice";
+      const brought = async (how: Parameters<ContractRig["sound"]>[0]) => {
+        const had = stored.length;
+        if (!rig.sound(how)) return null;
+        await vi.waitFor(() => expect(stored).toHaveLength(had + 1));
+        return stored[had];
+      };
+      expect(await brought("recorded")).toMatchObject({ forwarded: false, media: [{ kind: "voice" }] });
+      expect(await brought("forwarded")).toMatchObject({ forwarded: true });
+      expect(await brought("file")).toMatchObject({ media: [{ kind: "audio" }] });
+      const unclear = await brought("unclear");
+      if (unclear) expect(own(unclear)).toBe(false);
     });
 
     it("moves its point only after the message is stored", async () => {

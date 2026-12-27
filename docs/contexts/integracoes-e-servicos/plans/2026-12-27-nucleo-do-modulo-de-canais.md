@@ -129,6 +129,8 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Teste vermelho:** imagem, documento e áudio entram como anexos da mensagem; o áudio traz a transcrição, marcada como tal; transcritor que aceita Ogg/Opus recebe o áudio original, e o conversor não roda; o que não aceita recebe o áudio convertido; sem chave de voz, ou sem `ffmpeg` quando era preciso converter, vai como arquivo, e o bot sabe que não foi transcrito; o conversor recusa lista de reprodução disfarçada de áudio e para no tempo limite; sem a permissão de mídia, nada é baixado e a pessoa é informada; arquivo de um contato não é lido por outra linha; a nota de voz sai sempre convertida para o formato da conexão, ou, sem `ffmpeg`, como arquivo.
 - **Como ficou:** os três transcritores recebem Ogg/Opus, com WAV de reserva se algum recusar o formato; a lista está no ledger. A nota de voz de saída é convertida em `outbox.ts`. `reply-voice-notes.ts` só avisa quando a nota ficou pronta, para ela seguir a resposta.
 
+- **Emenda de 2026-12-27, nota de voz da própria pessoa.** Pergunta do Chefe: “A nota de voz gravada pela pessoa vinculada, sem marca de encaminhada, vale como fala dela, igual a texto digitado? Continuo recomendando sim, com duas condições: cada driver real precisa de um teste que exija as duas marcas; áudio sem marca clara continua contando como conteúdo de fora.” Resposta do usuário, repassada pelo Chefe: “Todas as recomendações.” (2026-12-27) Vale na função `bringsOutside`. O contrato dos drivers (`server/messengers/testing/contract.ts`) passa a exigir as duas marcas, nota de voz e encaminhada, e a tratar o que não é claro como arquivo de áudio.
+
 ### P10 — Bloqueio e apagar contato (L3, D8)
 
 - **Arquivos:** novos `server/messengers/{blocks,contacts}.ts` e testes; `server/messengers/gate.ts`, `src/locales/*`.
@@ -175,6 +177,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 
 - **Arquivos:** novos `server/messengers.e2e.test.ts` e `scripts/messenger-load.mjs`; charters de Integrações, Identidade e acesso, Servidor e conversas e Provedores e ferramentas; registro, ledger e relatório.
 - **Prova:** os três exemplos da spec, com dois contatos, duas pessoas, dois bots e dois canais ao mesmo tempo, cada um com um perfil de capacidade; queda forçada em cada passo da entrada e da saída; varredura dos arquivos de dados e dos logs atrás dos valores de teste.
+- **Prova com driver real (Chefe, 2026-12-27):** nota de voz gravada na hora, nota de voz encaminhada e arquivo de áudio chegam com as marcas certas de cada serviço, conforme o contrato. Sem driver real nesta mudança, a prova é feita quando o primeiro existir, antes de ele ser ligado.
 - **Trava (Chefe, 2026-12-27):** nenhum canal real é ligado antes de implementada a decisão do usuário sobre a automação com mandato cujo texto muda pelo canal (ledger, “Automação com mandato”).
 - **Medida:** 50 e 200 contatos escrevendo juntos, com e sem a porta de memória: tempo até a resposta, memória e mensagens perdidas (zero). O número vai ao relatório; se 200 não couber sem a porta, a mudança propõe o ajuste antes de fechar.
 
