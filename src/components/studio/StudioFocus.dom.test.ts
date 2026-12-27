@@ -37,11 +37,11 @@ const elementRect = HTMLElement.prototype.getBoundingClientRect;
 
 function Page({ first, start }: { first: StudioLook; start: OpenedChoice }) {
   const [look, setLook] = useState(first), [choice, setChoice] = useState(start), advanced = useAdvancedMode();
-  const { focus, selected, point, select, preview, selection } = useStudioFocus(tree);
+  const { focus, chosen, point, select, preview, selection } = useStudioFocus(tree);
   useEscapeLayers({ preview, selection });
   return createElement("div", null,
     createElement(StudioTopBar, { tree, look, onLook: setLook, advanced, focus, bots, links: view.links, choice, onChoice: setChoice, onSelect: select, onGo: (to: StudioTarget) => { went.push(to); } }),
-    createElement(StudioTreeView, { view, camera, look, bots, happenings, work, focus, selected, onPoint: point, choice, onChoice: setChoice, onChoose: ({ key }) => select(key), onOpen() {}, onRetry() {}, onBackgroundClick: () => select(null) }));
+    createElement(StudioTreeView, { view, camera, look, bots, happenings, work, focus, chosen, onPoint: point, choice, onChoice: setChoice, onChoose: ({ key }) => select(key), onOpen() {}, onRetry() {}, onBackgroundClick: () => select(null) }));
 }
 const show = (first: StudioLook = "structure", start: OpenedChoice = new Map()) => flushSync(() => root.render(createElement(Page, { key: Math.random(), first, start })));
 const one = (key: string) => container.querySelector<HTMLElement>(`[data-key="${key}"]`)!;

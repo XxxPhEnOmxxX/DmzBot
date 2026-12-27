@@ -193,6 +193,50 @@ describe("the selection", () => {
   });
 });
 
+describe("several selected", () => {
+  const selected = () => [...container.querySelectorAll<HTMLElement>("[role=treeitem][aria-selected=true]")].map(({ dataset }) => dataset.key!.split("/").at(-1));
+  const face = (id: string) => item(id)!.querySelector("button")!;
+  const pick = (id: string, more: MouseEventInit = {}) => flushSync(() => { face(id).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, ...more })); });
+  const space = (id: string) => { flushSync(() => item(id)!.focus()); flushSync(() => { item(id)!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })); }); };
+  const find = <T extends HTMLElement>(selector: string) => container.querySelector<T>(selector);
+
+  it("adds and takes away with Shift and with Space, opening nothing, and says to a screen reader that it can", async () => {
+    await open();
+    expect(find("[role=tree]")!.getAttribute("aria-multiselectable")).toBe("true");
+    pick("bot:led", { shiftKey: true }); pick("bot:rel", { ctrlKey: true }); space("unit:pay");
+    expect(selected().sort()).toEqual(["bot:led", "bot:rel", "unit:pay"]);
+    space("unit:pay"); pick("bot:led", { metaKey: true });
+    expect(selected()).toEqual(["bot:rel"]);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("keeps what is selected in full view, and lets go of all of it with Escape, on the ground and with a plain click", async () => {
+    await open();
+    const both = () => { pick("bot:led", { shiftKey: true }); pick("bot:rel", { shiftKey: true }); };
+    both();
+    for (const id of ["bot:led", "bot:rel"]) expect(item(id)!.dataset.dim, id).toBeUndefined();
+    flushSync(() => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(selected()).toEqual([]);
+    both(); flushSync(() => find("[data-studio-canvas]")!.click());
+    expect(selected()).toEqual([]);
+    both(); pick("unit:pay");
+    expect(selected()).toEqual(["unit:pay"]);
+  });
+
+  it("writes to all of them, lets the bar take one off, and a click on the ground keeps them while there is text", async () => {
+    await open();
+    pick("bot:led", { shiftKey: true }); pick("bot:rel", { shiftKey: true });
+    flushSync(() => find("[data-studio-talk]")!.click());
+    const field = find<HTMLTextAreaElement>("[data-studio-composer] textarea")!;
+    flushSync(() => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Qual o estado?"); field.dispatchEvent(new Event("input", { bubbles: true })); });
+    flushSync(() => { find("[data-studio-canvas]")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); find("[data-studio-canvas]")!.click(); });
+    expect(find("[data-studio-goes-to]")!.textContent).toBe("Goes to Conciliador, Versões, each in its own chat");
+    flushSync(() => find("[data-studio-about] button")!.click());
+    expect(selected()).toEqual(["bot:rel"]);
+    expect(find("[data-studio-goes-to]")!.textContent).toBe("Goes to Versões");
+  });
+});
+
 describe("the message bar", () => {
   const find = <T extends HTMLElement>(selector: string) => container.querySelector<T>(selector);
   const escape = () => flushSync(() => { (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
