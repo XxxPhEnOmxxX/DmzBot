@@ -69,8 +69,13 @@ describe("routine delegation through the isolated harness", () => {
     expect(result.message).toContain("End your turn");
     return result;
   };
-  /** The isolated fake runs every bot: one slot per bot makes "busy" mean busy. */
-  const oneSlotPerBot = () => api("PATCH", "/api/config", { threads: { maxConcurrentPerBot: 1 } });
+  /** The isolated fake runs every bot: one slot per bot makes "busy" mean busy. A person's main chat takes no slot, so
+   * the peer gets one apart and its first conversation is work. */
+  const oneSlotPerBot = async () => {
+    const { task } = await api("POST", `/api/bots/${peer.id}/tasks`, { title: "Main chat" });
+    await api("PATCH", `/api/bots/${peer.id}`, { mainThreadChoice: task.threadId });
+    await api("PATCH", "/api/config", { threads: { maxConcurrentPerBot: 1 } });
+  };
   beforeEach(async () => {
     fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
     evidence = [{ fixture: fixture.info }];
@@ -101,9 +106,9 @@ describe("routine delegation through the isolated harness", () => {
   });
 
   it("waits for a busy peer, then resumes the same routine as a routine turn and records the final report", async () => {
-    await oneSlotPerBot();
     const peerThread = (await botState(peer.id)).threadId;
-    await control(["send", "--bot", peer.id, "--text", "An existing task occupies the peer."]);
+    await oneSlotPerBot();
+    await control(["send", "--bot", peer.id, "--task", peerThread, "--text", "An existing task occupies the peer."]);
     expect((await dump(peerThread)).systemPrompt).not.toContain("Execute this routine now:");
     const run = await start();
     expect((await dump(run.threadId)).systemPrompt).toContain("Execute this routine now:");
@@ -205,9 +210,9 @@ describe("routine delegation through the isolated harness", () => {
   }, 45_000);
 
   it("keeps a failed routine's queued hand-off on the runtime through a provider reload without reviving the run", async () => {
-    await oneSlotPerBot();
     const peerThread = (await botState(peer.id)).threadId;
-    await control(["send", "--bot", peer.id, "--text", "An existing task occupies the peer."]);
+    await oneSlotPerBot();
+    await control(["send", "--bot", peer.id, "--task", peerThread, "--text", "An existing task occupies the peer."]);
     await dump(peerThread);
     const run = await start();
     const { receipts } = await delegate(run.threadId);

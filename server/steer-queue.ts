@@ -7,6 +7,7 @@ import { spokenLineFields } from "./live-call-record.ts";
 import { workOriginSchema, type WorkOrigin } from "./peer-provenance.ts";
 import type { BotQueuedMessages, ResolvedSender, SteerQueueReason } from "../shared/wire.ts";
 import type { BotRecord, Message } from "./store.ts";
+import { compareWaiting, noteWorkWaiting, workWaitTold, type Waiting } from "./waiting-order.ts";
 import type { UsageTrigger } from "./usage-ledger.ts";
 
 export interface SteerStore {
@@ -35,6 +36,9 @@ interface QueueEntry {
     sender?: ResolvedSender;
     trigger?: UsageTrigger;
     queuedAt: number;
+    /** Its place in the wait (waiting-order.ts). */
+    urgent?: boolean;
+    dueAt?: number;
     via?: "call";
     callId?: string;
     fromApp?: Message["fromApp"];
@@ -50,7 +54,7 @@ interface QueueEntry {
   }>;
 }
 
-export type SteerQueueHead = Pick<QueueEntry["items"][number], "trigger" | "sender" | "peerAsk" | "origin" | "mentions">;
+export type SteerQueueHead = Pick<QueueEntry["items"][number], "messageId" | "trigger" | "sender" | "peerAsk" | "origin" | "mentions">;
 
 const queues = new Map<string, QueueEntry>();
 
@@ -84,6 +88,7 @@ export function restoreSteeredMessages(): void {
     if (row.status !== "pending") continue;
     const entry = queues.get(row.threadId) ?? { botId: row.ownerId, items: [] };
     if (entry.botId !== row.ownerId) throw new Error("queued task belongs to another bot");
+    if (row.payload.reason === "capacity") workWaitTold(row.id);
     const { via, callId, origin: storedOrigin, first, aheadOfOthers, ...payload } = row.payload as PlacedPayload;
     const origin = workOriginSchema.safeParse(storedOrigin);
     insertQueuedItem(entry, {
@@ -133,7 +138,7 @@ export function queueSteeredMessage(
   botId: string,
   threadId: string,
   text: string,
-  options: { prompt?: string; replyToId?: string; sendId?: string; blockedBy?: "images"; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; callId?: string; via?: "call"; reaction?: string; fromApp?: Message["fromApp"]; pointedRefs?: Message["pointed"]; relay?: Message["relay"]; rowId?: string; first?: boolean; queuedAt?: number; mentions?: string[]; aheadOfOthers?: string } = {},
+  options: { urgent?: boolean; dueAt?: number; prompt?: string; replyToId?: string; sendId?: string; blockedBy?: "images"; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; callId?: string; via?: "call"; reaction?: string; fromApp?: Message["fromApp"]; pointedRefs?: Message["pointed"]; relay?: Message["relay"]; rowId?: string; first?: boolean; queuedAt?: number; mentions?: string[]; aheadOfOthers?: string } = {},
 ): QueuedSteer {
   const id = newId();
   const entry = queues.get(threadId) ?? { botId, items: [] };
@@ -155,6 +160,8 @@ export function queueSteeredMessage(
     sender: options.sender,
     trigger: options.trigger,
     queuedAt: options.queuedAt ?? Date.now(),
+    ...(options.urgent ? { urgent: true } : {}),
+    ...(options.dueAt !== undefined ? { dueAt: options.dueAt } : {}),
     ...spokenLineFields(options.via, options.callId),
     ...(options.fromApp ? { fromApp: options.fromApp } : {}),
     ...(options.pointedRefs?.length ? { pointedRefs: options.pointedRefs } : {}),
@@ -171,13 +178,20 @@ export function queueSteeredMessage(
   saveChatFollowup({ id, kind: "bot", ownerId: botId, threadId, payload: placed });
   insertQueuedItem(entry, item, options.first, options.aheadOfOthers);
   queues.set(threadId, entry);
+  if (item.reason === "capacity") noteWorkWaiting(id, { thread: threadId, line: null });
   changed();
   return { id, queuedAt: item.queuedAt };
 }
 
+/** The waiting conversations, the one to start first ahead: each by the message it runs next. */
+function inWaitingOrder(now = Date.now()): Array<[string, QueueEntry]> {
+  const waiting = ({ items: [head] }: QueueEntry): Waiting => ({ urgent: head!.urgent, dueAt: head!.dueAt, since: head!.queuedAt, id: head!.messageId });
+  return [...queues].filter(([, entry]) => entry.items.length > 0).sort(([, a], [, b]) => compareWaiting(waiting(a), waiting(b), now));
+}
+
 export function queuedThreadPosition(botId: string, threadId: string): number | null {
   let position = 0;
-  for (const [candidate, entry] of queues) {
+  for (const [candidate, entry] of inWaitingOrder()) {
     if (entry.botId !== botId || !entry.items.some((item) => item.reason === "capacity" || item.reason === "group-turn")) continue;
     position += 1;
     if (candidate === threadId) return position;
@@ -211,12 +225,13 @@ export function drainSteeredMessages(
     userMessage: Message,
     excludeIds: string[],
     unattended: boolean,
-    head: SteerQueueHead,
+    head: Omit<SteerQueueHead, "messageId">,
   ) => void | Promise<void>,
   isBlocked?: (botId: string, threadId: string, head: SteerQueueHead) => boolean,
 ): void {
-  // deleting only the entry being visited is safe under Map iteration
-  for (const [threadId, entry] of queues) {
+  for (const [threadId, entry] of inWaitingOrder()) {
+    // A drain nested in this one took it.
+    if (queues.get(threadId) !== entry) continue;
     const bot = store.projectBotForTask
       ? store.projectBotForTask(entry.botId, threadId)
       : store.bot(entry.botId);

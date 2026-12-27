@@ -36,7 +36,7 @@ export function ThreadConcurrencySettings() {
         message={pending !== null ? <span role="status">{t("settings.threads.saving")}</span> : error ? <span role="alert" className="text-danger">{error}</span> : undefined}>
         <Select id="thread-concurrency" aria-label={t("settings.threads.label")} title={t("settings.threads.helpHanded")} value={pending ?? confirmed} disabled={pending !== null || oneThreadPerBot}
           onChange={(event) => void save(Number(event.target.value))}>
-          {Array.from({ length: 16 }, (_, i) => i + 1).map((limit) => <option key={limit} value={limit}>{limit}</option>)}
+          {Array.from({ length: 20 }, (_, i) => i + 1).map((limit) => <option key={limit} value={limit}>{limit}</option>)}
         </Select>
       </SettingRow>
     </div>

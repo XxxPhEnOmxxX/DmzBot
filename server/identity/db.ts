@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { EVERYDAY_PERMISSIONS, PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { noteWrite } from "../request-context.ts";
 
-export const IDENTITY_SCHEMA_VERSION = 7;
+export const IDENTITY_SCHEMA_VERSION = 9;
 
 /** The schema of version 1, as the 07 shipped it. A new file is born with it and then migrated like an old one. */
 export const SCHEMA_V1 = `
@@ -249,6 +249,49 @@ CREATE TABLE IF NOT EXISTS resource_grants (
 `);
 }
 
+/** The operators of each bot (ADR 0034). A bot lives outside this file, so its id is no foreign key. */
+function migrateToV8(db: DatabaseSync): void {
+  db.exec(`
+CREATE TABLE IF NOT EXISTS bot_operators (
+  bot_id TEXT NOT NULL CHECK (bot_id <> ''),
+  operator TEXT NOT NULL CHECK (operator <> ''),
+  granted_by TEXT NOT NULL,
+  granted_at INTEGER NOT NULL,
+  PRIMARY KEY (bot_id, operator)
+);
+`);
+}
+
+/** Version 8 to 9 (2026-12-27-85): where each node of the Studio was arranged, and the changes made to the structure with
+ * what undoes each. Additive. `operations` and `undo` never hold a context's or an instruction's text. */
+function migrateToV9(db: DatabaseSync): void {
+  db.exec(`
+CREATE TABLE IF NOT EXISTS org_layout (
+  node TEXT PRIMARY KEY CHECK (node <> ''),
+  parent TEXT NOT NULL CHECK (parent <> ''),
+  side TEXT CHECK (side IN ('left', 'right')),
+  rank INTEGER NOT NULL,
+  "by" TEXT NOT NULL,
+  at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS org_layout_parent ON org_layout (parent, rank);
+CREATE TABLE IF NOT EXISTS org_changes (
+  id TEXT PRIMARY KEY,
+  at INTEGER NOT NULL,
+  "by" TEXT NOT NULL,
+  via TEXT NOT NULL CHECK (via <> ''),
+  bot_id TEXT,
+  operations TEXT NOT NULL,
+  undo TEXT,
+  org_version INTEGER NOT NULL,
+  undone_at INTEGER,
+  undone_by TEXT,
+  CHECK ((undone_at IS NULL) = (undone_by IS NULL))
+);
+CREATE INDEX IF NOT EXISTS org_changes_at ON org_changes (at);
+`);
+}
+
 /** The administrative permissions as they stood before `org.manage`: whoever held all of them runs the server. */
 const ADMINISTRATIVE_BEFORE_V5 = [
   "people.manage", "profiles.manage", "security.manage", "audit.view", "agents.network", "providers.manage",
@@ -397,6 +440,24 @@ export function openIdentityDb(dataDir: string): DatabaseSync {
           throw new Error(`identity.db could not be upgraded to schema 7 (${file}); it stays at schema 6: ${error instanceof Error ? error.message : String(error)}`);
         }
         db.exec("PRAGMA user_version = 7");
+        at = 7;
+      }
+      if (at === 7) {
+        try {
+          migrateToV8(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 8 (${file}); it stays at schema 7: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 8");
+        at = 8;
+      }
+      if (at === 8) {
+        try {
+          migrateToV9(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 9 (${file}); it stays at schema 8: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 9");
       }
     });
     guardWrites(db);

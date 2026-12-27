@@ -37,7 +37,7 @@ const elementRect = HTMLElement.prototype.getBoundingClientRect;
 
 function draw(more: Partial<typeof props> = {}) {
   props = { ...props, ...more };
-  flushSync(() => root.render(createElement(StudioTreeView, { ...props, camera, choice, onChoice: (next) => { choice = next; draw(); }, onChoose: chosen, onRetry: retry })));
+  flushSync(() => root.render(createElement(StudioTreeView, { ...props, camera, choice, onChoice: (next) => { choice = next; draw(); }, onChoose: chosen, onOpen: () => {}, onRetry: retry })));
 }
 const zoom = (scale: number) => flushSync(() => camera.set({ x: SIZE.width / 2, y: SIZE.height / 2, scale }));
 const all = () => [...container.querySelectorAll<HTMLElement>("[data-studio-node]")];

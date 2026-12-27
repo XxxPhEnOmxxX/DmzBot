@@ -21,7 +21,7 @@ export const AUDIT_EVENTS = {
     "agents.link-created", "agents.link-accepted", "agents.link-approved", "agents.link-changed", "agents.link-paused", "agents.link-resumed",
     "agents.link-refused", "agents.link-ended", "agents.link-policy", "agents.link-rounds", "agents.link-wrote", "agents.denied", "agents.mandate-refused", "agents.mandate-changed", "agents.network-changed", "agents.network-denied",
     "agents.external-registered", "agents.external-responsible", "agents.external-revoked",
-    "agents.resource-granted", "agents.resource-revoked",
+    "agents.resource-granted", "agents.resource-revoked", "agents.operator-granted", "agents.operator-revoked",
     "agents.provider-declared", "agents.provider-removed", "agents.provider-key-saved", "agents.provider-key-removed",
     "agents.internal-endpoint-declared", "agents.internal-endpoint-removed",
   ],
