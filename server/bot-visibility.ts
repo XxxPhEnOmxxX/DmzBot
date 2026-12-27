@@ -23,6 +23,8 @@ export type { BotVisibility };
 export interface ThreadAudiences {
   of(threadId: string): Audience | undefined;
   person: string | null;
+  /** The bot a subject's line is of; undefined when a conversation names the subject. */
+  subjectBot?(subject: string): string | undefined;
   /** Whether this person is active in the directory now, read on each call: a deactivated person's own DmzBot is then
    * configured, never read, by whoever manages bots. Absent: every person counts as active. */
   ownerActive?(person: string): boolean;
@@ -300,8 +302,8 @@ export class VisibleSet {
 
   /** Security invariant: a subject's conversation is read by who uses the bot it was given to: seeing the bot, or
    * managing bots, is not enough, since it carries an outsider's data (ADR 0020, item 7). */
-  private usesSubject(threadId: string): boolean {
-    const id = this.ownerOf(threadId)?.bot, bot = id === undefined ? undefined : this.bots.get(id);
+  private usesSubject(subject: string): boolean {
+    const id = this.audiences?.subjectBot?.(subject) ?? this.ownerOf(subject)?.bot, bot = id === undefined ? undefined : this.bots.get(id);
     if (!bot || !this.reads(bot.id)) return false;
     const { email } = this.viewer, person = this.viewer.kind === "member" ? this.viewer.person : undefined;
     const level = this.sharedLevel(bot, { ...(person ? { person } : {}), ...(email ? { email } : {}) });

@@ -30,6 +30,8 @@ export interface CloudTeamHostDeps {
   engineHomes?: Pick<EngineHomes, "start">;
   /** Given the audience rule, for every box (server/host/team-box-scope.ts). */
   box?: { scopeAudiences(scope: BoxAudienceScope | null): void };
+  /** The lines of work (work-lines-host.ts); without them each channel's conversation is a subject of its own. */
+  lines?: { keyOf(threadId: string): string | null; botOf(key: string): string | undefined };
   /** Whether this conversation's turn may write its memory layer by file, as of now (memory-write-policy.ts); without it, never. */
   memoryWrites?(botId: string, threadId: string): boolean;
   /** Whether this bot's memory is on, as of now; without it, always. Off, its turns neither see nor are told of any (2026-12-23-13). */
@@ -52,7 +54,7 @@ const SHARED_OWNER = "the server's";
 export function createCloudTeamHost(deps: CloudTeamHostDeps) {
   const people: PeopleAbout = createPeopleAbout(deps.dataDir);
   const nobody = deps.nobody ?? CLOUD_NOBODY_KEY;
-  const server = createConversationPerson({ starters: deps.starters, markers: deps.markers, nobody, roomOf: (threadId) => deps.store.groupByThread(threadId)?.id, botOf: (threadId) => deps.store.botByThread?.(threadId) });
+  const server = createConversationPerson({ starters: deps.starters, markers: deps.markers, nobody, lineOf: deps.lines?.keyOf, roomOf: (threadId) => deps.store.groupByThread(threadId)?.id, botOf: (threadId) => deps.store.botByThread?.(threadId) });
   const audienceOf = (threadId: string): Audience => server.audienceOf(threadId);
   /** The person an audience is private to; a conversation shared with one person, or that nobody reads, is nobody's own. */
   const ownPerson = (audience: Audience): string | null => {
@@ -109,6 +111,7 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     audienceOf,
     /** Whether an entry channel opened this conversation for a subject. */
     isSubject: (threadId: string): boolean => audienceSubject(audienceOf(threadId)) !== null,
+    lineUnread: server.lineUnread,
     layer,
     /** What a turn in this conversation reads: its own layer and the shared one (the bot's own folder). */
     memoryIds(botId: string, threadId: string): string[] {
@@ -203,7 +206,7 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     audiencesFor(viewer: Viewer): ThreadAudiences | undefined {
       if (viewer.kind === "all" && viewer.email === undefined) return undefined;
       const person = (viewer.kind === "member" ? viewer.person : undefined) ?? (viewer.email ? personKey({ id: "", email: viewer.email }) : null);
-      return { of: audienceOf, person };
+      return { of: audienceOf, person, ...(deps.lines ? { subjectBot: deps.lines.botOf } : {}) };
     },
     /** Whose browser a conversation's turns use: its audience's (the member's, the group chat's or the shared one). */
     browserAudience(threadId: string): Audience {
