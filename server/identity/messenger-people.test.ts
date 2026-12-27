@@ -279,8 +279,9 @@ describe("an invitation", () => {
     const { people, channel, linked, mail, admin, lia } = fixture(), at = channel().id;
     await linked(at, lia, EVE);
     await people.invite(admin, lia, at, "orders");
-    people.acceptInvite(at, LIA, tokenOf(mail));
-    expect(people.acceptInvite(at, EVE, tokenOf(mail))).toBeNull();
+    const token = tokenOf(mail);
+    expect(people.acceptInvite(at, LIA, token)).toMatchObject({ is: "linked", person: lia });
+    expect(people.acceptInvite(at, EVE, token)).toBeNull();
   });
 
   it("does not serve late, on another channel, replaced, or once who sent it may no longer", async () => {
