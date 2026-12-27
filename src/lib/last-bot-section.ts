@@ -17,6 +17,7 @@ export const BOT_SETTINGS_SECTION_IDS: readonly BotSettingsSection[] = [
   "permissions",
   "voice",
   "visibility",
+  "operators",
   "history",
   "usage",
 ];
