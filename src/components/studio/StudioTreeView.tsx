@@ -92,11 +92,11 @@ function Ground({ keys, ...lines }: Omit<Parameters<typeof StudioLines>[0], "see
 }
 
 const NO_WORK: readonly Handed[] = [], NO_WAY: ReadonlySet<string> = new Set();
-const NO_BOTS: ReadonlySet<string> = new Set();
+const NO_BOTS: ReadonlySet<string> = new Set(), NOTHING: readonly string[] = [];
 const NO_ACTIONS = (): readonly NodeAction[] => [];
 
 /** The organisation as a tree on the map, with the detail the zoom allows. */
-export function StudioTreeView({ view, camera, look, bots, happenings, work = NO_WORK, focus = null, selected = null, onPoint, person, choice, onChoice, onChoose, onSelect = onChoose, onOpen, onRetry, goTo, onBackgroundClick, moves, screens, actionsOf = NO_ACTIONS }: {
+export function StudioTreeView({ view, camera, look, bots, happenings, work = NO_WORK, focus = null, chosen = NOTHING, onPoint, person, choice, onChoice, onChoose, onSelect = onChoose, onOpen, onRetry, goTo, onBackgroundClick, moves, screens, actionsOf = NO_ACTIONS }: {
   view: StudioView;
   camera: Camera;
   look: StudioLook;
@@ -106,9 +106,9 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
   happenings: Pick<Happenings, "get" | "subscribe">;
   /** What bots are doing for one another now: the links it goes through run. */
   work?: readonly Handed[];
-  /** The place looked at, and the one selected, by key (useStudioFocus). */
+  /** The place looked at, and those selected, by key (useStudioFocus). */
   focus?: string | null;
-  selected?: string | null;
+  chosen?: readonly string[];
   /** A place the pointer or the keyboard came to, or none. */
   onPoint?: (key: string | null) => void;
   /** The node id of the person who looks, whose own bots show from the start. */
@@ -119,7 +119,7 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
   /** A click on a node. */
   onChoose: (node: TreeNode) => void;
   /** The keyboard selects a node: as a click where left out. */
-  onSelect?: (node: TreeNode) => void;
+  onSelect?: (node: TreeNode, adds?: boolean) => void;
   /** Enter on a bot: its chat. */
   onOpen: (node: TreeNode) => void;
   onRetry: () => void;
@@ -217,7 +217,7 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
           for (const id of held) if (bots.get(id)?.state === "needs-you") needing++;
           return <DrawnNode key={key} node={node} box={layout.boxes.get(key)!} detail={detail} open={opened.has(key)} stop={key === keyboard.stop} {...countIn(tree, key)} state={nodes.get(node.id)?.state}
             item={item} from={item?.origin.from === undefined ? undefined : nodes.get(item.origin.from)?.name} show={bots.get(node.id)} bots={held.size} needing={needing}
-            dim={(shownLit !== null && !shownLit.has(key)) || drag?.moving.key === key} onMenu={hasMenu(key) ? openMenu : undefined} screen={detail === 4 && screens?.has(node.id)} selected={isStructure(node.kind) ? key === selected : undefined} peek={key === focus && node.kind === "bot" && !(opened.has(key) && node.children.length) ? whole : undefined}
+            dim={(shownLit !== null && !shownLit.has(key) && (drag !== null || !chosen.includes(key))) || drag?.moving.key === key} onMenu={hasMenu(key) ? openMenu : undefined} screen={detail === 4 && screens?.has(node.id)} selected={isStructure(node.kind) ? chosen.includes(key) : undefined} peek={key === focus && (chosen.length < 2 || !chosen.includes(key)) && node.kind === "bot" && !(opened.has(key) && node.children.length) ? whole : undefined}
             balloon={balloons.get(key)} gesture={turn?.id === key ? turn.gesture : undefined} onToggle={toggle} onChoose={choose} onRetry={retry} />;
         })}
       </Life>

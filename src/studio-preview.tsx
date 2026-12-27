@@ -77,7 +77,7 @@ function Preview() {
   const [said, setSaid] = useState("");
   const tree = useMemo(() => buildTree(view), []);
   const [goTo, setGoTo] = useState<StudioTarget>();
-  const { focus, selected, point, select, preview, selection } = useStudioFocus(tree);
+  const { focus, chosen, point, select, preview, selection } = useStudioFocus(tree);
   const moves = useStudioMoves({ view, hold: still });
   useEscapeLayers({ preview, selection });
   useLayoutEffect(() => {
@@ -93,7 +93,7 @@ function Preview() {
       <output className="py-3 text-[12px]">{said}</output>
     </div>
     <div className="relative min-h-0 flex-1">
-      <StudioTreeView view={view} camera={camera} look={look} bots={bots} happenings={happenings} work={WORK} focus={focus} selected={selected} onPoint={point} choice={choice} onChoice={setChoice} onChoose={({ key }) => select(key)} onOpen={({ name }) => setSaid(`chat: ${name}`)} goTo={goTo} moves={moves} onRetry={() => setSaid("retry")} onBackgroundClick={() => select(null)} />
+      <StudioTreeView view={view} camera={camera} look={look} bots={bots} happenings={happenings} work={WORK} focus={focus} chosen={chosen} onPoint={point} choice={choice} onChoice={setChoice} onChoose={({ key }) => select(key)} onOpen={({ name }) => setSaid(`chat: ${name}`)} goTo={goTo} moves={moves} onRetry={() => setSaid("retry")} onBackgroundClick={() => select(null)} />
       <div className="pointer-events-none absolute inset-x-3.5 bottom-[18px] top-3 z-20 flex flex-col items-center justify-end *:pointer-events-auto">{moves.question}</div>
     </div>
   </main>;

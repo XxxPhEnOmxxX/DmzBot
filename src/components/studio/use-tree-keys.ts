@@ -28,7 +28,8 @@ interface TreeKeys {
   goTo?: StudioTarget;
   onChoice: (choice: OpenedChoice) => void;
   onToggle: (node: TreeNode) => void;
-  onSelect: (node: TreeNode) => void;
+  /** `adds`: to what is selected already, or takes it away from there. */
+  onSelect: (node: TreeNode, adds?: boolean) => void;
   onOpen: (node: TreeNode) => void;
   onRetry: () => void;
 }
@@ -123,7 +124,7 @@ export function useTreeKeys({ camera, whole, tree, opened, layout, showing, pers
         case "+": zoom(ZOOM_STEP); return true;
         case "-": zoom(1 / ZOOM_STEP); return true;
         case "0": seeAll(); return true;
-        case " ": if (!event.repeat && isStructure(node.kind)) onSelect(node); return true;
+        case " ": if (!event.repeat && isStructure(node.kind)) onSelect(node, true); return true;
         case "Enter":
           if (event.repeat) return true;
           if (event.shiftKey) { if (branch && node.key !== tree.root) onToggle(node); }
@@ -167,6 +168,6 @@ export function useTreeKeys({ camera, whole, tree, opened, layout, showing, pers
     stop, land,
     /** The place in focus, or null while the focus is elsewhere. */
     focused: focused ? stop : null,
-    props: { ref: element, role: "tree", "aria-label": t("studio.tree"), onKeyDown, onFocus, onBlur, onPointerDownCapture: () => { landing.current = null; } },
+    props: { ref: element, role: "tree", "aria-multiselectable": true, "aria-label": t("studio.tree"), onKeyDown, onFocus, onBlur, onPointerDownCapture: () => { landing.current = null; } },
   };
 }

@@ -14,13 +14,17 @@ export function UndoNotice({ text, node, change, failed, sending = false, onUndo
     return () => clearTimeout(timer);
   }, [kept, onDone]);
   const own = useRef<HTMLDivElement>(null);
-  // Gone with the focus in it, the focus goes to what it was about, or to the tree.
+  // Gone with the focus in it, the focus goes to what it was about, or to the tree: once React listens again, or the
+  // tree would not know that it has it.
   useLayoutEffect(() => {
     const element = own.current!, map = element.parentElement!;
     return () => {
       if (!element.contains(document.activeElement)) return;
-      const items = [...map.querySelectorAll<HTMLElement>("[role=treeitem]")];
-      (items.find(({ dataset }) => node !== undefined && dataset.key?.endsWith(`/${node}`)) ?? items.find(({ tabIndex }) => tabIndex === 0))?.focus({ preventScroll: true });
+      queueMicrotask(() => {
+        if (document.activeElement && document.activeElement !== document.body) return;
+        const items = [...map.querySelectorAll<HTMLElement>("[role=treeitem]")];
+        (items.find(({ dataset }) => node !== undefined && dataset.key?.endsWith(`/${node}`)) ?? items.find(({ tabIndex }) => tabIndex === 0))?.focus({ preventScroll: true });
+      });
     };
   }, [node]);
   return <div ref={own} role={failed ? "alert" : "status"} data-studio-notice onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)} onFocus={() => setInside(true)} onBlur={() => setInside(false)}

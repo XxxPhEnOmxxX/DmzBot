@@ -165,7 +165,7 @@ As ações sensíveis formam um catálogo fechado em `shared/identity/sensitive-
 - mudar a política de verificação ou o domínio de convites;
 - mudar o SMTP (B4).
 
-A 08 acrescenta as ações de perfis e de rede dos agentes.
+A 08 acrescenta as ações de perfis e de rede dos agentes. A [2026-12-27-84](../../../changes/registro/2026-12-27-84.md) acrescenta vincular um mensageiro à própria conta (`messenger.link`).
 
 **Como funciona:**
 - Toda ação sensível exige uma reautenticação feita nos últimos 10 min na mesma sessão: senha e, para quem tem verificação, o código. Se ela não existir, a resposta é `401` com `reauth_required`, e a interface abre a reautenticação e repete a ação.

@@ -315,3 +315,22 @@ it("until the server says which bots there are, nothing is added or served", () 
   expect(refusal(() => messengers.add(admin, { kind: "simulated", name: "x", place: COMPANY, default: { own: true } }))).toBe("kind");
   expect(messengers.linkFor("x", "y")).toBeNull();
 });
+
+describe("who is told that a channel is out", () => {
+  it("is whoever registered it, and every administrator of channels when that person can no longer look at it", () => {
+    const { db, messengers, shared, owner, admin } = fixture(), channel = shared();
+    expect(messengers.toTell(channel.id)).toEqual([admin]);
+    db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(admin);
+    expect(messengers.toTell(channel.id)).toEqual([owner]);
+    db.prepare("UPDATE people SET state = 'active', profile_id = 'member' WHERE id = ?").run(admin);
+    expect(messengers.toTell(channel.id), "active, but no longer an administrator").toEqual([owner]);
+  });
+
+  it("is nobody but its owner, for a channel of someone's own", () => {
+    const { db, messengers, personal, lia } = fixture(), channel = personal();
+    expect(messengers.toTell(channel.id)).toEqual([lia]);
+    db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(lia);
+    expect(messengers.toTell(channel.id)).toEqual([]);
+    expect(messengers.toTell("nothing")).toEqual([]);
+  });
+});

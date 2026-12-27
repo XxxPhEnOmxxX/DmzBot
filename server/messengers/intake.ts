@@ -1,0 +1,270 @@
+// The one way in: a message is stored, kept in the order of its conversation, given to who answers it, and then
+// forgotten (ADR 0035). What a connection hands over is delivered once, also when the server stops halfway.
+// Security invariants: who writes and who answers are asked again at each delivery; a code or an invitation never
+// reaches a bot; the log never has content, an id or a name.
+import type { Attend } from "./attend.ts";
+import type { MessengerDb } from "./db.ts";
+import type { Incoming, IncomingMedia, Sender } from "./driver.ts";
+import type { Brought } from "./invites.ts";
+import { shownName } from "./sender.ts";
+import { createWho, type Who } from "./who.ts";
+
+export interface ReceivedMessage {
+  /** The same at every delivery of this message, and no other's. */
+  key: string;
+  at: number;
+  text?: string;
+  media?: readonly IncomingMedia[];
+  /** The `key` of the message it answers. */
+  replyTo?: string;
+  choice?: string;
+  forwarded: boolean;
+  /** Written while the channel was away. */
+  missed: boolean;
+}
+
+/** One turn's worth: what `messages` say goes together. */
+export interface Received {
+  channel: string;
+  conversation: string;
+  who: Who;
+  /** What the service calls them. */
+  name?: string;
+  bot: string;
+  link: string;
+  by: "owner" | "named" | "default";
+  messages: ReceivedMessage[];
+  /** Messages already delivered that were changed since, or taken back (`text` null): to show, not to answer. */
+  changes: { of: string; text: string | null }[];
+}
+
+/** Resolves once the conversation has it. When it rejects nothing was opened, and it comes again. A stop of the server
+ * brings the same messages again, with the same keys. */
+export type Deliver = (item: Received) => Promise<void>;
+/** What the server itself says there: a code came and waits for the yes on the web, an account was linked or is someone
+ * else's, there were too many tries, or nobody here answers this sender. */
+export type IntakeNotice = "offered" | "linked" | "taken" | "limit" | "refused";
+
+export interface IntakeDeps {
+  store: Pick<MessengerDb, "db" | "transaction" | "seal" | "open" | "refOf">;
+  service(channel: string): { space: string };
+  personOf(space: string, ref: string): string | null;
+  attends(conversation: { channel: string; owner: string | null }, person: string | null, text: string): Attend;
+  /** An invitation or a code in the message (invites.ts). */
+  brought(channel: string, sender: Sender, message: { text?: string; startToken?: string }): Brought;
+  deliver: Deliver;
+  notice(conversation: string, what: IntakeNotice): void;
+  log?(line: string): void;
+}
+
+const MINUTE = 60_000, DAY = 86_400_000;
+const REMEMBERED_MS = 30 * DAY;
+const PER_MINUTE = 20;
+/** How long the parts of one album, or of what was missed, may be apart; and the most they are waited for. */
+const SETTLE_MS = 1_500, SETTLE_MAX_MS = 30_000;
+const RETRY_MS = 1_000, RETRY_MAX_MS = 5 * MINUTE;
+
+type Kept = Extract<Incoming, { is: "message" | "edit" | "delete" }>;
+interface Row { number: number; ref: string; batch: number | null; receivedAt: number; news: Kept; missed: boolean }
+interface Entry { rows: Row[]; first: Row; text?: string; gone: boolean }
+type Next = { is: "none" } | { is: "wait"; ms: number } | { is: "ready"; entries: Entry[] };
+
+export function createIntake(deps: IntakeDeps) {
+  const { store, attends, brought, deliver, notice } = deps, { db, transaction, refOf } = store;
+  const log = deps.log ?? ((line: string) => console.warn(line));
+  const who = createWho({ store, spaceOf: (channel) => deps.service(channel).space, personOf: deps.personOf });
+  const running = new Set<string>(), held = new Set<string>(), lately = new Map<string, number[]>();
+  const stop = new AbortController();
+  let cleaned = 0;
+
+  const keyOf = (conversation: string, id: string) => refOf(`message/${conversation}`, id);
+  const row = (number: number) => `inbox/${number}`;
+
+  const sleep = (ms: number) => new Promise<void>((resolve) => {
+    if (stop.signal.aborted) return resolve();
+    const done = () => { clearTimeout(timer); stop.signal.removeEventListener("abort", done); resolve(); };
+    const timer = setTimeout(done, ms);
+    timer.unref();
+    stop.signal.addEventListener("abort", done);
+  });
+
+  function clean(): void {
+    if (Date.now() - cleaned < DAY / 24) return;
+    cleaned = Date.now();
+    for (const [conversation, times] of lately) if (!times.some((at) => cleaned - at < MINUTE)) lately.delete(conversation);
+    db.prepare("DELETE FROM inbox WHERE sealed IS NULL AND received_at < ?").run(cleaned - REMEMBERED_MS);
+  }
+
+  /** What still waits in the conversation, in order. */
+  function waiting(conversation: string): Row[] {
+    return db.prepare("SELECT number, ref, batch, received_at, sealed FROM inbox WHERE conversation = ? AND sealed IS NOT NULL ORDER BY number").all(conversation).flatMap((one) => {
+      const number = Number(one.number), opened = store.open("incoming", row(number), one.sealed as Uint8Array);
+      if (!opened) return [];
+      const { missed, ...news } = JSON.parse(opened.toString("utf8")) as Kept & { missed: boolean };
+      return [{ number, ref: String(one.ref), batch: one.batch === null ? null : Number(one.batch), receivedAt: Number(one.received_at), news: news as Kept, missed }];
+    });
+  }
+
+  const forget = (rows: readonly Row[]) => {
+    const clear = db.prepare("UPDATE inbox SET sealed = NULL, batch = NULL WHERE number = ?");
+    transaction(() => { for (const { number } of rows) clear.run(number); });
+  };
+
+  /** A change of a message that still waits goes into it; of one already delivered, it stands on its own. */
+  function entriesOf(conversation: string, rows: readonly Row[]): Entry[] {
+    const entries: Entry[] = [], byRef = new Map<string, Entry>();
+    for (const one of rows) {
+      const { news } = one, target = news.is === "message" ? undefined : byRef.get(keyOf(conversation, news.of));
+      if (target && news.is !== "message") {
+        target.rows.push(one);
+        if (news.is === "delete") target.gone = true;
+        else target.text = news.text;
+        continue;
+      }
+      const entry: Entry = { rows: [one], first: one, gone: news.is === "delete", ...("text" in news && news.text !== undefined ? { text: news.text } : {}) };
+      entries.push(entry);
+      if (news.is === "message") byRef.set(one.ref, entry);
+    }
+    return entries;
+  }
+
+  function next(conversation: string): Next {
+    const rows = waiting(conversation), [first] = rows, now = Date.now();
+    if (!first) return { is: "none" };
+    // Chosen before the server stopped: the same again, so what was delivered is known by its keys.
+    if (first.batch !== null) return { is: "ready", entries: entriesOf(conversation, rows.filter(({ batch }) => batch === first.batch)) };
+    const recent = (lately.get(conversation) ?? []).filter((at) => now - at < MINUTE);
+    lately.set(conversation, recent);
+    if (recent.length >= PER_MINUTE) {
+      held.add(conversation);
+      return { is: "wait", ms: recent[0]! + MINUTE - now };
+    }
+    const entries = entriesOf(conversation, rows);
+    if (held.delete(conversation)) return { is: "ready", entries };
+    const lead = entries[0]!, album = lead.first.news.is === "message" ? lead.first.news.album : undefined;
+    if (album === undefined && !lead.first.missed) return { is: "ready", entries: [lead] };
+    const together: Entry[] = [];
+    for (const entry of entries) {
+      const { news, missed } = entry.first;
+      if (entry !== lead && !(lead.first.missed && missed) && !(album !== undefined && news.is === "message" && news.album === album)) break;
+      together.push(entry);
+    }
+    const last = Math.max(...together.map(({ first: { receivedAt } }) => receivedAt));
+    // Whatever follows says that the group is whole.
+    const whole = together.length < entries.length || now - last >= SETTLE_MS || now - lead.first.receivedAt >= SETTLE_MAX_MS;
+    return whole ? { is: "ready", entries: together } : { is: "wait", ms: last + SETTLE_MS - now };
+  }
+
+  const messageOf = (conversation: string, { first, text }: Entry): ReceivedMessage => {
+    const news = first.news as Extract<Kept, { is: "message" }>;
+    return {
+      key: first.ref, at: news.at, ...(text === undefined ? {} : { text }), ...(news.media?.length ? { media: news.media } : {}),
+      ...(news.replyTo === undefined ? {} : { replyTo: keyOf(conversation, news.replyTo) }), ...(news.choice === undefined ? {} : { choice: news.choice }),
+      forwarded: news.forwarded, missed: first.missed,
+    };
+  };
+
+  /** Once a day to each. */
+  function refuse(conversation: string, contact: string): void {
+    const told = db.prepare("UPDATE contacts SET refused_at = ? WHERE id = ? AND (refused_at IS NULL OR refused_at <= ?)").run(Date.now(), contact, Date.now() - DAY).changes > 0;
+    if (told) notice(conversation, "refused");
+  }
+
+  async function handle(conversation: string, entries: readonly Entry[]): Promise<void> {
+    const place = db.prepare("SELECT channel, owner, contact FROM conversations WHERE id = ?").get(conversation)!;
+    const channel = String(place.channel), contact = String(place.contact), left: Entry[] = [], changes: Received["changes"] = [];
+    let sender = entries[0]!.first.news.from;
+    for (const entry of entries) {
+      const { news } = entry.first;
+      if (news.is !== "message") { changes.push({ of: keyOf(conversation, news.of), text: news.is === "edit" ? news.text : null }); continue; }
+      if (entry.gone) continue;
+      sender = news.from;
+      const found = brought(channel, news.from, { text: entry.text, startToken: news.startToken });
+      // Someone already linked has no code to send here: six digits are what they meant to say.
+      if (found === null || (found.is === "limit" && who.linkedTo(channel, news.from) !== null)) { left.push(entry); continue; }
+      forget(entry.rows);
+      notice(conversation, found.is);
+    }
+    const rows = entries.flatMap((entry) => entry.rows);
+    if (!left.length && !changes.length) return forget(rows);
+
+    const person = who.linkedTo(channel, sender);
+    const attend = attends({ channel, owner: place.owner as string | null }, person, left.map(({ text }) => text ?? "").join("\n"));
+    if ("refuse" in attend) {
+      forget(rows);
+      if (left.length) refuse(conversation, contact);
+      return;
+    }
+    const { bot, link, by, as } = attend, name = shownName(sender.name ?? "");
+    // Only the bot that had the message has something to change.
+    if (!left.length && by !== "owner") return forget(rows);
+    transaction(() => {
+      if (left.length && place.owner !== bot) db.prepare("UPDATE conversations SET owner = ?, owner_since = ? WHERE id = ?").run(bot, Date.now(), conversation);
+      const mark = db.prepare("UPDATE inbox SET batch = ? WHERE number = ? AND sealed IS NOT NULL");
+      for (const { number } of rows) mark.run(rows[0]!.number, number);
+    });
+    await deliver({
+      channel, conversation, who: as === "person" ? { person: person! } : { contact }, ...(name ? { name } : {}), bot, link, by,
+      messages: left.map((entry) => messageOf(conversation, entry)), changes,
+    });
+    if (stop.signal.aborted) return;
+    forget(rows);
+    if (left.length) lately.set(conversation, [...lately.get(conversation) ?? [], Date.now()]);
+  }
+
+  async function run(conversation: string): Promise<void> {
+    for (let failures = 0; !stop.signal.aborted;) {
+      try {
+        const found = next(conversation);
+        if (found.is === "none") break;
+        if (found.is === "wait") { await sleep(found.ms); continue; }
+        await handle(conversation, found.entries);
+        failures = 0;
+      } catch (error) {
+        if (stop.signal.aborted) break;
+        failures += 1;
+        log(`messengers: a delivery failed (${error instanceof Error ? error.name : "unknown"}), try ${failures}; it comes again`);
+        // Nothing was opened, so a message changed meanwhile goes changed.
+        try { db.prepare("UPDATE inbox SET batch = NULL WHERE conversation = ?").run(conversation); } catch { /* It comes again as it was. */ }
+        await sleep(Math.min(RETRY_MS * 2 ** (failures - 1), RETRY_MAX_MS));
+      }
+    }
+    running.delete(conversation);
+  }
+  const wake = (conversation: string) => {
+    if (stop.signal.aborted || running.has(conversation)) return;
+    running.add(conversation);
+    void Promise.resolve().then(() => run(conversation));
+  };
+
+  return {
+    /** Resolves once it is stored, and rejects when it was not. */
+    async receive(channel: string, message: Incoming, { missed = false }: { missed?: boolean } = {}): Promise<void> {
+      if (message.conversation.kind === "group") {
+        if (message.is === "message" || (message.is === "joined" && message.bot)) transaction(() => who.conversationOf(channel, message));
+        return;
+      }
+      if (message.is === "reaction" || message.is === "joined" || (message.is === "message" && message.ownNumber)) return;
+      const conversation = transaction(() => {
+        const id = who.conversationOf(channel, message);
+        const made = db.prepare("INSERT INTO inbox (conversation, ref, at, received_at) VALUES (?, ?, ?, ?) ON CONFLICT (conversation, ref) DO NOTHING").run(id, keyOf(id, message.id), message.at, Date.now());
+        if (made.changes === 0) return null;
+        const number = Number(made.lastInsertRowid);
+        db.prepare("UPDATE inbox SET sealed = ? WHERE number = ?").run(store.seal("incoming", row(number), JSON.stringify({ ...message, missed })), number);
+        clean();
+        return id;
+      });
+      if (conversation !== null) wake(conversation);
+    },
+
+    /** What waited when the server stopped. Call it once the deliveries can be taken. */
+    resume(): void {
+      clean();
+      for (const one of db.prepare("SELECT DISTINCT conversation FROM inbox WHERE sealed IS NOT NULL").all()) wake(String(one.conversation));
+    },
+
+    /** What is under way comes again at the next start. */
+    close(): void { stop.abort(); },
+  };
+}
+export type Intake = ReturnType<typeof createIntake>;

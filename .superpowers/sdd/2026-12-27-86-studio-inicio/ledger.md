@@ -139,6 +139,18 @@
 - `mapComposer.willSendViaLead` e `mapComposer.andMore` seguem em uso: a S15 não pode apagá-los com o `MapComposer`.
 - Conferido em Chrome com a página inteira e envios simulados: 1440, 1024, 920 e 390 px, Marinho e Marfim, RTL, sem bot principal, falha e novo envio, conversa ao lado. Sem servidor real nem leitor de tela.
 
+**S10b: vários nós selecionados** (correção do Chefe: a spec pede, no exemplo de Lia com três bots).
+
+- **Como se seleciona:** clique com Shift, Ctrl ou ⌘ e Espaço somam e tiram; no celular, toque longo de 500 ms. O clique simples continua escolhendo só aquele nó, e num bot abre a conversa. Esc e clicar no fundo soltam todos.
+- **`use-pick-many.ts`** (novo) fica em volta do mapa e escuta na captura: ignora o clique que encerra um arraste (mais de 5 px) e segura o menu de contexto que o sistema abre no toque longo. O do mouse e o do teclado passam.
+- **`useStudioFocus`** ganhou `chosen` e `toggle`; `selected` é a última escolhida. Combinado com a exec-86a.
+- **`StudioTreeView`** recebe `chosen` no lugar de `selected`. O contorno é o da S4. Selecionado nunca esmaece. Com mais de um, o cartão de recursos não abre sobre eles: cobria os vizinhos a escolher.
+- **Na barra:** uma etiqueta por nó que vai na mensagem; o "×" tira também da seleção do mapa. Com bots e outros nós, vai aos bots e só eles aparecem. Substitui o que a S10 fazia para manter o destino: com a barra aberta, clicar no fundo não solta a seleção.
+- **Botão:** "Conversar com 3 bots" ou "Conversar sobre 2 itens".
+- Vermelho visto no gesto, na barra e no cartão. Os três testes da página falharam por motivo mais largo (propriedade antiga); compensado com quatro erros plantados, todos pegos.
+- **Com a S12 junta** (7a27d7971f): arrastar com vários selecionados leva só o nó arrastado e não muda a seleção; durante o arraste, vale o que a S12 acende, também para os selecionados. No toque longo, o menu fica no botão "⋯".
+- Conferido em Chrome com mouse, teclado e toque emulado, nos dois temas. Em aparelho Android ou iPhone real, não.
+
 ## S4 — foco, visões e linhas
 
 - Vermelho: `focus.test.ts` por módulo inexistente e `notes.test.ts` por módulo inexistente. **Não visto:** `StudioFocus.dom.test.ts` foi escrito antes dos componentes, mas só rodou pela primeira vez com eles prontos. Compensado com onze erros plantados sobre a suíte verde: nove pegos de saída; dois sobreviveram (foco fora de Atividade e a espera do ponteiro), os testes foram reforçados e agora os pegam. Os três testes mudados depois da primeira captura foram vistos falhar.
@@ -164,21 +176,6 @@
 - A visão escolhida não é lembrada entre visitas: a spec guarda só nós abertos, zoom e área.
 - Fecha o limite da S8 sobre Espaço e a marca da seleção.
 
-## S12 — arrumar e mover
-
-- Vermelho visto por módulo inexistente em `drag`, `change-api`, `StudioMove.dom` e `StudioDrag.dom`. Dezessete erros plantados, todos pegos; três sobreviveram na primeira rodada e os testes foram reforçados.
-- **Destino permitido:** a leitura só dizia se o bot pode sair de onde está. O Chefe decidiu acrescentar `receive_bot` a cada setor e à empresa; a exec-85b o fez (#863). Sem a ação na leitura, o destino conta como permitido e a recusa aparece na prévia.
-- **Quem começa o gesto:** quem arruma o ramo ou move o bot. Nos outros nós, e com o dedo, arrastar continua movendo o mapa; o dedo tem o menu.
-- **Soltar:** vale o setor mais interno sob o ponteiro. Na empresa, tira o bot do setor. No vazio, onde já estava ou com Esc, nada acontece. Setor só muda de ordem e de lado; pô-lo dentro de outro é da 88.
-- **Ordem:** pessoas não se arrumam. Nos filhos da empresa a ordem é contada em cada lado, e o menu tem "Passar para o outro lado", para o gesto ter equivalente no teclado.
-- **Uma escrita por vez** em `use-studio-changes`: segundo clique não envia. "Cancelar" não vale enquanto se aplica, porque o pedido já saiu. Resposta de uma pergunta abandonada é descartada.
-- **A prévia** fica embaixo do mapa, sem bloqueá-lo; o fantasma no destino é trazido para a parte livre da tela.
-- **"Desfazer"** fica no alto do mapa, para não cobrir a barra de mensagem, por 10 s e espera enquanto o ponteiro ou o foco estão nele. Recusado, mostra as palavras do servidor.
-- **`hold`** vai do começo do arraste ao fim, e da pergunta à resposta.
-- **Menu:** botão direito, tecla de menu, Shift+F10 ou o botão "⋯", que aparece no nó selecionado, em foco ou sob o ponteiro, e sempre em tela de toque, como pede a guarda de toque. Destino proibido fica alcançável pelo teclado, com o motivo.
-- **Fica de fora:** o mapa não anda sozinho quando o arraste chega à borda; a roda funciona durante o gesto e o menu alcança qualquer setor.
-- **Instável, sem investigar por decisão do Chefe:** `TeamCanvas.gestures.dom.test.ts` (ArrowLeft) falhou uma vez num lote de 48 arquivos, na S4, e passou três vezes sozinho.
-
 ## S9 — coluna de ícones e lista sob demanda (branch de integração)
 
 - Vermelho: `bot-list-open` e `StudioRail` por módulo inexistente. O teste de ⌘1 a ⌘9 na `App` falhou depois do código por causa do dublê (numa equipe, abrir um bot espera a resposta do servidor); corrigido no teste. **Não vistos falhar por comportamento:** os casos da coluna, escritos antes dela.
@@ -193,3 +190,18 @@
 - **No calendário** a coluna some junto com a lista, como a barra já fazia.
 - Conferido em Chrome: 1440 simples, 1024 avançado e 390. Foco volta ao botão quando a lista fecha com o foco dentro. Sem equipe na fixture: Arquivos da equipe só tem teste.
 - **Para a S15:** com a lista fechada por padrão, conferir os e2e que clicam nela: `automations-journey`, `new-group-chat-ui`, `published-apps-ui`, `room-feed-ui`, `thinking-timer-ui` e `scripts/verify-live-reply.ts`.
+
+## S12 — arrumar e mover
+
+- Vermelho visto por módulo inexistente em `drag`, `change-api`, `StudioMove.dom` e `StudioDrag.dom`. Dezessete erros plantados, todos pegos; três sobreviveram na primeira rodada e os testes foram reforçados.
+- **Destino permitido:** a leitura só dizia se o bot pode sair de onde está. O Chefe decidiu acrescentar `receive_bot` a cada setor e à empresa; a exec-85b o fez (#863). Sem a ação na leitura, o destino conta como permitido e a recusa aparece na prévia.
+- **Quem começa o gesto:** quem arruma o ramo ou move o bot. Nos outros nós, e com o dedo, arrastar continua movendo o mapa; o dedo tem o menu.
+- **Soltar:** vale o setor mais interno sob o ponteiro. Na empresa, tira o bot do setor. No vazio, onde já estava ou com Esc, nada acontece. Setor só muda de ordem e de lado; pô-lo dentro de outro é da 88.
+- **Ordem:** pessoas não se arrumam. Nos filhos da empresa a ordem é contada em cada lado, e o menu tem "Passar para o outro lado", para o gesto ter equivalente no teclado.
+- **Uma escrita por vez** em `use-studio-changes`: segundo clique não envia. "Cancelar" não vale enquanto se aplica, porque o pedido já saiu. Resposta de uma pergunta abandonada é descartada.
+- **A prévia** fica embaixo do mapa, sem bloqueá-lo; o fantasma no destino é trazido para a parte livre da tela.
+- **"Desfazer"** fica no alto do mapa, para não cobrir a barra de mensagem, por 10 s e espera enquanto o ponteiro ou o foco estão nele. Recusado, mostra as palavras do servidor.
+- **`hold`** vai do começo do arraste ao fim, e da pergunta à resposta.
+- **Menu:** botão direito, tecla de menu, Shift+F10 ou o botão "⋯", que aparece no nó selecionado, em foco ou sob o ponteiro, e sempre em tela de toque, como pede a guarda de toque. Destino proibido fica alcançável pelo teclado, com o motivo.
+- **Fica de fora:** o mapa não anda sozinho quando o arraste chega à borda; a roda funciona durante o gesto e o menu alcança qualquer setor.
+- **Instável, sem investigar por decisão do Chefe:** `TeamCanvas.gestures.dom.test.ts` (ArrowLeft) falhou uma vez num lote de 48 arquivos, na S4, e passou três vezes sozinho.
