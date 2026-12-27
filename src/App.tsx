@@ -66,6 +66,7 @@ import { useReadShownChatOnFocus } from "@/hooks/use-read-shown-chat";
 import { usePresence } from "@/hooks/use-presence"; import { useFeature } from "@/lib/use-feature";
 import { ChatNotice, ShellErrorBanner } from "@/components/ChatErrorBanner";
 import { loadingLine } from "@/lib/app-loading";
+import { useServerGrants } from "@/lib/use-permission";
 import { useAiSwitchKeeper } from "@/lib/ai-switch";
 import { useSessionEnded } from "@/lib/session-ended";
 import { AppPreviewPanel } from "@/components/published-apps/AppPreviewPanel";
@@ -141,6 +142,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const freshPending = useRef(new Set<string>());
   const calendarOriginRef = useRef<"chat" | "team-map" | "web-panel">("chat");
   const loading = loadingLine({ connected, hydrated: hydrated === true, developer: import.meta.env.DEV });
+  const canCreateBot = useServerGrants("bots.create");
   const group = groups.find((g) => g.id === selectedId);
   const bot = group ? undefined : (bots.find((b) => b.id === selectedId) ?? bots[0]);
   const chatBot = useMemo(() => bot && newChatBot(bot, newChat), [bot, newChat]);
@@ -360,6 +362,9 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           <div className="w-full max-w-md"><ChatNotice notice={notice} /></div>
           {loading.busy && <Loader2 size={20} className="animate-spin" />}
           <div className="text-[14px]">{t(loading.text)}</div>
+          {!loading.busy && canCreateBot && (
+            <button type="button" className="ui-button ui-button-primary" onClick={() => dispatch({ type: "newBot" })}>{t("sidebar.newBot")}</button>
+          )}
           {loading.command && (
             <div className="text-[12px]">
             {t("app.loading.startServer")} <code className="rounded bg-raised px-1.5 py-0.5">pnpm dev:server</code>
