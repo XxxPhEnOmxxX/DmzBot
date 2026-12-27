@@ -1819,7 +1819,7 @@ body {
   50% { opacity: 1; }
 }
 @keyframes link-flow {
-  to { stroke-dashoffset: -20; }
+  to { stroke-dashoffset: calc(-20px * var(--link-flow-scale, 1)); }
 }
 @keyframes sent-border {
   0%, 25% { opacity: 1; }

@@ -4,8 +4,10 @@
 import { useLayoutEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { BotShow } from "./components/studio/BotNode";
-import { StudioSearch } from "./components/studio/StudioSearch";
+import { StudioTopBar } from "./components/studio/StudioTopBar";
 import { StudioTreeView } from "./components/studio/StudioTreeView";
+import { useEscapeLayers } from "./components/studio/use-escape-layers";
+import { useStudioFocus } from "./components/studio/use-studio-focus";
 import type { StudioTarget } from "./components/studio/use-tree-keys";
 import { loadLocale } from "./lib/i18n";
 import { setAdvancedMode } from "./lib/interface-mode";
@@ -13,7 +15,7 @@ import { MASCOT_COLOR_NAMES } from "./lib/mascot";
 import type { Bot } from "./state/store";
 import { applySkinChoice, SKIN_IDS } from "./lib/skins";
 import { createCamera } from "./lib/studio/camera";
-import { collapseAll, expandAll, treeAt, type StudioLook } from "./lib/studio/detail";
+import type { StudioLook } from "./lib/studio/detail";
 import type { BotState } from "./lib/studio/bot-state";
 import type { Happening } from "./lib/studio/happenings";
 import { studioFixture } from "./lib/studio/fixtures";
@@ -51,6 +53,9 @@ function happen() {
   for (const listener of listeners) listener();
 }
 
+/** The first link in force carries work. */
+const WORK = view.links.filter(({ state }) => state === "active").slice(0, 1);
+
 function Preview() {
   const camera = useMemo(() => createCamera({ x: 0, y: 0, scale: Number(params.get("scale")) || 1 }), []);
   const [look, setLook] = useState<StudioLook>(LOOKS.find((one) => one === params.get("look")) ?? "structure");
@@ -58,27 +63,22 @@ function Preview() {
   const [said, setSaid] = useState("");
   const tree = useMemo(() => buildTree(view), []);
   const [goTo, setGoTo] = useState<StudioTarget>();
-  const reachable = useMemo(() => treeAt(tree, { detail: 4, look, advanced }), [tree, look]);
-  const fit = () => setGoTo({ all: true });
+  const { focus, selected, point, select, preview, selection } = useStudioFocus(tree);
+  useEscapeLayers({ preview, selection });
   useLayoutEffect(() => {
     Object.assign(window, { studioCamera: camera });
     if (params.has("scale")) camera.set({ x: innerWidth / 2, y: innerHeight / 2, scale: Number(params.get("scale")) });
-    else fit();
+    else setGoTo({ all: true });
   }, []);
   const button = "ui-button ui-button-sm";
   return <main className="flex h-dvh flex-col bg-app text-ink">
-    <div className="flex flex-wrap items-center gap-2 border-b border-hairline p-2 text-[12px]">
-      {LOOKS.map((one) => <button key={one} type="button" className={button} aria-pressed={one === look} onClick={() => setLook(one)}>{one}</button>)}
-      <button type="button" className={button} onClick={fit}>fit</button>
-      <button type="button" className={button} onClick={() => setChoice(expandAll(tree))}>expand</button>
-      <button type="button" className={button} onClick={() => setChoice(collapseAll(tree))}>collapse</button>
-      <button type="button" className={button} onClick={() => setChoice(new Map())}>follow zoom</button>
-      <button type="button" className={button} onClick={happen}>balloons</button>
-      <StudioSearch tree={reachable} onFind={(key) => setGoTo({ key })} />
-      <output>{said}</output>
+    <div className="flex items-start border-b border-hairline">
+      <div className="min-w-0 flex-1"><StudioTopBar tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={bots} links={view.links} choice={choice} onChoice={setChoice} onSelect={select} onGo={setGoTo} /></div>
+      <button type="button" className={`${button} m-2`} onClick={happen}>balloons</button>
+      <output className="py-3 text-[12px]">{said}</output>
     </div>
     <div className="min-h-0 flex-1">
-      <StudioTreeView view={view} camera={camera} look={look} bots={bots} happenings={happenings} choice={choice} onChoice={setChoice} onChoose={({ name }) => setSaid(name)} onOpen={({ name }) => setSaid(`chat: ${name}`)} goTo={goTo} onRetry={() => setSaid("retry")} onBackgroundClick={() => setSaid("")} />
+      <StudioTreeView view={view} camera={camera} look={look} bots={bots} happenings={happenings} work={WORK} focus={focus} selected={selected} onPoint={point} choice={choice} onChoice={setChoice} onChoose={({ key }) => select(key)} onOpen={({ name }) => setSaid(`chat: ${name}`)} goTo={goTo} onRetry={() => setSaid("retry")} onBackgroundClick={() => select(null)} />
     </div>
   </main>;
 }
