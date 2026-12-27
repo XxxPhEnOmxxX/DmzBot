@@ -158,7 +158,7 @@ describe("an engine that does not ask for its own tools", () => {
     expect(door().turn()).toEqual({ approvalMode: "ask", nativeAsks: true });
     expect(door({ native: "free" }).turn()).toEqual({ approvalMode: "ask" }); // only the own MCP server asks
     expect(door({ native: "free", noServers: true }).turn()).toEqual({ approvalMode: "full" });
-    expect(door({ person: true }).turn()).toEqual({ approvalMode: "full" });
+    expect(door({ person: true }).turn()).toEqual({ approvalMode: "full", watched: true });
   });
 
   it("has the request it then raises judged as native", async () => {
