@@ -1,0 +1,79 @@
+// Proof of 2026-12-27-32, items 3 and 4: a real server killed outright, and a request that reaches it while it stops.
+// The job runtime keeps a person's turn as its own work, so the next start takes it up again and says so.
+import { randomUUID } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { hostTimeout } from "./testing/host-timeout.ts";
+import { launchRestartableServer, type RestartableServer } from "./testing/restartable-server.ts";
+
+const RESUMED = "Resuming after a restart";
+
+describe.skipIf(process.platform === "win32")("a server that stops under a running turn", () => {
+  let server: RestartableServer | undefined;
+  afterEach(async () => {
+    await server?.close();
+    server = undefined;
+    vi.unstubAllEnvs();
+  });
+
+  const launch = async () => {
+    vi.stubEnv("FAKE_CLAUDE_MODE", "hang");
+    // Keeps the engine, and so the stopping server, alive long enough to be asked again.
+    vi.stubEnv("FAKE_CLAUDE_EXIT_DELAY_MS", "5000");
+    server = await launchRestartableServer();
+  };
+  const ok = async (method: string, path: string, body?: unknown) => {
+    const answer = await server!.api(method, path, body);
+    expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300);
+    return answer.body as any;
+  };
+  const newBot = async (name: string) => (await ok("POST", "/api/bots", { name })).bot as { id: string; threadId: string };
+  const send = (bot: { id: string; threadId: string }, text: string) =>
+    server!.api("POST", `/api/bots/${bot.id}/messages`, { text, threadId: bot.threadId, sendId: randomUUID() });
+  /** What came after the person's words. */
+  const after = async (bot: { threadId: string }, text: string) => {
+    const rows = (await ok("GET", `/api/threads/${bot.threadId}/messages?limit=50`)).messages as Array<{ text?: string; tool?: { name?: string } }>;
+    const at = rows.findIndex((row) => row.text === text);
+    expect(at, `"${text}" is kept in the conversation`).toBeGreaterThanOrEqual(0);
+    return rows.slice(at + 1).map((row) => row.tool?.name ?? row.text ?? "");
+  };
+  const busy = async (botId: string) => ((await ok("GET", "/api/bots")).bots as Array<{ id: string; tasks?: Array<{ busy?: boolean }> }>)
+    .find((bot) => bot.id === botId)?.tasks?.some((task) => task.busy) === true;
+  const running = async () => {
+    const bot = await newBot("Ada");
+    expect((await send(bot, "Start a long job.")).status).toBeLessThan(300);
+    await expect.poll(() => busy(bot.id), { timeout: hostTimeout(20_000) }).toBe(true);
+    return bot;
+  };
+  const gone = (pid: number) => { try { process.kill(pid, 0); return false; } catch { return true; } };
+
+  it("takes the turn up again and says so, after the process was killed outright", async () => {
+    await launch();
+    const bot = await running();
+    const { pid } = await ok("GET", "/api/health") as { pid: number };
+    process.kill(pid, "SIGKILL");
+    await expect.poll(() => gone(pid)).toBe(true);
+    await server!.stop();
+    await server!.start();
+
+    await expect.poll(() => after(bot, "Start a long job."), { timeout: hostTimeout(20_000) }).toContain(RESUMED);
+  }, hostTimeout(90_000));
+
+  it("loses nothing it accepted while it was stopping: the next start runs it", async () => {
+    await launch();
+    await running();
+    const idle = await newBot("Bia");
+    const { pid } = await ok("GET", "/api/health") as { pid: number };
+    process.kill(pid, "SIGTERM");
+    // The webhook receiver closes in the first step of the shutdown: from here on the server is stopping.
+    await expect.poll(() => fetch(server!.hooksUrl).then(() => false, () => true), { interval: 20 }).toBe(true);
+    const late = await send(idle, "One more thing.");
+    expect(gone(pid), "the server was still up when it answered").toBe(false);
+    await expect.poll(() => gone(pid), { timeout: hostTimeout(20_000) }).toBe(true);
+    await server!.stop();
+    await server!.start();
+
+    expect(late.status).toBe(202);
+    await expect.poll(() => after(idle, "One more thing."), { timeout: hostTimeout(20_000) }).toContain(RESUMED);
+  }, hostTimeout(90_000));
+});

@@ -816,3 +816,46 @@ describe("webhook that keeps one conversation", () => {
     expect(h.queued.at(-1)?.sameConversation).toBeUndefined();
   });
 });
+
+// Proof of 2026-12-27-32, item 5: the process dies after the message is durable and before the delivery receipt is.
+// `it.fails` marks a confirmed defect: swap for `it` when fixed.
+describe("a post delivery sent again after the process died between the message and its receipt", () => {
+  it.fails("does not write the chat message a second time", async () => {
+    const h = harness();
+    let diskAtPost: Buffer | undefined;
+    const posted: string[] = [];
+    const options: WebhookManagerOptions = { ...h.options, post: (_botId, _threadId, text) => {
+      posted.push(text);
+      diskAtPost ??= readFileSync(h.file);
+    } };
+    const first = new WebhookManager(options);
+    const { webhook, secret } = first.create({ name: "Orders", botId: "sales", prompt: "", delivery: "post" });
+    const delivery = { payload: { text: "Order 7 paid" }, deliveryId: "evt-7" };
+    await first.receive(webhook.endpointId, secret, delivery);
+    writeFileSync(h.file, diskAtPost!);
+
+    await new WebhookManager(options).receive(webhook.endpointId, secret, delivery);
+
+    expect(posted).toEqual(["Order 7 paid"]);
+  });
+
+  it.fails("does not write the room message a second time", async () => {
+    const h = harness();
+    let diskAtPost: Buffer | undefined;
+    const posted: unknown[] = [];
+    const options: WebhookManagerOptions = { ...h.options, roomPost: async (trigger, payload) => {
+      posted.push(payload);
+      diskAtPost ??= readFileSync(h.file);
+      return { posted: true as const, attachments: 0, threadId: `${trigger.groupId}-thread` };
+    } };
+    const first = new WebhookManager(options);
+    const { webhook, secret } = first.create({ name: "Room brief", botId: "maus-1", prompt: "", delivery: "post", groupId: "room-1" });
+    const delivery = { payload: { text: "Deploy done" }, deliveryId: "evt-8" };
+    await first.receive(webhook.endpointId, secret, delivery);
+    writeFileSync(h.file, diskAtPost!);
+
+    await new WebhookManager(options).receive(webhook.endpointId, secret, delivery);
+
+    expect(posted).toHaveLength(1);
+  });
+});

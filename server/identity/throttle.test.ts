@@ -132,3 +132,16 @@ describe("clientAddress", () => {
     expect(clientAddress(request(address), { proxySocket: false })).toBe(origin);
   });
 });
+
+// Proof of 2026-12-27-32, item 10b. Decided by the identity spec (Q25): off the proxy socket the origin is the socket's
+// address, so every person behind a TCP proxy on this machine shares one origin count.
+describe("behind a TCP proxy on loopback", () => {
+  it("counts every person's failures against the proxy's own address", () => {
+    const through = (forwarded: string) => clientAddress(
+      { socket: { remoteAddress: "127.0.0.1", remoteFamily: "IPv4" }, headers: { "x-forwarded-for": forwarded } } as unknown as IncomingMessage,
+      { proxySocket: false },
+    );
+    for (let i = 0; i < 30; i++) recordFailure(db, { account: `p${i}@empresa.com`, origin: through(`203.0.113.${i}`) }, START);
+    expect(checkThrottle(db, { account: "maria@empresa.com", origin: through("198.51.100.1") }, START + 1).allowed).toBe(false);
+  });
+});
