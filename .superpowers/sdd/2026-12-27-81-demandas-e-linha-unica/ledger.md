@@ -77,5 +77,14 @@ Criada aqui, desligada, em commit próprio, a pedido do Chefe (2026-12-27): nem 
 - **Aviso `no-resource`:** sai no fim do plano inteiro, uma vez por grupo, para o grupo criado, o que recebe bot e o que tinha saída e a perdeu (bot tirado, grupo mudado de lugar). Vai em `warnings` e também em `lines`, que é o que o cartão e o recibo mostram. Na leitura do Studio, só quem gerencia vê, e só em grupo com bots.
 - **Sem pedido de confirmação.** Nomear o bot de recurso não dá alcance nem permissão; aplica na hora, com desfazer. O desfazer devolve o que valia, não um bot que já não contava.
 - **Privacidade:** a linha das instruções diz o bot e nunca a pessoa. O próprio bot de recurso recebe outra linha.
-- **Fora do P7:** a cópia de segurança da equipe (`server/team-backup-structure.ts`) não leva o bot de recurso nem a regra, e não há controle na tela. O plano não os prevê neste passo.
+- **Controle na tela:** é da [2026-12-27-87](../../../docs/changes/registro/2026-12-27-87.md) (Chefe, 2026-12-27), com nota no registro dela.
+- **Grupo sem ninguém que responda** conta como sem bot de recurso: aceito pelo Chefe (2026-12-27).
 - **O que os passos seguintes consomem:** `identity.unitWork.resourceOf(unitId)`, `rule(unitId)` e `workLine(botId)`.
+
+### Cópia de segurança do P7
+
+Pedida pelo Chefe (2026-12-27), em entrega própria.
+
+- O arquivo leva o bot de recurso, a regra e os bots por tipo, pelas chaves dos bots. A **pessoa indicada fica de fora**, como todas: na volta vale quem responde pelo grupo.
+- Só vai o que vale hoje e cujos bots estão no arquivo. Bot fora do ramo do grupo torna o arquivo inválido, como já é com o coordenador.
+- Com a chave desligada, não se escreve nem se restaura. A importação não avisa que deixou a regra de fora.
