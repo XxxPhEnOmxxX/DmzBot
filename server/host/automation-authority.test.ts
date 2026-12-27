@@ -507,8 +507,7 @@ describe("wiring a way in from outside to a bot", () => {
 });
 
 describe("deactivating the author while a turn of theirs is running", () => {
-  // Proof of 2026-12-27-32, item 1. `it.fails` marks a confirmed defect: swap for `it` when fixed.
-  it.fails("interrupts the routine turn already running in their name", async () => {
+  it("interrupts the routine turn already running in their name", async () => {
     let active = true;
     const changes: Array<() => void> = [];
     const interrupted: string[] = [];
@@ -532,5 +531,49 @@ describe("deactivating the author while a turn of theirs is running", () => {
 
     expect(routines.listRoutines()[0]).toMatchObject({ enabled: false, pausedReason: "author-inactive" });
     expect(interrupted).toEqual(["t-running"]);
+  });
+
+  // A webhook's, app event's or channel's run is a routine run too, and pausing its item only drops what did not start.
+  it("interrupts a webhook's running turn, and a run of a routine already off, when the permission goes", async () => {
+    let allowed = true, thread = 0;
+    const changes: Array<() => void> = [];
+    const interrupted: string[] = [];
+    const authority = createAutomationAuthority({
+      people: { permissionsOf: () => new Set(allowed ? ["routines.create", "webhooks.create"] as const : []) },
+      level: () => "edit",
+      watch: [(listener) => changes.push(listener)],
+    });
+    const routines = new RoutineManager({ file: join(folder, `running-${++files}.json`), authority, botState: () => "ready",
+      createTask: () => ({ threadId: `t-${++thread}` }) as never, startTurn: async () => {},
+      interruptTurn: async (_botId, threadId) => { interrupted.push(threadId); } });
+    const webhooks = new WebhookManager({ file: join(folder, `running-hooks-${files}.json`), authority, botState: () => "ready",
+      enqueue: () => ({ id: "run" }) });
+    const off = routines.create(input, undefined, { person: DIEGO });
+    routines.runNow(off.id, undefined, { person: DIEGO });
+    await routines.tick();
+    const made = webhooks.create(hook, { person: DIEGO }).webhook;
+    routines.enqueueWebhook({ webhookId: made.id, webhookName: made.name, botId: "other", deliveryId: "d1", receivedAt: 1, prompt: "Read.", runOn: "computer", createdBy: DIEGO });
+    await routines.tick();
+    expect(routines.listRuns().map((run) => run.status)).toEqual(["running", "running"]);
+
+    allowed = false;
+    for (const listener of changes) listener();
+
+    expect(routines.listRuns().map((run) => run.status)).toEqual(["cancelled", "cancelled"]);
+    expect(interrupted.sort()).toEqual(["t-1", "t-2"]);
+  });
+});
+
+describe("what else loses its authority", () => {
+  it("is asked at each check and told with the rest, and one that fails stops nothing", () => {
+    const reports: unknown[] = [];
+    const authority = createAutomationAuthority({ people: { permissionsOf: () => null }, report: (event) => reports.push(event) });
+    let news = [{ kind: "agent-link" as const, id: "l1", name: "Ana → Billing", botId: "", author: DIEGO, reason: "author-inactive" as const }];
+    authority.alsoWatch(() => { throw new Error("unreadable"); });
+    authority.alsoWatch(() => news);
+    authority.reconcile();
+    news = [];
+    authority.reconcile();
+    expect(reports).toEqual([{ type: "paused", items: [expect.objectContaining({ kind: "agent-link", id: "l1" })] }]);
   });
 });

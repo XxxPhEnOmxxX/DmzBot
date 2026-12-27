@@ -563,12 +563,12 @@ file would not allow. These are the exceptions, and the rules that go with them.
   groups, each group saying when it brings a code by email with it. What is not saved survives leaving the page. One
   sticky bar at the bottom holds Save, how many people the change reaches, and whatever the server answers: the refusal,
   the conflict with its Reload, "Saved.". The answer shows where the click was, however long the list.
-- **A person** opens in a `.ui-modal`: profile and code override are saved with the button, and unlocking, turning on
-  and making a reset link run at once. Locked is said on the e-mail line, and turning someone off is in `danger`.
-- **Ending someone's access asks first** (change 2026-12-27-25, the one exception to "No new asks" besides the
-  password): turning a person off, signing them out everywhere, asking for a new password, cancelling an invitation, and,
-  on one's own account, signing out a device or the others and revoking a script token. Each uses `ConfirmDialog` with
-  one sentence saying what follows. A failure is said where the action was.
+- **A person** opens in a `.ui-modal`: profile and code override are saved with the button, the other actions run at
+  once, except the one below. Locked is said on the e-mail line, and turning someone off is in `danger`.
+- **What another click can't undo asks first** (change 2026-12-27-25, the one exception to "No new asks" besides the
+  password): cancelling an invitation, asking a person for a new password and revoking a script token. Each uses
+  `ConfirmDialog` with one sentence saying what follows. Turning a person off (turning on undoes it) and signing out,
+  a person or a device (it only asks for a new sign-in), stay at one click. A failure is said where the action was.
 - **One new confirmation: the password dialog.** A sensitive action (an account's role, an invitation, a token, the email
   server) asks for the password again, and the code when the account has one, in a `.ui-modal` made with
   `useModalDialog`. It then repeats the action by itself. It is asked because nothing else proves the person

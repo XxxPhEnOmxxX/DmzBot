@@ -26,6 +26,8 @@ export interface AutomationSource {
   resume(id: string): void | false;
   /** Drops the runs that did not start of an item that is already off. */
   cancelQueued(id: string): void;
+  /** Ends the runs already at work for the item, whichever source it is of: only the queue that holds runs has this. */
+  stopRunning?(id: string): void;
   runs?(): ReadonlyArray<{ id: string; routineId: string }>;
 }
 
@@ -63,6 +65,7 @@ export interface AutomationAuthorityDeps {
 
 export function createAutomationAuthority({ people, level, homeOf, report, watch }: AutomationAuthorityDeps) {
   const sources: AutomationSource[] = [];
+  const others: Array<() => AutomationEvent["items"]> = [];
   const removed: Array<(id: string) => void> = [];
   const tellRemoved = (id: string) => { for (const listener of removed) listener(id); };
   const holds = (person: string, kind: AutomationKind) => {
@@ -105,6 +108,8 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
         source.pause(item.id, reason);
         if (news) paused.push(news);
       }
+      // Its turns act for a person who may not have them now, on or off.
+      for (const one of sources) one.stopRunning?.(item.id);
     } else if (item.pausedReason && item.pausedReason !== "no-author") {
       if (source.resume(item.id) === false) return;
       report?.({ type: "resumed", items: [about(source.kind, item)] });
@@ -118,6 +123,9 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
       for (const item of source.list()) {
         try { settle(source, item, paused); } catch (error) { console.error(`automations: could not check ${item.id}`, error); }
       }
+    }
+    for (const check of others) {
+      try { paused.push(...check()); } catch (error) { console.error("automations: could not check", error); }
     }
     tell(paused);
   };
@@ -137,6 +145,8 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
     /** Restored routines that wait for their authors (team-backup.ts). */
     awaiting(items: readonly AutomationItem[], kind: AutomationKind = "routine"): void { tell(items.map((item) => about(kind, item, "awaiting-author"))); },
     register(source: AutomationSource): void { sources.push(source); },
+    /** What keeps its own record of a lost authority: asked at each check, it answers only what is news. */
+    alsoWatch(check: () => AutomationEvent["items"]): void { others.push(check); },
     /** Every automation the sources have. */
     items: (): { kind: WorkKind; item: AutomationItem }[] => work().flatMap((source) => source.list().map((item) => ({ kind: source.kind, item }))),
     blocked,

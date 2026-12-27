@@ -253,6 +253,17 @@ describe("Auto rooms ask the decision model who answers", { timeout: 90_000 }, (
     expect(request.body.state.bots_in_room).toEqual(["Maya", "Theo", "Ravi"]);
   });
 
+  it("the decision is booked in the usage ledger, apart from the turns, on the room's conversation", async () => {
+    const usage = join(data, "usage");
+    const helperRows = () => (existsSync(usage) ? readdirSync(usage).filter((name) => name.endsWith(".jsonl")) : [])
+      .flatMap((name) => readFileSync(join(usage, name), "utf8").split("\n").filter(Boolean))
+      .map((line) => JSON.parse(line))
+      .filter((row) => row.trigger.kind === "helper" && row.trigger.job === "roomRouting");
+    await expect.poll(() => helperRows().length, { timeout: 5_000 }).toBeGreaterThan(0);
+    expect(helperRows()[0]).toMatchObject({ botId: bots.Maya!.id, instanceId: "helper:jev", driverKind: "jev", model: "jev-1.13.0", input: 700 });
+    expect((await roomState(room.id)).room.threadId).toBe(helperRows()[0].threadId);
+  });
+
   it("__everyone__ sends it to every member, each reply marked", async () => {
     script = { choice: "__everyone__", p: 0.9 };
     const { replies } = await round(room.id, "Everyone, post your status for Friday's launch.");

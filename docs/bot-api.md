@@ -25,13 +25,6 @@ use it again, or someone who has that permission and may edit the bot presses
 that acted as the owner no longer does). **New key** and switching the card off
 work as usual.
 
-## Plans
-
-Bot API isn't part of a Cloud's Starter plan. There the card shows one line and
-Upgrade; a new key is refused, and a key left from a higher plan answers `403`
-with an upgrade message. An upgrade works at once, with the same key. Self-hosted
-servers aren't affected.
-
 ## Calling it
 
 ```sh
@@ -42,7 +35,7 @@ curl -X POST "https://your.domain/hooks/api/bots/<botId>/messages" \
 ```
 
 The address lives under the webhook receiver's `/hooks` path, so wherever this
-bot's webhooks are reachable (a Cloud's public name, a self-hosted edge that
+bot's webhooks are reachable (an edge that
 forwards `/hooks/*` as [deploy/caddy/Caddyfile.template](../deploy/caddy/Caddyfile.template) does, or
 `DMZ_WEBHOOK_PUBLIC_URL`) the API is too; nothing new to open.
 
@@ -67,6 +60,9 @@ Answers:
 - `400` bad body, `401` wrong key, `403` the API is off for this bot (or there is
   no such bot), `404` no such thread, `409` that thread is still working or the bot
   is at its limit of conversations at once, or 50 API calls are being answered,
+  or the bot is paused (the body carries `"code": "bot_held"` when a person
+  [paused it](pausing-bots.md), `"bot_paused"` when the plan did; nothing runs,
+  so send the call again after it is resumed),
   `413` body over 256 KB, `415` not JSON, `429` more than ten calls in a minute for
   this key, `502` the bot could not answer (the reason is on the card, not in the
   response).
@@ -89,8 +85,8 @@ saved memory and the thread itself, whoever writes there next:
 
 A key is like a password: whoever holds it can read what this bot can read, which
 here means its instructions and memory, through its replies. A bot whose AI can't run
-confined (Claude, Codex and the API-key AIs can) answers `403`. A key goes when the
-teammate who made it leaves.
+confined (Claude, Codex and the API-key AIs can) answers `403`. A key pauses when the
+person who made it is deactivated (above).
 
 ## A key that acts as you
 
@@ -116,13 +112,12 @@ own access level, not this bot's. Treat it like the owner's own password.
 Who and where:
 
 - Only the owner marks a key: on a server one person uses (no members on its
-  sign-in list and at most one admin, named by address), the app on that
-  computer or the one admin's session; on a personal Cloud, its owner. If a
+  sign-in list and at most one admin, named by address), signed in with a
+  session that manages the server. If a
   second admin or a whole-domain admin is added later, the key stops acting as
   the owner at once.
   Anyone who may manage the key can take the mark off.
-- Never on a team's Cloud or a shared workspace (one with members on its
-  sign-in list).
+- Never on a shared server (one with members on its sign-in list).
 - Never for guest links or webhooks: only a Bot API key carries it.
 - **New key** starts without the mark, and switching the API off forgets it.
   Marking and unmarking, including the mark a new key or switching the API off

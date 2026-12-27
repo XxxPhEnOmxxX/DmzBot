@@ -231,7 +231,10 @@ describe("a finance profile, from the first invite to the area added later", () 
 
     const invite = await post("/api/identity/invites", { email: EMAIL, profileId: profile.id }, owner);
     expect(invite.status, JSON.stringify(invite.body)).toBe(200);
-    const token = String(invite.body.link).split("#")[1]!;
+    expect(invite.body).not.toHaveProperty("link");
+    // Quoted-printable: a long link is cut across lines.
+    const mailed = mailbox.sent.findLast((one) => one.to === EMAIL)!.data.replace(/=\r?\n/g, "");
+    const token = /\/convite#([A-Za-z0-9_-]+)/.exec(mailed)![1];
     expect((await post("/api/identity/invites/accept", { token, name: "Financeiro", password: PASSWORD })).status).toBe(200);
 
     const first = await post("/api/identity/sign-in", { email: EMAIL, password: PASSWORD });

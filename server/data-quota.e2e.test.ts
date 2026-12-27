@@ -57,6 +57,12 @@ describe("the data quota in a server in server mode", () => {
     expect((await server.answer("POST", "/api/auth/stream-ticket", member)).status).toBe(200);
     expect((await server.answer("GET", "/api/server/disk", member)).status).toBe(403);
 
+    // The stored list follows the same rule: the warning is in the admin's and not in the member's.
+    const listedDisk = async (cookie: string) => ((await server.answer("GET", "/api/notifications", cookie)).body as { notifications: { kind: string }[] })
+      .notifications.some((entry) => entry.kind === "disk");
+    expect(await listedDisk(admin)).toBe(true);
+    expect(await listedDisk(member)).toBe(false);
+
     // The member's stream was open the whole time and carried no disk warning.
     await new Promise((resolve) => setTimeout(resolve, 1_000));
     expect(memberEvents.events.filter(isDiskWarning)).toEqual([]);

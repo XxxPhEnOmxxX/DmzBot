@@ -97,20 +97,26 @@ describe("Ending a session or a token", () => {
   };
   const block = (name: string) => host.querySelector<HTMLElement>(`[data-settings-block="${name}"]`)!;
 
-  it.each([
-    ["devices", "Sign out", "sign in again", "DELETE /api/identity/me/devices/d2"],
-    ["devices", "Sign out the others", "except this one", "POST /api/identity/me/devices/sign-out-others"],
-    ["script-tokens", "Revoke", "stop working", "DELETE /api/identity/me/tokens/t1"],
-  ])("asks before %s: %s", async (where, label, consequence, write) => {
+  it("asks before revoking a token, saying what follows", async () => {
     const writes = await open();
-    await click(buttonText(block(where), label));
+    await click(buttonText(block("script-tokens"), "Revoke"));
     expect(writes()).toEqual([]);
-    expect(confirm()!.textContent).toContain(consequence);
+    expect(confirm()!.textContent).toContain("stop working");
     await click(buttonText(confirm()!, "Cancel"));
     expect(confirm()).toBeNull();
     expect(writes()).toEqual([]);
-    await click(buttonText(block(where), label));
-    await click(buttonText(confirm()!, label));
+    await click(buttonText(block("script-tokens"), "Revoke"));
+    await click(buttonText(confirm()!, "Revoke"));
+    expect(confirm()).toBeNull();
+    expect(writes()).toEqual(["DELETE /api/identity/me/tokens/t1"]);
+  });
+
+  it.each([
+    ["Sign out", "DELETE /api/identity/me/devices/d2"],
+    ["Sign out the others", "POST /api/identity/me/devices/sign-out-others"],
+  ])("runs %s at once, since it only asks for a new sign-in", async (label, write) => {
+    const writes = await open();
+    await click(buttonText(block("devices"), label));
     expect(confirm()).toBeNull();
     expect(writes()).toEqual([write]);
   });
@@ -118,7 +124,7 @@ describe("Ending a session or a token", () => {
   it.each([["devices", "Sign out"], ["devices", "Sign out the others"], ["script-tokens", "Revoke"]])("says when ending fails in %s: %s", async (where, label) => {
     await open(true);
     await click(buttonText(block(where), label));
-    await click(buttonText(confirm()!, label));
+    if (where === "script-tokens") await click(buttonText(confirm()!, label));
     expect(block(where).querySelector('[role="alert"]')!.textContent).toContain("Try again");
   });
 });

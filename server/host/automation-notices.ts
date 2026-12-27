@@ -9,7 +9,7 @@ import type { AutomationKind } from "./automation-authority.ts";
 
 export interface AutomationEvent {
   type: "paused" | "resumed" | "taken";
-  items: ReadonlyArray<{ kind: AutomationKind; id: string; name: string; botId: string; author?: string; previous?: string; reason?: AutomationPause }>;
+  items: ReadonlyArray<{ kind: AutomationKind | "agent-link"; id: string; name: string; botId: string; author?: string; previous?: string; reason?: AutomationPause }>;
   /** A change of hands that Undo reversed: its author has it back. */
   returned?: true;
   /** Who did it; the server itself when absent. */
@@ -55,14 +55,17 @@ export function createAutomationReport(deps: AutomationReportDeps): (event: Auto
       const language = deps.language(person);
       const named: typeof items[number][] = [], homes = new Set<string>();
       for (const item of items) {
-        const home = deps.homeOf(item.kind, item.id);
+        const home = item.kind === "agent-link" ? null : deps.homeOf(item.kind, item.id);
         // The author is not always the person whose private chat it lives in: only that person and the author see it.
         if (home === null || home === person || item.author === person) named.push(item);
         else if (deps.people.managersOfBots().includes(person)) homes.add(home);
       }
+      // A link is taken over by conversation, never on a screen, so it has its own line.
+      const links = named.filter((item) => item.kind === "agent-link").map((item) => item.name);
       const lines = [
+        ...(links.length ? [serverLine(language, "server.automations.linkPausedNotice", { name: links.join(", ") })] : []),
         ...(["no-author", "other"] as const).flatMap((group) => {
-          const names = named.filter((item) => (item.reason === "no-author") === (group === "no-author")).map((item) => item.name);
+          const names = named.filter((item) => item.kind !== "agent-link" && (item.reason === "no-author") === (group === "no-author")).map((item) => item.name);
           return names.length ? [serverLine(language, group === "no-author" ? "server.automations.noAuthorNotice" : "server.automations.pausedNotice", { name: names.join(", ") })] : [];
         }),
         ...[...homes].map((home) => serverLine(language, "server.automations.privatePausedNotice", { person: deps.people.byKey(home)?.name ?? "" })),
@@ -71,7 +74,7 @@ export function createAutomationReport(deps: AutomationReportDeps): (event: Auto
       deps.deliver(person, {
         kind: "message", from: { name: "DmzBot",
         // A bot its author may no longer use is not pointed at.
-        ...(named.length === 1 && !homes.size && named[0]!.reason !== "author-lacks-access" ? { botId: named[0]!.botId } : {}) },
+        ...(named.length === 1 && named[0]!.botId && !homes.size && named[0]!.reason !== "author-lacks-access" ? { botId: named[0]!.botId } : {}) },
         text: lines.join("\n\n"), title: serverLine(language, "server.automations.pausedTitle"), notify: "incident",
       });
     }

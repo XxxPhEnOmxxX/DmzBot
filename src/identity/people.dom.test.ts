@@ -177,27 +177,34 @@ describe("Actions that cannot simply be undone", () => {
     await click(host.querySelector<HTMLButtonElement>("[data-data-list-open]"));
   };
 
-  it.each([
-    ["Turn off", "can't sign in", { method: "PATCH", path: "/api/identity/people/p2", body: { state: "disabled" } }],
-    ["Sign out everywhere", "script tokens stop working", { method: "POST", path: "/api/identity/people/p2/sign-out" }],
-    ["Ask for a new password", "lose their script tokens", { method: "POST", path: "/api/identity/people/p2/require-password-change" }],
-  ])("asks before %s, saying what follows", async (label, consequence, write) => {
+  it("asks before asking for a new password, saying what follows", async () => {
+    const label = "Ask for a new password";
     await openPerson();
     await click(buttonText(dialog(), label));
     expect(writes()).toEqual([]);
-    expect(confirm()!.textContent).toContain(consequence);
+    expect(confirm()!.textContent).toContain("lose their script tokens");
     await click(buttonText(confirm()!, "Cancel"));
     expect(confirm()).toBeNull();
     expect(writes()).toEqual([]);
     await click(buttonText(dialog(), label));
     await click(buttonText(confirm()!, label));
     expect(confirm()).toBeNull();
+    expect(writes()).toEqual([expect.objectContaining({ method: "POST", path: "/api/identity/people/p2/require-password-change" })]);
+  });
+
+  it.each([
+    ["Turn off", { method: "PATCH", path: "/api/identity/people/p2", body: { state: "disabled" } }],
+    ["Sign out everywhere", { method: "POST", path: "/api/identity/people/p2/sign-out" }],
+  ])("runs %s at once, since it can be undone or only asks for a new sign-in", async (label, write) => {
+    await openPerson();
+    await click(buttonText(dialog(), label));
+    expect(confirm()).toBeNull();
     expect(writes()).toEqual([expect.objectContaining(write)]);
   });
 
   it("leaves Escape to the question, keeping the person open", async () => {
     await openPerson();
-    await click(buttonText(dialog(), "Turn off"));
+    await click(buttonText(dialog(), "Ask for a new password"));
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
     expect(confirm()).toBeNull();
     expect(dialog()).not.toBeNull();

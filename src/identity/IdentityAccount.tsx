@@ -143,18 +143,14 @@ function Devices({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
   const [devices, setDevices] = useState<DeviceInfo[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [endError, setEndError] = useState<string | null>(null);
-  /** One device, or every device but this one. */
-  const [ending, setEnding] = useState<DeviceInfo | "others" | null>(null);
   const load = useCallback(async () => {
     const result = await identityGet<{ devices: DeviceInfo[] }>("/api/identity/me/devices");
     if (result.ok) setDevices(result.data.devices); else setFailed(result.refusal.message);
   }, []);
   useEffect(() => { void load(); }, [load]);
-  async function end(target: DeviceInfo | "others") {
+  async function end(run: () => Promise<Result<unknown>>) {
     setEndError(null);
-    const result = target === "others"
-      ? await identityPost("/api/identity/me/devices/sign-out-others")
-      : await identityDelete(`/api/identity/me/devices/${encodeURIComponent(target.id)}`);
+    const result = await run();
     if (!result.ok) setEndError(result.refusal.message);
     await load();
   }
@@ -163,21 +159,16 @@ function Devices({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
     title: device.label,
     meta: [device.platform, device.ipPrefix, t("identity.account.lastSeen", { date: day(device.lastSeenAt) })].filter(Boolean).join(" · "),
     badge: device.current ? <span data-current-device="" className="text-[11px] text-ink-secondary">{t("identity.account.thisDevice")}</span> : undefined,
-    actions: device.current ? undefined : <button type="button" className={smallButton} onClick={() => setEnding(device)}>{t("identity.account.endDevice")}</button>,
+    actions: device.current ? undefined : <button type="button" className={smallButton} onClick={() => void end(() => identityDelete(`/api/identity/me/devices/${encodeURIComponent(device.id)}`))}>{t("identity.account.endDevice")}</button>,
   }));
   return (
     <SettingsGroup label={t("identity.account.devices")} block="devices"
-      actions={devices && devices.length > 1 ? <button type="button" className={smallButton} onClick={() => setEnding("others")}>{t("identity.account.endOthers")}</button> : undefined}>
+      actions={devices && devices.length > 1 ? <button type="button" className={smallButton} onClick={() => void end(() => identityPost("/api/identity/me/devices/sign-out-others"))}>{t("identity.account.endOthers")}</button> : undefined}>
       <Panel>
         <DataList label={t("identity.account.devices")} rows={rows} loading={!devices && !failed} empty={t("identity.account.noDevices")} />
         <Notice text={failed} error />
         <Notice text={endError} error />
       </Panel>
-      <ConfirmDialog open={ending !== null}
-        title={ending === "others" ? t("identity.account.endOthersTitle") : t("identity.account.endDeviceTitle", { device: ending?.label ?? "" })}
-        body={ending === "others" ? t("identity.account.endOthersBody") : t("identity.account.endDeviceBody")}
-        confirmLabel={ending === "others" ? t("identity.account.endOthers") : t("identity.account.endDevice")}
-        onCancel={() => setEnding(null)} onConfirm={() => { setEnding(null); if (ending) void end(ending); }} />
     </SettingsGroup>
   );
 }

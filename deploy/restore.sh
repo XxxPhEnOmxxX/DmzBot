@@ -10,6 +10,8 @@ export LC_ALL=C
 
 INSTALL_DIR="${DMZ_INSTALL_DIR:-/opt/dmzbot}"
 SERVICE=dmz
+# As update.sh waits: a healthy server answers within seconds, two minutes leave room for a slow first start.
+WAIT_S=${DMZ_RESTORE_WAIT_S:-120}
 
 say() { printf 'restore: %s\n' "$*"; }
 fail() { printf 'restore: %s\n' "$*" >&2; exit 1; }
@@ -83,5 +85,15 @@ if ! docker compose run --rm --no-deps -T "$SERVICE" dmzbot identity sessions re
   fail "The backup's data is in place, but its sessions could not be ended, so the server stays stopped. Run, in $INSTALL_DIR: docker compose run --rm --no-deps $SERVICE dmzbot identity sessions revoke --all && docker compose up -d. The data from before the restore is in $ASIDE. $key_note"
 fi
 docker compose up -d || fail "The data is back and its sessions ended, but the server did not start: cd $INSTALL_DIR && docker compose up -d. $key_note"
+# The server's healthcheck, asked as Compose asks it: `up -d` returns before the server has read the restored data.
+healthy() {
+  docker compose exec -T "$SERVICE" sh -c 'curl -sf --max-time 4 --unix-socket "${DMZ_TUNNEL_SOCKET:-/run/dmzbot/http.sock}" http://localhost/api/health' </dev/null 2>/dev/null | grep -qxF '{"ok":true}'
+}
+say "Waiting for the server to become healthy (up to $WAIT_S seconds)."
+deadline=$(($(date +%s) + WAIT_S))
+until healthy; do
+  [ "$(date +%s)" -lt "$deadline" ] || fail "The data is back and its sessions ended, but the server did not become healthy within $WAIT_S seconds. See why: cd $INSTALL_DIR && docker compose logs $SERVICE --tail 100. The data from before the restore is in $ASIDE. $key_note"
+  sleep 2
+done
 say "Restored $FILE. Every session was ended: everyone signs in again. $key_note"
 say "The data from before the restore is in $ASIDE. Remove it once all is well."

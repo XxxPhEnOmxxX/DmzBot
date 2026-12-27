@@ -271,3 +271,14 @@ describe("who may follow each request over a link", () => {
     expect(views("ana", [ofBruno], { running })[0]).toMatchObject({ running: { count: 2, since: 5 } });
   });
 });
+
+it("offers no accept of an invite whose asker is no longer active", () => {
+  const groups = linkRecord({
+    from: { kind: "group", id: "sales", scope: "bots-all" }, to: { kind: "group", id: "finance", scope: "bots-all" },
+    state: "pending", requestedBy: "sam", grantedBy: null,
+  });
+  const at = world();
+  expect(webActions(groups, "gina", factsOf(at), "owners")).toContain("accept");
+  at.inactive.add("sam");
+  expect(webActions(groups, "gina", factsOf(at), "owners")).not.toContain("accept");
+});
