@@ -489,10 +489,10 @@ compose_exec rm -f /data/.dmzbot/e2e-outside.txt
 echo "a confined command runs, and cannot read the server's data folder"
 
 step "what the installer made has fixed modes, though it ran under umask 000, and the files are the package's"
-for want in "755 $DIR" "644 $DIR/compose.yaml" "644 $DIR/Caddyfile" "600 $DIR/.env" "600 $DIR/install.env" "700 $DIR/data" "755 $DIR/update.sh" "755 $DIR/backup.sh" "755 $DIR/restore.sh" "755 $DIR/bin/cosign"; do
+for want in "755 $DIR" "644 $DIR/compose.yaml" "644 $DIR/Caddyfile" "600 $DIR/.env" "600 $DIR/install.env" "700 $DIR/data" "755 $DIR/update.sh" "755 $DIR/backup.sh" "755 $DIR/restore.sh" "755 $DIR/health.sh" "755 $DIR/bin/cosign"; do
   [ "$(sudo stat -c '%a %n' "${want#* }")" = "$want" ] || fail "$(sudo stat -c '%a %n' "${want#* }"), not $want"
 done
-for file in update.sh update-runner.sh backup.sh restore.sh lib/verify.sh lib/caddyfile.sh; do
+for file in update.sh update-runner.sh backup.sh restore.sh health.sh lib/verify.sh lib/caddyfile.sh; do
   sudo cmp "$STAGE/deploy/$file" "$DIR/$file" || fail "$file was not placed as the package has it"
 done
 sudo cmp "$STAGE/deploy/caddy/Caddyfile.template" "$DIR/Caddyfile.template" || fail "the Caddyfile template was not placed as the package has it"
