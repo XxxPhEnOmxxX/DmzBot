@@ -10,15 +10,19 @@ export interface LineWritesDeps {
 }
 
 export function createLineWrites({ isSubject, lines }: LineWritesDeps) {
+  /** For the bot's own instructions, skills and saved steps: closed where a person from outside writes. In a line of an item, the
+   * mandate of whoever set the channel up decides. A line that cannot be read is closed. */
+  function bot(threadId: string): UserError | null {
+    if (!isSubject(threadId)) return null;
+    const registry = lines.registry(), origin = registry?.lineOfThread(threadId)?.origin;
+    return registry === null || origin === "contact" || origin === "group" ? userError("serverError.line.botChange") : null;
+  }
   return {
+    bot,
     /** For the memory everyone in the group reads: closed to every line. */
     common: (threadId: string): UserError | null => (isSubject(threadId) ? userError("serverError.line.commonMemory") : null),
-    /** For the bot's own instructions, skills and saved steps: closed where a person from outside writes. In a line of an item, the
-     * mandate of whoever set the channel up decides. A line that cannot be read is closed. */
-    bot(threadId: string): UserError | null {
-      if (!isSubject(threadId)) return null;
-      const registry = lines.registry(), origin = registry?.lineOfThread(threadId)?.origin;
-      return registry === null || origin === "contact" || origin === "group" ? userError("serverError.line.botChange") : null;
-    },
+    /** For a bot's profile: as `bot`, and standing instructions are closed to every line, whatever its mandate allows. */
+    profile: (threadId: string, changes: unknown): UserError | null =>
+      bot(threadId) ?? (isSubject(threadId) && Object.hasOwn(Object(changes) as object, "soul") ? userError("serverError.line.instructions") : null),
   };
 }
