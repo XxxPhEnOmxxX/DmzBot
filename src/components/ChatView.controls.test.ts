@@ -110,14 +110,14 @@ describe("the header's right side", () => {
     expect(controls).toContain('title="Stop this turn"');
   });
 
-  it("leaves Advanced mode's model, computer and ⋯ exactly as they were, the inspector unlocked", () => {
+  it("leaves Advanced mode's model, computer and ⋯ as they were, with New thread in it and the inspector unlocked", () => {
     fixture.advanced = true;
     const { markup } = header();
     expect(markup).toContain("data-test-model-control");
     expect(markup).toContain('data-tour="computer"');
     expect(markup).toContain('data-testid="chat-more"');
     const more = fixture.menus.find((menu) => menu.ariaLabel === "More")!;
-    expect(more.items.map((item) => item.key)).toEqual(["find", "start-fresh", "review-now", "publish", "copy", "download", "activity", "inspector"]);
+    expect(more.items.map((item) => item.key)).toEqual(["find", "new-thread", "start-fresh", "review-now", "publish", "copy", "download", "activity", "inspector"]);
     const inspector = more.items.find((item) => item.key === "inspector")!;
     expect(inspector.disabled).toBeFalsy();
     expect(inspector.heading).toBeUndefined();
@@ -710,6 +710,16 @@ describe("the composer of a bot this person manages without reading", () => {
 });
 
 const { awayFromMainThread, openBot } = await import("@/state/store");
+
+it("has no New thread button in its header, in either mode: it is in the ⋯ menu", () => {
+  const before = fixture.advanced;
+  try {
+    for (const advanced of [true, false]) {
+      fixture.advanced = advanced;
+      expect(renderToStaticMarkup(createElement(ChatView, { bot })), String(advanced)).not.toContain("data-new-thread");
+    }
+  } finally { fixture.advanced = before; }
+});
 
 describe("the way back to the bot's own conversation", () => {
   const visiting: Bot = {

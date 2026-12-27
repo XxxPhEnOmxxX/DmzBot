@@ -2482,6 +2482,7 @@
   "chat.emptyPrompt": "Send a message to start the conversation.",
   "chat.openProfile": "Open agent profile",
   "chat.openBotPanel": "Details and conversations",
+  "chat.otherConversations": "Other conversations",
   "chat.backToMainThread": "Back to your chat",
   "chat.openProfileAria": "Open {name}'s profile",
   "chat.find": "Find in conversation",
