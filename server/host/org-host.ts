@@ -147,12 +147,15 @@ export function createOrgHost(deps: OrgHostDeps) {
       if (reach === deps.reach.read()) return;
       org.reachChange(idOf(key), reach, () => deps.reach.write(reach), deps.now?.());
     },
-    /** `null` takes the coordinator away. */
-    setCoordinator(key: string, unitId: string, botId: string | null): void {
+    /** `null` takes the coordinator away. Without `tell`, whoever asks says it with `coordinatorTold` once the change holds. */
+    setCoordinator(key: string, unitId: string, botId: string | null, { tell = true }: { tell?: boolean } = {}): { unitId: string; former: string | null; next: string | null } | null {
       const former = org.read().coordinators.get(unitId) ?? null;
       org.setCoordinator(idOf(key), unitId, botId, { botUnitId: botId === null ? null : deps.botUnit(botId) ?? null }, deps.now?.());
-      if (former !== botId) deps.coordinatorChanged?.(unitId, former, botId);
+      if (former === botId) return null;
+      if (tell) deps.coordinatorChanged?.(unitId, former, botId);
+      return { unitId, former, next: botId };
     },
+    coordinatorTold: (unitId: string, former: string | null, next: string | null): void => deps.coordinatorChanged?.(unitId, former, next),
     /** What this group sets, and what a new bot here starts with once the groups above are counted. */
     defaults(key: string, id: string) {
       managed(key, id);

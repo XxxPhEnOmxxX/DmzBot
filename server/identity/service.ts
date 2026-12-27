@@ -23,6 +23,8 @@ import { createBotOperators } from "./bot-operators.ts";
 import { createResourceGrants } from "./resource-grants.ts";
 import { createManages } from "./manages.ts";
 import { createOrg } from "./org.ts";
+import { createChanges } from "../studio/changes.ts";
+import { createLayout } from "../studio/layout.ts";
 import { openIdentityDb } from "./db.ts";
 import { createEmailChange } from "./email-change.ts";
 import { applyIdentityHeaders, foreignChange } from "./http-guard.ts";
@@ -155,6 +157,8 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     agentLinks: agentLinkStore(db),
     /** Which bots may use each resource of the company (ADR 0025). One instance: its subscribers hear only of its writes. */
     resourceGrants: createResourceGrants(db),
+    /** Where the Studio's nodes were arranged, and the changes made to the structure (2026-12-27-85). */
+    studio: { layout: createLayout(db), changes: createChanges(db) },
     /** Who may look and act across a bot's work lines (ADR 0034). */
     botOperators: createBotOperators(db),
 
