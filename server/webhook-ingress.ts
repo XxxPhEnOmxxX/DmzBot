@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { z } from "zod";
 
 import { BOT_HELD_CODE } from "../shared/bot-limit.ts";
+import { errorReply } from "./host/error-reply.ts";
 import { parseJson, type JsonValue } from "./schema.ts";
 import type { WebhookManager } from "./webhooks.ts";
 import { holdBodyDeadline } from "./body-deadline.ts";
@@ -191,6 +192,11 @@ export function createWebhookIngressHandler(manager: WebhookManager, door?: Ingr
       const message = error instanceof Error ? error.message : String(error);
       if (authenticated && (status === 400 || status === 413)) {
         manager.recordRejected(match[1], status, message, metadata);
+      }
+      // Nobody worded a failure with no status, and the sender is outside: it gets the fixed phrase, the log gets the rest.
+      if (!parsedError.success || parsedError.data.status === undefined) {
+        const failure = errorReply(error, { method: req.method ?? "POST", path: url.pathname });
+        return json(res, failure.status, failure.body as JsonValue);
       }
       return json(res, status, { error: message, ...heldErrorSchema.safeParse(error).data });
     }

@@ -1,4 +1,5 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { errorReply } from "./host/error-reply.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -209,6 +210,17 @@ describe("creating a bot from a preset", () => {
     for (const field of ["approvalMode", "autoApprove", "computer", "cwd", "composio", "mcpServers", "browser"] as const) {
       expect(record).not.toHaveProperty(field);
     }
+  });
+
+  it("says which skill of a preset could not be added, not only that something failed", async () => {
+    const app = await installation();
+    const imported = app.importer.importPackageDocument(app.parsePackageDocument(fixture("full-team.v2.json")), { trust: "file", mode: "add" }, app.deps);
+    if (imported.alreadyAdded) throw new Error("unexpected");
+    const resolved = app.presetStore.resolve(imported.presets![0]!.id)!;
+    const bot = app.store.createBot({ name: "Sky", modelSelection: { instanceId: "claude", model: "default-model" } });
+    let refused: unknown;
+    try { app.presets.applyPresetToBot(bot.id, resolved, { ...app.applyDeps, skills: { ...app.applyDeps.skills, install: () => ({ error: "no room" }) } }); } catch (error) { refused = error; }
+    expect(errorReply(refused, { method: "POST", path: "/api/x" }, () => undefined).body.error).toBe(`The preset's skill "objection-handling" could not be added: no room`);
   });
 
   it("adds an organization preset's skills switched on, under the organization's own source, stamped for updates", async () => {

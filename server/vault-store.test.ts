@@ -1,4 +1,5 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { errorReply } from "./host/error-reply.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -82,6 +83,9 @@ describe("the saved logins store", () => {
     const store = new VaultStore({ dataDir: dir });
     expect(store.list()).toEqual([]);
     expect(() => store.create({ ...at("other.com"), username: "b", password: PASSWORD, source: "card", bots: ["b1"] })).toThrow(/could not be opened/);
+    let refused: unknown;
+    try { store.create({ ...at("other.com"), username: "b", password: PASSWORD, source: "card", bots: ["b1"] }); } catch (error) { refused = error; }
+    expect(errorReply(refused, { method: "POST", path: "/api/x" }, () => undefined).body.error).toContain("could not be opened");
     // The bytes on disk are untouched, so the logins are still there for the key that fits.
     expect(readFileSync(join(dir, LOGINS_FILE))).toEqual(sealed);
     // A use is only bookkeeping, so it never throws while the file can't be opened.
