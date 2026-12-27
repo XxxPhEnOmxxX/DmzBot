@@ -274,6 +274,7 @@ import { peerDeliveryReceipt, refusalsOnlyInstructions, type PeerDeliveryReceipt
 import { createRoomAccess, PRIVATE_CHAT_ROOM_WRITE, ROOM_UNREAD_BY_ASKER } from "./host/room-access.ts";
 import { outsideRoomNote, refusedRow, sentRow, teammateResultRow, WAIT_CARD_CLOSED_REASON } from "./host/handoff-sent.ts"; import { startArchivedWaits } from "./host/archived-waits.ts"; import { createHandoffFiles, HANDOFF_FILES_PER_MESSAGE, handoffFilesSchema, inboxRead, turnsRunInOwnFolder } from "./host/handoff-files.ts"; import { conversationAttachments } from "./conversation-attachments.ts";
 import { createWebhookRoomPost } from "./host/webhook-room-deps.ts";
+import { createWebhookChatPost } from "./host/webhook-post.ts";
 import { createRoomJobs, parallelRoomJobsEnabled, type RoomRoundLine } from "./host/room-jobs.ts";
 import { markGroupThreadUnreadAfterTurn } from "./group-task-state.ts";
 import { createDelegatedLevel } from "./host/delegated-level.ts";
@@ -7777,12 +7778,7 @@ const webhooks = new WebhookManager({ authority: automationAuthority,
   findRun: (webhookId, deliveryId) => routines!.webhookRunReceipt(webhookId, deliveryId),
   cancelQueued: (webhookId, message) => routines!.cancelQueuedWebhook(webhookId, message),
   pendingRuns: (webhookId) => routines!.activeWebhookRunCount(webhookId),
-  // delivery:"post" lands in a dedicated "Updates" task, never bot.threadId, the bot's live selection.
-  post: (botId, threadId, text) => {
-    if (!store.bot(botId)) return;
-    store.appendMessage(threadId, { role: "bot", kind: "text", text, webhookPost: true });
-    store.patchTask(botId, threadId, { unread: true });
-  },
+  ...createWebhookChatPost(store),
   resolvePostThread: automationDestinations.postThread, ...createWebhookRoomPost({ store, cfg, roomTalks }) });
 const webhookRequests = new WebhookRequestService({ kept: keptChanges, store, webhooks, botName: (botId) => store.bot(botId)?.name ?? "the bot", whole: (webhook, threadId) => teamRoutines.seesWhole(webhook, threadId) }); const botApi = createBotApiHost({ store, manager: botApiManager, authority: automationAuthority, actsAsOwner: { available: botApiAsOwnerAvailable, refusal: (auth) => !botApiAsOwnerAvailable() ? "A key can act as the owner only on a server one person uses (no members and at most one admin, named by address), not on a team's Cloud or a shared or hosted workspace." : ownHome.owner(auth) ? null : "Only this server's owner can let a key act as them." }, startTurn, threadBusy, canStart: canAdmitDirectTurn, canConfine: (botId) => registry.get(store.bot(botId)?.modelSelection.instanceId ?? "")?.adapter.capabilities.guestTurns === "confined", discard: (botId, threadId) => { store.deleteTask(botId, threadId); }, hooksBaseUrl: () => webhookIngressStatus().baseUrl, manageRefusal: (auth, botId) => may(auth, "bots.manage") || ((levelOf(auth, botId) === "edit")) ? null : refusalFor(store.bot(botId)?.name ?? "this bot", "edit").error, record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: decisionActorFor(auth) }) });
 const appTriggers = createAppTriggerHost({ kept: keptChanges, authority: automationAuthority, whole: (trigger, threadId) => teamRoutines.seesWhole(trigger, threadId), store, webhooks, canChooseEventThread: automationDestinations.canChooseEventThread, webhookBase: () => webhookIngressStatus().baseUrl, routines: () => routines!, botState: unattendedDispatchState, timeZone: routineTimeZone, emit: (frame) => broadcast(frame), connectionMode: () => composio.connectionMode(cfg),

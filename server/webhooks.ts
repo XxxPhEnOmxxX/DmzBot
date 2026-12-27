@@ -86,14 +86,16 @@ export interface WebhookManagerOptions {
   cancelQueued?: (webhookId: string, message: string) => void;
   pendingRuns?: (webhookId: string) => number;
   /** delivery:"post" sink: lands in the trigger's own stable thread, never a caller-supplied one. */
-  post?: (botId: string, threadId: string, text: string) => void;
+  post?: (botId: string, threadId: string, text: string, postId?: string) => void;
   /** Absent, every post delivery fails with 503 rather than falling back to an ambient thread
    *  (https://github.com/XxxPhEnOmxxX/DmzBot/issues/2071). */
   resolvePostThread?: (trigger: WebhookTrigger, forceNew: boolean) => string | undefined;
   /** delivery:"post" with a groupId: the room sink. Absent, a room delivery fails with 503
    *  rather than downgrading to a thread post. */
-  roomPost?: (trigger: WebhookTrigger, payload: JsonValue) => Promise<{ posted: true; attachments: number; threadId: string }>;
+  roomPost?: (trigger: WebhookTrigger, payload: JsonValue, postId?: string) => Promise<{ posted: true; attachments: number; threadId: string }>;
   findRun?: (webhookId: string, deliveryId: string) => { id: string } | null;
+  /** The message a post delivery already wrote, found by the postId its sink was given. */
+  findPost?: (trigger: WebhookTrigger, postId: string) => { threadId: string } | null;
   /** membership + section rules for a (bot, room) pair; runs on create, on patch, and again per delivery. */
   roomMember?: (botId: string, groupId: string) => { ok: true } | { ok: false; status: number; error: string };
 }
@@ -317,6 +319,8 @@ function parseTriggerPatch(value: JsonValue): z.output<typeof triggerPatchSchema
   if (!parsed.success) invalidInput(parsed.error);
   return parsed.data;
 }
+
+const postIdFor = (receiptKey: string): string => createHash("sha256").update(receiptKey).digest("base64url");
 
 function publicTrigger(trigger: StoredWebhookTrigger): WebhookTrigger {
   const { secretHash: _secretHash, sealedSecret: _sealedSecret, ...safe } = trigger;
@@ -753,7 +757,7 @@ export class WebhookManager {
     if (requestedDeliveryId) {
       const key = `${trigger.endpointId}:${requestedDeliveryId}`;
       const committed = this.options.findRun?.(trigger.id, requestedDeliveryId);
-      const duplicate: Pick<DeliveryReceipt, "runId" | "threadId"> | undefined = committed ? { runId: committed.id } : this.deliveries.find((delivery) => delivery.key === key);
+      const duplicate: Pick<DeliveryReceipt, "runId" | "threadId"> | undefined = committed ? { runId: committed.id } : this.deliveries.find((delivery) => delivery.key === key) ?? this.writtenPost(trigger, key);
       if (duplicate) {
         const destination = duplicate.threadId ? { threadId: duplicate.threadId } : { runId: duplicate.runId };
         this.appendAttempt(trigger, event, {
@@ -789,6 +793,12 @@ export class WebhookManager {
     return { deliveryId: requestedDeliveryId || randomUUID() };
   }
 
+  /** A server that died between the message and its receipt: the message answers for the receipt. */
+  private writtenPost(trigger: StoredWebhookTrigger, key: string): Pick<DeliveryReceipt, "runId" | "threadId"> | undefined {
+    const written = trigger.delivery === "post" ? this.options.findPost?.(publicTrigger(trigger), postIdFor(key)) : null;
+    return written ? { runId: "post", ...(trigger.groupId ? { threadId: written.threadId } : {}) } : undefined;
+  }
+
   /** A room post never starts a turn: it stages the whole message — voice note and images included — and only then
    *  appends once. The receipt is written after the append, so a failed synthesis retries cleanly. */
   private async deliverRoom(trigger: StoredWebhookTrigger, event: WebhookEvent, byPerson: boolean, secret: string): Promise<WebhookReceiveResult> {
@@ -805,7 +815,7 @@ export class WebhookManager {
     const { deliveryId } = admitted;
     if (!this.options.roomPost) fail(503, "This server cannot post webhook messages to rooms");
     const key = `${trigger.endpointId}:${deliveryId}`;
-    const posting = this.options.roomPost(publicTrigger(trigger), event.payload);
+    const posting = this.options.roomPost(publicTrigger(trigger), event.payload, postIdFor(key));
     this.roomInFlight.set(key, posting);
     let outcome: Awaited<typeof posting>;
     try {
@@ -874,7 +884,7 @@ export class WebhookManager {
       const raw = event.payload as { text?: unknown } | null;
       const text =
         raw && typeof raw === "object" && typeof raw.text === "string" && raw.text.trim() ? raw.text : serializePayload(event.payload);
-      this.options.post(trigger.botId, threadId, text.slice(0, 20000));
+      this.options.post(trigger.botId, threadId, text.slice(0, 20000), postIdFor(`${trigger.endpointId}:${deliveryId}`));
       if (this.options.canChooseEventThread?.(trigger.botId, threadId, trigger.createdBy)) trigger.lastReportedThreadId = threadId;
       this.deliveries.push({ key: `${trigger.endpointId}:${deliveryId}`, runId: "post", at: now });
       if (this.deliveries.length > MAX_DELIVERIES) this.deliveries.splice(0, this.deliveries.length - MAX_DELIVERIES);
