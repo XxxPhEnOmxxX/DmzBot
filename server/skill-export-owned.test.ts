@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { DATA_DIR, type AppConfig } from "./config.ts";
+import { errorReply } from "./host/error-reply.ts";
 import { createSkillsLibraryHost } from "./host/skills-library.ts";
 import { skillExport } from "./skill-export.ts";
 import { applyStagedSkillWrite, installSkill, setSkillEnabled, stageSkillWrite } from "./skills.ts";
@@ -40,6 +41,14 @@ function setup(threadId: string) {
 }
 
 describe("exporting a bot or team package", () => {
+  it("says which skill can't be exported, not only that something failed", () => {
+    const { host, bot } = setup("thread-unreadable");
+    let refused: unknown;
+    try { skillExport({ ...host, readBotSkillFile: () => null }).collectExportSkills([bot], ["mine"]); } catch (error) { refused = error; }
+    expect(errorReply(refused, { method: "POST", path: "/api/x" }, () => undefined).body.error).toBe('Skill "mine" changed or is unavailable and cannot be exported safely');
+  });
+
+
   for (const [who, threadId] of [["Ben or the owner of a shared bot", "thread-shared-room"], ["Ada, in a bot only hers", ADA_PRIVATE]] as const) {
     it(`never carries Ada's skill from her own MCP server (${who})`, () => {
       setSkillOwnerView(adaOnly);

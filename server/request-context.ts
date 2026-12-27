@@ -42,7 +42,7 @@ const AREAS = new Set(`
   org-library owner-page-files page-files pair paused plan-usage postiz presence profile public-links
   published-apps published-pages resource-grants routine-runs routines search seats server
   settings setup-import share side-question skill-burger-draft skill-burger-summary
-  skill-burgers skills-library stop-line suggested-reply team team-computers team-files team-library team-map
+  skill-burgers skills-library stop-line studio suggested-reply team team-computers team-files team-library team-map
   team-memory teams testing theme-assets themes threads time-zone today tts turns updates usage usage.csv vault
   videos web-panels webhooks window-prefs workspace
 `.trim().split(/\s+/));

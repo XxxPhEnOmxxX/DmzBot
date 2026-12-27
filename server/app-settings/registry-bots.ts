@@ -8,6 +8,7 @@ import { MASCOT_FACE_COLORS, MASCOT_MATERIALS, mascotBodyColorSchema, mascotFace
 import { BOT_BODY_IDS, botBodyId, botBodySchema } from "../../shared/bot-body.ts";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile.ts";
 import { CAPABILITIES } from "../../shared/capabilities.ts";
+import { followUpsSchema, USUAL_FOLLOW_UPS, type FollowUps } from "../../shared/follow-ups.ts";
 import { TOOL_GROUPS, type ToolGroup } from "../../shared/tool-groups.ts";
 import { EFFORT_LEVELS, MASCOT_COLOR_NAMES } from "../../shared/wire.ts";
 import type { BotRecord } from "../store.ts";
@@ -39,6 +40,12 @@ const onCustom = (one: BotRecord) => threadModes(one).filter((thread) => thread.
 const onOff = (on: boolean | null) => (on === null ? "follow the app's setting" : on ? "on" : "off");
 const on = (field: boolean | undefined) => field !== false;
 const set = (field: boolean | undefined) => field === true;
+const askingAgain = (choice: FollowUps | null): string => {
+  const { max, days } = choice ?? USUAL_FOLLOW_UPS;
+  if (max === 0) return "(never ask)";
+  const waits = days.length === 1 ? `${days[0]} ${days[0] === 1 ? "day" : "days"} each time` : `${days.slice(0, -1).join(", ")} and ${days.at(-1)} days`;
+  return `(ask up to ${max} ${max === 1 ? "time" : "times"} in all, waiting ${waits}, then stop)`;
+};
 /** The other fields the bot panel edits that a loopback caller may set while a bot works; the route checks each one.
  * `was` reads the bot's value as it runs on, defaults included, for Undo. */
 const OTHER = {
@@ -68,6 +75,7 @@ const OTHER = {
   mascotFaceColor: { label: "mascot face colour", value: mascotFaceColorSchema.nullable(), shown: (color: unknown) => (color === null ? "the default" : String(color)), was: (one: BotRecord) => one.mascotFaceColor ?? null },
   mascotBodyColor: { label: "mascot body colour", value: mascotBodyColorSchema.nullable(), shown: (color: unknown) => (color === null ? "the bot's own colour" : String(color)), was: (one: BotRecord) => one.mascotBodyColor ?? null },
   mascotMaterial: { label: "mascot material", value: mascotMaterialSchema.nullable(), shown: (material: unknown) => (material === null ? "flat" : String(material)), was: (one: BotRecord) => one.mascotMaterial ?? null },
+  followUps: { label: "questions about a pending request", value: followUpsSchema.nullable(), shown: (choice: unknown) => askingAgain(choice as FollowUps | null), was: (one: BotRecord) => one.followUps ?? null },
 } as const;
 type OtherField = keyof typeof OTHER;
 const toolGroups = z.array(z.enum(TOOL_GROUPS)).max(TOOL_GROUPS.length).optional();
@@ -103,7 +111,7 @@ const stripTarget = <V extends BotInput>(value: V, id: string): SingleTarget<V> 
 const isRestore = <V extends BotInput>(value: unknown): value is { restore: Array<SingleTarget<V>> } =>
   Boolean(value && typeof value === "object" && "restore" in value && Array.isArray((value as { restore?: unknown }).restore));
 
-export function botEntries(deps: Pick<RegistryDeps, "bots" | "profileOff" | "engines" | "patchBot" | "restoreThreadMode">, writable: (spec: WritableSpec) => SettingEntry): SettingEntry[] {
+export function botEntries(deps: Pick<RegistryDeps, "bots" | "preferences" | "profileOff" | "engines" | "patchBot" | "restoreThreadMode">, writable: (spec: WritableSpec) => SettingEntry): SettingEntry[] {
   const byProfile = (one: BotRecord, group: ToolGroup) => Boolean(deps.profileOff?.(one).includes(group));
   const offNow = (one: BotRecord) => TOOL_GROUPS.filter((group) => one.toolsOff?.includes(group) || (byProfile(one, group) && !one.toolsOn?.includes(group)));
   /** What the profile already turns off is only an exception made or taken back, so Undo leaves the bot as it was. */
@@ -229,6 +237,7 @@ export function botEntries(deps: Pick<RegistryDeps, "bots" | "profileOff" | "eng
     });
   };
 
+  const others = (Object.keys(OTHER) as OtherField[]).filter((field) => field !== "followUps" || deps.preferences);
   return [
     perBot({
       id: "bots.approvalModes", label: "Approval mode", help: "What one or more bots may do without asking you, on every one of their conversations.", where: "bot-settings",
@@ -315,11 +324,11 @@ export function botEntries(deps: Pick<RegistryDeps, "bots" | "profileOff" | "eng
       patch: (one, { turnOff = [], turnOn = [] }: { turnOff?: readonly ToolGroup[]; turnOn?: readonly ToolGroup[] }) => switched(one, turnOff, turnOn),
     }),
     perBot({
-      id: "bots.settings", label: "Other bot settings", help: `More of one or more bots' own settings: ${Object.values(OTHER).map((field) => field.label).join(", ")}.`, where: "bot-settings",
+      id: "bots.settings", label: "Other bot settings", help: `More of one or more bots' own settings: ${others.map((field) => OTHER[field].label).join(", ")}.`, where: "bot-settings",
       synonyms: ["voice", "voice notes", "memory", "notifications", "browser", "instructions", "soul", "title", "description", "reply style", "computer", "desktop", "composio", "x research", "keep warm", "look", "avatar", "mascot", "body", "shape", "material"],
-      value: forBot(Object.fromEntries(Object.entries(OTHER).map(([field, spec]) => [field, spec.value.optional()])) as { [F in OtherField]: z.ZodOptional<(typeof OTHER)[F]["value"]> })
+      value: forBot(Object.fromEntries(others.map((field) => [field, OTHER[field].value.optional()])) as { [F in OtherField]: z.ZodOptional<(typeof OTHER)[F]["value"]> })
         .refine((value) => Object.keys(value).some((field) => field !== "botId" && field !== "botIds"), "name at least one setting besides botId or botIds"),
-      allowed: `{${BOT_TARGET}, ...one or more of ${(Object.keys(OTHER) as OtherField[]).join(", ")}}. avatarId: ${avatarIds.join(", ")}; mascotBody: ${BOT_BODY_IDS.join(", ")}; mascotFaceColor: ${MASCOT_FACE_COLORS.join(", ")} or null; mascotBodyColor: #rrggbb or null; mascotMaterial: ${MASCOT_MATERIALS.join(", ")} or null`,
+      allowed: `{${BOT_TARGET}, ...one or more of ${others.join(", ")}}. avatarId: ${avatarIds.join(", ")}; mascotBody: ${BOT_BODY_IDS.join(", ")}; mascotFaceColor: ${MASCOT_FACE_COLORS.join(", ")} or null; mascotBodyColor: #rrggbb or null; mascotMaterial: ${MASCOT_MATERIALS.join(", ")} or null${deps.preferences ? '; followUps: {"max":0 to 5 questions in all,"days":[days to wait after each, 1 to 30]} or null for the usual' : ""}`,
       read: () => "use get on a bot's own fields through list_bots",
       effect: (one, value) => ({ change: `${one.name}: ${otherChanges(value)}${afterPermission([one], value)}` }),
       bulkEffect: (bots, value) => `${capitalize(otherChanges(value))} for ${formatBots(bots)}${afterPermission(bots, value)}`,

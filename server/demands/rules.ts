@@ -1,0 +1,81 @@
+// What happens to a demand, decided from what happened. Pure: the store writes the patch and checks it again.
+import { DEMAND_LIMITS, isClosed, type Demand, type DemandOwer, type DemandPatch } from "../../shared/demands.ts";
+import { clip } from "../host/text-clip.ts";
+
+/** When the bot names no date. */
+export const DEFAULT_CHECK_MS = 24 * 60 * 60_000;
+
+/** What only the bot knows: who owes the next step, what is missing and when to look again. */
+export interface Declared { owes: DemandOwer; need?: string; checkAt?: number }
+
+export interface TurnEnd {
+  kind: "answered" | "asked" | "handed-on" | "refused" | "failed";
+  declared?: Declared;
+  /** The session's short state still lists something to do. */
+  pending?: boolean;
+}
+
+export interface Refusal { refused: "closed" | "not-yours" }
+
+const answersFor = (d: Demand): string | null => d.person ?? (d.requester.kind === "person" ? d.requester.ref : null);
+
+/** Waits on the person who answers for it, or on someone outside when none is known. */
+function waitOnPerson(d: Demand): DemandPatch {
+  const person = answersFor(d);
+  return person === null ? { status: "waiting", owes: "outside" } : { status: "waiting", owes: "person", person };
+}
+
+/** Why it waits, once a failure no longer is the reason. */
+function waitReason(d: Demand): Demand["reason"] {
+  if (d.status !== "waiting") return null;
+  return d.asked > 0 ? "question" : d.owes === "bot" ? "depends" : null;
+}
+
+const STALLED_BY_FAILURE: DemandPatch = { status: "stalled", reason: "failure", nextCheckAt: null };
+
+/** The patch the end of a turn makes; empty when it changes nothing. */
+export function afterTurn(d: Demand, end: TurnEnd, now: number): DemandPatch {
+  if (isClosed(d.status) || d.status === "stalled") return {};
+  const { declared } = end;
+  const nextCheckAt = declared?.checkAt !== undefined && declared.checkAt > now ? declared.checkAt : now + DEFAULT_CHECK_MS;
+  // The group's to assign: a turn that did not take it changes only when to look again.
+  if (d.status === "unassigned") return { nextCheckAt };
+  const need = declared?.need === undefined ? {} : { need: clip(declared.need, DEMAND_LIMITS.need) };
+  switch (end.kind) {
+    case "failed":
+      return d.reason === "failure" ? STALLED_BY_FAILURE : { ...need, reason: "failure", nextCheckAt };
+    case "refused": {
+      const person = answersFor(d);
+      return person === null ? STALLED_BY_FAILURE : { ...need, status: "authorization", owes: "person", person, reason: null, nextCheckAt };
+    }
+    case "asked":
+      return { ...need, ...waitOnPerson(d), reason: "question", asked: d.asked + 1, askedAt: now, nextCheckAt };
+    case "handed-on":
+      return { ...need, status: "waiting", owes: "bot", reason: "depends", nextCheckAt };
+    case "answered":
+      if (declared) {
+        const step: DemandPatch = declared.owes === "bot" ? { status: "active", owes: "bot" }
+          : declared.owes === "person" ? waitOnPerson(d) : { status: "waiting", owes: "outside" };
+        return { ...need, ...step, reason: null, nextCheckAt };
+      }
+      if (d.status !== "active") return { reason: d.reason === "failure" ? waitReason(d) : d.reason, nextCheckAt };
+      return end.pending ? { reason: null, nextCheckAt } : { status: "done", reason: null, nextCheckAt: null };
+  }
+}
+
+/** Only who owes the step closes it. The server does for what it saw happen, whoever owes it. */
+export function close(d: Demand, by: DemandOwer | "server", evidence = ""): DemandPatch | Refusal {
+  if (isClosed(d.status)) return { refused: "closed" };
+  if (by !== "server" && (d.status === "unassigned" || by !== d.owes)) return { refused: "not-yours" };
+  const said = clip(evidence, DEMAND_LIMITS.evidence);
+  return { status: said ? "done" : "unconfirmed", evidence: said, reason: null, nextCheckAt: null };
+}
+
+/** It closed in the turn it opened in, so no board shows it: every turn that leaves one open writes a version. */
+export const isQuiet = (d: Demand): boolean => (d.status === "done" || d.status === "unconfirmed") && d.version === 2;
+
+/** Urgent first, then the earlier due date, then arrival. */
+export function byUrgency(a: Demand, b: Demand): number {
+  const due = (d: Demand) => d.dueAt ?? Number.MAX_SAFE_INTEGER;
+  return Number(b.urgent) - Number(a.urgent) || due(a) - due(b) || a.createdAt - b.createdAt;
+}

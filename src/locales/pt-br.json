@@ -11199,6 +11199,7 @@
   "serverError.bot.busyDelete": "Pare o trabalho deste bot antes de conferir e excluir o computador na nuvem dele.",
   "serverError.bot.cloudActionRunning": "Espere terminar a ação no computador na nuvem deste bot antes de excluí-lo.",
   "serverError.bot.busyMemory": "Pare a resposta deste bot antes de mudar a memória dele.",
+  "serverError.bot.followUps": "Escolha de 0 a 5 perguntas e, para cada uma, quantos dias esperar, de 1 a 30.",
   "serverError.bot.busyBrowser": "Pare a resposta deste bot antes de mudar o acesso ao navegador.",
   "serverError.bot.busyBrowserProfile": "Pare a resposta deste bot antes de mudar o perfil do navegador.",
   "serverError.bot.approvalConfirming": "O nível de aprovação do bot ainda está sendo confirmado.",

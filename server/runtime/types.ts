@@ -1,22 +1,9 @@
 // The job runtime's public types: one record for every hand-off between bots, one lifecycle, one wake lane.
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
+import type { Origin } from "../../shared/work-origin.ts";
 import type { HostFault } from "../host-fault.ts";
 
-/** Where the work ultimately started. Immutable down the whole tree. */
-export type OriginKind = "person" | "routine" | "outside";
-/** The concrete source behind an outside origin. */
-export type OriginSource = "chat" | "routine" | "webhook" | "relay" | "external_runtime" | "guest" | "peer" | "api";
-
-export interface Origin {
-  kind: OriginKind;
-  source: OriginSource;
-  /** The thread, routine or webhook the work came from, when known. */
-  ref?: string;
-  /** The person's own request, harness-quoted (at most 400 characters), when kind is "person". Never model text. */
-  quote?: string;
-  /** Who the work is for when a bot acts for a named person. */
-  onBehalfOf?: string;
-}
+export type { Origin, OriginKind, OriginSource } from "../../shared/work-origin.ts";
 
 export type RequesterKind = "person" | "bot_turn" | "routine_run" | "external_runtime";
 
