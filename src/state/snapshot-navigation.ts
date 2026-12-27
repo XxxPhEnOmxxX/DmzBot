@@ -19,7 +19,7 @@ export function setBotBranchLeaf(state: AppState, botId: string, threadId: strin
   const panel = state.forkPanel;
   const activeLeafId = leafId ?? undefined;
   if (panel?.kind === "bot" && panel.ownerId === botId && panel.threadId === threadId) {
-    return { ...state, forkPanel: { ...panel, activeLeafId } };
+    return { ...state, forkPanel: { ...panel, activeLeafId: leafId ?? null } };
   }
   return { ...state, bots: state.bots.map((bot) => bot.id === botId && bot.threadId === threadId ? { ...bot, activeLeafId } : bot) };
 }
