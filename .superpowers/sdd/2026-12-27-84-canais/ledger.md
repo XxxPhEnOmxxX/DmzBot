@@ -82,6 +82,9 @@ Branch `dev/2026-12-27-84-contrato`.
 - P7: bot pausado e reinício seguram a mensagem, a pausa com um aviso só; teto de gasto falha na hora; outro erro, na terceira tentativa.
 - P7: mudança ou exclusão depois de entregue vira uma linha de aviso na conversa, e nada se refaz.
 - P7: `messengers.db` ilegível deixa o módulo fechado, com o motivo no log e 503 nas rotas; o servidor segue.
+- P7: bot apagado fecha a conexão do canal que ficou sem ninguém. Teste vermelho em `messenger-host.test.ts`: a conexão seguia recebendo mensagens.
+- P7: `/api/messengers` faltava em `AREAS` de `server/request-context.ts` desde o P14, e `request-context.test.ts` ficava vermelho com a `main` junta.
+- P7, falta: a ligação do P14. As rotas exigem `block`, `unblock` e `forgetContact`, que são do P10; perguntado ao Chefe.
 - P7, em aberto: rotina criada num turno do canal roda depois com a autoridade inteira do autor. Decidir no P12, quando o cartão puder ser respondido pelo canal.
 
 ## Passos da exec-84b (P13 e P14)
