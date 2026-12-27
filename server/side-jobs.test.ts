@@ -433,7 +433,7 @@ describe("what a helper call is booked as", () => {
     expect(state.booked[0]).toMatchObject({ row: { input: 0, output: 0, costUsd: null }, tokensReported: false });
   });
 
-  it("leaves the bot's own background calls booked as they were, and its own summary unbooked", async () => {
+  it("books the bot's own background calls and its own summary as the bot's", async () => {
     const { jobs, state } = setup();
     await jobs.text("memory", "claude")!.generateText("p");
     await jobs.text("skill-review", "claude")!.generateText("p");
@@ -442,6 +442,7 @@ describe("what a helper call is booked as", () => {
     expect(state.booked.map((entry) => entry.row)).toEqual([
       expect.objectContaining({ botId: "claude", instanceId: "claude", driverKind: "claudeAgent", threadId: expect.stringMatching(/^memory-/), trigger: { kind: "bot", botId: "claude" } }),
       expect.objectContaining({ botId: "claude", instanceId: "claude", threadId: expect.stringMatching(/^skill-review-/), trigger: { kind: "bot", botId: "claude" } }),
+      expect.objectContaining({ botId: "claude", instanceId: "claude", model: "claude-small", input: 120, output: 30, threadId: expect.stringMatching(/^compaction-/), trigger: { kind: "bot", botId: "claude" } }),
       expect.objectContaining({ botId: "codex", instanceId: "codex", driverKind: "codex", model: "codex-own", threadId: expect.stringMatching(/^memory-/), trigger: { kind: "bot", botId: "codex" } }),
     ]);
   });
@@ -454,6 +455,9 @@ describe("what a helper call is booked as", () => {
     await expect(jobs.text("memory", "claude")!.generateText("p")).rejects.toThrow("monthly spend limit");
     expect(claude.calls).toEqual([]);
     expect(state.booked).toEqual([]);
+    // the bot's own summary belongs to a turn that already passed the limit: still written, and booked
+    await jobs.text("compaction", "claude")!.generateText("p");
+    expect(state.booked).toHaveLength(1);
   });
 });
 
