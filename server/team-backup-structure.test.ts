@@ -11,6 +11,7 @@ import { createOrgHost, type OrgHost } from "./host/org-host.ts";
 import { createManages } from "./identity/manages.ts";
 import { createPeopleDirectory } from "./identity/people-directory.ts";
 import { createOrg } from "./identity/org.ts";
+import { createUnitWork, type UnitWork } from "./identity/unit-work.ts";
 import { activePerson, temporaryIdentity } from "./identity/test-fixtures.ts";
 import { personKeyOf } from "./person-key.ts";
 import { RoutineManager } from "./routines.ts";
@@ -23,7 +24,7 @@ import { createUnitReach } from "./unit-reach.ts";
 
 const selection = () => ({ instanceId: "fixture", model: "fixture-model" });
 
-let identity: ReturnType<typeof temporaryIdentity>, dir: string, host: OrgHost, store: Store, routines: RoutineManager;
+let identity: ReturnType<typeof temporaryIdentity>, dir: string, host: OrgHost, work: UnitWork, hosted: (single?: boolean) => OrgHost, store: Store, routines: RoutineManager;
 
 beforeEach(() => {
   rmSync(DATA_DIR, { recursive: true, force: true });
@@ -32,12 +33,16 @@ beforeEach(() => {
   store = new Store(selection);
   routines = new RoutineManager({ botState: (id) => (store.bot(id) ? "ready" : "missing"), goalState: () => "missing", createTask: (id, title) => store.createTask(id, title), startTurn: async () => { throw new Error("never"); } });
   const org = createOrg(identity.db);
-  host = createOrgHost({
+  work = createUnitWork(identity.db, org);
+  work.readBotsWith((id) => { const one = store.bot(id); return one ? { name: one.name, unitId: one.unitId, personal: Boolean(one.defaultBot) } : undefined; });
+  hosted = (single = true) => createOrgHost({
+    ...(single ? { work } : {}),
     contexts: createUnitContexts(join(dir, "unit-contexts.json")), defaults: createUnitDefaults(join(dir, "unit-defaults.json")), org,
     manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), reach: createUnitReach(join(dir, "unit-reach.json")),
     botUnit: (id) => store.bot(id)?.unitId, botsIn: (unit) => store.bots.filter((bot) => bot.unitId === unit).length,
     log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {},
   });
+  host = hosted();
 });
 afterEach(() => { identity.close(); rmSync(dir, { recursive: true, force: true }); });
 
@@ -123,6 +128,39 @@ describe("groups in a team backup", () => {
     expect(backup.warnings.join(" ")).toContain("1 group(s) go without their context");
   });
 
+  it("takes each group's resource bot and how it gives out work, and brings them back to the restored bots", () => {
+    const { boss, ana, south, desk, lead, helper } = company();
+    host.work!.change(boss.key, south.id, { bot: lead.id, person: ana.id, pick: "type", types: [{ type: "Order", bots: [lead.id, helper.id] }] });
+    const file = exported(structureOf(boss));
+    expect(file.units!.map((unit) => unit.work)).toEqual([{ botKey: lead.id, pick: "type", types: [{ type: "Order", botKeys: [lead.id, helper.id] }] }, undefined]);
+    expect(JSON.stringify(file)).not.toContain(ana.id);
+
+    const made = imported(file, structureOf(boss)), id = (name: string) => made.bots.find((one) => one.name === name)!.id;
+    const copy = unitNamed("South 2"), below = host.units().find((unit) => unit.parentId === copy.id)!;
+    expect(work.read(copy.id)).toEqual({ bot: id("Lead 2"), person: null, pick: "type", types: [{ type: "Order", bots: [id("Lead 2"), id("Helper 2")] }] });
+    expect(work.resourceOf(below.id)).toEqual({ bot: id("Lead 2"), person: boss.key });
+    expect(work.read(south.id), "the group it came from stays as it was").toMatchObject({ bot: lead.id, person: ana.id });
+    expect(work.read(desk.id)).toBeNull();
+  });
+
+  it("leaves behind the bots of a group's work that the file does not carry", () => {
+    const { boss, south, lead, helper } = company();
+    host.work!.change(boss.key, south.id, { bot: lead.id, types: [{ type: "Order", bots: [lead.id] }, { type: "Visit", bots: [helper.id, lead.id] }] });
+    // Every conversation of this bot is someone else's.
+    const file = JSON.parse(JSON.stringify(createTeamBackup(store, [], "Groups", (thread) => store.bot(lead.id)!.threadId !== thread, undefined, undefined, structureOf(boss))));
+    expect(file.units[0].work).toEqual({ types: [{ type: "Visit", botKeys: [helper.id] }] });
+  });
+
+  it("neither writes nor restores it while the single line is off", () => {
+    const { boss, south, lead } = company();
+    host.work!.change(boss.key, south.id, { bot: lead.id });
+    const file = exported(structureOf(boss));
+    host = hosted(false);
+    expect(JSON.stringify(exported(structureOf(boss)))).not.toContain('"work"');
+    imported(file, structureOf(boss));
+    expect(work.read(unitNamed("South 2").id)).toBeNull();
+  });
+
   const forged: Array<[string, (file: any) => void]> = [
     ["a bot in a group the file does not have", (file) => { file.bots[0].unitKey = "someone-elses-group"; }],
     ["a parent the file does not have", (file) => { file.units[0].parentKey = "someone-elses-group"; }],
@@ -135,6 +173,9 @@ describe("groups in a team backup", () => {
     ["instructions too large", (file) => { file.units[0].defaults = { soul: "é".repeat(12_001) }; }],
     ["a default that loosens approval", (file) => { file.units[0].defaults = { approvalMode: "auto" }; }],
     ["a coordinator that is not a bot of the group", (file) => { file.units[0].coordinatorKey = file.bots.find((item: any) => !item.unitKey).key; }],
+    ["a resource bot from outside the group's branch", (file) => { file.units[1].work = { botKey: file.bots.find((item: any) => item.name === "Helper").key }; }],
+    ["a bot named for a type that the file does not have", (file) => { file.units[0].work = { types: [{ type: "Order", botKeys: ["someone-elses-bot"] }] }; }],
+    ["a type named twice", (file) => { const botKeys = [file.bots.find((item: any) => item.name === "Helper").key]; file.units[0].work = { types: [{ type: "Order", botKeys }, { type: "order", botKeys }] }; }],
     ["a coordinator the file does not have", (file) => { file.units[0].coordinatorKey = "a-bot-of-another-owner"; }],
   ];
   it.each(forged)("refuses %s, and writes nothing", (_case, forge) => {

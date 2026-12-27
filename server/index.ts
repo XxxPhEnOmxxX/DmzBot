@@ -11068,7 +11068,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (!from) return json(res, 403, { error: "unknown sender" });
         const owner = connectorThread(from.id, body.fromThreadId);
         if (!owner) return json(res, 403, { error: "source conversation does not belong to sender" });
-        const closed = lineWrites.bot(body.fromThreadId); if (closed) return json(res, 403, closed);
+        const closed = lineWrites.profile(body.fromThreadId, body.changes); if (closed) return json(res, 403, closed);
         const targetBotId = body.forBotId?.trim() || from.id;
         const proposed = profileRequests.submit({
           botId: from.id,
