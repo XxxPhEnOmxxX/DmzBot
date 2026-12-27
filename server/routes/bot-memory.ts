@@ -6,11 +6,11 @@ import {
   MEMORY_INDEX,
   MemoryStoreError,
   deleteMemoryDoc,
+  layerNotesPath,
   memoryCapacity,
   memoryOverview,
   parseMemoryPath,
   readMemoryDoc,
-  threadNotesPath,
   writeMemoryDoc,
 } from "../memory-store.ts";
 import {
@@ -192,7 +192,7 @@ export function createBotMemoryRoutes(deps: BotMemoryRouteDeps): RouteHandler {
       const notes = deps.bot(botId) && deps.threadNotes?.owns(botId, threadId) ? deps.threadNotes : null;
       const home = !notes ? null : notes.layer ? notes.layer(auth, botId, threadId) : botId;
       if (!notes || home === null) return json(res, 404, { error: "no such conversation" });
-      const notesPath = threadNotesPath(threadId), scoped = notes.scoped(botId, threadId);
+      const notesPath = layerNotesPath(home, threadId), scoped = notes.scoped(botId, threadId);
       try {
         if (method === "GET") return json(res, 200, { ...readMemoryDoc(home, notesPath), scoped });
         if (method === "DELETE") {
