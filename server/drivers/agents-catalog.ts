@@ -895,7 +895,8 @@ export function availableTools(profile: CatalogProfile) {
   const placed = profile.localVm === false ? tools.filter(tool => !LOCAL_VM_TOOL_NAMES.has(tool.name)) : tools;
   const owned = profile.ownMcp === true ? placed : placed.map(withoutClassify);
   const offered = profile.coordinator && !profile.deferred ? owned.filter((tool) => !COORDINATOR_UNDEFERRED_OMITS.has(tool.name)) : owned;
-  return offered.map((tool) => ({ ...tool, inputSchema: advertisedSchema(tool.inputSchema, tool.description) }));
+  const watched = profile.appEvents === false ? offered.map(withoutAppEvents) : offered;
+  return watched.map((tool) => ({ ...tool, inputSchema: advertisedSchema(tool.inputSchema, tool.description) }));
 }
 
 const FULL_INPUT_SCHEMAS = new Map<string, unknown>([...TOOL_DEFINITIONS, ...DMZBOT_TOOL_DEFINITIONS].map((tool) => [tool.name, tool.inputSchema]));
@@ -911,6 +912,15 @@ function withoutClassify<T extends { name: string; description: string; inputSch
   const { tool: _tool, class: _class, ...properties } = tool.inputSchema.properties as Record<string, { enum?: string[] }>;
   const action = { ...properties.action, enum: properties.action!.enum!.filter((one) => !CLASSIFY_ACTIONS.includes(one)) };
   return { ...tool, description: tool.description.replace(CLASSIFY_TARGET, ""), inputSchema: { ...tool.inputSchema, properties: { ...properties, action } } };
+}
+
+/** The trigger tools with no event service: nothing to list and no new app_event. Editing one that exists stays. */
+function withoutAppEvents<T extends { name: string; description: string; inputSchema: { properties: object } }>(tool: T): T {
+  if (tool.name !== "trigger" && tool.name !== "trigger_info") return tool;
+  const { app: _app, event: _event, account: _account, search: _search, ...properties } = tool.inputSchema.properties as Record<string, { enum?: string[] }>;
+  for (const key of ["when", "action"]) if (properties[key]?.enum) properties[key] = { ...properties[key], enum: properties[key]!.enum!.filter((one) => one !== "app_event" && one !== "events") };
+  const description = tool.description.replace(/ events: before a when=app_event trigger[^.]*\./, "").replace(/ app_event when a connected app's event happens[^;]*;/, "");
+  return { ...tool, description, inputSchema: { ...tool.inputSchema, properties } };
 }
 
 function catalogTools(profile: CatalogProfile) {

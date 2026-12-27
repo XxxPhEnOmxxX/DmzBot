@@ -59,7 +59,7 @@ Estado: **atende** (teste ou evidência), **parcial** (o que falta está dito) o
 | 3.4.1 Cookie `Secure` | atende | ver 3.2.3 |
 | 3.4.2 Cookie `HttpOnly` | atende | ver 3.2.3 |
 | 3.4.3 `SameSite` | atende | `Lax`, e a checagem de `Origin` e de `Sec-Fetch-Site` cobre o CSRF (`foreignChange` em `http-guard.ts`, exercida em `routes.e2e.test.ts`) |
-| 3.4.4 Prefixo `__Host-` | atende | `routes.e2e.test.ts` |
+| 3.4.4 Prefixo `__Host-` | atende | só o nome com o prefixo abre sessão (`request-auth-identity.test.ts`; `routes.e2e.test.ts`, "neither takes nor renews a session under the cookie name without __Host-") |
 | 3.4.5 Caminho do cookie | atende | `Path=/` exigido pelo prefixo |
 | 3.5.x Tokens sem estado | fora | as sessões são opacas, com estado no servidor |
 | 3.5.2 Token de script separado da sessão do navegador | atende | `script-tokens.test.ts` ("needs a reauthentication, shows the token once, never as admin"); só `Authorization: Bearer` |

@@ -114,6 +114,27 @@ describe("People and profiles", () => {
     expect(dialog().textContent).toContain("diego@example.test");
   });
 
+  it("says the reset link was mailed, and shows it only when the mail could not be sent", async () => {
+    const link = "https://dmz.example.test/redefinir#synthetic";
+    const reset = { match: /reset-link$/, method: "POST", body: {} as { link?: string } };
+    ({ sent } = scriptFetch([
+      reset,
+      { match: "/api/identity/people", body: { people: [person({})] } },
+      { match: "/api/identity/profiles", body: { profiles: PROFILES } },
+    ]));
+    await mount();
+    await click(host.querySelector<HTMLButtonElement>("[data-data-list-open]"));
+    await click(buttonText(dialog(), "Make a reset link"));
+    expect(dialog().textContent).toContain("We emailed the link to diego@example.test.");
+    expect(dialog().querySelector("[data-mailed-link]")).toBeNull();
+
+    reset.body = { link };
+    await click(buttonText(dialog(), "Make a reset link"));
+    expect(dialog().querySelector("[data-mailed-link]")!.textContent).toContain(link);
+    expect(dialog().textContent).toContain("The email couldn't be sent.");
+    expect(dialog().textContent).not.toContain("We emailed the link");
+  });
+
   it("offers to try again when the list cannot be read", async () => {
     const script = [{ match: "/api/identity/people", status: 500, body: { error: "down" } }, { match: "/api/identity/profiles", body: { profiles: PROFILES } }];
     ({ sent } = scriptFetch(script));

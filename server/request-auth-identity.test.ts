@@ -204,9 +204,8 @@ describe("server mode: who reaches a bot's internal routes", () => {
   });
 });
 
-// Proof of 2026-12-27-32, item 10a. `it.fails` marks a confirmed defect: swap for `it` when fixed.
 describe("server mode: a session token under the pre-__Host- cookie name", () => {
-  it.fails("opens nothing, since any subdomain or plain-HTTP page can set that name", () => {
+  it("opens nothing, since any subdomain or plain-HTTP page can set that name", () => {
     const token = signedIn();
     expect(ask("/api/bots", { cookie: `${OLD_COOKIE}=${token}`, origin: `https://${HOST}`, "sec-fetch-site": "same-origin" }))
       .toMatchObject({ auth: null, status: 401 });

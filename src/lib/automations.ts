@@ -6,7 +6,7 @@ import { activeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { ROUTINE_HANDOFF_WAIT, isCountedSkip, isRoutineProblemRun, type Routine, type RoutineRun, type RoutineSchedule, type RoutineScript, type RoutineScriptRun } from "@/lib/routines";
 import type { WebhookAttempt, WebhookTrigger } from "@/lib/webhooks";
-import type { AppTrigger } from "@/lib/app-triggers";
+import type { AppTrigger, AppTriggerService } from "@/lib/app-triggers";
 import { appProblem, appStatusParts, appWhen, skippedToday } from "@/lib/app-automations";
 import { limitResetWhen } from "@/lib/limit-resets";
 import { routineLineText } from "@/lib/activity-text";
@@ -31,6 +31,8 @@ export interface Automation {
   eventTypes?: string[];
   /** kind "app": what it watches, its problem and what it skipped. */
   appTrigger?: AppTrigger;
+  /** kind "app": no event service is there, so nothing arrives. */
+  eventsUnavailable?: true;
   nextRunAt: number | null;
   /** This automation's runs, newest first. */
   runs: RoutineRun[];
@@ -64,7 +66,7 @@ export const runNowOffered = (automation: Pick<Automation, "pausedReason" | "con
   !automation.contentHidden && (!automation.pausedReason || waitsForAuthor(automation));
 
 /** With `bots`, an automation whose bot no longer exists is left out: it can never run, so it is never shown. */
-export function automationsFrom(sources: { routines: readonly Routine[]; webhooks: readonly WebhookTrigger[]; appTriggers?: readonly AppTrigger[]; runs: readonly RoutineRun[]; bots?: readonly { id: string }[] }): Automation[] {
+export function automationsFrom(sources: { routines: readonly Routine[]; webhooks: readonly WebhookTrigger[]; appTriggers?: readonly AppTrigger[]; appService?: AppTriggerService | null; runs: readonly RoutineRun[]; bots?: readonly { id: string }[] }): Automation[] {
   const runsOf = (id: string) => sources.runs.filter((run) => run.routineId === id).sort(newestFirst);
   const botIds = sources.bots && new Set(sources.bots.map((bot) => bot.id));
   return [
@@ -82,7 +84,7 @@ export function automationsFrom(sources: { routines: readonly Routine[]; webhook
     })),
     ...(sources.appTriggers ?? []).map((trigger): Automation => ({
       ...whose(trigger), kind: "app", id: trigger.id, name: trigger.name, botId: trigger.botId, instructions: trigger.prompt ?? "", enabled: trigger.enabled, pausedReason: trigger.pausedReason,
-      appTrigger: trigger, nextRunAt: null, runs: runsOf(trigger.id),
+      appTrigger: trigger, ...(sources.appService?.available === false ? { eventsUnavailable: true as const } : {}), nextRunAt: null, runs: runsOf(trigger.id),
     })),
   ].filter((automation) => !botIds || botIds.has(automation.botId));
 }
@@ -98,6 +100,7 @@ export function automationFor(ref: { kind: AutomationKind; id: string }, sources
     routines: ref.kind === "schedule" ? sources.routines.filter((routine) => routine.id === ref.id) : [],
     webhooks: ref.kind === "webhook" ? sources.webhooks.filter((webhook) => webhook.id === ref.id) : [],
     appTriggers: ref.kind === "app" ? (sources.appTriggers ?? []).filter((trigger) => trigger.id === ref.id) : [],
+    appService: sources.appService,
     runs: sources.runs,
     bots: sources.bots,
   })[0] ?? null;
@@ -306,8 +309,9 @@ export function runAwaitingAnswer(runs: readonly RoutineRun[]): RoutineRun | und
 /** Done when a one-time automation's time has passed, Paused when switched off. Needs you when its last run waits on the
  * person, its app needs reconnecting, failed for a reason only the person can fix, or failed twice running. A run that
  * failed and then recovered is Working. */
-export function automationStatus(automation: Pick<Automation, "enabled" | "runs"> & Partial<Pick<Automation, "schedule" | "appTrigger" | "checkTrouble" | "checkTroubleCode" | "scriptRun">>, now = Date.now()): AutomationStatus {
+export function automationStatus(automation: Pick<Automation, "enabled" | "runs"> & Partial<Pick<Automation, "schedule" | "appTrigger" | "checkTrouble" | "checkTroubleCode" | "scriptRun" | "eventsUnavailable">>, now = Date.now()): AutomationStatus {
   if (!automation.enabled) return isDone(automation, now) ? { state: "done" } : { state: "paused" };
+  if (automation.eventsUnavailable) return { state: "needs-you", reason: t("automations.reason.noAppEvents") };
   const app = automation.appTrigger && appProblem(automation.appTrigger);
   if (app) return { state: "needs-you", ...app };
   if (automation.checkTrouble) return { state: "needs-you", reason: routineLineText(automation.checkTroubleCode, automation.checkTrouble), fix: SIGNED_OUT.test(automation.checkTrouble) ? "reconnect" : "run" };
