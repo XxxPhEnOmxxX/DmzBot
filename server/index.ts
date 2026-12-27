@@ -7182,7 +7182,7 @@ const promptSaid = (threadId: string, prompt: string): boolean => { const bot = 
 const automationDestinations = createAutomationDestinations({ store, mainThread: botMainThread, ownersChat, homes: { home: runPersonOf, opened: (threadId, person) => threadStarters.set(threadId, person) }, item: (id: string) => automationAuthority.item(id), runs: () => routines?.listRuns() ?? [] });
 const routineModelChecks: RoutineModelChecks = { check: (raw) => checkedModelSelection(raw), bot: (botId) => store.bot(botId), engineSwitchNeedsAsk };
 routines = new RoutineManager({ authority: automationAuthority,
-  restartCut: restartCutStop({ dataDir: DATA_DIR, lines: (threadId) => store.activePath(threadId) }), emit: (payload) => { if (payload.kind === "routine.deleted") deletedOwners.routineDeleted(); broadcast(payload); }, limitResetAt: (engine) => limitClock.resetAt(engine),
+  restartCut: restartCutStop({ dataDir: DATA_DIR, lines: (threadId) => store.activePath(threadId) }), outward: (run) => outwardActions(store.activePath(run.threadId!).filter((message) => message.at >= (run.startedAt ?? run.createdAt))), emit: (payload) => { if (payload.kind === "routine.deleted") deletedOwners.routineDeleted(); broadcast(payload); }, limitResetAt: (engine) => limitClock.resetAt(engine),
   checks: routineScriptChecks(proactive.checks, scriptHost),
   limitBackup: (botId, scope) => { const bot = store.bot(botId); return quotaSwitchEnabled() ? Boolean(bot && limitTakeover.backups(botId, bot.modelSelection, scope, approvalModeFor(bot)).length) : Boolean(bot && startupBackups(bot, cfg.automaticRecovery).length); },
   launchId: undefined,
