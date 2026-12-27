@@ -1,0 +1,336 @@
+// The demands live beside the executions in runtime.db: opening one and starting its turn commit or fail together.
+import { randomInt } from "node:crypto";
+import type { SQLInputValue } from "node:sqlite";
+import { z } from "zod";
+
+import {
+  CLOSED_STATUSES, DEMAND_EVENT_KINDS, DEMAND_LIMITS, DEMAND_OWERS, DEMAND_REASONS, DEMAND_STATUSES, isClosed, isFollowed, REQUESTER_KINDS,
+  type Demand, type DemandActor, type DemandEvent, type DemandEventInput, type DemandLink, type DemandLinkKind, type DemandPatch,
+  type NewDemand,
+} from "../../shared/demands.ts";
+import { timeBlocking } from "../perf/loop-stalls.ts";
+import type { RuntimeStore } from "../runtime/store.ts";
+
+const time = z.number().int().nonnegative();
+
+const demandSchema = z.object({
+  id: z.string().min(1),
+  line: z.string().min(1).nullable(),
+  owner: z.string().min(1).nullable(),
+  unit: z.string().min(1).nullable(),
+  requester: z.object({ kind: z.enum(REQUESTER_KINDS), ref: z.string() }),
+  origin: z.object({
+    kind: z.enum(["person", "routine", "outside"]),
+    source: z.enum(["chat", "routine", "webhook", "relay", "external_runtime", "guest", "peer", "api"]),
+    ref: z.string().optional(),
+    quote: z.string().optional(),
+    onBehalfOf: z.string().optional(),
+  }),
+  owes: z.enum(DEMAND_OWERS),
+  person: z.string().min(1).nullable(),
+  title: z.string().max(DEMAND_LIMITS.title).refine(title => title.trim() !== "", { message: "must not be empty" }),
+  need: z.string().max(DEMAND_LIMITS.need),
+  label: z.string().max(DEMAND_LIMITS.label),
+  status: z.enum(DEMAND_STATUSES),
+  reason: z.enum(DEMAND_REASONS).nullable(),
+  urgent: z.boolean(),
+  dueAt: time.nullable(),
+  nextCheckAt: time.nullable(),
+  asked: z.number().int().nonnegative(),
+  askedAt: time.nullable(),
+  idleWakes: z.number().int().nonnegative(),
+  quote: z.string().max(DEMAND_LIMITS.quote),
+  evidence: z.string().max(DEMAND_LIMITS.evidence),
+  version: z.number().int().positive(),
+  createdAt: time,
+  updatedAt: time,
+  closedAt: time.nullable(),
+});
+
+const ref = z.string().regex(/^[\w:.-]{1,200}$/, { message: "must be an id" });
+const eventSchema = z.object({
+  kind: z.enum(DEMAND_EVENT_KINDS),
+  at: time,
+  by: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("person"), ref }).strict(),
+    z.object({ kind: z.literal("bot"), ref }).strict(),
+    z.object({ kind: z.literal("server") }).strict(),
+  ]),
+}).strict();
+
+/** What every demand must hold, whatever wrote it. */
+export function demandProblems(d: Demand): string[] {
+  const problems: string[] = [];
+  const say = (wrong: boolean, problem: string) => { if (wrong) problems.push(problem); };
+  say(isFollowed(d.status) && d.nextCheckAt === null, `${d.status} with no check date`);
+  say(!isFollowed(d.status) && d.nextCheckAt !== null, `${d.status} with a check date`);
+  say(isClosed(d.status) !== (d.closedAt !== null), `${d.status} with closedAt ${d.closedAt ?? "unset"}`);
+  say(d.status === "active" && d.owes !== "bot", `active, owed by ${d.owes}`);
+  say(d.status === "stalled" && d.reason === null, "stalled with no reason");
+  say((d.owes === "person" || d.status === "authorization") && (d.owes !== "person" || d.person === null), "a person owes the step, and none is named");
+  if (d.status === "unassigned") {
+    say(d.unit === null, "unassigned and of no group");
+    say(d.owner !== null, "unassigned with an owner");
+  } else say(isFollowed(d.status) && d.owner === null, `${d.status} with no owner`);
+  say((d.owner === null) !== (d.line === null), "an owner and a line come together");
+  return problems;
+}
+
+export class DemandConflictError extends Error {
+  constructor(id: string, given: number, current: number) {
+    super(`runtime.db: demand ${id} is at version ${current}, not ${given}`);
+    this.name = "DemandConflictError";
+  }
+}
+
+export interface DemandFilter {
+  /** Not closed; a stalled demand is open. */
+  open?: boolean;
+  owner?: string;
+  line?: string;
+  unit?: string;
+  /** Asked by this person, or answered for by them. */
+  person?: string;
+  /** Due for a check by then, earliest first. */
+  checkBy?: number;
+}
+
+export interface DemandStore {
+  /** The caller names no id, version or stamp: the event's time is the demand's. */
+  insert(demand: NewDemand, event: DemandEventInput): Demand;
+  /** Throws DemandConflictError when `version` is no longer the current one. */
+  update(id: string, version: number, patch: DemandPatch, event: DemandEventInput): Demand;
+  get(id: string): Demand | undefined;
+  /** Urgent first, then by due date, then by arrival. */
+  list(filter: DemandFilter, page?: { limit: number; offset?: number }): Demand[];
+  /** Oldest first. */
+  events(id: string): DemandEvent[];
+  /** The history row goes to `from`; a link already there changes nothing. */
+  link(from: string, to: string, kind: DemandLinkKind, event: DemandEventInput): void;
+  /** Both directions. */
+  linksOf(id: string): DemandLink[];
+  /** `root` is the execution's root Assignment. */
+  addRun(demand: string, root: string): void;
+  demandsOfRun(root: string): Demand[];
+  /** Removes what closed before that time; an open demand is never pruned. */
+  prune(before: number): number;
+  forgetLine(line: string): number;
+  forgetBot(bot: string): number;
+}
+
+const closedList = CLOSED_STATUSES.map(status => `'${status}'`).join(", ");
+const OPEN = `status NOT IN (${closedList})`;
+
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS demands (
+    id TEXT PRIMARY KEY,
+    line TEXT,
+    owner TEXT,
+    unit TEXT,
+    person TEXT,
+    requester_person TEXT,
+    status TEXT NOT NULL,
+    urgent INTEGER NOT NULL,
+    due_at INTEGER,
+    next_check_at INTEGER,
+    created_at INTEGER NOT NULL,
+    closed_at INTEGER,
+    json TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS demands_line ON demands(line);
+  CREATE INDEX IF NOT EXISTS demands_owner ON demands(owner);
+  CREATE INDEX IF NOT EXISTS demands_unit ON demands(unit) WHERE unit IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS demands_person ON demands(person) WHERE person IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS demands_requester_person ON demands(requester_person) WHERE requester_person IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS demands_check ON demands(next_check_at) WHERE next_check_at IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS demands_closed ON demands(closed_at) WHERE closed_at IS NOT NULL;
+  CREATE TABLE IF NOT EXISTS demand_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    demand_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    by_kind TEXT NOT NULL,
+    by_ref TEXT,
+    status TEXT NOT NULL,
+    owes TEXT NOT NULL,
+    other_id TEXT
+  );
+  CREATE INDEX IF NOT EXISTS demand_events_demand ON demand_events(demand_id, id);
+  CREATE TABLE IF NOT EXISTS demand_links (
+    from_id TEXT NOT NULL,
+    to_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    PRIMARY KEY (from_id, to_id, kind)
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS demand_links_to ON demand_links(to_id);
+  CREATE TABLE IF NOT EXISTS demand_runs (
+    demand_id TEXT NOT NULL,
+    root_id TEXT NOT NULL,
+    PRIMARY KEY (demand_id, root_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS demand_runs_root ON demand_runs(root_id);
+`;
+
+type Row = Record<string, unknown>;
+
+// No letter or digit that reads as another one.
+const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
+const newDemandId = (): string => `d${Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("")}`;
+
+function readDemand(row: Row): Demand {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(String(row.json));
+  } catch (error) {
+    throw new Error(`runtime.db: demand ${String(row.id)} holds invalid JSON (${String(error)})`);
+  }
+  const result = demandSchema.safeParse(parsed);
+  if (!result.success) throw new Error(`runtime.db: demand ${String(row.id)} does not match the record schema: ${result.error.message}`);
+  return result.data;
+}
+
+function readEvent(row: Row): DemandEvent {
+  return {
+    demand: String(row.demand_id), version: Number(row.version), kind: row.kind as DemandEvent["kind"], at: Number(row.at),
+    by: (row.by_ref == null ? { kind: row.by_kind } : { kind: row.by_kind, ref: String(row.by_ref) }) as DemandActor,
+    status: row.status as DemandEvent["status"], owes: row.owes as DemandEvent["owes"],
+    ...(row.other_id == null ? {} : { other: String(row.other_id) }),
+  };
+}
+
+function valid(demand: Demand): Demand {
+  const result = demandSchema.safeParse(demand);
+  if (!result.success) throw new Error(`demand ${demand.id} refused: ${result.error.message}`);
+  const problems = demandProblems(result.data);
+  if (problems.length > 0) throw new Error(`demand ${demand.id} refused: ${problems.join("; ")}`);
+  return result.data;
+}
+
+export function openDemands(runtime: RuntimeStore): DemandStore {
+  const { db } = runtime;
+  db.exec(SCHEMA);
+
+  const statements = {
+    get: db.prepare("SELECT id, json FROM demands WHERE id = ?"),
+    insert: db.prepare(`INSERT INTO demands (line, owner, unit, person, requester_person, status, urgent, due_at, next_check_at, created_at,
+      closed_at, json, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    update: db.prepare(`UPDATE demands SET line = ?, owner = ?, unit = ?, person = ?, requester_person = ?, status = ?, urgent = ?, due_at = ?,
+      next_check_at = ?, created_at = ?, closed_at = ?, json = ? WHERE id = ?`),
+    event: db.prepare(`INSERT INTO demand_events (demand_id, version, kind, at, by_kind, by_ref, status, owes, other_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    events: db.prepare("SELECT * FROM demand_events WHERE demand_id = ? ORDER BY id"),
+    link: db.prepare("INSERT OR IGNORE INTO demand_links (from_id, to_id, kind) VALUES (?, ?, ?)"),
+    links: db.prepare("SELECT from_id, to_id, kind FROM demand_links WHERE from_id = ?1 OR to_id = ?1 ORDER BY from_id, to_id, kind"),
+    addRun: db.prepare("INSERT OR IGNORE INTO demand_runs (demand_id, root_id) VALUES (?, ?)"),
+    ofRun: db.prepare(`SELECT d.id, d.json FROM demand_runs r JOIN demands d ON d.id = r.demand_id WHERE r.root_id = ?
+      ORDER BY d.created_at, d.rowid`),
+    closedBefore: db.prepare("SELECT id FROM demands WHERE closed_at < ?"),
+    ofLine: db.prepare("SELECT id FROM demands WHERE line = ?"),
+    ofBot: db.prepare("SELECT id FROM demands WHERE owner = ?"),
+    remove: ["DELETE FROM demand_events WHERE demand_id = ?1", "DELETE FROM demand_links WHERE from_id = ?1 OR to_id = ?1",
+      "DELETE FROM demand_runs WHERE demand_id = ?1", "DELETE FROM demands WHERE id = ?1"].map(sql => db.prepare(sql)),
+  };
+
+  const columns = (d: Demand): SQLInputValue[] => [
+    d.line, d.owner, d.unit, d.person, d.requester.kind === "person" ? d.requester.ref : null, d.status, d.urgent ? 1 : 0, d.dueAt,
+    d.nextCheckAt, d.createdAt, d.closedAt, JSON.stringify(d), d.id,
+  ];
+  const checkedEvent = (event: DemandEventInput): DemandEventInput => {
+    const result = eventSchema.safeParse(event);
+    if (!result.success) throw new Error(`demand history refused: ${result.error.message}`);
+    return result.data;
+  };
+  const writeEvent = (d: Demand, event: DemandEventInput, other?: string) => {
+    statements.event.run(d.id, d.version, event.kind, event.at, event.by.kind, event.by.kind === "server" ? null : event.by.ref,
+      d.status, d.owes, other ?? null);
+  };
+  const get = (id: string): Demand | undefined => {
+    const row = statements.get.get(id) as Row | undefined;
+    return row && readDemand(row);
+  };
+  const existing = (id: string): Demand => {
+    const demand = get(id);
+    if (!demand) throw new Error(`runtime.db: demand ${id} does not exist`);
+    return demand;
+  };
+  const remove = (rows: unknown[]): number => {
+    for (const row of rows as Row[]) for (const statement of statements.remove) statement.run(String(row.id));
+    return rows.length;
+  };
+
+  return {
+    insert(input, rawEvent) {
+      return runtime.transaction(() => {
+        const event = checkedEvent(rawEvent);
+        let id = newDemandId();
+        while (statements.get.get(id)) id = newDemandId();
+        const demand = valid({ ...input, id, version: 1, createdAt: event.at, updatedAt: event.at, closedAt: isClosed(input.status) ? event.at : null });
+        statements.insert.run(...columns(demand));
+        writeEvent(demand, event);
+        return demand;
+      });
+    },
+    update(id, version, patch, rawEvent) {
+      return runtime.transaction(() => {
+        const event = checkedEvent(rawEvent);
+        const current = existing(id);
+        if (current.version !== version) throw new DemandConflictError(id, version, current.version);
+        const status = patch.status ?? current.status;
+        const demand = valid({ ...current, ...patch, version: version + 1, updatedAt: event.at,
+          closedAt: isClosed(status) ? current.closedAt ?? event.at : null });
+        statements.update.run(...columns(demand));
+        writeEvent(demand, event);
+        return demand;
+      });
+    },
+    get,
+    list(filter, page) {
+      const where: string[] = [];
+      const params: SQLInputValue[] = [];
+      if (filter.open !== undefined) where.push(filter.open ? OPEN : `NOT (${OPEN})`);
+      for (const column of ["owner", "line", "unit"] as const) {
+        const value = filter[column];
+        if (value !== undefined) { where.push(`${column} = ?`); params.push(value); }
+      }
+      if (filter.person !== undefined) { where.push("(person = ? OR requester_person = ?)"); params.push(filter.person, filter.person); }
+      if (filter.checkBy !== undefined) { where.push("next_check_at <= ?"); params.push(filter.checkBy); }
+      const order = filter.checkBy === undefined ? "urgent DESC, due_at IS NULL, due_at, created_at, rowid" : "next_check_at, created_at, rowid";
+      const sql = `SELECT id, json FROM demands${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY ${order}${page ? " LIMIT ? OFFSET ?" : ""}`;
+      if (page) params.push(page.limit, page.offset ?? 0);
+      return timeBlocking("runtimeReads", () => (db.prepare(sql).all(...params) as Row[]).map(readDemand));
+    },
+    events(id) {
+      return (statements.events.all(id) as Row[]).map(readEvent);
+    },
+    link(from, to, kind, rawEvent) {
+      runtime.transaction(() => {
+        const event = checkedEvent(rawEvent);
+        if (from === to) throw new Error(`demand ${from} cannot be linked to itself`);
+        const demand = existing(from);
+        existing(to);
+        if (statements.link.run(from, to, kind).changes > 0) writeEvent(demand, event, to);
+      });
+    },
+    linksOf(id) {
+      return (statements.links.all(id) as Row[]).map(row =>
+        ({ from: String(row.from_id), to: String(row.to_id), kind: row.kind as DemandLinkKind }));
+    },
+    addRun(demand, root) {
+      existing(demand);
+      statements.addRun.run(demand, root);
+    },
+    demandsOfRun(root) {
+      return (statements.ofRun.all(root) as Row[]).map(readDemand);
+    },
+    prune(before) {
+      return runtime.transaction(() => remove(statements.closedBefore.all(before)));
+    },
+    forgetLine(line) {
+      return runtime.transaction(() => remove(statements.ofLine.all(line)));
+    },
+    forgetBot(bot) {
+      return runtime.transaction(() => remove(statements.ofBot.all(bot)));
+    },
+  };
+}

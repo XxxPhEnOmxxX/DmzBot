@@ -4,6 +4,7 @@ import { mayManageBot } from "../host/bot-manages.ts";
 import { reachesPastTheBot } from "../bot-responsibility.ts";
 import { approvalModeFor, isApprovalMode, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { normalizeConnectorScopes } from "../../shared/connector-scopes.ts";
+import { followUpsSchema } from "../../shared/follow-ups.ts";
 import { isBotLiveVoice } from "../../shared/live-call.ts";
 import { normalizeOutboundPolicy } from "../../shared/outbound.ts";
 import { sameModelSelection } from "../../shared/thread-model.ts";
@@ -432,6 +433,11 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (body.memoryUpkeep !== undefined) {
         if (typeof body.memoryUpkeep !== "boolean") return json(res, 400, { error: "memoryUpkeep must be true or false" });
         patch.memoryUpkeep = body.memoryUpkeep;
+      }
+      if (body.followUps !== undefined) {
+        const parsed = followUpsSchema.nullable().safeParse(body.followUps);
+        if (!parsed.success) return json(res, 400, userError("serverError.bot.followUps"));
+        patch.followUps = parsed.data ?? undefined;
       }
       if (body.memoryLearnAboutMe !== undefined) {
         if (typeof body.memoryLearnAboutMe !== "boolean") return json(res, 400, { error: "memoryLearnAboutMe must be true or false" });
