@@ -35,6 +35,7 @@ const own: MapComputer = { id: "led", kind: "bot", name: "Conciliador", botIds: 
 const asleep: MapComputer = { id: "rel", kind: "bot", name: "Versões", botIds: ["rel"], state: "asleep" };
 const shared: MapComputer = { id: "team", kind: "team", name: "Mesa comum", general: true, botIds: ["rel"], state: "idle" };
 
+let signedOut = false;
 let container: HTMLDivElement, root: Root, permissions: string[], calls: { method: string; path: string }[], computers: MapComputer[], props: { shown: boolean; chatOpen: boolean };
 const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((resolve) => setTimeout(resolve, 0)); flushSync(() => {}); };
 const draw = (more: Partial<typeof props> = {}) => { props = { ...props, ...more }; flushSync(() => root.render(h(StudioPage, props))); };
@@ -69,6 +70,7 @@ beforeEach(() => {
   setAdvancedMode(true);
   localStorage.clear();
   calls = [];
+  signedOut = false;
   computers = [own, asleep];
   live.activity = EMPTY_TEAM_MAP_SNAPSHOT;
   const answers: [string, () => unknown][] = [
@@ -87,6 +89,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input).replace(/^https?:\/\/[^/]+/, "");
     calls.push({ method: init?.method ?? "GET", path });
+    if (signedOut && path === "/api/identity/me") return new Response("{}", { status: 401, headers: { "content-type": "application/json" } });
     return new Response(JSON.stringify(answers.find(([start]) => path.startsWith(start))?.[1]() ?? {}), { status: 200, headers: { "content-type": "application/json" } });
   }));
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
@@ -223,6 +226,28 @@ describe("the work between bots", () => {
   });
 });
 
+describe("the links, in both modes", () => {
+  it.each([[true, "advanced"], [false, "simple"]])("are managed from the menu of a bot and of the company, by whoever is signed in (%s: %s)", async (advanced) => {
+    setAdvancedMode(advanced);
+    await open({ moves: false, as: [] });
+    for (const id of ["bot:led", "company"]) {
+      expect(await menu(id)).toContain("Manage links");
+      await click("Manage links");
+      expect(dialog()!.textContent).toContain("Links");
+      await click("Close", dialog());
+      expect(dialog()).toBeUndefined();
+    }
+    expect(await menu("unit:pay")).not.toContain("Manage links");
+  });
+
+  it("are not offered to who is not signed in", async () => {
+    signedOut = true;
+    await open({ moves: false, as: [] });
+    expect(await menu("company")).toEqual([]);
+    expect(await menu("bot:led")).not.toContain("Manage links");
+  });
+});
+
 describe("the computers", () => {
   it("shows a bot's screen on its card, in the activity and close enough", async () => {
     await open();
@@ -348,6 +373,6 @@ describe("what a group and the company hold", () => {
     expect(asked("/api/team-memory?section=")).toBe(1);
     root.unmount(); root = createRoot(container);
     await open({ moves: false, as: [] });
-    expect(await menu("company")).toEqual([]);
+    expect(await menu("company")).toEqual(["Manage links"]);
   });
 });

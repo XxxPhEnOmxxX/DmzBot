@@ -26,6 +26,8 @@ export interface ActivityExtras {
   screens: ReadonlySet<string>;
   /** `bots` with their computers and the sites they browse. */
   dressed: ReadonlyMap<string, BotShow>;
+  /** Opens the links between agents; left out for who is not signed in. */
+  manageLinks?: () => void;
   /** For the bar over the map. */
   controls: ReactNode;
   /** Beside the map. */
@@ -49,6 +51,7 @@ export function useActivityExtras({ shown, look, near, bots, list, activity }: {
   const [visited, setVisited] = useState(active);
   if (active && !visited) setVisited(true);
   const [side, setSide] = useState<"desktops" | "handoffs" | null>(null), [linking, setLinking] = useState(false);
+  const openLinks = useCallback(() => setLinking(true), []), manageLinks = signedIn ? openLinks : undefined;
   const closeSide = useCallback(() => setSide(null), []);
 
   const [team, setTeam] = useState<readonly TeamComputer[]>([]);
@@ -83,13 +86,13 @@ export function useActivityExtras({ shown, look, near, bots, list, activity }: {
   const edges = useMemo(() => (active ? buildTeamMapEdges([...list], activity) : []), [active, list, activity]);
   const toggle = (which: "desktops" | "handoffs") => () => setSide(side === which ? null : which);
   return {
-    screens, dressed,
+    screens, dressed, manageLinks,
     controls: active ? <>
       <Control icon={Monitor} pressed={show} onClick={() => choose(!show)} title={t("canvas.showComputersHint")}>{t("canvas.showComputers")}</Control>
       <Control expanded={side === "desktops"} onClick={toggle("desktops")}>{t("canvas.computers")}</Control>
       {edges.length > 0 && <Control icon={Workflow} expanded={side === "handoffs"} onClick={toggle("handoffs")}>{`${t("canvas.whoHandsOn")} · ${edges.length}`}</Control>}
       {any && show && !near && <span className="text-[13px] leading-[18px] text-ink-secondary">{t("studio.screensCloser")}</span>}
-    </> : look === "links" && signedIn && <Control icon={Link2} onClick={() => setLinking(true)}>{t("studio.manageLinks")}</Control>,
+    </> : look === "links" && manageLinks && <Control icon={Link2} onClick={manageLinks}>{t("studio.manageLinks")}</Control>,
     panel: <>
       {visited && <CanvasComputers open={active && side === "desktops"} createRequest={0} drop={null} sections={[{ key: "", name: t("org.bots.noGroup") }]} onClose={closeSide} onDropHandled={nothing} onChange={setTeam} />}
       {active && side === "handoffs" && edges.length > 0 && <Handoffs edges={edges} bots={list} onClose={closeSide} />}

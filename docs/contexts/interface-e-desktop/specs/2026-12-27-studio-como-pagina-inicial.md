@@ -154,13 +154,16 @@ Fora das 16 seções do bot, que são da 87.
 | Ordem dos bots, por navegador | arranjo da organização, por quem pode (Q7); os outros deixam de ordenar |
 | Posição livre dos cartões | sai: a disposição é automática (Q6) |
 | Linhas de repasse e "quem repassa a quem" | visão Atividade; a lista abre pelo topo dela |
-| Ligações entre agentes | visão Ligações; "Gerenciar" abre o diálogo de hoje |
+| Ligações entre agentes | "Gerenciar ligações" no menu do bot e no da empresa, nos dois modos, e na visão Ligações do avançado; abre o diálogo de hoje, para quem está identificado, como hoje |
 | Telas dos computadores ao vivo e a chave que as liga | visão Atividade, nível 4, no cartão do bot, com a mesma chave |
-| Computadores da equipe: ver, adicionar, atribuir | botão na visão Atividade abre o painel de hoje |
+| Computadores da equipe: ver, adicionar, atribuir | botão na visão Atividade abre o painel de hoje; o atalho "Adicionar" do mapa vira o botão de criar desse painel |
+| Computador do bot, no cartão selecionado | "Configurar" no menu do nó, na página de computador do bot |
 | Site em que o bot navega (`bots.manage`) | linha do cartão, na visão Atividade |
 | Contexto e memória do grupo e gerais | menu do setor e da empresa, com os diálogos de hoje |
 | Barra de mensagem e destaque do envio | barra sob demanda; o cartão acende ao enviar |
 | Contagem de bots | no nó da empresa |
+
+Nota da S13 (2026-12-27): a P4 tira do simples a visão Ligações, não a função; por isso ela está também no menu do nó.
 
 ## Interfaces e UX
 

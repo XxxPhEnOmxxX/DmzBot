@@ -156,7 +156,7 @@ function StudioMap({ view, scope, shown, chatOpen, onRetry, hold }: { view: Stud
   useEscapeLayers(shown ? { bar: talk.close, preview, selection: chatOpen ? undefined : selection } : {});
 
   const extras = useActivityExtras({ shown, look: listed ? OPENS_WITH : look, near: useSyncExternalStore(detail.subscribe, () => detail.get() === 4), bots: talk.bots, list: bots, activity });
-  const { actionsOf, dialogs } = useNodeActions(extras.dressed);
+  const { actionsOf, dialogs } = useNodeActions(extras.dressed, extras.manageLinks);
 
   const page = useRef<HTMLDivElement>(null), wasOpen = useRef(chatOpen);
   const itemOf = (botId: string) => {
