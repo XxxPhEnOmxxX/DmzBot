@@ -145,8 +145,8 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
 
   /** At the end of a run for good, nothing an event brought stays in the channels' file. */
   function over(run: EndingRun): void {
-    // Let go because the person paused its bot, before its turn: the notice waits for the resume.
-    if (run.status === "cancelled" && run.endedBy === "server" && botPaused?.(run.botId) && channels.waitAgain(run.id)) return schedule();
+    // Let go because the person paused its bot, while it was queued: the notice waits for the resume.
+    if (run.status === "cancelled" && run.endedBy === "server" && botPaused?.(run.botId) && channels.waitAgain(run.id)) { leave(run); return schedule(); }
     const how = finishOf(run), end = channels.finished(run.id, how);
     if (end && (how === "failed" || run.status === "failed")) failure(end, run.botId);
     leave(run);

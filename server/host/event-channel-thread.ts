@@ -34,8 +34,8 @@ export function createEventChannelThreads({ channels, store, now = Date.now }: E
     const bot = store.bot(botId), channel = channels.get(batch.channel);
     if (!bot || !channel) throw new Error("The channel or the bot of this notice is gone.");
     const creationKey = `event-channel:${batch.id}`;
-    // Opened for this same notice before a stop.
-    const opened = store.tasks(botId).find((task) => task.creationKey === creationKey);
+    // Opened for this same notice before a stop. One that ended is not used again: its notice waited for a new run.
+    const opened = store.tasks(botId).find((task) => task.creationKey === creationKey && !task.closedBy);
     if (opened) return opened.threadId;
     // Privacy: the title is kept outside the conversation's own file, so nothing an event brought may be in it.
     const base = `${channel.flow.name.slice(0, NAME_MAX).trim()} · ${hour(new Date(now()))}`;

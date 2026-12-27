@@ -194,6 +194,111 @@ describe("a paused bot alone in its slot", () => {
     one.end(one.turns[0]!.thread);
     expect(one.left()).toBe(0);
   });
+
+  const failFirstStart = (one: ReturnType<typeof world>) =>
+    one.box.routines.handleRuntimeEvent({ eventId: "crash", provider: "fake", threadId: one.turns[0]!.thread, createdAt: "", type: "turn.completed", ok: false });
+
+  it("keeps a notice whose turn is to be tried again when the pause comes", async () => {
+    const one = world();
+    one.send(note());
+    await one.pass();
+    failFirstStart(one);
+    one.at.paused.add("a");
+    await one.pass(60_000);
+    expect([one.turns.length, one.left(), one.news]).toEqual([1, 1, []]);
+    one.at.paused.clear();
+    await one.pass(20_000);
+    expect(one.turns).toHaveLength(2);
+    expect(one.turns[1]).toMatchObject({ bot: "a", thread: one.turns[0]!.thread, prompt: expect.stringContaining(WORD) });
+    expect(one.news).toEqual([]);
+    one.end(one.turns[1]!.thread);
+    expect(one.left()).toBe(0);
+  });
+
+  it("gets what came after the pause, too, behind the notice it was trying again", async () => {
+    const one = world();
+    one.send(note("primeiro"));
+    await one.pass();
+    one.send(note("segundo"));
+    await one.pass();
+    failFirstStart(one);
+    one.at.paused.add("a");
+    await one.pass(60_000);
+    one.send(note("terceiro"));
+    await one.pass();
+    one.at.paused.clear();
+    await one.pass(20_000);
+    one.end(one.turns.at(-1)!.thread);
+    await one.pass(20_000);
+    one.end(one.turns.at(-1)!.thread);
+    const heard = one.turns.slice(1).map(({ prompt }) => ["primeiro", "segundo", "terceiro"].filter((word) => prompt.includes(word)));
+    expect(heard).toEqual([["primeiro"], ["segundo", "terceiro"]]);
+    expect([one.left(), one.news]).toEqual([0, []]);
+  });
+
+  const LOOK = "Read where this stands now";
+  /** A subject woken for what a pause of the channel kept from it, whose turn is to be tried again when its bot is paused. */
+  const wokenThenPaused = async () => {
+    const one = world();
+    one.send(order());
+    await one.pass();
+    one.end("a-1");
+    one.box.wake.source.pause(one.at.channel, "author-inactive");
+    one.send(order());
+    one.box.wake.source.resume(one.at.channel);
+    await one.pass();
+    expect(one.turns).toHaveLength(2);
+    expect(one.turns[1]!.prompt).toContain(LOOK);
+    one.news.length = 0;
+    failFirstStart(one);
+    one.at.paused.add("a");
+    await one.pass(60_000);
+    expect([one.turns.length, one.left()]).toEqual([2, 1]);
+    return one;
+  };
+
+  it("still hears, at the second try, of what an earlier pause kept from it", async () => {
+    const one = await wokenThenPaused();
+    one.at.paused.clear();
+    await one.pass(20_000);
+    expect(one.turns).toHaveLength(3);
+    expect(one.turns[2]!.prompt).toContain(LOOK);
+    expect(one.turns[2]!.prompt).toContain("1 notice about this did not reach you");
+    one.end("a-1");
+    expect([one.left(), one.news]).toEqual([0, []]);
+  });
+
+  it("is woken for it, too, when the channel is paused again while the second try waits", async () => {
+    const one = await wokenThenPaused();
+    one.box.wake.source.pause(one.at.channel, "author-inactive");
+    expect(one.box.channels.missed(one.at.channel)).toMatchObject([{ count: 1 }]);
+    one.at.paused.clear();
+    one.box.wake.source.resume(one.at.channel);
+    await one.pass(20_000);
+    expect(one.turns).toHaveLength(3);
+    expect(one.turns[2]!.prompt).toContain(LOOK);
+  });
+
+  it("leaves no conversation open behind a second try, where each notice has its own", async () => {
+    const perEvent = structuredClone(flow);
+    Object.assign(perEvent.nodes.find(({ id }) => id === "order")!, { conversation: "per-event" });
+    const one = world({ of: perEvent });
+    one.send(note());
+    await one.pass();
+    failFirstStart(one);
+    one.at.paused.add("a");
+    await one.pass(60_000);
+    expect(one.bots[0]!.tasks.map(({ closedBy }) => closedBy !== undefined)).toEqual([true]);
+    one.at.paused.clear();
+    await one.pass(20_000);
+    expect(one.turns).toHaveLength(2);
+    expect(one.turns[1]!.prompt).toContain(WORD);
+    expect(one.turns[1]!.prompt).toContain("Leia a ordem e diga o próximo passo.");
+    expect(one.box.channels.conversations.about(one.turns[1]!.thread)).toMatchObject({ channel: one.at.channel });
+    one.end(one.turns[1]!.thread);
+    await one.pass();
+    expect([one.left(), one.news, one.bots[0]!.tasks.map(({ closedBy }) => closedBy !== undefined)]).toEqual([0, [], [true, true]]);
+  });
 });
 
 describe("a stop of the server", () => {
