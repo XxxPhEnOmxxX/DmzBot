@@ -152,7 +152,8 @@ export interface EventChannels {
    * interrupted are withdrawn. Null when that run held
    * no batch, as once it was settled. */
   finished(run: string, how?: RunFinish): RunEnd | null;
-  /** The run was let go before its turn: its batch waits again instead of ending with it. False when it has none. */
+  /** The run was let go while queued, for its first turn or for a second try: its batch waits again instead of ending
+   * with it, and a question it left open is withdrawn, since its work is to be done over. False when it has none. */
   waitAgain(run: string): boolean;
   /** At the start: settles the batches a stop left tied to a run. Answers with those that failed, as `finished` does. */
   recover(state: (run: string) => RunState): RunEnd[];
@@ -547,7 +548,11 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
     }),
     freed: (at) => batches.freed(at),
     nextDue: () => (unqueued.length ? now() : batches.next()),
-    waitAgain: (run) => batches.waitAgain(run, now()),
+    waitAgain: (run) => transaction(() => {
+      const waits = batches.waitAgain(run, now());
+      if (waits) questions.withdrawRun(run, "interrupted");
+      return waits;
+    }),
     queued(batch, run) { if (!batches.queued(batch, run)) refuse(409, "This batch is not waiting for a run."); },
     start: (run) => transaction(() => batches.start(run, ({ channel, subject, slot }) => {
       if (subject === null) return null;

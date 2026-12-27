@@ -43,3 +43,10 @@
 - Espera por serviço de fora (apps, ligações): 3 s, e a família vai para `unavailable`. Sem isso, uma consulta parada segurava a leitura inteira.
 - Rede de segurança em `view.ts`: item sem nó presente não sai, e `from` de nó ausente é retirado.
 - O resumo ignora a ordem em que as listas foram lidas.
+
+## F7 — executor extraído
+
+- Antes de mover: `server/org-setup-requests.test.ts`, `server/routes/internal-org.test.ts` e `server/host/org-setup-move.test.ts` com 36 testes verdes. Depois, os mesmos 36 verdes, sem alteração nos arquivos de teste.
+- Vermelho: `server/studio/operations.test.ts` falha por `./operations.ts` inexistente. Depois, 6 testes verdes: ensaio que não grava (estrutura, bots, contexto, padrões, auditoria), segunda operação recusada, desfazer e caminho recusado.
+- `run` e `rehearse` recebem o caminho (`"screen"` ou `"bot"`) como terceiro argumento obrigatório, além do que o plano escreve: quem chama não pode esquecer de dizer por onde veio. Operação sem caminho declarado é recusada por todos.
+- A recusa `wrong-path` é um `OrgSetupError` com `code` e estado 403. A classe e a marca do texto mostrado (`seenMark`) foram junto para o executor; `server/org-setup-requests.ts` reexporta a classe, e quem a importava não muda.

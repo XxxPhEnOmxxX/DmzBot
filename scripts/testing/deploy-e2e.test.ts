@@ -266,7 +266,7 @@ describe("what the e2e changes in the scripts it runs", () => {
       '> IMAGE="localhost:5000/dmzbot:v$VERSION"',
       '> CADDY_IMAGE="localhost:5000/dmzbot-caddy:v$VERSION"',
     ]);
-    for (const file of ["deploy/update.sh", "deploy/update-runner.sh", "deploy/backup.sh", "deploy/restore.sh", "deploy/lib/caddyfile.sh", "deploy/caddy/Caddyfile.template", "deploy/box/prepare-host.sh", "deploy/box/compose.box.yaml"]) {
+    for (const file of ["deploy/update.sh", "deploy/update-runner.sh", "deploy/backup.sh", "deploy/restore.sh", "deploy/health.sh", "deploy/lib/caddyfile.sh", "deploy/caddy/Caddyfile.template", "deploy/box/prepare-host.sh", "deploy/box/compose.box.yaml"]) {
       expect(readFileSync(join(stage, file), "utf8"), file).toBe(readFileSync(join(ROOT, file), "utf8"));
     }
   });
@@ -314,7 +314,7 @@ describe("the workflow that runs it", () => {
 
   it("shellchecks every script the e2e runs or places", () => {
     const line = step(/shellcheck/)?.run ?? "";
-    for (const file of ["deploy/install.sh", "deploy/backup.sh", "deploy/restore.sh", "deploy/lib/caddyfile.sh", "deploy/lib/verify.sh", "deploy/update-runner.sh", "deploy/e2e/run.sh", "deploy/e2e/signing.sh", "deploy/e2e/test-cosign.sh", "deploy/box/prepare-host.sh"]) {
+    for (const file of ["deploy/install.sh", "deploy/backup.sh", "deploy/restore.sh", "deploy/health.sh", "deploy/lib/caddyfile.sh", "deploy/lib/verify.sh", "deploy/update-runner.sh", "deploy/e2e/run.sh", "deploy/e2e/signing.sh", "deploy/e2e/test-cosign.sh", "deploy/box/prepare-host.sh"]) {
       expect(line, file).toContain(file);
     }
     expect(line).toMatch(/^shellcheck -x /);
