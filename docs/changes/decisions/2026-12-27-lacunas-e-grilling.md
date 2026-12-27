@@ -109,9 +109,15 @@ Nove perguntas feitas durante a execução, sobre o que as executoras levantaram
 - **Q1 (08, parte b):** um comando novo no servidor gera a cópia consistente dos DuckDB, e o backup passa a usá-lo.
 - **Q2:** a [2026-12-27-13](../registro/2026-12-27-13.md) é descartada; pausar e apagar automação alheia que a pessoa enxerga já está decidido na ADR 0027.
 - **Q3:** as [48](../registro/2026-12-27-48.md), [49](../registro/2026-12-27-49.md), [51](../registro/2026-12-27-51.md) e [52](../registro/2026-12-27-52.md) entram como correção no nível delegado.
-- **Q4 (sem decisão):** se a [50](../registro/2026-12-27-50.md) fica como feature.
+- **Q4:** a [50](../registro/2026-12-27-50.md) fica como feature (respondida depois; ver abaixo).
 - **Q5:** os desvios da [02](../registro/2026-12-27-02.md) ficam como entregues: o aviso vai a gestores e ao autor ativo; assume quem tem `webhooks.create` e edita o bot; a pausa se desfaz se o autor recupera o acesso.
 - **Q6:** o convite passa a mostrar o link ao admin só quando o e-mail falha: [2026-12-27-53](../registro/2026-12-27-53.md).
 - **Q7:** o turno aberto por check-back passa a contar como turno sem pessoa: [2026-12-27-54](../registro/2026-12-27-54.md), começando pelo teste que reproduz.
 - **Q8:** apagar um bot encerra as ligações e o tira dos destinos de canais: [2026-12-27-55](../registro/2026-12-27-55.md).
 - **Q9:** a auditoria do setup de bot da [14](../registro/2026-12-27-14.md) fica como entregue: registra quem quer que mude, inclusive o dono.
+
+Perguntas seguintes da mesma rodada, feitas conforme as executoras voltaram. Resposta do usuário, literal: “Todas recomendações”.
+
+- **Q4 (refeita, com a explicação de “agente de fora”):** o limite de idas e voltas para agente de fora ([50](../registro/2026-12-27-50.md)) fica na fila das features, com plano e sim antes de qualquer código.
+- **Q10:** a [25](../registro/2026-12-27-25.md) abre exceção ao “No new asks” do `DESIGN.md` só para as três ações que não se desfazem com outro clique: cancelar convite, revogar token e pedir senha nova. Desligar pessoa e desconectar continuam num clique.
+- **Q11:** a [54](../registro/2026-12-27-54.md) é descartada, porque a ADR 0021, item 7.2, já decide que o retorno marcado por pessoa é pedido dela; o mandato próprio do check-back entra como feature, a [56](../registro/2026-12-27-56.md).
