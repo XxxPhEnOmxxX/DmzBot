@@ -4,6 +4,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { dirname, join, sep } from "node:path";
 
 import { writeFileAtomic } from "./atomic.ts";
+import { studioChanged } from "./studio/live.ts";
 import { audienceSubject, layerAudience } from "./audience.ts";
 import { redactSecretsInText } from "./redact.ts";
 import {
@@ -270,6 +271,7 @@ export function writeMemoryDoc(
   }
   writeFileAtomic(absolute, after, { mode: 0o600 });
   noteTopicWrite(botId);
+  if (!current.exists) studioChanged();
   return { path, before: current.exists ? current.text : null, after, hash: hashMemoryText(after) };
 }
 
@@ -282,6 +284,7 @@ export function deleteMemoryDoc(botId: string, path: string): { path: string; be
   const current = readMemoryDoc(botId, path);
   if (current.exists) unlinkSync(absolute);
   noteTopicWrite(botId);
+  if (current.exists) studioChanged();
   return { path, before: current.exists ? current.text : null };
 }
 

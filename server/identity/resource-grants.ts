@@ -8,6 +8,7 @@ import {
 } from "../../shared/resource-grants.ts";
 import { appendAudit } from "./audit.ts";
 import { withTransaction } from "./db.ts";
+import { studioChanged } from "../studio/live.ts";
 
 export interface GrantNames {
   /** The bot's name for the audit line; its id stands in without one. */
@@ -71,6 +72,7 @@ export function createResourceGrants(db: DatabaseSync, now: () => number = Date.
 
   function tell(changes: ResourceGrantChange[]): void {
     if (!changes.length) return;
+    studioChanged();
     for (const listener of listeners) {
       try {
         listener(changes);
