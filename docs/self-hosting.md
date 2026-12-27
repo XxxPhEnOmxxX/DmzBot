@@ -30,6 +30,23 @@ is the only way to run DmzBot on a server. Updates use `deploy/update.sh` and
 backups `deploy/backup.sh` and `deploy/restore.sh`; the first owner is made with
 `docker compose exec dmz dmzbot owner create --email …`.
 
+**Container logs.** Docker keeps each container's log in up to five files of
+10 MB (`logging` in `deploy/docker-compose.yml`). Older lines are dropped.
+
+**What Caddy's log leaves out.** Caddy logs a request when it fails. The line
+goes without the request's headers, and with `redacted` in place of a public
+page's address, of everything after a webhook's or an event channel's id, and of
+the `code`, `state` and `ticket` of the query
+(`deploy/caddy/Caddyfile.template`). This covers the fields of a log line, not
+its message: the web application firewall writes the address and the matched
+text of a request that matches one of its rules into the message.
+
+**An unhealthy server is not restarted.** Compose checks the server's health and
+shows it in `docker compose ps`, and `restart: unless-stopped` starts a container
+again only when its process ends. A server that is running and no longer answers
+stays up, as `unhealthy`: run `docker compose restart dmz` in the install's
+folder.
+
 ## What works headless (and what doesn't)
 
 Runs fully on a server:

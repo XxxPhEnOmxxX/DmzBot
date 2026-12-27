@@ -14,6 +14,14 @@ const MAX_TOKENS_FLOOR = 200;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
+const count = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined);
+
+/** The token counts a vendor reported; one it left out stays out. */
+export function tokenCounts(input: unknown, output: unknown): { inputTokens?: number; outputTokens?: number } {
+  const inputTokens = count(input), outputTokens = count(output);
+  return { ...(inputTokens !== undefined ? { inputTokens } : {}), ...(outputTokens !== undefined ? { outputTokens } : {}) };
+}
+
 async function post(request: ExtractBackendRequest, url: URL, headers: Record<string, string>, body: unknown): Promise<{ ok: true; body: unknown } | ExtractBackendResult> {
   let response: Response;
   try {
@@ -113,7 +121,8 @@ export async function extractWithOpenRouter(request: ExtractBackendRequest): Pro
     const values = isRecord(parsed) ? parseExtractValues(parsed.values, request.fields) : null;
     if (!values) return { ok: false, reason: "malformed" };
     const model = isRecord(body) && typeof body.model === "string" && body.model.length <= 80 ? body.model : request.model || OPENROUTER_EXTRACT_MODEL;
-    return { ok: true, values, model };
+    const usage = isRecord(body) && isRecord(body.usage) ? body.usage : {};
+    return { ok: true, values, model, ...tokenCounts(usage.prompt_tokens, usage.completion_tokens) };
   } catch {
     return { ok: false, reason: "malformed" };
   }

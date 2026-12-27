@@ -18,8 +18,7 @@ alone, and Claude's Read, Grep, Glob, LS and NotebookRead, when every path is
 inside the bot's own folders once links are followed. Anything else in the
 command (a pipe, a redirect, a second command, a variable, a glob) asks as
 before, and so does every read in a guest's turn, since a bot's folder holds its
-owner's memory. On a Cloud the bot's box also shows it its own `SOUL.md`,
-read-only.
+owner's memory.
 
 Every bot and conversation starts at **Full access**, the default T3 Code uses
 too: each engine runs in its own most permissive mode, and a real question or
@@ -58,18 +57,15 @@ The floors stay:
   Custom is never copied: a thread opened from a Custom chat starts at Ask,
   unless it is the same bot, itself on Custom. A bot on Custom keeps Custom
   in the threads opened on it, whatever the chat handing it work is set to.
-- **A turn held at Ask opens Ask threads.** A guest's turn on a Cloud, a Bot
+- **A turn held at Ask opens Ask threads.** A guest's turn, a Bot
   API key's thread, a fenced proactive turn, or an engine that cannot run the
   level opens its threads at Ask. A Bot API thread itself stays at Ask.
 - **No raise without the right to set it.** Only someone who may set a level
-  there can carry one above the bot's: on a Cloud only its owner, never work
-  an outside event (a webhook, an app event) starts on a Cloud someone besides
-  its owner uses, and on a hosted company workspace
-  only under the operator's Full access policy. Anyone else's chat still lowers
-  what it opens, never raises it.
+  there can carry one above the bot's. Anyone else's chat still lowers what it
+  opens, never raises it.
 
 The guards Full access cannot skip (the [safety floor](verification/safety-floor.md),
-guarded sends, a Cloud guest's or webhook's confinement) apply in the new
+guarded sends, a guest's or webhook's confinement) apply in the new
 thread exactly as in any other.
 
 | Level | Behavior |
@@ -183,8 +179,7 @@ at shutdown is left to that change's own recovery.
 DmzBot adds no review card of its own at any level: a bot's profile,
 working folder, model, skill, team setup and team memory changes apply at
 once and leave a one-line receipt with Undo, so the bot continues in the same
-turn. Routine requests keep their own rule until Triggers v2 replaces them,
-and on My Cloud a turn a guest or a webhook drove still waits for the owner. A conversation that read
+turn. Routine requests keep their own rule until Triggers v2 replaces them. A conversation that read
 content from outside is the exception below. Invalid input, unavailable services, or failed
 writes return errors, not a request to approve again. An expired native
 permission request is not turned into another Allow/Deny card.
@@ -236,8 +231,7 @@ this" and borrow your authority; a note written inside a message is escaped
 The supported ways to have a bot act on your approval:
 
 - **Approve in the acting bot's own chat.** Tap its card, or type the go-ahead
-  there. On a phone or another device, the same chat works from any paired
-  client.
+  there. On another device, sign in to the web app and use the same chat.
 - **Set the work up as that bot's own automation.** A routine, or a webhook
   automation whose instructions you write ("when an approved deploy arrives,
   run the deploy checklist"), runs *on their behalf, within the mandate you
@@ -317,8 +311,7 @@ saves nothing. A server each person connects themselves is the exception: that
 grant is the person's own and never the bot's.
 
 For an MCP tool that sends nothing, from a configured custom MCP server or one
-of DmzBot's own bridges (apps, browser, data, email, the phone app's
-tools), the card also offers **Always allow**, on Claude, ACP agents and API
+of DmzBot's own bridges (apps, browser, data, email), the card also offers **Always allow**, on Claude, ACP agents and API
 models alike. This is an explicit standing grant for that exact bot,
 provider instance, MCP server, tool name, and current server configuration;
 an own bridge is named, never the token it is started with for one turn. A
@@ -328,8 +321,7 @@ configuration by its reference, not its value, so giving the Vault item a new
 value keeps the grant, and so does restarting the server. Switching the bot to
 Full access leaves its grants saved, unused, for when it goes back to Ask. It
 is not offered for a tool that sends a message, posts or moves money, for
-control of a computer or a phone (the computer tools, a USB phone, a shared
-computer), a sandbox change, an action the provider marks as needing explicit
+control of a computer (the computer tools), a sandbox change, an action the provider marks as needing explicit
 approval, an unconfigured server, or a guest's turn. A remembered apps batch
 or workbench call still holds each send inside it for its own approval. A custom MCP server controls its own tool names, so only remember tools
 from a server you trust. The grant applies to the bot's current and future
