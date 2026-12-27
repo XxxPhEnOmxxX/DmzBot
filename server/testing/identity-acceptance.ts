@@ -62,6 +62,11 @@ async function main(): Promise<number> {
     req.end(payload);
   });
 
+  const inviteTokenFor = (email: string): string => {
+    // Quoted-printable: a long link is cut across lines.
+    const text = mailbox.sent.findLast((one) => one.to === email.toLowerCase())?.data.replace(/=\r?\n/g, "") ?? "";
+    return /\/convite#([A-Za-z0-9_-]+)/.exec(text)?.[1] ?? "";
+  };
   const failures: string[] = [];
   const step = (name: string, ok: boolean, detail = "") => {
     console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : `  ${detail}`}`);
@@ -112,7 +117,7 @@ async function main(): Promise<number> {
       : reauth;
     step("the owner confirms with the password and the code", proved.body.status === "done", JSON.stringify(proved.body));
     const invite = await call("POST", "/api/identity/invites", { email: "member@example.test", profileId: "member" }, owner);
-    const inviteToken = String(invite.body.link ?? "").split("#")[1] ?? "";
+    const inviteToken = inviteTokenFor("member@example.test");
     step("the owner invites a member", invite.status === 200 && inviteToken.length > 0, JSON.stringify(invite.body));
 
     const accepted = await call("POST", "/api/identity/invites/accept", { token: inviteToken, name: "Member", password: MEMBER_PASSWORD });

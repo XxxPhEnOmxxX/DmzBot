@@ -32,7 +32,7 @@ export const inviteDomain = (db: IdentityContext["db"]): string | null =>
 export const asciiDomain = (domain: string): string => domainToASCII(domain.trim().toLowerCase());
 
 export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEnv) {
-  const { db, now, publicUrl, serverName, language, send, originThrottle, audit, failed } = createAttempts(context);
+  const { db, now, publicUrl, serverName, language, sendWaited, originThrottle, audit, failed } = createAttempts(context);
 
   const smtp = (): Pick<SmtpResponse, "configured" | "source" | "settings"> => describeSmtp(env, loadConfig().smtp);
 
@@ -84,15 +84,17 @@ export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEn
     return person;
   };
 
-  const mailInvite = (adminId: string, person: Person, client: Client) => {
+  /** Whoever holds an invitation link can create the account in the person's place, so the administrator gets it only
+   * when the mail could not be sent. */
+  const mailInvite = async (adminId: string, person: Person, client: Client) => {
     const admin = getPerson(db, adminId)!;
     const link = withTransaction(db, () => {
       audit("invite.sent", person.id, client, adminId);
       return issueLink(db, { kind: "invite", personId: person.id, createdBy: adminId }, now());
     });
     const url = linkUrl(publicUrl, "invite", link.token);
-    send("invite", person, { link: url, other: admin.name || admin.email }, link.expiresAt);
-    return { status: "done" as const, id: person.id, link: url };
+    const sent = await sendWaited("invite", person, { link: url, other: admin.name || admin.email }, link.expiresAt);
+    return { status: "done" as const, id: person.id, ...(sent ? {} : { link: url }) };
   };
 
   return {
@@ -173,7 +175,7 @@ export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEn
     },
 
     /** Inviting a pending address again renews its invitation, with the profile asked now. */
-    invite(adminId: string, input: { email: string; profileId: string }, client: Client): { status: "done"; id: string; link: string } | { status: "email" | "domain" | "exists" | "grant" | "above" | "missing" } {
+    async invite(adminId: string, input: { email: string; profileId: string }, client: Client): Promise<{ status: "done"; id: string; link?: string } | { status: "email" | "domain" | "exists" | "grant" | "above" | "missing" }> {
       const email = normalizeEmail(input.email);
       if (!email) return { status: "email" };
       const domain = inviteDomain(db);
@@ -197,7 +199,7 @@ export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEn
       return mailInvite(adminId, person, client);
     },
 
-    resendInvite(adminId: string, personId: string, client: Client): { status: "done"; id: string; link: string } | { status: "missing" | "owner" | "grant" } {
+    async resendInvite(adminId: string, personId: string, client: Client): Promise<{ status: "done"; id: string; link?: string } | { status: "missing" | "owner" | "grant" }> {
       const person = getPerson(db, personId);
       if (person && isOwner(person)) return { status: "owner" };
       if (person?.state !== "invited") return { status: "missing" };
