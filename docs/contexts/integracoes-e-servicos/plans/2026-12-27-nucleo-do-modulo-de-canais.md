@@ -1,10 +1,12 @@
 # Plano — Canais C1: núcleo do módulo de canais (2026-12-27-84)
 
-**Proposto, ainda sem aprovação.** [Spec](../specs/2026-12-27-nucleo-do-modulo-de-canais.md) · [ADR 0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md), proposta · [registro](../../../changes/registro/2026-12-27-84.md). Segue as recomendações D1 a D9 da spec.
+**Aprovado pelo Chefe em 2026-12-27, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** **Duas reservas aguardam o usuário:** D8 (“apagar contato”, exclusão de dados) e D9 (`ffmpeg`, dependência nova). Até a resposta ficam bloqueados só o P9 inteiro e o trecho de “apagar contato” do P10 (`forgetContact`, a rota e os testes dele); o resto segue as dependências abaixo.
+
+[Spec](../specs/2026-12-27-nucleo-do-modulo-de-canais.md) · [ADR 0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md), aceita · [registro](../../../changes/registro/2026-12-27-84.md). Segue as decisões D1 a D7 da spec e, para D8 e D9, a recomendação que o usuário ainda vai responder.
 
 **Objetivo:** cadastrar canais, ligá-los a bots, vincular pessoas e conversar por eles, com uma entrada e uma saída únicas.
 
-**Arquitetura:** `server/messengers/` tem o núcleo e as conexões; `server/host/messenger-*.ts` o liga a turnos, linhas e cartões; `server/identity/messengers.ts` guarda o que dá acesso. **Stack:** a do projeto; nenhum pacote npm novo; `ffmpeg` na imagem do servidor (D9).
+**Arquitetura:** `server/messengers/` tem o núcleo e as conexões; `server/host/messenger-*.ts` o liga a turnos, linhas e cartões; `server/identity/messengers.ts` guarda o que dá acesso. **Stack:** a do projeto; nenhum pacote npm novo; `ffmpeg` na imagem do servidor, se o usuário aprovar (D9).
 
 ## Restrições globais
 
@@ -45,8 +47,8 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 | P6 | Saída única, conversão e assinatura | P1, P2, P3 | LOC |
 | P7 | Conversa da pessoa, de ponta a ponta | P4, P5, P6; 82 até o P9 | IDX |
 | P8 | Contato externo | P7 | LOC |
-| P9 | Mídia e voz | P7 | IMG |
-| P10 | Bloqueio e apagar contato | P8 | LOC |
+| P9 | Mídia e voz — **aguarda o usuário (D9)** | P7 | IMG |
+| P10 | Bloqueio; apagar contato **aguarda o usuário (D8)** | P8 | LOC |
 | P11 | Transferência e ferramenta `messenger` | P8 | AG RP |
 | P12 | Uma pergunta por vez | P7 | IDX LOC |
 | P13 | Supervisor: estado, queda e pareamento | P1, P2, P3 | IDX LOC |
@@ -162,14 +164,14 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 
 ### P16 — Provas, capacidade e documentos
 
-- **Arquivos:** novos `server/messengers.e2e.test.ts` e `scripts/messenger-load.mjs`; charters de Integrações, Identidade e acesso, Servidor e conversas e Provedores e ferramentas; nota de emenda na ADR 0014; registro, ledger e relatório.
+- **Arquivos:** novos `server/messengers.e2e.test.ts` e `scripts/messenger-load.mjs`; charters de Integrações, Identidade e acesso, Servidor e conversas e Provedores e ferramentas; registro, ledger e relatório.
 - **Prova:** os três exemplos da spec, com dois contatos, duas pessoas, dois bots e dois canais ao mesmo tempo, cada um com um perfil de capacidade; queda forçada em cada passo da entrada e da saída; varredura dos arquivos de dados e dos logs atrás dos valores de teste.
 - **Medida:** 50 e 200 contatos escrevendo juntos, com e sem a porta de memória: tempo até a resposta, memória e mensagens perdidas (zero). O número vai ao relatório; se 200 não couber sem a porta, a mudança propõe o ajuste antes de fechar.
 
 ## Efeitos e segurança
 
-- **Dados:** cinco tabelas no `identity.db` e um arquivo novo, só acréscimo. Nada a converter. Apagar contato é a única exclusão, sempre por uma pessoa com confirmação.
-- **Dependências:** `ffmpeg` na imagem do servidor (D9). Nenhum pacote npm. Baileys e as outras bibliotecas ficam para as mudanças delas.
+- **Dados:** cinco tabelas no `identity.db` e um arquivo novo, só acréscimo. Nada a converter. Apagar contato é a única exclusão, sempre por uma pessoa com confirmação, e só entra se o usuário aprovar (D8).
+- **Dependências:** `ffmpeg` na imagem do servidor, se o usuário aprovar (D9). Nenhum pacote npm. Baileys e as outras bibliotecas ficam para as mudanças delas.
 - **Serviços externos e provedores reais:** nenhum. **Subagentes:** nenhum previsto.
 - **Git:** commits locais por passo; push e PR conforme o `AGENTS.md`.
 - **O que muda para quem usa:** nada na web até existir uma conexão real.

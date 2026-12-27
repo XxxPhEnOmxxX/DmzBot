@@ -2,13 +2,15 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | proposed |
+| Estado | accepted |
 | Data | 2026-12-27 |
 | Escopo | plataforma |
 | Mudanças | 2026-12-27-84 |
 | Emenda | [ADR 0014](0014-modelo-da-organizacao.md) (item 4.1), só para a configuração de canal |
 | Complementa | [ADR 0011](0011-dados-por-pessoa-no-modo-servidor.md), [ADR 0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md), [ADR 0021](0021-mandato-das-automacoes.md), [ADR 0022](0022-conteudo-de-fora.md) e [ADR 0034](0034-linha-por-chave-e-operador-do-bot.md) |
 | Origem | [grilling dos canais](../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) · [spec](../../contexts/integracoes-e-servicos/specs/2026-12-27-nucleo-do-modulo-de-canais.md) |
+
+Aceita em 2026-12-27 pelo Chefe, por [delegação do usuário](../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).
 
 A [ADR 0020](0020-canal-de-entrada.md) não muda: o canal de evento continua só recebendo.
 
@@ -54,4 +56,4 @@ O usuário quer conversar com bots pelo WhatsApp e pelo Telegram, com vários n�
 
 ## Migração e verificação
 
-Só acréscimo, sem dado a converter. Provas: a mesma bateria de contrato para toda conexão; nenhum envio sem passar pela saída; operação de canal chamada por bot é recusada; dois contatos, dois bots e dois canais nunca se misturam; pessoa desativada deixa de ser reconhecida na mensagem seguinte. Aceita, a ADR 0014 ganha a nota de emenda do item 4.1, que vale a partir da entrega; os charters mudam com o passo que muda o que descrevem.
+Só acréscimo, sem dado a converter. Provas: a mesma bateria de contrato para toda conexão; nenhum envio sem passar pela saída; operação de canal chamada por bot é recusada; dois contatos, dois bots e dois canais nunca se misturam; pessoa desativada deixa de ser reconhecida na mensagem seguinte. A nota de emenda do item 4.1 entrou na ADR 0014 com esta aceitação e vale a partir da entrega; os charters mudam com o passo que muda o que descrevem.

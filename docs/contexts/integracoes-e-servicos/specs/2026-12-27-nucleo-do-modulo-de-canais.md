@@ -1,24 +1,26 @@
 # Spec — Canais C1: núcleo do módulo de canais (2026-12-27-84)
 
-**Proposta, ainda sem aprovação.** Mudança [2026-12-27-84](../../../changes/registro/2026-12-27-84.md). ADR: [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md), proposta. Plano: [2026-12-27-nucleo-do-modulo-de-canais](../plans/2026-12-27-nucleo-do-modulo-de-canais.md).
+**Aprovada pelo Chefe em 2026-12-27, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** **Duas reservas aguardam o usuário:** D8 (“apagar contato”, exclusão de dados) e D9 (`ffmpeg`, dependência nova). Até a resposta ficam bloqueados só “apagar contato” e a mídia e voz.
+
+Mudança [2026-12-27-84](../../../changes/registro/2026-12-27-84.md). ADR: [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md), aceita. Plano: [2026-12-27-nucleo-do-modulo-de-canais](../plans/2026-12-27-nucleo-do-modulo-de-canais.md).
 
 Decisões, citadas pelo número: [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I, sem prefixo), [grilling da linha única](../../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/grilling.md) (LU) e [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (ST). Contratos usados sem redefinir: a [spec da 82](../../servidor-e-conversas/specs/2026-12-27-chave-de-isolamento-e-operador.md) (linhas, operador, destino da resposta) e a [spec da 85](../../servidor-e-conversas/specs/2026-12-27-leitura-unica-da-estrutura.md) (leitura e operações do Studio).
 
-## O que só o usuário decide
+## Decisões tomadas na aprovação
 
-O grilling não responde a estes pontos. A spec e o plano já seguem a recomendação de cada um; outra resposta muda só o que a última coluna diz.
+O grilling não respondia a estes pontos. Em 2026-12-27 o Chefe decidiu D1 a D7 pela recomendação, por delegação do usuário. D8 e D9 trazem só a recomendação: a decisão é do usuário e ainda não foi dada.
 
-| Nº | Pergunta | Recomendação | Se for outra |
+| Nº | Pergunta | Decisão | Estado |
 | --- | --- | --- | --- |
-| D1 | Trilha, migração e ADR | Trilha feature; tabelas novas no `identity.db` e um arquivo novo, só acréscimo; aceitar a ADR 0035, com a exceção da N3 ao item 4.1 da ADR 0014. | nada começa |
-| D2 | Quem é “o administrador” da Q27 e da Q41? | `connectors.manage` cadastra canal da organização, liga bots, bloqueia contato e define a política da Q41. `connections.own` conecta canal pessoal. O responsável por um grupo vê os canais do grupo e não os muda, como nos recursos da empresa (ADR 0025, item 5). | regra de quem pode, no P3 |
-| D3 | O bot pessoal de cada um pode atender num canal da organização? | Sim, por uma ligação só, “o bot pessoal de quem escreve”, que o administrador cria. Cada pessoa vinculada fala com o próprio bot; ninguém alcança o de outra. Sem isso, cada pessoa precisaria de um número próprio. | sai o alvo `own` da ligação |
-| D4 | Pelo mensageiro, a pessoa vinculada usa permissões administrativas? | Não. Age com a própria autoridade, menos as permissões que na web exigem código por e-mail no login; para essas, o bot manda o link da web. A exceção é `bots.trust`, que não administra nada: sem ela, o bot de quem a tem pediria confirmação a cada comando. Quem pega o celular desbloqueado não administra o servidor. | sai o corte, no P7 |
-| D5 | O que o bot da organização pode fazer a pedido de um contato externo? | O que o mandato da ligação permitir (ADR 0021), em nome de quem ligou. A ligação nasce recusando desconhecidos (LU R4 Q7); para aceitar, escolhe-se o mandato, com “Só ler e responder” já marcado. | mandato fixo ou nenhum, no P8 |
-| D6 | Quem passa a conversa a outro bot (I6)? | A pessoa, pedindo; o bot que atende, quando as instruções dele mandam; o operador, na web. Só vai a bot ligado ao mesmo canal e que a pessoa pode usar. Do bot pessoal para outro, o resumo só vai com o sim dela. | regra de quem pode, no P11 |
-| D7 | Quem pediu para não receber mais (L3) volta a ter resposta se escrever? | Sim: o pedido da pessoa corta tudo o que o bot inicia, e o bot responde se ela escrever de novo. O bloqueio feito pelo administrador corta os dois lados. | um tipo de bloqueio só, no P10 |
-| D8 | Por quanto tempo fica a conversa com contato externo? | Sem prazo automático, como as demais conversas, e com “apagar contato” para o administrador, que apaga conversa, notas e identificador depois de uma confirmação. O prazo de grupo segue aberto até a C4. | rotina de limpeza, passo novo |
-| D9 | Com que o servidor converte áudio? | Com `ffmpeg` na imagem do servidor, dependência de sistema nova. O áudio chega em Ogg/Opus, a transcrição de hoje só aceita WAV, e a voz sai em MP3. Sem ele, áudio entra e sai como arquivo, sem transcrição. | áudio vira anexo, no P9 |
+| D1 | Trilha, migração e ADR | Trilha feature; tabelas novas no `identity.db` e um arquivo novo, só acréscimo; ADR 0035 aceita, com a exceção da N3 ao item 4.1 da ADR 0014. | decidido |
+| D2 | Quem é “o administrador” da Q27 e da Q41? | `connectors.manage` cadastra canal da organização, liga bots, bloqueia contato e define a política da Q41. `connections.own` conecta canal pessoal. O responsável por um grupo vê os canais do grupo e não os muda, como nos recursos da empresa (ADR 0025, item 5). | decidido |
+| D3 | O bot pessoal de cada um pode atender num canal da organização? | Sim, por uma ligação só, “o bot pessoal de quem escreve”, que o administrador cria. Cada pessoa vinculada fala com o próprio bot; ninguém alcança o de outra. Sem isso, cada pessoa precisaria de um número próprio. | decidido |
+| D4 | Pelo mensageiro, a pessoa vinculada usa permissões administrativas? | Não. Age com a própria autoridade, menos as permissões que na web exigem código por e-mail no login; para essas, o bot manda o link da web. A exceção é `bots.trust`, que não administra nada: sem ela, o bot de quem a tem pediria confirmação a cada comando. Quem pega o celular desbloqueado não administra o servidor. | decidido |
+| D5 | O que o bot da organização pode fazer a pedido de um contato externo? | O que o mandato da ligação permitir (ADR 0021), em nome de quem ligou. A ligação nasce recusando desconhecidos (LU R4 Q7); para aceitar, escolhe-se o mandato, com “Só ler e responder” já marcado. | decidido |
+| D6 | Quem passa a conversa a outro bot (I6)? | A pessoa, pedindo; o bot que atende, quando as instruções dele mandam; o operador, na web. Só vai a bot ligado ao mesmo canal e que a pessoa pode usar. Do bot pessoal para outro, o resumo só vai com o sim dela. | decidido |
+| D7 | Quem pediu para não receber mais (L3) volta a ter resposta se escrever? | Sim: o pedido da pessoa corta tudo o que o bot inicia, e o bot responde se ela escrever de novo. O bloqueio feito pelo administrador corta os dois lados. | decidido |
+| D8 | Por quanto tempo fica a conversa com contato externo? | Recomendação: Sem prazo automático, como as demais conversas, e com “apagar contato” para o administrador, que apaga conversa, notas e identificador depois de uma confirmação. O prazo de grupo segue aberto até a C4. | **aguarda o usuário**; bloqueia “apagar contato”, no P10 |
+| D9 | Com que o servidor converte áudio? | Recomendação: Com `ffmpeg` na imagem do servidor, dependência de sistema nova. O áudio chega em Ogg/Opus, a transcrição de hoje só aceita WAV, e a voz sai em MP3. Sem ele, áudio entra e sai como arquivo, sem transcrição. | **aguarda o usuário**; bloqueia o P9 |
 
 ## Objetivo e experiência
 
@@ -314,7 +316,7 @@ Têm desfazer pelo mecanismo da 85, menos `remove_channel`, porque o segredo se 
 - **Testes:** unidade por regra; a mesma bateria de contrato para toda conexão, que as 94, 95 e 98 reusam; ponta a ponta com motor falso e canal simulado nos três exemplos; quedas forçadas em cada passo da entrada e da saída. Nenhum serviço real.
 - **Dados:** só acréscimo. A versão do `identity.db` vem depois da 82 e da 85.
 - **Depende de:** 82 na `main` até o P9 dela; 85 até a F10. O que dá para começar antes está no plano.
-- **Documentos, na entrega:** charters de Integrações, Identidade e acesso, Servidor e conversas e Provedores e ferramentas; nota de emenda na ADR 0014.
+- **Documentos, na entrega:** charters de Integrações, Identidade e acesso, Servidor e conversas e Provedores e ferramentas; a nota de emenda na ADR 0014 entrou com a aceitação da 0035.
 
 ## Pontos de encontro com a 82 e a 85
 
