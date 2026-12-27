@@ -7,6 +7,7 @@ import { z } from "zod";
 import { RUN_STEP_MARK } from "../../shared/skill-burger/layers.ts";
 import type { WorkflowStep } from "../../shared/skill-burger/format.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
+import { recordBotChange } from "../host/bot-authored.ts";
 import { applyEdit, editSchema, editUndo } from "./edit.ts";
 import { createExecutors, type ExecutorContext } from "./executors.ts";
 import { createRunHistory } from "./history.ts";
@@ -109,6 +110,7 @@ export function createSkillBurgerRuns(deps: {
     signal,
   });
   const scriptTurn = (turn: BurgerTurn, signal: AbortSignal): ScriptTurn => ({ botId: turn.botId, threadId: turn.threadId, exec: runDeps(turn, signal).exec, publish: (event) => turn.publish(event), signal });
+  const edited = (turn: BurgerTurn, name: string) => recordBotChange({ botId: turn.botId, threadId: turn.threadId, tool: "workflow_edit", action: "workflow.update", skill: name });
   const finished = (turn: BurgerTurn, name: string | undefined, envelope: RunEnvelope) => {
     if (envelope.status !== "needs_input") open.delete(envelope.run);
     if (name) history.record({ name, botId: turn.botId, threadId: turn.threadId }, envelope);
@@ -174,7 +176,9 @@ export function createSkillBurgerRuns(deps: {
       if (!mayEdit(turn, kept.name)) return json(res, 403, { error: CANT_EDIT });
       const restored = replaceWorkflowSkill({ name: kept.name, workflow: kept.previous, sha256: kept.sha256, root: deps.root });
       if ("stale" in restored) return json(res, 409, { error: "The Skill Burger changed since; undo isn't safe now." });
-      return "error" in restored ? json(res, 422, restored) : json(res, 200, { skill: restored });
+      if ("error" in restored) return json(res, 422, restored);
+      edited(turn, kept.name);
+      return json(res, 200, { skill: restored });
     }
     const raw = body && typeof body === "object" ? body as Record<string, unknown> : {};
     const name = typeof raw.name === "string" ? raw.name : "";
@@ -189,6 +193,7 @@ export function createSkillBurgerRuns(deps: {
     const saved = replaceWorkflowSkill({ name, workflow: next, sha256: found.sha256, root: deps.root });
     if ("stale" in saved) return json(res, 409, { error: "The Skill Burger changed meanwhile; read it again and retry." });
     if ("error" in saved) return json(res, 422, saved);
+    edited(turn, name);
     return json(res, 200, { skill: saved, undo: editUndo.keep(name, found.workflow, saved.sha256) });
   };
 

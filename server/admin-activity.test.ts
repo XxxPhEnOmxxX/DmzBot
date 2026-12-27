@@ -275,3 +275,16 @@ it("records explicit tool selection and connected-app permission changes", () =>
   expect(reset.flatMap(row => row.changed).sort()).toEqual(["connectorScopes", "connectorTools", "toolScope"]);
   expect(botChangeRows({ id: "b" }, after, after)).toEqual([]);
 });
+
+it("exports a bot as the author, with who it acted for, the tool and how many changes", () => {
+  const row = (at: string, more: Partial<AdminActionRow> = {}): AdminActionRow => ({ at, category: "bot", action: "memory.update", tool: "memory_update", layer: "person", run: "k1", actor: { kind: "bot", botId: "b1", name: "Nova", for: { userId: "p1" } }, ...more });
+  const rows = [row("2026-09-21T09:00:00.000Z"), row("2026-09-21T09:01:00.000Z"),
+    row("2026-09-21T09:02:00.000Z", { run: "k2", action: "skill.update", tool: "skill_manage", layer: undefined, target: { kind: "skill", name: "report" }, actor: { kind: "bot", botId: "b1", name: "Nova", for: { automation: "r1" } } })];
+  const named = (person: string) => (person === "p1" ? "Ana" : undefined);
+  expect(activityCsv(activityEntries([], rows, { what: "all" }, named)).trim().split("\n").slice(1)).toEqual([
+    "2026-09-21T09:02:00.000Z,admin,Nova (bot) for an automation,bot,skill.update,report,,,,Nova,skill_manage,1 change,",
+    "2026-09-21T09:01:00.000Z,admin,Nova (bot) for Ana,bot,memory.update,person memory,,,,Nova,memory_update,2 changes,",
+  ]);
+  expect(activityEntries([], rows, { what: "bot", who: "ana" }, named)).toHaveLength(1);
+  expect(activityEntries([], rows, { what: "bot", who: "nova" }, named)).toHaveLength(2);
+});

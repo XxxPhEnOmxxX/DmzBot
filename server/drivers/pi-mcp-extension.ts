@@ -553,14 +553,10 @@ export function truncateToolText(text: string): string {
   return `${content}\n\n[MCP output truncated: ${reasons.join(" and ")}. Refine the request for less output.]`;
 }
 
-function summarizeParams(params: unknown): string {
-  try {
-    const s = JSON.stringify(params ?? {});
-    return s === "{}" ? "" : s.slice(0, 300);
-  } catch {
-    return "";
-  }
-}
+/** Asks the person, or the server in a turn nobody watches. The title names the tool alone, since its class is read from
+ * it; the message is the whole input, so the driver tells two calls of one tool apart (pi-rpc.ts piConfirmSummary). */
+const askCall = (server: string, tool: string, input: unknown, ui: PiToolContext["ui"]): Promise<boolean> =>
+  ui.confirm(`Allow ${server}:${tool}?`, JSON.stringify(input ?? {}));
 
 /** Pi's own tools that only read; any other native one acts, a package's or a future one included. */
 const PI_READ_TOOLS: ReadonlySet<string> = new Set(["read", "grep", "find", "ls"]);
@@ -761,16 +757,13 @@ export default async function (pi: PiExtensionApi): Promise<void> {
       throw new Error("Tool selection excludes this tool");
     }
     // Host tools ask first through pi's native card (ctx.ui.confirm → extension_ui_request).
-    if (def.scope === "custom" && config.approvalMode !== "full" && target !== undefined) {
-      const allowed = await ctx.ui.confirm(
-        `Allow ${serverName}:${target}?`,
-        summarizeParams(input) || `Run ${serverName}:${target}`,
-      );
-      if (!allowed) return { content: [{ type: "text" as const, text: "Blocked by the user." }], details: {} };
-    }
-    if (def.looks && target !== undefined && !def.looks.includes(target)) {
+    const acts = def.looks !== undefined && target !== undefined && !def.looks.includes(target);
+    if (acts && config.nativeAsks === true) {
       const refused = await askNative(`${serverName}_${target}`, input, ctx.ui);
       if (refused) throw new Error(refused.reason);
+    } else if ((acts || (def.scope === "custom" && target !== undefined)) && config.approvalMode !== "full"
+      && !await askCall(serverName, target, input, ctx.ui)) {
+      return { content: [{ type: "text" as const, text: "Blocked by the user." }], details: {} };
     }
     const res = await client.callTool(toolName, params, signal);
     if (res.isError) {
