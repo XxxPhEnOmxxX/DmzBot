@@ -1,6 +1,6 @@
 # Plano — Chave de isolamento contínua, frente única e operador (2026-12-27-82)
 
-Estado: **proposto**, à espera do sim do usuário. Spec: [2026-12-27-chave-de-isolamento-e-operador](../specs/2026-12-27-chave-de-isolamento-e-operador.md). ADR: [0034](../../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md), proposta.
+**Aprovado pelo usuário em 2026-12-27** (“Todas recomendações”, relatado pelo Chefe), com D1 a D5. Spec: [2026-12-27-chave-de-isolamento-e-operador](../specs/2026-12-27-chave-de-isolamento-e-operador.md). ADR: [0034](../../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md), aceita.
 
 **Objetivo:** a memória isolada passa a ser da chave, com uma frente que conhece o trabalho e operadores que agem através das chaves.
 
@@ -91,14 +91,14 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 
 - **Arquivos:** novos `shared/bot-operators.ts`, `server/identity/bot-operators.ts`, `server/routes/bot-operators.ts` e testes; `server/identity/{db,route-permissions}.ts` (próxima versão livre do esquema), `shared/identity/audit-events.ts`, `server/index.ts`.
 - **Produz:** `OperatorKey = "person:<id>" | "bot:<id>"`; `isOperator(botId: string, who: OperatorKey): boolean`; `setOperators(botId, next: OperatorKey[], by)`; `GET` e `PUT /api/bots/:id/operators`; eventos `agents.operator-granted` e `agents.operator-revoked`.
-- **Teste vermelho:** concede quem tem `bots.manage` e quem responde pelo grupo do bot, só no próprio ramo; nível editar não concede; bot pessoal responde 409; pessoa desativada e ligação desfeita deixam de valer sem nova escrita; bot sem ligação ativa é recusado; a auditoria está na mesma transação; quem usa o bot lê a lista e não a muda; nenhuma ferramenta chega à rota.
+- **Teste vermelho:** concede quem tem `bots.manage` e quem responde pelo grupo do bot, só no próprio ramo, também a si mesmo, com registro (D3); nível editar não concede; bot pessoal responde 409; pessoa desativada e ligação desfeita deixam de valer sem nova escrita; bot sem ligação ativa é recusado; a auditoria está na mesma transação; quem usa o bot lê a lista e não a muda; nenhuma ferramenta chega à rota.
 
 ### P7 — Leitura através de linhas (R2 Q3)
 
-- **Arquivos:** novos `server/work-lines/access.ts`, `server/routes/work-lines.ts` e testes; `server/identity/route-permissions.ts`, `server/index.ts`.
+- **Arquivos:** novos `server/work-lines/access.ts`, `server/routes/work-lines.ts` e testes; `server/bot-visibility.ts`, `server/identity/route-permissions.ts`, `server/index.ts`.
 - **Consome:** `isOperator`, `linesOf`, `SessionState`.
 - **Produz:** `reachLine(who: Asker, line: string, action: LineAction): Reach`, com `Asker = { person?: string; bot?: string; thread?: string }`, `LineAction = "read" | "guide" | "pause" | "resume" | "cancel" | "take" | "return"` e `Reach = { ok: true } | { ok: false }`; as rotas de lista e de uma linha. É a única porta entre linhas.
-- **Teste vermelho:** operador lê estado, notas e mensagens, com `agents.line-read` gravado antes; se a auditoria falha, não lê; administrador sem concessão recebe 404; retirada vale na chamada seguinte; turno sem pessoa nem bot conectado é recusado; busca, avisos e atualização ao vivo do operador não mudam.
+- **Teste vermelho:** operador lê estado, notas e mensagens, com `agents.line-read` gravado antes; se a auditoria falha, não lê; administrador sem concessão recebe 404; quem tem nível conversar ou editar lê linha `item` e recebe 404 em linha `contact` e `group`, por qualquer rota (D4); retirada vale na chamada seguinte; turno sem pessoa nem bot conectado é recusado; busca, avisos e atualização ao vivo do operador não mudam.
 
 ### P8 — Orientar, pausar, cancelar, assumir (R2 Q5, L9)
 
@@ -138,12 +138,12 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 ### P14 — Tela de operadores e autor bot
 
 - **Arquivos:** novo `src/components/bot-access/OperatorsSection.tsx` e teste, `src/components/bot-access/ShareBotDialog.tsx`, `src/components/ActivitySection.tsx`, `src/locales/*`.
-- **Teste vermelho:** quem pode conceder adiciona e retira pessoa e bot conectado; quem só usa o bot vê a lista sem controles; com `features.singleLine` desligada, a seção não aparece; o bot pessoal não mostra a seção; erro do servidor aparece e a lista volta ao que era; teclado e nome acessível.
+- **Teste vermelho:** quem pode conceder adiciona e retira pessoa e bot conectado; quem só usa o bot vê a lista sem controles (D2); com `features.singleLine` desligada, a seção não aparece; o bot pessoal não mostra a seção; erro do servidor aparece e a lista volta ao que era; teclado e nome acessível.
 - **Conferência:** 1440 e 390 px, claro e escuro.
 
 ### P15 — Provas de ponta a ponta e documentos
 
-- **Arquivos:** novos `server/work-lines.e2e.test.ts` e `server/identity/bot-operators.e2e.test.ts`; charters dos quatro contextos tocados; notas de emenda nas ADRs 0011 e 0020; estado da ADR 0034; `docs/pausing-bots.md`; registro, ledger e relatório da mudança.
+- **Arquivos:** novos `server/work-lines.e2e.test.ts` e `server/identity/bot-operators.e2e.test.ts`; charters dos quatro contextos tocados; `docs/pausing-bots.md`; registro, ledger e relatório da mudança.
 - **Prova:** dois processos sem relação (um pedido e um lote) com o mesmo bot. Cada um encerra, volta e se lembra; nenhum lê o outro; um operador lê, orienta, pausa, assume e devolve; um administrador sem concessão não lê; reinício no meio; a Atividade mostra o bot como autor.
 
 ## Efeitos e segurança

@@ -2,13 +2,13 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | proposed |
+| Estado | accepted |
 | Data | 2026-12-27 |
 | Escopo | plataforma |
 | Mudanças | 2026-12-27-82 |
-| Emenda | [ADR 0011](0011-dados-por-pessoa-no-modo-servidor.md) (itens 2.2, 2.3, 3.2 e 3.3) e [ADR 0020](0020-canal-de-entrada.md) (item 7), se aceita |
+| Emenda | [ADR 0011](0011-dados-por-pessoa-no-modo-servidor.md) (itens 2.2, 2.3, 3.2 e 3.3) e [ADR 0020](0020-canal-de-entrada.md) (item 7) |
 
-Proposta: espera o sim do usuário, junto com a [spec](../../contexts/servidor-e-conversas/specs/2026-12-27-chave-de-isolamento-e-operador.md).
+Aceita em 2026-12-27: o usuário aprovou a [spec](../../contexts/servidor-e-conversas/specs/2026-12-27-chave-de-isolamento-e-operador.md), o plano e as decisões D1 a D5 pelas recomendações (“Todas recomendações”), relatado pelo Chefe.
 
 ## Contexto e problema
 
@@ -40,7 +40,8 @@ No [grilling](../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/gri
 - **Privacidade:** a conversa de uma pessoa com um bot da organização deixa de ser legível só por ela. A lista de operadores fica visível a quem usa o bot.
 - **Segurança:** erro no cálculo da linha mistura chaves; por isso há uma função só, que nega na dúvida. A frente do operador lê texto de terceiros e recebe a marca de conteúdo de fora (ADR 0022).
 - **Bot conectado:** quem lê a conversa do bot operador vê o que ele trouxe. Quem concede escolhe isso.
-- **Assuntos:** quem tem o nível conversar ou editar segue lendo itens de processo.
+- **Assuntos:** quem tem o nível conversar ou editar segue lendo itens de processo; contato e grupo externos, só o operador (D4 da spec).
+- **Charters:** descrevem o estado atual e não mudam agora. Quem os atualiza é o passo que muda o que eles descrevem.
 
 ## Migração e verificação
 
