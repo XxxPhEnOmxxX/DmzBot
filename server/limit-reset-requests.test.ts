@@ -233,6 +233,17 @@ describe("the limit-reset routes", () => {
     expect(h.routines.listRoutines()).toHaveLength(2);
   });
 
+  it("a continuation of a turn with a messenger's words waits for its author", async () => {
+    const h = harness(), submit = vi.spyOn(h.service, "submit");
+    const deps = {
+      clock: h.clock, now: () => NOW, routines: h.routines, requests: h.service, engineName: () => "Claude", threadTitle: () => "Quarterly report", threadEngine: () => "claude", turnPerson: () => null,
+      fromMessenger: (threadId: string, workId?: string) => threadId === "thread-1" && workId === "far",
+      access: createLimitResumeAccess({ visibleFor: () => ({ bot: () => true, thread: () => true }), bot: () => undefined, turnPerson: () => null, privateTo: () => null }),
+    };
+    await continueAfterReset(deps, "scout", "thread-1", undefined, undefined, "far");
+    expect(submit.mock.calls[0]![0].by).toEqual({ person: "", continuation: true, unconfirmed: true });
+  });
+
   it("lists each engine's limit and moves one automation past the reset", async () => {
     const { call, routines } = routes();
     expect((await call("GET", "/api/limit-resets"))!.body.engines).toEqual([expect.objectContaining({ engine: "claude", blocked: true, resetsAt: NOW + 2 * HOUR })]);

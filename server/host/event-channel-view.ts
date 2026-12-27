@@ -108,7 +108,7 @@ export function createChannelViews({ channels, refused, visible, people, level, 
     const asked = reads ? channels.requests(id).filter(({ by }) => seenBy(who).thread(by.thread)) : [];
     return {
       id, name: flow.name, revision: channel.revision, state, pausedReason: state === "paused" ? channel.pausedReason as ChannelPause | null : null, wasOn: channel.wasOn,
-      collecting: state === "draft" && channels.secret(id, "secret") !== null, canChange: mayChange(who, channel), canRead: reads, log,
+      collecting: state === "draft" && channels.secret(id, "secret") !== null, canChange: mayChange(who, channel), canRead: reads, log, ...(channel.unconfirmed ? { unconfirmed: true as const } : {}),
       source: { mode: String(source?.mode ?? ""), ...(typeof minutes === "number" ? { everyMinutes: minutes } : {}), ...(secret ? { callSecret: { ...secret, kept: channels.callSecret(id, secret.name, secret.origin) !== null } } : {}) },
       ...(channel.unit === undefined ? {} : { unit: called(channel.unit) }),
       slots: Object.entries(slots).map(([slot, one]) => { const name = "unit" in one ? units().get(one.unit) : undefined; return { slot, ...("bots" in one ? { bots: [...one.bots] } : one), ...(name === undefined ? {} : { name }) }; }),

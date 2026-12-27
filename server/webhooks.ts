@@ -1,4 +1,4 @@
-import { differs, savedAuthor, savedPause, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
+import { differs, savedAuthor, savedPause, savedUnconfirmed, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
 import type { AutomationPause } from "../shared/routines.ts";
 import { BOT_HELD_CODE } from "../shared/bot-limit.ts";
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
@@ -170,6 +170,7 @@ const storedWebhookSchema = z.object({
   sameConversation: z.boolean().optional().catch(undefined),
   createdBy: z.string().transform(savedAuthor).optional().catch(undefined),
   pausedReason: z.string().transform(savedPause).optional().catch(undefined),
+  unconfirmed: z.unknown().transform(savedUnconfirmed).optional(),
   secretHash: z.string().regex(/^[a-f0-9]{64}$/),
   /** The current secret, sealed under WEBHOOK_KEY_FILE beside this file, so the person and the owning bot get the same
    * address back. Never in a public trigger or a workspace backup; absent for a webhook made before it was kept. */
