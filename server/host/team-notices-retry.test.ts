@@ -182,6 +182,34 @@ describe("DmzBot's one automatic retry of a teammate's failed thread", () => {
     expect(told!.text).toContain("retry_thread");
   });
 
+  const pushed = (command = "git push origin main", ok = true) => ({ role: "bot", kind: "activity", tool: { name: "Bash", ok, input: command } });
+
+  it("never runs again a run that already acted outward: the Chief hears at once, told why", () => {
+    const f = fixture();
+    f.store.appendMessage("ada-job", { role: "user", kind: "text", text: "Ship the September fix." });
+    f.store.appendMessage("ada-job", pushed());
+    // A line steered into the running turn does not hide what the turn did before it.
+    f.store.appendMessage("ada-job", { role: "user", kind: "text", text: "Also tag it.", steered: true });
+    f.notices.reportIncident({ kind: "failed", bot: f.ada as never, threadId: "ada-job", detail: CRASH });
+    expect(f.turnsOf("ada")).toEqual([]);
+    expect(f.turnsOf("chief")).toHaveLength(1);
+    expect(f.turnsOf("chief")[0]!.text).toContain("DmzBot did not retry it: its run had already acted outward (git push).");
+  });
+
+  it("runs again a run whose outward call failed, or that acted only for an earlier request", () => {
+    const failed = fixture();
+    failed.store.appendMessage("ada-job", { role: "user", kind: "text", text: "Ship the September fix." });
+    failed.store.appendMessage("ada-job", pushed("git push origin main", false));
+    failed.notices.reportIncident({ kind: "failed", bot: failed.ada as never, threadId: "ada-job", detail: CRASH });
+    expect(failed.turnsOf("ada")).toHaveLength(1);
+    const earlier = fixture();
+    earlier.store.appendMessage("ada-job", { role: "user", kind: "text", text: "Ship the August fix." });
+    earlier.store.appendMessage("ada-job", pushed());
+    earlier.store.appendMessage("ada-job", { role: "user", kind: "text", text: "Reconcile the September invoices." });
+    earlier.notices.reportIncident({ kind: "failed", bot: earlier.ada as never, threadId: "ada-job", detail: CRASH });
+    expect(earlier.turnsOf("ada")).toHaveLength(1);
+  });
+
   it("never retries a stall the turn watchdog stopped: the Chief hears at once", () => {
     const f = fixture();
     f.notices.reportIncident({ kind: "stalled", bot: f.ada as never, threadId: "ada-job", detail: "no activity for 20 minutes — the turn was stopped" });
@@ -332,6 +360,17 @@ describe("a run stopped to free memory", () => {
     expect(f.continued).toEqual([{ botId: "ada", threadId: "ada-job", text: SERVER_MEMORY_RETRY_TEXT }]);
     expect(f.startTurn).not.toHaveBeenCalled();
     expect(f.turnsOf("chief")).toEqual([]);
+  });
+
+  it("never starts again by itself a teammate's run that already acted outward, and tells the person", () => {
+    const f = roomFixture({ selfHosted: () => true });
+    f.store.appendMessage("ada-job", { role: "user", kind: "text", text: "Ship the September fix." });
+    f.store.appendMessage("ada-job", { role: "bot", kind: "activity", tool: { name: "Bash", ok: true, input: "git push origin main" } });
+    f.notices.reportIncident({ kind: "failed", bot: f.ada as never, threadId: "ada-job", detail: STOPPED });
+    f.settle();
+    expect(f.continued).toEqual([]);
+    expect(f.turnsOf("ada")).toEqual([]);
+    expect(f.told).toHaveLength(1);
   });
 
   it("leaves a teammate's run to the Chief's own retry, and any other failure to the person", () => {
