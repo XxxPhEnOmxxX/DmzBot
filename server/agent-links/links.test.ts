@@ -131,6 +131,20 @@ describe("authority that went away", () => {
     expect(service().accept("sam", "l1")).toMatchObject({ ok: true, link: { state: "active", grantedBy: "sam", grantedAt: 300, mode: "requester", released: {} } });
   });
 
+  it("keeps nothing the former one released when another who may grant widens it instead of accepting", () => {
+    toBot();
+    const files = [{ name: "prices.pdf", path: "/tmp/prices.pdf" }];
+    service().accept("gina", "l1", { can: ["ask"], mode: "granted", released: { files } });
+    at.inactive.add("gina");
+    at.managers.delete("gina");
+    now = 300;
+    // Narrowing takes no new yes: the grant stays the former one's, and paused.
+    expect(service().change("sam", "l1", { expiresAt: 900 })).toMatchObject({ ok: true, link: { grantedBy: "gina", released: { files } } });
+    expect(service().change("sam", "l1", { can: ["ask", "work"] }))
+      .toMatchObject({ ok: true, link: { state: "active", can: ["ask", "work"], grantedBy: "sam", grantedAt: 300, mode: "requester", expiresAt: 900 } });
+    expect(agentLinkStore(db).get("l1")!.released).toStrictEqual({});
+  });
+
   it("is taken over even when who asked for it has left, and asks the admin again", () => {
     service().setPolicy("adm", "admin");
     at.leads.set("finance", "gina");

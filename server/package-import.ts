@@ -1,4 +1,5 @@
 // Packages are untrusted: import only adds new records, sets every privilege-bearing field itself, and rolls back on any failure.
+import { shownError } from "./user-errors.ts";
 import { createHash, randomUUID } from "node:crypto";
 import type { Editor } from "./host/automation-authority.ts";
 
@@ -295,7 +296,7 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
       let avatarHash: string | null = null;
       if (agent?.appearance.avatar) {
         const bytes = decodeBase64(agent.appearance.avatar.data);
-        if (!bytes) throw new Error(`The picture for ${member.name} could not be read`);
+        if (!bytes) throw shownError(`The picture for ${member.name} could not be read`);
         avatar = { avatarUrl: deps.images.save(bytes, agent.appearance.avatar.mime), avatarCrop: agent.appearance.avatar.crop };
         avatarHash = sha256Hex(bytes);
       }
@@ -327,13 +328,13 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
       });
       for (const skillName of agent?.skills ?? []) {
         const skill = skillByName.get(skillName);
-        if (!skill) throw new Error(`Package skill "${skillName}" is unavailable`);
+        if (!skill) throw shownError(`Package skill "${skillName}" is unavailable`);
         // The organization channel names its own source, so ownership can never be forged.
         const added = org
           ? deps.skills.installOrg!(created.id, `org:${org.ref}@${pkg!.release}`, skill.instructions,
               { installId: org.installId, key: skill.name, release: pkg!.release, ...pair(skill.instructions, skill.instructions) })
           : deps.skills.install(created.id, skill.source ?? `package:${pkg!.id}`, [{ path: "SKILL.md", content: skill.instructions }, ...(skill.files ?? [])]);
-        if ("error" in added) throw new Error(`Package skill "${skillName}" could not be imported: ${added.error}`);
+        if ("error" in added) throw shownError(`Package skill "${skillName}" could not be imported: ${added.error}`);
       }
       for (const [path, text] of Object.entries(agent?.seed?.memory ?? {})) {
         if (path === "MEMORY.md") deps.memory.writeIndex(created.id, text);

@@ -1,6 +1,7 @@
 // The Vault: saved logins and saved secrets. Sealed under a key of its own (a 0600 file beside it), never the browser
 // engine's, which every browser process gets in its environment. None of its files is ever backed up, exported or moved: a
 // saved value stays on this server.
+import { shownError } from "./user-errors.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -274,7 +275,7 @@ export class VaultStore {
     // Security: read() answers EMPTY for a file it could not open, so saving over it would replace every login,
     // secret and 2FA key with whatever this one save holds. Refusing keeps the file for a person to repair.
     if (this.unreadable) {
-      throw new Error(`The saved logins file (${this.unreadable}) exists but could not be opened, so nothing was written over it. Restore it, or move it aside, then try again.`);
+      throw shownError(`The saved logins file (${this.unreadable}) exists but could not be opened, so nothing was written over it. Restore it, or move it aside, then try again.`);
     }
     const members = (data.secrets ?? []).filter((secret) => secret.person);
     const team = data.secrets?.filter((secret) => !secret.person);
