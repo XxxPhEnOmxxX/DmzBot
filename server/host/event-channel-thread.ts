@@ -83,6 +83,14 @@ export function createEventChannelThreads({ channels, store, lines, now = Date.n
       conversations.end(threadId);
       settle();
     },
+    /** Nothing is owed in this session of work any more (demands-host.ts): it ends, and the next notice of its subject opens
+     * another. A question still open keeps it. */
+    workDone(threadId: string, outcome: "done" | "cancelled"): void {
+      if (channels.questions.of(threadId).length) return;
+      lines.registry()?.endSession(threadId, outcome);
+      conversations.end(threadId);
+      settle();
+    },
     /** What its first notice tells of the sessions before it. */
     intro(threadId: string): string { const registry = lines.registry(); return registry ? lineIntro(registry, threadId) : ""; },
     settle,
