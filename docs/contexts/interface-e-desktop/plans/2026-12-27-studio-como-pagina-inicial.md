@@ -155,7 +155,7 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[store]
 ## Efeitos e segurança
 
 - **Migração, dependências, serviços, provedores reais e subagentes:** nenhum.
-- **Exclusão de arquivos:** só os da S15, com a S13 verde (P2).
+- **Exclusão de arquivos:** só os da S15, com a S13 verde (P2). Confirmada pelo usuário em 2026-12-27. Pergunta do Chefe: “posso apagar os arquivos do mapa antigo na penúltima fatia da 86, depois que o teste de paridade provar que o Studio cobre tudo o que o mapa faz hoje?” Resposta: “Sim, pode.”
 - **O que muda para quem usa:** a página inicial, a barra lateral, o "+" do chat e a linha única, tudo na entrega. A ordem de bots guardada no navegador deixa de valer no mapa.
 - **Git:** branch da mudança; push e pull request conforme o `AGENTS.md`. S1 a S7 podem entrar na `main` aos poucos. S8 a S14 mudam o que o usuário vê e entram juntas: separadas, a `main` perderia função do mapa entre uma e outra.
 
