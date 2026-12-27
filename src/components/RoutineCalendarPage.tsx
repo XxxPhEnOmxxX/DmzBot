@@ -831,7 +831,7 @@ export function EventEditor({
                     <div className="mt-1 text-[11px] leading-relaxed text-ink-secondary">{t("routines.editor.roomGoalKept")}</div>
                   </div>
                 ) : <div className="grid grid-cols-2 gap-2">
-                  <button type="button" onClick={() => setRunOn("computer")} className={cn("rounded-xl border p-3 text-left", runOn === "computer" ? "border-accent/60 bg-accent/10" : "border-hairline/50 bg-inset hover:bg-raised")}><div className="text-[13px] font-medium text-ink">{t("routines.editor.currentSetup")}</div><div className="mt-1 text-[11px] text-ink-secondary">Keeps its model and configured computer, including a self-hosted VPS.</div></button>
+                  <button type="button" onClick={() => setRunOn("computer")} className={cn("rounded-xl border p-3 text-left", runOn === "computer" ? "border-accent/60 bg-accent/10" : "border-hairline/50 bg-inset hover:bg-raised")}><div className="text-[13px] font-medium text-ink">{t("routines.editor.currentSetup")}</div><div className="mt-1 text-[11px] text-ink-secondary">{t("routines.editor.currentSetupHint")}</div></button>
                   <button type="button" disabled={!cloudReady || attachments.length > 0} onClick={() => setRunOn("cloud")} className={cn("rounded-xl border p-3 text-left disabled:cursor-not-allowed disabled:opacity-45", runOn === "cloud" ? "border-accent/60 bg-accent/10" : "border-hairline/50 bg-inset hover:bg-raised")}><div className="text-[13px] font-medium text-ink">{t("routines.runsOn.boat")}</div><div className="mt-1 text-[11px] text-ink-secondary">{t("routines.runsOn.boatHint")}</div></button>
                 </div>}{!isRoomGoal && !creatingBot && runOn === "computer" && <RoutineComputerChoice value={computer} bot={selectedBots[0] ?? {}} config={state.config} onChange={setComputer} />}
               </div>
@@ -1192,7 +1192,7 @@ export function EventDetails({
   const resultsThreadId = run ? (run.report?.state === "posted" ? run.report.threadId : run.resultsThreadId ?? run.sourceThreadId) : routine?.resultsThreadId ?? previousResultsThread(primary, !state.config?.team ? routine?.lastReportedThreadId : undefined);
   const openResultsId = resultsThreadId ?? (!run && routine?.target === "bot" ? primary?.mainThreadId : undefined);
   const canOpenResults = openResultsId && [...state.bots, ...state.groups].some((owner) => owner.threadId === openResultsId || owner.tasks?.some((task) => task.threadId === openResultsId));
-  const title = (call && (call.name || t("routines.kind.call"))) ?? run?.routineName ?? routine?.name ?? "Routine";
+  const title = (call && (call.name || t("routines.kind.call"))) ?? run?.routineName ?? routine?.name ?? t("routines.kind.routine");
   const description = call?.description ?? run?.prompt ?? routine?.prompt ?? "";
   const attachments = call?.attachments ?? run?.attachments ?? routine?.attachments ?? [];
   const roomId = call?.botIds.length === 1 ? primary?.id : undefined;

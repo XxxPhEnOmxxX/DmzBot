@@ -3,7 +3,7 @@
 
 import { newId } from "./contracts.ts";
 import { chatFollowups, saveChatFollowup, settleChatFollowups } from "./message-db.ts";
-import { drainCoalesceHead, DRAIN_COALESCE_MAX_ITEMS } from "./admission.ts";
+import { assertQueueRoom, drainCoalesceHead, DRAIN_COALESCE_MAX_ITEMS } from "./admission.ts";
 import type { ResolvedSender } from "../shared/wire.ts";
 import type { UsageTrigger } from "./usage-ledger.ts";
 import { roomPickBots, type RoomPick } from "./room-pointed.ts";
@@ -74,6 +74,7 @@ export function queueChannelMessage(
 ): QueuedChannelMessage {
   const entry = queues.get(threadId) ?? { groupId, items: [] };
   if (entry.groupId !== groupId) throw new Error("queued task belongs to another channel");
+  assertQueueRoom(entry.items.length);
   const item: ChannelQueueItem = {
     id: newId(),
     text,

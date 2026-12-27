@@ -565,8 +565,4 @@ const decodeHostSetup = (reason: string): PreviewStreamHostSetup => {
 
 /** What a viewer tells the person; beside it, the `command` ready to copy or a link to the sandbox steps. */
 export const previewStreamHostSetupMessage = (setup: PreviewStreamHostSetup) =>
-  setup.need === "sandbox"
-    ? "This server's host blocks the sandbox its browser runs in. An administrator can allow it for one copy of Chrome with these steps, then try again:"
-    : setup.need === "container"
-    ? "Chrome's sandbox can't start in this server's container. Its operator can set this to run the browser without it and rely on the container's isolation, then restart DmzBot:"
-    : "This server's host is missing libraries its browser needs. Run this once on the host, as the user that runs DmzBot (it also puts a copy of the browser in root's home folder), then try again:";
+  t(`browser.hostSetup.${setup.need}`);

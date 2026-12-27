@@ -563,3 +563,17 @@ describe("deactivating the author while a turn of theirs is running", () => {
     expect(interrupted.sort()).toEqual(["t-1", "t-2"]);
   });
 });
+
+describe("what else loses its authority", () => {
+  it("is asked at each check and told with the rest, and one that fails stops nothing", () => {
+    const reports: unknown[] = [];
+    const authority = createAutomationAuthority({ people: { permissionsOf: () => null }, report: (event) => reports.push(event) });
+    let news = [{ kind: "agent-link" as const, id: "l1", name: "Ana → Billing", botId: "", author: DIEGO, reason: "author-inactive" as const }];
+    authority.alsoWatch(() => { throw new Error("unreadable"); });
+    authority.alsoWatch(() => news);
+    authority.reconcile();
+    news = [];
+    authority.reconcile();
+    expect(reports).toEqual([{ type: "paused", items: [expect.objectContaining({ kind: "agent-link", id: "l1" })] }]);
+  });
+});

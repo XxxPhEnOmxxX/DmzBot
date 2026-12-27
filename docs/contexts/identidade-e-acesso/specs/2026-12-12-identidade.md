@@ -181,7 +181,8 @@ A 08 acrescenta as ações de perfis e de rede dos agentes.
   - O token vai no fragmento, que não chega ao servidor nos logs nem no `Referer`.
   - A tela o envia por `POST`.
 - **Aceitar:** a pessoa escolhe nome e senha, o e-mail fica verificado e a sessão nasce. Se o papel exigir verificação, o código é pedido na primeira entrada (a conta só existe a partir do aceite).
-- O admin reenvia, cancela ou copia o link de um convite pendente.
+- O convite vai por e-mail para a pessoa. O admin só recebe o link para copiar quando o envio falha, inclusive num servidor sem e-mail configurado, porque com ele se cria a conta no lugar da pessoa (mudança [2026-12-27-53](../../../changes/registro/2026-12-27-53.md)).
+- O admin reenvia ou cancela um convite pendente.
 
 ### Recuperação e desbloqueio
 

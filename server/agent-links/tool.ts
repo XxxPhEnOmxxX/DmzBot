@@ -12,7 +12,7 @@ import type { PointedFile } from "./files.ts";
 import { MAX_RECIPIENTS, recipientsOf, type RecipientRefusal } from "./recipients.ts";
 import { peerName } from "../peer-roster.ts";
 import { agentLinks, type LinkRefusal, type LinkResult } from "./links.ts";
-import { groupPair, controls, grants, linkStatus, onlyNarrows, ownerOf, type LinkFacts } from "./policy.ts";
+import { groupPair, controls, grants, linkStatus, lostGrant, onlyNarrows, ownerOf, type LinkFacts } from "./policy.ts";
 import { LINK_ROUNDS } from "./turn.ts";
 
 /** A line in the conversation of who acted, by what they did. */
@@ -166,7 +166,8 @@ export function createLinkTool(deps: LinkToolDeps) {
   const standing = (link: AgentLink, me: string): string => {
     const at = linkStatus(link, deps.facts, deps.store.policy(), clock());
     if (at.status === "pending") return at.reason === "awaiting-admin" ? "waiting for the admin" : grants(deps.facts, me, link.to) ? "waiting for your yes" : "waiting for their yes";
-    return at.status === "paused" ? `paused (${at.reason})` : at.status;
+    if (at.status !== "paused") return at.status;
+    return at.reason === "grantor" && grants(deps.facts, me, link.to) ? "paused (grantor; accept takes it over)" : `paused (${at.reason})`;
   };
   const line = (link: AgentLink, me: string): string => {
     const mine = (end: LinkEnd) => (ownerOf(deps.facts, end) === me ? "you" : listedName(end));
@@ -239,13 +240,16 @@ export function createLinkTool(deps: LinkToolDeps) {
     if (releasing && !((shared || (link.to.kind === "person" && link.to.id === me)) && grants(deps.facts, me, link.to))) return { ok: false, text: OWN_ONLY };
     if (releasing && shared && !args.use!.every((one) => one.startsWith(FILE))) return { ok: false, text: FILES_ONLY };
     if (releasing && shared && turn.botId !== link.to.id) return { ok: false, text: ASK_THAT_BOT };
+    // Taking over a link starts from nothing released: the former grantor's does not pass on.
+    const takeover = args.action === "accept" && lostGrant(link, deps.facts) && grants(deps.facts, me, link.to);
+    const released = takeover ? {} : link.released;
     let release: { mode?: "granted"; released?: Released } = {};
     if (args.use !== undefined) {
       // Only what the agent that answers the link holds: the person's own, or the shared bot itself.
       const answers = shared ? turn.botId === link.to.id : deps.facts.personalOwner(turn.botId) === me;
-      const next = releasedBy(link.released, args.use, (path) => (answers ? deps.pointFile?.(turn, path) ?? null : null));
+      const next = releasedBy(released, args.use, (path) => (answers ? deps.pointFile?.(turn, path) ?? null : null));
       if ("refused" in next) return { ok: false, text: next.refused };
-      if (releasing || link.mode === "granted") release = { mode: "granted", released: next.released };
+      if (releasing || (!takeover && link.mode === "granted")) release = { mode: "granted", released: next.released };
     }
     const over = {
       ...release,
@@ -256,7 +260,7 @@ export function createLinkTool(deps: LinkToolDeps) {
     let said: LinkSaid, news: LinkNews, result: LinkResult;
     if (args.action === "accept") {
       if (!clean(turn.threadId)) return { ok: false, text: OUTSIDE };
-      const approving = link.grantedBy !== null || !grants(deps.facts, me, link.to);
+      const approving = !takeover && (link.grantedBy !== null || !grants(deps.facts, me, link.to));
       said = approving ? "approve" : "accept";
       news = "accepted";
       result = approving ? ops.approve(me, link.id) : ops.accept(me, link.id, over);

@@ -30,7 +30,7 @@ const routing = createAskRouting({ audienceOf, bot: (id) => BOTS.find((bot) => b
 const listing = (person: string) => {
   const manages = person === MIA;
   const visible = new VisibleSet(BOTS, GROUPS, { kind: "member", person, ...(manages ? { manages: true as const } : {}) }, undefined, { of: audienceOf, person });
-  return listingOf({ seen: (threadId) => !visible.hides(threadId), spend: false, reader: person,
+  return listingOf({ seen: (threadId) => !visible.hides(threadId), spend: false, disk: false, reader: person,
     reaches: (entry) => routing.notificationReaches({ person, admin: manages }, entry) });
 };
 

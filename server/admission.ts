@@ -21,6 +21,14 @@ export const DRAIN_COALESCE_WINDOW_MS = 120_000;
 /** Room turns read only the room-context window's last N messages, so a bigger group would append lines the responder never sees. */
 export const DRAIN_COALESCE_MAX_ITEMS = 30;
 
+/** What may wait on one conversation: past it a new send is refused, never dropped. */
+export const QUEUE_MAX_ITEMS = 100;
+
+export function assertQueueRoom(waiting: number): void {
+  if (waiting < QUEUE_MAX_ITEMS) return;
+  throw Object.assign(new Error(`This conversation already has ${waiting} messages waiting (its limit is ${QUEUE_MAX_ITEMS}). Wait for some to run, or remove some, then send again.`), { status: 429, forCaller: true });
+}
+
 /** The first item always drains, so an empty identity never strands a queue. */
 export function drainCoalesceHead<T>(
   items: readonly T[],

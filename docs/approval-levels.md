@@ -210,7 +210,10 @@ permission; Antigravity does not ask, and what an engine runs inside its own
 sandbox without asking (see [Provider mappings](#provider-mappings)) never
 reaches DMZ. Pi never asks on its own: when the mandate does not free commands
 and files, DMZ's Pi extension asks before every native tool that acts, and only
-`read`, `grep`, `find` and `ls` run without the question.
+`read`, `grep`, `find` and `ls` run without the question. A computer mounted
+straight into Pi (a VPS computer with the bot sandbox switched off) is asked
+about the same way, all but `screenshot` and `get_screen_size`. Pi's question
+about a custom MCP server is judged by the tool's class, not as a command.
 
 ### Approvals relayed by another bot, a webhook or an outside page
 

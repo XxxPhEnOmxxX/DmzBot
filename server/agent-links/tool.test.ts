@@ -85,6 +85,19 @@ describe("the agent's link tool", () => {
     expect(at.told).toEqual([["ana", "accepted", expect.objectContaining({ name: "Bruno Lima" })]]);
   });
 
+  it("lets another who manages the bot take over a link its grantor can no longer hold", () => {
+    const at = server();
+    at.as("ana")({ action: "invite", with: "billing" });
+    at.at.managers.add("bruno");
+    expect(at.as("adm")({ action: "accept", link: "l1" })).toMatchObject({ ok: true });
+    at.at.inactive.add("adm");
+    at.at.managers.delete("adm");
+    expect(at.as("bruno")({ action: "list" }).text).toContain("paused (grantor; accept takes it over)");
+    expect(at.as("bruno", { outside: true })({ action: "accept", link: "l1" })).toMatchObject({ ok: false });
+    expect(at.as("bruno")({ action: "accept", link: "l1" })).toMatchObject({ ok: true });
+    expect(at.store.get("l1")).toMatchObject({ state: "active", grantedBy: "bruno" });
+  });
+
   it("answers the same way for a person who does not exist and for one it may not link", () => {
     const at = server();
     at.at.inactive.add("bruno");

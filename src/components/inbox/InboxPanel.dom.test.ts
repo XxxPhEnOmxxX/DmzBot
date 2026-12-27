@@ -21,8 +21,9 @@ vi.mock("../../state/api", () => ({
 
 import { initialState, StoreContext, type AppState, type Bot } from "@/state/store";
 import { BOT_BUTTON, botButtonTone } from "@/lib/bot-button";
-import { closeInbox, currentInbox, currentInboxPanel, inboxVersion, openInbox, setInboxView, useInboxLoader } from "@/state/inbox";
+import { closeInbox, currentInbox, currentInboxPanel, inboxVersion, openInbox, setInboxView, useInboxLoader, useInboxPanel } from "@/state/inbox";
 import { approvalRow, INBOX_NOW, inboxView, messageRow, questionRow, reportRow, settledRow } from "@/testing/inbox-fixture";
+import { pressKey, tabbable } from "@/testing/focus-keys";
 import { menuOptions, openSelect, pickOption, selectTrigger } from "@/testing/select";
 import type { InboxRow, InboxView } from "../../../shared/inbox";
 import { InboxCardSlot } from "./InboxCard";
@@ -344,5 +345,65 @@ describe("the inbox panel when the list cannot be read", () => {
     await mount(createElement(InboxPanel));
     expect(document.querySelector("[data-inbox-empty]")).toBeNull();
     expect(document.querySelector("[data-inbox-loading]")).not.toBeNull();
+  });
+});
+
+describe("the inbox panel's keyboard focus", () => {
+  const phoneWidth = () => vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), addEventListener() {}, removeEventListener() {} }));
+  const Host = () => createElement("div", null,
+    createElement("button", { type: "button", "data-opener": "", onClick: () => openInbox() }, "Open"),
+    useInboxPanel().open ? createElement(InboxPanel) : null,
+  );
+  const opener = () => document.querySelector<HTMLElement>("[data-opener]")!;
+  const panel = () => document.querySelector<HTMLElement>("[data-inbox-panel]");
+  const openFromButton = async () => {
+    await mount(createElement(Host));
+    opener().focus();
+    await click("[data-opener]");
+  };
+
+  it("keeps Tab and Shift+Tab inside the sheet, and Escape gives focus back to what opened it", async () => {
+    phoneWidth();
+    await openFromButton();
+    expect(document.activeElement).toBe(panel());
+    const controls = tabbable(panel()!);
+    controls.at(-1)!.focus();
+    expect(pressKey("Tab").defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(controls[0]);
+    expect(pressKey("Tab", { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(controls.at(-1));
+    await act(async () => { pressKey("Escape"); });
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(opener());
+  });
+
+  it("leaves the line being read on Escape, keeping focus in the sheet", async () => {
+    phoneWidth();
+    await openFromButton();
+    await click(`[data-inbox-row="${approvalRow.id}"] button`);
+    expect(currentInboxPanel().reading).toBe(approvalRow.id);
+    expect(panel()!.contains(document.activeElement)).toBe(true);
+    await act(async () => { pressKey("Escape"); });
+    expect(currentInboxPanel().reading).toBeNull();
+    expect(panel()!.contains(document.activeElement)).toBe(true);
+  });
+
+  it("does not trap Tab beside the chat, and closing it from inside gives focus back", async () => {
+    await openFromButton();
+    expect(panel()!.dataset.inboxPanel).toBe("side");
+    const controls = tabbable(panel()!);
+    controls.at(-1)!.focus();
+    expect(pressKey("Tab").defaultPrevented).toBe(false);
+    await act(async () => { pressKey("Escape"); });
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(opener());
+  });
+
+  it("leaves focus where the person put it when the side panel closes from outside", async () => {
+    await openFromButton();
+    const elsewhere = document.body.appendChild(document.createElement("textarea"));
+    elsewhere.focus();
+    await act(async () => closeInbox());
+    expect(document.activeElement).toBe(elsewhere);
   });
 });

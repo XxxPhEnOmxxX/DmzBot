@@ -91,10 +91,10 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
   const customMoved = (auth: RequestAuth, botId: string, before: ApprovalMode, after: ApprovalMode) => {
     if (before !== after && (before === "custom" || after === "custom")) deps.approvalChanged?.(auth, botId, before, after);
   };
-  const deleteRefusal = (botId: string, threadId: string): { status: 403 | 404 | 409; error: string } | null => {
+  const deleteRefusal = (botId: string, threadId: string): ({ status: 403 | 404 | 409 } & ServerErrorBody) | null => {
     if (!store.taskByThread(botId, threadId)) return { status: 404, error: "no such task" };
     if (threadBusy(botId, threadId) || deps.routines()!.isActiveThread(threadId)) {
-      return { status: 409, error: "this task is running — stop it first" };
+      return { status: 409, ...userError("serverError.chat.busyDelete") };
     }
     return null;
   };
@@ -146,7 +146,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       }
       if ((method === "POST" || body.name !== undefined) &&
         (typeof body.name !== "string" || !body.name.trim() || body.name.trim().length > 80)) {
-        return json(res, 400, { error: "folder name must be between 1 and 80 characters" });
+        return json(res, 400, userError("serverError.folder.name"));
       }
       if (body.emoji !== undefined && body.emoji !== null && !isProjectEmoji(body.emoji)) {
         return json(res, 400, { error: "folder emoji must be one emoji, or null to reset it" });
@@ -201,7 +201,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       if (!bot) return json(res, 404, { error: "no such bot" });
       // Choosing where its file tools run takes the same authority as editing the bot's folder.
       if (body.cwd !== undefined && !may(auth, "bots.trust")) {
-        return json(res, 403, { error: "Choosing a working folder requires the admin scope" });
+        return json(res, 403, userError("serverError.permission.workingFolder"));
       }
       if (body.approvalMode !== undefined && body.approvalMode !== "ask" && body.approvalMode !== "full") {
         return json(res, 400, { error: "new task approvalMode must be ask or full" });
@@ -228,7 +228,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       let cwd: string | undefined;
       if (body.cwd !== undefined) {
         const checked = validateBotCwd(body.cwd);
-        if (!checked.ok) return json(res, 400, { error: checked.error });
+        if (!checked.ok) return json(res, 400, refusalBody(checked));
         if (!checked.cwd) return json(res, 400, { error: "Choose an existing working folder, or omit cwd to use the bot's default" });
         cwd = checked.cwd;
       }
@@ -313,14 +313,14 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
         if (extra.length) return json(res, 400, { error: "refreshPermissions cannot be combined with other thread settings" });
         const profile = store.bot(m[1]);
         if (!profile) return json(res, 404, { error: "no such bot" });
-        if (profile.approvalGrant) return json(res, 409, { error: "the bot's approval mode is still being confirmed" });
+        if (profile.approvalGrant) return json(res, 409, userError("serverError.bot.approvalConfirming"));
         const nextMode = approvalModeFor({ ...profile, approvalGrant: undefined });
         // Custom never travels over the bot-reachable HTTP surface; only a person with bots.trust copies it.
         if (nextMode === "custom" && !mayMoveCustom(auth)) {
-          return json(res, 403, { error: "Needs a person allowed to change bots' trust." });
+          return json(res, 403, userError("serverError.permission.botTrust"));
         }
         if (approvalModeFor(current) === "custom" && !mayMoveCustom(auth)) {
-          return json(res, 403, { error: "Needs a person allowed to change bots' trust." });
+          return json(res, 403, userError("serverError.permission.botTrust"));
         }
         if (!supportsApprovalMode(current.modelSelection, nextMode)) {
           return json(res, 400, { error: "This provider does not support the selected approval level" });
@@ -346,7 +346,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
         else if (typeof body.archivedAt === "number" && Number.isFinite(body.archivedAt) && body.archivedAt >= 0) patch.archivedAt = body.archivedAt;
         else return json(res, 400, { error: "archivedAt must be a timestamp, or null to unarchive" });
         const refusal = patch.archivedAt === undefined ? null : deleteRefusal(m[1], m[2]);
-        if (refusal) return json(res, refusal.status, { error: refusal.error });
+        if (refusal) return json(res, refusal.status, refusalBody(refusal));
       }
       if (body.pinned !== undefined) {
         if (typeof body.pinned !== "boolean") return json(res, 400, { error: "pinned must be a boolean" });
@@ -364,7 +364,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
         patch.linkAuto = link ? undefined : false;
       }
       if (body.surface !== undefined) {
-        if (threadBusy(current.id, current.threadId)) return json(res, 409, { error: "Stop this thread before changing its computer destination." });
+        if (threadBusy(current.id, current.threadId)) return json(res, 409, userError("serverError.chat.busySurface"));
         // Recorded as the person's, so a Works on change never sweeps it; null follows the bot's Works on again.
         if (body.surface === null) {
           patch.surface = undefined;
@@ -380,7 +380,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
         else return json(res, 400, { error: "pinnedMessageId must belong to this thread" });
       }
       if (body.modelSelection !== undefined) {
-        if (current.approvalGrant) return json(res, 409, { error: "the bot's approval mode is still being confirmed" });
+        if (current.approvalGrant) return json(res, 409, userError("serverError.bot.approvalConfirming"));
         const checked = checkedModelSelection(body.modelSelection, { selection: current.modelSelection, busy: threadBusy(current.id, current.threadId) }, body.requireAvailableModel === true);
         if (!checked.ok) return json(res, checked.status, refusalBody(checked));
         patch.modelSelection = checked.selection;
@@ -390,12 +390,12 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
         const mode: unknown = body.approvalMode ?? (body.autoApprove ? "auto" : "ask");
         if (!isApprovalMode(mode)) return json(res, 400, { error: "approvalMode must be ask, edits, auto, full, or custom" });
         // A thread PATCH cannot manufacture Custom: it needs a person with bots.trust.
-        if (mode === "custom" && !mayMoveCustom(auth)) return json(res, 403, { error: "Needs a person allowed to change bots' trust." });
-        if (approvalModeFor(current) === "custom" && !mayMoveCustom(auth)) return json(res, 403, { error: "Needs a person allowed to change bots' trust." });
+        if (mode === "custom" && !mayMoveCustom(auth)) return json(res, 403, userError("serverError.permission.botTrust"));
+        if (approvalModeFor(current) === "custom" && !mayMoveCustom(auth)) return json(res, 403, userError("serverError.permission.botTrust"));
         if (!supportsApprovalMode(patch.modelSelection ?? current.modelSelection, mode)) {
           return json(res, 400, { error: "This provider does not support the selected approval level" });
         }
-        if (current.approvalGrant) return json(res, 409, { error: "the bot's approval mode is still being confirmed" });
+        if (current.approvalGrant) return json(res, 409, userError("serverError.bot.approvalConfirming"));
         patch.approvalMode = mode;
         patch.autoApprove = mode === "auto";
       }
@@ -417,7 +417,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       const bot = store.bot(m[1]);
       if (!bot) return json(res, 404, { error: "no such task" });
       const refusal = deleteRefusal(bot.id, m[2]);
-      if (refusal) return json(res, refusal.status, { error: refusal.error });
+      if (refusal) return json(res, refusal.status, refusalBody(refusal));
       const updated = deleteTasks(bot.id, [m[2]]);
       if (!updated?.deleted.length) return json(res, 404, { error: "no such task" });
       return json(res, 200, { bot: publicBot(updated.bot) });

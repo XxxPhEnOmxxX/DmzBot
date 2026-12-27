@@ -107,7 +107,19 @@ describe("People", () => {
     { id: "p2", email: "bo@example.test", name: "Bo", profile: { id: "member", kind: "member", name: "" }, manageable: true, state: "active", locked: true, mfaException: "follow", mustChangePassword: false, lastSignInAt: null },
     { id: "p3", email: "cy@example.test", name: "", profile: { id: "member", kind: "member", name: "" }, manageable: true, state: "invited", locked: false, mfaException: "follow", mustChangePassword: false, lastSignInAt: null },
   ] };
-  it("invites by email and shows the link once, and lists every state", async () => {
+  it("says the invite was emailed, with no link", async () => {
+    scriptFetch([{ match: "/api/identity/people", body: PEOPLE }, { match: "/api/identity/invites", method: "POST", body: { id: "p4" } }, { match: /invites\/p3\/resend/, method: "POST", body: { id: "p3" } }]);
+    await mount(createElement(IdentityPeople, { selfId: "p1" }));
+    typeInto(host.querySelector<HTMLInputElement>('input[type=email]')!, "dee@example.test");
+    flushSync(() => host.querySelector("form")!.requestSubmit());
+    await settle();
+    expect(host.textContent).toContain("We emailed the invite to dee@example.test.");
+    expect(host.querySelector("[data-mailed-link]")).toBeNull();
+    await click(buttonText(host, "Send again"));
+    expect(host.textContent).toContain("We emailed the invite to cy@example.test.");
+    expect(host.querySelector("[data-mailed-link]")).toBeNull();
+  });
+  it("shows the link once when the email could not be sent, and lists every state", async () => {
     const { sent } = scriptFetch([{ match: "/api/identity/people", body: PEOPLE }, { match: "/api/identity/invites", method: "POST", body: { id: "p4", link: "https://x.test/convite#tok" } }]);
     await mount(createElement(IdentityPeople, { selfId: "p1" }));
     expect(host.textContent).toMatch(/Locked/);
@@ -117,6 +129,7 @@ describe("People", () => {
     await settle();
     expect(sent.find((call) => call.path === "/api/identity/invites")!.body).toEqual({ email: "dee@example.test", profileId: "member" });
     expect(host.querySelector("[data-mailed-link]")!.textContent).toContain("https://x.test/convite#tok");
+    expect(host.querySelector("[data-mailed-link]")!.textContent).toContain("couldn't be sent");
   });
   it("opens a person's panel with unlock for a locked one", async () => {
     const { sent } = scriptFetch([{ match: "/api/identity/people", body: PEOPLE }, { match: /people\/p2\/unlock/, method: "POST", body: { ok: true } }]);

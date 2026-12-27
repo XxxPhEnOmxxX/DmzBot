@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { linkEndSchema, linkTermsSchema, type AgentLink, type LinkEnd, type LinkPolicy, type LinkTerms, type LinkTermsInput } from "../../shared/agent-link.ts";
 import type { AuditEventName } from "../../shared/identity/audit-events.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
-import { controls, grants, isGoverned, linkStatus, onlyNarrows, ownerOf, sameDirection, type LinkFacts } from "./policy.ts";
+import { controls, grants, isGoverned, linkStatus, lostGrant, onlyNarrows, ownerOf, sameDirection, type LinkFacts } from "./policy.ts";
 
 export type LinkRefusal =
   | "no-person" | "invalid" | "group-asks-only" | "unknown" | "not-yours" | "not-held" | "inactive" | "policy"
@@ -95,15 +95,18 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
       });
     },
 
-    /** The owner of who answers says yes, and may set other terms than were asked. */
+    /** The owner of who answers says yes, and may set other terms than were asked. On a link whose grantor lost the
+     * authority, another who may grant takes it over: a new grant, that keeps nothing the former one released. */
     accept: (actor: string | null, id: string, over: Partial<LinkTermsInput> = {}): LinkResult => onLink(actor, id, (link, person, now) => {
       if (!grants(facts, person, link.to)) return no("not-yours");
-      if (link.grantedBy !== null) return no("not-pending");
+      const takeover = lostGrant(link, facts);
+      if (link.grantedBy !== null && !takeover) return no("not-pending");
+      if (link.grantedBy === null && !facts.personActive(link.requestedBy)) return no("inactive");
       if (forbidden(link)) return no("policy");
-      const terms = termsFrom({ ...termsOf(link), ...over }, now);
+      const terms = termsFrom({ ...termsOf(link), ...(takeover ? { mode: "requester" as const, released: {} } : {}), ...over }, now);
       if (!terms) return no("invalid");
       if (!facts.holds(person, terms.released)) return no("not-held");
-      const next: AgentLink = { ...link, ...terms, grantedBy: person, grantedAt: now };
+      const next: AgentLink = { ...link, ...terms, grantedBy: person, grantedAt: now, ...(takeover ? { adminBy: null, adminAt: null } : {}) };
       return write({ ...next, state: stateOf(next) }, person, "agents.link-accepted", now);
     }),
 

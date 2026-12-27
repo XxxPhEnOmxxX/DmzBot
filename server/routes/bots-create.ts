@@ -140,7 +140,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         return json(res, 400, { error: "Invalid MCP server selection" });
       }
       const checkedCwd = validateBotCwd(settings.cwd ?? null);
-      if (!checkedCwd.ok) return json(res, 400, { error: checkedCwd.error });
+      if (!checkedCwd.ok) return json(res, 400, refusalBody(checkedCwd));
       if (body.requireAvailableModel !== undefined && typeof body.requireAvailableModel !== "boolean") {
         return json(res, 400, { error: "requireAvailableModel must be true or false" });
       }
