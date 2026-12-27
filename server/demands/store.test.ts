@@ -107,6 +107,14 @@ describe("demand store: writing", () => {
     expect(store.events(demand.id).map(e => [e.version, e.kind])).toEqual([[1, "opened"], [2, "updated"]]);
   });
 
+  it("keeps the line its work came from, whatever changes and through a restart", () => {
+    const path = file(), rootLine = { origin: "contact", id: "line-c" } as const;
+    const first = openRuntimeStore(path), demand = openDemands(first).insert(asked({ rootLine }), opened());
+    openDemands(first).update(demand.id, 1, { need: "A date", rootLine: null } as DemandPatch, by("updated"));
+    first.close();
+    expect(open(openRuntime(path)).get(demand.id)).toMatchObject({ need: "A date", rootLine });
+  });
+
   it("stamps the close and the reopen itself", () => {
     const store = open();
     const demand = store.insert(asked(), opened());

@@ -1,4 +1,5 @@
 // A demand is what a bot owes someone, over as many executions as it takes. An execution is an Assignment (server/runtime).
+import type { LineOrigin } from "./work-lines.ts";
 import type { Origin } from "./work-origin.ts";
 
 export const DEMAND_STATUSES = ["unassigned", "active", "waiting", "authorization", "stalled", "done", "unconfirmed", "cancelled"] as const;
@@ -19,6 +20,9 @@ export type DemandOwer = (typeof DEMAND_OWERS)[number];
 export const REQUESTER_KINDS = ["person", "bot", "channel", "routine", "outside"] as const;
 export interface DemandRequester { kind: (typeof REQUESTER_KINDS)[number]; ref: string }
 
+/** The line of work a request came in by, whatever conversation it is done in. `id` is null when it cannot be told which. */
+export interface RootLine { origin: LineOrigin; id: string | null }
+
 export const DEMAND_LIMITS = { title: 120, need: 400, quote: 400, evidence: 200, label: 40 } as const;
 
 export interface Demand {
@@ -32,6 +36,9 @@ export interface Demand {
   unit: string | null;
   requester: DemandRequester;
   origin: Origin;
+  /** Security: what its turns may change follows this line, also once the work was handed on. Null when it came by none;
+   * absent only in a demand older than this field. */
+  rootLine?: RootLine | null;
   owes: DemandOwer;
   /** The person who answers for it: always set while a person owes the next step. */
   person: string | null;
@@ -63,7 +70,7 @@ export interface Demand {
 /** What the store fills in itself. */
 type Stamped = "id" | "version" | "createdAt" | "updatedAt" | "closedAt";
 export type NewDemand = Omit<Demand, Stamped>;
-export type DemandPatch = Partial<Omit<Demand, Stamped | "requester" | "origin" | "quote">>;
+export type DemandPatch = Partial<Omit<Demand, Stamped | "requester" | "origin" | "rootLine" | "quote">>;
 
 export const DEMAND_EVENT_KINDS = ["opened", "updated", "assigned", "taken", "linked", "asked", "answered", "woken", "authorized",
   "stalled", "closed", "cancelled", "reopened", "undone"] as const;

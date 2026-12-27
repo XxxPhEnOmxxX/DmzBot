@@ -1,5 +1,6 @@
 // The demands of this server's work (demands/lifecycle.ts): whose line each is owed in, whom it is for, and what ends or
 // goes with it. Nothing is opened nor written while the single line is off.
+import type { RootLine } from "../../shared/demands.ts";
 import type { GroupGoalRunStatus } from "../../shared/group-goal-run.ts";
 import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../../shared/bot-limit.ts";
 import { BOT_MANAGERS_KEY } from "../audience.ts";
@@ -20,6 +21,8 @@ export interface DemandsHostDeps {
   lines: Pick<WorkLinesHost, "registry">;
   store: Pick<Store, "onChange">;
   actors: Pick<ReturnType<typeof createTurnActors>, "turnActorOf" | "automationOf">;
+  /** host/cloud-team-host.ts. */
+  subjectOf(threadId: string): string | null;
   /** A root that only holds what a turn's credentials hand out: nobody asked for anything in it. */
   standIn(root: string): boolean;
   /** Whether the words of this session's state are being written. */
@@ -40,7 +43,7 @@ const PERSON = /^p_[\w-]{22}$/;
 const NOBODY: ReadonlySet<string> = new Set([CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY, BOT_MANAGERS_KEY]);
 const known = (person: string | null): person is string => person !== null && PERSON.test(person) && !NOBODY.has(person);
 
-export function createDemandsHost({ on, lines, store, actors, standIn, writing, active, workDone, wakes }: DemandsHostDeps) {
+export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn, writing, active, workDone, wakes }: DemandsHostDeps) {
   let life: DemandLifecycle | undefined, clock: DemandClock | undefined;
 
   function lineOf({ bot, thread, room, person }: { bot: string; thread: string; room?: string; person: string | null }): DemandLine | null {
@@ -49,6 +52,13 @@ export function createDemandsHost({ on, lines, store, actors, standIn, writing, 
     const line = registry.lineOfThread(thread)
       ?? (room !== undefined ? registry.lineFor({ bot, origin: "room", source: "", ref: room }) : known(person) ? registry.lineFor({ bot, origin: "person", source: "", ref: person }) : null);
     return line && { id: line.id, label: line.label ?? "", session: line.origin !== "person" && line.origin !== "room" };
+  }
+
+  function rootLine(thread: string): RootLine | null {
+    const subject = subjectOf(thread);
+    if (subject === null) return null;
+    const line = lines.registry()?.line(subject);
+    return line ? { origin: line.origin, id: line.id } : { origin: "contact", id: null };
   }
 
   function sessionDone(thread: string, outcome: "done" | "cancelled", again = true): void {
@@ -64,7 +74,7 @@ export function createDemandsHost({ on, lines, store, actors, standIn, writing, 
 
   const open = (runtime: RuntimeStore): DemandLifecycle => {
     const opened = openDemandLifecycle(runtime, {
-      now: Date.now, lineOf, sessionDone, changed: () => { clock?.poke(); }, log: (line) => { console.error(`demands: ${line}`); },
+      now: Date.now, lineOf, rootLine, sessionDone, changed: () => { clock?.poke(); }, log: (line) => { console.error(`demands: ${line}`); },
       who({ id, assignee: { destination: { threadId } } }) {
         if (standIn(id)) return null;
         const person = actors.turnActorOf(threadId, id), automation = actors.automationOf(threadId, id);
@@ -107,6 +117,8 @@ export function createDemandsHost({ on, lines, store, actors, standIn, writing, 
     wordsWritten: (threadId: string): void => { life?.wordsWritten(threadId); },
     goalEnded: (threadId: string, runId: string, status: Exclude<GroupGoalRunStatus, "working">): void => { life?.goalEnded(threadId, runId, status); },
     sessionCancelled: (threadId: string, person: string | null): void => { life?.sessionCancelled(threadId, person); },
+    /** The line this execution's work came in by, as the demands of its tree say: null for none, undefined when no demand says it. */
+    rootLineOf: (run: string): RootLine | null | undefined => life?.rootLineOf(run),
     /** The demands of the turns running in this conversation. */
     ofTurn: (threadId: string): string[] => life?.demandsOfTurn(threadId) ?? [],
   };
