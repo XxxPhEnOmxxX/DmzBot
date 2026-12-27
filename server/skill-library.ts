@@ -6,6 +6,7 @@ import { mkdirSync, renameSync } from "node:fs";
 import { z } from "zod";
 
 import { writeFileAtomic } from "./atomic.ts";
+import { studioChanged } from "./studio/live.ts";
 import { DATA_DIR, type AppConfig } from "./config.ts";
 import { githubSkillOriginSchema, skillFolderDigest, skillFolderRecordSchema, writeSkillFolder } from "./skill-folder.ts";
 import { entryExistsWithoutFollowing } from "./skill-storage.ts";
@@ -337,6 +338,7 @@ export function readSkillLibraryIndex(root: string = skillsLibraryRoot()): Recor
 function writeSkillLibraryIndex(root: string, index: Record<string, SkillLibraryEntry>): void {
   mkdirSync(root, { recursive: true, mode: 0o700 });
   writeFileAtomic(libraryIndexPath(root), `${JSON.stringify(index, null, 2)}\n`, { mode: 0o600 });
+  studioChanged();
 }
 
 function sha256Hex(text: string): string {
@@ -423,6 +425,7 @@ export function setLibrarySkillOptOut(botId: string, name: string, optedOut: boo
   else names.delete(name);
   mkdirSync(join(DATA_DIR, "skill-state", botId), { recursive: true, mode: 0o700 });
   writeFileAtomic(path, `${JSON.stringify([...names].sort(), null, 2)}\n`, { mode: 0o600 });
+  studioChanged();
 }
 
 /** The bot a library skill is resolved for: its group decides the skills it passes on. */

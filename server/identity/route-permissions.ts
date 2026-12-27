@@ -95,6 +95,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // The groups: every active person reads them (a script token only each group's id, name and parent); who changes a
   // group's people is the structure's own answer.
   base(["GET"], "/api/org"),
+  base(["GET"], "/api/studio"),
   need("org.manage", "/api/org/units", ["POST"]),
   need("org.manage", "/api/org/units/:id", ["PATCH", "DELETE"]),
   base(["PUT", "DELETE"], "/api/org/units/:id/people/:id"),

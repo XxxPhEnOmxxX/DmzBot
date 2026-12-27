@@ -89,6 +89,8 @@ const assignmentSchema = z.object({
 
 export interface RuntimeStore {
   readonly path: string;
+  /** For the tables that share this file and its transactions. */
+  readonly db: DatabaseSync;
   get(id: string): Assignment | undefined;
   /** Direct children, createdAt order. */
   children(id: string): Assignment[];
@@ -314,6 +316,7 @@ export function openRuntimeStore(path: string): RuntimeStore {
 
   return {
     path,
+    db,
     get(id) {
       const row = statements.get.get(id) as Row | undefined;
       return row ? readAssignment(row) : undefined;

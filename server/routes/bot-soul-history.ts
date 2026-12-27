@@ -11,6 +11,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import type { Routine, RoutineRun } from "../routines.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
+import { refusalText } from "../user-errors.ts";
 
 export interface BotSoulHistoryRouteDeps {
   store: Pick<Store, "bot" | "setSoul" | "patchBot">;
@@ -54,7 +55,7 @@ export function createBotSoulHistoryRoutes(deps: BotSoulHistoryRouteDeps): Route
         return json(res, 409, { error: "SOUL.md changed since you read it; reload and look again" });
       }
       const parsed = parseBotProfilePatch({ soul: drift.fileText });
-      if (!parsed.ok) return json(res, 400, { error: parsed.error });
+      if (!parsed.ok) return json(res, 400, refusalText(parsed.error));
       // store.bot() returns the live record and setSoul mutates it in place: snapshot before the call.
       const beforeProfile = profileSnapshot(bot);
       const updated = store.setSoul(bot.id, parsed.patch.soul ?? "");
@@ -133,7 +134,7 @@ export function createBotSoulHistoryRoutes(deps: BotSoulHistoryRouteDeps): Route
         return json(res, 400, { error: row.restoreUnavailableReason });
       }
       const parsed = parseBotProfilePatch({ soul: row.before });
-      if (!parsed.ok) return json(res, 400, { error: parsed.error });
+      if (!parsed.ok) return json(res, 400, refusalText(parsed.error));
       const before = profileSnapshot(bot);
       const updated = store.setSoul(bot.id, parsed.patch.soul ?? "");
       if (!updated) return json(res, 404, { error: "no such bot" });

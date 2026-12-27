@@ -67,7 +67,7 @@ export function BubbleEditor({
         <button
           onClick={submit}
           disabled={!draft.trim()}
-          className="rounded-full bg-accent px-3 py-1 text-[13px] font-medium text-white disabled:opacity-40"
+          className="ui-button ui-button-primary"
         >
           {t("chat.send")}
         </button>

@@ -1,12 +1,14 @@
 // Server mode: a person's conversations with a bot keep their own notes, and each person's main one is theirs alone
 // (2026-12-17-02).
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { isForgotten, rememberForgotten } from "./profile-learned.ts";
 import { createThreadNotesHome, createThreadScope, readThreadNotes, scopedMemoryUpdate, threadNotesPrompt, threadSaveTarget, updateThreadNotes } from "./thread-notes.ts";
 import { layerId, subjectAudience } from "./audience.ts";
 import { createMemoryWritePolicy } from "./memory-write-policy.ts";
-import { ensureWorkspace, loadMemory, memoryRulesPrompt } from "./workspace.ts";
+import { ensureWorkspace, loadMemory, memoryRulesPrompt, workspaceDir } from "./workspace.ts";
 
 const PEOPLE: Record<string, string> = { "bia-first": "p_bia", "ana-first": "p_ana", "ana-second": "p_ana", "bia-second": "p_bia", "ana-run": "p_ana", "ana-room": "p_ana" };
 const tasks = [
@@ -92,6 +94,18 @@ describe("a channel's subject", () => {
     expect(readThreadNotes(own, "subject-1")).toContain("waits for a part");
     expect(readThreadNotes(other, "subject-2")).toBe("");
     expect(loadMemory("notes-bot")?.text).toBe(before);
+  });
+
+  it("keeps one file of notes for every session of a line", () => {
+    const line = (threadId: string) => (threadId === "subject-9" ? "line-b" : "line-a"), shared = createThreadNotesHome({ personOf: () => null, allowed: () => false, subject, layer: (botId, threadId) => layerId(botId, subjectAudience(line(threadId))) });
+    const [first, second, other] = ["subject-3", "subject-4", "subject-9"].map((threadId) => shared("notes-line", threadId)!) as [string, string, string];
+    for (const folder of new Set([first, other])) ensureWorkspace(folder);
+    expect(second).toBe(first);
+    expect(scopedMemoryUpdate(first, { action: "append", text: "The batch waits for a label" }, { source: "test", aboutMe: null }, threadSaveTarget(first, "subject-3", true, "append")).ok).toBe(true);
+    expect(readThreadNotes(second, "subject-4")).toContain("waits for a label");
+    expect(threadNotesPrompt(second, "subject-4", { scoped: true, managedWrites: true })).toContain("waits for a label");
+    expect(readThreadNotes(other, "subject-9")).toBe("");
+    expect(readdirSync(join(workspaceDir(first), "memory", "threads"))).toEqual(["line-a.md"]);
   });
 
   it("passes the server's own rule of who writes a memory with that note, and with nothing wider", () => {

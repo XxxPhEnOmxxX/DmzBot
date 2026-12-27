@@ -47,7 +47,9 @@ function fitted(event: BatchEvent): string {
 
 export function batchRows(db: DatabaseSync, seal: () => Seal) {
   const rows = {
-    open: db.prepare("SELECT * FROM batches WHERE channel = ? AND subject = ? AND status <> 'started'"),
+    open: db.prepare("SELECT * FROM batches WHERE channel = ? AND subject = ? AND status <> 'started' ORDER BY rowid"),
+    /** A batch that goes back to wait leaves a subject with two: what comes next joins the newer. */
+    newest: db.prepare("SELECT * FROM batches WHERE channel = ? AND subject = ? AND status <> 'started' ORDER BY rowid DESC"),
     ofChannel: db.prepare("SELECT * FROM batches WHERE channel = ? AND status <> 'started'"),
     add: db.prepare("INSERT INTO batches (id, channel, subject, node, slot, status, due_at, first_at) VALUES (?, ?, ?, ?, ?, 'waiting', ?, ?)"),
     move: db.prepare("UPDATE batches SET node = ?, slot = ?, status = 'waiting', due_at = ?, round = round + ?, run = NULL, bot = NULL, unassigned_at = NULL, told = 0 WHERE id = ?"),
@@ -58,7 +60,7 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
     next: db.prepare("SELECT min(batches.due_at) AS at FROM batches JOIN channels ON channels.id = batches.channel WHERE batches.status IN ('waiting', 'held', 'unassigned') AND channels.state = 'on'"),
     ready: db.prepare("SELECT id, channel, subject, node, slot, round, bot FROM batches WHERE status = 'ready' ORDER BY first_at, rowid"),
     counts: db.prepare("SELECT batches.channel, count(batch_events.id) AS events FROM batches LEFT JOIN batch_events ON batch_events.batch = batches.id GROUP BY batches.channel"),
-    waitAgain: db.prepare("UPDATE batches SET status = 'waiting', due_at = ?, round = round + 1, run = NULL, bot = NULL WHERE run = ? AND status = 'queued'"),
+    waitAgain: db.prepare("UPDATE batches SET status = 'waiting', due_at = ?, round = round + 1, run = NULL, bot = NULL WHERE run = ? AND status IN ('queued', 'started')"),
     release: db.prepare("UPDATE batches SET status = 'ready', due_at = ?, bot = ? WHERE id = ?"),
     hold: db.prepare("UPDATE batches SET status = 'held', due_at = ?, unassigned_at = NULL, told = 0 WHERE id = ?"),
     unassign: db.prepare("UPDATE batches SET status = 'unassigned', due_at = ?, unassigned_at = coalesce(unassigned_at, ?) WHERE id = ?"),
@@ -87,7 +89,7 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
   return {
     /** Adds an event to the subject's batch, or opens one. `passed`: it gives the subject to that destination. */
     add(to: Omit<ReadyBatch, "id" | "round">, waitMs: number, event: BatchEvent, now: number, { origin, passed }: { origin: BatchOrigin; passed: boolean }): Added {
-      const open = to.subject === null ? undefined : rows.open.get(to.channel, to.subject) as Row | undefined;
+      const open = to.subject === null ? undefined : rows.newest.get(to.channel, to.subject) as Row | undefined;
       const id = open?.id ?? randomUUID(), text = fitted(event), size = Buffer.byteLength(text);
       const due = Math.min(now + waitMs, (open?.first_at ?? now) + Math.max(MAX_WAIT_MS, waitMs));
       const moved = open !== undefined && open.slot !== to.slot;
@@ -107,9 +109,10 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
     drop(channel: string, subject?: string): (Pick<Row, "subject" | "node" | "slot" | "run"> & { events: number; since: number })[] {
       const found = (subject === undefined ? rows.ofChannel.all(channel) : rows.open.all(channel, subject)) as unknown as Row[];
       return found.map((row) => {
-        const events = sizes(row.id).length + row.omitted;
+        // One that went back to wait still owes what its first turn was told the subject missed.
+        const events = sizes(row.id).length + row.omitted + (row.missed ?? 0);
         rows.drop.run(row.id);
-        return { subject: row.subject, node: row.node, slot: row.slot, events, since: row.first_at, run: row.run };
+        return { subject: row.subject, node: row.node, slot: row.slot, events, since: Math.min(row.first_at, row.missed_since ?? row.first_at), run: row.run };
       });
     },
     /** What this run is of, begun or not; null once it ended. */
@@ -160,11 +163,13 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
       }
       return true;
     },
-    /** What the run's turn is told, the same at each start of it. `begins` is called at the first alone, for what the subject missed. */
+    /** What the run's turn is told, the same at each start of it. `begins` is called at the first alone, for what the subject
+     * missed: a batch that went back to wait adds what it was told before. */
     start(run: string, begins: (batch: ReadyBatch) => MissedCount | null): { batch: ReadyBatch; events: BatchEvent[]; omitted: number; missed: MissedCount | null } | null {
       const row = rows.ofRun.get(run) as Row | undefined;
       if (!row) return null;
-      const missed = row.status !== "started" ? begins(plain(row)) : row.missed === null ? null : { count: row.missed, since: row.missed_since! };
+      const before = row.missed === null ? null : { count: row.missed, since: row.missed_since! }, fresh = row.status !== "started" ? begins(plain(row)) : null;
+      const missed = before && fresh ? { count: before.count + fresh.count, since: Math.min(before.since, fresh.since) } : before ?? fresh;
       if (row.status !== "started") rows.begin.run(missed?.count ?? null, missed?.since ?? null, row.id);
       const events = (rows.events.all(row.id) as { sealed: Uint8Array }[]).flatMap(({ sealed }) => { const text = seal().open("batch", row.id, sealed); return text === null ? [] : [JSON.parse(text) as BatchEvent]; });
       const { id, channel, subject, node, slot, round } = row;

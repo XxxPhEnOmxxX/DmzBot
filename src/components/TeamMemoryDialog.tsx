@@ -197,7 +197,7 @@ export function TeamMemoryDialog({ section, unit, label, onClose }: { section: s
                     <button
                       onClick={() => void accept(entry)}
                       disabled={busyId !== null}
-                      className="flex shrink-0 items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-[12px] font-medium text-white disabled:opacity-50"
+                      className="ui-button ui-button-primary ui-button-sm flex shrink-0 items-center gap-1"
                     >
                       <Check size={12} /> {t("teamMemory.remember")}
                     </button>
@@ -304,7 +304,7 @@ export function TeamMemoryDialog({ section, unit, label, onClose }: { section: s
                 <button
                   onClick={add}
                   disabled={busyId !== null || !draft.name.trim() || !draft.detail.trim()}
-                  className="rounded-lg bg-accent px-3 py-1 text-[13px] font-medium text-white disabled:opacity-50"
+                  className="ui-button ui-button-primary"
                 >
                   {busyId === "new" ? t("teamMemory.adding") : t("teamMemory.add")}
                 </button>

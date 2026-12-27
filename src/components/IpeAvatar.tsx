@@ -1,9 +1,9 @@
 import { useMotionPreference } from "@/lib/ipe-motion/preference";
 import { useLayoutEffect, useRef, useState } from "react";
-import { frameDelay, poseAt } from "@/lib/ipe-motion/pose";
+import { frameDelay, gestureAt, poseAt } from "@/lib/ipe-motion/pose";
 import { paintFrame } from "@/lib/ipe-motion/renderer";
 import { textures } from "@/lib/ipe-motion/textures";
-import type { Activity, Artwork, Expression, Look, Surface } from "@/lib/ipe-motion/types";
+import type { Activity, Artwork, Expression, Gesture, Look, Surface } from "@/lib/ipe-motion/types";
 import { mascotClock, usePrefersReducedMotion, type MascotTicket } from "./mascot-clock";
 
 export interface IpeAvatarProps {
@@ -16,6 +16,9 @@ export interface IpeAvatarProps {
   expression?: Expression;
   surface?: Surface;
   motion?: "full" | "reduced" | "off";
+  /** Holds still, face and all, unless it is at work, under the pointer or given a gesture. */
+  rest?: boolean;
+  gesture?: Gesture;
   inspect?: {
     time?: number;
     speed: number;
@@ -25,6 +28,9 @@ export interface IpeAvatarProps {
     onFrame?: (duration: number) => void;
   };
 }
+
+const AT_WORK: ReadonlySet<Activity> = new Set(["working", "thinking", "success"]);
+const GESTURE_FRAME_MS = 1000 / 30;
 
 export function IpeAvatar(props: IpeAvatarProps) {
   const preference = useMotionPreference();
@@ -65,26 +71,30 @@ export function IpeAvatar(props: IpeAvatarProps) {
       if (disposed) return;
       const sources = new Map(art.parts.map((part, i) => [part.texture, images[i]]));
       ticket.current = mascotClock().add((now) => {
-        const { seed, activity = "idle", expression, inspect, started } = latest.current;
+        const { seed, activity = "idle", expression, inspect, started, rest, gesture } = latest.current;
         const before = performance.now();
         const delta = Math.max(0, now - previous);
         previous = now;
         const speed = inspect?.speed ?? 1;
-        elapsed += Math.min(100, delta) * speed;
-        const time = inspect?.time ?? elapsed;
         const clicked = tapped.current;
-        const aiming = inspect?.look ?? target.current;
+        const reacted = clicked !== undefined && now - clicked < 480;
+        const celebrated = activity === "success" && started !== undefined && now - started >= 1800;
+        const still = rest === true && !reacted && !target.current && (!AT_WORK.has(activity) || celebrated);
+        const gesturing = still && !reduce && gesture ? gestureAt(gesture.kind, now - gesture.at, seed) : null;
+        // At rest its time stands still, so it takes up its movement where it left it.
+        if (!still) elapsed += Math.min(100, delta) * speed;
+        const time = inspect?.time ?? elapsed;
+        const aiming = inspect?.look ?? target.current ?? gesturing?.look;
         const ease = 1 - Math.exp(-Math.min(delta, 100) / 95);
         gaze.x += ((aiming?.x ?? 0) - gaze.x) * ease;
         gaze.y += ((aiming?.y ?? 0) - gaze.y) * ease;
         const moving = !!aiming || Math.abs(gaze.x) + Math.abs(gaze.y) > .015;
-        const reacted = clicked !== undefined && now - clicked < 480;
         const age = started === undefined ? Infinity : inspect?.time !== undefined ? time - started : now - started;
         const current = activity === "success" && age >= 1800 ? "idle" : activity;
         try {
           const pose = poseAt({ ...art, time, seed, reduced: reduce, activity: current, expression,
             started: time - age, clicked: reacted ? time - (now - clicked) : undefined,
-            reference: inspect?.reference, look: inspect?.look ?? (moving ? gaze : undefined) });
+            reference: inspect?.reference, look: inspect?.look ?? (moving || still ? gaze : undefined), blink: still ? gesturing?.blink ?? 0 : undefined });
           if (inspect?.hidden) for (const part of pose) if (inspect.hidden.has(part.id)) part.visible = false;
           paintFrame(ctx, pose, sources);
           if (!painted) {
@@ -99,6 +109,7 @@ export function IpeAvatar(props: IpeAvatarProps) {
         }
         if (reduce && current === "success") return now + 1800 - age;
         if (reduce || inspect?.reference || inspect?.time !== undefined) return Infinity;
+        if (still) return gesturing || moving ? now + GESTURE_FRAME_MS : gesture && gesture.at > now ? gesture.at : Infinity;
         return now + frameDelay(surface, current, moving || reacted);
       }, element);
     }).catch(release);

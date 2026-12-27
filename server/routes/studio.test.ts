@@ -1,0 +1,96 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { STUDIO_ROOT, studioViewSchema, type StudioView } from "../../shared/studio.ts";
+import { VisibleSet, type VisibilityBot } from "../bot-visibility.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import type { StudioDeps } from "../studio/view.ts";
+import { PASS, type RouteContext } from "./pass.ts";
+import { createStudioRoutes } from "./studio.ts";
+
+const session = (more: object = {}) => ({ kind: "session", via: "cookie", session: { id: "s", userId: "lia", identityPerson: true, ...more }, principal: { permissions: new Set() } }) as unknown as RequestAuth;
+afterEach(() => { vi.restoreAllMocks(); });
+
+function setup(over: Partial<StudioDeps> = {}) {
+  const bots: (VisibilityBot & { name: string })[] = [{ id: "a", name: "Till", threadId: "t-a", visibility: "everyone" }];
+  const deps: StudioDeps = {
+    company: () => "Office", org: { view: () => ({ units: [] }) as never }, person: () => ({ id: "lia", name: "Lia" }),
+    bots: () => bots as never, holds: { heldBots: () => [], groupPause: () => ({ paused: false }) as never },
+    apps: async () => [],
+    items: { servers: () => [], appReleased: () => false, grants: { list: () => [], granted: () => false }, lineOf: () => [], units: () => [], skills: () => ({ skills: [] }), memory: () => ({ topics: [] }), computer: () => undefined },
+    automations: () => ({ routines: () => [], webhooks: () => [], appTriggers: () => [], channels: () => [], hasBot: () => true }),
+    links: async () => ({ links: [], ends: () => null, personalOwner: () => null }),
+    ...over,
+  };
+  const routes = createStudioRoutes({
+    studio: deps,
+    viewer: (auth) => ({ person: "p_lia", auth, visible: new VisibleSet(bots, [], { kind: "member", person: "p_lia", org: true }, undefined, { of: () => undefined, person: "p_lia", ownerActive: () => true }) }),
+  });
+  const get = async (auth: RequestAuth = session(), headers: Record<string, string> = {}, path = "/api/studio", method = "GET") => {
+    const sent: { status?: number; body?: any; headers: Record<string, string> } = { headers: {} };
+    const res = { setHeader: (name: string, value: string) => { sent.headers[name.toLowerCase()] = value; }, writeHead: (status: number) => { sent.status = status; return res; }, end: () => res };
+    const answer = await routes({ method, path, auth, req: { headers }, res, url: new URL(`http://x${path}`), readBody: async () => ({}), json: (_res: unknown, status: number, body: unknown) => { sent.status = status; sent.body = body; } } as unknown as RouteContext);
+    return answer === PASS ? PASS : sent;
+  };
+  return { bots, get: get as (...args: Parameters<typeof get>) => Promise<{ status?: number; body?: any; headers: Record<string, string> }>, raw: get };
+}
+
+describe("GET /api/studio", () => {
+  it("answers the whole reading with its digest as the ETag", async () => {
+    const { status, body, headers } = await setup().get();
+    expect(status).toBe(200);
+    expect(studioViewSchema.parse(body)).toEqual(body);
+    expect((body as StudioView).nodes.map((node) => node.id)).toEqual([STUDIO_ROOT, "bot:a", expect.stringMatching(/^person:/u)]);
+    expect(body.version).toMatch(/^[0-9a-f]{64}$/u);
+    expect(headers).toMatchObject({ etag: `"${body.version}"`, "cache-control": "private, no-cache" });
+  });
+
+  it("answers 304 to the digest it gave, also through a proxy that weakened it", async () => {
+    const { get, bots } = setup(), { version } = (await get()).body;
+    for (const sent of [`"${version}"`, `W/"${version}"`, `"other", "${version}"`]) {
+      const again = await get(session(), { "if-none-match": sent });
+      expect([again.status, again.body]).toEqual([304, undefined]);
+    }
+    bots[0]!.name = "Counter";
+    expect((await get(session(), { "if-none-match": `"${version}"` })).status).toBe(200);
+  });
+
+  it("keeps the digest when only the order of what it read changed", async () => {
+    const { get, bots } = setup();
+    bots.push({ id: "b", name: "Desk", threadId: "t-b", visibility: "everyone" });
+    const { version } = (await get()).body;
+    bots.reverse();
+    expect((await get()).body.version).toBe(version);
+  });
+
+  it("refuses a script token and whoever is no person", async () => {
+    for (const auth of [session({ token: { scopes: [] } }), session({ userId: undefined }), { kind: "turn" } as unknown as RequestAuth]) expect(await setup().get(auth)).toMatchObject({ status: 403, body: { errorKey: "serverError.identity.forbidden" } });
+  });
+
+  it("answers its own path and method alone", async () => {
+    expect(await setup().raw(session(), {}, "/api/studio/else")).toBe(PASS);
+    expect(await setup().raw(session(), {}, "/api/studio", "PUT")).toBe(PASS);
+  });
+
+  it("names each family that could not be read, and gives the rest", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fails = () => { throw new Error("disk"); };
+    const { get } = setup({
+      apps: async () => fails(), links: async () => fails(),
+      automations: () => ({ routines: fails, webhooks: () => [], appTriggers: () => [], channels: fails, hasBot: () => true }),
+    });
+    const { status, body } = await get();
+    expect(status).toBe(200);
+    expect(body.unavailable).toEqual(["app", "event-channel", "link", "routine"]);
+    expect(body.nodes).toHaveLength(3);
+  });
+
+  it("does not wait for apps that take too long", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const asked = setup({ apps: () => new Promise(() => {}) }).get();
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect((await asked).body.unavailable).toEqual(["app"]);
+    } finally { vi.useRealTimers(); }
+  });
+});

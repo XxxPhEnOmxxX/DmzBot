@@ -47,10 +47,12 @@ describe("the notice of paused automations", () => {
   });
 
   it("says of a paused link how it is taken over, by conversation", () => {
-    const { report, to, delivered } = setup();
+    const { report, to, delivered, audit } = setup();
     report({ type: "paused", items: [{ kind: "agent-link", id: "l1", name: "Ana → Billing", botId: "", author: DIEGO, reason: "author-inactive" }] });
     expect(to(ANA)).toEqual([expect.stringMatching(/Link between agents paused: Ana → Billing\..*telling their own agent/)]);
     expect(to(ANA)[0]).not.toContain("on the screen");
+    // The Audit page says a link, not "a routine or automation".
+    expect(audit).toEqual([{ actor: "system", event: "agents.link-paused", target: "id-Diego", details: { kind: "agent-link", item: "l1", reason: "author-inactive" } }]);
     expect(delivered[0]!.from.botId).toBeUndefined();
   });
 

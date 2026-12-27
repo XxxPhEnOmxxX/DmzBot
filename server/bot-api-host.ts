@@ -269,6 +269,8 @@ export function createBotApiHost(deps: BotApiHostDeps) {
         if (!deps.canStart(botId, threadId ?? "")) fail(409, BUSY, "The bot already had as many conversations going as it may");
         if (pendingFor(botId) >= BOT_API_MAX_PENDING) fail(409, BUSY, `The bot is busy: ${BOT_API_MAX_PENDING} calls are still being answered`);
       }
+      // The key was asked about at the door, before the body and the image arrived: it may have been paused since.
+      if (manager.pausedReason(botId)) fail(423, PAUSED_KEY);
       if (threadId === undefined) {
         // Asks from the start, with none of the bot's saved allowances: nothing may answer an approval for an outside caller.
         // A key acting as the owner opens it at the bot's own level with its saved allowances instead, as the owner's work.

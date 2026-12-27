@@ -265,6 +265,10 @@ export function withCommandReceipt(
   });
 }
 
+export function deleteCommandReceiptsBefore(at: number): void {
+  prepared("DELETE FROM command_receipts WHERE at < ?").run(at);
+}
+
 /** Kept of each person's notifications, and of the shared group: rooms and what names nobody. */
 export const NOTIFICATION_LOG_LIMIT = 500;
 
@@ -648,7 +652,12 @@ export function deleteThreads(threadIds: readonly string[], beforeCommit?: () =>
       preparedOn(connection, "DELETE FROM thread_state WHERE thread_id = ?"),
       preparedOn(connection, "DELETE FROM notification_log WHERE thread_id = ?"),
     ];
-    for (const id of threadIds) for (const statement of statements) statement.run(id);
+    // A receipt's result can hold the message itself; its key starts with "<threadId>:" (";" is the character after ":").
+    const receipts = preparedOn(connection, "DELETE FROM command_receipts WHERE key >= ? || ':' AND key < ? || ';'");
+    for (const id of threadIds) {
+      for (const statement of statements) statement.run(id);
+      receipts.run(id, id);
+    }
     beforeCommit?.();
   }); attachmentNameIndex.threadsDeleted(threadIds); // after the commit: a rolled-back batch's rows stay, and stay indexed
 }

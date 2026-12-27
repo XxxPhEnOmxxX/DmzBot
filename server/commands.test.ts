@@ -1,9 +1,11 @@
 import { mkdirSync, rmSync } from "node:fs";
-import { beforeEach, describe, expect, it } from "vitest";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { runCommand, commandReceipt } from "./commands.ts";
+import { runCommand, commandReceipt, pruneCommandReceipts } from "./commands.ts";
 import { DATA_DIR } from "./config.ts";
-import { closeMessageDb, insertMessage, readThread } from "./message-db.ts";
+import { closeMessageDb, deleteThreads, insertMessage, readThread } from "./message-db.ts";
 import type { Message } from "./store.ts";
 
 const msg = (id: string, text: string): Message => ({ id, role: "bot", kind: "text", text, at: 1 });
@@ -41,6 +43,43 @@ describe("runCommand", () => {
     runCommand({ kind: "digest.append", key: "shared" }, () => "a");
     const other = runCommand({ kind: "hook.ingest", key: "shared" }, () => "b");
     expect(other).toBe("b");
+  });
+
+  it("expires receipts older than 30 days and keeps the rest", () => {
+    const day = 24 * 60 * 60_000;
+    const now = 100 * day;
+    runCommand({ kind: "digest.append", key: "old" }, () => "a", () => now - 30 * day - 1);
+    runCommand({ kind: "digest.append", key: "edge" }, () => "b", () => now - 30 * day);
+    pruneCommandReceipts(now);
+    expect(commandReceipt("digest.append", "old")).toBeNull();
+    expect(commandReceipt("digest.append", "edge")).not.toBeNull();
+  });
+
+  it("only logs a failure to expire them: it runs on a timer, where a throw would close the server", () => {
+    runCommand({ kind: "digest.append", key: "stuck" }, () => "a", () => 1);
+    const database = new DatabaseSync(join(DATA_DIR, "messages.db"));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      database.exec("CREATE TRIGGER reject_test_expiry BEFORE DELETE ON command_receipts BEGIN SELECT RAISE(ABORT, 'fixture expiry failure'); END");
+      expect(() => pruneCommandReceipts()).not.toThrow();
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining("command receipts"), "fixture expiry failure");
+    } finally {
+      logged.mockRestore();
+      database.exec("DROP TRIGGER IF EXISTS reject_test_expiry");
+      database.close();
+    }
+    pruneCommandReceipts();
+    expect(commandReceipt("digest.append", "stuck")).toBeNull();
+  });
+
+  it("erases a deleted conversation's receipts, and no other conversation's", () => {
+    runCommand({ kind: "digest.append", key: "t1:turn-1" }, () => "its words");
+    runCommand({ kind: "hook.ingest", key: "t1:turn-1:tool-1" }, () => "its words");
+    runCommand({ kind: "digest.append", key: "t10:turn-1" }, () => "another");
+    deleteThreads(["t1"]);
+    expect(commandReceipt("digest.append", "t1:turn-1")).toBeNull();
+    expect(commandReceipt("hook.ingest", "t1:turn-1:tool-1")).toBeNull();
+    expect(commandReceipt("digest.append", "t10:turn-1")).not.toBeNull();
   });
 
   it("writes the receipt and the command's rows in one transaction", () => {

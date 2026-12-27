@@ -4,6 +4,8 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { dirname, join, sep } from "node:path";
 
 import { writeFileAtomic } from "./atomic.ts";
+import { studioChanged } from "./studio/live.ts";
+import { audienceSubject, layerAudience } from "./audience.ts";
 import { redactSecretsInText } from "./redact.ts";
 import {
   MEMORY_FILE_MAX_BYTES,
@@ -55,6 +57,11 @@ function pathError(path: string): MemoryStoreError {
 /** One conversation's notes: loaded only into that conversation, never listed, indexed or journaled with the bot's memory. */
 export function threadNotesPath(threadId: string): string {
   return `memory/${THREAD_NOTES_DIR}/${threadId}.md`;
+}
+
+/** The notes of a conversation as kept in this layer: a subject's layer is one line's, whose conversations all share one file. */
+export function layerNotesPath(layer: string, threadId: string): string {
+  return threadNotesPath(audienceSubject(layerAudience(layer)) ?? threadId);
 }
 
 /** An allowlist of four shapes, not a sanitiser: anything else would be an arbitrary file read. */
@@ -264,6 +271,7 @@ export function writeMemoryDoc(
   }
   writeFileAtomic(absolute, after, { mode: 0o600 });
   noteTopicWrite(botId);
+  if (!current.exists) studioChanged();
   return { path, before: current.exists ? current.text : null, after, hash: hashMemoryText(after) };
 }
 
@@ -276,6 +284,7 @@ export function deleteMemoryDoc(botId: string, path: string): { path: string; be
   const current = readMemoryDoc(botId, path);
   if (current.exists) unlinkSync(absolute);
   noteTopicWrite(botId);
+  if (current.exists) studioChanged();
   return { path, before: current.exists ? current.text : null };
 }
 

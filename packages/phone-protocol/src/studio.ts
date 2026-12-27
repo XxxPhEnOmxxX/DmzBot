@@ -1,0 +1,83 @@
+/** The structure of the organisation as one person may see it: what `GET /api/studio` answers (2026-12-27-85). */
+import { z } from "zod";
+
+/** What the reader may do on a node, an item or a link; `reason` is a code, set when they may not. A help for the
+ * screen: the operation asks again. */
+export interface StudioAction { op: string; allowed: boolean; reason?: string }
+
+/** Each thing once. `kind` is open: a client shows one it does not know as a plain node. */
+export interface StudioNode {
+  id: string;
+  kind: string;
+  name: string;
+  state?: string;
+  /** The reader sees the bot and not what it has. */
+  items?: "withheld";
+  can: StudioAction[];
+}
+
+/** Where a node shows in the tree; one node may have several. */
+export interface StudioPlace { node: string; parent: string; role?: string; side?: "left" | "right"; order?: number }
+
+/** Granted reaches a bot by its groups, routed by a flow that hands it work, assigned is the bot's alone. */
+export type StudioMeaning = "granted" | "routed" | "assigned";
+/** "blocked" is an inherited one the bot itself leaves out. `from` is the node it came from, only for who may know it. */
+export interface StudioOrigin { kind: "own" | "inherited" | "blocked"; from?: string }
+
+/** What a node or a link has. */
+export interface StudioItem {
+  id: string;
+  /** The id of a node or of a link. */
+  holder: string;
+  family: string;
+  name: string;
+  state?: string;
+  meaning: StudioMeaning;
+  origin: StudioOrigin;
+  can: StudioAction[];
+}
+
+/** A line of permission outside the tree. */
+export interface StudioLink { id: string; from: string; to: string; kind: string; state: string; can: StudioAction[] }
+
+export interface StudioView {
+  /** Digest of what this reader gets; also the ETag. */
+  version: string;
+  /** The company's node. */
+  root: string;
+  nodes: StudioNode[];
+  places: StudioPlace[];
+  items: StudioItem[];
+  links: StudioLink[];
+  /** The families that could not be read: missing, not empty. */
+  unavailable: string[];
+}
+
+/** The company's node: there is one, so it has no id. */
+export const STUDIO_ROOT = "company";
+
+export const nodeId = (kind: string, id = ""): string => (kind === STUDIO_ROOT ? STUDIO_ROOT : `${kind}:${id}`);
+
+export function parseNodeId(text: string): { kind: string; id: string } | null {
+  if (text === STUDIO_ROOT) return { kind: STUDIO_ROOT, id: "" };
+  const found = /^([a-z][a-z-]*):(.+)$/s.exec(text);
+  return found ? { kind: found[1]!, id: found[2]! } : null;
+}
+
+const id = z.string().min(1);
+const can = z.array(z.object({ op: id, allowed: z.boolean(), reason: z.string().optional() }));
+
+export const studioViewSchema: z.ZodType<StudioView> = z.object({
+  version: z.string(),
+  root: id,
+  nodes: z.array(z.object({ id, kind: id, name: z.string(), state: z.string().optional(), items: z.literal("withheld").optional(), can })),
+  places: z.array(z.object({ node: id, parent: id, role: z.string().optional(), side: z.enum(["left", "right"]).optional(), order: z.number().int().optional() })),
+  items: z.array(z.object({
+    id, holder: id, family: id, name: z.string(), state: z.string().optional(),
+    meaning: z.enum(["granted", "routed", "assigned"]),
+    origin: z.object({ kind: z.enum(["own", "inherited", "blocked"]), from: z.string().optional() }),
+    can,
+  })),
+  links: z.array(z.object({ id, from: id, to: id, kind: id, state: z.string(), can })),
+  unavailable: z.array(z.string()),
+});

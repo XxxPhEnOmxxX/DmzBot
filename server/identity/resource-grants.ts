@@ -8,6 +8,7 @@ import {
 } from "../../shared/resource-grants.ts";
 import { appendAudit } from "./audit.ts";
 import { withTransaction } from "./db.ts";
+import { studioChanged } from "../studio/live.ts";
 
 export interface GrantNames {
   /** The bot's name for the audit line; its id stands in without one. */
@@ -71,6 +72,7 @@ export function createResourceGrants(db: DatabaseSync, now: () => number = Date.
 
   function tell(changes: ResourceGrantChange[]): void {
     if (!changes.length) return;
+    studioChanged();
     for (const listener of listeners) {
       try {
         listener(changes);
@@ -96,6 +98,14 @@ export function createResourceGrants(db: DatabaseSync, now: () => number = Date.
       ${resource === undefined ? "" : "WHERE resource = ?"} ORDER BY resource, target`)
       .all(...(resource === undefined ? [] : [resource]))
       .map((row) => ({ ...row }) as unknown as ResourceGrant);
+
+  /** What the groups of `line` give a bot that neither those of `other`, nor its own releases, nor everyone's do. */
+  function reachedOnly(botId: string, line: readonly string[], other: readonly string[]): ResourceKey[] {
+    const otherwise = new Set<string>(["all", botTarget(botId), ...other.map(groupTarget)]), through = new Set<string>(line.map(groupTarget));
+    const rows = list();
+    const held = new Set(rows.filter((row) => otherwise.has(row.target)).map((row) => row.resource));
+    return [...new Set(rows.filter((row) => through.has(row.target) && !held.has(row.resource)).map((row) => row.resource))];
+  }
 
   const has = (resource: ResourceKey, target: GrantTarget): boolean =>
     db.prepare("SELECT 1 FROM resource_grants WHERE resource = ? AND target = ?").get(resource, target) !== undefined;
@@ -178,12 +188,9 @@ export function createResourceGrants(db: DatabaseSync, now: () => number = Date.
       });
     },
     /** The resources a bot would get by going from one line of groups to another, having them no other way. */
-    gains(botId: string, from: readonly string[], to: readonly string[]): ResourceKey[] {
-      const has = new Set<string>(["all", botTarget(botId), ...from.map(groupTarget)]), entering = new Set<string>(to.map(groupTarget));
-      const rows = list();
-      const held = new Set(rows.filter((row) => has.has(row.target)).map((row) => row.resource));
-      return [...new Set(rows.filter((row) => entering.has(row.target) && !held.has(row.resource)).map((row) => row.resource))];
-    },
+    gains: (botId: string, from: readonly string[], to: readonly string[]): ResourceKey[] => reachedOnly(botId, to, from),
+    /** The resources a bot would stop having by that move, keeping them no other way. */
+    losses: (botId: string, from: readonly string[], to: readonly string[]): ResourceKey[] => reachedOnly(botId, from, to),
     list,
     /** False when it was already there. */
     grant(resource: ResourceKey, target: GrantTarget, actor: string, names: GrantNames = {}): boolean {

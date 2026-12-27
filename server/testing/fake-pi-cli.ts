@@ -315,6 +315,15 @@ const streamPermissionTurn = () => {
   send({ type: "extension_ui_request", id: "ask-1", method: "select", title: "Run bash: echo hi?", options: ["Allow once", "Deny"] });
 };
 
+/** One confirm per `{ title, message }` of FAKE_PI_CONFIRMS, all open at once. */
+const streamConfirmTurn = () => {
+  send({ type: "agent_start" });
+  send({ type: "turn_start" });
+  for (const [index, ask] of (JSON.parse(process.env.FAKE_PI_CONFIRMS ?? "[]") as object[]).entries()) {
+    send({ type: "extension_ui_request", id: `confirm-${index}`, method: "confirm", ...ask });
+  }
+};
+
 const streamQuestionSelectTurn = () => {
   send({ type: "agent_start" });
   send({ type: "turn_start" });
@@ -510,6 +519,7 @@ function handle(cmd: any) {
       else if (mode === "priced") streamPricedTurn();
       else if (mode === "priced-stop") startPricedToolTurn();
       else if (mode === "permission") streamPermissionTurn();
+      else if (mode === "confirm") streamConfirmTurn();
       else if (mode === "question-select") streamQuestionSelectTurn();
       else if (mode === "question-input") streamQuestionInputTurn();
       else if (mode === "interleave") streamInterleaveTurn();

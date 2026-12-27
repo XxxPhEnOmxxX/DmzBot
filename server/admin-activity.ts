@@ -14,7 +14,9 @@ import { csvCell, monthKey } from "./usage-ledger.ts";
 export const ADMIN_ACTIVITY_CATEGORIES = ["config", "people", "session", "webhook", "bot-api", "mcp", "engine", "bot", "budget", "visibility"] as const;
 export type AdminActivityCategory = typeof ADMIN_ACTIVITY_CATEGORIES[number];
 
-export type AdminActor = DecisionActor | { kind: "cli" };
+/** `for`: whom the bot was acting for, when there is anyone: a person's key, or the automation that began the turn. */
+export type BotActor = { kind: "bot"; botId: string; name: string; for?: { userId?: string; automation?: string } };
+export type AdminActor = DecisionActor | { kind: "cli" } | BotActor;
 
 export interface AdminActionRow {
   at: string;
@@ -28,6 +30,10 @@ export interface AdminActionRow {
   /** Redacted values of the changed paths, keyed by path. */
   before?: Record<string, unknown>;
   after?: Record<string, unknown>;
+  /** A bot's own change (host/bot-authored.ts): the tool, the kind of memory, and what its turn's changes share. */
+  tool?: string;
+  layer?: string;
+  run?: string;
   actor: AdminActor;
 }
 
@@ -243,7 +249,7 @@ export function configChangeRows(before: unknown, after: unknown): Array<Omit<Ad
 export const BOT_AUDIT_FIELDS = [
   "approvalMode", "autoApprove", "alwaysAllow", "toolScope", "toolsOff", "toolsOn", "capabilityProfile", "memoryEnabled", "connectorScopes", "connectorTools", "computer", "cloudBackend", "autoStartVps", "vpsAlias",
   "cwd", "composio", "browser", "browserProfile", "mcpServers",
-  "parkDirectMessages", "hidden", "modelSelection", "helperModel", "checkWork", "visibility",
+  "parkDirectMessages", "followUps", "hidden", "modelSelection", "helperModel", "checkWork", "visibility",
 ] as const;
 
 /** A Team Cloud's bots are everyone's: who renamed one, recoloured it or changed its instructions is recorded too. */
@@ -369,6 +375,7 @@ export function readAdminActivityRange(dataDir: string, range: { from: Date; to:
 
 export function adminActorLabel(actor: AdminActor | undefined): string {
   if (actor?.kind === "cli") return "Command line";
+  if (actor?.kind === "bot") return actor.name;
   return actorLabel(actor as DecisionActor | undefined);
 }
 
@@ -408,12 +415,42 @@ export type ActivityEntry =
       changed?: string[];
       before?: Record<string, unknown>;
       after?: Record<string, unknown>;
+      /** Set when a bot made the change: `count` of them with one tool in one turn. */
+      author?: BotAuthor;
     };
+
+export interface BotAuthor {
+  kind: "bot";
+  tool: string;
+  layer?: string;
+  count: number;
+  for?: { person: string } | { automation: string };
+}
+type AdminEntry = Extract<ActivityEntry, { type: "admin" }>;
+
+function botEntry(row: AdminActionRow, actor: BotActor, personName: (userId: string) => string | undefined): AdminEntry {
+  const { userId, automation } = actor.for ?? {};
+  const behind = automation ? { automation } : userId ? { person: personName(userId) ?? userId } : undefined;
+  return {
+    type: "admin", at: row.at, who: actor.name, what: row.category, action: row.action,
+    ...(row.target ? { target: { ...row.target } } : {}),
+    author: { kind: "bot", tool: row.tool ?? "", ...(row.layer ? { layer: row.layer } : {}), count: 1, ...(behind ? { for: behind } : {}) },
+  };
+}
+
+/** One more change of a line's turn and tool: counted, dated by the last, with every skill it named. */
+function joinEntry(entry: AdminEntry, row: AdminActionRow): void {
+  entry.author!.count++;
+  if (row.at > entry.at) entry.at = row.at;
+  const name = row.target?.name;
+  if (name && entry.target && !entry.target.name?.split(", ").includes(name)) entry.target.name = `${entry.target.name}, ${name}`;
+}
 
 export function activityEntries(
   decisions: readonly DecisionRow[],
   actions: readonly AdminActionRow[],
   filter: { what: ActivityWhat; who?: string },
+  personName: (userId: string) => string | undefined = () => undefined,
 ): ActivityEntry[] {
   const who = filter.who?.trim().toLowerCase() ?? "";
   const entries: ActivityEntry[] = [];
@@ -436,8 +473,20 @@ export function activityEntries(
     });
   }
   if (filter.what !== "approvals" && filter.what !== "decisions") {
+    const joined = new Map<string, AdminEntry>();
     for (const row of actions) {
       if (filter.what !== "all" && row.category !== filter.what) continue;
+      if (row.actor.kind === "bot") {
+        const key = row.run && JSON.stringify([row.run, row.actor.botId, row.tool, row.action, row.layer]), known = key ? joined.get(key) : undefined;
+        if (known) {
+          joinEntry(known, row);
+          continue;
+        }
+        const entry = botEntry(row, row.actor, personName);
+        if (key) joined.set(key, entry);
+        entries.push(entry);
+        continue;
+      }
       entries.push({
         type: "admin",
         at: row.at,
@@ -451,8 +500,16 @@ export function activityEntries(
       });
     }
   }
-  const matched = who ? entries.filter((entry) => entry.who.toLowerCase().includes(who)) : entries;
+  const matched = who ? entries.filter((entry) => [entry.who, behindName(entry)].some((name) => name.toLowerCase().includes(who))) : entries;
   return matched.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+}
+
+const behindName = (entry: ActivityEntry): string => (entry.type === "admin" && entry.author?.for && "person" in entry.author.for ? entry.author.for.person : "");
+
+function botCells(entry: AdminEntry, author: BotAuthor): string[] {
+  const behind = !author.for ? "" : "person" in author.for ? ` for ${author.for.person}` : " for an automation";
+  return [entry.at, "admin", `${entry.who} (bot)${behind}`, entry.what, entry.action, entry.target?.name ?? (author.layer ? `${author.layer} memory` : ""), "", "", "",
+    entry.who, author.tool, `${author.count} ${author.count === 1 ? "change" : "changes"}`, ""];
 }
 
 /** Cells are formula-neutralised; values were redacted when the rows were written. */
@@ -462,7 +519,7 @@ export function activityCsv(entries: readonly ActivityEntry[]): string {
   for (const entry of entries) {
     const cells = entry.type === "approval"
       ? [entry.at, "approval", entry.who, entry.what, entry.source, "", "", "", "", entry.bot ?? "", entry.tool ?? "", entry.summary ?? "", entry.threadId]
-      : [
+      : entry.author ? botCells(entry, entry.author) : [
           entry.at, "admin", entry.who, entry.what, entry.action,
           entry.target ? entry.target.name ?? entry.target.id ?? entry.target.kind : "",
           (entry.changed ?? []).join(" "),

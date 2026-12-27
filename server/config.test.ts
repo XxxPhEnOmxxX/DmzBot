@@ -29,6 +29,7 @@ import { cacheUntilConfigChanges,
   threadEventLogRetentionDays,
   showToolCallsEnabled,
   saveConfig,
+  singleLineEnabled,
   skillAuthoringEnabled,
   builtInBrowserEnabled,
   browserProfilePartitionId,
@@ -57,6 +58,12 @@ describe("configuration boundaries", () => {
     expect(parseStoredConfig({ features: { promotions: false } }).features).toEqual({ promotions: false });
     expect(parseConfigPatch({ features: { promotions: true } }).features).toEqual({ promotions: true });
     expect(() => parseConfigPatch({ features: { promotions: "off" } })).toThrow();
+  });
+  it("keeps the single line off until features.singleLine is turned on", () => {
+    for (const cfg of [{}, { features: {} }, { features: { singleLine: false } }] as JsonValue[]) expect(singleLineEnabled(parseStoredConfig(cfg))).toBe(false);
+    expect(singleLineEnabled(parseStoredConfig({ features: { singleLine: true } }))).toBe(true);
+    expect(parseConfigPatch({ features: { singleLine: true } }).features).toEqual({ singleLine: true });
+    expect(() => parseConfigPatch({ features: { singleLine: "on" } })).toThrow();
   });
   it("loads and takes a retired features.teamBoard without keeping it: the Team Board has no switch", () => {
     expect(parseStoredConfig({ features: { teamBoard: true, threadTabs: true } }).features).toEqual({ threadTabs: true });

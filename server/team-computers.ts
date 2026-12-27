@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { z } from "zod";
 import { writeFileAtomic } from "./atomic.ts";
+import { studioChanged } from "./studio/live.ts";
 
 export const teamComputerCreate = z.object({
   name: z.string().trim().min(1).max(60).refine(value => [...value].every(character => character.charCodeAt(0) >= 32 && character.charCodeAt(0) !== 127)),
@@ -104,5 +105,6 @@ export class TeamComputers {
   private save(entries: TeamComputerRecord[]): void {
     writeFileAtomic(this.file, JSON.stringify({ version: 1, environmentId: this.environmentId, computers: entries }), { mode: 0o600 });
     this.entries = entries;
+    studioChanged();
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { chineseConsent, spokenConsent } from "./call-consent.ts";
+import { chineseConsent, spokenConsent, YES } from "./call-consent.ts";
 
 describe("spokenConsent", () => {
   it("reads a clear yes or no at the start of the answer", () => {
@@ -85,6 +85,44 @@ describe("spokenConsent", () => {
       }
     });
   }
+});
+
+describe("Portuguese consent", () => {
+  for (const mode of ["turns", "live"] as const) {
+    it(`accepts a whole Portuguese approval or refusal in ${mode} mode`, () => {
+      for (const said of ["sim", "Sim.", "sim, pode", "sim, pode executar", "pode sim", "pode fazer", "pode executar", "faça", "faça isso",
+        "autorizo", "autorizado", "aprovo", "aprovado", "permito", "confirmo", "manda ver", "claro que sim", "tá bom, sim", "ok, sim",
+        "hum... sim, por favor", "sim, pode fazer isso"]) {
+        expect.soft(spokenConsent(said, mode), said).toBe("allow");
+      }
+      for (const said of ["não", "Não.", "nao", "não pode", "não faça", "não faça isso", "negado", "nego", "recuso", "cancela", "cancele",
+        "nunca", "nem pensar", "de jeito nenhum", "não, obrigado", "ok, não", "tá, não pode"]) {
+        expect.soft(spokenConsent(said, mode), said).toBe("deny");
+      }
+    });
+
+    it(`leaves Portuguese hedges, questions and conditions undecided in ${mode} mode`, () => {
+      for (const said of ["tá", "tá bom", "beleza", "certo", "então", "sim?", "pode apagar o quê?", "sim, mas faça um backup antes",
+        "sim, só o primeiro", "não sei", "não, pode fazer", "simples assim", "pode me explicar", "ele disse sim"]) {
+        expect.soft(spokenConsent(said, mode), said).toBeNull();
+      }
+    });
+  }
+
+  it("never reads the English 'ok' that opens a Portuguese refusal or condition as an approval", () => {
+    for (const said of ["ok, não pode fazer isso", "ok, nao apaga", "okay, mas faça um backup antes", "ok, só o primeiro", "ok, espera", "ok, nunca faça isso"]) {
+      expect.soft(spokenConsent(said, "turns"), said).toBeNull();
+      expect.soft(spokenConsent(said, "live"), said).toBeNull();
+      // The call views test YES on its own.
+      expect.soft(YES.test(said), said).toBe(false);
+    }
+    for (const said of ["ok", "ok, go ahead", "sure, no problem"]) expect.soft(YES.test(said), said).toBe(true);
+  });
+
+  it("takes a bare 'pode' only when the microphone is closed while the bot talks", () => {
+    expect(spokenConsent("pode", "turns")).toBe("allow");
+    expect(spokenConsent("pode", "live")).toBeNull();
+  });
 });
 
 describe("chineseConsent", () => {

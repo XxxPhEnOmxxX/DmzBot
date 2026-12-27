@@ -11,7 +11,7 @@ import { cn } from "@/lib/cn";
 import { avatarMarks, type AvatarKind } from "@/lib/avatar-marks";
 import { CHROME_EYES, CHROME_GRADIENT, MASCOT_COLORS, type MascotColor, type MascotMotion, type MascotState } from "@/lib/mascot";
 import { artworkFor } from "@/lib/ipe-motion/artwork";
-import type { Surface } from "@/lib/ipe-motion/types";
+import type { Gesture, Surface } from "@/lib/ipe-motion/types";
 import { ipeState, useIpeStatus, type IpeProfile } from "@/state/ipe-activity";
 import { resolveAvatarId } from "../../shared/ipe-avatar";
 import { IpeAvatar } from "./IpeAvatar";
@@ -152,6 +152,9 @@ export type BotAvatarProps = {
   animated?: boolean;
   /** Where it is drawn, which sets how often it moves. Left out, a place that asks for no animation gets the still picture and a small one the pace of a list. */
   surface?: Surface;
+  /** Holds still unless it is at work, under the pointer or given a gesture. */
+  rest?: boolean;
+  gesture?: Gesture;
   bot: IpeProfile & {
     name?: string;
     avatarId?: string | null;
@@ -186,7 +189,7 @@ function seedOf(text: string): number {
   return seed >>> 0;
 }
 
-function CollectionAvatar({ bot, size, label, state, surface }: Required<Pick<BotAvatarProps, "bot" | "size" | "surface">> & Pick<BotAvatarProps, "label" | "state">) {
+function CollectionAvatar({ bot, size, label, state, surface, rest, gesture }: Required<Pick<BotAvatarProps, "bot" | "size" | "surface">> & Pick<BotAvatarProps, "label" | "state" | "rest" | "gesture">) {
   const id = resolveAvatarId(bot.avatarId, bot.mascotBody);
   const live = useIpeStatus(bot);
   const asked = ipeState(state);
@@ -194,12 +197,12 @@ function CollectionAvatar({ bot, size, label, state, surface }: Required<Pick<Bo
   return (
     <span {...avatarMarks("bot", "mascot")} data-ipe-avatar={id} data-bot-state={state ?? "idle"} className="inline-flex shrink-0">
       <IpeAvatar art={artworkFor(id)} size={size} seed={seedOf(bot.id ?? bot.name ?? "")} label={label ?? bot.name} surface={surface}
-        activity={activity} started={started} expression={activity === "idle" ? asked.expression : undefined} />
+        activity={activity} started={started} expression={activity === "idle" ? asked.expression : undefined} rest={rest} gesture={gesture} />
     </span>
   );
 }
 
-export function BotAvatar({ bot, size = 44, label, state, animated, surface = animated === false ? "history" : size < 56 ? "list" : "full" }: BotAvatarProps) {
+export function BotAvatar({ bot, size = 44, label, state, animated, surface = animated === false ? "history" : size < 56 ? "list" : "full", rest, gesture }: BotAvatarProps) {
   const profile = botAvatarProfile(bot);
   const [imageFailed, setImageFailed] = useState(false);
 
@@ -213,7 +216,7 @@ export function BotAvatar({ bot, size = 44, label, state, animated, surface = an
 
   if (outcome !== "flatImage") {
     return (
-      <CollectionAvatar bot={bot} size={size} label={label} state={state} surface={surface} />
+      <CollectionAvatar bot={bot} size={size} label={label} state={state} surface={surface} rest={rest} gesture={gesture} />
     );
   }
 

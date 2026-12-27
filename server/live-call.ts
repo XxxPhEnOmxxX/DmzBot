@@ -219,9 +219,14 @@ const ZH_HANG_UP_LEAD = /^(?:(?:嗯|ok(?:ay)?|好的?|行|可以|那|就[这這]
 // 把电话挂了/把电话挂断/把电话挂掉 hang up the phone, 结束通话 end the call, 结束这次通话/结束本次通话 end this call.
 const ZH_HANG_UP = /^(?:[请請]|麻[烦煩]|你|您|可以|[帮幫]我|就)*(?:[挂掛](?:[断斷掉了机機吧](?:[电電][话話])?|[电電][话話])|把[电電][话話][挂掛][了断斷掉]|[结結]束(?:[这這]次|本次)?通[话話])[吧了]?(?:[\s,，、。.!！]*(?:[谢謝]{2}|再[见見]|拜拜))*[\s,，、。.!！]*$/;
 
+// Portuguese, also a whole utterance: "desliga a luz" or "não desligue" never match.
+const PT_HANG_UP_LEAD = /^(?:(?:hum+|ah|é|bom|então|ok|okay|tá bom|tá|certo|beleza|obrigad[oa]|valeu|tchau|até (?:mais|logo)|era isso|é isso|só isso)(?:[\s,.!?-]+|$))+/i;
+const PT_HANG_UP = /^(?:(?:por favor|pode|você pode|poderia|vamos)[\s,]+)*(?:(?:desliga|desligar|desligue)(?: (?:(?:a|essa|esta|nossa) (?:chamada|ligação)|o telefone))?|(?:encerra|encerrar|encerre|finaliza|finalizar|finalize|termina|terminar|termine) (?:a|essa|esta|nossa) (?:chamada|ligação))(?:[\s,.!]+(?:agora|por favor|obrigad[oa]|tchau|valeu))*[\s.!?]*$/i;
+
 /** True only when the person's own words on a Live call are a clear request to hang up. */
 export function spokenHangUp(text: string): boolean {
   return HANG_UP.test(text.trim().replace(/[\u2018\u2019]/g, "'").replace(HANG_UP_LEAD, ""))
+    || PT_HANG_UP.test(text.normalize("NFC").trim().replace(PT_HANG_UP_LEAD, ""))
     || ZH_HANG_UP.test(text.trim().replace(ZH_HANG_UP_LEAD, ""));
 }
 

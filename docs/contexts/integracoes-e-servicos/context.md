@@ -65,7 +65,8 @@ Pontos de entrada:
 
 Código no servidor:
 
-- Pastas: `server/email/`, `server/github/`, `server/postiz/`, `server/pages/`, `packages/phone-protocol/`.
+- Pastas: `server/email/`, `server/github/`, `server/postiz/`, `server/pages/`, `server/messengers/`, `packages/phone-protocol/`.
+- `server/messengers/` (módulo de canais de conversa, [ADR 0035](../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md), em construção na 2026-12-27-84): o contrato de uma conexão (`driver.ts`, `abilities.ts`), o registro (`registry.ts`), o canal simulado (`drivers/simulated.ts`) e a bateria que toda conexão cumpre (`testing/contract.ts`). O banco é `messengers.db` (`db.ts`), com a chave em `messengers-key` (`seal.ts`): identificadores viram referência com chave, e conteúdo, nomes e credenciais ficam selados; ilegível, sem a chave ou de versão mais nova, ele é recusado e fica como está. Nada no servidor usa o módulo ainda.
 - Prefixos: `server/cloud-*`, `server/boat-*`, `server/vps-*`, `server/container-*`, `server/composio-*`, `server/connector-*`, `server/webhook-*`, `server/share-*`, `server/hosted-*`, `server/network-*`, `server/connection-*` (saúde das conexões), `server/package-*` (exportar e importar pacotes). O sign-in por e-mail (`server/sign-*`) passou a [Identidade e acesso](../identidade-e-acesso/context.md) pela ADR 0005.
 
 Testes:
@@ -89,4 +90,4 @@ Mudança 2026-12-14-26, retirar o modo local (remoção, em andamento): [ADR 001
 
 Nenhuma ADR, spec ou plano próprio deste contexto. Documentos de referência: [docs/team-sharing.md](../../team-sharing.md), [docs/composio.md](../../composio.md).
 
-<!-- unidades: packages/ server/email/ server/github/ server/postiz/ server/pages/ server/cloud-* server/boat-* server/vps-* server/container-* server/composio-* server/connector-* server/webhook-* server/share-* server/hosted-* server/network-* server/connection-* server/package-* server/event-channels/ -->
+<!-- unidades: packages/ server/email/ server/github/ server/postiz/ server/pages/ server/cloud-* server/boat-* server/vps-* server/container-* server/composio-* server/connector-* server/webhook-* server/share-* server/hosted-* server/network-* server/connection-* server/package-* server/event-channels/ server/messengers/ -->

@@ -9,6 +9,9 @@ import { EMAIL_FILE, EMAIL_KEY_FILE } from "../../email/store.ts";
 import { EMAIL_PEOPLE_DIR, PEOPLE_CONNECTIONS_DIR } from "../../team-connections.ts";
 import { CHANNELS_DB_FILE } from "../../event-channels/db.ts";
 import { CHANNELS_KEY_FILE } from "../../event-channels/seal.ts";
+import { MESSENGERS_DB_FILE } from "../../messengers/db.ts";
+import { MESSENGERS_KEY_FILE } from "../../messengers/seal.ts";
+import { WORK_LINES_DB_FILE } from "../../work-lines/db.ts";
 import type { DoctorCheck } from "../types.ts";
 
 export const SECRET_FILES = [
@@ -19,6 +22,10 @@ export const SECRET_FILES = [
   EMAIL_KEY_FILE, EMAIL_FILE,
   // The event channels' key unseals each channel's secret and the fields waiting for a turn.
   CHANNELS_KEY_FILE, CHANNELS_DB_FILE,
+  // Which conversations share a key's memory.
+  WORK_LINES_DB_FILE,
+  // The messengers' key unseals each channel's credential and session, and who wrote with what.
+  MESSENGERS_KEY_FILE, MESSENGERS_DB_FILE,
   // Plaintext OAuth tokens for the MCP servers a person signed in to.
   "mcp-oauth.json",
   // A "Sign in with Boat" connection, where the app is run from source.

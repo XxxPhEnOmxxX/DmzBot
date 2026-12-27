@@ -11,6 +11,8 @@ const fixture = vi.hoisted(() => ({
   mcpError: false,
   use: "loading" as unknown,
   permissions: null as string[] | null,
+  webhooksLoadState: "ready" as "loading" | "ready" | "error",
+  webhooks: [] as unknown[],
   servers: null as null | Array<{ name: string; enabled: boolean }>,
   config: null as unknown,
   instances: [] as unknown[],
@@ -19,7 +21,7 @@ const fixture = vi.hoisted(() => ({
 vi.mock("@/state/store-select", async (importOriginal) => (await import("@/testing/plain-store-select")).plainStoreSelect(await importOriginal()));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
-  return { ...original, useStore: () => ({ state: { ...original.initialState, config: fixture.config ?? original.initialState.config, instances: fixture.instances as typeof original.initialState.instances }, dispatch: fixture.dispatch }) };
+  return { ...original, useStore: () => ({ state: { ...original.initialState, config: fixture.config ?? original.initialState.config, instances: fixture.instances as typeof original.initialState.instances, webhooks: fixture.webhooks as typeof original.initialState.webhooks, webhooksLoadState: fixture.webhooksLoadState }, dispatch: fixture.dispatch }) };
 });
 // The connected-apps list (Composio accounts plus the native Email connection) is seeded per test.
 vi.mock("./useBotApps", async (importOriginal) => ({
@@ -46,6 +48,8 @@ beforeEach(() => {
   vi.stubGlobal("window", {});
   fixture.dispatch.mockReset();
   fixture.mcpError = false;
+  fixture.webhooksLoadState = "ready";
+  fixture.webhooks = [];
   fixture.permissions = ["bots.manage"];
   fixture.servers = null;
   fixture.use = "loading";
@@ -102,6 +106,26 @@ function render(bot: Bot, derived = makeDerived()) {
     createElement(StoreProvider, null, createElement(AccessSection, { bot, derived })),
   );
 }
+
+describe("webhooks that were not read", () => {
+  it("are not shown as none", () => {
+    expect(render(makeBot())).toContain("No webhooks for this bot.");
+    fixture.webhooksLoadState = "error";
+    const failed = render(makeBot());
+    expect(failed).toContain("Couldn&#x27;t load this.");
+    expect(failed).not.toContain("No webhooks for this bot.");
+    fixture.webhooksLoadState = "loading";
+    expect(render(makeBot())).not.toContain("No webhooks for this bot.");
+  });
+
+  it("stay listed when a later read fails", () => {
+    fixture.webhooks = [{ id: "w1", botId: "bot-1", name: "Orders", enabled: true, deliveryCount: 3 }];
+    fixture.webhooksLoadState = "error";
+    const failed = render(makeBot());
+    expect(failed).toContain("Couldn&#x27;t load this.");
+    expect(failed).toContain("Orders");
+  });
+});
 
 describe("team files switch in server mode", () => {
   it.each([

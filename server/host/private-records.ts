@@ -67,7 +67,8 @@ export function createPrivateRecords(deps: PrivateRecordsDeps) {
     /** Security invariant: an admin action on a bot the reader may not see is not theirs to read. */
     adminActionShown(auth: RequestAuth) {
       const visible = deps.visibleFor(auth);
-      return (row: AdminActionRow): boolean => !visible.filtersThreads || row.target?.kind !== "bot" || !row.target.id || !hidesBot(visible, row.target.id, false);
+      const own = (row: AdminActionRow) => row.actor.kind === "bot" && hidesBot(visible, row.actor.botId, false);
+      return (row: AdminActionRow): boolean => !visible.filtersThreads || !own(row) && (row.target?.kind !== "bot" || !row.target.id || !hidesBot(visible, row.target.id, false));
     },
   };
 }

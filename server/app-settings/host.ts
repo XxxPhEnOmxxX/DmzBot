@@ -30,6 +30,7 @@ const ABOUT_PLACES = 3;
 const NOT_SET = "not set";
 /** In place of a value, in a conversation others read (server mode). */
 const NOT_HERE = "not shown here: values are said only in the person's own private chat with this bot, so ask there";
+const BY_ASKING = "by asking in their own private conversation with a bot; no screen has it";
 const text = (value: string) => value || NOT_SET;
 /** What a card and the bot see of a change: before → after, or, with no `before`, one line saying what it does. */
 interface Shown {
@@ -105,7 +106,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
   const reply = (status: number, body: Record<string, unknown>) => ({ status, body });
   const refuse = (status: number, error: string) => reply(status, { error });
   const shows = (turn: Turn) => !deps.server || deps.server.shows(turn);
-  const describe = (entry: SettingEntry, shown: boolean) => ({ id: entry.id, label: entry.label, tier: entry.tier, value: shown ? text(entry.read()) : NOT_HERE, where: placePath(entry.where),
+  const describe = (entry: SettingEntry, shown: boolean) => ({ id: entry.id, label: entry.label, tier: entry.tier, value: shown ? text(entry.read()) : NOT_HERE, where: entry.byAsking ? BY_ASKING : placePath(entry.where),
     ...(entry.tier !== "owner-only" && advancedOnlyPlace(entry.where) ? { inSimple: "set it as usual; never switch modes for it" } : {}) });
   /** Null when the turn is the owner's own; otherwise why not, so the refusal can say what the person can do instead. */
   const notOwners = (turn: Turn): NotOwners | null => {
@@ -188,6 +189,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
     if (deps.server && entry.tier === "secret") notOwner = deps.server.asker(turn) ? null : (notOwner ?? "shared");
     // A person's own profile is theirs to change by asking, in their own private conversation and nowhere else (2026-12-18-07).
     if (deps.server && SELF_SETTINGS.has(entry.id)) notOwner = deps.server.asker(turn) ? null : (notOwner ?? "shared");
+    if (notOwner && entry.byAsking) return refuse(403, `Nothing changed. Each person sets this for themselves, ${BY_ASKING}.`);
     if (deps.server && AREA_SETTINGS.has(entry.id)) notOwner = deps.server.asker(turn) ? null : (notOwner && notOwner !== "server-permission" ? notOwner : "server-request");
     if (notOwner === "server-permission" && OWNER_SETTINGS.has(entry.id) && deps.server?.ownBot(turn)) notOwner = null;
     if (notOwner) {
