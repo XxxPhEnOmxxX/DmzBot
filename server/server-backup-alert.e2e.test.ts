@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startIdentityServer, type EventStreamReader, type IdentityServer } from "./testing/identity-server.ts";
 
 const isWarning = (event: { data: Record<string, unknown> }) =>
-  event.data.kind === "notify" && (event.data.notification as { kind?: string } | undefined)?.kind === "disk";
+  event.data.kind === "notify" && (event.data.notification as { kind?: string } | undefined)?.kind === "backup";
 
 describe("a failed backup in a server in server mode", () => {
   const folder = mkdtempSync(join(tmpdir(), "dmz-backup-status-"));
@@ -35,7 +35,7 @@ describe("a failed backup in a server in server mode", () => {
   it("warns who manages bots, live and in the feed, and nobody else", async () => {
     writeFileSync(join(folder, "last"), "result=failed\nat=1800000000\n");
     const warning = await managerEvents.waitFor(isWarning, 45_000);
-    expect(warning.data.notification).toMatchObject({ kind: "disk", botId: "", threadId: "", title: "This server's backup failed" });
+    expect(warning.data.notification).toMatchObject({ kind: "backup", botId: "", threadId: "", title: "This server's backup failed" });
     const feed = async (cookie: string) => ((await server.answer("GET", "/api/notifications", cookie)).body as { notifications: Array<{ title: string }> })
       .notifications.filter((entry) => entry.title === "This server's backup failed");
     expect(await feed(manager)).toHaveLength(1);
