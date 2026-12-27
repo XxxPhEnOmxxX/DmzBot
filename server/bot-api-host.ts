@@ -15,6 +15,7 @@ import { pathToFileURL } from "node:url";
 import { redactSecretsInText } from "../shared/redact.ts";
 import { BOT_API_UPGRADE, botApiEndpoint, type BotApiAttachment, type BotApiReply } from "../shared/bot-api.ts";
 import type { AdminActionRow } from "./admin-activity.ts";
+import { AUTHOR_ONLY, editorOf, refusal as refused, type AutomationAuthority, type AutomationSource } from "./host/automation-authority.ts";
 import { BOT_API_MAX_MESSAGE_CHARS, BOT_API_MAX_PENDING, BotApiManager, botApiOwnerPrompt, botApiPrompt, withoutAttachmentTags, type BotApiAttempt, type BotApiStatus } from "./bot-api.ts";
 import { personKey } from "./person-key.ts";
 import type { RequestAuth } from "./request-auth.ts";
@@ -84,6 +85,8 @@ export interface BotApiHostDeps {
     refusal(auth: RequestAuth): string | null;
   };
   manager?: BotApiManager;
+  /** Pauses a key while whoever made it may not have it, and says who may take it over. Absent: no people to ask about. */
+  authority?: Pick<AutomationAuthority, "register" | "check" | "editing" | "claim">;
   waitMs?: number;
 }
 
@@ -104,6 +107,9 @@ const CAPPED = "This bot has reached a usage cap its owner set, so it takes no n
 const CANNOT_CONFINE = "This bot's AI can't take Bot API calls. Choose another AI for this bot.";
 const NO_LONGER_OWNER = "This thread was opened with a key that acted as the bot's owner, and the key no longer does. Start a new thread.";
 const ACTS_AS_OWNER_NEVER = "A key can't act as the owner here.";
+const PAUSED_KEY = "This key is paused until someone takes it over.";
+const itemId = (botId: string) => `bot-api:${botId}`;
+const botIdOf = (id: string) => id.slice(itemId("").length);
 
 function detailOf(error: unknown): string {
   const parsed = z.object({ detail: z.string() }).safeParse(error);
@@ -162,6 +168,28 @@ export function createBotApiHost(deps: BotApiHostDeps) {
   /** Turns the API started that have not settled, per bot: the pending cap counts these. */
   const running = new Map<string, Set<string>>();
   deps.store.onChange((change) => { if (change.type === "bot.deleted") manager.removeForBot(change.botId); });
+
+  const source: AutomationSource = {
+    kind: "bot-api",
+    list: () => manager.authored().map(({ botId, mintedBy, pausedReason }) => ({
+      id: itemId(botId), name: `Bot API (${deps.store.bot(botId)?.name ?? botId})`, botId, createdBy: mintedBy, enabled: !pausedReason, ...(pausedReason ? { pausedReason } : {}),
+    })),
+    pause: (id, reason) => manager.setPause(botIdOf(id), reason),
+    resume: (id) => manager.setPause(botIdOf(id), undefined),
+    // A call is answered or refused at the door: nothing of a key's waits to run.
+    cancelQueued: () => {},
+  };
+  deps.authority?.register(source);
+
+  /** Makes a paused key this person's, so the same key works again. Throws when they may not. */
+  function takeOver(auth: RequestAuth, botId: string): void {
+    const item = source.list().find((one) => one.botId === botId);
+    const by = editorOf(auth);
+    if (!deps.authority || !item || !by) throw refused(AUTHOR_ONLY);
+    const fields = deps.authority.editing("bot-api", item, { botIds: [botId], changed: false, enabled: true }, by);
+    manager.takeOver(botId, by.person);
+    deps.authority.claim("bot-api", item, fields);
+  }
 
   const included = () => deps.included?.() !== false;
   /** The key acts as the owner, and this server allows that now. */
@@ -322,6 +350,13 @@ export function createBotApiHost(deps: BotApiHostDeps) {
       json(res, 401, { error: "Invalid key" });
       return true;
     }
+    // Asked again here: nothing may have told the server that the maker lost the permission.
+    deps.authority?.check("bot-api", itemId(botId));
+    if (manager.pausedReason(botId)) {
+      manager.recordRefused(botId, 423, PAUSED_KEY);
+      json(res, 423, { error: PAUSED_KEY });
+      return true;
+    }
     if (!included()) {
       manager.recordRefused(botId, 403, BOT_API_UPGRADE);
       json(res, 403, { error: BOT_API_UPGRADE });
@@ -409,10 +444,11 @@ export function createBotApiHost(deps: BotApiHostDeps) {
   /** What callers sent is for the people who manage the key, not everyone who can see the bot. */
   const ownerRefusal = (auth: RequestAuth) => deps.actsAsOwner?.refusal(auth) ?? (deps.actsAsOwner ? null : ACTS_AS_OWNER_NEVER);
   /** `actsAsOwner` is what the key does now: marked, and allowed on this server. `mayActAsOwner`: this person may change it. */
-  const view = (botId: string, auth: RequestAuth): BotApiStatus & { included: boolean; canTakeCalls: boolean; url: string; canManage: boolean; mayActAsOwner: boolean; calls: BotApiAttempt[] } => {
+  const view = (botId: string, auth: RequestAuth): BotApiStatus & { paused?: true; included: boolean; canTakeCalls: boolean; url: string; canManage: boolean; mayActAsOwner: boolean; calls: BotApiAttempt[] } => {
     const canManage = deps.manageRefusal(auth, botId) === null;
     return { included: included(), canTakeCalls: asOwner(botId) || deps.canConfine(botId), ...manager.status(botId), actsAsOwner: asOwner(botId), url: botApiEndpoint(deps.hooksBaseUrl(), botId), canManage,
-      mayActAsOwner: canManage && ownerRefusal(auth) === null, calls: canManage ? manager.callsSinceOn(botId).slice(-10).reverse() : [] };
+      mayActAsOwner: canManage && ownerRefusal(auth) === null, calls: canManage ? manager.callsSinceOn(botId).slice(-10).reverse() : [],
+      ...(manager.pausedReason(botId) ? { paused: true as const } : {}) };
   };
 
   const routes: RouteHandler = async ({ req, res, path, method, auth, json: answer, readBody }) => {
@@ -455,7 +491,10 @@ export function createBotApiHost(deps: BotApiHostDeps) {
       if (parsed.data.enabled) {
         // Already on keeps its key: only New key replaces one an app may be using.
         if (!included()) return answer(res, 403, { error: BOT_API_UPGRADE, upgrade: true });
-        if (manager.enabled(botId)) return answer(res, 200, view(botId, auth));
+        if (manager.enabled(botId)) {
+          if (manager.pausedReason(botId)) takeOver(auth, botId);
+          return answer(res, 200, view(botId, auth));
+        }
         const minted = manager.enable(botId, minter(auth));
         deps.record?.(auth, { category: "bot-api", action: "bot-api.on", target });
         return answer(res, 200, { key: minted.key, ...view(botId, auth) });

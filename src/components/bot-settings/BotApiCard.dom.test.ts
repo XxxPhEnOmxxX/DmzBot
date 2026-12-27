@@ -180,3 +180,21 @@ describe("the Bot API card", () => {
   });
 });
 
+
+describe("a paused key", () => {
+  it("says so and offers the take over to whoever may manage it, which sends the switch on", async () => {
+    Object.assign(fixture.view!, { enabled: true, paused: true });
+    await mount();
+    expect(find("bot-api-paused")!.textContent).toContain("Paused");
+    await click("bot-api-take");
+    expect(fixture.sent).toEqual([{ path: "/api/bots/b1/bot-api", body: { enabled: true } }]);
+  });
+
+  it("offers nothing to someone who may not manage it, and a call refused for it reads as paused", async () => {
+    Object.assign(fixture.view!, { enabled: true, paused: true, canManage: false });
+    await mount();
+    expect(find("bot-api-paused")).not.toBeNull();
+    expect(find("bot-api-take")).toBeNull();
+    expect(callWords({ outcome: "rejected", statusCode: 423 })).toBe("Key paused");
+  });
+});
