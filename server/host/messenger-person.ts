@@ -53,6 +53,11 @@ const PAUSED: ReadonlySet<unknown> = new Set([BOT_HELD_CODE, BOT_PAUSED_CODE]);
 const quoted = (text: string) => text.split(/\r\n|\r|\n/).map((line) => `> ${line}`).join("\n");
 /** Security: only a file that came is attached, never one that a message names. */
 const untagged = (text: string) => text.replace(/<(?=\/?attached-(?:image|file)\b)/gi, "‹");
+/** Recorded there and then by whoever wrote, as far as the service tells. */
+const ownRecording = (file: TakenFile, forwarded: boolean) => file.kind === "voice" && !forwarded;
+/** Security: whether a message brings what is not the person's own word. The one place that decides it: every file counts,
+ * their own recording included. */
+const bringsOutside = (message: ReceivedMessage, files: readonly TakenFile[]) => message.forwarded || files.some(({ path }) => path !== undefined);
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 120);
 
 export function createMessengerPerson(deps: MessengerPersonDeps) {
@@ -70,7 +75,7 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
     const tag = `<attached-${image ? "image" : "file"} path="${escapeAttribute(path)}" name="${escapeAttribute(name)}" />`;
     if (unheard) return [tag, serverLine(language, UNHEARD[unheard])];
     if (words === undefined) return [tag];
-    return [tag, `${serverLine(language, file.kind === "voice" && !forwarded ? "server.messengers.recordedWords" : "server.messengers.audioWords")}\n${quoted(untagged(defuse(words)))}`];
+    return [tag, `${serverLine(language, ownRecording(file, forwarded) ? "server.messengers.recordedWords" : "server.messengers.audioWords")}\n${quoted(untagged(defuse(words)))}`];
   }
 
   function wordsOf(threadId: string, message: ReceivedMessage, taken: readonly TakenFile[], images: { count: number; bytes: number }): string {
@@ -136,7 +141,7 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
       if (files.every(({ not }) => not === "not-allowed") && !messages.some((message) => (message.text ?? message.choice ?? "").trim())) return;
       const images = { count: TURN_IMAGE_MAX_COUNT, bytes: TURN_IMAGE_MAX_BYTES };
       const text = messages.map((message) => wordsOf(threadId, message, taken.get(message.key) ?? [], images)).filter(Boolean).join("\n\n");
-      if (messages.some((message) => message.forwarded) || files.some(({ path }) => path !== undefined)) deps.readOutside(threadId);
+      if (messages.some((message) => bringsOutside(message, taken.get(message.key) ?? []))) deps.readOutside(threadId);
       const replyTo = repliedTo(threadId, conversation, messages.find((message) => message.replyTo !== undefined)?.replyTo);
       handing.set(threadId, { conversation, bot });
       try {
