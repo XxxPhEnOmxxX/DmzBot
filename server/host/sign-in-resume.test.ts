@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ModelSelection } from "../../shared/wire.ts";
 import type { Message } from "../store.ts";
+import { messengerSendId } from "../messenger-lines.ts";
 import { createSignInResume, createSignInResumeHost, RECHECK_MS, RECHECKS_UNANSWERED, RESUME_WINDOW_MS, type SignInResumeDeps, type SignInWait } from "./sign-in-resume.ts";
 
 const claude: ModelSelection = { instanceId: "claude", model: "sonnet" };
@@ -468,7 +469,7 @@ describe("createSignInResume", () => {
     const directory = mkdtempSync(join(tmpdir(), "dmz-sign-in-resume-"));
     scratch.push(directory);
     const w = world();
-    const sawSignedIn = vi.fn();
+    const sawSignedIn = vi.fn(), started: object[] = [];
     const listeners: Array<(instanceId: string) => void> = [];
     const instance = { snapshot: async () => ({ state: "available" as const, authenticated: true }) };
     const takeover = { signedIn: vi.fn() };
@@ -481,13 +482,14 @@ describe("createSignInResume", () => {
         sawSignedIn,
       },
       startTurn: async (_botId, text, opts) => {
+        started.push(opts);
         const sent = w.row(opts.threadId, { role: "user", kind: "text", text });
         w.sent.push({ wait: { threadId: opts.threadId } as SignInWait, message: sent });
         return sent;
       },
       replyTarget: () => undefined,
     });
-    return { w, host, takeover, sawSignedIn, listeners };
+    return { w, host, takeover, sawSignedIn, listeners, started };
   }
 
   it("runs a pass for a sign-in made in the app, and marks it so the status read that finds it tells nothing more", async () => {
@@ -500,6 +502,18 @@ describe("createSignInResume", () => {
     expect(takeover.signedIn).toHaveBeenCalledWith("claude");
     await vi.waitFor(() => expect(w.noticeTool("t-kai", kai.notice.id)?.nameCode).toBe("chat.notice.signedInAgain"));
     expect(w.sent.map(({ message }) => message.text)).toEqual(["Draft the plan"]);
+  });
+
+  it("sends a messenger's line again as the messenger's, and any other as a new one", async () => {
+    for (const sendId of [messengerSendId("k".repeat(43)), "web-0123456789abcdef"]) {
+      const { w, host, started } = hostWorld(), kai = w.stuck("t-kai");
+      Object.assign(w.deps.store.messagesFor("t-kai").find((one) => one.id === kai.wait.messageId)!, { sendId });
+      host.waiting(kai.wait); host.noticed(kai.noticed);
+      w.tick(10);
+      host.appSignedIn("claude");
+      await vi.waitFor(() => { expect(started).toHaveLength(1); });
+      expect((started[0] as { sendId?: string }).sendId).toBe(sendId.startsWith("messenger-") ? sendId : undefined);
+    }
   });
 
   it("takes a sign-in made in the app after a status read already told one for a new sign-in", async () => {

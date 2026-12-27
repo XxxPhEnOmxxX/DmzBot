@@ -11,6 +11,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import { chatNotice } from "../chat-notices.ts";
 import { isFreshStart } from "../fresh-start.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
+import { sentAgainAs } from "../messenger-lines.ts";
 import type { Message, Store } from "../store.ts";
 import { nothingRan } from "../turn-outcome.ts";
 import type { UsageTrigger } from "../usage-ledger.ts";
@@ -283,7 +284,7 @@ export function createSignInResumeHost(deps: Omit<SignInResumeDeps, "file" | "si
   dataDir: string;
   registry: Pick<ProviderRegistry, "forgetSnapshots" | "get" | "onSignedIn" | "sawSignedIn">;
   takeover: { signedIn(instanceId: string): void };
-  startTurn(botId: string, text: string, opts: { threadId: string; editedMessageId: string; replyTo?: Message; dataContext?: Message["dataContext"]; trigger?: UsageTrigger; sender?: Message["sender"] }): Promise<unknown>;
+  startTurn(botId: string, text: string, opts: { threadId: string; editedMessageId: string; replyTo?: Message; dataContext?: Message["dataContext"]; trigger?: UsageTrigger; sender?: Message["sender"]; sendId?: string }): Promise<unknown>;
   replyTarget(threadId: string, id: string): Message | undefined;
   startupRead: Promise<unknown> | null;
 }) {
@@ -301,7 +302,7 @@ export function createSignInResumeHost(deps: Omit<SignInResumeDeps, "file" | "si
     retry: (wait, message) => deps.startTurn(wait.botId, message.text ?? "", {
       threadId: wait.threadId, editedMessageId: message.id, dataContext: message.dataContext,
       ...(message.replyToId ? { replyTo: deps.replyTarget(wait.threadId, message.replyToId) } : {}),
-      ...(wait.trigger ? { trigger: wait.trigger } : {}), ...(message.sender ? { sender: message.sender } : {}),
+      ...(wait.trigger ? { trigger: wait.trigger } : {}), ...(message.sender ? { sender: message.sender } : {}), sendId: sentAgainAs(message),
     }),
   });
   const signedIn = (instanceId: string): void => {

@@ -21,7 +21,7 @@ Depois desta mudança:
 
 **Fica fora:** demandas, prazos e lembretes ([81](../../../changes/registro/2026-12-27-81.md)); canais de mensagem e o envio para fora ([84](../../../changes/registro/2026-12-27-84.md)); as telas do quadro, da linha de operação e de assumir, que são do Studio (85 a 91), sobre as rotas daqui; agentes externos; retirar a conversa manual; teto de gasto; política nova de retenção. As conversas existentes não são migradas.
 
-**Quando aparece (I11).** A 82 fica pronta no servidor antes, mas a linha única só aparece ao usuário junto com a [86](../../../changes/registro/2026-12-27-86.md). Até lá, quadro, ferramentas da frente e a seção “Operadores” ficam atrás de uma chave de recurso desligada, que a 86 liga e retira. O que não é tela nem frente vale desde a entrega: memória pela chave, 20 sessões, fila e o bot como autor na Atividade.
+**Quando aparece (I11).** A 82 fica pronta no servidor antes, mas a linha única só aparece ao usuário no último passo do roadmap, depois do P15 da 82 e do P15 da 81; a [86](../../../changes/registro/2026-12-27-86.md) entra na `main` sem ela ([decisão do usuário](../../../changes/decisions/2026-12-27-chave-da-linha-unica.md) de 2026-12-27, que emenda o I11). Até lá, quadro, ferramentas da frente e a seção “Operadores” ficam atrás de uma chave de recurso desligada, que esse passo liga e retira. O que não é tela nem frente vale desde a entrega: memória pela chave, 20 sessões, fila e o bot como autor na Atividade.
 
 A 82 vem antes da 81 (roadmap dos canais). Onde uma decisão depende da demanda, a 82 entrega o mecanismo e a 81 o aciona.
 

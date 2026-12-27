@@ -6,4 +6,7 @@ const PREFIX = "messenger-";
 
 export const messengerSendId = (key: string): string => `${PREFIX}${key}`;
 export const messengerKeyOf = (sendId: string | undefined): string | null => (sendId?.startsWith(PREFIX) ? sendId.slice(PREFIX.length) : null);
+/** The id under which the server sends a line again by itself. Security invariant: a messenger's stays the messenger's, so
+ * its turn gets no more than the first one had; any other is a new line, with no id. */
+export const sentAgainAs = (line: { sendId?: string }): string | undefined => (cameByMessenger(line) ? line.sendId : undefined);
 export const cameByMessenger = (line: { sendId?: string } | undefined): boolean => messengerKeyOf(line?.sendId) !== null;
