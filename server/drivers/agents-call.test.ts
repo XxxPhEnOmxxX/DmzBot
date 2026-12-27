@@ -6,6 +6,7 @@ import { isForgotten } from "../profile-learned.ts";
 import { MEMORY_MAX_LINES, readMemoryFile, readMemoryTopic, writeMemoryFile, writeMemoryTopic } from "../workspace.ts";
 import { callTool, type ToolCallContext } from "./agents-call.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
+import { GROUP_SETUP_TOOL } from "./agents-group-tool.ts";
 
 function context(overrides: Partial<ToolCallContext> = {}): ToolCallContext {
   return {
@@ -979,6 +980,14 @@ describe("group_setup", () => {
     expect(isError).toBeFalsy();
     expect(JSON.parse(text)).toMatchObject({ groups: [{ id: "g1", name: "Sul" }], operations: { items: { properties: { op: { enum: expect.arrayContaining(["add_person", "move_bot"]) } } } } });
     expect(calls).toEqual([{ path: "/api/internal/team-setup-catalog" }]);
+  });
+
+  it("teaches how to arrange only in that answer, so no turn carries it", async () => {
+    const { operations: schema, how } = JSON.parse((await use({})).text);
+    expect(schema.items.properties.op.enum).toContain("arrange");
+    expect(Object.keys(schema.items.properties)).toEqual(expect.arrayContaining(["node", "after", "side"]));
+    expect(how).toContain("arrange");
+    expect(JSON.stringify(GROUP_SETUP_TOOL)).not.toContain("arrange");
   });
 
   it("makes a bot in a group by the same route create_bot uses, alone in its call", async () => {
