@@ -44,11 +44,11 @@ export function buildDiskNotification(status: { level: "warn" | "full" | "ok"; u
   };
 }
 
-/** The host's failed backup (server/server-backup-alert.ts), in the place's language. It goes as "disk", the kind that
- * names no bot and no conversation, to each person it is for (`forPerson`, set by the caller). */
+/** The host's failed backup (server/server-backup-alert.ts), in the place's language: it names no bot and no
+ * conversation, and goes to each person it is for (`forPerson`, set by the caller). */
 export function buildBackupNotification(language: string | undefined): Notification {
   return {
-    kind: "disk", botId: "", botName: "", threadId: "",
+    kind: "backup", botId: "", botName: "", threadId: "",
     title: serverLine(language, "server.backup.failedTitle"),
     body: serverLine(language, "server.backup.failedBody"),
   };

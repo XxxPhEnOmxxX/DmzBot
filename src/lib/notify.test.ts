@@ -126,6 +126,15 @@ describe("desktop notifications", () => {
     expect(notices[0]!.options).toMatchObject({ tag: "dmzbot:disk", icon: undefined });
   });
 
+  it("shows a failed backup's notice whatever is open, in its own stack", () => {
+    const { notices } = installNotification("granted", true);
+
+    showNotification({ ...frame, kind: "backup", botId: "", botName: "", threadId: "", title: "This server's backup failed" }, vi.fn(), null, "");
+
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.options).toMatchObject({ tag: "dmzbot:backup", icon: undefined });
+  });
+
   it("shows a spend notice even over the thread it points at, in its own stack", () => {
     const { notices } = installNotification("granted", true);
 

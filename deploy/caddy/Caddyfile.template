@@ -16,13 +16,14 @@
 	}
 	# Security invariant: no secret of a request goes into Caddy's log. Out of the URI go a public page's address (ADR 0026),
 	# all that follows a webhook's or an event channel's id (its secret, in the path or the query) and a sign-in's `code`,
-	# `state` and `ticket`. The headers stay out whole: a channel names the header its secret comes in. This reaches the
-	# fields of a log line, not its message.
+	# `state` and `ticket`. The headers stay out whole: a channel names the header its secret comes in. The WAF's line for a
+	# request it blocks has the URI in a field of its own, `uri`. This reaches the fields of a log line, not its message.
 	log default {
 		format filter {
 			wrap json
 			fields {
 				request>uri regexp "(/hooks/(?:wh|ch)_[^/?]*[/?]).*|(/p/)[A-Za-z0-9_-]{16,}|([?&](?:code|state|ticket)=)[^&]*" "${1}${2}${3}redacted"
+				uri regexp "(/hooks/(?:wh|ch)_[^/?]*[/?]).*|(/p/)[A-Za-z0-9_-]{16,}|([?&](?:code|state|ticket)=)[^&]*" "${1}${2}${3}redacted"
 				request>headers delete
 			}
 		}

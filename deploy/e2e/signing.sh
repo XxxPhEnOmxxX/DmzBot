@@ -26,6 +26,7 @@ E2E_PACKAGE_FILES=(
   deploy/update-runner.sh
   deploy/backup.sh
   deploy/restore.sh
+  deploy/health.sh
   deploy/lib/verify.sh
   deploy/lib/caddyfile.sh
   deploy/caddy/Caddyfile.template
