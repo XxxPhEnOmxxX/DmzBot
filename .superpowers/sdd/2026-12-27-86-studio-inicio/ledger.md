@@ -216,6 +216,6 @@
 - **`botOpensTo(bot)`** abre a principal nos dois modos, também ao recarregar a página e em link só do bot. A troca vai sozinha, sem `select` antes: senão a conversa que ficou para trás seria marcada como lida sem ninguém ver. A linha marcada do bot continua a abrir a conversa do aviso.
 - **Menu ⋯:** "Nova conversa" e "Outras conversas" nos dois modos, inclusive no do painel do bot, o único do modo Simples no computador, que não tinha nenhum. "Outras conversas" não lista a que está na tela.
 - **O seletor de conversas na pílula do modo Simples continua:** a spec só tira o "+".
-- **`NewThreadHeaderButton.tsx` ficou sem uso, mas não foi apagado:** o plano só autoriza excluir os arquivos da S15.
+- **`NewThreadHeaderButton.tsx` ficou sem uso, mas não foi apagado:** o plano só autoriza excluir os arquivos da S15. O Chefe confirmou em 2026-12-27: não apagar; ele pergunta ao usuário e, com o sim, o arquivo entra na lista da S15.
 - `store.tsx`: uma troca de argumento, combinada com a exec-86c.
 - Chrome real, com o `ChatView` inteiro e respostas simuladas: 1440 e 390 px, dois modos, duas aparências, direita para esquerda, 15 sessões com rolagem e nenhuma sessão.
