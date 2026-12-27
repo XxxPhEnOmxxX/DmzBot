@@ -1,0 +1,234 @@
+// A demand follows its executions: it opens in the write that begins one, and each end of a turn decides what is left of
+// it, whatever ended the turn. It never decides for the execution: a demand that cannot be written is logged and left.
+import { DEMAND_LIMITS, isClosed, isFollowed, type Demand, type DemandActor, type DemandEventKind, type DemandPatch, type DemandRequester } from "../../shared/demands.ts";
+import type { GroupGoalRunStatus } from "../../shared/group-goal-run.ts";
+import { redactSecretsInText } from "../../shared/redact.ts";
+import { stoppedByPerson } from "../host/finished-work.ts";
+import { clip } from "../host/text-clip.ts";
+import type { RuntimeStore } from "../runtime/store.ts";
+import { isTerminal } from "../runtime/tree.ts";
+import type { Assignment, EventKind } from "../runtime/types.ts";
+import { onClosed } from "./links.ts";
+import { afterTurn, DEFAULT_CHECK_MS, type TurnEnd } from "./rules.ts";
+import { type DemandStore, openDemands } from "./store.ts";
+
+export interface DemandLine {
+  id: string;
+  label: string;
+  /** A session of work, which ends with its last demand. A person's conversation and a room never are. */
+  session: boolean;
+}
+
+export type GoalEnd = Exclude<GroupGoalRunStatus, "working">;
+
+export interface DemandLifecycleDeps {
+  now(): number;
+  /** Whom this root's turn is for, and the automation that began it; null when nobody asked for anything in it. */
+  who(root: Assignment): { person: string | null; automation?: string } | null;
+  /** Null when the work has no line: then nobody is owed anything. */
+  lineOf(of: { bot: string; thread: string; room?: string; person: string | null }): DemandLine | null;
+  /** The short state of a session of work: whether its words are being written, and whether they list something to do. */
+  words: { writing(thread: string): boolean; pending(thread: string): boolean };
+  sessionDone(thread: string, outcome: "done" | "cancelled"): void;
+  log(line: string): void;
+}
+
+const SERVER: DemandActor = { kind: "server" };
+const same = (a: DemandRequester, b: DemandRequester): boolean => a.kind === b.kind && a.ref === b.ref;
+const shown = (text: string, max: number): string => clip(redactSecretsInText(text), max);
+const threadOf = (run: Assignment): string => run.assignee.destination.threadId;
+
+export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycleDeps) {
+  const demands: DemandStore = openDemands(runtime);
+  const { now } = deps;
+  /** The demand the caller named for a turn about to begin. */
+  const named = new Map<string, string>();
+  /** Answered in a session of work, by conversation: each waits for the words of the session's state. */
+  const answered = new Map<string, Map<string, { run: string; version: number }>>();
+
+  /** Privacy: what fails is logged by its name alone, since a message could carry the request. */
+  function attempt<T>(what: string, work: () => T): T | undefined {
+    try {
+      return runtime.transaction(work);
+    } catch (error) {
+      deps.log(`demand not written (${what}): ${error instanceof Error ? error.name : "error"}`);
+      return undefined;
+    }
+  }
+
+  const demandOf = (run: string): Demand | undefined => demands.demandsOfRun(run).at(-1);
+  const partsOpen = (whole: string): boolean => demands.linksOf(whole).some(({ kind, from, to }) => {
+    const part = kind === "part" && to === whole ? demands.get(from) : undefined;
+    return part !== undefined && isFollowed(part.status);
+  });
+  const lastRun = (demand: string): Assignment | undefined => { const run = demands.runsOf(demand).at(-1); return run === undefined ? undefined : runtime.get(run); };
+  const runs = (demand: string): boolean => demands.runsOf(demand).some((id) => { const run = runtime.get(id); return run !== undefined && !isTerminal(run); });
+
+  function change(demand: Demand, patch: DemandPatch, kind: DemandEventKind, by: DemandActor = SERVER): Demand {
+    if (Object.keys(patch).length === 0) return demand;
+    const next = demands.update(demand.id, demand.version, patch, { kind, at: now(), by });
+    if (isClosed(next.status) && !isClosed(demand.status)) closed(next);
+    return next;
+  }
+
+  /** What waited for it is looked at again, at once when no execution of its own will do so. */
+  function closed(demand: Demand): void {
+    const links = demands.linksOf(demand.id), waiting = new Set(links.flatMap(({ from, to }) => [from, to]));
+    const every = [...waiting].flatMap((id) => demands.linksOf(id));
+    for (const { id } of onClosed(demand, every, (one) => { const found = demands.get(one); return found !== undefined && !isClosed(found.status); })) {
+      const next = demands.get(id)!;
+      if (next.status === "waiting" && next.reason === "depends" && !runs(id)) change(next, { nextCheckAt: now() }, "updated");
+    }
+    const threads = new Set(demands.runsOf(demand.id).flatMap((id) => { const run = runtime.get(id); return run ? [threadOf(run)] : []; }));
+    // The registry of lines is another file, so it is told once this one is written.
+    queueMicrotask(() => { for (const thread of threads) if (demands.openIn(thread).length === 0) endSession(thread, demand); });
+  }
+  function endSession(thread: string, { owner, person, status }: Demand): void {
+    try {
+      if (owner !== null && deps.lineOf({ bot: owner, thread, person })?.session) deps.sessionDone(thread, status === "cancelled" ? "cancelled" : "done");
+    } catch (error) { deps.log(`session not ended: ${error instanceof Error ? error.name : "error"}`); }
+  }
+
+  const bot = (run: Assignment): DemandActor => ({ kind: "bot", ref: run.assignee.botId });
+  const takeUp = (): DemandPatch => ({ status: "active", owes: "bot", reason: null, asked: 0, askedAt: null, idleWakes: 0, nextCheckAt: now() + DEFAULT_CHECK_MS });
+
+  /** The open demand this root goes on with: the one its caller named, its goal's, the same request tried again, or the
+   * question the person now answers. An open card keeps its own execution, so it is no question a new line answers. */
+  function continues(root: Assignment, title: string, requester: DemandRequester): Demand | undefined {
+    const wanted = named.get(root.id);
+    if (wanted !== undefined) {
+      const demand = demands.get(wanted);
+      if (demand && !isClosed(demand.status) && (demand.owner === root.assignee.botId)) return demand;
+    }
+    const open = demands.openIn(threadOf(root));
+    if (root.goalRunId !== undefined) return open.find(({ id }) => lastRun(id)?.goalRunId === root.goalRunId);
+    return open.find((d) => d.owner === root.assignee.botId && same(d.requester, requester) && !runs(d.id)
+      && ((d.reason === "failure" && d.title === title) || (requester.kind === "person" && d.owes === "person" && d.reason === "question")));
+  }
+
+  function begin(run: Assignment): void {
+    const { botId, destination: { threadId: thread, groupId: room } } = run.assignee;
+    const parent = run.parentId === undefined ? undefined : demandOf(run.parentId);
+    const who = run.parentId === undefined ? deps.who(run) : { person: parent?.person ?? null };
+    if (!who || isTerminal(run)) return;
+    const { person, automation }: { person: string | null; automation?: string } = who;
+    const line = deps.lineOf({ bot: botId, thread, person, ...(room === undefined ? {} : { room }) });
+    if (!line) return;
+    const requester: DemandRequester = run.parentId !== undefined ? { kind: "bot", ref: run.requester.botId ?? botId }
+      : line.session ? { kind: "channel", ref: line.id }
+      : automation !== undefined ? { kind: "routine", ref: automation }
+      : run.origin.kind === "routine" ? { kind: "routine", ref: run.origin.ref ?? thread }
+      : run.origin.kind === "person" && person !== null ? { kind: "person", ref: person } : { kind: "outside", ref: run.origin.ref ?? thread };
+    const quote = run.parentId === undefined && run.origin.kind === "person" ? run.origin.quote ?? "" : "";
+    const title = shown((quote || run.brief).replace(/\s+/gu, " ").trim(), DEMAND_LIMITS.title);
+    const going = run.parentId === undefined ? continues(run, title, requester) : undefined;
+    if (going) {
+      demands.addRun(going.id, run.id, thread);
+      // A failure stays the reason while it is tried again, so the next one in a row stalls it.
+      if (going.status !== "active") change(going, takeUp(), going.status === "waiting" && requester.kind === "person" ? "answered" : "updated", requester.kind === "person" ? { kind: "person", ref: requester.ref } : SERVER);
+      return;
+    }
+    const demand = demands.insert({
+      line: line.id, owner: botId, unit: null, requester, origin: run.origin.quote === undefined ? run.origin : { ...run.origin, quote: shown(run.origin.quote, DEMAND_LIMITS.quote) },
+      owes: "bot", person, title, need: "", label: clip(line.label, DEMAND_LIMITS.label), status: "active", reason: null, urgent: false, dueAt: null,
+      nextCheckAt: now() + DEFAULT_CHECK_MS, asked: 0, askedAt: null, idleWakes: 0, quote: shown(quote, DEMAND_LIMITS.quote), evidence: "",
+    }, { kind: "opened", at: now(), by: requester.kind === "person" || requester.kind === "bot" ? { kind: requester.kind, ref: requester.ref } : SERVER });
+    demands.addRun(demand.id, run.id, thread);
+    if (parent) demands.link(demand.id, parent.id, run.reply === "none" ? "related" : "part", { kind: "linked", at: now(), by: requester.kind === "bot" ? { kind: "bot", ref: requester.ref } : SERVER });
+  }
+
+  function ended(demand: Demand, run: Assignment, end: TurnEnd): void {
+    const patch = afterTurn(demand, end, now());
+    const kind: DemandEventKind = patch.status === undefined ? "updated" : isClosed(patch.status) ? "closed" : patch.status === "stalled" ? "stalled" : end.kind === "asked" ? "asked" : "updated";
+    change(demand, patch, kind, kind === "asked" ? bot(run) : SERVER);
+  }
+
+  function finished(demand: Demand, run: Assignment): void {
+    const thread = threadOf(run);
+    if (run.status === "completed") {
+      if (partsOpen(demand.id)) return ended(demand, run, { kind: "handed-on" });
+      if (demand.status !== "active" || !deps.lineOf({ bot: demand.owner!, thread, person: demand.person })?.session) return ended(demand, run, { kind: "answered" });
+      const waiting = answered.get(thread) ?? new Map<string, { run: string; version: number }>();
+      waiting.set(demand.id, { run: run.id, version: demand.version });
+      answered.set(thread, waiting);
+      setImmediate(() => {
+        try { if (!deps.words.writing(thread)) settle(thread); } catch (error) { deps.log(`demand not settled: ${error instanceof Error ? error.name : "error"}`); }
+      });
+      return;
+    }
+    const parent = run.parentId === undefined ? undefined : runtime.get(run.parentId);
+    if (run.status === "cancelled" && stoppedByPerson({ ...run, status: run.status }, parent, (id) => runtime.get(id))) {
+      change(demand, { status: "cancelled", reason: null, nextCheckAt: null }, "cancelled", demand.person === null ? SERVER : { kind: "person", ref: demand.person });
+      return;
+    }
+    // A wait nobody answered in time, or whose card went, ends the execution and not what is owed.
+    if (run.outcome === "expired" || (run.status === "cancelled" && demand.status !== "active")) return;
+    ended(demand, run, { kind: "failed" });
+  }
+
+  function moved(run: Assignment, kind: EventKind): void {
+    const demand = demandOf(run.id);
+    if (!demand || isClosed(demand.status)) return;
+    if (kind === "answered") {
+      const { answeredBy } = run;
+      change(demand, takeUp(), "answered", !answeredBy && demand.person !== null ? { kind: "person", ref: demand.person } : answeredBy?.kind === "bot" ? { kind: "bot", ref: answeredBy.botId } : SERVER);
+    } else if (kind === "started") {
+      if (demand.status === "waiting") change(demand, takeUp(), "updated");
+    } else if (run.goalRunId !== undefined) return; // its goal ends it (goalEnded)
+    else if (kind === "parked") ended(demand, run, { kind: run.decide ? "handed-on" : "asked" });
+    else if (kind === "waiting") { if (partsOpen(demand.id)) ended(demand, run, { kind: "handed-on" }); }
+    else if (kind === "settled" || kind === "refused" || kind === "cancelled") finished(demand, run);
+  }
+
+  /** The words of a session's state are written, or none were to be. */
+  function settle(thread: string): void {
+    const waiting = answered.get(thread);
+    if (!waiting) return;
+    answered.delete(thread);
+    attempt("settle", () => {
+      for (const [id, { run, version }] of waiting) {
+        const demand = demands.get(id), done = runtime.get(run);
+        // Another turn of it began, or the end of this one was undone.
+        if (!demand || demand.version !== version || !done || !isTerminal(done) || runs(id)) continue;
+        ended(demand, done, { kind: "answered", pending: deps.words.pending(thread) });
+      }
+    });
+  }
+
+  return {
+    demands,
+    /** The same store, with each execution's demand in its own write. */
+    watch(store: RuntimeStore): RuntimeStore {
+      return {
+        ...store,
+        insert(run, event) {
+          store.transaction(() => { store.insert(run, event); attempt("open", () => { begin(run); }); });
+          named.delete(run.id);
+        },
+        update(run, event) {
+          if (!event) return store.update(run);
+          store.transaction(() => { store.update(run, event); attempt(event.kind, () => { moved(run, event.kind); }); });
+        },
+      };
+    },
+    /** The turn about to begin with this id goes on with that demand. */
+    goesOn(run: string, demand: string): void { named.set(run, demand); },
+    /** The demands of the turns running in this conversation. */
+    demandsOfTurn: (thread: string): string[] => [...new Set(runtime.all({ nonTerminal: true, assigneeThreadId: thread })
+      .filter(({ status }) => status === "running").flatMap(({ id }) => demands.demandsOfRun(id).map((demand) => demand.id)))],
+    wordsWritten: settle,
+    goalEnded(thread: string, goalRunId: string, status: GoalEnd): void {
+      if (status === "paused") return;
+      attempt("goal", () => {
+        const demand = demands.openIn(thread).find(({ id }) => lastRun(id)?.goalRunId === goalRunId), run = demand && lastRun(demand.id);
+        if (!demand || !run) return;
+        if (status === "stopped") change(demand, { status: "cancelled", reason: null, nextCheckAt: null }, "cancelled", demand.person === null ? SERVER : { kind: "person", ref: demand.person });
+        else ended(demand, run, { kind: status === "needs-input" ? "asked" : status !== "completed" ? "failed" : partsOpen(demand.id) ? "handed-on" : "answered" });
+      });
+    },
+    threadGone(thread: string): void { answered.delete(thread); attempt("forget", () => demands.forgetThread(thread)); },
+    botGone(botId: string): void { attempt("forget", () => demands.forgetBot(botId)); },
+  };
+}
+
+export type DemandLifecycle = ReturnType<typeof openDemandLifecycle>;

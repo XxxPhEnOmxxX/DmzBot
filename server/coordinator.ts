@@ -1,4 +1,6 @@
 import { RuntimeCoordinator } from "./runtime-coordinator.ts";
+import type { DemandLifecycle } from "./demands/lifecycle.ts";
+import type { RuntimeStore } from "./runtime/store.ts";
 import type { WorkOrigin } from "./peer-provenance.ts";
 import type { LegacyThreadResolver } from "./runtime/import-legacy.ts";
 import type { Answerer, Assignment, EnvelopeNames, Level, Limits, Mode, Origin, Outcome, Owner, Reply, Requester, StatusView, TurnEvidence, UsageLimitStop } from "./runtime/types.ts";
@@ -90,6 +92,8 @@ export interface BeginTurnRequest {
   opener?: HandoffOpener;
   origin?: WorkOrigin;
   goalRunId?: string;
+  /** The demand this turn goes on with, when the caller knows it. */
+  demand?: string;
 }
 
 /** `cap` continues the same node in place (a step cap, a seat it could not get); `cards` parks it on the person. */
@@ -280,6 +284,8 @@ export interface CoordinatorOptions {
   runtimeLimits?: Partial<Limits>;
   log?: (line: string) => void;
   legacyThreads?: LegacyThreadResolver;
+  /** Follows what is owed (demands/lifecycle.ts); absent while the single line is off. */
+  demands?: (store: RuntimeStore) => DemandLifecycle;
   /** After every write to the assignment store, so a host that ticks only when work is due can tick again. */
   wrote?: () => void;
   /** What a turn a restart cut ends with in place of starting again, or null (runtime/runtime.ts RuntimeOptions). */
