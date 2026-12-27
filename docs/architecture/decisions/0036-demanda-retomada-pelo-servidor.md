@@ -2,14 +2,14 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | proposed |
+| Estado | accepted |
 | Data | 2026-12-27 |
 | Escopo | plataforma |
 | Mudanças | 2026-12-27-81 |
 | Emenda | [ADR 0021](0021-mandato-das-automacoes.md) (item 7.2, no que uma pessoa pediu) |
 | Complementa | [ADR 0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md), [ADR 0014](0014-modelo-da-organizacao.md) e [ADR 0034](0034-linha-por-chave-e-operador-do-bot.md) |
 
-Proposta. A [spec](../../contexts/servidor-e-conversas/specs/2026-12-27-demandas-e-despertar.md) foi aprovada pelo Chefe em 2026-12-27, por [delegação do usuário](../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), com a U2 e a U3 decididas. A U1, que emenda a ADR 0021, aguarda o usuário; esta ADR só vale com a resposta dele.
+Aceita em 2026-12-27. A [spec](../../contexts/servidor-e-conversas/specs/2026-12-27-demandas-e-despertar.md) foi aprovada pelo Chefe em 2026-12-27, por [delegação do usuário](../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), com a U2 e a U3 decididas. A U1, que emenda a ADR 0021, esperou o usuário. **Citação** (2026-12-27, repassada pelo Chefe): “Em relação às minhas decisões pendentes, prossiga com as decisões mais eficientes.” A resposta vale para as decisões pendentes em geral; o Chefe aplicou à U1 a recomendação que havia apresentado, a que está descrita aqui.
 
 ## Contexto e problema
 
@@ -50,4 +50,4 @@ O item 7.2 da ADR 0021 passa a valer assim: espera e retorno marcados por um tur
 
 - Uma tabela nova no `identity.db` e tabelas novas no `runtime.db`, só acréscimo. Atrás de `features.singleLine` até a 2026-12-27-86.
 - Evidências: despertar de pedido de pessoa em cada nível de aprovação não cria cartão; o sim passa uma ação e só ela; quem não poderia aprovar é recusado; permissão retirada entre o pedido e o despertar vale; a filha não traz dado da chave; o quadro da pessoa não traz demanda alheia.
-- Se aceita: nota de emenda na ADR 0021 e atualização dos charters citados.
+- A ADR 0021 tem a nota de emenda. Os charters dos contextos citados mudam com a entrega (P15 do plano).
