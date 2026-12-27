@@ -334,3 +334,25 @@ describe("who is told that a channel is out", () => {
     expect(messengers.toTell("nothing")).toEqual([]);
   });
 });
+
+describe("connecting", () => {
+  it("wants the channel on with its settings, and is another revision and another line of the audit each time", () => {
+    const { messengers, admin, shared, audited } = fixture(), { id } = shared();
+    expect(messengers.connect(admin, id, 1, { region: "south" })).toMatchObject({ on: true, settings: { region: "south" }, revision: 2 });
+    expect(messengers.connect(admin, id, 2, { region: "south" })).toMatchObject({ on: true, revision: 3 });
+    expect(audited().filter(({ event }) => event === "agents.messenger-changed").map(({ details }) => details.changed)).toEqual(["connection, settings, on", "connection"]);
+    expect(JSON.stringify(audited())).not.toContain("south");
+  });
+
+  it("is refused without right, over an old revision, without a default bot and against the rule", () => {
+    const { messengers, admin, lia, bots, shared, personal } = fixture(), { id } = shared(), mine = personal();
+    expect(refusal(() => messengers.connect(lia, id, 1, {}))).toBe("missing");
+    expect(refusal(() => messengers.connect(admin, id, 9, {}))).toBe("stale");
+    messengers.setPolicy(admin, "forbid");
+    expect(refusal(() => messengers.connect(lia, mine.id, 1, {}))).toBe("policy");
+    delete bots.quotes;
+    messengers.botGone("quotes", "Quotes");
+    expect(refusal(() => messengers.connect(admin, id, 2, {}))).toBe("default");
+    expect(messengers.channels().every(({ on }) => !on)).toBe(true);
+  });
+});

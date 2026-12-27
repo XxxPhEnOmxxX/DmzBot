@@ -23,6 +23,17 @@ export function secretFields(setup: readonly SetupField[], typed: Readonly<Recor
   return given.length ? Object.fromEntries(given.map(({ name }) => [name, typed[name]!])) : null;
 }
 
+/** The fields that are not secret, over those `kept` before; one left out stays, and one sent blank goes. */
+export function settingFields(setup: readonly SetupField[], typed: Readonly<Record<string, string>>, kept: Readonly<Record<string, string>>): Record<string, string> {
+  const unknown = Object.keys(typed).find((name) => !setup.some((field) => field.name === name));
+  if (unknown !== undefined) throw new FieldError("unknown", unknown);
+  return Object.fromEntries(setup.filter((field) => !field.secret).flatMap(({ name, optional }) => {
+    const value = (typed[name] ?? kept[name] ?? "").trim();
+    if (!value && !optional) throw new FieldError("missing", name);
+    return value ? [[name, value]] : [];
+  }));
+}
+
 /** What a connection keeps between one opening and the next: credentials, session, the point it read up to, and whether
  * the service turned it away. */
 export function createVault({ db, transaction, seal, open }: MessengerDb, now: () => number = Date.now) {

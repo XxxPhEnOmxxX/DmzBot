@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { openMessengers, type MessengerDb } from "./db.ts";
 import type { SetupField } from "./driver.ts";
-import { createVault, FieldError, secretFields } from "./secrets.ts";
+import { createVault, FieldError, secretFields, settingFields } from "./secrets.ts";
 
 const ends: (() => void)[] = [];
 afterEach(() => { for (const end of ends.splice(0).reverse()) end(); });
@@ -100,5 +100,20 @@ describe("what is typed to connect a channel", () => {
     expect(code(() => secretFields(SETUP, { token: "t", signing: "  " }, none))).toBe("missing: signing");
     expect(code(() => secretFields(SETUP, { token: "t", signing: "s", colour: "red" }, none))).toBe("unknown: colour");
     expect(code(() => secretFields(SETUP, JSON.parse('{"__proto__":"x"}') as Record<string, string>, all))).toBe("unknown: __proto__");
+  });
+});
+
+describe("the settings of a channel", () => {
+  const setup: SetupField[] = [{ name: "token", secret: true }, { name: "region", secret: false }, { name: "note", secret: false, optional: true }];
+
+  it("never take a secret field, keep what nobody typed and lose what was sent blank", () => {
+    expect(settingFields(setup, { token: "t-value", region: " south " }, {})).toEqual({ region: "south" });
+    expect(settingFields(setup, { note: "" }, { region: "south", note: "old", gone: "x" })).toEqual({ region: "south" });
+    expect(settingFields(setup, {}, { region: "south", note: "old" })).toEqual({ region: "south", note: "old" });
+  });
+
+  it("are refused by the name of the field that is missing or unknown", () => {
+    expect(() => settingFields(setup, { region: " " }, { region: "south" })).toThrow(expect.objectContaining({ code: "missing", field: "region" }));
+    expect(() => settingFields(setup, { region: "south", other: "o-value" }, {})).toThrow(expect.objectContaining({ code: "unknown", field: "other" }));
   });
 });
