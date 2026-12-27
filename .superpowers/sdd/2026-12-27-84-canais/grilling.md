@@ -172,3 +172,24 @@ Substitui a ordem da Q18 do grilling do Studio e a da R6 Q6 do grilling da linha
 ## Confirmação
 
 2026-12-27. Ao resumo do entendimento, à proposta de roadmap e ao pedido de liberar as mudanças 57 a 77, o usuário respondeu: “Todas as recomendações”. A confirmação é do entendimento e da ordem; cada feature tem especificação e plano próprios, com o sim do usuário.
+
+## Lacunas fechadas depois da confirmação
+
+2026-12-27. O usuário perguntou: “tem alguma funcionalidade, alguma lacuna ou melhoria que você enxerga?”. Às doze abaixo respondeu: “todas as recomendações.”
+
+| Nº | Decisão | Onde entra |
+| --- | --- | --- |
+| L1 | Em grupo, o bot só executa ações a pedido de usuário vinculado e com permissão; dos demais, só conversa. | C4 (96) |
+| L2 | O que vem de grupo ou de contato externo só grava na linha daquele grupo ou contato; nunca vira memória pessoal nem skill aprendida. | 82 e C1 (84) |
+| L3 | Lista de bloqueio por canal: quem pede para não receber mais mensagens não recebe de nenhum bot daquele canal. Alimentada pelo pedido da pessoa e pelo administrador. | C1 (84) e C5 (97) |
+| L4 | A sessão do QR Code é chave privada: fica no cofre, fora de backup em claro e de log. | C3 (95) |
+| L5 | A mesma pessoa pela web e pelo mensageiro fala na mesma linha; o bot responde por onde veio a última mensagem e a web mostra tudo. | 82 e C1 (84) |
+| L6 | Cada pessoa define canal preferido e horário de silêncio; fora dele o aviso espera. | 81 e C5 (97) |
+| L7 | Grupo acompanhado é lido em lotes, por tempo ou quantidade; o bot responde na hora só quando chamado. | C4 (96) |
+| L8 | Em número compartilhado por vários bots, o bot assina com o nome dele. | C1 (84) |
+| L9 | Quem tem permissão de operador assume e devolve a linha pelo Studio; enquanto assume, o bot só observa. | 82 e C1 (84) |
+| L10 | Canal simulado, usado nos testes e disponível no Studio como conversa de teste. | C1 (84) |
+| L11 | Substituir um número perdido: o novo herda ligações e permissões; os vínculos das pessoas são reconfirmados. | C3 (95) |
+| L12 | Toda mudança de estrutura fica registrada com autor e pode ser desfeita, uma a uma. | 88 |
+
+Dois ajustes que o agente resolve nas especificações: aplicar o limite de 20 conversas simultâneas por bot já decidido (linha única, R6 Q5; o código tem 16), na 82; e os modelos de mensagem aprovados como item do nó do canal oficial, na C6 (98).
