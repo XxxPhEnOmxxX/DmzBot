@@ -27,6 +27,8 @@ export const WAIT_TICK_MS = 5_000, URL_CHECK_MS = 60_000, URL_BACKOFF_MAX_MS = 1
 /** A follow-up that cannot start is tried again on this cadence, this many times, and then the person is told it never
  * ran: a refused enqueue is a pause, a usage cap or a closed run, none of which asking the condition again would fix. */
 export const FOLLOW_UP_RETRY_MS = 60_000, FOLLOW_UP_TRIES = 5;
+/** How many waits may follow one another, each set by the run the one before started, with no person writing. */
+export const WAIT_CHAIN_MAX = 10;
 /** A sleeping Cloud wakes this often while a wait is open, to check it; checks pause in between. */
 export const WAIT_WAKE_MS = 30 * 60_000;
 export const NO_PROCESS_LIST = "This computer can't list its programs, so a program wait can't work here. Wait for a file or a page instead.";
@@ -55,11 +57,15 @@ export interface WaitRecord {
   /** A fired wait whose follow-up could not start: when the next attempt is due, and how many have failed. Kept with the
    * decided result, so the retry never asks the condition again. */
   followUpRetryAt?: number; followUpTries?: number;
+  /** How many waits led to this one with nobody writing, each set by the run the one before started; absent is none. */
+  depth?: number;
 }
 export interface NewWait {
   botId: string; threadId: string; label: string; condition: NewWaitCondition; followUp?: string; hours?: number; assignmentId?: string;
   /** Asked again right before the wait is stored, after the checks `create` awaits; a refusal text stores nothing, so work stopped meanwhile leaves no wait behind. Never saved. */
   stillAllowed?: () => string | null;
+  /** The run that follows up a wait asks for this one. */
+  continuation?: boolean;
 }
 export type CreateWaitResult =
   | { state: "created"; wait: WaitRecord; note?: string }
@@ -71,6 +77,8 @@ export interface WaitManagerOptions {
   sourceAlive(botId: string, threadId: string): boolean;
   /** Undefined once that bot no longer exists. */
   botBusy(botId: string): boolean | undefined;
+  /** A person wrote in the chat after that moment: what comes next is a new request. */
+  personWroteSince(threadId: string, since: number): boolean;
   /** False while a turn runs in the chat: try again next tick. */
   post(wait: WaitRecord, notice: WaitNotice): boolean;
   followUp(wait: WaitRecord & { followUp: string }): void;
@@ -105,6 +113,7 @@ const recordSchema = z.object({
   ending: z.object({ status: z.enum(["fired", "expired", "stopped"]), text: z.string() }).optional(),
   followUpRetryAt: z.number().optional(),
   followUpTries: z.number().optional(),
+  depth: z.number().int().nonnegative().optional(),
 });
 const fileSchema = z.object({ version: z.literal(1), waits: z.array(z.unknown()) });
 
@@ -161,6 +170,9 @@ export class WaitManager {
   private readonly probes: WaitProbes;
   private readonly options: WaitManagerOptions;
   private waits: WaitRecord[] = [];
+  /** The wait whose follow-up each chat last started: the one a continuation's new wait there follows. In memory: after
+   * a restart, what that run sets counts from none. */
+  private readonly woke = new Map<string, WaitRecord>();
   private timer: DueTimer | null = null;
   private running = false;
   private stopped = false;
@@ -209,6 +221,10 @@ export class WaitManager {
     if (verdict.met) return { state: "already", text: `${describeCondition(condition)} already. Nothing was set up: tell the person now.` };
     const crowded = this.limitRefusal(input);
     if (crowded) return crowded;
+    const depth = input.continuation ? this.chainDepth(input.botId, input.threadId) : 0;
+    if (depth >= WAIT_CHAIN_MAX) {
+      return { state: "refused", status: 409, error: `That would be more than ${WAIT_CHAIN_MAX} waits in a row here with nobody writing, the most there may be. Say where it stands and end your turn; if this needs to keep repeating, make a routine with trigger.` };
+    }
     const now = this.now();
     const wait: WaitRecord = {
       id: randomUUID(),
@@ -218,6 +234,7 @@ export class WaitManager {
       condition,
       ...(input.followUp ? { followUp: input.followUp } : {}),
       ...(input.assignmentId ? { assignmentId: input.assignmentId } : {}),
+      ...(depth ? { depth } : {}),
       createdAt: now,
       expiresAt: now + (input.hours ?? WAIT_HOURS.default) * 3_600_000,
       nextCheckAt: now + interval(condition.kind, 0),
@@ -249,6 +266,11 @@ export class WaitManager {
         ? `The page does not say “${condition.text}” now, as a plain check reads it (without running its scripts), so this fires only once it says it and then stops. It may be gone already, or shown only by the page's scripts: tell the person.`
         : undefined;
     return { state: "created", wait: cloneWait(wait), ...(note ? { note } : {}) };
+  }
+
+  private chainDepth(botId: string, threadId: string): number {
+    const last = this.woke.get(`${botId}\n${threadId}`);
+    return last && !this.options.personWroteSince(threadId, last.createdAt) ? (last.depth ?? 0) + 1 : 0;
   }
 
   private limitRefusal({ botId, threadId, assignmentId }: Pick<NewWait, "botId" | "threadId" | "assignmentId">): CreateWaitResult | null {
@@ -480,6 +502,7 @@ export class WaitManager {
   private startFollowUp(wait: WaitRecord, now: number): "started" | "retry" | "gaveup" {
     try {
       this.options.followUp(wait as WaitRecord & { followUp: string });
+      this.woke.set(`${wait.botId}\n${wait.threadId}`, wait);
       return "started";
     } catch (error) {
       console.error(`wait ${wait.id}: could not start the follow-up`, error);
