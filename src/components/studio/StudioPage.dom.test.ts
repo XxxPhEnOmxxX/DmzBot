@@ -91,6 +91,24 @@ describe("the reading", () => {
     }
   });
 
+  it("raises a balloon over a bot that calls, until its conversation opens, and none over the one that is open", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const is = async (activity: Bot["activity"]) => {
+      vi.setSystemTime(Date.now() + 60_000);
+      state = { ...state, bots: state.bots.map((one) => (one.id === "led" ? { ...one, activity } : one)) };
+      draw(); await settle();
+    };
+    const balloon = () => item("bot:led")!.querySelector<HTMLElement>("[data-balloon]")?.dataset.balloon;
+    await open();
+    await is("waiting-on-you");
+    expect(balloon()).toBe("needs-you");
+    draw({ chatOpen: true }); await settle();
+    expect(balloon()).toBeUndefined();
+    await is("idle"); await is("waiting-on-you");
+    expect(item("bot:led")!.textContent).toContain("Needs you");
+    expect(balloon()).toBeUndefined();
+  });
+
   it("asks what is under way only with the map in sight", async () => {
     await open();
     expect(live.activity).toHaveBeenLastCalledWith(true);
@@ -146,6 +164,32 @@ describe("the camera", () => {
     draw({ shown: true });
     draw({ chatOpen: false });
     expect(world()).toBe(before);
+  });
+
+  it("is kept too when the person leaves right after moving the map", async () => {
+    await open();
+    wheel(120);
+    const left = world();
+    flushSync(() => root.unmount());
+    root = createRoot(container);
+    await open();
+    expect(world()).toBe(left);
+  });
+
+  it("keeps the bot in what is left of the map when its conversation opens beside it", async () => {
+    await open();
+    // As a browser would give it: where the camera has the node.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (!this.matches("[role=treeitem]")) return new DOMRect(0, 0, room.width, room.height);
+      const [, x, y, scale] = /translate\((.+)px, (.+)px\) scale\((.+)\)/.exec(world())!.map(Number), { left, top, width, height } = this.style;
+      return new DOMRect(x! + parseFloat(left) * scale!, y! + parseFloat(top) * scale!, parseFloat(width) * scale!, parseFloat(height) * scale!);
+    });
+    wheel(-500);
+    room = { width: 720, height: 900 };
+    draw({ chatOpen: true });
+    const { left, right } = item("bot:led")!.getBoundingClientRect();
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(right).toBeLessThanOrEqual(room.width);
   });
 
   it("is kept for the next visit, with what was opened, by ids alone", async () => {

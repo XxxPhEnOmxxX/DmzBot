@@ -3,7 +3,7 @@ import { useIdentity } from "@/identity/use-identity";
 import { useViewerEmail } from "@/lib/default-bot";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { stateWord, type BotState } from "@/lib/studio/bot-state";
+import type { BotState } from "@/lib/studio/bot-state";
 import { brought, createCamera } from "@/lib/studio/camera";
 import { createDetail, openedAt, sizeAt, treeAt, type StudioLook } from "@/lib/studio/detail";
 import { createHappenings, handedTo, newestReply } from "@/lib/studio/happenings";
@@ -115,7 +115,7 @@ function StudioMap({ view, scope, shown, chatOpen, onRetry }: { view: StudioView
     const next: typeof drawn.current = new Map();
     for (const { node, bot, paused } of watched) {
       const state = states.get(bot.id) ?? (paused ? "paused" : "ready"), held = drawn.current.get(node);
-      next.set(node, held?.bot === bot && held.state === state ? held : { bot, state, show: { avatar: bot, state, word: stateWord(state), line: newestReply(bot)?.text } });
+      next.set(node, held?.bot === bot && held.state === state ? held : { bot, state, show: { bot, state, line: newestReply(bot)?.text } });
     }
     drawn.current = next;
     return new Map([...next].map(([node, { show }]) => [node, show]));
@@ -152,6 +152,6 @@ function StudioMap({ view, scope, shown, chatOpen, onRetry }: { view: StudioView
       const handed = handedTo(activity, bot.id, bots);
       return <BotWatch key={bot.id} bot={bot} paused={paused} handed={handed.length ? handed : NOBODY} open={chatOpen && selectedId === bot.id} happenings={happenings} onState={onState} />;
     })}
-    <StudioTreeView view={view} camera={camera} look={LOOK} bots={shows} person={person} choice={choice} onChoice={choose} onChoose={open} onOpen={open} onRetry={onRetry} goTo={goTo} />
+    <StudioTreeView view={view} camera={camera} look={LOOK} bots={shows} happenings={happenings} person={person} choice={choice} onChoice={choose} onChoose={open} onOpen={open} onRetry={onRetry} goTo={goTo} />
   </div>;
 }
