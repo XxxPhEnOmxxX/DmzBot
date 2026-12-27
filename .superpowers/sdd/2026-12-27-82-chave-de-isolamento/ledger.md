@@ -2,7 +2,7 @@
 
 [Spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-27-chave-de-isolamento-e-operador.md) · [Plano](../../../docs/contexts/servidor-e-conversas/plans/2026-12-27-chave-de-isolamento-e-operador.md) · [ADR 0034](../../../docs/architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md) · [registro](../../../docs/changes/registro/2026-12-27-82.md)
 
-## Passos da exec-82a (P2, P3, P4, P5)
+## Passos da exec-82a (P2 a P5, P7)
 
 Branch `dev/2026-12-27-82-linhas`.
 
@@ -12,6 +12,7 @@ Branch `dev/2026-12-27-82-linhas`.
 | P3 | feito | `server/audience.test.ts`, `server/host/subject-audience.test.ts`, `server/thread-notes-person.test.ts`, `server/host/delete-leftovers.test.ts`, `server/routes/bot-memory.test.ts`, `server/host/work-lines-host.test.ts` e a guarda `server/work-lines/subject-key.guard.test.ts` |
 | P4 | feito | `server/event-channels/line-key.test.ts`, `server/event-channels/diff.test.ts`, `server/host/event-channel-{thread,prompt}.test.ts`, `server/work-lines/{lines,line-intro}.test.ts` e `server/event-channel-wake.e2e.test.ts` (assunto que volta; registro ilegível) |
 | P5 | feito | `server/work-lines/session-state.test.ts`, `server/side-jobs.test.ts`, `server/routine-events.test.ts` e `server/event-channel-cycle.e2e.test.ts` (estado na passagem). `server/host/line-states-host.test.ts` foi escrito depois do código dele |
+| P7 | feito | `server/work-lines/access.test.ts`, `server/host/line-places.test.ts`, `server/routes/work-lines.test.ts` (módulos ausentes) e `server/host/subject-audience.test.ts` (D4). `server/work-lines-access.e2e.test.ts` foi escrito depois do código, e os testes de `bot-operators` e `audit-text` antes, mas sem execução vermelha |
 
 ### Decisões dentro do plano
 
@@ -35,6 +36,16 @@ Branch `dev/2026-12-27-82-linhas`.
 - P5: a chamada usa só motor com texto avulso, sem ferramentas, porque lê conteúdo de fora. Bot do Codex sem modelo auxiliar configurado fica com situação e bloqueio, sem texto.
 - P5: `queued` e `paused` existem no tipo, mas ninguém os grava ainda: a fila é lida no P9 e a pausa vem no P8. Entre turnos, uma sessão aberta fica `waiting` sem bloqueio.
 - P5: a tabela `states` entra sem mudar a versão do arquivo, só como acréscimo.
+- P7: as linhas de pessoa e de sala nascem em `server/host/line-places.ts`, a partir do público da conversa: no início do turno e quando as linhas do bot são listadas. Chave: `person` + chave da pessoa, `room` + id do grupo, `source` vazio (combinado com a exec-81a). As conversas da própria sala não viram sessão gravada, porque uma conversa só cabe numa linha e a sala tem vários bots; elas são lidas do grupo.
+- P7: o público de agora vale mais que o registro: conversa que deixou de ser da pessoa sai da linha dela, sem reescrever nada.
+- P7: linha de pessoa ou de sala não some com a última conversa, só com o bot, para quem guarda o id não o perder. Item, contato e grupo continuam como no P2.
+- P7: o texto do estado de conversas de pessoa e de sala só é escrito com `features.singleLine` ligada, porque é uma chamada de modelo por turno e ninguém o lê antes. Situação e bloqueio são gravados sempre.
+- P7: contato e grupo não abrem por nenhuma rota comum, nem para o dono do bot ou quem o edita. As perguntas dessas conversas ficam sem destinatário até o P8 e o P9 darem ao operador como responder.
+- P7: `/api/bots/:id/lines` não passa pelo portão de quem vê o bot, porque operador é concessão separada; a rota responde 404 por si. Quem usa o bot e não tem linha recebe lista vazia. Token de script e turno recebem 404.
+- P7: a leitura do próprio, da sala e de item por quem conversa não gera registro. A de operador gera, também quando ele poderia ler o item de outro modo. A lista não gera, porque não tem conteúdo. Sem registro, 404 e o motivo no log.
+- P7: da ferramenta, o operador vê nome e se funcionou, sem entrada nem saída; do anexo, só o nome.
+- P7: cada linha diz se é a de quem pergunta (`mine`), pedido da 86. O cartão leva o identificador do pedido, para o operador desfazer o que a revisão mudou (P12) e, depois, responder.
+- P7: num turno, quem pede só alcança a linha da própria conversa; o operador alcança as outras só na conversa privada dele ou na da ligação (`openedBy` de consulta). Quem usa isso é o P9.
 
 ## Passo da exec-82c (P13)
 

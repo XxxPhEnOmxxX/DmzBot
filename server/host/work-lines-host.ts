@@ -3,7 +3,7 @@
 // it is repaired its conversations are nobody's and take no turn, what their channels bring waits, and nothing of them
 // is deleted.
 import { BOT_HELD_CODE } from "../../shared/bot-limit.ts";
-import { openWorkLines, type WorkLines } from "../work-lines/lines.ts";
+import { type LineOrigin, openWorkLines, type WorkLines } from "../work-lines/lines.ts";
 
 const WAITS = "This server cannot read its lines of work (work-lines.db), so the work of its channels waits until the file is repaired.";
 
@@ -27,12 +27,14 @@ export function createWorkLinesHost({ dataDir }: { dataDir: string }) {
     keyOf: (threadId: string): string | null => (lines ? lines.lineOfThread(threadId)?.id ?? threadId : null),
     /** The bot of a line; undefined for a key that is a conversation's. */
     botOf: (key: string): string | undefined => lines?.line(key)?.bot,
+    originOf: (key: string): LineOrigin | undefined => lines?.line(key)?.origin,
     has: (key: string): boolean => lines === null || lines.line(key) !== null,
     /** A conversation was deleted: the key whose memory, tables and engine home go with it, null while others have them. */
     forget(threadId: string): string | null {
       if (!lines) return null;
       return lines.lineOfThread(threadId) ? lines.forgetThread(threadId).lineGone : threadId;
     },
+    botGone(botId: string): void { lines?.forgetBot(botId); },
     close(): void { lines?.close(); },
   };
 }

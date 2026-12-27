@@ -84,6 +84,15 @@ export function createBotOperators(db: DatabaseSync, now: () => number = Date.no
       });
     },
 
+    /** An operator is about to read a line of the bot. Throws when it cannot be written: then nothing is read. */
+    recordRead(botId: string, who: OperatorKey, line: { id: string; origin: string; ref: string | null }): void {
+      const { kind, id } = splitKey(who), of = line.origin === "person" && line.ref !== null ? facts?.person(line.ref)?.id ?? line.ref : undefined;
+      withTransaction(db, () => { appendAudit(db, {
+        actor: kind === "person" ? facts?.person(id)?.id ?? id : "system", event: "agents.line-read", ...(of === undefined ? {} : { target: of }),
+        details: { bot: facts?.bot(botId)?.name ?? botId, botId, scope: kind, ...(kind === "bot" ? { name: facts?.bot(id)?.name ?? id } : {}), line: line.id, origin: line.origin },
+      }, now()); });
+    },
+
     /** The bot left the registry: its operators go, and it operates no other bot. */
     botGone(botId: string, name: string): void {
       withTransaction(db, () => {
