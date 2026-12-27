@@ -1180,7 +1180,10 @@ Both run only inside the container, with `--as` naming a person who holds
 ([Run DmzBot from scripts and CI](headless-cli.md#sign-in-with-a-script-token)).
 
 It has no setting: the pause is kept in `paused-bots.json` in the data
-directory and lasts across restarts until it is resumed.
+directory and lasts across restarts until it is resumed. If the server cannot
+read that file when it starts, every bot is paused, the server log names the
+file, and a copy is kept beside it (`paused-bots.json.unreadable-…`). Repair the
+file and restart, or resume all bots, which leaves no bot or group paused.
 
 ## Updating
 

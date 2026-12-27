@@ -146,6 +146,8 @@ export interface EventChannels {
    * interrupted are withdrawn. Null when that run held
    * no batch, as once it was settled. */
   finished(run: string, how?: RunFinish): RunEnd | null;
+  /** The run was let go before its turn: its batch waits again instead of ending with it. False when it has none. */
+  waitAgain(run: string): boolean;
   /** At the start: settles the batches a stop left tied to a run. Answers with those that failed, as `finished` does. */
   recover(state: (run: string) => RunState): RunEnd[];
   /** Wakes once each subject a pause kept a notice from that is still open and in conversation with the bot of its
@@ -491,9 +493,10 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
             if (status !== "held") { found.held.push({ ...batch, why: full.why }); trail.add(channel, { at, effect: "held", why: full.why, node, slot, subject }); }
             continue;
           }
-          if (group?.team(channel, slot)) {
-            const jumps = status !== "unassigned" && group.jumps(channel, slot, subject);
-            const bot = jumps ? null : group.choose(channel, slot, subject, (optionOf(channel.flow, node, "distribute") ?? DEFAULT_DISTRIBUTE) as string);
+          const team = group?.team(channel, slot);
+          if (team || groups?.paused?.(channel, slot)) {
+            const jumps = Boolean(team) && status !== "unassigned" && group!.jumps(channel, slot, subject);
+            const bot = !team || jumps ? null : group!.choose(channel, slot, subject, (optionOf(channel.flow, node, "distribute") ?? DEFAULT_DISTRIBUTE) as string);
             if (bot === null && !passed && status !== "unassigned" && batches.unassigned(owner, slot) >= ((optionOf(channel.flow, node, "maxWaiting") ?? DEFAULT_MAX_WAITING) as number)) {
               batches.remove(id);
               trail.add(channel, { at, effect: "ignored", why: "group-full", node, slot, subject });
@@ -521,6 +524,7 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
     }),
     freed: (at) => batches.freed(at),
     nextDue: () => (unqueued.length ? now() : batches.next()),
+    waitAgain: (run) => batches.waitAgain(run, now()),
     queued(batch, run) { if (!batches.queued(batch, run)) refuse(409, "This batch is not waiting for a run."); },
     start: (run) => transaction(() => batches.start(run, ({ channel, subject, slot }) => {
       if (subject === null) return null;

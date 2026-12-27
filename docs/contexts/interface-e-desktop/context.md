@@ -36,7 +36,7 @@ Fica fora: o estado canônico de conversas, threads e turnos ([Servidor e conver
   - a lista de conversas de um bot traz só as da pessoa, sem o seletor “Só eu” / “Equipe” e sem conversa compartilhada;
   - aparecem a faixa de pessoas com presença, as menções a pessoas nas salas, “Precisa de você” e o “Sobre você” de cada uma, com iniciais no lugar da foto;
   - o dono do bot é mostrado e trocado pelo menu do bot, só por quem tem `bots.manage` (`src/components/TeamOwner.tsx`);
-  - “Quem pode ver”, nas configurações do bot, é a lista de níveis por pessoa, só para `bots.manage` (`src/components/bot-settings/PersonAccessSection.tsx`);
+  - “Quem pode ver”, nas configurações do bot, é o nível de “Todos” e a lista de níveis por pessoa, só para `bots.manage`; cada pessoa aparece com o maior entre o de “Todos” e o dela, como o servidor conta (`src/components/bot-settings/PersonAccessSection.tsx`);
   - não aparece nenhum controle de compartilhar bot ou conversa, nem o pedido de acesso;
   - um bot sem conversa da pessoa abre vazio, e só convida a escrever quem pode conversar (`src/components/ChatEmptyState.tsx`);
   - quem só vê um bot, ou o gerencia sem ler as conversas dele (`settingsOnly` na cópia do bot), não recebe oferta de conversa: a regra é `canChat` (`src/lib/can-chat.ts`), e no lugar do campo de mensagem há uma linha que diz o porquê (2026-12-14-30).

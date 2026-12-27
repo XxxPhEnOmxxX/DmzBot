@@ -90,6 +90,7 @@ Invariantes:
 - Nenhum módulo fora de `server/identity/` abre o `identity.db`; os demais perguntam ao diretório de pessoas.
 - A auditoria de identidade é uma cadeia de hash (tabela `audit` do `identity.db`) verificável por `dmzbot identity audit verify`, com 12 meses de retenção (`server/identity/audit.ts`).
 - Uma redefinição de senha encerra sessões e tokens da pessoa e bloqueia as ações sensíveis por 24 h.
+- “Encerrar sessões” e “exigir troca de senha”, feitas por um admin, também revogam os tokens de script da pessoa; enquanto a troca está pendente, nenhum token de script dela é aceito.
 
 ## Dados e segurança
 

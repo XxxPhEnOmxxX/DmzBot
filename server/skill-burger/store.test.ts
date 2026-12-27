@@ -1,7 +1,7 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { renderWorkflowSkillMd, WORKFLOW_FILE, type Workflow } from "../../shared/skill-burger/format.ts";
 import { burgerSource } from "../../shared/skill-burger/saved.ts";
@@ -114,4 +114,42 @@ it("saving the same run again from the same bot gives back the burger it already
   const again = saveWorkflowSkill({ workflow, origin: bot, botIds: [bot], root });
   expect(again).toEqual(first);
   expect(listWorkflowSkills(root)).toHaveLength(1);
+});
+
+describe("a record of who saved each skill that cannot be read", () => {
+  const FILE = "skill-burger-savers.json";
+  const copies = (root: string) => readdirSync(root).filter((name) => name.startsWith(`${FILE}.unreadable-`));
+
+  it.each([["is not JSON", "{\"old\": "], ["is not a record", "[]"]])("is logged once and copied before it is written again, when it %s", (_case, content) => {
+    const { root, bot, botIds } = fixture();
+    writeFileSync(join(root, FILE), content);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(saverOf("old", root)).toBeUndefined();
+    expect(saverOf("old", root)).toBeUndefined();
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(copies(root).map((name) => readFileSync(join(root, name), "utf8"))).toEqual([content]);
+
+    saveWorkflowSkill({ workflow, name: "sales-email", origin: bot, botIds, savedBy: "ada@acme.test", root });
+    expect(saverOf("sales-email", root)).toBe("ada@acme.test");
+    expect(copies(root)).toHaveLength(1);
+    log.mockRestore();
+  });
+
+  it("is left alone when it cannot be copied", () => {
+    const { root, bot, botIds } = fixture();
+    mkdirSync(join(root, FILE));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(saveWorkflowSkill({ workflow, name: "sales-email", origin: bot, botIds, savedBy: "ada@acme.test", root })).toMatchObject({ name: "sales-email" });
+    expect(statSync(join(root, FILE)).isDirectory()).toBe(true);
+    log.mockRestore();
+  });
+
+  it("is replaced whole, never rewritten in place", () => {
+    const { root, bot, botIds } = fixture();
+    saveWorkflowSkill({ workflow, name: "first", origin: bot, botIds, savedBy: "ada@acme.test", root });
+    const before = statSync(join(root, FILE)).ino;
+    saveWorkflowSkill({ workflow, name: "second", origin: bot, botIds, savedBy: "ada@acme.test", root });
+    if (process.platform !== "win32") expect(statSync(join(root, FILE)).ino).not.toBe(before);
+    expect(readdirSync(root).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+  });
 });

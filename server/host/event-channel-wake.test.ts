@@ -34,7 +34,7 @@ function world({ started = true, of = flow } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-wake-"));
   const bots = ["a", "b"].map((id) => ({ id, name: id.toUpperCase(), tasks: [] as TaskRecord[] }));
   const talk = new Map<string, HeardMessage[]>(), turns: { bot: string; thread: string; prompt: string }[] = [], news: ChannelNews[] = [];
-  const at = { refuses: undefined as AutomationPause | undefined, full: false, channel: "" };
+  const at = { refuses: undefined as AutomationPause | undefined, full: false, busy: false, paused: new Set<string>(), channel: "" };
   const store = {
     bot: (id: string) => bots.find((bot) => bot.id === id) ?? null,
     tasks: (id: string) => store.bot(id)?.tasks ?? [],
@@ -50,7 +50,7 @@ function world({ started = true, of = flow } = {}) {
     const channels = openEventChannels(dir), threads = createEventChannelThreads({ channels, store: store as never });
     let live = true;
     const routines: RoutineManager = new RoutineManager({
-      file: join(dir, "routines.json"), botState: () => "ready", createTask: () => null, joinConversation: (run) => wake.threadOf(run),
+      file: join(dir, "routines.json"), botState: () => (at.busy ? "busy" : "ready"), pausedText: (id) => (at.paused.has(id) ? "paused" : null), held: (id) => at.paused.has(id), createTask: () => null, joinConversation: (run) => wake.threadOf(run),
       batchPrompt: (run) => wake.prompt(run), onRunChanged: (run) => { if (live) wake.runChanged(run); },
       startTurn: async (bot, thread, prompt) => { turns.push({ bot, thread, prompt }); talk.set(thread, [...talk.get(thread) ?? [], { role: "user", kind: "text", text: prompt }]); },
     });
@@ -61,7 +61,7 @@ function world({ started = true, of = flow } = {}) {
         cancelRun: (id, reason) => routines.cancelRun(id, reason), runById: (id) => routines.runById(id),
       },
       conversation: (thread) => ({ messages: talk.get(thread) ?? [], said: () => true }),
-      members: (filling) => ("bots" in filling ? filling.bots : []), ready: () => [], botNow: () => "free",
+      members: (filling) => ("bots" in filling ? filling.bots : []), ready: () => [], botNow: (id) => (at.paused.has(id) ? "off" : "free"), botPaused: (id) => at.paused.has(id),
       questions: { store: { activePath: () => [], messagesFor: () => [], patchMessage: () => null, onChange: () => () => {} }, waits: () => false, stopTurn: async () => {} },
     });
     return { channels, threads, routines, wake, stop() { if (!live) return; live = false; wake.stop(); routines.close(); channels.close(); } };
@@ -160,6 +160,38 @@ describe("a notice of an entry channel", () => {
     await one.pass();
     expect(one.turns.map(({ bot }) => bot)).toEqual(["a", "b"]);
     one.end("b-2");
+    expect(one.left()).toBe(0);
+  });
+});
+
+describe("a paused bot alone in its slot", () => {
+  it("gets what came meanwhile once it is resumed, and its author hears of no failure", async () => {
+    const one = world();
+    one.at.paused.add("a");
+    one.send(note());
+    await one.pass();
+    expect([one.turns, one.left(), one.box.routines.listRuns()]).toEqual([[], 1, []]);
+    one.at.paused.clear();
+    await one.pass(20_000);
+    expect(one.turns).toMatchObject([{ bot: "a", prompt: expect.stringContaining(WORD) }]);
+    expect(one.news).toEqual([]);
+  });
+
+  it("keeps a notice that was already in the queue when the pause came", async () => {
+    const one = world();
+    one.at.busy = true;
+    one.send(note());
+    await one.pass();
+    expect([one.turns.length, one.left()]).toEqual([0, 1]);
+    one.at.paused.add("a");
+    one.at.busy = false;
+    await one.pass();
+    expect([one.turns.length, one.left()]).toEqual([0, 1]);
+    one.at.paused.clear();
+    await one.pass(20_000);
+    expect(one.turns).toMatchObject([{ bot: "a", prompt: expect.stringContaining(WORD) }]);
+    expect(one.news).toEqual([]);
+    one.end(one.turns[0]!.thread);
     expect(one.left()).toBe(0);
   });
 });
