@@ -293,7 +293,9 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
   what nobody answers keeps its own time, longer or shorter, instead of the
   hour. Work handed to a teammate keeps its own limit (three days), and a
   question in a turn a person typed has none. A run superseded by the next
-  occurrence before the hour is up ends that way, with no notice.
+  occurrence before the hour is up ends that way, and the same people hear
+  that its question went unanswered: once, until the question changes or a run
+  ends well. An approval left waiting that way gives no notice.
 - An unattended run (scheduled, webhook or Run now) recovers from a passing
   failure by itself (`server/routine-recovery.ts`):
   - Its engine stalled, DmzBot restarted while it ran, the provider
