@@ -2,10 +2,10 @@
 // is resumed. <data>/paused-bots.json keeps which are paused; a bot is paused when it is named, its
 // group or a group above it is (ADR 0014: a pause goes down the tree), or all are. Every way work starts asks here, beside the Starter plan's own pause (starter-caps.ts): a person's
 // message, the bot API, a routine or webhook run, a hand-off from another bot, and its turn in a room.
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
+import { assertKeptAside, readKeptFile } from "../unreadable-aside.ts";
 
 export interface PausedState {
   bots: string[];
@@ -60,21 +60,25 @@ export function createBotHolds(deps: {
   changed(): void;
 }): BotHolds {
   const file = join(deps.dataDir, "paused-bots.json");
-  let state: PausedState = load();
+  // Security invariant: a pause file that cannot be read pauses every bot, until a person resumes them all or repairs it.
+  const read = readKeptFile(file, parse, "every bot is paused until it is repaired or an admin resumes all bots");
+  let unreadable = read.state === "unreadable";
+  let state: PausedState = read.value ?? { bots: [], ...(unreadable ? { all: true as const } : {}) };
 
-  function load(): PausedState {
-    try {
-      const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<PausedState>;
-      const list = (value: unknown) => (Array.isArray(value) ? [...new Set(value.filter((item): item is string => typeof item === "string" && item.length > 0 && item.length <= 200))] : []);
-      const units = list(raw.units);
-      return { bots: list(raw.bots), ...(units.length ? { units } : {}), ...(raw.all === true ? { all: true } : {}) };
-    } catch {
-      return { bots: [] };
-    }
+  function parse(data: unknown): PausedState | undefined {
+    if (!data || typeof data !== "object" || Array.isArray(data)) return undefined;
+    const raw = data as Partial<Record<keyof PausedState, unknown>>;
+    if ([raw.bots, raw.units].some((value) => value !== undefined && !Array.isArray(value)) || (raw.all !== undefined && typeof raw.all !== "boolean")) return undefined;
+    const list = (value: unknown) => (Array.isArray(value) ? [...new Set(value.filter((item): item is string => typeof item === "string" && item.length > 0 && item.length <= 200))] : []);
+    const units = list(raw.units);
+    return { bots: list(raw.bots), ...(units.length ? { units } : {}), ...(raw.all === true ? { all: true } : {}) };
   }
 
-  const save = () => {
-    writeFileAtomic(file, `${JSON.stringify({ v: 1, ...state }, null, 2)}\n`, { mode: 0o600 });
+  const save = (next: PausedState) => {
+    if (unreadable) assertKeptAside(file);
+    writeFileAtomic(file, `${JSON.stringify({ v: 1, ...next }, null, 2)}\n`, { mode: 0o600 });
+    unreadable = false;
+    state = next;
     deps.changed();
   };
   const bot = (botId: string) => deps.bots().find((candidate) => candidate.id === botId);
@@ -125,21 +129,19 @@ export function createBotHolds(deps: {
       const before = new Set(this.heldBots());
       if (kind === "all") {
         const { all: _all, ...rest } = state;
-        state = { ...rest, ...(paused ? { all: true as const } : {}) };
+        save({ ...rest, ...(paused ? { all: true as const } : {}) });
       } else if (kind === "unit") {
         const { units = [], ...rest } = state;
         const next = paused ? [...new Set([...units, id])] : units.filter((item) => item !== id);
-        state = { ...rest, ...(next.length ? { units: next } : {}) };
+        save({ ...rest, ...(next.length ? { units: next } : {}) });
       } else {
-        state = { ...state, bots: paused ? [...new Set([...state.bots, id])] : state.bots.filter((item) => item !== id) };
+        save({ ...state, bots: paused ? [...new Set([...state.bots, id])] : state.bots.filter((item) => item !== id) });
       }
-      save();
       return { state: this.state(), newlyHeld: this.heldBots().filter((botId) => !before.has(botId)) };
     },
     forget(botId) {
       if (!state.bots.includes(botId)) return;
-      state = { ...state, bots: state.bots.filter((item) => item !== botId) };
-      save();
+      save({ ...state, bots: state.bots.filter((item) => item !== botId) });
     },
   };
 }
