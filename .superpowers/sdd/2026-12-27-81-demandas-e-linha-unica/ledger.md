@@ -88,3 +88,20 @@ Pedida pelo Chefe (2026-12-27), em entrega própria.
 - O arquivo leva o bot de recurso, a regra e os bots por tipo, pelas chaves dos bots. A **pessoa indicada fica de fora**, como todas: na volta vale quem responde pelo grupo.
 - Só vai o que vale hoje e cujos bots estão no arquivo. Bot fora do ramo do grupo torna o arquivo inválido, como já é com o coordenador.
 - Com a chave desligada, não se escreve nem se restaura. A importação não avisa que deixou a regra de fora.
+
+### P5
+
+- **Relógio** (`server/demands/clock.ts`): um só, sobre `startDueTimer`. O que vence junto na mesma linha vai num turno, até dez. O que não pôde despertar é olhado de novo em 15 s; uma recusa do servidor é tentada de novo a cada minuto e, depois de 60 vezes, conta como falha da demanda. Pausa, conversa ocupada, falta de lugar e configuração em mudança esperam sem limite.
+- **O despertar é gravado com o início da execução**, na transação do Assignment (`BeginTurnRequest.wakes`). Queda antes dela deixa a demanda vencida; queda depois não repete.
+- **Quem deve o passo continua devendo.** O despertar não "retoma" a demanda que espera: ela segue `waiting`, e só a que era do bot (`active`) fecha com a resposta. O terceiro despertar seguido sem mudança dá `stalled` com `limit`; qualquer mudança zera a conta.
+- **Um turno age por uma pessoa só.** Vencidas da mesma linha com pessoa ou origem diferentes vão em turnos separados, um depois do outro. O plano fala em um turno por linha; juntar daria a um pedido a autoridade de outra pessoa, ou a marca de fora a quem não a tem.
+- **Motivo novo `access`** em `DEMAND_REASONS`: pessoa desativada, sem acesso ao bot ou à sala, ou bot que saiu da sala. O plano pedia que a demanda parasse "com motivo", e nenhum dos existentes dizia isso.
+- **Conversa do turno:** a última em que a demanda rodou, se ainda aberta. Senão, a sessão aberta mais nova da linha, a conversa principal da pessoa ou uma sessão aberta na hora. A nova herda o que as anteriores leram de fora.
+- **Sala:** o turno é do próprio membro, sem responder a linha de ninguém, e **não age por pessoa nenhuma**, porque outros escrevem ali. Custa não usar os aplicativos da pessoa no despertar em sala.
+- **Mandato de automação fica para o P6**, que calcula a autoridade da demanda na hora. Até lá, o despertar de uma sessão de canal age por ninguém e marcado como conteúdo de fora; o de rotina age pelo autor dela. O cartão no despertar também continua como hoje até o P6.
+- **Mensageiro:** se há palavras de mensageiro nas conversas da demanda, o turno nasce com essa marca. É lido na hora, sem coluna nova.
+- **Resposta no meio do despertar:** a pessoa que escreve no turno em andamento responde a pergunta que ele trazia (`personWrote`).
+- **Turno que passa trabalho adiante com várias demandas:** o trabalho entra como parte de todas as que o bot deve, porque o turno não diz de qual é.
+- **Parada pela pessoa** encerra o turno do despertar, não a demanda.
+- **Falta o P8 da 82:** pausa e tomada da linha entram em `heldLine`, em `server/host/demands-host.ts`, e em nenhum outro lugar. O comportamento já é testado no relógio; o teste da ligação está como `it.todo` em `server/host/demand-wakes.test.ts`.
+- **Para os passos seguintes:** `life.wakeNow(id, motivo)` com `answer`, `dependency`, `edited`, `authorized` e `resumed`. Hoje só o fechamento de dependência o chama. Demanda sem bot (`unassigned`) não é despertada: é do P13.

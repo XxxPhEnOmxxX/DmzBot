@@ -9,7 +9,7 @@ export const isClosed = (status: DemandStatus): boolean => (CLOSED_STATUSES as r
 /** Open and still followed: a stalled demand stays on the boards, but nobody is asked about it again. */
 export const isFollowed = (status: DemandStatus): boolean => status !== "stalled" && !isClosed(status);
 
-export const DEMAND_REASONS = ["question", "no-answer", "failure", "limit", "depends", "accept"] as const;
+export const DEMAND_REASONS = ["question", "no-answer", "failure", "limit", "depends", "accept", "access"] as const;
 export type DemandReason = (typeof DEMAND_REASONS)[number];
 
 /** Who owes the next step. */

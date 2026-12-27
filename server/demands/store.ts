@@ -103,6 +103,8 @@ export interface DemandStore {
   get(id: string): Demand | undefined;
   /** Urgent first, then by due date, then by arrival. */
   list(filter: DemandFilter, page?: { limit: number; offset?: number }): Demand[];
+  /** The earliest check later than this time; null when there is none. */
+  nextCheckAfter(at: number): number | null;
   /** Oldest first. */
   events(id: string): DemandEvent[];
   /** The history row goes to `from`; a link already there changes nothing. */
@@ -114,6 +116,8 @@ export interface DemandStore {
   demandsOfRun(run: string): Demand[];
   /** Oldest first. */
   runsOf(id: string): string[];
+  /** The conversations its executions ran in, the latest first. */
+  threadsOf(id: string): string[];
   /** Open and worked on in this conversation, the newest first. */
   openIn(thread: string): Demand[];
   /** Removes what closed before that time; an open demand is never pruned. */
@@ -228,12 +232,14 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
       next_check_at = ?, created_at = ?, closed_at = ?, json = ? WHERE id = ?`),
     event: db.prepare(`INSERT INTO demand_events (demand_id, version, kind, at, by_kind, by_ref, status, owes, other_id)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    nextCheck: db.prepare("SELECT min(next_check_at) AS at FROM demands WHERE next_check_at > ?"),
     events: db.prepare("SELECT * FROM demand_events WHERE demand_id = ? ORDER BY id"),
     link: db.prepare("INSERT OR IGNORE INTO demand_links (from_id, to_id, kind) VALUES (?, ?, ?)"),
     links: db.prepare("SELECT from_id, to_id, kind FROM demand_links WHERE from_id = ?1 OR to_id = ?1 ORDER BY from_id, to_id, kind"),
     addRun: db.prepare("INSERT OR IGNORE INTO demand_runs (demand_id, run_id, thread_id, at) VALUES (?, ?, ?, (SELECT count(*) FROM demand_runs WHERE demand_id = ?1))"),
     ofRun: db.prepare(`SELECT d.id, d.json FROM demand_runs r JOIN demands d ON d.id = r.demand_id WHERE r.run_id = ?
       ORDER BY d.created_at, d.rowid`),
+    threads: db.prepare("SELECT thread_id FROM demand_runs WHERE demand_id = ? GROUP BY thread_id ORDER BY max(at) DESC"),
     runs: db.prepare("SELECT run_id FROM demand_runs WHERE demand_id = ? ORDER BY at"),
     openIn: db.prepare(`SELECT id, json FROM demands WHERE ${OPEN} AND id IN (SELECT demand_id FROM demand_runs WHERE thread_id = ?)
       ORDER BY created_at DESC, rowid DESC`),
@@ -315,6 +321,10 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
       if (page) params.push(page.limit, page.offset ?? 0);
       return timeBlocking("runtimeReads", () => (db.prepare(sql).all(...params) as Row[]).map(readDemand));
     },
+    nextCheckAfter(at) {
+      const { at: next } = statements.nextCheck.get(at) as { at: number | null };
+      return next === null ? null : Number(next);
+    },
     events(id) {
       return (statements.events.all(id) as Row[]).map(readEvent);
     },
@@ -340,6 +350,9 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
     },
     runsOf(id) {
       return (statements.runs.all(id) as Row[]).map(row => String(row.run_id));
+    },
+    threadsOf(id) {
+      return (statements.threads.all(id) as Row[]).map(row => String(row.thread_id));
     },
     openIn(thread) {
       return (statements.openIn.all(thread) as Row[]).map(readDemand);
