@@ -299,7 +299,7 @@ import {
 } from "./store.ts";
 import * as tts from "./tts/index.ts";
 import { voiceNoteFailure } from "./tts/errors.ts"; import { hearingReady } from "./tts/hearing.ts";
-import { createDecider, deciderReady, describeDecider } from "./decider/index.ts"; import { priorTurnUsedTools, resolveTurnEffort, effortAsVariant, turnEffortMessage } from "./decider/turn-effort.ts"; import { createExtractor, describeHelpers } from "./extractor/index.ts";
+import { createDecider, deciderReady, describeDecider } from "./decider/index.ts"; import { priorTurnUsedTools, resolveTurnEffort, effortAsVariant, turnEffortMessage } from "./decider/turn-effort.ts"; import { createExtractor, describeHelpers } from "./extractor/index.ts"; import { createHelperUsage } from "./helper-usage.ts";
 import { createStopLineRoutes } from "./routes/stop-line.ts"; import { createSuggestedReplyRoutes } from "./routes/suggested-reply.ts"; import { createSideQuestionRoutes } from "./routes/side-question.ts"; import { sideActor, sideConversations } from "./side-conversations.ts"; import { lightModelFor } from "./suggested-reply/light-model.ts"; import { createSkillBurgerRoutes } from "./skill-burger/routes.ts"; import { migrateBotBurgers, skillBurgerEnabled } from "./skill-burger/store.ts"; import { createSkillBurgerRuns } from "./skill-burger/runs.ts"; import { createBurgerDesk } from "./skill-burger/desk.ts"; import { decideRoomResponder } from "./decider/room-routing.ts"; import { roomRoutingInput } from "./host/room-routing-input.ts";
 import { autoRoomDefault, lastAddressedBot, roomTurnMembers } from "./room-routing-members.ts";
 import { liveHistoryFrom, LiveSessionError, type LiveBot, type LiveHistoryMessage } from "./live-call.ts";
@@ -666,7 +666,7 @@ const providerConfigs = () => instanceConfigs(cfg);
 bindThreadLogCapProvider(() => threadLogCapOrDefault(threadEventLogMaxBytes(cfg)));
 bindDecisionRetention(() => decisionRetentionDays(cfg.decisions?.retentionDays));
 bindSafetyFloor(() => cfg); bindPrivacy(() => cfg); { const carried = carriedOptOut(cfg.privacy, process.env); if (carried) { try { saveConfig(carried); cfg.privacy = carried.privacy; } catch (error) { console.warn(`privacy: could not keep the desktop's usage-data opt-out: ${error instanceof Error ? error.message : String(error)}`); } } } const dailyCheckin = checkinSilenced(process.env, { source: serverInstall() === "source" }) ? null : createDailyCheckin({ dataDir: DATA_DIR, enabled: () => currentPrivacy().dailyCheckin, version: serverVersion(), kind: serverInstall() === "docker" ? "docker" : "self-hosted"});
-const decider = createDecider({ config: () => cfg, dataDir: DATA_DIR }); const extractor = createExtractor({ config: () => cfg, timeZone: () => proactive.brief.timeZone() });
+const bookHelperUsage = createHelperUsage({ botName: (botId) => store.bot(botId)?.name, person: (threadId) => turnTriggers.get(threadId)?.email, book: (row, reported) => bookTurnUsage(row, reported, {}) }); const decider = createDecider({ config: () => cfg, dataDir: DATA_DIR, onUsage: bookHelperUsage }); const extractor = createExtractor({ config: () => cfg, timeZone: () => proactive.brief.timeZone(), onUsage: bookHelperUsage });
 const customDomainVerifier = createCustomDomainVerifier({ environmentId: ENVIRONMENT_ID });
 function savedCustomDomain(): string | null {
   if (!cfg.customDomain) return null;
@@ -2127,7 +2127,7 @@ function checkedTaskModelSwitch(current: BotRecord, raw: unknown, updateBotDefau
   for (const target of updateBotDefault ? [current, profile] : [current]) {
     const mode = approvalModeFor(target);
     if (resetApprovalToAsk && mode === "custom" && !trusted) {
-      return { ok: false as const, status: 403, error: "Needs a person allowed to change bots' trust." };
+      return { ok: false as const, status: 403, ...userError("serverError.permission.botTrust") };
     }
     if (!resetApprovalToAsk && modelSwitchNeedsAsk(mode,
       registry.cliTarget(target.modelSelection.instanceId)?.driverKind,
@@ -2137,7 +2137,7 @@ function checkedTaskModelSwitch(current: BotRecord, raw: unknown, updateBotDefau
   }
   if (resetApprovalToAsk && (threadBusy(current.id, current.threadId) ||
     (updateBotDefault && activeGroupTurnForBot(current.id)))) {
-    return { ok: false as const, status: 409, error: "Stop work in the selected scope before switching its permissions" };
+    return { ok: false as const, status: 409, ...userError("serverError.chat.busyPermissions") };
   }
   return checked;
 }
@@ -2584,7 +2584,7 @@ function createChannel(value: unknown): GroupRecord {
     throw Object.assign(new Error("channel name must be a string"), { status: 400 });
   }
   const name = body.name?.trim() || newRoomName(memberIds.map((id) => store.bot(id)!.name), store.groups.map((group) => group.name));
-  if (name.length > 100) throw Object.assign(new Error("channel name must be at most 100 characters"), { status: 400 });
+  if (name.length > 100) throw Object.assign(new Error("channel name must be at most 100 characters"), userErrorFields(userError("serverError.room.nameLength")), { status: 400 });
   if (!fitsOnOneLine(name)) throw Object.assign(Object.assign(new Error("room name must fit on one line"), userErrorFields(userError("serverError.room.nameOneLine"))), { status: 400 });
   let setup:
     | { bulletin: string; defaultResponder: GroupDefaultResponder; completed: true }
@@ -2619,21 +2619,21 @@ function updateChannel(groupId: string, value: unknown): GroupRecord {
     channelTaskBlocked(existing) &&
     (body.memberIds !== undefined || body.defaultResponder !== undefined || body.bulletin !== undefined)
   ) {
-    throw Object.assign(new Error("this channel is working or waiting on you — finish that turn first"), { status: 409 });
+    throw Object.assign(new Error("this channel is working or waiting on you — finish that turn first"), userErrorFields(userError("serverError.room.busyOrWaiting")), { status: 409 });
   }
   const patch: Record<string, unknown> = {};
   if (body.name !== undefined) {
     if (typeof body.name !== "string") throw Object.assign(new Error("room name must be a string"), { status: 400 });
     const name = body.name.trim();
-    if (!name) throw Object.assign(new Error("room name must not be empty"), { status: 400 });
-    if (name.length > 100) throw Object.assign(new Error("room name must be at most 100 characters"), { status: 400 });
+    if (!name) throw Object.assign(new Error("room name must not be empty"), userErrorFields(userError("serverError.room.nameEmpty")), { status: 400 });
+    if (name.length > 100) throw Object.assign(new Error("room name must be at most 100 characters"), userErrorFields(userError("serverError.room.nameLength")), { status: 400 });
     if (!fitsOnOneLine(name)) throw Object.assign(Object.assign(new Error("room name must fit on one line"), userErrorFields(userError("serverError.room.nameOneLine"))), { status: 400 });
     patch.name = name;
   }
   if (body.bulletin !== undefined) {
     if (typeof body.bulletin !== "string") throw Object.assign(new Error("bulletin must be a string"), { status: 400 });
     if (body.bulletin.length > 12_000) {
-      throw Object.assign(new Error("bulletin must be at most 12000 characters"), { status: 400 });
+      throw Object.assign(new Error("bulletin must be at most 12000 characters"), userErrorFields(userError("serverError.room.bulletinLength")), { status: 400 });
     }
     patch.bulletin = body.bulletin;
   }
@@ -2693,7 +2693,7 @@ function updateChannel(groupId: string, value: unknown): GroupRecord {
       throw Object.assign(new Error("the room's working folder is fixed after its first turn"), { status: 409 });
     }
     const checked = validateBotCwd(body.cwd);
-    if (!checked.ok) throw Object.assign(new Error(checked.error), { status: 400 });
+    if (!checked.ok) throw Object.assign(new Error(checked.error), userErrorFields(checked), { status: 400 });
     patch.cwd = checked.cwd ?? undefined;
   }
   if (body.pinnedMessageId !== undefined) {
@@ -6013,16 +6013,16 @@ async function startOrQueueOpenedThread(
     atCapacity: botAtThreadCapacity(botId, undefined, true),
     groupTurn: Boolean(activeGroupTurnForBot(botId)),
   });
-  if (decision.action === "queue") {
-    queueSteeredMessage(botId, threadId, text, {
-      reason: decision.reason,
-      unattended,
-      peerAsk,
-      origin,
-    });
-    return { state: "queued", position: queuedThreadPosition(botId, threadId) ?? 1 };
-  }
   try {
+    if (decision.action === "queue") {
+      queueSteeredMessage(botId, threadId, text, {
+        reason: decision.reason,
+        unattended,
+        peerAsk,
+        origin,
+      });
+      return { state: "queued", position: queuedThreadPosition(botId, threadId) ?? 1 };
+    }
     await startTurn(botId, text, { threadId, unattended, peerAsk, origin });
     return { state: "running" };
   } catch (error) {
@@ -6425,7 +6425,7 @@ async function beginTurn(
         drainQueuedSends();
         return;
       }
-      if (!automated && !opts?.userMessage?.peerAsk && !quickModel && !effort) { effort = await resolveTurnEffort(cfg, decider, { model, effort, variant }, instance, { ...turnEffortMessage(resolvedImages.text), priorTurnUsedTools: priorTurnUsedTools(store.activePath(threadId), userMessage.id) }) ?? effort; if (!directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId)) throw new DirectTurnSetupCancelled("turn stopped during effort selection"); }
+      if (!automated && !opts?.userMessage?.peerAsk && !quickModel && !effort) { effort = await resolveTurnEffort(cfg, decider, { model, effort, variant }, instance, { ...turnEffortMessage(resolvedImages.text), priorTurnUsedTools: priorTurnUsedTools(store.activePath(threadId), userMessage.id) }, undefined, { botId: bot.id, threadId }) ?? effort; if (!directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId)) throw new DirectTurnSetupCancelled("turn stopped during effort selection"); }
       if (variant === undefined) variant = effortAsVariant(model, effort, instance);
       const skipTranscript = new Set<string>([userMessage.id, ...(opts?.excludeMessageIds ?? [])]);
       const activeMessages = sinceFreshStart(store.activePath(threadId));
@@ -7415,7 +7415,7 @@ const routineRequests = new RoutineRequestService({
 });
 
 async function deleteBotWithLifecycle(botId: string, revalidate: () => void = () => {}, setupRequest?: TeamSetupRequest) {
-  const deletionResponse = (status: number, body: { error?: string; ok?: boolean; notice?: string }) => ({ status, body });
+  const deletionResponse = (status: number, body: { error?: string; errorKey?: string; errorParams?: Record<string, string | number>; ok?: boolean; notice?: string }) => ({ status, body });
       revalidate();
       const bot = store.bot(botId);
       if (!bot) return deletionResponse( 404, { error: "no such bot" }); if (bot.defaultBot) return deletionResponse(409, { error: defaultBotRefusal(bot.name) });
@@ -7424,22 +7424,22 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
         return deletionResponse( 409, { error: "computer provider settings are being updated — wait before deleting this bot" });
       }
       if (boatLifecycleBusyBots.has(bot.id)) {
-        return deletionResponse( 409, { error: "wait for this bot's cloud computer action to finish before deleting the bot" });
+        return deletionResponse( 409, userError("serverError.bot.cloudActionRunning"));
       }
       const activeRoutine = routines!.activeRunForBot(bot.id);
       if (activeRoutine) {
         return deletionResponse( 409, {
-          error: "stop this bot's active routine before deleting the bot",
+          ...userError("serverError.bot.busyRoutine"),
         });
       }
       const activeGroup = activeGroupTurnForBot(bot.id);
       if (activeGroup) {
         return deletionResponse( 409, {
-          error: `stop this bot's work in channel ${activeGroup.group.name} before deleting the bot`,
+          ...userError("serverError.bot.busyRoomDelete", { room: activeGroup.group.name }),
         });
       }
       if ((boat.boatConfigured(cfg) || vpsSshAliasForBot(cfg, bot)) && (bot.busy || hasDirectDispatch(bot.id))) {
-        return deletionResponse( 409, { error: "stop this bot's work before checking and deleting its cloud computer" });
+        return deletionResponse( 409, userError("serverError.bot.busyDelete"));
       }
       const botBoatRecovery = boatCreateRecoverySnapshot().filter((entry) => entry.botId === bot.id);
       const botBoatDeletions = boatDeletionSnapshot().filter((entry) => entry.ownerBotId === bot.id);
@@ -7804,7 +7804,7 @@ const webhookRequests = new WebhookRequestService({ kept: keptChanges, store, we
 const appTriggers = createAppTriggerHost({ kept: keptChanges, authority: automationAuthority, whole: (trigger, threadId) => teamRoutines.seesWhole(trigger, threadId), store, webhooks, canChooseEventThread: automationDestinations.canChooseEventThread, webhookBase: () => webhookIngressStatus().baseUrl, routines: () => routines!, botState: unattendedDispatchState, timeZone: routineTimeZone, emit: (frame) => broadcast(frame), connectionMode: () => composio.connectionMode(cfg),
   connectedApps: () => composio.connectedServices(cfg), visible: (auth) => visibleTo(viewerFor(auth)),
   audit: (row) => appendDecision(DATA_DIR, { ...row, decision: "auto-approved", source: "routine" }) });
-rememberEventReport = (run, threadId) => (run.eventSource === "app" ? appTriggers.manager : webhooks).rememberReport(run.routineId, run.botId, threadId); automationAuthority.reconcile(); watchResourceRevocations({ grants: identity.resourceGrants, items: automationAuthority.items, bot: (id) => store.bot(id), log: agentDenials.log }); orgSetup.settleReleases(); mandates.sweep();
+rememberEventReport = (run, threadId) => (run.eventSource === "app" ? appTriggers.manager : webhooks).rememberReport(run.routineId, run.botId, threadId); automationAuthority.alsoWatch(agentLinkTool.paused); automationAuthority.reconcile(); watchResourceRevocations({ grants: identity.resourceGrants, items: automationAuthority.items, bot: (id) => store.bot(id), log: agentDenials.log }); orgSetup.settleReleases(); mandates.sweep();
 tieAutomationsToBots(store, { kept: keptChanges, routines: routines!, webhooks, apps: appTriggers.manager, waits: botWaits });
 const mandateSurface = createMandateSurface({ botName: (botId) => store.bot(botId)?.name, readOutside: (threadId) => turnTaint.turnReadOutside(threadId), mandates, log: agentDenials.log, authority: automationAuthority, change: (kind, id, patch, by) => (kind === "routine" ? routines!.update(id, patch, undefined, by) : kind === "webhook" ? webhooks.update(id, patch, by) : appTriggers.manager.update(id, patch, {}, by)), turns: turnActors, store, privateTo: (id) => teamHost.privateTo(id), nameOf: (key) => identity.people.nameOf(key), visible: (auth) => visibleTo(viewerFor(auth)), routines: () => routines!.listRoutines(), runs: () => routines!.listRuns(), webhooks: () => webhooks.list(), apps: (id) => appTriggers.manager.get(id), channels: eventChannels.channels, channelSeen: (auth, channel) => eventChannels.views.sees(auth, channel) }); ROUTES.push(appTriggers.routes, ...mandateSurface.routes, externalRuntime.routes);
 ROUTES.push(createPerfDiagnosticsRoutes({ text: perf.text, bots: perf.bots, storage: () => withCacheCounters(perf.storage(), cacheSweeper), serverId: ENVIRONMENT_ID, storageNow: perf.storageNow, storageMeasureInS: perf.storageMeasureInS, measureStorage: perf.measureStorage })); ROUTES.push(createCachesRoutes(cacheSweeper)); limitResetDeps = { clock: limitClock, routines: routines!, requests: routineRequests, engineName, threadEngine: (botId, threadId) => turnSelection(botId, threadId)?.instanceId,
@@ -9108,7 +9108,7 @@ function startGroupTurn(
   operation.openingMessageId = message.id; if (!goalCoordinator && operation.personStarted) operation.requestMessageId = message.id;
   const routing = autoRoute
     ? decideRoomResponder(decider, roomRoutingInput(group.name, text, routableMembers, historyBeforeSend, userNameFor(group.threadId), options.sender), {
-        signal: operation.cancellation.signal,
+        signal: operation.cancellation.signal, owner: { botId: responders[0]?.id, threadId, email: options.trigger?.email }, // no bot chosen yet: the default responder carries it
       })
     : null;
   if (queuedGroup?.length) operation.queuedQueueIds = queuedGroup.map((item) => item.id); if (!autoRoute) teamMessages.noteReach(threadId, message.id, goalCoordinator ? [goalCoordinator] : responders);
@@ -12314,7 +12314,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       const bot = computerPreviewBot(m[1], url);
       if (!bot) return json(res, 404, { error: "no such bot" });
       const threadId = url.searchParams.get("threadId") ?? undefined;
-      if (!may(auth, "bots.trust")) return json(res, 403, { error: "forbidden: this session lacks the admin scope" });
+      if (!may(auth, "bots.trust")) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
       const shown = <T extends ControlSnapshot>(snapshot: T) => sharedVm.shown(snapshot, bot.id, (id) => visibleTo(viewerFor(auth)).hides(id));
       if (method === "GET") return json(res, 200, shown(sharedVm.botSnapshot(bot.id)));
       if (method === "POST") {
@@ -12358,7 +12358,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     if (m && method === "POST") {
       const bot = computerPreviewBot(m[1], url);
       if (!bot) return json(res, 404, { error: "no such bot" });
-      if (!may(auth, "bots.trust")) return json(res, 403, { error: "forbidden: this session lacks the admin scope" });
+      if (!may(auth, "bots.trust")) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
       if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
         return json(res, 415, { error: "content-type must be application/json" });
       }

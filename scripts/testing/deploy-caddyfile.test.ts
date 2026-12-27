@@ -127,8 +127,9 @@ describe("the Caddyfile template", () => {
   });
 });
 
-// The public page link's address is its only secret (ADR 0026), and Caddy writes a request's URI into its log when a
-// request fails. Runs the template's own `log` block in a real Caddy; the image's WAF module is not needed for this.
+// Security invariant: no secret in Caddy's log. A public page's address is its only secret (ADR 0026), a webhook or an
+// event channel carries its secret in the address, the query or a header the flow names, and a sign-in returns with its
+// code in the query. Caddy writes a request's URI and headers into its log when a request fails. Runs the template's own `log` block in a real Caddy; the image's WAF module is not needed for this.
 const hasCaddy = posix && spawnSync("caddy", ["version"]).status === 0;
 const freePort = () => new Promise<number>((resolve) => {
   const server = createServer().listen(0, "127.0.0.1", () => {
@@ -137,8 +138,8 @@ const freePort = () => new Promise<number>((resolve) => {
   });
 });
 
-describe.runIf(hasCaddy)("the edge's log and the public page address", () => {
-  it("writes a failed request's URI without the address", async () => {
+describe.runIf(hasCaddy)("the edge's log and the secrets a request carries", () => {
+  it("writes a failed request without any secret of its address, query or headers", async () => {
     const template = render(PARAMS).caddyfile!;
     const logBlock = /^\tlog default \{\n[\s\S]*?^\t\}\n/m.exec(template)?.[0] ?? "";
     const dir = mkdtempSync(join(tmpdir(), "dmz-caddylog-"));
@@ -149,14 +150,30 @@ describe.runIf(hasCaddy)("the edge's log and the public page address", () => {
     let log = "";
     caddy.stderr.on("data", (chunk) => { log += chunk; });
     const address = "Zm9vYmFyYmF6cXV4_-0123";
+    const sent: [string, Record<string, string>?][] = [
+      [`/p/${address}/data.csv?q=1`],
+      ["/hooks/wh_one/S3CRETpath"],
+      ["/hooks/ch_two/S3CRETchannel?a=1"],
+      ["/hooks/ch_three?hub.mode=subscribe&hub.verify_token=S3CRETverify&hub.challenge=9"],
+      ["/mcp-oauth/callback?code=S3CRETcode&state=S3CRETstate"],
+      ["/api/events?since=4&ticket=S3CRETticket"],
+      ["/hooks/api/bots/helper/messages", { "x-dmzbot-secret": "S3CRETheader", "x-channel-key": "S3CRETnamed" }],
+    ];
     try {
-      await expect.poll(async () => (await fetch(`http://127.0.0.1:${port}/p/${address}/data.csv?q=1`).catch(() => null))?.status, { timeout: 15_000 }).toBe(502);
-      await expect.poll(() => log, { timeout: 5_000 }).toContain('"status":502');
+      await expect.poll(async () => (await fetch(`http://127.0.0.1:${port}/`).catch(() => null))?.status, { timeout: 15_000 }).toBe(502);
+      for (const [path, headers] of sent) expect((await fetch(`http://127.0.0.1:${port}${path}`, { headers })).status).toBe(502);
+      await expect.poll(() => log, { timeout: 5_000 }).toContain("/hooks/api/bots/helper/messages");
     } finally {
       caddy.kill();
     }
     expect(log).toContain('"uri":"/p/redacted/data.csv?q=1"');
+    expect(log).toContain('"uri":"/hooks/wh_one/redacted"');
+    expect(log).toContain('"uri":"/hooks/ch_two/redacted"');
+    expect(log).toContain('"uri":"/hooks/ch_three?redacted"');
+    expect(log).toContain('"uri":"/mcp-oauth/callback?code=redacted&state=redacted"');
+    expect(log).toContain('"uri":"/api/events?since=4&ticket=redacted"');
     expect(log).not.toContain(address);
+    expect(log).not.toContain("S3CRET");
   }, 30_000);
 });
 

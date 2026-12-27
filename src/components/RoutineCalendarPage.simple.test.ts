@@ -293,6 +293,26 @@ describe("routine editor", () => {
     seed: { kind: "routine", at: Date.now() + 3_600_000, durationMinutes: 30, botIds: [bot.id], routine: routineToEdit },
     bots: [bot], onClose: vi.fn(), onSavedCall: vi.fn(),
   }));
+  it("says where the run happens in the viewer's language", async () => {
+    await loadLocale("pt-br");
+    fixture.advanced = true;
+    const html = editor();
+    setLocale("en");
+    expect(html).toContain("Mantém o modelo e o computador configurado, inclusive uma máquina sua.");
+    expect(html).not.toContain("Keeps its model");
+  });
+
+  it("titles a nameless event in the viewer's language", async () => {
+    await loadLocale("pt-br");
+    const html = markup(createElement(EventDetails, {
+      item: { kind: "routine", id: "gone", at: 1, durationMinutes: 30, routine: null, run: null } as never,
+      bots: [bot], onClose: vi.fn(), onEdit: vi.fn(), onCallChanged: vi.fn(), onOpenRoom: vi.fn(),
+    }));
+    setLocale("en");
+    expect(html).toContain("Rotina");
+    expect(html).not.toContain(">Routine<");
+  });
+
   const hidden = ['<select aria-label="Repeat"', "Routine safety limit", "Runs the whole job on the bot&#x27;s cloud desktop", "Add attachment", "Post results to", "Routine type"];
 
   it("keeps Simple mode to the basics with everything else behind More options", () => {

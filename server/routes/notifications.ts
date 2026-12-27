@@ -25,11 +25,13 @@ export function readThreadNotifications(threadId: string, broadcast: (payload: R
   }
 }
 
-/** One viewer's list: `seen` the conversations they may, `spend` whether money notices are theirs, `reaches` the asks. */
-export function listingOf({ seen, spend, reaches, reader }: {
-  seen(threadId: string): boolean; spend: boolean; reaches(entry: NotificationLogEntry): boolean; reader?: string;
+/** One viewer's list: `seen` the conversations they may, `spend` whether money notices are theirs, `disk` whether the
+ * data disk's warning is, `reaches` the asks. */
+export function listingOf({ seen, spend, disk, reaches, reader }: {
+  seen(threadId: string): boolean; spend: boolean; disk: boolean; reaches(entry: NotificationLogEntry): boolean; reader?: string;
 }): NotificationListing {
-  const listed = (entry: NotificationLogEntry) => (entry.kind !== "spend" || spend) && (!entry.threadId || seen(entry.threadId)) && reaches(entry);
+  const listed = (entry: NotificationLogEntry) => (entry.kind !== "spend" || spend) && (entry.kind !== "disk" || disk)
+    && (!entry.threadId || seen(entry.threadId)) && reaches(entry);
   return reader === undefined ? listed : Object.assign(listed, { reader });
 }
 
@@ -40,7 +42,7 @@ export function notificationListedFor(shown: (auth: RequestAuth) => (threadId: s
   reaches: (auth: RequestAuth, entry: NotificationLogEntry) => boolean = () => true,
   reader: (auth: RequestAuth) => string | null = () => null) {
   return (auth: RequestAuth): NotificationListing => {
-    return listingOf({ seen: shown(auth), spend: may(auth, "usage.manage"), reaches: (entry) => reaches(auth, entry), reader: reader(auth) ?? undefined });
+    return listingOf({ seen: shown(auth), spend: may(auth, "usage.manage"), disk: may(auth, "server.manage"), reaches: (entry) => reaches(auth, entry), reader: reader(auth) ?? undefined });
   };
 }
 

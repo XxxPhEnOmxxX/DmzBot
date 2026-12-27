@@ -9,7 +9,7 @@ import { createProfile } from "./profiles.ts";
 import { createSession, isSessionLive } from "./sessions.ts";
 import { createOnboarding } from "./onboarding.ts";
 import { createRecovery } from "./recovery.ts";
-import { activePerson, identityContext, manualClock, recordingMail, temporaryIdentity } from "./test-fixtures.ts";
+import { activePerson, identityContext, mailedToken, manualClock, recordingMail, temporaryIdentity } from "./test-fixtures.ts";
 import { adminUnlock } from "./unlock.ts";
 
 let db: ReturnType<typeof temporaryIdentity>["db"];
@@ -104,22 +104,22 @@ describe("invitations and recovery follow the profile", () => {
     return { mail, onboarding: createOnboarding(context, {}), recovery: createRecovery(context) };
   };
 
-  it("refuses to invite into a profile above the inviter's, and into the Owner profile", () => {
+  it("refuses to invite into a profile above the inviter's, and into the Owner profile", async () => {
     activePerson(db, "owner@example.test", "owner");
     const inviter = activePerson(db, "inviter@example.test", profileWith("Convidador", ["people.manage", ...EVERYDAY_OF_MEMBER]));
     const { onboarding } = setup();
-    expect(onboarding.invite(inviter.id, { email: "a@example.test", profileId: "admin" }, client).status).toBe("grant");
-    expect(onboarding.invite(inviter.id, { email: "a@example.test", profileId: "owner" }, client).status).toBe("grant");
-    expect(onboarding.invite(inviter.id, { email: "a@example.test", profileId: "member" }, client).status).toBe("done");
+    expect((await onboarding.invite(inviter.id, { email: "a@example.test", profileId: "admin" }, client)).status).toBe("grant");
+    expect((await onboarding.invite(inviter.id, { email: "a@example.test", profileId: "owner" }, client)).status).toBe("grant");
+    expect((await onboarding.invite(inviter.id, { email: "a@example.test", profileId: "member" }, client)).status).toBe("done");
   });
 
   it("kills an invitation when its maker loses the permission or is disabled", async () => {
     activePerson(db, "owner@example.test", "owner");
     const inviter = activePerson(db, "inviter@example.test", profileWith("Convidador", ["people.manage", ...EVERYDAY_OF_MEMBER]));
     const { mail, onboarding } = setup();
-    const done = onboarding.invite(inviter.id, { email: "a@example.test", profileId: "member" }, client);
+    const done = await onboarding.invite(inviter.id, { email: "a@example.test", profileId: "member" }, client);
     expect(done.status).toBe("done");
-    const token = (done as { link: string }).link.split("#")[1]!;
+    const token = mailedToken(mail, "convite");
     db.prepare("UPDATE people SET profile_id = 'member' WHERE id = ?").run(inviter.id);
     const answer = await onboarding.acceptInvite({ token, password: "synthetic horse battery staple", name: "" }, client);
     expect(answer.status).toBe("link");

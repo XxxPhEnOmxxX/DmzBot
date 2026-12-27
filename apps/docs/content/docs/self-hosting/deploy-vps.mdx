@@ -233,7 +233,7 @@ The restore does this, in order:
 1. Decrypts and checks the backup. A wrong key, or a file that is not a backup, changes nothing.
 2. Stops the server and puts the backup's data in place.
 3. **Ends every session the backup holds**, so everyone signs in again.
-4. Starts the server.
+4. Starts the server and waits up to two minutes for it to answer its health check. If it does not, the restore fails and says where to look.
 
 The data it replaced is kept beside it, in `/opt/dmzbot/data.before-restore-<time>`. Remove that folder once all is well.
 
