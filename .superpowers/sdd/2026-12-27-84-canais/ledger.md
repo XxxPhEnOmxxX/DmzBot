@@ -96,7 +96,7 @@ Branch `dev/2026-12-27-84-supervisor`.
 | P13 | feito | `server/messengers/{secrets,pairing,supervisor}.test.ts` e `server/host/messenger-outage.test.ts` (módulos ausentes); `person-inbox.test.ts` (sem `tellOnce` e `over`); `identity/messengers.test.ts` (sem `toTell`); depois, o relógio que ficava armado quando um canal caía junto com a parada do servidor. Dez defeitos plantados em cópias do supervisor derrubaram cada um o seu teste. |
 | P14 | feito | `server/messengers/operations.test.ts`, `server/studio/channels.test.ts` e `server/routes/messengers.test.ts` (módulos ausentes); depois, o fechamento da conexão que recebia argumentos a mais. Dezessete defeitos plantados em cópias derrubaram cada um o seu teste. |
 | P9, só o áudio | feito, sem ligar ao servidor | `server/messengers/audio.test.ts` e `server/tts/ogg-opus.test.ts` (módulos ausentes); `server/tts/hearing.test.ts` (sem `hearingOf`; depois, o cancelamento que Fish e Scribe ignoravam); `scripts/docker-image.test.ts` (sem `ffmpeg`). |
-| P9, o resto | feito; conversão real não provada | `server/messengers/media.test.ts` (módulo ausente); `messenger-person`, `messenger-reply`, `reply-voice-notes`, `intake`, `outbox`, `attachments`, `audio` e `hearing` (função ausente ou resposta errada). E2e novo: `server/messenger-files.e2e.test.ts`. |
+| P9, o resto | feito | `server/messengers/media.test.ts` (módulo ausente); `messenger-person`, `messenger-reply`, `reply-voice-notes`, `intake`, `outbox`, `attachments`, `audio` e `hearing` (função ausente ou resposta errada). E2e novo: `server/messenger-files.e2e.test.ts`. |
 
 ### Decisões dentro do plano
 
@@ -163,4 +163,4 @@ O nosso código não aceitava o que a documentação aceita: o DeepSeek recusava
 - P9: a nota de voz convertida fica selada na linha de `outbox`, com até 4 MB, e some quando a mensagem sai. O reenvio manda o mesmo arquivo. Depois de converter, a saída confere de novo se a mensagem pode sair.
 - P9: “nota de voz em toda resposta” fica pronta depois de a resposta sair; agora segue como outra mensagem, para onde a resposta foi. De turno que falhou não vai nota.
 - P9, **defeito do P7 corrigido:** a saída abria os anexos com `openAttachment`, que só serve imagem, MP3 e WAV. PDF, planilha e qualquer outro arquivo do bot sumiam sem aviso. Entrou `openStoredFile`.
-- P9, **prova pendente:** os três testes com o `ffmpeg` real seguem pulados, porque a VM não o tem. O Chefe pergunta ao usuário se o instala.
+- P9, **conversão real provada** em 2026-12-27 na VM, com o `ffmpeg` 8.0.1 que o usuário autorizou instalar: WAV, MP3, M4A, AAC, FLAC, WebM e Ogg viram WAV e nota de voz; o que passa dos limites é recusado. A lista de reprodução com nome `.ogg` é recusada; de controle, sem o leitor fixo o mesmo arquivo foi aceito. AMR não foi provado. A imagem usa o `ffmpeg` do Debian bookworm, outra versão, e não foi construída.

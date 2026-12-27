@@ -127,7 +127,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Consome:** `server/attachments.ts`, `hearingSource`, `connection.media`.
 - **Produz:** `takeMedia(item): Promise<Taken>`; `toWav(file)`, `toVoice(file)`.
 - **Teste vermelho:** imagem, documento e áudio entram como anexos da mensagem; o áudio traz a transcrição, marcada como tal; transcritor que aceita Ogg/Opus recebe o áudio original, e o conversor não roda; o que não aceita recebe o áudio convertido; sem chave de voz, ou sem `ffmpeg` quando era preciso converter, vai como arquivo, e o bot sabe que não foi transcrito; o conversor recusa lista de reprodução disfarçada de áudio e para no tempo limite; sem a permissão de mídia, nada é baixado e a pessoa é informada; arquivo de um contato não é lido por outra linha; a nota de voz sai sempre convertida para o formato da conexão, ou, sem `ffmpeg`, como arquivo.
-- **Como ficou:** os três transcritores recebem Ogg/Opus, com WAV de reserva se algum recusar o formato; a lista está no ledger. A nota de voz de saída é convertida em `outbox.ts`. `reply-voice-notes.ts` só avisa quando a nota ficou pronta, para ela seguir a resposta. **Prova pendente:** a conversão com o `ffmpeg` real.
+- **Como ficou:** os três transcritores recebem Ogg/Opus, com WAV de reserva se algum recusar o formato; a lista está no ledger. A nota de voz de saída é convertida em `outbox.ts`. `reply-voice-notes.ts` só avisa quando a nota ficou pronta, para ela seguir a resposta.
 
 ### P10 — Bloqueio e apagar contato (L3, D8)
 

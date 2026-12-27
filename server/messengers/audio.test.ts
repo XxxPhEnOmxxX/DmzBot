@@ -190,6 +190,13 @@ describe.skipIf(!hasFfmpeg())("with the real converter", () => {
     }
   });
 
+  it.each([["m4a", "audio/mp4", "aac"], ["aac", "audio/aac", "aac"], ["flac", "audio/flac", "flac"], ["webm", "audio/webm", "libopus"], ["ogg", "audio/ogg", "flac"]])("reads %s by the reader of its type", async (ending, mime, codec) => {
+    const path = join(root, `made.${ending}`);
+    expect(spawnSync("ffmpeg", ["-nostdin", "-i", saved("a.wav", wavBytes(1)), "-c:a", codec, "-y", path]).status).toBe(0);
+    expect(readWav(await toWav({ path, mime }, limits))!.seconds).toBeCloseTo(1, 0);
+    expect(oggOpusSeconds((await toVoice({ path, mime }, limits)).bytes)).toBeCloseTo(1, 0);
+  });
+
   it("refuses a playlist disguised as audio", async () => {
     saved("a.wav", wavBytes(1));
     for (const [name, text] of [["list.ogg", "ffconcat version 1.0\nfile 'a.wav'\n"], ["hls.ogg", "#EXTM3U\n#EXTINF:1,\na.wav\n#EXT-X-ENDLIST\n"]] as const) {
