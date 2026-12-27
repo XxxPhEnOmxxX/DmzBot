@@ -4,6 +4,7 @@
 import { createAttempts, inTurn, UNSENT, type Busy, type Client, type IdentityContext, type Throttled, type Unsent } from "./attempts.ts";
 import { createChallenge, resendChallenge, verifyChallenge } from "./challenges.ts";
 import { withTransaction } from "./db.ts";
+import { proveEmail } from "./email-proofs.ts";
 import { deviceHash, deviceToken, rememberDevice } from "./devices.ts";
 import { maskEmail } from "./mail.ts";
 import { mfaRequirement } from "./mfa-policy.ts";
@@ -98,7 +99,10 @@ export function createSignIn(context: IdentityContext) {
       if (!checkThrottle(db, { account: person.email, origin: client.origin }, now()).allowed) return { status: "refused" };
       const { answer, after } = withTransaction(db, () => {
         const answer = verifyChallenge(db, { id: input.challengeId, code: input.code, deviceHash: hash, purpose: "sign-in" }, now());
-        if (answer.status === "ok") audit("code.accepted", person.id, client);
+        if (answer.status === "ok") {
+          audit("code.accepted", person.id, client);
+          proveEmail(db, person.id, "sign-in", now());
+        }
         return { answer, after: answer.status === "wrong" ? failed("code.refused", person.email, person, client) : undefined };
       });
       after?.();

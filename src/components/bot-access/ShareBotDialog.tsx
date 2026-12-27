@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Lock, Users } from "lucide-react";
 
@@ -9,9 +9,9 @@ import { groupNameOf, useGroupNames } from "@/state/group-names";
 import { t } from "@/lib/i18n";
 import { type Bot } from "@/state/store";
 import { mayChangeOwner, ownerChanged, ownerOf, useTeamPeople, type TeamPeople, type TeamPerson } from "@/state/team-people";
-import { MENU_SHEET } from "../menu-recipe";
 import { accessOfBot, addablePeople, canShare, levelWhenAdded, nameOf, personOf, saveAccess, saveOwner, withPerson } from "./access";
 import { choiceItem, EntryFace, PersonMenu, QuietMenu } from "./ShareControls";
+import { SuggestField } from "./SuggestField";
 import { useStoreDispatch } from "@/state/store-select";
 
 export interface AccessChange { before: BotAccess; after: BotAccess; text: string }
@@ -211,64 +211,13 @@ function GeneralAccess({ access, teamName, group, disabled, onChange }: {
 function AddPerson({ team, access, owner, disabled, onAdd }: {
   team: TeamPeople; access: BotAccess; owner: string | null; disabled: boolean; onAdd: (person: TeamPerson, level: GrantedLevel) => void;
 }) {
-  const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const listId = useId();
-  const listRef = useRef<HTMLUListElement | null>(null);
   const level = levelWhenAdded(access.everyone);
-  const matches = useMemo(() => addablePeople(team, access, owner, query), [team, access, owner, query]);
-  const current = Math.min(active, matches.length - 1);
-  const showing = open && matches.length > 0;
-  useEffect(() => {
-    if (showing) listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest" });
-  }, [showing, current]);
   if (!level) return <p className="py-1 text-[13px] text-ink-secondary">{t("botAccess.everyoneEdits")}</p>;
-  const add = (person: TeamPerson) => {
-    if (disabled) return;
-    onAdd(person, level);
-    setQuery("");
-    setActive(0);
-    setOpen(false);
-  };
-  const move = (by: number) => {
-    if (!open) { setOpen(true); return; }
-    if (matches.length) setActive((current + by + matches.length) % matches.length);
-  };
+  const find = (query: string) => addablePeople(team, access, owner, query)
+    .map((person) => ({ key: person.email, name: person.name, detail: person.email, face: <EntryFace person={person} size={32} /> }));
   return (
-    <>
-      <input value={query} placeholder={t("botAccess.addPlaceholder")} aria-label={t("botAccess.addPlaceholder")}
-        role="combobox" aria-expanded={showing} aria-controls={listId} aria-autocomplete="list"
-        aria-activedescendant={showing ? `${listId}-${current}` : undefined}
-        onChange={(event) => { setQuery(event.target.value); setActive(0); setOpen(true); }}
-        onClick={() => setOpen(true)}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowDown") { event.preventDefault(); move(1); }
-          if (event.key === "ArrowUp") { event.preventDefault(); move(-1); }
-          if (event.key === "Enter" && showing) { event.preventDefault(); add(matches[current]!); }
-          if (event.key === "Escape" && open) { event.preventDefault(); setOpen(false); }
-        }}
-        className="w-full rounded-lg border border-hairline/50 bg-transparent px-3 py-2 text-[14px] text-ink placeholder:text-ink-secondary focus:border-focus focus:outline-none" />
-      {open && (
-        <ul ref={listRef} id={listId} role="listbox" onMouseDown={(event) => event.preventDefault()}
-          className={cn(MENU_SHEET, "absolute inset-x-5 top-full max-h-[min(240px,40vh)] overflow-y-auto")}>
-          {matches.length === 0 ? (
-            <li className="px-2 py-1.5 text-[13px] text-ink-secondary">{query.trim() ? t("botAccess.noMatch") : t("botAccess.nobodyLeft")}</li>
-          ) : matches.map((person, index) => (
-            <li key={person.email} id={`${listId}-${index}`} role="option" aria-selected={index === current} data-share-suggestion={person.email}
-              onMouseEnter={() => setActive(index)} onMouseDown={() => add(person)}
-              className={cn("flex shrink-0 cursor-pointer items-center gap-3 rounded-md px-2 py-1", index === current && "bg-menu-hover")}>
-              <EntryFace person={person} size={32} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] leading-[18px] text-ink">{person.name}</span>
-                <span className="block truncate text-[12px] leading-4 text-ink-secondary">{person.email}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
+    <SuggestField label={t("botAccess.addPlaceholder")} find={find} disabled={disabled}
+      none={t("botAccess.nobodyLeft")} noMatch={t("botAccess.noMatch")} listClassName="absolute inset-x-5 top-full max-h-[min(240px,40vh)]"
+      onPick={(email) => { const person = personOf(email, team); if (person) onAdd(person, level); }} />
   );
 }

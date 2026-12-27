@@ -1,6 +1,7 @@
 // Changing one's own address: asked with a reauthentication, confirmed from the new address, told to the old one (Q58).
 import { createAttempts, type Client, type IdentityContext, type Throttled } from "./attempts.ts";
 import { withTransaction } from "./db.ts";
+import { proveEmail } from "./email-proofs.ts";
 import { consumeLink, issueLink, linkUrl } from "./links.ts";
 import { findPerson, getPerson, normalizeEmail } from "./people.ts";
 import { requireSensitive } from "./reauth.ts";
@@ -54,6 +55,8 @@ export function createEmailChange(context: IdentityContext) {
         // What was mailed to the old address stops working.
         db.prepare("DELETE FROM links WHERE person_id = ? AND used_at IS NULL").run(person.id);
         db.prepare("DELETE FROM challenges WHERE person_id = ? AND used_at IS NULL").run(person.id);
+        db.prepare("DELETE FROM messenger_codes WHERE person_id = ? AND used_at IS NULL AND kind IN ('invite', 'email')").run(person.id);
+        proveEmail(db, person.id, "code", now());
         audit("email.changed", person.id, client, person.id);
         return { person, newEmail: link.newEmail };
       });

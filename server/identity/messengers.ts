@@ -77,6 +77,14 @@ const REFUSALS = {
   permission: [400, "this channel cannot give this permission"],
   strangers: [400, "this link cannot take strangers"],
   mandate: [400, "taking strangers needs a valid mandate"],
+  off: [409, "the channel is not on"],
+  person: [400, "there is no such active person this channel serves"],
+  taken: [409, "this messenger account is already linked to someone"],
+  code: [410, "the code no longer works; ask for another"],
+  wrong: [400, "that is not the code that was sent"],
+  limit: [429, "too many tries; wait ten minutes"],
+  email: [409, "the person never proved their e-mail"],
+  mail: [502, "the e-mail could not be sent"],
 } as const satisfies Record<string, readonly [number, string]>;
 export type MessengerRefusal = keyof typeof REFUSALS;
 
@@ -96,6 +104,8 @@ const POLICY = "messengers.personal";
 const NAME_MAX = 80;
 /** Seven digits or more, however they are spaced: people name a channel by its number. */
 const PHONE = /\+?\(?\d(?:[\s().-]*\d){6,}/g;
+/** Security: how a line of the audit names a channel, without what could be a phone number. */
+export const channelNamed = (at: Pick<MessengerChannel, "id" | "name">) => ({ channel: at.name.replace(PHONE, "…"), channelId: at.id });
 const KIND = /^[a-z]+(?:-[a-z]+)*$/;
 
 const targetId = (to: LinkTarget): string | null => ("bot" in to ? to.bot : null);
@@ -174,9 +184,9 @@ export function createMessengers(db: DatabaseSync, readOrg: () => OrgSnapshot, n
   };
 
   type Event = Extract<AuditEntry["event"], `agents.messenger-${string}`>;
-  /** Security: a name goes without what could be a phone number, and settings never go. */
+  /** Security: settings never go. */
   const record = (actor: string, event: Event, at: Pick<MessengerChannel, "id" | "name">, details: AuditEntry["details"] = {}) =>
-    appendAudit(db, { actor, event, details: { channel: at.name.replace(PHONE, "…"), channelId: at.id, ...details } }, now());
+    appendAudit(db, { actor, event, details: { ...channelNamed(at), ...details } }, now());
   const named = (to: LinkTarget, gone?: string): Record<string, string> => ("bot" in to ? { scope: "bot", bot: gone ?? facts?.bot(to.bot)?.name ?? to.bot, botId: to.bot } : { scope: "own" });
 
   const nameOf = (raw: string): string => {
