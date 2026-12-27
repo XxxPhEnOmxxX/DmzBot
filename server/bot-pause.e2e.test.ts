@@ -41,6 +41,20 @@ it("pausing a bot stops its running work and refuses new work until it is resume
   await expect.poll(() => busy(ada.id), { timeout: 20_000 }).toBe(true);
 }, 120_000);
 
+it("a paused bot's webhook turns the event away, for its sender to send again", async () => {
+  const bea = await newBot("Bea");
+  const { credential } = await ok("POST", "/api/webhooks", { name: "Orders", prompt: "Handle it", botId: bea.id });
+  const deliver = async () => {
+    const answer = await fetch(credential.url, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": "order-1" }, body: "{}" });
+    return { status: answer.status, body: await answer.json() as Record<string, unknown> };
+  };
+  await ok("POST", "/api/paused", { kind: "bot", id: bea.id, paused: true });
+  expect(await deliver()).toMatchObject({ status: 409, body: { code: "bot_held" } });
+  await ok("POST", "/api/paused", { kind: "bot", id: bea.id, paused: false });
+  expect(await deliver()).toMatchObject({ status: 202, body: { accepted: true, duplicate: false } });
+  await ok("POST", "/api/paused", { kind: "bot", id: bea.id, paused: true });
+}, 120_000);
+
 it("a department is no longer something to pause", async () => {
   expect((await call("POST", "/api/paused", { kind: "department", id: "Sales", paused: true })).status).toBe(400);
   expect(await ok("GET", "/api/paused")).not.toHaveProperty("departments");
