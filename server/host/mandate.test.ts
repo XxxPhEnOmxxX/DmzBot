@@ -388,6 +388,13 @@ describe("waiting for the responsible", () => {
     expect(mandates.holds("run1")).toBe(false);
   });
 
+  it("has nothing left to tell once the same call, asked again, went through on the yes", () => {
+    const { mandates, pendingId } = waitingSetup();
+    mandates.answer(pendingId, true, MARCOS);
+    expect(mandates.ask(action("delete"))).toEqual({ kind: "allow" });
+    expect(mandates.holds("run1")).toBe(false);
+  });
+
   it("asks again in the next run, whether the yes was used or not", () => {
     const { mandates, turns, pendingId } = waitingSetup();
     mandates.answer(pendingId, true, MARCOS);

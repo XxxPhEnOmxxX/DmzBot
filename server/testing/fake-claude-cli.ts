@@ -20,7 +20,8 @@
 //     askSocket: a socket a test asks permissions through, as Claude does mid-turn: write {t:"ask", id, tool, input}
 //     lines; each goes to the host as a can_use_tool request with `id` as the tool call's id, and its answer comes
 //     back as {t: "answer", id, behavior, message?, updatedInput?, updatedPermissions?}; tool "ask_user" calls the
-//     question tool instead and answers {t: "answer", id, ok, content}
+//     question tool instead and answers {t: "answer", id, ok, content}. {t:"cancel", id} withdraws an open permission
+//     request, as Claude does when it stops waiting for one
 //   FAKE_CLAUDE_ELICIT  JSON request body: a "hang" turn (or a failing FAKE_CLAUDE_TRANSIENTS launch) first asks it
 //     as control_request "elicit-1"
 //   FAKE_CLAUDE_CONTEXT_USAGE  JSON answered to a get_context_usage control_request; unset, the request is refused as
@@ -400,6 +401,7 @@ const askSocket: string | null = (() => {
   if (!process.env.FAKE_CLAUDE_DUMP || argv.includes("--fork-session") || argv.includes("--no-session-persistence")) return null;
   const path = process.platform === "win32" ? `\\\\.\\pipe\\fake-claude-ask-${process.pid}` : `/tmp/fake-claude-ask-${process.pid}.sock`; // short: a socket path has a length limit
   try { rmSync(path, { force: true }); } catch {}
+  const openAsks = new Map<string, string>(); // the tool call's id -> its control request's
   const server = createAskServer((socket) => {
     let buffer = "";
     socket.on("error", () => {});
@@ -408,15 +410,17 @@ const askSocket: string | null = (() => {
       for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
         const line = buffer.slice(0, end);
         buffer = buffer.slice(end + 1);
-        let ask: { id?: string; tool?: string; input?: Record<string, unknown> };
+        let ask: { t?: string; id?: string; tool?: string; input?: Record<string, unknown> };
         try { ask = JSON.parse(line); } catch { continue; }
         const send = (reply: Record<string, unknown>) => { if (!socket.destroyed) socket.write(`${JSON.stringify({ t: "answer", id: ask.id, ...reply })}\n`); };
+        if (ask.t === "cancel") { out({ type: "control_cancel_request", request_id: openAsks.get(ask.id!) }); continue; }
         // DmzBot's own question tool is a tool call of its in-process server; anything else is a permission.
         if (ask.tool === "ask_user") { void sdkMcpCall("ogb", "ask_user", ask.input ?? {}).then(send); continue; }
         // Claude Code offers to remember an allow for the tool; "Always" hands it back as updatedPermissions.
         const suggestions = [{ type: "addRules", rules: [{ toolName: ask.tool }], behavior: "allow", destination: "session" }];
         void controlRequest({ subtype: "can_use_tool", tool_use_id: ask.id, tool_name: ask.tool, input: ask.input ?? {}, permission_suggestions: suggestions })
           .then((answer) => send(answer?.response?.response ?? answer?.response ?? {}));
+        openAsks.set(ask.id!, `fake-${process.pid}-${controlCount}`);
       }
     });
   });
