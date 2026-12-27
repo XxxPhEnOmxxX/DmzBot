@@ -205,3 +205,17 @@
 - **Menu:** botão direito, tecla de menu, Shift+F10 ou o botão "⋯", que aparece no nó selecionado, em foco ou sob o ponteiro, e sempre em tela de toque, como pede a guarda de toque. Destino proibido fica alcançável pelo teclado, com o motivo.
 - **Fica de fora:** o mapa não anda sozinho quando o arraste chega à borda; a roda funciona durante o gesto e o menu alcança qualquer setor.
 - **Instável, sem investigar por decisão do Chefe:** `TeamCanvas.gestures.dom.test.ts` (ArrowLeft) falhou uma vez num lote de 48 arquivos, na S4, e passou três vezes sozinho.
+
+## S14 — linha única, parte sem o P9 e o P15 da 82
+
+- **Falta para fechar a fatia:** retirar `features.singleLine` (espera P9 e P15), os goldens que isso muda e a prova com servidor real, quando a rota do P7 estiver na integração. `singleLine` está intocada.
+- Vermelho: 11 testes de navegação, menu e cabeçalho; depois `LineSessions.dom.test.ts`, por módulo inexistente.
+- **Conferência que a fatia manda fazer primeiro:** a rota do P7 devolve a linha da pessoa junto com itens, salas e, a quem opera o bot, as linhas de outras pessoas. Pedido e aceito: `mine` em `LineView`, calculado no servidor. A web só abre a linha com `mine`, porque abrir a de outro fica na auditoria.
+- **"Em andamento"** é sessão aberta em `queued` ou `working`, ou com bloqueio, menos a principal e a da tela. Toda conversa da pessoa é sessão e fica `waiting` entre turnos; sem a regra a faixa nunca sumiria. O quadro do P9 usa a mesma (aceito pelo Chefe e pela exec-82a).
+- **Leitura:** ao abrir, quando uma conversa começa ou para, e a cada 10 s só enquanto há trabalho. Um 404 encerra as leituras até abrir o bot de novo; outra falha mantém o que estava na tela.
+- **`botOpensTo(bot)`** abre a principal nos dois modos, também ao recarregar a página e em link só do bot. A troca vai sozinha, sem `select` antes: senão a conversa que ficou para trás seria marcada como lida sem ninguém ver. A linha marcada do bot continua a abrir a conversa do aviso.
+- **Menu ⋯:** "Nova conversa" e "Outras conversas" nos dois modos, inclusive no do painel do bot, o único do modo Simples no computador, que não tinha nenhum. "Outras conversas" não lista a que está na tela.
+- **O seletor de conversas na pílula do modo Simples continua:** a spec só tira o "+".
+- **`NewThreadHeaderButton.tsx` ficou sem uso, mas não foi apagado:** o plano só autoriza excluir os arquivos da S15.
+- `store.tsx`: uma troca de argumento, combinada com a exec-86c.
+- Chrome real, com o `ChatView` inteiro e respostas simuladas: 1440 e 390 px, dois modos, duas aparências, direita para esquerda, 15 sessões com rolagem e nenhuma sessão.
