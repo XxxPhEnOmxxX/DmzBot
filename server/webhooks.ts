@@ -1,5 +1,6 @@
 import { differs, savedAuthor, savedPause, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
 import type { AutomationPause } from "../shared/routines.ts";
+import { BOT_HELD_CODE } from "../shared/bot-limit.ts";
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -67,6 +68,8 @@ export interface WebhookManagerOptions {
   emit?: (event: WebhookManagerEvent) => void;
   canChooseEventThread?: (botId: string, threadId: string, author?: string) => boolean;
   botState: (botId: string) => "ready" | "busy" | "missing";
+  /** The person paused this bot: an outside event that would start a turn is refused, for its sender to send again. */
+  held?: (botId: string) => boolean;
   enqueue: (input: {
     createdBy?: string; webhookId: string;
     webhookName: string;
@@ -764,6 +767,11 @@ export class WebhookManager {
         return { receipt: { ...destination, deliveryId: requestedDeliveryId, duplicate: true } };
       }
       if (this.roomInFlight.has(key)) fail(409, "This delivery is still being posted; retry shortly");
+    }
+
+    // After the duplicate check, so a retry of what was already taken is still acknowledged. A post starts no turn.
+    if (!byPerson && trigger.delivery !== "post" && this.options.held?.(trigger.botId)) {
+      throw Object.assign(new Error("The bot is paused, so this event was not received. Send it again after it is resumed."), { status: 409, code: BOT_HELD_CODE });
     }
 
     // A retry of an accepted delivery stays idempotent even while the queue is full.

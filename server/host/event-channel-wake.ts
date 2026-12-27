@@ -52,6 +52,8 @@ export interface EventChannelWakeDeps {
   ownerLacks(channel: Channel, author: string): ChannelLack[];
   /** Whether a bot could take a subject of this slot now. */
   botNow: ChannelGroups["now"];
+  /** The person paused this bot: what it is to hear waits until it is resumed. */
+  botPaused?(botId: string): boolean;
   tell(news: ChannelNews): void;
   /** For the questions nobody answers. */
   questions: QuestionHost;
@@ -63,7 +65,7 @@ type EndingRun = Pick<RoutineRun, "id" | "webhookId" | "botId" | "status" | "thr
 const finishOf = ({ status, endedBy }: Pick<RoutineRun, "status" | "endedBy">): RunFinish =>
   status === "completed" ? "ended" : endedBy === "interrupted" || (status === "cancelled" && endedBy !== "server") ? "interrupted" : "failed";
 
-export function createEventChannelWake({ channels, threads, runs, check, conversation, members, ready, ownerLacks, botNow, tell, questions }: EventChannelWakeDeps) {
+export function createEventChannelWake({ channels, threads, runs, check, conversation, members, ready, ownerLacks, botNow, botPaused, tell, questions }: EventChannelWakeDeps) {
   let timer: ReturnType<typeof setTimeout> | undefined, started = false, stopped = false, sweepAt = 0;
   let refused: { batches: ReadyBatch[]; at: number } | null = null;
   /** Runs that wait on a person, each with its clock. One stays here after it was told, until the wait ends. */
@@ -85,6 +87,7 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
   const groups: ChannelGroups = {
     members: (channel, slot) => { const filling = channel.slots[slot]; return !filling || ("bots" in filling && filling.bots.length < 2) ? null : members(filling); },
     now: botNow,
+    paused: (channel, slot) => { const bot = botOf(channel, slot); return bot !== null && botPaused?.(bot) === true; },
   };
   const cancel = async (ids: readonly string[]): Promise<void> => {
     await Promise.all(ids.map((id) => runs.cancelRun(id, LEFT_BEHIND).catch((error: unknown) => { console.error(`event channels: could not cancel run ${id} (${nameOf(error)})`); })));
@@ -131,6 +134,8 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
 
   /** At the end of a run for good, nothing an event brought stays in the channels' file. */
   function over(run: EndingRun): void {
+    // Let go because the person paused its bot, before its turn: the notice waits for the resume.
+    if (run.status === "cancelled" && run.endedBy === "server" && botPaused?.(run.botId) && channels.waitAgain(run.id)) return schedule();
     const how = finishOf(run), end = channels.finished(run.id, how);
     if (end && (how === "failed" || run.status === "failed")) failure(end, run.botId);
     leave(run);

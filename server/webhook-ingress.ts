@@ -2,6 +2,7 @@ import { rmSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { z } from "zod";
 
+import { BOT_HELD_CODE } from "../shared/bot-limit.ts";
 import { parseJson, type JsonValue } from "./schema.ts";
 import type { WebhookManager } from "./webhooks.ts";
 import { holdBodyDeadline } from "./body-deadline.ts";
@@ -10,6 +11,7 @@ import { openEdgeSocket } from "./edge-socket.ts";
 
 export const MAX_WEBHOOK_BODY_BYTES = 256 * 1024;
 const statusErrorSchema = z.object({ status: z.number().int().optional() });
+const heldErrorSchema = z.object({ code: z.literal(BOT_HELD_CODE) });
 const serverAddressSchema = z.object({ port: z.number().int().min(1).max(65_535) });
 
 export interface WebhookIngress {
@@ -190,7 +192,7 @@ export function createWebhookIngressHandler(manager: WebhookManager, door?: Ingr
       if (authenticated && (status === 400 || status === 413)) {
         manager.recordRejected(match[1], status, message, metadata);
       }
-      return json(res, status, { error: message });
+      return json(res, status, { error: message, ...heldErrorSchema.safeParse(error).data });
     }
   };
 }

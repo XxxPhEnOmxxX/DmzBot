@@ -9564,7 +9564,7 @@
   "server.eventChannels.heldInside": "Notices held: {count}. A subject reached its 24-hour limit of events from inside, and they go out as soon as there is room. Bots may be waking each other: check the rules.",
   "server.eventChannels.missedWoken": "Conversations woken to catch up with what came during the pause: {count}.",
   "server.eventChannels.missedLeft": "Subjects with notices lost in the pause and no open conversation: {count}. Nobody was woken for them.",
-  "server.eventChannels.waiting": "Subjects waiting for a free bot: {count}. All the bots of the group are busy or unavailable. The notices go out as soon as one is free.",
+  "server.eventChannels.waiting": "Subjects waiting for a free bot: {count}. The bots that take them are busy or unavailable. The notices go out as soon as one is free.",
   "server.eventChannels.crowded": "Notices lost: {count}. Too many subjects were already waiting for a free bot, and nobody will be woken for these.",
   "server.eventChannels.joined": "New in the group “{slot}”: {bots}. They get new subjects from now on.",
   "server.eventChannels.notReady": "The channel is still paused: it lacks something it needs. Turn it on to see what.",

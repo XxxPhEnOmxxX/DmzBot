@@ -9145,7 +9145,7 @@
   "server.eventChannels.heldInside": "Avisos segurados: {count}. Um assunto chegou ao limite de eventos de dentro em 24 horas, e eles saem assim que houver espaço. Os bots podem estar acordando uns aos outros: confira as regras.",
   "server.eventChannels.missedWoken": "Conversas acordadas para retomar o que chegou durante a pausa: {count}.",
   "server.eventChannels.missedLeft": "Assuntos com avisos perdidos na pausa e sem conversa aberta: {count}. Ninguém foi acordado por eles.",
-  "server.eventChannels.waiting": "Assuntos à espera de um bot livre: {count}. Todos os bots do grupo estão ocupados ou indisponíveis. Os avisos saem assim que um deles ficar livre.",
+  "server.eventChannels.waiting": "Assuntos à espera de um bot livre: {count}. Os bots que os recebem estão ocupados ou indisponíveis. Os avisos saem assim que um deles ficar livre.",
   "server.eventChannels.crowded": "Avisos perdidos: {count}. Já havia assuntos demais à espera de um bot livre, e ninguém será acordado por estes.",
   "server.eventChannels.joined": "Novidade no grupo “{slot}”: {bots}. Os assuntos novos já podem ir para lá.",
   "server.eventChannels.notReady": "O canal continua pausado: falta algo de que ele precisa. Ligue para ver o quê.",
