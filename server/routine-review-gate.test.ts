@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createRoutineReviewGate, reviewApplyLevel } from "./routine-review-gate.ts";
+import { createRoutineReviewGate, lineApplyLevel, reviewApplyLevel } from "./routine-review-gate.ts";
 import { SKILL_REVIEW_MARKER } from "./skill-review.ts";
 
 const dirs: string[] = [];
@@ -84,5 +84,12 @@ describe("routine review gate", () => {
     expect(routineGate.open({ routineId: "" })).toBe(false);
     expect(routineGate.take("")).toBe(false);
     expect(routineGate.open({ routineId: "daily", prompt: "Summarise the inbox." })).toBe(true);
+  });
+});
+
+describe("lineApplyLevel", () => {
+  it("applies at once also after a turn that read outside content, and only proposes what others use or what has no undo", () => {
+    const own = { shared: false, noUndo: false };
+    expect([lineApplyLevel(null, own), lineApplyLevel("full-access", own), lineApplyLevel(null, { ...own, shared: true }), lineApplyLevel("level", { ...own, noUndo: true })]).toEqual(["level", "full-access", "propose", "propose"]);
   });
 });
