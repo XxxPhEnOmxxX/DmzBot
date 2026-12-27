@@ -126,6 +126,7 @@
 - Vermelho: três testes de unidade (mover e coordenar respondiam diferente para bot escondido e bot inexistente; o nome repetido por um bot escondido tornava o outro impossível de achar). O e2e parou no preparo na primeira rodada; com a lista de bots desfeita, ele falha pelo nome vazado.
 - `move_bot` e `set_coordinator` pelo bot usam agora a mesma visão da tela, também para o dono do bot, no sim do cartão e no desfazer. Sem essa visão ligada, nenhum bot é encontrado.
 - A lista de setores que o bot recebe nomeava os bots de um setor sem responsável a quem só tem `org.manage`. Agora traz só os que a pessoa vê.
+- `set_group_work`, que entrou pela 81 durante a entrega, procura o bot pela mesma função e fica coberta; tem teste próprio, escrito já com a correção.
 - Varridas e sem mudança: `arrange` já respondia como inexistente; `add_person` e `remove_person` foram corrigidas na F10; as de contexto, padrões, criar, mudar e arquivar só citam setores, que toda pessoa conectada vê.
 - Igual na tela e no bot, e não mudado: arquivar um setor que ainda tem bots é recusado dizendo que ele não está vazio, sem dizer quais.
 - As linhas do cartão do bot que dizem o que um bot ganha ao entrar num setor citam o recurso a quem move. Não é recusa e já era assim; na tela essas linhas não saem.

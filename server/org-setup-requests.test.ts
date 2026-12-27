@@ -7,6 +7,7 @@ import { readAudit } from "./identity/audit.ts";
 import { createManages } from "./identity/manages.ts";
 import { createOrg } from "./identity/org.ts";
 import { createPeopleDirectory } from "./identity/people-directory.ts";
+import { createUnitWork } from "./identity/unit-work.ts";
 import { activePerson, temporaryIdentity } from "./identity/test-fixtures.ts";
 import { createAutomationLog } from "./host/automation-log.ts";
 import { createUnitReach } from "./unit-reach.ts";
@@ -25,6 +26,7 @@ import type { StudioViewer } from "./studio/structure.ts";
 let identity: ReturnType<typeof temporaryIdentity>, dir: string;
 let messages: Message[];
 let host: ReturnType<typeof createOrgHost>;
+let makeHost: (more?: Pick<Parameters<typeof createOrgHost>[0], "work">) => typeof host;
 let requests: ReturnType<typeof createOrgSetupRequests>;
 type Bot = { id: string; name: string; unitId?: string; unitSubgroups?: boolean; defaultBot?: unknown };
 let bots: Bot[];
@@ -67,7 +69,8 @@ beforeEach(() => {
   gains = () => [];
   under = () => [];
   const org = createOrg(identity.db);
-  host = createOrgHost({ contexts: createUnitContexts(join(dir, "unit-contexts.json")), defaults: createUnitDefaults(join(dir, "unit-defaults.json")), org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botUnit: (id) => (staged.has(id) ? staged.get(id) ?? undefined : bots.find((one) => one.id === id)?.unitId), gains: (botId, from, to) => gains(botId, from, to), gainsUnder: (unit, parent) => under(unit, parent), reach: createUnitReach(join(dir, "unit-reach.json")), botsIn: (unit) => bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unit).length, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
+  makeHost = (more = {}) => createOrgHost({ ...more, contexts: createUnitContexts(join(dir, "unit-contexts.json")), defaults: createUnitDefaults(join(dir, "unit-defaults.json")), org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botUnit: (id) => (staged.has(id) ? staged.get(id) ?? undefined : bots.find((one) => one.id === id)?.unitId), gains: (botId, from, to) => gains(botId, from, to), gainsUnder: (unit, parent) => under(unit, parent), reach: createUnitReach(join(dir, "unit-reach.json")), botsIn: (unit) => bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unit).length, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
+  host = makeHost();
   const store = {
     messagesFor: () => messages,
     appendMessage: (_threadId: string, message: Partial<Message>) => { const made = { id: `m${messages.length}`, ...message } as Message; messages.push(made); return made; },
@@ -548,6 +551,21 @@ describe("a bot the person does not see", () => {
     for (const bot of ["Caixa", "till", "Cofre", "locked"]) expect(told(gina, operation, bot), bot).toEqual(told(gina, operation, "Nada"));
     expect(told(boss, operation, "Caixa", gina.key)).toEqual(told(boss, operation, "Nada", gina.key));
     expect([messages, kept()]).toEqual([[], []]);
+  });
+
+  it("is answered the same as a group's resource bot and as one of its kinds of work", () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test"), org = createOrg(identity.db), work = createUnitWork(identity.db, org);
+    work.readBotsWith((id) => { const bot = bots.find((one) => one.id === id); return bot && { name: bot.name, unitId: bot.unitId, personal: Boolean(bot.defaultBot) }; });
+    host = makeHost({ work });
+    const sul = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, sul, gina.id, "responsible");
+    bots[0]!.unitId = sul;
+    requests = createOrgSetupRequests({ org: host, store: { messagesFor: () => messages, appendMessage: () => { throw new Error("no card is shown"); }, patchMessage: () => {} } as never, bots: registry(), ...stored() });
+    unseen.set(gina.key, new Set(["till"]));
+    for (const operation of [(bot: string) => ({ op: "set_group_work", group: "Sul", bot }), (bot: string) => ({ op: "set_group_work", group: "Sul", types: [{ type: "Nota", bots: [bot] }] })]) {
+      for (const bot of ["Caixa", "till"]) expect(told(gina, operation, bot)).toEqual(told(gina, operation, "Nada"));
+      expect(() => submit(boss, [operation("Caixa")])).toThrow("no card is shown");
+    }
   });
 
   it("does not make the name of one they see ambiguous, and is asked again at the yes", () => {
