@@ -34,7 +34,7 @@ async function world(of = flowWith()) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-unanswered-"));
   const bots = ["a", "b"].map((id) => ({ id, name: id.toUpperCase(), tasks: [] as TaskRecord[] }));
   const talk = new Map<string, Message[]>(), news: ChannelNews[] = [], listeners = new Set<(change: StoreChange) => void>(), expired: string[] = [], stoppedTurns: string[] = [], interrupted: string[] = [], requests = new Set<string>();
-  const at = { channel: "", effect: WOKE, breaks: false, capped: false, midway: undefined as (() => void) | undefined };
+  const at = { channel: "", effect: WOKE, breaks: false, capped: false, paused: false, midway: undefined as (() => void) | undefined };
   const tell = (change: StoreChange) => { for (const listener of listeners) listener(change); };
   const rows = (thread: string) => talk.get(thread) ?? [];
   const store = {
@@ -73,6 +73,7 @@ async function world(of = flowWith()) {
     const routines: RoutineManager = new RoutineManager({
       file: join(dir, "routines.json"), botState: () => "ready", createTask: () => null, joinConversation: (run) => wake.threadOf(run),
       batchPrompt: (run) => wake.prompt(run), onRunChanged: (run) => { if (live) wake.runChanged(run); }, startTurn: async () => {},
+      pausedText: () => (at.paused ? "The bot is paused" : null), held: () => at.paused,
       capText: () => (at.capped ? "The cap is reached" : null),
       interruptTurn: async (_bot, thread) => { interrupted.push(thread); requests.clear(); at.midway?.(); },
     });
@@ -80,7 +81,7 @@ async function world(of = flowWith()) {
       channels, threads, check: () => undefined, tell: (one) => { news.push(one); },
       runs: { enqueueWebhook: (input) => routines.enqueueWebhook(input), cancelRun: (id, reason) => routines.cancelRun(id, reason), runById: (id) => routines.runById(id) },
       conversation: (thread) => ({ messages: rows(thread), said: () => true }),
-      members: (filling) => ("bots" in filling ? filling.bots : []), ready: () => [], botNow: () => "free",
+      members: (filling) => ("bots" in filling ? filling.bots : []), ready: () => [], botNow: () => "free", botPaused: () => at.paused,
       questions: { store: store as never, waits: (_thread, request) => requests.has(request), stopTurn: async (_bot, thread) => { stoppedTurns.push(thread); requests.clear(); } },
     });
     return { channels, threads, routines, wake, stop() { if (!live) return; live = false; wake.stop(); routines.close(); real.close(); } };
@@ -386,6 +387,19 @@ describe("a turn that does not end well", () => {
     expect([one.statuses(), one.waiting("a-1")]).toEqual([["running"], []]);
     await one.pass(HOUR);
     expect([one.expired, one.cardOf("a-1", id).dismissed]).toEqual([[], true]);
+  });
+
+  it("cut by a restart takes its question along when its bot is paused before it starts over", async () => {
+    const one = await world(), id = one.ask("a-1");
+    one.restart();
+    one.at.paused = true;
+    await one.pass(MINUTE);
+    expect([one.statuses(), one.waiting("a-1"), one.cardOf("a-1", id).dismissed]).toEqual([["cancelled"], [], true]);
+    one.at.paused = false;
+    await one.pass(MINUTE);
+    const again = one.ask("a-1");
+    await one.pass(HOUR);
+    expect([one.expired, told(one.news, "failed")]).toEqual([[again], []]);
   });
 
   it("takes its question along when a person stops it, and makes no event", async () => {
