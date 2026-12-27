@@ -7,7 +7,8 @@ import { memoryStopText } from "../engine-memory.ts";
 import { AUTO_RETRY_LEAD, RETRY_BLOCKED } from "../incidents.ts";
 import { FROZE_BROWSING } from "../memory-freeze-restart.ts";
 import type { RoutineFailureFacts } from "../routine-recovery.ts";
-import { _queuedCount, cancelSteeredMessage, drainSteeredMessages, queuedSteerSnapshot } from "../steer-queue.ts";
+import { QUEUE_MAX_ITEMS } from "../admission.ts";
+import { _queuedCount, cancelSteeredMessage, drainSteeredMessages, queuedSteerSnapshot, queueSteeredMessage } from "../steer-queue.ts";
 import { createTeamNotices, failedRequester, MEMORY_RETRY_MS, retriedMessage, MEMORY_RETRY_TEXT, ROOM_RETRY_TEXT, SERVER_MEMORY_RETRY_TEXT, type TeamNoticeDeps } from "./team-notices.ts";
 import { configureUnitAccess } from "../unit-access.ts";
 
@@ -503,5 +504,21 @@ describe("a Chief's retry of a thread that failed the Chief's own request", () =
     expect(f.turnsOf("ada")).toEqual([{ threadId: "ada-job", text: expect.stringContaining("Continue the request above from where it stopped and finish it.") }]);
     expect(f.turnsOf("chief")).toEqual([]);
     expect(how).toBe("turn");
+  });
+});
+
+describe("an incident report whose queue is full", () => {
+  it("does not throw and says in the Incidents thread why it could not reach the lead", () => {
+    const f = fixture({ botAtThreadCapacity: (id) => id === "chief" });
+    // The queue is module state: earlier cases may have left reports waiting on this thread.
+    const ids: string[] = [];
+    while (_queuedCount("notices-1") < QUEUE_MAX_ITEMS) ids.push(queueSteeredMessage("chief", "notices-1", "waiting").id);
+    try {
+      f.notices.reportIncident({ kind: "stalled", bot: f.ada as never, threadId: "ada-job", detail: "no activity" });
+      expect(_queuedCount("notices-1")).toBe(QUEUE_MAX_ITEMS);
+      expect(JSON.stringify(f.store.messagesFor("notices-1"))).toContain(`could not reach Clive — This conversation already has ${QUEUE_MAX_ITEMS} messages waiting`);
+    } finally {
+      for (const id of ids) cancelSteeredMessage("chief", id);
+    }
   });
 });

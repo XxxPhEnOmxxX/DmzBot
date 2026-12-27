@@ -61,5 +61,5 @@ other:
    a visible initiating user/configured trigger and that no unconfigured
    heartbeat starts work.
 
-Live provider, OS-permission, backgrounding, and APNs behavior cannot be proven
+Live provider, OS-permission and backgrounding behavior cannot be proven
 by unit tests alone and remains part of the release pass in a real browser.

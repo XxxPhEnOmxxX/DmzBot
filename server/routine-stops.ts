@@ -20,6 +20,19 @@ export function cancelUnfinishedRuns(runs: readonly RoutineRun[], routineId: str
   return { cancelled, waited };
 }
 
+/** Cancels the runs of a routine, webhook, app event or channel that are at work or waiting, and returns them. */
+export function cancelStartedRuns(runs: readonly RoutineRun[], routineId: string, now: number) {
+  const stopped = runs.filter((run) => run.routineId === routineId && (run.status === "running" || run.status === "waiting"));
+  for (const run of stopped) {
+    run.error = "Stopped because the person it runs for may no longer run it";
+    if (run.target === "room-goal") run.goalStatus = "stopped";
+    run.status = "cancelled";
+    run.attention = undefined;
+    run.finishedAt = now;
+  }
+  return stopped;
+}
+
 /** Ends the turns of runs that stopped while their bot or room worked or waited, so their open cards stop and nothing shows them waiting. A turn the person started in that conversation is theirs and keeps going. */
 export function interruptRunTurns(runs: readonly RoutineRun[], options: Pick<RoutineManagerOptions, "interruptTurn" | "interruptGoal" | "personTurn">) {
   for (const run of runs) {

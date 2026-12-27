@@ -58,6 +58,15 @@ export function createOrgHost(deps: OrgHostDeps) {
     if (deps.botsIn(unitId) > 0 && roles.length === 0) throw new OrgError("responsible");
   }
 
+  /** Q769, for a change to a group's people: what releases a group from having an active responsible is a member, and
+   * `demoted`, who just stopped being its responsible, does not count as one. */
+  function keepResponsible(unitId: string, demoted?: string): void {
+    if (deps.botsIn(unitId) === 0) return;
+    const active = new Set(people.active().map((person) => person.id));
+    const answered = [...(org.read().people.get(unitId) ?? [])].some(([id, role]) => id !== demoted && (role === "member" || active.has(id)));
+    if (!answered) throw new OrgError("responsible");
+  }
+
   /** The living group, to who manages it. */
   const managed = (key: string, id: string): void => {
     idOf(key);
@@ -157,25 +166,27 @@ export function createOrgHost(deps: OrgHostDeps) {
     startsWith,
     setPerson(key: string, unitId: string, personId: string, role: OrgRole): void {
       org.transaction(() => {
+        const demoted = role === "member" && org.read().people.get(unitId)?.get(personId) === "responsible";
         org.setPerson(idOf(key), unitId, personId, role, deps.now?.());
-        keepAnswerable(unitId);
+        keepResponsible(unitId, demoted ? personId : undefined);
       });
     },
     removePerson(key: string, unitId: string, personId: string): void {
       org.transaction(() => {
         org.removePerson(idOf(key), unitId, personId, deps.now?.());
-        keepAnswerable(unitId);
+        keepResponsible(unitId);
       });
     },
 
-    /** Q772: a group whose responsibles are all gone falls to `org.manage`, who is told once. */
+    /** Q772: a group with no active responsible, in it or above, falls to `org.manage`, who is told once. One that never
+     * had a responsible counts only when it has bots. */
     noticeOrphans(): void {
       const snapshot = org.read();
       const state = new Map(people.everyone().map((person) => [person.id, person.state]));
       const responsibles = (unitId: string) => [...(snapshot.people.get(unitId) ?? [])].filter(([, role]) => role === "responsible").map(([id]) => id);
       for (const unit of living()) {
         const own = responsibles(unit.id);
-        if (!own.length) continue;
+        if (!own.length && deps.botsIn(unit.id) === 0) continue;
         let covered = false;
         for (let at: string | null = unit.id; at !== null && !covered; at = snapshot.units.get(at)!.parentId) {
           covered = responsibles(at).some((id) => state.get(id) === "active");
