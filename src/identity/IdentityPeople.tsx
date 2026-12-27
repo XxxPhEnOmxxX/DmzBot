@@ -141,7 +141,7 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
   const [profiles, setProfiles] = useState<ProfileInfo[]>([]);
   const [profileId, setProfileId] = useState("member");
   const [inviteError, setInviteError] = useState<string | null>(null);
-  const [link, setLink] = useState<string | null>(null);
+  const [mailed, setMailed] = useState<{ email: string; link?: string } | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const load = useCallback(async () => {
@@ -162,16 +162,17 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
   async function invite(event: FormEvent) {
     event.preventDefault();
     if (!email.trim()) return;
-    setInviteError(null); setLink(null);
-    const result = await ask(() => identityPost<{ id: string; link: string }>("/api/identity/invites", { email: email.trim(), profileId: invited }));
+    setInviteError(null); setMailed(null);
+    const result = await ask(() => identityPost<{ id: string; link?: string }>("/api/identity/invites", { email: email.trim(), profileId: invited }));
     if (!result.ok) { setInviteError(result.refusal.message); return; }
     setEmail("");
-    setLink(result.data.link);
+    setMailed({ email: email.trim(), link: result.data.link });
     await load();
   }
-  const resend = async (id: string) => {
-    const result = await ask(() => identityPost<{ id: string; link: string }>(`/api/identity/invites/${encodeURIComponent(id)}/resend`));
-    if (result.ok) setLink(result.data.link); else setInviteError(result.refusal.message);
+  const resend = async (person: PersonInfo) => {
+    setMailed(null);
+    const result = await ask(() => identityPost<{ id: string; link?: string }>(`/api/identity/invites/${encodeURIComponent(person.id)}/resend`));
+    if (result.ok) setMailed({ email: person.email, link: result.data.link }); else setInviteError(result.refusal.message);
   };
   const cancel = async (id: string) => { await identityDelete(`/api/identity/invites/${encodeURIComponent(id)}`); await load(); };
 
@@ -183,7 +184,7 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
     badge: person.id === selfId ? <span className="rounded-full bg-inset px-2 text-[11px] text-ink-secondary">{t("identity.people.you")}</span> : undefined,
     columns: [profileLabel(person.profile), <PersonStatus person={person} />],
     ...(person.state === "invited"
-      ? { actions: <><button type="button" className={smallButton} onClick={() => void resend(person.id)}>{t("identity.people.resend")}</button><button type="button" className={smallButton} onClick={() => void cancel(person.id)}>{t("identity.people.cancelInvite")}</button></> }
+      ? { actions: <><button type="button" className={smallButton} onClick={() => void resend(person)}>{t("identity.people.resend")}</button><button type="button" className={smallButton} onClick={() => void cancel(person.id)}>{t("identity.people.cancelInvite")}</button></> }
       : { onOpen: () => setOpenId(person.id) }),
   }));
   const opened = people?.find((person) => person.id === openId) ?? null;
@@ -200,7 +201,9 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
         </div>
         <button type="submit" disabled={!email.trim()} className={`${smallButton} ui-button-primary min-h-11 sm:mt-[22px] sm:min-h-9`}>{t("identity.people.sendInvite")}</button>
       </form>
-      {link && <LinkLine link={link} label={t("identity.people.inviteHelp")} />}
+      {mailed && (mailed.link
+        ? <LinkLine link={mailed.link} label={t("identity.people.inviteUnsent")} />
+        : <p role="status" className="text-[12px] text-ink-secondary">{t("identity.people.inviteSent", { email: mailed.email })}</p>)}
       </Panel>
     </SettingsGroup>
     <SettingsGroup label={t("settings.people.members")} block="members" footnote={t("identity.people.footnote")} actions={searchable

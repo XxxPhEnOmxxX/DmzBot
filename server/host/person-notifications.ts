@@ -20,6 +20,7 @@ export function createPersonNotificationListing(deps: {
     return listingOf({
       seen: (threadId) => !visible.hides(threadId),
       spend: permissions.has("usage.manage"),
+      disk: permissions.has("server.manage"),
       reaches: (entry) => deps.reaches({ person: key, admin: manages }, entry),
       reader: key,
     });

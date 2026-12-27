@@ -385,7 +385,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         if (typeof body.memoryEnabled !== "boolean") return json(res, 400, { error: "memoryEnabled must be true or false" });
         if (existingBot && (existingBot.busy || activeGroupTurnForBot(existingBot.id)) &&
             body.memoryEnabled !== (existingBot.memoryEnabled !== false)) {
-          return json(res, 409, { error: "stop this bot's turn before changing its memory setting" });
+          return json(res, 409, userError("serverError.bot.busyMemory"));
         }
         patch.memoryEnabled = body.memoryEnabled;
       }
@@ -467,7 +467,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (body.browser !== undefined) {
         if (typeof body.browser !== "boolean") return json(res, 400, { error: "browser must be true or false" });
         if (existingBot?.busy && body.browser !== (existingBot.browser !== false)) {
-          return json(res, 409, { error: "stop this bot's turn before changing its browser access" });
+          return json(res, 409, userError("serverError.bot.busyBrowser"));
         }
         patch.browser = body.browser;
       }
@@ -479,7 +479,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         const checked = checkBrowserProfileChange(existingBot, body.browserProfile, {
           profiles: () => cfg.browserProfiles ?? [], heldBy: (session) => browserRuntime.heldBy(session), currentBrowserSession,
         });
-        if (!checked.ok) return json(res, checked.status, { error: checked.error });
+        if (!checked.ok) return json(res, checked.status, refusalBody(checked));
         patch.browserProfile = checked.profile;
       }
       if (body.cloudBackend !== undefined && !["box", "vps"].includes(String(body.cloudBackend))) {
@@ -549,7 +549,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       }
       if (body.cwd !== undefined) {
         const checked = validateBotCwd(body.cwd);
-        if (!checked.ok) return json(res, 400, { error: checked.error });
+        if (!checked.ok) return json(res, 400, refusalBody(checked));
         patch.cwd = checked.cwd ?? undefined;
       }
       // Type-checked, not copied: a string alwaysAllow would answer .includes() with substring matches.
@@ -658,7 +658,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (freshBrowserBot && body.memoryEnabled !== undefined &&
           body.memoryEnabled !== (freshBrowserBot.memoryEnabled !== false) &&
           (freshBrowserBot.busy || activeGroupTurnForBot(freshBrowserBot.id))) {
-        return json(res, 409, { error: "stop this bot's turn before changing its memory setting" });
+        return json(res, 409, userError("serverError.bot.busyMemory"));
       }
       if (Object.hasOwn(body, "toolScope")) {
         if (auth.kind === "session" && !sessions.isLive(auth.session.id)) {

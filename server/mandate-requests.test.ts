@@ -167,3 +167,28 @@ describe("an engine that does not ask for its own tools", () => {
     expect(asked.map((one) => one.cls)).toEqual(["native"]);
   });
 });
+
+describe("Pi's question about the person's own MCP server", () => {
+  const PI = { provider: "pi" };
+
+  it("is judged by the tool's class, never as a command", async () => {
+    const { send, asked } = door({ classes: ["write"] });
+    expect((await send("Allow crm:list_leads?", PI)).answer).toBe("allow");
+    expect((await send("Allow crm:update_lead?", PI)).answer).toBe("allow");
+    expect((await send("Allow crm:delete_lead?", PI)).answer).toBe("deny");
+    expect(asked).toEqual([{ cls: "write", tool: "update_lead", server: "crm" }, { cls: "delete", tool: "delete_lead", server: "crm" }]);
+  });
+
+  it("goes by the class the owner saved", async () => {
+    const { send, asked } = door({ saved: { get_lead: "delete" } });
+    expect((await send("Allow crm:get_lead?", PI)).answer).toBe("deny");
+    expect(asked).toEqual([{ cls: "delete", tool: "get_lead", server: "crm" }]);
+  });
+
+  it("stays native for another engine, or for a server the bot does not have", async () => {
+    const { send, asked } = door();
+    expect((await send("Allow crm:list_leads?", { provider: "opencode" })).answer).toBe("deny");
+    expect((await send("Allow other:list_leads?", PI)).answer).toBe("deny");
+    expect(asked.map((one) => one.cls)).toEqual(["native", "native"]);
+  });
+});

@@ -1,6 +1,6 @@
 // The extraction model's typed contract: a field schema in, typed values out, from text or images. The same shape goes to
 // Cloud's relay (POST <relay>/v1/extract), so contract.ts checks it on both sides.
-import type { DeciderFailure, DeciderProvider } from "../decider/types.ts";
+import type { DeciderFailure, DeciderProvider, HelperOwner } from "../decider/types.ts";
 
 export type FieldType = "string" | "number" | "date" | "boolean" | "enum";
 export const FIELD_TYPES: readonly FieldType[] = ["string", "number", "date", "boolean", "enum"];
@@ -39,10 +39,11 @@ export type ExtractResult =
 export interface ExtractOptions {
   timeoutMs?: number;
   signal?: AbortSignal;
+  owner?: HelperOwner;
 }
 
 export type ExtractBackendResult =
-  | { ok: true; values: ExtractedValues; model?: string }
+  | { ok: true; values: ExtractedValues; model?: string; inputTokens?: number; outputTokens?: number }
   | { ok: false; reason: DeciderFailure; status?: number };
 
 export interface ExtractBackendRequest {

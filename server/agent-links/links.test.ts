@@ -106,6 +106,45 @@ describe("invite and accept", () => {
   });
 });
 
+describe("authority that went away", () => {
+  const toBot = () => {
+    at.managers.add("sam");
+    service().request("ana", { from: person("ana"), to: bot("billing"), ...terms });
+  };
+
+  it("does not accept the invite of who is no longer active", () => {
+    invite();
+    at.inactive.add("ana");
+    expect(service().accept("bruno", "l1")).toEqual({ ok: false, reason: "inactive" });
+    expect(agentLinkStore(db).get("l1")).toMatchObject({ state: "pending", grantedBy: null });
+  });
+
+  it("lets another who may grant take over, on a new grant that keeps nothing the former one released", () => {
+    toBot();
+    const files = [{ name: "prices.pdf", path: "/tmp/prices.pdf" }];
+    expect(service().accept("gina", "l1", { can: ["ask"], mode: "granted", released: { files } })).toMatchObject({ ok: true });
+    expect(service().accept("sam", "l1")).toEqual({ ok: false, reason: "not-pending" });
+    at.inactive.add("gina");
+    at.managers.delete("gina");
+    now = 300;
+    expect(service().accept("bruno", "l1")).toEqual({ ok: false, reason: "not-yours" });
+    expect(service().accept("sam", "l1")).toMatchObject({ ok: true, link: { state: "active", grantedBy: "sam", grantedAt: 300, mode: "requester", released: {} } });
+  });
+
+  it("is taken over even when who asked for it has left, and asks the admin again", () => {
+    service().setPolicy("adm", "admin");
+    at.leads.set("finance", "gina");
+    const groups = { from: { kind: "group" as const, id: "sales", scope: "bots-all" as const }, to: { kind: "group" as const, id: "finance", scope: "bots-all" as const } };
+    service().request("sam", { ...groups, ...terms });
+    service().accept("gina", "l1");
+    service().approve("adm", "l1");
+    at.inactive.add("sam");
+    at.inactive.add("gina");
+    at.leads.set("finance", "bruno");
+    expect(service().accept("bruno", "l1")).toMatchObject({ ok: true, link: { state: "pending", grantedBy: "bruno", adminBy: null } });
+  });
+});
+
 describe("without a person", () => {
   it("never creates, accepts or widens", () => {
     invite();

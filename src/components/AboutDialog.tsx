@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 
+import { useModalDialog } from "@/hooks/use-modal-dialog";
+
 import {
   COMPANY_NAME,
   APP_REPOSITORY,
@@ -13,22 +15,15 @@ import { BrandSignature } from "./BrandSignature";
 import { t } from "@/lib/i18n";
 
 export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return open ? <AboutCard onClose={onClose} /> : null;
+}
+
+function AboutCard({ onClose }: { onClose: () => void }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    closeRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
+  // Before the focus below: the hook remembers what had focus, to give it back.
+  useModalDialog(dialogRef, onClose);
+  useEffect(() => closeRef.current?.focus(), []);
 
   const version = t("about.version", { version: appVersion() });
 
@@ -38,6 +33,8 @@ export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => v
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="about-dialog-title"

@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PREVIEW_STREAM_LIBRARIES_COMMAND, PREVIEW_STREAM_SANDBOX_STEPS_URL, type PreviewStreamControl, type PreviewStreamEvents, type PreviewStreamInput } from "@/lib/browser-stream-client";
-import { setLocale } from "@/lib/i18n";
+import { loadLocale, setLocale } from "@/lib/i18n";
 import { controlPill } from "./ChromeRow";
 import { letterbox, mapToPage, mapToSurface, StreamSurface } from "./StreamSurface";
 
@@ -317,9 +317,23 @@ describe("a host that cannot run the browser yet", () => {
     expect(host.querySelector("a")).toBeNull();
     await act(async () => button("Try again").click());
     await act(async () => events().onHostSetup?.({ need: "container", command: "DMZ_BROWSER_SANDBOX=0" }));
-    expect(host.querySelector("[role=alert]")?.textContent).toBe("Chrome's sandbox can't start in this server's container. Its operator can set this to run the browser without it and rely on the container's isolation, then restart DmzBot:");
+    expect(host.querySelector("[role=alert]")?.textContent).toBe("Chrome's sandbox can't start in the container DmzBot runs in. Its operator can set this to run the browser without it and rely on the container's isolation, then restart DmzBot:");
     expect(host.querySelector("code")?.textContent).toBe("DMZ_BROWSER_SANDBOX=0");
     expect(host.querySelector("a")).toBeNull();
+  });
+
+  it("says each of them in the viewer's language", async () => {
+    await loadLocale("pt-br");
+    const { show, events } = await mount();
+    await show(control("you"));
+    const told = async (setup: Parameters<NonNullable<PreviewStreamEvents["onHostSetup"]>>[0]) => {
+      await act(async () => events().onHostSetup?.(setup));
+      return host.querySelector("[role=alert]")?.textContent;
+    };
+    expect(await told({ need: "sandbox" })).toBe("A máquina em que o DmzBot roda bloqueia o sandbox em que o navegador dele roda. Um administrador pode liberá-lo para uma cópia do Chrome com estes passos; depois, tente de novo:");
+    expect(host.querySelector("a")?.textContent).toBe("Passos para configurar o sandbox do navegador");
+    expect(await told({ need: "container", command: "DMZ_BROWSER_SANDBOX=0" })).toBe("O sandbox do Chrome não consegue iniciar no contêiner em que o DmzBot roda. Quem o opera pode definir isto para rodar o navegador sem ele, contando com o isolamento do contêiner, e depois reiniciar o DmzBot:");
+    expect(await told({ need: "libraries", command: PREVIEW_STREAM_LIBRARIES_COMMAND })).toBe("Faltam bibliotecas de que o navegador precisa na máquina em que o DmzBot roda. Rode isto uma vez nela, com o usuário que executa o DmzBot (isso também coloca uma cópia do navegador na pasta pessoal do root), e tente de novo:");
   });
 });
 

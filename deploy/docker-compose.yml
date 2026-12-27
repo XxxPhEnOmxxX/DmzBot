@@ -26,6 +26,11 @@ services:
     # yet, so there is no default; `docker compose up --build` builds from source instead.
     image: ${DMZ_IMAGE:?set DMZ_IMAGE in .env to the server image}
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     # The bots' browsers (docs/browser-packaging.md, "Process hygiene"): an
     # init collects the browser processes whose parents exit, and Chrome
     # gets the shared memory DMZ's desktop containers give it.
@@ -64,6 +69,11 @@ services:
   caddy:
     image: ${CADDY_IMAGE:?set CADDY_IMAGE in .env to the edge's image}
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     mem_limit: ${CADDY_MEM_LIMIT:-256m}
     cpus: ${CADDY_CPUS:-1}
     pids_limit: ${CADDY_PIDS_LIMIT:-256}
