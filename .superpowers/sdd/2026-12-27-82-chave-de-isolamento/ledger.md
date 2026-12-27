@@ -160,4 +160,5 @@ Falta, depois do P8:
   - Resposta, a esta e a outra pergunta apresentadas juntas: “todas as recomendações aí.”
   - Feito: `profile` em `server/host/line-writes.ts`. Um pedido com `soul` e outros campos é recusado inteiro. Vermelho lido antes: o e2e mostrou a frase aplicada junto com o título.
   - Fica como estava, por decisão: título e descrição do bot, que também vão para o que ele lê a cada turno, e as skills.
+- **`propose_team_setup` também muda `soul`, sem decisão.** Visto no código, sem teste: a rota `POST /api/internal/team-setup-requests` não passa por `server/host/line-writes.ts`, e o plano aceita `soul` e `soulAppend` de bot que já existe (`server/team-setup-requests.ts`). Um bot líder, em conversa de canal com mandato de gravar, pode assim mudar instruções, em linha `item`, `contact` ou `group`. A decisão do usuário cita só `propose_profile`; levado ao Chefe.
 - Rodando como root, 7 testes de `skill-library` e `skill-rename-recovery` falham porque `chmod 0500` não vale para root; um de `skill-wrap-api` falha com `TMPDIR` longo, que corta a mensagem.
