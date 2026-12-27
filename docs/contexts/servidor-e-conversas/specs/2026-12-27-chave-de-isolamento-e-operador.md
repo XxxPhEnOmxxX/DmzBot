@@ -128,7 +128,9 @@ Linhas `contact` e `group` também alimentam a revisão, porque ela não recebe 
 - **`propose_team_setup`:** em linha `item`, é recusado o plano que muda `soul` ou `soulAppend` de bot que já existe. Bot novo e os outros campos seguem como estavam. Em `contact` e `group`, o plano inteiro é recusado, de bots ou de grupos. A regra é a de `server/host/line-writes.ts`, a mesma de `propose_profile`.
 - **Trabalho repassado a outro bot:** a conversa que nasce de uma linha segue a regra dessa linha, também quando é de outro bot. Antes, o repasse a partir de contato ou grupo era tratado como item.
 - **Mural da sala:** nenhuma linha, de origem alguma, escreve nem limpa o mural de uma sala (`set_bulletin`), nem cria sala já com mural, porque todos os bots da sala o leem como instrução. Criar sala sem mural e as outras ações seguem como estavam.
-- **Ainda aberto:** o trabalho repassado para uma sala. Os vereditos de todos os caminhos estão no ledger.
+- **Trabalho repassado:** as regras da linha acompanham o trabalho até uma sala, até outro bot a partir dela, depois de um reinício e no turno em que o servidor desperta o bot para o que ficou devendo. A linha do turno é a da conversa, a da raiz do trabalho ou a que a demanda guarda (`rootLine`, 2026-12-27-81); entre duas, vale a mais fechada. Linha que não se sabe conta como contato. O que uma pessoa pede na mesma sala não muda.
+- **Recado numa sala (`post_to_room`):** não desperta bot algum. No turno da pessoa que o lê, as escritas testadas pedem o sim dela.
+- Os vereditos de todos os caminhos estão no ledger.
 
 ### 7. Capacidade (R6 Q5)
 
