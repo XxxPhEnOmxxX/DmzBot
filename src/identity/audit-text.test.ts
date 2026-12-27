@@ -110,6 +110,19 @@ describe("the operators of a bot", () => {
   });
 });
 
+describe("a line of work an operator read", () => {
+  it("says who read it, of which bot, and whose it was when it was a person's, in both languages", () => {
+    const item = { targetName: null, details: { bot: "Orders", scope: "person", origin: "item" } }, person = { details: { bot: "Orders", scope: "person", origin: "person" } };
+    const bot = (of: object) => ({ ...of, actor: "system", actorName: null, details: { ...(of as typeof item).details, scope: "bot", name: "Helper" } });
+    expect(auditSentence(line("agents.line-read", item))).toBe("Ada Synthetic read a line of work of the bot Orders");
+    expect(auditSentence(line("agents.line-read", person))).toBe("Ada Synthetic read what Bo Synthetic and the bot Orders said to each other");
+    expect(auditSentence(line("agents.line-read", bot(item)))).toBe("The bot Helper read a line of work of the bot Orders");
+    setLocale("pt-br");
+    expect(auditSentence(line("agents.line-read", person))).toBe("Ada Synthetic leu a conversa de Bo Synthetic com o bot Orders");
+    expect(auditSentence(line("agents.line-read", bot(person)))).toBe("O bot Helper leu a conversa de Bo Synthetic com o bot Orders");
+  });
+});
+
 describe("a resource released to bots", () => {
   it("names the resource and whom it is for, in both languages", () => {
     const one = { details: { resource: "erp", scope: "bot", bot: "Billing" } }, all = { details: { resource: "erp", scope: "all" } };
