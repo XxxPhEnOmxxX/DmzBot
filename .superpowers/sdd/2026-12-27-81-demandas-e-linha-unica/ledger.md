@@ -65,3 +65,17 @@ Criada aqui, desligada, em commit próprio, a pedido do Chefe (2026-12-27): nem 
 - **Aviso sem volta** (`reply: "none"`) liga por `related`, não `part`: quem avisou não espera.
 - **Motivo `accept`:** o P3 não o usa. Fica para o P6.
 - **Recado para o P7** (Chefe e exec-84a, 2026-12-27): a versão 11 do `identity.db` é da 81. O bloco da versão 10 em `server/identity/db.ts` termina sem `at = 10`: acrescentar. A versão está fixada em `db.test.ts`, `bot-operators.test.ts` e `resource-grants.test.ts`. Usar `IF NOT EXISTS`. Depende também da F10 da 85; o Chefe avisa.
+
+### P7
+
+- **Só com a chave ligada.** Com `features.singleLine` desligada, `set_group_work` é recusada pelos dois caminhos (`wrong-path`), e a visão do grupo, o Studio, a ferramenta de grupos e o prompt ficam como eram. A tabela é criada de todo modo, porque a versão do banco não depende da chave.
+- **Ferramenta de grupos:** o esquema das operações é resposta de `group_setup`, não catálogo. Por isso só muda quando o servidor manda `work` nos grupos, e nenhum golden de catálogo muda no P7.
+- **"Bot de fora do ramo"** é o que não está no grupo nem abaixo dele. O bot de recurso de um grupo de cima não se nomeia no de baixo: já vale por herança.
+- **O que vale é julgado na leitura.** Bot apagado, movido ou de pessoa, e pessoa desativada, deixam de contar sem nada escrito; se voltam, voltam a contar. Conta apagada vira "quem responde pelo grupo" (`ON DELETE SET NULL`). Arquivar o grupo apaga a linha.
+- **Sem pessoa nenhuma, não há recurso.** Se não há humano indicado nem quem responda pelo grupo ou por um acima, `resourceOf` dá `null` e o aviso aparece: um bot que não alcança ninguém não é saída. O tipo do plano (`person: string`) já pedia isso.
+- **Regra e tipos não se herdam:** o plano só prevê herança para o bot de recurso. Grupo sem regra usa a carga.
+- **Aviso `no-resource`:** sai no fim do plano inteiro, uma vez por grupo, para o grupo criado, o que recebe bot e o que tinha saída e a perdeu (bot tirado, grupo mudado de lugar). Vai em `warnings` e também em `lines`, que é o que o cartão e o recibo mostram. Na leitura do Studio, só quem gerencia vê, e só em grupo com bots.
+- **Sem pedido de confirmação.** Nomear o bot de recurso não dá alcance nem permissão; aplica na hora, com desfazer. O desfazer devolve o que valia, não um bot que já não contava.
+- **Privacidade:** a linha das instruções diz o bot e nunca a pessoa. O próprio bot de recurso recebe outra linha.
+- **Fora do P7:** a cópia de segurança da equipe (`server/team-backup-structure.ts`) não leva o bot de recurso nem a regra, e não há controle na tela. O plano não os prevê neste passo.
+- **O que os passos seguintes consomem:** `identity.unitWork.resourceOf(unitId)`, `rule(unitId)` e `workLine(botId)`.

@@ -28,6 +28,7 @@ import type { BotRecord, Store } from "../store.ts";
 import { configureUnitAccess, unitReaders } from "../unit-access.ts";
 import { createUnitRooms } from "../unit-rooms.ts";
 import type { ResourceGrants } from "../identity/resource-grants.ts";
+import type { UnitWork } from "../identity/unit-work.ts";
 import { unitLine } from "../unit-grants.ts";
 import { createUnitReach, readUnitReachWith } from "../unit-reach.ts";
 import { createUnitWall } from "../unit-wall.ts";
@@ -49,6 +50,7 @@ export interface OrgSetupHostDeps {
     people: PeopleDirectory;
     onPersonChanged(listener: (personIds: string[]) => void): () => void;
     resourceGrants: ResourceGrants;
+    unitWork: UnitWork;
   };
   store(): Pick<Store, "bot" | "bots" | "groups" | "createGroup" | "patchGroup" | "patchBot" | "groupByThread" | "messagesFor" | "appendMessage" | "patchMessage">;
   log: AutomationLog;
@@ -61,6 +63,8 @@ export interface OrgSetupHostDeps {
   assertIdle(before: BotRecord, after: BotRecord): void;
   /** Who reads which bot changed: views are forgotten and members' streams start again. */
   accessChanged(): void;
+  /** `features.singleLine`, as it was at the start. */
+  singleLine?: boolean;
   announce(frame: { kind: "org"; version: number; unitId?: string }): void;
 }
 
@@ -92,7 +96,12 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   const holdsEveryBot = (person: string) => deps.identity.people.permissionsOf(person)?.has("bots.manage") === true;
   const contexts = createUnitContexts();
   const defaults = createUnitDefaults();
-  configureUnitContext({ contexts, units: () => deps.identity.org.read().units });
+  const work = deps.singleLine ? deps.identity.unitWork : undefined;
+  work?.readBotsWith((id) => {
+    const bot = deps.store().bot(id);
+    return bot ? { name: bot.name, unitId: staged.has(id) ? staged.get(id) ?? undefined : bot.unitId, personal: Boolean(bot.defaultBot) } : undefined;
+  });
+  configureUnitContext({ contexts, units: () => deps.identity.org.read().units, ...(work ? { workLine: work.workLine } : {}) });
   const reach = createUnitReach();
   const rooms = createUnitRooms({ store: deps.store, units: () => deps.identity.org.read().units });
   /** The rooms follow their groups before anyone's view is built again. */
@@ -133,6 +142,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     gainsUnder,
     contexts,
     defaults,
+    ...(work ? { work } : {}),
     contextWritten: announce,
     coordinatorChanged: deps.coordinatorChanged,
     org: deps.identity.org,

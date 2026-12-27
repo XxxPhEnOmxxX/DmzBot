@@ -25,6 +25,22 @@ export interface OrgUnitView {
   coordinatorId?: string;
   /** This person may open the group\'s room. */
   room?: true;
+  /** Whom its blocked work goes to and how it gives out demands, for who manages it (2026-12-27-81). */
+  work?: GroupWorkView;
+}
+
+/** How a group gives out a demand with no owner: the least loaded, whoever waited longest, or the bots of its kind. */
+export type GroupWorkPick = "load" | "order" | "type";
+export interface GroupWorkType { type: string; bots: string[] }
+export interface GroupWorkView {
+  /** The group's own resource bot; null uses the one of the group above. */
+  bot: string | null;
+  /** The id of whom it turns to; null is who answers for the group. */
+  person: string | null;
+  pick: GroupWorkPick;
+  types: GroupWorkType[];
+  /** Whether the group has a way to a person, its own or from above. */
+  resource: boolean;
 }
 
 export interface OrgView {
@@ -55,6 +71,8 @@ export type OrgOperation =
   | { op: "set_group_context"; group: string; text: string; before?: string }
   /** `group` is where the bot goes, or "none" to take it out; `subgroups` opens it to the groups under that one. */
   | { op: "set_coordinator"; group: string; bot: string }
+  /** What is left out stays as it is; "none" clears `bot` or `person`. */
+  | { op: "set_group_work"; group: string; bot?: string; person?: string; pick?: GroupWorkPick; types?: GroupWorkType[] }
   | { op: "move_bot"; bot: string; group: string; subgroups?: boolean };
 
 /** A bot's card about the groups: waiting for the yes of who asked, or the receipt of what applied at once. */
