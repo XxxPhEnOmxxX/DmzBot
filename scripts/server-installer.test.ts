@@ -1205,6 +1205,27 @@ describe("the host's daily backup (2026-12-12-09, Task 7)", () => {
     expect(result.stdout).toContain("The data is backed up every day, encrypted, to /var/backups/dmzbot");
   });
 
+  it("places health.sh and has systemd run it every minute, as root on the host (2026-12-27-72)", () => {
+    const result = run([...INSTALL]);
+    expect(result.status, result.all).toBe(0);
+    expect(statSync(join(result.install, "health.sh")).mode & 0o777).toBe(0o755);
+    expect(result.calls.some((call) => call.startsWith(`curl -fsSL --max-time 60 ${SOURCE}/deploy/health.sh -o `))).toBe(true);
+    const service = readFileSync(unit(result, "dmzbot-health.service"), "utf8");
+    expect(service).toContain(`ExecStart=${result.install}/health.sh --dir ${result.install}`);
+    expect(service).toContain("Type=oneshot");
+    expect(service).not.toMatch(/^User=/m);
+    // What the script and Docker print is kept (a failed restart says why); systemd's lines for each run, at info, are not.
+    expect(service).toContain("SyslogLevel=notice\nLogLevelMax=notice");
+    const timer = readFileSync(unit(result, "dmzbot-health.timer"), "utf8");
+    expect(timer).toContain("OnUnitActiveSec=1min");
+    // systemd's own default lets each run come up to a minute late.
+    expect(timer).toContain("AccuracySec=5s");
+    expect(timer).toContain("WantedBy=timers.target");
+    expect(result.calls).toContain("systemctl enable --now dmzbot-health.timer");
+    const off = run(["--uninstall"], {}, { dir: result.dir });
+    expect(off.calls).toContain("systemctl disable --now dmzbot-health.timer");
+  });
+
   /** The copy command in a file of root's alone (0600): a command may hold a credential, and an argument shows in ps. */
   const commandFile = (text: string, mode = 0o600) => {
     const dir = mkdtempSync(join(tmpdir(), "dmz-copy-command-"));

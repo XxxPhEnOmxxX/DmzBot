@@ -1864,6 +1864,7 @@
   "notifications.status.deferred": "Deferred",
   "notifications.status.spend": "Spend",
   "notifications.status.disk": "Disk",
+  "notifications.status.backup": "Backup",
   "notifications.status.brief": "Brief",
   "notifications.status.notice": "Notice",
   "settings.roomTurns.title": "Group turns",
