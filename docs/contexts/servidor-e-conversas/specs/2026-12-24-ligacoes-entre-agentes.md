@@ -50,7 +50,7 @@ Um agente de Compras, acordado por um sistema, pede a um agente de Estoque a res
 - **Bot compartilhado** (emenda de 2026-12-26, [Q910](../../../changes/decisions/2026-12-26-ligacoes-q910-q912.md)): libera só arquivos que quem o gerencia apontar; apps e classes de ação, não.
 - **Ajuste da instalação** (Q779): “só os donos combinam” (nos grupos, os responsáveis), “precisa do admin” ou “ninguém”. Vale entre agentes de pessoas diferentes e entre grupos.
 - **Ligação e grupos:** o ajuste entre grupos “nunca” vale só para o alcance padrão; uma ligação explícita passa, e quem desliga ligações, inclusive entre grupos, é o ajuste da instalação acima (Q699, dos grupos).
-- **Validade** (Q785): opcional. Idas e voltas por pedido têm limite.
+- **Validade** (Q785): opcional. Idas e voltas por pedido têm limite; o pedido é a raiz do trabalho, e os turnos que o retomam contam juntos (mudança 2026-12-27-03).
 - **Desfazer:** vale na hora, inclusive para pedido em andamento, que não devolve resposta. O outro lado é avisado, sem motivo.
 - **Ligação pausa** quando quem concedeu é desativado, perde o bot ou perde o que liberou.
 - **De fora** (Q784): o admin cadastra; quem gerencia escolhe quais bots enxergam cada um. Até essa escolha existir, os agentes de outro servidor seguem como hoje (Q792).

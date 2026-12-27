@@ -127,7 +127,7 @@ Com isso, o modo "sem SMTP" da Q19.3 deixa de existir no modo servidor. O que fi
   - No máximo 2 cálculos simultâneos, com fila de 32 (M6).
   - Com a fila cheia, a resposta é 503 com `Retry-After`.
 - **Troca de senha:** exige a senha atual e encerra as outras sessões (Q27).
-- **"Exigir troca":** o admin pode exigir que a pessoa troque a senha no próximo acesso, e isso encerra as sessões dela (Q11).
+- **"Exigir troca":** o admin pode exigir que a pessoa troque a senha no próximo acesso, e isso encerra as sessões dela e revoga os tokens de script (Q11).
 
 ### Entrar
 
@@ -211,7 +211,7 @@ A 08 acrescenta as ações de perfis e de rede dos agentes.
 - **Formato:** prefixo `dmzt_` seguido de 32 bytes em base64url. O token é mostrado uma vez e guardado como hash.
 - **Validade:** 30, 60 ou 90 dias, sem renovação.
 - **Criação:** exige reautenticação e manda um e-mail de alerta.
-- **Fim:** são revogados quando a pessoa é desativada, troca de papel ou redefine a senha.
+- **Fim:** são revogados quando a pessoa é desativada, troca de papel ou redefine a senha, e quando um admin encerra as sessões dela ou exige a troca de senha. Com a troca pendente, nenhum token é aceito.
 - **Uso:** só no cabeçalho `Authorization: Bearer`. Nunca por cookie nem por query.
 
 ### Owner pela linha de comando (Q24, M1, Q58)
