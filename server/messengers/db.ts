@@ -13,7 +13,7 @@ const SCHEMA_VERSION = 1;
  * contacts: someone who wrote to a channel, by their id in its identity space; `refused_at` is when they were last told no.
  * conversations: `contact` is who a direct one is with, `owner` the bot that has it, `pending` a group nobody decided on
  * yet, `last_at` when the other side last wrote. inbox: `sealed` goes once the conversation has the message, and `ref`
- * stays to know it again. outbox: `state` is "waiting", "sending", "sent" or "failed", `why` the reason of a failure,
+ * stays to know it again; `batch` is the first `number` of what is being delivered together. outbox: `state` is "waiting", "sending", "sent" or "failed", `why` the reason of a failure,
  * `thread` and `message` where it came from, and `sent_ref` the service's id for it. asks: one open in each conversation,
  * and the others wait. blocks: `why` is "asked" by the person or "admin". */
 const SCHEMA = `
@@ -31,7 +31,7 @@ CREATE INDEX conversations_contact ON conversations(contact);
 CREATE INDEX conversations_owner ON conversations(owner);
 CREATE TABLE inbox (
   number INTEGER PRIMARY KEY AUTOINCREMENT, conversation TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-  ref TEXT NOT NULL CHECK (length(ref) = 43), at INTEGER NOT NULL, received_at INTEGER NOT NULL, sealed BLOB, UNIQUE (conversation, ref)
+  ref TEXT NOT NULL CHECK (length(ref) = 43), at INTEGER NOT NULL, received_at INTEGER NOT NULL, batch INTEGER, sealed BLOB, UNIQUE (conversation, ref)
 ) STRICT;
 CREATE INDEX inbox_waiting ON inbox(conversation, number) WHERE sealed IS NOT NULL;
 CREATE INDEX inbox_received ON inbox(received_at);

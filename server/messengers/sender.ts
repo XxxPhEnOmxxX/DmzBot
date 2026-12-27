@@ -5,10 +5,10 @@ import type { Seal, SealPurpose } from "./seal.ts";
 const NAME_MAX = 80;
 
 /** Security: anyone chooses their own name at the service, so it cannot break a line or turn the text around it. */
-const shown = (name: string): string => [...name.replace(/\s+/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").trim()].slice(0, NAME_MAX).join("");
+export const shownName = (name: string): string => [...name.replace(/\s+/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").trim()].slice(0, NAME_MAX).join("");
 
 export function sealSender(seal: Pick<Seal, "seal">, purpose: SealPurpose, row: string, sender: Sender): Uint8Array {
-  const name = sender.name === undefined ? "" : shown(sender.name);
+  const name = sender.name === undefined ? "" : shownName(sender.name);
   return seal.seal(purpose, row, JSON.stringify({ id: sender.id, ...(sender.phone ? { phone: sender.phone } : {}), ...(name ? { name } : {}) }));
 }
 

@@ -2,7 +2,7 @@
 
 [Spec](../../../docs/contexts/integracoes-e-servicos/specs/2026-12-27-nucleo-do-modulo-de-canais.md) · [Plano](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-27-nucleo-do-modulo-de-canais.md) · [ADR 0035](../../../docs/architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [registro](../../../docs/changes/registro/2026-12-27-84.md)
 
-## Passos da exec-84a (P1 a P4)
+## Passos da exec-84a (P1 a P5)
 
 Branch `dev/2026-12-27-84-contrato`.
 
@@ -12,6 +12,7 @@ Branch `dev/2026-12-27-84-contrato`.
 | P2 | feito | `server/messengers/{db,seal}.test.ts` e `server/doctor/checks/secret-modes.test.ts` (módulos ausentes); `server/bot-box/credential-ratchet.test.ts` (a caixa mostrava `messengers-key`, `messengers.db` e o `-wal`); depois, o caso do diário sem banco, que abria sem recusar |
 | P3 | feito | `server/identity/messengers.test.ts` (módulo ausente), `db.test.ts` (sem as tabelas, versão 9), `src/identity/audit-text.test.ts` (evento sem frase) e a versão fixada em `bot-operators.test.ts` e `resource-grants.test.ts` |
 | P4 | feito | `server/identity/messenger-people.test.ts`, `server/messengers/invites.test.ts` e `server/routes/my-messengers.test.ts` (módulos ausentes), a bateria da conexão (sem `link`), `mail-templates.test.ts` (três e-mails a mais) e `audit-text.test.ts`; depois, o convite que voltava a valer com a pessoa reativada. Treze defeitos plantados em cópias: doze derrubaram um teste na primeira vez, e o que passou (convite usado, reapresentado por outra conta da mesma pessoa) ganhou o teste dele |
+| P5 | feito | `server/messengers/{attend,intake}.test.ts` (módulos ausentes); depois, a mudança contada a um bot que nunca teve a mensagem e o nome que vira o texto. Onze defeitos plantados em cópias, cada um derrubou um teste |
 
 ### Decisões dentro do plano
 
@@ -48,3 +49,13 @@ Branch `dev/2026-12-27-84-contrato`.
 - P4: o mesmo remetente que reapresenta o convite já usado recebe a mesma resposta, porque uma mensagem pode ser entregue duas vezes. É o que conserta uma queda entre os dois bancos.
 - P4, emenda aprovada pelo Chefe: pedir o código e confirmar o vínculo exigem reautenticação (`messenger.link` no catálogo de ações sensíveis), pelo mesmo mecanismo do token de script. Teste vermelho em `my-messengers.test.ts` e `shared/identity/types.test.ts`. O convite e o vínculo à mão, do administrador, são rotas do P14: convidar pessoa já é ação sensível, e o P14 decide se estes também são.
 - P4: as rotas de `my-messengers.ts` não estão ligadas ao servidor; o P7 as liga com o banco do módulo.
+- P5: `inbox` ganhou a coluna `batch`. Sem ela, uma queda no meio da entrega de várias mensagens juntas voltaria com outra divisão, e o P7 não reconheceria a repetida. Rejeitar a entrega desfaz o grupo; cair a mantém.
+- P5: “mais de 20 por minuto se juntam” conta entregas por conversa. Passadas 20, a conversa espera a mais antiga completar um minuto e entrega tudo o que juntou de uma vez.
+- P5: partes de um álbum, e o que chegou com o canal fora, esperam 1,5 s umas pelas outras, até 30 s. O formato `receive(channel, message, { missed })` foi combinado com a exec-84b.
+- P5: a edição ou exclusão de mensagem já entregue vai à parte, em `changes`, para a conversa mostrar, e só ao bot que a teve.
+- P5: a ordem dono, nome, padrão vale também quando um candidato recusa: passa ao seguinte. Dois bots citados na mesma mensagem não escolhem nenhum.
+- P5: em canal pessoal só o dono é pessoa; qualquer outro é desconhecido, mesmo vinculado.
+- P5: `whoIs` do plano virou `linkedTo` (`who.ts`) mais o `as` de `Attend`, porque a mesma pessoa pode ser conhecida para um bot e desconhecida para outro.
+- P5: o contato é gravado também para quem é vinculado, porque é dele que sai o vínculo à mão e a hora da última recusa.
+- P5: `intake` não confere bloqueio. O P10 o põe no começo de `handle`, antes de código e convite.
+- P5: canal desligado com mensagem à espera ainda entrega; é a saída (P6) que segura a resposta.
