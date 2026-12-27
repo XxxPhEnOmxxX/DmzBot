@@ -1,0 +1,104 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { MessengerPermission } from "../../shared/messengers.ts";
+import type { MessengerChannel, MessengerLink } from "../identity/messengers.ts";
+import { openMessengers } from "./db.ts";
+import type { MessengerAbilities } from "./driver.ts";
+import { createGate, type Purpose } from "./gate.ts";
+import { PROFILES } from "./testing/profiles.ts";
+
+const ends: (() => void)[] = [];
+afterEach(() => { for (const end of ends.splice(0)) end(); });
+
+const REF = "r".repeat(43);
+/** A conversation of Lia's with the bot `orders`, on a channel where everything is in order. */
+function fixture({ kind = "direct", permissions = ["reply-direct"] as MessengerPermission[], can = PROFILES.free as MessengerAbilities } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "dmz-gate-")), store = openMessengers(dir);
+  ends.push(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
+  store.db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES ('k', 'c', ?, x'00', 1, 1)").run(REF);
+  store.db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed, owner, last_at) VALUES ('v', 'c', ?, ?, ?, x'00', 'orders', 1)").run(REF, kind, kind === "direct" ? "k" : null);
+  const now = { on: true, linked: true, person: "lia" as string | null, link: { id: "l", channel: "c", to: { bot: "orders" }, permissions, strangers: true, mandate: null, mandateBy: null, default: true } as MessengerLink };
+  const gate = createGate({
+    store, service: () => ({ space: "one", can }), personOf: (space, ref) => space === "one" && ref === REF ? now.person : null,
+    messengers: { channel: () => ({ id: "c", on: now.on } as MessengerChannel), linkFor: (_channel, bot) => now.linked && bot === "orders" ? now.link : null },
+  });
+  const may = (purpose: Purpose, more: { bot?: string; person?: string } = { bot: "orders", person: "lia" }) => {
+    const leave = gate.mayLeave({ conversation: "v", purpose, ...more });
+    return leave.ok ? "yes" : leave.why;
+  };
+  return { ...gate, now, may, store, set: (what: string) => store.db.exec(`UPDATE conversations SET ${what}`), block: (why: string) => store.db.prepare("INSERT INTO blocks (channel, ref, why, at) VALUES ('c', ?, ?, 1)").run(REF, why) };
+}
+
+describe("what may leave", () => {
+  it.each([
+    ["reply", "direct", "reply-direct"], ["question", "direct", "reply-direct"], ["notice", "direct", "reply-direct"], ["notify-user", "direct", "start-user"], ["to-contact", "direct", "write-contact"],
+    ["reply", "group", "groups"], ["question", "group", "groups"], ["to-group", "group", "groups"],
+  ] as const)("a %s in a %s asks for %s", (purpose, kind, permission) => {
+    const others = (["reply-direct", "start-user", "write-contact", "groups", "media", "manage-group"] as const).filter((one) => one !== permission);
+    const who = kind === "direct" ? undefined : { bot: "orders" };
+    expect(fixture({ kind, permissions: [permission] }).may(purpose, who)).toBe("yes");
+    expect(fixture({ kind, permissions: others }).may(purpose, who)).toBe("no-permission");
+  });
+
+  it("is refused by the first that is wrong: channel, link, permission, block, owner", () => {
+    const box = fixture();
+    box.set("owner = 'press'");
+    expect(box.may("reply")).toBe("not-owner");
+    box.block("admin");
+    expect(box.may("reply")).toBe("blocked");
+    box.now.link = { ...box.now.link, permissions: [] };
+    expect(box.may("reply")).toBe("no-permission");
+    box.now.linked = false;
+    expect(box.may("reply")).toBe("no-link");
+    box.now.on = false;
+    expect(box.may("reply")).toBe("channel-off");
+  });
+
+  it("is not what the service cannot do, whatever the link says", () => {
+    expect(fixture({ permissions: ["write-contact"], can: PROFILES.replies }).may("to-contact", { bot: "orders" })).toBe("no-permission");
+  });
+
+  it("goes to the person it was written for, and to no one else on that phone", () => {
+    const box = fixture();
+    box.now.person = null;
+    expect(box.may("reply")).toBe("not-linked");
+    box.now.person = "bo";
+    expect(box.may("reply")).toBe("not-linked");
+    expect(box.may("reply", { bot: "orders" }), "written to a stranger, who became someone").toBe("yes");
+    box.now.link = { ...box.now.link, strangers: false };
+    expect(box.may("reply", { bot: "orders" })).toBe("no-permission");
+  });
+
+  it("is what answers, to who asked not to be written to; and nothing, to who an administrator blocked", () => {
+    const box = fixture({ permissions: ["reply-direct", "start-user", "write-contact"] });
+    box.block("asked");
+    expect(["reply", "question", "notice", "notify-user", "to-contact"].map((one) => box.may(one as Purpose))).toEqual(["yes", "yes", "yes", "blocked", "blocked"]);
+    box.block("admin");
+    expect(box.may("reply")).toBe("blocked");
+    expect(box.may("notice", {})).toBe("blocked");
+  });
+
+  it("starts a conversation nobody has, and answers in none", () => {
+    const box = fixture({ permissions: ["reply-direct", "start-user"] });
+    box.set("owner = NULL");
+    expect(box.may("notify-user")).toBe("yes");
+    expect(box.may("reply")).toBe("not-owner");
+  });
+
+  it("is a word of the server's own, with no bot, on any channel that is on", () => {
+    const box = fixture({ permissions: [] });
+    box.set("owner = NULL");
+    box.now.linked = false;
+    expect(box.may("notice", {})).toBe("yes");
+    expect(box.may("reply", {})).toBe("no-link");
+  });
+
+  it("is nothing in a group nobody decided on", () => {
+    const box = fixture({ kind: "group", permissions: ["groups"] });
+    box.set("pending = 1");
+    expect(box.may("reply", { bot: "orders" })).toBe("no-permission");
+  });
+});
