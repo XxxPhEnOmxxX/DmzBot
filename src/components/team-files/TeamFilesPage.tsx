@@ -10,6 +10,7 @@ import { api, ApiError } from "@/state/api";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { TOOL_PAGE_TITLE, ToolPage, ToolPageActions, ToolPageHeader } from "../ToolPageShell";
 import { serverFetch } from "@/lib/relay-server";
+import { LoadFailed, Loading } from "../LoadFailed";
 
 // Team files: the Team Cloud's shared folder (server/routes/team-files.ts).
 
@@ -70,13 +71,14 @@ export async function uploadFile(folder: string, file: File, uploadMax: number):
 }
 
 type Editing = { kind: "folder" } | { kind: "rename"; entry: TeamFileView } | null;
-type Preview = { entry: TeamFileView; text?: string; tooLarge?: boolean } | null;
+type Preview = { entry: TeamFileView; text?: string; tooLarge?: boolean; failed?: boolean } | null;
 
 export function TeamFilesPage() {
   const { team } = useStoreSelector((s) => ({ team: s.config?.team?.name ?? "" }), sameFields);
   const dispatch = useStoreDispatch();
   const [folder, setFolder] = useState("");
-  const [listing, setListing] = useState<TeamFilesListing | null>(null);
+  /** The last listing read, with the folder it was asked for. */
+  const [read, setRead] = useState<{ folder: string; listing: TeamFilesListing } | null>(null);
   const [failed, setFailed] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
@@ -88,18 +90,20 @@ export function TeamFilesPage() {
   const picker = useRef<HTMLInputElement>(null);
   const loading = useRef<AbortController | null>(null);
   const lastQuota = useRef({ used: 0, cap: DEFAULT_CAP, uploadMax: DEFAULT_UPLOAD_MAX });
+  const listing = read?.listing ?? null;
+  const shown = read && read.folder === folder ? read.listing : null;
   const limits = { uploadMax: listing?.uploadMax ?? lastQuota.current.uploadMax, cap: listing?.cap ?? lastQuota.current.cap };
 
   const load = useCallback(async (path: string) => {
     loading.current?.abort();
     const controller = new AbortController();
     loading.current = controller;
+    setFailed(false);
     try {
       const answer = await api<TeamFilesListing>(`${BASE}?path=${encodeURIComponent(path)}`, { signal: controller.signal });
       if (controller.signal.aborted) return;
       lastQuota.current = { used: answer.used, cap: answer.cap, uploadMax: answer.uploadMax };
-      setListing(answer);
-      setFailed(false);
+      setRead({ folder: path, listing: answer });
     } catch (error) {
       if (controller.signal.aborted) return;
       // A folder someone removed meanwhile: back to the root.
@@ -153,9 +157,9 @@ export function TeamFilesPage() {
     if (entry.size > PREVIEW_MAX_BYTES) { setPreview({ entry, tooLarge: true }); return; }
     try {
       const res = await serverFetch(fileUrl(entry.path));
-      setPreview({ entry, text: res.ok ? await res.text() : "" });
+      setPreview(res.ok ? { entry, text: await res.text() } : { entry, failed: true });
     } catch {
-      setPreview({ entry, text: "" });
+      setPreview({ entry, failed: true });
     }
   };
   const drop = (event: DragEvent) => {
@@ -165,7 +169,7 @@ export function TeamFilesPage() {
     if (files.length) void upload(files);
   };
   const crumbs = breadcrumbs(folder);
-  const empty = Boolean(listing && listing.entries.length === 0 && !(failed && !listing));
+  const empty = Boolean(shown && shown.entries.length === 0 && !failed);
 
   return (
     <ToolPage label={t("teamFiles.title")}>
@@ -179,7 +183,7 @@ export function TeamFilesPage() {
       </ToolPageHeader>
       <div
         className={cn("relative min-h-0 flex-1 overflow-y-auto", dragging && "bg-accent/5")}
-        data-team-files={listing ? listing.entries.length : "loading"}
+        data-team-files={shown ? shown.entries.length : "loading"}
         onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={drop}
@@ -211,21 +215,20 @@ export function TeamFilesPage() {
             </form>
           )}
           {dragging && <p className="mb-2 text-center text-[13px] text-accent-text">{t("teamFiles.drop")}</p>}
-          {failed && !listing ? (
-            <section role="alert" className="px-6 py-16 text-center">
-              <p className="text-[14px] text-ink-secondary">{t("teamFiles.loadFailed")}</p>
-              <button type="button" className="ui-button mt-4" onClick={() => void load(folder)}>{t("common.tryAgain")}</button>
-            </section>
-          ) : listing && listing.entries.length === 0 ? (
+          {failed && !shown?.entries.length ? (
+            <LoadFailed text={t("teamFiles.loadFailed")} onRetry={() => void load(folder)} className="px-6 py-16" />
+          ) : !shown ? (
+            <Loading data-team-files-loading="" className="px-6 py-16 text-center" />
+          ) : shown.entries.length === 0 ? (
             <section data-team-files-empty aria-label={t("teamFiles.empty.title")} className="rounded-xl border border-dashed border-hairline px-6 py-12 text-center">
               <p className="text-[14px] font-medium text-ink">
                 {t("teamFiles.empty.title")}
               </p>
               <button type="button" className="ui-button ui-button-primary mt-4" disabled={uploading !== null} onClick={() => picker.current?.click()}><Upload size={15} />{t("teamFiles.upload")}</button>
             </section>
-          ) : listing ? (
+          ) : (
             <ul aria-label={t("teamFiles.title")} className="divide-y divide-hairline/40 overflow-hidden rounded-xl border border-hairline/40 bg-card">
-              {listing.entries.map((entry) => {
+              {shown.entries.map((entry) => {
                 const line = changedLine(entry);
                 const Icon = entry.kind === "folder" ? Folder : previewKind(entry.name) === "picture" ? ImageIcon : FileText;
                 return (
@@ -242,7 +245,7 @@ export function TeamFilesPage() {
                 );
               })}
             </ul>
-          ) : null}
+          )}
           {preview && (
             <section aria-label={preview.entry.name} className="mt-4 rounded-xl border border-hairline/40 bg-card">
               <header className="flex items-center gap-2 border-b border-hairline/40 px-3 py-2">
@@ -252,7 +255,8 @@ export function TeamFilesPage() {
               </header>
               <div className="max-h-[60vh] overflow-auto p-3">
                 {previewKind(preview.entry.name) === "picture" ? <img src={fileUrl(preview.entry.path)} alt={preview.entry.name} className="mx-auto max-h-[56vh] max-w-full" />
-                  : preview.tooLarge ? <p className="text-[13px] text-ink-secondary">{t("teamFiles.previewTooLarge")}</p>
+                  : preview.failed ? <LoadFailed onRetry={() => void open(preview.entry)} />
+                    : preview.tooLarge ? <p className="text-[13px] text-ink-secondary">{t("teamFiles.previewTooLarge")}</p>
                     : preview.text !== undefined ? <pre data-team-file-preview="" className="whitespace-pre-wrap break-words text-[13px] text-ink">{preview.text}</pre>
                       : <p className="text-[13px] text-ink-secondary">{t("teamFiles.noPreview")}</p>}
               </div>

@@ -542,7 +542,7 @@ describe("the default run limit", () => {
     const due = START + HOUR;
     await h.tickAt(due);
     await h.passTo(due + HOUR);
-    h.event("thread-1", "request.opened", { requestType: "question", tool: "ask", summary: "Which repository?" });
+    h.event("thread-1", "request.opened", { requestType: "permission", tool: "shell", summary: "git clone" });
     await h.passTo(due + 11 * HOUR, 10 * MINUTE);
     expect(h.runs()).toMatchObject([{ status: "waiting", workedMs: HOUR }]);
     h.event("thread-1", "request.resolved", { behavior: "answer", source: "user" });

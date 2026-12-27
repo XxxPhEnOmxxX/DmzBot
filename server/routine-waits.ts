@@ -1,11 +1,15 @@
 // A routine run that asks the person something waits for them: its run limit bounds active work only, and an
-// approval nobody answered ends the run with that reason. The engines' own prompts stay the only gates.
+// approval nobody answered ends the run with that reason, as does a question left for QUESTION_WAIT_MS. The engines' own
+// prompts stay the only gates.
 import type { RuntimeEvent } from "../shared/runtime-events.ts";
 import { redactSecretsInText } from "./redact.ts";
 import type { RoutineRun } from "./routines.ts";
 
 type Opened = RuntimeEvent & { type: "request.opened" };
 type Resolved = RuntimeEvent & { type: "request.resolved" };
+
+/** A question asked in a turn with no person in the conversation ends its run after this long. */
+export const QUESTION_WAIT_MS = 60 * 60_000;
 
 interface RoutineAsk {
   requestId?: string;
@@ -14,6 +18,8 @@ interface RoutineAsk {
   subject: string;
   /** The tool an approval is for, by name alone: `subject` can carry its arguments. Absent when the engine does not say. */
   tool?: string;
+  /** When a question was asked; absent on an approval, which the engine times. */
+  at?: number;
 }
 
 /** The first outstanding request and any others; their overlapping wait is counted once. */
@@ -54,6 +60,7 @@ export function openAsk(run: RoutineRun, event: Opened, now: number): RoutineRun
     approval,
     subject: approval ? approvalSubject(event.tool, summary) : plain(summary, 500),
     ...(tool === undefined ? {} : { tool }),
+    ...(approval ? {} : { at: now }),
   };
   const current = run.asked;
   if (!current) return run.asked = { ...ask, since: now };
@@ -86,6 +93,13 @@ export function settleAsk(run: RoutineRun, event: Resolved | undefined, now: num
     delete run.asked;
   }
   return unanswered;
+}
+
+/** When the run's oldest open question runs out; null with none open. */
+export function questionDeadline(run: Pick<RoutineRun, "asked">): number | null {
+  const asked = run.asked;
+  const times = asked ? [asked, ...(asked.pending ?? [])].flatMap((ask) => (ask.at === undefined ? [] : [ask.at])) : [];
+  return times.length ? Math.min(...times) + QUESTION_WAIT_MS : null;
 }
 
 /** Time the run has worked: waiting on the person never counts toward its limit. */
