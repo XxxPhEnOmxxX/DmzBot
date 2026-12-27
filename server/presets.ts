@@ -1,4 +1,5 @@
 // A preset is an allowlist (persona, looks, playbooks, skills, notes): nothing it says can widen what a bot may do.
+import { shownError } from "./user-errors.ts";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -374,20 +375,20 @@ export function applyPresetToBot(botId: string, resolved: ResolvedPreset, deps: 
   const skills: string[] = [];
   for (const name of preset.skills ?? []) {
     const skill = resolved.skills.find((candidate) => candidate.name === name);
-    if (!skill) throw new Error(`The preset's skill "${name}" is unavailable`);
+    if (!skill) throw shownError(`The preset's skill "${name}" is unavailable`);
     // The organization channel names its own source; a file's is display only.
     const source = org && row.ref ? `org:${row.ref}@${row.release}` : skill.source ?? `package:${row.packageId}`;
     if (stamped) {
       const stamp: SkillPackageStamp = { installId: row.installId, key: skill.name, release: row.release, ...pair(skill.instructions, skill.instructions), via: "preset" };
       const added = deps.skills.installOrg(botId, source, skill.instructions, stamp);
-      if ("error" in added) throw new Error(`The preset's skill "${name}" could not be added: ${added.error}`);
+      if ("error" in added) throw shownError(`The preset's skill "${name}" could not be added: ${added.error}`);
     } else {
       const companions = org ? [] : skill.files ?? [];
       const added = deps.skills.install(botId, source, [{ path: "SKILL.md", content: skill.instructions }, ...companions]);
-      if ("error" in added) throw new Error(`The preset's skill "${name}" could not be added: ${added.error}`);
+      if ("error" in added) throw shownError(`The preset's skill "${name}" could not be added: ${added.error}`);
       if (org) {
         const enabled = deps.skills.setEnabled(botId, name, true);
-        if ("error" in enabled) throw new Error(`The preset's skill "${name}" could not be switched on: ${enabled.error}`);
+        if ("error" in enabled) throw shownError(`The preset's skill "${name}" could not be switched on: ${enabled.error}`);
       }
     }
     skills.push(name);

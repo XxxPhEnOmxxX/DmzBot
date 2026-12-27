@@ -6,6 +6,7 @@
 // https://docs.composio.dev/kb/guide/mcp-tool-router-sessions
 // https://docs.composio.dev/reference/api-reference/auth-configs/getAuthConfigs
 // https://docs.composio.dev/reference/api-reference/auth-configs/patchAuthConfigsByNanoid
+import { shownError } from "./user-errors.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -376,17 +377,17 @@ export async function listConnectedAccounts(
       headers: projectHeaders(apiKey),
       signal: AbortSignal.timeout(15_000),
     });
-    if (!response.ok) throw new Error(await responseError(response, `Composio accounts: HTTP ${response.status}`));
+    if (!response.ok) throw shownError(await responseError(response, `Composio accounts: HTTP ${response.status}`));
     const body = connectedAccountsPageSchema.parse(await response.json());
     accounts.push(...body.items);
     if (stop?.(body.items)) return accounts;
     const next = body.next_cursor || undefined;
     if (!next) return accounts;
-    if (seenCursors.has(next)) throw new Error("Composio account inventory contains a pagination cursor cycle");
+    if (seenCursors.has(next)) throw shownError("Composio account inventory contains a pagination cursor cycle");
     seenCursors.add(next);
     cursor = next;
   }
-  throw new Error("Composio account inventory exceeded the pagination safety limit");
+  throw shownError("Composio account inventory exceeded the pagination safety limit");
 }
 
 export async function deleteConnectedAccount(apiKey: string, id: string) {
@@ -394,7 +395,7 @@ export async function deleteConnectedAccount(apiKey: string, id: string) {
     `${apiBase()}/connected_accounts/${encodeURIComponent(id)}?revoke_on_delete=true`,
     { method: "DELETE", headers: projectHeaders(apiKey), signal: AbortSignal.timeout(30_000) },
   );
-  if (!removed.ok) throw new Error(await responseError(removed, `Composio disconnect: HTTP ${removed.status}`));
+  if (!removed.ok) throw shownError(await responseError(removed, `Composio disconnect: HTTP ${removed.status}`));
 }
 
 /** Revokes and deletes every connected account of one Composio user in the project; how many went. */

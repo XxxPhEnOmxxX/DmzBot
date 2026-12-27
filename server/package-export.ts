@@ -33,7 +33,7 @@ import {
   type PackageRoutineSchedule,
 } from "../shared/package-format.ts";
 import type { ServerTextParams } from "../shared/server-text.ts";
-import { USER_ERROR, userError, type UserErrorKey } from "./user-errors.ts";
+import { USER_ERROR, userError, type UserErrorKey, shownError } from "./user-errors.ts";
 
 function portableKey(value: string, fallback: string, used: Set<string>): string {
   const stem = value
@@ -143,7 +143,7 @@ function requiredApps(bots: readonly BotRecord[]) {
 const portable = (routine: Routine) => routine.schedule.type !== "limit_reset";
 
 function portableSchedule(schedule: Routine["schedule"]): PackageRoutineSchedule {
-  if (schedule.type === "limit_reset") throw new Error("A limit-reset schedule is not portable");
+  if (schedule.type === "limit_reset") throw shownError("A limit-reset schedule is not portable");
   if (schedule.type === "once") return { type: "once", at: schedule.at };
   if (schedule.type === "cron") return { ...schedule };
   if (schedule.type === "interval") {

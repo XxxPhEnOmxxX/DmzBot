@@ -1,6 +1,7 @@
 // A Composio project key (ak_…) creates or reuses one Tool Router Session, which owns connection state, auth links and the
 // MCP endpoint. A PATCH replaces a Session's whole `auth_configs` map and keeps its id and MCP URL (API v3.1, Oct 2026):
 // https://docs.composio.dev/reference/sdk-reference/python/session
+import { shownError } from "./user-errors.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
@@ -117,7 +118,7 @@ export function trustedSessionMcpUrl(value: string): boolean {
 function parseSessionResponse(session: SessionResponse): SessionResponse {
   const mcp = new URL(session.mcp.url);
   if (!trustedSessionMcpUrl(session.mcp.url)) {
-    throw new Error("Composio returned an untrusted Session MCP URL");
+    throw shownError("Composio returned an untrusted Session MCP URL");
   }
   return { ...session, mcp: { ...session.mcp, url: mcp.toString() } };
 }
@@ -147,7 +148,7 @@ async function getProjectSession(apiKey: string, sessionId: string): Promise<Ses
     signal: AbortSignal.timeout(15_000),
   });
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(await responseError(res, `Composio session: HTTP ${res.status}`));
+  if (!res.ok) throw shownError(await responseError(res, `Composio session: HTTP ${res.status}`));
   return parseSessionResponse(sessionResponseSchema.parse(await res.json()));
 }
 
@@ -204,7 +205,7 @@ async function createProjectSession(apiKey: string, userId: string, authConfigs:
     console.warn(`[composio] Composio refused a Session naming the project's auth configs (${said}); creating it without them`);
     res = await post(named);
   }
-  if (!res.ok) throw new Error(await responseError(res, `Composio rejected this key (HTTP ${res.status})`));
+  if (!res.ok) throw shownError(await responseError(res, `Composio rejected this key (HTTP ${res.status})`));
   const session = parseSessionResponse(sessionResponseSchema.parse(await res.json()));
   authConfigUpgradeAttempted.add(authConfigsKey(session.session_id, authConfigs));
   rememberSessionLimits(apiKey, session.session_id, signature);
@@ -292,7 +293,7 @@ async function adoptProjectSession(
   const keep = sessionKeepers.get(composio);
   if (keep) keep({ userId, sessionId }); else saveConfig({ composio: { userId, sessionId } });
   const created = await getProjectSession(apiKey, sessionId);
-  if (!created) throw new Error("Composio Session disappeared after creation");
+  if (!created) throw shownError("Composio Session disappeared after creation");
   return created;
 }
 
@@ -337,7 +338,7 @@ export async function raiseAccountCap(apiKey: string, session: SessionResponse):
 export async function ensureProjectSession(cfg: AppConfig, wanted?: AuthConfigMap): Promise<SessionResponse> {
   const composio = cfg.composio;
   const apiKey = projectApiKey(cfg);
-  if (!composio || !apiKey) throw new Error("No Composio project key configured");
+  if (!composio || !apiKey) throw shownError("No Composio project key configured");
   const configs = wanted ?? (await projectAuthConfigs(apiKey)).configs;
   const ownUserOnly = sessionKeepers.has(composio) || isPersonalKey(apiKey);
   if (composio.sessionId) {
@@ -351,7 +352,7 @@ export async function ensureProjectSession(cfg: AppConfig, wanted?: AuthConfigMa
     }
   }
   const prepared = await prepareProjectSession(apiKey, composio, configs);
-  if (ownUserOnly && prepared.userId !== composio.userId) throw new Error("Composio returned a Session for another user");
+  if (ownUserOnly && prepared.userId !== composio.userId) throw shownError("Composio returned a Session for another user");
   return adoptProjectSession(composio, apiKey, prepared.userId, prepared.sessionId);
 }
 
@@ -366,7 +367,7 @@ export interface ToolkitSession {
  * finds none is not kept, so the next one sees a config made meanwhile. */
 export async function sessionForToolkit(cfg: AppConfig, toolkit: string, options: { fresh?: boolean } = {}): Promise<ToolkitSession> {
   const apiKey = projectApiKey(cfg);
-  if (!apiKey) throw new Error("No Composio project key configured");
+  if (!apiKey) throw shownError("No Composio project key configured");
   let project = await projectAuthConfigs(apiKey, options);
   const choice = project.choices[toolkit] ?? null;
   if (!choice && options.fresh) forgetProjectAuthConfigs(apiKey);
