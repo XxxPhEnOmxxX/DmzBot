@@ -272,6 +272,55 @@ describe("on a Team Cloud, a secret typed into a card in a member's private chat
   });
 });
 
+describe("what a secret card tells the admin activity log", () => {
+  const ADA_ID = `p_${"a".repeat(22)}`;
+  const LABEL = "Stripe secret key";
+  const ask = async (one: ReturnType<typeof fixture>, threadId = "t1", replace = false) =>
+    String((await one.cards.requestCredential(one.bot, threadId, { label: LABEL, reason: "For test charges.", delivery: "ref", ...(replace ? { replace: true } : {}) })).body.messageId);
+  const lendable = (one: ReturnType<typeof fixture>, person?: string) =>
+    one.vaultStore.saveSecret({ name: "STRIPE_LIVE_KEY", value: "sk_test_fake-lent", source: "settings", bots: ["quill"], ...(person ? { person } : {}) }).id;
+
+  it("names a secret it created, then the same one it replaced", async () => {
+    const one = fixture();
+    const first = one.cards.saveCustomSecret("ledger", "t1", await ask(one), "sk_test_fake-1");
+    const id = one.vaultStore.listSecrets(TEAM_READER)[0]!.id;
+    expect(first.saved).toEqual({ kind: "secret", verb: "create", id, name: LABEL });
+    expect(one.cards.saveCustomSecret("ledger", "t1", await ask(one, "t1", true), "sk_test_fake-2").saved)
+      .toEqual({ kind: "secret", verb: "update", id, name: LABEL, changed: ["value"] });
+  });
+
+  it("names nothing for a person's own secret, saved or picked", async () => {
+    const one = fixture(undefined, undefined, { "ada-chat": ADA_ID });
+    const saved = one.cards.saveCustomSecret("ledger", "ada-chat", await ask(one, "ada-chat"), "sk_test_fake-own");
+    expect(saved).toMatchObject({ status: 200 });
+    expect(saved.saved).toBeUndefined();
+    const own = lendable(one, ADA_ID);
+    const used = await one.cards.useSavedSecret("ledger", "ada-chat", await ask(one, "ada-chat", true), own);
+    expect(used).toMatchObject({ status: 200 });
+    expect(used.saved).toBeUndefined();
+  });
+
+  it("still names a secret kept or lent when the card then fails", async () => {
+    const one = fixture();
+    const saving = await ask(one);
+    Object.freeze(one.lines.at(-1)!);
+    expect(one.cards.saveCustomSecret("ledger", "t1", saving, "sk_test_fake-1")).toMatchObject({ status: 500, saved: { verb: "create", name: LABEL } });
+
+    const other = fixture();
+    const id = lendable(other), using = await ask(other);
+    Object.freeze(other.lines.at(-1)!);
+    expect(await other.cards.useSavedSecret("ledger", "t1", using, id)).toMatchObject({ status: 500, saved: { verb: "update", id, changed: ["bots"] } });
+  });
+
+  it("still names a secret lent when the card was declined meanwhile", async () => {
+    const one = fixture();
+    const id = lendable(one), card = await ask(one);
+    const using = one.cards.useSavedSecret("ledger", "t1", card, id);
+    one.lines.at(-1)!.secret!.dismissed = true;
+    expect(await using).toMatchObject({ status: 409, saved: { verb: "update", id, changed: ["bots"] } });
+  });
+});
+
 describe("Use a saved one on a secret card", () => {
   const KEY = "sk_test_fake-picked-1";
   const card = async (one: ReturnType<typeof fixture>, extra: Record<string, unknown> = {}) =>

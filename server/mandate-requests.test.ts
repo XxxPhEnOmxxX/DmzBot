@@ -4,17 +4,20 @@ import type { RuntimeEvent } from "./contracts.ts";
 import { createMandateRequests } from "./mandate-requests.ts";
 
 type Asked = { cls: string; tool: string; server?: string };
+type Opened = Extract<RuntimeEvent, { type: "request.opened" }>;
 
 function door(opts: { person?: boolean; level?: "full" | "ask"; native?: "free" | "refused"; classes?: string[]; fails?: boolean; noServers?: boolean; saved?: Record<string, "read" | "write" | "delete">; automation?: "read" | "delete"; waits?: { settled: Promise<unknown>; again: "allow" | "refuse" }; gone?: () => boolean } = {}) {
-  const asked: Asked[] = [], answered: Array<{ behavior: string; message?: string }> = [], said: string[] = [], interrupted: string[] = [], held: string[] = [], decided: unknown[] = [];
+  const asked: Asked[] = [], answered: Array<{ behavior: string; message?: string }> = [], said: string[] = [], interrupted: string[] = [], held: string[] = [], decided: unknown[] = [], calls: unknown[] = [];
   const requests = createMandateRequests({
     mandates: {
       unattended: () => (opts.person ? null : { override: () => opts.automation }),
       nativeFree: () => (opts.person ? null : opts.native === "free"),
       ask: (action) => {
         if (opts.fails) throw new Error("no");
+        calls.push(action.args);
         if (opts.waits) {
           if (action.pendingId === undefined) return { kind: "wait", pendingId: "p1" };
+          asked.push({ cls: action.cls, tool: action.tool });
           return opts.waits.again === "allow" ? { kind: "allow" } : { kind: "refuse", reason: "no-answer", message: "Nobody approved this." };
         }
         asked.push({ cls: action.cls, tool: action.tool, ...(action.server ? { server: action.server } : {}) });
@@ -41,8 +44,8 @@ function door(opts: { person?: boolean; level?: "full" | "ask"; native?: "free" 
     if (taken) await vi.waitFor(() => expect(answered.length + interrupted.length).toBeGreaterThan(0));
     return { taken, answer: answered.pop()?.behavior };
   };
-  const open = async (tool: string) => requests.answers({ type: "request.opened", requestType: "permission", requestId: "r1", threadId: "t1", turnId: "u1", tool, summary: tool } as never, { id: "b1", name: "Clive", modelSelection: { instanceId: "claude" } }, () => {});
-  return { send, open, held, answered, asked, decided, turn: () => requests.engineTurn("b1", "t1", opts.level ?? "full"), level: () => requests.engineTurn("b1", "t1", opts.level ?? "full").approvalMode };
+  const open = async (tool: string, more: Partial<Opened> = {}) => requests.answers({ type: "request.opened", requestType: "permission", requestId: "r1", threadId: "t1", turnId: "u1", tool, summary: tool, ...more } as never, { id: "b1", name: "Clive", modelSelection: { instanceId: "claude" } }, () => {});
+  return { requests, send, open, held, answered, interrupted, asked, calls, decided, turn: () => requests.engineTurn("b1", "t1", opts.level ?? "full"), level: () => requests.engineTurn("b1", "t1", opts.level ?? "full").approvalMode };
 }
 
 describe("a permission request in a turn nobody watches", () => {
@@ -129,6 +132,38 @@ describe("a request that waits for the responsible", () => {
       expect(f.answered.map((one) => one.behavior)).toEqual([again === "allow" ? "allow" : "deny"]);
       expect(f.held).toEqual(["claim p1", "watchdog released", "told p1", "release p1"]);
     }
+  });
+
+  it("keeps the yes unused and the turn alone when the engine already gave up the request", async () => {
+    const { settled, go } = later();
+    const f = door({ waits: { settled, again: "allow" } });
+    await f.open("Bash");
+    f.requests.resolved({ threadId: "t1", requestId: "r1" });
+    go();
+    await vi.waitFor(() => expect(f.held).toContain("release p1"));
+    expect(f.answered).toEqual([]);
+    expect(f.asked).toEqual([]);
+    expect(f.interrupted).toEqual([]);
+    expect(f.held).toEqual(["claim p1", "release p1"]);
+  });
+
+  it("answers only the request still open when the engine raised the given-up one again under the same id", async () => {
+    const { settled, go } = later();
+    const f = door({ waits: { settled, again: "allow" } });
+    await f.open("Bash");
+    f.requests.resolved({ threadId: "t1", requestId: "r1" });
+    await f.open("Bash");
+    go();
+    await vi.waitFor(() => expect(f.held.filter((one) => one === "release p1")).toHaveLength(2));
+    expect(f.answered.map((one) => one.behavior)).toEqual(["allow"]);
+    expect(f.asked).toHaveLength(1);
+  });
+
+  it("tells two commands apart by the whole line, not by the shortened words that describe them", async () => {
+    const f = door();
+    await f.open("Bash", { summary: "rm -rf ./a…", commandLine: "rm -rf ./a ./b" });
+    await f.open("Bash", { summary: "rm -rf ./a…", commandLine: "rm -rf ./a ./c" });
+    expect(f.calls[0]).not.toEqual(f.calls[1]);
   });
 
   it("answers nothing to a turn that is gone, and leaves the answer to be told later", async () => {

@@ -159,7 +159,7 @@ describe("buildDiskNotification", () => {
 describe("buildBackupNotification", () => {
   it("names no bot and no conversation, and speaks the place's language", () => {
     expect(buildBackupNotification("en")).toEqual({
-      kind: "disk", botId: "", botName: "", threadId: "",
+      kind: "backup", botId: "", botName: "", threadId: "",
       title: "This server's backup failed",
       body: "No new backup was saved, or it did not get off this server. On the server, see: journalctl -u dmzbot-backup.service",
     });

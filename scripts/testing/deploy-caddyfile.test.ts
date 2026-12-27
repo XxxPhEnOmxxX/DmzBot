@@ -175,6 +175,28 @@ describe.runIf(hasCaddy)("the edge's log and the secrets a request carries", () 
     expect(log).not.toContain(address);
     expect(log).not.toContain("S3CRET");
   }, 30_000);
+
+  // The WAF module's own line for a request it blocks ("WAF rule violation detected", coraza-caddy v2.7.0) has the address
+  // in a `uri` field of its own, outside `request`. Caddy's rewrite writes a field of that name too, at debug level.
+  it("writes no secret in a line that has the address in a field of its own (2026-12-27-65)", async () => {
+    const logBlock = /^\tlog default \{\n[\s\S]*?^\t\}\n/m.exec(render(PARAMS).caddyfile!)?.[0] ?? "";
+    const dir = mkdtempSync(join(tmpdir(), "dmz-caddylog-"));
+    dirs.push(dir);
+    const port = await freePort();
+    writeFileSync(join(dir, "Caddyfile"), `{\n\tadmin off\n\tauto_https off\n${logBlock.replace("{\n", "{\n\t\tlevel DEBUG\n")}}\nhttp://127.0.0.1:${port} {\n\trewrite * ?{query}&seen=1\n\trespond 204\n}\n`);
+    const caddy = spawn("caddy", ["run", "--config", join(dir, "Caddyfile"), "--adapter", "caddyfile"], { env: { PATH: process.env.PATH, HOME: dir, XDG_DATA_HOME: dir, XDG_CONFIG_HOME: dir } });
+    let log = "";
+    caddy.stderr.on("data", (chunk) => { log += chunk; });
+    const own = () => log.split("\n").filter((line) => line.includes('"rewrote request"')).map((line) => (JSON.parse(line) as { uri: string }).uri);
+    try {
+      await expect.poll(async () => (await fetch(`http://127.0.0.1:${port}/`).catch(() => null))?.status, { timeout: 15_000 }).toBe(204);
+      for (const path of ["/p/Zm9vYmFyYmF6cXV4_-0123/data.csv?q=1", "/hooks/wh_one/S3CRETpath?a=1", "/mcp-oauth/callback?code=S3CRETcode&state=S3CRETstate"]) await fetch(`http://127.0.0.1:${port}${path}`);
+      await expect.poll(own, { timeout: 5_000 }).toEqual(expect.arrayContaining([expect.stringContaining("/mcp-oauth/callback")]));
+    } finally {
+      caddy.kill();
+    }
+    expect(own().slice(-3)).toEqual(["/p/redacted/data.csv?q=1&seen=1", "/hooks/wh_one/redacted", "/mcp-oauth/callback?code=redacted&state=redacted&seen=1"]);
+  }, 30_000);
 });
 
 describe.runIf(posix)("caddyfile_write (deploy/lib/caddyfile.sh)", () => {

@@ -40,7 +40,7 @@ import { noteTypedSend } from "../typed-sends.ts";
 import { engineSessionOutdated, startFresh } from "../fresh-start.ts";
 import { parseMentionPicks } from "../../shared/room-mentions.ts";
 import { pinnedClientThreadGuard } from "./pinned-client-thread.ts";
-import { missingInstanceRefusal, refusalBody, refusalText, userError, userErrorFields } from "../user-errors.ts";
+import { missingInstanceRefusal, refusalBody, refusalText, userError, userErrorFields, userErrorThrown } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import type { ReviewReport } from "../skill-review.ts";
 import { refineFocus } from "../review-signals.ts";
@@ -228,7 +228,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const typed = pressed || fromAnApp ? "" : String(body.text ?? "").trim();
       if (!pressed && !fromAnApp && !typed && !carriesFileComment(body.pointed)) return json(res, 400, { error: "text required" });
       const bot = store.bot(m[1]);
-      if (!bot) return json(res, 404, { error: "no such bot" });
+      if (!bot) return json(res, 404, userError("serverError.bot.missing"));
       if (body.threadId !== undefined && (typeof body.threadId !== "string" || !/^[\w-]+$/.test(body.threadId))) {
         return json(res, 400, { error: "threadId must be a task id" });
       }
@@ -245,7 +245,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         if (goalRefused) return json(res, goalRefused.status, goalRefused.body);
         const goalSendId = parseSendId(body.sendId);
         const accepted = goalSendId ? acceptedSendMatch(store.messagesFor(threadId), goalSendId, typed, undefined, "goal") : null;
-        if (accepted?.kind === "conflict") return json(res, 409, { error: "sendId already belongs to another message" });
+        if (accepted?.kind === "conflict") return json(res, 409, userError("serverError.send.idReused"));
         if (accepted?.kind === "match") return json(res, 202, { ok: true, threadId, message: accepted.message });
         if (answerNever && waitsOnCard(store.activePath(threadId))) return json(res, 409, CARD_WAITING_BODY);
         const message = goals.start(bot.id, threadId, typed, { sendId: goalSendId, sender: messageSender(auth) });
@@ -253,7 +253,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       }
       const trigger: UsageTrigger = usageTriggerFor(auth);
       // Security invariant: another bot's thread answers like a missing one, before anything reads a widget in it.
-      if (pressed && !store.taskByThread(bot.id, threadId)) return json(res, 409, { error: "the bot switched tasks before it could receive the message" });
+      if (pressed && !store.taskByThread(bot.id, threadId)) return json(res, 409, userError("serverError.send.threadChanged"));
       const sendId = parseSendId(body.sendId);
       const press = pressed ? prepareWidgetPress(store, threadId, body.widgetAction, sendId) : null;
       if (press && !press.ok) return json(res, press.status, { error: press.error });
@@ -294,7 +294,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const dataContext = press || appSent ? undefined : parseDataContext(body.dataContext);
       const retried = Boolean(sendId && (store.messagesFor(threadId).some((message) => message.sendId === sendId) || queuedSteeredMessage(bot.id, threadId, sendId)));
       const slot = appSent ? appMessageRate.reserve(`${threadId}:${appSent.messageId}`, sendId) : null;
-      if (appSent && !slot) return json(res, 429, { error: "This app has sent too many messages. Wait a while, or type your message." });
+      if (appSent && !slot) return json(res, 429, userError("serverError.send.appTooMany"));
       const appContext = retried ? null : appContextBlock(store, threadId);
       const context = `${appContext?.block ?? ""}${openPage ?? ""}${pointed?.block ?? ""}${browserPage?.block ?? ""}`;
       const app = context || appSent || pointed
@@ -329,7 +329,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (!press && !appSent && !pointed && !pageAttached && deps.skipBotForPersonMention?.(bot, threadId, text, mentions)) {
         if (sendId) {
           const accepted = acceptedSendMatch(store.messagesFor(threadId), sendId, text, replyTo?.id);
-          if (accepted.kind === "conflict") return json(res, 409, { error: "sendId already belongs to another message" });
+          if (accepted.kind === "conflict") return json(res, 409, userError("serverError.send.idReused"));
           if (accepted.kind === "match") return json(res, 202, { ok: true, threadId, message: accepted.message });
         }
         const message = store.appendMessage(threadId, {
@@ -377,7 +377,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const notYours = waiting && owners.removeRefusal(auth, bot.threadId, waiting.sender);
       if (notYours) return json(res, 403, { error: notYours, code: "queued_not_yours" });
       if (!cancelSteeredMessage(bot.id, queueId, bot.threadId)) {
-        return json(res, 404, { error: "no such queued message" });
+        return json(res, 404, userError("serverError.queue.missing"));
       }
       reopenCancelledPress(store, bot.threadId, queueId);
       return json(res, 200, { ok: true });
@@ -391,7 +391,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const bot = requestedTaskBot(m[1], body?.threadId);
       // Hold the whole queue atomically: a racing settle drains it or this request steers it, never both.
       const held = holdSteeredQueue(bot.id, bot.threadId, m[2]);
-      if (!held) return json(res, 404, { error: "no such queued message" });
+      if (!held) return json(res, 404, userError("serverError.queue.missing"));
       const waitsItsTurn = owners.joinRefusal(auth, bot.threadId, held.items.map((item) => item.sender));
       if (waitsItsTurn) {
         restoreHeldSteeredQueue(held);
@@ -455,9 +455,9 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         // No destination left: settle, so a restart cannot replay words a dead turn may have run.
         settleHeldSteeredQueue(held);
         if (!store.taskByThread(bot.id, bot.threadId)) {
-          throw Object.assign(new Error("the target task no longer exists"), { status: 409 });
+          throw Object.assign(userErrorThrown("serverError.send.threadGone"), { status: 409 });
         }
-        throw Object.assign(new Error("no such bot"), { status: 404 });
+        throw Object.assign(userErrorThrown("serverError.bot.missing"), { status: 404 });
       }
       restoreHeldSteeredQueue(held);
       if (current && !current.busy) drainQueuedSends();
@@ -551,7 +551,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (sendId) {
         const accepted = acceptedSendMatch(threadMessages, sendId, text, source.replyToId);
         if (accepted.kind === "conflict" || (accepted.kind === "match" && (accepted.message.parentId ?? null) !== (source.parentId ?? null))) {
-          return json(res, 409, { error: "sendId already belongs to another message" });
+          return json(res, 409, userError("serverError.send.idReused"));
         }
         if (accepted.kind === "match") return json(res, 202, { ok: true, message: accepted.message });
       }

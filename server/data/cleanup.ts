@@ -1,4 +1,4 @@
-// Deleting a bot, a room or a channel subject's conversation removes the tables and Data sheet of the layers only it
+// Deleting a bot, a room or the last conversation of a channel's subject removes the tables and Data sheet of the layers only it
 // could reach: the whole bots/<layer> folder, with no copy kept (2026-12-22-08). A layer is noted on disk before
 // anything goes, so one that could not go (its database did not close) is taken at the next start.
 //
@@ -28,14 +28,14 @@ export interface DataCleanupDeps {
   engine: Pick<DataEngine, "withClosed">;
   /** Drops a layer's Data sheet from memory, so nothing writes its folder again. */
   sheets: { forget(layer: string): void };
-  owners: { bot(botId: string): boolean; room(groupId: string): boolean; thread(threadId: string): boolean };
+  owners: { bot(botId: string): boolean; room(groupId: string): boolean; subject(line: string): boolean };
   warn?(line: string): void;
 }
 
 export interface DataCleanup {
   botGone(botId: string): Promise<void>;
   roomGone(groupId: string): Promise<void>;
-  subjectGone(threadId: string): Promise<void>;
+  subjectGone(line: string): Promise<void>;
   /** At start: the layers noted and not yet removed. Never looks for others. */
   resume(): Promise<void>;
 }
@@ -82,7 +82,7 @@ export function createDataCleanup(deps: DataCleanupDeps): DataCleanup {
     if (!deps.owners.bot(baseBotId(layer))) return true;
     if (!isLayerId(layer)) return false;
     const audience = layerAudience(layer), room = audienceRoom(audience), subject = audienceSubject(audience);
-    return room !== null ? !deps.owners.room(room) : subject !== null ? !deps.owners.thread(subject) : false;
+    return room !== null ? !deps.owners.room(room) : subject !== null ? !deps.owners.subject(subject) : false;
   }
 
   async function remove(layer: string): Promise<void> {
@@ -120,7 +120,7 @@ export function createDataCleanup(deps: DataCleanupDeps): DataCleanup {
   return {
     botGone: (botId) => removeAll((layer) => baseBotId(layer) === botId),
     roomGone: (groupId) => removeAll((layer) => isLayerId(layer) && layerAudience(layer) === roomAudience(groupId)),
-    subjectGone: (threadId) => removeAll((layer) => isLayerId(layer) && layerAudience(layer) === subjectAudience(threadId)),
+    subjectGone: (line) => removeAll((layer) => isLayerId(layer) && layerAudience(layer) === subjectAudience(line)),
     async resume() {
       if (!on) return;
       await Promise.all([...noted() ?? []].map(remove));

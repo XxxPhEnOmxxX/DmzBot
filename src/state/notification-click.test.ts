@@ -7,6 +7,7 @@ describe("namesNoConversation", () => {
     expect(namesNoConversation({ kind: "spend", threadId: "" })).toBe(true);
     expect(namesNoConversation({ kind: "spend", threadId: "t-1" })).toBe(false);
     expect(namesNoConversation({ kind: "disk", threadId: "" })).toBe(true);
+    expect(namesNoConversation({ kind: "backup", threadId: "" })).toBe(true);
     expect(namesNoConversation({ kind: "done", threadId: "" })).toBe(false);
   });
 });

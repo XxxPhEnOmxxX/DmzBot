@@ -41,11 +41,15 @@ the `code`, `state` and `ticket` of the query
 its message: the web application firewall writes the address and the matched
 text of a request that matches one of its rules into the message.
 
-**An unhealthy server is not restarted.** Compose checks the server's health and
-shows it in `docker compose ps`, and `restart: unless-stopped` starts a container
-again only when its process ends. A server that is running and no longer answers
-stays up, as `unhealthy`: run `docker compose restart dmz` in the install's
-folder.
+**An unhealthy server.** Compose checks the server's health and shows it in
+`docker compose ps`, and `restart: unless-stopped` starts a container again only
+when its process ends. On a server installed with the
+[installer](deploy-vps.md), the host restarts a server that is running and
+`unhealthy`: `dmzbot-health.timer` runs `health.sh` every minute, which leaves
+alone a server that started less than 5 minutes ago, one that is stopped, and
+one an update is working on; no container is given Docker's socket. An install
+from before this needs the installer run again. With a Compose file of your own,
+run `docker compose restart dmz` in its folder.
 
 ## What works headless (and what doesn't)
 
@@ -578,8 +582,15 @@ things:
    `Host: localhost`, gains nothing. The proxy's scheme decides whether the
    session cookie is `Secure` and is part of the same-origin check.
 2. **Set `X-Forwarded-For` yourself** (Caddy and nginx do by default) and
-   drop any the client sent: failed sign-ins are counted per first forwarded
-   address.
+   **reach the server through its proxy socket**: set `DMZ_TUNNEL_SOCKET` to a
+   Unix socket's path and point the proxy at it, as the installer does. The
+   socket is open to every user of the machine, so keep it in a folder only the
+   server and the proxy can reach. Failed sign-ins are counted per source
+   address, and only on that socket is the header believed: the **last** address
+   in it, the one your proxy added. A proxy that connects over TCP on loopback
+   is not believed, so everyone behind it counts as one address: 30 failed
+   sign-ins in 15 minutes, from anyone, block sign-in for all of them for 15
+   minutes.
 3. **Do not buffer** the event stream (`flush_interval -1` in Caddy,
    `proxy_buffering off` in nginx); the UI streams events over SSE.
 
@@ -822,11 +833,13 @@ shutdown): settings
 sessions, webhooks, MCP servers, engines and keys, bots created, deleted or
 given different permissions, spend limits and prices, who can see a bot,
 secrets and saved logins added, changed or deleted and password managers
-connected or disconnected, and changes to a bot's memory, instructions and
-skills. A person's own secret or login is theirs and leaves no row, and neither
-does anything done to their own DmzBot. A Vault row names the item and the
-fields that changed, and a setup row the bot and the file or skill: never a
-value or a file's text.
+connected or disconnected (also when saved or lent from a card in a shared
+conversation), changes to a bot's memory, instructions and skills and to a
+room's memory, the server's skill library and the team's memory. A person's
+own secret or login is theirs and leaves no row, and neither does anything done
+to their own DmzBot. What a bot changes with its own tools is not recorded
+here. A row names the item and the fields that changed, and a setup row the bot
+and the file or skill: never a value or a file's text.
 Each row names who acted — the session's email, or `Command line` for a
 `dmzbot` command run in the container — and the values before and after. Values are
 redacted: anything under a key that names a credential, every value in a
