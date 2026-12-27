@@ -29,6 +29,12 @@ export function createLineWrites({ subjectOf, lines }: LineWritesDeps) {
     bot,
     /** For the memory everyone in the group reads: closed to every line. */
     common: (threadId: string): UserError | null => (subjectOf(threadId) !== null ? userError("serverError.line.commonMemory") : null),
+    /** For a room's bulletin, which every bot there is told as an instruction: closed to every line, as the room opens too. */
+    bulletin(threadId: string, asked: unknown): UserError | null {
+      const { action, bulletin } = Object(asked) as { action?: unknown; bulletin?: unknown };
+      const writes = action === "set_bulletin" || (action === undefined && typeof bulletin === "string" && bulletin.trim() !== "");
+      return writes && subjectOf(threadId) !== null ? userError("serverError.line.bulletin") : null;
+    },
     /** For a bot's profile. */
     profile: (threadId: string, changes: unknown): UserError | null => instructions(threadId, names(changes, "soul")),
     /** For a team plan, which changes many profiles at once. A bot it creates has no instructions yet. */

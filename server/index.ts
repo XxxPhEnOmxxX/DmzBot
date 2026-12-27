@@ -11865,6 +11865,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (!body || typeof body !== "object" || Array.isArray(body)) {
           return json(res, 400, { error: "room request must be a JSON object" });
         }
+        const closed = lineWrites.bulletin(internalCapability.threadId, body); if (closed) return json(res, 403, closed);
         // A lead gathers only bots it can reach.
         const allowedIds = new Set([lead.id, ...reachablePeers(store.bots, lead).filter((bot) => teamPowers(lead) || coordinates(lead, bot)).map((bot) => bot.id)]);
         const allowedRoster = (ids: string[]) => ids.includes(lead.id) && ids.every((id) => allowedIds.has(id));
