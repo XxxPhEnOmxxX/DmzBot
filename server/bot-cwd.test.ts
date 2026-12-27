@@ -26,11 +26,11 @@ describe("validateBotCwd", () => {
   });
 
   it("rejects relative paths, files, and missing folders with a reason", () => {
-    expect(validateBotCwd("relative/path")).toEqual({ ok: false, error: expect.stringMatching(/absolute/) });
+    expect(validateBotCwd("relative/path")).toEqual({ ok: false, error: expect.stringMatching(/absolute/), errorKey: "serverError.cwd.notAbsolute" });
     const file = join(dir, "a-file.txt");
     writeFileSync(file, "x");
-    expect(validateBotCwd(file)).toEqual({ ok: false, error: expect.stringMatching(/not a folder/) });
-    expect(validateBotCwd(join(dir, "nope"))).toEqual({ ok: false, error: expect.stringMatching(/doesn't exist/) });
+    expect(validateBotCwd(file)).toEqual({ ok: false, error: expect.stringMatching(/not a folder/), errorKey: "serverError.cwd.notFolder", errorParams: { path: file } });
+    expect(validateBotCwd(join(dir, "nope"))).toEqual({ ok: false, error: expect.stringMatching(/doesn't exist/), errorKey: "serverError.cwd.missing", errorParams: { path: join(dir, "nope") } });
     expect(validateBotCwd(42)).toEqual({ ok: false, error: expect.stringMatching(/path/) });
   });
 });

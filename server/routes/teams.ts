@@ -35,6 +35,7 @@ import { mayRunCommands, permissionRefusal } from "../identity/trust-fields.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { checkConfirmed, confirmedOf, intoGroup, type ShareRouteDeps } from "./share.ts";
 import { ShareError } from "../share.ts";
+import { refusalBody } from "../user-errors.ts";
 
 export interface TeamRouteDeps {
   /** A request's person, and the group a team they add from the shelf lands in (ADR 0033). */
@@ -218,7 +219,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
         if (requested !== null && !mayRunCommands(auth)) return json(res, 403, permissionRefusal("bots.trust"));
         if (requested !== null) {
           const validated = validateBotCwd(requested);
-          if (!validated.ok) return json(res, 400, { error: validated.error });
+          if (!validated.ok) return json(res, 400, refusalBody(validated));
           projectCwd = validated.cwd;
         }
       }
