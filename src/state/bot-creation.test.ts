@@ -2,6 +2,8 @@ import { createElement, type Dispatch } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { initialState, reducer, StoreProvider, useStore, type Action, type Bot } from "./store";
+// The store loads it on its first use, which on a busy machine takes longer than waitFor waits.
+import "@/lib/new-bot";
 
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const deferred = () => {
