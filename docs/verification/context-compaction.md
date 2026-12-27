@@ -450,16 +450,20 @@ Native `auto`/`off` settings supply no known numeric bound; other engines keep
 their own model-window threshold. The native CLI setting itself is unchanged.
 
 The selected account's tool-free helper can produce a historical summary, with
-a 20-second timeout and source-labelled fallback when unavailable. Summaries
-are capped at 6,000 bytes and retain recent source corrections. The helper may
-incur provider usage; its one-shot cost is not separately reported by the current
-provider interface. Summaries are not verified facts and can omit details.
+a 45-second timeout and source-labelled fallback when unavailable. It is asked
+for four fixed sections (facts and decisions, unverified hypotheses and claims,
+the user's message timeline, what is left to do) from at most 200,000 bytes of
+history, sent as data. The written part is capped at 5,000 bytes, followed by up
+to 2,800 bytes of recent source excerpts, 8,000 bytes in all. Its cost is one
+usage row (`compaction-<uuid>`) when the engine reports usage; it is booked and
+never refused by the spend limit, since the turn already passed it. Summaries are
+not verified facts and can omit details.
 
 An engine with no tool-free helper for the summary (Pi and Muse Code, which have
 none at all, and Codex and the ACP engines, whose one-shot starts a whole agent
 process and is kept for background work) keeps the source-labelled fallback
 unless a helper model is set ([the memory guide](../memory.md), "The helper
-model"). That instance then writes the summary under the same 20-second timeout
+model"). That instance then writes the summary under the same 45-second timeout
 and fallback, and its call is one usage row with the trigger `helper`. A bot
 switched to never use the helper (`helperModel: false`) keeps the fallback.
 `server/helper-model.e2e.test.ts` boots its own server in a throwaway home with

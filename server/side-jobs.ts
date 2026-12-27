@@ -169,12 +169,12 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
       }
     };
 
-  /** Every call checks the spend limit: one upkeep pass makes several in a row. */
-  const booked = (job: SideJob, bot: SideJobBot, instance: SideJobInstance, call: TextCall, trigger: UsageTrigger, fixed: () => TextGenerationOptions): SideJobText["generateText"] =>
+  /** Every call checks the spend limit, one upkeep pass making several in a row, unless `paidFor`. */
+  const booked = (job: SideJob, bot: SideJobBot, instance: SideJobInstance, call: TextCall, trigger: UsageTrigger, fixed: () => TextGenerationOptions, paidFor = false): SideJobText["generateText"] =>
     async (prompt, options) => {
       const { checkModel, ...generation } = fixed();
       const budgetBot = job === "thread-title" ? bot.id : undefined;
-      if (!checkModel) deps.assertWithinBudget(budgetBot);
+      if (!checkModel && !paidFor) deps.assertWithinBudget(budgetBot);
       const threadId = job === "thread-title" ? bot.threadId : `${job}-${randomUUID()}`;
       return call(prompt, {
         ...options,
@@ -320,8 +320,8 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
     if (job === "skill-review" && own.adapter.capabilities.agentsMcp !== true) return null;
     const call = ownCall(job, own);
     if (call) {
-      // The summary belongs to a turn that already passed the spend limit and is not booked on its own.
-      if (job === "compaction") return { via: "engine", generateText: call };
+      // The summary belongs to a turn that already passed the spend limit: booked, never refused.
+      if (job === "compaction") return { via: "engine", generateText: booked(job, bot, own, call, { kind: "bot", botId: bot.id }, () => ({}), true) };
       if (job === "setup-suggestions") {
         const quick = quickModel(bot, own);
         const write = booked(job, bot, own, call, { kind: "bot", botId: bot.id }, () => ({ fallback: ownFallback(bot, own), ...quick }));
