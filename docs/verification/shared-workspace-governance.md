@@ -36,8 +36,9 @@ prompt or dialog: visibility is access control and the log is a record.
   fields, the bot and webhook lists, sessions, pairing codes, engine actions)
   and written to `<data>/admin-activity/YYYY-MM.ndjson` (0600) with the
   actor and redacted before/after values; `dmzbot access` writes the
-  same row as the command line. The Vault and a bot's memory, instructions and
-  skills are recorded by name only (`server/admin-audit-items.ts`). Months are pruned by the decision log's
+  same row as the command line. The Vault, a bot's memory, instructions and
+  skills, a room's memory, the skill library and the team's memory are recorded
+  by name only (`server/admin-audit-items.ts`). Months are pruned by the decision log's
   retention window.
 - **Activity view.** `GET /api/admin-activity?from=&to=&who=&what=&limit=`
   and `GET /api/admin-activity.csv` (admin only) merge the admin rows with the

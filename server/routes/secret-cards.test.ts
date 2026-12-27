@@ -75,6 +75,16 @@ describe("POST /api/bots/<bot>/secret-cards/<card>/save", () => {
     expect(ctx.json).toHaveBeenCalledExactlyOnceWith(ctx.res, 200, { provided: true, resumed: true });
   });
 
+  it("records what was kept even when the card then fails, and leaves it out of the answer", async () => {
+    const item = { kind: "secret" as const, verb: "create" as const, id: "s1", name: "Stripe" };
+    const record = vi.fn();
+    const cards = { secretMessage: () => ({ id: "card-1" }), saveCustomSecret: () => ({ status: 500, body: { error: "x" }, saved: item }) } as unknown as SecretCards;
+    const ctx = context({ threadId: "thread-1", value: "sk_live_canary" });
+    await createSecretCardRoutes({ cards, record, threadVisible: () => true, answerContext: () => team("p:ada", "p:ada") })(ctx);
+    expect(record).toHaveBeenCalledExactlyOnceWith(MEMBER, item);
+    expect(ctx.json).toHaveBeenCalledExactlyOnceWith(ctx.res, 500, { error: "x" });
+  });
+
   it("keeps the unowned conversation refusal as uncoded English", async () => {
     const { handler, saveCustomSecret } = route({ context: team(null, "p:bob") });
     const ctx = context({ threadId: "thread-1", value: "sk_live_canary" });
