@@ -30,6 +30,9 @@ export type NotifyKind =
   /** The server's data disk rose past its warning (80 %) or to where uploads are refused (95 %). Server mode, sent to
    * who holds server.manage only, once each time the level rises; it names no bot and no conversation. */
   | "disk"
+  /** The host's last backup failed. Server mode, one for each person who manages bots (`forPerson`); it names no bot and
+   * no conversation. */
+  | "backup"
   /** The main agent's brief has something new that needs the person, or a
    * meeting prep or reminder it posted with no AI turn. Personal installs only. */
   | "brief"

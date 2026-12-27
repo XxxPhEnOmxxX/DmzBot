@@ -1865,6 +1865,7 @@
   "notifications.status.deferred": "Adiado",
   "notifications.status.spend": "Gastos",
   "notifications.status.disk": "Disco",
+  "notifications.status.backup": "Backup",
   "notifications.status.brief": "Resumo",
   "notifications.status.notice": "Aviso",
   "settings.roomTurns.title": "Sessões em grupos",
