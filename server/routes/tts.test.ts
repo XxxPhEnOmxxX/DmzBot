@@ -7,7 +7,8 @@ import type { AppConfig } from "../config.ts";
 import { addHeldSecretScrubber } from "../redact.ts";
 import { VOICE_FIRST_BLOCK_MAX_CHARS } from "../tts/speech-text.ts";
 import { PASS } from "./table.ts";
-import { createTtsRoutes, TRANSCRIBE_MAX_BYTES } from "./tts.ts";
+import { HEARING_MAX_BYTES } from "../tts/hearing.ts";
+import { createTtsRoutes } from "./tts.ts";
 
 async function call(method: string, path: string, body: unknown = {}, cfg = {} as AppConfig, req = {} as never) {
   const answers: Array<[number, unknown]> = [];
@@ -188,7 +189,7 @@ describe("transcribe route", () => {
   });
 
   it("refuses audio over the cap", async () => {
-    const { answers } = await call("POST", "/api/tts/transcribe", {}, withKey, upload(Buffer.alloc(TRANSCRIBE_MAX_BYTES + 1)));
+    const { answers } = await call("POST", "/api/tts/transcribe", {}, withKey, upload(Buffer.alloc(HEARING_MAX_BYTES + 1)));
     expect(answers[0]![0]).toBe(413);
   });
 
