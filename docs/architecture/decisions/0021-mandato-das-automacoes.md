@@ -2,6 +2,8 @@
 
 > **Emendada pela [ADR 0036](0036-demanda-retomada-pelo-servidor.md)** (2026-12-27, mudança 2026-12-27-81), item 7.2: a espera e o retorno marcados por uma pessoa levam a autoridade dela, conferida na hora, e nunca abrem cartão; o que pediria aprovação deixa a demanda aguardando autorização. Os marcados por um turno de automação continuam com o mandato dela. Vale a partir da entrega que a implementa. O texto original não muda.
 
+> **Emendada em 2026-12-27** (mudança 2026-12-27-84): o mandato vale para o texto que o autor viu na web. Ver [a emenda](#emenda-de-2026-12-27-texto-que-o-autor-ainda-não-confirmou).
+
 | Campo | Valor |
 | --- | --- |
 | Estado | accepted |
@@ -208,6 +210,19 @@ record(event: WorkEvent): void;
 ```
 
 Nenhum campo leva conteúdo de conversa, chave ou endereço completo. Quem grava chama `record` a cada ocorrência; o registro junta as iguais da mesma execução numa linha com contagem. `type` novo é uma entrada a mais na lista, com a frase dele.
+
+## Emenda de 2026-12-27: texto que o autor ainda não confirmou
+
+**Problema.** O mandato fica preso à automação e ao autor, não ao texto. Pelo mensageiro, a pessoa age sem as permissões administrativas (spec 2026-12-27-84, D4), mas podia trocar por lá as instruções de uma automação com mandato e executá-la: a automação rodava com a autoridade inteira. Uma linha de trabalho aberta por um evento de fora também podia escrever automação em nome do autor do canal.
+
+**Decisão do usuário.** Pergunta apresentada pelo Chefe: “A. A automação alterada pelo mensageiro roda com o corte de permissões até a pessoa confirmar na web (recomendo). B. Recusar essa mudança pelo mensageiro. C. Deixar como está.” Resposta em 2026-12-27, a esta e a outras duas perguntas apresentadas juntas: “Prossiga com as recomendações.” Vale a opção A.
+
+1. **Marca.** A automação guarda `unconfirmed` quando o texto, ou a criação, veio de um turno com palavras de um mensageiro, de um evento de fora ou de uma linha de trabalho aberta de fora, inclusive no trabalho que ela repassa. Linha cujo tipo não se sabe conta como de fora. Vale para rotina, webhook, evento de app e canal de entrada. O canal de entrada já recusa qualquer mudança em turno de evento de fora, e isso não muda.
+2. **Efeito.** Enquanto a marca existe, todo turno da automação perde as permissões administrativas do autor, menos `bots.trust`: no horário marcado, em `run_now`, por evento, no trabalho que ela repassa e quando outro motor assume a execução. As leituras administrativas também ficam fora. O mandato não muda: as classes liberadas continuam valendo para o que não é administrativo.
+3. **Execução na fila.** A execução copia a marca junto com o texto. Confirmar depois não libera uma execução que já levava o texto antigo.
+4. **Quem tira.** Só o autor, na web: confirmando a versão que leu, salvando uma mudança no que ela faz, ou aprovando o cartão que liga o canal de entrada, que mostra tudo. Se a automação mudou depois de lida, a confirmação é recusada.
+5. **O que não tira.** Ligar e desligar, mudança feita por um bot (mesmo pedida na web), desfazer, assumir a automação e restaurar um backup.
+6. **Continuação.** A continuação que o servidor marca para depois do limite de uso leva a marca quando o turno que parou tinha palavras de um mensageiro.
 
 ## Decisões do usuário
 

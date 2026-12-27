@@ -895,7 +895,7 @@ function routineSnapshot(routine: Routine, enabledOnly = false): RoutineRequestS
     ...(!enabledOnly && routine.continuity ? { continuity: true } : {}), ...(!enabledOnly && routine.sameConversation ? { sameConversation: true } : {}),
     ...(!enabledOnly && routine.overlap === "queue" ? { overlap: "queue" as const } : {}),
     ...(!enabledOnly && routine.runOnStartup ? { runOnStartup: true } : {}),
-    enabled: routine.enabled,
+    enabled: routine.enabled, ...(routine.unconfirmed ? { unconfirmed: true as const } : {}),
     ...(!enabledOnly && routine.target === "room-goal" ? { target: "room-goal" as const } : {}),
     ...(!enabledOnly && routine.groupId ? { groupId: routine.groupId } : {}),
     ...(!enabledOnly && routine.resultsThreadId ? { resultsThreadId: routine.resultsThreadId } : {}),
@@ -967,7 +967,7 @@ export class RoutineRequestService {
       threadId,
       createdAt: cardAt,
       operation,
-      ...(args.by?.person ? { askedBy: args.by.person } : {}), ...(args.by?.continuation ? { continuation: true as const } : {}),
+      ...(args.by?.person ? { askedBy: args.by.person } : {}), ...(args.by?.continuation ? { continuation: true as const } : {}), ...(args.by?.unconfirmed ? { unconfirmed: true as const } : {}),
       ...(submitted && this.holds?.(botId, threadId) ? { heldOutside: true as const } : {}),
     };
     const definition = effectiveDefinition(operation, this.routines);
@@ -1147,7 +1147,7 @@ export class RoutineRequestService {
             ...(before.overlap === "queue" ? { overlap: "queue" as const } : {}),
             ...(before.runOnStartup ? { runOnStartup: true } : {}),
             ...(before.resultsThreadId ? { resultsThreadId: before.resultsThreadId } : {}),
-          }, undefined, back).id;
+          }, undefined, before.unconfirmed && back ? { ...back, unconfirmed: true } : back).id;
           break;
         }
         default:
@@ -1389,7 +1389,7 @@ export class RoutineRequestService {
           action: "create",
           fingerprintVersion: ROUTINE_REQUEST_FINGERPRINT_VERSION,
           fingerprint,
-        }, payload.continuation ? continuationEditor(payload.askedBy) : botEditor(payload.askedBy)).id;
+        }, payload.continuation ? continuationEditor(payload.askedBy, payload.unconfirmed) : botEditor(payload.askedBy, payload.unconfirmed)).id;
       }
       case "update": {
         const current = verifyManageSnapshot(operation, this.routines, operation.forBot?.botId ?? payload.botId);
@@ -1404,7 +1404,7 @@ export class RoutineRequestService {
             action: "update",
             fingerprintVersion: ROUTINE_REQUEST_FINGERPRINT_VERSION,
             fingerprint,
-          }, botEditor(payload.askedBy),
+          }, botEditor(payload.askedBy, payload.unconfirmed),
         );
         if (!updated) throw new RoutineRequestError("That routine no longer exists", 404);
         return updated.id;
@@ -1420,7 +1420,7 @@ export class RoutineRequestService {
           action: operation.action,
           fingerprintVersion: ROUTINE_REQUEST_FINGERPRINT_VERSION,
           fingerprint,
-        }, botEditor(payload.askedBy));
+        }, botEditor(payload.askedBy, payload.unconfirmed));
         if (!updated) throw new RoutineRequestError("That routine no longer exists", 404);
         return updated.id;
       }
@@ -1434,7 +1434,7 @@ export class RoutineRequestService {
           action: "run_now",
           fingerprintVersion: ROUTINE_REQUEST_FINGERPRINT_VERSION,
           fingerprint,
-        }, botEditor(payload.askedBy));
+        }, botEditor(payload.askedBy, payload.unconfirmed));
         if (!run) throw new RoutineRequestError("That routine no longer exists", 404);
         return run.id;
       }

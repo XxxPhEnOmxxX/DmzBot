@@ -30,7 +30,7 @@ export interface DemandWakesDeps {
   reaches(person: string, bot: string): boolean;
   /** The person has an account and reads that room now. */
   readsRoom(person: string, thread: string): boolean;
-  /** Words that came through a messenger are in this conversation. */
+  /** Words that came through a messenger are in this conversation, or of an automation that nobody had confirmed. */
   fromMessenger(thread: string): boolean;
   handedByMessenger(demand: Demand): boolean;
   automationOf(demand: Demand): string | undefined;
@@ -78,12 +78,12 @@ export function createDemandWakes(deps: DemandWakesDeps) {
   /** Security invariant: a room's turn acts for nobody, since others write there too; an event's stays marked as outside. */
   function originOf(demand: Demand, room: boolean): WorkOrigin {
     const { origin, person } = demand;
-    if (origin.kind === "routine") return origin.ref ? { kind: "outside", routine: origin.ref } : OUTSIDE;
-    if (origin.kind === "outside") return origin.source === "webhook" ? OUTSIDE_EVENT : OUTSIDE;
+    const far = threadsOf(demand).some((thread) => deps.fromMessenger(thread)) || deps.handedByMessenger(demand), marked = far ? { messenger: true as const } : {};
+    if (origin.kind === "routine") return { ...(origin.ref ? { kind: "outside" as const, routine: origin.ref } : OUTSIDE), ...marked };
+    if (origin.kind === "outside") return { ...(origin.source === "webhook" ? OUTSIDE_EVENT : OUTSIDE), ...marked };
     const request = quoteInNote(origin.quote || demand.title, 400);
     if (request === "") return OUTSIDE;
-    const far = threadsOf(demand).some((thread) => deps.fromMessenger(thread)) || deps.handedByMessenger(demand);
-    return { kind: "user", request, ...(person !== null && !room ? { person } : {}), ...(far ? { messenger: true as const } : {}) };
+    return { kind: "user", request, ...(person !== null && !room ? { person } : {}), ...marked };
   }
 
   return {

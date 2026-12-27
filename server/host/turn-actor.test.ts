@@ -10,7 +10,7 @@ type Line = ReturnType<TurnRecords["lines"]>[number];
 const said = (id: string, person?: string, more: Partial<Line> = {}): Line => ({ id, role: "user", ...(person ? { sender: { id: person } } : {}), ...more });
 const handedFor = (person?: string): WorkOrigin => ({ kind: "user", request: "File the notes", ...(person ? { person } : {}) });
 
-function world(records: { threads?: Record<string, Line[]>; nodes?: Record<string, { id: string; rootId: string; root: string }>; handed?: Record<string, string>; routines?: Record<string, string>; far?: readonly string[]; authors?: Record<string, string>; runs?: Record<string, string>; items?: Record<string, string>; external?: Record<string, { id: string; person: string; beyond: string[] }>; reach?: Record<string, string> } = {}) {
+function world(records: { unconfirmed?: string[]; threads?: Record<string, Line[]>; nodes?: Record<string, { id: string; rootId: string; root: string }>; handed?: Record<string, string>; routines?: Record<string, string>; far?: readonly string[]; authors?: Record<string, string>; runs?: Record<string, string>; items?: Record<string, string>; external?: Record<string, { id: string; person: string; beyond: string[] }>; reach?: Record<string, string> } = {}) {
   return createTurnActors({
     lines: (threadId) => records.threads?.[threadId] ?? [],
     root: (workId) => { const node = records.nodes?.[workId]; return node && { id: node.rootId, threadId: node.root }; },
@@ -20,12 +20,28 @@ function world(records: { threads?: Record<string, Line[]>; nodes?: Record<strin
     routineAuthor: (routineId) => records.authors?.[routineId],
     runAuthor: (runId) => records.runs?.[runId],
     runItem: (runId) => records.items?.[runId],
+    unconfirmed: (id) => records.unconfirmed?.includes(id) === true,
+    unconfirmedRun: (runId) => records.unconfirmed?.includes(runId) === true,
     externalOfWork: (workId) => records.external?.[workId],
     externalPerson: (id) => records.reach?.[id],
   });
 }
 const request = (generation: string, more: { messageId?: string; generations?: string[]; automation?: string; automationRunId?: string; origin?: WorkOrigin } = {}) =>
   ({ ...more, generations: new Set([...(more.generations ?? []), generation]) });
+
+it("holds nothing administrative in an automation's turn while its words wait for its author, nor in what it hands on", () => {
+  const turns = world({ unconfirmed: ["run-1", "r2"], runs: { "run-1": ANA, "run-3": ANA }, items: { "run-1": "r1", "run-3": "r3" }, authors: { r2: ANA, r3: ANA },
+    routines: { lost: "r2", kept: "r3" }, nodes: { job: { id: "job", rootId: "g1", root: "t" } } });
+  turns.directTurn("t", "g1", request("g1", { automationRunId: "run-1" }), {});
+  turns.directTurn("t", "g3", request("g3", { automationRunId: "run-3" }), {});
+  turns.directTurn("u", "job", undefined, { workId: "job" });
+  turns.directTurn("u", "lost", undefined, { workId: "lost" });
+  turns.directTurn("u", "kept", undefined, { workId: "kept" });
+  turns.roomTurn("room", "g", { goalRun: { runId: "run-1" } });
+  expect([["t", "g1"], ["t", "g3"], ["u", "job"], ["u", "lost"], ["u", "kept"], ["room", "g"]].map(([thread, turn]) => turns.throughMessenger(thread!, turn!)))
+    .toEqual([true, false, true, true, false, true]);
+  expect(turns.turnActorOf("t", "g1"), "still its author's").toBe(ANA);
+});
 
 describe("who asked for a turn", () => {
   it("is the person, an author, whoever the chain began with, or nobody", () => {
@@ -367,6 +383,19 @@ describe("a turn asked for through a messenger", () => {
 describe("a turn the server woke a bot for", () => {
   const nodes = { child: { id: "child", rootId: "g1", root: "t" } };
 
+  it("holds nothing administrative while its automation waits for its author, nor for what came of words that did", () => {
+    const outside = { kind: "outside", event: true } as const, far = { ...outside, messenger: true } as const;
+    const turns = world({ unconfirmed: ["waits"], authors: { waits: DIEGO, fine: DIEGO } });
+    turns.directTurn("t", "g1", request("g1", { origin: outside }), { wake: { automation: "waits", origin: outside } });
+    turns.directTurn("t", "g2", request("g2", { origin: outside }), { wake: { automation: "fine", origin: outside } });
+    turns.directTurn("t", "g3", request("g3", { origin: far }), { wake: { automation: "fine", origin: far } });
+    turns.roomTurn("t", "g4", { wake: { automation: "waits", origin: outside } });
+    turns.roomTurn("t", "g5", { wake: { automation: "fine", origin: far } });
+    turns.roomTurn("t", "g6", { wake: { person: ANA, origin: { ...handedFor(), messenger: true } as WorkOrigin } });
+    expect(["g1", "g2", "g3", "g4", "g5", "g6"].map((id) => [turns.throughMessenger("t", id), turns.woken("t", id)]))
+      .toEqual([[true, true], [false, true], [true, true], [true, true], [true, true], [true, true]]);
+  });
+
   it("is told apart, with what it hands on, and still acts for the person or the automation it is for", () => {
     const turns = world({ nodes, authors: { c1: DIEGO } });
     turns.directTurn("t", "g1", request("g1", { origin: handedFor(ANA) }), { wake: {} });
@@ -386,10 +415,11 @@ describe("a turn the server woke a bot for", () => {
   });
 
   it("is known by what is saved with the work once the first turn is gone", () => {
-    const turns = createTurnActors({ lines: () => [], root: () => undefined, handedFor: () => ANA, routineAuthor: (id) => (id === "c1" ? DIEGO : undefined),
+    const turns = createTurnActors({ lines: () => [], root: () => undefined, handedFor: () => ANA, routineAuthor: (id) => (id === "c1" ? DIEGO : undefined), unconfirmed: (id) => id === "c1",
       wokenWork: (workId) => (workId === "a" ? {} : workId === "b" ? { automation: "c1" } : undefined) });
     for (const id of ["a", "b", "c"]) turns.directTurn("t", id, undefined, { workId: id });
     expect(["a", "b", "c"].map((id) => [turns.woken("t", id), turns.turnActorOf("t", id), turns.automationOf("t", id)])).toEqual([[true, ANA, undefined], [true, DIEGO, "c1"], [false, ANA, undefined]]);
+    expect(["a", "b", "c"].map((id) => turns.throughMessenger("t", id)), "its automation still waits for its author").toEqual([false, true, false]);
   });
 
   it("acts for nobody in a room, and is still held to what its person may let a bot do", () => {

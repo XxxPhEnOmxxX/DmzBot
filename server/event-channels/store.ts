@@ -39,6 +39,7 @@ import type { Emitted, Signal } from "./signal-contract.ts";
 import { takenType } from "./source-fields.ts";
 import { keeps, type SubjectOwner, type SubjectRules, subjectRows } from "./subjects.ts";
 import { type TrailLine, trailRows } from "./trail.ts";
+import { userErrorThrown } from "../user-errors.ts";
 
 export { CHANNELS_DB_FILE } from "./db.ts";
 export type { BatchEvent, Channel, ChannelGroups, Joined, ChannelState, NewRevision, ReadyBatch, TrailLine };
@@ -128,6 +129,8 @@ export interface EventChannels {
   /** A pause keeps nobody's data waiting: what had not started is dropped and counted as missed. `by`: who answers for
    * the channel from now on. */
   setState(id: string, state: "on" | "watching" | "paused", reason?: string, by?: string): { channel: Channel; cancelled: string[] };
+  /** Its author says yes, on the web, to its content at this revision. */
+  confirm(id: string, revision: number, by: string): void;
   /** A new secret in place of the old one. The first connects the channel. */
   newSecret(id: string, kind: SecretKind): string;
   secret(id: string, kind: SecretKind): string | null;
@@ -427,7 +430,9 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
       const before = channels.need(id), { flow, slots, log, unit, by } = revision;
       const takes = by !== SYSTEM && by !== before.author && !isDeepStrictEqual([before.flow, before.slots, before.log, before.unit], [flow, slots, log, unit]);
       const after = transaction(() => {
-        channels.revise(id, expectedRevision, revision, now());
+        // Security invariant: only who answers for it from here on clears the mark on its content.
+        const clears = revision.unconfirmed !== false || takes || by === before.author;
+        channels.revise(id, expectedRevision, clears ? revision : { ...revision, unconfirmed: undefined }, now());
         const { unpause = false } = (takes && authorship?.taking(before, revision, by)) || {};
         if (takes) channels.setAuthor(id, by);
         if (unpause && before.state === "paused") channels.setState(id, "paused", null);
@@ -484,6 +489,12 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
       const channel = channels.need(id);
       if (channel.author !== previous) authorship?.taken(channel, previous);
       return { channel, cancelled };
+    },
+    confirm(id, revision, by) {
+      const channel = channels.need(id);
+      if (channel.author !== by) throw Object.assign(userErrorThrown("serverError.automation.confirmAuthor"), { status: 403 });
+      if (channel.revision !== revision) throw Object.assign(userErrorThrown("serverError.automation.confirmChanged"), { status: 409 });
+      transaction(() => { channels.confirmed(id); });
     },
     newSecret(id, kind) {
       const secret = randomBytes(32).toString("base64url");

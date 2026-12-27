@@ -17,7 +17,8 @@ export type TurnOrigin = (
   | { kind: "handoff"; from: TurnOrigin }
   /** `among`: the people whose own lines opened a turn that is no single person's (askersOf). */
   | { kind: "none"; among?: readonly string[] }
-  /** `messenger`: a person's words that came through a messenger are in it, so it holds nothing administrative.
+  /** `messenger`: words that came through a messenger are in it, a person's or an automation's that nobody confirmed on
+   * the web, so it holds nothing administrative.
    * `woken`: the server began it for a demand (ADR 0036), so nobody is there, whoever it acts for. */
 ) & { messenger?: true; woken?: true };
 
@@ -70,6 +71,9 @@ export interface TurnRecords {
   runAuthor?(runId: string): string | undefined;
   /** The routine, webhook, app event or channel that run belongs to. */
   runItem?(runId: string): string | undefined;
+  /** Whether the words of that automation, or those that run was given, wait for its author's yes on the web. */
+  unconfirmed?(itemId: string): boolean;
+  unconfirmedRun?(runId: string): boolean;
   /** Whether the turn that handed this work on had words from a messenger in it, as saved with it (HandedPeople). */
   handedByMessenger?(workId: string): boolean;
   /** The routine whose run began this handed-on work, as the coordinator saved it with it. */
@@ -87,7 +91,7 @@ export interface TurnRecords {
 }
 
 /** What a woken turn is for: an automation's demand has that automation's authority. */
-export interface Wake { automation?: string }
+export interface Wake { automation?: string; /** Of the work it goes on with: words from a messenger stay marked, also once their automation was confirmed. */ origin?: WorkOrigin }
 
 /** A one-on-one conversation's latest request (index.ts directRequestOwners). */
 type DirectRequest = { generations: ReadonlySet<string>; messageId?: string; automation?: unknown; automationRunId?: string; origin?: WorkOrigin };
@@ -114,11 +118,11 @@ export function createTurnActors(records: TurnRecords) {
     person && PERSON.test(person) ? { kind: "handoff", from: { kind: "person", person } } : NOBODY;
 
   const ofRoutine = (routineId: string): TurnOrigin =>
-    ({ kind: "handoff", from: { kind: "author", person: actorOf(authorOrigin({ createdBy: records.routineAuthor?.(routineId) })), item: routineId } });
+    marked({ kind: "handoff", from: { kind: "author", person: actorOf(authorOrigin({ createdBy: records.routineAuthor?.(routineId) })), item: routineId } }, records.unconfirmed?.(routineId));
   /** The run's author, and which automation it is. */
   const ofRun = (runId: string): TurnOrigin => {
     const origin = authorOrigin({ createdBy: records.runAuthor?.(runId) }), item = records.runItem?.(runId);
-    return origin.kind === "author" && item !== undefined ? { ...origin, item } : origin;
+    return marked(origin.kind === "author" && item !== undefined ? { ...origin, item } : origin, records.unconfirmedRun?.(runId));
   };
   const itemOf = (origin: TurnOrigin | undefined): string | undefined =>
     origin?.kind === "handoff" ? itemOf(origin.from) : origin?.kind === "author" ? origin.item : undefined;
@@ -138,7 +142,7 @@ export function createTurnActors(records: TurnRecords) {
   }
 
   function directOrigin(threadId: string, request: DirectRequest, joined: readonly string[], wake?: Wake): TurnOrigin {
-    if (wake?.automation) return ofRoutine(wake.automation);
+    if (wake?.automation) return marked(ofRoutine(wake.automation), wake.origin?.messenger);
     // A routine's, webhook's or app event's turn is its author's; a run with none is nobody's.
     if (request.automationRunId) return ofRun(request.automationRunId);
     if (request.automation !== undefined) return NOBODY;
@@ -226,6 +230,11 @@ export function createTurnActors(records: TurnRecords) {
       const origin = inherited(keyOf(threadId, generation));
       return origin !== undefined && byMessenger(origin);
     },
+    /** The same of the turn a conversation had last, or of the chain `workId` belongs to: for what the server sets up after it. */
+    lastThroughMessenger(threadId: string, workId?: string): boolean {
+      const key = latestTurns.get(threadId), origin = workId ? chainOrigin(workId) : key === undefined ? undefined : inherited(key);
+      return origin !== undefined && byMessenger(origin);
+    },
     /** A messenger's line is about to go into this conversation, maybe into the turn that runs. Security invariant: called
      * before the line is handed over, so the turn never reads it with more than it may; what comes back undoes it, for a
      * line that did not join. */
@@ -266,7 +275,7 @@ export function createTurnActors(records: TurnRecords) {
     roomTurn(threadId: string, generation: string, run: { openingMessageId?: string; queuedQueueIds?: readonly string[]; goalRun?: { runId: string }; wake?: Wake & { person?: string } } | undefined, workId?: string): void {
       if (workId) return registerTurnActor(threadId, generation, chainOrigin(workId));
       // Security: others write in a room, so it acts for nobody; what the bot may do alone is still its person's to give.
-      if (run?.wake) return registerTurnActor(threadId, generation, { ...(run.wake.automation ? ofRoutine(run.wake.automation) : run.wake.person ? { kind: "none", among: [run.wake.person] } : NOBODY), woken: true });
+      if (run?.wake) return registerTurnActor(threadId, generation, { ...marked(run.wake.automation ? ofRoutine(run.wake.automation) : run.wake.person ? { kind: "none", among: [run.wake.person] } : NOBODY, run.wake.origin?.messenger), woken: true });
       const author = run?.goalRun ? ofRun(run.goalRun.runId) : NOBODY;
       if (author.kind === "author") return registerTurnActor(threadId, generation, author);
       if (!run?.openingMessageId) return registerTurnActor(threadId, generation, NOBODY);

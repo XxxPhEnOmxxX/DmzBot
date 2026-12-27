@@ -104,6 +104,14 @@ describe("whose turn it is", () => {
     expect(marked).toEqual(["t-1"]);
   });
 
+  it("keeps that words from a messenger are behind it, whoever or whatever asked", async () => {
+    for (const origin of [{ kind: "person", source: "chat", quote: "Order shirts" }, { kind: "routine", source: "routine", ref: "r-9" }, { kind: "outside", source: "webhook" }] as NewDemand["origin"][]) for (const far of [true, false]) {
+      const fx = world(), line = fx.line("item", KEYED);
+      if (far) fx.byMessenger.add("t-1");
+      expect(((await started(fx, fx.open(line, { origin }, "t-1")))[3] as { origin: { messenger?: true } }).origin.messenger).toBe(far || undefined);
+    }
+  });
+
   it("is nobody's in a room, where others write too", async () => {
     const fx = world(), [, , , wake] = await started(fx, fx.open(fx.line("room", "g-1")), "r-1", "g-1");
     expect((wake as { origin: object }).origin).toEqual({ kind: "user", request: "Order shirts" });
