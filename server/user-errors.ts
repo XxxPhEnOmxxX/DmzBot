@@ -166,6 +166,7 @@ export const USER_ERROR = {
   "serverError.operators.notActive": "Only a person with an active account can be an operator.",
   "serverError.operators.notConnected": "Only a bot connected to this one can operate it. Connect the two first.",
   "serverError.operators.invalid": "The list of operators could not be read. Reload the page and try again.",
+  "serverError.lines.unreadable": "The work of this bot can't be read right now. Ask whoever manages the server to look at its log.",
   "serverError.line.commonMemory": "This conversation belongs to one line of work, so nothing in it becomes a memory of the whole group. Keep it in your notes of this line with memory_update, and do not ask again.",
   "serverError.line.botChange": "Somebody outside writes in this conversation, so it cannot change your skills or instructions. Keep what this line needs in its own notes with memory_update, and do not ask again.",
   "serverError.messengers.missing": "There is no such channel, link or code.",

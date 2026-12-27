@@ -66,6 +66,8 @@ beforeAll(async () => {
   await server.restart((dataDir) => {
     // Two conversations of one line; the second has none and is a subject by itself.
     const lines = openWorkLines(dataDir);
+    // Opened by people, they have a line of theirs, which an entry channel's never had.
+    for (const threadId of [first, second, again]) lines.forgetThread(threadId);
     line = lines.lineFor({ bot: bot.id, origin: "item", source: "orders", ref: null }).id;
     for (const threadId of [first, again]) lines.openSession(line, threadId);
     lines.close();
