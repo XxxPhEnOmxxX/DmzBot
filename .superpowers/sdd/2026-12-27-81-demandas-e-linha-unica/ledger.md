@@ -1,6 +1,6 @@
 # Ledger 2026-12-27-81, demanda com ciclo de vida
 
-[Registro](../../../docs/changes/registro/2026-12-27-81.md) · [Spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-27-demandas-e-despertar.md) · [Plano](../../../docs/contexts/servidor-e-conversas/plans/2026-12-27-demandas-e-despertar.md) · [ADR 0036](../../../docs/architecture/decisions/0036-demanda-retomada-pelo-servidor.md) (proposta)
+[Registro](../../../docs/changes/registro/2026-12-27-81.md) · [Spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-27-demandas-e-despertar.md) · [Plano](../../../docs/contexts/servidor-e-conversas/plans/2026-12-27-demandas-e-despertar.md) · [ADR 0036](../../../docs/architecture/decisions/0036-demanda-retomada-pelo-servidor.md) (aceita)
 
 ## Passos
 
@@ -10,7 +10,7 @@
 | P2 Regras de estado, vínculo e tempo | feito | a mesma |
 | P4 Preferências da pessoa e silêncio | feito | a mesma |
 | P3, P5, P7 | esperam contratos da 82 e da 85 | |
-| P6, P8, P10 a P15 | esperam a resposta do usuário à U1 | |
+| P6, P8, P10 a P15 | liberados em 2026-12-27, com a U1 decidida; esperam os passos de que dependem | |
 | P9 | ainda não liberado | |
 
 ## Decisões de execução
@@ -34,7 +34,7 @@
 - **`isQuiet`** é a que fechou na versão 2. Todo turno que deixa uma demanda aberta grava uma versão, então só a que fechou no próprio turno chega fechada à segunda. Quem ligar a execução (P3) não pode gravar versão vazia. Demanda que o bot atualizou pela ferramenta e fechou no mesmo turno aparece no histórico do quadro.
 - **`canLink`** recusa também o ciclo misto: a parte que dependeria do próprio todo.
 - **`onClosed`** recebe um terceiro argumento, `isOpen`, que o plano não trazia: os vínculos sozinhos não dizem se outra parte continua aberta. Quem depende de duas acorda quando a última fecha.
-- O motivo `accept` do contrato não tem uso em P1 nem em P2; a spec não diz quando se aplica.
+- **Pendente para o P3 e o P6:** o motivo `accept` do contrato não tem uso em P1 nem em P2, e a spec não diz quando se aplica. Quem fizer esses passos decide se o usa ou o retira (Chefe, 2026-12-27).
 
 ### Chave `features.singleLine`
 

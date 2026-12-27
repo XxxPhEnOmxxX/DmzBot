@@ -5,6 +5,7 @@ import { isSkillName } from "./skills.ts";
 import { ownedSkillRefusal } from "./skills-owner-view.ts";
 import { ownedSkillNames } from "./skills-owned.ts";
 import type { BotRecord } from "./store.ts";
+import { shownError } from "./user-errors.ts";
 
 /** The skill side of bot and team package export: which names may be exported, and each bot's exportable copies. */
 export function skillExport(host: Pick<SkillsLibraryHost, "listBotSkills" | "readBotSkillFile">) {
@@ -52,7 +53,7 @@ export function skillExport(host: Pick<SkillsLibraryHost, "listBotSkills" | "rea
         if (!selected.has(listing.name)) continue;
         const instructions = readBotSkillFile(bot, listing.name);
         if (instructions === null) {
-          throw new Error(`Skill "${listing.name}" changed or is unavailable and cannot be exported safely`);
+          throw shownError(`Skill "${listing.name}" changed or is unavailable and cannot be exported safely`);
         }
         const skill: ExportablePackageSkill = {
           name: listing.name,

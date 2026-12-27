@@ -35,6 +35,8 @@ export interface StatusRouteDeps {
   threadShown?(auth: RequestAuth): (threadId: string) => boolean;
   /** On a Team Cloud: the decision and admin rows as this reader may see them (host/private-records.ts). */
   records?: Pick<PrivateRecords, "decisionRow" | "adminActionShown">;
+  /** A person's name by key, for whom a bot acted for. */
+  personName?(userId: string): string | undefined;
   /** Whether bots run in the bot box: the DmzBot connector reads it on a server its owner runs, on or off and nothing more. */
   boxOn?(): boolean;
   /** Canonical-log events dropped because its queue was full since this server started. */
@@ -169,7 +171,7 @@ export function createStatusRoutes(deps: StatusRouteDeps): RouteHandler {
       const entries = activityEntries(readDecisionRange(DATA_DIR, range).map(decision), readAdminActivityRange(DATA_DIR, range).filter(deps.records?.adminActionShown(auth) ?? (() => true)), {
         what,
         who: (url.searchParams.get("who") ?? "").slice(0, 200),
-      });
+      }, deps.personName);
       if (path.endsWith(".csv")) {
         const stamp = (date: Date) => date.toISOString().slice(0, 10);
         res.writeHead(200, {

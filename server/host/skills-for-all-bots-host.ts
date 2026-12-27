@@ -15,6 +15,7 @@ import type { SkillRequestCardData } from "../../shared/skill-request.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { appendDecision } from "../decision-log.ts";
+import { recordBotChange } from "./bot-authored.ts";
 import { UNDO_STALE, type DirectApply } from "../direct-apply.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { conversationLanguage, serverLine, type ServerLineKey } from "../server-lines.ts";
@@ -168,6 +169,7 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
     const previous = applied.record.previous ? { preview: applied.record.previous.skillMd, source: applied.record.previous.source } : undefined;
     const done = appendCard({ requestId, bot, threadId, action: record.action, name: record.name, ...card, applied: { previous, off: applied.off } });
     appendDecision(deps.dataDir, { threadId, requestId, botId: bot.id, botName: bot.name, tool: "stage_skill", summary: done, decision: "auto-approved", source: direct });
+    recordBotChange({ botId: bot.id, threadId, tool: "skill_manage", action: "skill.update", skill: record.name });
     deps.noteSkillChange(bot.id, threadId);
     return { ok: true, done, kept: applied.kept, failed: applied.failed, off: applied.off };
   }

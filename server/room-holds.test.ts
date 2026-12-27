@@ -102,7 +102,8 @@ describe("room member holds", () => {
 
 describe("Portuguese room holds", () => {
   it("holds the bot told to 'pare'", () => {
-    for (const text of ["pare @Scout", "@Scout, pare", "@Scout pare agora", "@Scout pare a tarefa", "@Scout pare um pouco"]) {
+    for (const text of ["pare @Scout", "@Scout, pare", "@Scout pare agora", "@Scout pare a tarefa", "@Scout pare um pouco",
+      "@Scout pare o que está fazendo", "@Scout pare o que você está fazendo"]) {
       expect.soft(classifyHoldDirective(text, ["scout"]).hold, text).toEqual(["scout"]);
     }
     expect(classifyHoldDirective("@all parem", []).holdAll).toBe(true);
@@ -115,7 +116,8 @@ describe("Portuguese room holds", () => {
   });
 
   it("does not hold for 'pare' on something else, or negated", () => {
-    for (const text of ["@Scout pare o render aos 10s", "@Scout não pare", "@Scout nao pare agora"]) {
+    for (const text of ["@Scout pare o render aos 10s", "@Scout não pare", "@Scout nao pare agora",
+      "@Scout nunca pare", "@Scout jamais pare", "não pare @Scout".normalize("NFD")]) {
       expect.soft(classifyHoldDirective(text, ["scout"]).hold, text).toEqual([]);
     }
   });
