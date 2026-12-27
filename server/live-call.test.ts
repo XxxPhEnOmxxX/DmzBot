@@ -404,6 +404,18 @@ describe("spokenHangUp", () => {
     }
   });
 
+  it("accepts a whole Portuguese request to hang up, and nothing else", () => {
+    for (const text of ["desliga", "Desligue.", "pode desligar", "desliga a chamada", "desligar a ligação", "por favor, desligue o telefone",
+      "você pode desligar agora?", "encerra a chamada", "pode encerrar a ligação", "vamos finalizar essa chamada", "tá bom, tchau, pode desligar",
+      "obrigado, pode desligar", "era isso, encerre a chamada, valeu"]) {
+      expect.soft(spokenHangUp(text), text).toBe(true);
+    }
+    for (const text of ["tchau", "obrigado", "não desliga", "não desligue a chamada", "como desligo a chamada?", "desliga a luz",
+      "encerra a chamada com o João", "desliga o servidor", "devo desligar?", "encerrar"]) {
+      expect.soft(spokenHangUp(text), text).toBe(false);
+    }
+  });
+
   it("tells the voice to delegate a hang-up request and never to end a call on its own", () => {
     expect(liveInstructions({ name: "Rigel" })).toContain("- The user clearly asks you to hang up or end the call. Never end or offer to end the call on your own.");
   });
