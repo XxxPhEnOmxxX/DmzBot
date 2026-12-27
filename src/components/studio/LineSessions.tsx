@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { ChevronRight } from "lucide-react";
 
 import { cn } from "@/lib/cn";
+import { singleLineEnabled } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 import { localizedTaskTitle } from "@/lib/task-title";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -67,7 +68,9 @@ function useSessions(botId: string, turns: string, busy: boolean): Session[] {
 const working = (task: NonNullable<Bot["tasks"]>[number]) => Boolean(task.busy) || task.activity === "working" || task.activity === "waiting-on-you";
 
 export function LineSessions({ botId }: { botId: string }) {
-  return <Sessions key={botId} botId={botId} />;
+  // Off, nothing of the line shows and its routes are not asked.
+  const on = useStoreSelector((state) => singleLineEnabled(state.config));
+  return on ? <Sessions key={botId} botId={botId} /> : null;
 }
 
 function Sessions({ botId }: { botId: string }) {

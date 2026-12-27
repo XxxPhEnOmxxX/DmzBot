@@ -19,10 +19,11 @@ const session = (thread: string, state: Told | null, endedAt: number | null = nu
   ({ thread, openedAt: 1, endedAt, outcome: null, state: state && { goal: "", done: [], pending: [], blocked: null, stale: false, at: 1, ...state } });
 
 let container: HTMLDivElement, root: Root, dispatch: Mock<(action: Action) => void>, state: AppState;
+let singleLine: boolean | undefined;
 let lines: { id: string; mine?: boolean }[], sessions: ReturnType<typeof session>[], broken: Error | null;
 const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((resolve) => setTimeout(resolve, 0)); flushSync(() => {}); };
 const draw = async (one = bot()) => {
-  state = { ...initialState, bots: [one] };
+  state = { ...initialState, bots: [one], config: { features: { singleLine } } as AppState["config"] };
   flushSync(() => root.render(h(StoreContext.Provider, { value: { state, dispatch } as never }, h(LineSessions, { botId: one.id }))));
   await settle();
 };
@@ -36,6 +37,7 @@ beforeEach(() => {
   lines = [{ id: "theirs", mine: false }, { id: "own", mine: true }];
   sessions = [];
   broken = null;
+  singleLine = true;
   api.mockReset().mockImplementation(async (path: string) => {
     if (broken) throw broken;
     const page = Number(/lines\?page=(\d+)$/.exec(path)?.[1] ?? NaN);
@@ -55,6 +57,18 @@ it("takes no room without work in progress: none, only idle conversations, only 
   sessions = [session("boletos", { status: "waiting" }), session("contrato", null), session("old", { status: "working" }, 5)];
   await draw(bot({ tasks: [task("main", { busy: true })] }));
   expect(container.innerHTML).toBe("");
+});
+
+it.each([false, undefined])("shows nothing and asks the server nothing while the single line is off (%s), and starts once it is on", async (off) => {
+  singleLine = off;
+  sessions = [session("boletos", { status: "working", goal: "Reconcile" })];
+  await draw(bot({ tasks: [task("main"), task("boletos", { busy: true })] }));
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(container.innerHTML).toBe("");
+  expect(api).not.toHaveBeenCalled();
+  singleLine = true;
+  await draw();
+  expect(toggle()!.textContent).toContain("(1)");
 });
 
 it("counts what is in progress and tells the goal, where it stands and what holds it, and marks what is behind", async () => {
