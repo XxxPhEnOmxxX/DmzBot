@@ -43,6 +43,7 @@
 - Espera por serviço de fora (apps, ligações): 3 s, e a família vai para `unavailable`. Sem isso, uma consulta parada segurava a leitura inteira.
 - Rede de segurança em `view.ts`: item sem nó presente não sai, e `from` de nó ausente é retirado.
 - O resumo ignora a ordem em que as listas foram lidas.
+- Depois da entrada na `main`: a catraca `unkeyed-server-error` acusou as duas recusas da rota sem `errorKey`; ela não estava na lista de catracas do plano e não a rodei antes de entregar. O 403 usa `serverError.identity.forbidden`; o 405 saiu.
 
 ## F7 — executor extraído
 
