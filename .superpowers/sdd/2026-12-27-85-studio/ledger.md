@@ -34,3 +34,12 @@
 - Canal entregue a um grupo dá item no grupo, não em cada bot: quem assume se decide na hora.
 - Quem só conversa com um bot recebe `items: "withheld"` e ainda assim as próprias rotinas nele: o aviso vale para o que o bot tem, não para o que é da pessoa.
 - `can` das ligações e dos canais sai vazio: nenhuma operação desta mudança os altera.
+
+## F5 — rota e paridade
+
+- Vermelho: `studio-parity.e2e` e `routes/studio.test.ts` antes da rota (o segundo por módulo inexistente; o primeiro parou no preparo, por a biblioteca de skills estar desligada, e só comparou respostas depois de a rota existir). A primeira comparação completa acusou 8 perfis: `MEMORY.md`, nome fixo do índice que `/memory` não repete, e o nome de quem não escolheu nome, tirado do próprio e-mail. Nenhum dado de terceiro; o teste passou a dizer as duas exceções, e os itens de cada bot passaram a ser comparados com as rotas daquele bot.
+- Montagem em `server/host/studio-host.ts` (fora do plano), para o `index.ts` não crescer: 12.686 linhas, igual.
+- `createAgentLinkViewHost` devolve `{ routes, views, ends, personalOwner }` em vez de só a rota; `identity.serverName` exposto (é o nome da tela de entrada).
+- Espera por serviço de fora (apps, ligações): 3 s, e a família vai para `unavailable`. Sem isso, uma consulta parada segurava a leitura inteira.
+- Rede de segurança em `view.ts`: item sem nó presente não sai, e `from` de nó ausente é retirado.
+- O resumo ignora a ordem em que as listas foram lidas.
