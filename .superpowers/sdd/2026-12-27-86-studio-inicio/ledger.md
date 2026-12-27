@@ -87,3 +87,14 @@
 - `useMapActivity` guarda a última resposta quando uma falha ou o mapa se esconde, e devolve o mesmo objeto quando nada mudou. Não informa falha: o contrato do plano é só o `TeamMapSnapshot`.
 - A leitura some com a tela que a pediu. Para o mapa voltar sem carregar de novo, a S8 deve manter `useStudio` montado com o chat por cima.
 - Conferido em Chrome 153, com servidor avulso: um pedido com `If-None-Match` entrega o 304 ao código, sem o cache do navegador trocá-lo por 200.
+
+## S10 — barra de mensagem e resumo do envio
+
+- **Primeira parte, só funções puras** (`send-target.ts` e `send-summary.ts`), adiantada por ordem do Chefe enquanto a S8 não chega à branch de integração. Vermelho: os dois testes falham por módulo inexistente. Depois, verdes. Faltam a barra, o resumo na tela, o rascunho e os textos.
+- **Destino:** só entra bot com quem a pessoa conversa, por menção, seleção ou `@everyone`. Menção a outro bot volta em `unknown`, para a barra avisar, e não conta como menção. Selecionar só um bot que a pessoa apenas vê manda ao principal, com o nome dele em `about`.
+- Com bots e outros nós selecionados juntos, vai aos bots, e os outros nós não entram no texto: a spec só pede os nomes quando a seleção não tem bot.
+- `@everyone` e "parar" seguem `mapDelivery`, sem mudança. Quem diz se é uma parada continua sendo o servidor, por `/api/stop-line`, com `words`.
+- **Resumo:** a linha segue a mensagem pelo `sendId`, que o servidor mantém também quando ela sai da fila. O que o bot diz no meio do turno não é resposta; vale a primeira linha da última fala, quando o turno acaba.
+- **`failed` tem duas causas:** o servidor não aceitou o envio, ou o turno acabou em erro. Só a primeira pode ir de novo (`againTo` devolve `null` na outra), e vai com o mesmo `sendId`, como a barra do chat já faz, para não duplicar o que chegou. Na segunda, a pessoa abre a conversa.
+- O app só guarda as mensagens de uma conversa por bot. Se o bot passou a outra, a linha fica em "enviado".
+- **A mais que o plano escreve:** `lead`, `text`, `words` e `unknown` no destino, e equipes e parada como opção de `sendTarget`; `sendsOf`, `settled` e `againTo`. `replyLine` saiu de `newestReply`, em `happenings.ts`, sem mudar o que ela faz.
