@@ -214,6 +214,7 @@
 - **Voltar no celular:** chat → lista de bots, se foi aberto por ela → Studio → sai do app. Página → o que ela cobria. Quem tem um bot só abre no chat e sai por ele, até ter ido ao Studio.
 - **O botão do canto** faz o mesmo que o voltar do aparelho e, na inicial, abre a lista de bots. Antes abria sempre a lista, com seta de voltar.
 - **Defeito antigo corrigido:** tocar num bot da gaveta a fechava junto com a troca do chat, e o voltar não retornava a ela. Achado no Chrome; o teste antigo só cobria trocar de conversa.
+- **Consertado depois (achado da exec-86a):** no celular, voltar de Automações aberta por um painel web retorna ao painel, pelo canto e pelo voltar do aparelho; antes ia ao Studio ou ao chat.
 - **No menu da barra do celular** "Mapa da equipe" virou "Studio".
 - **Alvos:** 40 px no topo do Studio e no canto. Os botões dos nós têm 24 px à vista e 40 px de área de toque no zoom 1; afastado, a área encolhe com o mapa.
 - Conferido em Chrome: 390 com toque, girar para 844 e voltar com rascunho, 1440 com o chat ao lado, busca na lista. Não conferido: aparelho real e leitor de tela.

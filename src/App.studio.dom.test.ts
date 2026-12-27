@@ -163,3 +163,22 @@ it("on a phone has one way back from a page, the corner's, with the focus on it"
   expect(backs).toEqual([container.querySelector("[data-phone-corner]")]);
   await vi.waitFor(() => expect(document.activeElement).toBe(backs[0]));
 }, 30_000);
+
+it("on a phone goes back from Automations to the web panel it was opened from, by the arrow and by the phone's own back", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), addEventListener() {}, removeEventListener() {} }));
+  await show({ activeView: "web-panel", webPanelId: "notes", behind: "studio" });
+  await show({ activeView: "routines" });
+  dispatched = [];
+  container.querySelector<HTMLButtonElement>("[data-phone-corner]")!.click();
+  expect(dispatched).toEqual([{ type: "showWebPanel", id: "notes" }]);
+  dispatched = [];
+  window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
+  await settle();
+  expect(dispatched).toContainEqual({ type: "showWebPanel", id: "notes" });
+  expect(dispatched).not.toContainEqual({ type: "leavePage" });
+  await show({ activeView: "studio" });
+  await show({ activeView: "routines" });
+  dispatched = [];
+  container.querySelector<HTMLButtonElement>("[data-phone-corner]")!.click();
+  expect(dispatched).toEqual([{ type: "leavePage" }]);
+});
