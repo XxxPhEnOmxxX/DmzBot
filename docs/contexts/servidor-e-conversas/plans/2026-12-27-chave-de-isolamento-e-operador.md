@@ -12,6 +12,7 @@ Estado: **proposto**, à espera do sim do usuário. Spec: [2026-12-27-chave-de-i
 - `server/index.ts` não cresce: cada passo que o toca extrai pelo menos o que acrescenta. Arquivo novo tem até 1.000 linhas.
 - Código e comentários em inglês; documentos em PT-BR; textos de tela em todos os idiomas de `src/locales`.
 - Nenhuma palavra de processo específico no código, nos testes ou nos textos. Os testes usam um pedido e um lote.
+- Quadro, ferramentas da frente e seção “Operadores” ficam atrás de `features.singleLine`, desligada por padrão; a 86 liga e retira a chave (I11). Os testes a ligam.
 - Não tocar em agentes externos. Nenhuma ferramenta concede permissão.
 - Valores: 20 sessões por bot; quadro com 20 linhas e 1.500 bytes; estado com 1.200 bytes; 3 estados finais herdados; rótulo com 40 caracteres; `lines` e `line_act` com 1.100 bytes juntas.
 
@@ -54,17 +55,17 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 ### P1 — Vinte sessões e ordem da fila (R6 Q5)
 
 - **Arquivos:** `server/bot-thread-limits.ts`, novo `server/waiting-order.ts` e teste, `server/routines.ts`, `server/steer-queue.ts`, `server/index.ts` (`drainQueuedSendsNow`); testes `server/{bot-thread-limits,config,bot-limit,thread-capacity-api}.test.ts`.
-- **Produz:** `MAX_CONCURRENT_BOT_THREADS = 20`; `compareWaiting(a: Waiting, b: Waiting, now: number): number`, com `Waiting = { urgent?: boolean; dueAt?: number; since: number; id: string }`.
-- **Teste vermelho:** `threads.maxConcurrentPerBot` aceita 20 e recusa 21; sem porta de memória, 64 GB dão 20 e 4 GB dão 3; urgente antes de prazo, prazo antes de chegada; quem espera há mais de 60 minutos conta como urgente; empate pelo `id`; a conversa principal da pessoa começa com o bot cheio.
+- **Produz:** `type TurnPlace = "reply" | "work"` e `takesPlace(place: TurnPlace): boolean`, em que só `work` conta no limite (I7); `onWorkWaiting(listener: (wait: { thread: string; line: string | null }) => void)`, chamado uma vez por trabalho que espera vaga, sem nenhum ouvinte nesta mudança; `MAX_CONCURRENT_BOT_THREADS = 20`; `compareWaiting(a: Waiting, b: Waiting, now: number): number`, com `Waiting = { urgent?: boolean; dueAt?: number; since: number; id: string }`.
+- **Teste vermelho:** `threads.maxConcurrentPerBot` aceita 20 e recusa 21; sem porta de memória, 64 GB dão 20 e 4 GB dão 3; urgente antes de prazo, prazo antes de chegada; quem espera há mais de 60 minutos conta como urgente; empate pelo `id`; com 20 trabalhos em andamento, a conversa principal da pessoa e um turno `reply` começam, e o 21º trabalho espera; esse trabalho avisa o gancho uma vez, também se a fila é revista várias vezes.
 
 ### P2 — Registro de linhas (R1 Q2)
 
 - **Arquivos:** novos `server/work-lines/{db,lines}.ts` e testes; `server/bot-box/brokered-spawn.ts` (`PROTECTED_SERVER_FILES`), `server/doctor/checks/secret-modes.ts`.
 - **Produz:** `openWorkLines(dataDir)`, com arquivo `work-lines.db` (0600) e tabelas `lines`, `sessions` e `line_events`; e:
   - `lineFor(input: { bot: string; origin: LineOrigin; source: string; ref: string | null; label?: string }): Line`; `ref: null` cria sempre uma linha nova;
-  - `lineOfThread(thread: string): Line | null`, `openSession(line, thread)`, `endSession(thread, outcome)`, `forgetThread(thread): { lineGone: string | null }`, `linesOf(bot)`;
+  - `lineOfThread(thread: string): Line | null`, `openSession(line, thread, from?: string)`, com a sessão que passou a conversa, `endSession(thread, outcome: Outcome, to?: string)`, com a linha de destino quando `outcome` é `"handed-over"`, `forgetThread(thread): { lineGone: string | null }`, `linesOf(bot)`;
   - `type LineOrigin = "person" | "room" | "item" | "contact" | "group"`.
-- **Teste vermelho:** a mesma chave devolve a mesma linha, também em duas chamadas simultâneas; bots diferentes têm linhas diferentes; o arquivo não contém o valor da chave; arquivo ilegível ou de versão mais nova lança erro com o motivo e não é recriado.
+- **Teste vermelho:** a mesma chave devolve a mesma linha, também em duas chamadas simultâneas; bots diferentes com a mesma referência têm linhas diferentes; uma sessão repassada aponta a linha de destino, e a que recebe aponta a sessão de origem (I6); o arquivo não contém o valor da chave; arquivo ilegível ou de versão mais nova lança erro com o motivo e não é recriado.
 
 ### P3 — Público do assunto pela linha (R1 Q3, Q4)
 
@@ -77,8 +78,8 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 ### P4 — Opções do canal, sessões e herança (R1 Q3, R6 Q2)
 
 - **Arquivos:** `server/event-channels/registry/nodes/subject.ts`, `server/event-channels/{conversations,store}.ts`, `shared/event-channel.ts`, `server/host/event-channel-thread.ts`, `server/turn-context.ts`, `src/locales/*`; testes `server/event-channel-{cycle,wake}.e2e.test.ts`.
-- **Produz:** opções `memory`, `about`, `label` e `onBusy`, com os padrões da spec; `lineIntro(thread: string): string`, com notas e até três estados finais, só na abertura da sessão.
-- **Teste vermelho:** assunto que encerra e volta abre outra conversa com as notas anteriores; descartável começa vazio; canal sem assunto dá uma linha por evento; `label` com 41 caracteres é recusado; `label` não aceita campo do evento; repetir o mesmo aviso não abre segunda sessão.
+- **Produz:** opções `memory`, `about`, `label` e `onBusy`, com os padrões da spec; `lineIntro(thread: string): string`, com notas e até três estados finais, só na abertura da sessão. Se a sessão veio de outro bot, traz também o estado final daquela, sem as notas (I6).
+- **Teste vermelho:** assunto que encerra e volta abre outra conversa com as notas anteriores; descartável começa vazio; canal sem assunto dá uma linha por evento; `label` com 41 caracteres é recusado; `label` não aceita campo do evento; repetir o mesmo aviso não abre segunda sessão; a sessão recebida de outro bot traz o estado final e nenhuma nota dele.
 
 ### P5 — Estado curto por sessão (R2 Q4)
 
@@ -108,25 +109,25 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 ### P9 — Frente: quadro e ferramentas (R2 Q1, Q2; R1 Q6; L5)
 
 - **Arquivos:** novos `server/work-lines/board.ts`, `server/drivers/agents-lines-tool.ts`, `server/routes/internal-lines.ts` e testes; `server/drivers/{agents-catalog,agents-catalog-profile,agents-call}.ts` e goldens, `server/action-class.ts`, `server/turn-context.ts`, `server/turn-taint.ts`, `server/identity/internal-route-permissions.ts`, `server/index.ts`.
-- **Produz:** `boardFor(thread: string, asker: Asker): string`, vazio sem trabalho em andamento; `lines({ action: "list" | "read", line?, page? })`; `line_act({ action: "guide" | "pause" | "resume" | "cancel", line, text? })`; `replyRoute(line: string): string`, com `"web"` como única origem ligada.
-- **Teste vermelho:** o quadro vai na parte variável do prompt e não muda a parte estável; não contém título, pedido nem resposta; respeita 20 linhas e 1.500 bytes; quem não é operador vê só a própria linha; o operador só vê as outras na conversa privada dele ou na da ligação; na sala, só a sala; ler outra linha marca o turno como leitura de fora e impede memória e skill; o que vem de uma linha chega cercado como dado; assumir não existe na ferramenta; teto de bytes do catálogo.
+- **Produz:** `boardFor(thread: string, asker: Asker): string`, vazio sem trabalho em andamento; `lines({ action: "list" | "read", line?, page? })`; `line_act({ action: "guide" | "pause" | "resume" | "cancel", line, text? })`; `replyRoute(line: string): ReplyRoute`, com `ReplyRoute = { channel: string; supports: { table: boolean; card: boolean; attachment: boolean } }`; `registerRoute(route: ReplyRoute)`, que a 84 usa; `routeNote(route: ReplyRoute): string`, vazio quando tudo é suportado (I5).
+- **Teste vermelho:** com a chave de recurso desligada, prompt e catálogo são idênticos aos de hoje; na web, `routeNote` é vazio; um destino de teste sem tabela aparece no prompt do turno que responde por ele; o quadro vai na parte variável do prompt e não muda a parte estável; não contém título, pedido nem resposta; respeita 20 linhas e 1.500 bytes; quem não é operador vê só a própria linha; o operador só vê as outras na conversa privada dele ou na da ligação; na sala, só a sala; ler outra linha marca o turno como leitura de fora e impede memória e skill; o que vem de uma linha chega cercado como dado; assumir não existe na ferramenta; teto de bytes do catálogo.
 
 ### P10 — Linha ocupada: responder na hora (R1 Q6)
 
 - **Arquivos:** `server/host/{event-channel-wake,event-channel-thread,event-channel-prompt}.ts` e testes.
-- **Teste vermelho:** com `answer`, o evento novo abre uma sessão da mesma linha enquanto a outra trabalha, recebe o estado dela e pode orientá-la; com `queue`, espera; no máximo uma sessão extra por linha, e os demais eventos se juntam a ela; a extra encerra com o turno; ela conta no limite do bot.
+- **Teste vermelho:** com `answer`, o evento novo abre uma sessão da mesma linha enquanto a outra trabalha, recebe o estado dela e pode orientá-la; com `queue`, espera; no máximo uma sessão extra por linha, e os demais eventos se juntam a ela; a extra encerra com o turno; ela é um turno `reply` e começa com o bot cheio (I7).
 
 ### P11 — Linha de operação e contagens (R1 Q5, R4 Q6)
 
 - **Arquivos:** novo `server/work-lines/operation.ts` e teste, `server/routes/work-lines.ts`, `server/identity/route-permissions.ts`.
-- **Produz:** `recordLine(event: LineEvent): void`; `LineEventKind = "opened" | "working" | "done" | "handed-over" | "failed" | "cancelled" | "paused" | "resumed" | "taken" | "returned" | "guided"`; `countsOf(botId, since): LineCounts`.
+- **Produz:** `recordLine(event: LineEvent): void`; `LineEventKind = "opened" | "working" | "done" | "handed-over" | "failed" | "cancelled" | "paused" | "resumed" | "taken" | "returned" | "guided"`; `countsOf(botId, since): LineCounts`. `LineEvent` tem `to?: string`, a linha de destino de `handed-over`.
 - **Teste vermelho:** campo desconhecido é recusado, então conteúdo não entra; as contagens batem por tipo, situação, duração e custo com o livro de uso; quem administra sem ser operador não recebe nome de pessoa; a retenção é a dos registros de decisão.
 
-### P12 — Procedimento que sobe (R4 Q5, L2)
+### P12 — Procedimento que sobe (R4 Q5, I2)
 
 - **Arquivos:** novos `server/work-lines/{procedure,key-guard}.ts` e testes; `server/{skill-review,routine-review-gate}.ts`, `server/memory-layers.ts`, `server/index.ts`.
 - **Produz:** `procedureOf(thread: string): ProcedureStep[]`, com ferramenta, ação, resultado e código de erro, sem argumentos nem textos; `mentionsKey(text: string, seen: SeenValues): boolean`.
-- **Teste vermelho:** só linha `item` chega à revisão; `contact` e `group` nunca; a entrada da revisão não contém valor do evento; a guarda recusa valor da chave, e-mail, telefone, endereço web e número com seis dígitos ou mais visto na sessão; aplicada na hora, com Desfazer que o operador pode usar; mudança em skill de todos os bots continua só proposta; a guarda contra perda de conteúdo segue valendo.
+- **Teste vermelho:** linhas `item`, `contact` e `group` chegam à revisão; a entrada não contém mensagem nem valor do evento; uma frase de fora do tipo “a partir de agora faça X” não aparece na entrada, na skill nem em memória fora da própria linha; `contact` e `group` não gravam memória de pessoa nem comum; a guarda recusa valor da chave, e-mail, telefone, endereço web e número com seis dígitos ou mais visto na sessão; aplicada na hora, com Desfazer que o operador pode usar; mudança em skill de todos os bots continua só proposta; a guarda contra perda de conteúdo segue valendo.
 
 ### P13 — Bot como autor na Atividade
 
@@ -137,7 +138,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 ### P14 — Tela de operadores e autor bot
 
 - **Arquivos:** novo `src/components/bot-access/OperatorsSection.tsx` e teste, `src/components/bot-access/ShareBotDialog.tsx`, `src/components/ActivitySection.tsx`, `src/locales/*`.
-- **Teste vermelho:** quem pode conceder adiciona e retira pessoa e bot conectado; quem só usa o bot vê a lista sem controles; o bot pessoal não mostra a seção; erro do servidor aparece e a lista volta ao que era; teclado e nome acessível.
+- **Teste vermelho:** quem pode conceder adiciona e retira pessoa e bot conectado; quem só usa o bot vê a lista sem controles; com `features.singleLine` desligada, a seção não aparece; o bot pessoal não mostra a seção; erro do servidor aparece e a lista volta ao que era; teclado e nome acessível.
 - **Conferência:** 1440 e 390 px, claro e escuro.
 
 ### P15 — Provas de ponta a ponta e documentos
@@ -154,6 +155,8 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 
 ## Verificação e entrega
 
+**Ordem de entrega (I11):** a 82 entra na `main` pronta no servidor, com `features.singleLine` desligada. A linha única aparece ao usuário quando a [86](../../../changes/registro/2026-12-27-86.md) entrar, ligar a chave e a retirar do código. O teste funcional da linha única pelo usuário acontece nesse momento; antes dele, dá para conferir a memória que continua, as 20 sessões e o bot como autor.
+
 Testes focados de cada passo, `tc` e lint. O gate completo só roda quando o usuário pedir. Conferência na tela do P14 e do autor bot. A prova com modelo real, sobre a qualidade do estado curto e da revisão sem dados, fica para o ambiente funcional.
 
 ## Escolhas técnicas da executora
@@ -167,6 +170,8 @@ Testes focados de cada passo, `tc` e lint. O gate completo só roda quando o usu
 | Situação pelo servidor, texto por modelo auxiliar | o quadro não depende de modelo e não carrega conteúdo |
 | Sessão extra quando a linha está ocupada | responde sem interromper o trabalho, em qualquer motor |
 | Revisão recebe só passos, sem dados | o dado não vaza porque não entra; a guarda é a segunda barreira |
+| Chave de recurso só para frente e operadores | a memória pela chave e a capacidade já ajudam sem tela, e a 86 recebe o servidor provado |
+| Limite conta trabalho, não conversa | quem fala com o bot nunca espera por trabalho alheio; a sessão extra é uma só por linha |
 | Espera de uma hora vira urgente | sem isso, um fluxo de urgentes deixaria os outros sem vez |
 | Atividade mostra só a camada da memória | o caminho de um arquivo pode revelar o assunto de uma pessoa |
 
@@ -177,5 +182,6 @@ Testes focados de cada passo, `tc` e lint. O gate completo só roda quando o usu
 - **Referência da chave presa ao segredo dos canais.** Se `event-channels-key` se perde, as linhas não são reencontradas e a memória recomeça. A cópia de dados precisa levar os dois.
 - **Custo do estado curto:** uma chamada por turno com trabalho. Medir no P5.
 - **Memória da máquina com 20 sessões por bot.** Sem a porta de memória, o padrão continua limitado pela RAM.
+- **Muitas conversas ao mesmo tempo:** as respostas não têm o teto das 20. Sem a porta de memória ligada, muitos contatos juntos podem pesar na máquina; a 84 precisa medir.
 - **Revisão pobre:** só com os passos, pode aprender pouco. Medir com modelo real antes de ampliar a entrada.
 - **Colisões:** número da ADR (a 85 corre em paralelo), versão do `identity.db`, `server/index.ts`, catálogo e idiomas.

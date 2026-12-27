@@ -1,6 +1,6 @@
 # Spec — Chave de isolamento contínua, frente única e operador (2026-12-27-82)
 
-Estado: **proposta**, à espera do sim do usuário. Grillings: [linha única](../../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/grilling.md) (R1 a R6) e [canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (L2, L5, L9, N1 a N4 e o roadmap). ADR: [0034](../../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md), proposta. Plano: [2026-12-27-chave-de-isolamento-e-operador](../plans/2026-12-27-chave-de-isolamento-e-operador.md).
+Estado: **proposta**, à espera do sim do usuário. Grillings: [linha única](../../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/grilling.md) (R1 a R6) e [canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (L2, L5, L9, N1 a N4, os pontos de coerência I2, I5, I6, I7 e I11, e o roadmap). ADR: [0034](../../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md), proposta. Plano: [2026-12-27-chave-de-isolamento-e-operador](../plans/2026-12-27-chave-de-isolamento-e-operador.md).
 
 ## Objetivo e experiência
 
@@ -20,6 +20,8 @@ Depois desta mudança:
 **Entra:** linha por chave; sessões, herança e estado curto; frente e quadro; operador; pausar, orientar, cancelar, assumir; linha de operação e contagens; procedimento que sobe; 20 sessões por bot; autoria do bot na Atividade.
 
 **Fica fora:** demandas, prazos e lembretes ([81](../../../changes/registro/2026-12-27-81.md)); canais de mensagem e o envio para fora ([84](../../../changes/registro/2026-12-27-84.md)); as telas do quadro, da linha de operação e de assumir, que são do Studio (85 a 91), sobre as rotas daqui; agentes externos; retirar a conversa manual; teto de gasto; política nova de retenção. As conversas existentes não são migradas.
+
+**Quando aparece (I11).** A 82 fica pronta no servidor antes, mas a linha única só aparece ao usuário junto com a [86](../../../changes/registro/2026-12-27-86.md). Até lá, quadro, ferramentas da frente e a seção “Operadores” ficam atrás de uma chave de recurso desligada, que a 86 liga e retira. O que não é tela nem frente vale desde a entrega: memória pela chave, 20 sessões, fila e o bot como autor na Atividade.
 
 A 82 vem antes da 81 (roadmap dos canais). Onde uma decisão depende da demanda, a 82 entrega o mecanismo e a 81 o aciona.
 
@@ -72,7 +74,9 @@ Trabalho longo pedido na frente vai para uma sessão da mesma linha, pela ferram
 - `answer`: abre-se uma sessão curta da mesma linha, com o estado da que trabalha. Ela responde e pode orientar a outra, que segue;
 - `queue`: espera a vez, como hoje.
 
-A mensagem da mesma pessoa pela web e por um mensageiro cai na mesma linha. A linha guarda por onde veio a última mensagem, e a resposta sai por ali. Nesta mudança só existe a web; a 84 liga os outros.
+A mensagem da mesma pessoa pela web e por um mensageiro cai na mesma linha. A linha guarda por onde veio a última mensagem, e a resposta sai por ali.
+
+**Destino da resposta (I5).** O servidor resolve a cada turno o canal de destino e o que ele suporta: tabela, cartão e anexo. O que não cabe vira anexo ou link para a web. Aqui fica só o gancho: a web é o único destino, suporta tudo, e por isso nada muda nela, nem um byte no prompt. A 84 cadastra os outros destinos e a conversão.
 
 ### 4. Operador (R2 Q3, Q5; L9)
 
@@ -98,15 +102,17 @@ Acontecimentos por linha: aberta, em andamento, concluída, repassada, falhou, c
 
 Veem os operadores, e quem administra ou responde pelo bot. Para quem não é operador, a linha aparece só pelo identificador e pelo tipo.
 
-### 6. O que sobe de uma chave (R4 Q5, L2)
+### 6. O que sobe de uma chave (R4 Q5, I2)
 
-Só procedimento, e só de linhas `item`. A revisão de fundo da [80](../../../changes/registro/2026-12-27-80.md) recebe a sequência de ferramentas, os erros e as instruções do bot; não recebe mensagens, dados do evento nem resultados. Uma guarda determinística recusa a mudança que contenha valor da chave, e-mail, telefone, endereço web ou número longo visto na sessão. A mudança vale na hora, sem aprovação, e o operador pode desfazê-la.
+Só procedimento, de linha de qualquer origem: o que o bot **fez** pode virar procedimento; o que alguém de fora **disse** nunca vira instrução, memória nem skill. A revisão de fundo da [80](../../../changes/registro/2026-12-27-80.md) recebe a sequência de ferramentas, os erros e as instruções do bot; não recebe mensagens, dados do evento nem resultados. Uma guarda determinística recusa a mudança que contenha valor da chave, e-mail, telefone, endereço web ou número longo visto na sessão. A mudança vale na hora, sem aprovação, e o operador pode desfazê-la.
 
-Linhas `contact` e `group` nunca alimentam skill nem memória de pessoa.
+Linhas `contact` e `group` também alimentam a revisão, porque ela não recebe mensagens. Continuam sem alimentar memória de pessoa nem a memória comum: o que veio de um contato ou grupo só fica nas notas da própria linha (L2).
 
 ### 7. Capacidade (R6 Q5)
 
-O limite passa de 16 para 20 sessões simultâneas por bot. O excedente espera por urgência, depois prazo, depois chegada; a 81 preenche urgência e prazo. Quem espera há mais de uma hora sobe para urgente, para nada ficar para trás. Com a porta de memória ligada, a máquina continua decidindo quantas cabem. A conversa principal da pessoa nunca espera por esse limite.
+O limite passa de 16 para 20 sessões simultâneas por bot. O excedente espera por urgência, depois prazo, depois chegada; a 81 preenche urgência e prazo. Quem espera há mais de uma hora sobe para urgente, para nada ficar para trás. Com a porta de memória ligada, a máquina continua decidindo quantas cabem. **A resposta de conversa não entra nessa fila (I7).** Ficam fora da conta a conversa principal da pessoa, a mensagem de um contato ou grupo e a sessão curta de `answer`, em qualquer linha. A conta é das sessões de trabalho. Só a porta de memória da máquina ainda pode segurar uma resposta.
+
+Quando o trabalho pedido numa conversa tem de esperar vaga, o servidor avisa uma vez, por um gancho, para sair o “recebi, já volto”. O texto e o envio pelo mensageiro são da 84; na web, a conversa já mostra que está na fila.
 
 ### 8. O bot como autor na Atividade
 
@@ -119,6 +125,14 @@ Autor novo: `bot`, com o bot e, quando há, a pessoa ou a automação por quem e
 | fluxos: `workflow_edit` | leitura, conversa e arquivos de trabalho |
 
 A linha diz bot, ferramenta, ação e nome da skill. Da memória diz só a camada (comum, sala, pessoa ou chave), sem caminho nem texto; o conteúdo segue no histórico de memória, com o público dele. Várias mudanças da mesma ferramenta num turno formam uma linha com contagem.
+
+### 9. O que a 84 usa sem contrato novo (I6)
+
+Em número compartilhado, uma conversa direta tem um bot dono por vez, e passar para outro é transferência explícita com resumo. O modelo comporta isso assim:
+
+- **Linha:** é bot × chave, então o mesmo contato em dois bots são duas linhas, com a mesma origem e a mesma referência. A memória de um bot não passa ao outro.
+- **Transferência:** a sessão do bot que entrega encerra como `repassada`; o acontecimento guarda a linha de destino. A sessão que recebe guarda de qual sessão veio e abre com o estado final dela, que é o resumo. As notas ficam com quem entregou.
+- **Dono:** quem atende agora é dado do canal, guardado pela 84. A linha não precisa saber.
 
 ## Interfaces e UX
 

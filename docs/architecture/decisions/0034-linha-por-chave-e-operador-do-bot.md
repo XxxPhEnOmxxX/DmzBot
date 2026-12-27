@@ -25,7 +25,7 @@ No [grilling](../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/gri
 5. **O bot pessoal nunca tem operador.** A conversa de uma pessoa com o próprio bot segue privada de forma absoluta.
 6. **Toda leitura e toda ação através de chaves ficam registradas** antes de acontecer. A permissão é conferida a cada uso.
 7. **O lido não se espalha.** Entra só na conversa privada do operador ou na da ligação do bot conectado, e não vira memória nem skill.
-8. **De uma chave só sobe procedimento**, extraído sem os dados dela, e nunca de chave de contato ou grupo externo.
+8. **De uma chave só sobe procedimento**, extraído do que o bot fez e sem os dados dela, qualquer que seja a origem. O que alguém de fora disse nunca vira instrução, memória nem skill (I2 do [grilling dos canais](../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md)).
 
 ## Alternativas
 
