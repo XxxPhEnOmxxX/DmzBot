@@ -223,7 +223,7 @@ export function CanvasComputers({ open, createRequest, drop, sections, onClose, 
           <p className="text-[11px] leading-relaxed text-ink-secondary">{t("canvasComputers.createHint")}</p>
           <div className="flex justify-end gap-1">
             <button type="button" className={control} disabled={busy !== null} onClick={() => setCreating(false)}>{t("common.cancel")}</button>
-            <button type="submit" className="flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-[12px] font-medium text-white disabled:opacity-40" disabled={!inventory?.configured || !name.trim() || busy !== null}>
+            <button type="submit" className="ui-button ui-button-primary ui-button-sm flex items-center gap-2" disabled={!inventory?.configured || !name.trim() || busy !== null}>
               {busy === "create" && <Loader2 size={13} className="animate-spin" />}{t("canvasComputers.create")}
             </button>
           </div>

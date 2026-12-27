@@ -37,8 +37,7 @@ import { loadInstalledPackage, matchingRequestReceipt, rememberRequest } from ".
 import { applyHolds, holdCauses, type AppliedHolds } from "./routine-holds.ts";
 import { cancelStartedRuns, cancelUnfinishedRuns, interruptRunTurns } from "./routine-stops.ts"; import { refuseKeptComputer } from "./routine-computer.ts";
 import { sanitizeInput } from "./routine-input.ts"; import { PAUSED_FOR_AUTHORITY, refusal, type AutomationAuthority, type Editor } from "./host/automation-authority.ts"; import { holdRoutine, routineClaim, routineSource } from "./routine-authority.ts"; import type { AutomationPause } from "../shared/routines.ts"; import { dropRoutineBot, earliestLanePlan, occurrenceRoutineId, freeLaneBots, heldBehind, lanesPaused, occurrenceRow, onLane, routineBots, runLane, updatedRoutineBots } from "./routine-lanes.ts";
-import { outwardDetail } from "./runtime/tree.ts";
-import { applyCheckResult, codedLine, keptRunOutput, nothingNewLine, routineLine, runLineFields, type RoutineLine, type RoutineLineCodes, type RoutineTroubleCode } from "./routine-lines.ts";
+import { applyCheckResult, codedLine, keptRunOutput, nothingNewLine, outwardList, routineLine, runLineFields, type RoutineLine, type RoutineLineCodes, type RoutineTroubleCode } from "./routine-lines.ts";
 import { checkHold, CHECK_BOOT_HOLD_MS, codeFirst, type CheckHold } from "./routine-check-pacing.ts";
 import type { RoutineScriptInput } from "./routine-script.ts";
 import type { RoutineCheckResult, RoutineChecks } from "./routine-check-types.ts";
@@ -281,7 +280,10 @@ export interface RoutineManagerOptions {
 const WAKE_HORIZON_MS = 60 * 60_000;
 
 const RESPONSIBLE_WAIT = "Waiting for the person responsible to approve an action";
-export const ROUTINE_RESTARTED = "DmzBot restarted while this routine was running";
+export const ROUTINE_RESTARTED = routineLine("routines.server.restarted");
+/** A cut run's line, keyed so a person reads it in their language. */
+const restartFailure = (acted: readonly string[], froze: string | null) => acted.length ? runLineFields("error", routineLine("routines.server.restartedOutward", { actions: outwardList(acted) }), { key: "routines.server.restartedOutward", params: { actions: outwardList(acted) } })
+  : froze === null ? runLineFields("error", ROUTINE_RESTARTED, { key: "routines.server.restarted" }) : runLineFields("error", froze, undefined);
 const MAX_RUNS = 2_000;
 const earliest = (...times: Array<number | null>): number | null => times.reduce<number | null>((first, at) => at === null ? first : first === null ? at : Math.min(first, at), null);
 export class RoutineManager {
@@ -347,7 +349,7 @@ export class RoutineManager {
         continue;
       } const acted = run.threadId && run.target === "bot" ? this.options.outward?.(run) ?? [] : []; const froze = run.threadId && turnRan ? this.options.restartCut?.(run.threadId, run.startedAt) ?? null : null; // A run waiting on hand-offs keeps waiting; one whose turn ran through a memory freeze ends.
       if (acted.length > 0 || froze !== null || !requeueOnce(run, "restarted", ROUTINE_RESTARTED, this.now(), restartRetryAt(this.now(), restarts++, this.ledger.retryAfterBoot(run)))) {
-        Object.assign(run, { status: "failed", error: acted.length > 0 ? outwardDetail(acted) : froze ?? ROUTINE_RESTARTED, attention: undefined, finishedAt: this.now() } satisfies Partial<RoutineRun>);
+        Object.assign(run, restartFailure(acted, froze), { status: "failed", attention: undefined, finishedAt: this.now() } satisfies Partial<RoutineRun>);
         if (run.target === "room-goal") run.goalStatus = "failed";
       }
       cut.push(cloneRun(run));

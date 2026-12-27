@@ -23,6 +23,8 @@ export const ROUTINE_LINE = {
   "routines.server.limitWait": "Waiting for the AI's usage limit to reset; this run starts again at {resets}",
   "routines.server.retryAfter": "Starting again shortly after {why}: {failure}",
   "routines.server.outwardNotRetried": "Not started again, so nothing is done twice: the run had already acted outward ({actions}). It failed with: {failure}",
+  "routines.server.restarted": "DmzBot restarted while this routine was running",
+  "routines.server.restartedOutward": "Interrupted by a DmzBot restart after it already acted outward ({actions}); not resumed, so nothing is done twice.",
   "routines.server.retryAfterRestart": "Starting again shortly after DmzBot restarted while it ran",
   "routines.server.backupAi": "Starting again on the backup AI: this bot's AI reached its usage limit",
   "routines.server.waitingToStart": "Waiting to start: {failure}",
@@ -121,6 +123,12 @@ export function fittedLine(field: "error" | "attention", english: string, text: 
   }
   if (composed(text.key, params) !== stored) return none;
   return { text: stored, codes: { [`${field}Code`]: text.key, [`${field}Params`]: params } };
+}
+
+/** What a run already did outside, as the `actions` of a line. */
+export function outwardList(acted: readonly string[]): string {
+  const all = [...new Set(acted.map((label) => label.replace(/\s+/g, " ").trim().slice(0, 48)).filter(Boolean))];
+  return [...all.slice(0, 4), ...(all.length > 4 ? [`+${all.length - 4}`] : [])].join(", ");
 }
 
 export function codedLine(field: "error" | "attention", key: RoutineLineKey, params?: ServerTextParams): RoutineLine {

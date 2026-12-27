@@ -20,7 +20,7 @@ import { roomThreadSummaries } from "../message-db-thread-summaries.ts";
 import type { RoomThreadCloser, RoomThreadOwner, RoomThreadSummariesResponse } from "../../shared/room-threads.ts";
 import { messageTextRefusal } from "../message-text.ts";
 import { prepareRoomPointed, queuedRoomPick, roomPickBots, takeRoomPick, type RoomPick } from "../room-pointed.ts";
-import { refusalBody, userError, userErrorFields } from "../user-errors.ts";
+import { refusalBody, userError, userErrorFields, userErrorThrown } from "../user-errors.ts";
 import type { ServerErrorBody } from "../../shared/server-text.ts";
 import { personOf, promptWithReply, type PersonName } from "../replies.ts";
 import { clientGroupPatchViolation, may, type RequestAuth } from "../request-auth.ts";
@@ -212,7 +212,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
     m = path.match(/^\/api\/groups\/([\w-]+)\/threads\/summary$/);
     if (m && method === "GET") {
       const group = store.group(m[1]);
-      if (!group || group.dm) return json(res, 404, { error: "no such room" });
+      if (!group || group.dm) return json(res, 404, userError("serverError.room.missing"));
       const archived = url.searchParams.get("archived") === "1";
       const threadIds = (group.tasks ?? [{ threadId: group.threadId, archivedAt: undefined }]).filter((task) => (archived || task.archivedAt === undefined) && (deps.threadShown?.(auth, task.threadId) ?? true))
         .map((task) => task.threadId);
@@ -367,7 +367,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
     m = path.match(/^\/api\/groups\/([\w-]+)\/read$/);
     if (m && method === "POST") {
       const room = store.group(m[1]);
-      if (!room) return json(res, 404, { error: "no such room" });
+      if (!room) return json(res, 404, userError("serverError.room.missing"));
       const body = await readBody(req);
       // Several of the room's threads in one request and one frame: the feed reads marks older than itself this way.
       if (Array.isArray(body?.threadIds)) {
@@ -411,7 +411,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
     m = path.match(/^\/api\/groups\/([\w-]+)$/);
     if (m && method === "DELETE") {
       const group = store.group(m[1]);
-      if (!group) return json(res, 404, { error: "no such room" });
+      if (!group) return json(res, 404, userError("serverError.room.missing"));
       if (groupIsWorking(group)) {
         return json(res, 409, userError("serverError.room.busy"));
       }
@@ -438,7 +438,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       const text = String(body.text ?? "").trim();
       if (!text) return json(res, 400, { error: "text required" });
       const group = store.group(m[1]);
-      if (!group) return json(res, 404, { error: "no such group" });
+      if (!group) return json(res, 404, { ...userError("serverError.room.missing"), error: "no such group" });
       if (body.mode !== undefined && body.mode !== "chat" && body.mode !== "goal") {
         return json(res, 400, { error: "mode must be chat or goal" });
       }
@@ -462,7 +462,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
         ? group.threadId === threadId
         : Boolean(store.groupTaskByThread(group.id, threadId));
       if (!ownsThread) {
-        return json(res, 409, { error: "the channel switched tasks before it could receive the message" });
+        return json(res, 409, { ...userError("serverError.send.threadChanged"), error: "the channel switched tasks before it could receive the message" });
       }
       // What the person pointed at in a member's page: only a typed chat line carries it, and it goes to the page's bot.
       const pointing = body.pointed !== undefined && body.pointed !== null;
@@ -479,11 +479,11 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
         async () => {
           if (sendId) {
             if (cancelledChatFollowup("channel", group.id, threadId, sendId)) {
-              throw Object.assign(new Error("this queued sendId was cancelled; send a new message to try again"), { status: 409 });
+              throw Object.assign(userErrorThrown("serverError.send.cancelled"), { status: 409 });
             }
             const accepted = acceptedSendMatch(store.messagesFor(threadId), sendId, text, replyTo?.id, channelMode);
             if (accepted.kind === "conflict") {
-              throw Object.assign(new Error("sendId already belongs to another message"), { status: 409 });
+              throw Object.assign(userErrorThrown("serverError.send.idReused"), { status: 409 });
             }
             if (accepted.kind === "match") {
               return { ok: true as const, threadId, message: accepted.message };
@@ -495,7 +495,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
                 queued.replyToId !== replyTo?.id ||
                 queued.mode !== channelMode
               ) {
-                throw Object.assign(new Error("sendId already belongs to another message"), { status: 409 });
+                throw Object.assign(userErrorThrown("serverError.send.idReused"), { status: 409 });
               }
               return { ok: true as const, queued: true as const, queueId: queued.id, threadId, at: queued.queuedAt };
             }
@@ -512,10 +512,10 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
           // A new pick only (a retry above keeps its receipt): every page bot must still be here and free to answer.
           const pageBotIds = roomPickBots(pick);
           if (!pageBotIds.every((id) => current.memberIds.includes(id) && store.bot(id))) {
-            throw Object.assign(new Error("the bot that made this page is no longer in this room"), { status: 409 });
+            throw Object.assign(userErrorThrown("serverError.send.pageBotGone"), { status: 409 });
           }
           if (!current.dm && pageBotIds.some((id) => current.holds?.[id])) {
-            throw Object.assign(new Error("the bot that made this page is on hold in this room; let it answer again first"), { status: 409 });
+            throw Object.assign(userErrorThrown("serverError.send.pageBotHeld"), { status: 409 });
           }
           const sameName = sameNameRefusal(text, members, mentions, conversationLanguage(threadId));
           if (sameName) throw Object.assign(new Error(sameName), { status: 409 });
@@ -543,12 +543,12 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
     m = path.match(/^\/api\/groups\/([\w-]+)\/queue\/([\w-]+)$/);
     if (m && method === "DELETE") {
       const group = store.group(m[1]);
-      if (!group) return json(res, 404, { error: "no such group" });
+      if (!group) return json(res, 404, { ...userError("serverError.room.missing"), error: "no such group" });
       const waiting = channelQueueItem(group.id, m[2]);
       const notYours = waiting && owners.removeRefusal(auth, waiting.threadId, waiting.item.sender);
       if (notYours) return json(res, 403, { error: notYours, code: "queued_not_yours" });
       if (!cancelChannelMessage(group.id, m[2])) {
-        return json(res, 404, { error: "no such queued message" });
+        return json(res, 404, userError("serverError.queue.missing"));
       }
       return json(res, 200, { ok: true });
     }
@@ -565,16 +565,16 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
         return json(res, 400, { error: "threadId must be a task id" });
       }
       const group = store.group(m[1]);
-      if (!group) return json(res, 404, { error: "no such room" });
+      if (!group) return json(res, 404, userError("serverError.room.missing"));
       const targetThreadId = threadId ?? group.threadId;
       const ownsThread = group.dm
         ? group.threadId === targetThreadId
         : Boolean(store.groupTaskByThread(group.id, targetThreadId));
       if (!ownsThread) {
-        return json(res, 409, { error: "the channel switched tasks before it could receive the message" });
+        return json(res, 409, { ...userError("serverError.send.threadChanged"), error: "the channel switched tasks before it could receive the message" });
       }
       const current = store.group(group.id);
-      if (!current) return json(res, 404, { error: "no such room" });
+      if (!current) return json(res, 404, userError("serverError.room.missing"));
       const speakerBotId =
         groupSpeakers.get(targetThreadId)?.botId ??
         (targetThreadId === current.threadId ? current.busyBotId : undefined);
@@ -582,7 +582,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       const instance = speaker ? runningTurnInstance(speaker, targetThreadId) : undefined;
       // Hold the queue atomically: the room's settle drains it or this request steers its head, never both.
       const held = holdChannelQueue(current.id, targetThreadId, m[2]);
-      if (!held) return json(res, 404, { error: "no such queued message" });
+      if (!held) return json(res, 404, userError("serverError.queue.missing"));
       const headGroup = headChannelGroup(held.items);
       const [head] = headGroup;
       const waitsItsTurn = owners.joinRefusal(auth, targetThreadId, headGroup.map((item) => item.sender));
@@ -608,7 +608,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       });
       if (decision.action === "refuse") {
         restoreHeldChannelQueue(held);
-        return json(res, 409, { error: "only the first queued message can steer" });
+        return json(res, 409, userError("serverError.queue.onlyFirst"));
       }
       if (decision.action === "queue" || !steerInput || headGroup.some((item) => roomPickBots(item.pointed).length)) {
         restoreHeldChannelQueue(held);
@@ -681,7 +681,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       if (steered === "indeterminate" && !after) {
         // Settle the head so a restart cannot replay words the dead turn may have run.
         settleHeldChannelQueueHead(held);
-        return json(res, 404, { error: "no such room" });
+        return json(res, 404, userError("serverError.room.missing"));
       }
       restoreHeldChannelQueue(held);
       if (after && !groupThreadIsWorking(after.id, targetThreadId)) drainQueuedChannelSends();
@@ -690,7 +690,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
     m = path.match(/^\/api\/groups\/([\w-]+)\/members\/([\w-]+)\/compact$/);
     if (m && method === "POST") {
       const group = store.group(m[1]);
-      if (!group) return json(res, 404, { error: "no such room" });
+      if (!group) return json(res, 404, userError("serverError.room.missing"));
       if (!group.memberIds.includes(m[2])) return json(res, 404, { error: "that bot is not in this room" });
       if (!roomMemberContexts.request(group.threadId, m[2])) {
         return json(res, 409, { error: "this bot has no measured context in this room yet" });
@@ -702,7 +702,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
     m = path.match(/^\/api\/groups\/([\w-]+)\/interrupt$/);
     if (m && method === "POST") {
       const group = store.group(m[1]);
-      if (!group) return json(res, 404, { error: "no such room" });
+      if (!group) return json(res, 404, userError("serverError.room.missing"));
       const rawBody = await readBody(req);
       if (rawBody !== null && (typeof rawBody !== "object" || Array.isArray(rawBody))) {
         return json(res, 400, { error: "body must be a JSON object" });
