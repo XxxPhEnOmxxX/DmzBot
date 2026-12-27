@@ -165,7 +165,7 @@ Fora das 16 seções do bot, que são da 87.
 ## Interfaces e UX
 
 - **Rotas novas:** nenhuma. Lê `GET /api/studio` ao abrir e a cada quadro `studio`, com `If-None-Match`; `/api/team-map` a cada 3 s, só com o mapa à vista.
-- **Teclado:** a árvore é uma parada de Tab. Setas andam entre pai, filhos e irmãos; Enter abre o chat do bot ou o ramo; Espaço seleciona; Home e End vão às pontas; `+`, `-` e `0` controlam o zoom com o foco no mapa; Esc fecha barra, prévia e seleção, nessa ordem. O nó focado sempre entra na área visível.
+- **Teclado:** a árvore é uma parada de Tab. Setas andam entre pai, filhos e irmãos; Enter abre o chat do bot ou o ramo; Shift+Enter abre e fecha o ramo de qualquer nó (emenda aprovada pelo Chefe em 2026-12-27: sem ela, os recursos de um bot não se fecham pelo teclado); Espaço seleciona; Home e End vão às pontas; `+`, `-` e `0` controlam o zoom com o foco no mapa; Esc fecha barra, prévia e seleção, nessa ordem. O nó focado sempre entra na área visível.
 - **Leitor de tela:** `role="tree"`, nível, posição e total; o nome inclui estado e pendência. Mudança de estado só é anunciada no nó em foco.
 - **Busca:** um campo no topo acha nó por nome, abre o ramo e centraliza. **Minimapa:** no canto, só quando a árvore não cabe na tela; fora do celular.
 - **Estados:** carregando, sem bots, só a empresa, leitura parcial, falha ao ler (mantém a última e avisa) e sem conexão.

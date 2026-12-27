@@ -2,14 +2,17 @@ import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncE
 import { STUDIO_ROOT, type StudioItem, type StudioNode, type StudioView } from "../../../shared/studio";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import type { Gesture } from "@/lib/ipe-motion/types";
-import { stateWord } from "@/lib/studio/bot-state";
+import { areasOf, touches } from "@/lib/studio/areas";
+import { inProgress, stateWord } from "@/lib/studio/bot-state";
 import type { Camera } from "@/lib/studio/camera";
 import { carried, createDetail, openedAt, sizeAt, treeAt, type Detail, type StudioLook } from "@/lib/studio/detail";
+import { focusOf, wayTo } from "@/lib/studio/focus";
 import { around, layoutTree, type Box, type StudioLayout } from "@/lib/studio/layout";
+import { drawnLinks, linksInUse, type Handed } from "@/lib/studio/lines";
 import { shownBalloons, type Happening, type Happenings } from "@/lib/studio/happenings";
 import { useIdleGesture, type IdleTurn } from "@/lib/studio/idle";
 import type { OpenedChoice } from "@/lib/studio/opened";
-import { buildTree, FAMILY, ITEM, WITHHELD, type StudioTree, type TreeNode } from "@/lib/studio/tree";
+import { buildTree, FAMILY, isStructure, ITEM, WITHHELD, type StudioTree, type TreeNode } from "@/lib/studio/tree";
 import { placeInTree } from "@/lib/studio/keys";
 import { MAX_DRAWN } from "@/lib/studio/visible";
 import { BotNode, type BotShow } from "./BotNode";
@@ -18,6 +21,7 @@ import { FamilyNode, ItemNode, WithheldNode } from "./ItemNode";
 import { PersonNode } from "./PersonNode";
 import { PlainNode } from "./PlainNode";
 import { StudioCanvas } from "./StudioCanvas";
+import { isOf, StudioLines, StudioLinks } from "./StudioLines";
 import { StudioMinimap } from "./StudioMinimap";
 import { UnitNode } from "./UnitNode";
 import { useTreeKeys, type StudioTarget } from "./use-tree-keys";
@@ -41,6 +45,9 @@ interface Drawn {
   gesture?: Gesture;
   bots: number;
   needing: number;
+  dim: boolean;
+  selected?: boolean;
+  peek?: StudioTree;
 }
 
 /** One node, drawn again only when something of its own changed. */
@@ -71,48 +78,25 @@ function botsUnder(tree: StudioTree): ReadonlyMap<string, ReadonlySet<string>> {
   return found;
 }
 
-/** The room a unit's area leaves around it: less for an inner one, so that it fits inside the outer one, and never enough
- * to reach the next unit (the room between siblings, in layout.ts). */
-const roomAround = ({ level }: TreeNode, { height }: Box): number => height * 0.22 * 0.7 ** (level - 2);
-
-/** The area around each unit and what is drawn of it. */
-function areasOf(tree: StudioTree, { boxes }: StudioLayout): { key: string; box: Box }[] {
-  const inside = new Map<string, Box[]>();
-  for (const [key, box] of boxes) for (let at: string | null = key; at !== null; at = tree.nodes.get(at)!.parent) {
-    if (tree.nodes.get(at)!.kind === "unit") inside.set(at, [...(inside.get(at) ?? []), box]);
-  }
-  return [...inside].map(([key, held]) => {
-    const { x, y, width, height } = around(held), room = roomAround(tree.nodes.get(key)!, boxes.get(key)!);
-    return { key, box: { x: x - room, y: y - room, width: width + room * 2, height: height + room * 2 } };
-  });
-}
-
-const touches = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-
-/** The units' areas and the lines from each node to its branch, where something of the map is drawn. */
-const Ground = memo(function Ground({ tree, layout, keys }: { tree: StudioTree; layout: StudioLayout; keys: readonly string[] }) {
+/** The units' areas, where something of the map is drawn. */
+const Areas = memo(function Areas({ tree, layout, seen }: { tree: StudioTree; layout: StudioLayout; seen: Box }) {
   const areas = useMemo(() => areasOf(tree, layout), [tree, layout]);
-  if (!keys.length) return null;
-  const { boxes, edges } = layout, seen = around(keys.map((key) => boxes.get(key)!));
-  const lines = edges.flatMap(({ from, to }) => {
-    const a = boxes.get(from)!, b = boxes.get(to)!, end = tree.nodes.get(to)!, left = end.side === "left";
-    if (!touches(around([a, b]), seen)) return [];
-    const x1 = left ? a.x : a.x + a.width, y1 = a.y + a.height / 2, room = end.kind === "unit" ? roomAround(end, b) : 0, x2 = left ? b.x + b.width + room : b.x - room, y2 = b.y + b.height / 2, middle = (x1 + x2) / 2;
-    return [`M${x1} ${y1}C${middle} ${y1} ${middle} ${y2} ${x2} ${y2}`];
-  });
-  return <>
-    {areas.filter(({ box }) => touches(box, seen)).map(({ key, box }) => <div key={key} aria-hidden data-studio-area={key}
-      className="pointer-events-none absolute bg-ink/[0.04]" style={{ left: box.x, top: box.y, width: box.width, height: box.height, borderRadius: boxes.get(key)!.height * 0.3 }} />)}
-    <svg aria-hidden className="pointer-events-none absolute start-0 top-0 size-px overflow-visible">
-      <path d={lines.join("")} fill="none" className="stroke-hairline" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
-    </svg>
-  </>;
+  return areas.filter(({ box }) => touches(box, seen)).map(({ key, box }) => <div key={key} aria-hidden data-studio-area={key}
+    className="pointer-events-none absolute bg-ink/[0.04]" style={{ left: box.x, top: box.y, width: box.width, height: box.height, borderRadius: layout.boxes.get(key)!.height * 0.3 }} />);
 });
 
+/** What is under the nodes, once there are any. */
+function Ground({ keys, ...lines }: Omit<Parameters<typeof StudioLines>[0], "seen"> & { keys: readonly string[] }) {
+  const { tree, layout } = lines;
+  const seen = useMemo(() => (keys.length ? around(keys.map((key) => layout.boxes.get(key)!)) : null), [keys, layout]);
+  return seen && <><Areas tree={tree} layout={layout} seen={seen} /><StudioLines {...lines} seen={seen} /></>;
+}
+
+const NO_WORK: readonly Handed[] = [], NO_WAY: ReadonlySet<string> = new Set();
 const NO_BOTS: ReadonlySet<string> = new Set();
 
 /** The organisation as a tree on the map, with the detail the zoom allows. */
-export function StudioTreeView({ view, camera, look, bots, happenings, person, choice, onChoice, onChoose, onOpen, onRetry, goTo, onBackgroundClick }: {
+export function StudioTreeView({ view, camera, look, bots, happenings, work = NO_WORK, focus = null, selected = null, onPoint, person, choice, onChoice, onChoose, onOpen, onRetry, goTo, onBackgroundClick }: {
   view: StudioView;
   camera: Camera;
   look: StudioLook;
@@ -120,6 +104,13 @@ export function StudioTreeView({ view, camera, look, bots, happenings, person, c
   bots: ReadonlyMap<string, BotShow>;
   /** What just happened to the bots, for their balloons. */
   happenings: Pick<Happenings, "get" | "subscribe">;
+  /** What bots are doing for one another now: the links it goes through run. */
+  work?: readonly Handed[];
+  /** The place looked at, and the one selected, by key (useStudioFocus). */
+  focus?: string | null;
+  selected?: string | null;
+  /** A place the pointer or the keyboard came to, or none. */
+  onPoint?: (key: string | null) => void;
   /** The node id of the person who looks, whose own bots show from the start. */
   person?: string;
   /** What the person opened and closed. An empty one follows the zoom. */
@@ -154,6 +145,22 @@ export function StudioTreeView({ view, camera, look, bots, happenings, person, c
   }, []);
   const choose = useCallback((node: TreeNode) => latest.current.onChoose(node), []);
   const retry = useCallback(() => latest.current.onRetry(), []);
+  const looked = focus === null ? undefined : whole.nodes.get(focus);
+  const inUse = useMemo(() => linksInUse(whole, view.links, work), [whole, view, work]);
+  const links = useMemo(() => drawnLinks(view, whole, layout.boxes, look, looked?.id ?? null, inUse), [view, whole, layout, look, looked, inUse]);
+  const way = useMemo(() => (looked ? new Set(wayTo(whole, looked.key)) : NO_WAY), [whole, looked]);
+  const lit = useMemo(() => {
+    if (looked) {
+      const all = new Set(focusOf(whole, view.links, looked.id, looked.key).lit);
+      // A linked bot inside a closed unit is told by the unit.
+      for (const link of links) if (isOf(link, whole, looked.id)) { all.add(link.from); all.add(link.to); }
+      return all;
+    }
+    if (look !== "activity") return null;
+    const going = [...whole.places].filter(([id]) => inProgress(bots.get(id)?.state)).flatMap(([, keys]) => keys);
+    return going.length ? new Set([...going, ...links.flatMap(({ from, to }) => [from, to])].flatMap((key) => wayTo(whole, key))) : null;
+  }, [whole, view, looked, links, look, bots]);
+  const pointAt = (target: EventTarget) => onPoint?.((target as Element).closest<HTMLElement>("[data-studio-node]")?.dataset.key ?? null);
   const keyboard = useTreeKeys({ camera, whole, tree, opened, layout, showing: { detail, look, advanced }, person, choice, goTo, onChoice, onToggle: toggle, onChoose, onOpen, onRetry });
 
   const pressed = useRef<string | null>(null);
@@ -172,10 +179,11 @@ export function StudioTreeView({ view, camera, look, bots, happenings, person, c
     camera.shift({ x: (point.x - next.x) * scale, y: (point.y - next.y) * scale });
   }, [layout, camera]);
 
-  return <div className="relative size-full">
+  return <div className="relative size-full" onPointerOver={(event) => { if (event.pointerType !== "touch" && !event.buttons) pointAt(event.target); }} onPointerLeave={() => onPoint?.(null)}
+    onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) pointAt(event.target); }}>
     <div {...keyboard.props} className="size-full"><StudioCanvas camera={camera} layout={layout} kept={keyboard.stop} onBackgroundClick={onBackgroundClick}>
     {(keys) => <>
-      <Ground tree={tree} layout={layout} keys={keys} />
+      <Ground tree={whole} layout={layout} keys={keys} detail={detail} links={links} focus={looked?.id ?? null} lit={lit} way={way} />
       <Life camera={camera} layout={layout} tree={tree} keys={keys} detail={detail} bots={bots} happenings={happenings}>
         {(balloons, turn) => keys.map((key) => {
           const node = tree.nodes.get(key)!, item = node.kind === ITEM ? items.get(node.id) : undefined;
@@ -184,12 +192,14 @@ export function StudioTreeView({ view, camera, look, bots, happenings, person, c
           for (const id of held) if (bots.get(id)?.state === "needs-you") needing++;
           return <DrawnNode key={key} node={node} box={layout.boxes.get(key)!} detail={detail} open={opened.has(key)} stop={key === keyboard.stop} {...countIn(tree, key)} state={nodes.get(node.id)?.state}
             item={item} from={item?.origin.from === undefined ? undefined : nodes.get(item.origin.from)?.name} show={bots.get(node.id)} bots={held.size} needing={needing}
+            dim={lit !== null && !lit.has(key)} selected={isStructure(node.kind) ? key === selected : undefined} peek={key === focus && node.kind === "bot" && !(opened.has(key) && node.children.length) ? whole : undefined}
             balloon={balloons.get(key)} gesture={turn?.id === key ? turn.gesture : undefined} onToggle={toggle} onChoose={choose} onRetry={retry} />;
         })}
       </Life>
       <Ceiling reached={keys.length >= MAX_DRAWN} detail={detail} onReached={store.crowded} />
     </>}
   </StudioCanvas></div>
+    <StudioLinks tree={whole} links={links} />
     <StudioMinimap camera={camera} tree={tree} layout={layout} />
     <FocusedState bot={keyboard.focused === null ? undefined : tree.nodes.get(keyboard.focused)} show={bots.get(tree.nodes.get(keyboard.focused ?? "")?.id ?? "")} />
   </div>;
