@@ -36,10 +36,13 @@ export const useInboxReady = (): boolean => useSyncExternalStore(list.subscribe,
 export type InboxSupport = "unknown" | "yes" | "no";
 const support = store<InboxSupport>("unknown");
 export const useInboxSupport = (): InboxSupport => useSyncExternalStore(support.subscribe, support.get, support.get);
+/** The last read of the list did not answer. */
+const failure = store(false);
+export const useInboxFailed = (): boolean => useSyncExternalStore(failure.subscribe, failure.get, failure.get);
 /** Tests and previews say what the server does. */
 export const setInboxSupport = support.set;
 /** Tests and previews show a list of their own. */
-export const setInboxView = (view: InboxView | null): void => { list.set(view); support.set(view ? "yes" : "unknown"); };
+export const setInboxView = (view: InboxView | null): void => { failure.set(false); list.set(view); support.set(view ? "yes" : "unknown"); };
 
 // Every read and every change here takes the next number; a list from the server lands only if nothing later was shown,
 // so an older answer never moves a row back.
@@ -49,6 +52,7 @@ const show = (seq: number, view: InboxView) => {
   shown = seq;
   list.set(view);
   support.set("yes");
+  failure.set(false);
 };
 
 let reading: Promise<void> | null = null;
@@ -62,10 +66,13 @@ export function refreshInbox(): Promise<void> {
         readAgain = false;
         const seq = ++sent;
         const view = await api<InboxView>("/api/inbox", { background: true }).catch((error: unknown) => {
-          if ((error as { status?: number }).status === 404) { list.set(null); support.set("no"); }
+          const gone = (error as { status?: number }).status === 404;
+          if (gone) { list.set(null); support.set("no"); }
+          failure.set(!gone);
           return null;
         });
         if (view && Array.isArray(view.rows)) show(seq, view);
+        else if (view) failure.set(true);
       } while (readAgain);
     } finally {
       reading = null;

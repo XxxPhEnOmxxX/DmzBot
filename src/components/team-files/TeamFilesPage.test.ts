@@ -128,6 +128,35 @@ describe("the Team files page", () => {
   });
 });
 
+describe("reads that have not answered, or failed", () => {
+  it("says a preview could not be loaded instead of showing an empty file, and reads it again on Try again", async () => {
+    await render();
+    const good = vi.fn(async () => new Response("name,net\n", { status: 200 }));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 })));
+    await act(async () => button("Open handbook.md").click());
+    expect(host.querySelector("[data-team-file-preview]")).toBeNull();
+    expect(host.querySelector("[role='alert']")?.textContent).toContain("Couldn't load this.");
+    vi.stubGlobal("fetch", good);
+    await act(async () => button("Try again").click());
+    expect(host.querySelector("[data-team-file-preview]")?.textContent).toBe("name,net\n");
+    expect(host.querySelector("[role='alert']")).toBeNull();
+  });
+
+  it("shows loading while a folder is read, and its failure instead of the previous folder's files", async () => {
+    let fail!: () => void;
+    fixture.api.mockImplementation((path: string) => path.endsWith("path=payroll")
+      ? new Promise((_resolve, reject) => { fail = () => reject(new Error("offline")); })
+      : Promise.resolve(listings[""]));
+    await render();
+    await act(async () => button("Open payroll").click());
+    expect(host.querySelector("[data-team-files-loading]")).not.toBeNull();
+    expect(host.querySelector("[data-team-file]")).toBeNull();
+    await act(async () => fail());
+    expect(host.querySelector("[role='alert']")?.textContent).toContain("Team files couldn't be loaded.");
+    expect(host.querySelector("[data-team-file], [data-team-files-empty]")).toBeNull();
+  });
+});
+
 describe("its words", () => {
   it("names who changed a file, and what a refusal means", () => {
     expect(changedLine({ last: { at: NOW - 3_600_000, action: "changed", bot: "Payroll" } }, NOW)).toBe("Changed by Payroll · 1 hr ago");

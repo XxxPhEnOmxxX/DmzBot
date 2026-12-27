@@ -43,3 +43,18 @@ export function tellDeferredRun(deps: RoutineAuthorNoticeDeps, run: {
   const notification = buildNotification("routine-deferred", run.bot, run.threadId, run.detail);
   if (notification) deps.notify(notification);
 }
+
+/** A run whose question expired while its responsible is gone or unknown is told to whoever manages bots. `private`: the
+ * automation lives in someone's private chat, so its name stays out. */
+export function tellBotManagers(deps: Pick<RoutineAuthorNoticeDeps, "isActive" | "deliver">, failed: {
+  routine: { createdBy?: string; name: string } | undefined; bot: BotRecord; managers: string[]; private: boolean;
+}): void {
+  const { routine, bot } = failed;
+  if (routine?.createdBy && deps.isActive(routine.createdBy)) return;
+  const notification = buildNotification("routine-failed", bot, "", routine?.name ?? "");
+  if (!notification) return;
+  const text = routine && !failed.private ? `${notification.title}: ${routine.name}` : notification.title;
+  for (const manager of failed.managers) deps.deliver(manager, {
+    kind: "notice", from: { name: bot.name, botId: bot.id }, text, title: notification.title, notify: "routine-failed",
+  });
+}

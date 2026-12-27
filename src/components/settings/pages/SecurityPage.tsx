@@ -7,6 +7,7 @@ import { ExternalAgentsSection } from "@/components/settings/external-agents/Ext
 import { AgentNetworkSection } from "@/components/settings/agent-network/AgentNetworkSection";
 import { PublicLinkSettings } from "@/components/public-links/PublicLinkSettings";
 import { InternalAddresses } from "@/components/settings/InternalAddresses";
+import { LoadFailed, Loading } from "@/components/LoadFailed";
 import { SettingsGroup } from "@/components/SettingsPrimitives";
 import { TextField } from "@/components/TextField";
 import { t } from "@/lib/i18n";
@@ -24,7 +25,13 @@ function Policy({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
   const [domain, setDomain] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  useEffect(() => { void identityGet<PolicyResponse>("/api/identity/policy").then((result) => { if (result.ok) { setPolicy(result.data); setDomain(result.data.inviteDomain ?? ""); } }); }, []);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(async () => {
+    setFailed(false);
+    const result = await identityGet<PolicyResponse>("/api/identity/policy");
+    if (result.ok) { setPolicy(result.data); setDomain(result.data.inviteDomain ?? ""); } else setFailed(true);
+  }, []);
+  useEffect(() => { void load(); }, [load]);
   async function patch(change: Partial<PolicyResponse>) {
     setError(null); setSaved(false);
     const result = await ask(() => identityPatch<PolicyResponse>("/api/identity/policy", change));
@@ -35,6 +42,7 @@ function Policy({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
   return (
     <SettingsGroup label={t("identity.security.policy")} block="policy">
       <Panel>
+      {failed ? <LoadFailed onRetry={() => void load()} /> : !policy && <Loading data-policy-loading="" />}
       <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
         <TextField label={t("identity.security.domain")} value={domain} onChange={setDomain} help={t("identity.security.domainHelp")} error={error} disabled={!policy} />
         <div className="flex items-center gap-3">
@@ -57,7 +65,12 @@ function MailServer({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
   const [smtp, setSmtp] = useState<SmtpResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
-  const load = useCallback(async () => { const result = await identityGet<SmtpResponse>("/api/identity/smtp"); if (result.ok) setSmtp(result.data); }, []);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(async () => {
+    setFailed(false);
+    const result = await identityGet<SmtpResponse>("/api/identity/smtp");
+    if (result.ok) setSmtp(result.data); else setFailed(true);
+  }, []);
   useEffect(() => { void load(); }, [load]);
   async function save(settings: SmtpSettingsInput) {
     setBusy(true); setMessage(null);
@@ -76,6 +89,7 @@ function MailServer({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
   const env = smtp?.source === "env";
   return (
     <SettingsGroup label={t("identity.security.mailServer")} block="mail-server" description={env ? t("identity.security.mailEnv") : undefined}>
+      {failed ? <Panel><LoadFailed onRetry={() => void load()} /></Panel> : !smtp && <Panel><Loading data-mail-loading="" /></Panel>}
       {smtp && (
         <Panel>
           <p data-mail-status="" className="text-[13px] text-ink-secondary">{statusText(smtp)}</p>

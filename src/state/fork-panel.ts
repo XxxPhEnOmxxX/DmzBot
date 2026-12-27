@@ -17,6 +17,8 @@ export interface ForkPanelState {
   /** Live patches to rows not shown yet, by row id: each goes in with the page that brings its row. */
   heldPatches?: Record<string, Message>;
   focusComposer?: boolean;
+  /** What was shown when frames were lost, while the thread is read again: a row or leaf still the same is stale. */
+  resync?: { messages: Message[]; activeLeafId: string | null };
 }
 
 export type ForkPanelAction =
@@ -26,7 +28,31 @@ export type ForkPanelAction =
   | { type: "forkPanelLoadFailed"; threadId: string; loadId: string }
   | { type: "forkPanelMessage"; threadId: string; message: Message; patch?: true }
   | { type: "forkPanelActive"; threadId: string; activeLeafId: string }
+  | { type: "forkPanelResync" }
   | { type: "closeForkPanel" };
+
+/** The server's history over what was shown before frames were lost; rows that changed or arrived since then win. */
+function resyncedPanel(panel: ForkPanelState, incoming: Message[], serverLeafId: string | null): ForkPanelState {
+  const { messages: before, activeLeafId: leafBefore } = panel.resync!;
+  const stale = new Set(before);
+  const live = new Map(panel.messages.filter((message) => !stale.has(message)).map((message) => [message.id, message]));
+  const loaded = new Set(incoming.map((message) => message.id));
+  const sent = new Set(incoming.map((message) => message.sendId && optimisticMessageId(message.sendId)));
+  // A load that failed part way holds only the newest rows: the shown rows before them stay.
+  const start = incoming[0] ? panel.messages.findIndex((message) => message.id === incoming[0]!.id) : -1;
+  const earlier = start > 0 ? panel.messages.slice(0, start).filter((message) => !loaded.has(message.id)) : [];
+  const kept = new Set(earlier.map((message) => message.id));
+  const later = panel.messages.filter((message) => !loaded.has(message.id) && !kept.has(message.id) && !sent.has(message.id)
+    && (live.has(message.id) || (message.sendId !== undefined && message.id === optimisticMessageId(message.sendId))));
+  const messages = [...earlier, ...incoming.map((message) => live.get(message.id) ?? panel.heldPatches?.[message.id] ?? message), ...later];
+  let activeLeafId = panel.activeLeafId;
+  if (activeLeafId === leafBefore && !later.some((message) => message.id === activeLeafId)) {
+    activeLeafId = serverLeafId;
+    for (const message of later) if (message.parentId === activeLeafId) activeLeafId = message.id;
+  }
+  return { ...panel, messages, activeLeafId, loading: false, loadFailed: false, olderPending: false,
+    heldPatches: undefined, resync: undefined };
+}
 
 export function reduceForkPanel(state: AppState, action: ForkPanelAction): AppState {
   switch (action.type) {
@@ -38,6 +64,10 @@ export function reduceForkPanel(state: AppState, action: ForkPanelAction): AppSt
     case "forkPanelLoaded": {
       const panel = state.forkPanel;
       if (panel?.threadId !== action.threadId || panel.loadId !== action.loadId) return state;
+      // A thread read again replaces what is shown in one step, so the reader's place holds.
+      if (panel.resync) {
+        return action.olderPending ? state : { ...state, forkPanel: resyncedPanel(panel, action.messages, action.activeLeafId) };
+      }
       const live = new Map(panel.messages.map((message) => [message.id, message]));
       const loaded = new Set(action.messages.map((message) => message.id));
       const held = panel.heldPatches ?? {};
@@ -50,8 +80,13 @@ export function reduceForkPanel(state: AppState, action: ForkPanelAction): AppSt
         loading: false, loadFailed: false, olderPending: action.olderPending, heldPatches } };
     }
     case "forkPanelLoadFailed":
-      return state.forkPanel?.threadId === action.threadId && state.forkPanel.loadId === action.loadId
-        ? { ...state, forkPanel: { ...state.forkPanel, loading: false, loadFailed: true, heldPatches: undefined } } : state;
+    {
+      const panel = state.forkPanel;
+      if (panel?.threadId !== action.threadId || panel.loadId !== action.loadId) return state;
+      // A failed second read keeps what is already shown.
+      return { ...state, forkPanel: { ...panel, loading: false, loadFailed: !panel.resync || panel.loading,
+        heldPatches: undefined, resync: undefined } };
+    }
     case "forkPanelMessage": {
       const panel = state.forkPanel;
       if (panel?.threadId !== action.threadId) return state;
@@ -60,7 +95,7 @@ export function reduceForkPanel(state: AppState, action: ForkPanelAction): AppSt
       const existing = panel.messages.some((message) => message.id === action.message.id);
       if (action.patch && !existing && !replacedOptimistic) {
         // A patch to a row not shown yet waits outside the shown rows, for the page that brings the row in.
-        if (!panel.loading && !panel.olderPending) return state;
+        if (!panel.loading && !panel.olderPending && !panel.resync) return state;
         return { ...state, forkPanel: { ...panel, heldPatches: { ...panel.heldPatches, [action.message.id]: action.message } } };
       }
       const messages = existing || replacedOptimistic
@@ -74,6 +109,10 @@ export function reduceForkPanel(state: AppState, action: ForkPanelAction): AppSt
     case "forkPanelActive":
       return state.forkPanel?.threadId === action.threadId
         ? { ...state, forkPanel: { ...state.forkPanel, activeLeafId: action.activeLeafId } } : state;
+    case "forkPanelResync": {
+      const panel = state.forkPanel;
+      return panel ? { ...state, forkPanel: { ...panel, resync: { messages: panel.messages, activeLeafId: panel.activeLeafId } } } : state;
+    }
     case "closeForkPanel":
       return state.forkPanel ? { ...state, forkPanel: null } : state;
   }
@@ -130,6 +169,14 @@ export function runForkEffect(action: ForkEffect, dispatch: (action: Action) => 
   const owner = action.kind === "bot" ? "bots" : "groups";
   void api(`/api/${owner}/${action.ownerId}/read`, { method: "POST", body: JSON.stringify({ threadId: action.threadId }) }).catch(() => {});
   void loadForkPanel(action.threadId, action.loadId ?? "", rawDispatch, showError);
+}
+
+/** Reads an open panel's thread again after live frames were lost. */
+export function resyncForkPanel(panel: ForkPanelState | null, rawDispatch: (action: Action) => void,
+  showError: (error: unknown) => void): void {
+  if (!panel) return;
+  rawDispatch({ type: "forkPanelResync" });
+  void loadForkPanel(panel.threadId, panel.loadId, rawDispatch, showError);
 }
 
 export const FORK_PANEL_PAGES_PER_UPDATE = 25;

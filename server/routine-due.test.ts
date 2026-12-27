@@ -100,6 +100,10 @@ describe("schedulerDueOf: when this process's scheduler next has work", () => {
   type Run = Parameters<typeof schedulerDueOf>[1][number];
   const run = (fields: Partial<Run>) => ({ status: "running", ...fields }) as Run;
 
+  it("looks again when a run's question runs out", () => {
+    expect(schedulerDueOf([], [run({ status: "waiting", startedAt: NOW })], NOW, NOW, undefined, () => NOW + 60 * MINUTE)).toBe(NOW + 60 * MINUTE);
+  });
+
   it("is null with nothing enabled, queued or started", () => {
     expect(schedulerDueOf([], [], NOW, NOW)).toBeNull();
     expect(schedulerDueOf([{ enabled: false, nextRunAt: NOW }], [run({ status: "completed" }), run({ status: "failed", startedAt: NOW })], NOW, NOW)).toBeNull();

@@ -19,6 +19,7 @@ export const ROUTINE_LINE = {
   "routines.server.part.checkedCalendarRuns": "your calendar and your other automations' results",
   "routines.server.part.checkedMailRuns": "your mail and your other automations' results",
   "routines.server.part.checkedCalendarMailRuns": "your calendar, mail and other automations' results",
+  "routines.server.questionExpired": "Stopped: nobody answered its question within {hours} hour",
   "routines.server.limitWait": "Waiting for the AI's usage limit to reset; this run starts again at {resets}",
   "routines.server.retryAfter": "Starting again shortly after {why}: {failure}",
   "routines.server.retryAfterRestart": "Starting again shortly after DmzBot restarted while it ran",
