@@ -8,54 +8,22 @@ import type { OrgOperation, OrgRequestCard } from "../shared/org.ts";
 import { newId } from "./contracts.ts";
 import { UNDO_STALE } from "./direct-apply.ts";
 import type { OrgHost } from "./host/org-host.ts";
-import { OrgError, ORG_LIMITS, type OrgRefusal } from "./identity/org.ts";
+import { OrgError } from "./identity/org.ts";
 import { serverLine, type ServerLineKey } from "./server-lines.ts";
-import { createOperations, OrgSetupError, seenMark, type OrgBots } from "./studio/operations.ts";
-import { unitDefaultsSchema } from "./unit-defaults.ts";
-import { UNIT_CONTEXT_MAX_BYTES } from "./unit-context.ts";
+import { groupOperationSchema, isAlone } from "./studio/group-operations.ts";
+import { MAX_OPERATIONS } from "./studio/limits.ts";
+import { createOperations, ORG_REFUSAL_LINES, OrgSetupError, seenMark, type OrgBots } from "./studio/operations.ts";
 import type { Message, Store } from "./store.ts";
 
 export { OrgSetupError, type OrgBots };
 
-const MAX_OPERATIONS = 40;
-const group = z.string().trim().min(1).max(ORG_LIMITS.name * 4);
-const fields = { name: z.string().max(ORG_LIMITS.name * 4), parent: z.string().max(ORG_LIMITS.name * 4), label: z.string().max(ORG_LIMITS.label * 4), level: z.enum(["view", "chat"]) };
-const operationSchema = z.discriminatedUnion("op", [
-  z.object({ op: z.literal("create_group"), name: fields.name, parent: fields.parent.optional(), label: fields.label.optional(), level: fields.level.optional() }).strict(),
-  z.object({ op: z.literal("change_group"), group, name: fields.name.optional(), parent: fields.parent.optional(), label: fields.label.optional(), level: fields.level.optional() }).strict(),
-  z.object({ op: z.literal("archive_group"), group }).strict(),
-  z.object({ op: z.literal("add_person"), group, person: z.string().trim().min(1).max(254), role: z.enum(["member", "responsible"]).optional() }).strict(),
-  z.object({ op: z.literal("remove_person"), group, person: z.string().trim().min(1).max(254) }).strict(),
-  z.object({ op: z.literal("set_group_context"), group, text: z.string().refine((value) => Buffer.byteLength(value, "utf8") <= UNIT_CONTEXT_MAX_BYTES, `at most ${UNIT_CONTEXT_MAX_BYTES} bytes`) }).strict(),
-  z.object({ op: z.literal("set_coordinator"), group, bot: z.string().trim().min(1).max(128) }).strict(),
-  z.object({ op: z.literal("undo_group_context"), group }).strict(),
-  z.object({ op: z.literal("set_group_defaults"), group, defaults: unitDefaultsSchema }).strict(),
-  z.object({ op: z.literal("move_bot"), bot: z.string().trim().min(1).max(128), group, subgroups: z.boolean().optional() }).strict(),
-]);
-const isContextOperation = (one: { op: string }): boolean => one.op === "set_group_context" || one.op === "undo_group_context";
-const planSchema = z.object({ reason: z.string().trim().min(1).max(500), org: z.array(operationSchema).min(1).max(MAX_OPERATIONS)
+const planSchema = z.object({ reason: z.string().trim().min(1).max(500), org: z.array(groupOperationSchema).min(1).max(MAX_OPERATIONS)
   // Its text is a file outside identity.db, which the transaction of a plan does not cover: it goes alone.
-  .refine((all) => all.length === 1 || all.every((one) => !isContextOperation(one) && one.op !== "set_group_defaults"), "a change of a group's context or defaults goes alone in its plan") }).strict();
+  .refine((all) => all.length === 1 || !all.some(isAlone), "a change of a group's context or defaults goes alone in its plan") }).strict();
 /** The plan of a team setup request that is about groups (`group_setup`); null when it is not one or is refused. */
 export const readOrgPlan = (plan: unknown) => planSchema.safeParse(plan).data ?? null;
 /** Whether a plan is about groups at all, well formed or not. */
 export const isOrgPlan = (plan: unknown): boolean => Boolean(plan && typeof plan === "object" && "org" in plan);
-
-/** Why a confirmation could not apply, in words. */
-const FAILED: Record<OrgRefusal, ServerLineKey> = {
-  denied: "server.org.failed.denied",
-  missing: "server.org.failed.missing",
-  person: "server.org.failed.person",
-  name: "server.org.failed.name",
-  cycle: "server.org.failed.cycle",
-  depth: "server.org.failed.depth",
-  units: "server.org.failed.units",
-  people: "server.org.failed.people",
-  "not-empty": "server.org.failed.not-empty",
-  outside: "server.org.failed.outside",
-  responsible: "server.org.failed.responsible",
-  bot: "server.org.failed.bot",
-};
 
 export interface OrgSetupRequestsDeps {
   org: OrgHost;
@@ -133,7 +101,7 @@ export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupR
         } catch (error) {
           if (!(error instanceof OrgError || error instanceof OrgSetupError)) throw error;
           // This file's own refusals at this point: a name two groups took, or a text changed, since the card was shown.
-          result = { state: "failed", error: sayTo(person)(error instanceof OrgError ? FAILED[error.code] : error.line) };
+          result = { state: "failed", error: sayTo(person)(error instanceof OrgError ? ORG_REFUSAL_LINES[error.code] : error.line) };
         }
       }
       store.patchMessage(threadId, message.id, { card: { ...card, ...(result.state === "failed" ? { expired: true, options: [], held: result.error } : { answered: behavior }), orgRequest: { ...request, result } } });
