@@ -44,7 +44,7 @@ export function createWebhookRoomPost(deps: WebhookRoomDeps): Pick<WebhookManage
   };
   return {
     roomMember: verdict,
-    roomPost: (trigger, payload) => postWebhookToRoom({
+    roomPost: (trigger, payload, postId) => postWebhookToRoom({
       limits: { maxTextChars: 20_000, maxVoiceChars: 1_000, maxImages: 4, maxImageBytes: IMAGE_MAX_BYTES },
       room: (groupId) => {
         const group = store.group(groupId);
@@ -79,6 +79,7 @@ export function createWebhookRoomPost(deps: WebhookRoomDeps): Pick<WebhookManage
           text: content.text,
           from: { botId: bot.id, name: bot.name, color: bot.color },
           webhookPost: true,
+          ...(postId ? { sendId: postId } : {}),
           ...(content.attachments?.length
             ? { attachments: content.attachments.map((attachment) =>
                 attachment.kind === "audio" && attachment.text ? { ...attachment, text: redactSecretsInText(attachment.text) } : attachment) }
