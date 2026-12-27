@@ -578,8 +578,15 @@ things:
    `Host: localhost`, gains nothing. The proxy's scheme decides whether the
    session cookie is `Secure` and is part of the same-origin check.
 2. **Set `X-Forwarded-For` yourself** (Caddy and nginx do by default) and
-   drop any the client sent: failed sign-ins are counted per first forwarded
-   address.
+   **reach the server through its proxy socket**: set `DMZ_TUNNEL_SOCKET` to a
+   Unix socket's path and point the proxy at it, as the installer does. The
+   socket is open to every user of the machine, so keep it in a folder only the
+   server and the proxy can reach. Failed sign-ins are counted per source
+   address, and only on that socket is the header believed: the **last** address
+   in it, the one your proxy added. A proxy that connects over TCP on loopback
+   is not believed, so everyone behind it counts as one address: 30 failed
+   sign-ins in 15 minutes, from anyone, block sign-in for all of them for 15
+   minutes.
 3. **Do not buffer** the event stream (`flush_interval -1` in Caddy,
    `proxy_buffering off` in nginx); the UI streams events over SSE.
 
