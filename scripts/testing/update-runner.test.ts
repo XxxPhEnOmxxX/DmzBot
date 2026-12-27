@@ -67,8 +67,11 @@ function install(options: { stable?: Image; running?: Image; updater?: "real" | 
   // the docker group, a Mac's temporary folders belong to group wheel).
   writeFileSync(join(bin, "id"), '#!/bin/sh\ncase "$1" in -nG) echo "${FAKE_GROUPS:-staff}" ;; *) exec /usr/bin/id "$@" ;; esac\n');
   writeFileSync(join(bin, "getent"), '#!/bin/sh\ncase "$1" in\n  group) [ -n "${FAKE_GETENT:-}" ] || exit 2; echo "$FAKE_GETENT" ;;\n  passwd) [ -n "${FAKE_PASSWD:-}" ] || exit 2; printf "%s\\n" "$FAKE_PASSWD" ;;\n  *) exit 2 ;;\nesac\n');
+  // As root (the development VM) the checkout would be root's, which the runner rightly trusts: its owner is said to be an
+  // ordinary user's id, so that the refusals of an untrusted owner are the same as on a user's machine.
   writeFileSync(join(bin, "stat"), `#!/bin/sh
 case "$*" in
+  *" %u "*) for last; do :; done; owner=$(/usr/bin/stat -L -c %u "$last" 2>/dev/null || /usr/bin/stat -L -f %u "$last") || exit 1; if [ "$owner" = 0 ] && [ "$last" = "${deploy}" ]; then echo 1000; else echo "$owner"; fi; exit 0 ;;
   *" %g "*) echo "\${FAKE_GID:-1000}"; exit 0 ;;
   *"%U:%G"* | *"%Su:%Sg"*) for last; do :; done; echo "$(/usr/bin/stat -L -c %U "$last" 2>/dev/null || /usr/bin/stat -L -f %Su "$last"):\${FAKE_GROUP:-staff}"; exit 0 ;;
   *" %G "* | *" %Sg "*) echo "\${FAKE_GROUP:-staff}"; exit 0 ;;

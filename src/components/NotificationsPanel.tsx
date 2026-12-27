@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, AtSign, Bell, CheckCircle2, CircleHelp, HandHelping, HardDrive, Info, KeyRound, LogIn, Newspaper, Pin, RotateCcw, Trash2, Wallet, X, type LucideIcon } from "lucide-react";
+import { AlertTriangle, AtSign, Bell, CheckCircle2, CircleHelp, DatabaseBackup, HandHelping, HardDrive, Info, KeyRound, LogIn, Newspaper, Pin, RotateCcw, Trash2, Wallet, X, type LucideIcon } from "lucide-react";
 import { markNotificationRead, openNotification, postNotificationRead } from "@/state/notification-click";
 import { useStoreRef } from "@/state/store-ref";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -31,6 +31,7 @@ const KIND_LOOK: Record<NotifyKind, { Icon: LucideIcon; className: string; statu
   "routine-deferred": { Icon: RotateCcw, className: "text-accent", status: "notifications.status.deferred" },
   spend: { Icon: Wallet, className: "text-accent", status: "notifications.status.spend" },
   disk: { Icon: HardDrive, className: "text-accent", status: "notifications.status.disk" },
+  backup: { Icon: DatabaseBackup, className: "text-danger", status: "notifications.status.backup" },
   brief: { Icon: Newspaper, className: "text-accent", status: "notifications.status.brief" },
   wait: { Icon: CheckCircle2, className: "text-success", status: "notifications.status.done" },
   notice: { Icon: Info, className: "text-accent", status: "notifications.status.notice" },

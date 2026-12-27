@@ -39,8 +39,8 @@ export function showNotification(
 ) {
   if (typeof Notification === "undefined") return;
   if (frame.kind === "done" && !(frame.routine ? reportNotificationsEnabled() : finishedNotificationsEnabled())) return;
-  // A spend or disk alert is the admins' own stack, shown whatever is open.
-  const spend = frame.kind === "spend" || frame.kind === "disk";
+  // A spend, disk or backup alert is the admins' own stack, shown whatever is open.
+  const spend = frame.kind === "spend" || frame.kind === "disk" || frame.kind === "backup";
   if (!spend && document.hasFocus() && visibleThreadId === frame.threadId) return;
   if (Notification.permission !== "granted") return;
 
