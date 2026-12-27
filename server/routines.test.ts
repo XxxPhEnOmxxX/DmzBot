@@ -4231,6 +4231,25 @@ describe("turning a schedule back on, and a deleted bot's schedules", () => {
     expect(h.manager.listRuns().find((run) => run.manual)).toMatchObject({ status: "failed", error: paused });
     expect(h.failed).toHaveLength(1);
   });
+
+  // Proof of 2026-12-27-32, item 6: documented in docs/pausing-bots.md ("each run that comes due is let go quietly").
+  it("lets go for good a one-time run that came due while its bot was paused", async () => {
+    const h = harness(start);
+    let paused = true;
+    h.options.pausedText = () => (paused ? "Ada is paused, so it takes no new work." : null);
+    h.options.held = () => paused;
+    h.manager.create(once(start + 60_000));
+    h.setNow(start + 60_000);
+    await h.manager.tick();
+
+    paused = false;
+    h.setNow(start + 120_000);
+    await h.manager.tick();
+
+    expect(h.started).toEqual([]);
+    expect(h.manager.listRuns().map((run) => run.status)).toEqual(["cancelled"]);
+    expect(h.manager.nextDueAt()).toBeNull();
+  });
 });
 
 describe("an app-event run its automation refuses as it starts", () => {

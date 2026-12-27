@@ -41,6 +41,24 @@ it("pausing a bot stops its running work and refuses new work until it is resume
   await expect.poll(() => busy(ada.id), { timeout: 20_000 }).toBe(true);
 }, 120_000);
 
+// Proof of 2026-12-27-32, item 6: a message already waiting in line when its bot is paused is not run on resume, but
+// neither is it dropped in silence.
+it("keeps a waiting message in the conversation, saying why it did not start", async () => {
+  const cid = await newBot("Cid");
+  expect((await send(cid, "Start a long job.")).status).toBeLessThan(300);
+  await expect.poll(() => busy(cid.id), { timeout: 20_000 }).toBe(true);
+  expect(await ok("POST", `/api/bots/${cid.id}/messages`, { text: "Then send the report.", threadId: cid.activeTaskId, sendId: randomUUID(), followUp: "queue" })).toMatchObject({ queued: true });
+
+  await ok("POST", "/api/paused", { kind: "bot", id: cid.id, paused: true });
+  const lines = async () => ((await ok("GET", `/api/threads/${cid.activeTaskId}/messages?limit=30`)).messages as Array<{ text?: string; tool?: { name?: string } }>)
+    .map((row) => row.tool?.name ?? row.text ?? "");
+  await expect.poll(async () => (await lines()).join("\n"), { timeout: 20_000 }).toContain("queued message could not start");
+  const kept = await lines();
+  const at = kept.indexOf("Then send the report.");
+  expect(at).toBeGreaterThanOrEqual(0);
+  expect(kept[at + 1]).toContain("Cid is paused");
+}, 120_000);
+
 it("a paused bot's webhook turns the event away, for its sender to send again", async () => {
   const bea = await newBot("Bea");
   const { credential } = await ok("POST", "/api/webhooks", { name: "Orders", prompt: "Handle it", botId: bea.id });
