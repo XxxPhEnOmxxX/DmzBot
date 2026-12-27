@@ -64,7 +64,7 @@ import { useExternalChatLinks } from "@/hooks/use-external-chat-links"; import {
 import { useUsageSnapshot } from "@/hooks/use-usage-snapshot";
 import { useReadShownChatOnFocus } from "@/hooks/use-read-shown-chat";
 import { usePresence } from "@/hooks/use-presence"; import { useFeature } from "@/lib/use-feature";
-import { ChatNotice } from "@/components/ChatErrorBanner";
+import { ChatNotice, ShellErrorBanner } from "@/components/ChatErrorBanner";
 import { loadingLine } from "@/lib/app-loading";
 import { useAiSwitchKeeper } from "@/lib/ai-switch";
 import { useSessionEnded } from "@/lib/session-ended";
@@ -81,7 +81,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     config, bots, groups, notifications, forkPanel, hydrated, connected,
     activeView, selectedId, newChat, pluginsOpen, settingsOpen, notificationsOpen,
     computerOpen, inspectorOpen, activityOpen, routinesFocus, instances,
-    shortcutsOpen, webPanelId, appSettingsOpen, notice,
+    shortcutsOpen, webPanelId, appSettingsOpen, notice, error,
   } = useStoreSelector((s) => ({
     config: s.config,
     bots: s.bots,
@@ -105,6 +105,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     webPanelId: s.webPanelId,
     appSettingsOpen: s.appSettingsOpen,
     notice: s.notice,
+    error: s.error,
   }), sameFields);
   useTeamChats();
   const needsYou = needsYouVersion(bots, groups, notifications);
@@ -292,6 +293,10 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     dispatch({ type: "select", id });
   }, [dispatch]);
 
+  // A conversation on screen says its own errors; anywhere else, or behind a window, the app does.
+  const conversationShowsError = activeView === "chat" && (group ? !feedThreadFull : Boolean(bot))
+    && !appSettingsOpen && !pluginsOpen && !(phoneLayout && panelOpen);
+
   const strips = <>
     <LiveConnectionStrip connected={connected} hydrated={hydrated === true} />
     <LazyAppNotices quiet={paletteOpen || drawerOpen} viewer={viewer} />
@@ -300,6 +305,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     <div data-look="app" className="flex h-full flex-col" onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
       <LazyPublishTemplateHost />
       {strips}
+      {!conversationShowsError && <ShellErrorBanner message={error} onDismiss={() => dispatch({ type: "error", message: null })} />}
       <div className="relative flex min-h-0 flex-1 overflow-x-clip">
       {!calendarFocus && <button
         type="button"

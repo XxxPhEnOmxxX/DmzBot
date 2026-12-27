@@ -3,7 +3,7 @@
 // the library is switched on. Undo, rename and remove act on the exact copy they saw and refuse one that changed since.
 // Burgers once kept as one bot's own skills move into the library once (migrateBotBurgers).
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { burgerBotOf, burgerSource, isBurgerSource, type SavedWorkflow } from "../../shared/skill-burger/saved.ts";
@@ -14,6 +14,8 @@ import {
   retireLibrarySkill, setLibrarySkillEveryBot, skillsLibraryRoot,
 } from "../skill-library.ts";
 import { listSkills, readManifest, removeSkill, skillDirectory } from "../skills.ts";
+import { writeFileAtomic } from "../atomic.ts";
+import { keepUnreadableAside, readKeptFile } from "../unreadable-aside.ts";
 
 export type { SavedWorkflow };
 
@@ -69,22 +71,39 @@ const listed = (name: string, workflow: Workflow, sha256: string, savedAt: strin
 const GLOBAL = { everyChat: true } as const;
 const SAVERS_FILE = "skill-burger-savers.json";
 
+/** Unreadable savers files already logged: this one is read on every check of who may rename or remove. */
+const reported = new Set<string>();
+
 /** Who saved each burger (a person's key), so only they or an admin rename or remove it. One moved from a bot has none. */
 function savers(root: string): Record<string, string> {
-  try {
-    const value: unknown = JSON.parse(readFileSync(join(root, SAVERS_FILE), "utf8"));
-    return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, string> : {};
-  } catch {
+  const file = join(root, SAVERS_FILE);
+  if (reported.has(file)) {
+    try {
+      const value = record(JSON.parse(readFileSync(file, "utf8")));
+      if (value) { reported.delete(file); return value; }
+    } catch {
+      // still unreadable, and already said
+    }
     return {};
   }
+  const read = readKeptFile(file, record, "only an admin may rename or remove a saved skill");
+  if (read.state === "unreadable") reported.add(file);
+  return read.value ?? {};
 }
+const record = (value: unknown): Record<string, string> | undefined =>
+  value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, string> : undefined;
+
 function setSaver(root: string, name: string, saver: string | null | undefined, from?: string): void {
   const all = savers(root);
+  const file = join(root, SAVERS_FILE);
+  // Never written over without a copy (the log already says the copy failed).
+  if (reported.has(file) && keepUnreadableAside(file) === null) return;
   if (from !== undefined) delete all[from];
   if (saver) all[name] = saver;
   else delete all[name];
   mkdirSync(root, { recursive: true });
-  writeFileSync(join(root, SAVERS_FILE), `${JSON.stringify(all, null, 2)}\n`);
+  writeFileAtomic(file, `${JSON.stringify(all, null, 2)}\n`);
+  reported.delete(file);
 }
 export const saverOf = (name: string, root: string = skillsLibraryRoot()): string | undefined => savers(root)[name];
 

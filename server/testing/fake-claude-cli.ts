@@ -1250,6 +1250,7 @@ const playTurnNow = (prompt: JsonValue, late = false) => {
 
   if (process.env.FAKE_CLAUDE_USES_CLOUD_COMPUTER === "1") useCloudComputer();
   if (mode === "hang") {
+    extraFrames("before");
     if (process.env.FAKE_CLAUDE_ELICIT) {
       out({ type: "control_request", request_id: "elicit-1", request: { subtype: "elicitation", ...JSON.parse(process.env.FAKE_CLAUDE_ELICIT) } });
     }

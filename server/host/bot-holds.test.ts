@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -87,6 +87,54 @@ describe("pausing every bot", () => {
     expect(holds.heldBots()).toEqual(["cy"]);
     expect(holds.text("cy")).toBe("server.botHeld:Cy");
     expect(make().state()).toEqual({ bots: ["cy"] });
+  });
+});
+
+describe("a pause file that cannot be read", () => {
+  const copies = (dataDir: string) => readdirSync(dataDir).filter((name) => name.startsWith("paused-bots.json.unreadable-"));
+
+  it.each([
+    ["is not JSON", "{\"bots\": [\"cy\"], "],
+    ["is not an object", "null"],
+    ["holds something else where a list goes", "{\"bots\": \"cy\"}"],
+    ["holds something else where the all pause goes", "{\"bots\": [], \"all\": \"yes\"}"],
+  ])("keeps every bot paused, says so in the log and keeps a copy, when it %s", (_case, content) => {
+    const { make, dataDir } = setup();
+    const file = join(dataDir, "paused-bots.json");
+    writeFileSync(file, content);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const holds = make();
+    expect(holds.heldBots()).toEqual(["ada", "bo", "cy", "di"]);
+    expect(holds.state()).toEqual({ bots: [], all: true });
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(String(log.mock.calls[0]![0])).toContain(file);
+    expect(copies(dataDir).map((name) => readFileSync(join(dataDir, name), "utf8"))).toEqual([content]);
+    expect(readFileSync(file, "utf8")).toBe(content);
+
+    expect(holds.set("all", "", false).state).toEqual({ bots: [] });
+    expect(make().heldBots()).toEqual([]);
+    expect(copies(dataDir)).toHaveLength(1);
+    log.mockRestore();
+  });
+
+  it("does not replace a file it could not copy, and stays paused", () => {
+    const { make, dataDir } = setup();
+    // A folder where the file goes can be neither read nor copied.
+    mkdirSync(join(dataDir, "paused-bots.json"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const holds = make();
+    expect(() => holds.set("all", "", false)).toThrow(expect.objectContaining({ status: 503 }));
+    expect(holds.state()).toEqual({ bots: [], all: true });
+    expect(statSync(join(dataDir, "paused-bots.json")).isDirectory()).toBe(true);
+    log.mockRestore();
+  });
+
+  it("says nothing when there is no file yet", () => {
+    const { make } = setup();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(make().heldBots()).toEqual([]);
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
   });
 });
 
