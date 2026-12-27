@@ -60,9 +60,10 @@ export function readStructure(viewer: StudioViewer, deps: StructureDeps): Pick<S
     const id = nodeId("unit", unit.id);
     nodes.push({
       id, kind: "unit", name: unit.name, ...(unit.manages && deps.holds.groupPause(unit.id).paused ? { state: "paused" } : {}),
+      ...(unit.work && !unit.work.resource && deps.bots().some((bot) => !bot.hidden && !bot.defaultBot && visible.groupOf(bot.id) === unit.id) ? { warnings: ["no-resource"] } : {}),
       can: [
         ...needs("org.manage", ["create_group", "change_group", "archive_group"]),
-        ...["add_person", "remove_person", "set_coordinator", "set_group_context", "set_group_defaults", "pause"].map((op) => action(op, unit.manages, "manages-group")),
+        ...["add_person", "remove_person", "set_coordinator", "set_group_context", "set_group_defaults", ...(unit.work ? ["set_group_work"] : []), "pause"].map((op) => action(op, unit.manages, "manages-group")),
         action("release_resource", releases, "connectors.manage"),
         // The other end of `move_bot`, for the screen to light where a bot may go: no operation has this name.
         action("receive_bot", everyBot || unit.manages, "manages-group"),

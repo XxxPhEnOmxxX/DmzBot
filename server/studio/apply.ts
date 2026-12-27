@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 
 import type { StudioApplied, StudioPreview } from "../../shared/studio.ts";
 import { OrgError } from "../identity/org.ts";
+import { messengerRefusal } from "../messengers/refusal-lines.ts";
 import type { ServerLineKey } from "../server-lines.ts";
 import type { Changes, StoredOperation } from "./changes.ts";
 import { MAX_OPERATIONS } from "./limits.ts";
@@ -67,6 +68,8 @@ function refusalOf(error: unknown): unknown {
   if (error instanceof OrgError) return new StudioRefusal(error.code === "denied" ? 403 : ["missing", "bot", "person"].includes(error.code) ? 404 : 409, error.code, ORG_REFUSAL_LINES[error.code]);
   if (error instanceof OrgSetupError) return new StudioRefusal(error.status, error.code ?? error.line.split(".").at(-1)!, error.line);
   if (error instanceof LayoutError) return new StudioRefusal(LAYOUT_REFUSALS[error.code][0], error.code, LAYOUT_REFUSALS[error.code][1]);
+  const channel = messengerRefusal(error);
+  if (channel) return new StudioRefusal(channel.status, channel.code, channel.line);
   return error;
 }
 
@@ -101,8 +104,8 @@ export function createStudioOperations({ families, changes, version, personId }:
   }
 
   async function look(viewer: StudioViewer, family: OperationFamily, operations: readonly Operation[], via: OperationPath): Promise<StudioPreview> {
-    const { lines, shown, confirm, gains, losses, hidden, stays, undoable, undo } = await family.rehearse(viewer, operations, via);
-    const seen = { confirm, lines, shown, gains, losses, hidden, ...(stays ? { stays } : {}), undoable: undoable && undo.length > 0 };
+    const { lines, shown, confirm, gains, losses, hidden, stays, warnings, undoable, undo } = await family.rehearse(viewer, operations, via);
+    const seen = { confirm, lines, shown, gains, losses, hidden, ...(stays ? { stays } : {}), ...(warnings ? { warnings } : {}), undoable: undoable && undo.length > 0 };
     return { mark: createHash("sha256").update(JSON.stringify([operations, seen])).digest("hex"), ...seen };
   }
 

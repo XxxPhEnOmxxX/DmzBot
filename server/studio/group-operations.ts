@@ -21,6 +21,11 @@ export const groupOperationSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("remove_person"), group, person: z.string().trim().min(1).max(254) }).strict(),
   z.object({ op: z.literal("set_group_context"), group, text: z.string().refine((value) => Buffer.byteLength(value, "utf8") <= UNIT_CONTEXT_MAX_BYTES, `at most ${UNIT_CONTEXT_MAX_BYTES} bytes`) }).strict(),
   z.object({ op: z.literal("set_coordinator"), group, bot: z.string().trim().min(1).max(128) }).strict(),
+  z.object({
+    op: z.literal("set_group_work"), group, bot: z.string().trim().min(1).max(128).optional(), person: z.string().trim().min(1).max(254).optional(), pick: z.enum(["load", "order", "type"]).optional(),
+    types: z.array(z.object({ type: z.string().trim().min(1).max(ORG_LIMITS.label), bots: z.array(z.string().trim().min(1).max(128)).min(1).max(20) }).strict()).max(20)
+      .refine((all) => new Set(all.map(({ type }) => type.toLocaleLowerCase())).size === all.length, "each type once").optional(),
+  }).strict(),
   z.object({ op: z.literal("undo_group_context"), group }).strict(),
   z.object({ op: z.literal("set_group_defaults"), group, defaults: unitDefaultsSchema }).strict(),
   z.object({ op: z.literal("move_bot"), bot: z.string().trim().min(1).max(128), group, subgroups: z.boolean().optional() }).strict(),
@@ -40,7 +45,7 @@ export function groupFamily({ operations, impact, changed }: GroupFamilyDeps): O
   const outcomeOf = (done: Outcome, moves: readonly Impact[]): FamilyOutcome => {
     const gains = moves.flatMap((one) => one.gains), losses = moves.flatMap((one) => one.losses), hidden = moves.some((one) => one.hidden);
     return {
-      lines: done.lines, shown: done.shown, undo: done.undo, undoable: done.undoable, kept: done.kept, gains, losses, hidden,
+      ...(done.warnings.length ? { warnings: done.warnings } : {}), lines: done.lines, shown: done.shown, undo: done.undo, undoable: done.undoable, kept: done.kept, gains, losses, hidden,
       confirm: done.confirm || done.takes || gains.length > 0 || losses.length > 0 || hidden,
       ...(moves.length ? { stays: moves[0]!.stays } : {}),
     };

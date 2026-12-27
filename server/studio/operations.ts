@@ -6,11 +6,13 @@ import { createHash } from "node:crypto";
 import type { OrgOperation, OrgRole, UnitDefaults } from "../../shared/org.ts";
 import type { OrgHost } from "../host/org-host.ts";
 import { OrgError, type OrgRefusal } from "../identity/org.ts";
+import type { StudioWarning } from "../../shared/studio.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import type { ImpactMove } from "./impact.ts";
 
 /** `parent` for the top of the tree: a blank string means "not given" to strict engines. */
 const TOP = "top";
+const PICKS = { load: "server.org.workPick.load", order: "server.org.workPick.order", type: "server.org.workPick.type" } as const;
 const COORDINATOR_REACH = { open: "server.org.coordinatorReach.open", coordinators: "server.org.coordinatorReach.coordinators", closed: "server.org.coordinatorReach.closed" } as const;
 /** `group` of a bot taken out of its group. */
 const NONE = "none";
@@ -31,6 +33,7 @@ export const OPERATION_PATHS: Paths = {
   set_group_context: BOTH,
   undo_group_context: BOTH,
   set_group_defaults: BOTH,
+  set_group_work: BOTH,
 };
 
 /** Why the structure refused it, in words. */
@@ -102,6 +105,8 @@ export interface Outcome {
   undoable: boolean;
   /** Whether one of them takes access from someone without needing a yes here: the screen asks for it (Q12). */
   takes: boolean;
+  /** What it leaves missing, said in `lines` too. */
+  warnings: StudioWarning[];
   /** What changed, as it may be stored: by id, and no text of a context or of instructions. */
   kept: KeptOperation[];
 }
@@ -157,6 +162,10 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
     const lines: string[] = [], shown: string[] = [], undo: OrgOperation[] = [];
     const kept: KeptOperation[] = [], led: { unitId: string; former: string | null; next: string | null }[] = [];
     let confirm = false, undoable = true, takes = false;
+    const warnings: StudioWarning[] = [];
+    /** The groups to look at once the plan is through: the ones being put together, and the ones that had a way to a person. */
+    const assembled = new Set<string>();
+    const hadResource = org.work ? org.units().filter((unit) => org.work!.resourceOf(unit.id)).map((unit) => unit.id) : [];
     const nameOf = (id: string) => org.units().find((unit) => unit.id === id)?.name ?? id;
     const find = (reference: string) => {
       const units = org.units();
@@ -200,6 +209,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           const unit = org.createUnit(person, { name: operation.name, parentId: parentId(operation.parent), label: operation.label, defaultLevel: operation.level });
           lines.push(unit.parentId ? say("server.org.createdInside", { name: unit.name, parent: nameOf(unit.parentId) }) : say("server.org.created", { name: unit.name }));
           undo.unshift({ op: "archive_group", group: unit.id });
+          assembled.add(unit.id);
           kept.push({ ...operation, ...(operation.parent === undefined ? {} : { parent: unit.parentId ?? TOP }), id: unit.id });
           continue;
         }
@@ -212,6 +222,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           if (to === before.unitId && subgroups === before.subgroups) continue;
           moving?.({ bot: bot.id, to, subgroups });
           places.set(bot.id, { unitId: to, subgroups });
+          if (to !== null) assembled.add(to);
           bots.stage(bot.id, to);
           let gained: string[] = [];
           if (to !== before.unitId) {
@@ -242,6 +253,29 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           confirm ||= to !== null;
           kept.push({ op: "set_coordinator", group: unit.id, bot: to?.id ?? NONE });
           undo.unshift({ op: "set_coordinator", group: unit.id, bot: before ?? NONE });
+          continue;
+        }
+        if (operation.op === "set_group_work") {
+          if (!org.work) throw new OrgSetupError(`${operation.op} is not available here`, 403, "server.org.failed.denied", "wrong-path");
+          manages(unit.id);
+          const { bot, person: turnsTo, pick, types } = operation;
+          const patch = {
+            ...(bot === undefined ? {} : { bot: bot === NONE ? null : botOf(bot).id }), ...(turnsTo === undefined ? {} : { person: turnsTo === NONE ? null : known(turnsTo).id }),
+            ...(pick === undefined ? {} : { pick }), ...(types === undefined ? {} : { types: types.map((one) => ({ type: one.type, bots: [...new Set(one.bots.map((id) => botOf(id).id))] })) }),
+          };
+          const { before, fields } = org.work.change(person, unit.id, patch);
+          if (!fields.length) continue;
+          const named = (value: Partial<typeof before>): Omit<Extract<OrgOperation, { op: "set_group_work" }>, "op" | "group"> => ({
+            ...(fields.includes("bot") ? { bot: value.bot ?? NONE } : {}), ...(fields.includes("person") ? { person: value.person ?? NONE } : {}),
+            ...(fields.includes("pick") ? { pick: value.pick } : {}), ...(fields.includes("types") ? { types: value.types } : {}),
+          });
+          const group = unit.name;
+          if (fields.includes("bot")) lines.push(patch.bot ? say("server.org.workBot", { bot: botOf(patch.bot).name, group }) : say("server.org.workBotNone", { group }));
+          if (fields.includes("person")) lines.push(patch.person ? say("server.org.workPerson", { person: known(patch.person).name, group }) : say("server.org.workPersonNone", { group }));
+          if (fields.includes("pick")) lines.push(say(PICKS[patch.pick!], { group }));
+          if (fields.includes("types")) lines.push(patch.types!.length ? say("server.org.workTypes", { group, types: patch.types!.map((one) => `${one.type}: ${one.bots.map((id) => botOf(id).name).join(", ")}`).join("; ") }) : say("server.org.workTypesNone", { group }));
+          kept.push({ op: operation.op, group: unit.id, ...named(patch) });
+          undo.unshift({ op: operation.op, group: unit.id, ...named(before) });
           continue;
         }
         if (operation.op === "set_group_defaults") {
@@ -322,8 +356,13 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           }
         }
       }
+      if (org.work) for (const { id, name } of org.units()) {
+        if (!(assembled.has(id) || hadResource.includes(id)) || org.work.resourceOf(id)) continue;
+        warnings.push({ code: "no-resource", group: id });
+        lines.push(say("server.org.noResource", { group: name }));
+      }
       if (!keep) return;
-      record?.({ lines, shown, undo, confirm, undoable, takes, kept });
+      record?.({ lines, shown, undo, confirm, undoable, takes, kept, warnings });
       placeAll(person, places);
       // Asks who manages the group once more, in the transaction that records the change.
       for (const { unitId, text } of texts) org.setContext(person, unitId, text);
@@ -334,7 +373,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
     }
     // The rooms follow a coordinator only once it holds: a rehearsal, or a plan taken back, touches none.
     if (keep) for (const { unitId, former, next } of led) org.coordinatorTold(unitId, former, next);
-    return { lines, shown, undo, confirm, undoable, takes, kept };
+    return { lines, shown, undo, confirm, undoable, takes, kept, warnings };
   }
 
   return {

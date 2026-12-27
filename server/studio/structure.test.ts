@@ -54,6 +54,16 @@ describe("the tree one person reads", () => {
     expect(placesOf(view, "bot:a")).toEqual([{ node: "bot:a", parent: "unit:desk" }]);
   });
 
+  it("says a group with bots and no way to a person is missing it, only to who manages it and where the server has it", () => {
+    const work = (resource: boolean) => ({ bot: null, person: null, pick: "load" as const, types: [], resource });
+    const view = readAs(LIA, {
+      units: [unit("bare", { manages: true, work: work(false) }), unit("fine", { manages: true, work: work(true) }), unit("empty", { manages: true, work: work(false) }), unit("old", { manages: true })],
+      bots: ["bare", "fine", "old"].map((at) => bot(`in-${at}`, { unitId: at })),
+    });
+    expect(view.nodes.filter((node) => node.warnings).map((node) => [node.id, node.warnings])).toEqual([["unit:bare", ["no-resource"]]]);
+    expect([canOf(view, "unit:bare", "set_group_work"), canOf(view, "unit:old", "set_group_work")]).toEqual([{ op: "set_group_work", allowed: true }, undefined]);
+  });
+
   it("gives a person in two groups one node and two places", () => {
     const people = (role: "member" | "responsible") => [{ id: "lia", name: "Lia", role, active: true }];
     const view = readAs(LIA, { units: [unit("ops", { people: people("member") }), unit("tax", { people: people("responsible") })] });

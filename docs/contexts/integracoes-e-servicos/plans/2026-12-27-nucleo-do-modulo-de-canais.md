@@ -106,7 +106,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 
 - **Arquivos:** novos `server/host/{messenger-host,messenger-person,messenger-reply}.ts` e testes, `server/messenger-person.e2e.test.ts`; `server/identity/turn-authority.ts`, `server/host/turn-actor.ts`, `server/turn-taint.ts` (fonte `messenger`), `server/index.ts`.
 - **Consome:** `acceptDirectSend`, `mainThread`, e da 82 `lineOfThread`, `replyRoute`, `registerRoute`, `routeNote`, `takesPlace`, `onWorkWaiting`, `heldLine`.
-- **Liga:** `judgeWith`, `botGone`, o banco, e o supervisor com `createMessengerOutage` (do P13): `start` depois de o servidor escutar, `stop` antes de fechar o banco.
+- **Liga:** `judgeWith`, `botGone`, o banco, e o supervisor com `createMessengerOutage` (do P13): `start` depois de o servidor escutar, `stop` antes de fechar o banco. Do P14: `messengers` em `createStudioHost`, `createMessengerRoutes`, `studioChanged` no `changed` do supervisor, e `disconnect` de cada canal que `botGone` desligou.
 - **Produz:** `createMessengerHost(deps)`, uma linha no `index.ts`; `turnSettled({ bot, threadId, turnId, ok })`, chamado onde `replyVoiceNotes.turnSettled` já é; o corte da D4 em `turn-authority.ts`.
 - **Teste vermelho:** a mensagem da pessoa cai na conversa principal dela e a resposta sai pelo canal; a seguinte, pela web, sai só na web; mensagem que entra no meio do turno por outro canal muda o destino; entrega repetida não abre outro turno; só a mensagem final e os anexos saem; turno interno, falho ou parado não envia texto de erro cru, e sim um aviso fixo; encaminhada marca leitura de fora, e o texto próprio não; com `connectors.manage`, a mesma pessoa pode pela web e não pelo canal, e `bots.trust` continua valendo; trabalho que espera vaga dá um aviso só; bot com 20 trabalhos responde; linha pausada guarda a mensagem; as mensagens do período fora viram um turno por conversa (do P13); na web, prompt e catálogo idênticos aos de hoje, byte a byte.
 
@@ -157,9 +157,9 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 
 ### P14 — Operações, leitor do Studio e rotas (N3, Q29, Q34)
 
-- **Arquivos:** novos `server/studio/channels.ts`, `server/messengers/operations.ts`, `server/routes/messengers.ts` e testes; `server/studio/operations.ts` (`OPERATION_PATHS`), `server/identity/route-permissions.ts`, `src/locales/*`.
+- **Arquivos:** novos `server/studio/channels.ts`, `server/messengers/operations.ts`, `server/routes/messengers.ts`, `server/messengers/refusal-lines.ts` e testes; `server/studio/{apply,view}.ts`, `server/host/studio-host.ts`, `server/identity/{messengers,route-permissions}.ts`, `server/messengers/secrets.ts`, `shared/messengers.ts`, `src/locales/*`.
 - **Consome:** `StudioView`, `nodeId`, `createOperations`, as rotas da F10, `org_changes`.
-- **Produz:** as seis operações da spec com `["screen"]`; o leitor de canais; as rotas `/api/messengers`; o quadro `{ kind: "studio" }` a cada mudança e troca de estado.
+- **Produz:** as sete operações da spec com `["screen"]`; o leitor de canais; as rotas `/api/messengers`; o quadro `{ kind: "studio" }` a cada mudança e troca de estado, este ligado pelo P7. As rotas de bloquear, liberar e apagar contato chamam as funções do P10.
 - **Teste vermelho:** cada operação chamada com `via: "bot"` responde 403 `wrong-path`, em turno de pessoa, de administrador e de automação; prévia de aceitar desconhecidos mostra o mandato e pede o sim; desfazer devolve ligação e permissões, e remover não tem desfazer; quem não vê o canal não recebe nó, linha, contagem nem mudança de versão; membro, responsável, administrador e dono recebem o que a spec diz; permissão que o tipo não cumpre vem com motivo; nenhuma resposta traz credencial, e só `contacts` traz nome e fim do telefone; token de script recebe 403; toda rota está na tabela, e `simulate` recusa canal que não é simulado.
 
 ### P15 — O operador responde pelo canal (L9)
