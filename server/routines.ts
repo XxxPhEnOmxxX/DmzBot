@@ -25,7 +25,7 @@ import {
 import {
   dispatchRefusal, engineFacts, nextScheduledRun, recoverRun, requeueOnce, startPrompt, type RefusedRunLine, type RoutineAlert, type RoutineFailureFacts, type RoutineOwnerMark, type RoutineOwnerNotice,
 } from "./routine-recovery.ts";
-import { openAsk, QUESTION_WAIT_MS, questionDeadline, settleAsk, waitingFor, type RoutineRunAsk } from "./routine-waits.ts";
+import { openAsk, QUESTION_REPLACED, QUESTION_WAIT_MS, questionDeadline, replacedQuestionIsNews, settleAsk, waitingFor, type RoutineRunAsk } from "./routine-waits.ts";
 import { failsLikeLastOutcome, outcomesNewestFirst } from "./routine-outcomes.ts"; import { createRunGate, type RunPreparation } from "./routine-run-gate.ts";
 import { busyWait, markStop, RunClock, runOverLimit, SlowStops, withBoundedStops, type StopState } from "./routine-bounds.ts"; import { keepUnreadableAside, readRoutineFile, UNREADABLE_RETRY_MS } from "./routine-file.ts";
 import { noStartAlert, turnBackOn } from "./routine-no-start.ts"; import { afterRunSpacing, failureSpacingAlert, runSpacing } from "./routine-failure-spacing.ts"; import { blockingRun, recordSkip, type RoutineSkips } from "./routine-skips.ts";
@@ -960,7 +960,11 @@ export class RoutineManager {
       for (const routine of this.routines.filter(isDue)) {
         if (codeFirst(routine) || runsOnce(routine.schedule) || now - routine.nextRunAt! > CATCH_UP_MS) continue;
         const stale = this.runs.filter((run) => run.routineId === routine.id && supersededBy(routine.nextRunAt!, run, this.options.handedOffWorkLive));
-        for (const run of stale) await this.cancelRun(run.id, ROUTINE_SUPERSEDED);
+        for (const run of stale) {
+          const unheard = this.questionDue(run) !== null && replacedQuestionIsNews(this.runs, run);
+          const replaced = await this.cancelRun(run.id, ROUTINE_SUPERSEDED);
+          if (replaced && unheard) this.options.onRunFailed?.(replaced, { detail: QUESTION_REPLACED });
+        }
       }
       const dueRoutines = this.routines.filter(isDue);
       const scheduledRuns: RoutineRun[] = [], countedSkips: RoutineRun[] = []; let lateStarts = 0;
