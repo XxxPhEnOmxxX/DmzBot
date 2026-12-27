@@ -167,8 +167,8 @@ describe("named links into the bot panel", () => {
     }
   });
 
-  it("opens voice, visibility and Slack links on Bot settings, in the pop-up that holds them", async () => {
-    for (const [section, popup] of [["voice", "voice"], ["visibility", "access"], ["slack", "connect"]] as const) {
+  it("opens voice and visibility links on Bot settings, in the pop-up that holds them", async () => {
+    for (const [section, popup] of [["voice", "voice"], ["visibility", "access"]] as const) {
       openBotSettings(fixture.dispatch, section);
       render(section);
       await settle();

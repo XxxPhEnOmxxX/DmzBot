@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { AppWindow, Archive, AudioLines, Bell, Blocks, CircleCheck, ExternalLink, FileText, Link2, LockKeyhole, Monitor, Plug, ShieldCheck, Slack, Sparkles, Trash2 } from "lucide-react";
+import { AppWindow, Archive, AudioLines, Bell, Blocks, CircleCheck, FileText, Link2, LockKeyhole, Monitor, Plug, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 
-import { cn } from "@/lib/cn";
 import { simpleApprovalName } from "@/lib/approval-mode-options";
 import { browserCapabilities } from "@/lib/browser-capabilities";
 import { t } from "@/lib/i18n";
@@ -37,7 +36,6 @@ import { BotNetworkAllow, useBotNetwork } from "../bot-settings/BotNetworkAllow"
 import { useShowsBotVault, VaultSettings } from "../VaultSettings";
 import { useBotApps } from "../bot-settings/useBotApps";
 import { useBotResources } from "@/lib/resource-grants";
-import { useSlackManagementUrl } from "../bot-settings/useSlackManagement";
 import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
 import { useThreadApproval } from "../thread-approval";
 import { AdvancedSettingsRow } from "./AdvancedSettingsRow";
@@ -49,7 +47,7 @@ import { ModelRows, useShownThread } from "./DetailsTab";
 import { HeavyBotRow } from "./HeavyBotRow";
 import { BotKeeps } from "./Keeps";
 import { PAGES, type SettingPopupId, type SimplePageId } from "./page-registry";
-import { buttonCls, Card, NavRow, PageIntro, RowIcon, rowCls, RowText, Segmented, SettingsGroup, SwitchRow, TrashButton, type SegmentOption } from "./rows";
+import { buttonCls, Card, NavRow, PageIntro, Segmented, SettingsGroup, SwitchRow, TrashButton, type SegmentOption } from "./rows";
 import { PopupSection, SettingPopup } from "./SettingPopup";
 import { SoulChanges } from "./SoulChanges";
 import { sameFields, useStoreActions, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -73,7 +71,6 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
   const withheld = useBotResources(bot.id);
   const approval = useThreadApproval(currentTaskBot(bot));
   const storedCallMode = useCallMode();
-  const slackUrl = useSlackManagementUrl(bot.id);
   const showsPersonAccess = useShowsPersonAccess(), network = useBotNetwork(bot.id);
   const canManageBots = useManagesBot(bot);
   const actions = useBotActions(bot);
@@ -275,18 +272,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
       case "connect":
         return {
           title: t("botPanel.connect.title"),
-          body: <>
-            {slackUrl && (
-              <Card>
-                <a data-panel-row="slack" href={slackUrl} target="_blank" rel="noopener noreferrer" title={t("botSlack.manage")} className={cn(rowCls, "hover:bg-ink/[0.03]")}>
-                  <RowIcon icon={Slack} />
-                  <RowText title={t("botPanel.page.slack")} />
-                  <ExternalLink size={14} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
-                </a>
-              </Card>
-            )}
-            <BotApiCard bot={bot} webhooksLink />
-          </>,
+          body: <BotApiCard bot={bot} webhooksLink />,
         };
       default:
         return { title: t(PAGES[id].title, { name }), body: pageBody(id) };

@@ -6,7 +6,6 @@ export const BOT_SETTINGS_SECTION_IDS: readonly BotSettingsSection[] = [
   "overview",
   "identity",
   "links",
-  "slack",
   "soul",
   "skills",
   "memory",
