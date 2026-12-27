@@ -169,7 +169,6 @@ import {
   onConfigSaved,
   CLAUDE_API_INSTANCE,
   openCodeProviderKeys,
-  singleLineEnabled,
 } from "./config.ts";
 import { serveStatic } from "./static-files.ts";
 import { startUpkeep } from "./host/start-upkeep.ts";
