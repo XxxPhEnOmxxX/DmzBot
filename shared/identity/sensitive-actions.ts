@@ -4,6 +4,7 @@ export const SENSITIVE_ACTIONS = [
   "password.change",
   "email.change",
   "token.create",
+  "messenger.link",
   "person.invite",
   "person.change",
   "person.require-password-change",

@@ -178,6 +178,7 @@ Três caminhos:
 | **à mão** | o administrador escolhe um contato que já escreveu e diz de quem é. A pessoa é avisada na web e por e-mail, e pode desfazer. |
 
 - A confirmação na web existe porque 6 dígitos podem ser adivinhados por quem escreve ao canal: sem ela, um estranho prenderia o próprio mensageiro à conta de outra pessoa. São 5 tentativas por remetente e 30 por canal a cada 10 minutos.
+- **Senha de novo.** Pedir o código e confirmar o vínculo na web são ações sensíveis, como criar token de script e trocar de e-mail: exigem reautenticação dos últimos 10 minutos na mesma sessão e ficam bloqueadas por 24 horas depois de uma recuperação de senha. Sem isso, um navegador aberto bastaria para vincular o celular de outra pessoa à conta. Ver e desfazer não pedem. (Emenda de 2026-12-27, aprovada pelo Chefe por delegação.)
 - **E-mail provado.** Quem recebeu o convite de conta das mãos do administrador, porque o envio falhou, nunca provou o e-mail. O vínculo exige a prova: login com código por e-mail, convite aberto do e-mail ou, na falta, um código pedido na hora.
 - O vínculo só vale com a pessoa ativa, conferido a cada mensagem. A pessoa e o administrador o desfazem quando quiserem; o próximo turno já não o usa.
 - Pessoa vinculada sem acesso ao bot que atende é tratada como desconhecida.
