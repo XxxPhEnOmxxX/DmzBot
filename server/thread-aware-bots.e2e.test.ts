@@ -274,13 +274,15 @@ describe("start_thread on yourself", () => {
   it("opens a quiet thread that runs like a person's message, or waits its turn", async () => {
     const pm = await createBot("Pam", "gated");
     try {
+      // Pam's main chat, where she plans, takes no slot: one is left for the threads she opens.
+      expect((await api("PUT", "/api/config", { threads: { maxConcurrentPerBot: 1 } })).status).toBe(200);
       expect((await api("POST", `/api/bots/${pm.id}/messages`, { text: "Plan the QA round." })).status).toBe(202);
       const token = await liveToken(pm.threadId);
       const folder = (await api("POST", `/api/bots/${pm.id}/projects`, { name: "QA" })).body.project;
 
       const first = await api("POST", "/api/internal/threads", { title: "QA: PR #1", message: "Review the login fix." }, token);
       expect(first.status).toBe(201);
-      expect(first.body).toMatchObject({ title: "QA: PR #1", botId: pm.id, self: true, state: "running", limit: 2 });
+      expect(first.body).toMatchObject({ title: "QA: PR #1", botId: pm.id, self: true, state: "running", limit: 1 });
       const second = await api("POST", "/api/internal/threads", { title: "QA: PR #2", message: "Review the signup fix.", folder: "qa" }, token);
       expect(second.status).toBe(201);
       expect(second.body).toMatchObject({ state: "queued", position: 1 });
@@ -320,6 +322,7 @@ describe("start_thread on yourself", () => {
       expect((await botState(pm.id)).tasks.some((task: any) => task.title === "User follow-up")).toBe(true);
     } finally {
       await cleanup([pm.id]);
+      expect((await api("PUT", "/api/config", { threads: { maxConcurrentPerBot: 2 } })).status).toBe(200);
     }
   }, 60_000);
 

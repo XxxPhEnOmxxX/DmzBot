@@ -3,8 +3,14 @@ import { boxMemory } from "./box-memory.ts";
 import { engineMemory } from "./engine-memory.ts";
 import { userError, userErrorThrown } from "./user-errors.ts";
 
-export const MAX_CONCURRENT_BOT_THREADS = 16;
+export const MAX_CONCURRENT_BOT_THREADS = 20;
 const DEFAULT_THREADS_FLOOR = 3, BYTES_PER_DEFAULT_THREAD = 2 * 1024 ** 3;
+
+/** An answer in a conversation, or work done apart from one. */
+export type TurnPlace = "reply" | "work";
+
+/** Only work counts against a bot's parallel threads. */
+export const takesPlace = (place: TurnPlace): boolean => place === "work";
 
 /** Where the memory gate runs it decides, so only the ceiling applies; elsewhere nothing protects the machine. */
 export interface BotThreadsHost { memoryGate: boolean; totalBytes: number }

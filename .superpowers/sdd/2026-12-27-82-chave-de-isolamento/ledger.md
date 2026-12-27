@@ -45,3 +45,29 @@ Branch `dev/2026-12-27-82-autor-bot`.
 ### Achado fora do passo
 
 - Em 390 px, o seletor “O quê” da Atividade passa da borda do cartão. Já era assim; não foi mudado aqui.
+
+## Passos da exec-82b (P1, P6, P14)
+
+Branch `dev/2026-12-27-82-operador`. O P13 passou para a exec-82c.
+
+| Passo | Estado | Teste que falhou primeiro |
+| --- | --- | --- |
+| P1 | feito | `server/{waiting-order,host/turn-places,bot-thread-limits,config,steer-queue,routines}.test.ts` e `src/components/ThreadConcurrencySettings.test.ts` (módulos ausentes, 16 em vez de 20, ordem da fila) |
+| P6 | feito | `server/identity/{bot-operators,db}.test.ts` (tabela ausente, esquema 7). O módulo e a rota foram escritos antes da primeira execução vermelha; ela provou a falta da tabela, não a da rota |
+
+### Decisões dentro do plano
+
+- P1: trabalho que espera há mais de uma hora conta como urgente com prazo no momento em que completou a hora. Sem isso, um fluxo contínuo de urgentes com prazo o deixaria para sempre no fim.
+- P1: rotinas do mesmo momento mantêm a ordem em que chegaram, e não a do `id`, que é aleatório: eventos do mesmo assunto precisam sair em ordem.
+- P1: num bot compartilhado, a conversa principal de cada pessoa é a mais antiga aberta que ela mesma começou. Para o dono vale a principal escolhida.
+- P1: o aviso de espera leva `line: null` até existir a linha (P2, P3). `answers` em `server/host/turn-places.ts` é o ponto em que o P10 e a 84 marcam conversas que só respondem.
+- P1: a ordem vale dentro de cada fila (rotinas e eventos; mensagens). A fila de mensagens segue saindo antes da de rotinas, e o trabalho entre bots mantém a ordem dele; não há ordem única entre as três.
+- P1: a escolha na tela de configurações também foi a 20, embora a tela não esteja na lista de arquivos do plano.
+- P1: testes que usavam a conversa principal para ocupar a única vaga passaram a usar uma conversa de trabalho, porque a principal não ocupa mais vaga (I7).
+- P1: o aviso de espera por vaga lista só o trabalho que ocupa vaga, e não a conversa principal.
+- P1: `thread-aware-bots.e2e` tem um caso (“opens a peer thread through the threads route”) que falha igual no commit anterior ao P1 (`fb3b7a9693`). Ficou como está.
+- P6: quem não pode mudar a lista recebe 404, também quem usa ou edita o bot; o portão de rotas deixa a decisão para a rota.
+- P6: quem é incluído precisa valer na hora (conta ativa, ligação ativa); quem já estava pode ficar na lista sem valer, e só quem gerencia o vê, marcado como inativo.
+- P6: a troca aceita só a sessão da própria pessoa; token de script e turno de bot recebem 404.
+- P6: a resposta traz `connectable`, os bots com ligação ativa que podem ser escolhidos, para a tela do P14.
+- P6: apagar um bot tira as concessões dele e as que ele tinha em outros, com registro.

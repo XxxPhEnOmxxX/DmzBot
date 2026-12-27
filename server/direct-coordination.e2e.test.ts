@@ -866,6 +866,8 @@ it("dispatches to a spare recipient thread without waiting for unrelated work", 
 
 it("queues a recipient at capacity, preserving its existing task and resuming only the pinned parent", () => fixture(async f => {
   await f.api("/api/config", { threads: { maxConcurrentPerBot: 1 } }, "PUT");
+  // A person's main chat takes no slot: with another conversation as the main one, the lead's first is work that does.
+  await f.api(`/api/bots/${f.lead.id}`, { mainThreadChoice: (await f.api(`/api/bots/${f.lead.id}/tasks`, { title: "Main chat" })).task.threadId }, "PATCH");
   f.plan[f.lead.id] = { turns: [{ delayMs: 2500, reply: "Unrelated work completed" }, { reply: "Coordinated work completed" }] };
   f.save();
   await f.cli("send", "--bot", f.lead.id, "--task", f.lead.activeTaskId, "--text", "My unrelated task");

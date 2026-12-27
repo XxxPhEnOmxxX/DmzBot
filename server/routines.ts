@@ -32,7 +32,7 @@ import { noStartAlert, turnBackOn } from "./routine-no-start.ts"; import { after
 import { restartRetryAt, startupDecision } from "./routine-restarts.ts"; import { routineHealthOf, type RoutineHealth } from "./routine-health.ts"; import { Occurrences, ROUTINE_TURN_GONE } from "./routine-occurrences.ts"; import type { Occurrence } from "./routine-ledger.ts";
 import { CATCH_UP_MS, planOccurrence, settleRestored, staggered } from "./routine-catch-up.ts"; import { evictRuns } from "./routine-run-history.ts"; import { RunWatch } from "./routine-run-watch.ts"; import { scheduleSection, type ScheduleSection } from "./routine-schedule-report.ts";
 import type { EventRunReceipt } from "./routine-event-receipts.ts"; import { RoutineEvents, type EventRunInput } from "./routine-events.ts"; import { waitsToWakeAgain, wakeGiveUp, wakeRetry, wakeRetryEnded, type WakeRetryMark } from "./routine-wake-retry.ts";
-import { attachmentPathsOf } from "./routine-attachments.ts"; import { cloneRoutine, cloneRun, routinesWithHealth, routineWithHealth, runHeldById } from "./routine-list.ts";
+import { attachmentPathsOf } from "./routine-attachments.ts"; import { cloneRoutine, cloneRun, routinesWithHealth, routineWithHealth, runHeldById, waitingRunIds } from "./routine-list.ts"; import { noteWorkWaiting } from "./waiting-order.ts";
 import { loadInstalledPackage, matchingRequestReceipt, rememberRequest } from "./routine-load.ts";
 import { applyHolds, holdCauses, type AppliedHolds } from "./routine-holds.ts";
 import { cancelStartedRuns, cancelUnfinishedRuns, interruptRunTurns } from "./routine-stops.ts"; import { refuseKeptComputer } from "./routine-computer.ts";
@@ -119,7 +119,7 @@ export interface RoutineRun extends RoutineLineCodes, RoutineOwnerMark, WakeRetr
   scheduledFor: number;
   status: RoutineRunStatus;
   manual: boolean;
-  deferredAt?: number;
+  deferredAt?: number; /** Its place in the wait (waiting-order.ts). */ urgent?: true; dueAt?: number;
   /** Set when the run waited once because the server had no room to start its engine (routine-recovery.ts). */
   roomWaited?: true;
   deferredNoticeAt?: number;
@@ -1012,9 +1012,9 @@ export class RoutineManager {
       }
       for (const { id, hold } of checks) this.runChecks(id, hold).catch((error) => console.error(`routines: the checks of ${id} failed`, error));
 
-      // Oldest first, by id: a rollback across awaits can replace the run objects, and the array with them.
+      // In waiting order, by id: a rollback across awaits can replace the run objects, and the array with them.
       let indexed: RoutineRun[] | null = null, byId = new Map<string, RoutineRun>();
-      for (const id of this.runs.map((run) => run.id)) {
+      for (const id of waitingRunIds(this.runs, now)) {
         if (this.closing) return; openSaves();
         if (indexed !== this.runs) [indexed, byId] = [this.runs, new Map(this.runs.map((run) => [run.id, run]))];
         const run = byId.get(id);
@@ -1049,6 +1049,7 @@ export class RoutineManager {
         const owner = this.routines.find((routine) => routine.id === run.routineId), held = heldBehind(run, this.runs, owner, triggerSource === "schedule", { live: (other) => this.options.turnLive?.(other) === true, stopping: (other) => this.slowStops.holds(other.threadId) });
         const state = held ? "busy" : this.targetState(run);
         if (state === "busy") {
+          if (!held && run.threadId) noteWorkWaiting(run.id, { thread: run.threadId, line: null });
           if (run.deferredAt == null) {
             run.deferredAt = now;
             this.save(); this.emitRun(run);
