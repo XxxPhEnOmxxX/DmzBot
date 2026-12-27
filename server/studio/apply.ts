@@ -56,7 +56,8 @@ export class StudioRefusal extends Error {
   }
 }
 
-const LAYOUT = {
+/** How each refusal of an arrangement is answered: its status and its words. */
+export const LAYOUT_REFUSALS = {
   missing: [404, "server.studio.refused.missing"], denied: [403, "server.org.failed.denied"], parent: [409, "server.studio.refused.parent"],
   side: [400, "server.studio.refused.invalid"], fixed: [400, "server.studio.refused.fixed"],
 } as const;
@@ -65,7 +66,7 @@ const LAYOUT = {
 function refusalOf(error: unknown): unknown {
   if (error instanceof OrgError) return new StudioRefusal(error.code === "denied" ? 403 : ["missing", "bot", "person"].includes(error.code) ? 404 : 409, error.code, ORG_REFUSAL_LINES[error.code]);
   if (error instanceof OrgSetupError) return new StudioRefusal(error.status, error.code ?? error.line.split(".").at(-1)!, error.line);
-  if (error instanceof LayoutError) return new StudioRefusal(LAYOUT[error.code][0], error.code, LAYOUT[error.code][1]);
+  if (error instanceof LayoutError) return new StudioRefusal(LAYOUT_REFUSALS[error.code][0], error.code, LAYOUT_REFUSALS[error.code][1]);
   return error;
 }
 

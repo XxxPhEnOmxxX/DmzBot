@@ -1,0 +1,238 @@
+// The one way out: what leaves is a row, checked again when it goes (gate.ts), made to fit (convert.ts) and signed, one
+// at a time in each conversation (ADR 0035). Security invariants: nothing else hands a message to a connection
+// (core.guard.test.ts); the content is sealed while it waits and gone once it is settled; the log never has it.
+import { randomUUID } from "node:crypto";
+
+import { redactSecretsInText } from "../redact.ts";
+import { serverLine, type ServerLineKey } from "../server-lines.ts";
+import { convert, type ConvertLine, type OutFile, type Piece } from "./convert.ts";
+import type { MessengerDb } from "./db.ts";
+import type { MessengerAbilities, MessengerConnection, OutMedia, RefusedSend, Sent } from "./driver.ts";
+import { answers, type Gate, type Kept, type Leaving, type Purpose } from "./gate.ts";
+
+export interface OutItem extends Leaving {
+  text?: string;
+  files?: readonly OutFile[];
+  choices?: readonly string[];
+  /** The message of the web it is. */
+  from?: { thread: string; message: string };
+}
+
+/** `too-many`: six tries. `in-doubt`: it may have arrived, and sending again could double it. `no-file`: it is gone. */
+export type Undelivered = Kept | RefusedSend | "too-many" | "in-doubt" | "no-file" | "unreadable";
+export interface Outcome { id: string; conversation: string; purpose: Purpose; thread?: string; message?: string; state: "sent" | "failed"; why?: Undelivered }
+
+export interface OutboxDeps {
+  store: Pick<MessengerDb, "db" | "seal" | "open" | "refOf">;
+  gate: Gate;
+  service(channel: string): { can: MessengerAbilities };
+  /** Null while the channel is not on. */
+  connectionOf(channel: string): MessengerConnection | null;
+  signatureOf(channel: string, bot: string): string | null;
+  /** Where the person sees this conversation on the web; null when the server has no address to give. */
+  webOf(item: Leaving & Pick<OutItem, "from">): string | null;
+  /** What opens a file from its start; null when it is no longer there. */
+  fileOf(ref: string, bot: string | undefined): (() => AsyncIterable<Uint8Array>) | null;
+  language(person?: string): string | undefined;
+  log?(line: string): void;
+}
+
+const DAY = 86_400_000, REMEMBERED_MS = 30 * DAY;
+const TRIES = 6, FIRST_WAIT_MS = 2_000, WAIT_GROWS = 3, LONGEST_WAIT_MS = 5 * 60_000;
+
+const WORDS = {
+  tableInFile: "server.messengers.tableInFile", tableOnWeb: "server.messengers.tableOnWeb", tableName: "server.messengers.tableName",
+  textInFile: "server.messengers.textInFile", textOnWeb: "server.messengers.textOnWeb", textName: "server.messengers.textName",
+  fileOnWeb: "server.messengers.fileOnWeb", fileNotSent: "server.messengers.fileNotSent",
+} as const satisfies Record<ConvertLine, ServerLineKey>;
+
+/** What waits, sealed. `pieces` is what it became when it began to leave, and `next` the first that did not. */
+interface Held { text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true }
+interface Row { id: string; conversation: string; purpose: Purpose; bot?: string; person?: string; thread?: string; message?: string; state: "waiting" | "sending"; attempts: number; due: number; held: Held | null }
+
+export function createOutbox(deps: OutboxDeps) {
+  const { store, gate } = deps, { db } = store;
+  const log = deps.log ?? ((line: string) => console.warn(line));
+  const running = new Map<string, Promise<void>>(), woken = new Set<string>(), listeners = new Set<(outcome: Outcome) => void>();
+  const stop = new AbortController();
+  let cleaned = 0;
+
+  const sleep = (ms: number) => new Promise<void>((resolve) => {
+    if (stop.signal.aborted) return resolve();
+    const done = () => { clearTimeout(timer); stop.signal.removeEventListener("abort", done); resolve(); };
+    const timer = setTimeout(done, ms);
+    timer.unref();
+    stop.signal.addEventListener("abort", done);
+  });
+  const sealed = (id: string, held: Held) => store.seal("outgoing", id, JSON.stringify(held));
+
+  function clean(): void {
+    if (Date.now() - cleaned < DAY / 24) return;
+    cleaned = Date.now();
+    db.prepare("DELETE FROM outbox WHERE settled_at < ?").run(cleaned - REMEMBERED_MS);
+  }
+
+  function first(conversation: string): Row | null {
+    const row = db.prepare("SELECT * FROM outbox WHERE conversation = ? AND state IN ('waiting', 'sending') ORDER BY number LIMIT 1").get(conversation);
+    if (!row) return null;
+    const id = String(row.id), opened = row.sealed ? store.open("outgoing", id, row.sealed as Uint8Array) : null;
+    const text = (name: "bot" | "person" | "thread" | "message") => (row[name] === null ? {} : { [name]: String(row[name]) });
+    return {
+      id, conversation, purpose: row.purpose as Purpose, ...text("bot"), ...text("person"), ...text("thread"), ...text("message"),
+      state: row.state as Row["state"], attempts: Number(row.attempts), due: Number(row.due_at), held: opened && JSON.parse(opened.toString("utf8")) as Held,
+    };
+  }
+
+  function settle(row: Row, state: Outcome["state"], why?: Undelivered): void {
+    db.prepare("UPDATE outbox SET state = ?, why = ?, sealed = NULL, settled_at = ? WHERE id = ?").run(state, why ?? null, Date.now(), row.id);
+    const { id, conversation, purpose, thread, message } = row;
+    for (const listener of listeners) {
+      try {
+        listener({ id, conversation, purpose, ...(thread === undefined ? {} : { thread }), ...(message === undefined ? {} : { message }), state, ...(why ? { why } : {}) });
+      } catch (error) { log(`messengers: an outcome was not heard (${error instanceof Error ? error.name : "unknown"})`); }
+    }
+  }
+
+  /** It did not go, as far as is known, and goes again unless its tries are over. */
+  function again(row: Row, held: Held, least = 0): void {
+    if (row.attempts >= TRIES) return settle(row, "failed", held.doubted ? "in-doubt" : "too-many");
+    // Nothing of it left, so it is made again: the signature, the permissions and the words are those of when it goes.
+    const { pieces, next = 0, ...asked } = held, kept = next > 0 || held.doubted ? { ...asked, pieces, next } : asked;
+    const wait = Math.max(least, FIRST_WAIT_MS * WAIT_GROWS ** (row.attempts - 1));
+    db.prepare("UPDATE outbox SET state = 'waiting', due_at = ?, sealed = ? WHERE id = ?").run(Date.now() + wait, sealed(row.id, kept), row.id);
+  }
+
+  function answered(row: Row, held: Held, sent: Sent, sameId: boolean): void {
+    if (sent.is === "refused") return settle(row, "failed", sent.why);
+    if (sent.is === "later") return again(row, held, sent.afterMs);
+    if (sent.is === "unknown") {
+      // A silence is worse to who waits for an answer; a second copy, to who asked for nothing.
+      if (!sameId && (held.doubted || !answers(row.purpose))) return settle(row, "failed", "in-doubt");
+      return again(row, { ...held, doubted: true });
+    }
+    const next = (held.next ?? 0) + 1;
+    db.prepare("UPDATE outbox SET sent_ref = coalesce(sent_ref, ?) WHERE id = ?").run(store.refOf(`message/${row.conversation}`, sent.id), row.id);
+    if (next >= held.pieces!.length) return settle(row, "sent");
+    const { doubted: _past, ...rest } = held;
+    db.prepare("UPDATE outbox SET state = 'waiting', attempts = 0, due_at = ?, sealed = ? WHERE id = ?").run(Date.now(), sealed(row.id, { ...rest, next }), row.id);
+  }
+
+  function mediaOf(file: NonNullable<Piece["file"]>, bot: string | undefined): OutMedia | null {
+    if (!("content" in file)) {
+      const read = deps.fileOf(file.ref, bot);
+      return read && { kind: file.kind, name: file.name, mime: file.mime, bytes: file.bytes, read };
+    }
+    const content = Buffer.from(file.content);
+    return { kind: file.kind, name: file.name, mime: file.mime, bytes: content.length, read: async function* () { yield content; } };
+  }
+
+  /** Moves the first of the conversation one step. False: there is none, or it waits for its channel. */
+  async function step(conversation: string): Promise<boolean> {
+    const row = first(conversation);
+    if (!row) return false;
+    if (!row.held) { settle(row, "failed", "unreadable"); return true; }
+    const leave = gate.mayLeave(row), held = row.held;
+    if (!leave.ok) { settle(row, "failed", leave.why); return true; }
+    const { can } = deps.service(leave.channel);
+    // The server stopped before the service answered.
+    if (row.state === "sending") { answered(row, held, { is: "unknown" }, can.sameIdOnRetry); return true; }
+    const wait = row.due - Date.now();
+    if (wait > 0) { await sleep(wait); return true; }
+    const connection = deps.connectionOf(leave.channel);
+    if (!connection) return false;
+
+    const { bot, person } = row, words = deps.language(person ?? undefined);
+    const pieces = held.pieces ?? convert(held, can, {
+      link: person === undefined ? null : deps.webOf({ conversation, purpose: row.purpose, person, ...(bot === undefined ? {} : { bot }), ...(row.thread && row.message ? { from: { thread: row.thread, message: row.message } } : {}) }),
+      media: leave.media, signature: bot === undefined || row.purpose === "notice" ? null : deps.signatureOf(leave.channel, bot),
+      say: (line, params) => serverLine(words, WORDS[line], params),
+    });
+    const next = held.next ?? 0, piece = pieces[next]!, media = piece.file && mediaOf(piece.file, bot);
+    if (piece.file && !leave.media) { settle(row, "failed", "no-permission"); return true; }
+    if (media === null) { settle(row, "failed", "no-file"); return true; }
+    const place = db.prepare("SELECT sealed FROM conversations WHERE id = ?").get(conversation), opened = place && store.open("conversation", conversation, place.sealed as Uint8Array);
+    if (!opened) { settle(row, "failed", "unreadable"); return true; }
+
+    const going: Held = { ...held, pieces, next };
+    row.attempts += 1;
+    db.prepare("UPDATE outbox SET state = 'sending', attempts = ?, sealed = ? WHERE id = ?").run(row.attempts, sealed(row.id, going), row.id);
+    let sent: Sent;
+    try {
+      sent = await connection.send({
+        conversation: (JSON.parse(opened.toString("utf8")) as { id: string }).id, id: `${row.id}-${next}`, reply: answers(row.purpose),
+        ...(piece.text === undefined ? {} : { text: piece.text }), ...(media ? { media } : {}), ...(piece.choices ? { choices: piece.choices } : {}),
+      });
+    } catch (error) {
+      log(`messengers: a connection failed while sending (${error instanceof Error ? error.name : "unknown"})`);
+      sent = { is: "unknown" };
+    }
+    answered(row, going, sent, can.sameIdOnRetry);
+    return true;
+  }
+
+  async function run(conversation: string): Promise<void> {
+    for (let failures = 0, more = true; !stop.signal.aborted && (more || woken.has(conversation));) {
+      woken.delete(conversation);
+      try {
+        more = await step(conversation);
+        failures = 0;
+      } catch (error) {
+        if (stop.signal.aborted) break;
+        // What was being done is in its row.
+        log(`messengers: a conversation could not send (${error instanceof Error ? error.name : "unknown"}); it tries again`);
+        await sleep(Math.min(FIRST_WAIT_MS * 2 ** failures++, LONGEST_WAIT_MS));
+        more = true;
+      }
+    }
+    running.delete(conversation);
+  }
+  function wake(conversation: string): void {
+    if (stop.signal.aborted) return;
+    // It may be ending at this very moment.
+    if (running.has(conversation)) { woken.add(conversation); return; }
+    running.set(conversation, Promise.resolve().then(() => run(conversation)));
+  }
+
+  return {
+    /** Kept until it leaves or cannot. Says its id, which `onOutcome` gives back. */
+    enqueue(item: OutItem): string {
+      const { conversation, purpose, bot, person, from } = item, tidy = (text: string) => redactSecretsInText(text, bot);
+      const place = db.prepare("SELECT kind FROM conversations WHERE id = ?").get(conversation);
+      if (!place) throw new Error("There is no such conversation.");
+      if (place.kind === "group" ? purpose === "notify-user" || purpose === "to-contact" : purpose === "to-group") throw new Error(`A message of this kind (${purpose}) does not go to this kind of conversation.`);
+      const text = item.text?.trim() ? tidy(item.text) : undefined, files = item.files?.map((file) => ({ ...file, name: tidy(file.name) }));
+      if (text === undefined && !files?.length) throw new Error("There is nothing to send.");
+      const id = randomUUID(), now = Date.now();
+      const held: Held = { ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}) };
+      db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, person, thread, message, created_at, due_at, sealed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(id, conversation, purpose, bot ?? null, person ?? null, from?.thread ?? null, from?.message ?? null, now, now, sealed(id, held));
+      clean();
+      wake(conversation);
+      return id;
+    },
+
+    onOutcome(listener: (outcome: Outcome) => void): () => void {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+
+    /** The channel's connection changed: what waited for it goes on. */
+    changed(channel: string): void {
+      if (stop.signal.aborted) return;
+      for (const one of db.prepare("SELECT DISTINCT o.conversation FROM outbox o JOIN conversations v ON v.id = o.conversation WHERE o.state IN ('waiting', 'sending') AND v.channel = ?").all(channel)) wake(String(one.conversation));
+    },
+
+    /** What waited when the server stopped. */
+    resume(): void {
+      clean();
+      for (const one of db.prepare("SELECT DISTINCT conversation FROM outbox WHERE state IN ('waiting', 'sending')").all()) wake(String(one.conversation));
+    },
+
+    /** Nothing new leaves. Resolves once what was leaving has its answer, which closing the connections gives it. */
+    async close(): Promise<void> {
+      stop.abort();
+      await Promise.all(running.values());
+    },
+  };
+}
+export type Outbox = ReturnType<typeof createOutbox>;

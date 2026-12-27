@@ -1,0 +1,135 @@
+// What the server tells the demands of its work (2026-12-27-81, P3): whose line each is owed in, and what ends with it.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { BOT_MANAGERS_KEY } from "../audience.ts";
+import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "../cloud-sharing.ts";
+import { personKeyOf } from "../person-key.ts";
+import { openRuntimeStore } from "../runtime/store.ts";
+import type { Assignment } from "../runtime/types.ts";
+import type { StoreChange } from "../store.ts";
+import { createDemandsHost, type DemandsHostDeps } from "./demands-host.ts";
+import { createWorkLinesHost } from "./work-lines-host.ts";
+
+const ANA = personKeyOf("ana"), KEYED = "k".repeat(43);
+const cleanups: Array<() => void> = [];
+const failed = vi.spyOn(console, "error").mockImplementation(() => {});
+afterEach(() => { vi.useRealTimers(); const said = failed.mock.calls.flat(); failed.mockClear(); expect(said).toEqual([]); for (const clean of cleanups.splice(0).reverse()) clean(); });
+
+function world(more: Partial<DemandsHostDeps> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "dmz-demands-host-")), lines = createWorkLinesHost({ dataDir: dir }), runtime = openRuntimeStore(":memory:");
+  let changed: (change: StoreChange) => void = () => {};
+  const active = new Set<string>(), closed: string[][] = [], standIns = new Set<string>();
+  const host = createDemandsHost({
+    on: true, lines, store: { onChange: (listener) => { changed = listener; return () => {}; } }, standIn: (id) => standIns.has(id),
+    actors: { turnActorOf: () => ANA, automationOf: () => undefined }, writing: () => false,
+    active: (thread) => active.has(thread), workDone: (thread, outcome) => { closed.push([thread, outcome]); }, ...more,
+  });
+  cleanups.push(() => { lines.close(); try { runtime.close(); } catch { /* the test closed it */ } rmSync(dir, { recursive: true, force: true }); });
+  const life = host.open?.(runtime), store = life?.watch(runtime) ?? runtime;
+  const run = (id: string, patch: Partial<Assignment> = {}, room?: string): Assignment => {
+    const thread = patch.assignee?.destination.threadId ?? "t-1";
+    const one: Assignment = { id, rootId: id, depth: 0, origin: { kind: "person", source: "chat", ref: thread, quote: "Order shirts" }, requester: { kind: "person", threadId: thread },
+      assignee: { botId: "kiwi", destination: room ? { kind: "room_thread", threadId: thread, groupId: room } : { kind: "standing_thread", threadId: thread } },
+      mode: "work", reply: "resume", brief: "Order shirts", status: "running", level: "ask", levelSource: "own", executions: 1, restarts: 0,
+      createdAt: 1, lastActivityAt: 1, result: "", rework: false, version: 1, ...patch };
+    store.insert(one, { assignmentId: id, at: 1, kind: "started" } as never);
+    return one;
+  };
+  const complete = (one: Assignment, patch: Partial<Assignment> = {}) =>
+    store.update({ ...one, status: "completed", ...patch }, { assignmentId: one.id, at: 2, kind: "settled" } as never);
+  const inSession = (thread: string) => lines.registry()!.startSession({ bot: "kiwi", origin: "item", source: "c-1", ref: KEYED, label: "Order" }, thread);
+  const at = (thread: string): Partial<Assignment> => ({ assignee: { botId: "kiwi", destination: { kind: "standing_thread", threadId: thread } } });
+  return { host, runtime, life: life!, lines, run, complete, inSession, at, active, closed, standIns, changed: (change: StoreChange) => changed(change) };
+}
+const immediate = () => new Promise<void>((resolve) => { setImmediate(resolve); });
+
+describe("the line a demand is owed in", () => {
+  it("is the person's with that bot, or the room's, with no session opened", () => {
+    const fx = world();
+    fx.run("r-1"); fx.run("r-2", {}, "g-1");
+    const lines = fx.lines.registry()!.linesOf("kiwi");
+    expect(lines.map(({ origin, source, ref, label }) => ({ origin, source, ref, label }))).toEqual([{ origin: "person", source: "", ref: ANA, label: null }, { origin: "room", source: "", ref: "g-1", label: null }]);
+    expect(lines.flatMap(({ id }) => fx.lines.registry()!.sessionsOf(id))).toEqual([]);
+    expect(fx.life.demands.list({}).map((d) => d.line)).toEqual(lines.map(({ id }) => id));
+  });
+
+  it("is the conversation's own where it is a session of work", () => {
+    const fx = world(), line = fx.inSession("t-9");
+    fx.run("r-1", { ...fx.at("t-9"), origin: { kind: "outside", source: "webhook" } });
+    expect(fx.life.demands.list({})).toMatchObject([{ line: line.id, label: "Order", requester: { kind: "channel", ref: line.id } }]);
+    fx.run("r-2", fx.at("t-9"));
+    expect(fx.life.demands.list({})[1]).toMatchObject({ line: line.id, requester: { kind: "person", ref: ANA } });
+  });
+
+  it.each([null, CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY, BOT_MANAGERS_KEY])("is none for a marker or nobody (%s), and none for a stand-in root", (person) => {
+    const fx = world({ actors: { turnActorOf: () => person, automationOf: () => undefined } });
+    fx.run("r-1");
+    fx.standIns.add("r-2"); fx.inSession("t-9"); fx.run("r-2", fx.at("t-9"));
+    expect(fx.life.demands.list({})).toEqual([]);
+    expect(fx.lines.registry()!.linesOf("kiwi")).toHaveLength(1);
+  });
+
+  it("is written nowhere while the single line is off", () => {
+    const fx = world({ on: false });
+    fx.run("r-1");
+    expect(fx.host.open).toBeUndefined();
+    expect(fx.lines.registry()!.linesOf("kiwi")).toEqual([]);
+    fx.host.wordsWritten("t-1"); fx.host.goalEnded("t-1", "g", "completed");
+  });
+});
+
+describe("what ends with the last demand", () => {
+  it("is the session, unless its state lists something", async () => {
+    const fx = world();
+    fx.inSession("t-9");
+    fx.lines.registry()!.stateFacts("t-9", { status: "waiting", blocked: null });
+    fx.lines.registry()!.stateWords("t-9", { goal: "", done: [], pending: ["Ask the shop"] });
+    fx.complete(fx.run("r-1", fx.at("t-9")));
+    await immediate(); await immediate();
+    expect(fx.closed).toEqual([]);
+    expect(fx.life.demands.list({ open: true })).toHaveLength(1);
+    fx.lines.registry()!.stateWords("t-9", { goal: "", done: ["Asked"], pending: [] });
+    fx.complete(fx.run("r-2", { ...fx.at("t-9"), origin: { kind: "person", source: "chat", quote: "Now?" } }));
+    await immediate(); await immediate();
+    expect(fx.closed).toEqual([]);
+  });
+
+  it("stays as it is when the demands cannot be read any more", async () => {
+    const fx = world({ writing: () => true });
+    fx.inSession("t-9");
+    fx.complete(fx.run("r-1", fx.at("t-9")));
+    fx.host.wordsWritten("t-9"); fx.runtime.close();
+    await immediate();
+    expect(fx.closed).toEqual([]);
+    expect(failed.mock.calls.flat()).toEqual([expect.stringMatching(/session not ended: \w+$/)]);
+    failed.mockClear();
+  });
+
+  it("waits for the run that is still ending, and leaves the session to one that began meanwhile", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    const fx = world();
+    fx.inSession("t-9"); fx.active.add("t-9");
+    fx.complete(fx.run("r-1", fx.at("t-9")));
+    await immediate(); await immediate();
+    expect(fx.closed).toEqual([]);
+    vi.advanceTimersByTime(1_000);
+    expect(fx.closed).toEqual([]);
+    fx.complete(fx.run("r-2", fx.at("t-9")));
+    await immediate(); await immediate();
+    fx.active.clear();
+    vi.advanceTimersByTime(1_000);
+    expect(fx.closed).toEqual([["t-9", "done"]]);
+  });
+});
+
+it("forgets what a deleted conversation or bot was owed", () => {
+  const fx = world();
+  fx.run("r-1"); fx.run("r-2", fx.at("t-2"));
+  fx.changed({ type: "thread.deleted", threadId: "t-1" });
+  expect(fx.life.demands.list({})).toHaveLength(1);
+  fx.changed({ type: "bot.deleted", botId: "kiwi" });
+  expect(fx.life.demands.list({})).toEqual([]);
+});

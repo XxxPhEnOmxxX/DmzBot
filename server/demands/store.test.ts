@@ -88,7 +88,7 @@ describe("demand store: writing", () => {
     const store = open(runtime);
     expect(() => runtime.transaction(() => {
       runtime.insert(assignment("run-1"), { kind: "enqueued" });
-      store.addRun(store.insert(asked(), opened()).id, "run-1");
+      store.addRun(store.insert(asked(), opened()).id, "run-1", "thread-1");
       throw new Error("the turn could not start");
     })).toThrow("the turn could not start");
     expect(runtime.all()).toEqual([]);
@@ -218,11 +218,27 @@ describe("demand store: lists, links and runs", () => {
     const store = open();
     const one = store.insert(asked(), opened());
     const two = store.insert(asked(), opened(NOW + 1));
-    for (const demand of [one, two, one]) store.addRun(demand.id, "run-1");
-    store.addRun(one.id, "run-2");
+    for (const demand of [one, two, one]) store.addRun(demand.id, "run-1", "thread-1");
+    store.addRun(one.id, "run-2", "thread-1");
     expect(store.demandsOfRun("run-1").map(d => d.id)).toEqual([one.id, two.id]);
     expect(store.demandsOfRun("run-2").map(d => d.id)).toEqual([one.id]);
-    expect(() => store.addRun("dmissing22", "run-1")).toThrow(/does not exist/);
+    expect(() => store.addRun("dmissing22", "run-1", "thread-1")).toThrow(/does not exist/);
+  });
+});
+
+describe("the conversations of a demand", () => {
+  it("are found by it, the newest demand first, and take it with them when the last one goes", () => {
+    const store = open();
+    const [one, two, done] = [NOW, NOW + 1, NOW + 2].map(at => store.insert(asked(), opened(at)));
+    store.addRun(one!.id, "run-1", "thread-1"); store.addRun(one!.id, "run-2", "thread-2");
+    store.addRun(two!.id, "run-3", "thread-1"); store.addRun(done!.id, "run-4", "thread-1");
+    store.update(done!.id, 1, CLOSED, by("closed", NOW + 3));
+    expect(store.openIn("thread-1").map(d => d.id)).toEqual([two!.id, one!.id]);
+    expect(store.runsOf(one!.id)).toEqual(["run-1", "run-2"]);
+    expect(store.forgetThread("thread-1")).toBe(2);
+    expect(store.list({}).map(d => d.id)).toEqual([one!.id]);
+    expect(store.runsOf(one!.id)).toEqual(["run-2"]);
+    expect(store.forgetThread("thread-2")).toBe(1);
   });
 });
 
@@ -239,7 +255,7 @@ describe("demand store: what leaves", () => {
     store.update(old!.id, 1, CLOSED, by("closed", NOW - 31 * DAY));
     store.update(recent!.id, 1, CLOSED, by("closed", NOW - 30 * DAY));
     store.link(active!.id, old!.id, "depends", by("linked"));
-    store.addRun(old!.id, "run-1");
+    store.addRun(old!.id, "run-1", "thread-1");
     expect(store.prune(NOW - 30 * DAY)).toBe(1);
     expect(store.list({}).map(d => d.id)).toEqual([recent!.id, active!.id, stalled!.id]);
     expect(leftovers(runtime, old!.id)).toBe(0);
@@ -252,7 +268,7 @@ describe("demand store: what leaves", () => {
     const store = open(runtime);
     const [line, sameBot, otherBot] = [asked(), asked({ line: "line-order-2" }), asked({ owner: "loader", line: "line-batch",
       requester: { kind: "bot", ref: "clerk" } })].map(demand => store.insert(demand, opened()));
-    store.addRun(line!.id, "run-1");
+    store.addRun(line!.id, "run-1", "thread-1");
     store.link(line!.id, otherBot!.id, "part", by("linked"));
     expect(store.forgetLine("line-order-1")).toBe(1);
     expect(leftovers(runtime, line!.id)).toBe(0);
@@ -281,7 +297,7 @@ describe("demand store: the file it shares", () => {
     first.insert({ ...assignment("run-1"), status: "completed", outcome: "done", finishedAt: NOW }, { kind: "enqueued", at: NOW });
     const store = openDemands(first);
     const demand = store.insert(asked(), opened());
-    store.addRun(demand.id, "run-1");
+    store.addRun(demand.id, "run-1", "thread-1");
     first.close();
     const alone = openRuntimeStore(path);
     expect(alone.prune(NOW + 1)).toBe(1);
