@@ -25,7 +25,7 @@ export function detailFor(whole: StudioTree, key: string, showing: Showing): Det
 /** Everything that is open, at the closest level where it fits. */
 export function wholeView(whole: StudioTree, showing: Showing, choice: OpenedChoice, person: string | undefined, size: Size): { view: View; bounds: Box; detail: Detail } {
   const at = (detail: Detail) => {
-    const now = { ...showing, detail }, { bounds } = layoutTree(treeAt(whole, now), openedAt(whole, { ...now, choice, person }), sizeAt(detail)), fits = fitScale(bounds, size);
+    const now = { ...showing, detail }, { bounds } = layoutTree(treeAt(whole, now), openedAt(whole, { ...now, choice, person }), sizeAt(detail, showing.screens)), fits = fitScale(bounds, size);
     return { fits, detail, bounds, view: centred(bounds, size, Math.min(fits, SCALES[detail].most)) };
   };
   for (const detail of [3, 2] as const) {

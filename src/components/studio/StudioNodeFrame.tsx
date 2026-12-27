@@ -5,6 +5,7 @@ import { t } from "@/lib/i18n";
 import { enlargement, writtenSize, type Detail } from "@/lib/studio/detail";
 import type { Box } from "@/lib/studio/layout";
 import type { StudioTree, TreeNode } from "@/lib/studio/tree";
+import { STUDIO_ROOT } from "../../../shared/studio";
 import { StudioPeek } from "./StudioPeek";
 
 export interface PlacedNode {
@@ -15,6 +16,8 @@ export interface PlacedNode {
   onToggle: (node: TreeNode) => void;
   /** Out of what is looked at: it fades, and stays as usable as before. */
   dim?: boolean;
+  /** The computer's screen shows on it (detail.ts). */
+  screen?: boolean;
   /** Left out on what cannot be selected. */
   selected?: boolean;
   /** Set on the node looked at while what it has is not drawn: the tree that tells it. */
@@ -29,23 +32,26 @@ export interface PlacedNode {
 }
 
 /** Where a node goes, and how large: what is inside is written at its own size and enlarged to the level's. */
-export function StudioNodeFrame({ node, box, detail, open, onToggle, stop, position, count, name, toggles = node.children.length > 0, raised = false, dim = false, selected, peek, onMenu, children }: PlacedNode & {
+export function StudioNodeFrame({ node, box, detail, open, onToggle, stop, position, count, name, toggles = node.children.length > 0, raised = false, screen = false, beside, dim = false, selected, peek, onMenu, children }: PlacedNode & {
   /** The node's name in words, for the button that opens its branch. */
   name: string;
   toggles?: boolean;
   /** Over the nodes around it, for what goes past its edge. */
   raised?: boolean;
+  /** Buttons of its own over the face, which are no part of its name. */
+  beside?: ReactNode;
   children: ReactNode;
 }) {
-  const { width, height } = writtenSize(node, detail), face = useId(), described = useId(), branch = node.children.length > 0;
+  const { width, height } = writtenSize(node, detail, screen), face = useId(), described = useId(), branch = node.children.length > 0;
   const outward = node.side === "left" ? { left: -12 } : { right: -12 };
   return <div data-studio-node data-key={node.key} data-kind={node.kind} data-detail={detail}
     role="treeitem" tabIndex={stop ? 0 : -1} aria-labelledby={face} aria-level={node.level} aria-posinset={position} aria-setsize={count} aria-expanded={branch ? open : undefined} aria-keyshortcuts={branch ? "Shift+Enter" : undefined}
-    data-dim={dim || undefined} aria-selected={selected} aria-describedby={peek ? described : undefined}
+    data-team-key={node.kind === STUDIO_ROOT ? "" : undefined} data-dim={dim || undefined} aria-selected={selected} aria-describedby={peek ? described : undefined}
     className={cn("group/node absolute focus-visible:outline-none! motion-safe:animate-fade-in", (raised || peek) && "z-10")} style={{ left: box.x, top: box.y, width: box.width, height: box.height }}>
     {/* The ring goes in here, where it is enlarged like the rest: outside it would be too thin from afar. */}
     <div className={cn("rounded-xl motion-safe:transition-opacity group-focus-visible/node:outline-2 group-focus-visible/node:outline-offset-2 group-focus-visible/node:outline-focus", dim && "opacity-40", selected && "outline-2 outline-offset-2 outline-focus")} style={{ position: "absolute", left: 0, top: 0, width, height, transform: `scale(${enlargement(detail)})`, transformOrigin: "0 0" }}>
       <div id={face} className="contents">{children}</div>
+      {beside}
       {peek && <StudioPeek id={described} tree={peek} node={node} />}
       {onMenu && <button type="button" tabIndex={-1} data-studio-more aria-haspopup="menu" aria-label={t("studio.actionsOf", { name })} title={t("studio.actionsOf", { name })} onClick={(event) => onMenu(node, event.currentTarget)}
         className={cn("absolute -top-3 end-3 flex size-6 items-center justify-center rounded-full border border-hairline bg-control text-ink-secondary hover:bg-raised-hover hover:text-ink touch:before:absolute touch:before:-inset-2", !selected && "opacity-0 group-hover/node:opacity-100 group-focus-within/node:opacity-100 touch:opacity-100")}>

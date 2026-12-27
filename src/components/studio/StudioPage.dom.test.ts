@@ -303,7 +303,12 @@ describe("putting things elsewhere", () => {
   it("is offered on the map for what the reading lets this person arrange", async () => {
     const can = [{ op: "arrange", allowed: true }];
     await open({ view: { ...view, nodes: view.nodes.map((one) => (["company", "unit:pay", "bot:rel"].includes(one.id) ? { ...one, can } : one)) } });
-    expect(item("bot:rel")!.querySelector("[data-studio-more]")).not.toBeNull();
-    expect(item("bot:led")!.querySelector("[data-studio-more]")).toBeNull();
+    const steps = (id: string) => {
+      flushSync(() => item(id)!.querySelector<HTMLElement>("[data-studio-more]")!.click());
+      return [...document.querySelectorAll("[role=menu] [role=menuitem]")].map(({ textContent }) => textContent).filter((text) => text!.startsWith("Move"));
+    };
+    expect(steps("bot:rel")).toContain("Move up");
+    expect(steps("bot:led")).toEqual([]);
+    expect(item("bot:far")!.querySelector("[data-studio-more]")).toBeNull();
   });
 });

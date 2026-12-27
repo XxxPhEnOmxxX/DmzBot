@@ -11759,5 +11759,10 @@
   "studio.moveAcross": "Passar para o outro lado",
   "studio.noUnit": "Sem setor",
   "studio.drag.to": "Para {unit}",
-  "studio.drag.out": "Para fora do setor"
+  "studio.drag.out": "Para fora do setor",
+  "studio.configure": "Configurar",
+  "studio.openScreen": "Abrir a tela",
+  "studio.openBrowser": "Abrir o navegador dele",
+  "studio.manageLinks": "Gerenciar ligações",
+  "studio.screensCloser": "Aproxime para ver as telas"
 }

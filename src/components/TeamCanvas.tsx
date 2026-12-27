@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, BookOpen, Brain, MessageCircle, Monitor, MoreHorizontal } from "lucide-react";
-import { api, openBot, type AppState, type Bot } from "@/state/store";
+import { api, openBot, type Bot } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { teamBotName, useTeamPeople } from "@/state/team-people";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -11,11 +11,9 @@ import { COMPUTER_DRAG_TYPE, layoutTeams, orderBots, parseBotOrders, parsePositi
 import { bestColumns, polylinePath, teamGeometry, type TeamGeometry } from "@/lib/team-canvas-computers";
 import { botCardBoxes, handoffLines } from "@/lib/team-canvas-handoffs";
 import { crossUnitEdge } from "@/lib/cross-unit-handoff";
-import { teamComputersFor, type ShownFrame } from "@/lib/map-computers";
+import { currentActivity, shownComputerState, teamComputersFor, type ShownFrame } from "@/lib/map-computers";
 import { browsingSiteOf, openBotBrowser } from "@/lib/map-browsing";
-import { activityPreview, botEngine } from "@/lib/failed-turn";
-import { computerStepLine } from "@/lib/computer-step";
-import type { MapComputer, MapComputerState } from "../../shared/map-computer";
+import type { MapComputer } from "../../shared/map-computer";
 import { BotAvatar } from "./Avatar";
 import { ComputerNode } from "./ComputerNode";
 import { InstanceProviderMark, ProviderMark } from "./ProviderIcons";
@@ -99,14 +97,6 @@ const NO_COMPUTERS: MapComputer[] = [];
 /** The longest the teams stay hidden while the saved layout and the computers beside them are still on their way. */
 const SETTLE_LIMIT_MS = 1_500;
 
-/** What the bot is doing right now, in one line: its newest tool step in the open thread, else the working thread's title. */
-function currentActivity(bot: Bot | undefined, instances: AppState["instances"]): string | undefined {
-  if (!bot?.busy) return undefined;
-  const open = bot.tasks?.find((task) => task.threadId === bot.threadId);
-  const last = !open || open.busy ? bot.messages.findLast((message) => message.kind === "activity" && message.tool) : undefined;
-  if (last?.tool) return computerStepLine(last.tool) ?? activityPreview(last.tool, botEngine(bot, instances), last.dataResult);
-  return bot.tasks?.find((task) => task.busy && task.threadId !== bot.threadId && task.title.trim())?.title;
-}
 
 export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory, onComputer, onComputerDrop, onTeamComputer, teamComputers = {}, connectedBotIds = [], computers = NO_COMPUTERS, computerFrames = {}, onOpenComputer, taggedBotIds = [], browsingSites = {}, sent, bottomInset = 0, settling = false, edges = NO_EDGES }: {
   sections: TeamMapSection<Bot>[];
@@ -312,12 +302,6 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
   /** Each bot with the name of its card as its team, for the label of work that crosses cards; none for "No group". */
   const inCard = new Map(sections.flatMap((section) => [...section.leads, ...section.members].map((bot) => [bot.id, { id: bot.id, section: section.key ? section.name : undefined }] as const)));
   const computerById = new Map(computers.map((computer) => [computer.id, computer] as const));
-  const shownState = (computer: MapComputer): MapComputerState => {
-    const users = computer.botIds.flatMap((id) => botById.get(id) ?? []);
-    if (computer.state === "idle" && users.some((bot) => bot.busy)) return "working";
-    if (computer.state !== "working" && users.some((bot) => state.computerStarts[bot.id])) return "starting";
-    return computer.state;
-  };
   const dropSection = sections.find((section) => section.key === dropKey);
   const dropHint = computerDropKey !== null ? t("canvas.assignComputer", { team: sections.find((section) => section.key === computerDropKey)?.name ?? computerDropKey })
     : dragged && dropSection ? cardOf(dragged.bot) === dropSection.key
@@ -434,7 +418,7 @@ export function TeamCanvas({ sections, mayDrop, onMove, onInstructions, onMemory
               const users = computer.botIds.flatMap((id) => botById.get(id) ?? []);
               return <ComputerNode key={computer.id} computer={computer} bots={users} x={monitor.x} y={monitor.y}
                 frameUrl={Object.hasOwn(computerFrames, computer.id) ? computerFrames[computer.id].url : undefined}
-                state={shownState(computer)} activity={currentActivity(users.find((bot) => bot.busy), state.instances)}
+                state={shownComputerState(computer, users, state.computerStarts)} activity={currentActivity(users.find((bot) => bot.busy), state.instances)}
                 onOpen={onOpenComputer ? () => onOpenComputer(computer) : undefined} />;
             })}
           </> : <div className="flex items-center px-5 pb-5">

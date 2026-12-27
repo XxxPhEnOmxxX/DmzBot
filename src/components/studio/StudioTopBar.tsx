@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { ChevronsDownUp, ChevronsUpDown, Maximize2, type LucideIcon } from "lucide-react";
 import type { StudioLink } from "../../../shared/studio";
 import { cn } from "@/lib/cn";
@@ -25,7 +25,7 @@ function Tool({ icon: Icon, label, onClick }: { icon: LucideIcon; label: string;
 }
 
 /** Over the map: how to look at it, the search, what is open, and the way to the place looked at. */
-export function StudioTopBar({ tree, look, onLook, advanced, focus, bots, links, choice, onChoice, onSelect, onGo }: {
+export function StudioTopBar({ tree, look, onLook, advanced, focus, bots, links, choice, onChoice, onSelect, onGo, children }: {
   /** The whole tree. */
   tree: StudioTree;
   look: StudioLook;
@@ -38,6 +38,8 @@ export function StudioTopBar({ tree, look, onLook, advanced, focus, bots, links,
   onChoice: (choice: OpenedChoice) => void;
   onSelect: (key: string) => void;
   onGo: (target: StudioTarget) => void;
+  /** What the current look has of its own. */
+  children?: ReactNode;
 }) {
   const reachable = useMemo(() => treeAt(tree, { detail: 4, look, advanced }), [tree, look, advanced]);
   const going = useMemo(() => [...tree.places.keys()].filter((id) => inProgress(bots.get(id)?.state)).length, [tree, bots]);
@@ -56,6 +58,7 @@ export function StudioTopBar({ tree, look, onLook, advanced, focus, bots, links,
         {choice.size > 0 && <button type="button" onClick={() => onChoice(new Map())} title={t("studio.followZoomHint")}
           className="whitespace-nowrap rounded-lg px-2 py-1.5 text-[13px] leading-[18px] text-ink-secondary hover:bg-ink/[0.06] hover:text-ink touch:py-3">{t("studio.followZoom")}</button>}
       </div>
+      {children && <div data-studio-look-controls className="flex flex-wrap items-center gap-1">{children}</div>}
     </div>
     {/* Always as tall, so that the map does not jump as the pointer goes over it. */}
     <div className="flex min-h-[26px] flex-wrap items-center gap-x-4 gap-y-1 touch:min-h-[38px]">

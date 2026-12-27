@@ -11759,5 +11759,10 @@
   "studio.moveAcross": "Move to the other side",
   "studio.noUnit": "No group",
   "studio.drag.to": "To {unit}",
-  "studio.drag.out": "Out of its group"
+  "studio.drag.out": "Out of its group",
+  "studio.configure": "Configure",
+  "studio.openScreen": "Open the screen",
+  "studio.openBrowser": "Open its browser",
+  "studio.manageLinks": "Manage links",
+  "studio.screensCloser": "Zoom in to see the screens"
 }

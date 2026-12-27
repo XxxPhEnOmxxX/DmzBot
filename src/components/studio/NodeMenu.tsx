@@ -5,7 +5,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { Arrange, Drop, Move } from "@/lib/studio/drag";
 import { navigateThreadMenu } from "../BotProjects";
-import { MENU_SHEET } from "../menu-recipe";
+import { MENU_ITEM_SEPARATOR, MENU_SHEET } from "../menu-recipe";
+import type { NodeAction } from "./UnitMenu";
 import { reasonText } from "./use-studio-changes";
 
 const EDGE = 8;
@@ -18,8 +19,8 @@ function Item({ icon: Icon, off = false, inset = 0, onClick, children }: { icon?
   </button>;
 }
 
-/** What the drag does, without it: up, down, across the company, and into another unit. */
-export function NodeMenu({ at, name, up, down, across, destinations, onDrop, onClose }: {
+/** What can be done to a node; and what the drag does, without it: up, down, across the company, and into another unit. */
+export function NodeMenu({ at, name, up, down, across, destinations, actions = [], onDrop, onClose }: {
   /** Where on the page it opens. */
   at: { left: number; top: number };
   name: string;
@@ -28,6 +29,8 @@ export function NodeMenu({ at, name, up, down, across, destinations, onDrop, onC
   down?: Arrange | null;
   across: Arrange | null;
   destinations: readonly { name: string; level: number; drop: Move }[];
+  /** What it has besides, first. */
+  actions?: readonly NodeAction[];
   onDrop: (drop: Drop) => void;
   onClose: () => void;
 }) {
@@ -39,8 +42,9 @@ export function NodeMenu({ at, name, up, down, across, destinations, onDrop, onC
     setPlace({ left: Math.max(EDGE, Math.min(at.left, innerWidth - width - EDGE)), top: Math.max(EDGE, Math.min(at.top, innerHeight - height - EDGE)) });
     own.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
   }, [at.left, at.top, listing]);
+  const from = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement && !sheet.current!.contains(document.activeElement) ? document.activeElement : null, own = sheet.current!;
+    const opener = from.current = document.activeElement instanceof HTMLElement && !sheet.current!.contains(document.activeElement) ? document.activeElement : null, own = sheet.current!;
     const outside = (event: Event) => { if (!(event.target instanceof Node && own.contains(event.target))) close.current(); };
     document.addEventListener("pointerdown", outside, true);
     return () => {
@@ -61,6 +65,8 @@ export function NodeMenu({ at, name, up, down, across, destinations, onDrop, onC
       <bdi className="block truncate" title={unit}>{unit}</bdi>
       {!drop.allowed && <span className="block text-[12px] leading-4">{reasonText(drop.reason)}</span>}
     </Item>) : <>
+      {actions.map(({ icon, label, onClick }) => <Item key={label} icon={icon} onClick={() => { onClose(); onClick(from.current ?? document.body); }}>{label}</Item>)}
+      {actions.length > 0 && (destinations.length > 0 || up !== undefined || down !== undefined || across) && <div role="separator" className={MENU_ITEM_SEPARATOR} />}
       {destinations.length > 0 && <Item icon={FolderInput} onClick={() => setListing(true)}>{t("studio.moveTo")}</Item>}
       {up !== undefined && <Item icon={ArrowUp} off={!up} onClick={() => choose(up!)}>{t("studio.moveUp")}</Item>}
       {down !== undefined && <Item icon={ArrowDown} off={!down} onClick={() => choose(down!)}>{t("studio.moveDown")}</Item>}

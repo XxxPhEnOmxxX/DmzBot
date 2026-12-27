@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useIdentity } from "@/identity/use-identity";
 import { useViewerEmail } from "@/lib/default-bot";
 import { t } from "@/lib/i18n";
@@ -21,12 +21,14 @@ import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-se
 import { nodeId, parseNodeId, type StudioView } from "../../../shared/studio";
 import { LoadFailed, Loading } from "../LoadFailed";
 import { useOpenTreeBot } from "../SidebarGroups";
+import { useActivityExtras } from "./ActivityExtras";
 import type { BotShow } from "./BotNode";
 import { BotWatch } from "./BotWatch";
 import { useStudioTalk } from "./StudioComposer";
 import { StudioTopBar } from "./StudioTopBar";
 import { useStudioMoves } from "./StudioMoves";
 import { StudioTreeView } from "./StudioTreeView";
+import { useNodeActions } from "./UnitMenu";
 import { useEscapeLayers } from "./use-escape-layers";
 import { useStudioFocus } from "./use-studio-focus";
 import type { StudioTarget } from "./use-tree-keys";
@@ -80,6 +82,7 @@ function StudioMap({ view, scope, shown, chatOpen, onRetry, hold }: { view: Stud
   const openTreeBot = useOpenTreeBot(), activity = useMapActivity(shown);
   const [kept] = useState(() => scope && loadArea(scope));
   const [camera] = useState(() => createCamera({ x: 0, y: 0, scale: kept?.scale ?? 1 }));
+  const [detail] = useState(() => createDetail(camera));
   const [choice, setChoice] = useState<OpenedChoice>(() => (scope ? loadOpened(scope) : new Map()));
   const [goTo, setGoTo] = useState<StudioTarget | undefined>(() => (kept ? undefined : { all: true }));
   const choose = (next: OpenedChoice) => { setChoice(next); if (scope) saveOpened(scope, next); };
@@ -141,6 +144,9 @@ function StudioMap({ view, scope, shown, chatOpen, onRetry, hold }: { view: Stud
   // With a conversation open the selection is its bot, and Escape is the conversation's.
   useEscapeLayers(shown ? { bar: talk.close, preview, selection: chatOpen ? undefined : selection } : {});
 
+  const extras = useActivityExtras({ shown, look, near: useSyncExternalStore(detail.subscribe, () => detail.get() === 4), bots: talk.bots, list: bots, activity });
+  const { actionsOf, dialogs } = useNodeActions(extras.dressed);
+
   const page = useRef<HTMLDivElement>(null), wasOpen = useRef(chatOpen);
   const itemOf = (botId: string) => {
     const place = `/${nodeId("bot", botId)}`;
@@ -172,11 +178,16 @@ function StudioMap({ view, scope, shown, chatOpen, onRetry, hold }: { view: Stud
       const handed = handedTo(activity, bot.id, bots);
       return <BotWatch key={bot.id} bot={bot} paused={paused} handed={handed.length ? handed : NOBODY} open={chatOpen && selectedId === bot.id} happenings={happenings} onState={onState} />;
     })}
-    <div className="shrink-0 border-b border-hairline max-md:ps-11"><StudioTopBar tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={shows} links={view.links} choice={choice} onChoice={choose} onSelect={select} onGo={setGoTo} /></div>
-    <div className="relative min-h-0 flex-1">
-      <StudioTreeView view={view} camera={camera} look={look} bots={talk.bots} happenings={happenings} work={work} focus={focus} selected={selected} onPoint={point} person={person} choice={choice} onChoice={choose}
+    <div className="shrink-0 border-b border-hairline max-md:ps-11"><StudioTopBar tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={shows} links={view.links} choice={choice} onChoice={choose} onSelect={select} onGo={setGoTo}>{extras.controls}</StudioTopBar></div>
+    <div className="relative flex min-h-0 flex-1">
+      {/* A desktop dragged from its panel may be let go on the company: CanvasComputers looks for these two marks. */}
+      <div data-team-canvas className="relative min-w-0 flex-1">
+      <StudioTreeView view={view} camera={camera} look={look} bots={extras.dressed} screens={extras.screens} actionsOf={actionsOf} happenings={happenings} work={work} focus={focus} selected={selected} onPoint={point} person={person} choice={choice} onChoice={choose}
         onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }) => select(key)} onOpen={(node) => { select(node.key); open(node); }} onRetry={onRetry} goTo={goTo} moves={moves} onBackgroundClick={() => select(null)} />
       {talk.element}
+      </div>
+      {extras.panel}
     </div>
+    {dialogs}
   </div>;
 }

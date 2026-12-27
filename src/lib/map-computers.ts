@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "@/state/store";
+import { api, type AppState, type Bot } from "@/state/store";
+import { computerStepLine } from "@/lib/computer-step";
+import { activityPreview, botEngine } from "@/lib/failed-turn";
 import { listenLiveFrames } from "@/lib/live-events";
-import type { MapComputer, MapComputersPayload } from "../../shared/map-computer";
+import type { MapComputer, MapComputersPayload, MapComputerState } from "../../shared/map-computer";
 import type { TeamComputers } from "./team-canvas-computers";
 
 export const MAP_COMPUTERS_POLL_MS = 2_000;
@@ -18,6 +20,22 @@ export interface ShownFrame {
 export function computerForBot(computers: readonly MapComputer[], botId: string): MapComputer | undefined {
   return computers.find((computer) => computer.kind === "bot" && computer.id === botId)
     ?? computers.find((computer) => computer.kind === "team" && computer.botIds.includes(botId));
+}
+
+/** What the server says of a computer, with what this browser already knows of the bots that use it. */
+export function shownComputerState(computer: MapComputer, users: readonly Bot[], starts: AppState["computerStarts"]): MapComputerState {
+  if (computer.state === "idle" && users.some((bot) => bot.busy)) return "working";
+  if (computer.state !== "working" && users.some((bot) => starts[bot.id])) return "starting";
+  return computer.state;
+}
+
+/** What the bot is doing right now, in one line: its newest tool step in the open thread, else the working thread's title. */
+export function currentActivity(bot: Bot | undefined, instances: AppState["instances"]): string | undefined {
+  if (!bot?.busy) return undefined;
+  const open = bot.tasks?.find((task) => task.threadId === bot.threadId);
+  const last = !open || open.busy ? bot.messages.findLast((message) => message.kind === "activity" && message.tool) : undefined;
+  if (last?.tool) return computerStepLine(last.tool) ?? activityPreview(last.tool, botEngine(bot, instances), last.dataResult);
+  return bot.tasks?.find((task) => task.busy && task.threadId !== bot.threadId && task.title.trim())?.title;
 }
 
 export function teamComputersFor(sectionKey: string, botIds: readonly string[], computers: readonly MapComputer[]): TeamComputers {
