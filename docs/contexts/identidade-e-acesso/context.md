@@ -80,6 +80,7 @@ Invariantes:
 - Uma sessão da extensão do Chrome (a que está presa a uma instalação) nunca é admin: `server/request-auth.ts` a reduz ao escopo `client`.
 - A remoção de uma cópia de DmzBot persiste; só um login novo a desfaz (`shared/session-end.ts`, `server/identity/sessions.ts`).
 - A auditoria não grava valores sensíveis e não envia nada para fora (`server/admin-activity.ts`).
+- A Atividade do servidor também registra o Cofre (segredos, logins e gerenciadores de senhas) e o setup de um bot (memória, instruções e skills), com o id e o nome do item e o que mudou, nunca o valor nem o texto (`server/admin-audit-items.ts`). Segredo ou login da própria pessoa e o DmzBot pessoal dela não deixam linha.
 - No modo servidor, quem tem permissão administrativa só entra com senha e código por e-mail e não recebe link de redefinição por e-mail; o SMTP é obrigatório e a configuração inicial só termina com ele testado.
 - Nenhuma rota `/api` responde sem regra declarada (catraca `scripts/testing/route-permission-ratchet.test.ts`), e a lista das checagens de escopo `admin` só diminui (`scripts/testing/admin-scope-ratchet.test.ts`; restam 4 checagens em 3 arquivos, com o motivo de cada).
 - Definir um programa que roda na máquina do servidor (executável de provedor, MCP por comando) exige `bots.trust` além da permissão da área.
@@ -147,4 +148,4 @@ Dívida conhecida:
 - Mudança 2026-12-13-04, de Servidor e conversas: [ADR 0011](../../architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md) e [spec](../servidor-e-conversas/specs/2026-12-13-dados-por-pessoa.md).
 - Mudança 2026-12-14-26, de Servidor e conversas (retirar o modo local, em andamento): [ADR 0016](../../architecture/decisions/0016-somente-modo-servidor.md), [spec](../servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md) e [plano](../servidor-e-conversas/plans/2026-12-14-retirar-modo-local.md). O pareamento, as sessões locais, o loopback confiável e a confiança `service` já saíram; falta tirar os escopos.
 
-<!-- unidades: server/identity/ shared/identity/ server/sign-* server/request-auth.ts server/person-key.ts server/admin-activity.ts server/admin-audit-plan.ts shared/pairing-code.ts shared/pairing-link.ts shared/passkey-wall.ts shared/session-device.ts shared/session-end.ts -->
+<!-- unidades: server/identity/ shared/identity/ server/sign-* server/request-auth.ts server/person-key.ts server/admin-activity.ts server/admin-audit-plan.ts server/admin-audit-items.ts shared/pairing-code.ts shared/pairing-link.ts shared/passkey-wall.ts shared/session-device.ts shared/session-end.ts -->
