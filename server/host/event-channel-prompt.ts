@@ -61,6 +61,17 @@ export function channelNotice({ name, instructions, signals, heard, intro, event
   ].join("\n\n");
 }
 
+/** The values a notice told, read back from its text. */
+export function noticeValues(text: string): { name: string; value: string }[] {
+  const from = text.indexOf(`${DATA}\n`), to = text.lastIndexOf(DATA_END);
+  if (!text.startsWith(`[From ${FROM} `) || from < 0 || to < from) return [];
+  return text.slice(from + DATA.length, to).split("\n").flatMap((line) => {
+    const found = /^(.+?)(?: \(last known\))?: (".*"|-?\d.*)$/.exec(line);
+    if (!found) return [];
+    try { return [{ name: found[1]!, value: String(JSON.parse(found[2]!)) }]; } catch { return []; }
+  });
+}
+
 /** Read from the conversation itself, so nothing else has to remember it. `said`: whether the engine will still hold that
  * message. `again`, a second start of a run: what its first start said does not count, so both say the same. */
 export function heardNotice({ messages, said }: { messages: readonly HeardMessage[]; said(prompt: string): boolean }, instructions: string, again: boolean, signals?: readonly BotSignalType[]): Heard {
