@@ -86,6 +86,7 @@ const SECTION_TARGET: Record<BotSettingsSection, PanelTarget> = {
   permissions: { tab: "details", page: "settings", anchor: "approval", popup: "access" },
   voice: { tab: "details", page: "settings", anchor: "model", popup: "voice" },
   visibility: { tab: "details", page: "settings", anchor: "approval", popup: "access" },
+  operators: { tab: "details", page: "settings", anchor: "approval", popup: "access" },
   vault: { tab: "details", page: "settings", anchor: "computer", popup: "vault" },
   links: { tab: "details", page: "settings", anchor: "computer", popup: "links" },
   history: { tab: "details" },

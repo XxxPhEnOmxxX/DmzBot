@@ -1,0 +1,391 @@
+import type { DatabaseSync } from "node:sqlite";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { MessengerRef, Sender } from "../messengers/driver.ts";
+import { createSeal } from "../messengers/seal.ts";
+import { readAudit } from "./audit.ts";
+import { createEmailChange } from "./email-change.ts";
+import { emailProven, proveEmail } from "./email-proofs.ts";
+import { issueLink } from "./links.ts";
+import { createMessengerPeople } from "./messenger-people.ts";
+import { createMessengers, MessengerError } from "./messengers.ts";
+import { createOnboarding } from "./onboarding.ts";
+import { createOrg } from "./org.ts";
+import { changePerson } from "./people.ts";
+import { createSignIn } from "./sign-in.ts";
+import { hashPassword } from "./password.ts";
+import { activePerson, identityContext, mailedToken, manualClock, recordingMail, temporaryIdentity } from "./test-fixtures.ts";
+
+const ends: (() => void)[] = [];
+afterEach(() => { for (const end of ends.splice(0)) end(); });
+
+const MINUTE = 60_000, HOUR = 60 * MINUTE;
+const LIA: Sender = { id: "tg-900111222333", name: "Lia Souza", phone: "+5511987654321" };
+const EVE: Sender = { id: "tg-666", name: "Eve" };
+const CLIENT = { origin: "203.0.113.9" };
+
+function fixture({ proven = true } = {}) {
+  const { db, close } = temporaryIdentity();
+  const dir = mkdtempSync(join(tmpdir(), "dmz-people-"));
+  ends.push(close, () => rmSync(dir, { recursive: true, force: true }));
+  const clock = manualClock(), mail = recordingMail(), seal = createSeal(dir);
+  const [owner, admin, lia, bo] = [["owner@acme.test", "owner"], ["admin@acme.test", "admin"], ["lia@acme.test", "member"], ["bo@acme.test", "member"]].map(([email, profile]) => activePerson(db, email!, profile!).id) as [string, string, string, string];
+  if (proven) for (const id of [owner, admin, lia, bo]) proveEmail(db, id, "sign-in", clock.now());
+  const bots: Record<string, { name: string; owner: string | null; own: boolean }> = { orders: { name: "Orders", owner: null, own: false }, "of-lia": { name: "Lia's", owner: lia, own: true } };
+  const messengers = createMessengers(db, createOrg(db).read, clock.now);
+  messengers.judgeWith({ bot: (id) => bots[id] ?? null, ownBotOf: (person) => person === lia ? "of-lia" : null, gaps: () => ({}) });
+  const reach = new Set([owner, admin, lia, bo]), told: unknown[] = [];
+  const space = (channel: MessengerRef) => channel.settings.space ?? "one";
+  let address: string | null = "https://chat.test/";
+  const people = createMessengerPeople(identityContext(db, mail, clock.now), {
+    messengers, ...seal,
+    service: (channel) => ({ space: space(channel), link: (code) => address && `${address}${channel.id}?start=${code}` }),
+    uses: (person, bot) => reach.has(person) || bots[bot]?.owner === person,
+    tell: (person, news) => { told.push([person, news]); },
+  });
+  const channel = (name = "Sales", settings: Record<string, string> = {}) => {
+    const made = messengers.add(admin, { kind: "simulated", name, place: { at: "company" }, settings, default: { bot: "orders" } });
+    return messengers.change(admin, made.id, 1, { on: true });
+  };
+  const refOf = (sender: Sender, where = "one") => seal.refOf(where, sender.id);
+  const audited = () => readAudit(db, { limit: 100 }).events.filter(({ event }) => event.startsWith("agents.messenger-person") || event === "agents.messenger-invited").reverse();
+  /** Lia's phone, linked by a code. */
+  const linked = async (at: string, who = lia, sender = LIA) => {
+    const { id, code } = people.startCode(who, at);
+    people.offerCode(at, sender, code);
+    return people.confirmCode(who, id);
+  };
+  return { db, clock, mail, seal, owner, admin, lia, bo, bots, messengers, people, channel, refOf, audited, linked, reach, told, noAddress: () => { address = null; } };
+}
+const refusal = async (work: () => unknown): Promise<string> => {
+  try { await work(); } catch (error) { if (error instanceof MessengerError) return error.code; throw error; }
+  return "done";
+};
+const dump = (db: DatabaseSync) => JSON.stringify(["messenger_people", "messenger_codes", "throttles", "audit"].map((table) => db.prepare(`SELECT * FROM ${table}`).all()), (_key, value: unknown) => value instanceof Uint8Array ? Buffer.from(value).toString("latin1") : value);
+const other = (code: string) => String((Number(code) + 1) % 1_000_000).padStart(6, "0");
+
+describe("a code asked for on the web", () => {
+  it("has six digits, ten minutes and a link that brings it, and links nobody before the yes on the web", async () => {
+    const { people, channel, clock, lia, refOf } = fixture(), at = channel().id, asked = people.startCode(lia, at);
+    expect(asked).toEqual({ id: expect.any(String), code: expect.stringMatching(/^\d{6}$/), link: `https://chat.test/${at}?start=${asked.code}`, until: clock.now() + 10 * MINUTE });
+    expect(people.offerCode(at, LIA, ` ${asked.code} `)).toBe("offered");
+    expect(people.personOf("one", refOf(LIA))).toBeNull();
+    expect(people.of(lia)).toMatchObject({ linked: [], codes: [{ id: asked.id, channel: at, until: asked.until, from: { name: "Lia Souza", phoneEnd: "4321" } }] });
+    expect(await people.confirmCode(lia, asked.id)).toEqual({ is: "linked", id: expect.any(String) });
+    expect(people.personOf("one", refOf(LIA))).toBe(lia);
+    expect(people.of(lia)).toMatchObject({ linked: [{ name: "Lia Souza", how: "code", channels: ["Sales"] }], codes: [], channels: [{ id: at, name: "Sales", kind: "simulated", linked: true }] });
+  });
+
+  it("is confirmed only once someone sent it, by whoever asked for it, and never over who was shown", async () => {
+    const { people, channel, lia, bo, refOf } = fixture(), at = channel().id, { id, code } = people.startCode(lia, at);
+    expect(await refusal(() => people.confirmCode(lia, id))).toBe("code");
+    people.offerCode(at, LIA, code);
+    expect(people.offerCode(at, EVE, code)).toBe("none");
+    expect(people.offerCode(at, LIA, code)).toBe("offered");
+    expect(await refusal(() => people.confirmCode(bo, id))).toBe("code");
+    await people.confirmCode(lia, id);
+    expect([people.personOf("one", refOf(LIA)), people.personOf("one", refOf(EVE))]).toEqual([lia, null]);
+  });
+
+  it("does not serve expired, used, replaced or on another channel", async () => {
+    const { people, channel, clock, lia } = fixture(), [one, two] = [channel("One").id, channel("Two").id], first = people.startCode(lia, one);
+    people.startCode(lia, two);
+    expect(people.offerCode(two, LIA, first.code)).toBe("none");
+    const second = people.startCode(lia, one);
+    if (first.code !== second.code) expect(people.offerCode(one, LIA, first.code)).toBe("none");
+    people.offerCode(one, LIA, second.code);
+    await people.confirmCode(lia, second.id);
+    expect(people.offerCode(one, LIA, second.code)).toBe("none");
+    expect(await refusal(() => people.confirmCode(lia, second.id))).toBe("code");
+    const third = people.startCode(lia, one);
+    people.offerCode(one, LIA, third.code);
+    clock.advance(10 * MINUTE);
+    expect(people.offerCode(one, LIA, third.code)).toBe("none");
+    expect(await refusal(() => people.confirmCode(lia, third.id))).toBe("code");
+    expect(people.of(lia).codes).toEqual([]);
+  });
+
+  it("refuses the sixth try of a sender, and the thirty-first of a channel, for ten minutes", () => {
+    const { people, channel, clock, lia, bo } = fixture(), at = channel().id, { code } = people.startCode(lia, at), wrong = other(code);
+    for (let n = 0; n < 5; n++) expect(people.offerCode(at, EVE, wrong)).toBe("none");
+    expect(people.offerCode(at, EVE, code)).toBe("limit");
+    for (let n = 0; n < 25; n++) expect(people.offerCode(at, { id: `s${n % 6}` }, wrong), String(n)).toBe("none");
+    expect(people.offerCode(at, LIA, code)).toBe("limit");
+    clock.advance(10 * MINUTE);
+    const fresh = people.startCode(bo, at);
+    expect(people.offerCode(at, EVE, fresh.code)).toBe("offered");
+  });
+
+  it("counts no try while no code is open there, nor over a text that is not a code", () => {
+    const { people, channel, lia } = fixture(), at = channel().id;
+    for (let n = 0; n < 40; n++) expect(people.offerCode(at, EVE, "123456")).toBe("none");
+    const { code } = people.startCode(lia, at);
+    for (let n = 0; n < 40; n++) expect(people.offerCode(at, EVE, `the order ${code} is late`)).toBe("none");
+    expect(people.offerCode(at, EVE, `${code.slice(0, 3)} ${code.slice(3)}`)).toBe("offered");
+  });
+
+  it("is asked for only on a channel that is on, has an address and serves the person", async () => {
+    const { people, channel, messengers, db, admin, lia, reach, noAddress } = fixture(), at = channel();
+    reach.delete(lia);
+    expect(people.of(lia).channels).toEqual([]);
+    expect(await refusal(() => people.startCode(lia, at.id))).toBe("missing");
+    const own = messengers.link(admin, at.id, 2, { own: true });
+    expect(people.of(lia).channels).toHaveLength(1);
+    messengers.unlink(admin, at.id, 3, own.id);
+    reach.add(lia);
+    messengers.change(admin, at.id, 4, { on: false });
+    expect(await refusal(() => people.startCode(lia, at.id))).toBe("off");
+    messengers.change(admin, at.id, 5, { on: true });
+    noAddress();
+    expect(people.startCode(lia, at.id).link).toBeNull();
+    const before = JSON.stringify(readAudit(db, { limit: 100 }));
+    expect(await refusal(() => people.invite(admin, lia, at.id))).toBe("off");
+    expect(JSON.stringify(readAudit(db, { limit: 100 }))).toBe(before);
+    expect(await refusal(() => people.startCode(lia, "nowhere"))).toBe("missing");
+  });
+});
+
+describe("one identity", () => {
+  it("is one person's: another is refused, and not told whose it is", async () => {
+    const { people, channel, linked, lia, bo, refOf } = fixture(), at = channel().id;
+    await linked(at);
+    const { id, code } = people.startCode(bo, at);
+    people.offerCode(at, LIA, code);
+    const error = await people.confirmCode(bo, id).then(() => null, (thrown: Error) => thrown);
+    expect(error).toMatchObject({ code: "taken", status: 409 });
+    expect(error!.message).not.toMatch(/lia|acme/i);
+    expect(people.personOf("one", refOf(LIA))).toBe(lia);
+  });
+
+  it("is the same person on every channel of its space, and nobody's in another", async () => {
+    const { people, channel, linked, lia, refOf } = fixture(), at = channel("One").id;
+    channel("Two");
+    channel("Far", { space: "far" });
+    await linked(at);
+    expect(people.personOf("far", refOf(LIA, "far"))).toBeNull();
+    expect(people.of(lia).channels.map(({ name, linked }) => [name, linked])).toEqual([["One", true], ["Two", true], ["Far", false]]);
+    expect(people.of(lia).linked).toMatchObject([{ channels: ["One", "Two"] }]);
+  });
+
+  it("is nobody's while its person is disabled", async () => {
+    const { people, channel, linked, db, lia, refOf } = fixture();
+    await linked(channel().id);
+    db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(lia);
+    expect(people.personOf("one", refOf(LIA))).toBeNull();
+  });
+
+  it("is undone by its person or by who manages the channels, at once", async () => {
+    const { people, channel, linked, lia, bo, admin, refOf } = fixture(), at = channel().id, first = await linked(at);
+    if (first.is !== "linked") throw new Error(first.is);
+    expect(await refusal(() => people.unbind(bo, first.id))).toBe("missing");
+    people.unbind(lia, first.id);
+    expect(people.personOf("one", refOf(LIA))).toBeNull();
+    const again = await linked(at);
+    people.unbind(admin, again.is === "linked" ? again.id : "");
+    expect(people.personOf("one", refOf(LIA))).toBeNull();
+    expect(await refusal(() => people.unbind(admin, "nothing"))).toBe("missing");
+  });
+});
+
+describe("a proven e-mail", () => {
+  it("is asked for before a link, by a code sent then", async () => {
+    const { people, channel, mail, lia, refOf, db } = fixture({ proven: false }), at = channel().id, { id, code } = people.startCode(lia, at);
+    people.offerCode(at, LIA, code);
+    expect(await people.confirmCode(lia, id)).toMatchObject({ is: "email" });
+    expect(await people.confirmCode(lia, id)).toMatchObject({ is: "email" });
+    expect(mail.sent.map(({ kind, to }) => [kind, to])).toEqual([["messenger-code", "lia@acme.test"]]);
+    const sent = /\b(\d{6})\b/.exec(mail.sent[0]!.text)![1]!;
+    expect(await refusal(() => people.confirmCode(lia, id, other(sent)))).toBe("wrong");
+    expect(people.personOf("one", refOf(LIA))).toBeNull();
+    expect(await people.confirmCode(lia, id, sent)).toMatchObject({ is: "linked" });
+    expect(emailProven(db, lia)).toBe(true);
+  });
+
+  it("gives five tries to the code, which a new one does not give back", async () => {
+    const { people, channel, mail, clock, lia } = fixture({ proven: false }), at = channel().id, { id, code } = people.startCode(lia, at);
+    people.offerCode(at, LIA, code);
+    await people.confirmCode(lia, id);
+    const codeOf = () => /\b(\d{6})\b/.exec(mail.sent.at(-1)!.text)![1]!;
+    for (let n = 0; n < 3; n++) expect(await refusal(() => people.confirmCode(lia, id, other(codeOf())))).toBe("wrong");
+    clock.advance(MINUTE);
+    await people.confirmCode(lia, id);
+    expect(mail.sent).toHaveLength(2);
+    for (let n = 0; n < 2; n++) expect(await refusal(() => people.confirmCode(lia, id, other(codeOf())))).toBe("wrong");
+    expect(await refusal(() => people.confirmCode(lia, id, codeOf()))).toBe("limit");
+    clock.advance(MINUTE);
+    expect(await refusal(() => people.confirmCode(lia, id))).toBe("limit");
+  });
+
+  it("says so when the code could not be sent, and sends another at once", async () => {
+    const { people, channel, mail, lia } = fixture({ proven: false }), at = channel().id, { id, code } = people.startCode(lia, at);
+    people.offerCode(at, LIA, code);
+    vi.spyOn(mail, "sendAwaited").mockResolvedValueOnce(false);
+    expect(await refusal(() => people.confirmCode(lia, id))).toBe("mail");
+    expect(await people.confirmCode(lia, id)).toMatchObject({ is: "email" });
+    expect(mail.sent).toHaveLength(1);
+  });
+
+  it("comes with a sign-in by code and a new address confirmed from it, and goes with a change of address", async () => {
+    const { db, mail, clock, admin } = fixture({ proven: false }), context = identityContext(db, mail, clock.now), signIn = createSignIn(context);
+    db.prepare("UPDATE passwords SET hash = ? WHERE person_id = ?").run(await hashPassword("a long enough passphrase 1"), admin);
+    const asked = await signIn.signIn({ email: "admin@acme.test", password: "a long enough passphrase 1" }, CLIENT);
+    if (asked.status !== "code") throw new Error(asked.status);
+    expect(emailProven(db, admin)).toBe(false);
+    signIn.code({ challengeId: asked.challengeId, code: /\b(\d{6})\b/.exec(mail.sent.at(-1)!.text)![1]! }, { ...CLIENT, deviceToken: asked.deviceToken });
+    expect(emailProven(db, admin)).toBe(true);
+    db.prepare("UPDATE people SET email = 'new@acme.test' WHERE id = ?").run(admin);
+    expect(emailProven(db, admin)).toBe(false);
+  });
+
+  it("does not come with an account's invitation that the administrator had to hand over", async () => {
+    const { db, mail, clock, admin } = fixture({ proven: false }), onboarding = createOnboarding(identityContext(db, mail, clock.now), {});
+    const accept = async (token: string) => {
+      const entered = await onboarding.acceptInvite({ token, name: "New", password: "a long enough passphrase 1" }, CLIENT);
+      if (entered.status !== "done") throw new Error(entered.status);
+      return entered.session;
+    };
+    const mailed = await onboarding.invite(admin, { email: "mailed@acme.test", profileId: "member" }, CLIENT);
+    await accept(mailedToken(mail, "convite"));
+    vi.spyOn(mail, "sendAwaited").mockResolvedValueOnce(false);
+    const handed = await onboarding.invite(admin, { email: "handed@acme.test", profileId: "member" }, CLIENT);
+    if (mailed.status !== "done" || handed.status !== "done") throw new Error("not invited");
+    await accept(handed.link!.split("#")[1]!);
+    expect([emailProven(db, mailed.id), emailProven(db, handed.id)]).toEqual([true, false]);
+  });
+});
+
+describe("an invitation", () => {
+  const tokenOf = (mail: { sent: { text: string }[] }) => /start=([\w-]+)/.exec(mail.sent.at(-1)!.text)![1]!;
+
+  it("goes only by e-mail, with 128 bits and 72 hours, and links whoever opens it, once", async () => {
+    const { people, channel, mail, clock, admin, lia, refOf, db } = fixture({ proven: false }), at = channel().id;
+    const made = await people.invite(admin, lia, at, "orders");
+    expect(made).toEqual({ until: clock.now() + 72 * HOUR });
+    expect(mail.sent.map(({ kind, to }) => [kind, to])).toEqual([["messenger-invite", "lia@acme.test"]]);
+    const token = tokenOf(mail);
+    expect(Buffer.from(token, "base64url")).toHaveLength(16);
+    expect(people.acceptInvite(at, LIA, token)).toEqual({ is: "linked", person: lia, bot: "orders", ref: refOf(LIA) });
+    expect(people.personOf("one", refOf(LIA))).toBe(lia);
+    expect(emailProven(db, lia)).toBe(true);
+    expect(people.acceptInvite(at, EVE, token)).toBeNull();
+    expect(people.personOf("one", refOf(EVE))).toBeNull();
+    expect(people.acceptInvite(at, LIA, token), "the same message, delivered again").toEqual({ is: "linked", person: lia, bot: "orders", ref: refOf(LIA) });
+  });
+
+  it("once used, is not used again by another account of the same person", async () => {
+    const { people, channel, linked, mail, admin, lia } = fixture(), at = channel().id;
+    await linked(at, lia, EVE);
+    await people.invite(admin, lia, at, "orders");
+    const token = tokenOf(mail);
+    expect(people.acceptInvite(at, LIA, token)).toMatchObject({ is: "linked", person: lia });
+    expect(people.acceptInvite(at, EVE, token)).toBeNull();
+  });
+
+  it("does not serve late, on another channel, replaced, or once who sent it may no longer", async () => {
+    const { people, channel, mail, clock, db, admin, owner, lia } = fixture(), [one, two] = [channel("One").id, channel("Two").id];
+    await people.invite(admin, lia, one);
+    const first = tokenOf(mail);
+    expect(people.acceptInvite(two, LIA, first)).toBeNull();
+    await people.invite(admin, lia, one);
+    expect(people.acceptInvite(one, LIA, first)).toBeNull();
+    const second = tokenOf(mail);
+    db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(admin);
+    expect(people.acceptInvite(one, LIA, second)).toBeNull();
+    await people.invite(owner, lia, one);
+    clock.advance(72 * HOUR);
+    expect(people.acceptInvite(one, LIA, tokenOf(mail))).toBeNull();
+  });
+
+  it("does not serve once the person's address changed", async () => {
+    const { people, channel, mail, clock, db, admin, lia } = fixture(), at = channel().id, change = createEmailChange(identityContext(db, mail, clock.now));
+    await people.invite(admin, lia, at);
+    const token = tokenOf(mail);
+    const link = issueLink(db, { kind: "email-confirm", personId: lia, createdBy: lia, newEmail: "lia.new@acme.test" }, clock.now());
+    expect(change.confirm({ token: link.token }, CLIENT)).toEqual({ status: "done" });
+    expect(people.acceptInvite(at, LIA, token)).toBeNull();
+    expect(emailProven(db, lia)).toBe(true);
+  });
+
+  it("does not come back with a person who was disabled and let in again", async () => {
+    const { people, channel, mail, db, admin, lia } = fixture(), at = channel().id;
+    await people.invite(admin, lia, at);
+    changePerson(db, admin, lia, { state: "disabled" });
+    changePerson(db, admin, lia, { state: "active" });
+    expect(people.acceptInvite(at, LIA, tokenOf(mail))).toBeNull();
+  });
+
+  it("over an identity that is someone else's is refused, and still serves the right one", async () => {
+    const { people, channel, linked, mail, admin, bo } = fixture(), at = channel().id;
+    await linked(at);
+    await people.invite(admin, bo, at);
+    expect(people.acceptInvite(at, LIA, tokenOf(mail))).toEqual({ is: "taken" });
+    expect(people.acceptInvite(at, EVE, tokenOf(mail))).toMatchObject({ person: bo, bot: null });
+  });
+
+  it("is only for who manages the channel, to an active person it serves, and leaves nothing when it cannot be sent", async () => {
+    const { people, channel, messengers, mail, db, admin, lia, bo } = fixture(), at = channel().id;
+    const mine = messengers.change(lia, messengers.add(lia, { kind: "simulated", name: "Mine", place: { at: "bot", id: "of-lia" } }).id, 1, { on: true });
+    expect(await refusal(() => people.invite(lia, bo, at))).toBe("missing");
+    expect(await refusal(() => people.invite(lia, bo, mine.id))).toBe("person");
+    expect(await refusal(() => people.invite(lia, lia, mine.id))).toBe("done");
+    expect(await refusal(() => people.invite(admin, lia, at, "of-lia"))).toBe("target");
+    expect(await refusal(() => people.invite(admin, "nobody", at))).toBe("person");
+    const before = Number(db.prepare("SELECT count(*) AS n FROM messenger_codes").get()!.n);
+    vi.spyOn(mail, "sendAwaited").mockResolvedValueOnce(false);
+    expect(await refusal(() => people.invite(admin, bo, at))).toBe("mail");
+    expect(db.prepare("SELECT count(*) AS n FROM messenger_codes").get()!.n).toBe(before);
+  });
+});
+
+describe("a link made by hand", () => {
+  it("tells the person, on the web and by e-mail", async () => {
+    const { people, channel, mail, admin, lia, refOf, told } = fixture(), at = channel().id;
+    people.bindByHand(admin, at, LIA, lia);
+    expect(people.personOf("one", refOf(LIA))).toBe(lia);
+    expect(told).toEqual([[lia, { how: "hand", channel: "Sales" }]]);
+    expect(mail.sent.map(({ kind, to }) => [kind, to])).toEqual([["messenger-linked", "lia@acme.test"]]);
+    expect(people.of(lia).linked).toMatchObject([{ how: "hand", name: "Lia Souza" }]);
+  });
+
+  it("makes nobody pass for someone above them, and none on a channel of one's own", async () => {
+    const { people, channel, messengers, admin, owner, lia, bo } = fixture(), at = channel().id;
+    expect(await refusal(() => people.bindByHand(admin, at, EVE, owner))).toBe("denied");
+    expect(await refusal(() => people.bindByHand(owner, at, EVE, admin))).toBe("done");
+    expect(await refusal(() => people.bindByHand(admin, at, LIA, admin))).toBe("done");
+    const mine = messengers.add(lia, { kind: "simulated", name: "Mine", place: { at: "bot", id: "of-lia" } });
+    expect(await refusal(() => people.bindByHand(lia, mine.id, { id: "x" }, bo))).toBe("denied");
+    expect(await refusal(() => people.bindByHand(bo, at, { id: "x" }, bo))).toBe("missing");
+  });
+
+  it("asks for the proven e-mail too, and for an identity that is nobody's", async () => {
+    const bare = fixture({ proven: false });
+    expect(await refusal(() => bare.people.bindByHand(bare.admin, bare.channel().id, LIA, bare.lia))).toBe("email");
+    const { people, channel, linked, admin, bo } = fixture(), at = channel().id;
+    await linked(at);
+    expect(await refusal(() => people.bindByHand(admin, at, LIA, bo))).toBe("taken");
+  });
+});
+
+it("every link is recorded and told by e-mail, and no code, token, id, phone or name is in the clear anywhere", async () => {
+  const lines: string[] = [];
+  for (const level of ["log", "info", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation((...said) => { lines.push(said.join(" ")); });
+  try {
+    const { people, channel, linked, mail, db, admin, lia, bo, audited } = fixture(), at = channel().id, first = await linked(at);
+    await people.invite(admin, bo, at);
+    const token = /start=([\w-]+)/.exec(mail.sent.at(-1)!.text)![1]!;
+    people.acceptInvite(at, EVE, token);
+    people.unbind(lia, first.is === "linked" ? first.id : "");
+    const { code } = people.startCode(lia, at);
+    people.offerCode(at, LIA, code);
+    expect(audited().map(({ event, actor, target }) => [event, actor, target])).toEqual([
+      ["agents.messenger-person-linked", lia, lia], ["agents.messenger-invited", admin, bo], ["agents.messenger-person-linked", bo, bo], ["agents.messenger-person-unlinked", lia, lia],
+    ]);
+    expect(mail.sent.filter(({ kind }) => kind === "messenger-linked").map(({ to }) => to)).toEqual(["lia@acme.test", "bo@acme.test"]);
+    const kept = dump(db) + lines.join("\n");
+    for (const secret of [token, LIA.id, "98765", "Lia Souza", EVE.id]) expect(kept.includes(secret), secret).toBe(false);
+    expect(db.prepare("SELECT count(*) AS n FROM messenger_codes WHERE code_ref = ?").get(code)!.n).toBe(0);
+  } finally { vi.restoreAllMocks(); }
+});

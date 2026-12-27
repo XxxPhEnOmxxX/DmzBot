@@ -40,6 +40,9 @@ export interface MessengerDriver {
   setup: readonly SetupField[];
   /** Where a person's id is theirs alone: two channels of one space see the same person under the same id. */
   identitySpace(channel: MessengerRef): string;
+  /** The HTTPS address that opens a conversation with the channel, with `text` ready to send or, by a start link, as its
+   * token; null while the connection does not know its own address. */
+  link(channel: MessengerRef, text: string): string | null;
   /** Resolves once it is on. Rejects when it could not be; a service that refused says so by `state` first. */
   open(context: DriverContext): Promise<MessengerConnection>;
 }
