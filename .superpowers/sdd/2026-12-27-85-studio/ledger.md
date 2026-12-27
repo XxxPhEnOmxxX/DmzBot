@@ -129,4 +129,12 @@
 - `set_group_work`, que entrou pela 81 durante a entrega, procura o bot pela mesma função e fica coberta; tem teste próprio, escrito já com a correção.
 - Varridas e sem mudança: `arrange` já respondia como inexistente; `add_person` e `remove_person` foram corrigidas na F10; as de contexto, padrões, criar, mudar e arquivar só citam setores, que toda pessoa conectada vê.
 - Igual na tela e no bot, e não mudado: arquivar um setor que ainda tem bots é recusado dizendo que ele não está vazio, sem dizer quais.
-- As linhas do cartão do bot que dizem o que um bot ganha ao entrar num setor citam o recurso a quem move. Não é recusa e já era assim; na tela essas linhas não saem.
+- As linhas do cartão do bot que dizem o que um bot ganha ao entrar num setor citavam o recurso a quem não o lê. Corrigido em seguida (abaixo).
+
+## Correção — ganhos e perdas no cartão do bot (aprovada pelo Chefe)
+
+- Vermelho: três testes de unidade e o e2e, em que quem só tem `org.manage` lia no cartão o nome do recurso que os bots de um setor passariam a ter, enquanto a prévia da tela só dizia `hidden`.
+- O cartão e o recibo do bot usam agora a mesma conta da tela (`impact.ts`): nomeiam o que a pessoa pode ler e, para o resto, dizem uma vez que muda também algo que ela não pode ver, sem dizer o quê nem quanto.
+- Com isso, o cartão passa a dizer também as perdas e o que não é recurso (skills, contexto, pausa, ligações, pessoas), como a tela. Quando o sim é pedido não mudou.
+- As linhas `server.org.botGains` e `server.org.groupGains` saíram do executor e dos catálogos.
+- **Fora desta correção:** `GET /api/org/units/:id/gains?parent=`, da tela de grupos de hoje, ainda devolve o nome dos recursos a quem só tem `org.manage`.

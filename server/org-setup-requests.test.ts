@@ -44,6 +44,8 @@ const registry = () => ({
   },
 });
 
+/** What a move gives and takes, as this person may read it (server/studio/impact.ts). */
+let impact: (person: string, move: object) => { gains?: string[]; losses?: string[]; hidden?: boolean };
 /** The bots each person does not see. */
 let unseen: Map<string, Set<string>>;
 /** The whole tree, arranged by who holds the structure. */
@@ -55,7 +57,10 @@ const tree = (allowed: boolean) => {
 const stored = () => {
   const people = createPeopleDirectory(identity.db), idOf = (key: string) => people.byKey(key)!.id;
   const family = arrangeFamily({ layout: createLayout(identity.db), transaction: (work) => host.transaction(work), tree: (viewer) => tree(host.hasStructure(viewer.person)) });
-  return { changes: createChanges(identity.db), personId: idOf, studio: () => ({ family, viewer: (key: string) => ({ person: key, visible: { bot: (id: string) => !unseen.get(key)?.has(id) } }) as unknown as StudioViewer }) };
+  return { changes: createChanges(identity.db), personId: idOf, studio: () => ({ family, impact: ({ person: who }: StudioViewer, move: object) => {
+    const { gains = [], losses = [], hidden = false } = impact(who, move), line = (text: string) => ({ family: "mcp", meaning: "granted" as const, text });
+    return { gains: gains.map(line), losses: losses.map(line), hidden, stays: "" };
+  }, viewer: (key: string) => ({ person: key, visible: { bot: (id: string) => !unseen.get(key)?.has(id) } }) as unknown as StudioViewer }) };
 };
 const kept = () => identity.db.prepare('SELECT "by", via, bot_id, operations, undone_at FROM org_changes ORDER BY rowid').all().map((row) => ({ by: row.by, via: row.via, bot: row.bot_id, operations: JSON.parse(String(row.operations)), undone: row.undone_at !== null }));
 
@@ -66,6 +71,7 @@ beforeEach(() => {
   bots = [{ id: "till", name: "Caixa" }, { id: "locked", name: "Cofre" }, { id: "own", name: "DmzBot", defaultBot: { person: "x" } }];
   staged.clear();
   unseen = new Map();
+  impact = () => ({});
   gains = () => [];
   under = () => [];
   const org = createOrg(identity.db);
@@ -182,8 +188,9 @@ describe("what waits for a yes", () => {
     const boss = person("admin@x.test", "admin");
     const sales = host.createUnit(boss.key, { name: "Vendas" }).id, stock = host.createUnit(boss.key, { name: "Estoque" }).id;
     under = (unit, parent) => (unit === stock && parent === sales ? ["erp"] : []);
+    impact = () => ({ gains: ["Mesa gets erp"] });
     expect(submit(boss, [{ op: "change_group", group: "Estoque", parent: "Vendas" }])).toMatchObject({ state: "pending" });
-    expect(card().subtitle).toContain("also get: erp");
+    expect(card().subtitle).toContain("Mesa gets erp");
     expect(host.units().find((unit) => unit.id === stock)!.parentId).toBeNull();
     requests.respond({ threadId: "t1", requestId: card().requestId!, behavior: "allow", person: boss.key });
     expect(host.units().find((unit) => unit.id === stock)!.parentId).toBe(sales);
@@ -230,8 +237,10 @@ describe("a bot's group", () => {
   it("names on the card each resource the bot gets by entering, and records them with who moved it", () => {
     const { boss, sul } = setUp();
     gains = (_botId, from, to) => (from === null && to === sul ? ["agenda", "gmail"] : []);
+    impact = (_person, asked) => (JSON.stringify(asked) === JSON.stringify({ bot: "till", to: sul, subgroups: false }) ? { gains: ["Caixa gets agenda", "Caixa gets gmail"] } : {});
     submit(boss, [move("Sul")]);
-    expect(card().subtitle).toContain("Caixa also gets: agenda, gmail");
+    expect(card().subtitle).toContain("Caixa gets agenda\nCaixa gets gmail");
+    expect(card().subtitle).not.toContain("something you can't see");
     expect(readAudit(identity.db, { type: "org" }).events.filter((line) => line.event === "org.bot-moved")).toEqual([]);
     requests.respond({ threadId: "t1", requestId: card().requestId!, behavior: "allow", person: boss.key });
     expect(readAudit(identity.db, { type: "org" }).events.find((line) => line.event === "org.bot-moved"))
@@ -577,5 +586,32 @@ describe("a bot the person does not see", () => {
     unseen.set(boss.key, new Set(["till", "other-till"]));
     expect(requests.respond({ threadId: "t1", requestId: asked.requestId, behavior: "allow", person: boss.key })).toMatchObject({ body: { outcome: "rejected" } });
     expect(bots.map((bot) => bot.unitId)).toEqual([undefined, undefined, undefined, undefined]);
+  });
+});
+
+describe("what a move gives and takes, told by the bot", () => {
+  it("names only what the person may read, and says once, with no count, that something else changes", () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test", "admin");
+    const sales = host.createUnit(boss.key, { name: "Vendas" }).id;
+    for (const name of ["Estoque", "Loja"]) host.createUnit(boss.key, { name });
+    under = () => ["erp-secreto"];
+    impact = (who) => (who === boss.key ? { gains: ["Caixa gets erp-secreto"] } : { losses: ["Mesa loses agenda"], hidden: true });
+    const moves = ["Estoque", "Loja"].map((group) => ({ op: "change_group", group, parent: sales }));
+    const told = (who: { key: string }) => { const asked = submit(who, moves); expect(asked.state).toBe("pending"); expect(card().subtitle).toContain(asked.detail); return asked.detail; };
+    expect(told(boss)).toContain("Caixa gets erp-secreto");
+    expect(told(boss)).not.toContain("can't see");
+    const hers = told(gina);
+    expect(hers).toContain("Mesa loses agenda");
+    expect(hers).not.toContain("erp-secreto");
+    expect(hers.match(/something you can't see/g)).toHaveLength(1);
+  });
+
+  it("tells on the receipt what was taken at once", () => {
+    const boss = person("admin@x.test", "admin");
+    const sul = host.createUnit(boss.key, { name: "Sul" }).id;
+    bots[0]!.unitId = sul;
+    impact = () => ({ losses: ["Caixa loses agenda"] });
+    expect(submit(boss, [{ op: "move_bot", bot: "Caixa", group: "none" }])).toMatchObject({ applied: true, detail: expect.stringContaining("Caixa loses agenda") });
+    expect(card().subtitle).toContain("Caixa loses agenda");
   });
 });

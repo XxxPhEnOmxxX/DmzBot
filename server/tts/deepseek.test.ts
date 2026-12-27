@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppConfig } from "../config.ts";
+import { oggBytes } from "../testing/audio-fixtures.ts";
 
 const KEY = "fixture-deepseek-key";
 
@@ -127,6 +128,8 @@ describe("DeepSeek speech", () => {
     await expect(transcribe(Buffer.from("not a wav"), KEY)).rejects.toThrow("16-bit PCM WAV");
     await expect(transcribe(wav(1, 16_000, 8), KEY)).rejects.toThrow("16-bit PCM WAV");
     await expect(transcribe(wav(121), KEY)).rejects.toMatchObject({ status: 413 });
+    await expect(transcribe(oggBytes(121), KEY)).rejects.toMatchObject({ status: 413 });
+    await expect(transcribe(oggBytes(1, "vorbis"), KEY)).rejects.toThrow("Ogg Opus");
     await expect(transcribe(Buffer.alloc(8 * 1024 * 1024 + 1), KEY)).rejects.toMatchObject({ status: 413 });
     expect(seen).toEqual([]);
   });
