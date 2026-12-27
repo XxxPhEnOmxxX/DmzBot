@@ -44,7 +44,7 @@ const OF_CONFIG = ["mcpServers", "features", "computerName"] as const;
 
 export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, Pick<BotSkillsRouteDeps, "cfg" | "listBotSkills"> {
   store: Pick<Store, "bot" | "bots" | "patchBot">;
-  identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
+  identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey" | "permissionsOf">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
   org: Pick<ReturnType<typeof createOrgSetupHost>, "view" | "studio">;
   visible(auth: RequestAuth): VisibleSet;
   resources: ResourceReleaseDeps & { grants: Pick<ResourceGrants, "list" | "granted" | "gains" | "losses">; appReleased(botId: string, slug: string): boolean };
@@ -88,7 +88,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
     ...(messengers ? { channels: () => ({ ...messengers, personId }) } : {}),
     links: async (auth) => ({ links: (await links.views(auth))?.links ?? [], ends: links.ends, personalOwner: links.personalOwner }),
   };
-  const { host, bots, language, changed, placed, hasContext } = org.studio;
+  const { host, bots, language, changed, placed, hasContext, arrangeWith } = org.studio;
   const impact = createImpact({
     units: () => identity.org.read().units,
     bots: placed,
@@ -103,10 +103,22 @@ export function createStudioHost({ store, identity, visible, resources, computer
     seenLink: (viewer, id) => links.seen(viewer.auth, id),
     language,
   });
+  const arranging = arrangeFamily({ layout: identity.studio.layout, tree: (viewer) => readStructure(viewer, studio), transaction: host.transaction, language });
+  arrangeWith({
+    family: arranging,
+    /** Security: a person who asks through a bot has no session here, so what they read and may do is their profile's as it
+     * is now. It serves the reading of the tree alone, and nobody inactive has one. */
+    viewer(key) {
+      const who = identity.people.byKey(key), permissions = identity.people.permissionsOf(key);
+      if (!who || !permissions) return null;
+      const auth = { kind: "session", via: "cookie", session: { id: "", userId: who.id, email: who.email, identityPerson: true }, principal: { permissions } } as unknown as RequestAuth;
+      return { person: key, auth, visible: visible(auth) };
+    },
+  });
   const operations = createStudioOperations({
     families: [
       groupFamily({ operations: createOperations({ org: host, bots, language }), impact, changed }),
-      arrangeFamily({ layout: identity.studio.layout, tree: (viewer) => readStructure(viewer, studio), transaction: host.transaction, language }),
+      arranging,
       ...(messengers ? [messengerFamily({
         ...messengers, transaction: host.transaction, personId, language, changed,
         names: { bot: (id) => store.bot(id)?.name ?? null, unit: (id) => identity.org.read().units.get(id)?.name ?? null },
