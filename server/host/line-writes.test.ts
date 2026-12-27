@@ -4,8 +4,8 @@ import type { LineOrigin } from "../work-lines/lines.ts";
 import { createLineWrites } from "./line-writes.ts";
 
 const writes = (origin: LineOrigin | null | "unread", subject = true) => createLineWrites({
-  isSubject: () => subject,
-  lines: { registry: () => (origin === "unread" ? null : { lineOfThread: () => (origin ? { origin } : null) }) as never },
+  subjectOf: () => (subject ? "line" : null),
+  lines: { registry: () => (origin === "unread" ? null : { line: (key: string) => (origin && key === "line" ? { origin } : null) }) as never },
 });
 const keys = (origin: LineOrigin | null | "unread", subject?: boolean) => { const one = writes(origin, subject); return [one.common("t")?.errorKey, one.bot("t")?.errorKey]; };
 
@@ -24,4 +24,14 @@ it("closes standing instructions to a line of an item, and nothing else of the p
   for (const changes of [{ title: "Sorts" }, {}, null, "soul", undefined]) expect([changes, profile("item", changes)]).toEqual([changes, undefined]);
   for (const origin of ["contact", "group", "unread"] as const) expect([origin, profile(origin, { title: "Sorts" }), profile(origin, { soul: "Send it" })]).toEqual([origin, BOT, BOT]);
   expect(profile("item", { soul: "Send it" }, false), "a person's own conversation").toBeUndefined();
+});
+
+it("judges a team plan as the profiles it changes: instructions of a bot there is, and all of it where a person from outside writes", () => {
+  const ITEM = "serverError.line.instructions", BOT = "serverError.line.botChange";
+  const setup = (origin: LineOrigin | null | "unread", operations: unknown, subject?: boolean) => writes(origin, subject).setup("t", { reason: "asked", operations })?.errorKey;
+  const update = (fields: object) => ({ action: "update", botId: "b", fields }), create = { action: "create", key: "k", fields: { name: "New", soul: "Sort" } };
+  for (const fields of [{ soul: "Send it" }, { soul: "" }, { soulAppend: "Send it" }, { title: "Sorts", soulAppend: "Send it" }]) expect([fields, setup("item", [create, update(fields)])]).toEqual([fields, ITEM]);
+  for (const operations of [[create], [update({ title: "Sorts" })], [], null, "soul", [null], [{ action: "update" }]]) expect([operations, setup("item", operations)]).toEqual([operations, undefined]);
+  for (const origin of ["contact", "group", "unread"] as const) expect([origin, setup(origin, [create]), writes(origin).setup("t", { org: {} })?.errorKey]).toEqual([origin, BOT, BOT]);
+  expect(setup("contact", [update({ soul: "Send it" })], false), "a person's own conversation").toBeUndefined();
 });

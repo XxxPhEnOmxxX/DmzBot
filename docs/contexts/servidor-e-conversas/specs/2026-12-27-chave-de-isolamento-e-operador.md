@@ -123,6 +123,12 @@ Linhas `contact` e `group` também alimentam a revisão, porque ela não recebe 
 - Os outros campos de `propose_profile`, `skill_manage` e `workflow_edit` continuam em `item` como estavam.
 - A recusa tem `errorKey` próprio (`serverError.line.instructions`) e diz ao bot o motivo.
 
+**Emenda de 2026-12-27: o plano de equipe e o trabalho repassado** (aprovada pelo Chefe, por delegação do usuário). É a mesma decisão, texto de evento não vira instrução de bot, aplicada a outros caminhos que chegam aos mesmos campos. A pergunta ao usuário não citava estes caminhos.
+
+- **`propose_team_setup`:** em linha `item`, é recusado o plano que muda `soul` ou `soulAppend` de bot que já existe. Bot novo e os outros campos seguem como estavam. Em `contact` e `group`, o plano inteiro é recusado, de bots ou de grupos. A regra é a de `server/host/line-writes.ts`, a mesma de `propose_profile`.
+- **Trabalho repassado a outro bot:** a conversa que nasce de uma linha segue a regra dessa linha, também quando é de outro bot. Antes, o repasse a partir de contato ou grupo era tratado como item.
+- **Ainda aberto:** o trabalho repassado para uma sala e o mural da sala. Os vereditos de todos os caminhos estão no ledger.
+
 ### 7. Capacidade (R6 Q5)
 
 O limite passa de 16 para 20 sessões simultâneas por bot. O excedente espera por urgência, depois prazo, depois chegada; a 81 preenche urgência e prazo. Quem espera há mais de uma hora sobe para urgente, para nada ficar para trás. Com a porta de memória ligada, a máquina continua decidindo quantas cabem. **A resposta de conversa não entra nessa fila (I7).** Ficam fora da conta a conversa principal da pessoa, a mensagem de um contato ou grupo e a sessão curta de `answer`, em qualquer linha. A conta é das sessões de trabalho. Só a porta de memória da máquina ainda pode segurar uma resposta.
