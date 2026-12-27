@@ -57,6 +57,9 @@ export type OrgOperation =
   | { op: "set_coordinator"; group: string; bot: string }
   | { op: "move_bot"; bot: string; group: string; subgroups?: boolean };
 
+/** Where a node of the Studio goes among those of its parent: right after `after`, or first. Ids as in `StudioNode`. */
+export interface ArrangeOperation { op: "arrange"; node: string; parent: string; after: string | null; side?: "left" | "right" | null }
+
 /** A bot's card about the groups: waiting for the yes of who asked, or the receipt of what applied at once. */
 export interface OrgRequestCard {
   requestId: string;
@@ -65,10 +68,12 @@ export interface OrgRequestCard {
   /** The key of the person who asked, the only one who answers or undoes. */
   person: string;
   reason: string;
-  operations: OrgOperation[];
+  operations: (OrgOperation | ArrangeOperation)[];
   /** What Undo runs, while the structure is still at `version`. */
-  undo?: OrgOperation[];
+  undo?: (OrgOperation | ArrangeOperation)[];
   version?: number;
+  /** The change it made, as `/api/studio/changes/:id/undo` takes it. */
+  change?: string;
   result?: { state: "applied" | "denied" | "failed"; error?: string };
 }
 

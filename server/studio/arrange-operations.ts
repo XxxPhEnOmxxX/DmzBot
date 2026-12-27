@@ -8,7 +8,7 @@ import type { ArrangeRequest, Layout } from "./layout.ts";
 import type { StudioViewer } from "./structure.ts";
 
 const node = z.string().min(1).max(300);
-const arrangeSchema = z.object({ op: z.literal("arrange"), node, parent: node, after: node.nullable(), side: z.enum(["left", "right"]).optional() }).strict();
+export const arrangeSchema = z.object({ op: z.literal("arrange"), node, parent: node, after: node.nullable(), side: z.enum(["left", "right"]).optional() }).strict();
 
 export interface ArrangeFamilyDeps {
   layout: Layout;
@@ -18,7 +18,13 @@ export interface ArrangeFamilyDeps {
   language?(person: string): string | undefined;
 }
 
-export function arrangeFamily({ layout, tree, transaction, language }: ArrangeFamilyDeps): OperationFamily {
+/** The family, which also answers at once, for who can't wait (org-setup-requests.ts). */
+export interface ArrangeFamily extends OperationFamily {
+  rehearse(...args: Parameters<OperationFamily["rehearse"]>): FamilyOutcome;
+  run(...args: Parameters<OperationFamily["run"]>): void;
+}
+
+export function arrangeFamily({ layout, tree, transaction, language }: ArrangeFamilyDeps): ArrangeFamily {
   /** `by` is said by who records the change; a rehearsal writes nothing. */
   const look = (viewer: StudioViewer, asked: ArrangeRequest) => {
     const { nodes, places } = tree(viewer);

@@ -111,6 +111,12 @@
 - Pausar segue a regra e o registro de hoje: `applyPause` é a mesma função para a rota antiga e para o Studio. O registro de atividade passou a ser gravado antes de parar o trabalho em andamento; antes, uma falha ao parar deixava a pausa sem registro.
 - Estas gravações ficam fora da transação de `org_changes`: a linha é gravada logo depois. Se ela falhar, a mudança vale e não pode ser desfeita pela tela.
 
-## F12 — decisão do Chefe
+## F12 — bot
 
-- O bot continua como está: a mudança comum vale na hora e pode ser desfeita, e o sim é pedido nos mesmos casos de hoje. O sim mais amplo é só da tela.
+- **Decisão do Chefe:** o bot continua como está: a mudança comum vale na hora e pode ser desfeita, e o sim é pedido nos mesmos casos de hoje. O sim mais amplo é só da tela.
+- Vermelho: em `org-setup-requests.test.ts` e `agents-call.test.ts`, seis testes falharam por nada ser gravado em `org_changes` e por `arrange` não existir no plano nem no esquema. Depois, verdes. Desfiz quatro proteções, uma por vez, e cada uma foi pega. O teste de recusar operação de canal, de recurso e do bot pessoal já nascia verde: guarda o que o esquema fechado faz hoje. O e2e foi escrito antes do código, mas a primeira rodada dele já foi com o código.
+- A mudança pelo bot grava `org_changes` na hora de valer (no sim, quando há sim), com `via: "bot"` e o bot. O cartão guarda o id dela: desfazer pela conversa marca a mesma linha, e o que já foi desfeito pela tela não se desfaz de novo.
+- `arrange` usa os ids da leitura (`unit:<id>`, `bot:<id>`, `company`), a mesma operação da tela; sem `after`, vai para o primeiro lugar, porque engines estritas tiram o nulo. Vai sozinho no plano.
+- Quem pede pelo bot não tem sessão: a árvore é lida com as permissões do perfil da pessoa naquele momento, e só para arrumar. Pessoa inativa é recusada. O dono do bot limita igual.
+- `arrange` só aparece na resposta de `group_setup` sem operações: a definição que cada turno carrega não mudou.
+- **Fica como hoje, para decidir depois:** pelo bot, mover um bot que a pessoa não vê é recusado por falta de permissão, e pela tela é respondido como inexistente. Pelo bot, então, dá para saber que existe um bot com aquele nome.
