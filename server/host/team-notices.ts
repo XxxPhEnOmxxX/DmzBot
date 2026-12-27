@@ -16,7 +16,7 @@ import { peerName } from "../peer-roster.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { serverLine } from "../server-lines.ts";
 import { classifyRoutineFailure, refusedRun, retriesTeammateThread, type RoutineFailureFacts } from "../routine-recovery.ts";
-import { nothingRan } from "../turn-outcome.ts";
+import { nothingRan, outwardActions } from "../turn-outcome.ts";
 import { queueSteeredMessage } from "../steer-queue.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 import type { Coordinator, CoordinateBotsCall } from "../coordinator.ts";
@@ -366,7 +366,8 @@ export function createTeamNotices(deps: TeamNoticeDeps) {
 
   /** A failed teammate run gets one retry from DmzBot before its lead hears; the lead then hears how that retry ended.
    * Never retried: a stall the turn watchdog stopped (kind "stalled"), a stop, a refusal or a cap (retriesTeammateThread,
-   * from the failure's words and `facts`), a run that answered a retry, and a thread whose asks are not the lead's person's. */
+   * from the failure's words and `facts`), a run that answered a retry, and a thread whose asks are not the lead's person's.
+   * Security invariant: a teammate's run that already acted outward is never started again by itself, so nothing is done twice. */
   /** `notified`: the person already heard of it another way (a usage limit's own notice), so only the lead is told. */
   /** `failure`: the failure's own words when `detail` adds a name to them; only those are read for the kind of failure. */
   /** `askedBy`: in server mode, who asked for the turn that failed. */
@@ -406,9 +407,12 @@ export function createTeamNotices(deps: TeamNoticeDeps) {
       alreadyNotified: input.notified === true || input.kind === "could-not-start" || input.kind === "routine-failed",
     });
     const leadRetries = Boolean(lead && !group && reachesLead(lead, bot, threadId));
+    // A line steered into the running turn is part of it, not a new request.
+    const path = store.activePath(threadId);
+    const acted = outwardActions(path.slice(path.findLastIndex((line) => line.role === "user" && !line.steered) + 1));
     // What a lead's retry may take up again as who asked: only what the automatic one would, and never a lead's own retry.
     const answered = store.activePath(threadId).findLast((line) => line.role === "user")?.text ?? "";
-    if (requester && leadRetries && input.kind === "failed" && count.mayRetry && !(answered.startsWith(RETRY_LEAD) && !answered.startsWith(AUTO_RETRY_LEAD)) && retriesTeammateThread(input.detail, input.facts)) {
+    if (requester && leadRetries && input.kind === "failed" && count.mayRetry && !(answered.startsWith(RETRY_LEAD) && !answered.startsWith(AUTO_RETRY_LEAD)) && !acted.length && retriesTeammateThread(input.detail, input.facts)) {
       failures.set(threadId, { origin: input.requester!, line: lastUserLine(threadId) });
     } else failures.delete(threadId);
     // Before any lead hears: a lead's turn about it would be a paid one, started on the same full server.
@@ -416,13 +420,14 @@ export function createTeamNotices(deps: TeamNoticeDeps) {
     if (noRoom || stoppedHere) {
       const person = (retry?: IncidentRetry): void => void deliver({ lead: null, title: INCIDENTS_THREAD_TITLE, bot, threadId, chip: incidentChip(incident, deps.threadLanguage?.(threadId)),
         text: incidentText(incident, count, retry), alreadyNotified: input.notified === true || input.kind === "could-not-start" || input.kind === "routine-failed" });
-      if (group || input.kind === "routine-failed" || !retryForRoom(bot, threadId, person, noRoom ? ROOM_RETRY_TEXT : SERVER_MEMORY_RETRY_TEXT)) person();
+      if (group || input.kind === "routine-failed" || (leadRetries && acted.length > 0) || !retryForRoom(bot, threadId, person, noRoom ? ROOM_RETRY_TEXT : SERVER_MEMORY_RETRY_TEXT)) person();
       return;
     }
     if (input.kind === "failed" && !group && !leadRetries && memoryStopped(input.detail) && retryForRoom(bot, threadId, report)) return;
     if (!lead || !leadRetries) return report();
     if (answered.startsWith(AUTO_RETRY_LEAD)) return report({ retried: true });
     if (input.kind !== "failed" || answered.startsWith(RETRY_LEAD) || !count.mayRetry || !retriesTeammateThread(input.detail, input.facts)) return report();
+    if (acted.length) return report({ notRetried: `its run had already acted outward (${acted.slice(0, 4).join(", ")})` });
     // The retry acts for who asked, when the server knows who. A person's DmzBot retries only then.
     if (standIn && !requester) return report();
     const failedAt = Date.now();

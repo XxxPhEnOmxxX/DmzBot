@@ -237,6 +237,7 @@ export function createWaitRoutes(deps: { waits: Pick<WaitManager, "create" | "li
       ...(request.followUp ? { followUp: request.followUp } : {}),
       hours: request.hours,
       ...(assignmentId ? { assignmentId } : {}),
+      ...(continuation ? { continuation } : {}),
       ...(assignmentId || continuation ? {
         stillAllowed: () => {
           if (assignmentId && ctx.assignmentId?.() !== assignmentId) return WAIT_MESSAGES.notPerson;
