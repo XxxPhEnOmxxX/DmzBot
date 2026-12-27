@@ -553,6 +553,54 @@ describe("a run that DmzBot's shutdown cuts off", () => {
   });
 });
 
+describe("a failed attempt that already acted outward", () => {
+  const sent = () => ["GMAIL_SEND_EMAIL"];
+  const stopped = (failure: string) => `Not started again, so nothing is done twice: the run had already acted outward (GMAIL_SEND_EMAIL). It failed with: ${failure}`;
+  const RESET = START + 3_600_000;
+
+  it.each<[string, string, Parameters<ReturnType<typeof harness>["fail"]>[2], Partial<RoutineManagerOptions>]>([
+    ["an engine that crashed", CRASH, {}, {}],
+    ["a rate limit", "xAI hit a rate limit (HTTP 429). Wait a minute, then run it again.", {}, {}],
+    ["a usage limit with a known reset", "This Claude account has reached its 5-hour limit.", { stopReason: "quota", limitResetsAt: RESET }, {}],
+    ["a usage limit with a backup AI", "This Claude account has reached its 5-hour limit.", { stopReason: "quota", limitResetsAt: RESET }, { limitBackup: () => true }],
+    ["a signed-out AI with a backup AI", SIGNED_OUT, { stopReason: "auth_required", setup: true }, { limitBackup: () => true }],
+    ["a server with no room for the engine", "spawn claude EAGAIN", {}, {}],
+  ])("is not started again after %s: it fails, says what it did, and its owner hears", async (_name, failure, flags, extra) => {
+    const asked: Array<[string | undefined, number | undefined]> = [];
+    const h = harness({ ...extra, outward: (run) => { asked.push([run.threadId, run.startedAt]); return sent(); } });
+    const run = await h.start(h.routine().id);
+
+    h.fail("thread-1", failure, flags);
+
+    expect(asked).toEqual([["thread-1", START]]);
+    expect(h.run(run.id)).toMatchObject({ status: "failed", error: stopped(failure), errorCode: "routines.server.outwardNotRetried" });
+    expect(h.run(run.id).retried).toBeUndefined();
+    expect(h.failed.map(({ run: failedRun, alert }) => [failedRun.id, alert])).toEqual([[run.id, undefined]]);
+    expect(h.deferred).toEqual([]);
+    await h.advance(2 * 3_600_000);
+    expect(h.attempts).toEqual(["thread-1"]);
+  });
+
+  it.each<[string, string, Parameters<ReturnType<typeof harness>["fail"]>[2]]>([
+    ["an engine that crashed", CRASH, {}],
+    ["a usage limit with a known reset", "This Claude account has reached its 5-hour limit.", { stopReason: "quota", limitResetsAt: RESET }],
+  ])("starts again as before after %s when nothing is known to have gone outward", async (_name, failure, flags) => {
+    const h = harness({ outward: () => [] });
+    const run = await h.start(h.routine().id);
+    h.fail("thread-1", failure, flags);
+    expect(h.run(run.id).status).toBe("queued");
+    expect(h.failed).toEqual([]);
+  });
+
+  it("keeps the owner's line for a failure no second start would follow anyway", async () => {
+    const h = harness({ outward: sent });
+    const run = await h.start(h.routine().id);
+    h.fail("thread-1", SIGNED_OUT, { stopReason: "auth_required", setup: true });
+    expect(h.run(run.id)).toMatchObject({ status: "failed", errorCode: "routines.server.signedOut" });
+    expect(h.failed.map(({ alert }) => alert)).toEqual([{ detail: SIGN_IN_ACTION }]);
+  });
+});
+
 describe("weekRuns", () => {
   it("counts the runs that finished in the last seven days, and how many completed", () => {
     const run = (status: RoutineRun["status"], finishedAt: number, routineId = "r1") =>

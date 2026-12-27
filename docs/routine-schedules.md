@@ -297,6 +297,12 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
     in the same conversation after a short wait (15 s; a minute after a rate
     limit), told to check what its first start already did. A second failure
     fails it: "Failed after one automatic retry: …".
+  - Any of the second starts in this list (the engine's failure, a rate limit,
+    a usage limit, a signed-out AI, a server with no room to start the engine)
+    is made only while the run has not acted outward. One that has is not
+    started again: it fails with "Not started again, so nothing is done twice:
+    the run had already acted outward (…). It failed with: …" and the
+    routine-failed notification.
   - A run that a shutdown or crash cut off is picked up once when DmzBot
     starts again; the same run, never a copy. A run whose cut turn had already
     acted outward (sent, posted, pushed, paid, read from the conversation's own

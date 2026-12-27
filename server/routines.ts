@@ -250,7 +250,7 @@ export interface RoutineManagerOptions {
   /** The thread's engine session will resume holding this message, so a second start need not send it again. */ promptSaid?: (threadId: string, prompt: string) => boolean;
   onRunFailed?: (run: RoutineRun, alert?: RoutineAlert | null) => void;
   onRunDeferred?: (run: RoutineRun, alert?: RoutineAlert) => void;
-  /** What a restart-cut run's turn already did outward, as short labels: such a run is never started again. */
+  /** What a run's cut or failed turn already did outward, as short labels: such a run is never started again. */
   outward?: (run: RoutineRun) => string[];
   /** A run a restart cut off, before it starts again or fails: its old turn's work must not resume as well. */
   onRunCut?: (run: RoutineRun) => void;
@@ -1274,7 +1274,7 @@ export class RoutineManager {
     this.failureFacts.delete(run.id);
     if (this.closing) return;
     const held = facts.limit !== undefined || facts.limitResetsAt !== undefined ? facts.limit ?? "engine" : facts.stopReason === "auth_required" ? "signed-out" : undefined, backupReady = held !== undefined && this.options.limitBackup?.(run.botId, held) === true;
-    const recovery = recoverRun(run, failure, { ...facts, ...(backupReady ? { backupReady } : {}), nextScheduled: nextScheduledRun(run, this.routines) }, this.now(), this.ownerNotices);
+    const recovery = recoverRun(run, failure, { ...facts, acted: () => this.options.outward?.(run) ?? [], ...(backupReady ? { backupReady } : {}), nextScheduled: nextScheduledRun(run, this.routines) }, this.now(), this.ownerNotices);
     if (!recovery.queued) this.failRun(Object.assign(run, { partial: (facts.partial && this.hasAnswered(run)) || undefined }), recovery.error, "failed", recovery.alert);
     else {
       this.saveLater();

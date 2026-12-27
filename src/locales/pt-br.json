@@ -7850,6 +7850,7 @@
   "routines.server.waitingToStart": "Esperando para começar. Motivo: {failure}",
   "routines.server.stillBusy": "Não começou: o bot ainda estava ocupado depois de {minutes} minutos. Motivo: {failure}",
   "routines.server.failedAfterRetry": "Falhou mesmo depois de uma nova tentativa automática. Motivo: {failure}",
+  "routines.server.outwardNotRetried": "Não recomeçou, para nada ser feito duas vezes: a execução já tinha agido para fora ({actions}). Falhou com: {failure}",
   "routines.server.signedOut": "A IA deste bot está sem login. Entre novamente em Configurações → IA. A IA disse: “{failure}”",
   "routines.server.part.stalled": "um travamento da IA",
   "routines.server.part.rateLimited": "atingir um limite de requisições",
