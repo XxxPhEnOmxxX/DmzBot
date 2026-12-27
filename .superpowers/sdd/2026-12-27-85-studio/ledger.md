@@ -137,4 +137,11 @@
 - O cartão e o recibo do bot usam agora a mesma conta da tela (`impact.ts`): nomeiam o que a pessoa pode ler e, para o resto, dizem uma vez que muda também algo que ela não pode ver, sem dizer o quê nem quanto.
 - Com isso, o cartão passa a dizer também as perdas e o que não é recurso (skills, contexto, pausa, ligações, pessoas), como a tela. Quando o sim é pedido não mudou.
 - As linhas `server.org.botGains` e `server.org.groupGains` saíram do executor e dos catálogos.
-- **Fora desta correção:** `GET /api/org/units/:id/gains?parent=`, da tela de grupos de hoje, ainda devolve o nome dos recursos a quem só tem `org.manage`.
+- `GET /api/org/units/:id/gains?parent=` tinha o mesmo vazamento. Corrigido em seguida (abaixo).
+
+## Correção — ganhos ao mover um setor na tela de grupos (pedida pelo Chefe)
+
+- Vermelho no servidor real: quem só tem `org.manage` recebia de `GET /api/org/units/:id/gains?parent=` o nome do recurso de um bot que não vê.
+- A rota nomeia só o que ganham os bots que a pessoa pode ler, pela mesma regra da prévia (`readsBot`, em `impact.ts`), e responde `hidden: true` quando outros também ganham algo, sem dizer quais nem quantos.
+- O diálogo de mover setor abre também quando só há efeito oculto, que antes deixaria o setor mudar sem pergunta, e mostra o mesmo aviso do cartão do bot.
+- `?bot=` não mudou: só responde a quem pode mover aquele bot.

@@ -151,3 +151,19 @@ O nosso código não aceitava o que a documentação aceita: o DeepSeek recusava
 - P9: com o `ffmpeg` na imagem, os quadros de vídeo de `server/turn-video.ts`, que já o procuravam no `PATH`, também passam a funcionar no servidor.
 - P9, combinado com a exec-84a, para quem terminar o passo: a entrada chama `hear` em `messenger-person.deliver`, no lugar de `fileNotRead`. A entrega é tentada até três vezes, então o texto precisa ficar guardado, para não transcrever e pagar de novo. A saída entra em `outbox.ts`, antes de `convert()`, e não em `messenger-reply.ts`; a nota convertida precisa de `ref` próprio, para o reenvio mandar o mesmo arquivo.
 - P9: faltam `media.ts` (`takeMedia`), a permissão de mídia, a transcrição marcada na mensagem, o isolamento do arquivo por linha e `reply-voice-notes.ts`. Dependem do P7.
+- Chefe (2026-12-27): a ligação do P14 ao servidor sai do P7 e vai para o P10, que fornece `block`, `unblock` e `forgetContact`.
+- P7, corrigido depois da entrega: a mensagem que o servidor reenvia sozinho (troca de motor por cota e retomada depois do login) perdia a marca do canal. O turno repetido voltava a ter a autoridade inteira da pessoa, contra a D4, e a resposta ficava só na web. `sentAgainAs` mantém a marca do canal; mensagem da web continua sem id no reenvio. Repetir ou editar pela web é ato na web e fica como está.
+- P7, corrigido depois da entrega: o aviso “não consegui terminar” saía antes de outro motor assumir e responder. O aviso agora espera a troca. Se a mensagem foi reenviada, nada é dito; se espera o login do motor, sai o aviso de espera; se nada mais vem, sai o de falha.
+- P7: na web, com canal existente e pessoa vinculada, o que o motor recebe (argumentos, prompt, instruções e configuração das ferramentas) é idêntico ao de antes do canal. A comparação é entre duas pessoas novas de mesma permissão, sem o que nunca se repete: ids, tokens, pastas temporárias e hora. O catálogo do servidor `agents` é função desse ambiente. As listas de `browser` e `data`, respondidas pelo servidor, não foram comparadas à parte.
+- P7: com 20 trabalhos abertos, a pessoa é respondida pelo canal sem que nenhum precise acabar.
+
+## Automação com mandato (aguarda o usuário)
+
+Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, com o mesmo resultado em todas as rodadas. Nada foi corrigido.
+
+- **Caminho.** Na web, a pessoa dá a uma rotina o mandato `write`. Pelo canal, `trigger` com `update` troca as instruções dela (201, sem cartão), e `run_now` a executa (201). O turno da rotina fez `mcp-servers add` (201); no turno do canal, a mesma chamada dá 403. O mandato fica preso à automação e ao autor, não ao texto.
+- **Não passam:** rotina nova pelo canal, que nasce sem mandato (409); ampliar mandato pelo canal, que pede cartão na web; `check-back` (403, mantém o corte); `wait` (403, turno sem autor).
+- **Sobra menor:** leituras administrativas, como `mcp-servers tools`, passam em rotina sem mandato.
+- **Não testado:** troca de texto de webhook, de app e de canal de entrada com mandato. Pelo código, a regra é a mesma. Webhook novo pelo canal se aplica na hora.
+- **Opções levadas ao usuário pelo Chefe:** A (recomendada), a automação guarda que o texto veio do canal e roda com o corte até a pessoa confirmar na web; B, recusar pelo canal mudança em automação com mandato; C, aceitar.
+- **Trava:** nenhum canal real antes de a decisão estar implementada (P16).

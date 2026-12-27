@@ -148,6 +148,31 @@ Falta, depois do P8:
 - Como orientar a outra sessão entra no texto só quando a ferramenta existir (`line_act`, do P9). Decidido com o Chefe em 2026-12-27: o P10 é entregue depois do P8 sem essa parte, e ela entra depois do P9. O plano foi corrigido.
 - Ordem combinada: P8 na `main`, P10, entrega, P11.
 
+### Caminhos de um turno de linha até instruções ou memória comum
+
+Varredura de 2026-12-27 pelas rotas `/api/internal/*`. “Provado” é chamada real num servidor com motor falso e mandato de gravar; “lido” é só leitura do código.
+
+| Caminho | Veredito |
+|---|---|
+| `propose_profile` com `soul` | fechado em toda linha; provado |
+| `propose_team_setup` com `soul` ou `soulAppend` | fechado nesta entrega; provado |
+| Trabalho repassado a outro bot (`coordinate_bots`) | estava **aberto** a partir de contato e grupo: o colega mudou o próprio perfil. Fechado nesta entrega; provado |
+| Conversa que o próprio bot abre (`start_thread`) | fechado: a chamada é recusada antes, por falta de permissão; provado |
+| **Trabalho repassado para uma sala** (`coordinate_bots` com `group_id`) | **aberto**, de item e de contato: na sala, o colega gravou a frase em `soul` e, com `propose_team_memory`, na memória do grupo; provado |
+| Mural da sala (`manage_room` com `set_bulletin`, ou com `create` e mural), lido como instrução por todos os bots dela | estava **aberto** nas três origens. Fechado em 2026-12-27; provado |
+| `post_to_room` | mesmo risco da sala, se o mandato deixar enviar; lido |
+| `create_bot` | fechado num grupo sem pessoa na conversa; provado. Bot que não é de grupo não foi testado |
+| Contexto e padrões do grupo ou da empresa (plano `org`) | fechado sem pessoa na conversa; em contato e grupo, sempre; provado |
+| `app_settings` (`soul` e regras de todos os bots) | fechado: só na conversa privada de quem pede; provado |
+| `share` com `import` | fechado: exige o endereço na mensagem da própria pessoa; provado |
+| `propose_team_memory` na linha | fechado; provado |
+| `memory_update` e `memory_log` fora das notas da linha | fechado; provado |
+| Captura e linha diária da memória | fechado por `memory-write-policy.ts`; lido |
+| `event_flow` (instruções do canal) | fechado em turno iniciado por evento; lido |
+| `trigger` (instruções de uma rotina nova) | segue o mandato; não muda o bot, mas cria trabalho com texto do evento; lido. Mesma família do achado da exec-84a na 84 (rotina alterada pelo mensageiro), que está em decisão do usuário |
+| `skill_manage` e `workflow_edit` | recusados em contato e grupo; em item seguem o mandato, por decisão |
+| `SOUL.md` pelo sistema de arquivos | fechado: o arquivo é cópia, e a diferença é mostrada, nunca aplicada; lido |
+
 ### Achados fora do passo
 
 - Mudança proposta pela revisão em skill compartilhada da biblioteca não vira cartão: `stageSkillWrite` só aceita skill do próprio bot, e a proposta é recusada. Já era assim nas rotinas. Numa linha, o efeito é que essa skill não muda.
@@ -160,5 +185,5 @@ Falta, depois do P8:
   - Resposta, a esta e a outra pergunta apresentadas juntas: “todas as recomendações aí.”
   - Feito: `profile` em `server/host/line-writes.ts`. Um pedido com `soul` e outros campos é recusado inteiro. Vermelho lido antes: o e2e mostrou a frase aplicada junto com o título.
   - Fica como estava, por decisão: título e descrição do bot, que também vão para o que ele lê a cada turno, e as skills.
-- **`propose_team_setup` também muda `soul`, sem decisão.** Visto no código, sem teste: a rota `POST /api/internal/team-setup-requests` não passa por `server/host/line-writes.ts`, e o plano aceita `soul` e `soulAppend` de bot que já existe (`server/team-setup-requests.ts`). Um bot líder, em conversa de canal com mandato de gravar, pode assim mudar instruções, em linha `item`, `contact` ou `group`. A decisão do usuário cita só `propose_profile`; levado ao Chefe.
+- **`propose_team_setup` também mudava `soul`: fechado** (Chefe, 2026-12-27, por delegação; mesma decisão do usuário, aplicada a um caminho que a pergunta não citava). Vermelho lido: o plano pôs a frase do evento nas instruções do colega.
 - Rodando como root, 7 testes de `skill-library` e `skill-rename-recovery` falham porque `chmod 0500` não vale para root; um de `skill-wrap-api` falha com `TMPDIR` longo, que corta a mensagem.

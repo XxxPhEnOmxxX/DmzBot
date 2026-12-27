@@ -9,8 +9,9 @@ import type { RuntimeStore } from "../runtime/store.ts";
 import { isTerminal } from "../runtime/tree.ts";
 import type { Assignment, EventKind } from "../runtime/types.ts";
 import { onClosed } from "./links.ts";
-import { afterTurn, DEFAULT_CHECK_MS, type TurnEnd } from "./rules.ts";
+import { afterTurn, afterWake, DEFAULT_CHECK_MS, type TurnEnd } from "./rules.ts";
 import { type DemandStore, openDemands } from "./store.ts";
+import type { WakeReason } from "./wake-prompt.ts";
 
 export interface DemandLine {
   id: string;
@@ -31,6 +32,8 @@ export interface DemandLifecycleDeps {
   words: { writing(thread: string): boolean; pending(thread: string): boolean };
   sessionDone(thread: string, outcome: "done" | "cancelled"): void;
   log(line: string): void;
+  /** A demand was written: a check may be due sooner. */
+  changed?(): void;
 }
 
 const SERVER: DemandActor = { kind: "server" };
@@ -43,6 +46,10 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
   const { now } = deps;
   /** The demand the caller named for a turn about to begin. */
   const named = new Map<string, string>();
+  /** The demands a turn about to begin was woken for. */
+  const waking = new Map<string, readonly string[]>();
+  /** Why a demand is due before its date; a stop of the server forgets it, and the demand is still due. */
+  const reasons = new Map<string, WakeReason>();
   /** Answered in a session of work, by conversation: each waits for the words of the session's state. */
   const answered = new Map<string, Map<string, { run: string; version: number }>>();
 
@@ -56,7 +63,6 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     }
   }
 
-  const demandOf = (run: string): Demand | undefined => demands.demandsOfRun(run).at(-1);
   const partsOpen = (whole: string): boolean => demands.linksOf(whole).some(({ kind, from, to }) => {
     const part = kind === "part" && to === whole ? demands.get(from) : undefined;
     return part !== undefined && isFollowed(part.status);
@@ -67,9 +73,23 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
   function change(demand: Demand, patch: DemandPatch, kind: DemandEventKind, by: DemandActor = SERVER): Demand {
     if (Object.keys(patch).length === 0) return demand;
     const next = demands.update(demand.id, demand.version, patch, { kind, at: now(), by });
+    if (patch.nextCheckAt !== undefined) reasons.delete(demand.id);
+    deps.changed?.();
     if (isClosed(next.status) && !isClosed(demand.status)) closed(next);
     return next;
   }
+
+  function sooner(demand: Demand, why: WakeReason): void {
+    change(demand, { nextCheckAt: now() }, "updated");
+    reasons.set(demand.id, why);
+  }
+  /** The turn it was last woken for left it as it was. */
+  const unchangedSinceWoken = (id: string): boolean => demands.events(id).findLast(({ kind }) => kind !== "linked")?.kind === "woken";
+  /** Something it cannot go on without is open: what it depends on, or a part of it that is still followed. */
+  const blocked = (id: string): boolean => partsOpen(id) || demands.linksOf(id).some(({ kind, from, to }) => {
+    const other = kind === "depends" && from === id ? demands.get(to) : undefined;
+    return other !== undefined && !isClosed(other.status);
+  });
 
   /** What waited for it is looked at again, at once when no execution of its own will do so. */
   function closed(demand: Demand): void {
@@ -77,7 +97,7 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     const every = [...waiting].flatMap((id) => demands.linksOf(id));
     for (const { id } of onClosed(demand, every, (one) => { const found = demands.get(one); return found !== undefined && !isClosed(found.status); })) {
       const next = demands.get(id)!;
-      if (next.status === "waiting" && next.reason === "depends" && !runs(id)) change(next, { nextCheckAt: now() }, "updated");
+      if (next.status === "waiting" && next.reason === "depends" && !runs(id)) sooner(next, "dependency");
     }
     const threads = new Set(demands.runsOf(demand.id).flatMap((id) => { const run = runtime.get(id); return run ? [threadOf(run)] : []; }));
     // The registry of lines is another file, so it is told once this one is written.
@@ -108,7 +128,17 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
 
   function begin(run: Assignment): void {
     const { botId, destination: { threadId: thread, groupId: room } } = run.assignee;
-    const parent = run.parentId === undefined ? undefined : demandOf(run.parentId);
+    const woken = waking.get(run.id);
+    if (woken) {
+      for (const id of woken) {
+        const demand = demands.get(id);
+        if (!demand || !isFollowed(demand.status) || demand.owner !== botId || runs(id)) continue;
+        demands.addRun(id, run.id, thread);
+        change(demand, { idleWakes: demand.idleWakes + 1, nextCheckAt: now() + DEFAULT_CHECK_MS }, "woken");
+      }
+      return;
+    }
+    const above = run.parentId === undefined ? [] : demands.demandsOfRun(run.parentId), parent = above.at(-1);
     const who = run.parentId === undefined ? deps.who(run) : { person: parent?.person ?? null };
     if (!who || isTerminal(run)) return;
     const { person, automation }: { person: string | null; automation?: string } = who;
@@ -135,11 +165,14 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
       nextCheckAt: now() + DEFAULT_CHECK_MS, asked: 0, askedAt: null, idleWakes: 0, quote: shown(quote, DEMAND_LIMITS.quote), evidence: "",
     }, { kind: "opened", at: now(), by: requester.kind === "person" || requester.kind === "bot" ? { kind: requester.kind, ref: requester.ref } : SERVER });
     demands.addRun(demand.id, run.id, thread);
-    if (parent) demands.link(demand.id, parent.id, run.reply === "none" ? "related" : "part", { kind: "linked", at: now(), by: requester.kind === "bot" ? { kind: "bot", ref: requester.ref } : SERVER });
+    deps.changed?.();
+    // A turn woken for several says not which one this is for, so each step the bot owes waits for it.
+    const owed = above.filter((one) => one.status === "active");
+    for (const whole of owed.length ? owed : above.slice(-1)) demands.link(demand.id, whole.id, run.reply === "none" ? "related" : "part", { kind: "linked", at: now(), by: requester.kind === "bot" ? { kind: "bot", ref: requester.ref } : SERVER });
   }
 
   function ended(demand: Demand, run: Assignment, end: TurnEnd): void {
-    const patch = afterTurn(demand, end, now());
+    const patch = (unchangedSinceWoken(demand.id) ? afterWake : afterTurn)(demand, end, now());
     const kind: DemandEventKind = patch.status === undefined ? "updated" : isClosed(patch.status) ? "closed" : patch.status === "stalled" ? "stalled" : end.kind === "asked" ? "asked" : "updated";
     change(demand, patch, kind, kind === "asked" ? bot(run) : SERVER);
   }
@@ -159,6 +192,8 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     }
     const parent = run.parentId === undefined ? undefined : runtime.get(run.parentId);
     if (run.status === "cancelled" && stoppedByPerson({ ...run, status: run.status }, parent, (id) => runtime.get(id))) {
+      // A turn nobody asked for was stopped, not what is owed.
+      if (unchangedSinceWoken(demand.id)) return;
       change(demand, { status: "cancelled", reason: null, nextCheckAt: null }, "cancelled", demand.person === null ? SERVER : { kind: "person", ref: demand.person });
       return;
     }
@@ -168,13 +203,15 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
   }
 
   function moved(run: Assignment, kind: EventKind): void {
-    const demand = demandOf(run.id);
-    if (!demand || isClosed(demand.status)) return;
+    for (const demand of demands.demandsOfRun(run.id)) if (!isClosed(demand.status)) moveOne(demand, run, kind);
+  }
+  function moveOne(demand: Demand, run: Assignment, kind: EventKind): void {
     if (kind === "answered") {
       const { answeredBy } = run;
       change(demand, takeUp(), "answered", !answeredBy && demand.person !== null ? { kind: "person", ref: demand.person } : answeredBy?.kind === "bot" ? { kind: "bot", ref: answeredBy.botId } : SERVER);
     } else if (kind === "started") {
-      if (demand.status === "waiting") change(demand, takeUp(), "updated");
+      // A wake begins its own turn: whoever owed the step still does.
+      if (demand.status === "waiting" && !unchangedSinceWoken(demand.id)) change(demand, takeUp(), "updated");
     } else if (run.goalRunId !== undefined) return; // its goal ends it (goalEnded)
     else if (kind === "parked") ended(demand, run, { kind: run.decide ? "handed-on" : "asked" });
     else if (kind === "waiting") { if (partsOpen(demand.id)) ended(demand, run, { kind: "handed-on" }); }
@@ -205,6 +242,7 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
         insert(run, event) {
           store.transaction(() => { store.insert(run, event); attempt("open", () => { begin(run); }); });
           named.delete(run.id);
+          waking.delete(run.id);
         },
         update(run, event) {
           if (!event) return store.update(run);
@@ -214,6 +252,33 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     },
     /** The turn about to begin with this id goes on with that demand. */
     goesOn(run: string, demand: string): void { named.set(run, demand); },
+    /** The turn about to begin with this id is the one the server woke the bot for these with. */
+    wakes(run: string, ids: readonly string[]): void { waking.set(run, ids); },
+    /** Its next check is now: what it waited for came, or someone changed it. */
+    wakeNow(id: string, why: WakeReason): void {
+      attempt("wake", () => { const demand = demands.get(id); if (demand && isFollowed(demand.status)) sooner(demand, why); });
+    },
+    why: (id: string): WakeReason | undefined => reasons.get(id),
+    /** An early wake is for what came, whatever else it waits for. */
+    free: (demand: Demand): boolean => !runs(demand.id) && (reasons.has(demand.id) || !blocked(demand.id)),
+    /** A person wrote into the turn that goes on: the question it was woken with has its answer. */
+    personWrote(thread: string, person: string): void {
+      const live = runtime.all({ nonTerminal: true, assigneeThreadId: thread }).filter(({ status }) => status === "running");
+      const asked = live.flatMap(({ id }) => demands.demandsOfRun(id)).findLast((d) => d.status === "waiting" && d.owes === "person" && d.reason === "question" && d.person === person);
+      if (asked) attempt("answer", () => { change(asked, takeUp(), "answered", { kind: "person", ref: person }); });
+    },
+    halt(demand: Demand, reason: "access"): void { attempt("halt", () => { change(demand, { status: "stalled", reason, nextCheckAt: null }, "stalled"); }); },
+    /** The server never got to start their turn. */
+    wakeFailed(ids: readonly string[]): void {
+      attempt("refused", () => {
+        for (const id of ids) {
+          const demand = demands.get(id);
+          if (!demand || !isFollowed(demand.status)) continue;
+          const patch = afterTurn(demand, { kind: "failed" }, now());
+          change(demand, patch, patch.status === "stalled" ? "stalled" : "updated");
+        }
+      });
+    },
     /** The demands of the turns running in this conversation. */
     demandsOfTurn: (thread: string): string[] => [...new Set(runtime.all({ nonTerminal: true, assigneeThreadId: thread })
       .filter(({ status }) => status === "running").flatMap(({ id }) => demands.demandsOfRun(id).map((demand) => demand.id)))],
