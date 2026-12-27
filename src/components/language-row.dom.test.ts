@@ -10,7 +10,7 @@ vi.mock("@/state/store-select", async (importOriginal) => ({
 }));
 
 const { LanguageRow } = await import("./AppSettingsRows");
-const { languageChoice, setLanguageChoice } = await import("@/lib/language-preference");
+const { followAccountLanguage, languageChoice, setLanguageChoice } = await import("@/lib/language-preference");
 const { loadLocale } = await import("@/lib/i18n");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -53,6 +53,14 @@ describe("the language row", () => {
 
   it("shows automatic as automatic, though the server has a language", () => {
     expect(select().value).toBe("");
+  });
+
+  // An account or a browser can still hold the tag in another case (2026-12-26-05).
+  it.each(["pt-BR", "pt", "PT-br"])("shows %s as the Portuguese it is, from the account or this browser", (held) => {
+    act(() => followAccountLanguage(held));
+    expect(select().value).toBe("pt-br");
+    act(() => { followAccountLanguage(""); setLanguageChoice(held); });
+    expect(select().value).toBe("pt-br");
   });
 
   // The row sits on a page marked "Saved in this browser" (2026-12-26-04).

@@ -9,6 +9,7 @@ import { appendAudit } from "./audit.ts";
 import { withTransaction } from "./db.ts";
 import { authorityOf, keepingAManager, mayActOn, mayAssign } from "./delegation.ts";
 import { ProfileError, getProfile } from "./profiles.ts";
+import { canonicalLanguage } from "../language.ts";
 
 export interface Person {
   id: string;
@@ -162,7 +163,7 @@ export function changePerson(
 
 /** The account's language: their screen follows it and their e-mails are written in it; empty is automatic. */
 export function setLanguage(db: DatabaseSync, id: string, language: string): void {
-  db.prepare("UPDATE people SET language = ? WHERE id = ?").run(language, id);
+  db.prepare("UPDATE people SET language = ? WHERE id = ?").run(canonicalLanguage(language), id);
 }
 
 /** The profile the pending owner had before `owner create` picked their account; absent when it made the account. */
