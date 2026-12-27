@@ -11606,5 +11606,16 @@
   "studio.family.routine": "Routines",
   "studio.family.webhook": "Webhooks",
   "studio.family.appEvent": "App events",
-  "studio.family.eventChannel": "Entry channels"
+  "studio.family.eventChannel": "Entry channels",
+  "studio.state.thinking": "Thinking",
+  "studio.state.writing": "Writing",
+  "studio.state.working": "Working",
+  "studio.state.waitingBot": "Waiting on another bot",
+  "studio.state.needsYou": "Needs you",
+  "studio.state.done": "Done",
+  "studio.state.failed": "Stopped with an error",
+  "studio.balloon.done": "Done",
+  "studio.balloon.needsYou": "I need you",
+  "studio.balloon.handed": "Passed to {name}",
+  "studio.balloon.failed": "I couldn't finish"
 }
