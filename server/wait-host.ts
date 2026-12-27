@@ -1,3 +1,4 @@
+import { personWroteSince } from "./host/check-back-host.ts";
 import { waitNoticeText } from "./wait-notice-text.ts";
 import { redactParams } from "../shared/redact.ts";
 import type { Notification } from "../shared/notification.ts";
@@ -108,7 +109,7 @@ export function cancelWaitFromCard(
   return false;
 }
 
-export function createWaitHost(deps: WaitHostDeps): Pick<WaitManagerOptions, "sourceAlive" | "botBusy" | "post" | "followUp" | "showCard" | "settleCard"> {
+export function createWaitHost(deps: WaitHostDeps): Pick<WaitManagerOptions, "sourceAlive" | "botBusy" | "personWroteSince" | "post" | "followUp" | "showCard" | "settleCard"> {
   const { store } = deps;
   const now = deps.now ?? Date.now;
   return {
@@ -117,6 +118,7 @@ export function createWaitHost(deps: WaitHostDeps): Pick<WaitManagerOptions, "so
       const bot = store.bot(botId);
       return bot ? bot.busy === true : undefined;
     },
+    personWroteSince: (threadId, since) => personWroteSince(store, threadId, since),
     post(wait, notice) {
       const bot = store.bot(wait.botId);
       if (!bot) return true;
