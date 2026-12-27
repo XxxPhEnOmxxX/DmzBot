@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
 import { routeRule } from "../testing/route-rule.ts";
@@ -70,6 +70,16 @@ describe("Free up space routes", () => {
     const base = await serve();
     expect((await fetch(`${base}/api/instances/codex/leftover-files`)).status).toBe(404);
     expect((await post(`${base}/api/instances/codex/leftover-files/remove`)).status).toBe(404);
+  });
+
+  it("does not answer a failed scan with its text, which names folders", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const base = await serve({ find: async () => { throw new Error(`EACCES: permission denied, scandir '${SECRET_PATH}'`); } });
+    const response = await fetch(`${base}/api/instances/antigravity/leftover-files`);
+    expect(response.status).toBe(500);
+    expect(await response.text()).not.toContain("_MEI");
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining("EACCES"));
+    logged.mockRestore();
   });
 
   it("runs one scan or delete at a time", async () => {
