@@ -50,6 +50,7 @@ O ciclo de vida entre bots (`runtime.db`) já registra cada **execução**: um t
 | dono | um bot, ou ninguém (R5 Q3) |
 | grupo | quando foi endereçada a um grupo (R5 Q2) |
 | quem pediu | pessoa, bot, canal ou rotina, com a origem do ciclo atual |
+| linha de origem | a linha por onde o trabalho entrou (item, contato, grupo ou nenhuma), herdada pelo que for repassado e nunca alterada; as proteções dessa linha valem também no turno despertado |
 | quem deve o passo | `bot`, `person` ou `outside` (R3 Q2) |
 | título e “o que falta” | até 120 e 400 caracteres; conteúdo da chave |
 | tipo | rótulo curto, vindo da configuração do processo, como na 82 (R4 Q6) |
@@ -108,7 +109,7 @@ Fechada a última demanda aberta de uma sessão de trabalho, a sessão encerra (
 
 Um relógio só olha a próxima verificação mais cedo. Na hora:
 
-1. escolhe as demandas vencidas e livres e as junta por linha: uma linha com cinco vencidas gera um turno, com até dez demandas;
+1. escolhe as demandas vencidas e livres e junta as da mesma linha que têm a mesma pessoa e a mesma origem: cinco assim geram um turno, com até dez demandas. Pessoa ou origem diferentes vão em turnos separados, um depois do outro, porque um turno age por uma pessoa só: juntar daria a um pedido a autoridade de outra pessoa, ou marcaria como de fora o que não é;
 2. começa o turno na sessão da linha, ou abre uma;
 3. grava o início da execução e o despertar na mesma transação, então um reinício não perde nem repete;
 4. o turno recebe id, título, estado, o que falta e a pergunta pendente, e a instrução de conferir o que já foi feito antes de refazer.
@@ -242,7 +243,7 @@ O canal preferido aceita os destinos cadastrados na 82. Hoje só há a web, e o 
 | `Assignment` não muda | ele é validado por esquema que descarta campo desconhecido, e o prazo dele é o de uma execução |
 | O servidor decide o fim do turno; o bot só declara o que só ele sabe | não depende de o modelo lembrar, e o pedido simples não gasta ferramenta |
 | Promessa e compromisso esquecidos saem do estado curto da 82 e da leitura de memória | nenhuma chamada de modelo a mais; a leitura de memória não cobre rotina nem linha isolada, e o estado curto cobre |
-| Vencidas da mesma linha num turno só | menos turnos e uma mensagem em vez de cinco |
+| Vencidas da mesma linha, pessoa e origem num turno só | menos turnos e uma mensagem em vez de cinco |
 | Três despertares sem mudança param a demanda | limite pelo progresso, não por gasto |
 | A autorização guarda só o resumo da ação | mesma regra do mandato; os argumentos já estão na conversa |
 | Linha das instruções gerada do campo | R6 Q3b pede os dois, e gerar evita que divirjam |
