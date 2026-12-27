@@ -81,11 +81,11 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     }
     const threads = new Set(demands.runsOf(demand.id).flatMap((id) => { const run = runtime.get(id); return run ? [threadOf(run)] : []; }));
     // The registry of lines is another file, so it is told once this one is written.
-    queueMicrotask(() => { for (const thread of threads) if (demands.openIn(thread).length === 0) endSession(thread, demand); });
+    queueMicrotask(() => { for (const thread of threads) endSession(thread, demand); });
   }
   function endSession(thread: string, { owner, person, status }: Demand): void {
     try {
-      if (owner !== null && deps.lineOf({ bot: owner, thread, person })?.session) deps.sessionDone(thread, status === "cancelled" ? "cancelled" : "done");
+      if (owner !== null && demands.openIn(thread).length === 0 && deps.lineOf({ bot: owner, thread, person })?.session) deps.sessionDone(thread, status === "cancelled" ? "cancelled" : "done");
     } catch (error) { deps.log(`session not ended: ${error instanceof Error ? error.name : "error"}`); }
   }
 
@@ -115,10 +115,11 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     const line = deps.lineOf({ bot: botId, thread, person, ...(room === undefined ? {} : { room }) });
     if (!line) return;
     const requester: DemandRequester = run.parentId !== undefined ? { kind: "bot", ref: run.requester.botId ?? botId }
+      : run.origin.kind === "person" && person !== null ? { kind: "person", ref: person }
       : line.session ? { kind: "channel", ref: line.id }
       : automation !== undefined ? { kind: "routine", ref: automation }
       : run.origin.kind === "routine" ? { kind: "routine", ref: run.origin.ref ?? thread }
-      : run.origin.kind === "person" && person !== null ? { kind: "person", ref: person } : { kind: "outside", ref: run.origin.ref ?? thread };
+      : { kind: "outside", ref: run.origin.ref ?? thread };
     const quote = run.parentId === undefined && run.origin.kind === "person" ? run.origin.quote ?? "" : "";
     const title = shown((quote || run.brief).replace(/\s+/gu, " ").trim(), DEMAND_LIMITS.title);
     const going = run.parentId === undefined ? continues(run, title, requester) : undefined;

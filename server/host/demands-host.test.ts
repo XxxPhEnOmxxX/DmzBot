@@ -16,7 +16,7 @@ import { createWorkLinesHost } from "./work-lines-host.ts";
 const ANA = personKeyOf("ana"), KEYED = "k".repeat(43);
 const cleanups: Array<() => void> = [];
 const failed = vi.spyOn(console, "error").mockImplementation(() => {});
-afterEach(() => { vi.useRealTimers(); expect(failed).not.toHaveBeenCalled(); for (const clean of cleanups.splice(0).reverse()) clean(); });
+afterEach(() => { vi.useRealTimers(); const said = failed.mock.calls.flat(); failed.mockClear(); expect(said).toEqual([]); for (const clean of cleanups.splice(0).reverse()) clean(); });
 
 function world(more: Partial<DemandsHostDeps> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-demands-host-")), lines = createWorkLinesHost({ dataDir: dir }), runtime = openRuntimeStore(":memory:");
@@ -27,7 +27,7 @@ function world(more: Partial<DemandsHostDeps> = {}) {
     actors: { turnActorOf: () => ANA, automationOf: () => undefined }, writing: () => false,
     active: (thread) => active.has(thread), workDone: (thread, outcome) => { closed.push([thread, outcome]); }, ...more,
   });
-  cleanups.push(() => { lines.close(); runtime.close(); rmSync(dir, { recursive: true, force: true }); });
+  cleanups.push(() => { lines.close(); try { runtime.close(); } catch { /* the test closed it */ } rmSync(dir, { recursive: true, force: true }); });
   const life = host.open?.(runtime), store = life?.watch(runtime) ?? runtime;
   const run = (id: string, patch: Partial<Assignment> = {}, room?: string): Assignment => {
     const thread = patch.assignee?.destination.threadId ?? "t-1";
@@ -42,7 +42,7 @@ function world(more: Partial<DemandsHostDeps> = {}) {
     store.update({ ...one, status: "completed", ...patch }, { assignmentId: one.id, at: 2, kind: "settled" } as never);
   const inSession = (thread: string) => lines.registry()!.startSession({ bot: "kiwi", origin: "item", source: "c-1", ref: KEYED, label: "Order" }, thread);
   const at = (thread: string): Partial<Assignment> => ({ assignee: { botId: "kiwi", destination: { kind: "standing_thread", threadId: thread } } });
-  return { host, life: life!, lines, run, complete, inSession, at, active, closed, standIns, changed: (change: StoreChange) => changed(change) };
+  return { host, runtime, life: life!, lines, run, complete, inSession, at, active, closed, standIns, changed: (change: StoreChange) => changed(change) };
 }
 const immediate = () => new Promise<void>((resolve) => { setImmediate(resolve); });
 
@@ -58,8 +58,10 @@ describe("the line a demand is owed in", () => {
 
   it("is the conversation's own where it is a session of work", () => {
     const fx = world(), line = fx.inSession("t-9");
-    fx.run("r-1", fx.at("t-9"));
+    fx.run("r-1", { ...fx.at("t-9"), origin: { kind: "outside", source: "webhook" } });
     expect(fx.life.demands.list({})).toMatchObject([{ line: line.id, label: "Order", requester: { kind: "channel", ref: line.id } }]);
+    fx.run("r-2", fx.at("t-9"));
+    expect(fx.life.demands.list({})[1]).toMatchObject({ line: line.id, requester: { kind: "person", ref: ANA } });
   });
 
   it.each([null, CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY, BOT_MANAGERS_KEY])("is none for a marker or nobody (%s), and none for a stand-in root", (person) => {
@@ -93,6 +95,17 @@ describe("what ends with the last demand", () => {
     fx.complete(fx.run("r-2", { ...fx.at("t-9"), origin: { kind: "person", source: "chat", quote: "Now?" } }));
     await immediate(); await immediate();
     expect(fx.closed).toEqual([]);
+  });
+
+  it("stays as it is when the demands cannot be read any more", async () => {
+    const fx = world({ writing: () => true });
+    fx.inSession("t-9");
+    fx.complete(fx.run("r-1", fx.at("t-9")));
+    fx.host.wordsWritten("t-9"); fx.runtime.close();
+    await immediate();
+    expect(fx.closed).toEqual([]);
+    expect(failed.mock.calls.flat()).toEqual([expect.stringMatching(/session not ended: \w+$/)]);
+    failed.mockClear();
   });
 
   it("waits for the run that is still ending, and leaves the session to one that began meanwhile", async () => {
