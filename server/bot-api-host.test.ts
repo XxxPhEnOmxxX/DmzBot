@@ -102,7 +102,7 @@ const replies = (text: string): Script => (fake, _botId, _prompt, opts) => {
   }, 30);
 };
 
-async function harness(script: Script, options: { waitMs?: number; full?: boolean; included?: () => boolean; noConfine?: boolean; owner?: { available(): boolean }; authority?: BotApiHostDeps["authority"] } = {}) {
+async function harness(script: Script, options: { waitMs?: number; full?: boolean; included?: () => boolean; noConfine?: boolean; owner?: { available(): boolean }; authority?: BotApiHostDeps["authority"]; interruptTurn?: BotApiHostDeps["interruptTurn"]; personTurn?: BotApiHostDeps["personTurn"] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-bot-api-host-"));
   dirs.push(dir);
   const fake = fakeStore();
@@ -130,6 +130,7 @@ async function harness(script: Script, options: { waitMs?: number; full?: boolea
     manageRefusal: (auth) => (may(auth, "bots.manage") ? null : "Only people who can edit Scout can change this."),
     record: (_auth, row) => recorded.push(row),
     ...(options.authority ? { authority: options.authority } : {}),
+    ...(options.interruptTurn ? { interruptTurn: options.interruptTurn, personTurn: options.personTurn } : {}),
     ...(options.owner ? { actsAsOwner: { available: () => options.owner!.available(), refusal: (auth: RequestAuth) => !options.owner!.available() ? "Not on this server." : may(auth, "bots.manage") ? null : "Only the owner." } } : {}),
   });
   const webhooks = { authorize: () => false, recordUnauthorized: () => null } as unknown as WebhookManager;
@@ -833,5 +834,35 @@ describe("a key whose maker left or lost the permission", () => {
     h.levels.set(keyOf(heir), "chat");
     expect((await h.app("POST", URL_, { enabled: true }, heir)).status).toBe(403);
     expect((await h.call("b1", h.key, { message: "hi" })).status).toBe(423);
+  });
+
+  it("ends the call still being answered, and answers its caller as a paused key", async () => {
+    const interrupted: string[] = [];
+    let turn: BotApiTurnOptions | undefined;
+    let typedByPerson = false;
+    const held = new Set<Permission>(["webhooks.create"]);
+    const authority = createAutomationAuthority({ people: { permissionsOf: () => (held.size ? held : null) }, level: () => "edit" });
+    const h = await harness((_fake, _botId, _prompt, opts) => { turn = opts; }, {
+      authority,
+      personTurn: () => typedByPerson,
+      interruptTurn: async (botId, threadId) => { interrupted.push(`${botId}:${threadId}`); turn!.onSettled({ ok: false, text: "interrupted" }); },
+    });
+    const key = (await h.app("POST", URL_, { enabled: true }, maker)).body.key as string;
+    const pending = h.call("b1", key, { message: "hi" });
+    await vi.waitFor(() => expect(turn).toBeDefined());
+
+    // What the person typed in that conversation is theirs and keeps going.
+    typedByPerson = true;
+    held.clear();
+    authority.reconcile();
+    expect(interrupted).toEqual([]);
+
+    typedByPerson = false;
+    authority.reconcile();
+    expect(interrupted).toEqual([`b1:${turn!.threadId}`]);
+    expect(await pending).toEqual({ status: 423, body: { error: "This key is paused until someone takes it over." } });
+    // Settled, it is no longer anything to stop.
+    authority.reconcile();
+    expect(interrupted).toHaveLength(1);
   });
 });

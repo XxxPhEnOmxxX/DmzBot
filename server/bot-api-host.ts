@@ -64,6 +64,9 @@ export interface BotApiHostDeps {
   store: Pick<Store, "bot" | "taskByThread" | "createTask" | "patchTask" | "appendMessage" | "messagesFor" | "onChange" | "branchMessage" | "activeLeaf" | "setActiveLeaf">;
   startTurn(botId: string, text: string, opts: BotApiTurnOptions): Promise<unknown>;
   threadBusy(botId: string, threadId: string): boolean;
+  /** Ends a call's turn when its key is paused for lost authority, unless a person typed the turn under way. */
+  interruptTurn?(botId: string, threadId: string): Promise<void>;
+  personTurn?(threadId: string): boolean;
   /** Whether a new turn would start now, before anything is written. */
   canStart(botId: string, threadId: string): boolean;
   /** This bot's AI can run a turn with no shell and no tools; one that can't doesn't take a call. */
@@ -169,6 +172,9 @@ export function createBotApiHost(deps: BotApiHostDeps) {
   const waitMs = deps.waitMs ?? BOT_API_DEFAULT_WAIT_MS;
   /** Turns the API started that have not settled, per bot: the pending cap counts these. */
   const running = new Map<string, Set<string>>();
+  /** The callers' own calls whose turn has not settled, by thread: what a paused key still has at work. A Retry pressed
+   * in the app is not one. */
+  const calls = new Map<string, { botId: string; stopped?: true }>();
   deps.store.onChange((change) => { if (change.type === "bot.deleted") manager.removeForBot(change.botId); });
 
   const source: AutomationSource = {
@@ -180,6 +186,14 @@ export function createBotApiHost(deps: BotApiHostDeps) {
     resume: (id) => manager.setPause(botIdOf(id), undefined),
     // A call is answered or refused at the door: nothing of a key's waits to run.
     cancelQueued: () => {},
+    stopRunning: (id) => {
+      for (const [threadId, call] of calls) {
+        // A turn the person typed into that conversation is theirs.
+        if (itemId(call.botId) !== id || call.stopped || deps.personTurn?.(threadId)) continue;
+        call.stopped = true;
+        void deps.interruptTurn?.(call.botId, threadId)?.catch((error) => console.warn(`bot-api: could not stop ${threadId}`, error));
+      }
+    },
   };
   deps.authority?.register(source);
 
@@ -275,14 +289,17 @@ export function createBotApiHost(deps: BotApiHostDeps) {
     let settled: TurnOutcome | undefined;
     let dispatchError: string | undefined;
     markRunning(botId, threadId, true);
+    const own: { botId: string; stopped?: true } = { botId };
+    calls.set(threadId, own);
+    const over = () => { markRunning(botId, threadId!, false); if (calls.get(threadId!) === own) calls.delete(threadId!); };
     try {
       await deps.startTurn(botId, (owned ? botApiOwnerPrompt(message) : botApiPrompt(message, receivedAt)) + imageLine, {
         threadId, automationSource: "api", unattended: true, userMessage,
-        onSettled: (outcome) => { settled = outcome; markRunning(botId, threadId!, false); },
-        onDispatchError: (message) => { dispatchError = message; markRunning(botId, threadId!, false); },
+        onSettled: (outcome) => { settled = outcome; over(); },
+        onDispatchError: (message) => { dispatchError = message; over(); },
       });
     } catch (error) {
-      markRunning(botId, threadId, false);
+      over();
       if (opened && deps.discard) { deps.discard(botId, threadId); if (recordedImagePath) deleteAttachment(recordedImagePath); }
       const capped = z.object({ code: z.literal("spend_cap"), message: z.string(), resetsAt: z.number().optional() }).safeParse(error);
       if (capped.success) throw Object.assign(new Error(capped.data.resetsAt === undefined ? CAPPED : `${CAPPED} Try again after ${new Date(capped.data.resetsAt).toISOString()}.`), { status: 429, forCaller: true, detail: capped.data.message, retryAt: capped.data.resetsAt });
@@ -293,13 +310,17 @@ export function createBotApiHost(deps: BotApiHostDeps) {
       fail(busy ? 409 : 502, busy ? BUSY : COULD_NOT_ANSWER, error instanceof Error ? error.message : String(error));
     }
     const deadline = Date.now() + (call.wait === undefined ? waitMs : call.wait * 1000);
+    // Stopped because the key was paused: its caller is answered as a new call would be.
+    const refuseStopped = () => { if (own.stopped) fail(423, PAUSED_KEY); };
     for (;;) {
+      refuseStopped();
       if (dispatchError !== undefined) fail(502, COULD_NOT_ANSWER, dispatchError);
       if (settled) break;
       if (pendingCard(after())) return { status: 202, body: { thread: threadId, status: "needs_approval" } };
       if (Date.now() >= deadline) return { status: 202, body: { thread: threadId, status: "working" } };
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
+    refuseStopped();
     if (pendingCard(after())) return { status: 202, body: { thread: threadId, status: "needs_approval" } };
     if (!settled.ok) fail(502, COULD_NOT_ANSWER, settled.text);
     return { status: 200, body: finishedReply(after(), threadId) };
