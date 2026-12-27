@@ -74,6 +74,11 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   row(ALL, "/api/identity/me/*", "account"),
   row(ALL, "/api/identity/reauth/*", "account"),
   row(["POST"], "/api/auth/logout", "account"),
+  // Whose messenger account is theirs: whoever is linked speaks as the person, so no script token reaches it.
+  row(["GET"], "/api/me/messengers", "account"),
+  row(["POST"], "/api/me/messengers/codes", "account"),
+  row(["POST"], "/api/me/messengers/codes/:id/confirm", "account"),
+  row(["DELETE"], "/api/me/messengers/:id", "account"),
   need("tokens.create", "/api/identity/me/tokens", ["POST"], "a script token is made by a person who may, and never by another token"),
 
   // ── People, profiles, security and audit ─────────────────────────────────────────────────────────────────────────────

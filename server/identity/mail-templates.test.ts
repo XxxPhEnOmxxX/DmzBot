@@ -12,6 +12,7 @@ const values: MailValues = {
   browser: "Firefox on Linux",
   place: "203.0.113.0",
   at: "2026-12-12 14:00 UTC",
+  channel: "Vendas",
 };
 const linksOf = (mail: { text: string; html: string }) => [
   ...[...mail.html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]!),
@@ -19,8 +20,8 @@ const linksOf = (mail: { text: string; html: string }) => [
 ];
 
 describe("mail templates", () => {
-  it("has the twelve messages of the spec", () => {
-    expect(MAIL_KINDS).toHaveLength(12);
+  it("has the twelve messages of the spec and the three of the messengers", () => {
+    expect(MAIL_KINDS).toHaveLength(15);
   });
 
   it.each(MAIL_KINDS)("writes %s in Portuguese and English, as text and HTML with the brand", (kind) => {
@@ -42,12 +43,12 @@ describe("mail templates", () => {
     expect(renderMail(kind, "pt-BR", values)).toEqual(pt);
   });
 
-  it("puts the code in the body of the code message only, with no link there", () => {
-    for (const kind of MAIL_KINDS) expect(renderMail(kind, "en", values).text.includes(values.code!)).toBe(kind === "code");
-    expect(linksOf(renderMail("code", "en", values))).toEqual([]);
+  it("puts the code in the body of the code messages only, with no link there", () => {
+    for (const kind of MAIL_KINDS) expect(renderMail(kind, "en", values).text.includes(values.code!)).toBe(kind === "code" || kind === "messenger-code");
+    for (const kind of ["code", "messenger-code"] as const) expect(linksOf(renderMail(kind, "en", values))).toEqual([]);
   });
 
-  it.each(["invite", "password-reset", "locked", "email-confirm", "new-device"] as const)("links %s", (kind) => {
+  it.each(["invite", "password-reset", "locked", "email-confirm", "new-device", "messenger-invite"] as const)("links %s", (kind) => {
     expect(linksOf(renderMail(kind, "en", values))).toContain(values.link);
   });
 
