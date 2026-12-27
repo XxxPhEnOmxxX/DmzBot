@@ -9,7 +9,7 @@ import type { TurnDesk } from "./desk.ts";
 import type { BurgerTurn, StepEvent } from "./runs.ts";
 
 /** The calling turn, as the agents capability names it. */
-export interface CallingTurn { botId: string; threadId: string; generation: string; [field: string]: unknown }
+export interface CallingTurn { botId: string; threadId: string; generation: string; roomHandoffId?: string; [field: string]: unknown }
 
 export interface BurgerHostDeps {
   port: number;

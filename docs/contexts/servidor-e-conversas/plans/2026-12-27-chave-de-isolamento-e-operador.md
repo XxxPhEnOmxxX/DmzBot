@@ -141,6 +141,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
   - A origem é lida da linha que dá nome ao assunto, e não da conversa, para valer no trabalho repassado a outro bot.
   - **Teste:** o plano com a frase do evento não muda o colega em `item`, e nada muda em `contact` e `group`; o colega que recebe trabalho de um contato não muda o próprio perfil nem propõe skill.
   - `manage_room` com `set_bulletin`, e com `create` e mural, é recusada em toda linha (`bulletin` em `server/host/line-writes.ts`, `serverError.line.bulletin`). **Teste:** nas três origens, o mural não muda, a sala com mural não nasce e a sala sem mural nasce.
+  - A linha de um turno sai de `server/host/turn-line.ts` (conversa, raiz do trabalho, `rootLineOf` da demanda), e `line-writes.ts` e a edição de Skill Burgers perguntam por turno, não por conversa. **Teste:** nas três origens, na sala e num terceiro bot, `soul` e memória comum são recusados, também depois de um reinício e no turno despertado; o que uma pessoa pede na mesma sala passa.
 
 ### P13 — Bot como autor na Atividade
 

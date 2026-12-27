@@ -37,7 +37,7 @@ async function serve() {
   saveWorkflowSkill({ workflow, origin: bot, botIds: [bot], root });
   let refusal: { error: string; errorKey: string } | null = null;
   const runs = createSkillBurgerRuns({
-    dataDir: root, root, refusesEdit: (threadId) => (threadId === "t1" ? refusal : null),
+    dataDir: root, root, refusesEdit: ({ threadId }) => (threadId === "t1" ? refusal : null),
     executors: () => ({
       app: async (input) => { calls.push(`${input.tool} ${JSON.stringify(input.args)}`); return { ok: true, output: { rows: [[1]] } }; },
       shell: async () => ({ ok: true, output: "" }), browser: async () => ({ ok: true, output: "" }), file: async () => ({ ok: true, output: "" }),
