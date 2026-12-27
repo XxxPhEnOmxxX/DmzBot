@@ -95,7 +95,7 @@ describe("a conversation the snapshot sent as a short tail", () => {
   it("asks for the page before its tail however it becomes selected", async () => {
     for (const select of [{ type: "select", id: "worker" }, { type: "toggleComputer", botId: "worker", open: true }, { type: "toggleSettings", botId: "worker", open: true }] as Action[]) {
       const bot = tailed(20);
-      const { store, asked, stop, settle } = await follow({ ...initialState, bots: [reader, bot], selectedId: "reader", activeView: "team-map" }, [bot]);
+      const { store, asked, stop, settle } = await follow({ ...initialState, bots: [reader, bot], selectedId: "reader", activeView: "studio" }, [bot]);
       expect(asked).toEqual([]);
       store.dispatch(select);
       await settle();

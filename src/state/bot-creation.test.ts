@@ -91,10 +91,10 @@ describe("New bot", () => {
 describe("setup navigation", () => {
   it.each([false, true])("preserves the current selection only for nested team creation (%s)", preserveSelection => {
     const bot = { id: "created", name: "Scout", messages: [] } as unknown as Bot;
-    const state = { ...initialState, activeView: "team-map" as const, selectedId: "existing" };
+    const state = { ...initialState, activeView: "studio" as const, selectedId: "existing" };
     const next = reducer(state, { type: "botAdded", bot, preserveSelection });
     expect(next.bots).toContain(bot);
-    expect(next.activeView).toBe(preserveSelection ? "team-map" : "chat");
+    expect(next.activeView).toBe(preserveSelection ? "studio" : "chat");
     expect(next.selectedId).toBe(preserveSelection ? "existing" : "created");
     expect(reducer(state, { type: "botAdded", bot })).toMatchObject({ activeView: "chat", selectedId: "created" });
   });

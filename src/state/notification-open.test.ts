@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { ServerFrame } from "../../shared/wire";
 import type { Action, AppState, BotAnnouncement } from "./store";
 import { LAST_CONVERSATION_KEY } from "@/lib/last-conversation";
+import { rememberPlace } from "@/lib/studio/place";
 
 class FixtureEventSource {
   static opened: FixtureEventSource[] = [];
@@ -104,6 +105,7 @@ async function launch() {
   server = structuredClone(scout);
   // A previous scenario must not decide which bot this launch restores.
   localStorage.setItem(LAST_CONVERSATION_KEY, firstBot);
+  rememberPlace({ activeView: "chat", selectedId: firstBot });
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);

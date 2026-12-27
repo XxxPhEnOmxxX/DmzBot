@@ -157,7 +157,7 @@ describe("sidebar footer places", () => {
     expect(html).not.toContain("aria-haspopup");
     const row = tree.find((node) => node.props.id === "team-map")!;
     (row.props.onClick as () => void)();
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showTeamMap" });
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showStudio" });
   });
 
   it("draws icons with tooltips in the avatars-only density", () => {

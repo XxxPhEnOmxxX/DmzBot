@@ -11629,5 +11629,11 @@
   "studio.balloon.done": "Concluído",
   "studio.balloon.needsYou": "Preciso de você",
   "studio.balloon.handed": "Passei para {name}",
-  "studio.balloon.failed": "Não consegui terminar"
+  "studio.balloon.failed": "Não consegui terminar",
+  "studio.map": "Studio",
+  "studio.failed": "O mapa não carregou. Suas conversas continuam funcionando.",
+  "studio.stale": "Não foi possível atualizar o mapa. Ele está como da última vez.",
+  "studio.chat.close": "Fechar o chat",
+  "studio.chat.expand": "Expandir o chat",
+  "studio.chat.shrink": "Mostrar o mapa ao lado do chat"
 }

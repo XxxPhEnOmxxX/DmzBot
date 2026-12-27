@@ -98,6 +98,33 @@ describe("usePresence", () => {
     ]);
   });
 
+  it("names no conversation while the Studio's map is alone on screen, with its bot still selected, nor counts keys as typing in it", async () => {
+    const dom = stubDom();
+    fixture.api.mockResolvedValue({ ok: true, returned: false });
+    render({ ...loaded, activeView: "studio" }, vi.fn());
+    dom.fire("keydown", { key: "a", target: { closest: () => ({}) } });
+    await flush();
+    const bodies = fixture.api.mock.calls.map(([, init]) => JSON.parse((init as { body: string }).body));
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).not.toHaveProperty("threadId");
+    expect(bodies[0]).not.toHaveProperty("typing");
+  });
+
+  it("opens the brief on the map, unless the person closed or opened a chat while the answer came", async () => {
+    stubDom();
+    fixture.api.mockResolvedValue(toChief);
+    const dispatch = vi.fn();
+    render({ ...loaded, activeView: "studio" }, dispatch);
+    await flush();
+    expect(dispatch).toHaveBeenCalledWith({ type: "select", id: "chief" });
+    dispatch.mockClear();
+    fixture.refs = [];
+    render(loaded, dispatch);
+    rerender({ ...loaded, activeView: "studio" }, dispatch);
+    await flush();
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["an unknown bot", { botId: "nobody", threadId: "chief-main" }],
     ["a thread that belongs to another bot", { botId: "chief", threadId: "scout-main" }],

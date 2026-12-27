@@ -173,7 +173,7 @@ export function TeamFilesPage() {
 
   return (
     <ToolPage label={t("teamFiles.title")}>
-      <ToolPageHeader backLabel={t("automations.back")} onBack={() => dispatch({ type: "showChat" })} backRef={back}>
+      <ToolPageHeader backLabel={t("automations.back")} onBack={() => dispatch({ type: "leavePage" })} backRef={back}>
         <h1 className={TOOL_PAGE_TITLE}>{t("teamFiles.title")}</h1>
         <ToolPageActions>
           <button type="button" className="ui-button" onClick={() => { setName(""); setEditing({ kind: "folder" }); }}><FolderPlus size={15} />{t("teamFiles.newFolder")}</button>

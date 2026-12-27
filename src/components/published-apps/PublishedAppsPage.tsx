@@ -103,7 +103,7 @@ function AppsList() {
 
   return (
     <ToolPage label={t("publishedApps.title")}>
-      <ToolPageHeader backLabel={t("automations.back")} onBack={() => dispatch({ type: "showChat" })} backRef={back}>
+      <ToolPageHeader backLabel={t("automations.back")} onBack={() => dispatch({ type: "leavePage" })} backRef={back}>
         <h1 className={TOOL_PAGE_TITLE}>{t("publishedApps.title")}</h1>
       </ToolPageHeader>
       <div className="min-h-0 flex-1 overflow-y-auto" data-published-apps={apps ? apps.length : "loading"}>

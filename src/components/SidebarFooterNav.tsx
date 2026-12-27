@@ -158,9 +158,9 @@ export function SidebarFooterNav({
           label={t("sidebar.nav.teamMap")}
           tourId="team-tools"
           iconsOnly={iconsOnly || toolbar}
-          active={activeView === "team-map"}
+          active={activeView === "studio"}
           icon={(active) => <UsersRound size={iconSize} className={tone(active)} />}
-          onClick={() => dispatch({ type: "showTeamMap" })}
+          onClick={() => dispatch({ type: "showStudio" })}
         />
       )}
       <NavRow

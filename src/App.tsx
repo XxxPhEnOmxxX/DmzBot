@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, Loader2, Menu } from "lucide-react";
 import { openBot, StoreProvider } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
@@ -20,6 +20,7 @@ import { useAppLoadSignal } from "@/lib/app-load";
 import { Sidebar } from "@/components/Sidebar";
 import { ChatView } from "@/components/ChatView";
 import { HandoffExchangeHost } from "@/components/HandoffExchange";
+import { StudioShell } from "@/components/studio/StudioShell";
 import { useRoomFeed } from "@/components/room-feed/use-room-feed";
 import { useFeedThreadFull } from "@/components/room-feed/feed-fit";
 import { PHONE_LAYOUT, SIDEBAR_AND_BOT_PANEL_FIT, SIDEBAR_AND_NARROW_PANEL_FIT, SIDEBAR_AND_PANEL_FIT, SIDEBAR_INLINE, TWO_SIDE_PANELS_FIT, useMediaQuery } from "@/lib/use-media-query";
@@ -27,7 +28,7 @@ import { anySidePanel, botPanelFloats, panelsMovingSidebar, sidebarFoldsForPanel
 import { preloadConnectedApps } from "@/lib/connected-apps";
 import {
   ActivityPanel, AnnouncementsPage, BotSettingsDialog, ComputerPanel, InboxPanel, InspectorPanel, KeyboardShortcutsModal,
-  PluginsPanel, preloadScreens, PublishedAppsPage, SkillBurgersPage, RoomDataPanel, RoomPanel, SettingsModal, TeamFilesPage, TeamMapPage, TriggersPage,
+  PluginsPanel, preloadScreens, PublishedAppsPage, SkillBurgersPage, RoomDataPanel, RoomPanel, SettingsModal, TeamFilesPage, TriggersPage,
 } from "@/components/lazy-screens";
 import {
   ForkPanel, GroupView, NoEngines, RoomFeedView, WebPanelPage,
@@ -80,7 +81,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const dispatch = store.dispatch;
   const {
     config, bots, groups, notifications, forkPanel, hydrated, connected,
-    activeView, selectedId, newChat, pluginsOpen, settingsOpen, notificationsOpen,
+    activeView, behind, selectedId, newChat, pluginsOpen, settingsOpen, notificationsOpen,
     computerOpen, inspectorOpen, activityOpen, routinesFocus, instances,
     shortcutsOpen, webPanelId, appSettingsOpen, notice, error,
   } = useStoreSelector((s) => ({
@@ -92,6 +93,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     hydrated: s.hydrated,
     connected: s.connected,
     activeView: s.activeView,
+    behind: s.behind,
     selectedId: s.selectedId,
     newChat: s.newChat,
     pluginsOpen: s.pluginsOpen,
@@ -140,7 +142,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const previousViewRef = useRef(activeView);
   const freshPending = useRef(new Set<string>());
-  const calendarOriginRef = useRef<"chat" | "team-map" | "web-panel">("chat");
+  const calendarOriginRef = useRef<"web-panel" | null>(null);
   const loading = loadingLine({ connected, hydrated: hydrated === true, developer: import.meta.env.DEV });
   const canCreateBot = useServerGrants("bots.create");
   const group = groups.find((g) => g.id === selectedId);
@@ -275,22 +277,19 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
 
   useEffect(() => {
     if (activeView === "routines" && previousViewRef.current !== "routines") {
-      calendarOriginRef.current = previousViewRef.current === "team-map" || previousViewRef.current === "web-panel" ? previousViewRef.current : "chat";
+      calendarOriginRef.current = previousViewRef.current === "web-panel" ? "web-panel" : null;
     }
     previousViewRef.current = activeView;
   }, [activeView]);
 
   const closeCalendar = useCallback(() => {
-    if (calendarOriginRef.current === "team-map") {
-      dispatch({ type: "showTeamMap" });
-      return;
-    }
     if (calendarOriginRef.current === "web-panel" && webPanelId) {
       dispatch({ type: "showWebPanel", id: webPanelId });
       return;
     }
-    dispatch({ type: "select", id: selectedId });
-  }, [dispatch, selectedId, webPanelId]);
+    dispatch(behind === "studio" ? { type: "leavePage" } : { type: "select", id: selectedId });
+  }, [dispatch, behind, selectedId, webPanelId]);
+  const closeChat = useCallback(() => dispatch({ type: "showStudio" }), [dispatch]);
   const openCalendarRoom = useCallback((id: string) => {
     dispatch({ type: "select", id });
   }, [dispatch]);
@@ -298,6 +297,20 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   // A conversation on screen says its own errors; anywhere else, or behind a window, the app does.
   const conversationShowsError = activeView === "chat" && (group ? !feedThreadFull : Boolean(bot))
     && !appSettingsOpen && !pluginsOpen && !(phoneLayout && panelOpen);
+
+  const page: ReactNode = activeView === "web-panel" ? <WebPanelPage />
+    : activeView === "skill-burgers" && skillBurger ? <SkillBurgersPage />
+    : activeView === "published-apps" ? <PublishedAppsPage />
+    : activeView === "announcements" ? <AnnouncementsPage />
+    : activeView === "team-files" && config?.team ? <TeamFilesPage />
+    : activeView === "routines" ? <TriggersPage onBack={closeCalendar} onOpenRoom={openCalendarRoom} />
+    : null;
+  const conversation: ReactNode = group && roomFeed ? (feedThreadFull ? <ForkPanel full /> : <RoomFeedView key={group.id} group={group} />)
+    : group ? <GroupView key={group.id} group={group} />
+    : bot ? <HandoffExchangeHost bot={shownChat ?? bot}><ChatView bot={shownChat ?? bot} /></HandoffExchangeHost>
+    : null;
+  // With nobody to show or talk to, the map waits: for the server, and for an AI to work with.
+  const mapAlone = activeView === "studio" && hydrated === true && (Boolean(conversation) || !noEngines);
 
   const strips = <>
     <LiveConnectionStrip connected={connected} hydrated={hydrated === true} />
@@ -335,26 +348,8 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       />}
       <div className="contents">
       <div className="contents">
-      {activeView === "team-map" ? (
-        <TeamMapPage />
-      ) : activeView === "web-panel" ? (
-        <WebPanelPage />
-      ) : activeView === "skill-burgers" && skillBurger ? (
-        <SkillBurgersPage />
-      ) : activeView === "published-apps" ? (
-        <PublishedAppsPage />
-      ) : activeView === "announcements" ? (
-        <AnnouncementsPage />
-      ) : activeView === "team-files" && config?.team ? (
-        <TeamFilesPage />
-      ) : activeView === "routines" ? (
-        <TriggersPage onBack={closeCalendar} onOpenRoom={openCalendarRoom} />
-      ) : group && roomFeed ? (
-        feedThreadFull ? <ForkPanel full /> : <RoomFeedView key={group.id} group={group} />
-      ) : group ? (
-        <GroupView key={group.id} group={group} />
-      ) : bot ? (
-        <HandoffExchangeHost bot={shownChat ?? bot}><ChatView bot={shownChat ?? bot} /></HandoffExchangeHost>
+      {page ?? (mapAlone || (activeView !== "studio" && conversation) ? (
+        <StudioShell chat={mapAlone ? null : conversation} sidePanel={sidePanels.bot || sidePanels.room || sidePanels.wide} onCloseChat={closeChat} />
       ) : noEngines ? (
         <NoEngines />
       ) : (
@@ -371,7 +366,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
             </div>
           )}
         </main>
-      )}
+      ))}
       {/* Sibling panels need distinct keys: two keyed `bot.id` collide in React's keyed reconciliation. */}
       {settingsOpen && bot && !isPlaceId(bot.id) && (
         <BotSettingsDialog key="settings" bot={bot} overlay={((inspectorOpen || computerOpen || (notificationFeed && notificationsOpen)) && !twoSidePanelsFit) || botPanelFloats(sidePanels, sidebarAndBotPanelFit)} />

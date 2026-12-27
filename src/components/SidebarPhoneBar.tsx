@@ -26,8 +26,8 @@ export function SidebarPhoneBar({ query, onQuery }: { query: string; onQuery: (q
       key: "team-map",
       label: t("sidebar.nav.teamMap"),
       icon: <UsersRound size={18} />,
-      active: activeView === "team-map",
-      onSelect: () => dispatch({ type: "showTeamMap" }),
+      active: activeView === "studio",
+      onSelect: () => dispatch({ type: "showStudio" }),
     },
     {
       key: "published-apps",
