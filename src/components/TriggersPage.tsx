@@ -223,6 +223,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
                           {status.state === "needs-you"
                             ? <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-warning">{t("automations.needsYou", { reason: status.reason ?? "" })}<FixButton automation={automation} status={status} actions={actions} onEdit={() => setEditing({ kind: automation.kind, id: automation.id })} className="relative z-10" /></div>
                             : <div className="mt-0.5 text-[13px] text-ink-secondary">{statusLine(automation)}</div>}
+                          {automation.unconfirmed && <div className="mt-1 text-[13px] font-medium text-warning" data-automation-unconfirmed="">{t("automations.unconfirmed.short")}</div>}
                           {!!waiting[automation.id]?.mine && <div className="mt-1 text-[13px] font-medium text-warning" data-automation-waiting="">{t(waiting[automation.id]!.mine === 1 ? "automations.waitingYou.one" : "automations.waitingYou.other", { count: waiting[automation.id]!.mine })}</div>}
                           {problemLine && <button type="button" onClick={() => setOpenId(automation.id)} className="mt-1 flex items-baseline gap-2 text-left text-[13px] text-danger">
                             <span aria-hidden="true" className="size-2 shrink-0 self-center rounded-full bg-danger" />

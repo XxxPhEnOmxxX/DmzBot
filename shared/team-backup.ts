@@ -209,6 +209,7 @@ const backupSchema = z.object({
     deliver: z.literal("brief").optional(),
     /** Server mode: whose it is. The import gives it back to them, turned off until they turn it on. */
     createdBy: z.string().max(40).optional(),
+    unconfirmed: z.literal(true).optional(),
     // Code and args only: the import reads the code again and approves it, or leaves the routine out where scripts don't run.
     script: z.object({ code: z.string().min(1).max(32 * 1024), args: z.unknown().optional() }).strict().optional(),
   })).max(2_000),

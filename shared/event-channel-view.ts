@@ -23,6 +23,8 @@ export interface ChannelView {
   /** Whether the person reads what came of its events. False: `last`, `day` and `missed` are null for that alone. */
   canRead: boolean;
   log: boolean;
+  /** What it does came through a messenger, and its author has not confirmed it on the web. */
+  unconfirmed?: true;
   /** `callSecret`: what its call sends to `origin`, and whether it was given. Never the value. */
   source: { mode: string; everyMinutes?: number; askedAt?: number | null; callSecret?: { name: string; origin: string; kept: boolean } };
   slots: { slot: string; bots?: string[]; unit?: string; name?: string }[];

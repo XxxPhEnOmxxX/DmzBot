@@ -170,6 +170,7 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
       // Without its script a script routine would start the AI on every tick.
       ...(routine.script ? { script: { code: routine.script.code, ...(routine.script.args === undefined ? {} : { args: routine.script.args }) } } : {}),
       ...(routine.createdBy ? { createdBy: routine.createdBy } : {}),
+      ...(routine.unconfirmed ? { unconfirmed: true as const } : {}),
     })),
   });
   if (Buffer.byteLength(JSON.stringify(document)) > MAX_TEAM_BACKUP_BYTES) {
@@ -284,11 +285,12 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
       }
     }
     const held: string[] = [];
-    for (const { createdBy, ...source } of backup.routines) {
+    for (const { createdBy, unconfirmed, ...source } of backup.routines) {
       // Security: the file can name anyone, so another person's comes back off, and only they turn it on or run it.
       const theirs = options.author && createdBy !== options.author.person ? savedAuthor(createdBy) : undefined;
+      const by = theirs ? { person: theirs } : options.author;
       const routine = routines.create({ ...source, botId: botIds.get(source.botId)!, botIds: source.botIds?.map((botId) => botIds.get(botId)!),
-        groupId: source.target === "room-goal" && source.groupId ? groupIds.get(source.groupId) : undefined, enabled: false }, undefined, theirs ? { person: theirs } : options.author);
+        groupId: source.target === "room-goal" && source.groupId ? groupIds.get(source.groupId) : undefined, enabled: false }, undefined, by && unconfirmed ? { ...by, unconfirmed } : by);
       createdRoutines.push(routine);
       if (theirs) {
         routines.pauseForAuthority(routine.id, "awaiting-author");

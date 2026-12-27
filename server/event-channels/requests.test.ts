@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
@@ -8,7 +9,7 @@ import { channelCatalog } from "./catalog.ts";
 import { channelGuide } from "./guide.ts";
 import { REQUEST_KEEP_MS } from "./request-rows.ts";
 import { type Asker, type ChannelRequests, createChannelRequests, type RequestOutcome, type Unready } from "./requests.ts";
-import { type EventChannels, openEventChannels } from "./store.ts";
+import { CHANNELS_DB_FILE, type EventChannels, openEventChannels } from "./store.ts";
 
 const load = (name: string): FlowDocument => JSON.parse(readFileSync(new URL(`../testing/fixtures/event-flows/format-1/${name}.json`, import.meta.url), "utf8")) as FlowDocument;
 const ask: Asker = { person: "ana", bot: "helper", thread: "t1", outside: false };
@@ -63,6 +64,43 @@ describe("what a bot changes in a channel", () => {
     const id = draft();
     expect(change(id, quieter, { set: "nowhere", options: { ms: 1 } })).toMatchObject({ is: "refused", why: "invalid", problems: [{ node: "nowhere" }] });
     expect(at(id)).toBe(1);
+  });
+
+  it("waits for its author's yes on the web when a messenger's words wrote it, until the card that shows all of it or their confirmation", () => {
+    const far: Asker = { ...ask, unconfirmed: true }, { nodes, links } = load("contact-form");
+    const waits = (id: string) => store.get(id)!.unconfirmed === true;
+    const made = requests.change(far, { edits: [...nodes.map((add) => ({ add })), ...links.map((link) => ({ link })), { slot: "sales", to: { bots: ["a"] } }, { slot: "press", to: { bots: ["b"] } }] });
+    const id = (made as { channel: string }).channel;
+    expect(waits(id)).toBe(true);
+    change(id, quieter);
+    expect(waits(id), "a change asked on the web confirms nothing else").toBe(true);
+    requests.answer(asked(requests.turnOn(far, id, at(id), "on")).id, "ana", true);
+    expect([store.get(id)!.state, waits(id)]).toEqual(["on", false]);
+
+    requests.answer(asked(requests.change(far, { channel: id, revision: at(id), edits: [louder] })).id, "ana", true);
+    expect(waits(id), "that card shows only what changes").toBe(true);
+    store.close();
+    open();
+    expect(waits(id), "after a restart").toBe(true);
+    const { flow, slots: kept, log } = store.get(id)!;
+    store.revise(id, at(id), { flow, slots: kept, log, by: "bea", unconfirmed: false });
+    expect(waits(id), "another person saved it as it was").toBe(true);
+    expect(() => store.confirm(id, at(id), "bea")).toThrow(/author/);
+    expect(() => store.confirm(id, at(id) - 1, "ana")).toThrow(/changed/);
+    store.confirm(id, at(id), "ana");
+    expect(waits(id)).toBe(false);
+  });
+
+  it("keeps every channel of a file from before the mark, and none of them waits", () => {
+    const id = draft();
+    store.close();
+    const old = new DatabaseSync(join(dir, CHANNELS_DB_FILE));
+    old.exec("ALTER TABLE channels DROP COLUMN unconfirmed; ALTER TABLE requests DROP COLUMN unconfirmed");
+    old.close();
+    open();
+    expect(store.get(id)).toMatchObject({ id, author: "ana" });
+    expect(store.get(id)).not.toHaveProperty("unconfirmed");
+    expect(asked(requests.turnOn({ ...ask, unconfirmed: true }, id, at(id), "on"))).toMatchObject({ unconfirmed: true });
   });
 
   it("is refused in a turn an outside event started, pausing included", () => {
