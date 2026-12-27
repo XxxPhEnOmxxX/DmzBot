@@ -8,8 +8,6 @@ import { useBotApps } from "./bot-settings/useBotApps";
 import { useBotSettingsDerived } from "./bot-settings/useBotSettingsDerived";
 import { OverviewSection } from "./bot-settings/OverviewSection";
 import { IdentitySection } from "./bot-settings/IdentitySection";
-import { SlackSection } from "./bot-settings/SlackSection";
-import { useSlackManagementUrl } from "./bot-settings/useSlackManagement";
 import { SoulSection } from "./bot-settings/SoulSection";
 import { SkillsSection } from "./bot-settings/SkillsSection";
 import { MemorySection } from "./bot-settings/MemorySection";
@@ -50,12 +48,10 @@ export function BotSettingsDialog({ bot, overlay = false }: {
   const advanced = useAdvancedMode();
   const simpleView = !advanced;
   const linkedSection = !collapsed && !state.botSettingsExpandRemembered ? section : null;
-  const slackUrl = useSlackManagementUrl(bot.id);
   const showsPersonAccess = useShowsPersonAccess(), network = useBotNetwork(bot.id);
   const showsVault = useShowsBotVault();
   const links = useBotLinks(bot, advanced), managesBot = useManagesBot(bot);
   const sections = BOT_SECTIONS
-    .filter((entry) => entry.id !== "slack" || slackUrl !== null)
     .filter((entry) => entry.id !== "visibility" || showsPersonAccess)
     .filter((entry) => entry.id !== "vault" || showsVault)
     .filter((entry) => entry.id !== "links" || offersBotLinks(links, bot, managesBot));
@@ -132,8 +128,6 @@ export function BotSettingsDialog({ bot, overlay = false }: {
         );
       case "soul":
         return <SoulSection bot={bot} patch={derived.patch} />;
-      case "slack":
-        return slackUrl ? <SlackSection managementUrl={slackUrl} /> : null;
       case "skills":
         return <SkillsSection key={bot.id} bot={bot} />;
       case "memory":

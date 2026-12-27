@@ -133,10 +133,13 @@ export function LanguageRow({ simple = false }: { simple?: boolean }) {
     if (!saved.ok) followAccountLanguage(before);
   };
 
+  const about = activePackComplete() ? t("settings.language.subtitleComplete") : simple ? activeLocale() === "en" ? undefined : t("settings.simple.language.partial") : t("settings.language.subtitle");
+
   return (
     <SettingRow
       title={t("settings.language.title")}
-      subtitle={activePackComplete() ? t("settings.language.subtitleComplete") : simple ? activeLocale() === "en" ? undefined : t("settings.simple.language.partial") : t("settings.language.subtitle")}
+      // The page around this row can say "Saved in this browser"; this pick is the account's.
+      subtitle={[about, t("settings.language.account")].filter(Boolean).join(" ")}
     >
       <Select size="sm" variant={simple ? "ghost" : "field"} className={simple ? undefined : "w-full max-w-[240px]"}
         value={current}

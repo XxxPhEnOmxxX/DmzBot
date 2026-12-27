@@ -488,7 +488,6 @@ export type BotSettingsSection =
   | "overview"
   | "identity"
   | "links"
-  | "slack"
   | "soul"
   | "skills"
   | "memory"
