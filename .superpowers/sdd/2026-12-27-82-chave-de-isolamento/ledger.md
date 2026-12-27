@@ -134,7 +134,8 @@ Falta, depois do P8:
 - `server/index.ts`: passar `threads.answers` para `answers` de `createTurnPlaces`, para a extra começar com o bot cheio.
 - Grupo de bots: `assign.ts` mantém o assunto com o mesmo bot, e a extra só abre para esse bot.
 - Conferir `channel_event` e as perguntas sem resposta na extra, porque a conversa dela não tem assunto gravado.
-- Como orientar a outra sessão entra no texto só quando a ferramenta existir (`line_act`, do P9).
+- Como orientar a outra sessão entra no texto só quando a ferramenta existir (`line_act`, do P9). Decidido com o Chefe em 2026-12-27: o P10 é entregue depois do P8 sem essa parte, e ela entra depois do P9. O plano foi corrigido.
+- Ordem combinada: P8 na `main`, P10, entrega, P11.
 
 ### Achados fora do passo
 
