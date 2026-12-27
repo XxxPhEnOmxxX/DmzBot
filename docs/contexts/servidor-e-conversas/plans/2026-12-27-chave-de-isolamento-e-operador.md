@@ -133,6 +133,9 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
   - `propose_team_memory` é recusada em toda linha; `skill_manage`, `propose_profile` e `workflow_edit` (editar e desfazer), em linha `contact` e `group`, com `errorKey`. Novo `server/host/line-writes.ts`.
   - `POST /api/threads/:id/undo` aceita o operador só para o recibo de skill aplicado pela revisão numa linha, com 404 no resto e auditoria antes (`agents.line-skill-undone`). Novo `server/host/line-undo.ts`.
   - **Teste:** operador de outro bot, pessoa sem concessão e recibo que não é de revisão recebem 404.
+- **Emenda de 2026-12-27** (decidida pelo usuário, relatada pelo Chefe). Pergunta: “um bot que atende um canal de evento com permissão de gravar deve continuar podendo propor mudança nas próprias instruções a partir do que chegou num evento? Recomendo recusar só essa mudança.” Resposta, a esta e a outra pergunta apresentadas juntas: “todas as recomendações aí.”
+  - `propose_profile` com `soul` é recusada também em linha `item`, com `serverError.line.instructions` (`profile` em `server/host/line-writes.ts`). O resto não muda.
+  - **Teste:** com mandato de gravar, a frase do evento não chega às instruções do bot, nem num pedido que muda também o título; só o título é aceito.
 
 ### P13 — Bot como autor na Atividade
 
