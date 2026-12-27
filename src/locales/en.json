@@ -9611,7 +9611,7 @@
   "server.messengers.may.manage-group": "manage groups",
   "server.messengers.mandate.may": "For them, it may: {what}.",
   "server.messengers.mandate.nothing": "only read and reply",
-  "server.messengers.mandate.send-pay": "send and pay",
+  "server.messengers.mandate.pay": "send and pay",
   "server.messengers.mandate.write": "save and change",
   "server.messengers.mandate.delete": "delete",
   "server.messengers.mandate.grant-access": "give access",

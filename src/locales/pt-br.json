@@ -9165,7 +9165,7 @@
   "server.messengers.may.manage-group": "administrar grupos",
   "server.messengers.mandate.may": "Por essas pessoas, ele pode: {what}.",
   "server.messengers.mandate.nothing": "só ler e responder",
-  "server.messengers.mandate.send-pay": "enviar e pagar",
+  "server.messengers.mandate.pay": "enviar e pagar",
   "server.messengers.mandate.write": "salvar e alterar",
   "server.messengers.mandate.delete": "excluir",
   "server.messengers.mandate.grant-access": "dar acesso",

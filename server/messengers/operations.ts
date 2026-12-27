@@ -42,7 +42,7 @@ const MAY: Record<MessengerPermission, ServerLineKey> = {
   groups: "server.messengers.may.groups", media: "server.messengers.may.media", "manage-group": "server.messengers.may.manage-group",
 };
 const MANDATE_CLASSES: readonly [Mandate["classes"][number], ServerLineKey][] = [
-  ["send-pay", "server.messengers.mandate.send-pay"], ["write", "server.messengers.mandate.write"],
+  ["send-pay", "server.messengers.mandate.pay"], ["write", "server.messengers.mandate.write"],
   ["delete", "server.messengers.mandate.delete"], ["grant-access", "server.messengers.mandate.grant-access"],
 ];
 
