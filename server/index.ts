@@ -57,7 +57,7 @@ import {
   requireBrowserCleanupAcknowledged,
 } from "./browser-lifecycle-cleanup.ts";
 import * as checkpoints from "./checkpoints.ts"; import { createCheckpointSeeds } from "./host/checkpoint-seeds.ts";
-import { commandReceipt } from "./commands.ts"; import { moveSavedGrants } from "./mcp-grant-spec.ts";
+import { commandReceipt, pruneCommandReceipts } from "./commands.ts"; import { moveSavedGrants } from "./mcp-grant-spec.ts";
 import { buildTurnDigest, coverageForDriver, digestCompletedLate, digestPromptLine, renderDigest, toolEvidence } from "./digest.ts";
 import { appendDecision, bindDecisionRetention, decisionRetentionDays, flushDecisionLog, pruneDecisions, withDecisionActor, type DecisionActor, type DecisionVia } from "./decision-log.ts";
 import { folderToFollow, inMyFolderCwd, validateBotCwd } from "./bot-cwd.ts";
@@ -12509,7 +12509,7 @@ console.log("local requests: no trust; without a session, this machine reaches o
 syncExistingDefaultGroups(defaultGroupsDeps); orgSetup.syncRooms(); for (const group of store.groups) settleRoomFloor(group);
 const pruneDecisionLog = () => {
   void pruneDecisions(DATA_DIR, decisionRetentionDays(cfg.decisions?.retentionDays));
-  void pruneAdminActivity(DATA_DIR, decisionRetentionDays(cfg.decisions?.retentionDays));
+  void pruneAdminActivity(DATA_DIR, decisionRetentionDays(cfg.decisions?.retentionDays)); pruneCommandReceipts();
 };
 pruneDecisionLog();
 setInterval(pruneDecisionLog, 6 * 60 * 60_000).unref();

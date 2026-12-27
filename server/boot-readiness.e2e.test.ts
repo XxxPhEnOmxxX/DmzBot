@@ -160,3 +160,19 @@ it("starts the words a later start restored before a message sent while the engi
   expect(await said()).toEqual(["Queued before the restart", "Sent while the engines are read"]);
   expect((await server.control("wait", "--bot", starter.id, "--task", starter.threadId, "--timeout", "30")).status).toBe("settled");
 }, 60_000);
+
+it("expires old command receipts when it starts", async () => {
+  const home = freshHome();
+  await (await boot(home)).stop();
+  const path = join(home, "messages.db");
+  const seed = new DatabaseSync(path);
+  const insert = seed.prepare("INSERT INTO command_receipts(kind, key, at, result) VALUES ('digest.append', ?, ?, 'null')");
+  insert.run("old", 1);
+  insert.run("recent", Date.now());
+  seed.close();
+
+  await (await boot(home)).stop();
+  const after = new DatabaseSync(path, { readOnly: true });
+  expect(after.prepare("SELECT key FROM command_receipts WHERE key IN ('old', 'recent')").all()).toEqual([{ key: "recent" }]);
+  after.close();
+});
