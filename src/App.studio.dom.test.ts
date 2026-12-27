@@ -154,3 +154,22 @@ it("on a phone leaves the app from the conversation of someone's only bot, until
   await show({ activeView: "chat" });
   expect(corner()).toBe("Back");
 });
+
+it("on a phone goes back from Automations to the web panel it was opened from, by the arrow and by the phone's own back", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), addEventListener() {}, removeEventListener() {} }));
+  await show({ activeView: "web-panel", webPanelId: "notes", behind: "studio" });
+  await show({ activeView: "routines" });
+  dispatched = [];
+  container.querySelector<HTMLButtonElement>("[data-phone-corner]")!.click();
+  expect(dispatched).toEqual([{ type: "showWebPanel", id: "notes" }]);
+  dispatched = [];
+  window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
+  await settle();
+  expect(dispatched).toContainEqual({ type: "showWebPanel", id: "notes" });
+  expect(dispatched).not.toContainEqual({ type: "leavePage" });
+  await show({ activeView: "studio" });
+  await show({ activeView: "routines" });
+  dispatched = [];
+  container.querySelector<HTMLButtonElement>("[data-phone-corner]")!.click();
+  expect(dispatched).toEqual([{ type: "leavePage" }]);
+});

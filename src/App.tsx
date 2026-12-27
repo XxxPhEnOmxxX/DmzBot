@@ -184,10 +184,16 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   if (!studioSeen && hydrated && activeView === "studio") setStudioSeen(true);
   const opensOnChat = !studioSeen && homeFor(bots, viewerEmail, null).view === "chat";
   const backPlace = { calendar: calendarFocus, drawerOpen, panelOpen, preview, appsPage: pluginsOpen, drawerSteps: drawerBackSteps, home: stepsHome({ activeView, behind }, opensOnChat) };
+  /** Automations opened from a web panel go back to it. */
+  const toWebPanel = useCallback(() => {
+    if (activeView !== "routines" || calendarOriginRef.current !== "web-panel" || !webPanelId) return false;
+    dispatch({ type: "showWebPanel", id: webPanelId });
+    return true;
+  }, [dispatch, activeView, webPanelId]);
   const stepBack = () => {
     const step = phoneBackStep(backPlace);
     if (step === "calendar") return dispatch({ type: "showRoutines", view: "list", botId: routinesFocus.botId });
-    if (step === "home") return dispatch({ type: activeView === "chat" ? "showStudio" : "leavePage" });
+    if (step === "home") return toWebPanel() || dispatch({ type: activeView === "chat" ? "showStudio" : "leavePage" });
     if (step === "apps-page") dispatch({ type: "togglePlugins", open: false });
     if (step !== "panels") return drawerBack();
     closeSidePanels(dispatch);
@@ -296,12 +302,8 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   }, [activeView]);
 
   const closeCalendar = useCallback(() => {
-    if (calendarOriginRef.current === "web-panel" && webPanelId) {
-      dispatch({ type: "showWebPanel", id: webPanelId });
-      return;
-    }
-    dispatch(behind === "studio" ? { type: "leavePage" } : { type: "select", id: selectedId });
-  }, [dispatch, behind, selectedId, webPanelId]);
+    if (!toWebPanel()) dispatch(behind === "studio" ? { type: "leavePage" } : { type: "select", id: selectedId });
+  }, [dispatch, behind, selectedId, toWebPanel]);
   const closeChat = useCallback(() => dispatch({ type: "showStudio" }), [dispatch]);
   const openCalendarRoom = useCallback((id: string) => {
     dispatch({ type: "select", id });
