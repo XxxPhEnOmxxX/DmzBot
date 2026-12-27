@@ -1,21 +1,22 @@
 // A subject's conversation (ADR 0020, item 7) on the real server in server mode: who reads it by the API, the search and
 // the stream, and what a turn in it is given of another subject. Nothing opens one yet, so the test marks two on disk.
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { createHarnessClient } from "../drivers/agents-client.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
+import { openWorkLines } from "../work-lines/lines.ts";
 import { startIdentityServer, type EventStreamReader, type IdentityServer } from "../testing/identity-server.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-subject-e2e-")), gate = join(folder, "finish");
 let server: IdentityServer;
 let owner: string, chats: string, views: string, manager: string, none: string, writer: string;
 let bot: { id: string }, room: { id: string; threadId: string };
-let first: string, second: string, mine: string;
-const FIRST = "Sardinha", SECOND = "Tangerina", NOTE = "Lanterna", MINE = "Girassol";
+let first: string, second: string, mine: string, again: string, line: string;
+const FIRST = "Sardinha", SECOND = "Tangerina", NOTE = "Lanterna", MINE = "Girassol", AGAIN = "Marmelo";
 
 const send = async (cookie: string, method: string, path: string, body?: unknown) => {
   const result = await server.answer(method, path, cookie, {}, body);
@@ -43,8 +44,7 @@ beforeAll(async () => {
   owner = server.ownerCookie();
   [writer, chats, views, manager, none] = [server.cookieFor([]), server.cookieFor([]), server.cookieFor([]), server.cookieFor(["bots.manage"]), server.cookieFor([])];
   bot = (await send(owner, "POST", "/api/bots", { name: "Support", visibility: "everyone" })).bot;
-  const levels = { [chats]: "chat", [writer]: "chat", [views]: "view" };
-  await access(levels);
+  await access({ [chats]: "chat", [writer]: "chat", [views]: "view", [manager]: "chat" });
   room = (await send(owner, "POST", "/api/groups", { name: "Hall", memberIds: [bot.id] })).group;
   // Each by someone else: while they are still private, one person's would recall another of theirs.
   const open = async (cookie: string, title: string, text: string) => {
@@ -61,16 +61,23 @@ beforeAll(async () => {
   first = await open(chats, `${FIRST} title`, `${FIRST} said`);
   second = await open(owner, `${SECOND} title`, `${SECOND} said`);
   mine = await open(writer, `${MINE} title`, `${MINE} said`);
+  again = await open(manager, `${AGAIN} title`, `${AGAIN} said`);
+  await access({ [chats]: "chat", [writer]: "chat", [views]: "view" });
   await server.restart((dataDir) => {
+    // Two conversations of one line; the second has none and is a subject by itself.
+    const lines = openWorkLines(dataDir);
+    line = lines.lineFor({ bot: bot.id, origin: "item", source: "orders", ref: null }).id;
+    for (const threadId of [first, again]) lines.openSession(line, threadId);
+    lines.close();
     const file = join(dataDir, "bots.json");
     const saved = JSON.parse(readFileSync(file, "utf8")) as { id: string; tasks: { threadId: string; openedBy?: unknown }[] }[] | { bots: { id: string; tasks: { threadId: string; openedBy?: unknown }[] }[] };
-    const marked = (Array.isArray(saved) ? saved : saved.bots).find((one) => one.id === bot.id)!.tasks.filter((task) => task.threadId === first || task.threadId === second);
-    expect(marked).toHaveLength(2);
+    const marked = (Array.isArray(saved) ? saved : saved.bots).find((one) => one.id === bot.id)!.tasks.filter((task) => [first, second, again].includes(task.threadId));
+    expect(marked).toHaveLength(3);
     for (const task of marked) task.openedBy = { kind: "channel", botId: bot.id, name: "Support", at: 1 };
     writeFileSync(file, JSON.stringify(saved));
-    const notes = join(dataDir, "workspaces", `${bot.id}--subject-${first}`, "memory", "threads");
+    const notes = join(dataDir, "workspaces", `${bot.id}--subject-${line}`, "memory", "threads");
     mkdirSync(notes, { recursive: true });
-    writeFileSync(join(notes, `${first}.md`), `- ${NOTE}\n`);
+    writeFileSync(join(notes, `${line}.md`), `- ${NOTE}\n`);
   });
 }, 240_000);
 afterAll(async () => { try { await server?.stop(); } finally { await removeTempDir(folder); } });
@@ -108,7 +115,7 @@ async function held(cookie: string, threadId: string, text: string) {
 }
 
 it("gives a turn nothing of another conversation: no word, title, id or note, whichever way it asks", async () => {
-  const secrets = (text: string, but: string[]) => [FIRST, SECOND, NOTE, MINE, first, second, mine].filter((one) => !but.includes(one) && text.includes(one));
+  const secrets = (text: string, but: string[]) => [FIRST, SECOND, NOTE, MINE, AGAIN, first, second, mine, again, line].filter((one) => !but.includes(one) && text.includes(one));
   for (const [cookie, threadId, own] of [[chats, second, [SECOND, second]], [writer, mine, [MINE, mine]]] as const) {
     const turn = await held(cookie, threadId, `What about it? ${randomUUID()}`);
     try {
@@ -126,6 +133,22 @@ it("gives a turn nothing of another conversation: no word, title, id or note, wh
     await idle(cookie, threadId);
   }
 }, 180_000);
+
+it("gives a turn of a line the notes and the conversations of that line, and nothing of another", async () => {
+  const turn = await held(owner, again, `What do we know? ${randomUUID()}`);
+  try {
+    expect(turn.given).toContain(NOTE);
+    expect([SECOND, MINE].filter((word) => turn.given.includes(word))).toEqual([]);
+    const found = await turn.read("/api/internal/session-search", { q: FIRST, scope: "conversations" });
+    expect(found).toContain(first);
+    for (const word of [SECOND, MINE]) expect((await turn.read("/api/internal/session-search", { q: word })).match(new RegExp(`${second}|${mine}`))).toBeNull();
+    expect(await turn.save("/api/internal/memory", { action: "append", text: "Lanterna went out" })).toEqual([200, "thread"]);
+  } finally { turn.end(); }
+  await idle(owner, again);
+  const notes = join(server.dumpPath, "..", "workspaces", `${bot.id}--subject-${line}`, "memory", "threads");
+  expect([readdirSync(notes), readFileSync(join(notes, `${line}.md`), "utf8")]).toEqual([[`${line}.md`], expect.stringContaining("Lanterna went out")]);
+  await send(owner, "DELETE", `/api/bots/${bot.id}/tasks/${again}`);
+}, 90_000);
 
 it("saves a turn's notes in the subject's own, whoever asks, and nothing in the bot's memory", async () => {
   const folder = join(server.dumpPath, "..", "workspaces"), layer = join(folder, `${bot.id}--subject-${second}`), notes = join(layer, "memory", "threads", `${second}.md`);
@@ -164,4 +187,12 @@ it("closes at once for who drops to seeing the bot", async () => {
   expect(await status(chats, first)).toBe(404);
   await access({ [chats]: "chat", [views]: "view" });
   expect(await status(chats, first)).toBe(200);
+}, 60_000);
+
+it("keeps a line's memory until its last conversation is deleted", async () => {
+  const layer = join(server.dumpPath, "..", "workspaces", `${bot.id}--subject-${line}`);
+  expect(existsSync(layer)).toBe(true);
+  await idle(chats, first);
+  await send(owner, "DELETE", `/api/bots/${bot.id}/tasks/${first}`);
+  await vi.waitFor(() => expect(existsSync(layer)).toBe(false), { timeout: 20_000, interval: 100 });
 }, 60_000);
