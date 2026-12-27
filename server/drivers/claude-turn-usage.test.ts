@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { useClaudeTurns } from "../testing/claude-driver-turns.ts";
+import { dumpedPid, useClaudeTurns } from "../testing/claude-driver-turns.ts";
 import { createTraceRecorder } from "../usage-trace/recorder.ts";
 import { flushSpans } from "../usage-trace/spans.ts";
 import { appendUsage, flushUsageLedger, readUsage } from "../usage-ledger.ts";
@@ -22,6 +22,35 @@ describe("Claude turn usage", () => {
       expect(call).toMatchObject({ itemId: "msg-call", input: 12, cachedInput: 2, cacheWrite: 300, contextTokens: 312 });
       expect(call).not.toHaveProperty("reasoning");
     }
+  });
+
+  // Three model calls of 10 fresh + 2 cache-read in and 5 out each; the third call's tool is left running.
+  const calls = [{ name: "Read" }, { name: "Read" }, { name: "Read", hold: true }];
+  const threeCalls = { FAKE_CLAUDE_TOOL_CALLS: JSON.stringify(calls) };
+  const cutAfterThreeCalls = async (environment: Record<string, string>, cut: () => Promise<void> | void) => {
+    await fx.create(undefined, { ...threeCalls, ...environment });
+    await fx.instance.adapter.sendTurn({ threadId: "t-cut", text: "hi" });
+    await fx.recorder.until(() => fx.recorder.events.filter((event) => event.type === "thread.token-usage.updated").length === 3);
+    await cut();
+    return fx.recorder.until((event) => event.type === "turn.completed");
+  };
+
+  it("reports the whole turn's usage when it is stopped and the result carries none", async () => {
+    const done = await cutAfterThreeCalls({}, () => fx.instance.adapter.interruptTurn("t-cut"));
+    expect(done).toMatchObject({ stopReason: "interrupted", usage: { input: 36, output: 15, cachedInput: 6 } });
+  });
+
+  it("reports the engine's own turn total when a stopped turn's result carries it", async () => {
+    const usage = { input_tokens: 40, cache_read_input_tokens: 8, cache_creation_input_tokens: 2, output_tokens: 21 };
+    const done = await cutAfterThreeCalls({ FAKE_CLAUDE_INTERRUPT_USAGE: JSON.stringify(usage) },
+      () => fx.instance.adapter.interruptTurn("t-cut"));
+    expect(done).toMatchObject({ stopReason: "interrupted", usage: { input: 50, output: 21, cachedInput: 8 } });
+  });
+
+  it("reports the whole turn's usage when its process dies before the result", async () => {
+    const dump = join(fx.scratch, "dump.json");
+    const done = await cutAfterThreeCalls({ FAKE_CLAUDE_DUMP: dump }, () => { process.kill(dumpedPid(dump), "SIGKILL"); });
+    expect(done).toMatchObject({ stopReason: "exit_before_result", usage: { input: 36, output: 15, cachedInput: 6 } });
   });
 
   it("books the cache write of a Claude turn in the usage ledger", async () => {
