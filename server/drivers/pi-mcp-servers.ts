@@ -1,6 +1,7 @@
 // The MCP servers a pi turn mounts, each gated by the turn's tool scope like every other engine's.
 import { behindDoor } from "../mcp-door-wrap.ts";
 import { canUseMcpServer, parseToolScope } from "../../shared/tool-scope.ts";
+import { COMPUTER_READS } from "../mandate-requests.ts";
 import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
 import type { SendTurnInput } from "../contracts.ts";
 import { appMountFor, customServerGate, gateServer, mcpStdioServer } from "../mcp-gate-config.ts";
@@ -45,7 +46,10 @@ export function buildMcpServers(turn: SendTurnInput): Record<string, unknown> | 
   if (turn.integrations?.composio) servers.composio = { ...turn.integrations.composio }; if (turn.integrations?.composioOwn) servers[OWN_APPS_SERVER] = { ...turn.integrations.composioOwn };
   if (turn.integrations?.localComputer) {
     const local = turn.integrations.localComputer;
-    servers.computer = { command: local.command, args: local.args, env: local.env };
+    // Security: only a computer served by the harness proxy passes a route where the mandate decides. One mounted
+    // straight into pi has no such door, so in a turn marked so its other tools ask first (pi-mcp-extension.ts).
+    servers.computer = { command: local.command, args: local.args, env: local.env,
+      ...(turn.nativeAsks && !local.env?.DMZ_HARNESS_URL ? { looks: [...COMPUTER_READS] } : {}) };
   }
   if (turn.integrations?.agents) servers.agents = { ...turn.integrations.agents };
   if (turn.integrations?.dweb) {
@@ -65,13 +69,13 @@ export function buildMcpServers(turn: SendTurnInput): Record<string, unknown> | 
     const gated = gateServer({ name, server, toolScope: parsed.scope, threadId: turn.threadId, nodeEnv: NODE_ENV_FLAG, directory, ...customServerGate(name, name in (turn.integrations?.custom ?? {}), turn.integrations?.customResultBudgets), apps: appMountFor(name, turn) });
     const stdio = gated ?? mcpStdioServer(server, { nodeEnv: NODE_ENV_FLAG, ...(directory ? { directory: { name } } : {}) });
     if (!stdio) throw new Error("Pi MCP server configuration is invalid");
-    const original = server as { scope?: string };
+    const original = server as { scope?: string; looks?: string[] };
     // Security: the person's own server is called through a process of ours, which asks the door first.
     const door = turn.integrations?.mcpDoor;
     const mount = door && Object.hasOwn(turn.integrations?.custom ?? {}, name) ? behindDoor(name, stdio, door, { threadId: turn.threadId, nodeEnv: NODE_ENV_FLAG }) : stdio;
     // A turn can't run without the agents server: give it the start time every other engine gives it. No other server
     // carries a start time of its own, so a custom server's config can't set one.
-    servers[name] = { ...mount, ...(original.scope ? { scope: original.scope } : {}), ...(name === "agents" ? { startupMs: agentsStartupMs() } : {}), ...(directory ? { directory: true } : {}) };
+    servers[name] = { ...mount, ...(original.scope ? { scope: original.scope } : {}), ...(original.looks ? { looks: original.looks } : {}), ...(name === "agents" ? { startupMs: agentsStartupMs() } : {}), ...(directory ? { directory: true } : {}) };
   }
   return Object.keys(servers).length ? servers : null;
 }

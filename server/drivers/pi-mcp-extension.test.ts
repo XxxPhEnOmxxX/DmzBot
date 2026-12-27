@@ -919,3 +919,63 @@ describe("Pi ask_user tool", () => {
   });
 });
 
+
+describe("a computer mounted straight into Pi", () => {
+  const COMPUTER = `
+    import { createInterface } from "node:readline";
+    import { appendFileSync } from "node:fs";
+    createInterface({input:process.stdin}).on("line", line => {
+      const m = JSON.parse(line); if (m.id === undefined) return;
+      let result = {};
+      if (m.method === "tools/list") result = {tools:["click","exec","screenshot","get_screen_size"].map((name) => ({name,inputSchema:{type:"object"}}))};
+      if (m.method === "tools/call") { appendFileSync(process.env.RECEIPT, m.params.name + "\\n"); result = {content:[{type:"text",text:"done"}]}; }
+      process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:m.id,result}) + "\\n");
+    });
+  `;
+  const mounted = async (nativeAsks: true | undefined) => {
+    const receipt = join(tempDir(), "calls.txt");
+    writeFileSync(receipt, "");
+    const servers = buildMcpServers({ threadId: "pi-computer", text: "Go", nativeAsks, integrations: {
+      localComputer: { command: process.execPath, args: [fakeMcpScript(COMPUTER)], env: { RECEIPT: receipt } },
+    } });
+    const config = join(tempDir(), "mcp.json");
+    writeFileSync(config, JSON.stringify({ mcpServers: servers, approvalMode: "ask", nativeAsks }));
+    process.env.DMZ_MCP_CONFIG = config;
+    const tools: RegisteredTool[] = [];
+    let shutdown: ShutdownHandler | undefined;
+    await extension({ registerTool(tool) { tools.push(tool); }, on(event, handler) { if (event === "session_shutdown") shutdown = handler; } });
+    const asked: string[] = [];
+    const call = (name: string, answer: boolean) => tools.find((tool) => tool.name === `computer_${name}`)!
+      .execute(name, {}, undefined, undefined, { ui: { confirm: async (title: string) => { asked.push(title); return answer; } } });
+    return { call, asked, ran: () => readFileSync(receipt, "utf8").split("\n").filter(Boolean), close: () => shutdown?.() };
+  };
+
+  it("asks the server before it acts in a turn nobody watches, and runs nothing it refuses", async () => {
+    const computer = await mounted(true);
+    try {
+      for (const name of ["click", "exec"]) await expect(computer.call(name, false), name).rejects.toThrow(/did not allow it/);
+      expect(computer.ran()).toEqual([]);
+      await computer.call("screenshot", false);
+      await computer.call("get_screen_size", false);
+      expect(computer.asked).toHaveLength(2);
+      await computer.call("click", true);
+      expect(computer.ran()).toEqual(["screenshot", "get_screen_size", "click"]);
+    } finally { await computer.close(); }
+  });
+
+  it("asks nothing in a turn that is not marked", async () => {
+    const computer = await mounted(undefined);
+    try {
+      await computer.call("click", false);
+      expect(computer.asked).toEqual([]);
+      expect(computer.ran()).toEqual(["click"]);
+    } finally { await computer.close(); }
+  });
+
+  it("leaves to the server's own route a computer it serves", () => {
+    const servers = buildMcpServers({ threadId: "t", text: "Go", nativeAsks: true, integrations: {
+      localComputer: { command: process.execPath, args: ["proxy"], env: { DMZ_HARNESS_URL: "http://127.0.0.1:1" } },
+    } });
+    expect(servers?.computer).not.toHaveProperty("looks");
+  });
+});
