@@ -208,7 +208,7 @@ describe("Automations page", () => {
   });
 
   it("greets an empty list, and its example fills the New box", () => {
-    fixture.state = { ...fixture.state!, hydrated: true, routines: [], webhooks: [], routineRuns: [], routinesLoadState: "ready" };
+    fixture.state = { ...fixture.state!, hydrated: true, webhooksLoadState: "ready", routines: [], webhooks: [], routineRuns: [], routinesLoadState: "ready" };
     const html = markup(createElement(RoutinesPage, { onBack: vi.fn(), onOpenRoom: vi.fn() }));
     expect(html).toContain("Your bots can do things on their own.");
     expect(html).toContain("Try: every morning, summarize my inbox");
