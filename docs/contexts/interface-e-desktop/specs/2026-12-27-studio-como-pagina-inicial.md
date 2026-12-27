@@ -6,12 +6,12 @@ Contratos usados, sem alteração: a [leitura e as operações da 85](../../serv
 
 ## Decisões tomadas na aprovação
 
-2026-12-27. O grilling não respondia a cinco pontos. O Chefe decidiu todos pela recomendação, por delegação; o usuário não respondeu a cada um, e as decisões são relatadas a ele na entrega.
+2026-12-27. O grilling não respondia a cinco pontos. O Chefe decidiu todos pela recomendação, por delegação; o usuário não respondeu a cada um, e as decisões são relatadas a ele na entrega. A exceção é a P2, que ele confirmou no mesmo dia.
 
 | Nº | Decisão |
 | --- | --- |
 | P1 | A trilha é feature. |
-| P2 | As telas do mapa atual (`TeamMapPage`, `TeamCanvas`, os módulos só delas e os testes; lista no plano, S15) saem na S15, só com a matriz de paridade abaixo cumprida (S13 verde). Dois mapas divergiriam, e a Q1 já diz que o Studio é o mapa evoluído no lugar. |
+| P2 | As telas do mapa atual (`TeamMapPage`, `TeamCanvas`, os módulos só delas e os testes; lista no plano, S15) saem na S15, só com a matriz de paridade abaixo cumprida (S13 verde). Dois mapas divergiriam, e a Q1 já diz que o Studio é o mapa evoluído no lugar. **Confirmada pelo usuário em 2026-12-27.** Pergunta do Chefe: “posso apagar os arquivos do mapa antigo na penúltima fatia da 86, depois que o teste de paridade provar que o Studio cobre tudo o que o mapa faz hoje?” Resposta: “Sim, pode.” |
 | P3 | O texto da seção "Emendas ao DESIGN.md" está aprovado. Ele entra junto com o código, não antes. |
 | P4 | O simples mostra empresa, setores, bots e pessoas, com as visões Estrutura e Atividade; os recursos aparecem como resumo no bot em foco. O avançado mostra tudo, com as quatro visões. |
 | P5 | Com a linha única, o "+" sai do cabeçalho do chat. "Nova conversa" e "Outras conversas" ficam no menu "⋯", nos dois modos; ⌘T continua. Quem ligou as abas de conversa em Recursos continua com elas. |
@@ -70,7 +70,7 @@ Novo, em `src/components/studio/` e `src/lib/studio/`. O de hoje (`src/component
 - **Câmera fora do React.** Mover e aproximar mudam só a transformação de uma camada. O React redesenha quando muda o conjunto de nós visíveis ou o nível de detalhe.
 - **Árvore automática** (Q6). Função pura: da leitura e do que está aberto saem posições e linhas. Os filhos da empresa ficam dos dois lados; sem lado gravado, vão para o lado mais curto. Um nó com vários lugares (pessoa em dois setores) aparece em cada um e acende em todos.
 - **Só o que se vê.** Entra no DOM o nó dentro da área visível, com margem de uma tela pequena. Nunca mais de 200 nós ao mesmo tempo; passou disso, o nível de detalhe desce.
-- **Abertura.** A empresa e os setores abrem até somar 60 nós; os demais ramos vêm recolhidos, com a contagem. Itens de bot vêm sempre recolhidos. O que a pessoa abre ou fecha prevalece sobre o zoom (Q8) e fica no navegador, com a área e o zoom (Q7b).
+- **Abertura.** A empresa e os setores abrem até somar 60 nós; os demais ramos vêm recolhidos, com a contagem. O nó da própria pessoa também abre, num só dos lugares dela e com o caminho até ele, para o dono ver o próprio bot (emenda de 2026-12-27, ajuste aprovado pelo Chefe na entrega da S3). Itens de bot vêm sempre recolhidos. O que a pessoa abre ou fecha prevalece sobre o zoom (Q8) e fica no navegador, com a área e o zoom (Q7b).
 - **Gestos.** Arrastar o fundo, roda, pinça, dois dedos; zoom de 0,26 a 1,7. "Ver tudo", "Expandir tudo", "Retrair tudo" e "Seguir o zoom", que esquece o aberto à mão.
 
 ### Detalhe por zoom (Q8, D4)
