@@ -1,6 +1,6 @@
 // The audience rule of a server (ADR 0011) and of a Team Cloud (docs/team-cloud.md). Everything stored carries an audience: `team` (everyone),
-// `room:<id>` (whoever sees the room), `member:<person>` (that person only: an Admin is no exception) or `subject:<conversation>`
-// (whoever uses the bot an entry channel gave that subject to, ADR 0020, item 7). A turn reads
+// `room:<id>` (whoever sees the room), `member:<person>` (that person only: an Admin is no exception) or `subject:<line>`
+// (whoever uses the bot an entry channel gave that subject to, ADR 0020, item 7, and ADR 0034). A turn reads
 // only inputs whose audience includes everyone who will see its answer, and writes only into its own audience. On a My
 // Cloud one person uses everything, so every audience there is the team's and nothing here changes what that Cloud does.
 import { createHash } from "node:crypto";
@@ -23,10 +23,11 @@ export function memberAudience(person: string): Audience {
   return `member:${person}`;
 }
 
-/** Security invariant: named by its conversation, so two subjects of one bot, which the same people read and which carry
- * two outsiders' data, are two audiences, and nothing of one reaches a turn of the other. */
-export function subjectAudience(threadId: string): Audience {
-  return `subject:${threadId}`;
+/** Security invariant: named by its line, a bot and a key (work-lines/lines.ts), or by its conversation when it has none,
+ * so two subjects of one bot, which the same people read and which carry two outsiders' data, are two audiences, and
+ * nothing of one reaches a turn of the other. */
+export function subjectAudience(line: string): Audience {
+  return `subject:${line}`;
 }
 
 export function parseAudience(value: unknown): Audience | null {
@@ -44,7 +45,7 @@ export function audienceMember(audience: Audience): string | null {
   return audience.startsWith("member:") ? audience.slice("member:".length) : null;
 }
 
-/** The conversation an entry channel opened, for a subject's audience. */
+/** The line, or the conversation that has none, for a subject's audience. */
 export function audienceSubject(audience: Audience): string | null {
   return audience.startsWith("subject:") ? audience.slice("subject:".length) : null;
 }
@@ -65,8 +66,8 @@ export interface AudienceViewer {
   /** The viewer's person key; null for a session that has none. */
   person: string | null;
   seesRoom(groupId: string): boolean;
-  /** Whether they chat with the bot that has this subject's conversation, or edit it by its own sharing. */
-  usesSubject(threadId: string): boolean;
+  /** Whether they chat with the bot this subject is of, or edit it by its own sharing. */
+  usesSubject(line: string): boolean;
 }
 
 /** Whether one person may see something of this audience: the team's, the rooms they see (an Admin every room), and
@@ -138,10 +139,13 @@ export interface ServerConversations {
   nobody: string;
   /** undefined when no bot has this conversation. */
   conversation(threadId: string): ServerConversation | undefined;
+  /** What names the subject of a conversation an entry channel opened: its line, or itself when it has none, as without
+   * this. Null while that cannot be known. */
+  lineOf?(threadId: string): string | null;
 }
 
 /** A conversation's audience on a server, where the team has none (ADR 0011, items 2.1 and 2.7): a room's is the room's;
- * one an entry channel opened is its subject's, whoever is recorded on it (ADR 0020), and nobody's on a person's own
+ * one an entry channel opened is its line's, whoever is recorded on it (ADR 0020), and nobody's on a person's own
  * DmzBot, which only that person reads; one a person opened or was recorded on is theirs; one a bot opened from a room or another conversation has that one's.
  * Security invariant: one of a person's bot whose person was lost (thread-starters.json damaged or a save lost before a
  * restart) is whoever manages bots and reads the bot's, never the bot's owner's; what resolves to none of these (its
@@ -152,7 +156,10 @@ export function serverThreadAudience(threadId: string, at: ServerConversations):
     const room = at.room(id);
     if (room) return roomAudience(room);
     const conversation = at.conversation(id);
-    if (conversation?.subject) return conversation.ownBot || !ID.test(id) ? memberAudience(at.nobody) : subjectAudience(id);
+    if (conversation?.subject) {
+      const line = conversation.ownBot ? null : at.lineOf ? at.lineOf(id) : id;
+      return line === null || !ID.test(line) ? memberAudience(at.nobody) : subjectAudience(line);
+    }
     const starter = at.starter(id);
     if (starter && ID.test(starter) && !at.markers.has(starter)) return memberAudience(starter);
     if (!conversation) break;

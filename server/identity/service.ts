@@ -142,6 +142,8 @@ export function createServerIdentity(options: ServerIdentityOptions) {
 
   return {
     routes,
+    /** The name its sign-in page shows. */
+    serverName,
 
     /** Who has an account here, for the other contexts. */
     people: createPeopleDirectory(db),

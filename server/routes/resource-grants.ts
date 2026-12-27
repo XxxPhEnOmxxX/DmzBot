@@ -7,7 +7,7 @@
 import type { ResourceGrants } from "../identity/resource-grants.ts";
 import { mcpServerServes } from "../mcp-registry.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import { createResourceRelease, releaseStateOf, type ResourceReleaseDeps } from "../resource-release.ts";
+import { createResourceRelease, releaseStateOf, type ResourceRelease, type ResourceReleaseDeps } from "../resource-release.ts";
 import { userError } from "../user-errors.ts";
 import { mcpResource, type ResourceGrant, type ResourceKey } from "../../shared/resource-grants.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
@@ -26,6 +26,23 @@ const MAX_BOTS = 500;
 const actorOf = (auth: RequestAuth): string => (auth.kind === "session" ? auth.session.userId : undefined) ?? "cli";
 
 export type { ReleaseState } from "../resource-release.ts";
+
+/** What one bot could use of the company, and whether it is released to it. Security: names and this bot's own answer,
+ * never the servers' addresses or who else has them. */
+export function botResources(bot: { id: string; mcpServers?: readonly string[] | null }, { servers, apps, granted, appReleased }: {
+  servers: ReturnType<ResourceRelease["servers"]>;
+  apps: readonly string[];
+  granted: ResourceGrants["granted"];
+  appReleased(botId: string, slug: string): boolean;
+}) {
+  const mcp = servers.filter((each) => mcpServerServes(each.server, bot.id)).map(({ name, server }) => ({
+    name,
+    enabled: server.enabled,
+    on: server.enabled && (!bot.mcpServers || bot.mcpServers.includes(name)),
+    released: granted(bot.id, mcpResource(name)),
+  }));
+  return { mcp, apps: apps.map((slug) => ({ slug, released: appReleased(bot.id, slug) })) };
+}
 
 export function createResourceGrantRoutes(deps: ResourceGrantRouteDeps): RouteHandler {
   const release = createResourceRelease(deps);
@@ -78,16 +95,8 @@ export function createResourceGrantRoutes(deps: ResourceGrantRouteDeps): RouteHa
     if (method === "GET" && ofBot) {
       const bot = deps.bot(ofBot[1]!);
       if (!bot) return json(res, 404, userError("serverError.bot.missing"));
-      // Security: names and this bot's own answer, never the servers' addresses or who else has them.
-      const mcp = servers().filter((each) => mcpServerServes(each.server, bot.id)).map(({ name, server }) => ({
-        name,
-        enabled: server.enabled,
-        on: server.enabled && (!bot.mcpServers || bot.mcpServers.includes(name)),
-        released: deps.grants.granted(bot.id, mcpResource(name)),
-      }));
       // A connector that cannot be read right now leaves the servers standing.
-      const apps = await companyApps().catch(() => [] as string[]);
-      return json(res, 200, { mcp, apps: apps.map((slug) => ({ slug, released: deps.appReleased(bot.id, slug) })) });
+      return json(res, 200, botResources(bot, { servers: servers(), apps: await companyApps().catch(() => [] as string[]), granted: deps.grants.granted, appReleased: deps.appReleased }));
     }
     return PASS;
   };

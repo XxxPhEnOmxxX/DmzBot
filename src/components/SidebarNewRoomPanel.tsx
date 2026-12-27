@@ -56,7 +56,7 @@ export function NewRoomPanel({ onClose }: { onClose: () => void }) {
         <button
           onClick={create}
           disabled={!picked.size}
-          className="mt-3 w-full rounded-lg bg-accent py-2 text-[14px] font-medium text-white hover:brightness-110 disabled:opacity-40"
+          className="ui-button ui-button-primary mt-3 w-full"
         >
           {picked.size === 0
             ? t("sidebar.newChannel.create")

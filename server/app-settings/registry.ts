@@ -32,6 +32,8 @@ import { externalAgentEntries, type ExternalAgentSettingsDeps } from "./registry
 import { networkEntries, type NetworkSettingsDeps } from "./registry-network.ts";
 import { orgEntries } from "./registry-org.ts";
 import { folderEntries, type FolderSettingDeps } from "./registry-folders.ts";
+import type { PeoplePreferences } from "../person-preferences.ts";
+import { preferenceEntries } from "./registry-preferences.ts";
 import { pictureEntries } from "./registry-pictures.ts";
 import { windowEntries } from "./registry-window.ts";
 
@@ -44,6 +46,8 @@ interface Base {
   help: string;
   where: Where;
   synonyms: string[];
+  /** No screen has it: each person sets their own by asking, and `where` is only the nearest place. */
+  byAsking?: true;
   /** What a person or bot sees. Never a secret: a key reads as set or not set. */
   read(): string;
   /** What `get` says when the value has to be read from a file. */
@@ -90,6 +94,8 @@ export type AppRoute = "skills";
 export interface RegistryDeps {
   /** Server mode: each person's own folders of the sidebar. */
   folders?: FolderSettingDeps;
+  /** Each person's quiet hours and channel, and how often a bot asks again; absent while the single line is off. */
+  preferences?: PeoplePreferences;
   cfg(): AppConfig;
   /** PUT /api/config as Settings does; a refusal comes back as its text. */
   saveConfig(patch: Record<string, unknown>): Promise<string | null>;
@@ -357,7 +363,7 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       "page:overview", ["sandbox", "isolation", "bot box", "bubblewrap"], botSandboxValue),
   ];
 
-  return [...safe, ...providers, engines, ...botEntries(deps, writable), ...pictureEntries(deps, writable), ...configEntries(deps, writable), ...windowEntries(windowPref, (id) => deps.window.read(id)), ...orgEntries(writable), ...(deps.folders ? folderEntries(deps.folders, writable) : []), ...(deps.network ? networkEntries(deps.network, writable) : []), ...(deps.externalAgents ? externalAgentEntries(deps.externalAgents, writable) : []), ...secret, ...owner];
+  return [...safe, ...providers, engines, ...botEntries(deps, writable), ...pictureEntries(deps, writable), ...configEntries(deps, writable), ...windowEntries(windowPref, (id) => deps.window.read(id)), ...orgEntries(writable), ...(deps.folders ? folderEntries(deps.folders, writable) : []), ...(deps.preferences ? preferenceEntries(deps.preferences, writable) : []), ...(deps.network ? networkEntries(deps.network, writable) : []), ...(deps.externalAgents ? externalAgentEntries(deps.externalAgents, writable) : []), ...secret, ...owner];
 }
 
 function botSandboxValue(): string {
@@ -401,6 +407,7 @@ export function routeBackedRegistry(deps: {
   profiles?: OwnProfile | null;
   /** Server mode: each person's own folders of the sidebar. */
   folders?: FolderSettingDeps;
+  preferences?: PeoplePreferences;
 }): SettingEntry[] {
   // The owner's own turn, asked to change a setting by name: the routes the Settings window calls answer it as an admin
   // session of the server itself. (Passing the asking person's own session is a later step; 4b.3 keeps who may ask.)
@@ -438,6 +445,7 @@ export function routeBackedRegistry(deps: {
   return createSettingsRegistry(asPerson({
     ...(deps.externalAgents ? { externalAgents: deps.externalAgents } : {}),
     ...(deps.folders ? { folders: deps.folders } : {}),
+    ...(deps.preferences ? { preferences: deps.preferences } : {}),
     ...(network ? { network: { ...network, bots: () => deps.store.bots,
       saveBotList: (botId: string, list: string[]) => refusal(callRoute(deps.routes.botPatch, { method: "PATCH", path: `/api/bots/${encodeURIComponent(botId)}`, body: { networkAllow: list.length ? list : null }, auth })) } } : {}),
     cfg: deps.cfg, bots: () => deps.store.bots, profileOff: deps.profileOff, credentials: deps.credentials, window: deps.window,

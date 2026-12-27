@@ -8,9 +8,10 @@ import { botSkillTemplateSchema } from "../new-bot-defaults.ts";
 import { fetchSkillFromSource, skillImportToken } from "../skill-fetch.ts";
 import { readGroupSkills } from "../department-skills.ts";
 import { skillImportSummary } from "../skill-folder.ts";
-import { installLibrarySkill, libraryGrantFor, listLibrarySkills, readLibrarySkillFile, readSkillLibraryIndex, setLibrarySkillEveryBot, setLibrarySkillGroups, setLibrarySkillOptOut, setLibrarySkillReviewState, renameLibrarySkill, skillsLibraryEnabled, skillsLibraryRoot, unassignLibrarySkill } from "../skill-library.ts";
+import { installLibrarySkill, libraryGrantFor, librarySkillOptOuts, listLibrarySkills, readLibrarySkillFile, readSkillLibraryIndex, setLibrarySkillEveryBot, setLibrarySkillGroups, setLibrarySkillOptOut, setLibrarySkillReviewState, renameLibrarySkill, skillsLibraryEnabled, skillsLibraryRoot, unassignLibrarySkill, type LibraryBot, type LibraryGrant, type LibrarySkillListing } from "../skill-library.ts";
 import { formatSkillScanWarning, installSkill, listBotSkillsWithOrigin, listSkills, listStagedSkillWrites, parseSkillMd, removeSkill, scanSkillText, setSkillEnabled, type SkillListing, type StagedSkillWrite } from "../skills.ts";
 import { type SkillViewContext } from "../skills-owner-view.ts";
+import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { githubAudience } from "./github-sign-in.ts";
 import { withAllBotsOffer } from "./skills-for-all-bots.ts";
@@ -25,6 +26,29 @@ export interface BotSkillsRouteDeps {
   /** The person's key for the session asking, when it is a person's; skills of a person's own MCP server are decided by it. */
   person?(auth: Parameters<RouteHandler>[0]["auth"]): string | null;
   stagedSkillListing(staged: StagedSkillWrite): Omit<StagedSkillWrite, "files" | "baseSha256" | "baseAppliedStageId">;
+}
+
+type ShownSkill = SkillListing & { origin?: string; via?: LibraryGrant };
+
+/** The skills one person is shown of a bot, each with where it came from, and the library's others while it is on. */
+export function shownSkills(deps: Pick<BotSkillsRouteDeps, "cfg" | "listBotSkills" | "person">, bot: BotRecord, auth: RequestAuth, threadId: string): { skills: ShownSkill[]; library?: LibrarySkillListing[] } {
+  const person = deps.person?.(auth) ?? null;
+  const listed = deps.listBotSkills(bot, threadId, person);
+  if (!skillsLibraryEnabled(deps.cfg)) return { skills: withAllBotsOffer(bot, auth, listed) };
+  const { skills, library } = listBotSkillsWithOrigin(bot, bot.assignedSkills, { threadId, person });
+  const names = new Set(skills.map((skill) => skill.name));
+  return { skills: withAllBotsOffer(bot, auth, [...skills, ...listed.filter((skill) => !names.has(skill.name))]), library };
+}
+
+/** Of the library's others, those every bot or the bot's group would pass on and the bot itself refused. */
+export function refusedSkills(bot: LibraryBot, library: readonly LibrarySkillListing[]): Array<LibrarySkillListing & { via: LibraryGrant }> {
+  const refused = librarySkillOptOuts(bot.id);
+  if (!refused.size) return [];
+  const group = readGroupSkills(skillsLibraryRoot()).forUnit(bot.unitId);
+  return library.flatMap((skill) => {
+    const via: LibraryGrant | null = !refused.has(skill.name) ? null : skill.everyBot ? "everyBot" : group.has(skill.name) ? "group" : null;
+    return via ? [{ ...skill, via }] : [];
+  });
 }
 
 export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
@@ -56,18 +80,10 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
       // The thread names a folder on disk: only one of this bot's own threads may pick it.
       const asked = url.searchParams.get("threadId");
       const threadId = asked && store.taskByThread(bot.id, asked) ? asked : bot.threadId;
-      if (skillsLibraryEnabled(cfg)) {
-        const { skills, library } = listBotSkillsWithOrigin(bot, bot.assignedSkills, { threadId, person: personOf(auth) });
-        const names = new Set(skills.map((skill) => skill.name));
-        return json(res, 200, {
-          skills: withAllBotsOffer(bot, auth, [...skills, ...listBotSkills(bot, threadId, personOf(auth)).filter((skill) => !names.has(skill.name))]),
-          library,
-          assignedSkills: store.bot(m[1])!.assignedSkills,
-          staged: listStagedSkillWrites(m[1]).map(stagedSkillListing),
-        });
-      }
+      const { skills, library } = shownSkills(deps, bot, auth, threadId);
       return json(res, 200, {
-        skills: withAllBotsOffer(bot, auth, listBotSkills(bot, threadId, personOf(auth))),
+        skills,
+        ...(library ? { library, assignedSkills: store.bot(m[1])!.assignedSkills } : {}),
         staged: listStagedSkillWrites(m[1]).map(stagedSkillListing),
       });
     }

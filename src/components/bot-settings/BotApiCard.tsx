@@ -10,6 +10,8 @@ import { BOT_API_KEY_PLACEHOLDER, BOT_API_UPGRADE, botApiCurl } from "../../../s
 import { Switch } from "../SettingsPrimitives";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useMinuteTick } from "@/lib/minute-tick";
+import { LoadFailed } from "../LoadFailed";
+import { useReloadWebhooks } from "@/state/reload-routines";
 
 export interface BotApiCall {
   id: string;
@@ -90,7 +92,7 @@ export function BotApiCard(props: { bot: Bot; webhooksLink?: boolean; className?
 }
 
 function BotApiSection({ bot, webhooksLink = false, className }: { bot: Bot; webhooksLink?: boolean; className?: string }) {
-  const state = useStoreSelector((s) => ({ webhooks: s.webhooks }), sameFields), dispatch = useStoreDispatch();
+  const state = useStoreSelector((s) => ({ webhooks: s.webhooks, webhooksLoadState: s.webhooksLoadState }), sameFields), dispatch = useStoreDispatch();
   useMinuteTick();
   const [view, setView] = useState<BotApiView | null>(null);
   const [freshKey, setFreshKey] = useState<string | null>(null);
@@ -133,6 +135,7 @@ function BotApiSection({ bot, webhooksLink = false, className }: { bot: Bot; web
     window.setTimeout(() => setCopied(null), 1500);
   };
   const refreshCalls = () => { api<BotApiView>(path).then(setView).catch(() => undefined); };
+  const reloadWebhooks = useReloadWebhooks();
   const webhookCount = state.webhooks.filter((webhook) => webhook.botId === bot.id).length;
   const canManage = view?.canManage ?? false;
 
@@ -214,7 +217,8 @@ function BotApiSection({ bot, webhooksLink = false, className }: { bot: Bot; web
         </div>
       )}
       {error && <div className="mt-2 text-[12px] text-danger">{error}</div>}
-      {webhooksLink && (
+      {webhooksLink && state.webhooksLoadState === "error" && <LoadFailed onRetry={reloadWebhooks} className="mt-3" />}
+      {webhooksLink && (webhookCount > 0 || (state.webhooksLoadState !== "loading" && state.webhooksLoadState !== "error")) && (
         <button
           type="button"
           onClick={() => dispatch({ type: "showRoutines", view: "list" })}
