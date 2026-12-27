@@ -11,16 +11,20 @@ import type { Message, Store } from "../store.ts";
 import { loadedThreadNotes, readThreadNotes } from "../thread-notes.ts";
 import { taskIn } from "../thread-lookup.ts";
 import { createLineAccess, type LineAccess } from "../work-lines/access.ts";
+import type { LineActions } from "../work-lines/actions.ts";
 import type { Line } from "../work-lines/lines.ts";
+import { createLineActionsHost, type LineActionsHostDeps } from "./line-actions-host.ts";
 import type { LinePlaces } from "./line-places.ts";
 import type { messagePages } from "./message-pages.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
 
 export interface LineAccessHostDeps {
+  /** `features.singleLine`. Off, no line is reached, by a route or by a tool. */
+  on(): boolean;
   lines: Pick<WorkLinesHost, "registry">;
   places: LinePlaces;
   store: Pick<Store, "bot" | "botByThread" | "group">;
-  operators: Pick<BotOperators, "isOperator" | "recordRead">;
+  operators: Pick<BotOperators, "isOperator" | "recordUse">;
   people: Pick<PeopleDirectory, "byKey">;
   audienceOf(threadId: string): Audience;
   /** What this person sees now, by their own access alone. */
@@ -28,6 +32,7 @@ export interface LineAccessHostDeps {
   sees(auth: RequestAuth, botId: string): boolean;
   pages: Pick<ReturnType<typeof messagePages>, "messagePage" | "messagePageBefore">;
   personName(key: string): string | null | undefined;
+  actions: Omit<LineActionsHostDeps, "lines" | "places" | "access" | "personName">;
 }
 
 export function lineAudience(line: Line): Audience {
@@ -35,9 +40,9 @@ export function lineAudience(line: Line): Audience {
   return line.origin === "room" && line.ref !== null ? roomAudience(line.ref) : subjectAudience(line.id);
 }
 
-export function createLineAccessHost({ lines, places, store, operators, people, audienceOf, visibleFor, sees, pages, personName }: LineAccessHostDeps): { access: LineAccess; routes: RouteHandler } {
+export function createLineAccessHost({ on, lines, places, store, operators, people, audienceOf, visibleFor, sees, pages, personName, actions }: LineAccessHostDeps): { access: LineAccess; act: LineActions; routes: RouteHandler } {
   const access = createLineAccess({
-    line: (id) => lines.registry()?.line(id) ?? null,
+    line: (id) => (on() ? lines.registry()?.line(id) ?? null : null),
     ofThread: places.ofThread,
     uses(key, line) {
       const person = people.byKey(key);
@@ -53,12 +58,12 @@ export function createLineAccessHost({ lines, places, store, operators, people, 
       const opened = taskIn(store.botByThread(threadId)?.tasks, threadId)?.openedBy;
       return opened?.kind === "consult" && opened.botId === who.slice("bot:".length);
     },
-    record(who, line, action) {
-      if (action !== "read") throw new Error(`nothing records "${action}" yet`);
-      operators.recordRead(line.bot, who, line);
-    },
+    record: (who, line, action) => { operators.recordUse(line.bot, who, line, action); },
   });
+  const act = createLineActionsHost({ ...actions, lines, places, access, personName });
   const routes = createWorkLinesRoutes({
+    on,
+    act, holdOf: ({ id }) => ({ paused: actions.held.holds.paused(id), takenBy: actions.held.holds.takenBy(id) }), personName: (key) => personName(key) ?? "",
     registry: lines.registry, bot: (id) => { const bot = store.bot(id); return Boolean(bot && !bot.hidden); }, sees,
     person: (auth) => { const key = auth.kind === "session" ? personKey(auth.session) : null; return key !== null && people.byKey(key)?.state === "active" ? key : null; },
     linesOf: places.linesOf, sessionsOf: places.sessionsOf,
@@ -70,5 +75,5 @@ export function createLineAccessHost({ lines, places, store, operators, people, 
       return page && { messages: page.messages as Message[], ...(page.hasMore === undefined ? {} : { hasMore: page.hasMore }) };
     },
   });
-  return { access, routes };
+  return { access, act, routes };
 }

@@ -11,7 +11,9 @@ import { QUEUE_MAX_ITEMS } from "./admission.ts";
 import { chatFollowups, saveChatFollowup } from "./message-db.ts";
 import { killCliTree } from "./procs.ts";
 import {
+  appendQueuedMessages,
   cancelSteeredMessage,
+  dropQueuedMessages,
   drainSteeredMessages,
   hasQueuedSteeredMessages,
   holdSteeredQueue,
@@ -1235,5 +1237,33 @@ describe("steer-queue ceiling", () => {
     } finally {
       for (const id of ids) cancelSteeredMessage(botId, id);
     }
+  });
+});
+
+describe("a conversation someone answers in place of the bot", () => {
+  const appending = () => { const rows: Message[] = []; return { rows, appendMessage: (_thread: string, row: Omit<Message, "id" | "at">) => { const made = { ...row, id: `m${rows.length}`, at: 1 } as Message; rows.push(made); return made; } }; };
+
+  it("gets what people wrote with no turn, while a teammate's work goes on waiting", () => {
+    const store = appending();
+    queueSteeredMessage("b-held", "t-held", "Hello?", { sendId: "s-held", sender: { name: "Ana", id: "p_ana" } });
+    queueSteeredMessage("b-held", "t-held", "Do this", { peerAsk: { botId: "x", name: "X" } });
+    expect([appendQueuedMessages(store, "b-other", "t-held"), appendQueuedMessages(store, "b-held", "t-held"), appendQueuedMessages(store, "b-held", "t-held")]).toEqual([false, true, false]);
+    expect(store.rows).toMatchObject([{ text: "Hello?", sendId: "s-held", sender: { id: "p_ana" } }]);
+    expect(_queuedCount("t-held")).toBe(1);
+    expect(chatFollowups("bot").filter((row) => row.threadId === "t-held").map((row) => row.payload.text)).toEqual(["Do this"]);
+    dropQueuedMessages("t-held");
+    expect([_queuedCount("t-held"), chatFollowups("bot").filter((row) => row.threadId === "t-held" && row.status === "pending")]).toEqual([0, []]);
+  });
+
+  it("keeps an operator's words apart from the person's, through a restart, and never as the person's own", async () => {
+    const store = appending(), ran: string[][] = [];
+    queueSteeredMessage("b-op", "t-op", "Mine", { sender: { name: "Ana", id: "p_ana" } });
+    queueSteeredMessage("b-op", "t-op", "Offer a refund", { operator: "person", sender: { name: "Olga", id: "p_op" } });
+    restoreSteeredMessages();
+    const full: SteerStore = { bot: () => fakeBot("b-op", "t-op", false), patchMessage: () => null, appendMessage: store.appendMessage };
+    for (let i = 0; i < 2; i += 1) drainSteeredMessages(full, (_bot, thread, _prompt, _last, ids) => { if (thread === "t-op") ran.push(ids); }, (_bot, thread) => thread !== "t-op");
+    expect(ran).toEqual([["m0"], ["m1"]]);
+    expect(store.rows).toMatchObject([{ text: "Mine" }, { text: "Offer a refund", operator: "person", relayed: true }]);
+    expect(store.rows[0]).not.toHaveProperty("relayed");
   });
 });

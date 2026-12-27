@@ -106,6 +106,7 @@ export function createDemandsHost({ on, lines, store, actors, standIn, writing, 
     ...(on ? { open } : {}),
     wordsWritten: (threadId: string): void => { life?.wordsWritten(threadId); },
     goalEnded: (threadId: string, runId: string, status: Exclude<GroupGoalRunStatus, "working">): void => { life?.goalEnded(threadId, runId, status); },
+    sessionCancelled: (threadId: string, person: string | null): void => { life?.sessionCancelled(threadId, person); },
     /** The demands of the turns running in this conversation. */
     ofTurn: (threadId: string): string[] => life?.demandsOfTurn(threadId) ?? [],
   };

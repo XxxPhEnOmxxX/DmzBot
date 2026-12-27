@@ -19,7 +19,7 @@ afterEach(() => { vi.restoreAllMocks(); for (const clean of cleanups.splice(0).r
 let tick = 0;
 const order = (more: object = {}) => ({ event: "OrderChanged", eventId: `t${++tick}`, sentAt: "2026-12-22T12:00:00Z", order: { id: 7, status: "new", assigneeId: null, region: "north", updatedAt: "2026-12-22T12:00:00Z", ...more } });
 
-function world(edit?: (flow: FlowDocument) => void, damaged = false) {
+function world(edit?: (flow: FlowDocument) => void, damaged = false, kept?: (threadId: string) => boolean) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-thread-")), clock = { now: Date.UTC(2026, 11, 22, 12) };
   const flow = flowOf("work-orders");
   edit?.(flow);
@@ -47,7 +47,7 @@ function world(edit?: (flow: FlowDocument) => void, damaged = false) {
       return task ?? null;
     },
   };
-  const threads = createEventChannelThreads({ channels, store: store as never, lines, now: () => clock.now });
+  const threads = createEventChannelThreads({ channels, store: store as never, lines, ...(kept ? { kept } : {}), now: () => clock.now });
   const send = (body: unknown) => channels.apply(channel, (known) => decide(channels.get(channel)!.flow, { body, header: () => undefined }, known));
   /** One notice, up to its batch. */
   const wake = (more: object = {}) => {
@@ -302,6 +302,33 @@ describe("the line of work a conversation is a session of", () => {
     one.threads.settle();
     expect(one.store.taskByThread("a", "a-1")!.closedBy).toBeUndefined();
     expect(one.channels.conversations.ended()).toHaveLength(1);
+  });
+});
+
+describe("a conversation someone acts on", () => {
+  it("ends when cancelled, and the next notice of its subject opens another in the same line", () => {
+    const one = world(), batch = one.wake(), thread = one.threads.open(batch, "a"), told: string[] = [], subject = { channel: one.channel, subject: batch.subject };
+    one.threads.whenEnded((ended) => told.push(ended));
+    expect(one.threads.whereTo(subject, "a")).toEqual({ thread });
+    one.threads.cancel(thread);
+    one.threads.cancel(thread);
+    expect([told, one.store.taskByThread("a", thread)?.closedBy]).toEqual([[thread], expect.anything()]);
+    const registry = one.lines.registry()!, line = registry.lineOfThread(thread)!, where = one.threads.whereTo(subject, "a") as { key: never };
+    expect(registry.sessionsOf(line.id)).toMatchObject([{ outcome: "cancelled" }]);
+    expect(registry.lineAt(where.key), "found with nothing opened").toEqual(line);
+    one.done(batch);
+    const next = one.threads.open(one.wake({ status: "doing", updatedAt: "2026-12-22T13:00:00Z" }), "a");
+    expect([next === thread, registry.lineOfThread(next)?.id]).toEqual([false, line.id]);
+  });
+
+  it("stays open while someone has it, whatever its work comes to", () => {
+    let kept = true;
+    const one = world(undefined, false, () => kept), thread = one.threads.open(one.wake(), "a");
+    one.threads.workDone(thread, "cancelled");
+    expect(one.store.taskByThread("a", thread)?.closedBy).toBeUndefined();
+    kept = false;
+    one.threads.workDone(thread, "done");
+    expect(one.store.taskByThread("a", thread)?.closedBy).toBeDefined();
   });
 });
 

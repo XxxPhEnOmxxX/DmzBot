@@ -11,6 +11,7 @@ import type { BotRecord } from "../store.ts";
 import { mayManageBot } from "./bot-manages.ts";
 
 export interface BotOperatorsHostDeps {
+  on(): boolean;
   operators: BotOperators;
   store: { readonly bots: readonly BotRecord[]; bot(botId: string): BotRecord | null | undefined };
   people: Pick<PeopleDirectory, "byKey">;
@@ -18,7 +19,7 @@ export interface BotOperatorsHostDeps {
   sees(auth: RequestAuth, botId: string): boolean;
 }
 
-export function createBotOperatorsHost({ operators, store, people, reach, sees }: BotOperatorsHostDeps): RouteHandler {
+export function createBotOperatorsHost({ on, operators, store, people, reach, sees }: BotOperatorsHostDeps): RouteHandler {
   const facts: OperatorFacts = {
     bot(botId) {
       const bot = store.bot(botId);
@@ -35,6 +36,7 @@ export function createBotOperatorsHost({ operators, store, people, reach, sees }
   };
   operators.judgeWith(facts);
   return createBotOperatorsRoutes({
+    on,
     bot: facts.bot, sees, manages: mayManageBot, operators,
     personId: (auth) => (auth.kind === "session" ? people.byKey(personKey(auth.session))?.id ?? null : null),
     nameOf: (who) => (who.startsWith("bot:") ? store.bot(who.slice(4))?.name : people.byKey(who.slice(7))?.name) ?? null,
