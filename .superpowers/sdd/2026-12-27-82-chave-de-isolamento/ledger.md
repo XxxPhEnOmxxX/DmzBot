@@ -53,6 +53,7 @@ Branch `dev/2026-12-27-82-operador`. O P13 passou para a exec-82c.
 | Passo | Estado | Teste que falhou primeiro |
 | --- | --- | --- |
 | P1 | feito | `server/{waiting-order,host/turn-places,bot-thread-limits,config,steer-queue,routines}.test.ts` e `src/components/ThreadConcurrencySettings.test.ts` (módulos ausentes, 16 em vez de 20, ordem da fila) |
+| P6 | feito | `server/identity/{bot-operators,db}.test.ts` (tabela ausente, esquema 7). O módulo e a rota foram escritos antes da primeira execução vermelha; ela provou a falta da tabela, não a da rota |
 
 ### Decisões dentro do plano
 
@@ -65,3 +66,8 @@ Branch `dev/2026-12-27-82-operador`. O P13 passou para a exec-82c.
 - P1: testes que usavam a conversa principal para ocupar a única vaga passaram a usar uma conversa de trabalho, porque a principal não ocupa mais vaga (I7).
 - P1: o aviso de espera por vaga lista só o trabalho que ocupa vaga, e não a conversa principal.
 - P1: `thread-aware-bots.e2e` tem um caso (“opens a peer thread through the threads route”) que falha igual no commit anterior ao P1 (`fb3b7a9693`). Ficou como está.
+- P6: quem não pode mudar a lista recebe 404, também quem usa ou edita o bot; o portão de rotas deixa a decisão para a rota.
+- P6: quem é incluído precisa valer na hora (conta ativa, ligação ativa); quem já estava pode ficar na lista sem valer, e só quem gerencia o vê, marcado como inativo.
+- P6: a troca aceita só a sessão da própria pessoa; token de script e turno de bot recebem 404.
+- P6: a resposta traz `connectable`, os bots com ligação ativa que podem ser escolhidos, para a tela do P14.
+- P6: apagar um bot tira as concessões dele e as que ele tinha em outros, com registro.

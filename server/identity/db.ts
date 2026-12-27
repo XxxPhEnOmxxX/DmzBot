@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { EVERYDAY_PERMISSIONS, PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { noteWrite } from "../request-context.ts";
 
-export const IDENTITY_SCHEMA_VERSION = 7;
+export const IDENTITY_SCHEMA_VERSION = 8;
 
 /** The schema of version 1, as the 07 shipped it. A new file is born with it and then migrated like an old one. */
 export const SCHEMA_V1 = `
@@ -249,6 +249,19 @@ CREATE TABLE IF NOT EXISTS resource_grants (
 `);
 }
 
+/** The operators of each bot (ADR 0034). A bot lives outside this file, so its id is no foreign key. */
+function migrateToV8(db: DatabaseSync): void {
+  db.exec(`
+CREATE TABLE IF NOT EXISTS bot_operators (
+  bot_id TEXT NOT NULL CHECK (bot_id <> ''),
+  operator TEXT NOT NULL CHECK (operator <> ''),
+  granted_by TEXT NOT NULL,
+  granted_at INTEGER NOT NULL,
+  PRIMARY KEY (bot_id, operator)
+);
+`);
+}
+
 /** The administrative permissions as they stood before `org.manage`: whoever held all of them runs the server. */
 const ADMINISTRATIVE_BEFORE_V5 = [
   "people.manage", "profiles.manage", "security.manage", "audit.view", "agents.network", "providers.manage",
@@ -397,6 +410,15 @@ export function openIdentityDb(dataDir: string): DatabaseSync {
           throw new Error(`identity.db could not be upgraded to schema 7 (${file}); it stays at schema 6: ${error instanceof Error ? error.message : String(error)}`);
         }
         db.exec("PRAGMA user_version = 7");
+        at = 7;
+      }
+      if (at === 7) {
+        try {
+          migrateToV8(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 8 (${file}); it stays at schema 7: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 8");
       }
     });
     guardWrites(db);

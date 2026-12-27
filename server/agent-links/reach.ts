@@ -89,7 +89,8 @@ export function createReach(personal: PersonalReach, deps: ReachDeps) {
     listed,
     linkable: <T extends RosterMember>(from: RosterMember, bots: readonly T[]): T[] =>
       bots.filter((bot) => !canReach(from, bot) && registered(from, bot, null) !== null),
-    linkTo: (from: RosterMember, target: RosterMember, threadId: string): AgentLink | null => registered(from, target, threadId),
+    /** With no conversation (null): whether a link stands between the two at all. */
+    linkTo: (from: RosterMember, target: RosterMember, threadId: string | null): AgentLink | null => registered(from, target, threadId),
     /** The link this work goes through when nothing else reaches `target`: the one that lets this kind of request
      * through, else any, so the refusal names what is not allowed. */
     linkFor(from: RosterMember, target: RosterMember, threadId: string, mode: "consult" | "work" | "notify"): AgentLink | null {

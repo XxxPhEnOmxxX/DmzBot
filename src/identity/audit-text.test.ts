@@ -99,6 +99,17 @@ describe("audit sentences about groups", () => {
   });
 });
 
+describe("the operators of a bot", () => {
+  it("names the person or the bot, and the bot they operate, in both languages", () => {
+    const person = { details: { bot: "Orders", botId: "b1", scope: "person" } }, helper = { targetName: null, details: { bot: "Orders", botId: "b1", scope: "bot", name: "Helper" } };
+    expect(auditSentence(line("agents.operator-granted", person))).toBe("Ada Synthetic made Bo Synthetic an operator of the bot Orders");
+    expect(auditSentence(line("agents.operator-granted", helper))).toBe("Ada Synthetic made the bot Helper an operator of the bot Orders");
+    setLocale("pt-br");
+    expect(auditSentence(line("agents.operator-revoked", person))).toBe("Ada Synthetic tirou Bo Synthetic dos operadores do bot Orders");
+    expect(auditSentence(line("agents.operator-revoked", helper))).toBe("Ada Synthetic tirou o bot Helper dos operadores do bot Orders");
+  });
+});
+
 describe("a resource released to bots", () => {
   it("names the resource and whom it is for, in both languages", () => {
     const one = { details: { resource: "erp", scope: "bot", bot: "Billing" } }, all = { details: { resource: "erp", scope: "all" } };

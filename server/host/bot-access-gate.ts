@@ -42,6 +42,8 @@ export function levelNeeded(method: string, path: string): Exclude<BotAccessLeve
   if (/^\/api\/routines\/[\w-]+$/.test(path)) return null;
   // A command rule answers everyone's turns: adding one is changing the bot.
   if (verb === "POST" && /^\/api\/bots\/[\w-]+\/command-allowlist$/.test(path)) return "edit";
+  // Who may change a bot's operators is not a level: the route itself says (routes/bot-operators.ts).
+  if (/^\/api\/bots\/[\w-]+\/operators$/.test(path)) return "view";
   if (/^\/api\/(?:bots|groups)\/[\w-]+\/read$/.test(path) || /^\/api\/bots\/[\w-]+\/data\/page$/.test(path)) return "view";
   if (verb === "POST" && OPEN_CONVERSATION.test(path)) return "view";
   if (/^\/api\/routine-runs\/[\w-]+\/seen$/.test(path)) return "view";
