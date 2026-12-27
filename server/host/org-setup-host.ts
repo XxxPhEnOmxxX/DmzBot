@@ -19,7 +19,7 @@ import { may, type RequestAuth } from "../request-auth.ts";
 import { permissionRefusal } from "../identity/trust-fields.ts";
 import type { NewBotUnit } from "../routes/bots-create.ts";
 import { createBotUnitRoutes, mayMoveBot } from "../routes/bot-unit.ts";
-import { createInternalOrgRoutes, NO_PERSON, orgCatalog, type OrgTurn } from "../routes/internal-org.ts";
+import { createInternalOrgRoutes, type InternalOrgDeps, NO_PERSON, orgCatalog, type OrgTurn } from "../routes/internal-org.ts";
 import type { TeamSetupGroup } from "../../shared/team-setup.ts";
 import { createOrgRoutes } from "../routes/org.ts";
 import { PASS, type RouteContext } from "../routes/pass.ts";
@@ -77,6 +77,7 @@ export interface OrgCall {
   requireActive(): void;
   /** The internal block's shared body reader. */
   readBody(): Promise<unknown>;
+  closed?: InternalOrgDeps["closed"];
   /** Whether the conversation is still this bot's. */
   owns(botId: string, threadId: string): boolean;
 }
@@ -135,7 +136,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   /** What entering `to` brings a bot, by the names the card, the dialog and the Audit log say. */
   const gains = (botId: string, from: string | null, to: string) =>
     grants.gains(botId, lineOf(from), lineOf(to)).map((resource) => resource.slice(resource.indexOf(":") + 1));
-  const gainsUnder = (unitId: string, parentId: string) => [...new Set(deps.store().bots.flatMap((bot) => {
+  const gainsUnder = (unitId: string, parentId: string, bots: readonly BotRecord[] = deps.store().bots) => [...new Set(bots.flatMap((bot) => {
     const line = lineOf(staged.has(bot.id) ? staged.get(bot.id) : bot.unitId), at = line.indexOf(unitId);
     return at < 0 ? [] : grants.gains(bot.id, line, [...line.slice(0, at + 1), ...lineOf(parentId)]);
   }))].map((resource) => resource.slice(resource.indexOf(":") + 1));
@@ -186,7 +187,8 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       if (bot && before && (before.unitId !== at.unitId || before.subgroups !== at.subgroups)) recordByAgent(person, bot, before, at);
     },
   };
-  let studio: ReturnType<OrgSetupRequestsDeps["studio"]> = null;
+  type ForBots = NonNullable<ReturnType<OrgSetupRequestsDeps["studio"]>> & { reads(auth: RequestAuth & { kind: "session" }, bot: BotRecord): boolean };
+  let studio: ForBots | null = null;
   const botsSeenBy = (person: string) => {
     const visible = studio?.viewer(person)?.visible;
     return visible ? deps.store().bots.filter((bot) => visible.bot(bot.id)) : [];
@@ -342,7 +344,11 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     managesUnit: (person, unitId) => deps.identity.manages.managesUnit(person, unitId),
     moved: (person, bot, to, from) => void host.moveBot(person, bot, to, from),
     gains,
-    gainsUnder,
+    gainsUnder(auth, unitId, parentId) {
+      const read: BotRecord[] = [], unread: BotRecord[] = [];
+      for (const bot of deps.store().bots) if (!bot.hidden) (studio?.reads(auth, bot) ? read : unread).push(bot);
+      return { gains: gainsUnder(unitId, parentId, read), hidden: gainsUnder(unitId, parentId, unread).length > 0 };
+    },
     record,
     // Opening a bot to the subgroups moves no version, so every change here is told.
     changed: told,
@@ -439,7 +445,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     studio: {
       host, bots: orgBots, language: deps.language, changed: told,
       /** Once, by the Studio's host: from then on a bot arranges, and finds the bots its person sees. */
-      forBots: (next: NonNullable<typeof studio>) => { studio = next; },
+      forBots: (next: ForBots) => { studio = next; },
       /** Every bot, where the plan being run would leave it. */
       placed: () => deps.store().bots.map((bot) => (staged.has(bot.id) ? { ...bot, unitId: staged.get(bot.id) ?? undefined } : bot)),
       hasContext: (unitId: string) => Boolean(contexts.read(unitId)?.text.trim()),
@@ -465,7 +471,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
         };
       };
       return createInternalOrgRoutes({
-        org: host, requests, turn, changed, bots: botsSeenBy, readBody: call.readBody,
+        org: host, requests, turn, closed: call.closed, changed, bots: botsSeenBy, readBody: call.readBody,
         deny: () => deps.denials.deny(call.capability, "org.manage", "actor-lacks", "POST /api/internal/team-setup-requests"),
         decided: ({ botId, thread }, { requestId, detail, applied }) => appendDecision(deps.dataDir, {
           threadId: thread, requestId, botId, tool: "set_up_org", summary: detail, decision: applied ? "auto-approved" : "card-shown", source: applied ? "profile" : "no-grant",
