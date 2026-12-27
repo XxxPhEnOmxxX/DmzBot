@@ -2125,7 +2125,7 @@ function checkedTaskModelSwitch(current: BotRecord, raw: unknown, updateBotDefau
   for (const target of updateBotDefault ? [current, profile] : [current]) {
     const mode = approvalModeFor(target);
     if (resetApprovalToAsk && mode === "custom" && !trusted) {
-      return { ok: false as const, status: 403, error: "Needs a person allowed to change bots' trust." };
+      return { ok: false as const, status: 403, ...userError("serverError.permission.botTrust") };
     }
     if (!resetApprovalToAsk && modelSwitchNeedsAsk(mode,
       registry.cliTarget(target.modelSelection.instanceId)?.driverKind,
@@ -2135,7 +2135,7 @@ function checkedTaskModelSwitch(current: BotRecord, raw: unknown, updateBotDefau
   }
   if (resetApprovalToAsk && (threadBusy(current.id, current.threadId) ||
     (updateBotDefault && activeGroupTurnForBot(current.id)))) {
-    return { ok: false as const, status: 409, error: "Stop work in the selected scope before switching its permissions" };
+    return { ok: false as const, status: 409, ...userError("serverError.chat.busyPermissions") };
   }
   return checked;
 }
@@ -2582,7 +2582,7 @@ function createChannel(value: unknown): GroupRecord {
     throw Object.assign(new Error("channel name must be a string"), { status: 400 });
   }
   const name = body.name?.trim() || newRoomName(memberIds.map((id) => store.bot(id)!.name), store.groups.map((group) => group.name));
-  if (name.length > 100) throw Object.assign(new Error("channel name must be at most 100 characters"), { status: 400 });
+  if (name.length > 100) throw Object.assign(new Error("channel name must be at most 100 characters"), userErrorFields(userError("serverError.room.nameLength")), { status: 400 });
   if (!fitsOnOneLine(name)) throw Object.assign(Object.assign(new Error("room name must fit on one line"), userErrorFields(userError("serverError.room.nameOneLine"))), { status: 400 });
   let setup:
     | { bulletin: string; defaultResponder: GroupDefaultResponder; completed: true }
@@ -2617,21 +2617,21 @@ function updateChannel(groupId: string, value: unknown): GroupRecord {
     channelTaskBlocked(existing) &&
     (body.memberIds !== undefined || body.defaultResponder !== undefined || body.bulletin !== undefined)
   ) {
-    throw Object.assign(new Error("this channel is working or waiting on you — finish that turn first"), { status: 409 });
+    throw Object.assign(new Error("this channel is working or waiting on you — finish that turn first"), userErrorFields(userError("serverError.room.busyOrWaiting")), { status: 409 });
   }
   const patch: Record<string, unknown> = {};
   if (body.name !== undefined) {
     if (typeof body.name !== "string") throw Object.assign(new Error("room name must be a string"), { status: 400 });
     const name = body.name.trim();
-    if (!name) throw Object.assign(new Error("room name must not be empty"), { status: 400 });
-    if (name.length > 100) throw Object.assign(new Error("room name must be at most 100 characters"), { status: 400 });
+    if (!name) throw Object.assign(new Error("room name must not be empty"), userErrorFields(userError("serverError.room.nameEmpty")), { status: 400 });
+    if (name.length > 100) throw Object.assign(new Error("room name must be at most 100 characters"), userErrorFields(userError("serverError.room.nameLength")), { status: 400 });
     if (!fitsOnOneLine(name)) throw Object.assign(Object.assign(new Error("room name must fit on one line"), userErrorFields(userError("serverError.room.nameOneLine"))), { status: 400 });
     patch.name = name;
   }
   if (body.bulletin !== undefined) {
     if (typeof body.bulletin !== "string") throw Object.assign(new Error("bulletin must be a string"), { status: 400 });
     if (body.bulletin.length > 12_000) {
-      throw Object.assign(new Error("bulletin must be at most 12000 characters"), { status: 400 });
+      throw Object.assign(new Error("bulletin must be at most 12000 characters"), userErrorFields(userError("serverError.room.bulletinLength")), { status: 400 });
     }
     patch.bulletin = body.bulletin;
   }
@@ -2691,7 +2691,7 @@ function updateChannel(groupId: string, value: unknown): GroupRecord {
       throw Object.assign(new Error("the room's working folder is fixed after its first turn"), { status: 409 });
     }
     const checked = validateBotCwd(body.cwd);
-    if (!checked.ok) throw Object.assign(new Error(checked.error), { status: 400 });
+    if (!checked.ok) throw Object.assign(new Error(checked.error), userErrorFields(checked), { status: 400 });
     patch.cwd = checked.cwd ?? undefined;
   }
   if (body.pinnedMessageId !== undefined) {
@@ -7413,7 +7413,7 @@ const routineRequests = new RoutineRequestService({
 });
 
 async function deleteBotWithLifecycle(botId: string, revalidate: () => void = () => {}, setupRequest?: TeamSetupRequest) {
-  const deletionResponse = (status: number, body: { error?: string; ok?: boolean; notice?: string }) => ({ status, body });
+  const deletionResponse = (status: number, body: { error?: string; errorKey?: string; errorParams?: Record<string, string | number>; ok?: boolean; notice?: string }) => ({ status, body });
       revalidate();
       const bot = store.bot(botId);
       if (!bot) return deletionResponse( 404, { error: "no such bot" }); if (bot.defaultBot) return deletionResponse(409, { error: defaultBotRefusal(bot.name) });
@@ -7422,22 +7422,22 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
         return deletionResponse( 409, { error: "computer provider settings are being updated — wait before deleting this bot" });
       }
       if (boatLifecycleBusyBots.has(bot.id)) {
-        return deletionResponse( 409, { error: "wait for this bot's cloud computer action to finish before deleting the bot" });
+        return deletionResponse( 409, userError("serverError.bot.cloudActionRunning"));
       }
       const activeRoutine = routines!.activeRunForBot(bot.id);
       if (activeRoutine) {
         return deletionResponse( 409, {
-          error: "stop this bot's active routine before deleting the bot",
+          ...userError("serverError.bot.busyRoutine"),
         });
       }
       const activeGroup = activeGroupTurnForBot(bot.id);
       if (activeGroup) {
         return deletionResponse( 409, {
-          error: `stop this bot's work in channel ${activeGroup.group.name} before deleting the bot`,
+          ...userError("serverError.bot.busyRoomDelete", { room: activeGroup.group.name }),
         });
       }
       if ((boat.boatConfigured(cfg) || vpsSshAliasForBot(cfg, bot)) && (bot.busy || hasDirectDispatch(bot.id))) {
-        return deletionResponse( 409, { error: "stop this bot's work before checking and deleting its cloud computer" });
+        return deletionResponse( 409, userError("serverError.bot.busyDelete"));
       }
       const botBoatRecovery = boatCreateRecoverySnapshot().filter((entry) => entry.botId === bot.id);
       const botBoatDeletions = boatDeletionSnapshot().filter((entry) => entry.ownerBotId === bot.id);
@@ -12312,7 +12312,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       const bot = computerPreviewBot(m[1], url);
       if (!bot) return json(res, 404, { error: "no such bot" });
       const threadId = url.searchParams.get("threadId") ?? undefined;
-      if (!may(auth, "bots.trust")) return json(res, 403, { error: "forbidden: this session lacks the admin scope" });
+      if (!may(auth, "bots.trust")) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
       const shown = <T extends ControlSnapshot>(snapshot: T) => sharedVm.shown(snapshot, bot.id, (id) => visibleTo(viewerFor(auth)).hides(id));
       if (method === "GET") return json(res, 200, shown(sharedVm.botSnapshot(bot.id)));
       if (method === "POST") {
@@ -12356,7 +12356,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     if (m && method === "POST") {
       const bot = computerPreviewBot(m[1], url);
       if (!bot) return json(res, 404, { error: "no such bot" });
-      if (!may(auth, "bots.trust")) return json(res, 403, { error: "forbidden: this session lacks the admin scope" });
+      if (!may(auth, "bots.trust")) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
       if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
         return json(res, 415, { error: "content-type must be application/json" });
       }

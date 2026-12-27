@@ -7,6 +7,7 @@ import { NO_SUCH_CONVERSATION } from "../host/team-private.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { GroupDefaultResponder, GroupRecord, Store } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+import { refusalBody, userError } from "../user-errors.ts";
 
 export interface GroupRouteDeps {
   store: Pick<Store, "bot" | "group" | "messagesFor" | "patchGroup">;
@@ -107,9 +108,9 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
       const patch: Partial<Pick<GroupRecord, "cwd" | "defaultResponder" | "bulletin" | "setupCompletedAt" | "setupSkippedAt" | "responderChosen">> = {};
       if (body.action === "complete") {
         const checked = validateBotCwd(body.cwd ?? null);
-        if (!checked.ok) return json(res, 400, { error: checked.error });
+        if (!checked.ok) return json(res, 400, refusalBody(checked));
         if (typeof body.bulletin !== "string") return json(res, 400, { error: "bulletin must be a string" });
-        if (body.bulletin.length > 12_000) return json(res, 400, { error: "bulletin must be at most 12000 characters" });
+        if (body.bulletin.length > 12_000) return json(res, 400, userError("serverError.room.bulletinLength"));
         const responder = checkedGroupResponder(body.defaultResponder, group.memberIds);
         if (!responder) return json(res, 400, { error: "invalid default responder" });
         patch.cwd = checked.cwd ?? undefined;
