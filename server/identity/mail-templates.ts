@@ -1,9 +1,10 @@
-// The twelve e-mails of server mode, in Portuguese (Brazil) and English, as plain text and simple HTML. A code is only
+// The fifteen e-mails of server mode, in Portuguese (Brazil) and English, as plain text and simple HTML. A code is only
 // ever in a body, and no link carries a code or a password.
 
 export const MAIL_KINDS = [
   "code", "invite", "password-reset", "admin-reset-notice", "locked", "new-device",
   "password-changed", "email-changed", "email-confirm", "token-created", "reset-done", "smtp-changed",
+  "messenger-code", "messenger-invite", "messenger-linked",
 ] as const;
 export type MailKind = (typeof MAIL_KINDS)[number];
 
@@ -20,6 +21,8 @@ export interface MailValues {
   browser?: string;
   place?: string;
   at?: string;
+  /** The channel people talk to bots through. */
+  channel?: string;
 }
 
 interface Written {
@@ -44,6 +47,9 @@ const PT: Record<MailKind, Writer> = {
   "token-created": (v) => ({ subject: `Token de script criado em ${v.serverName}`, paragraphs: [`O token “${v.other}” foi criado na sua conta e vale por ${v.days} dias.`, "Se não foi você, revogue o token em Minha conta e troque sua senha."] }),
   "reset-done": (v) => ({ subject: `Uma senha foi redefinida em ${v.serverName}`, paragraphs: [`A senha de ${v.other} foi redefinida por um link de recuperação.`, "As sessões e os tokens dessa conta foram encerrados."] }),
   "smtp-changed": (v) => ({ subject: `O servidor de e-mail de ${v.serverName} mudou`, paragraphs: [`${v.other} alterou a configuração de e-mail (SMTP) do servidor.`, "Se isso não era esperado, confira em Segurança."] }),
+  "messenger-code": (v) => ({ subject: `Confirme seu e-mail em ${v.serverName}`, paragraphs: [`Para vincular seu mensageiro, digite este código na tela: ${v.code}.`, "Ele vale por 10 minutos e funciona uma vez. Se você não pediu o vínculo, troque sua senha."] }),
+  "messenger-invite": (v) => ({ subject: `Converse pelo canal ${v.channel} em ${v.serverName}`, paragraphs: [`${v.other} convidou você para conversar com os bots de ${v.serverName} pelo canal ${v.channel}.`, "Abra o link no celular e envie a mensagem: sua conta no mensageiro fica vinculada a você. O link é só seu, vale por 72 horas e funciona uma vez. Não o encaminhe."], action: "Abrir a conversa" }),
+  "messenger-linked": (v) => ({ subject: `Um mensageiro foi vinculado à sua conta em ${v.serverName}`, paragraphs: [`Uma conta de mensageiro foi vinculada a você pelo canal ${v.channel}. O que ela enviar vale como se fosse você.`, "Se não foi você, desfaça o vínculo em Minha conta e fale com um administrador."] }),
 };
 
 const EN: Record<MailKind, Writer> = {
@@ -59,6 +65,9 @@ const EN: Record<MailKind, Writer> = {
   "token-created": (v) => ({ subject: `Script token created on ${v.serverName}`, paragraphs: [`The token “${v.other}” was created on your account and works for ${v.days} days.`, "If it was not you, revoke it under My account and change your password."] }),
   "reset-done": (v) => ({ subject: `A password was reset on ${v.serverName}`, paragraphs: [`The password of ${v.other} was reset with a recovery link.`, "That account's sessions and tokens were ended."] }),
   "smtp-changed": (v) => ({ subject: `The mail server of ${v.serverName} changed`, paragraphs: [`${v.other} changed the server's e-mail (SMTP) settings.`, "If you did not expect this, check under Security."] }),
+  "messenger-code": (v) => ({ subject: `Confirm your e-mail on ${v.serverName}`, paragraphs: [`To link your messenger, type this code on the screen: ${v.code}.`, "It works once, for the next 10 minutes. If you did not ask for the link, change your password."] }),
+  "messenger-invite": (v) => ({ subject: `Talk through the channel ${v.channel} on ${v.serverName}`, paragraphs: [`${v.other} invited you to talk to the bots of ${v.serverName} through the channel ${v.channel}.`, "Open the link on your phone and send the message: your messenger account is then linked to you. The link is yours alone and works once, for 72 hours. Do not forward it."], action: "Open the conversation" }),
+  "messenger-linked": (v) => ({ subject: `A messenger was linked to your account on ${v.serverName}`, paragraphs: [`A messenger account was linked to you through the channel ${v.channel}. What it sends counts as you.`, "If it was not you, undo the link under My account and tell an administrator."] }),
 };
 
 const ENTITIES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -67,7 +76,7 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => E
 /** `language` is the reader's app language; every one but Portuguese reads English. */
 export function renderMail(kind: MailKind, language: string | undefined, values: MailValues): { subject: string; text: string; html: string } {
   const portuguese = language?.toLowerCase().startsWith("pt") ?? false;
-  const filled: Required<MailValues> = { link: "", code: "", other: "", days: 0, browser: "", place: "", at: "", ...values };
+  const filled: Required<MailValues> = { link: "", code: "", other: "", days: 0, browser: "", place: "", at: "", channel: "", ...values };
   const written = (portuguese ? PT : EN)[kind](filled);
   const greeting = portuguese ? (filled.name ? `Olá, ${filled.name}.` : "Olá.") : (filled.name ? `Hello, ${filled.name}.` : "Hello.");
   const paragraphs = [greeting, ...written.paragraphs];

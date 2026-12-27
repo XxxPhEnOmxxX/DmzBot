@@ -143,4 +143,12 @@ describe("the messenger channels", () => {
     expect(auditSentence(line("agents.messenger-unlinked", { target: null, details: { ...sales, scope: "bot" } }))).toBe("Ada Synthetic desligou o bot Orders do canal Sales");
     expect(auditSentence(line("agents.messenger-link-changed", { target: null, details: { channel: "Sales", scope: "own" } }))).toBe("Ada Synthetic mudou o que o bot pessoal de cada pessoa pode fazer no canal Sales");
   });
+
+  it("say whose messenger account was linked, and who was invited", () => {
+    setLocale("en");
+    expect(auditSentence(line("agents.messenger-person-linked", { targetName: "Bo Synthetic", details: { channel: "Sales" } }))).toBe("Ada Synthetic linked a messenger account to Bo Synthetic");
+    setLocale("pt-br");
+    expect(auditSentence(line("agents.messenger-person-unlinked", { targetName: "Bo Synthetic" }))).toBe("Ada Synthetic desfez o vínculo de um mensageiro com Bo Synthetic");
+    expect(auditSentence(line("agents.messenger-invited", { targetName: "Bo Synthetic", details: { channel: "Sales" } }))).toBe("Ada Synthetic convidou Bo Synthetic para conversar pelo canal Sales");
+  });
 });

@@ -2,7 +2,7 @@
 
 [Spec](../../../docs/contexts/integracoes-e-servicos/specs/2026-12-27-nucleo-do-modulo-de-canais.md) · [Plano](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-27-nucleo-do-modulo-de-canais.md) · [ADR 0035](../../../docs/architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [registro](../../../docs/changes/registro/2026-12-27-84.md)
 
-## Passos da exec-84a (P1, P2, P3)
+## Passos da exec-84a (P1 a P4)
 
 Branch `dev/2026-12-27-84-contrato`.
 
@@ -11,6 +11,7 @@ Branch `dev/2026-12-27-84-contrato`.
 | P1 | feito | `server/messengers/{abilities,registry}.test.ts`, `core.guard.test.ts` e `drivers/simulated.test.ts` (módulos ausentes). A bateria foi conferida contra nove defeitos plantados numa cópia do canal simulado: cada um derrubou o teste dele. |
 | P2 | feito | `server/messengers/{db,seal}.test.ts` e `server/doctor/checks/secret-modes.test.ts` (módulos ausentes); `server/bot-box/credential-ratchet.test.ts` (a caixa mostrava `messengers-key`, `messengers.db` e o `-wal`); depois, o caso do diário sem banco, que abria sem recusar |
 | P3 | feito | `server/identity/messengers.test.ts` (módulo ausente), `db.test.ts` (sem as tabelas, versão 9), `src/identity/audit-text.test.ts` (evento sem frase) e a versão fixada em `bot-operators.test.ts` e `resource-grants.test.ts` |
+| P4 | feito | `server/identity/messenger-people.test.ts`, `server/messengers/invites.test.ts` e `server/routes/my-messengers.test.ts` (módulos ausentes), a bateria da conexão (sem `link`), `mail-templates.test.ts` (três e-mails a mais) e `audit-text.test.ts`; depois, o convite que voltava a valer com a pessoa reativada. Treze defeitos plantados em cópias: doze derrubaram um teste na primeira vez, e o que passou (convite usado, reapresentado por outra conta da mesma pessoa) ganhou o teste dele |
 
 ### Decisões dentro do plano
 
@@ -35,3 +36,15 @@ Branch `dev/2026-12-27-84-contrato`.
 - P3: bot apagado leva as ligações. O canal que fica sem nenhuma é desligado; o que perde só o padrão segue ligado e espera alguém escolher outro.
 - P3: política ilegível no banco vale como “proibir”. Canal desligado pela política não religa sozinho quando ela abre.
 - P3: `messenger_people`, `messenger_codes` e `person_email_proofs` nascem sem quem as grave; o P4 e o P5 as usam.
+- P4: `MessengerDriver` ganhou `link(channel, text)`, o endereço que abre a conversa com o código ou o convite pronto. O plano pede o link e só a conexão sabe montá-lo. Sem endereço ainda, devolve `null`: o código segue valendo sem link, e o convite não sai.
+- P4: o primeiro que envia o código certo fica como quem a pessoa vai ver e confirmar. Um segundo não toma o lugar, senão o sim valeria para alguém diferente do que a tela mostrou.
+- P4: sem código aberto no canal, seis dígitos são uma mensagem comum e não contam tentativa. Remetente no limite não gasta as tentativas do canal.
+- P4: o convite do mensageiro só sai por e-mail. Se o envio falha, ele é apagado e o administrador não recebe o link: quem o tem vira a pessoa. A linha “convidou” da auditoria fica, como já fica a do convite de conta.
+- P4: aceitar o convite prova o e-mail. Troca de e-mail e desativação da pessoa apagam os convites abertos.
+- P4: `links.new_email` do convite de conta guarda para onde ele foi, e é esvaziado quando o link vai para a mão do administrador. É o que separa os dois casos sem versão nova do banco.
+- P4: o código por e-mail é pedido na própria confirmação (409 com `needs: "email"`), sem rota a mais. São cinco tentativas, que um código novo não devolve, e um envio por minuto.
+- P4: vínculo à mão é recusado sobre o dono ou quem tem permissão acima da de quem vincula, em canal pessoal e para pessoa sem e-mail provado. Sem isso, um administrador falaria como o dono.
+- P4: todo vínculo novo avisa a pessoa por e-mail, e não só o feito à mão (risco “celular perdido” da spec). O aviso na web sai por `tell`, que o P7 liga.
+- P4: o mesmo remetente que reapresenta o convite já usado recebe a mesma resposta, porque uma mensagem pode ser entregue duas vezes. É o que conserta uma queda entre os dois bancos.
+- P4: pedir vínculo não pede a senha de novo. A spec não diz; quem usa um navegador aberto conseguiria vincular o próprio mensageiro, e o e-mail avisa.
+- P4: as rotas de `my-messengers.ts` não estão ligadas ao servidor; o P7 as liga com o banco do módulo.
